@@ -6,6 +6,41 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.49.0 — 2026-11-29
+
+Action needed: after installing, download a recovery kit from Server tasks and keep it, with
+its passphrase as a separate item, in your password manager. Off-site backup settings already
+on the server keep working; entering them on Keys and connections → Off-site backups is
+optional (download a new kit afterwards).
+
+Board
+- Decisions waiting for you (D134): every decision waiting on a board member on one page,
+  grouped by kind; one passkey or app check for a batch; sign-in resets with their own
+  button; your own matters shown as Recused. The dashboard, My items and the
+  Homeowner/Board switch all count the same list.
+- Board digest (D133): each board or staff member chooses board email now, daily or weekly;
+  urgent mail (security, keys, incidents, anything due within 2 days) still arrives at once.
+- A more helpful dashboard (D133): "This week" (the five things that need you, each with why,
+  when and one Start button), since your last visit, coming up, the money line; owners see
+  what they owe and what needs them first.
+- President's Letter (D128): an AI draft from the period's figures for the board to edit and
+  approve (on Decisions waiting for you), published to owners in What's happening.
+
+Keys and payments
+- Stripe (D135): first keys and switching live payments on by one sysadmin, the board told;
+  changing existing keys emails every board member at once and goes live when another board
+  member confirms in person; moving to another Stripe account still needs two board members
+  and 72 hours.
+
+Server
+- Server set-up from the browser (D136): off-site backups, Cloudflare R2 file store, push
+  keys, text messages and the server's own secrets (Django key, database passwords, the
+  master encryption key) as Server tasks; a recovery kit to keep in your password manager;
+  the Repair page names no commands (D117).
+- Walkthrough: a board-effort pass counts the clicks for six common board tasks.
+- Released without a full check, at the owner's request (regression/waivers.yaml); one full
+  check follows 0.50.0.
+
 ## 0.48.0 — 2026-11-29
 
 Board and money
