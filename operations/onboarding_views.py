@@ -34,7 +34,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt, csrf_protect
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from core import policy
+from core import phones, policy
 from core.money import parse_cents
 from core.net import client_ip
 from operations import vendor_crypto
@@ -207,7 +207,7 @@ class VendorInfoForm(forms.Form):
     entity_other = forms.CharField(label="If other, what kind", max_length=100, required=False)
     contact_name = forms.CharField(label="Contact name", max_length=120, required=False)
     contact_email = forms.EmailField(label="Contact email", required=False)
-    contact_phone = forms.CharField(label="Contact phone", max_length=40, required=False)
+    contact_phone = phones.form_field("Contact phone")
     remit_address = forms.CharField(
         label="Remit-to address (where checks are mailed)",
         max_length=500,
@@ -611,14 +611,14 @@ def _render_review(request, rnd, *, reason_form=None, status=200):
                 "-number"
             ),
             "approvals": len(vo.approvers(submission)) if submission else 0,
-            "needed": vo.APPROVALS_NEEDED,
+            "needed": vo.approvals_needed(),
             "files": files,
             "links": rnd.links.order_by("-created_at"),
             "warnings": _coverage_warnings(answers),
             "missing": vo.missing(rnd)
             if rnd.status in (RoundStatus.DRAFT, RoundStatus.RETURNED)
             else [],
-            "approval_refusal": vo.approval_refusal(rnd, user)
+            "approval_refusal": vo.approval_refusal(rnd, user, request)
             if policy.can(user, "vendor.onboarding_approve")
             else None,
             "can_decide": policy.can(user, "vendor.onboarding_approve"),

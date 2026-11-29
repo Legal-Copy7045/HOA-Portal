@@ -264,6 +264,8 @@ MEMBER_READS = {
     "announcement.view",
     "calendar.view",
     "document.view_owner",
+    # Verify a signed document (D121): any signed-in role.
+    "esign.verify",
     "meeting.view",
     "resolution.view",
     "vote.view",
@@ -271,6 +273,8 @@ MEMBER_READS = {
     "survey.view",  # Surveys (M5); each survey's audience narrows it further
     "board_committees.view",  # Board and committees: names and offices only
     "help.view",  # Owner help pages (D73)
+    "rolemap.view_simple",  # Who can do what, simplified (D113)
+    "meetings.archive",  # Published agendas and minutes (D124)
 }
 
 
@@ -281,6 +285,7 @@ MEMBER_READS = {
             "owner_a",
             MEMBER_READS
             | {
+                "agenda.request_topic",  # D124: ask for a board meeting topic
                 "lot.view_own",
                 "directory.view",
                 "records_request.submit",
@@ -325,7 +330,11 @@ MEMBER_READS = {
                 "reserves.view_summary",
                 "bank_feed.view",
                 "disbursement.view",
+                # 0.49.0: the audit export (D105) and the anomaly findings (D106).
+                "books.audit_export",
+                "anomaly.view",
                 # D72: Renewals (read only) and document access history.
+                "rolemap.view",  # the role map (D113)
                 "renewals.view",
                 "document.access_history",
                 # Books and close (D69-D71): read only, plus the package and tax.
@@ -341,6 +350,11 @@ MEMBER_READS = {
                 "special_assessment.view",
                 "reimbursement.view_all",
                 "vendor_check.view",
+                # D111/D112: the security level and setup mode (read only).
+                "security.view",
+                # D108, D110: incident records and an election's history (read only).
+                "incident.view",
+                "election.history",
             },
         ),
         ("arc", MEMBER_READS | {"arc.view_all", "arc.intake", "arc.decide"}),
@@ -358,10 +372,21 @@ MEMBER_READS = {
                 "system.manage_keys",
                 # Demo mode (D97, POC only)
                 "demo.switch",
+                # D111/D112: see the level; re-enter setup mode on the POC.
+                "security.view",
+                "setup_mode.reenter",
+                # Who can do what (D113)
+                "rolemap.view",
+                "rolemap.view_simple",
+                # Verify a signed document (D121)
+                "esign.verify",
+                # Incident response (D108)
+                "incident.view",
+                "incident.manage",
             },
         ),
         # Former owners read their old requests inside My history.
-        ("former", {"history.view_own"}),
+        ("former", {"history.view_own", "rolemap.view_simple", "esign.verify"}),
     ],
 )
 def test_permission_matrix(world, who, allowed):

@@ -95,6 +95,8 @@ SKIP = {
     "pwa_service_worker",
     "owner_preview_stop",
     "login_background_image",
+    "branding_logo",
+    "branding_icon",
 }
 
 

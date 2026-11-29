@@ -28,7 +28,7 @@ python3 regression/run.py --with-walkthrough     # every stage and the walkthrou
 python3 regression/run.py --stage unit           # one stage (repeatable)
 python3 regression/run.py brief [--full]         # reviewer briefs -> out/briefs/{bugs,claims,exposure}.md
 python3 regression/run.py brief --walkthrough    # -> out/briefs/{desktop,phone}.md
-python3 regression/run.py report [--walkthrough] # report.py / walkthrough_report.py (REPORT_TZ from profile.yaml)
+python3 regression/run.py report [--walkthrough] # report.py / walkthrough_report.py (REPORT_TZ, else the community's time zone, else profile.yaml)
 python3 regression/run.py log [--walkthrough | --full-check]   # the RUNS.md / WALKTHROUGHS.md row
 python3 regression/run.py summary                # <= 40 lines for the owner and for Claude
 python3 regression/run.py manual KEY pass|fail --note "..."    # manual-log.yaml, for this VERSION
@@ -250,7 +250,7 @@ python3 regression/run.py --stage page --from-snapshot regression/out/simulation
   neighbours and recusal, violations, requests, reservations, RSVPs, home
   sales, vendor onboarding, insurance claim, capital project, renewals,
   probes). Everything through the services, as the right person.
-- **Fakes** (`fakes.py`): Stripe, the bank (Teller), SMTP2Go (with bounces),
+- **Fakes** (`fakes.py`): Stripe, the bank (SimpleFIN Bridge, at the HTTP level), SMTP2Go (with bounces),
   the malware scanner, the AI reader. No network.
 - **Invariants** (`invariants.py`): checked every simulated day and per event;
   a break stops the run (`--keep-going` records and goes on) and names the

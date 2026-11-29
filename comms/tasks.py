@@ -6,6 +6,7 @@ from procrastinate.contrib.django import app
 
 from comms.models import Announcement
 from comms.services import recipients_for
+from core import schedule
 from core.email import EmailUnavailable
 from core.text import single_line
 
@@ -33,7 +34,7 @@ def email_announcement(announcement_id: int) -> int:
     return sent
 
 
-@app.periodic(cron="13 7 * * 1")  # Monday mornings
+@schedule.local("13 7 * * 1")  # Monday mornings (community time)
 @app.task(queue="email", queueing_lock="weekly_digest")
 def weekly_digest(timestamp: int) -> int:
     from comms.notify import send_digests

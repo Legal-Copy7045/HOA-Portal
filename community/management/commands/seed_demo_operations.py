@@ -202,6 +202,10 @@ class Command(BaseCommand):
             ("expense", "Management", 480000, {"category": cats["5500"]}),
         ):
             ledger.add_line(budget, kind=kind, name=name, annual_cents=cents, actor=b1, **extra)
+        from ledger import budget_versions
+
+        # 0.48.0: only a budget that balances to zero is adopted.
+        budget_versions.ensure_balanced(budget, actor=b1)
         ledger.adopt_budget(budget, actor=b1)
 
         # Reserve plan (synthetic figures): a few components, settings, adopted.
@@ -577,6 +581,11 @@ class Command(BaseCommand):
             actor=b1,
             file=SimpleUploadedFile("declaration.pdf", declaration),
         )
+        # D103: fictional governing documents listed on the setup wizard's
+        # Governing documents step, with one reading's proposals to confirm.
+        from community.demo import governing
+
+        governing.seed(b1)
 
         # Meeting packets (M5): last month's board meeting with minutes, and
         # both packets for this month's.
@@ -615,10 +624,12 @@ class Command(BaseCommand):
         packets.build_packet(november, variant="board", minutes_id=minutes.pk, actor=b1)
         packets.build_packet(november, variant="owner", actor=b1)
         # Bank feed (optional feature "bank_feeds", off until the board turns
-        # it on): a statement-file account with fictional lines. The check
-        # line matches invoice PP-101's payment and is offered as a match.
+        # it on): a statement-file account with one imported CSV statement
+        # (D123: uploaded, columns chosen, previewed and confirmed; the file is
+        # kept as evidence). The check line matches invoice PP-101's payment
+        # and is offered as a match.
+        from ledger.bankfeeds import imports as bank_imports
         from ledger.bankfeeds import services as bank_feed
-        from ledger.bankfeeds.base import TransactionInfo
 
         bank = bank_feed.add_file_account(
             display_name="Operating checking (demo)",
@@ -626,16 +637,21 @@ class Command(BaseCommand):
             last_four_digits="0000",
             actor=b1,
         )
-        bank_feed.store_lines(
+        rows = [
+            "Date,Description,Amount,Check",
+            f"{t.isoformat()},CHECK 1001 (demo),-320.00,1001",
+            f"{t.isoformat()},MONTHLY SERVICE FEE (demo),-12.00,",
+            f"{t.isoformat()},INTEREST PAID (demo),0.37,",
+        ]
+        statement = bank_imports.start(
             bank,
-            [
-                TransactionInfo("demo:1", t, -32000, "CHECK 1001 (demo)", "check"),
-                TransactionInfo("demo:2", t, -1200, "MONTHLY SERVICE FEE (demo)", "fee"),
-                TransactionInfo("demo:3", t, 37, "INTEREST PAID (demo)", "int"),
-            ],
-            source="csv",
+            SimpleUploadedFile("statement-demo.csv", ("\n".join(rows) + "\n").encode()),
             actor=b1,
         )
+        statement = bank_imports.set_mapping(
+            statement, {"date": 0, "description": 1, "amount": 2, "check": 3}, actor=b1
+        )
+        bank_imports.commit(statement, actor=b1)
 
         # Records in every state and test personas (community/demo/states/).
         from community.demo import states

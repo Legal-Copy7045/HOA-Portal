@@ -13,6 +13,7 @@ from core import policy
 from documents import retention
 from documents.models import (
     Category,
+    DisposalCertificate,
     DisposalRequest,
     Document,
     DocumentDisposal,
@@ -21,19 +22,42 @@ from documents.models import (
 )
 
 
+def _requests():
+    """Waiting requests, each with its notice (D111) when one runs."""
+    from core import delayed
+
+    delayed.apply_due()
+    out = list(retention.pending_requests())
+    for req in out:
+        action = delayed.open_for(req, retention.DELAYED_KIND)
+        req.notice = delayed.state(action) if action is not None else None
+    return out
+
+
 def _page(request, *, errors=None, reason=""):
+    from core import setup_mode
+
     return render(
         request,
         "documents/records_retention.html",
         {
             "schedule": retention.schedule(),
+            "keep_forever": retention.keep_forever(),
             "preview": retention.preview(),
-            "requests": retention.pending_requests(),
+            "requests": _requests(),
+            "setup_mode_on": setup_mode.on(),
             "holds": retention.active_holds().select_related("document", "placed_by"),
             "disposals": DocumentDisposal.objects.select_related(
                 "version", "document", "proposed_by", "confirmed_by"
             )[:50],
             "last_scan": RetentionScan.objects.first(),
+            "certificates": [
+                (c, retention.verify(c))
+                for c in DisposalCertificate.objects.select_related("proposed_by", "confirmed_by")[
+                    :20
+                ]
+            ],
+            "other_kinds": retention.OTHER_KINDS,
             "categories": Category.choices,
             "errors": errors or [],
             "reason": reason,

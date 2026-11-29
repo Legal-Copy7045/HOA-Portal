@@ -105,8 +105,17 @@ def approve_reset(reset: MfaReset, *, actor, request=None) -> str:
         reset = MfaReset.objects.select_for_update().get(pk=reset.pk)
         if reset.status != "awaiting_approval":
             raise MfaResetError("This reset is not waiting for approval.")
+        alone = False
         if actor.pk == reset.started_by_id:
-            raise MfaResetError("A different board member must approve a reset you started.")
+            # Always two people at every security level (D111); in initial
+            # setup mode (D112) one board member with a fresh second factor.
+            from core import setup_mode
+
+            if not setup_mode.may_act_alone(actor, request):
+                raise MfaResetError(
+                    setup_mode.refusal("A different board member must approve a reset you started.")
+                )
+            alone = True
         if actor.pk == reset.subject_id:
             raise MfaResetError("You cannot approve a reset of your own account.")
         subject = User.objects.select_for_update().get(pk=reset.subject_id)
@@ -121,6 +130,10 @@ def approve_reset(reset: MfaReset, *, actor, request=None) -> str:
             hours=settings.MFA_RESET_CODE_TTL_HOURS
         )
         reset.save(update_fields=["approved_by", "approved_at", "code_hash", "code_expires_at"])
+        if alone:
+            from core import setup_mode
+
+            setup_mode.record_alone(actor, request, "mfa_reset.approve", reset)
         record_event(
             "mfa_reset.approved",
             actor=actor,

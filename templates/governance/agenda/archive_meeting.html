@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}{{ c.meeting.title }} · Board meetings · {{ SITE_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'meetings_archive' %}">Board meetings</a> / {{ c.meeting.date }}</div>
+  <div class="page-head"><div><h1>{{ c.meeting.title }}</h1><div class="meta"><span>{{ c.meeting.kind }}</span><span>{% icon "calendar" %}{{ c.meeting.date }} {{ c.meeting.time }}</span>{% if c.meeting.location %}<span>{% icon "pin" %}{{ c.meeting.location }}</span>{% endif %}</div></div>
+    <div class="actions"><a class="btn secondary" href="{% url 'document_download' pub.document_id %}">{% icon "file" %} Official PDF</a></div></div>
+  <p class="small muted" data-testid="published-note">Generated from the version published {{ pub.published_at|date:"M j, Y" }} (version {{ pub.number }}). The PDF is the official copy (SHA-256 {{ pub.sha256|truncatechars:20 }}).</p>
+  <section class="card" data-testid="published-agenda"><h2>Agenda</h2><ol>{% for row in c.items %}<li>{{ row.title }}{% if row.added_at_meeting %} <span class="small muted">(added at the meeting)</span>{% endif %}{% for t in row.tags %} <span class="badge">{{ tag_labels|get_item:t }}</span>{% endfor %}</li>{% endfor %}</ol>
+    {% if c.executive_session %}<p>{{ c.executive_line }}</p>{% endif %}</section>
+  <section class="card prose" data-testid="published-minutes"><h2>Minutes</h2>
+    {% for row in c.items %}<h3>{{ row.position }}. {{ row.title }}</h3>{% if row.description %}{{ row.description|linebreaks }}{% endif %}
+      {% if row.decision %}<p><strong>Motion:</strong> {{ row.decision.motion }}</p><p><strong>{{ row.decision.outcome }}</strong> ({{ row.decision.how|lower }}): {{ row.decision.approvals }} for, {{ row.decision.objections }} against, {{ row.decision.abstentions|add:row.decision.excluded }} abstaining{% if row.decision.absent %}, {{ row.decision.absent }} absent{% endif %}.{% if row.decision.resolution %} Resolution {{ row.decision.resolution.number }}.{% endif %}</p>
+        {% if row.decision.votes %}<ul class="small">{% for v in row.decision.votes %}<li>{{ v.name }}: {{ v.choice }}</li>{% endfor %}</ul>{% endif %}{% endif %}{% endfor %}
+    {% if c.without_meeting %}<h3>Actions taken without a meeting since the last meeting</h3>{% for row in c.without_meeting %}<h4>{{ row.title }}</h4>
+      {% if row.decision %}<p><strong>Motion:</strong> {{ row.decision.motion }}</p><p><strong>{{ row.decision.outcome }}</strong> by written consent: {{ row.decision.approvals }} for, {{ row.decision.objections }} against, {{ row.decision.abstentions|add:row.decision.excluded }} abstaining.{% if row.decision.resolution %} Resolution {{ row.decision.resolution.number }}.{% endif %}</p>
+        {% if row.decision.votes %}<ul class="small">{% for v in row.decision.votes %}<li>{{ v.name }}: {{ v.choice }}</li>{% endfor %}</ul>{% endif %}{% endif %}{% endfor %}{% endif %}
+    {% if c.executive_session %}<p>{{ c.executive_line }}</p>{% endif %}
+    {% for o in c.outcomes %}<p>Resolution {{ o.number }}: {{ o.text }}</p>{% endfor %}
+    {% if c.notes %}<h3>Notes</h3>{{ c.notes|linebreaks }}{% endif %}</section>
+  {% if c.resolutions %}<section class="card prose" data-testid="published-resolutions"><h2>Resolutions adopted</h2>{% for r in c.resolutions %}<h3>Resolution {{ r.number }}: {{ r.title }}</h3>{{ r.text|linebreaks }}{% endfor %}</section>{% endif %}
+{% endblock %}

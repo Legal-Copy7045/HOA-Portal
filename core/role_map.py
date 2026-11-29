@@ -1,0 +1,642 @@
+"""Who can do what (D113): a live map of the permission table.
+
+Everything that says *who* is read from ``core.policy.PERMISSIONS`` at the
+moment of the request, never copied: adding or changing an action there
+changes the map. This module adds only what a table of role groups cannot
+say by itself:
+
+* ``AREAS``: a plain-English label and an area for every policy action (a
+  test fails when an action has none, so the map is never silently
+  incomplete);
+* the extra rules the code enforces on top of the table, each tied to the
+  policy action it narrows: own-matter refusal (``core.conflicts``), "never
+  whoever did the previous step", the two-person thresholds read from the
+  governing rules as they stand today, and the fresh passkey or
+  authenticator check (``core.fresh_mfa``).
+
+Offices (president, treasurer...) grant nothing extra: no action here names
+one. The page says so plainly.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from core import policy
+from core.money import format_cents
+
+# --- Roles (the columns) -------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class RoleColumn:
+    key: str  # the policy group
+    label: str
+    blurb: str
+    resident: bool  # shown on the simplified page everyone sees
+
+
+ROLE_COLUMNS: tuple[RoleColumn, ...] = (
+    RoleColumn(policy.OWNER, "Owner", "On the deed of a home.", True),
+    RoleColumn(
+        policy.AUTHORIZED,
+        "Authorized contact",
+        "Added to an account by the board; may act for it.",
+        True,
+    ),
+    RoleColumn(policy.VIEW_ONLY, "View-only contact", "Sees the account; cannot act.", True),
+    RoleColumn(policy.TENANT, "Tenant", "Community pages and their own requests.", True),
+    RoleColumn(
+        policy.FORMER_OWNER,
+        "Former owner",
+        "Read-only history of their own time as an owner.",
+        True,
+    ),
+    RoleColumn(
+        policy.COMMITTEE_MEMBER,
+        "Committee member",
+        "Works in the committees they belong to; no board or staff power.",
+        False,
+    ),
+    RoleColumn(
+        policy.ARC_REVIEWER, "ARC reviewer", "An owner volunteer on the review committee.", False
+    ),
+    RoleColumn(policy.BOARD, "Board member", "An active board seat.", False),
+    RoleColumn(
+        policy.MANAGER, "Manager", "Management-company staff: data entry, never decisions.", False
+    ),
+    RoleColumn(policy.AUDITOR, "Auditor", "Reads the books and records; changes nothing.", False),
+    RoleColumn(
+        policy.SYSADMIN, "Sysadmin", "Runs the server; sees no owner data by the role.", False
+    ),
+)
+ROLES = {r.key: r for r in ROLE_COLUMNS}
+RESIDENT_ROLES = tuple(r.key for r in ROLE_COLUMNS if r.resident)
+
+# --- Actions: area and plain label ---------------------------------------------------------
+
+AREAS: tuple[tuple[str, dict[str, str]], ...] = (
+    (
+        "My home and account",
+        {
+            "lot.view_own": "See your own home and its account",
+            "ledger.view_own": "See your own account: charges, payments and balance",
+            "history.view_own": "See your own records from your time as an owner",
+            "payments.pay": "Pay your account online",
+            "account.request_change": "Ask to add or remove people on your account or deed",
+            "sms.opt_in": "Choose to get text alerts",
+            "budget.view_owner": "See the budget",
+            "reserves.view_summary": "See the reserve plan summary",
+            "capital_project.view_summary": "See the summary of capital projects",
+            "payment_plan.acknowledge": "Accept your own payment plan",
+        },
+    ),
+    (
+        "Community pages",
+        {
+            "announcement.view": "Read announcements",
+            "calendar.view": "See the calendar",
+            "document.view_owner": "Open the community documents",
+            "meeting.view": "See meetings and agendas",
+            "meetings.archive": "Read published agendas and minutes",
+            "agenda.request_topic": "Ask the board to put a topic on a meeting's agenda",
+            "resolution.view": "Read resolutions and policies",
+            "board_committees.view": "See who is on the board and the committees",
+            "directory.view": "Use the owner directory",
+            "reservation.view": "See common-area bookings",
+            "help.view": "Read the help pages",
+            "help.checklist": "Use the getting-started checklist",
+            "rolemap.view_simple": "See the simplified Who can do what page",
+            "event.rsvp": "Answer an event RSVP or volunteer sign-up",
+        },
+    ),
+    (
+        "Requests and maintenance",
+        {
+            "request.submit": "Send a request to the board",
+            "request.view_own": "Read your own requests",
+            "request.manage": "Work owner requests (assign, reply, close)",
+            "followup.view": "See follow-up dates on requests and cases",
+            "workorder.manage": "Create and manage work orders",
+            "records_request.submit": "Ask to see association records",
+            "records_request.manage": "Handle records requests",
+            "resale.request": "Ask for a resale certificate",
+            "resale.manage": "Prepare and issue resale certificates",
+            "reservation.request": "Request a common-area booking",
+            "reservation.manage": "Confirm, change or cancel bookings",
+            "reservation.configure": "Set the common areas and their booking rules",
+        },
+    ),
+    (
+        "Architectural review",
+        {
+            "arc.submit": "Submit an architectural request for your home",
+            "arc.view_all": "Read every architectural request",
+            "arc.intake": "Check an architectural request is complete and start review",
+            "arc.decide": "Decide an architectural request (approve, deny, conditions)",
+            "arc.appeal_decide": "Decide an appeal of an architectural decision",
+            "arc.configure": "Set the review rules and deadlines",
+        },
+    ),
+    (
+        "Violations",
+        {
+            "violation.view_all": "See every violation",
+            "violation.manage": "Record violations and send notices",
+            "violation.decide": "Uphold, dismiss or mark a violation cured",
+        },
+    ),
+    (
+        "Voting and surveys",
+        {
+            "vote.view": "See votes and elections",
+            "vote.cast": "Cast your home's vote",
+            "vote.manage": "Create and run votes and elections",
+            "election.history": "See an election's history (counts, never how a home voted)",
+            "agenda.view": "See the board agenda, private items included",
+            "agenda.prepare": "Add agenda items, draft motions and order a meeting's agenda",
+            "agenda.send": "Send an agenda item for board approval",
+            "agenda.decide": "Vote on or sign a board decision, or record a meeting's votes",
+            "agenda.publish": "Publish agendas and minutes, and accept owners' topics",
+            "vote.turnout": "See live turnout and who has voted (never the choices)",
+            "survey.view": "See surveys",
+            "survey.respond": "Answer a survey",
+            "survey.manage": "Create and run any survey",
+            "survey.committee_manage": "Run surveys for your own committee",
+        },
+    ),
+    (
+        "Meetings, records and announcements",
+        {
+            "announcement.publish": "Publish announcements",
+            "faq.manage": "Edit the frequently asked questions",
+            "calendar.manage": "Add and cancel calendar events",
+            "event.rsvp_manage": "Set up event RSVPs and volunteer slots",
+            "event.rsvp_names": "See who answered an RSVP",
+            "task.manage": "Manage recurring deadlines and board tasks",
+            "document.view_board": "Open board-only documents",
+            "document.manage": "Add and organize documents",
+            "esign.view": "See documents sent for signature",
+            "esign.send": "Send a document for signature",
+            "esign.sign": "Sign a document sent to you",
+            "esign.verify": "Check a signed document",
+            "document.access_history": "See who opened a document",
+            "meeting.manage": "Plan meetings, notices and minutes",
+            "meeting.packet_build": "Build a meeting packet",
+            "minutes.adopt": "Record that the board approved minutes",
+            "resolution.record": "Record a resolution or written consent",
+            "mail.print": "Print and mark paper mail",
+            "sms.send_urgent": "Send an urgent text alert",
+        },
+    ),
+    (
+        "Committees",
+        {
+            "committee.view": "Open a committee's space",
+            "committee.view_all": "Open every committee's space",
+            "committee.manage": "Create committees and appoint members",
+        },
+    ),
+    (
+        "People, homes and roles",
+        {
+            "lot.view_all": "See every home and owner",
+            "roster.view": "See the roster with accounts and contact details",
+            "person.manage": "Add and edit people",
+            "ownership.manage": "Record ownership and sales",
+            "seat.manage": "Seat or end a board member",
+            "office.manage": "Record offices (president, treasurer...)",
+            "account.manage": "Manage ownership accounts and contacts",
+            "account.approve_change": "Approve a request to add or remove an owner or contact",
+            "role.arc_reviewer.manage": "Appoint ARC reviewers",
+            "role.auditor.manage": "Appoint an auditor",
+            "role.manager.manage": "Appoint the manager",
+            "retention.manage": "Clear former owners' contact details",
+            "access_review.record": "Record the quarterly review of who has access",
+            "portal.preview_as_owner": "Preview the portal as one home's owner",
+        },
+    ),
+    (
+        "Sign-in and security",
+        {
+            "invite.send": "Invite someone to sign in",
+            "invite.resend": "Re-send an invitation",
+            "invite.revoke": "Cancel an invitation",
+            "mfa_reset.start": "Start a two-step sign-in reset for someone",
+            "mfa_reset.approve": "Approve a two-step sign-in reset",
+            "account_recovery.cancel": "Cancel a sign-in recovery that looks wrong",
+            "account_recovery.shorten_propose": "Propose shortening an account recovery's wait",
+            "account_recovery.shorten_approve": "Approve shortening an account recovery's wait",
+            "security.view": "See the security level",
+            "security.change_level": "Raise or propose lowering the security level",
+            "delayed.cancel": "Cancel or agree to an action waiting out its notice period",
+            "setup_mode.end": "End initial setup mode early",
+            "setup_mode.reenter": "Enter initial setup mode again (test site only)",
+            "incident.view": "Read incident records",
+            "incident.manage": "Declare and work an incident",
+            "role.sysadmin.nominate": "Nominate a sysadmin",
+            "role.sysadmin.approve": "Approve a sysadmin",
+            "role.sysadmin.revoke": "Remove a sysadmin",
+            "audit.view_sysadmin_activity": "See what sysadmins did",
+        },
+    ),
+    (
+        "Money: bills and payments",
+        {
+            "invoice.enter": "Enter a vendor invoice",
+            "invoice.approve": "Approve a vendor invoice",
+            "invoice.record_payment": "Record that an invoice was paid",
+            "contract.manage": "Record and manage contracts",
+            "disbursement.view": "See disbursements (checks and refunds)",
+            "disbursement.propose": "Propose a disbursement",
+            "disbursement.approve": "Approve a disbursement",
+            "disbursement.issue": "Print and record disbursement checks",
+            "disbursement.void": "Void a disbursement",
+            "vendor_check.view": "See vendor checks",
+            "vendor_check.issue": "Print and record vendor checks",
+            "vendor_check.void": "Void a vendor check",
+            "reimbursement.submit": "Claim back an expense you paid",
+            "reimbursement.menu": "See My reimbursements",
+            "reimbursement.view_all": "See every expense claim",
+            "reimbursement.approve": "Approve an expense claim",
+            "reimbursement.pay": "Pay an approved expense claim",
+            "special_assessment.view": "See special assessments",
+            "special_assessment.levy": "Levy or cancel a special assessment",
+            "capital_project.view": "See capital projects in full",
+            "capital_project.manage": "Keep the record of a capital project",
+            "capital_project.approve": "Approve a capital project or change order",
+            "insurance.view": "See insurance claims",
+            "insurance.record": "Record an insurance claim",
+            "insurance.decide": "Accept a settlement or close an insurance claim",
+        },
+    ),
+    (
+        "Money: owner accounts and collections",
+        {
+            "ledger.manage": "Post charges, credits and payments by hand",
+            "ledger.reassign": "Move a payment or credit to another account",
+            "late_fee.post": "Charge a late fee",
+            "interest.post": "Post interest on an overdue balance",
+            "interest.reverse": "Reverse an interest charge",
+            "collections.manage": "Work collection cases and letters",
+            "collections.refer": "Refer a case to the attorney",
+            "legal.view": "See legal matters in collections",
+            "legal.record": "Record legal matters",
+            "legal.post_costs": "Charge legal costs to an owner's account",
+            "payment_plan.prepare": "Prepare a payment plan",
+            "payment_plan.approve": "Approve a payment plan",
+            "payments.manage": "Close online-payment problems, refunds and disputes",
+            "letters.manage": "Set letter wording and the resale certificate facts",
+        },
+    ),
+    (
+        "Money: books, reports and budget",
+        {
+            "finance.view": "See finance pages",
+            "reports.view": "See reports",
+            "statements.view": "See financial statements",
+            "accounting.manage": "Record deposits, reconcile and keep the chart of accounts",
+            "books.view": "See the books",
+            "books.setup": "Set up the books",
+            "books.code": "Code bank lines to accounts",
+            "books.rules": "Set the bank-line coding rules",
+            "books.balance": "Enter statement balances",
+            "books.difference": "Note a difference found in reconciling",
+            "books.difference_agree": "Agree a money difference",
+            "books.waive_late_fee": "Waive a late fee",
+            "books.close": "Close a period",
+            "books.reopen_request": "Ask to reopen a closed period",
+            "books.reopen_approve": "Approve reopening a closed period",
+            "books.package": "Open the year-end package",
+            "tax.view": "See the tax worksheet and 1099 files",
+            "budget.manage": "Prepare and adopt the budget",
+            "budget.draft": "Draft a budget",
+            "budget.adopt": "Adopt or restate a budget by resolution",
+            "books.audit_export": "Export the books for an audit",
+            "anomaly.view": "See financial anomaly findings",
+            "anomaly.run": "Run the financial anomaly checks",
+            "anomaly.decide": "Decide on a financial anomaly finding",
+            "reserves.view": "See the reserve plan in full",
+            "reserves.manage": "Change and adopt the reserve plan",
+            "bank_feed.view": "See bank lines",
+            "bank_feed.connect": "Connect or end a bank connection",
+            "bank_feed.sync": "Sync the bank feed",
+            "bank_feed.import": "Import bank statement files",
+            "bank_feed.match": "Match bank lines to the cash book",
+            "bank_feed.request_reversal": "Ask for a statement import to be reversed",
+            "bank_feed.reverse_import": "Reverse a statement import",
+            "books.reconcile_match": "Match lines in the reconciliation workbench",
+            "renewals.view": "See renewals (insurance, certificates, contracts)",
+            "renewals.record": "Record a renewal",
+            "renewals.decide": "Decide whether a contract renews",
+            "records_retention.manage": "Dispose of records past retention, and legal holds",
+        },
+    ),
+    (
+        "Vendors",
+        {
+            "vendor.manage": "Keep the vendor list",
+            "vendor.onboarding_invite": "Invite a vendor to onboard",
+            "vendor.onboarding_review": "Read vendor onboarding forms",
+            "vendor.onboarding_approve": "Approve a vendor",
+            "vendor.onboarding_configure": "Set up vendor onboarding",
+            "vendor.w9_view": "Open a vendor's W-9",
+            "vendor.w9_dispose": "Dispose of a vendor's W-9",
+            "compliance.manage": "Manage compliance records",
+        },
+    ),
+    (
+        "Settings and features",
+        {
+            "community.manage_rules": "Change governing rules and community setup",
+            "features.manage": "Switch optional features on and off",
+            "branding.manage": "Change the sign-in page picture",
+            "help.edit": "Add the board's own words to help pages",
+            "demo.switch": "View the demo as a test persona (demo mode only)",
+            "rolemap.view": "See the full role map",
+        },
+    ),
+    (
+        "Server and operations",
+        {
+            "system.view_status": "See server status",
+            "system.view_tasks": "See the history of server tasks",
+            "system.run_task": "Run server tasks (backup, restore, update)",
+            "system.manage_keys": "Enter, test and remove third-party service keys",
+            "system.approve_keys": "Approve a Stripe or Teller key change",
+        },
+    ),
+)
+
+AREA_NAMES = tuple(name for name, _ in AREAS)
+LABELS: dict[str, str] = {a: label for _, rows in AREAS for a, label in rows.items()}
+AREA_OF: dict[str, str] = {a: name for name, rows in AREAS for a in rows}
+
+# --- Extra rules the code enforces ---------------------------------------------------------
+
+# Staff steps on a matter the actor is a party to are refused (core.conflicts,
+# D65): the board member, manager or reviewer cannot advance their own home's
+# request, case, booking, charge or payment. Each is a staff-only action.
+OWN_MATTER_ACTIONS = frozenset(
+    {
+        "request.manage",
+        "workorder.manage",
+        "arc.intake",
+        "arc.decide",
+        "arc.appeal_decide",
+        "violation.manage",
+        "violation.decide",
+        "records_request.manage",
+        "resale.manage",
+        "reservation.manage",
+        "account.manage",
+        "account.approve_change",
+        "collections.manage",
+        "collections.refer",
+        "legal.record",
+        "legal.post_costs",
+        "ledger.manage",
+        "ledger.reassign",
+        "late_fee.post",
+        "interest.post",
+        "interest.reverse",
+        "books.waive_late_fee",
+        "payments.manage",
+        "payment_plan.prepare",
+        "payment_plan.approve",
+        "disbursement.propose",
+        "disbursement.approve",
+        "disbursement.issue",
+        "disbursement.void",
+        "special_assessment.levy",
+    }
+)
+# Staff roles for whom the own-matter refusal applies (people with staff powers).
+OWN_MATTER_ROLES = frozenset({policy.BOARD, policy.MANAGER, policy.ARC_REVIEWER})
+
+# "Never whoever did the previous step": the step's actor cannot also take the
+# next one. action -> text.
+PREVIOUS_STEP = {
+    "invoice.approve": "not the person who entered it",
+    "disbursement.approve": "not the person who proposed it",
+    "reimbursement.approve": "not the person who claimed",
+    "payment_plan.approve": "not the person who prepared it",
+    "account.approve_change": "not the requester, nor the person added or removed",
+    "role.sysadmin.approve": "not the board member who nominated",
+    "mfa_reset.approve": "not the person who started it, nor for your own login",
+    "books.reopen_approve": "not the board member who asked",
+    "system.approve_keys": "not the person who entered the change",
+    "capital_project.approve": "not the person who entered it",
+    "account_recovery.shorten_approve": "not the board member who proposed it",
+}
+
+# Always needs a second person.
+ALWAYS_SECOND = {
+    "seat.manage": "a second board member approves a new seat (after the start-up exception)",
+    "records_retention.manage": "two board members dispose of records",
+}
+
+# Two-person thresholds, read from the governing rules as they stand today:
+# action -> (rule key, wording with {amount}).
+THRESHOLD_RULES = {
+    "invoice.approve": ("invoice.dual_approval_cents", "2nd approver at {amount} or more"),
+    "disbursement.approve": (
+        "disbursement.second_approval_cents",
+        "2nd approver at {amount} or more",
+    ),
+    "reimbursement.approve": (
+        "reimbursement.second_approval_cents",
+        "2nd approver at {amount} or more",
+    ),
+    "capital_project.approve": (
+        "capital.second_approval_cents",
+        "2nd approver at {amount} or more",
+    ),
+    "insurance.decide": ("insurance.second_approval_cents", "2nd approver at {amount} or more"),
+}
+
+# A fresh passkey (or authenticator code until a passkey exists) within five
+# minutes (core.fresh_mfa); the views that ask for it are listed here so a test
+# can check they still do.
+FRESH_MFA_ACTIONS = {
+    "system.manage_keys": "fresh passkey",
+    "system.approve_keys": "fresh passkey",
+    "system.run_task": "fresh passkey",
+}
+FRESH_MFA_MODULES = ("core/keys_views.py", "core/server_task_views.py")
+
+
+@dataclass(frozen=True)
+class Note:
+    kind: str  # own, previous, second, fresh
+    short: str
+    long: str
+
+
+def notes_for(action: str, role: str, thresholds: dict[str, str] | None = None) -> list[Note]:
+    """The extra rules that narrow ``action`` for ``role`` (who holds it)."""
+    notes: list[Note] = []
+    if action in OWN_MATTER_ACTIONS and role in OWN_MATTER_ROLES:
+        notes.append(
+            Note(
+                "own",
+                "not own home",
+                "Refused on your own home's matter, or one you are a party to: "
+                "another board member handles it.",
+            )
+        )
+    if action in PREVIOUS_STEP:
+        notes.append(
+            Note("previous", PREVIOUS_STEP[action], PREVIOUS_STEP[action].capitalize() + ".")
+        )
+    if action in THRESHOLD_RULES:
+        key, wording = THRESHOLD_RULES[action]
+        amount = (thresholds or {}).get(key)
+        if amount:
+            short = wording.format(amount=amount)
+            notes.append(
+                Note("second", short, f"A second, different board member must approve: {short}.")
+            )
+    if action in ALWAYS_SECOND:
+        notes.append(Note("second", "2nd person", ALWAYS_SECOND[action].capitalize() + "."))
+    if action in FRESH_MFA_ACTIONS:
+        notes.append(
+            Note(
+                "fresh",
+                FRESH_MFA_ACTIONS[action],
+                "A passkey (or authenticator code) used in the last 5 minutes; "
+                "a password or emailed code is not enough.",
+            )
+        )
+    if role == policy.FORMER_OWNER:
+        notes.append(Note("readonly", "read only", "A former owner can read, never change."))
+    return notes
+
+
+def current_thresholds() -> dict[str, str]:
+    """Each two-person rule's value today, as money ('' when no value is set)."""
+    from community.rules import rule
+
+    out = {}
+    for key, _wording in THRESHOLD_RULES.values():
+        try:
+            value = rule(key)
+        except Exception:  # a missing rule must not break the page
+            value = None
+        out[key] = format_cents(int(value)) if value else ""
+    return out
+
+
+# --- The map -------------------------------------------------------------------------------
+
+
+def _roles_with(action: str) -> frozenset[str]:
+    return policy.PERMISSIONS[action]
+
+
+def build(
+    *,
+    role: str = "",
+    area: str = "",
+    query: str = "",
+    resident_only: bool = False,
+    thresholds: dict[str, str] | None = None,
+) -> dict:
+    """The map as the page shows it, straight from ``policy.PERMISSIONS``.
+
+    ``resident_only`` is the simplified page: only the resident columns, and
+    only the actions some resident role can do (no staff-only action is
+    named). ``role`` keeps the actions that role can do; ``area`` and
+    ``query`` narrow the rows.
+    """
+    columns = [r for r in ROLE_COLUMNS if r.resident or not resident_only]
+    if role and role not in {c.key for c in columns}:
+        role = ""
+    needle = query.strip().lower()
+    thresholds = thresholds if thresholds is not None else current_thresholds()
+    areas = []
+    for name, rows in AREAS:
+        if area and name != area:
+            continue
+        out_rows = []
+        for action, label in rows.items():
+            holders = _roles_with(action)
+            if resident_only and not holders & set(RESIDENT_ROLES):
+                continue
+            if role and role not in holders:
+                continue
+            if needle and needle not in label.lower() and needle not in action.lower():
+                continue
+            cells = []
+            for col in columns:
+                ok = col.key in holders
+                cells.append(
+                    {
+                        "role": col.key,
+                        "ok": ok,
+                        "notes": notes_for(action, col.key, thresholds) if ok else [],
+                    }
+                )
+            also = [c.label for c in ROLE_COLUMNS if c.key in holders and c.key != role]
+            out_rows.append({"action": action, "label": label, "cells": cells, "also": also})
+        if out_rows:
+            areas.append({"name": name, "rows": out_rows})
+    # An action nobody labelled yet still shows (a test insists it is labelled).
+    if not area and not resident_only:
+        stray = [a for a in policy.PERMISSIONS if a not in LABELS]
+        stray_rows = []
+        for action in stray:
+            holders = _roles_with(action)
+            if (role and role not in holders) or (needle and needle not in action.lower()):
+                continue
+            cells = [{"role": c.key, "ok": c.key in holders, "notes": []} for c in columns]
+            stray_rows.append({"action": action, "label": action, "cells": cells, "also": []})
+        if stray_rows:
+            areas.append({"name": "Not yet labelled", "rows": stray_rows})
+    return {
+        "columns": columns,
+        "areas": areas,
+        "role": role,
+        "area": area,
+        "query": query,
+        "row_count": sum(len(a["rows"]) for a in areas),
+        "role_label": ROLES[role].label if role else "",
+    }
+
+
+def extra_rules(thresholds: dict[str, str] | None = None) -> dict:
+    """The rules behind the notes, for the panel under the map."""
+    thresholds = thresholds if thresholds is not None else current_thresholds()
+    board_only = sorted(
+        LABELS[a]
+        for a, g in policy.PERMISSIONS.items()
+        if policy.BOARD in g
+        and policy.MANAGER not in g
+        and a in LABELS
+        and not g & policy.SELF_SERVICE
+    )
+    return {
+        "offices": (
+            "Offices (president, vice president, treasurer, secretary) are recorded but grant "
+            "nothing extra today: every board member can do every board action. A seat is "
+            "what counts."
+        ),
+        "manager": (
+            "The manager prepares and enters; the manager never decides. "
+            f"{len(board_only)} actions are the board's alone, among them approving invoices, "
+            "deciding architectural requests and violations, changing rules and voting."
+        ),
+        "own_matter": sorted(LABELS[a] for a in OWN_MATTER_ACTIONS),
+        "previous": [(LABELS[a], t) for a, t in PREVIOUS_STEP.items()],
+        "second": [
+            (LABELS[a], wording.format(amount=thresholds.get(key) or "the amount set in the rules"))
+            for a, (key, wording) in THRESHOLD_RULES.items()
+        ]
+        + [(LABELS[a], t) for a, t in ALWAYS_SECOND.items()],
+        "fresh": [LABELS[a] for a in FRESH_MFA_ACTIONS],
+        "former": sorted(
+            LABELS[a]
+            for a, g in policy.PERMISSIONS.items()
+            if policy.FORMER_OWNER in g and a in LABELS
+        ),
+    }

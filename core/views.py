@@ -8,6 +8,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET
 
+from community import site_time
 from core import policy
 from core.health import CLEARABLE as health_clearable
 from core.health import SCAN_ALERT_MINUTES, SCAN_STUCK_MINUTES, run_checks
@@ -28,6 +29,16 @@ def healthz(request: HttpRequest) -> JsonResponse:
     return JsonResponse({"status": "ok"})
 
 
+def zone_order(parts: list[dict]) -> list[dict]:
+    """The combined dashboard's two zones (D116): Board first for staff, unless
+    only Your home has overdue or soon-due items, then it comes first."""
+    by = {p["key"]: p for p in parts}
+    board, home = by.get("board"), by.get("home")
+    if board and home and home["urgent"] and not board["urgent"]:
+        return [home, board]
+    return [p for p in (board, home) if p]
+
+
 def home(request):
     if not request.user.is_authenticated:
         return render(request, "home.html", {})
@@ -35,9 +46,18 @@ def home(request):
 
     hour = timezone.localtime().hour
     greeting = "Good morning" if hour < 12 else "Good afternoon" if hour < 18 else "Good evening"
-    return render(
-        request, "home.html", {"dash": dashboard.build(request.user, request), "greeting": greeting}
-    )
+    dash = dashboard.build(request.user, request)
+    # The dashboard follows the mode (D116): Homeowner Mode shows "Your home",
+    # Board Mode the work part. Nothing is dropped from My items.
+    from core import navigation
+
+    mode = navigation.current_mode(request)
+    if mode and dash.get("parts"):
+        if navigation.combined_dashboard(request):
+            dash["parts"] = zone_order(dash["parts"])
+        else:
+            dash["parts"] = [p for p in dash["parts"] if p["key"] == mode]
+    return render(request, "home.html", {"dash": dash, "greeting": greeting})
 
 
 def _update_status():
@@ -209,7 +229,7 @@ def _send_test_email(request):
         messages.error(
             request,
             "The mail server refused or did not answer. Check the email settings on Keys and "
-            "connections (or the EMAIL_ settings in .env; see Outgoing email below) and try again.",
+            "connections (see Outgoing email below) and try again.",
         )
     if request.POST.get("next") == "server_tasks":
         return redirect("server_tasks")
@@ -313,11 +333,22 @@ def _server_errors_context() -> dict:
             errors.summary(since, order="recent", limit=SERVER_ERRORS_SHOWN)
         ),
         "server_errors_kinds": len(errors.summary(since)),
-        "site_tz": settings.TIME_ZONE,
+        "site_tz": site_time.name(),
     }
 
 
 SERVER_ERRORS_SHOWN = 25
+
+
+def _security_card() -> dict:
+    """D111/D112 on System status: the level and setup mode (no owner data)."""
+    from core import security_level, setup_mode
+
+    return {
+        "label": security_level.label(),
+        "pending": security_level.pending_lowering(),
+        "setup_mode": setup_mode.status(),
+    }
 
 
 @login_required
@@ -336,6 +367,8 @@ def system_status(request):
         return _clear_check(request)
     if request.method == "POST" and request.POST.get("action") == "scan_waiting":
         return _scan_waiting(request)
+    if request.method == "POST" and request.POST.get("action") == "provider_checks":
+        return _provider_checks_now(request)
     if request.method == "POST" and request.POST.get("action") in (
         "check_updates",
         "install_update",
@@ -369,11 +402,13 @@ def system_status(request):
             "jobs": jobs,
             "failed_jobs": failed_jobs,
             "thin": policy.thinly_covered_actions(),
+            "security": _security_card(),
             "email_redirect": bool(settings.EMAIL_REDIRECT_ALL_TO),
             "health": run_checks(),
             "clearable": health_clearable,
             "update": _update_status(),
             "can_run_task": policy.can(request.user, "system.run_task"),
+            "can_view_tasks": policy.can(request.user, "system.view_tasks"),
             "task_busy": _task_busy(),
             "last_restart": _last_restart(),
             "scanner": settings.DOCUMENT_SCANNER,
@@ -385,6 +420,79 @@ def system_status(request):
             **_server_errors_context(),
             **_monitoring_context(),
             "key_changes": _key_changes(),
+            "providers": _providers(),
+            "incidents": _open_incidents(request.user),
+        },
+    )
+
+
+def _providers() -> list:
+    """Automated provider tests (D107): each provider's newest result and
+    history strip. Operations words only."""
+    from core import provider_checks
+
+    try:
+        return provider_checks.overview()
+    except Exception:  # the page never fails on this panel
+        return []
+
+
+def _open_incidents(user) -> list:
+    """Open incidents (D108) for the System status link."""
+    try:
+        from core import incidents
+
+        return incidents.open_incidents(user)
+    except Exception:  # the page never fails on this panel
+        return []
+
+
+def _provider_checks_now(request):
+    from django.contrib import messages
+    from django.shortcuts import redirect
+
+    from core import provider_checks
+
+    if provider_checks.request_run(actor=request.user, request=request):
+        messages.success(
+            request, "Provider tests queued: results appear here within a few minutes."
+        )
+    else:
+        messages.info(
+            request,
+            "Provider tests were requested a moment ago or are already waiting: results "
+            "appear here within a few minutes.",
+        )
+    return redirect(reverse("system_status") + "#providers")
+
+
+@login_required
+def provider_checks_history(request):
+    """Provider test history (D107): sysadmins, like System status. Newest
+    first, 50 a page, a filter by provider. Operations words only."""
+    from core import provider_checks
+
+    policy.require(request.user, "system.view_status")
+    provider = request.GET.get("provider") or ""
+    if provider not in provider_checks.BY_KEY:
+        provider = ""
+    try:
+        page = max(1, min(int(request.GET.get("page") or 1), 1000))
+    except ValueError:
+        page = 1
+    rows, more = provider_checks.history(provider or None, page=page)
+    labels = {p.key: p.label for p in provider_checks.PROVIDERS}
+    return render(
+        request,
+        "core/provider_checks.html",
+        {
+            "rows": [(r, labels.get(r.provider, r.provider)) for r in rows],
+            "provider": provider,
+            "providers": [(p.key, p.label) for p in provider_checks.PROVIDERS],
+            "page": page,
+            "more": more,
+            "keep_days": provider_checks.KEEP_DAYS,
+            "site_tz": site_time.name(),
         },
     )
 
@@ -460,7 +568,7 @@ def ops_timeline(request):
             "page": page,
             "more": more,
             "window_days": timeline.WINDOW_DAYS,
-            "site_tz": settings.TIME_ZONE,
+            "site_tz": site_time.name(),
         },
     )
 
@@ -557,3 +665,33 @@ def _switch_off_warning(feature, open_item) -> str:
         count, one, many = open_item
         text += f" {count} {one if count == 1 else many}."
     return text + " Its records are kept and come back if you switch it on again."
+
+
+@login_required
+def subject_timeline(request, pk, kind):
+    """The unified history of one subject (D110), filtered to what the
+    viewer may see (core/subject_timeline.py). Viewing is not audited (like
+    the subject's own page); a filter by source."""
+    from core import subject_timeline as st
+
+    timeline = st.for_subject(kind, pk, request.user)
+    source = request.GET.get("source") or ""
+    rows = timeline.entries
+    if source in st.SOURCES:
+        rows = [e for e in rows if e.source == source]
+    else:
+        source = ""
+    from core.lists import paginate
+
+    page = paginate(request, rows, per_page=50)
+    return render(
+        request,
+        "core/subject_timeline.html",
+        {
+            "timeline": timeline,
+            "page": page,
+            "rows": page.object_list,
+            "source": source,
+            "sources": [(k, v) for k, v in st.SOURCES.items() if timeline.staff or k != "activity"],
+        },
+    )

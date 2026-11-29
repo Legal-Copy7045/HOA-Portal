@@ -14,7 +14,7 @@ from django.http import Http404
 from django.shortcuts import redirect, render
 
 from community import demo
-from core import backup_points, demo_reseed, fresh_mfa, host_tasks, policy
+from core import backup_points, demo_reseed, fresh_mfa, host_tasks, offsite, policy
 from core.models import HostTask
 
 HISTORY_ROWS = 50
@@ -67,8 +67,111 @@ def server_tasks(request):
             and not (status and status.state == HostTask.State.RUNNING),
             "agent_seen": host_tasks.agent_seen(),
             "backups": host_tasks.backups_overview(),
+            "schedule": _schedule_summary(),
             "update": _update_summary(),
         },
+    )
+
+
+def _schedule_summary() -> dict:
+    from core import backup_schedule
+
+    s = backup_schedule.BackupSchedule.get()
+    return {
+        "mode": s.mode,
+        "run_at": s.run_at,
+        "next": backup_schedule.next_run(),
+        "last": backup_schedule.last_backup_task(),
+        "last_prune": backup_schedule.last_prune_task(),
+        "local": backup_schedule.counts("local", s),
+        "offsite": backup_schedule.counts("offsite", s),
+    }
+
+
+class ScheduleForm(forms.Form):
+    mode = forms.ChoiceField(
+        label="Scheduled backup",
+        choices=[("daily", "Every day"), ("off", "Off (only when started by hand)")],
+    )
+    run_at = forms.TimeField(
+        label="Time of day",
+        widget=forms.TimeInput(attrs={"type": "time"}, format="%H:%M"),
+        help_text="The server's local time. The backup starts within a few minutes of it.",
+    )
+    # The floors (core.backup_schedule.FLOOR): 7 daily, 4 weekly, 3 monthly.
+    local_daily = forms.IntegerField(label="Daily", min_value=7, max_value=400)
+    local_weekly = forms.IntegerField(label="Weekly", min_value=4, max_value=400)
+    local_monthly = forms.IntegerField(label="Monthly", min_value=3, max_value=400)
+    offsite_daily = forms.IntegerField(label="Daily", min_value=7, max_value=400)
+    offsite_weekly = forms.IntegerField(label="Weekly", min_value=4, max_value=400)
+    offsite_monthly = forms.IntegerField(label="Monthly", min_value=3, max_value=400)
+
+
+@login_required
+def backup_schedule(request):
+    """Server tasks -> Backup schedule (D118): when the backup runs and how many
+    daily, weekly and monthly backups to keep, on the server and off-site; what
+    the counts would keep now, the next run and the last results. The board sees
+    it; sysadmins change it."""
+    from core import backup_schedule as schedule
+
+    policy.require(request.user, "system.view_tasks")
+    can_run = policy.can(request.user, "system.run_task")
+    current = schedule.BackupSchedule.get()
+    initial = {
+        "mode": current.mode,
+        "run_at": current.run_at,
+        **{
+            f: getattr(current, f)
+            for f in (
+                "local_daily",
+                "local_weekly",
+                "local_monthly",
+                "offsite_daily",
+                "offsite_weekly",
+                "offsite_monthly",
+            )
+        },
+    }
+    form = ScheduleForm(request.POST or None, initial=initial)
+    if request.method == "POST":
+        policy.require(request.user, "system.run_task")
+        if form.is_valid():
+            d = form.cleaned_data
+            try:
+                saved = schedule.save(
+                    mode=d["mode"],
+                    run_at=d["run_at"],
+                    local=(d["local_daily"], d["local_weekly"], d["local_monthly"]),
+                    offsite=(d["offsite_daily"], d["offsite_weekly"], d["offsite_monthly"]),
+                    actor=request.user,
+                    request=request,
+                )
+            except schedule.ScheduleError as exc:
+                form.add_error(None, str(exc))
+            else:
+                if saved.lowering is not None:
+                    messages.success(
+                        request,
+                        "Backup schedule saved. Keeping fewer backups than the defaults needs a "
+                        "board member to agree; it then takes effect after a 48-hour notice. "
+                        "Until then the current counts stay.",
+                    )
+                else:
+                    messages.success(request, "Backup schedule saved.")
+                return redirect("backup_schedule")
+    return render(
+        request,
+        "core/backup_schedule.html",
+        {
+            "form": form,
+            "can_run": can_run,
+            "summary": _schedule_summary(),
+            "keeps": schedule.will_keep(),
+            "offsite_configured": offsite.configured(),
+            "agent_warning": not host_tasks.agent_ok(),
+        },
+        status=400 if request.method == "POST" and form.errors else 200,
     )
 
 
@@ -278,6 +381,7 @@ def _backup_restore(request):
             "current": HistoryRow(status) if status else None,
             "last": HistoryRow(last) if last else None,
             "has_passkey": fresh_mfa.has_passkey(request.user),
+            "window_minutes": fresh_mfa.window_seconds(request, sensitive=True) // 60,
             "agent_warning": not host_tasks.agent_ok()
             and not (status and status.state == HostTask.State.RUNNING),
         },

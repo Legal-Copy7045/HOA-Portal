@@ -12,9 +12,10 @@
     </div>
   </div>
   {% workflow_stages batch %}
+  <div class="alert {% if next_step.mine %}warning{% else %}info{% endif %}" role="status" data-testid="next-step">{% icon "info" %}<span><strong>{% if next_step.mine %}Your next step{% else %}What happens next{% endif %}:</strong> {{ next_step.text }}{% if next_step.mine and next_step.anchor %} <a href="#{{ next_step.anchor }}">Go to it</a>{% endif %}</span></div>
   {% if error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
 
-  <section class="card"><h2>Approval</h2>
+  <section class="card" id="approval"><h2>Approval</h2>
     <p class="small">Needs {{ state.needed }} approval{{ state.needed|pluralize }} from board members other than the one who proposed it{% if batch.required_approvals > 1 %} (the total is at or over {{ batch.second_approval_cents|cents }}{% if batch.rule_citation %}, {{ batch.rule_citation }}{% endif %}){% endif %}.{% if batch.kind == "surplus" %} Every board member who owns a home here receives part of a surplus distribution, so such an approval is marked as a recipient's and the distribution then needs two.{% else %} An owner on the refunded account may not approve it.{% endif %}</p>
     {% if batch.kind == "surplus" %}<p class="small">Board resolution: {% if batch.resolution %}<a href="{% url 'resolutions' %}">{{ batch.resolution.number }}: {{ batch.resolution.title }}</a>{% else %}{{ batch.resolution_ref }}{% endif %}</p>{% endif %}
     {% if batch.note %}<p class="small">{{ batch.note|linebreaksbr }}</p>{% endif %}
@@ -26,14 +27,15 @@
     {% if own_refund %}<p class="board-note" data-testid="own-home-note">This refund is to you. {% own_home_note %}</p>{% endif %}
     {% if can_approve or can_decline %}
       {% include "partials/form_errors.html" with form=decision_form %}
-      <div class="actions">
-      {% if can_approve %}<form method="post" action="{% url 'disbursement_action' batch.pk 'approve' %}" class="inline-form" data-confirm="Approve paying {{ batch.total_cents|cents }}?{% if state.have|add:1 >= state.needed %} This is the last approval needed: statement credits post on the accounts now.{% endif %} {% acting_confirm %}">{% csrf_token %}<div><label for="approve-note">Note (optional)</label><input id="approve-note" name="note" maxlength="1000"></div><button type="submit">{% icon "check" %} {% for_board "Approve" %}{% if is_recipient %} (you are a recipient){% endif %}</button></form>{% endif %}
-      {% if can_decline %}<form method="post" action="{% url 'disbursement_action' batch.pk 'decline' %}" class="inline-form" data-confirm="{% acting_confirm "Decline this disbursement? It closes and nothing is paid; a corrected one must be proposed again." %}">{% csrf_token %}<div><label for="decline-note">Reason<span class="required-mark" aria-hidden="true">*</span></label><input id="decline-note" name="note" maxlength="1000" required></div><button type="submit" class="secondary">{% for_board "Decline" %}</button></form>{% endif %}
+      {# WP-014: full-width fields; the required Reason belongs to Decline only, so it shows after "Decline" is chosen. #}
+      <div class="decision-forms" data-testid="disbursement-decision">
+      {% if can_approve %}<form method="post" action="{% url 'disbursement_action' batch.pk 'approve' %}" class="decision-form" data-confirm="Approve paying {{ batch.total_cents|cents }}?{% if state.have|add:1 >= state.needed %} This is the last approval needed: statement credits post on the accounts now.{% endif %} {% acting_confirm %}">{% csrf_token %}<div class="field"><label for="approve-note">Note (optional)</label><input id="approve-note" name="note" maxlength="1000"></div><button type="submit">{% icon "check" %} {% for_board "Approve" %}{% if is_recipient %} (you are a recipient){% endif %}</button></form>{% endif %}
+      {% if can_decline %}<details class="decision-decline"{% if decision_form.errors %} open{% endif %}><summary class="btn secondary">{% for_board "Decline" %}…</summary><form method="post" action="{% url 'disbursement_action' batch.pk 'decline' %}" class="decision-form" data-confirm="{% acting_confirm "Decline this disbursement? It closes and nothing is paid; a corrected one must be proposed again." %}">{% csrf_token %}<div class="field"><label for="decline-note">Reason for declining<span class="required-mark" aria-hidden="true">*</span></label><input id="decline-note" name="note" maxlength="1000" required></div><button type="submit" class="secondary">{% for_board "Decline" %}</button></form></details>{% endif %}
       </div>
     {% endif %}
   </section>
 
-  <h2>Homes</h2>
+  <h2 id="homes">Homes</h2>
   <div class="table-card"><div class="table-wrap"><table class="stack-sm">
     <thead><tr><th scope="col">Home</th><th scope="col">Account</th><th scope="col">Paid by</th><th scope="col">Payee and address</th><th scope="col" class="num">Amount</th><th scope="col">Status</th></tr></thead>
     <tbody>{% for r in rows %}<tr>

@@ -78,6 +78,7 @@ def test_every_module_with_a_workflow_is_loaded_by_the_tracker():
         ("arc.arcrequest", "arc.models.ArcState"),
         ("compliance.violation", "compliance.models.ViolationState"),
         ("operations.ownerrequest", "operations.models.RequestState"),
+        ("governance.agendaitem", "governance.models_agenda.AgendaState"),
     ],
 )
 def test_tracked_state_machines_cover_every_state(model, choices):
@@ -139,6 +140,7 @@ PAGES = {
     "accounts.accountrecovery": "accounts/board/recovery.html",
     "accounts.mfareset": "accounts/board/reset_code.html",
     "operations.onboardinground": "operations/onboarding/vendor.html",
+    "governance.agendaitem": "governance/agenda/item.html",
 }
 
 

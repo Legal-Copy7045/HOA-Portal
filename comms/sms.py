@@ -150,18 +150,17 @@ def can_send() -> bool:
 
 
 def normalize_number(raw: str) -> str:
-    """US/Canada mobile numbers to +1XXXXXXXXXX; other countries in +E.164."""
-    value = (raw or "").strip()
-    digits = re.sub(r"\D", "", value)
-    if value.startswith("+") and not value.startswith("+1"):
-        if 8 <= len(digits) <= 15:
-            return "+" + digits
-        raise ValidationError("Enter a mobile number, for example 215-555-0123.")
-    if len(digits) == 11 and digits.startswith("1"):
-        digits = digits[1:]
-    if len(digits) != 10 or digits[0] in "01" or digits[3] in "01":
-        raise ValidationError("Enter a 10-digit mobile number, for example 215-555-0123.")
-    return "+1" + digits
+    """US/Canada mobile numbers to +1XXXXXXXXXX; other countries in +E.164
+    (core/phones.py, the same rules as every phone field)."""
+    from core import phones
+
+    try:
+        number = phones.normalize(raw, what="mobile number")
+    except phones.PhoneError as exc:
+        raise ValidationError(str(exc)) from exc
+    if not number:
+        raise ValidationError(f"Enter a mobile number, for example {phones.EXAMPLE}.")
+    return number
 
 
 def masked(number: str) -> str:

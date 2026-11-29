@@ -268,7 +268,7 @@ def test_owner_adds_and_removes_own_contact_methods(client, w):
 
 def test_owner_cannot_remove_someone_elses_contact_method(client, w):
     method = services.add_contact_method(
-        _person(w["other_owner"]), kind="phone", value="555-0199", actor=SYSTEM
+        _person(w["other_owner"]), kind="phone", value="215-555-0199", actor=SYSTEM
     )
     client.force_login(w["owner"])
     assert client.post(reverse("contact_method_remove", args=[method.pk])).status_code == 404

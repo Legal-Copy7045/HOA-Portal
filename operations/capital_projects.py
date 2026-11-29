@@ -122,10 +122,14 @@ def change_order_status(co: ChangeOrder) -> str:
     decisions = list(co.decisions.all())
     if any(d.decision == ChangeOrderDecision.DECLINE for d in decisions):
         return "declined"
-    if sum(1 for d in decisions if d.decision == ChangeOrderDecision.APPROVE) >= (
-        co.required_approvals
-    ):
+    approvals = sum(1 for d in decisions if d.decision == ChangeOrderDecision.APPROVE)
+    if approvals >= co.required_approvals:
         return "approved"
+    if approvals:
+        from core import setup_mode
+
+        if setup_mode.approved_alone(co, "capital.change_order"):
+            return "approved"  # initial setup mode (D112)
     return "pending"
 
 
@@ -342,21 +346,27 @@ def approve(project: CapitalProject, *, actor, request=None) -> CapitalProject:
             raise ProjectError("Only a planned project can be approved.")
         if not project.required_approvals or not project.resolution_ref:
             raise ProjectError("Send it for approval with the board resolution first.")
+        from core import setup_mode
+
         required = max(project.required_approvals, approvals_needed(project.budget_cents))
-        if current_approvals(project).filter(approver=actor).exists():
-            raise ProjectError("You have already approved this project.")
-        try:
-            with transaction.atomic():
-                CapitalProjectApproval.objects.create(
-                    project=project,
-                    approver=actor,
-                    budget_cents=project.budget_cents,
-                    resolution_ref=project.resolution_ref,
-                )
-        except IntegrityError as exc:
-            raise ProjectError("You have already approved this project.") from exc
+        alone = setup_mode.may_act_alone(actor, request)
+        if current_approvals(project).filter(approver=actor).exists() and not alone:
+            raise ProjectError(setup_mode.refusal("You have already approved this project."))
+        if not current_approvals(project).filter(approver=actor).exists():
+            try:
+                with transaction.atomic():
+                    CapitalProjectApproval.objects.create(
+                        project=project,
+                        approver=actor,
+                        budget_cents=project.budget_cents,
+                        resolution_ref=project.resolution_ref,
+                    )
+            except IntegrityError as exc:
+                raise ProjectError("You have already approved this project.") from exc
         count = current_approvals(project).count()
-        if count >= required:
+        if count < required and alone:
+            setup_mode.record_alone(actor, request, "capital.approve", project)
+        if count >= required or alone:
             CapitalProject.objects.filter(pk=project.pk).update(
                 state=ProjectState.APPROVED, state_changed_at=timezone.now()
             )
@@ -475,8 +485,13 @@ def decide_change(co: ChangeOrder, *, decision: str, actor, note: str = "", requ
     require(actor, "capital_project.approve")
     if decision not in (ChangeOrderDecision.APPROVE, ChangeOrderDecision.DECLINE):
         raise ProjectError("Approve or decline.")
-    if co.proposed_by_id == actor.pk:
-        raise ProjectError("Another board member decides a change order you proposed.")
+    from core import setup_mode
+
+    alone = decision == ChangeOrderDecision.APPROVE and setup_mode.may_act_alone(actor, request)
+    if co.proposed_by_id == actor.pk and not alone:
+        raise ProjectError(
+            setup_mode.refusal("Another board member decides a change order you proposed.")
+        )
     if decision == ChangeOrderDecision.DECLINE and not note.strip():
         raise ProjectError("Give the reason for declining.")
     with transaction.atomic():
@@ -492,6 +507,8 @@ def decide_change(co: ChangeOrder, *, decision: str, actor, note: str = "", requ
                 ChangeOrderDecision.objects.create(
                     change_order=co, decision=decision, by=actor, note=note.strip()
                 )
+                if alone and change_order_status(co) == "pending":
+                    setup_mode.record_alone(actor, request, "capital.change_order", co)
         except IntegrityError as exc:
             raise ProjectError("You have already decided this change order.") from exc
     record_event(
@@ -608,6 +625,7 @@ def my_items(user) -> list:
                 "warning",
                 nav="capital_projects",
                 icon="wrench",
+                decision=("capital_project", project.pk),
             )
         )
     for co in (

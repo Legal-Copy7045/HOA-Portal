@@ -1,0 +1,432 @@
+"""Pages of release 0.49.0: the audit export (D105), anomaly checks (D106),
+and the budget and reserve changes the owner asked for (D115). Every view
+checks its permission first; each service checks it again."""
+
+from __future__ import annotations
+
+import datetime
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.http import FileResponse, Http404
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from core import conflicts, features, policy
+from core.money import parse_cents
+from ledger import anomalies, budget_versions, reserve_minimum
+from ledger.books import audit_export, periods
+from ledger.models import AnomalyFinding, AuditExport, Budget, BudgetLine, ReserveExcess
+
+OWN_NOTE = "This finding is about your own action or home: another board member decides it."
+
+
+def _feature(key, request):
+    if not features.enabled(key, request):
+        raise Http404
+
+
+def _date(value) -> datetime.date | None:
+    try:
+        return datetime.date.fromisoformat((value or "").strip())
+    except ValueError:
+        return None
+
+
+def _cents(value) -> int:
+    text = (value or "").strip()
+    if not text:
+        raise ValueError("Enter an amount.")
+    return parse_cents(text)
+
+
+def _resolution(request):
+    from governance.models import Resolution
+
+    pk = (request.POST.get("resolution") or "").strip()
+    return Resolution.objects.filter(pk=pk).first() if pk.isdigit() else None
+
+
+def _resolutions():
+    from governance.models import Resolution
+
+    return Resolution.objects.order_by("-adopted_on", "-id")[:50]
+
+
+# --- Audit export (D105) ------------------------------------------------------------------
+
+
+@login_required
+def audit_exports(request):
+    """GET lists the exports; POST asks for one (fiscal year or dates)."""
+    policy.require(request.user, "books.audit_export")
+    _feature("financial_statements", request)
+    if request.method == "POST":
+        year = (request.POST.get("year") or "").strip()
+        try:
+            if year:
+                start, end = periods.year_bounds(int(year))
+                end = min(end, timezone.localdate())
+            else:
+                start, end = _date(request.POST.get("start")), _date(request.POST.get("end"))
+                if start is None or end is None:
+                    raise audit_export.AuditExportError(
+                        "Choose a fiscal year, or a start and an end date."
+                    )
+            audit_export.request_export(start, end, actor=request.user, request=request)
+            messages.success(
+                request, "Export requested: it is built in the background; refresh in a minute."
+            )
+        except (audit_export.AuditExportError, ValueError) as exc:
+            messages.error(request, str(exc) or "Choose a fiscal year.")
+        return redirect("audit_exports")
+    today = timezone.localdate()
+    rows = [
+        {"export": e, "status": audit_export.status(e), "result": getattr(e, "result", None)}
+        for e in AuditExport.objects.select_related("result")[:20]
+    ]
+    return render(
+        request,
+        "ledger/books/audit_exports.html",
+        {
+            "rows": rows,
+            "years": list(
+                range(periods.fiscal_year_of(today), periods.fiscal_year_of(today) - 6, -1)
+            ),
+            "today": today,
+        },
+    )
+
+
+@login_required
+def audit_export_download(request, pk):
+    policy.require(request.user, "books.audit_export")
+    _feature("financial_statements", request)
+    export = get_object_or_404(AuditExport, pk=pk)
+    try:
+        fh = audit_export.open_for_download(export, actor=request.user, request=request)
+    except audit_export.AuditExportError as exc:
+        messages.error(request, str(exc))
+        return redirect("audit_exports")
+    name = f"audit-export-{export.label.replace(' ', '_')}-{export.pk}.zip"
+    return FileResponse(fh, as_attachment=True, filename=name, content_type="application/zip")
+
+
+# --- Anomaly checks (D106) ----------------------------------------------------------------
+
+
+@login_required
+def anomalies_page(request):
+    policy.require(request.user, "anomaly.view")
+    _feature(anomalies.FEATURE, request)
+    if request.method == "POST":
+        policy.require(request.user, "anomaly.run")
+        found = anomalies.run(actor=request.user, request=request)
+        messages.success(request, f"Checks ran: {found.found if found else 0} new finding(s).")
+        return redirect("anomalies")
+    show = request.GET.get("show", "open")
+    qs = AnomalyFinding.objects.for_user(request.user).select_related("lot", "decision")
+    if show == "open":
+        qs = qs.filter(decision__isnull=True)
+    rows = [
+        {
+            "f": f,
+            "label": anomalies.RULE_LABELS.get(f.rule, f.rule),
+            "own": conflicts.own_matter(request.user, f),
+        }
+        for f in qs[:200]
+    ]
+    return render(
+        request,
+        "ledger/anomalies.html",
+        {
+            "rows": rows,
+            "show": show,
+            "can_run": policy.can(request.user, "anomaly.run"),
+            "can_decide": policy.can(request.user, "anomaly.decide"),
+        },
+    )
+
+
+@login_required
+def anomaly_detail(request, pk):
+    policy.require(request.user, "anomaly.view")
+    _feature(anomalies.FEATURE, request)
+    finding = get_object_or_404(AnomalyFinding.objects.for_user(request.user), pk=pk)
+    if request.method == "POST":
+        try:
+            anomalies.decide(
+                finding,
+                outcome=request.POST.get("outcome", ""),
+                reason=request.POST.get("reason", ""),
+                due_date=_date(request.POST.get("due_date")),
+                actor=request.user,
+                request=request,
+            )
+            messages.success(request, "Decision recorded.")
+        except anomalies.AnomalyError as exc:
+            messages.error(request, str(exc))
+        return redirect("anomaly_detail", pk=finding.pk)
+    own = conflicts.own_matter(request.user, finding)
+    return render(
+        request,
+        "ledger/anomaly_detail.html",
+        {
+            "f": finding,
+            "label": anomalies.RULE_LABELS.get(finding.rule, finding.rule),
+            "decision": getattr(finding, "decision", None)
+            if not anomalies.is_open(finding)
+            else None,
+            "can_decide": policy.can(request.user, "anomaly.decide") and not own,
+            "own_note": OWN_NOTE if own else "",
+        },
+    )
+
+
+# --- Budgets (D115) -----------------------------------------------------------------------
+
+
+@login_required
+@require_POST
+def budget_action(request, pk):
+    """Draft edits (board or manager), Balance to Zero, and restatement (board)."""
+    policy.require(request.user, "budget.draft")
+    budget = get_object_or_404(Budget, pk=pk)
+    action = request.POST.get("action", "")
+    try:
+        if action in ("save_line", "remove_line"):
+            line = get_object_or_404(BudgetLine, pk=request.POST.get("line") or 0, budget=budget)
+            if action == "remove_line":
+                budget_versions.remove_line(line, actor=request.user, request=request)
+                messages.success(request, "Line removed.")
+            else:
+                months = budget_versions.parse_months(request.POST, "m")
+                annual = None if months else _cents(request.POST.get("annual"))
+                budget_versions.save_line(
+                    line,
+                    name=request.POST.get("name"),
+                    annual_cents=annual,
+                    month_cents=months,
+                    actor=request.user,
+                    request=request,
+                )
+                messages.success(request, "Line saved.")
+        elif action == "balance":
+            r = budget_versions.balance_to_zero(
+                budget,
+                shortfall=request.POST.get("shortfall", ""),
+                actor=request.user,
+                request=request,
+            )
+            messages.success(
+                request, f"Balanced: {r['line'].name} changed by ${r['amount_cents'] / 100:,.2f}."
+            )
+        elif action == "restate":
+            annual = {}
+            for line in budget.lines.all():
+                raw = (request.POST.get(f"annual_{line.pk}") or "").strip()
+                if raw:
+                    annual[line.pk] = parse_cents(raw)
+            effective = _date(request.POST.get("effective_on"))
+            if effective is None:
+                raise budget_versions.BudgetError("Enter the date the restatement takes effect.")
+            budget_versions.restate(
+                budget,
+                annual=annual,
+                resolution=_resolution(request),
+                resolution_ref=request.POST.get("resolution_ref", ""),
+                effective_on=effective,
+                reason=request.POST.get("reason", ""),
+                actor=request.user,
+                request=request,
+            )
+            messages.success(request, "Budget restated: a new version is recorded.")
+        else:
+            raise Http404
+    except (budget_versions.BudgetError, ValueError) as exc:
+        messages.error(request, str(exc) or "Check the amounts.")
+    return redirect("budget_detail", pk=budget.pk)
+
+
+@login_required
+def budget_versions_page(request, pk):
+    policy.require(request.user, "finance.view")
+    budget = get_object_or_404(Budget, pk=pk)
+    versions = list(budget.versions.select_related("resolution", "recorded_by"))
+    rows = []
+    a = b = None
+    if len(versions) >= 2:
+        by_n = {v.number: v for v in versions}
+        try:
+            a = by_n.get(int(request.GET.get("a") or versions[-2].number))
+            b = by_n.get(int(request.GET.get("b") or versions[-1].number))
+        except ValueError:
+            raise Http404 from None
+        if a and b:
+            rows = budget_versions.compare(a, b)
+    return render(
+        request,
+        "ledger/budget_versions.html",
+        {"budget": budget, "versions": versions, "rows": rows, "a": a, "b": b},
+    )
+
+
+# --- Reserve minimum (D115) ---------------------------------------------------------------
+
+
+@login_required
+@require_POST
+def reserve_minimum_action(request):
+    policy.require(request.user, "reserves.view")
+    _feature("reserves", request)
+    action = request.POST.get("action", "")
+    try:
+        if action == "adopt":
+            policy.require(request.user, "reserves.manage")
+            reserve_minimum.adopt(
+                amount_cents=_cents(request.POST.get("amount")),
+                resolution=_resolution(request),
+                resolution_ref=request.POST.get("resolution_ref", ""),
+                effective_on=_date(request.POST.get("effective_on")),
+                actor=request.user,
+                request=request,
+            )
+            messages.success(request, "Reserve minimum recorded.")
+        elif action == "year_end_minimum":
+            from ledger import year_end
+
+            prop = year_end.propose_minimum(
+                fiscal_year=year_end.ended_year(),
+                amount_cents=_cents(request.POST.get("amount")),
+                actor=request.user,
+                request=request,
+            )
+            messages.success(request, "On the board agenda: " + year_end.title(prop) + ".")
+            return redirect(reverse("reserve_plan") + "#year-end")
+        elif action == "year_end_sweep":
+            from ledger import year_end
+
+            policy.require(request.user, "reserves.manage")
+            prop = year_end.propose_sweep(
+                year_end.ended_year(), actor=request.user, request=request
+            )
+            messages.success(request, "On the board agenda: " + year_end.title(prop) + ".")
+            return redirect(reverse("reserve_plan") + "#year-end")
+        elif action == "propose":
+            policy.require(request.user, "disbursement.propose")
+            excess = get_object_or_404(ReserveExcess, pk=request.POST.get("excess") or 0)
+            row = reserve_minimum.propose(excess, actor=request.user, request=request)
+            messages.success(request, "Credits proposed: the board approves them on Disbursements.")
+            return redirect(reverse("disbursement_detail", args=[row.batch_id]))
+        else:
+            raise Http404
+    except ValueError as exc:  # the services' refusals (disbursements' too)
+        messages.error(request, str(exc) or "Check the amount.")
+    return redirect(reverse("reserve_plan") + "#minimum")
+
+
+def reserve_context(request) -> dict:
+    """Extra context for the Reserve page (reserve_views._render_plan)."""
+    return {
+        "minimum": reserve_minimum.status(),
+        "excess_waiting": reserve_minimum.waiting(),
+        "can_propose": policy.can(request.user, "disbursement.propose"),
+        "resolutions": _resolutions(),
+        "budget_contribution": _budget_contribution(),
+        "year_end": _year_end_context(),
+    }
+
+
+def _year_end_context() -> dict:
+    from governance.models import AgendaItem
+    from ledger import year_end
+    from ledger.models import YearEndStep
+
+    fy = year_end.ended_year()
+    steps = []
+    for step in YearEndStep:
+        prop = year_end.latest(step, fy)
+        item = None
+        blocked = ""
+        if prop is not None:
+            item = (
+                AgendaItem.objects.unscoped("reserve page: year-end items")
+                .filter(source_key=year_end.SOURCE[step], source_id=prop.pk)
+                .order_by("-pk")
+                .first()
+            )
+            if not hasattr(prop, "outcome"):
+                blocked = {
+                    YearEndStep.SWEEP: year_end.sweep_blocked,
+                    YearEndStep.CREDIT: year_end.credit_blocked,
+                }.get(step, lambda p: "")(prop)
+        steps.append(
+            {
+                "label": step.label,
+                "proposal": prop,
+                "title": year_end.title(prop) if prop else "",
+                "item": item,
+                "state": item.get_state_display() if item else "",
+                "blocked": blocked,
+            }
+        )
+    return {"fiscal_year": fy, "steps": steps, "transit": year_end.open_expected()}
+
+
+def _budget_contribution():
+    fy = periods.fiscal_year_of(timezone.localdate())
+    cents = budget_versions.reserve_contribution(fy)
+    return None if cents is None else {"fiscal_year": fy, "cents": cents}
+
+
+# --- Accounting setup: expense and income lines (D115) --------------------------------------
+
+
+@login_required
+def accounting_lines(request):
+    """The chart's expense lines (the categories invoices and budget lines
+    use) created and edited here as on the budget page, through the same
+    service; income lines are the budget's income sources and the books'
+    income categories."""
+    from ledger.books.models import CategoryKind, GLCategory
+    from ledger.models import IncomeSource
+    from operations import services as ops
+    from operations.models import ExpenseCategory
+
+    policy.require(request.user, "finance.view")
+    if request.method == "POST":
+        policy.require(request.user, "budget.manage")
+        try:
+            if request.POST.get("category"):
+                cat = get_object_or_404(ExpenseCategory, pk=request.POST["category"])
+                ops.update_category(
+                    cat,
+                    name=request.POST.get("name", ""),
+                    active=bool(request.POST.get("active")),
+                    actor=request.user,
+                    request=request,
+                )
+                messages.success(request, "Expense line saved.")
+            else:
+                ops.save_category(
+                    code=request.POST.get("code", ""),
+                    name=request.POST.get("name", ""),
+                    actor=request.user,
+                    request=request,
+                )
+                messages.success(request, "Expense line added.")
+        except ops.OperationsError as exc:
+            messages.error(request, str(exc))
+        return redirect("accounting_lines")
+    return render(
+        request,
+        "ledger/accounting_lines.html",
+        {
+            "categories": ExpenseCategory.objects.order_by("code"),
+            "income_sources": IncomeSource.choices,
+            "income_categories": GLCategory.objects.filter(kind=CategoryKind.INCOME),
+            "can_manage": policy.can(request.user, "budget.manage"),
+        },
+    )

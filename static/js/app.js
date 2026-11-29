@@ -2,6 +2,20 @@
 // limits. No inline scripts (CSP).
 (function () {
   "use strict";
+  // Homeowner / Board Mode switch (D116): a radio group; the arrow keys move
+  // the choice (the form then submits, which reloads in the new mode).
+  var modeSwitch = document.querySelector("[data-mode-switch]");
+  if (modeSwitch) {
+    modeSwitch.addEventListener("keydown", function (event) {
+      var keys = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
+      if (!(event.key in keys)) { return; }
+      var radios = Array.prototype.slice.call(modeSwitch.querySelectorAll("[role=radio]"));
+      var at = radios.indexOf(document.activeElement);
+      if (at < 0) { return; }
+      event.preventDefault();
+      radios[(at + keys[event.key] + radios.length) % radios.length].click();
+    });
+  }
   var shell = document.querySelector(".shell");
   var sidebar = document.getElementById("sidebar");
   var button = document.querySelector("[data-nav-toggle]");

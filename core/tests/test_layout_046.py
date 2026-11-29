@@ -39,16 +39,20 @@ def _rule(key, value, citation="Declaration §6.6 (test)"):
     community.set_rule(key=key, value=value, citation=citation, actor=SYSTEM)
 
 
-def _html(client, user, url):
+def _html(client, user, url, mode=None):
     client.force_login(user)
+    if mode:  # Homeowner or Board Mode (D116), through the switch
+        client.post(reverse("ui_mode"), {"mode": mode, "next": "/"})
     response = client.get(url)
     assert response.status_code == 200, url
     return response.content.decode()
 
 
-def _nav(rf, user, path="/"):
+def _nav(rf, user, path="/", mode=None):
     request = rf.get(path)
     request.user = user
+    if mode:
+        request._ui_mode = mode  # what the session would hold (D116)
     return navigation.build(request)
 
 
@@ -83,8 +87,9 @@ def test_the_current_pages_section_is_the_one_open(rf, w):
     assert finance["current"] and [i["label"] for i in finance["items"] if i["current"]] == [
         "Collections"
     ]
-    nav = _nav(rf, w["board"], reverse("my_account"))
-    assert [s["title"] for s in nav["sections"] if s["title"] and s["open"]] == ["My home"]
+    nav = _nav(rf, w["board"], reverse("my_account"), mode="home")
+    opened = [s["title"] for s in nav["sections"] if s["title"] and s["open"]]
+    assert "My home" in opened  # Homeowner Mode draws and opens what an owner sees
 
 
 def test_owner_sections_are_unchanged(rf, w):
@@ -96,14 +101,14 @@ def test_owner_sections_are_unchanged(rf, w):
     assert not nav["work_first"]
 
 
-def test_staff_menu_puts_work_before_their_own_home(client, w):
-    html = _html(client, w["board"], reverse("home"))
+def test_staff_menu_draws_work_in_board_mode_and_their_own_home_in_homeowner_mode(client, w):
+    html = _html(client, w["board"], reverse("home"), mode="board")
     nav_html = html.split('<nav class="nav">')[1].split("</nav>")[0]
     assert nav_html.index("My items") < nav_html.index('id="nav-work-h"')
-    assert nav_html.index('data-nav-group="association"') < nav_html.index(
-        'data-nav-group="my-home"'
-    )
-    assert 'data-testid="nav-own"' in nav_html
+    assert 'data-nav-group="association"' in nav_html and 'data-nav-group="my-home"' not in nav_html
+    home = _html(client, w["board"], reverse("home"), mode="home")
+    nav_html = home.split('<nav class="nav">')[1].split("</nav>")[0]
+    assert 'data-nav-group="my-home" open' in nav_html and 'id="nav-work-h"' not in nav_html
     owner = _html(client, w["owner"], reverse("home"))
     assert 'data-testid="nav-own"' not in owner and 'data-nav-group="my-home" open' in owner
 
@@ -178,28 +183,34 @@ def _many_items(monkeypatch, *, board=0, home=0, overdue=0, area="Invoices"):
 
 def test_board_dashboard_summarises_my_items_instead_of_copying_it(client, w, monkeypatch):
     _many_items(monkeypatch, board=12, home=5)
-    html = _html(client, w["board"], reverse("home"))
+    html = _html(client, w["board"], reverse("home"), mode="board")
     shown = re.findall(r"Board item \d+", html)
     assert len(shown) == 3 and len(set(shown)) == 3  # the top three, once each
-    assert len(re.findall(r"Home item \d+", html)) == 3
     assert "Showing 3 of 12 · See all in My items" in html
-    assert "Showing 3 of 5 · See all in My items" in html
+    home = _html(client, w["board"], reverse("home"), mode="home")  # the dashboard follows the mode
+    assert len(re.findall(r"Home item \d+", home)) == 3
+    assert "Showing 3 of 5 · See all in My items" in home
+    html += home
     assert html.count(f'href="{reverse("my_items")}"') >= 2
 
 
 def test_board_dashboard_order(client, w, monkeypatch):
     _many_items(monkeypatch, board=4, home=2)
-    html = _html(client, w["board"], reverse("home"))
-    order = ['id="part-board"', 'id="part-home"', 'id="finance-glance"']
-    positions = [html.index(marker) for marker in order]
-    assert positions == sorted(positions)
+    board_html = _html(client, w["board"], reverse("home"), mode="board")
+    html = _html(client, w["board"], reverse("home"), mode="home")
+    assert 'id="part-board"' in board_html and 'id="part-home"' not in board_html
+    assert board_html.index('id="part-board"') < board_html.index('id="finance-glance"')
+    assert 'id="part-home"' in html and 'id="part-board"' not in html
+    assert 'id="finance-glance"' not in html  # the glance is Board Mode's
+    html = board_html
     if 'id="getting-started"' in html:
         assert html.index('id="finance-glance"') < html.index('id="getting-started"')
         # One line for staff: no copy of the steps (they are My items' too).
         part = html.split('id="getting-started"')[1].split("</section>")[0]
         assert 'class="list checklist"' not in part
     # The balance tile sits in Your home, not on its own before it.
-    assert html.index('id="part-home"') < html.index('data-testid="home-balances"')
+    home = _html(client, w["board"], reverse("home"), mode="home")
+    assert home.index('id="part-home"') < home.index('data-testid="home-balances"')
 
 
 def test_groups_link_to_their_card_on_my_items(w, monkeypatch):

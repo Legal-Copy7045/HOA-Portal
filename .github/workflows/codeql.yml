@@ -14,6 +14,6 @@ jobs:
       contents: read
       actions: read  # the action reads its own workflow run (required in private repositories)
       security-events: write  # the action's status reports (and uploads, once enabled)
-    uses: Legal-Copy7045/project-standards/.github/workflows/codeql.yml@bba160b88041c0564769d6415d5f7f6514144cbb  # v1.2.2
+    uses: Legal-Copy7045/project-standards/.github/workflows/codeql.yml@d2fcec8728f2702eb52df5a553baf2976ed6e5cf  # v1.4.0
     with:
       languages: '["actions", "python", "javascript-typescript"]'

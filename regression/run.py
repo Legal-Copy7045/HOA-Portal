@@ -947,18 +947,57 @@ def chosen_stages(argv: list[str] | None = None) -> list[str]:
 
 # --- after the stages: the standard's tooling (STANDARD.md 3.3) ----------------------------
 
-TOOLING = {"brief", "report", "log", "summary", "manual", "schema", "walkthrough-due"}
+TOOLING = {
+    "brief",
+    "report",
+    "log",
+    "summary",
+    "manual",
+    "schema",
+    "walkthrough-due",
+    "full-check-due",
+}
+
+
+def report_tz() -> str:
+    """The reports' time zone (D125): REPORT_TZ when set, else the community's own
+    time zone (Community details, read with the portal's code; skipped quietly when
+    there is no database to ask), else profile.yaml's report_tz, else UTC."""
+    chosen = os.environ.get("REPORT_TZ")
+    if chosen:
+        return chosen
+    try:
+        out = subprocess.run(  # nosec B603
+            [
+                sys.executable,
+                "manage.py",
+                "shell",
+                "-c",
+                "from community import site_time; print('TZ=' + site_time.name())",
+            ],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        out = ""
+    for line in out.splitlines():
+        if line.startswith("TZ=") and line[3:].strip():
+            return line[3:].strip()
+    return standard.profile().get("report_tz", "UTC")
 
 
 def report(argv: list[str]) -> int:
     """`run.py report [--walkthrough]`: this project's own reports (they read the
-    standard findings files too), in the profile's time zone."""
+    standard findings files too), in REPORT_TZ, else the community's time zone."""
     parser = argparse.ArgumentParser(prog="run.py report")
     parser.add_argument("--walkthrough", action="store_true")
     parser.add_argument("--simulation", action="store_true")
     parser.add_argument("--no-thumbs", action="store_true")
     args = parser.parse_args(argv)
-    env = {"REPORT_TZ": os.environ.get("REPORT_TZ") or standard.profile().get("report_tz", "UTC")}
+    env = {"REPORT_TZ": report_tz()}
     if args.simulation:
         return subprocess.run(  # nosec B603
             [sys.executable, str(HERE / "simulation" / "report.py")], cwd=ROOT, check=False
@@ -1068,6 +1107,12 @@ def tooling(argv: list[str]) -> int:
         return report(argv[1:])
     if argv[0] == "log":
         return log(argv[1:])
+    if argv[0] == "full-check-due":
+        # This project's rule (release_logs.py, kept under beyond:) answers the
+        # standard's question the same way: exit 0 and the reasons if due, 3 if not.
+        import release_logs
+
+        return release_logs.full_check_due(argv[1:])
     return standard.main(argv)
 
 

@@ -266,9 +266,14 @@ def test_the_board_sees_the_restore_in_the_history(client, admin, board):
 
 def test_a_restored_row_without_its_requester_still_shows(client, admin):
     HostTask.objects.create(
-        kind="restore_backup", requested_by=None, backup=f"local:{OLD}", state="succeeded"
+        kind="restore_backup",
+        requested_by=None,
+        requested_by_user_id=987654,
+        backup=f"local:{OLD}",
+        state="succeeded",
     )
     client.force_login(admin)
+    # D118: a row with no login at all is the portal's own backup schedule.
     assert "a login not in this data" in client.get("/ops/tasks/").content.decode()
 
 
@@ -377,3 +382,8 @@ def test_restore_point_labels():
     assert backup_points.label(f"offsite:{OLD}") == "Nov 20, 2026 02:30 UTC, off-site copy"
     assert backup_points.find("local:../x") is None
     assert task_mail.duration_text(None, None) == "unknown"
+
+
+@pytest.fixture(autouse=True)
+def _at_high_security_level(high_security_level):
+    """These tests describe the High security level's rules (D111)."""

@@ -48,6 +48,49 @@ def cents_plain(value) -> str:
     return f"{sign}{value // 100}.{value % 100:02d}"
 
 
+def _logo_size(logo, size: int) -> tuple[int, int]:
+    """Width and height in pixels for a logo shown ``size`` px high."""
+    ratio = (logo.width / logo.height) if logo.width and logo.height else 1
+    return max(1, round(size * min(ratio, 6))), size
+
+
+@register.simple_tag
+def site_logo_img(size: int = 34, extra_class: str = ""):
+    """{% site_logo_img 34 %} -> the logo picture alone, ``size`` px high
+    (the uploaded logo, else the default leaf mark; D126). The picture's text
+    alternative is empty: the association's name is printed beside it."""
+    from django.utils.html import format_html
+
+    from community import branding
+
+    logo = branding.logo("mark")
+    width, height = _logo_size(logo, int(size))
+    return format_html(
+        '<img class="site-logo-img {}" src="{}" width="{}" height="{}" alt="">',
+        extra_class,
+        logo.url,
+        width,
+        height,
+    )
+
+
+@register.simple_tag
+def site_logo(kind: str = "lockup", size: int = 34):
+    """{% site_logo %} -> the logo with the association's name as text beside
+    it ("lockup", the default), or {% site_logo "mark" 32 %} for the picture
+    alone. The name comes from settings, never from the picture, unless the
+    uploaded picture already contains it."""
+    from django.template.loader import render_to_string
+
+    from community import branding
+
+    logo = branding.logo(kind if kind in ("mark", "lockup") else "lockup")
+    width, height = _logo_size(logo, int(size))
+    return render_to_string(
+        "partials/site_logo.html", {"logo": logo, "width": width, "height": height}
+    )
+
+
 @register.simple_tag
 def icon(name: str, extra_class: str = ""):
     """{% icon "home" %} -> inline <svg> using the self-hosted sprite."""
@@ -87,6 +130,11 @@ _TONES = {
         "success",
         "active",  # bank feed connection
         "succeeded",  # server task
+        "committed",  # statement import (D123)
+        "task",  # an anomaly finding turned into a task (D106)
+        "recorded",  # board agenda item (D124)
+        "noted",  # board agenda item discussed, no decision
+        "answered",  # owner's topic request answered
     },
     "info": {"nominations"},
     "warning": {
@@ -104,6 +152,8 @@ _TONES = {
         "payment_plan",
         "awaiting_approval",
         "awaiting_code",
+        "mapping",  # statement import: columns to choose (D123)
+        "preview",  # statement import: waiting for a person to confirm
         "open",
         "pending",
         "queued",
@@ -118,10 +168,16 @@ _TONES = {
         "requested",  # server task
         "running",  # server task
         "invited",  # vendor onboarding (D79)
+        "approved_pending_permit",  # ARC: waiting for the township permit (D119)
+        "permit_review",  # ARC: the permit is being checked (D119)
         "returned",  # vendor onboarding: back with the vendor
         "planned",  # capital project (D83)
         "reported",  # insurance claim (D85)
         "under_review",  # insurance claim (D85)
+        "proposed",  # board agenda item (D124)
+        "sent",  # board agenda item sent for approval
+        "considering",  # owner's topic request being considered
+        "lapsed",  # written consent without the approvals by its deadline
     },
     "danger": {
         "denied",
@@ -142,12 +198,14 @@ _TONES = {
     },
     "neutral": {
         "void",
+        "discarded",  # statement import (D123)
         "withdrawn",
         "cancelled",
         "revoked",
         "dropped",
         "unscanned",
         "disconnected",
+        "no_response",  # an ARC neighbor who did not answer (0.48.0)
     },
 }
 _LABELS = {
@@ -228,6 +286,14 @@ def list_messages(messages) -> dict:
     for message in messages:
         (errors if "error" in (message.tags or "").split() else others).append(message)
     return {"errors": errors, "others": others}
+
+
+@register.filter
+def phone(value) -> str:
+    """A stored phone number for people: (215) 555-0100 (core/phones.py)."""
+    from core import phones
+
+    return phones.display(str(value or ""))
 
 
 @register.filter

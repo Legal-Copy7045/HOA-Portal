@@ -2,6 +2,8 @@
 
 from procrastinate.contrib.django import app
 
+from core import schedule
+
 
 def _autopay_on() -> bool:
     from payments.autopay import autopay_enabled
@@ -22,7 +24,7 @@ def poll_open_checkouts(timestamp: int) -> int:
     return count
 
 
-@app.periodic(cron="37 2 * * *")  # daily
+@schedule.local("37 2 * * *")  # daily (community time)
 @app.task(queue="maintenance", queueing_lock="payments_daily")
 def daily_sync(timestamp: int) -> int:
     """Bank payments still processing; refunds, disputes and returns on

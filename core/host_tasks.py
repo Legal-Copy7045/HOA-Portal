@@ -103,6 +103,14 @@ TASKS = [
         "Take a backup now? It takes about a minute; the site stays up.",
     ),
     TaskSpec(
+        Kind.PRUNE_BACKUPS,
+        "Remove old backups",
+        "Removes backups the retention counts on Backup schedule no longer keep, on the "
+        "server and in the off-site bucket. Never the newest backup, a safety backup or "
+        "one made under a legal hold. Runs by itself after each backup.",
+        "Remove old backups now? Only ones the retention counts no longer keep go.",
+    ),
+    TaskSpec(
         Kind.RESTORE_DRILL,
         "Restore drill",
         "Loads the newest backup into a throwaway copy of the portal and checks it. "
@@ -280,9 +288,10 @@ def check_restore(request, backup: str, confirmation: str) -> None:
     demo_mode.refuse_switched(request, error=HostTaskRefused)
     if request is not None and preview.current_for(request.user) is not None:
         raise HostTaskRefused("Leave the homeowner view first.")
-    if request is None or not fresh_mfa.is_fresh(request):
+    if request is None or not fresh_mfa.is_fresh(request, sensitive=True):
         raise HostTaskRefused(
-            "Confirm it's you with your passkey or authenticator app first (within 5 minutes)."
+            "Confirm it's you with your passkey or authenticator app first (within "
+            f"{fresh_mfa.window_seconds(request, sensitive=True) // 60} minutes)."
         )
     if confirmation != RESTORE_WORD:
         raise HostTaskRefused(f"Type {RESTORE_WORD} in capitals to confirm the restore.")

@@ -69,15 +69,16 @@ _OWN_HEADERS = {"from", "to", "cc", "bcc", "subject", "content-type", "mime-vers
 
 # Short codes -> what a sysadmin does about it (System status, set-up wizard).
 FAILURE_WORDS = {
-    "not_configured": "SMTP2Go is the email provider but no API key is set: a sysadmin runs "
-    "sudo bash infra/poc/set-smtp2go.sh on the server",
-    "bad_key": "SMTP2GO_API_KEY does not look like an SMTP2Go API key (api-...): run "
-    "set-smtp2go.sh again",
-    "bad_region": "SMTP2GO_REGION must be global, us, eu or au",
+    "not_configured": "SMTP2Go is the email provider but no API key is set: a sysadmin enters it "
+    "on "
+    "System status, Keys and connections",
+    "bad_key": "the saved key does not look like an SMTP2Go API key (api-...): enter it again on "
+    "Keys and connections",
+    "bad_region": "the SMTP2Go region must be global, us, eu or au (Keys and connections)",
     "auth": "SMTP2Go refused the API key (wrong, revoked, or without the permission needed): "
-    "make a new key in SMTP2Go (Sending → API Keys) and run set-smtp2go.sh again",
+    "make a new key in SMTP2Go (Sending → API Keys) and enter it on Keys and connections",
     "sender": "SMTP2Go refused the sender address: verify the sender domain in SMTP2Go "
-    "(Sending → Verified Senders) or fix DEFAULT_FROM_EMAIL with set-smtp2go.sh",
+    "(Sending → Verified Senders) or fix the sender address on Keys and connections",
     "rejected": "SMTP2Go refused the message (see SMTP2Go's activity log for the reason)",
     "too_large": "the message's attachments are too large to send",
     "rate_limited": "SMTP2Go asked the portal to slow down (too many requests); the worker "
@@ -253,9 +254,22 @@ def _single_line(value) -> str:
     return " ".join(str(value or "").split())
 
 
-def _attachments(message) -> list[dict]:
+def _content_id(item) -> str:
+    """The Content-ID of an inline MIME part (the email logo), else ""."""
+    if isinstance(item, tuple | list):
+        return ""
+    return str(item.get("Content-ID", "") or "").strip().strip("<>")
+
+
+def _attachments(message, *, inline: bool = False) -> list[dict]:
+    """Attachments, or with ``inline`` the inline parts (SMTP2Go's
+    ``inlines``: the HTML refers to each as ``cid:<filename>``, so the
+    filename is the part's Content-ID)."""
     out, total = [], 0
     for item in getattr(message, "attachments", None) or []:
+        cid = _content_id(item)
+        if bool(cid) != inline:
+            continue
         if isinstance(item, tuple | list):  # (filename, content, mimetype)
             filename, content, mimetype = item
             raw = content.encode() if isinstance(content, str) else bytes(content or b"")
@@ -266,6 +280,8 @@ def _attachments(message) -> list[dict]:
         total += len(raw)
         if total > MAX_ATTACHMENTS_BYTES:
             raise Smtp2goError("too_large")
+        if cid:
+            filename = cid
         out.append(
             {
                 "filename": _single_line(filename)[:200] or "attachment",
@@ -311,7 +327,27 @@ def payload_for(message) -> dict:
     attachments = _attachments(message)
     if attachments:
         body["attachments"] = attachments
+    # 0.48.0: the inline logo (cid:site-logo in the HTML).
+    try:
+        inlines = _attachments(message, inline=True)
+    except Smtp2goError:
+        inlines = []
+    if inlines and "html_body" in body:
+        body["inlines"] = inlines
+    elif "html_body" in body and "cid:" in body["html_body"]:
+        body["html_body"] = _logo_by_url(body["html_body"])
     return body
+
+
+def _logo_by_url(html: str) -> str:
+    """The absolute-URL fallback: an HTML part that names an inline logo the
+    API cannot carry points at the portal's own copy instead."""
+    from community import branding
+
+    data = branding.email_logo()
+    if data is None:
+        return html
+    return html.replace(f"cid:{data['cid']}", data["url"])
 
 
 def send(message) -> str:

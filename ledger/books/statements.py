@@ -163,6 +163,8 @@ def _budget_account(line, gl: dict) -> str | None:
     return {
         IncomeSource.ASSESSMENTS: gl["assessment"],
         IncomeSource.RESALE_FEES: gl["resale_fee"],
+        # A special assessment line (Balance to Zero, D115; 0.48.0 BUG-009).
+        IncomeSource.SPECIAL: gl.get("special_assess"),
     }.get(line.income_source)
 
 
@@ -195,11 +197,11 @@ def budget_vs_actual(fiscal_year: int, through: datetime.date | None = None) -> 
                 if a in actual:
                     used.add(a)
                     months = [x + y for x, y in zip(months, actual[a]["months"], strict=True)]
-            if (
-                line.kind == LineKind.EXPENSE
-                and not any(months)
-                and line.category
-                and "reserve" in line.category.name.lower()
+            if line.kind == LineKind.EXPENSE and (
+                # The Balance-to-Zero reserve contribution has a role and no
+                # category (0.48.0, BUG-009); older budgets name a category.
+                line.role
+                or (not any(months) and line.category and "reserve" in line.category.name.lower())
             ):
                 months = list(income_statement(start, end, Fund.RESERVE)["transfers"])
             rows.append(
@@ -652,7 +654,9 @@ def pdf_paragraphs(s: dict) -> list[tuple[str, str]]:
 
 def statements_pdf(s: dict, *, actor, request=None) -> bytes:
     require(actor, "statements.view")
-    data = pdf.render(pdf_paragraphs(s), title=f"Financial statements {s['period']['label']}")
+    data = pdf.render(
+        pdf_paragraphs(s), title=f"Financial statements {s['period']['label']}", logo_pt=30
+    )
     _audit("pdf", s, actor, request)
     return data
 

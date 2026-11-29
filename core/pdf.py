@@ -15,6 +15,7 @@ the drawing operators.
 from __future__ import annotations
 
 import textwrap
+import zlib
 from dataclasses import dataclass
 
 PAGE_W, PAGE_H, MARGIN, LEADING, SIZE = 612, 792, 72, 15, 11
@@ -100,6 +101,53 @@ class QrBlock:
         return (len(self.modules) + 8) * self.module_pt
 
 
+@dataclass(frozen=True)
+class LogoBlock:
+    """The association's logo as a picture at the top of a document (D126):
+    raw RGB pixels (``width_px`` x ``height_px`` x 3 bytes) and, optionally,
+    one alpha byte per pixel. It comes from ``community.branding.logo_pixels``
+    (decoded and re-saved by Pillow), never from file bytes, so nothing but
+    numbers reaches the PDF. Printed ``height_pt`` points high."""
+
+    width_px: int
+    height_px: int
+    rgb: bytes
+    alpha: bytes | None = None
+    height_pt: float = 40.0
+
+    def __post_init__(self):
+        if type(self.width_px) is not int or type(self.height_px) is not int:
+            raise ValueError("A logo's size is whole pixels.")
+        if not (1 <= self.width_px <= 1024 and 1 <= self.height_px <= 1024):
+            raise ValueError("A logo is 1 to 1024 pixels each way.")
+        if not isinstance(self.rgb, bytes) or len(self.rgb) != self.width_px * self.height_px * 3:
+            raise ValueError("A logo's pixels are RGB bytes.")
+        if self.alpha is not None and (
+            not isinstance(self.alpha, bytes) or len(self.alpha) != self.width_px * self.height_px
+        ):
+            raise ValueError("A logo's alpha is one byte per pixel.")
+        if type(self.height_pt) not in (int, float) or not 8 <= self.height_pt <= 120:
+            raise ValueError("A logo is 8 to 120 points high.")
+
+    @property
+    def width_pt(self) -> float:
+        return min(self.height_pt * self.width_px / self.height_px, 260.0)
+
+
+def logo_paragraphs(height_pt: float = 40.0) -> list:
+    """[("logo", LogoBlock)] for the association's logo, or [] when there is no
+    PNG logo (the paragraphs then simply start with the name)."""
+    from community import branding
+
+    pixels = branding.logo_pixels(max_px=512)
+    if pixels is None:
+        return []
+    width, height, rgb, alpha = pixels
+    if set(alpha) == {255}:
+        alpha = None  # fully opaque: no alpha channel needed
+    return [("logo", LogoBlock(width, height, rgb, alpha, height_pt))]
+
+
 def _wrap_chars(style: str, width: float) -> int:
     if style == "mono":
         return int(MONO_CHARS * width / (PAGE_W - 2 * MARGIN))
@@ -132,6 +180,11 @@ def _lines(paragraphs: list, width: float = PAGE_W - 2 * MARGIN) -> list[tuple[s
         if style == "qr":
             if not isinstance(text, QrBlock):
                 raise TypeError("A qr paragraph takes a QrBlock.")
+            out.append((style, text))
+            continue
+        if style == "logo":
+            if not isinstance(text, LogoBlock):
+                raise TypeError("A logo paragraph takes a LogoBlock.")
             out.append((style, text))
             continue
         if text is None:
@@ -172,6 +225,8 @@ def _caption(block: QrBlock, width: float) -> list[str]:
 
 
 def _height(style: str, payload, width: float) -> float:
+    if style == "logo":
+        return payload.height_pt + 8
     if style == "qr":
         lines = len(_caption(payload, width))
         return max(payload.side, lines * _CAPTION_LEADING + 4) + 8
@@ -284,6 +339,14 @@ def _page_ops(lines: list, margin: float, open_box: float | None):
             ops += [f"{_num(margin + width + 8)} {_num(y + 5)} l", "S", "Q"]
         elif style == "qr":
             ops += _qr_ops(payload, margin, y + _height(style, payload, width) - 3, width)
+        elif style == "logo":
+            ops += [
+                "q",
+                f"{_num(payload.width_pt)} 0 0 {_num(payload.height_pt)} "
+                f"{_num(margin)} {_num(y + 4)} cm",
+                "/Im1 Do",
+                "Q",
+            ]
         elif style == "gap":
             continue
         elif payload or style in _TEXT:
@@ -294,12 +357,27 @@ def _page_ops(lines: list, margin: float, open_box: float | None):
     return background + ops, None
 
 
-def page_count(paragraphs: list, *, margin: float = MARGIN) -> int:
-    """How many pages ``paragraphs`` take (to choose a layout before rendering)."""
+def page_count(paragraphs: list, *, margin: float = MARGIN, logo_pt: float | None = None) -> int:
+    """How many pages ``paragraphs`` take (to choose a layout before rendering);
+    ``logo_pt`` counts the logo ``render`` will put on top."""
+    paragraphs = _with_logo(paragraphs, logo_pt)
     return len(_layout(_lines(paragraphs, PAGE_W - 2 * margin), margin))
 
 
-def render(paragraphs: list, *, title: str = "Letter", margin: float = MARGIN) -> bytes:
+def _with_logo(paragraphs: list, logo_pt: float | None) -> list:
+    """The logo (D126) in front of ``paragraphs`` when asked for and the
+    association has a PNG logo. It is added here, at render time, so the
+    paragraph lists callers build and test stay text only."""
+    return [*logo_paragraphs(logo_pt), *paragraphs] if logo_pt else paragraphs
+
+
+def render(
+    paragraphs: list,
+    *,
+    title: str = "Letter",
+    margin: float = MARGIN,
+    logo_pt: float | None = None,
+) -> bytes:
     """paragraphs: [(style, text), ...] -> PDF bytes.
 
     Styles: "heading", "normal", "small", "mono" (fixed-width, for tables and
@@ -311,18 +389,28 @@ def render(paragraphs: list, *, title: str = "Letter", margin: float = MARGIN) -
     table rows); shapes "gap", "rule", "cut" (dashed tear-off line),
     "box_start" / "box_end" (a shaded box around the lines between),
     "bottom" (what follows ends at the foot of the page) and "qr" with a
-    ``QrBlock`` instead of text."""
-    pages = _layout(_lines(paragraphs, PAGE_W - 2 * margin), margin)
+    ``QrBlock`` instead of text. ``logo_pt`` puts the association's logo on
+    top, that many points high (D126; nothing when it has no PNG logo)."""
+    items = _lines(_with_logo(paragraphs, logo_pt), PAGE_W - 2 * margin)
+    pages = _layout(items, margin)
     streams = []
     open_box = None
     for page_lines in pages:
         ops, open_box = _page_ops(page_lines, margin, open_box)
         streams.append(ops)
-    return _document(streams, PAGE_W, PAGE_H, title)
+    logo = next((p for s, p in items if s == "logo"), None)
+    return _document(streams, PAGE_W, PAGE_H, title, logo=logo)
 
 
-def _document(streams: list[list[str]], width: float, height: float, title: str) -> bytes:
-    """Assemble pages (each a list of content-stream operators) into a PDF."""
+def _document(
+    streams: list[list[str]],
+    width: float,
+    height: float,
+    title: str,
+    logo: LogoBlock | None = None,
+) -> bytes:
+    """Assemble pages (each a list of content-stream operators) into a PDF.
+    ``logo`` is drawn by the operators as ``/Im1``."""
     objects: list[bytes] = []
 
     def add(obj: bytes) -> int:
@@ -337,6 +425,32 @@ def _document(streams: list[list[str]], width: float, height: float, title: str)
     mono_bold = add(
         b"<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold /Encoding /WinAnsiEncoding >>"
     )
+    xobjects = ""
+    if logo is not None:
+        smask = ""
+        if logo.alpha is not None:
+            alpha = zlib.compress(logo.alpha)
+            mask = add(
+                (
+                    f"<< /Type /XObject /Subtype /Image /Width {logo.width_px} "
+                    f"/Height {logo.height_px} /ColorSpace /DeviceGray /BitsPerComponent 8 "
+                    f"/Filter /FlateDecode /Length {len(alpha)} >>\nstream\n"
+                ).encode()
+                + alpha
+                + b"\nendstream"
+            )
+            smask = f" /SMask {mask} 0 R"
+        pixels = zlib.compress(logo.rgb)
+        image = add(
+            (
+                f"<< /Type /XObject /Subtype /Image /Width {logo.width_px} "
+                f"/Height {logo.height_px} /ColorSpace /DeviceRGB /BitsPerComponent 8 "
+                f"/Filter /FlateDecode{smask} /Length {len(pixels)} >>\nstream\n"
+            ).encode()
+            + pixels
+            + b"\nendstream"
+        )
+        xobjects = f" /XObject << /Im1 {image} 0 R >>"
     pages_id = len(objects) + 1 + 2 * len(streams)  # placeholder index after content+page objs
     page_ids = []
     box = f"[0 0 {_num(width)} {_num(height)}]"
@@ -348,7 +462,7 @@ def _document(streams: list[list[str]], width: float, height: float, title: str)
                 (
                     f"<< /Type /Page /Parent {pages_id} 0 R /MediaBox {box} "
                     f"/Resources << /Font << /F1 {font} 0 R /F2 {bold} 0 R /F3 {mono} 0 R "
-                    f"/F4 {mono_bold} 0 R >> >> /Contents {content} 0 R >>"
+                    f"/F4 {mono_bold} 0 R >>{xobjects} >> /Contents {content} 0 R >>"
                 ).encode()
             )
         )

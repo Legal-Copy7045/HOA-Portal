@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Finding · {{ SITE_NAME }}{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "finance_overview" %}<a href="{% url 'anomalies' %}">Anomaly checks</a> / Finding</nav>
+  <div class="page-head"><div><h1>{{ f.title }}</h1><div class="meta"><span>{{ label }}</span><span>Found {{ f.found_on|date:"F j, Y" }}</span>{% if f.amount_cents is not None %}<span>{{ f.amount_cents|cents }}</span>{% endif %}</div></div></div>
+  <section class="card"><h2>Why it was flagged</h2><p data-testid="anomaly-explanation">{{ f.explanation }}</p>{% if f.lot %}<p class="small muted">Home: {{ f.lot.label }}</p>{% endif %}</section>
+  {% if decision %}<section class="card" data-testid="anomaly-decision"><h2>Decided</h2><p>{{ decision.get_outcome_display }} on {{ decision.decided_at|date:"F j, Y" }}: {{ decision.reason }}</p>{% if decision.task_id %}<p><a href="{% url 'tasks' %}">Open the task</a></p>{% endif %}</section>
+  {% elif own_note %}<div class="alert info">{% icon "info" %}<span>{{ own_note }}</span></div>
+  {% elif can_decide %}<section class="card"><h2>Decide</h2>
+    <form method="post" class="form-grid">{% csrf_token %}<div class="field"><label for="reason">Reason (kept with the finding)</label><textarea id="reason" name="reason" rows="3" required></textarea></div>
+      <div class="field"><label for="due">Task due (if opening a task)</label><input id="due" type="date" name="due_date"></div>
+      <div class="form-actions"><button type="submit" name="outcome" value="dismissed" class="secondary">Dismiss</button><button type="submit" name="outcome" value="task">Open a task</button></div></form></section>
+  {% else %}<p class="muted">A board member decides this finding.</p>{% endif %}
+{% endblock %}

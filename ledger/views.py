@@ -25,6 +25,7 @@ from ledger import allocation, services
 from ledger.accounts import CURRENT
 from ledger.models import (
     Budget,
+    BudgetStatus,
     CollectionCase,
     CollectionLetter,
     EntryKind,
@@ -824,8 +825,9 @@ class LineForm(forms.Form):
 def budgets(request):
     _finance(request)
     if request.method == "POST":
-        policy.require(request.user, "budget.manage")
+        policy.require(request.user, "budget.draft")
         if "code" in request.POST:
+            policy.require(request.user, "budget.manage")
             from operations import services as ops
 
             try:
@@ -849,18 +851,68 @@ def budgets(request):
             "Budget created.",
         )
         return redirect("budget_detail", pk=budget.pk) if budget else redirect("budgets")
-    return render(
-        request,
-        "ledger/budgets.html",
-        {
-            "budgets": Budget.objects.all(),
-            # D78: "Start next year's budget" from the latest one.
-            "latest": _prepare_source(),
-            "categories": ExpenseCategory.objects.all(),
-            "year": timezone.localdate().year + 1,
-            "can_manage": policy.can(request.user, "budget.manage"),
-        },
-    )
+    ctx = _budget_tiles(request)
+    ctx["tile_pairs"] = [
+        (ctx["current"], ctx["prepare_current"]),
+        (ctx["next"], ctx["prepare_next"]),
+    ]
+    return render(request, "ledger/budgets.html", ctx)
+
+
+def _budget_tiles(request) -> dict:
+    """The Budgets page (0.49.0): one tile per fiscal year, the current and
+    next years apart and labelled, older years folded under Past budgets."""
+    from ledger import budget_versions
+    from ledger.books.periods import fiscal_year_of
+    from ledger.budget_prep import homes
+
+    current = fiscal_year_of(timezone.localdate())
+    count = homes()
+
+    def tile(budget, label, year=None):
+        if budget is None:
+            return {"label": label, "budget": None, "year": year}
+        s = budget_versions.summary(budget)
+        assessments = sum(
+            x.annual_cents
+            for x in budget.lines.all()
+            if x.kind == LineKind.INCOME and x.income_source == IncomeSource.ASSESSMENTS
+        )
+        return {
+            "label": label,
+            "budget": budget,
+            "s": s,
+            "per_home_month": -(-assessments // (count * 12)) if count and assessments else 0,
+            "versions": budget.versions.count(),
+        }
+
+    by_year = {b.fiscal_year: b for b in Budget.objects.all()}
+    return {
+        "current_year": current,
+        "current": tile(by_year.get(current), f"Current year \u2013 FY{current}", current),
+        "next": tile(by_year.get(current + 1), f"Next year \u2013 FY{current + 1}", current + 1),
+        "past": [
+            tile(b, f"FY{b.fiscal_year}")
+            for y, b in sorted(by_year.items(), reverse=True)
+            if y < current
+        ],
+        "later": [
+            tile(b, f"FY{b.fiscal_year}") for y, b in sorted(by_year.items()) if y > current + 1
+        ],
+        # D78: "Start next year's budget": only into an empty slot, from the
+        # year before it (with lines).
+        "prepare_next": _with_lines(by_year.get(current)) if current + 1 not in by_year else None,
+        "prepare_current": _with_lines(by_year.get(current - 1))
+        if current not in by_year
+        else None,
+        "can_manage": policy.can(request.user, "budget.manage"),
+        "can_draft": policy.can(request.user, "budget.draft"),
+        "can_adopt": policy.can(request.user, "budget.adopt"),
+    }
+
+
+def _with_lines(budget):
+    return budget if budget is not None and budget.lines.exists() else None
 
 
 def _prepare_source():
@@ -873,8 +925,9 @@ def budget_detail(request, pk):
     _finance(request)
     budget = get_object_or_404(Budget, pk=pk)
     if request.method == "POST":
-        policy.require(request.user, "budget.manage")
+        policy.require(request.user, "budget.draft")
         if request.POST.get("notice") in ("proposed", "adopted"):
+            policy.require(request.user, "budget.manage")
             result = _flash(
                 request,
                 lambda: services.send_budget_notice(
@@ -888,11 +941,26 @@ def budget_detail(request, pk):
                 )
             return redirect("budget_detail", pk=budget.pk)
         if request.POST.get("adopt"):
-            _flash(
-                request,
-                lambda: services.adopt_budget(budget, actor=request.user, request=request),
-                "Budget adopted.",
-            )
+            # 0.48.0: the board adopts a budget through the board agenda (a
+            # written consent, or the next meeting where the rule
+            # board.open_meeting_items says so), never by this button alone.
+            policy.require(request.user, "budget.adopt")
+            from governance import agenda
+            from ledger import budget_versions
+
+            problem = budget_versions.balance_problem(budget)
+            if budget.status != BudgetStatus.DRAFT:
+                messages.error(request, "Only a draft budget is adopted.")
+            elif problem:
+                messages.error(request, problem)
+            else:
+                item = agenda.propose("budget", budget, actor=request.user, request=request)
+                messages.success(
+                    request,
+                    "On the board agenda: send it for board approval there (written consent, "
+                    "or the next board meeting).",
+                )
+                return redirect("agenda_item", pk=item.pk)
         else:
             form = LineForm(request.POST)
             if form.is_valid():
@@ -914,6 +982,7 @@ def budget_detail(request, pk):
             "report": services.budget_vs_actual(budget),
             "form": LineForm(),
             "can_manage": policy.can(request.user, "budget.manage"),
+            **_budget_049(request, budget),
             "reserve": _reserve_suggestion(request),
             # Paper copies of a notice already emailed (D55).
             "paper_homes": _paper_homes(request.user)
@@ -921,6 +990,22 @@ def budget_detail(request, pk):
             else None,
         },
     )
+
+
+def _budget_049(request, budget) -> dict:
+    """D115: the operating budget's balance, line editing and restatement."""
+    from ledger import budget_versions
+    from ledger.views_049 import _resolutions
+
+    return {
+        "bal": budget_versions.summary(budget),
+        "edit_lines": budget_versions.lines_of(budget),
+        "can_draft": policy.can(request.user, "budget.draft"),
+        "can_adopt": policy.can(request.user, "budget.adopt"),
+        "resolutions": _resolutions() if budget.status != "draft" else [],
+        "version_count": budget.versions.count(),
+        "month_numbers": list(range(1, 13)),
+    }
 
 
 def _paper_homes(user):
@@ -1355,9 +1440,21 @@ def _accounting_setup_page(request, form, status=200):
             "form": form,
             "groups": acc.setup_groups(AccountingSetup.get(), typed),
             "summary": acc.setup_summary(AccountingSetup.get()),
+            "opening_lock": _opening_lock(),
+            "books_on": features.enabled("books", request),
         },
         status=status,
     )
+
+
+def _opening_lock() -> str:
+    """D123: why the books' start and opening balance no longer change."""
+    from ledger.books.opening import books_start_lock_reason
+    from ledger.models import AccountingSetup
+
+    if AccountingSetup.get().opening_cash_on is None:
+        return ""
+    return books_start_lock_reason()
 
 
 def _accounting_setup_save(request):
@@ -1431,8 +1528,11 @@ def reconcile(request):
     policy.require(request.user, "accounting.manage")
     statement_date = _date(request.GET.get("date") or request.POST.get("statement_date"))
     if request.method == "POST" and statement_date:
+        evidence = _statement_import(request.POST.get("statement_import"))
         try:
             rec = acc.reconcile(
+                connection=evidence.connection if evidence else None,
+                statement_import=evidence,
                 statement_date=statement_date,
                 statement_balance_cents=_money(request.POST.get("statement_balance") or ""),
                 cleared_deposit_ids=request.POST.getlist("deposits"),
@@ -1463,6 +1563,8 @@ def reconcile(request):
         "ledger/reconcile.html",
         {
             "statement_date": statement_date,
+            "month_start": statement_date.replace(day=1) if statement_date else None,
+            "can_import": policy.can(request.user, "bank_feed.import"),
             "open": acc.uncleared(statement_date) if statement_date else None,
             "book": acc.book_balance(statement_date) if statement_date else None,
             **feed,
@@ -1481,15 +1583,46 @@ def _bank_feed_for_statement(request, statement_date) -> dict:
     if not statement_date or not bank.feature_on(request):
         return empty
     accounts = list(bank.connections())
+    uploaded = _statement_import(request.GET.get("import"))
     chosen = next((a for a in accounts if str(a.pk) == request.GET.get("feed", "")), None)
+    if uploaded is not None:
+        chosen = uploaded.connection
     if chosen is None and len(accounts) == 1:
         chosen = accounts[0]
+    balance, source = (bank.feed_balance(chosen, statement_date) if chosen else None), ""
+    if chosen is not None and balance is not None:
+        source = f"the bank feed of {chosen.label}"
+    if uploaded is not None:
+        from ledger.bankfeeds.imports import evidence
+
+        row = bank.live_balances().filter(statement_import=uploaded).order_by("-as_of").first()
+        if row is not None:
+            balance = row.balance_cents
+            att = evidence(uploaded)
+            name = att.original_filename if att else "the uploaded statement"
+            source = f"the uploaded statement ({name}, {row.as_of:%b %-d, %Y})"
     return {
         "ticked": matching.matched_for_statement(statement_date),
         "feed_accounts": accounts,
         "feed_account": chosen,
-        "feed_balance": bank.feed_balance(chosen, statement_date) if chosen else None,
+        "feed_balance": balance,
+        "balance_source": source,
+        "uploaded": uploaded,
     }
+
+
+def _statement_import(value):
+    """A committed statement import named in the request (D123), or None."""
+    from ledger.bankfeeds.models import ImportStatus, StatementImport
+
+    value = (value or "").strip()
+    if not value.isdigit():
+        return None
+    return (
+        StatementImport.objects.filter(pk=int(value), status=ImportStatus.COMMITTED)
+        .select_related("connection")
+        .first()
+    )
 
 
 @login_required

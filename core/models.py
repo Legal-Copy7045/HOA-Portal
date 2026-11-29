@@ -3,6 +3,8 @@ applies runtime DB grants (see core.db_roles)."""
 
 from __future__ import annotations
 
+import datetime
+
 from django.conf import settings
 from django.db import models
 from django.db.models.functions import Now
@@ -109,6 +111,43 @@ class FeatureSetting(models.Model):
         return f"{self.key}: {'on' if self.enabled else 'off'}"
 
 
+class BackupSchedule(models.Model):
+    """When the portal asks for a backup and how many to keep (D118). One row
+    (pk 1), changed on Server tasks -> Backup schedule by a sysadmin, audited.
+    The counts are for the newest backup of each day, week and month; the
+    newest backup, safety backups and anything made while a legal hold is
+    active are never removed (core/backup_schedule.py)."""
+
+    class Mode(models.TextChoices):
+        DAILY = "daily", "Every day"
+        OFF = "off", "Off (backups only when started by hand)"
+
+    mode = models.CharField(max_length=10, choices=Mode.choices, default=Mode.DAILY)
+    run_at = models.TimeField(default=datetime.time(2, 30))
+    local_daily = models.PositiveSmallIntegerField(default=7)
+    local_weekly = models.PositiveSmallIntegerField(default=4)
+    local_monthly = models.PositiveSmallIntegerField(default=12)
+    offsite_daily = models.PositiveSmallIntegerField(default=7)
+    offsite_weekly = models.PositiveSmallIntegerField(default=4)
+    offsite_monthly = models.PositiveSmallIntegerField(default=12)
+    # The local date a scheduled backup was last asked for, and the id of the
+    # last backup task already followed by a prune request.
+    last_scheduled_on = models.DateField(null=True, blank=True)
+    pruned_after_task_id = models.BigIntegerField(default=0)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    updated_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self) -> str:
+        return f"backup schedule: {self.mode}"
+
+    @classmethod
+    def get(cls) -> BackupSchedule:
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+
 class UpdateStatus(models.Model):
     """One row, kept by the VM's update agent (infra/poc/portal-agent.sh):
     which commit runs, whether GitHub has a newer one, and an install
@@ -182,6 +221,9 @@ class HostTask(models.Model):
         # Backups -> Restore from a backup (D98): replaces the live database and
         # files with one backup point, after a safety backup.
         RESTORE_BACKUP = "restore_backup", "Restore from a backup"
+        # Backup retention (D118): run after each backup; the agent asks the
+        # portal which backups the schedule's counts no longer keep.
+        PRUNE_BACKUPS = "prune_backups", "Remove old backups"
 
     class State(models.TextChoices):
         REQUESTED = "requested", "Waiting for the server"
@@ -366,6 +408,27 @@ class OpsTally(models.Model):
         return f"{self.name} {self.hour:%Y-%m-%d %H}:00 ({self.count})"
 
 
+class ProviderCheck(models.Model):
+    """One automated provider test result (D107, core/provider_checks.py):
+    which provider, passed or not, a short code and plain words. Never a
+    key, token, address, host reply or person. Kept 90 days (monitoring
+    history, not a record the rules keep)."""
+
+    provider = models.CharField(max_length=20)
+    at = models.DateTimeField(default=timezone.now)
+    ok = models.BooleanField()
+    code = models.CharField(max_length=40, blank=True)
+    words = models.CharField(max_length=200)
+    duration_ms = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["-at", "-id"]
+        indexes = [models.Index(fields=["provider", "at"]), models.Index(fields=["at"])]
+
+    def __str__(self) -> str:
+        return f"provider check {self.provider} {'ok' if self.ok else self.code}"
+
+
 class GrowthSnapshot(AppendOnlyModel):
     """Once a day (D74): how big the database is, its largest tables, the
     connections in use, the uploaded files' total size and the server's
@@ -404,7 +467,7 @@ class CredentialChange(AppendOnlyModel):
 
     class Kind(models.TextChoices):
         SET = "set", "Saved"
-        CLEAR = "clear", "Removed (back to the server's .env)"
+        CLEAR = "clear", "Removed (back to the server's own setting)"
         PIN_CHANGE = "pin_change", "Change of the pinned account"
 
     service = models.CharField(max_length=30)
@@ -418,7 +481,7 @@ class CredentialChange(AppendOnlyModel):
     approvals_needed = models.PositiveSmallIntegerField(default=0)
     wait_hours = models.PositiveSmallIntegerField(default=0)
     expires_at = models.DateTimeField(null=True, blank=True)
-    # The provider account the key belongs to (Stripe acct_..., Teller app_...),
+    # The provider account the key belongs to (Stripe acct_..., SimpleFIN bank login),
     # read by the test; not a secret. Pins the account (D93).
     account_ref = models.CharField(max_length=64, blank=True)
     # The test before saving: True passed, False failed (saved anyway), None not run.
@@ -485,3 +548,230 @@ class CredentialDecision(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"{self.decision} #{self.change_id}"
+
+
+# --- Security level (D111) and initial setup mode (D112) --------------------------------
+
+
+class SecurityLevelChange(AppendOnlyModel):
+    """The security level took effect (D111): raised by one board member at
+    once, or lowered after a second board member and the 7-day notice
+    (``delayed`` names the delayed action that carried it). The newest row is
+    the level in force; none means the default (Medium), which only a fresh
+    install has: an install upgrading from before D111 records High
+    (migration 0023, BUG-012)."""
+
+    level = models.CharField(max_length=8)
+    previous = models.CharField(max_length=8)
+    by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    at = models.DateTimeField(default=timezone.now)
+    delayed = models.ForeignKey(
+        "DelayedAction", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["at", "id"]
+
+    def __str__(self) -> str:
+        return f"{self.previous} -> {self.level}"
+
+
+class DelayedAction(AppendOnlyModel):
+    """An action that takes effect after a notice period unless another board
+    member cancels it (D111: "delayed with notice"). ``approvals_needed``
+    (0 or 1) is a second board member who must agree before the notice period
+    starts (lowering the security level). Its state is read from its
+    ``DelayedActionEvent`` rows; nothing here is ever changed."""
+
+    kind = models.CharField(max_length=40)
+    target_type = models.CharField(max_length=60, blank=True)
+    target_id = models.CharField(max_length=32, blank=True)
+    payload = models.JSONField(default=dict, blank=True)
+    summary = models.CharField(max_length=200)
+    proposed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    proposed_at = models.DateTimeField(default=timezone.now)
+    approvals_needed = models.PositiveSmallIntegerField(default=0)
+    delay_hours = models.PositiveIntegerField()
+
+    class Meta:
+        ordering = ["proposed_at", "id"]
+        indexes = [
+            models.Index(fields=["kind", "target_type", "target_id"], name="core_delayed_target")
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.kind} #{self.pk}"
+
+
+class DelayedActionEvent(AppendOnlyModel):
+    class Kind(models.TextChoices):
+        APPROVED = "approved", "Agreed by a second board member"
+        CANCELLED = "cancelled", "Cancelled"
+        APPLIED = "applied", "Took effect"
+        FAILED = "failed", "Could not take effect"
+
+    action = models.ForeignKey(DelayedAction, on_delete=models.PROTECT, related_name="events")
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    at = models.DateTimeField(default=timezone.now)
+    note = models.CharField(max_length=300, blank=True)
+    # Initial setup mode (D112): agreed or applied at once by one person.
+    alone_in_setup_mode = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["at", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["action"],
+                condition=models.Q(kind__in=["cancelled", "applied", "failed"]),
+                name="delayed_action_ends_once",
+            ),
+            models.UniqueConstraint(
+                fields=["action"],
+                condition=models.Q(kind="approved"),
+                name="delayed_action_agreed_once",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.kind} #{self.action_id}"
+
+
+class SetupModeEvent(AppendOnlyModel):
+    """Initial setup mode (D112) started, ended or was entered again. The
+    newest row is the state; none means off."""
+
+    class Kind(models.TextChoices):
+        STARTED = "started", "Started (fresh install)"
+        COMPLETED = "completed", "Ended: setup complete"
+        ENDED_EARLY = "ended_early", "Ended early by a board member"
+        REENTERED = "reentered", "Entered again for testing"
+
+    kind = models.CharField(max_length=12, choices=Kind.choices)
+    by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    at = models.DateTimeField(default=timezone.now)
+    reason = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        ordering = ["at", "id"]
+
+    def __str__(self) -> str:
+        return self.kind
+
+
+class SoloApproval(AppendOnlyModel):
+    """A step that needs a second person, completed by one board member in
+    initial setup mode with a fresh second factor (D112): the record behind
+    "approved alone in setup mode"."""
+
+    action = models.CharField(max_length=60)
+    target_type = models.CharField(max_length=60)
+    target_id = models.CharField(max_length=32)
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["at", "id"]
+        indexes = [models.Index(fields=["target_type", "target_id"], name="core_solo_target")]
+
+    def __str__(self) -> str:
+        return f"{self.action} {self.target_type}#{self.target_id}"
+
+
+# --- Incident response (D108) ------------------------------------------------------------
+
+
+class IncidentSeverity(models.TextChoices):
+    """docs/incident-response.md "Severity levels"."""
+
+    SEV1 = "sev1", "Severity 1: critical"
+    SEV2 = "sev2", "Severity 2: high"
+    SEV3 = "sev3", "Severity 3: moderate"
+    SEV4 = "sev4", "Severity 4: low"
+
+
+class IncidentKind(models.TextChoices):
+    SECURITY = "security", "Security"
+    PRIVACY = "privacy", "Possible exposure of personal information"
+    OPERATIONAL = "operational", "Operational (outage or failure)"
+
+
+class Incident(AppendOnlyModel):
+    """A declared security or operational incident (D108). Append-only: what
+    happens next is ``IncidentEntry`` rows (notes, actions, severity changes)
+    and one ``IncidentClosure`` with the post-incident review. Words typed
+    here are operations words; the form says not to type names, addresses
+    or keys."""
+
+    declared_at = models.DateTimeField(default=timezone.now)
+    declared_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    title = models.CharField(max_length=120)
+    kind = models.CharField(max_length=12, choices=IncidentKind.choices)
+    severity = models.CharField(max_length=4, choices=IncidentSeverity.choices)
+    summary = models.TextField(max_length=2000)
+
+    class Meta:
+        ordering = ["-declared_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"incident #{self.pk}"
+
+
+class IncidentEntryKind(models.TextChoices):
+    NOTE = "note", "Note"
+    ACTION = "action", "Action taken"
+    CONTAINMENT = "containment", "Containment step"
+    SEVERITY = "severity", "Severity changed"
+    NOTICE = "notice", "Notice sent (owners, counsel, authorities)"
+
+
+class IncidentEntry(AppendOnlyModel):
+    """One line of an incident's timeline. Never changed: a correction is a
+    new entry."""
+
+    incident = models.ForeignKey(Incident, on_delete=models.PROTECT, related_name="entries")
+    at = models.DateTimeField(default=timezone.now)
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    kind = models.CharField(max_length=12, choices=IncidentEntryKind.choices)
+    text = models.TextField(max_length=2000)
+    # Set on a severity change: the new severity.
+    severity = models.CharField(max_length=4, choices=IncidentSeverity.choices, blank=True)
+
+    class Meta:
+        ordering = ["at", "id"]
+
+    def __str__(self) -> str:
+        return f"incident entry #{self.pk}"
+
+
+class BreachAssessment(models.TextChoices):
+    NO_PERSONAL_DATA = "none", "No personal information was involved"
+    NOT_A_BREACH = "not_breach", "Personal information involved, counsel: not a notifiable breach"
+    NOTIFIED = "notified", "Notifiable breach: notices sent as counsel advised"
+
+
+class IncidentClosure(AppendOnlyModel):
+    """The incident closed, with its post-incident review (D108)."""
+
+    incident = models.OneToOneField(Incident, on_delete=models.PROTECT, related_name="closure")
+    closed_at = models.DateTimeField(default=timezone.now)
+    closed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    breach_assessment = models.CharField(max_length=12, choices=BreachAssessment.choices)
+    cause = models.TextField(max_length=2000)
+    review = models.TextField(max_length=4000)
+    follow_ups = models.TextField(max_length=2000, blank=True)
+
+    def __str__(self) -> str:
+        return f"incident closure #{self.pk}"

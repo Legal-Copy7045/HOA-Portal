@@ -30,14 +30,16 @@ from core import policy
 
 PERMISSION = "community.manage_rules"
 
-PROFILE, BRANDING, RULES, FEATURES, PEOPLE, SERVER, REVIEW = (
+PROFILE, DOCUMENTS, BRANDING, RULES, FEATURES, PEOPLE, SERVER, REVIEW, SECURITY = (
     "profile",
+    "documents",
     "branding",
     "rules",
     "features",
     "people",
     "server",
     "review",
+    "security",
 )
 
 
@@ -63,11 +65,23 @@ STEPS: list[Step] = [
         "the letterhead, where owners mail checks, how they reach you, and the signature.",
         kind=PROFILE,
     ),
+    # D103: the governing documents, read by Gemini into proposals that the
+    # later steps show beside each setting for a person to confirm.
+    Step(
+        "documents",
+        "Governing documents",
+        "Upload the Declaration (covenants), the Bylaws, the Rules and Regulations and any "
+        "amendments, or pick them from the document library. The portal can then read them "
+        "and propose the settings on the next steps, each with the article, page and words "
+        "it came from, for you to confirm.",
+        kind=DOCUMENTS,
+        links=(("Document library", "documents", "document.view_owner"),),
+    ),
     Step(
         "branding",
         "Branding",
-        "The picture behind the sign-in page. It is uploaded on the Branding page; this "
-        "step only shows whether one is set.",
+        "The logo (a default leaf is used until you upload one) and the picture behind the "
+        "sign-in page. They are uploaded on the Branding page; this step only shows what is set.",
         kind=BRANDING,
         links=(("Open Branding", "branding_settings", "branding.manage"),),
     ),
@@ -135,7 +149,23 @@ STEPS: list[Step] = [
             ("Bank accounts and funds", "books_accounts", "books.setup"),
             ("Bank categories and rules", "books_coding", "books.view"),
             ("Month and year close", "books_close", "books.view"),
+            # D115: expense and income lines of the chart, the same list the budget uses.
+            ("Expense and income lines", "accounting_lines", "budget.manage"),
+            ("Audit export", "audit_exports", "books.audit_export"),
         ),
+    ),
+    # Financial anomaly checks (D106).
+    Step(
+        "anomalies",
+        "Anomaly checks",
+        "The daily financial checks: how far back they look, when two invoices look like "
+        "duplicates, how soon after a payee change a payment is flagged, what counts as an "
+        "unusual amount or a large owner credit, business hours, reversal clusters and check "
+        "number gaps, and whether the board gets an email summary. The checks decide nothing: "
+        "a board member reviews each finding.",
+        groups=("Anomaly checks",),
+        features=("anomaly_checks",),
+        links=(("Anomaly checks", "anomalies", "anomaly.view"),),
     ),
     Step(
         "vendors",
@@ -219,8 +249,19 @@ STEPS: list[Step] = [
         "Meetings, voting, records and resale",
         "Meeting notice; for formal votes and elections the quorum, the passing share, the "
         "shortest voting period, whether the board may close voting early and whether owners "
-        "see the turnout while voting is open; records requests and resale certificates.",
-        groups=("Meetings", "Voting", "Records", "Resale"),
+        "see the turnout while voting is open; how the board decides agenda items without a "
+        "meeting (unanimous, or a majority where the Bylaws allow it), how long a written "
+        "consent stays open, which items need a meeting owners may attend and which topics "
+        "may be private (executive session); which yearly governance topics the portal puts on "
+        "the board agenda and how far ahead; records requests and resale certificates.",
+        groups=(
+            "Meetings",
+            "Voting",
+            "Board decisions",
+            "Governance calendar",
+            "Records",
+            "Resale",
+        ),
         # Catch-all only as a safety net: every group in community/rules.py
         # must be named by a step (a guard test fails otherwise).
         catch_all=True,
@@ -269,6 +310,22 @@ STEPS: list[Step] = [
         "menu; its records are kept.",
         kind=FEATURES,
     ),
+    # D111/D112: the security level (a preset of the approval amounts and
+    # two-person rules) and initial setup mode, which ends when every step
+    # here is complete.
+    Step(
+        "security",
+        "Security level",
+        "How strict the portal's two-person rules are: High, Medium (the default) or Low. "
+        "Each level is a preset of the approval amounts and of who must agree; the board can "
+        "still record its own amounts on Community settings. Some steps always need two "
+        "people at every level. Raising the level takes effect at once; lowering it needs a "
+        "second board member and 7 days' notice. Initial setup mode, shown here, ends when "
+        "every step of this setup is complete.",
+        kind=SECURITY,
+        groups=("Security",),
+        links=(("Security level", "security_level", "security.view"),),
+    ),
     Step(
         "people",
         "People and access",
@@ -301,11 +358,24 @@ BY_KEY = {s.key: s for s in STEPS}
 # (System status -> Keys and connections). Every service is on some step
 # (community/tests/test_setup_wizard_guard.py).
 KEY_SERVICES: dict[str, tuple[str, ...]] = {
-    "payments": ("stripe", "teller"),
+    "documents": ("ai",),
+    "payments": ("stripe", "simplefin"),
     "arc": ("ai",),
     "vendors": ("vendor_key",),
     "notices": ("usps",),
-    "server": ("smtp2go", "smtp", "bounce", "stripe", "teller", "usps", "ai", "vendor_key"),
+    # The seal on signed documents (D121).
+    "governance": ("esign_seal",),
+    "server": (
+        "smtp2go",
+        "smtp",
+        "bounce",
+        "stripe",
+        "simplefin",
+        "usps",
+        "ai",
+        "vendor_key",
+        "esign_seal",
+    ),
 }
 KEYS = [s.key for s in STEPS]
 # Steps a run must complete (or skip) before Finish; Review is the finish.
@@ -488,6 +558,9 @@ def record_step(step_key: str, *, skipped: bool = False, actor, request=None) ->
             request,
             {"step": step_key, "run": run},
         )
+    from core import setup_mode
+
+    setup_mode.check_complete(actor=actor, request=request)  # D112: ends when all are done
     return run
 
 

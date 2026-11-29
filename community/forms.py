@@ -19,6 +19,22 @@ class DateInput(forms.DateInput):
     input_type = "date"
 
 
+class TimeZoneWidget(forms.TextInput):
+    """A text box with a searchable list of every IANA time zone (type "Den"
+    to find America/Denver); the form refuses anything not on the list."""
+
+    def render(self, name, value, attrs=None, renderer=None):
+        from django.utils.html import format_html, format_html_join
+
+        from community import site_time
+
+        attrs = {**(attrs or {}), "list": f"{name}-zones", "autocomplete": "off"}
+        attrs.setdefault("spellcheck", "false")
+        box = super().render(name, value, attrs, renderer)
+        options = format_html_join("", '<option value="{}">', ((n,) for n in site_time.all_names()))
+        return format_html('{}<datalist id="{}-zones">{}</datalist>', box, name, options)
+
+
 def _people(user):
     return Person.objects.for_user(user).order_by("display_name")
 
@@ -102,9 +118,24 @@ class RoleForm(forms.Form):
     citation = forms.CharField(max_length=200, required=False)
 
 
+TIME_ZONE_HELP = (
+    "The association's own clock (an IANA name such as America/New_York; type to search). "
+    "Statements, late fees, reminders, closes, deadlines and the times in emails and letters "
+    "all use it. Changing it is recorded. Scheduled jobs keep their fixed times on the "
+    "server's clock, so after a change they run at a different local hour."
+)
+
+
 class ProfileForm(forms.Form):
     legal_name = forms.CharField(max_length=200)
     fiscal_year_start_month = forms.IntegerField(min_value=1, max_value=12)
+    time_zone = forms.CharField(
+        required=False,
+        max_length=64,
+        label="Time zone",
+        widget=TimeZoneWidget,
+        help_text=TIME_ZONE_HELP,
+    )
     welcome_message = forms.CharField(
         required=False,
         max_length=2000,
@@ -133,6 +164,18 @@ class ProfileForm(forms.Form):
         widget=forms.Textarea(attrs={"rows": 3}),
         help_text="Leave empty for the standard wording.",
     )
+
+
+def _clean_time_zone(self):
+    from community import site_time
+
+    value = (self.cleaned_data.get("time_zone") or "").strip()
+    if value and not site_time.is_valid(value):
+        raise forms.ValidationError("Choose a time zone from the list, e.g. America/Chicago.")
+    return value
+
+
+ProfileForm.clean_time_zone = _clean_time_zone
 
 
 class RuleForm(forms.Form):

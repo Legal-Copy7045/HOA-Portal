@@ -9,7 +9,7 @@
     {% if params.start %}<div><label for="rs">From</label><input id="rs" type="date" name="start" value="{{ params.start|date:'Y-m-d' }}"></div><div><label for="re">To</label><input id="re" type="date" name="end" value="{{ params.end|date:'Y-m-d' }}"></div>{% endif %}
     {% if params.as_of %}<div><label for="ra">As of</label><input id="ra" type="date" name="as_of" value="{{ params.as_of|date:'Y-m-d' }}"></div>{% endif %}
     {% if params.fiscal_year %}<div><label for="rf">Fiscal year</label><input id="rf" name="fiscal_year" value="{{ params.fiscal_year }}" size="6" inputmode="numeric"></div>{% endif %}
-    <button type="submit">Run</button><button type="submit" name="format" value="csv" class="secondary">{% icon "download" %} Download CSV</button>
+    <button type="submit">Run</button><button type="submit" name="format" value="csv" class="secondary">{% icon "download" %} Download CSV</button><button type="submit" name="format" value="pdf" class="secondary">{% icon "download" %} PDF report</button>
   </form>
   <div class="table-card"><div class="table-wrap">{# data-wide: a report's columns come from the report; the CSV export is the phone path (WT-029) #}<table data-wide class="dense">
     <thead><tr>{% for h in head %}<th>{{ h }}</th>{% endfor %}</tr></thead>

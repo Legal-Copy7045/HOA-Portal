@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Board agenda · {{ SITE_NAME }}{% endblock %}
+{% block content %}
+  <div class="page-head"><div><h1>Board agenda</h1>
+    <p class="muted">Items waiting for the board's decision: proposed budgets and reserve plans, contracts above the two-approver limit, referrals to counsel, owners' topics, the governance calendar's yearly topics, and anything a board member or the manager adds. Each one is sent for board approval: decided without a meeting by written consent, or put on the next board meeting.</p></div>
+    <div class="actions">{% if waiting %}<a class="btn" href="{% url 'agenda_decisions' %}" data-testid="decisions-waiting">{% icon "check" %} Decisions waiting for you ({{ waiting }})</a>{% endif %}{% if next_meeting %}<a class="btn secondary" href="{% url 'meeting_agenda' next_meeting.pk %}">{% icon "calendar" %} Next meeting's agenda</a>{% endif %}</div></div>
+  <nav class="subnav" aria-label="Show" data-testid="agenda-tabs"><a href="{% url 'board_agenda' %}"{% if show == "open" %} aria-current="page"{% endif %}>Waiting</a><a href="{% url 'board_agenda' %}?show=done"{% if show == "done" %} aria-current="page"{% endif %}>Decided and closed</a></nav>
+  <section class="card" data-testid="agenda-inbox">
+    {% if items %}<div class="table-wrap"><table class="stack-sm"><thead><tr><th>Item</th><th>Stage</th><th>Meeting or deadline</th></tr></thead>
+      <tbody>{% for i in items %}<tr class="row-link"><td class="cell-title"><a class="row-main" href="{% url 'agenda_item' i.pk %}">{{ i.title }}</a>
+        <div class="small muted">{{ kind_labels|get_item:i.pk }}{% if i.private %} · <span class="badge tone-warning">Private: executive session</span>{% endif %}{% if i.source_key == "topic_request" %} · asked by an owner{% endif %}{% if i.offline %} · discussed offline until {{ i.offline_until|short_date }}{% endif %}{% if i.outcome_note %} · {{ i.outcome_note }}{% endif %}</div></td>
+        <td data-label="Stage">{% status i.state i.get_state_display %}</td>
+        <td data-label="When" class="nowrap">{% if i.meeting %}<a href="{% url 'meeting_agenda' i.meeting_id %}">{{ i.meeting.starts_at|date:"M j, Y" }}</a>{% elif i.due_on %}Due by {{ i.due_on|short_date }}{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+    {% else %}<p class="muted">Nothing {% if show == "open" %}is waiting for the board{% else %}decided yet{% endif %}.</p>{% endif %}
+  </section>
+  {% if can_prepare and show == "open" %}<details class="panel" id="add"{% if form.errors %} open{% endif %}><summary>Add an item</summary><div class="panel-body">
+    <form method="post" class="form-grid" enctype="multipart/form-data">{% csrf_token %}
+      {% include "partials/form_errors.html" with form=form %}
+      {{ form.as_div }}
+      {% if documents %}<div class="field"><label for="add-docs">Documents from the library (optional)</label><select id="add-docs" name="documents" multiple size="5">{% for d in documents %}<option value="{{ d.pk }}">{{ d.title }}</option>{% endfor %}</select></div>{% endif %}
+      <p class="help">Private items are discussed in executive session. Owners never see their title or details: published agendas and minutes say only "Executive session: confidential matters".</p>
+      <div class="form-actions"><button type="submit">Add to the agenda</button></div></form>
+  </div></details>{% endif %}
+{% endblock %}

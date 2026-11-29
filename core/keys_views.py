@@ -1,6 +1,6 @@
 """System status -> Keys and connections (D93): sysadmins enter, test and
 remove third-party service keys in the browser; the board approves Stripe
-and Teller changes. Every page is checked in this order: signed in, the role
+and SimpleFIN changes. Every page is checked in this order: signed in, the role
 (403 before anything else), then a fresh passkey or authenticator check for
 anything that saves, decides or shows a key's last four characters.
 
@@ -30,64 +30,59 @@ SERVER_ONLY = (
         "DJANGO_SECRET_KEY",
         "Django's secret key",
         "Signs sessions and seals secret ballots; the portal cannot start without it.",
-        "Set on the server at install (make-env.sh). Never change it by hand: sessions end and "
+        "Set when the server was installed. Never change it: sessions end and "
         "sealed ballots need it.",
     ),
     (
         "CREDENTIALS_KEK",
         "Key-encryption key for this page",
         "Unlocks the keys saved here. It must never be in the database it protects.",
-        "Created on the server automatically by start-portal.sh (System status -> Install, or "
-        "Restart). Keep a copy in the HOA's password manager with DJANGO_SECRET_KEY.",
+        "Created on the server automatically (or by Restart the portal). Keep a copy in the "
+        "HOA's password manager with DJANGO_SECRET_KEY: ask whoever manages the server.",
     ),
     (
         "AUDIT_HASH_KEY",
         "Audit hash key",
         "Hashes unknown sign-in addresses in the audit log.",
-        "Set on the server at install (make-env.sh).",
+        "Set when the server was installed.",
     ),
     (
         "DATABASE",
         "Database passwords and roles",
         "The portal needs them to reach its database at all, before it could read this page.",
-        "Set on the server at install (make-env.sh, docker/postgres/init-roles.sh).",
+        "Set when the server was installed.",
     ),
     (
         "S3_SECRET_ACCESS_KEY",
         "File store credentials",
         "Uploaded files are read with them from the first request.",
-        "Set on the server at install; moving to Cloudflare R2 is move-files-to-r2.sh.",
+        "Set when the server was installed; moving to Cloudflare R2 is done by whoever "
+        "manages the server.",
     ),
     (
         "TUNNEL_TOKEN",
         "Cloudflare tunnel token",
         "Only the tunnel container has it; the portal never sees it (security review E3).",
-        "Set on the server at install (make-env.sh asks for it).",
+        "Set when the server was installed.",
     ),
     (
         "BACKUP_S3_BUCKET",
         "Off-site backup bucket",
         "The nightly backup runs on the server, and restoring after losing the server must not "
         "depend on the database being there.",
-        "Optional: sudo bash infra/poc/setup-offsite-backups.sh on the server (once).",
-    ),
-    (
-        "BANK_FEED_TOKEN_KEY",
-        "Bank access token key",
-        "Encrypts the bank's access tokens; made on the server, nothing to type.",
-        "Created on the server automatically by start-portal.sh.",
+        "Optional: ask whoever manages the server to set up the off-site copy (once).",
     ),
     (
         "PAYMENTS_LIVE_ALLOWED",
         "Live payments switch",
         "A brake on the server: live Stripe keys are refused unless the server allows them.",
-        "Production only: PAYMENTS_LIVE_ALLOWED=true and DEPLOYMENT_STAGE=production in .env.",
+        "Production only: ask whoever manages the server to allow live payments.",
     ),
     (
         "SMS_AUTH_TOKEN",
         "Text messages (Twilio)",
         "Not on this page yet.",
-        "Optional: SMS_PROVIDER and the SMS_ settings in .env, then Restart.",
+        "Optional: ask whoever manages the server to set up text messages.",
     ),
 )
 
@@ -116,6 +111,16 @@ def _server_only_rows():
     return rows
 
 
+def _method_context() -> dict:
+    """Which email method sends now, for the email cards (0.48.0)."""
+    method = credentials.sending_method()
+    return {
+        "sending_method": method,
+        "sending_label": credentials.method_label(method),
+        "sending_ready": credentials.method_configured(method),
+    }
+
+
 def _can_view_change(user) -> bool:
     return policy.can(user, "system.manage_keys") or policy.can(user, "system.approve_keys")
 
@@ -125,7 +130,7 @@ def keys_connections(request):
     """The overview: every service, Set / Not set, who and when, pending
     changes, and the server-only settings with what to do."""
     policy.require(request.user, "system.manage_keys")
-    fresh = fresh_mfa.is_fresh(request)
+    fresh = fresh_mfa.is_fresh(request, sensitive=True)
     return render(
         request,
         "core/keys.html",
@@ -136,7 +141,8 @@ def keys_connections(request):
             "fresh": fresh,
             "reveal_url": fresh_mfa.prompt_url(request, reverse("keys_connections")),
             "has_passkey": fresh_mfa.has_passkey(request.user),
-            "window_minutes": fresh_mfa.WINDOW_SECONDS // 60,
+            "window_minutes": fresh_mfa.window_seconds(request, sensitive=True) // 60,
+            **_method_context(),
         },
     )
 
@@ -174,6 +180,14 @@ def _service_form(service: credentials.Service, data=None, files=None):
     fields["save_anyway"] = forms.BooleanField(
         label="Save even though the test fails (recorded and the board is told)", required=False
     )
+    if service.method:
+        in_use = credentials.sending_method()
+        fields["use_for_sending"] = forms.BooleanField(
+            label="Send the portal's email this way (the sending method)",
+            required=False,
+            initial=in_use == service.method or not credentials.method_configured(in_use),
+            help_text="Only the chosen method sends email; the other's keys are kept but unused.",
+        )
     if service.pinned:
         fields["pin_change"] = forms.BooleanField(
             label=f"Change the pinned {service.pinned.lower()} (two board members, "
@@ -218,8 +232,12 @@ def _keys_service(request, svc):
         action = request.POST.get("action", "")
         if request.POST.get("check") != CONFIRM_VALUE:
             raise PermissionDenied("keys form")
+        if svc.key == "esign_seal":
+            return _seal_action(request, svc, action)
         if svc.generated:
             return _vendor_key_action(request, svc, action)
+        if action == "use" and svc.method:
+            return _use_for_sending(request, svc)
         if action == "clear":
             if request.POST.get("confirm") != "on":
                 messages.error(request, "Tick the confirmation to remove the saved keys.")
@@ -265,8 +283,67 @@ def _keys_service(request, svc):
             "approval_hours": credentials.APPROVAL_HOURS,
             "pin_wait": credentials.PIN_CHANGE_WAIT_HOURS,
             "needs_board": credentials.needs_board(svc, request.user),
+            **_method_context(),
+            "seal": _seal_info() if svc.key == "esign_seal" else None,
         },
     )
+
+
+def _seal_info():
+    """The document seal certificate in use (D121): public details only."""
+    from documents import esign_seal
+
+    return esign_seal.configured()
+
+
+@sensitive_variables("password", "values")
+def _seal_action(request, svc, action):
+    """Document seal certificate (D121): make a self-signed certificate, or
+    take a CA-issued one from a PKCS#12 file; its test seals a sample PDF.
+    The private key is never typed back or shown."""
+    from documents import esign_seal
+
+    if request.POST.get("confirm") != "on" and action != "test":
+        messages.error(request, "Tick the confirmation first. Nothing was changed.")
+        return redirect("keys_service", service=svc.key)
+    try:
+        if action == "make":
+            values = esign_seal.make_self_signed()
+            change = esign_seal.save_certificate(
+                request.user, values, source="self_signed", request=request
+            )
+        elif action == "upload":
+            upload = request.FILES.get("pkcs12")
+            if upload is None or upload.size > esign_seal.PKCS12_MAX_BYTES:
+                raise esign_seal.SealError("Choose a PKCS#12 file (.p12 or .pfx) under 50 KB.")
+            password = request.POST.get("password", "")
+            values = esign_seal.from_pkcs12(upload.read(esign_seal.PKCS12_MAX_BYTES + 1), password)
+            change = esign_seal.save_certificate(
+                request.user, values, source="pkcs12", request=request
+            )
+        elif action == "clear":
+            change = credentials.clear(request.user, svc.key, request=request)
+            messages.success(
+                request,
+                "Removing the certificate waits for another board member's approval."
+                if change.approvals_needed
+                else "The certificate was removed: signed documents are no longer sealed.",
+            )
+            return redirect("keys_service", service=svc.key)
+        else:
+            raise Http404
+    except (credentials.CredentialError, esign_seal.SealError) as exc:
+        messages.error(request, str(exc))
+        return redirect("keys_service", service=svc.key)
+    messages.success(
+        request,
+        "Certificate saved and waiting for another board member's approval (within "
+        f"{credentials.APPROVAL_HOURS} hours)."
+        if change.approvals_needed
+        else "Certificate saved and in use: signed documents are sealed from now on. The board "
+        "was told.",
+    )
+    return redirect("keys_service", service=svc.key)
 
 
 def _rebound(svc, request):
@@ -307,6 +384,15 @@ def _test_and_maybe_save(request, svc, form, values, action):
     if result.code == "format":
         messages.error(request, "Nothing was saved: " + result.words)
         return result
+    if svc.key in credential_checks.PREPARE_SAVE:
+        # A single-use value (a SimpleFIN Setup Token, D123) is exchanged
+        # for what is stored, only now that the save is confirmed.
+        try:
+            values = credential_checks.prepare_save(svc.key, values)
+        except credentials.CredentialError as exc:
+            messages.error(request, str(exc))
+            return result
+        result = credential_checks.after_prepare(svc.key, values, result)
     try:
         change = credentials.save(
             request.user,
@@ -315,6 +401,7 @@ def _test_and_maybe_save(request, svc, form, values, action):
             test=result,
             saved_anyway=anyway,
             pin_change=bool(form.cleaned_data.get("pin_change")),
+            use_for_sending=bool(form.cleaned_data.get("use_for_sending")),
             request=request,
         )
     except credentials.CredentialError as exc:
@@ -336,6 +423,54 @@ def _test_and_maybe_save(request, svc, form, values, action):
             request, f"{svc.label}: saved and in use now (no restart needed). The board was told."
         )
     return "saved"
+
+
+def _use_for_sending(request, svc):
+    """Choose this email service as the sending method (owner's report,
+    0.48.0): its saved settings are tested first, then the choice is saved
+    like any key change (fresh second factor, a second board member, the
+    board told)."""
+    if request.POST.get("confirm") != "on":
+        messages.error(request, "Tick the confirmation first. Nothing was changed.")
+        return redirect("keys_service", service=svc.key)
+    problem = credentials.method_problem(svc.method)
+    if problem:
+        messages.error(request, problem)
+        return redirect("keys_service", service=svc.key)
+    if not credentials.note_test(request.user):
+        messages.error(request, "Too many tests in the last hour. Try again later.")
+        return redirect("keys_service", service=svc.key)
+    result = credential_checks.run(svc.key, {})
+    from audit.services import record_event
+
+    record_event(
+        "system.credential_tested",
+        actor=request.user,
+        request=request,
+        outcome="success" if result.ok else "failure",
+        metadata={"service": svc.key, "ok": result.ok, "code": result.code},
+    )
+    if not result.ok:
+        messages.error(
+            request, "Not switched: the test of the saved settings failed. " + result.words
+        )
+        return redirect("keys_service", service=svc.key)
+    try:
+        change = credentials.save(
+            request.user, svc.key, {}, test=result, use_for_sending=True, request=request
+        )
+    except credentials.CredentialError as exc:
+        messages.error(request, str(exc))
+        return redirect("keys_service", service=svc.key)
+    if change.approvals_needed:
+        messages.success(
+            request,
+            f"Sending through {svc.label} waits for another board member's approval (within "
+            f"{credentials.APPROVAL_HOURS} hours). The board was told.",
+        )
+    else:
+        messages.success(request, f"Email is now sent through {svc.label}. The board was told.")
+    return redirect("keys_service", service=svc.key)
 
 
 def _vendor_key_action(request, svc, action):
@@ -371,7 +506,7 @@ def _vendor_key_action(request, svc, action):
 @login_required
 def keys_change(request, pk):
     """One change: what it is, its state, and the board's decision on a
-    Stripe or Teller change (never by the person who made it)."""
+    Stripe or SimpleFIN change (never by the person who made it)."""
     if not _can_view_change(request.user):
         raise PermissionDenied("system.approve_keys")
     change = get_object_or_404(CredentialChange, pk=pk)
@@ -379,7 +514,7 @@ def keys_change(request, pk):
         return _decide(request, change)
     cs = credentials.change_state(change)
     svc = credentials.BY_KEY.get(change.service)
-    fresh = fresh_mfa.is_fresh(request)
+    fresh = fresh_mfa.is_fresh(request, sensitive=True)
     from core import conflicts
     from core.models import CredentialDecision
 

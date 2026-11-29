@@ -84,7 +84,11 @@ def my_items_page(request):
             "split": any(p["title"] for p in parts),
             "alerts": alerts,
             "counts": my_items.counts(shown),
-            "total": len(rest),
+            # One definition of "waiting" (WD-003): every item that needs
+            # this person, set-up alerts included, as the sidebar badge, the
+            # mode switch and the dashboard count them (my_items.side_stats).
+            "total": len(items),
+            "side_counts": {k: v["n"] for k, v in my_items.side_stats(request).items()},
             "overdue_count": overdue_count,
             "only_overdue": only_overdue,
             # Which actions fewer than two people can take (board only).

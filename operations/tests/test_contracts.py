@@ -270,3 +270,8 @@ def test_contract_pages_for_the_board(client, w):
     assert b"Mowing" in page and b"received" in page
     assert client.get(reverse("contract_detail", args=[w["contract"].pk])).status_code == 200
     assert Invoice.objects.filter(contract=w["contract"]).count() == 1
+
+
+@pytest.fixture(autouse=True)
+def _at_high_security_level(high_security_level):
+    """These tests describe the High security level's rules (D111)."""

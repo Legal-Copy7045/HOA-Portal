@@ -95,3 +95,28 @@ def delivery_for(req, user) -> dict:
     if not policy.can(user, "arc.view_all") or services.is_recused(user, req):
         return {}
     return {d.pk: delivery.status_for(about(d)) for d in req.decisions.all()}
+
+
+def notify_permit_submitted(req) -> None:
+    """D119: the owner sent the township permit; the committee (not recused)
+    is told through the usual update email (comms.notify.send_update)."""
+    from comms import threads
+
+    threads.notify_staff("arc", req)
+
+
+def notify_permit_returned(req) -> None:
+    """D119: the committee returned the permit (it does not match): the
+    owner side is told to read the reasons and upload another."""
+    from comms import threads
+
+    threads.notify_owner_side("arc", req)
+
+
+def late_acknowledgement(req) -> None:
+    """0.48.0: a neighbor answered after the deadline, once the request had
+    gone to the committee: the committee (not recused) is told, and the
+    request shows the late answer before it decides."""
+    from comms import threads
+
+    threads.notify_staff("arc", req)

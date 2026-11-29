@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Audit export · {{ SITE_NAME }}{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "finance_overview" %}Audit export</nav>
+  <div class="page-head"><div><h1>Audit export</h1>
+    <p class="subtitle">Everything an accountant or auditor asks for, for a fiscal year or any dates: the general ledger and trial balance by fund, statements and budget, owner balances and aging by account (addresses and account numbers, no owner names), invoices and payments with who approved them, bank reconciliations and unexplained lines, Stripe payouts against deposits, reserve activity, adjustments and reversals with their reasons, the financial audit log and an index of supporting files. One signed .zip, built in the background; every download is recorded.</p></div></div>
+  <section class="card" data-testid="audit-export-request"><h2>Ask for an export</h2>
+    <form method="post" class="inline-form">{% csrf_token %}<div><label for="ay">Fiscal year</label><select id="ay" name="year">{% for y in years %}<option value="{{ y }}">FY{{ y }}</option>{% endfor %}</select></div><button type="submit">Build for the fiscal year</button></form>
+    <form method="post" class="inline-form">{% csrf_token %}<div><label for="as">From</label><input id="as" name="start" type="date"></div><div><label for="ae">To</label><input id="ae" name="end" type="date" max="{{ today|date:'Y-m-d' }}"></div><button type="submit" class="secondary">Build for these dates</button></form>
+  </section>
+  <section class="card"><h2>Exports</h2>
+    {% if rows %}<div class="table-wrap"><table class="stack-sm"><thead><tr><th>Period</th><th>Asked</th><th>Status</th><th class="num">Files</th><th></th></tr></thead><tbody>
+    {% for r in rows %}<tr data-testid="audit-export-row"><td class="cell-title">{{ r.export.label }}</td><td data-label="Asked">{{ r.export.requested_at|date:"M j, Y H:i" }}</td>
+      <td data-label="Status">{% if r.status == "ready" %}<span class="status tone-success">Ready</span>{% elif r.status == "failed" %}<span class="status tone-danger">Failed: ask again</span>{% else %}<span class="status tone-warning">Being built</span>{% endif %}</td>
+      <td class="num" data-label="Files">{% if r.result and r.result.ok %}{{ r.result.file_count }}{% endif %}</td>
+      <td>{% if r.status == "ready" %}<a class="btn secondary" href="{% url 'audit_export_download' r.export.pk %}">{% icon "download" %} Download</a>{% endif %}</td></tr>{% endfor %}
+    </tbody></table></div>{% else %}{% include "partials/empty.html" with icon="file" title="No audit exports yet" %}{% endif %}
+    <p class="small muted">Check one with README.txt in the export (the checksums and the signature); whoever manages the server can also check its signature with the portal's verify_books_package command.</p>
+  </section>
+{% endblock %}

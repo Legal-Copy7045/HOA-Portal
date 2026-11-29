@@ -1,0 +1,5 @@
+# Release 0.48: two board members shorten an account recovery's wait (D104).
+- feature: "Shorten an account recovery's wait (D104): one board member proposes with a reason and an identity check (no numbers), a different board member approves, both with a fresh passkey or authenticator check; never the manager, a sysadmin, an owner, the proposer alone, or anyone in the person's household; the remaining wait is recovery.shortened_wait_hours after approval (default 2, never under 1, checked in the database too); the person can still cancel; every step emails every address on file and the other board members; proposals and decisions append-only and audited with ids only; the stage strip shows the branch"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:accounts/tests/test_recovery_shorten.py::test_", "^unit:core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data\\[recovery_shorten", "^manual:shorten an account recovery wait with two board members$"]

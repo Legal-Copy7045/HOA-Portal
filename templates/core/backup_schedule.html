@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Backup schedule · {{ SITE_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'server_tasks' %}">Server tasks</a> / Backup schedule</div>
+  <div class="page-head"><div><h1>Backup schedule</h1><p class="subtitle">When the portal takes a backup, and how many to keep. Everything here is set in the browser; the server's agent does the work.{% if not can_run %} Sysadmins change it; the board can read it.{% endif %}</p></div></div>
+  {% if agent_warning %}<div class="alert warning" role="alert">{% icon "alert" %}<span><strong>Scheduled backups will not run right now.</strong> The server's agent has not reported in the last few minutes. They start once it is back.</span></div>{% endif %}
+  <div class="grid grid-2">
+    <section class="card" id="schedule-status"><h2>Status</h2>
+      <ul class="stat-list">
+        <li><span>Scheduled backup</span><span>{% if summary.mode == "daily" %}Every day at {{ summary.run_at|time:"g:i A" }}{% else %}Off{% endif %}</span></li>
+        <li><span>Next scheduled run</span><span data-testid="next-run">{% if summary.next %}{{ summary.next|date:"M j, g:i A" }}{% else %}None (schedule is off){% endif %}</span></li>
+        <li><span>Last backup</span><span>{% if summary.last %}{{ summary.last.finished_at|date:"M j, g:i A" }}: {% status summary.last.state summary.last.get_state_display %}{% else %}None yet{% endif %}</span></li>
+        <li><span>Last clean-up of old backups</span><span>{% if summary.last_prune %}{{ summary.last_prune.finished_at|date:"M j, g:i A" }}: {% status summary.last_prune.state summary.last_prune.get_state_display %}{% else %}None yet{% endif %}</span></li>
+      </ul>
+      {% if summary.last_prune and summary.last_prune.summary %}<p class="small muted">{{ summary.last_prune.summary }}</p>{% endif %}
+      <p class="small muted">Sysadmins are emailed when a backup or a clean-up fails. A scheduled backup that works sends no email.</p>
+    </section>
+    <section class="card" id="what-is-kept"><h2>What is kept now</h2>
+      <h3>On the server</h3>
+      <p class="small">{{ keeps.local.counts.text }}. {{ keeps.local.have }} backup{{ keeps.local.have|pluralize }} listed: {{ keeps.local.keep|length }} kept{% if keeps.local.remove %}, {{ keeps.local.remove|length }} would be removed at the next clean-up{% endif %}.</p>
+      <h3>Off-site</h3>
+      <p class="small">{% if offsite_configured %}{{ keeps.offsite.counts.text }}. {{ keeps.offsite.have }} backup{{ keeps.offsite.have|pluralize }} listed: {{ keeps.offsite.keep|length }} kept{% if keeps.offsite.remove %}, {{ keeps.offsite.remove|length }} would be removed (the off-site lock may keep some for a while){% endif %}.{% else %}No off-site copy is set up. Ask whoever manages the server to set it up; these counts apply once it is.{% endif %}</p>
+      <p class="small muted">The newest backup, a safety backup taken before a restore, and any backup made while a legal hold is active are never removed, and nothing is removed while a restore runs.</p>
+    </section>
+  </div>
+  <section class="card" id="schedule-form"><h2>Change the schedule</h2>
+    {% if can_run %}<form method="post" class="form-grid">{% csrf_token %}{% include "partials/form_errors.html" %}
+      {{ form.mode.label_tag }}{{ form.mode }}
+      {{ form.run_at.label_tag }}{{ form.run_at }}<p class="small muted">{{ form.run_at.help_text }}</p>
+      <fieldset><legend>Keep on the server</legend>{{ form.local_daily.label_tag }}{{ form.local_daily }}{{ form.local_weekly.label_tag }}{{ form.local_weekly }}{{ form.local_monthly.label_tag }}{{ form.local_monthly }}</fieldset>
+      <fieldset><legend>Keep off-site</legend>{{ form.offsite_daily.label_tag }}{{ form.offsite_daily }}{{ form.offsite_weekly.label_tag }}{{ form.offsite_weekly }}{{ form.offsite_monthly.label_tag }}{{ form.offsite_monthly }}</fieldset>
+      <p class="small muted">"Daily 7" keeps the newest backup of each of the last 7 days; weekly and monthly keep the newest of each of the last weeks and months. Never fewer than 7 daily, 4 weekly and 3 monthly, and the newest 7 backups are always kept. Keeping fewer than the defaults (7, 4 and 12) needs a board member to agree, then a 48-hour notice.</p>
+      <div class="form-actions"><button type="submit">Save the schedule</button></div></form>
+    {% else %}<p class="small">Keep on the server: {{ summary.local.text }}. Keep off-site: {{ summary.offsite.text }}.</p>{% endif %}
+  </section>
+{% endblock %}

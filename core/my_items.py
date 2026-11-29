@@ -40,6 +40,9 @@ class Item:
     # the association. Defaults from the area; the dashboard of someone with
     # both shows them under "Your home" and "Board work".
     side: str = ""
+    # An approval that "Decisions waiting for you" can record with the
+    # others under one confirmation (core/batch_decisions.py): (kind, id).
+    decision: tuple = ()
 
     def __post_init__(self):
         if not self.nav:
@@ -94,6 +97,7 @@ MY_ITEMS_PERMISSIONS = (
 
 AREA_NAV = {
     "Resolutions and policies": "resolutions",
+    "Board agenda": "board_agenda",
     "Invoices": "invoices",
     "Second approvals": "approvals",
     "Homes and owners": "lot_list",
@@ -113,13 +117,17 @@ AREA_NAV = {
     "Records retention": "records_retention",
     "Setup": "community_settings",
     "Paper mail": "paper_mail",
+    "Signatures": "signatures",
+    "Incidents": "sysadmin_activity",
     # Not in the sidebar: counted only in My items' own total.
     "Keys and connections": "",
+    "Security": "security_level",
     "Sign-in and security": "",
 }
 
 AREA_ICONS = {
     "Resolutions and policies": "pencil",
+    "Board agenda": "list",
     "My home": "home",
     "Owner requests": "mail",
     "Second approvals": "check-circle",
@@ -141,7 +149,10 @@ AREA_ICONS = {
     "Tasks": "list",
     "Setup": "sliders",
     "Paper mail": "mail",
+    "Signatures": "pencil",
+    "Incidents": "alert",
     "Keys and connections": "key",
+    "Security": "lock",
     "Sign-in and security": "key",
 }
 
@@ -151,6 +162,7 @@ AREAS = [
     "Voting",
     "Owner requests",
     "Second approvals",
+    "Board agenda",
     "Resolutions and policies",
     "Invoices",
     "Homes and owners",
@@ -168,7 +180,10 @@ AREAS = [
     "Tasks",
     "People",
     "Paper mail",
+    "Signatures",
+    "Incidents",
     "Keys and connections",
+    "Security",
     "Setup",
     "Sign-in and security",
 ]
@@ -258,6 +273,7 @@ def items_for(user) -> list[Item]:
                     "warning",
                     inv.due_date,
                     nav="invoices",
+                    decision=("invoice", inv.pk),
                 )
             )
     if can(user, "seat.manage"):
@@ -382,6 +398,25 @@ def items_for(user) -> list[Item]:
 
         arc = ArcRequest.objects.for_user(user)
         if can(user, "arc.intake"):
+            # 0.48.0: paper reminders for neighbors without a portal login.
+            from arc.signoffs import paper_reminders
+
+            by_request: dict = {}
+            for reminder in paper_reminders():
+                by_request.setdefault(reminder.signoff.arc_request, []).append(reminder)
+            for r, due in by_request.items():
+                if is_recused(user, r):
+                    continue
+                out.append(
+                    Item(
+                        "Architectural review",
+                        f"Mail a paper reminder: request #{r.pk} · {r.title}",
+                        f"{len(due)} neighbor{'' if len(due) == 1 else 's'} without a portal "
+                        "login: print the acknowledgement form and mail it",
+                        reverse("arc_signoff_form", args=[r.pk]),
+                        "info",
+                    )
+                )
             for r in arc.filter(state="submitted"):
                 if is_recused(user, r):
                     continue
@@ -414,6 +449,19 @@ def items_for(user) -> list[Item]:
                         reverse("arc_detail", args=[r.pk]),
                         _due_tone(r.review_due_on, today),
                         r.review_due_on,
+                    )
+                )
+            # D119: a township permit the owner sent, waiting for the check.
+            for r in arc.filter(state="permit_review").order_by("state_changed_at"):
+                if is_recused(user, r):
+                    continue
+                out.append(
+                    Item(
+                        "Architectural review",
+                        f"Request #{r.pk} · {r.title}",
+                        "Check the township permit and give the full approval",
+                        reverse("arc_detail", args=[r.pk]) + "#permit",
+                        "warning",
                     )
                 )
 
@@ -462,6 +510,36 @@ def items_for(user) -> list[Item]:
                     "Waiting for your written approval or decline",
                     reverse("consent_detail", args=[c.pk]),
                     "warning",
+                )
+            )
+    # D124: the board agenda (board members only; private items are the
+    # board's, so their titles may show here).
+    if can(user, "agenda.decide"):
+        from governance import agenda
+
+        for d in agenda.awaiting_signature(user):
+            out.append(
+                Item(
+                    "Board agenda",
+                    d.item.title,
+                    "Written consent: approve or object by "
+                    + short_date(timezone.localtime(d.closes_at).date()),
+                    reverse("agenda_item", args=[d.item_id]),
+                    "warning",
+                    timezone.localtime(d.closes_at).date(),
+                )
+            )
+        for item, why in agenda.offline_waiting(user):
+            out.append(
+                Item(
+                    "Board agenda",
+                    item.title,
+                    "A reply needs a second board member"
+                    if why == "reply"
+                    else "Discussed offline: add your comment",
+                    reverse("agenda_item", args=[item.pk]),
+                    "info",
+                    item.offline_until,
                 )
             )
     if can(user, "collections.manage"):
@@ -534,6 +612,10 @@ def items_for(user) -> list[Item]:
         from documents import retention
 
         out.extend(retention.my_items(user, today))
+    # Incident response (D108): each open incident for whoever works it.
+    from core import incidents
+
+    out.extend(incidents.my_items(user))
     # Vendor onboarding (D79): reviews, expired links, older vendors to complete.
     from operations.vendor_onboarding import my_items as vendor_onboarding_items
 
@@ -672,6 +754,14 @@ def items_for(user) -> list[Item]:
 
         out.extend(board_items(user))
     # Books and close (D70): exceptions, second agreements and reopens.
+    if can(user, "anomaly.decide"):
+        from ledger.anomalies import board_items as anomaly_items
+
+        out.extend(anomaly_items(user))
+    if can(user, "disbursement.propose"):
+        from ledger.reserve_minimum import board_items as reserve_items
+
+        out.extend(reserve_items(user))
     if can(user, "books.code") or can(user, "books.close"):
         from ledger.books.close import board_items as books_items
 
@@ -896,6 +986,22 @@ def items_for(user) -> list[Item]:
                     icon="pencil",
                 )
             )
+        # D119: an approval that waits for the township permit.
+        for r in own_records(ArcRequest.objects.for_user(user), user).filter(
+            state="approved_pending_permit", lot_id__in=roles.owned_lot_ids
+        ):
+            out.append(
+                Item(
+                    "My home",
+                    f"Upload the township permit for #{r.pk}",
+                    f"{r.title}: approved pending the permit; work may not start before the "
+                    "committee confirms it",
+                    reverse("arc_detail", args=[r.pk]) + "#permit",
+                    "warning",
+                    nav="arc_list?mine=1",
+                    icon="pencil",
+                )
+            )
         # The owner side (SEC-001), also for a board member who owns a lot.
         for so in (
             own_records(SignoffRequest.objects.for_user(user), user)
@@ -1035,11 +1141,21 @@ def items_for(user) -> list[Item]:
     # Finance options (D81-D85): each module's own items, only with its
     # feature on (the path check below hides them too).
     out.extend(_finance_option_items(user))
+    # Documents waiting for this person's signature, and the sender's
+    # declined envelopes (D121).
+    if _feat.enabled("esign"):
+        from documents import esign
+
+        out.extend(esign.my_items(user))
     # Key changes the board may still approve or refuse (D93; review EXP-001 and
     # BUG-001, 0.44.0): in the portal, not only by email.
     from core import credentials
 
     out.extend(credentials.board_items(user))
+    # Delayed-with-notice actions (D111) a board member may agree to or cancel.
+    from core import delayed
+
+    out.extend(delayed.board_items(user))
 
     order = {a: i for i, a in enumerate(AREAS)}
     out.sort(key=lambda i: (order.get(i.area, 99), not i.overdue, i.due or datetime.date.max))
@@ -1206,6 +1322,7 @@ def _signin_items(user) -> list[Item]:
 def _recovery_items(user) -> list[Item]:
     """D58: self-service account recoveries the board should know about:
     waiting ones (with Cancel on their page), and completed ones for a week."""
+    from accounts import recovery_shorten
     from accounts.recovery import board_items_queryset, when
     from community.services import person_and_homes
 
@@ -1227,14 +1344,33 @@ def _recovery_items(user) -> list[Item]:
                 )
             )
             continue
+        proposal = recovery_shorten.pending(row) if row.status == "waiting" else None
+        if proposal is not None and not recovery_shorten.decide_refusal(user, proposal):
+            decide = reverse("recovery_shorten_decide", args=[row.pk, proposal.pk])
+            out.append(
+                Item(
+                    "People",
+                    f"Approve or decline a shorter recovery wait for {who}",
+                    "Another board member confirmed who it is and asked to shorten the wait",
+                    decide,
+                    "warning",
+                    timezone.localdate(proposal.expires_at),
+                    nav="people",
+                    icon="key",
+                    action_label="Review",
+                    action_url=decide,
+                )
+            )
         out.append(
             Item(
                 "People",
                 f"Account recovery requested for {who}",
-                f"Can be finished from {when(row.ready_at)}. Cancel it if it looks wrong",
+                f"Can be finished from {when(row.effective_ready_at)}"
+                f"{' (wait shortened by the board)' if row.shortened else ''}. "
+                "Cancel it if it looks wrong",
                 url,
                 "warning",
-                timezone.localdate(row.ready_at),
+                timezone.localdate(row.effective_ready_at),
                 nav="people",
                 icon="key",
                 action_label="Review or cancel",
@@ -1404,3 +1540,26 @@ def nav_counts(user, request=None) -> dict[str, int]:
             counts[it.nav] = counts.get(it.nav, 0) + 1
     counts["my_items"] = len(items)
     return counts
+
+
+SOON_DAYS = 2
+
+
+def side_stats(request) -> dict[str, dict[str, int]]:
+    """Waiting items per side ("home" and "board") with how many are overdue
+    or due within two days: the same My items list as the sidebar and the
+    dashboard (D116), so the mode switch's notice never has its own count."""
+    today = timezone.localdate()
+    soon = today + datetime.timedelta(days=SOON_DAYS)
+    stats = {HOME: {"n": 0, "urgent": 0, "overdue": 0, "soon": 0}}
+    stats[BOARD_SIDE] = dict(stats[HOME])
+    for item in items_for_request(request):
+        row = stats[HOME if item.side == HOME else BOARD_SIDE]
+        row["n"] += 1
+        if item.overdue:
+            row["overdue"] += 1
+        elif item.due and item.due <= soon:
+            row["soon"] += 1
+    for row in stats.values():
+        row["urgent"] = row["overdue"] + row["soon"]
+    return stats

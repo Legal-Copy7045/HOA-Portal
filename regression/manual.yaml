@@ -165,10 +165,10 @@
   check: "Finance > Reserve plan reads on a phone: the four figures stack, the year-by-year table scrolls sideways inside its card (not the page), below-zero years are tinted and say 'Below zero', and the Add a component and Plan settings panels open and save."
   steps: "Sign in as a demo board member on a phone; Finance > Reserve plan; scroll the table; open Plan settings, type 3.5 for inflation and save; add a component; then open Budget and reserves (Reserves section) as a demo owner."
   last: ""
-- key: bank feed teller connect
-  check: "With Teller set up (sandbox first, then development), Connect a bank asks for the password or passkey, opens Teller's window without CSP errors in the browser console, and after choosing a bank shows the account with its last four digits and recent lines; Sync now adds nothing twice; Disconnect asks first and keeps the lines; no other page's Content-Security-Policy mentions teller.io."
-  steps: "Follow docs/runbook.md 'Bank feed (Teller, free tier)' with TELLER_ENVIRONMENT=sandbox; open the browser console on Connect a bank; connect a sandbox bank; press Sync now twice; check another page's response headers; Disconnect. If the console reports a blocked Teller host or script path, add it to teller.CONNECT_CSP (scripts are allowed from https://cdn.teller.io/connect/ only)."
-  last: ""
+- key: bank feed simplefin connect
+  check: "With a real SimpleFIN Bridge account (the HOA's, about $15 a year): a Setup Token pasted on Keys and connections is claimed only on save and works once (pasting it again is refused, nothing saved); a second board member approves; SimpleFIN accounts then lists the bridge's accounts by name and last four only; mapping operating and reserve and pressing Sync now stores the posted lines once (a second Sync adds none), pending card lines are not stored until they post, the balance appears, and System status shows the bank feed row green; revoking the token at the bridge turns the row red with 'enter a new Setup Token'. The Access URL appears nowhere (page source, logs, audit export)."
+  steps: "Follow docs/runbook.md 'Bank feed (SimpleFIN)'; create a Setup Token at SimpleFIN Bridge; paste it on System status, Keys and connections, Test, then Test and save; approve as another board member; Bank feed, SimpleFIN accounts, Read the account list, map both accounts; Sync now twice; check System status; revoke the token at the bridge and run the daily sync (or Sync now); grep the logs for the token's user name."
+
 - key: bank feed statement file
   check: "A real OFX or QFX download and a CSV download from the HOA's bank import into Bank feed (CSV after Match the columns), amounts and dates look right, importing the same file again adds nothing, a matching deposit is offered and once confirmed is ticked on Reconcile a statement with the ending balance filled in; the pages work at phone width."
   steps: "Download last month's activity as OFX/QFX and as CSV from the bank's website; Finance > Accounting > Bank feed; add an account for statement files; import each; confirm a suggested match; open Reconcile a statement for the month end; repeat on a phone."
@@ -422,10 +422,10 @@
   check: "A Stripe test-mode restricted key (rk_test_, with the runbook's rights plus Account and Balance read) entered on Keys and connections: the test names the account (ending in its last 4, matching the Stripe dashboard); the change waits for a board member (the sysadmin cannot approve, even if also on the board); a second board member approves with a passkey; Online payments then work without a restart (a test Checkout with 4242...); a key from a different Stripe test account is refused; asking to move the pin needs two other board members and is in use only 72 hours after the request; the board receives an email at every step; an sk_test_ key is refused."
   steps: "POC with fictional data; two Stripe test accounts; one sysadmin and three board logins with passkeys; enter, approve, pay a demo charge in test mode, try the other account's key, request a pin move, approve twice, check after 72 hours (or on a scratch POC)."
   last: ""
-- key: keys and connections teller real account
-  check: "Teller (development tier) application ID, certificate.pem and private_key.pem uploaded on Keys and connections: the test checks they belong together and makes a mutual-TLS call that Teller accepts (401 without a token); the change waits for a board member's approval; Finance -> Accounting -> Bank feed -> Connect a bank then opens Teller Connect without a restart; mismatched or expired files are refused; another application ID is refused (pinned)."
-  steps: "POC; the HOA's Teller dashboard; upload the two files; Test only; Test and save; approve as another board member; connect the sandbox or a test bank."
-  last: ""
+- key: keys and connections simplefin real account
+  check: "SimpleFIN on Keys and connections with the HOA's real bridge account: Test reads the Setup Token without using it; Test and save claims it, the test lists the accounts, the change waits for a board member who did not make it, and the pin is the bridge host; a token for another host is refused; removing it waits for the board."
+  steps: "POC; the HOA's SimpleFIN Bridge account; create a Setup Token; Test only; Test and save; approve as another board member; try a token edited to another host (refused); remove and approve."
+
 - key: keys and connections usps real account
   check: "The USPS CAT Business Customer Gateway login entered on Keys and connections: the test signs in (no piece looked up) and the worker's 4-hourly check uses it without a restart (the web container no longer needs USPS_IV_PASSWORD_SET); a wrong password is refused."
   steps: "POC; a CAT login with IV-MTR; enter, test, save; run the usps_tracking task or wait; Settings -> Paper mail settings shows the connection."
@@ -501,4 +501,167 @@
 - key: simulation workflow on GitHub after the 0.47 review fixes
   check: "Actions -> simulation -> Run workflow with months 25 stops at once ('months must be from 1 to 24'); with months 1 the run starts the Postgres service from the pinned postgres:16.16-alpine@sha256 image, finishes, and its report shows 'no outbound network call' passed and no 'refusals:' check failed (D102 review fixes 0.47.0)."
   steps: "GitHub, the repository's Actions tab, workflow 'simulation': one run with months 25, one with months 1 (fictional data only)."
+  last: ""
+- key: email with both smtp2go and smtp set up
+  check: "On the POC with SMTP2Go and an SMTP relay both saved on Keys and connections, each card says Sending email or Not used for sending; Test email arrives through the chosen one only (SMTP2Go's activity log shows it, or the relay's log does); Use this for sending on the other switches after a fresh passkey check and a second board member's approval, and the next test email goes that way; Remove the values saved here on the method in use is refused ('would stop email'), while on the other it works and email still arrives (owner's report, 0.48.0)."
+  steps: "POC, fictional recipients only; a sysadmin and a second board member; System status -> Keys and connections -> both email cards; System status -> Test email after each step."
+  last: ""
+- key: server tasks within reach on a phone and a desktop
+  check: "Signed in as a sysadmin who is also on the board, on a 390 px phone and a desktop: the menu's Admin section shows System status then Server tasks, the drawer still fits about one screen with the sections closed; System status shows a Server tasks button at the top; typing 'backup' in search lists Server tasks under Pages. As a board member without the sysadmin role, none of these appear (owner's report, 0.48.0)."
+  steps: "POC or local demo data (fictional only); a sysadmin+board login and a board-only login; phone and desktop browsers."
+  last: ""
+- key: disbursement show the split and next steps
+  check: "As a board member, Finance -> Disbursements -> Propose a surplus distribution: Show the split with a total and a year shows the split below (the page scrolls to it) or a red message saying why not; then Propose this distribution asks for the resolution. On the proposal's page the proposer reads that it waits for another board member; a second board member sees Your next step with Approve and Decline; after approval with checks, the manager sees Your step: write the checks, then mark them cleared, then Done; the stage strip shows Proposed, Approved, Checks issued, Paid out on desktop and phone (owner's report, 0.48.0)."
+  steps: "POC or local demo data (fictional only); two board logins and the manager; Disbursements feature on; a refund to a former owner with checks."
+  last: ""
+- key: gemini reads the governing documents into the setup wizard
+  check: "With the Gemini key on Keys and connections (POC, fictional documents only), the Governing documents step reads the demo's Declaration, Bylaws and Rules and Regulations (or a fictional PDF over 10 MB, which goes as text) within two minutes into proposals beside the settings, each citing the article and page with a quote marked found; a quote and page checked by hand in the downloaded file match; Confirm saves the setting with that citation, an edit then confirm saves the edit, Reject changes nothing, and the audit log shows the rule keys but no document text (D103)."
+  steps: "POC, fictional data; Settings -> Community setup -> Governing documents -> Read the documents and propose settings; refresh; open Late fees and collections; confirm one, edit one, reject one; System status -> Audit log."
+  last: ""
+- key: shorten an account recovery wait with two board members
+  check: "With a demo owner's recovery waiting: board member A opens it from My items, Propose a shorter wait asks for the passkey (or app) first, then the identity check, note and reason (a note with an ID number is refused); the owner's addresses and the other board members get an email (and a text if opted in); board member B sees 'Approve or decline a shorter recovery wait' on My items and approves after a fresh passkey check; the owner's status page and the board page show the shorter time (about 2 hours away) and the strip shows 'Wait shortened by the board'; the owner can still cancel; A cannot approve their own proposal; a board member who co-owns the home sees 'in your own household' instead of the buttons. On a phone the pages fit the screen (D104)."
+  steps: "POC with fictional data, two demo board members with passkeys and a demo owner with a test mailbox. To reach the end of the short wait, move shortened_ready_at back in a scratch database only, never on real data."
+  last: ""
+- key: initial setup mode on the poc blank dataset
+  check: "On the POC after reseeding the Blank dataset (keep your login), every staff page shows the banner 'Initial setup mode: one person can approve everything; ends when setup is complete'; as the only board member, with a fresh passkey check, you can approve a sysadmin nomination, a board seat, an invoice over the two-approval amount and a reopen of a closed month alone, and each shows on Settings -> Initial setup mode under 'Approved alone in setup mode' and in the audit log as setup_mode.approved_alone; without a fresh check the page asks you to confirm it's you first; Keys and connections says live Stripe keys are refused and refuses an rk_live_ key and a SimpleFIN Setup Token for the live bridge (bridge.simplefin.org; a fictional token, refused before it is claimed), while an rk_test_ key saves; completing the last setup wizard step ends setup mode, the banner disappears, the board gets the 'Initial setup mode has ended' email, and a second approval is needed again (D112)."
+  steps: 'POC VM, fictional data; Settings -> Demo data -> Blank (keep logins, attach me); Settings -> Community setup; a second browser profile for the second board member afterwards.'
+  last: ""
+- key: initial setup mode re-entry on the poc only
+  check: "On the POC after setup mode ended, a sysadmin with a fresh passkey check opens Settings -> Initial setup mode and uses 'Enter setup mode again' with a reason: the banner is back, the board is emailed, the history lists 'Entered again for testing'; a board member can end it early from the same page. On a server with production settings (DEPLOYMENT_STAGE=production) the button is absent and posting to /ops/setup-mode/reenter/ returns 404 (D112)."
+  steps: 'POC VM, fictional data; a sysadmin login and a board login; for the production check, a local portal started with DEPLOYMENT_STAGE=production and SEED_DEMO_ALLOWED=false.'
+  last: ""
+- key: security level presets and lowering with notice
+  check: "On the POC, Settings -> Security level shows Medium (default) with the table of what each level means and the always-two list; Community settings shows 'Security level: Medium' and, for an approval amount the board recorded itself, 'differs from the Medium preset'; raising to High takes effect at once (System status shows High); lowering to Low asks for a fresh passkey check, then needs a second board member's Agree (also with a fresh check), emails every board member at each step, shows 'Takes effect after the notice period' with the date 7 days later, and a third board member's 'Cancel it' stops it; a records disposal proposed at Medium shows 'Takes effect on ... unless a board member cancels it' (D111)."
+  steps: "POC VM with oak_creek (setup mode off), three board logins in separate browser profiles, Mailpit or the board's inbox for the notices."
+  last: ""
+- key: committee survey on a phone as a member who is not on the board
+  check: "A committee member who is not on the board opens their committee's page, starts a survey from 'New survey for this committee', adds a question, opens and closes it, all on a phone, with no Board strip or work menu anywhere; another committee's member cannot open it, and the committee's members each get one email (D114)."
+  steps: "POC VM, fictional data: sign in as a committee member (an owner, not a board member); committee page > New survey; add a question, open it with email on; sign in as a second member and answer; first member closes it and reads the Results; sign in as a member of another committee and open the survey link (page not found)."
+  last: ""
+- key: role map on a phone and a desktop
+  check: "The role map opens from Board and committees for a board member, shows every action with its notes (not own home, 2nd approver at the current amount, fresh passkey) in a desktop table, and one role at a time with role chips on a phone; owners open the simplified Who can do what from Help and Board and committees and see no staff-only action (D113)."
+  steps: "POC VM, fictional data: board member > Board and committees > Role map: filter to Board member and search 'invoice'; change the invoice two-approval rule in Community setup and reload; at 390 px width pick Manager, then Auditor; sign in as an owner > Help > Who can do what."
+  last: ""
+- key: PDF reports read as reports (D122)
+  check: "Three PDF reports from Finance -> Reports look like reports: association name, title, parameters, who generated it and when, a summary of key totals, grouped and subtotalled tables with right-aligned money, repeated headers on every page, a prepared by / reviewed by block on the financial ones, and 'Page x of n' with the generated-from-the-portal footer; the totals equal the CSV's."
+  steps: "On the POC as a board member open Reports, run Unpaid balances by age, Open invoices and Budget lines (fiscal year with a budget), press 'PDF report' on each, open the files on a computer and a phone, and compare the totals with 'Download CSV'. Check that a wide report (budget vs actual by month) prints landscape without cut figures."
+  last: ""
+- key: sealed pdf in adobe reader
+  check: "On the POC with a self-signed document seal certificate made on Keys and connections (and approved by a second board member), complete a signing and open the signed PDF in Adobe Acrobat Reader: the signature panel shows one certifying signature by the association's seal, 'unknown' until the certificate is trusted; after Edit -> Preferences -> Signatures -> Identities & Trusted Certificates -> add the certificate (compare the SHA-256 fingerprint shown on Keys and connections) it reads 'Certified by ... The document has not been modified'; editing or annotating the file and saving it makes Reader say the document was changed after it was certified, and Verify a signed document says it differs (D121)."
+  steps: "POC, fictional data; Keys and connections -> Document seal certificate -> Make the certificate; second board member approves; Signatures -> Send for signature to two test board members; both sign; download the signed PDF; open in Adobe Reader on Windows or macOS; trust the certificate; add a comment and save; upload the changed copy on Verify a signed document."
+  last: ""
+- key: signed pdf opened in a reader
+  check: "The signed PDF opens in Chrome, Firefox, Safari (iPhone) and Adobe Reader: the original pages look as uploaded, every page (portrait, landscape and a rotated page) carries the footer 'Signing S-... · page x of n · fingerprint ...' readable at the bottom, and the certificate of completion lists each signer, office, time (Eastern), method and the original's fingerprint; the 'Open the document' link shows the PDF in the browser's viewer on desktop and phone (D121)."
+  steps: "POC, fictional data; send a three-page PDF with one landscape and one rotated page; sign as two board members (one with a passkey, one with an authenticator app); open the signed copy in each reader."
+  last: ""
+- key: signing with a passkey on a phone
+  check: "A board member opens the emailed signing link on a phone, signs in, opens the document, taps 'Confirm it's me' with the phone's passkey, ticks the consent, types their name and signs; the certificate says 'passkey'. With the check older than 5 minutes Sign is disabled and asks again (D121)."
+  steps: "POC, fictional data; iPhone and Android; a test board member with a passkey."
+  last: ""
+- key: pdf statement read by gemini
+  check: "A real (fictional-data) bank statement PDF imported with the Gemini key set: the page says the PDF is sent to Google Gemini; every line appears with its page; the statement period and balances are read; it balances or the difference is shown and blocks the import until fixed or missing lines are recorded; nothing is stored before Import; the file opens from the import page. Without the key the upload says how to add it and offers CSV."
+  steps: "POC with GEMINI_API_KEY on Keys and connections; Bank feed, Import a statement, choose a PDF statement with fictional figures; compare each line and the figures with the PDF; change one figure to see the difference block the import; record missing lines; import; open the file link. Remove the key and upload again."
+- key: statement import reversal end to end
+  check: "The wrong month's CSV imported (with the warning confirmed), one line matched and one coded; the manager asks for the reversal (the month close then waits); a board member reverses it with a reason: the lines are voided, the match undone and the coding reversed in that month, the import page shows Reversed and the file stays; importing the right file then adds every line with no duplicates; month totals on Find the difference are right."
+  steps: "POC with demo data; import last month's CSV into the current month's period; confirm the warning; match and code a line; as the manager ask to reverse; check Month and year close; as a board member reverse; import the right file; open Find the difference for both months."
+- key: find the difference on a real month
+  check: "On Month and year close an account that does not reconcile says which way and by how much once, with Find the difference: bank lines and book items side by side, the two totals adding up to the difference, filters working, suggestions sensible (a single line, a pair, the opening balance), Match and Unmatch for the board only, and Back to the close checklist."
+  steps: "POC with demo data; leave a bank line uncoded or enter a wrong month-end balance; open Month and year close; Find the difference; try each filter; match and unmatch; as the manager confirm the buttons are absent."
+  last: ""
+- key: audit export opened by an auditor
+  check: "As the auditor (fictional data), Financial statements -> Audit export: build FY last year and a date range; each shows Being built then Ready within a few minutes on the POC; the .zip opens in a spreadsheet program, the trial balance's TOTAL rows read 0.00, aging-by-account shows addresses and account numbers but no owner name, README.txt's Python verifies with the key from the sysadmin, and sudo docker compose exec web python manage.py verify_books_package <zip> says OK; the manager cannot open the page (D105)."
+  steps: "POC with demo data; an auditor login and a manager login; the worker running."
+  last: ""
+- key: anomaly findings reviewed by the board
+  check: "With demo data, Finance overview shows Anomaly checks with a count; My items lists 'Review: ...' for a board member; a finding page explains the figures; the manager sees it without Dismiss; the board member whose action it is sees 'another board member decides it'; another board member dismisses one with a reason and opens a task for another (the task appears on Tasks); a '[Board] Financial checks' email arrived once for the run (D106)."
+  steps: "POC or local demo; two board logins and the manager; the mail catcher."
+  last: ""
+- key: budget balance to zero and restatement on a phone and a desktop
+  check: "On a draft budget, the Operating budget table shows income, expenses, reserve contribution and Left over per month; editing Snow removal month by month leaves July at $0 and the year total updates; Balance to Zero with a surplus adds the reserve contribution and the Reserve page shows it after adoption; with a shortfall the choice of assessment or special assessment line works; the manager can do all but Adopt; after adoption Restate budget asks for the resolution, date and reason and the Versions page compares version 1 and 2; the 12-month grid scrolls sideways on a 390 px phone without widening the page (D115)."
+  steps: "Local demo; a board login and the manager; a draft budget for next year; a phone at 390 px."
+  last: ""
+- key: reserve minimum and year-end credit proposal
+  check: "On the Reserve page record a minimum with a resolution; the page and the Finance overview tile show the balance against it; on a database whose fiscal year has ended with the reserve above the minimum, My items shows 'Propose crediting $X'; proposing opens the disbursement, no owner credit appears until a second board member approves it, then each home's credit appears and they add up to the amount (D115)."
+  steps: "Local demo or a simulation snapshot past a year end; two board logins."
+  last: ""
+- key: expense lines in the accounting setup
+  check: "Accounting -> Setup -> Expense and income lines: add a line and rename one; both appear in the budget's line form and on an invoice's category list; unticking In use hides it from new budget lines (D115)."
+  steps: "Local demo; a board login."
+  last: ""
+- key: budget tiles and balances as amounts on a phone and a desktop
+  check: "Finance -> Budgets on a 390 px phone and a desktop: Current year and Next year tiles stand apart (stacked on the phone) with their status, totals and assessment per home; Past budgets is folded; Start next year appears only in an empty next-year slot; Other year… holds the empty-budget box; Owner accounts and an owner's My account show $0.00, a credit as '$40.00 credit' and an amount owed, never 'Paid up' (D115)."
+  steps: "Local demo; a board login, the manager, an owner with a zero balance and one with a credit."
+  last: ""
+- key: provider tests on the vm
+  check: "On the POC VM with fictional data: System status -> Provider tests lists each configured provider passing within an hour; Test providers now updates them within a few minutes; after changing the SMTP2Go key to a revoked one on Keys and connections ('save anyway'), the next run fails 'Outgoing mail (provider test)', one health email reaches the sysadmins and the incident timeline shows the start, then the recovery once the key is put back; with PROVIDER_CANARY_EMAIL set, one 'Mail check' email a day arrives there (D107)."
+  steps: "POC VM; System status; Keys and connections; the sysadmin mailbox; the canary mailbox."
+  last: ""
+- key: incident exercise on the poc
+  check: "On the POC with fictional data, a board member declares a Severity 4 'Exercise' incident, a sysadmin adds a containment step after rotating a test key on Keys and connections, the severity is raised once and the incident is closed with its review; the board and sysadmins get the three emails (no typed words in them), the Incidents page and the incident's page read well on a phone, and System status shows the open incident until it is closed (D108)."
+  steps: "POC; Admin -> Incidents; Keys and connections; the board and sysadmin mailboxes; a phone."
+  last: ""
+- key: arc permit approval on a phone
+  check: "On the POC with fictional data: a reviewer approves a request pending a township permit; the owner, on a phone, reads the conditional letter, uploads a photo of a (fictional) permit and sends it; the reviewer returns it once with a reason, the owner uploads another, the reviewer confirms; both letters read well, the stage strip shows Township permit and Permit check, and the emails arrive (D119)."
+  steps: "POC; demo personas (owner, ARC reviewer) through demo mode; a phone."
+  last: ""
+- key: homeowner mode and board mode on a phone and a desktop
+  check: "A board member (with a home), the manager, the auditor and a sysadmin each see the Homeowner / Board pill (Staff for the non-board ones) at the top of the menu on a 1280 px desktop and in the slide-out menu on a 390 px phone, both segments at least 44 px tall with their waiting counts; Board Mode shows the accent bar, 'Board · ' before the browser title and a Board chip on the phone top bar; tapping the chip or the Homeowner segment shows exactly what an owner sees (My home, Community, Voting to see and cast) and the owner's three phone tabs; Voting in Homeowner Mode has no New vote, switching from it lands on Manage voting with New vote, election and survey; arrow keys move between the segments; a screen reader announces 'Board Mode' or 'Homeowner Mode'; an owner and a committee member see no pill (D116)."
+  steps: "POC or local demo data; sign in as each role on a phone and a desktop; switch with the pill, the chip and the arrow keys; open Voting and Manage voting; sign in as an owner and a committee member."
+  last: ""
+- key: branded email in real mail apps
+  check: "A vendor onboarding invitation, an owner invitation, a meeting notice and a statement email each show the association name in the brand green, a readable single column on a phone and a desktop in Gmail, Apple Mail and Outlook, a working button for the link, the why-you-got-it footer with a working My profile link, and the plain-text view still reads well; no remote images load (D117)."
+  steps: "Send each from the POC to a real mailbox in three mail apps; open on a phone and a desktop; view the plain-text part."
+  last: ""
+- key: backup schedule runs on the vm
+  check: "On Server tasks -> Backup schedule set a time five minutes ahead and keep counts of 2 daily, 0 weekly, 0 monthly: within a few minutes of that time a backup task appears in the history as 'The portal's schedule' and, after it, 'Remove old backups'; backups beyond the counts disappear from the server's backup folder (and from the off-site bucket unless its lock keeps them) but the newest backup and any kept safety backup stay; the page then shows the next run for tomorrow and the last results; a failing backup (stop the database dump) emails the sysadmins, a good one sends nothing; no command was typed on the server (D118)."
+  steps: "POC VM, fictional data; Server tasks -> Backup schedule; watch the History table and the backup folder with the server's own tools."
+  last: ""
+- key: vendor onboarding email and page after adding a vendor
+  check: "Add vendor with the onboarding box ticked sends a branded HTML invitation to the vendor's mailbox; its button opens the onboarding page on the branding background, a wide card (about 800 px) on a desktop with fields in two columns and full width on a phone; the vendor page then shows 'Link emailed, not opened yet' with Resend and Expire; Expire stops the link; an existing vendor can be sent the form from its page (D79, D117)."
+  steps: "POC with a real mailbox as the vendor email; Finance -> Vendors -> Add a vendor; open the email on a phone and a desktop."
+  last: ""
+
+- key: board agenda written consent with a passkey on a phone
+  check: "Board agenda: send an item for written consent; each board member signs on a phone with a passkey (the fresh check prompt appears, the signature is recorded once); with an objection under the unanimous rule it moves to the next board meeting (D124)."
+  steps: "POC, fictional data, three board logins with passkeys; Association -> Board agenda -> an item -> Send for board approval (written consent); sign on each phone."
+  last: ""
+- key: published minutes reveal nothing private
+  check: "After a board meeting with a private (executive session) item, publish the agenda and minutes; as an owner read the meeting archive page, the PDF in Documents, the meeting page and the owner packet: only 'Executive session: confidential matters' appears, never the item, its topic, a count or a position (D124)."
+  steps: "POC, fictional data; board: add a private collections item and a public item to a meeting, record both votes, mark held, Preview, Publish; owner: Community -> Board meetings; open the PDF."
+  last: ""
+- key: owner topic request to the meeting date email
+  check: "An owner asks for a board meeting topic; the board puts it on a meeting; the owner's email gives the date and My requests shows the status; a topic closed offline needs a second board member and the owner sees only the reply (D124)."
+  steps: "POC, fictional data; owner: My requests -> Ask for a board meeting topic; board: Board agenda -> the item -> Send (meeting), or Discuss offline -> reply -> second member agrees; check the owner's mailbox."
+  last: ""
+- key: logo in an email program and a printed letter
+  check: "The logo shows correctly in a real mail program and on paper (D126): an HTML email shows the leaf mark (or the uploaded logo) at the top from the inline attachment even with remote pictures blocked, in a desktop and a phone mail program and in webmail; a printed statement and letter show it sharp at the top with the association's name and no cut-off or white box around a transparent logo; the browser tab and a phone home-screen shortcut show the icon; an SVG logo uploaded without a PNG shows on pages while letters and emails show the name only."
+  steps: "POC VM, fictional data: Branding -> use the default, then upload a PNG logo with a transparent background, then an SVG with a PNG; send a statement email and a test email to a real mailbox; open it in Apple Mail, Gmail (web and phone) and Outlook; print a statement and a letter from Letters and certificates (or save the PDF and zoom to 400%); add the portal to a phone home screen."
+  last: ""
+
+- key: deposit suggestion from a real bank statement
+  check: "Import a fictional month where one owner paid by Zelle with their last name in the text and another by mobile deposit with the street address: Find the difference suggests each owner's account (never the 40 lines that name nobody); Confirm records it on the right account and the line shows matched; the manager sees the page but no Confirm button (0.48.0)."
+  steps: "POC, fictional data; Books -> an account -> Find the difference for the month; import the CSV first."
+  last: ""
+- key: budget sent for adoption on the board agenda
+  check: "On a draft that does not balance the Send for board approval button says why and points to Balance to Zero; after balancing it lands on the agenda item; while the consent is open the draft's lines cannot be edited; once every board member signs the budget is adopted with the figures sent (0.48.0)."
+  steps: "POC, fictional data, three board logins; Finance -> Budgets -> next year's draft."
+  last: ""
+- key: year-end resolutions and the transfer in transit
+  check: "After a fiscal year is closed the Reserve page's Year-end reserve review shows the three resolutions; the sweep item shows its working (operating cash, the floor, the bank balance with uncleared items); after it is adopted the reconciliation shows the transfer in transit on both accounts until the bank lines arrive and are matched as a transfer; the owner credit item either can be sent or says why not, and once adopted the disbursement still needs its approvals (0.48.0)."
+  steps: "POC with the books set up and a closed December; Finance -> Reserve plan -> Year-end reserve review; Board agenda."
+  last: ""
+- key: batch approvals with one passkey check
+  check: "With an invoice, a disbursement and a reimbursement waiting, Decisions waiting for you (also from the dashboard's board zone) lists them with the written consents; choosing approve or decline for each and confirming once with a passkey records each as its own approval; one the rules refuse (your own proposal) is refused alone (0.48.0)."
+  steps: "POC, fictional data, two board logins with passkeys; Dashboard -> Decisions waiting for you."
+  last: ""
+- key: neighbor reminders and the move on at the deadline
+  check: "A neighbor with a login gets the reminder email 7 and 2 days before the deadline; one without appears on My items as a paper reminder; the day after the deadline the request shows Submitted with 'No response after 2 reminders' for the silent neighbor, the applicant's email says so, and a late answer shows as 'Late answer' on the committee's view (0.48.0)."
+  steps: "POC, fictional data; set Days neighbors are asked to respond within to 3 and the reminders to 2 and 1; watch the mailboxes and My items over four days (or move the POC's clock)."
+- key: simplefin posted dates match the bank statement
+  check: "With the real SimpleFIN Bridge feed, every line's date in the portal is the posting date the bank's own website and statement show, including lines posted on the 1st of a month and late in the evening (0.48.0 review BUG-014: a midnight-UTC timestamp is read as its UTC date, any other as the local date); the bridge's posted timestamps could not be checked against a real feed when the fix was made."
+  steps: "POC with a SimpleFIN Bridge account connected to a fictional or demo bank; Finance -> Bank accounts -> sync; compare a month's lines around its first and last day with the bank's statement for that month."
+  last: ""
+- key: backup retention floors on the VM
+  check: "On the POC VM, Backup schedule refuses fewer than 7 daily, 4 weekly or 3 monthly backups; saving 7/4/3 asks for a board member, who sees it on Security level (notices) and in My items, and it applies only after the 48-hour notice; Remove old backups never removes one of the newest 7 or the newest of the last 7 days, 4 weeks and 3 months, and removes nothing while /var/backups/hoa-portal/HOLD exists (EXP-001, SEC-004)."
+  steps: "POC VM: sysadmin with a fresh passkey check -> Server tasks -> Backup schedule; board member -> Security level; then `sudo touch` the HOLD file, run Remove old backups, read its result, remove the file."
   last: ""

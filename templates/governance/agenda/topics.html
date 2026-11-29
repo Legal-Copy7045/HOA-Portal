@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Board meeting topics · {{ SITE_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'requests' %}?mine=1">My requests</a> / Board meeting topics</div>
+  <div class="page-head"><div><h1>Ask for a board meeting topic</h1><p class="muted">Ask the board to discuss something at a meeting. The board puts it on a meeting's agenda, considers it, or replies, and you get an email. Up to {{ limit }} requests per home can wait for an answer at a time.</p></div></div>
+  <section class="card"><form method="post" enctype="multipart/form-data" class="form-grid">{% csrf_token %}{% include "partials/form_errors.html" with form=form %}{{ form.as_div }}<div class="form-actions"><button type="submit">Send to the board</button></div></form></section>
+  <section class="card" data-testid="my-topics"><h2>My topic requests</h2>{% if rows %}<ul class="list">{% for r, status in rows %}<li><div class="grow"><div class="title">{{ r.title }}</div><div class="small muted">{{ r.created_at|date:"M j, Y" }} · {{ status }}{% if r.about_own_home %} · private{% endif %}</div>
+      {% if r.state == "answered" %}<div class="small" data-testid="board-reply">The board's reply: {{ r.board_reply|linebreaksbr }}</div>{% elif r.state == "declined" %}<div class="small">The board's reason: {{ r.decline_reason }}</div>{% endif %}</div>
+      {% if r.state == "submitted" and r.requested_by_id == user.pk %}<form method="post" action="{% url 'topic_request_withdraw' r.pk %}" class="inline" data-confirm="Withdraw this topic request?">{% csrf_token %}<button type="submit" class="secondary small">Withdraw</button></form>{% endif %}</li>{% endfor %}</ul>
+    {% else %}<p class="muted small">No topic requests yet.</p>{% endif %}</section>
+{% endblock %}

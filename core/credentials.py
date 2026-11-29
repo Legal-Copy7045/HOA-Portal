@@ -23,7 +23,7 @@ entered in the browser, stored encrypted, read through one accessor.
   value, and the page says why.
 * Changes take effect without a restart: each process keeps what it read for
   ``CREDENTIALS_CACHE_SECONDS`` (15 s) and forgets it at once on its own saves.
-* Stripe and Teller changes wait for a board member other than the person who
+* Stripe and SimpleFIN changes wait for a board member other than the person who
   entered them (48 hours), and their provider account is pinned: a key for a
   different account is refused, and moving the pin needs two board members
   plus a 72-hour wait, with the board told at every step.
@@ -59,7 +59,7 @@ MIN_KEK_LENGTH = 32
 _SALT = b"oak-creek-portal service credentials"
 _INFO = b"oak-creek-portal service credentials aes-256-gcm v1"
 
-APPROVAL_HOURS = 48  # a Stripe or Teller change waits this long for a board member
+APPROVAL_HOURS = 48  # a Stripe or SimpleFIN change waits this long for a board member
 PIN_CHANGE_APPROVALS = 2
 PIN_CHANGE_WAIT_HOURS = 72
 PIN_CHANGE_EXPIRY_DAYS = 7
@@ -107,17 +107,20 @@ class Service:
     # Set alongside every save (e.g. EMAIL_PROVIDER=smtp2go).
     implied: dict = field(default_factory=dict)
     # A board member who did not make the change approves it (D93): Stripe and
-    # Teller; email and Gemini too since review EXP-001 (0.44.0), because the
+    # SimpleFIN; email and Gemini too since review EXP-001 (0.44.0), because the
     # relay carries every sign-in link and invitation.
     approval: bool = False
-    pinned: str = ""  # what the pin is ("Stripe account", "Teller application")
-    script: str = ""  # the optional server fallback
+    pinned: str = ""  # what the pin is ("Stripe account", "SimpleFIN bank login")
     feature: str = ""  # the optional feature that uses it, if any
     generated: bool = False  # made in the portal, nothing typed (vendor key)
     # Where the secrets go (host, port, user, region): when one of these
     # changes, the service's secrets must be typed again, so a saved secret is
     # never sent to a new endpoint (review SEC-001, 0.44.0).
     endpoint: tuple[str, ...] = ()
+    # The email sending method this service provides (EMAIL_PROVIDER value),
+    # for the two email services; the method is chosen explicitly ("Use this
+    # for sending", 0.48.0), never as a side effect of saving keys.
+    method: str = ""
 
     def field(self, name: str) -> Field:
         return next(f for f in self.fields if f.name == name)
@@ -128,6 +131,8 @@ class Service:
 
 
 SECURITY_CHOICES = (("tls", "STARTTLS (port 587)"), ("ssl", "TLS from the start (port 465)"))
+METHOD_SMTP, METHOD_SMTP2GO = "smtp", "smtp2go"
+METHOD_CHOICES = ((METHOD_SMTP, "SMTP relay (an SMTP server)"), (METHOD_SMTP2GO, "SMTP2Go API"))
 
 SERVICES: tuple[Service, ...] = (
     Service(
@@ -158,15 +163,14 @@ SERVICES: tuple[Service, ...] = (
                 '<portal@example.org>".',
             ),
         ),
-        implied={"EMAIL_PROVIDER": "smtp2go"},
         approval=True,
-        script="set-smtp2go.sh",
         endpoint=("SMTP2GO_REGION",),
+        method=METHOD_SMTP2GO,
     ),
     Service(
         "smtp",
         "Email through an SMTP server",
-        "Any mail server with a login (also SMTP2Go's SMTP). Saving switches email to it.",
+        "Any mail server with a login (also SMTP2Go's SMTP relay).",
         (
             Field("EMAIL_HOST", "Server", TEXT, "e.g. smtp.example.org", max_length=253),
             Field("EMAIL_PORT", "Port", INT, "587 with STARTTLS, 465 with TLS, or 2525; never 25."),
@@ -175,9 +179,9 @@ SERVICES: tuple[Service, ...] = (
             Field("EMAIL_SECURITY", "Encryption", CHOICE, choices=SECURITY_CHOICES),
             Field("DEFAULT_FROM_EMAIL", "Sender", TEXT, 'e.g. "Oak Creek Farms HOA <portal@...>"'),
         ),
-        implied={"EMAIL_PROVIDER": "smtp"},
         approval=True,
         endpoint=("EMAIL_HOST", "EMAIL_PORT", "EMAIL_HOST_USER"),
+        method=METHOD_SMTP,
     ),
     Service(
         "stripe",
@@ -195,31 +199,33 @@ SERVICES: tuple[Service, ...] = (
         implied={"PAYMENTS_PROVIDER": "stripe"},
         approval=True,
         pinned="Stripe account",
-        script="set-stripe-key.sh",
         feature="online_payments",
     ),
+    # SimpleFIN Bridge (D123, replacing Teller): the sysadmin pastes a
+    # Setup Token; the portal claims it once on save (credential_checks.
+    # PREPARE_SAVE) and seals only the Access URL it gets back. The pin is
+    # the bank login (0.48.0 review EXP-004): the bridge host and a
+    # fingerprint of the accounts the Access URL lists
+    # (simplefin.login_ref), not the per-token user name (a new token always
+    # has a new one). Reconnecting the same login stays a one-approval
+    # change; another login (another SimpleFIN account, or one with other
+    # bank accounts) is a pin change: two board members and the wait.
     Service(
-        "teller",
-        "Bank feed (Teller)",
-        "The application ID and the certificate and private key from Teller's dashboard.",
+        "simplefin",
+        "Bank feed (SimpleFIN Bridge)",
+        "A Setup Token from SimpleFIN Bridge. It works once: the portal claims it when you "
+        "save and keeps only the access it returns, encrypted and never shown.",
         (
-            Field("TELLER_APPLICATION_ID", "Application ID", TEXT, "Starts with app_."),
             Field(
-                "TELLER_ENVIRONMENT",
-                "Environment",
-                CHOICE,
-                choices=(
-                    ("sandbox", "Sandbox"),
-                    ("development", "Development (free tier, real accounts)"),
-                    ("production", "Production"),
-                ),
+                "SIMPLEFIN_ACCESS_URL",
+                "Setup Token",
+                SECRET,
+                "SimpleFIN Bridge -> My account -> New connection -> Setup Token.",
+                max_length=2000,
             ),
-            Field("TELLER_CERTIFICATE_B64", "Certificate (certificate.pem)", FILE, required=False),
-            Field("TELLER_PRIVATE_KEY_B64", "Private key (private_key.pem)", FILE, required=False),
         ),
         approval=True,
-        pinned="Teller application",
-        script="set-teller.sh",
+        pinned="SimpleFIN bank login",
         feature="bank_feeds",
     ),
     Service(
@@ -236,7 +242,6 @@ SERVICES: tuple[Service, ...] = (
             Field("USPS_IV_USERNAME", "BCG user name", TEXT, max_length=100),
             Field("USPS_IV_PASSWORD", "BCG password", SECRET, max_length=200),
         ),
-        script="set-usps.sh",
         feature="usps_tracking",
         endpoint=("USPS_IV_ENVIRONMENT", "USPS_IV_USERNAME"),
     ),
@@ -251,14 +256,14 @@ SERVICES: tuple[Service, ...] = (
             Field("BOUNCE_IMAP_PASSWORD", "Password or app password", SECRET),
             Field("BOUNCE_IMAP_FOLDER", "Folder", TEXT, "Usually INBOX.", max_length=100),
         ),
-        script="set-bounce-mailbox.sh",
         feature="bounce_tracking",
         endpoint=("BOUNCE_IMAP_HOST", "BOUNCE_IMAP_PORT", "BOUNCE_IMAP_USER"),
     ),
     Service(
         "ai",
-        "Reading signed forms (Gemini)",
-        "Reads scanned neighbor sign-off forms; a person confirms what it reads.",
+        "Reading documents (Gemini)",
+        "Reads scanned neighbor sign-off forms and PDF bank statements; a person confirms "
+        "what it reads.",
         (
             Field("GEMINI_API_KEY", "Gemini API key", SECRET, max_length=200),
             Field("GEMINI_MODEL", "Model", TEXT, "e.g. gemini-2.5-flash", max_length=80),
@@ -278,8 +283,25 @@ SERVICES: tuple[Service, ...] = (
                 required=False,
             ),
         ),
-        script="set-vendor-key.sh",
         feature="vendor_onboarding",
+        generated=True,
+    ),
+    # Electronic signatures (D121): the certificate that seals signed PDFs.
+    # Made here (self-signed) or taken from a CA-issued PKCS#12 file; the key
+    # is never typed or shown. A board member who did not make the change
+    # approves it, as for email and Gemini.
+    Service(
+        "esign_seal",
+        "Document seal certificate",
+        "Seals every signed PDF so PDF readers show it has not changed. Made here as a "
+        "self-signed certificate, or a CA-issued one uploaded as a PKCS#12 file.",
+        (
+            Field("ESIGN_SEAL_CERTIFICATE", "Certificate", GENERATED),
+            Field("ESIGN_SEAL_KEY", "Private key", GENERATED),
+            Field("ESIGN_SEAL_CHAIN", "Issuer certificates", LIST, required=False),
+        ),
+        approval=True,
+        feature="esign",
         generated=True,
     ),
 )
@@ -289,6 +311,12 @@ for _service in SERVICES:
     for _f in _service.fields:
         FIELDS.setdefault(_f.name, _f)
 IMPLIED_NAMES = frozenset(n for s in SERVICES for n in s.implied)
+BY_METHOD: dict[str, Service] = {s.method: s for s in SERVICES if s.method}
+# The sending method is chosen explicitly on either email service ("Use this
+# for sending", 0.48.0) and recorded with that service's change; removing a
+# service's keys never removes the choice (it is not one of its names).
+FIELDS["EMAIL_PROVIDER"] = Field("EMAIL_PROVIDER", "Sending method", CHOICE, choices=METHOD_CHOICES)
+KEPT_ON_CLEAR = frozenset({"EMAIL_PROVIDER"})
 # EMAIL_SECURITY is the form's choice; the portal reads these two.
 DERIVED = {"EMAIL_USE_TLS": ("EMAIL_SECURITY", "tls"), "EMAIL_USE_SSL": ("EMAIL_SECURITY", "ssl")}
 NAMES = frozenset(FIELDS) | IMPLIED_NAMES | frozenset(DERIVED)
@@ -307,7 +335,7 @@ def _data_key() -> bytes:
     if len(kek) < MIN_KEK_LENGTH:
         raise CredentialError(
             "The server's key-encryption key (CREDENTIALS_KEK) is missing, so nothing can be "
-            "saved here. It is created on the server at install (start-portal.sh)."
+            "saved here. Use Restart the portal, or ask whoever manages the server."
         )
     return HKDF(algorithm=hashes.SHA256(), length=32, salt=_SALT, info=_INFO).derive(kek.encode())
 
@@ -364,6 +392,7 @@ PENDING, WAITING, ACTIVE, SUPERSEDED, EXPIRED, REFUSED, CANCELLED, OTHER_ACCOUNT
     "cancelled",
     "other_account",
 )
+STOPS_EMAIL = "stops_email"
 STATE_WORDS = {
     PENDING: "Waiting for board approval",
     WAITING: "Approved; waiting period running",
@@ -373,6 +402,7 @@ STATE_WORDS = {
     REFUSED: "Refused by the board",
     CANCELLED: "Cancelled",
     OTHER_ACCOUNT: "Not used: its account is not the pinned one",
+    STOPS_EMAIL: "Not done: email is sent this way and removing it would stop email",
 }
 # Until it takes effect, a change can still be refused or cancelled (review
 # BUG-001, 0.44.0): a pin move in its 72-hour wait too.
@@ -440,7 +470,7 @@ def forget() -> None:
         _cache[0], _cache[1] = 0.0, None
 
 
-def _evaluate(change, decisions, now) -> ChangeState:
+def _evaluate(change, decisions, now, alone: frozenset = frozenset()) -> ChangeState:
     by_kind = {}
     for d in decisions:
         by_kind.setdefault(d.decision, []).append(d)
@@ -451,11 +481,13 @@ def _evaluate(change, decisions, now) -> ChangeState:
     approvals = [
         d
         for d in by_kind.get("approve", [])
-        if d.by_id != change.requested_by_id
+        if (d.by_id != change.requested_by_id or str(change.pk) in alone)
         and (change.expires_at is None or d.at <= change.expires_at)
     ]
     approvers = [d.by_id for d in approvals]
-    if len(approvals) >= change.approvals_needed:
+    # Initial setup mode (D112): one board member's approval completes it.
+    enough = len(approvals) >= change.approvals_needed or (approvals and str(change.pk) in alone)
+    if enough:
         last = max([d.at for d in approvals], default=change.requested_at)
         active_at = max(last, change.requested_at + datetime.timedelta(hours=change.wait_hours))
         state = ACTIVE if active_at <= now else WAITING
@@ -463,6 +495,18 @@ def _evaluate(change, decisions, now) -> ChangeState:
     if change.expires_at and now > change.expires_at:
         return ChangeState(change, EXPIRED, None, approvers)
     return ChangeState(change, PENDING, None, approvers)
+
+
+def _removal_stops_email(service_key: str, state: State) -> bool:
+    service = BY_KEY.get(service_key)
+    if service is None or not service.method:
+        return False
+    held = state.values.get("EMAIL_PROVIDER")
+    raw = held.value if held is not None else _server_value("EMAIL_PROVIDER")
+    method = str(raw or METHOD_SMTP).strip().lower()
+    if method != service.method:
+        return False
+    return not method_configured(service.method, server=True)
 
 
 def _load(now=None) -> State:
@@ -482,8 +526,15 @@ def _load(now=None) -> State:
     newest: dict[str, int] = {}
     for c in changes:
         newest[c.service] = c.pk
+    from core.models import SoloApproval
+
+    alone = frozenset(
+        SoloApproval.objects.filter(target_type="core.credentialchange").values_list(
+            "target_id", flat=True
+        )
+    )
     for c in changes:
-        cs = _evaluate(c, decisions.get(c.pk, []), now)
+        cs = _evaluate(c, decisions.get(c.pk, []), now, alone)
         # A newer change for the service replaces one still waiting for approval.
         if cs.state == PENDING and newest[c.service] != c.pk:
             cs = ChangeState(c, SUPERSEDED, None, cs.approvers)
@@ -508,6 +559,13 @@ def _load(now=None) -> State:
             # when it is saved, so it is never used.
             cs.state = OTHER_ACCOUNT
             continue
+        # The server operator's own removal (no requester) is theirs to make.
+        if c.kind == "clear" and c.requested_by_id and _removal_stops_email(c.service, state):
+            # A delayed removal is checked again when it takes effect (0.48.0):
+            # if its method is still the one sending and the server's own
+            # settings would not send that way, nothing is removed.
+            cs.state = STOPS_EMAIL
+            continue
         if c.account_ref and (not pinned or c.kind == "pin_change"):
             state.pins[c.service] = c.account_ref
         for v in values.get(c.pk, []):
@@ -516,7 +574,7 @@ def _load(now=None) -> State:
                 # BUG-005, 0.44.0): the sender and provider are shared by the
                 # two email services.
                 held = state.values.get(v.name)
-                if held is not None and held.change.service == c.service:
+                if held is not None and _owned(v.name, held.change.service, c.service):
                     state.values.pop(v.name, None)
                 continue
             cur = Current(source="portal", change=c, last4=v.last4, shown=v.shown)
@@ -527,6 +585,13 @@ def _load(now=None) -> State:
                 logger.error("credentials.unreadable", extra={"setting": v.name})
             state.values[v.name] = cur
     return state
+
+
+def _owned(name: str, held_by: str, service_key: str) -> bool:
+    """Whether a removal by ``service_key`` takes away ``name`` that
+    ``held_by`` saved: only its own names, and never the sending method
+    (a removal made before 0.48.0 listed it too)."""
+    return name not in KEPT_ON_CLEAR and held_by == service_key
 
 
 def state() -> State:
@@ -626,7 +691,9 @@ def portal_names(service_key: str) -> list[str]:
     return [
         n
         for n in service.names
-        if n in st.values and getattr(st.values[n].change, "service", "") == service_key
+        if n in st.values
+        and n not in KEPT_ON_CLEAR
+        and getattr(st.values[n].change, "service", "") == service_key
     ]
 
 
@@ -657,10 +724,9 @@ def override_note(service_key: str) -> str:
         return ""
     return (
         f"Note: Keys and connections in the portal holds {', '.join(sorted(names))} for "
-        f"{BY_KEY[service_key].label}, and the portal's values win over .env. This check "
-        "tested the server's .env values; the portal keeps using its own until they are "
-        "removed there or with: python manage.py clear_portal_keys "
-        f"{service_key}"
+        f"{BY_KEY[service_key].label}, and the portal's values win over the server's own "
+        "settings. This check tested the server's own values; the portal keeps using its "
+        "own until they are removed from Keys and connections."
     )
 
 
@@ -693,6 +759,73 @@ def secrets_to_retype(service_key: str, values: dict) -> list[str]:
         for f in service.fields
         if f.kind == SECRET and values.get(f.name) in (None, "") and get(f.name) not in (None, "")
     ]
+
+
+# --- The email sending method (0.48.0) -----------------------------------------------------
+
+
+def sending_method() -> str:
+    """The method the portal sends email with: "smtp" or "smtp2go"."""
+    method = str(get("EMAIL_PROVIDER") or METHOD_SMTP).strip().lower()
+    return method if method in BY_METHOD else METHOD_SMTP
+
+
+def _smtp_host_set(host) -> bool:
+    return str(host or "").strip().lower() not in ("", "localhost")
+
+
+def method_configured(method: str, *, server: bool = False) -> bool:
+    """Whether ``method`` has what it needs to send: an API key for SMTP2Go,
+    a mail server for SMTP. ``server``: the server's .env only (what applies
+    once the portal's values are removed)."""
+    read = _server_value if server else get
+    if method == METHOD_SMTP2GO:
+        return bool(str(read("SMTP2GO_API_KEY") or "").strip())
+    if method == METHOD_SMTP:
+        return _smtp_host_set(read("EMAIL_HOST"))
+    return False
+
+
+def method_problem(method: str) -> str:
+    """Why ``method`` cannot be chosen yet ("" when it can)."""
+    if method not in BY_METHOD:
+        return "Choose SMTP relay or SMTP2Go API."
+    if not method_configured(method):
+        return (
+            f"{BY_METHOD[method].label} is not set up yet: enter its keys first (they can be "
+            "saved and chosen in one step)."
+        )
+    return ""
+
+
+def method_label(method: str) -> str:
+    return dict(METHOD_CHOICES).get(method, method)
+
+
+def _check_method_removal(service: Service, actor, request) -> None:
+    """Removing keys must not stop email (owner's report, 0.48.0): the keys of
+    the method in use go only when the server's own settings would still
+    send that way; otherwise the other method is chosen first."""
+    if service.method and sending_method() == service.method:
+        if method_configured(service.method, server=True):
+            return
+        other = next(m for m in BY_METHOD if m != service.method)
+        words = (
+            f"Email is sent through {service.label} now, so removing its keys would stop "
+            f'email. Set up {BY_METHOD[other].label} and choose "Use this for sending" '
+            "there first, then remove these. Nothing was removed."
+        )
+    else:
+        return
+    _audit(
+        "system.credential_refused",
+        actor,
+        request,
+        "denied",
+        service=service.key,
+        reason="method_in_use",
+    )
+    raise CredentialError(words)
 
 
 # --- Writing ------------------------------------------------------------------------------
@@ -747,11 +880,14 @@ def save(
     test=None,
     saved_anyway: bool = False,
     pin_change: bool = False,
+    use_for_sending: bool = False,
     request=None,
 ):
     """Record a change of ``service_key``'s settings. ``values``: name ->
     text (secrets left blank keep the saved one). ``test``: the TestResult
-    run on them just before. Returns the ``CredentialChange``."""
+    run on them just before. ``use_for_sending``: an email service's save also
+    chooses it as the sending method (an explicit tick, never implied).
+    Returns the ``CredentialChange``."""
     from core.models import CredentialChange, CredentialValue
 
     _require(actor, "system.manage_keys")
@@ -761,7 +897,7 @@ def save(
     if not kek_configured():
         raise CredentialError(
             "The server's key-encryption key (CREDENTIALS_KEK) is missing: nothing can be saved "
-            "here until start-portal.sh has added it."
+            "here until it is set up on the server. Ask whoever manages the server."
         )
     if _rate_limited(actor):
         _audit(
@@ -776,9 +912,16 @@ def save(
     if test is not None and not test.ok and not saved_anyway:
         raise CredentialError("The test failed, so nothing was saved: " + test.words)
     clean = {k: v for k, v in values.items() if k in service.names and v not in (None, "")}
+    from core import setup_mode
+
+    setup_mode.refuse_live_keys(service_key, clean)
     clean.update(service.implied)
+    if service.method and use_for_sending:
+        clean["EMAIL_PROVIDER"] = service.method
     if not any(k for k in clean if k not in service.implied):
         raise CredentialError("Nothing to save: enter at least one value.")
+    if set(clean) == {"EMAIL_PROVIDER"} and not method_configured(service.method):
+        raise CredentialError(method_problem(service.method))
     before = snapshot()  # the notice goes through the settings in effect now
     retype = secrets_to_retype(service_key, clean)
     if retype:
@@ -811,12 +954,15 @@ def save(
                 "cannot be pinned. Run the test (it must pass) and save again."
             )
     now = timezone.now()
-    needed, wait, expires = 0, 0, None
-    if pin_change:
-        needed, wait = PIN_CHANGE_APPROVALS, PIN_CHANGE_WAIT_HOURS
-        expires = now + datetime.timedelta(days=PIN_CHANGE_EXPIRY_DAYS)
-    elif needs_board(service, actor):
-        needed, expires = 1, now + datetime.timedelta(hours=APPROVAL_HOURS)
+    needed, wait, expires = board_terms(service, actor, pin_change=pin_change, now=now)
+    alone = (needed > 0 or wait > 0) and setup_mode.may_act_alone(actor, request, sensitive=True)
+    if alone:
+        # Initial setup mode (D112): a sysadmin who is also on the board
+        # completes it alone with a fresh second factor and a notice period
+        # ends at once; a pin move keeps its 72-hour wait (a floor, D111).
+        needed, expires = 0, None
+        if not pin_change:
+            wait = 0
     with transaction.atomic():
         change = CredentialChange.objects.create(
             service=service_key,
@@ -831,6 +977,8 @@ def save(
             test_code=(test.code if test is not None else "")[:40],
             saved_anyway=bool(saved_anyway and test is not None and not test.ok),
         )
+        if alone:
+            setup_mode.record_alone(actor, request, "credentials.save", change)
         kid = key_id()
         for name, value in sorted(clean.items()):
             fld = FIELDS.get(name)
@@ -839,7 +987,10 @@ def save(
                 change=change,
                 name=name,
                 ciphertext=seal(str(value), name, change.pk),
-                last4=last4(str(value)) if is_secret and fld.kind != FILE else "",
+                # A PEM certificate or key (D121) ends in its armour: no last four.
+                last4=last4(str(value))
+                if is_secret and fld.kind != FILE and not str(value).startswith("-----")
+                else "",
                 shown="" if is_secret else str(value)[:200],
                 key_id=kid,
             )
@@ -850,7 +1001,7 @@ def save(
             service=service_key,
             change_id=change.pk,
             names=",".join(sorted(clean))[:200],
-            waits_for_board=needed > 0,
+            waits_for_board=needed > 0 or wait > 0,
             tested=test is not None,
             test_ok=None if test is None else bool(test.ok),
             saved_anyway=change.saved_anyway,
@@ -869,9 +1020,32 @@ def _retype_words(labels: list[str]) -> str:
     )
 
 
+def board_terms(service: Service, actor, *, pin_change: bool = False, now=None):
+    """(approvals needed, hours to wait, expiry) for a change (D93, D111).
+    A pin move: two board members within 7 days, at the earliest 72 hours
+    after it was made, at every security level. Stripe and SimpleFIN: a board
+    member within 48 hours, at every level. Email and Gemini: a board
+    member within 48 hours at High; at Medium and Low they take effect after
+    24 hours' notice to the board, during which any board member may refuse."""
+    from core import security_level
+
+    now = now or timezone.now()
+    if pin_change:
+        return (
+            PIN_CHANGE_APPROVALS,
+            PIN_CHANGE_WAIT_HOURS,
+            now + datetime.timedelta(days=PIN_CHANGE_EXPIRY_DAYS),
+        )
+    if not needs_board(service, actor):
+        return 0, 0, None
+    if service.pinned or security_level.credential_needs_second():
+        return 1, 0, now + datetime.timedelta(hours=APPROVAL_HOURS)
+    return 0, security_level.CREDENTIAL_DELAY_HOURS, None
+
+
 def needs_board(service: Service, actor) -> bool:
     """Whether a change waits for a board member who did not make it (D93).
-    Stripe and Teller always. Email and Gemini (review EXP-001, 0.44.0) too,
+    Stripe and SimpleFIN always. Email and Gemini (review EXP-001, 0.44.0) too,
     except while nobody else could approve: until another board member has
     signed up with a second factor, the first officer sets up email alone, as
     the install needs (invitations go by email), and the page says so."""
@@ -981,7 +1155,7 @@ def clear(actor, service_key: str, *, request=None, from_server: bool = False):
     names = portal_names(service_key)
     if not names:
         raise CredentialError(f"Nothing is saved in the portal for {service.label}.")
-    if service.generated:
+    if service.key == "vendor_key":
         from operations.vendor_onboarding import stored_document_count
 
         held = stored_document_count()
@@ -1001,18 +1175,27 @@ def clear(actor, service_key: str, *, request=None, from_server: bool = False):
     current_pin = pin(service_key)
     if service.pinned and current_pin and not from_server:
         _check_server_fallback(service, current_pin, actor, request)
-    needed, expires = 0, None
-    if not from_server and needs_board(service, actor):
-        needed = 1
-        expires = timezone.now() + datetime.timedelta(hours=APPROVAL_HOURS)
+    if not from_server:
+        _check_method_removal(service, actor, request)
+    from core import setup_mode
+
+    needed, wait, expires = 0, 0, None
+    if not from_server:
+        needed, wait, expires = board_terms(service, actor)
+    alone = (needed > 0 or wait > 0) and setup_mode.may_act_alone(actor, request, sensitive=True)
+    if alone:
+        needed, wait, expires = 0, 0, None
     with transaction.atomic():
         change = CredentialChange.objects.create(
             service=service_key,
             kind=CredentialChange.Kind.CLEAR,
             requested_by=actor if getattr(actor, "pk", None) else None,
             approvals_needed=needed,
+            wait_hours=wait,
             expires_at=expires,
         )
+        if alone:
+            setup_mode.record_alone(actor, request, "credentials.clear", change)
         for name in names:
             CredentialValue.objects.create(change=change, name=name, cleared=True)
         _audit(
@@ -1021,10 +1204,17 @@ def clear(actor, service_key: str, *, request=None, from_server: bool = False):
             request,
             service=service_key,
             change_id=change.pk,
-            waits_for_board=needed > 0,
+            waits_for_board=needed > 0 or wait > 0,
             from_server=from_server,
         )
-        if needed:
+        if wait and not needed:
+            subject = f"Notice: removing the {service.label} keys"
+            body = (
+                f"{_name(actor)} asked to remove the keys saved in the portal for "
+                f"{service.label} on {_when(change.requested_at)}. It takes effect after "
+                f"{wait} hours unless a board member refuses it before then."
+            )
+        elif needed:
             subject = f"Approval needed: removing the {service.label} keys"
             body = (
                 f"{_name(actor)} asked to remove the keys saved in the portal for "
@@ -1067,13 +1257,23 @@ def _check_server_fallback(service: Service, current_pin: str, actor, request) -
         reason="server_other_account" if result.ok else "server_untested",
     )
     raise CredentialError(
-        f"The server's own {service.label} settings (.env) would apply after this, and "
+        f"The server's own {service.label} settings would apply after this, and "
         + (
             f"they belong to a different {service.pinned.lower()} than the pinned one"
             if result.ok
             else "the test of them failed"
         )
         + ", so nothing was removed. Fix the server's settings first, or save a new key here."
+    )
+
+
+def _alone_in_setup(actor, change, request) -> bool:
+    """The requester approving their own change: only in initial setup mode,
+    as a board member with a fresh second factor (D112)."""
+    from core import setup_mode
+
+    return getattr(actor, "pk", None) == change.requested_by_id and setup_mode.may_act_alone(
+        actor, request, sensitive=True
     )
 
 
@@ -1121,6 +1321,8 @@ def decide(actor, change, decision: str, *, request=None):
         if getattr(actor, "pk", None) != change.requested_by_id:
             raise CredentialError("Only the person who made the change can cancel it.")
         _require(actor, "system.manage_keys")
+    elif decision == "approve" and _alone_in_setup(actor, change, request):
+        _require(actor, "system.approve_keys")
     elif decision in ("approve", "reject"):
         _require(actor, "system.approve_keys")
         conflicts.refuse(
@@ -1136,8 +1338,13 @@ def decide(actor, change, decision: str, *, request=None):
             raise CredentialError("You have already decided on this change.")
     else:
         raise CredentialError("Unknown decision.")
+    from core import setup_mode
+
+    alone = decision == "approve" and setup_mode.may_act_alone(actor, request, sensitive=True)
     with transaction.atomic():
         row = CredentialDecision.objects.create(change=change, decision=decision, by=actor)
+        if alone:
+            setup_mode.record_alone(actor, request, "credentials.approve", change)
         _audit(
             "system.credential_decided",
             actor,
@@ -1204,10 +1411,21 @@ def _tell_board(subject: str, body: str, change, *, before: State | None = None)
 
 def _tell_board_saved(change, service, actor, before: State | None = None) -> None:
     names = ", ".join(sorted(f.label for f in service.fields if _in_change(change, f.name)))
+    chosen = bool(service.method) and _in_change(change, "EMAIL_PROVIDER")
     subject = f"Key changed: {service.label}"
-    body = (
-        f"{service.label} ({names}) was changed by {_name(actor)} on {_when(change.requested_at)}."
-    )
+    if names:
+        body = (
+            f"{service.label} ({names}) was changed by {_name(actor)} on "
+            f"{_when(change.requested_at)}."
+        )
+        if chosen:
+            body += f" It was also chosen as the way the portal sends email ({service.label})."
+    else:
+        subject = f"Email sending method: {service.label}"
+        body = (
+            f"{_name(actor)} chose {service.label} as the way the portal sends email on "
+            f"{_when(change.requested_at)}. The other method's keys are kept but not used."
+        )
     if change.saved_anyway:
         body += " Its test failed and it was saved anyway."
     if change.kind == "pin_change":
@@ -1219,6 +1437,12 @@ def _tell_board_saved(change, service, actor, before: State | None = None) -> No
             f"effect {PIN_CHANGE_WAIT_HOURS} hours after it was made at the earliest. If you did "
             "not expect this, refuse it."
         )
+    elif change.wait_hours and not change.approvals_needed:
+        subject = f"Notice: {service.label} key changed"
+        body += (
+            f" It takes effect after {change.wait_hours} hours unless a board member refuses "
+            "it before then. If you did not expect this, refuse it."
+        )
     elif change.approvals_needed:
         subject = f"Approval needed: {service.label} key"
         body += (
@@ -1226,10 +1450,18 @@ def _tell_board_saved(change, service, actor, before: State | None = None) -> No
             "hours; otherwise it lapses. If you did not expect this, refuse it."
         )
     elif service.approval:
-        body += (
-            " It took effect at once because no other board member has signed in with a "
-            "second factor yet to approve it."
-        )
+        from core import setup_mode
+
+        if setup_mode.approved_alone(change):
+            body += (
+                " It took effect at once: a board member approved it alone in initial setup "
+                "mode with a fresh passkey or app check."
+            )
+        else:
+            body += (
+                " It took effect at once because no other board member has signed in with a "
+                "second factor yet to approve it."
+            )
     _tell_board(subject, body, change, before=before)
 
 

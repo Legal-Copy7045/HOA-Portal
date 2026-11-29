@@ -282,6 +282,23 @@ GUIDES: dict[str, Guide] = {
         "deadlines that bind the committee come from the Declaration.",
         "14 days to respond (Board resolution or ARC guidelines).",
     ),
+    "arc.signoff_first_reminder_days": Guide(
+        BOARD,
+        "Not covered by the Act; how neighbors are reminded is the board's practice.",
+        "7 days before the deadline (Board resolution or ARC guidelines).",
+    ),
+    "arc.signoff_last_reminder_days": Guide(
+        BOARD,
+        "Not covered by the Act; how neighbors are reminded is the board's practice.",
+        "2 days before the deadline (Board resolution or ARC guidelines).",
+    ),
+    "arc.signoff_on_no_response": Guide(
+        DECLARATION,
+        "Not covered by the Act. Neighbor acknowledgements inform the committee; unless the "
+        "Declaration or the ARC guidelines require every neighbor's answer, a silent neighbor "
+        "should not hold up the review deadlines.",
+        "proceed (Board resolution); wait only where the Declaration or ARC guidelines say so.",
+    ),
     "violation.cure_days": Guide(
         RULES,
         "Not set by the Act.",
@@ -610,6 +627,15 @@ GUIDES["recovery.lock_hours"] = Guide(
     "48 hours: Board security policy (sign-in recovery), resolution 2026-12.",
 )
 
+GUIDES["recovery.shortened_wait_hours"] = Guide(
+    BOARD,
+    "Not set by the Act; a board security policy. Shortening a recovery's wait needs one "
+    "board member who confirmed the person's identity and a second who approves, both with a "
+    "fresh passkey or authenticator check. The remaining wait lets the alerts to every "
+    "address on file arrive and be acted on. The portal never allows less than 1 hour.",
+    "2 hours: Board security policy (sign-in recovery), resolution 2026-12.",
+)
+
 # D72: renewals and records retention.
 GUIDES["renewals.insurance_reminder_days"] = Guide(
     BOARD,
@@ -699,6 +725,15 @@ _RETENTION_GUIDES = {
         "0 (forever): Board records policy, resolution 2027-03.",
     ),
 }
+GUIDES["records.keep_forever"] = Guide(
+    BOARD,
+    f"Not required or forbidden by the Act ({ACT} § 5316 lists records an association must "
+    "keep, some permanently, and sets no date for disposal). Keeping records forever is "
+    "allowed; the cost is storage, and old records can be asked for in a dispute. Personal "
+    "data in them (for example tax ID numbers on W-9s) is the reason vendors' W-9s keep their "
+    "own period.",
+    "Keep everything forever: Board records policy, resolution 2027-03.",
+)
 for _category, (_source, _law, _example) in _RETENTION_GUIDES.items():
     GUIDES[f"records.keep_years.{_category}"] = Guide(_source, _law, _example)
 
@@ -825,6 +860,19 @@ GUIDES["insurance.second_approval_cents"] = Guide(
     "Two approvals at $5,000 and over: Board resolution 2026-07 (spending controls).",
 )
 
+# D111: the confirmation window for approvals (board internal control).
+GROUP_NOTES["Security"] = (
+    "Not covered by the Act: how the board confirms who approves is an internal control. The "
+    "security level presets it; sensitive steps (keys, restore, sysadmin, the security level) "
+    "always ask again after 5 minutes at most."
+)
+GUIDES["security.confirm_window_minutes"] = Guide(
+    BOARD,
+    "Not covered by the Act; an internal control. Between 1 and 30 minutes; the security level "
+    "presets 5 (High) or 15 (Medium, Low).",
+    "15 minutes: Board resolution 2026-12 (sign-in controls).",
+)
+
 GUIDES["vendor.onboarding_link_days"] = Guide(
     BOARD,
     "Not covered by the Act; a board security choice. The link is the only way into the "
@@ -850,10 +898,186 @@ GUIDES["vendor.w9_retention_years"] = Guide(
     f"Not set by the Act ({ACT} § 5316 only requires the association to keep its records). "
     "IRS record-keeping guidance asks payers to keep information-return records for at least "
     "3 years and employment tax records for 4; the tax preparer should confirm the period. W-9s "
-    "carry tax identification numbers, so keeping them no longer than needed reduces risk.",
+    "carry tax identification numbers, so keeping them no longer than needed reduces risk. "
+    "Keeping every other record forever (Document retention) does not apply to W-9s.",
     "4 years after the last 1099 year: Board records retention policy, resolution 2027-02.",
+)
+
+
+GROUP_NOTES["Anomaly checks"] = (
+    f"The Act does not prescribe internal controls; it requires financial records detailed "
+    f"enough for resale certificates and reasonably available to owners ({ACT} § 5316). These "
+    f"checks are a board control: they find things to look at and decide nothing."
+)
+for _key in (
+    "anomaly.lookback_days",
+    "anomaly.duplicate_window_days",
+    "anomaly.payee_change_days",
+    "anomaly.history_multiple",
+    "anomaly.history_min_count",
+    "anomaly.large_min_cents",
+    "anomaly.round_amount_cents",
+    "anomaly.just_under_percent",
+    "anomaly.owner_credit_cents",
+    "anomaly.business_hours_start",
+    "anomaly.business_hours_end",
+    "anomaly.unusual_actor_days",
+    "anomaly.reversal_cluster_count",
+    "anomaly.reversal_cluster_days",
+    "anomaly.check_gap_max",
+    "anomaly.email_summary",
+):
+    GUIDES[_key] = Guide(
+        BOARD,
+        "Not covered by the Act; an internal control the board sets (see the group note).",
+        "The default: Board resolution 2027-03 (financial controls).",
+    )
+GUIDES["reserves.year_end_credit"] = Guide(
+    DECLARATION,
+    f"The Act lets the Declaration say what happens to common expense surpluses ({ACT} "
+    f"§ 5313): unless it says otherwise, a surplus is paid to the owners or credited against "
+    f"their future assessments. Reserves the board decides to hold are not surplus.",
+    "On, with a minimum of $150,000: Declaration §8.10; Board resolution 2027-04.",
+)
+
+
+# 0.48.0: the year-end resolutions (ledger/year_end.py).
+GUIDES["finance.operating_cash_floor_cents"] = Guide(
+    BOARD,
+    "Not covered by the Act; how much operating cash the board keeps back from the year-end "
+    "sweep to reserve is the board's financial policy.",
+    "Blank (next month's budgeted operating expenses): Board resolution 2027-03.",
+)
+GUIDES["reserve.excess_margin_pct"] = Guide(
+    BOARD,
+    f"Not covered by the Act; a surplus is credited or paid to owners unless the Declaration "
+    f"says otherwise ({ACT} § 5313). The margin is the board's cushion before proposing it.",
+    "10%: Board resolution 2027-04.",
 )
 
 
 def guide(key: str) -> Guide | None:
     return GUIDES.get(key)
+
+
+# --- Board decisions (D124) ---------------------------------------------------------------
+NPCL = "15 Pa.C.S."
+GROUP_NOTES["Board decisions"] = (
+    f"How the board acts is set by the Bylaws and the Pennsylvania Nonprofit Corporation Law "
+    f"({NPCL}). At a meeting, the board acts by a majority of the directors present once a "
+    f"quorum is present; without a meeting, the board may act by written consent, which the "
+    f"law requires of every director in office unless the Bylaws provide otherwise "
+    f"({NPCL} § 5727). The Uniform Planned Community Act ({ACT} § 5302, § 5303) gives the "
+    f"executive board its powers; it has no open-meetings (Sunshine) law for private "
+    f"associations, so whether owners may attend board meetings and what may be discussed "
+    f"in executive session is for the Bylaws and the board's own policy. Check with counsel."
+)
+GUIDES["board.action_without_meeting"] = Guide(
+    BYLAWS,
+    f"Unless the Bylaws provide otherwise, action without a meeting needs the written consent "
+    f"of every director in office ({NPCL} § 5727). Choose majority only if the Bylaws allow "
+    f"less than unanimous consent, and cite the section. Check with counsel.",
+    "unanimous: 15 Pa.C.S. § 5727; or majority: Bylaws §3.9 (action without a meeting).",
+    fallback="unanimous",
+    fallback_citation=f"{NPCL} § 5727 (unanimous unless the Bylaws provide otherwise; check "
+    "with counsel)",
+)
+GUIDES["board.consent_days"] = Guide(
+    BOARD,
+    f"The law sets no period for collecting written consents ({NPCL} § 5727 asks only that "
+    "they be filed with the secretary). A deadline keeps an unanswered consent from staying "
+    "open: after it, the item goes to the next meeting.",
+    "7 days: Board resolution on electronic written consents.",
+)
+GUIDES["board.open_meeting_items"] = Guide(
+    BYLAWS,
+    f"The Act has the executive board adopt budgets and levy assessments ({ACT} § 5302(a)) "
+    "but does not say they must be decided at a meeting owners may attend. Many Bylaws and "
+    "board policies reserve the annual budget and special assessments for an open board "
+    "meeting. Check with counsel.",
+    "budget, special_assessment: Bylaws §4.3 (open board meetings).",
+)
+GUIDES["board.executive_session_topics"] = Guide(
+    BYLAWS,
+    "Pennsylvania's Sunshine Act covers public agencies, not private associations, and the "
+    f"Act ({ACT}) does not list executive session topics. Bylaws and board policies usually "
+    "allow personnel matters, a named owner's delinquency or violations, litigation and "
+    "counsel's advice, and contract negotiations. Check with counsel.",
+    "personnel, collections, legal, contracts, violations: Bylaws §4.4 (executive session).",
+)
+
+
+# Governance calendar (D124): where each yearly topic's due date comes from.
+GROUP_NOTES["Governance calendar"] = (
+    "Not set by the Act: the portal puts these recurring governance topics on the board "
+    "agenda ahead of their due dates, from your governing rules and the portal's own "
+    "deadlines. Change how far ahead, or switch a topic off with 0. Check due dates with "
+    "counsel and your tax preparer."
+)
+_GOVCAL_LAW = {
+    "budget_preparation": (
+        BOARD,
+        f"The board prepares and adopts the budget ({ACT} § 5302(a)(2)); "
+        "the Bylaws usually say when.",
+    ),
+    "budget_adoption": (
+        BYLAWS,
+        f"The board adopts the budget ({ACT} § 5302(a)(2)) and owners are "
+        f"told of it and of their assessments; meeting notice {ACT} § 5308.",
+    ),
+    "annual_meeting": (
+        BYLAWS,
+        f"At least one owners' meeting a year, noticed 10 to 60 days ahead ({ACT} § 5308).",
+    ),
+    "board_terms": (BYLAWS, "Board terms and elections follow the Bylaws."),
+    "officer_appointments": (
+        BYLAWS,
+        f"Officers are chosen by the board as the Bylaws say ({NPCL} § 5732).",
+    ),
+    "reserve_review": (
+        BOARD,
+        "The Act does not require a reserve study; a yearly review is good "
+        "practice and the resale certificate reports reserves (§ 5407).",
+    ),
+    "insurance_renewals": (
+        DECLARATION,
+        f"The association keeps the insurance the Act and the Declaration require ({ACT} § 5312).",
+    ),
+    "contract_renewals": (BOARD, "Contract terms and notice deadlines come from each contract."),
+    "financial_review": (
+        BYLAWS,
+        f"Financial records must be kept and available to owners ({ACT} "
+        "§ 5316); the Bylaws may require a yearly review or audit.",
+    ),
+    "tax_return": (
+        BOARD,
+        "Form 1120-H is due the 15th day of the 4th month after the fiscal year "
+        "(IRC § 6072(a)); confirm with your tax preparer.",
+    ),
+    "tax_1099": (BOARD, "Forms 1099-NEC and 1099-MISC are due January 31 (IRC § 6071(c))."),
+    "pa_annual_report": (
+        BOARD,
+        f"Pennsylvania nonprofit corporations file an annual report with the "
+        f"Department of State ({NPCL} § 146).",
+    ),
+    "conflict_of_interest": (
+        BOARD,
+        "A board policy, not the Act: directors acknowledge the "
+        "conflict-of-interest policy each year.",
+    ),
+    "records_retention": (
+        BOARD,
+        f"Records the Act requires are kept ({ACT} § 5316); the board "
+        "reviews what is past its retention period.",
+    ),
+    "year_end_reserve": (
+        BOARD,
+        f"A board policy: the coming year's reserve minimum, the sweep of the operating "
+        f"surplus to reserve and any owner credit of reserve above the minimum ({ACT} "
+        "§ 5313 for surpluses) are three board resolutions after the year is closed.",
+    ),
+}
+for _key, (_source, _law) in _GOVCAL_LAW.items():
+    GUIDES[f"govcal.{_key}_days"] = Guide(
+        _source, _law, "60 days ahead: Board resolution on the governance calendar."
+    )

@@ -7,7 +7,7 @@
     {# Your own expense claims (D77, D95): no menu entry of their own. #}
     {% feature_on "reimbursements" as claims_on %}{% if claims_on and user|can:"reimbursement.menu" %}<div class="actions"><a class="btn secondary" href="{% url 'reimbursements' %}?mine=1" data-testid="my-reimbursements-link">{% icon "receipt" %} My reimbursements</a></div>{% endif %}</div>
   {% if funds %}<section aria-labelledby="funds-h" data-testid="fund-strip"><h2 id="funds-h" class="sr-only">Funds</h2><div class="grid grid-3">{% for f in funds %}<a class="stat" href="{% url 'financial_statements' %}"><div class="label">{{ f.label }} fund cash</div><div class="value">{{ f.cash|cents }}</div><div class="hint">At the end of {{ funds_as_of|date:"F Y" }}, the last closed month</div></a>{% endfor %}</div></section>{% endif %}
-  {% if tiles %}<div class="grid grid-3">{% for t in tiles %}<a class="stat" href="{{ t.url }}"><div class="label">{{ t.label }}</div><div class="value">{{ t.value }}</div></a>{% endfor %}</div>{% endif %}
+  {% if tiles %}<div class="grid grid-3">{% for t in tiles %}<a class="stat" href="{{ t.url }}"><div class="label">{{ t.label }}</div><div class="value">{{ t.value }}</div>{% if t.hint %}<div class="hint" data-testid="tile-hint">{{ t.hint }}</div>{% endif %}</a>{% endfor %}</div>{% endif %}
   {# D89: one card per component, grouped; the number on a card is its own My items count, and the menu bubble is their sum. #}
   {% for g in groups %}
     <section class="finance-group" aria-labelledby="fg-{{ forloop.counter }}"><h2 id="fg-{{ forloop.counter }}">{{ g.title }}</h2>

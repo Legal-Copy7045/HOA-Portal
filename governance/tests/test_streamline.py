@@ -129,7 +129,9 @@ def test_one_list_with_open_and_past_filters(client, w):
     # The board sees its draft under Drafts, never under Open (WT-012).
     client.force_login(board)
     assert "Draft formal vote" not in _page(client, reverse("voting"))
-    assert "Draft formal vote" in _page(client, reverse("voting") + "?status=drafts")
+    # Drafts are Board Mode's: Manage voting (D116), not Voting's Homeowner side.
+    assert "Draft formal vote" in _page(client, reverse("voting_manage") + "?status=drafts")
+    assert "Draft formal vote" not in _page(client, reverse("voting") + "?status=drafts")
     assert draft.status == "draft" and election.pk
 
 
@@ -144,10 +146,12 @@ def test_type_filter_ignores_switched_off_types(client, w):
 
 def test_board_gets_new_buttons_owners_do_not(client, w):
     client.force_login(w["board"])
-    html = _page(client, reverse("voting"))
+    html = _page(client, reverse("voting_manage"))
     for label in ("New vote", "New election", "New survey"):
         assert label in html
-    assert 'open id="new-vote"' in _page(client, reverse("voting") + "?new=vote")
+    assert 'open id="new-vote"' in _page(client, reverse("voting_manage") + "?new=vote")
+    # Voting itself is the owner's page, whoever looks at it (D116).
+    assert "New vote" not in _page(client, reverse("voting"))
     for user in (w["owner"], w["manager"]):
         client.force_login(user)
         html = _page(client, reverse("voting"))
@@ -169,7 +173,7 @@ def _window_post() -> dict:
 
 def test_vote_form_offers_formal_votes_only(client, w):
     client.force_login(w["board"])
-    html = _page(client, reverse("voting"))
+    html = _page(client, reverse("voting_manage"))
     assert "informal" not in html.lower().split('id="new-vote"')[1].split("</details>")[0]
     response = client.post(
         reverse("votes"),
@@ -261,20 +265,28 @@ def test_consents_list_redirects_to_resolutions(client, w):
     assert client.get(reverse("consents")).status_code == 403
 
 
-def test_board_adopts_by_written_consent_from_resolutions(client, w):
+def test_written_consent_is_folded_into_the_board_agenda(client, w):
+    """0.48.0: Resolutions links to the board agenda; the old create path
+    puts the resolution on the agenda (no new consent request); earlier
+    consents stay readable."""
+    from governance.models import AgendaItem
+
+    old = elections.propose_consent(title="Earlier consent", text="x", actor=w["board"])
     client.force_login(w["board"])
     html = _page(client, reverse("resolutions"))
-    assert "Adopt by written consent" in html and "Waiting for signatures" in html
+    assert "Adopt by written consent (board agenda)" in html
+    assert reverse("consent_detail", args=[old.pk]) in html  # still readable
+    assert client.get(reverse("consent_detail", args=[old.pk])).status_code == 200
     response = client.post(
         reverse("consents"),
         {"title": "Approve snow contract", "text": "Resolved: sign it.", "citation": "Bylaws §4"},
     )
-    consent = ConsentRequest.objects.get(title="Approve snow contract")
+    assert not ConsentRequest.objects.filter(title="Approve snow contract").exists()
+    item = AgendaItem.objects.unscoped("t").get(title="Approve snow contract")
     assert response.status_code == 302
-    assert response["Location"] == reverse("consent_detail", args=[consent.pk])
-    html = _page(client, reverse("resolutions"))
-    assert reverse("consent_detail", args=[consent.pk]) in html
-    # Consent signatures stay their own records; nothing is a resolution yet.
+    assert response["Location"] == reverse("agenda_item", args=[item.pk])
+    assert item.needs_decision and item.motion_text == "Resolved: sign it."
+    assert "Bylaws §4" in item.description
     assert not Resolution.objects.exists()
     bad = client.post(reverse("consents"), {"title": "Keep me", "text": ""})
     assert bad.status_code == 200 and b"Keep me" in bad.content
@@ -286,14 +298,14 @@ def test_owners_never_see_consents_on_resolutions(client, w):
     client.force_login(w["owner"])
     html = _page(client, reverse("resolutions"))
     assert "Board only consent" not in html
-    assert "Waiting for signatures" not in html and "Adopt by written consent" not in html
+    assert "Written consents" not in html and "Adopt by written consent" not in html
 
 
 def test_consents_switched_off_hides_the_section(client, w):
     features.set_feature("consents", False, actor=w["board"])
     client.force_login(w["board"])
     html = _page(client, reverse("resolutions"))
-    assert "Waiting for signatures" not in html and "Adopt by written consent" not in html
+    assert "Written consents" not in html and "Adopt by written consent" not in html
     assert client.get(reverse("consents")).status_code == 404
 
 

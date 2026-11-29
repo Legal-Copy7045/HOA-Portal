@@ -123,6 +123,9 @@ def library(request):
             "pinned_group": Category.GOVERNING.label,
             "can_ask_records": policy.can(request.user, "records_request.submit")
             and features.url_name_enabled("records_requests", request),
+            # Verify a signed document (D121), for everyone who sees the library.
+            "can_verify": policy.can(request.user, "esign.verify")
+            and features.url_name_enabled("signature_verify", request),
         },
     )
 
@@ -407,6 +410,12 @@ def _send(request, document, version):
     response["X-Content-Type-Options"] = "nosniff"
     response["Content-Security-Policy"] = "default-src 'none'; sandbox"
     return response
+
+
+def send_version(request, document, version):
+    """Stream one stored version after the caller's own checks (a vote's
+    pinned document, D120): the same scan, disposal and audit rules."""
+    return _send(request, document, version)
 
 
 @login_required

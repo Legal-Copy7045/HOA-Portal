@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Initial setup mode · {{ SITE_NAME }}{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "settings_hub" %}Initial setup mode</nav>
+  <div class="page-head"><div><h1>Initial setup mode: {% if status.on %}on{% else %}off{% endif %}</h1>
+    <p class="subtitle">On from a fresh install until every step of the community setup is complete; then it ends by itself, for good, and the board is told.</p></div></div>
+
+  {% if status.on %}
+    <div class="alert warning" role="status" data-testid="setup-mode-on">{% icon "alert" %}<div>
+      <p><strong>{{ banner }}.</strong></p>
+      <ul>
+        <li>Anything that needs a second person can be completed by one board member with a fresh passkey or app check{% if not fresh %} (<a href="{{ fresh_url }}">confirm it's you</a>){% endif %}. The record says "approved alone in setup mode".</li>
+        <li>Actions that would wait for a notice period take effect at once.</li>
+        <li><strong>No real money moves:</strong> Keys and connections refuses live Stripe keys (only test keys) and any SimpleFIN bridge but the demo bridge (beta-bridge.simplefin.org); automatic payment charges with a live key and disbursement checks in production are refused.</li>
+        <li>Unchanged: nobody approves their own home's matter, the manager never decides, owner account recoveries wait, restoring a backup and the owners' vote on a special assessment.</li>
+      </ul></div></div>
+    {% if can_end %}<section class="card"><h2>End it now</h2><p class="small">Ends setup mode at once, for good (only a sysadmin on the test server can enter it again). From then on two-person rules apply.</p>
+      <form method="post" data-confirm="End initial setup mode now? Two-person rules apply from then on.">{% csrf_token %}<button type="submit">End initial setup mode</button></form></section>{% endif %}
+  {% else %}
+    <p><span class="status tone-success">Off</span> Two-person rules apply.{% if status.latest %} Since {{ status.latest.at|date:"M j, Y g:i A" }} ({{ status.latest.get_kind_display|lower }}).{% endif %}</p>
+    {% if can_reenter %}<section class="card" data-testid="setup-mode-reenter"><h2>Enter it again (test server only)</h2>
+      <p class="small">For testing on the POC: one person can approve everything again until setup is complete or a board member ends it. Needs a fresh passkey or app check{% if not fresh %} (<a href="{{ fresh_url }}">confirm it's you</a>){% endif %}; the board is told. Never available in production.</p>
+      <form method="post" action="{% url 'setup_mode_reenter' %}" class="inline-form">{% csrf_token %}<label for="reenter-reason" class="sr-only">Why</label><input id="reenter-reason" name="reason" maxlength="300" placeholder="e.g. testing approvals alone"><button type="submit">Enter setup mode again</button></form></section>{% endif %}
+  {% endif %}
+
+  <section class="card"><h2>History</h2>
+    {% if history %}<ul class="list">{% for h in history %}<li><div class="grow">{{ h.get_kind_display }}{% if h.reason %} · {{ h.reason }}{% endif %}</div><div class="small muted">{{ h.at|date:"M j, Y g:i A" }}{% if h.by %} · {% actor_label h.by %}{% endif %}</div></li>{% endfor %}</ul>
+    {% else %}<p class="muted">Setup mode has never been on in this portal.</p>{% endif %}
+  </section>
+  <section class="card" data-testid="solo-approvals"><h2>Approved alone in setup mode</h2>
+    {% if solo %}<ul class="list">{% for a in solo %}<li><div class="grow">{{ a.action }} · {{ a.target_type }} #{{ a.target_id }}</div><div class="small muted">{{ a.at|date:"M j, Y g:i A" }} · {% actor_label a.by %}</div></li>{% endfor %}</ul>
+    {% else %}<p class="muted">Nothing.</p>{% endif %}
+  </section>
+{% endblock %}

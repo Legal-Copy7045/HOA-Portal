@@ -1,0 +1,260 @@
+"""D107 automated provider tests: every configured provider is tested with
+fakes (no network), results are stored with history, feed the health checks
+(alerts and the incident timeline on a change of state), carry no secrets,
+and the pages are the sysadmins'."""
+
+import datetime
+import socket
+from unittest import mock
+
+import pytest
+from django.core import mail
+from django.core.files.storage import default_storage
+from django.urls import reverse
+from django.utils import timezone
+
+from audit.models import AuditEvent
+from community.models import Role
+from community.tests.factories import LotFactory, make_member
+from core import credential_checks, health, provider_checks
+from core.models import Heartbeat, OpsEvent, ProviderCheck
+
+pytestmark = pytest.mark.django_db
+
+SECRET = "rk_test_" + "SHOULDNEVERSHOW0123456789"  # nosec B105 - test-only fictional key, split so it never looks real
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    """Any real connection attempt fails the test (no network, D107)."""
+
+    def refuse(*args, **kwargs):
+        raise AssertionError("a provider test tried to reach the network")
+
+    monkeypatch.setattr(socket, "create_connection", refuse)
+    monkeypatch.setattr(socket, "getaddrinfo", refuse)
+
+
+@pytest.fixture
+def frozen_providers(monkeypatch):
+    # Provider is a frozen dataclass: swap the list for mutable copies.
+    import dataclasses
+
+    copies = [dataclasses.replace(p) for p in provider_checks.PROVIDERS]
+    for c in copies:
+        object.__setattr__(c, "configured", c.configured)
+    monkeypatch.setattr(provider_checks, "PROVIDERS", copies)
+    monkeypatch.setattr(provider_checks, "BY_KEY", {p.key: p for p in copies})
+    return copies
+
+
+def _configure(providers, *keys, run=None):
+    for p in providers:
+        object.__setattr__(p, "configured", (lambda: True) if p.key in keys else (lambda: False))
+        if run and p.key in run:
+            object.__setattr__(p, "run", run[p.key])
+
+
+def test_only_configured_providers_are_tested(frozen_providers):
+    _configure(frozen_providers, "storage")
+    rows = provider_checks.run_all()
+    assert [r.provider for r in rows] == ["storage"]
+    assert rows[0].ok, rows[0].words
+
+
+def test_storage_probe_writes_reads_back_and_deletes_under_the_probe_prefix(frozen_providers):
+    _configure(frozen_providers, "storage")
+    saved = []
+    real_save = default_storage.save
+
+    def spy(name, content, *a, **k):
+        saved.append(name)
+        return real_save(name, content, *a, **k)
+
+    with mock.patch.object(default_storage, "save", side_effect=spy):
+        (row,) = provider_checks.run_all()
+    assert row.ok and row.words == "Wrote, read back and deleted a probe file."
+    assert saved and all(n.startswith(provider_checks.PROBE_PREFIX) for n in saved)
+    assert not any(default_storage.exists(n) for n in saved)
+
+
+def test_storage_probe_failure_reports_the_step_and_code_only(frozen_providers):
+    _configure(frozen_providers, "storage")
+    err = OSError("bucket http://internal:8333 secret=abc")
+    with mock.patch.object(default_storage, "save", side_effect=err):
+        (row,) = provider_checks.run_all()
+    assert not row.ok and row.code == "write"
+    assert "internal" not in row.words and "secret" not in row.words
+
+
+def test_mail_uses_the_keys_and_connections_test_without_sending(frozen_providers, settings):
+    settings.PROVIDER_CANARY_EMAIL = ""
+    _configure(frozen_providers, "mail")
+    passed = credential_checks.passed("SMTP2Go (api.smtp2go.com) accepted the key; no email.")
+    with (
+        mock.patch.object(provider_checks, "_smtp2go_on", return_value=True),
+        mock.patch.dict(credential_checks.TESTERS, {"smtp2go": lambda: passed}),
+    ):
+        (row,) = provider_checks.run_all()
+    assert row.ok and "accepted the key" in row.words
+    assert mail.outbox == []
+
+
+def test_canary_email_only_when_configured_and_once_a_day(frozen_providers, settings):
+    settings.PROVIDER_CANARY_EMAIL = "canary@example.org"
+    _configure(frozen_providers, "mail")
+    passed = credential_checks.passed("Key accepted.")
+    with (
+        mock.patch.object(provider_checks, "_smtp2go_on", return_value=True),
+        mock.patch.dict(credential_checks.TESTERS, {"smtp2go": lambda: passed}),
+    ):
+        provider_checks.run_all()
+        provider_checks.run_all()
+    assert len(mail.outbox) == 1
+    assert mail.outbox[0].to == ["canary@example.org"]
+    assert "Mail check" in mail.outbox[0].subject
+    assert Heartbeat.objects.filter(name="provider_canary").exists()
+
+
+def test_a_failing_test_keeps_its_plain_words_and_never_a_secret(frozen_providers):
+    def leaky():
+        raise RuntimeError(f"Stripe said no to {SECRET}")
+
+    _configure(frozen_providers, "stripe", run={"stripe": leaky})
+    (row,) = provider_checks.run_all()
+    assert not row.ok and row.code == "error"
+    assert row.words == "The check could not run (RuntimeError)."
+    assert SECRET not in row.words
+
+
+def test_stripe_reports_a_stale_daily_check(frozen_providers):
+    from payments.models import StripeReconciliation
+
+    _configure(frozen_providers, "stripe")
+    passed = credential_checks.passed("Stripe accepted the key (test mode).")
+    StripeReconciliation.objects.create(
+        ran_at=timezone.now() - datetime.timedelta(hours=50), ok=True, problems=[]
+    )
+    with mock.patch.dict(credential_checks.TESTERS, {"stripe": lambda: passed}):
+        (row,) = provider_checks.run_all()
+    assert not row.ok and row.code == "sync_stale"
+
+
+def test_clamav_ping_and_clean_probe_scan(frozen_providers, settings, monkeypatch):
+    settings.DOCUMENT_SCANNER = "clamd"
+    settings.DOCUMENT_CLAMD_ADDRESS = "clamav:3310"
+    _configure(frozen_providers, "clamav")
+
+    class FakeSock:
+        def __init__(self):
+            self.sent = b""
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def sendall(self, data):
+            self.sent += data
+
+        def recv(self, n):
+            return b"PONG\0" if self.sent.startswith(b"zPING") else b"stream: OK\0"
+
+    monkeypatch.setattr(socket, "create_connection", lambda *a, **k: FakeSock())
+    (row,) = provider_checks.run_all()
+    assert row.ok, row.words
+
+
+def test_offsite_bucket_is_listed_never_written(frozen_providers, settings):
+    settings.BACKUP_S3_BUCKET = "backups-bucket"
+    _configure(frozen_providers, "offsite")
+    client = mock.Mock()
+    with mock.patch("core.offsite._client", return_value=client):
+        (row,) = provider_checks.run_all()
+    assert row.ok
+    client.list_objects_v2.assert_called_once()
+    client.put_object.assert_not_called()
+    client.delete_object.assert_not_called()
+
+
+def test_health_results_feed_the_alert_email_and_timeline(frozen_providers):
+    make_member(roles=[Role.SYSADMIN])
+    _configure(frozen_providers, "gemini")
+    ProviderCheck.objects.create(provider="gemini", ok=False, code="refused", words="Refused.")
+    results = [r for r in health.run_checks() if r.key == "provider_gemini"]
+    assert results and not results[0].ok
+    health.alert(results)
+    assert len(mail.outbox) == 1 and "Gemini (provider test)" in mail.outbox[0].body
+    assert OpsEvent.objects.filter(key="provider_gemini", state="problem").exists()
+    # The same state again: no new email.
+    health.alert(results)
+    assert len(mail.outbox) == 1
+    ProviderCheck.objects.create(provider="gemini", ok=True, code="ok", words="Accepted.")
+    health.alert([r for r in health.run_checks() if r.key == "provider_gemini"])
+    assert "RECOVERED" in mail.outbox[-1].body
+    assert OpsEvent.objects.filter(key="provider_gemini", state="recovered").exists()
+
+
+def test_stale_results_fail_the_health_check(frozen_providers):
+    _configure(frozen_providers, "usps")
+    row = ProviderCheck.objects.create(provider="usps", ok=True, code="ok", words="Signed in.")
+    later = row.at + datetime.timedelta(hours=provider_checks.STALE_HOURS + 1)
+    (result,) = provider_checks.health_results(now=later)
+    assert not result.ok and "Not tested for" in result.detail
+
+
+def test_old_results_are_purged():
+    old = ProviderCheck.objects.create(provider="storage", ok=True, words="ok")
+    ProviderCheck.objects.filter(pk=old.pk).update(at=timezone.now() - datetime.timedelta(days=91))
+    ProviderCheck.objects.create(provider="storage", ok=True, words="ok")
+    assert provider_checks.purge() == 1
+    assert ProviderCheck.objects.count() == 1
+
+
+def test_the_simulation_never_runs_the_provider_tests():
+    from regression.simulation.tasks import NOT_SIMULATED
+
+    assert "core.tasks.provider_checks" in NOT_SIMULATED
+
+
+def test_pages_are_the_sysadmins(client):
+    sysadmin = make_member(roles=[Role.SYSADMIN])
+    ProviderCheck.objects.create(provider="storage", ok=True, words="Wrote, read back.")
+    for user in (make_member(board=True), make_member(lots=[LotFactory()])):
+        client.force_login(user)
+        assert client.get(reverse("provider_checks")).status_code == 403
+    client.force_login(sysadmin)
+    page = client.get(reverse("provider_checks") + "?provider=storage").content.decode()
+    assert "Wrote, read back." in page
+    status = client.get(reverse("system_status")).content.decode()
+    assert 'id="providers"' in status and "Test providers now" in status
+
+
+def test_test_providers_now_is_queued_audited_and_rate_limited(client):
+    sysadmin = make_member(roles=[Role.SYSADMIN])
+    client.force_login(sysadmin)
+    with mock.patch("core.tasks.provider_checks.defer") as defer:
+        client.post(reverse("system_status"), {"action": "provider_checks"})
+        client.post(reverse("system_status"), {"action": "provider_checks"})
+    assert defer.call_count == 1
+    events = AuditEvent.objects.filter(action="system.provider_checks_requested")
+    assert [e.metadata["queued"] for e in events.order_by("occurred_at")] == [True, False]
+
+
+def test_bank_feed_reads_sync_state_and_a_simplefin_check_if_present(frozen_providers):
+    from ledger.models import BankConnectionStatus
+
+    _configure(frozen_providers, "bank_feed")
+    stale = mock.Mock(status=BankConnectionStatus.ACTIVE, last_synced_at=None)
+    stale.created_at = timezone.now() - datetime.timedelta(days=10)
+    qs = mock.Mock()
+    qs.exclude.return_value = [stale]
+    with mock.patch("ledger.bankfeeds.services.connections", return_value=qs):
+        (row,) = provider_checks.run_all()
+    assert not row.ok and row.code == "sync"
+    client = mock.Mock()
+    client.check.return_value = (False, "access URL refused")
+    with mock.patch.object(provider_checks, "_simplefin", return_value=client):
+        (row,) = provider_checks.run_all()
+    assert not row.ok and row.code == "access"

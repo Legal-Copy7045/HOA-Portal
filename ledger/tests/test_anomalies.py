@@ -1,0 +1,436 @@
+"""Financial anomaly checks (D106): each rule, once per thing found, the
+decision as a new record (board only, never about one's own action or home),
+the manager and auditor see but never decide, owners see nothing, the email
+summary, My items and the Finance overview."""
+
+from __future__ import annotations
+
+import datetime
+from unittest import mock
+
+import pytest
+from django.core import mail
+from django.urls import reverse
+from django.utils import timezone
+
+from audit.models import AuditEvent
+from community import services as community
+from community.models import Role
+from community.tests.factories import LotFactory, make_member
+from core.append_only import AppendOnlyError
+from core.policy import SYSTEM
+from ledger import anomalies
+from ledger import services as ledger
+from ledger.models import (
+    AnomalyDecision,
+    AnomalyFinding,
+    BankBalance,
+    BankConnection,
+    BankTransaction,
+)
+from operations import services as ops
+from operations.models import BoardTask, ExpenseCategory, InvoiceApproval, InvoicePayment
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture(autouse=True)
+def _at_high_security_level(high_security_level):
+    """These tests describe the High security level's rules (D111): built
+    before the level existed, they keep its two-person and 5-minute rules."""
+
+
+TODAY = timezone.localdate()
+D = datetime.timedelta
+
+
+@pytest.fixture
+def w():
+    board = make_member(board=True, lots=[LotFactory(street_address="1 Alpha Way")])
+    board2 = make_member(board=True)
+    manager = make_member(roles=[Role.MANAGER])
+    auditor = make_member(roles=[Role.AUDITOR])
+    lot = LotFactory(street_address="2 Bravo Way")
+    owner = make_member(lots=[lot])
+    cat = ExpenseCategory.objects.create(code="5100", name="Grounds")
+    vendor = ops.save_vendor(name="Pond Pros", address="1 Water Ln", actor=manager)
+    return {
+        "board": board,
+        "board2": board2,
+        "manager": manager,
+        "auditor": auditor,
+        "owner": owner,
+        "lot": lot,
+        "cat": cat,
+        "vendor": vendor,
+    }
+
+
+def _invoice(w, number, cents, *, days_ago=3, approve=True):
+    inv = ops.create_invoice(
+        vendor=w["vendor"],
+        number=number,
+        invoice_date=TODAY - D(days=days_ago),
+        amount_cents=cents,
+        category=w["cat"],
+        actor=w["manager"],
+    )
+    if approve:
+        ops.INVOICE.apply(inv, "submit", actor=w["manager"])
+        ops.approve(inv, actor=w["board2"])
+        if cents >= 50000:
+            ops.approve(inv, actor=w["board"])
+        inv.refresh_from_db()
+    return inv
+
+
+def _rules(found):
+    return {f.rule for f in found}
+
+
+def _by(found, rule):
+    return [f for f in found if f.rule == rule]
+
+
+def test_fuzzy_duplicate_invoice_numbers(w):
+    _invoice(w, "INV-1042", 12345, approve=False)
+    _invoice(w, "inv 01042", 9999, approve=False)  # same number, other spelling
+    _invoice(w, "INV-1043", 7000, approve=False)  # one character apart from 1042
+    found = _by(anomalies.detect(), "duplicate_invoice")
+    keys = {f.key for f in found}
+    assert len(found) == 3, [f.title for f in found]  # 1042~01042, 1042~1043, 01042~1043
+    assert all(k.startswith("dup:") for k in keys)
+    assert anomalies._norm_number("INV-0042") == anomalies._norm_number("42")
+
+
+@pytest.mark.parametrize(
+    "written", ["Invoice 1042", "INVOICE #1042", "Invoice No. 1042", "Inv-1042", "No. 1042", "1042"]
+)
+def test_invoice_number_words_are_dropped_longest_first(written):
+    # BUG-008: "invoice" was read as "inv" + "oice1042".
+    assert anomalies._norm_number(written) == "1042"
+
+
+def test_the_same_number_written_two_ways_is_flagged(w):
+    _invoice(w, "Invoice 1042", 12345, approve=False)
+    _invoice(w, "1042", 9999, approve=False)
+    assert len(_by(anomalies.detect(), "duplicate_invoice")) == 1
+
+
+def test_same_amount_within_the_window_only(w):
+    _invoice(w, "A-1", 31415, days_ago=2, approve=False)
+    _invoice(w, "B-77", 31415, days_ago=10, approve=False)
+    _invoice(w, "C-900", 31415, days_ago=40, approve=False)
+    found = _by(anomalies.detect(), "duplicate_invoice")
+    assert len(found) == 1 and "same amount" in found[0].explanation
+    community.set_rule(key="anomaly.duplicate_window_days", value="60", citation="t", actor=SYSTEM)
+    assert len(_by(anomalies.detect(), "duplicate_invoice")) == 3
+
+
+def test_payment_soon_after_a_payee_change(w):
+    inv = _invoice(w, "P-1", 20000)
+    ops.save_vendor(vendor=w["vendor"], name="Pond Pros", address="9 Other St", actor=w["manager"])
+    ev = AuditEvent.objects.filter(action="vendor.saved").order_by("-id").first()
+    assert ev.metadata == {"payee_changed": True}
+    ops.save_vendor(
+        vendor=w["vendor"], name="Pond Pros", address="9 Other St", notes="x", actor=w["manager"]
+    )
+    assert AuditEvent.objects.filter(action="vendor.saved").order_by("-id").first().metadata == {
+        "payee_changed": False
+    }
+    ops.record_payment(inv, paid_on=TODAY, method="check", amount_cents=20000, actor=w["board2"])
+    f = _by(anomalies.detect(), "payee_changed")
+    assert len(f) == 1 and f[0].severity == "danger"
+    assert f[0].subject_id == w["manager"].pk and f[0].other_id == w["board2"].pk
+
+
+def test_large_payment_against_history(w):
+    for i, cents in enumerate((10000, 11000, 12000)):
+        inv = _invoice(w, f"H-{i}", cents, days_ago=60 - i)
+        ops.record_payment(
+            inv, paid_on=TODAY - D(days=50), method="check", amount_cents=cents, actor=w["board2"]
+        )
+    InvoicePayment.objects.update  # noqa: B018 (append-only; history dates come from created_at)
+    big = _invoice(w, "H-9", 90000)
+    ops.record_payment(big, paid_on=TODAY, method="check", amount_cents=90000, actor=w["board2"])
+    found = _by(anomalies.detect(), "large_payment")
+    assert [f.key for f in found] == [f"bigvendor:{big.payments.get().pk}"]
+    assert "median ($110.00)" in found[0].explanation
+
+
+def test_round_amount_and_just_under_the_limit(w):
+    _invoice(w, "R-1", 200000, approve=False)
+    _invoice(w, "U-1", 49000, approve=False)  # limit $500, 5%: $475 to $499.99
+    _invoice(w, "U-2", 40000, approve=False)
+    found = anomalies.detect()
+    assert [f.title for f in _by(found, "round_amount")] == [
+        "Invoice R-1 from Pond Pros is a round $2,000.00"
+    ]
+    assert [f.key.split(":")[0] for f in _by(found, "just_under_limit")] == ["under"]
+
+
+def test_large_owner_credit(w):
+    ledger.post_credit(lot=w["lot"], amount_cents=30000, description="Goodwill", actor=w["board"])
+    ledger.post_credit(lot=w["lot"], amount_cents=1000, description="Small", actor=w["board"])
+    found = _by(anomalies.detect(), "owner_credit")
+    assert len(found) == 1 and found[0].lot_id == w["lot"].pk
+
+
+def test_bank_balance_moving_without_lines(w):
+    conn = BankConnection.objects.create(provider="file", display_name="Op", created_by=w["board"])
+    BankBalance.objects.create(
+        connection=conn, as_of=TODAY - D(days=10), balance_cents=100000, source="entered"
+    )
+    BankTransaction.objects.create(
+        connection=conn,
+        bank_id="a",
+        posted_on=TODAY - D(days=5),
+        amount_cents=-2500,
+        description="FEE",
+        source="csv",
+    )
+    BankBalance.objects.create(
+        connection=conn, as_of=TODAY - D(days=1), balance_cents=90000, source="entered"
+    )
+    f = _by(anomalies.detect(), "bank_balance")
+    assert len(f) == 1 and f[0].amount_cents == -7500
+
+
+def _hours(start, end):
+    community.set_rule(
+        key="anomaly.business_hours_start", value=str(start), citation="t", actor=SYSTEM
+    )
+    community.set_rule(key="anomaly.business_hours_end", value=str(end), citation="t", actor=SYSTEM)
+
+
+def test_off_hours(w):
+    inv = _invoice(w, "O-1", 10000)
+    ops.record_payment(inv, paid_on=TODAY, method="check", amount_cents=10000, actor=w["board2"])
+    hour = timezone.localtime(InvoicePayment.objects.get().created_at).hour
+    # Business hours that leave out the hour it was recorded in: flagged.
+    _hours(*((hour + 1, 24) if hour < 23 else (0, 23)))
+    assert any(f.rule == "off_hours" and "Vendor payment" in f.title for f in anomalies.detect())
+    _hours(0, 24)
+    assert not [f for f in anomalies.detect() if f.rule == "off_hours"]
+
+
+def test_unusual_actor(w):
+    for i in range(3):
+        inv = _invoice(w, f"N-{i}", 1000 + i)
+        ops.record_payment(
+            inv, paid_on=TODAY, method="check", amount_cents=1000 + i, actor=w["board2"]
+        )
+    inv = _invoice(w, "N-9", 1500)
+    ops.record_payment(inv, paid_on=TODAY, method="check", amount_cents=1500, actor=w["manager"])
+    f = _by(anomalies.detect(), "unusual_actor")
+    assert [x.subject_id for x in f] == [w["manager"].pk]
+
+
+def test_approval_by_the_person_who_set_up_the_vendor(w):
+    vendor = ops.save_vendor(name="Snow Co", actor=w["board"])
+    inv = ops.create_invoice(
+        vendor=vendor,
+        number="S1",
+        invoice_date=TODAY,
+        amount_cents=10000,
+        category=w["cat"],
+        actor=w["manager"],
+    )
+    ops.INVOICE.apply(inv, "submit", actor=w["manager"])
+    ops.approve(inv, actor=w["board"])
+    f = _by(anomalies.detect(), "self_approved_vendor")
+    assert len(f) == 1 and f[0].subject_id == w["board"].pk
+
+
+def test_reversal_cluster(w):
+    for i in range(3):
+        e = ledger.post_charge(
+            lot=w["lot"],
+            kind="other_charge",
+            amount_cents=1000 + i,
+            description="Fee",
+            actor=w["board"],
+        )
+        ledger.reverse_entry(e, reason="posted in error", actor=w["board"])
+    f = _by(anomalies.detect(), "reversal_cluster")
+    assert len(f) == 1 and f[0].subject_id == w["board"].pk
+
+
+def test_check_number_gap():
+    from operations.models import VendorCheck
+
+    with mock.patch.object(anomalies, "_check_gaps", wraps=anomalies._check_gaps):
+        assert VendorCheck.objects.count() == 0
+    # Two recorded numbers with three missing between them.
+    found = []
+    with mock.patch("operations.models.VendorCheck.objects") as vc:
+        vc.values_list.return_value = [("1001", TODAY), ("1005", TODAY)]
+        found = anomalies._check_gaps(TODAY - D(days=5))
+    assert [f.title for f in found] == ["Check numbers 1002 to 1004 are not recorded"]
+
+
+def test_negative_fund(w, monkeypatch):
+    from ledger.books import close
+
+    monkeypatch.setattr(close, "books_in_use", lambda: True)
+    monkeypatch.setattr(
+        close, "fund_positions", lambda d: {"reserve": {"cash": -500, "balance": -500}}
+    )
+    f = anomalies._negative_funds(TODAY)
+    assert f[0].rule == "negative_fund" and f[0].amount_cents == -500
+
+
+def test_run_records_once_audits_and_emails(w, django_capture_on_commit_callbacks):
+    _invoice(w, "INV-7", 5000, approve=False)
+    _invoice(w, "INV-07", 5000, approve=False)
+    with django_capture_on_commit_callbacks(execute=True):
+        run1 = anomalies.run()
+    assert run1.found >= 1
+    with django_capture_on_commit_callbacks(execute=True):
+        run2 = anomalies.run()
+    assert run2.found == 0  # nothing recorded twice
+    assert AnomalyFinding.objects.unscoped("t").filter(rule="duplicate_invoice").count() == 1
+    assert len([m for m in mail.outbox if "Financial checks" in m.subject]) >= 1
+    assert all(
+        m.subject.startswith("[Board]") for m in mail.outbox if "Financial checks" in m.subject
+    )
+    ev = AuditEvent.objects.filter(action="anomaly.run").first()
+    assert set(ev.metadata) == {"found", "rules"}
+
+
+def _finding(w, **kw):
+    _invoice(w, "INV-11", 5000, approve=False)
+    _invoice(w, "INV-011", 5000, approve=False)
+    anomalies.run()
+    return AnomalyFinding.objects.unscoped("t").get(rule="duplicate_invoice")
+
+
+def test_board_dismisses_with_a_reason_as_a_new_record(w):
+    f = _finding(w)
+    with pytest.raises(anomalies.AnomalyError, match="reason"):
+        anomalies.decide(f, outcome="dismissed", reason=" ", actor=w["board"])
+    d = anomalies.decide(
+        f, outcome="dismissed", reason="Vendor re-sent the same bill", actor=w["board"]
+    )
+    assert AnomalyDecision.objects.get() == d
+    with pytest.raises(anomalies.AnomalyError, match="already"):
+        anomalies.decide(f, outcome="task", reason="again", actor=w["board2"])
+    with pytest.raises(AppendOnlyError):
+        AnomalyFinding.objects.unscoped("t").filter(pk=f.pk).update(title="x")
+    with pytest.raises(AppendOnlyError):
+        d.delete()
+    assert (
+        AuditEvent.objects.filter(action="anomaly.decided").get().metadata["outcome"] == "dismissed"
+    )
+
+
+def test_opening_a_task(w):
+    f = _finding(w)
+    d = anomalies.decide(f, outcome="task", reason="Ask the vendor", actor=w["board"])
+    assert d.task and BoardTask.objects.get().title.startswith("Look into:")
+
+
+def test_manager_and_auditor_see_but_never_decide(client, w):
+    from django.core.exceptions import PermissionDenied
+
+    f = _finding(w)
+    for who in ("manager", "auditor"):
+        with pytest.raises(PermissionDenied):
+            anomalies.decide(f, outcome="dismissed", reason="no", actor=w[who])
+        client.force_login(w[who])
+        assert client.get(reverse("anomalies")).status_code == 200
+        page = client.get(reverse("anomaly_detail", args=[f.pk])).content.decode()
+        assert f.title in page and "Dismiss" not in page
+        r = client.post(
+            reverse("anomaly_detail", args=[f.pk]), {"outcome": "dismissed", "reason": "x"}
+        )
+        assert r.status_code in (302, 403)
+    assert not AnomalyDecision.objects.exists()
+
+
+def test_nobody_decides_a_finding_about_their_own_action(w):
+    # Entered by the manager; a board member approves... make one about board2.
+    ledger.post_credit(lot=w["lot"], amount_cents=40000, description="Big", actor=w["board2"])
+    anomalies.run()
+    f = AnomalyFinding.objects.unscoped("t").get(rule="owner_credit")
+    with pytest.raises(anomalies.AnomalyError, match="own action"):
+        anomalies.decide(f, outcome="dismissed", reason="mine", actor=w["board2"])
+    assert AuditEvent.objects.filter(action="policy.own_matter_refused").exists()
+    anomalies.decide(f, outcome="dismissed", reason="Agreed settlement", actor=w["board"])
+
+
+def test_a_finding_about_ones_own_home_is_refused(w):
+    own_lot = w["board"].person_set.first() if hasattr(w["board"], "person_set") else None
+    del own_lot
+    from community.models import Lot
+
+    lot = Lot.objects.unscoped("t").get(street_address="1 Alpha Way")
+    ledger.post_credit(lot=lot, amount_cents=40000, description="Big", actor=w["board2"])
+    anomalies.run()
+    f = AnomalyFinding.objects.unscoped("t").get(rule="owner_credit", lot=lot)
+    with pytest.raises(anomalies.AnomalyError):
+        anomalies.decide(f, outcome="dismissed", reason="mine", actor=w["board"])
+
+
+def test_owners_see_nothing(client, w):
+    f = _finding(w)
+    client.force_login(w["owner"])
+    assert client.get(reverse("anomalies")).status_code == 403
+    assert client.get(reverse("anomaly_detail", args=[f.pk])).status_code == 403
+    assert AnomalyFinding.objects.for_user(w["owner"]).count() == 0
+
+
+def test_my_items_and_finance_overview(client, w):
+    f = _finding(w)
+    from core.my_items import items_for
+
+    titles = [i.title for i in items_for(w["board2"])]
+    assert f"Review: {f.title}" in titles
+    assert not [t for t in (i.title for i in items_for(w["manager"])) if t.startswith("Review:")]
+    client.force_login(w["board2"])
+    page = client.get(reverse("finance_overview")).content.decode()
+    assert "Anomaly checks" in page and "1 open finding to review." in page
+    anomalies.decide(f, outcome="dismissed", reason="ok", actor=w["board2"])
+    assert f"Review: {f.title}" not in [i.title for i in items_for(w["board2"])]
+
+
+def test_feature_off_hides_and_stops(client, w):
+    from core import features
+
+    features.set_feature("anomaly_checks", False, actor=SYSTEM)
+    assert anomalies.run() is None
+    client.force_login(w["board"])
+    assert client.get(reverse("anomalies")).status_code == 404
+
+
+def test_run_now_button_and_daily_task(client, w):
+    from ledger.tasks import anomaly_checks
+
+    _invoice(w, "INV-21", 5000, approve=False)
+    _invoice(w, "INV-021", 5000, approve=False)
+    assert anomaly_checks(timestamp=0) >= 1
+    client.force_login(w["owner"])
+    assert client.post(reverse("anomalies")).status_code == 403
+    client.force_login(w["manager"])
+    assert client.post(reverse("anomalies")).status_code == 302
+    assert InvoiceApproval.objects.count() == 0
+
+
+def test_simulation_invariant_reads_the_injected_duplicate(w):
+    """The 18-month simulation's daily invariant (D106): the duplicate the
+    scenario enters is flagged once the checks have run after it."""
+    from regression.simulation import invariants
+
+    _invoice(w, "SIM-55", 4321, approve=False)
+    dup = _invoice(w, "SIM-55A", 4321, approve=False)
+    yesterday = TODAY - D(days=1)
+    assert invariants.anomaly_checks(TODAY, None) == []
+    assert invariants.anomaly_checks(TODAY, (dup.pk, yesterday)) == []  # no run yet: not judged
+    from ledger.models import AnomalyRun
+
+    AnomalyRun.objects.create(found=0)
+    assert invariants.anomaly_checks(TODAY, (dup.pk, yesterday)) == [
+        f"duplicate invoice #{dup.pk} was not flagged"
+    ]
+    anomalies.run()
+    assert invariants.anomaly_checks(TODAY, (dup.pk, yesterday)) == []

@@ -309,7 +309,7 @@ def activity(start: datetime.date, end: datetime.date) -> Balances:
 
 @dataclass(frozen=True)
 class CashItem:
-    kind: str  # deposit, payout, payment, returned, check, check_void, gl
+    kind: str  # deposit, payout, payment, returned, check, check_void, gl, opening_fix
     object_id: int
     on: datetime.date
     amount_cents: int  # positive into the account
@@ -437,6 +437,14 @@ def cash_items(through: datetime.date) -> list[CashItem]:
                 g.transaction.posted_on,
             )
         )
+    # An agreed opening balance correction (D123) moves the book side only:
+    # it is never outstanding (the bank already shows the true balance).
+    from ledger.books.opening import agreed
+
+    for c in agreed(start + datetime.timedelta(days=1), through):
+        out.append(
+            CashItem("opening_fix", c.pk, c.posted_on, c.amount_cents, c.connection_id, c.posted_on)
+        )
     return out
 
 
@@ -482,17 +490,17 @@ class AccountRec:
 
 def bank_balance(connection, on: datetime.date) -> tuple[int | None, str]:
     """The bank's balance at the end of ``on`` and where it came from."""
-    from ledger.bankfeeds.services import feed_balance
-    from ledger.models import BankBalance
+    from ledger.bankfeeds.services import feed_balance, live_balances
 
     cents = feed_balance(connection, on)
     if cents is None:
         return None, ""
     row = (
-        BankBalance.objects.filter(connection=connection, as_of__gte=on)
+        live_balances()
+        .filter(connection=connection, as_of__gte=on)
         .order_by("as_of", "-id")
         .first()
-    ) or BankBalance.objects.filter(connection=connection, as_of__lt=on).order_by(
+    ) or live_balances().filter(connection=connection, as_of__lt=on).order_by(
         "-as_of", "-id"
     ).first()
     return cents, row.source if row else ""

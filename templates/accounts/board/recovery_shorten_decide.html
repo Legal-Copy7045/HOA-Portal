@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Shorter wait · {{ SITE_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'my_items' %}">My items</a> / <a href="{% url 'recovery_board' row.pk %}">Account recovery</a> / Shorter wait</div>
+  <div class="page-head"><div><h1>Shorter wait</h1><p class="subtitle">{{ name }}{% if homes %} · {{ homes|join:", " }}{% endif %} · can be finished from {{ ready }}</p></div></div>
+  <section class="card">
+    <dl class="facts">
+      <dt>Proposed by</dt><dd>{{ proposer }}{% if mine %} (you){% endif %}, {{ proposal.proposed_at|date:"M j, g:i A" }}</dd>
+      <dt>How they confirmed it</dt><dd>{{ proposal.get_identity_check_display }}: {{ proposal.identity_note }}</dd>
+      <dt>Reason</dt><dd>{{ proposal.reason }}</dd>
+      <dt>Status</dt><dd>{% if status == "pending" %}Waiting for a second board member (lapses {{ proposal.expires_at|date:"M j, g:i A" }}){% elif status == "approved" %}Approved{% elif status == "declined" %}Declined{% elif status == "withdrawn" %}Withdrawn{% else %}Lapsed without a decision{% endif %}</dd>
+    </dl>
+    {% if error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
+    {% if status == "pending" and mine %}
+      <form method="post" data-confirm="Withdraw your proposal? The recovery keeps its full wait.">{% csrf_token %}<input type="hidden" name="decision" value="withdraw"><div class="form-actions"><button type="submit" class="secondary">Withdraw my proposal</button></div></form>
+    {% elif status == "pending" and refusal %}
+      <p class="small muted">{{ refusal }}</p>
+    {% elif status == "pending" %}
+      <p class="small">Approve only if you trust the check above, or confirmed it yourself. Once approved it can be finished {{ hours }} hour{{ hours|pluralize }} from now; the person and every address on file are told and can still cancel until then. Talk to the person or the proposer first if anything is unclear.</p>
+      <p class="small muted">You confirmed it's you with your {% if has_passkey %}passkey{% else %}authenticator app{% endif %} in the last 5 minutes; after that you are asked again.</p>
+      <div class="inline-form">
+        <form method="post" data-confirm="Approve the shorter wait? It can then be finished in {{ hours }} hour{{ hours|pluralize }}.">{% csrf_token %}<input type="hidden" name="decision" value="approve"><button type="submit">Approve the shorter wait</button></form>
+        <form method="post">{% csrf_token %}<input type="hidden" name="decision" value="decline"><button type="submit" class="secondary">Decline</button></form>
+      </div>
+    {% endif %}
+    <p><a href="{% url 'recovery_board' row.pk %}">Back to the recovery</a></p>
+  </section>
+{% endblock %}

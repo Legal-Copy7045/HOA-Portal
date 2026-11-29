@@ -107,6 +107,11 @@ class Command(BaseCommand):
                     "sysadmin_person_id": person.pk if opts["also_sysadmin"] else None,
                 },
             )
+            # D112: a fresh install starts in initial setup mode, until every
+            # step of the setup wizard is complete.
+            from core import setup_mode
+
+            setup_mode.start(reason="fresh install")
         self.stdout.write(self.style.SUCCESS("First officer created."))
         self.stdout.write(
             "Open this link to create the login (works once, expires in "

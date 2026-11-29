@@ -137,7 +137,7 @@ def test_community_details_save_through_profile_and_letter_services(client, boar
             "letter_signature": "",
         },
     )
-    assert response.status_code == 302 and response["Location"] == step_url("branding")
+    assert response.status_code == 302 and response["Location"] == step_url("documents")
     profile = CommunityProfile.get()
     assert profile.legal_name == "Fictional Farms HOA"
     assert profile.remit_to == "PO Box 1, Nowhere PA"
@@ -370,7 +370,11 @@ def test_every_rule_lands_in_exactly_one_step():
     assert "late_fee.cents" in {s.key for s in assigned["late_fees"]}
     assert "payments.credit_card_surcharge_bp" in {s.key for s in assigned["payments"]}
     assert "notices.electronic_consent_required" in {s.key for s in assigned["notices"]}
-    assert {s.key for s in assigned["signin"]} == {"recovery.wait_hours", "recovery.lock_hours"}
+    assert {s.key for s in assigned["signin"]} == {
+        "recovery.wait_hours",
+        "recovery.lock_hours",
+        "recovery.shortened_wait_hours",  # D104
+    }
 
 
 def test_a_new_rule_shows_up_in_its_groups_step(client, board):
@@ -474,18 +478,18 @@ def test_no_field_accepts_keys_or_secrets(client, board):
         for name in names:
             if name == "csrfmiddlewaretoken":
                 continue
-            assert not re.search(r"key|secret|token|password|vapid|stripe|teller", name), (
+            assert not re.search(r"key|secret|token|password|vapid|stripe|simplefin", name), (
                 key,
                 name,
             )
     html = client.get(step_url("payments")).content.decode()
-    assert "sudo bash infra/poc/set-stripe-key.sh" in html
+    assert "Keys and connections" in html and "infra/poc" not in html
 
 
 def test_server_step_shows_usps_setup_and_features_lists_usps_tracking(client, board):
     html = client.get(step_url("server")).content.decode()
     assert "USPS tracking" in html
-    assert "sudo bash infra/poc/set-usps.sh" in html  # not set up in tests
+    assert "USPS tracking" in html and "Not set up" in html  # not set up in tests
     html = client.get(step_url("features")).content.decode()
     assert 'name="feature__usps_tracking"' in html
 

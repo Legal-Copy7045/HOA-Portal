@@ -4,11 +4,12 @@ from django.utils import timezone
 from procrastinate.contrib.django import app
 
 from community.rules import rule
+from core import schedule
 from core.policy import SYSTEM
 from ledger.services import LedgerError, post_monthly_assessments
 
 
-@app.periodic(cron="23 5 1 * *")  # 05:23 on the 1st of each month
+@schedule.local("23 5 1 * *")  # 05:23 on the 1st of each month (community time)
 @app.task(queue="maintenance", queueing_lock="monthly_assessments")
 def monthly_assessments(timestamp: int) -> int:
     """Only if the board turned on dues.auto_post; otherwise they post by button."""
@@ -33,7 +34,7 @@ def monthly_assessments(timestamp: int) -> int:
         autopost.check_and_alert()
 
 
-@app.periodic(cron="15 12 * * *")  # daily, about 07:15 site time (cron is UTC)
+@schedule.local("15 7 * * *")  # daily, 07:15 community time
 @app.task(queue="maintenance", queueing_lock="monthly_assessments_check")
 def monthly_assessments_check(timestamp: int) -> bool:
     """Tell the board (once a month) when automatic posting missed a month (D48)."""
@@ -42,7 +43,7 @@ def monthly_assessments_check(timestamp: int) -> bool:
     return autopost.check_and_alert()
 
 
-@app.periodic(cron="41 6 * * *")  # daily
+@schedule.local("41 6 * * *")  # daily (community time)
 @app.task(queue="maintenance", queueing_lock="late_fees")
 def late_fees(timestamp: int) -> int:
     """Only when the board switched on late_fee.auto_apply (off by default)."""
@@ -57,7 +58,7 @@ def late_fees(timestamp: int) -> int:
         return 0
 
 
-@app.periodic(cron="17 9 * * *")  # daily; does nothing unless the board set the day
+@schedule.local("17 9 * * *")  # daily; does nothing unless the board set the day (community time)
 @app.task(queue="maintenance", queueing_lock="courtesy_reminders")
 def courtesy_reminders(timestamp: int) -> int:
     from ledger.accounting import send_courtesy_reminders
@@ -65,7 +66,7 @@ def courtesy_reminders(timestamp: int) -> int:
     return send_courtesy_reminders()
 
 
-@app.periodic(cron="53 10 * * *")  # daily; only with the "bank_feeds" feature on
+@schedule.local("53 10 * * *")  # daily; only with the "bank_feeds" feature on (community time)
 @app.task(queue="maintenance", queueing_lock="bank_feed_sync")
 def bank_feed_sync(timestamp: int) -> int:
     from ledger.bankfeeds.services import sync_all
@@ -82,7 +83,7 @@ def send_statement_emails(year: int, month: int) -> int:
     return send_monthly_statements(year=year, month=month)["emails"]
 
 
-@app.periodic(cron="37 11 * * *")  # daily, about 06:37 site time
+@schedule.local("37 6 * * *")  # daily, 06:37 community time
 @app.task(queue="maintenance", queueing_lock="books_auto_close")
 def books_auto_close(timestamp: int) -> int:
     """Code new bank lines by the rules, confirm unambiguous matches, and
@@ -92,7 +93,7 @@ def books_auto_close(timestamp: int) -> int:
     return len(run()["closed"])
 
 
-@app.periodic(cron="47 7 * * *")  # daily; only with "overdue_interest" on (D80)
+@schedule.local("47 7 * * *")  # daily; only with "overdue_interest" on (D80) (community time)
 @app.task(queue="maintenance", queueing_lock="overdue_interest")
 def overdue_interest(timestamp: int) -> int:
     """On or after the posting day, post the month's interest (once per account)."""
@@ -104,7 +105,7 @@ def overdue_interest(timestamp: int) -> int:
 # --- Finance gaps (D75, D76) --------------------------------------------------------------
 
 
-@app.periodic(cron="29 10 * * *")  # daily, about 05:29 site time
+@schedule.local("29 5 * * *")  # daily, 05:29 community time
 @app.task(queue="maintenance", queueing_lock="special_assessments")
 def special_assessments(timestamp: int) -> int:
     """Post special assessment installments due today (or missed earlier);
@@ -119,10 +120,51 @@ def special_assessments(timestamp: int) -> int:
     return posted
 
 
-@app.periodic(cron="37 11 * * *")  # daily, about 06:37 site time
+@schedule.local("37 6 * * *")  # daily, 06:37 community time
 @app.task(queue="maintenance", queueing_lock="payment_plans")
 def payment_plans(timestamp: int) -> dict:
     """Complete paid payment plans; default plans past their default date (D76)."""
     from ledger.payment_plans import check_plans
 
     return check_plans()
+
+
+# --- Release 0.49.0 (D105, D106, D115) ------------------------------------------------------
+
+
+@app.task(queue="maintenance", lock="audit_export")
+def build_audit_export(export_id: int) -> int:
+    """Build one requested audit export (D105); never twice. One job per
+    request, run one at a time (``lock``): a second request while the first
+    is queued is queued too, never refused (BUG-011; a queueing lock made
+    its defer fail and left the export "being built" forever)."""
+    from ledger.books import audit_export
+    from ledger.models import AuditExport
+
+    export = AuditExport.objects.filter(pk=export_id).first()
+    if export is None:
+        return 0
+    return int(audit_export.build(export).ok)
+
+
+@schedule.local("13 4 * * *")  # daily, 04:13 community time
+@app.task(queue="maintenance", queueing_lock="anomaly_checks")
+def anomaly_checks(timestamp: int) -> int:
+    """The financial anomaly checks (D106): new findings, one board email."""
+    from ledger.anomalies import run
+
+    found = run()
+    return found.found if found else 0
+
+
+@schedule.local("7 10 * * *")  # daily; acts once a fiscal year (D115) (community time)
+@app.task(queue="maintenance", queueing_lock="reserve_year_end")
+def reserve_year_end(timestamp: int) -> int:
+    """After a fiscal year ends: record the reserve above the board's minimum."""
+    from ledger import budget_versions, year_end
+
+    budget_versions.sync_reserve_plan()  # 0.48.0 BUG-013
+    # 0.48.0: the year-end figure once the year is closed (BUG-006), the
+    # sweep and credit proposals on the board agenda, expected transfers.
+    out = year_end.run()
+    return out["excess"] + out["sweep"] + out["credit"] + out["matched"]

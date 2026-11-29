@@ -26,6 +26,13 @@ every version has been disposed of is archived (owners no longer see it).
 
 Backups taken before a disposal still hold the file until they age out
 under the backup schedule; the page says so.
+
+Security level (D111): at High a second board member confirms. At Medium
+and Low the proposal alone takes effect after a 7-day notice to every board
+member, any of whom may cancel it (``core/delayed.py``, kind
+``records.disposal``); a second board member may still confirm it sooner.
+In initial setup mode (D112) the proposer confirms alone with a fresh
+second factor, and a notice period ends at once.
 """
 
 from __future__ import annotations
@@ -51,6 +58,7 @@ from core.scoping import system_access
 from documents.models import (
     Category,
     ContractTerms,
+    DisposalCertificate,
     DisposalDecision,
     DisposalRequest,
     DisposalRequestItem,
@@ -74,12 +82,78 @@ class RetentionError(ValueError):
     pass
 
 
+# D109: categories the law keeps for good. Their files are never due, whatever
+# the board's setting says (the page says so): minutes of members' and board
+# meetings are corporate records (15 Pa.C.S. § 5508); the Declaration, Bylaws
+# and their amendments are the community's founding records (68 Pa.C.S.
+# § 5205, § 5219).
+PERMANENT = {
+    "minutes": "15 Pa.C.S. § 5508 (corporate minutes)",
+    "governing": "68 Pa.C.S. § 5205, § 5219 (the Declaration, Bylaws and amendments)",
+}
+
+# D109: every other kind of stored record, and what retention applies to it.
+# Append-only by rule (CLAUDE.md "Append-only"): never disposed of, here or
+# anywhere. Listed on Records retention so the schedule is complete.
+OTHER_KINDS = [
+    (
+        "Files attached to architectural requests, notices, owner requests, invoices, "
+        "reimbursements and claims",
+        "Kept with their record for good: they are part of an append-only decision, invoice "
+        "or notice and are never disposed of.",
+    ),
+    (
+        "Ledger entries, payments, deposits, reconciliations, the books and year-end packages",
+        "Financial records: append-only, kept for good (68 Pa.C.S. § 5316).",
+    ),
+    (
+        "Votes, ballots, secret-ballot choices, elections, surveys and resolutions",
+        "Vote and decision records: append-only, kept for good; how a home voted on a secret "
+        "ballot is never shown.",
+    ),
+    (
+        "Audit events, Sysadmin activity, incidents and disposal records",
+        "Audit records: append-only, kept for good. Network addresses alone are removed after "
+        "AUDIT_IP_RETENTION_DAYS (the removal is itself audited).",
+    ),
+    (
+        "Vendors' W-9 forms",
+        "Disposed of on Vendor W-9 retention with two board members (D79).",
+    ),
+    (
+        "Uploaded homes-and-owners register files",
+        "Removed by the board or after REGISTER_IMPORT_FILE_DAYS (D54).",
+    ),
+    (
+        "Contact details of people who have left",
+        "Cleared after the Contact retention rule (Privacy and retention step).",
+    ),
+    (
+        "Server error counts, provider test results, job history",
+        "Operations data with no personal information, removed after their own periods "
+        "(server errors after RETENTION_DAYS, provider tests after 90 days, finished jobs "
+        "after 14 days).",
+    ),
+]
+
+KEPT_FOREVER = (
+    "Everything is kept by the board's choice, so nothing can be disposed of. Switch to "
+    "following the retention schedule in the settings to dispose of files."
+)
+
+
 def rule_key(category: str) -> str:
     return f"records.keep_years.{category}"
 
 
+def keep_forever() -> bool:
+    """The board's choice to keep every record forever (D127): no scan, no
+    proposal and no disposal while it is on. The years stay editable."""
+    return bool(rule("records.keep_forever"))
+
+
 def keep_years(category: str) -> int:
-    if category not in BASIS:
+    if category not in BASIS or category in PERMANENT:
         return 0
     return int(rule(rule_key(category)) or 0)
 
@@ -101,6 +175,8 @@ def schedule() -> list[dict]:
             "basis": BASIS_PHRASES[basis],
             "years": keep_years(category),
             "key": rule_key(category),
+            "permanent": PERMANENT.get(category, ""),
+            "forever": keep_forever() or keep_years(category) == 0,
         }
         for category, label, basis, _d in RECORDS_SCHEDULE
     ]
@@ -163,6 +239,8 @@ def due(today: datetime.date | None = None) -> list[DueVersion]:
     (held ones included, marked ``held``)."""
     today = today or timezone.localdate()
     out: list[DueVersion] = []
+    if keep_forever():
+        return out  # kept by the board's choice (D127)
     with system_access("records retention: find due versions"):
         holds = list(active_holds())
         pending = {
@@ -172,6 +250,11 @@ def due(today: datetime.date | None = None) -> list[DueVersion]:
             ).select_related("request")
         }
         disposed = set(DocumentDisposal.objects.values_list("version_id", flat=True))
+        # D120: a version pinned as a vote's document is part of the vote
+        # record (append-only by rule): never due.
+        from governance.vote_documents import protected_version_ids
+
+        disposed |= protected_version_ids()
         contract_ends, linked = None, set()
         for category, _label, basis, _d in RECORDS_SCHEDULE:
             years = keep_years(category)
@@ -316,6 +399,8 @@ def propose(version_ids, *, reason: str, actor, request=None, today=None) -> Dis
     reason = " ".join((reason or "").split())[:300]
     if not reason:
         raise RetentionError("Give a reason (for example the retention schedule's resolution).")
+    if keep_forever():
+        raise RetentionError(KEPT_FOREVER)
     wanted = {int(v) for v in version_ids}
     if not wanted:
         raise RetentionError("Choose at least one file.")
@@ -337,6 +422,20 @@ def propose(version_ids, *, reason: str, actor, request=None, today=None) -> Dis
             target=req,
             metadata={"request_id": req.pk, "files": len(wanted)},
         )
+        from core import security_level
+
+        if not security_level.disposal_two_people():
+            from core import delayed
+
+            delayed.propose(
+                DELAYED_KIND,
+                actor=actor,
+                request=request,
+                target=req,
+                summary=f"Dispose of {len(wanted)} file{'s' if len(wanted) != 1 else ''} past "
+                "the retention period",
+                delay_hours=security_level.DISPOSAL_DELAY_HOURS,
+            )
     return req
 
 
@@ -344,10 +443,28 @@ def decide(req: DisposalRequest, *, approve: bool, note: str = "", actor, reques
     """Confirm (a board member other than the proposer) or decline (anyone
     on the board, the proposer included: a withdrawal). Returns the number
     of files disposed of."""
+    from core import delayed, setup_mode
+
     require(actor, PERMISSION)
     note = " ".join((note or "").split())[:300]
+    alone = False
     if approve and req.proposed_by_id == getattr(actor, "pk", None):
-        raise RetentionError("A different board member must confirm a disposal you proposed.")
+        pending = delayed.open_for(req, DELAYED_KIND)
+        if setup_mode.may_act_alone(actor, request):
+            alone = True
+        elif pending is not None:
+            st = delayed.state(pending)
+            raise RetentionError(
+                "Your proposal takes effect on "
+                f"{delayed.when(st.effective_at)} unless a board member cancels it; another "
+                "board member may confirm it sooner."
+            )
+        else:
+            raise RetentionError(
+                setup_mode.refusal("A different board member must confirm a disposal you proposed.")
+            )
+    if approve and keep_forever():
+        raise RetentionError(KEPT_FOREVER + " Decline this proposal instead.")
     from django.db import IntegrityError
 
     disposed = skipped = 0
@@ -357,18 +474,19 @@ def decide(req: DisposalRequest, *, approve: bool, note: str = "", actor, reques
             DisposalDecision.objects.create(
                 request=req, approved=approve, note=note, decided_by=actor
             )
+            pending = delayed.open_for(req, DELAYED_KIND)
+            if pending is not None:
+                delayed.cancel(
+                    pending,
+                    actor=actor,
+                    request=request,
+                    note="Confirmed by a board member." if approve else "Declined.",
+                    _system=True,
+                )
             if approve:
-                # Re-check now: a hold placed or a rule changed since the
-                # proposal stops that file.
-                items = list(req.items.select_related("version__document"))
-                still_due = {d.version.pk: d for d in due(today) if not d.held}
-                for item in items:
-                    d = still_due.get(item.version_id)
-                    if d is None:
-                        skipped += 1
-                        continue
-                    _dispose(d, req, actor)
-                    disposed += 1
+                if alone:
+                    setup_mode.record_alone(actor, request, "records.disposal", req)
+                disposed, skipped = _carry_out(req, actor, today)
                 record_event(
                     "records.disposal_confirmed",
                     actor=actor,
@@ -387,6 +505,138 @@ def decide(req: DisposalRequest, *, approve: bool, note: str = "", actor, reques
     except IntegrityError as exc:
         raise RetentionError("This disposal has already been decided.") from exc
     return disposed
+
+
+def _carry_out(req: DisposalRequest, actor, today=None) -> tuple[int, int]:
+    """Dispose of the request's files that are still due (re-checked now: a
+    hold placed or a rule changed since the proposal stops that file)."""
+    disposed = skipped = 0
+    items = list(req.items.select_related("version__document"))
+    still_due = {d.version.pk: d for d in due(today) if not d.held}
+    done = []
+    for item in items:
+        d = still_due.get(item.version_id)
+        if d is None:
+            skipped += 1
+            continue
+        _dispose(d, req, actor)
+        done.append(d)
+        disposed += 1
+    if done:
+        _certify(req, done, actor)  # the disposal's summary record (D109)
+    return disposed, skipped
+
+
+# --- Delayed with notice (D111) -----------------------------------------------------------
+
+DELAYED_KIND = "records.disposal"
+
+
+def _apply_delayed(action) -> str:
+    req = DisposalRequest.objects.filter(pk=int(action.target_id)).first()
+    if req is None:
+        return "The disposal request no longer exists."
+    if DisposalDecision.objects.filter(request=req).exists():
+        return "The disposal had already been decided."
+    if keep_forever():
+        return KEPT_FOREVER
+    DisposalDecision.objects.create(
+        request=req,
+        approved=True,
+        note="Took effect after the 7-day notice to the board.",
+        decided_by=req.proposed_by,
+    )
+    disposed, skipped = _carry_out(req, req.proposed_by)
+    record_event(
+        "records.disposal_confirmed",
+        actor=None,
+        target=req,
+        metadata={"request_id": req.pk, "disposed": disposed, "skipped": skipped},
+    )
+    return ""
+
+
+def _cancel_delayed(action, actor) -> None:
+    req = DisposalRequest.objects.filter(pk=int(action.target_id)).first()
+    if req is None or DisposalDecision.objects.filter(request=req).exists():
+        return
+    DisposalDecision.objects.create(
+        request=req, approved=False, note="Cancelled during the notice period.", decided_by=actor
+    )
+    record_event(
+        "records.disposal_declined", actor=actor, target=req, metadata={"request_id": req.pk}
+    )
+
+
+def _url_delayed(action) -> str:
+    from django.urls import reverse
+
+    return reverse("records_retention") + f"#request-{action.target_id}"
+
+
+def register_delayed() -> None:
+    from core import delayed
+
+    delayed.register(
+        DELAYED_KIND,
+        delayed.Handler(
+            apply=_apply_delayed,
+            url=_url_delayed,
+            area="Records retention",
+            on_cancel=_cancel_delayed,
+        ),
+    )
+
+
+def manifest_hash(manifest: list) -> str:
+    """SHA-256 over the manifest, one line per file, sorted (D109)."""
+    import hashlib
+
+    lines = sorted("|".join(str(v) for v in row) for row in manifest)
+    return hashlib.sha256("\n".join(lines).encode()).hexdigest()
+
+
+def _certify(req: DisposalRequest, done: list[DueVersion], actor) -> DisposalCertificate:
+    """The disposal's summary record (D109): kinds, count, dates, approvers
+    and the manifest's hash. Never a title or a file name."""
+    manifest = [
+        [
+            d.version.pk,
+            d.document.pk,
+            d.document.category,
+            d.version.sha256,
+            d.kept_until.isoformat(),
+        ]
+        for d in done
+    ]
+    by_category: dict[str, int] = {}
+    for d in done:
+        by_category[d.document.category] = by_category.get(d.document.category, 0) + 1
+    return DisposalCertificate.objects.create(
+        request=req,
+        files=len(done),
+        by_category=by_category,
+        earliest_kept_until=min(d.kept_until for d in done),
+        latest_kept_until=max(d.kept_until for d in done),
+        proposed_by=req.proposed_by,
+        confirmed_by=actor,
+        manifest=manifest,
+        manifest_sha256=manifest_hash(manifest),
+    )
+
+
+def verify(certificate: DisposalCertificate) -> bool:
+    """The stored manifest still matches its hash and the versions' own
+    checksums (version rows are never changed)."""
+    if manifest_hash(certificate.manifest) != certificate.manifest_sha256:
+        return False
+    with system_access("records retention: verify a certificate"):
+        sums = dict(
+            DocumentVersion.objects.filter(
+                pk__in=[row[0] for row in certificate.manifest]
+            ).values_list("pk", "sha256")
+        )
+    return all(sums.get(row[0]) == row[3] for row in certificate.manifest)
 
 
 def _dispose(d: DueVersion, req: DisposalRequest, actor) -> None:
@@ -438,7 +688,7 @@ def scan(today=None) -> RetentionScan:
     from django.conf import settings
     from django.urls import reverse
 
-    items = due(today)
+    items = due(today)  # empty while the board keeps everything forever (D127)
     ready = sum(1 for d in items if not d.held)
     held = sum(1 for d in items if d.held)
     removed = 0
@@ -496,9 +746,13 @@ def my_items(user, today=None) -> list:
                 icon="clock",
             )
         )
+    from core import delayed
+
     for req in pending_requests():
         if req.proposed_by_id == user.pk:
             continue
+        if delayed.open_for(req, DELAYED_KIND) is not None:
+            continue  # in the board's notices (core.delayed.board_items)
         n = len(req.items.all())
         out.append(
             Item(

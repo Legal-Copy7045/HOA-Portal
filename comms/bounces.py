@@ -745,8 +745,8 @@ def health():
         if on:
             return False, (
                 "Bounce tracking is switched on but no bounce mailbox is set up: a sysadmin "
-                "runs sudo bash infra/poc/set-bounce-mailbox.sh on the server (or switches "
-                "email to SMTP2Go with set-smtp2go.sh, which needs no mailbox)"
+                "enters it on System status, Keys and connections (or switches email to "
+                "SMTP2Go there, which needs no mailbox)"
             )
         return None
     if not on:
@@ -766,8 +766,8 @@ def health():
         since = state.last_success_at
         return False, (
             f"Bounced email is not being read: {words} (last read "
-            f"{_ago(since, now) if since else 'never'}). On the server run "
-            "manage.py check_bounce_mailbox; to change the login, run set-bounce-mailbox.sh again"
+            f"{_ago(since, now) if since else 'never'}). A sysadmin tests the mailbox on System "
+            "status, Keys and connections (Bounce mailbox) and enters the login again if it changed"
         )
     week = now - datetime.timedelta(days=7)
     with system_access("bounce counts"):
@@ -790,8 +790,8 @@ def setup_status() -> dict:
     if not cfg.configured:
         return {
             "state": "not_set_up",
-            "text": "Not set up: a sysadmin runs sudo bash infra/poc/set-bounce-mailbox.sh on "
-            "the server to enter the bounce mailbox's login. Email works without it; bounced "
+            "text": "Not set up: a sysadmin enters the bounce mailbox's login on System status, "
+            "Keys and connections. Email works without it; bounced "
             "official notices are then not noticed.",
         }
     try:

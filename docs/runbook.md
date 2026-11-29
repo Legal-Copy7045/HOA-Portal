@@ -23,12 +23,12 @@ alias dc='docker compose -f docker-compose.yml -f docker-compose.tunnel.yml'
   or those ballots cannot be counted (the vote refuses to close). Keep `.env`
   apart from the database backups; a Proxmox VM backup holds both, so it can
   link pooled ballots taken during an open vote and is kept like `.env`.
-- Third-party service keys (email, Stripe, Teller, USPS, the bounce
+- Third-party service keys (email, Stripe, SimpleFIN, USPS, the bounce
   mailbox, Gemini, the vendor document key) are entered in the browser:
   System status -> Keys and connections (D93). Sysadmins only, after a fresh
   passkey check; each key is tested with its provider first, stored
   encrypted, never shown again, and the board is emailed about every change.
-  Stripe and Teller changes wait for another board member's approval, and
+  Stripe and SimpleFIN changes wait for another board member's approval, and
   their account is pinned. The set-*.sh scripts below still work as an
   optional fallback; a value saved in the portal wins over `.env`.
 - `CREDENTIALS_KEK` (created in `.env` by make-env.sh, or by start-portal.sh
@@ -102,8 +102,8 @@ alias dc='docker compose -f docker-compose.yml -f docker-compose.tunnel.yml'
    payments, notices, architectural review, violations, common areas, owner
    requests, meetings and resale, privacy, features, then status-only steps
    for people and access and for the server (email, backups, off-site copy,
-   Stripe and Teller keys, which a sysadmin sets on the server, never in the
-   portal), and a review that flags anything still at its default or without
+   Stripe and SimpleFIN keys, which a sysadmin enters on Keys and connections, never in the
+   wizard), and a review that flags anything still at its default or without
    a citation. Each step shows what Pennsylvania and federal law say about
    it. "Finish community setup" stays on the board's My items until the
    review is finished; run it again at any time with "Run setup again".
@@ -436,8 +436,8 @@ board members can sign in to each, with MFA):
 - [ ] Stripe: the HOA's own account, verified, with the restricted key made
       as in "Online payments (Stripe)" (live keys need
       `DEPLOYMENT_STAGE=production` and `PAYMENTS_LIVE_ALLOWED=true`).
-- [ ] Teller (bank feed, if used): the HOA's own application, certificate and
-      enrollment.
+- [ ] SimpleFIN Bridge (bank feed, if used): the HOA's own account and Setup
+      Token, entered on Keys and connections and approved.
 - [ ] Twilio (urgent texts, if used): the HOA's account and number, with its
       A2P registration.
 - [ ] Gemini (scanned acknowledgement forms, if used): an API key on terms
@@ -763,95 +763,77 @@ After loading the register, Board > Onboarding shows who has signed up. Use
 no email get a printable letter asking for one; invitations only ever go to
 the email on the owner's record.
 
-## Bank feed (Teller, free tier)
+## Bank feed (SimpleFIN)
 
-The portal can read the association's bank account so the monthly
+The portal can read the association's bank accounts so the monthly
 reconciliation is mostly ticking boxes (Finance -> Accounting -> Bank feed).
-It is free: Teller's developer tier covers up to 100 live connections (we need
-one to three). It is read-only: nothing is paid or moved, and nothing posts to
-owner accounts. The portal keeps the account's last four digits only, never
-the full account or routing number, and stores Teller's access key encrypted.
+It is read-only: nothing is paid or moved, and nothing posts to owner
+accounts. The portal keeps an account's name and last four digits only, never
+the full account or routing number. Teller, the feed used before, shut down
+its API; it was removed in D123 (its imported lines are kept, marked "Teller
+(retired feed)", and its accounts became statement-file accounts).
 
-Teller does not cover every bank; smaller community banks may be missing. If
-the HOA's bank is not in Teller's list, skip to "Statement files" below: every
-US bank offers them and they are always free.
+**1. SimpleFIN Bridge (the HOA's account, about $15 a year).** Sign up at
+SimpleFIN Bridge (beta-bridge.simplefin.org) with the HOA's shared email
+address and the board's password manager, connect the association's bank
+there, then create a **Setup Token** (My account -> New connection).
 
-**1. Teller account (the HOA's, not a personal one).** Sign up at teller.io
-with the HOA's shared email address and the board's password manager. In the
-dashboard, note the **Application ID**, then under **Certificates** create a
-certificate and download the two files (`certificate.pem` and
-`private_key.pem`). Keep them only in the password manager and on the VM;
-never paste them into chat, email or a ticket.
+**2. Paste it on Keys and connections.** A sysadmin: System status -> Keys
+and connections -> Bank feed (SimpleFIN Bridge). **Test** only reads the token
+(it works once, so the test never uses it); **Test and save** claims it on the
+server, which gets back the Access URL: the one secret, sealed with
+`CREDENTIALS_KEK`, never shown or logged. Another board member approves (48
+hours). The pin is the bridge host: a token for another host is refused, and
+moving the pin needs two board members and 72 hours. Nothing is typed on the
+server; there is no server script.
 
-**2. Put them on the VM.** Copy the two files to the VM (for example with
-`scp` into `/root/teller/`, folder mode 700), then run the guided script and
-answer its questions (the Application ID, `development`, and the two file
-paths, which default to `/root/teller/`):
+**3. Choose the accounts.** A board member: Admin -> Settings -> Features,
+switch on **Bank feed**. Then Bank feed -> **SimpleFIN accounts** (asks for
+your password or passkey again) -> Read the account list -> for each account
+choose the association account it feeds (by name and last four digits), or a
+new one. Put new accounts in the books on Bank accounts and funds.
 
-```bash
-sudo bash /opt/hoa-portal/infra/poc/set-teller.sh
-```
+**4. Every day after that** the portal syncs once overnight; the board or the
+manager can press **Sync now**. The bridge allows only a few requests a day:
+the portal makes at most 4 (the page says how many are left). Each request
+covers at most 90 days; older history comes from statement files. Pending
+card lines are stored once they post. System status shows a **Bank feed**
+check that fails when the access was refused (enter a new Setup Token), the
+last sync failed, there was no sync for 3 days, or the bridge reports a
+problem with the bank connection (reconnect the bank at SimpleFIN Bridge).
+**Stop feed** (board) turns the account back into a statement-file account;
+its lines and matches stay.
 
-It checks that the files are a certificate and a key that belong together
-and have not expired, saves them in `.env` (never on a command line), creates
-`BANK_FEED_TOKEN_KEY` if there is none, restarts the portal, checks the result
-with `manage.py check_teller`, and offers to delete the copied files.
-`development` is Teller's free tier for **real** accounts (`sandbox` is for
-trying it with fake banks; `production` is Teller's paid tier).
-`BANK_FEED_TOKEN_KEY` encrypts the stored access key: it is generated once and
-must never change (a new key means reconnecting the bank). Keep a copy in the
-password manager. While the check runs the old file is kept as
-`.env.before-teller` (mode 600); a failed check says how to put it back, and a
-passed check removes it (it holds the old keys, D87). To change it, run the
-script again.
+**Statement files (free with any bank).** On the bank's website download the
+account's activity as **CSV**, **Excel (.xlsx)**, **OFX** or **QFX**; with the
+Gemini key set, a **PDF** statement works too (the PDF is sent to Google
+Gemini to read the lines). Bank feed -> Import a statement: choose the
+account and the statement period. A CSV or Excel file asks once which column
+is which (remembered for the account). Nothing is stored until you check the
+preview: lines per month with totals, lines already in the books unticked,
+and warnings (dates outside the period, overlap with lines already there, the
+same month twice, dates that read two ways) to confirm. A PDF must add up
+(opening balance + lines = closing balance) or you record which lines are
+missing. The file is kept as the import's evidence.
 
-**3. Connect.** A board member: Admin -> Settings -> Features, switch on
-**Bank feed**. Then Finance -> Accounting -> Bank feed -> **Connect a bank**
-(the portal asks for your password or passkey again). Search for the HOA's
-bank in Teller's window; if it is not listed, use statement files instead.
-Sign in with the association's online-banking login. The account appears with
-its last four digits and the last few months of lines.
-
-**4. Every day after that** the portal syncs overnight; anyone on the board
-or the manager can press **Sync now**. System status shows a **Bank feed**
-check that fails if there was no sync for 3 days or the bank asks to be
-reconnected (banks do this every few months, or after a password change):
-then press **Connect a bank** again. **Disconnect** (board) deletes the access
-key and keeps the lines already imported.
-
-**Accepted risk: Teller's Connect script (D34-fixinfra-2).** The Connect a
-bank page loads Teller's script from `https://cdn.teller.io/connect/connect.js`.
-Teller publishes it only at that unversioned address, with no integrity hash,
-so the browser cannot check that the file is the one we reviewed. If Teller's
-CDN were ever compromised, that script could act as the signed-in board member
-on that one page. Limits in place: only this page allows it (its
-Content-Security-Policy admits scripts from Teller's `/connect/` path only,
-nowhere else on the site), the page needs a fresh password or passkey check,
-the script is fetched without a referrer, and it is opened only when a board
-member connects or reconnects the bank (every few months). To reduce it
-further: connect from a browser profile used only for this, sign out right
-after.
-If Teller starts publishing a versioned URL or an integrity hash, pin it in
-`ledger/bankfeeds/teller.py` (`CONNECT_SCRIPT`) with `integrity` and
-`crossorigin` on the script tag. If the browser console on Connect a bank
-reports a blocked Teller script, the path rule in `teller.CONNECT_CSP` needs
-the reported address.
-
-**Statement files (free with any bank).** On the bank's website, download the
-account's activity as **OFX** or **QFX** ("Quicken" or "Money" format) if
-offered, otherwise **CSV**. In Bank feed, add an account for statement files
-once (a name and the last four digits), then **Import a statement file**.
-A CSV file asks which column is the date, description and amount (or debit
-and credit). Importing the same or an overlapping file twice adds nothing
-twice.
+**The wrong file imported?** Open the import (Bank feed -> Recent imports):
+a board member presses **Reverse this import** with a reason (the manager
+can only ask; a request holds the month close). The lines are voided, their
+matches undone and their coding reversed, all as new records; the month must
+still be open (else reopen it first). Then import the right file.
 
 **Matching and the monthly reconciliation.** Bank feed suggests, for each bank
 line, the deposit or vendor payment with the same amount and a nearby date;
-the manager or a board member confirms each one. On **Reconcile a statement**
-the matched items are already ticked and the ending balance is filled in from
-the feed: check both against the paper or PDF statement before recording.
-Lines that match nothing (fees, interest) stay listed until they are entered
-in the books.
+owner deposits only when the bank line carries the deposit's reference (many
+homes pay the same amount). The manager or a board member confirms each one.
+On Month and year close an account that does not reconcile says which way
+and by how much, with **Find the difference**: bank lines and book items side
+by side with suggestions. On **Reconcile a statement** you can upload the
+statement itself (Upload the statement): after its preview you come back with
+its ending balance filled in and the file kept with the reconciliation. The matched items are
+already ticked and the ending balance is filled in from the feed: check both
+against the statement before recording.
+
 ## Online payments (Stripe)
 
 Decision D32-payments. Owners (and authorized contacts) pay chosen charges on

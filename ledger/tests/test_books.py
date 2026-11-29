@@ -839,3 +839,8 @@ def test_demo_books_seed():
     assert YearEndPackage.objects.filter(fiscal_year=2025).exists()
     assert not CloseRun.objects.get(period="2026-10").passed
     assert seed(today=datetime.date(2026, 11, 20)) == {"skipped": True}
+
+
+@pytest.fixture(autouse=True)
+def _at_high_security_level(high_security_level):
+    """These tests describe the High security level's rules (D111)."""

@@ -1,13 +1,36 @@
-"""Login page background: upload, malware scan, re-encode, serve (no personal data)."""
+"""Branding: the sign-in page background and the logo (D87, D126).
+
+Both are uploaded by the board (or a sysadmin), malware-scanned, re-encoded or
+sanitised, and served from the portal itself (no third-party hosting). Neither
+holds personal data, so both may be fetched without signing in: the sign-in
+page shows them.
+
+For the logo, other modules use only this module's helpers:
+
+* ``logo(kind)`` -> a ``Logo`` (url, absolute URL, data URI, bytes, size);
+  ``{% site_logo %}`` (``core.templatetags.portal``) draws it in a template;
+* ``logo_png()`` -> raw PNG bytes of the raster version (custom or default),
+  or ``logo_pixels()`` for the PDF writer, ``icon_png(size)`` for app icons;
+* ``email_logo()`` -> the PNG, a content id and an absolute URL for an HTML
+  email (inline attachment preferred, URL as a fallback).
+"""
 
 from __future__ import annotations
 
+import base64
+import dataclasses
 import io
+import re
+import time
+from pathlib import Path
 
+from django.conf import settings
 from django.core.files.base import ContentFile
+from django.db import DatabaseError, transaction
+from django.urls import reverse
 
 from audit.services import record_event
-from community.models import LoginBackground
+from community.models import BrandLogo, LoginBackground
 from core.policy import require
 from documents.validation import UploadRejected, check_upload
 
@@ -132,3 +155,506 @@ def current_login_background(
 def current_backgrounds() -> dict[str, LoginBackground | None]:
     """{"desktop": ..., "phone": ...}; either may be None."""
     return {v: current_login_background(v) for v in VARIANTS}
+
+
+# --- The logo (D126) ---------------------------------------------------------------------
+
+MAX_LOGO_BYTES = 2 * 1024 * 1024
+MAX_SVG_BYTES = 200 * 1024
+LOGO_MAX_SIDE = 1024
+LOGO_TYPES = {"svg", "png", "jpg", "jpeg"}
+STATIC_DIR = Path(__file__).resolve().parent.parent / "static" / "img"
+DEFAULT_SVG, DEFAULT_PNG = "logo-default.svg", "logo-default.png"
+ICON_SIZES = (32, 180, 192, 512)
+
+_SVG = "http://www.w3.org/2000/svg"
+# Elements that run code, fetch things or embed other documents: a file with
+# any of them is refused outright, never quietly cleaned.
+_SVG_REFUSED = frozenset(
+    {
+        "script", "foreignobject", "iframe", "object", "embed", "use", "image", "a",
+        "animate", "animatetransform", "animatemotion", "set", "style", "link",
+        "video", "audio", "canvas", "handler", "listener", "feimage", "mpath",
+    }
+)  # fmt: skip
+# Shapes and gradients only; anything else (metadata, editor leftovers, filters)
+# is dropped.
+_SVG_ALLOWED = frozenset(
+    {
+        "svg", "g", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon",
+        "defs", "lineargradient", "radialgradient", "stop", "title", "desc", "clippath",
+        "text", "tspan",
+    }
+)  # fmt: skip
+_SVG_ATTRS = frozenset(
+    {
+        "d", "x", "y", "width", "height", "cx", "cy", "r", "rx", "ry", "x1", "y1", "x2", "y2",
+        "fx", "fy", "points", "transform", "viewbox", "preserveaspectratio", "id", "offset",
+        "fill", "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin",
+        "stroke-miterlimit", "stroke-dasharray", "stroke-dashoffset", "opacity",
+        "fill-opacity", "stroke-opacity", "fill-rule", "clip-rule", "clip-path", "stop-color",
+        "stop-opacity", "gradientunits", "gradienttransform", "spreadmethod", "style",
+        "font-family", "font-size", "font-weight", "font-style", "text-anchor", "letter-spacing",
+        "dominant-baseline", "clippathunits", "version", "xmlns",
+    }
+)  # fmt: skip
+_STYLE_PROPS = frozenset(_SVG_ATTRS - {"id", "style", "d", "points", "version", "xmlns", "viewbox"})
+_BAD_VALUE = re.compile(r"javascript:|data:|vbscript:|expression\s*\(|@import|[<>&\\]", re.I)
+_URL = re.compile(r"url\(\s*#[\w.-]+\s*\)", re.I)
+
+
+def _safe_value(value: str) -> bool:
+    if _BAD_VALUE.search(value):
+        return False
+    remainder = _URL.sub("", value)
+    return "url(" not in remainder.lower() and "http" not in remainder.lower()
+
+
+def _clean_style(value: str) -> str:
+    kept = []
+    for declaration in value.split(";"):
+        name, _, val = declaration.partition(":")
+        name, val = name.strip().lower(), val.strip()
+        if name in _STYLE_PROPS and val:
+            if not _safe_value(val):
+                raise BrandingError("That SVG contains an unsafe value and was not used.")
+            kept.append(f"{name}:{val}")
+    return ";".join(kept)
+
+
+def _number(text: str) -> float | None:
+    match = re.fullmatch(r"\s*([0-9]*\.?[0-9]+)\s*(px)?\s*", text or "")
+    return float(match.group(1)) if match else None
+
+
+def _drop(element) -> None:
+    parent = element.getparent()
+    if parent is not None:
+        parent.remove(element)
+
+
+def sanitize_svg(data: bytes) -> tuple[bytes, int, int]:
+    """A logo SVG made safe: (clean bytes, width, height). Script-bearing,
+    linking or embedding files are refused; unknown elements and attributes
+    are dropped; only the shapes, gradients and presentation attributes a
+    logo needs are kept."""
+    from lxml import etree
+
+    if len(data) > MAX_SVG_BYTES:
+        raise BrandingError(f"An SVG logo must be {MAX_SVG_BYTES // 1024} KB or smaller.")
+    lowered = data.lower()
+    if b"<!doctype" in lowered or b"<!entity" in lowered:
+        raise BrandingError("That SVG uses a document type or entities and was not used.")
+    head = data.lstrip()[:200].lower()
+    if not (head.startswith(b"<?xml") or head.startswith(b"<svg") or head.startswith(b"<!--")):
+        raise BrandingError("That file is not an SVG picture.")
+    parser = etree.XMLParser(
+        resolve_entities=False,
+        no_network=True,
+        load_dtd=False,
+        dtd_validation=False,
+        huge_tree=False,
+        remove_comments=True,
+        remove_pis=True,
+    )
+    try:
+        root = etree.fromstring(data, parser)
+    except etree.XMLSyntaxError as exc:
+        raise BrandingError("That SVG could not be read.") from exc
+    if not isinstance(root.tag, str) or root.tag != f"{{{_SVG}}}svg":
+        raise BrandingError("That file is not an SVG picture.")
+    count = 0
+    for element in list(root.iter()):
+        count += 1
+        if count > 3000:
+            raise BrandingError("That SVG is too complex for a logo.")
+        if not isinstance(element.tag, str):
+            continue
+        namespace, _, local = element.tag.rpartition("}")
+        local = local.lower()
+        if local in _SVG_REFUSED:
+            raise BrandingError(
+                f"That SVG contains a <{local}> element (scripts, links and embedded "
+                "files are not allowed) and was not used."
+            )
+        if namespace != f"{{{_SVG}":
+            _drop(element)  # editor leftovers (inkscape:, sodipodi:, rdf:)
+            continue
+        if local not in _SVG_ALLOWED:
+            _drop(element)
+            continue
+        for key in list(element.attrib):
+            value = element.attrib[key]
+            attr_ns, _, attr = key.rpartition("}")
+            attr = attr.lower()
+            if attr.startswith("on") or attr == "href":
+                raise BrandingError("That SVG contains scripts or links and was not used.")
+            if attr_ns or attr not in _SVG_ATTRS:
+                del element.attrib[key]
+                continue
+            if attr == "style":
+                cleaned = _clean_style(value)
+                if cleaned:
+                    element.attrib[key] = cleaned
+                else:
+                    del element.attrib[key]
+            elif not _safe_value(value):
+                raise BrandingError("That SVG contains an unsafe value and was not used.")
+        if local in ("text", "tspan"):
+            element.text = (element.text or "")[:200]
+    etree.cleanup_namespaces(root)
+    for key in list(root.attrib):
+        if key.lower() in ("width", "height") and _number(root.attrib[key]) is None:
+            del root.attrib[key]  # percentages and units: the viewBox sizes it
+    view = root.attrib.get("viewBox", "")
+    parts = re.split(r"[ ,]+", view.strip()) if view else []
+    try:
+        width, height = (float(parts[2]), float(parts[3])) if len(parts) == 4 else (0.0, 0.0)
+    except ValueError:
+        width = height = 0.0
+    if width <= 0 or height <= 0:
+        width = _number(root.attrib.get("width", "")) or 0.0
+        height = _number(root.attrib.get("height", "")) or 0.0
+        if not width or not height:
+            raise BrandingError("That SVG needs a viewBox (or a width and a height).")
+        root.attrib["viewBox"] = f"0 0 {width:g} {height:g}"
+    if not 0 < width <= 100000 or not 0 < height <= 100000:
+        raise BrandingError("That SVG's size is not usable.")
+    clean = etree.tostring(root, encoding="utf-8", xml_declaration=False)
+    return clean, round(width), round(height)
+
+
+def _reencode_png(uploaded) -> tuple[bytes, int, int]:
+    """A fresh PNG (alpha kept, no metadata) at most ``LOGO_MAX_SIDE`` wide or high."""
+    from PIL import Image, ImageOps
+
+    Image.MAX_IMAGE_PIXELS = MAX_PIXELS
+    try:
+        uploaded.seek(0)
+        with Image.open(uploaded) as img:
+            if img.format not in ("JPEG", "PNG"):
+                raise BrandingError("Use an SVG, PNG or JPEG picture.")
+            img.load()
+            img = ImageOps.exif_transpose(img).convert("RGBA")
+            img.thumbnail((LOGO_MAX_SIDE, LOGO_MAX_SIDE))
+            out = io.BytesIO()
+            img.save(out, "PNG", optimize=True)
+            return out.getvalue(), img.width, img.height
+    except BrandingError:
+        raise
+    except (OSError, ValueError, Image.DecompressionBombError) as exc:
+        raise BrandingError("That picture could not be read. Try an SVG, PNG or JPEG.") from exc
+
+
+def _checked_raster(uploaded, what: str) -> tuple[bytes, int, int]:
+    if uploaded.size > MAX_LOGO_BYTES:
+        raise BrandingError(f"The {what} must be {MAX_LOGO_BYTES // (1024 * 1024)} MB or smaller.")
+    try:
+        check_upload(uploaded, allowed={"png", "jpg", "jpeg"})
+    except UploadRejected as exc:
+        raise BrandingError(str(exc)) from exc
+    _scan_gate(uploaded)
+    return _reencode_png(uploaded)
+
+
+def set_logo(
+    uploaded,
+    *,
+    raster=None,
+    includes_name: bool = False,
+    actor,
+    request=None,
+) -> BrandLogo:
+    """Use ``uploaded`` (SVG, PNG or JPEG) as the logo. An SVG may come with
+    ``raster`` (PNG or JPEG), the picture letters, PDFs and emails use."""
+    require(actor, "branding.manage")
+    name = (getattr(uploaded, "name", "") or "").lower()
+    ext = name.rsplit(".", 1)[-1] if "." in name else ""
+    if ext not in LOGO_TYPES:
+        raise BrandingError("Use an SVG, PNG or JPEG picture.")
+    row = BrandLogo(includes_name=bool(includes_name), uploaded_by=actor)
+    if ext == "svg":
+        if uploaded.size > MAX_SVG_BYTES:
+            raise BrandingError(f"An SVG logo must be {MAX_SVG_BYTES // 1024} KB or smaller.")
+        uploaded.seek(0)
+        raw = uploaded.read(MAX_SVG_BYTES + 1)
+        uploaded.seek(0)
+        clean, width, height = sanitize_svg(raw)
+        _scan_gate(uploaded)
+        row.content_type, row.width, row.height = "image/svg+xml", width, height
+        row.file.save("logo.svg", ContentFile(clean), save=False)
+        if raster is not None:
+            png, _w, _h = _checked_raster(raster, "picture for letters and email")
+            row.raster.save("logo.png", ContentFile(png), save=False)
+    else:
+        if raster is not None:
+            raise BrandingError("The extra picture for letters is only for an SVG logo.")
+        png, width, height = _checked_raster(uploaded, "logo")
+        row.content_type, row.width, row.height = "image/png", width, height
+        row.file.save("logo.png", ContentFile(png), save=False)
+    row.save()
+    _forget_logo()
+    record_event(
+        "branding.logo_set",
+        actor=actor,
+        request=request,
+        target=row,
+        metadata={
+            "kind": "svg" if row.content_type == "image/svg+xml" else "png",
+            "width": row.width,
+            "height": row.height,
+            "includes_name": row.includes_name,
+            "has_raster": bool(row.raster),
+        },
+    )
+    return row
+
+
+def clear_logo(*, actor, request=None) -> BrandLogo:
+    """Back to the default logo; the earlier ones stay in the history."""
+    require(actor, "branding.manage")
+    row = BrandLogo.objects.create(uploaded_by=actor)
+    _forget_logo()
+    record_event("branding.logo_removed", actor=actor, request=request, target=row, metadata={})
+    return row
+
+
+@dataclasses.dataclass(frozen=True)
+class _Current:
+    pk: int | None  # None: the default logo
+    content_type: str
+    width: int
+    height: int
+    includes_name: bool
+    has_raster: bool  # a PNG exists for letters, emails and app icons
+
+
+_DEFAULT = _Current(None, "image/svg+xml", 64, 64, False, True)
+_cached: dict = {"value": None, "until": 0.0}
+_TTL = 30.0
+
+
+def _forget_logo() -> None:
+    """Drop the remembered choice (after a change, and between tests)."""
+    _cached["value"] = None
+    _cached["until"] = 0.0
+    _rendered.clear()
+
+
+# The public logo and icon addresses serve these (EXP-003): each picture is
+# read and drawn once per logo and process, then served from memory, so
+# repeated anonymous requests (any query string) do no file or image work. A
+# new or removed logo is a new row, hence a new key.
+_rendered: dict = {}
+_RENDERED_MAX = 16
+_NONE = object()
+
+
+def rendered(what: str):
+    """(body, content type, ETag) of ``what``: "logo", "png" (None when an SVG
+    logo came without one) or "icon-<size>"."""
+    import hashlib
+
+    cur = _current()
+    key = (cur.pk, what)
+    hit = _rendered.get(key)
+    if hit is None:
+        if what == "logo":
+            body, content_type = logo_bytes(), cur.content_type
+        elif what == "png":
+            body, content_type = logo_png(), "image/png"
+        elif what.startswith("icon-") and what[5:].isdigit():
+            body, content_type = icon_png(int(what[5:])), "image/png"
+        else:
+            raise ValueError("Unknown picture.")
+        if body is None:
+            hit = _NONE
+        else:
+            hit = (body, content_type, f'"{hashlib.sha256(body).hexdigest()[:32]}"')
+        if len(_rendered) >= _RENDERED_MAX:
+            _rendered.clear()
+        _rendered[key] = hit
+    return None if hit is _NONE else hit
+
+
+def _current() -> _Current:
+    now = time.monotonic()
+    if _cached["value"] is None or now >= _cached["until"]:
+        try:
+            with transaction.atomic():  # an error page must still draw when the database is down
+                row = BrandLogo.objects.first()
+        except (DatabaseError, RuntimeError):  # no database (or a test that has none)
+            return _DEFAULT
+        if row is None or not row.file:
+            value = _DEFAULT
+        else:
+            png = row.content_type == "image/png"
+            value = _Current(
+                row.pk,
+                row.content_type,
+                row.width,
+                row.height,
+                row.includes_name,
+                png or bool(row.raster),
+            )
+        _cached["value"], _cached["until"] = value, now + _TTL
+    return _cached["value"]
+
+
+def current_logo() -> BrandLogo | None:
+    """The uploaded logo row in use, or None while the default is used."""
+    cur = _current()
+    return BrandLogo.objects.filter(pk=cur.pk).first() if cur.pk else None
+
+
+@dataclasses.dataclass(frozen=True)
+class Logo:
+    """What a page, email or PDF needs to show the logo. ``kind`` "mark" is the
+    picture alone; "lockup" puts the association's name, as text, beside it
+    (unless the uploaded picture already contains the name)."""
+
+    kind: str
+    name: str
+    url: str  # a path on the portal, e.g. /branding/logo/?v=3
+    content_type: str
+    width: int
+    height: int
+    is_default: bool
+    includes_name: bool
+    has_raster: bool
+
+    @property
+    def show_name(self) -> bool:
+        return self.kind == "lockup" and not self.includes_name
+
+    @property
+    def absolute_url(self) -> str:
+        return f"{settings.PORTAL_BASE_URL}{self.url}"
+
+    def data(self) -> bytes:
+        return logo_bytes()
+
+    def data_uri(self) -> str:
+        return f"data:{self.content_type};base64,{base64.b64encode(logo_bytes()).decode()}"
+
+
+def logo(kind: str = "lockup") -> Logo:
+    """The logo in use: the uploaded one, else the default leaf mark."""
+    if kind not in ("mark", "lockup"):
+        raise ValueError("kind is 'mark' or 'lockup'")
+    cur = _current()
+    return Logo(
+        kind=kind,
+        name=settings.SITE_NAME,
+        url=reverse("branding_logo") + (f"?v={cur.pk}" if cur.pk else ""),
+        content_type=cur.content_type,
+        width=cur.width,
+        height=cur.height,
+        is_default=cur.pk is None,
+        includes_name=cur.includes_name,
+        has_raster=cur.has_raster,
+    )
+
+
+def _read(field) -> bytes:
+    with field.open("rb") as fh:
+        return fh.read()
+
+
+def logo_bytes() -> bytes:
+    """The logo file as served (sanitised SVG, PNG, or the default SVG)."""
+    row = current_logo()
+    if row is None:
+        return (STATIC_DIR / DEFAULT_SVG).read_bytes()
+    return _read(row.file)
+
+
+def logo_png() -> bytes | None:
+    """The logo as PNG bytes for letters, PDFs and emails (the uploaded
+    raster, else the default's). None for an SVG logo that came with no PNG:
+    callers then print the association's name only."""
+    row = current_logo()
+    if row is None:
+        return (STATIC_DIR / DEFAULT_PNG).read_bytes()
+    if row.content_type == "image/png":
+        return _read(row.file)
+    return _read(row.raster) if row.raster else None
+
+
+def logo_pixels(max_px: int = 256):
+    """(width, height, RGB bytes, alpha bytes) of the PNG logo, scaled to at
+    most ``max_px`` on its longer side, for the PDF writer; None if there is no
+    PNG. Transparent areas are kept in the alpha channel."""
+    png = logo_png()
+    if png is None:
+        return None
+    from PIL import Image
+
+    with Image.open(io.BytesIO(png)) as img:
+        img = img.convert("RGBA")
+        img.thumbnail((max_px, max_px))
+        return img.width, img.height, img.convert("RGB").tobytes(), img.getchannel("A").tobytes()
+
+
+def icon_png(size: int) -> bytes:
+    """A square PNG icon of ``size`` pixels (the logo centred on a transparent
+    square, or the default mark) for the favicon, app icons and the manifest."""
+    if size not in ICON_SIZES:
+        raise ValueError("Unsupported icon size.")
+    from PIL import Image
+
+    png = logo_png() or (STATIC_DIR / DEFAULT_PNG).read_bytes()
+    with Image.open(io.BytesIO(png)) as img:
+        img = img.convert("RGBA")
+        img.thumbnail((size, size), Image.LANCZOS)
+        canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+        canvas.alpha_composite(img, ((size - img.width) // 2, (size - img.height) // 2))
+        out = io.BytesIO()
+        canvas.save(out, "PNG", optimize=True)
+        return out.getvalue()
+
+
+def has_custom_icons() -> bool:
+    """Whether the app icons come from an uploaded logo with a PNG (an SVG
+    logo with no PNG keeps the default app icons)."""
+    cur = _current()
+    return cur.pk is not None and cur.has_raster
+
+
+def email_logo() -> dict | None:
+    """What an HTML email needs: {"png": bytes, "cid": ..., "url": absolute
+    URL of the picture, "width": px, "height": px} or None when there is no
+    PNG. Attach ``png`` inline with Content-ID ``<cid>`` (clients that block
+    remote images still show it); ``url`` is the fallback."""
+    png = logo_png()
+    if png is None:
+        return None
+    cur = _current()
+    return {
+        "png": png,
+        "cid": "site-logo",
+        "url": f"{settings.PORTAL_BASE_URL}{reverse('branding_logo')}?png=1"
+        + (f"&v={cur.pk}" if cur.pk else ""),
+        "width": cur.width,
+        "height": cur.height,
+    }
+
+
+def attach_email_logo(message) -> str | None:
+    """Attach the logo's PNG inline to a Django ``EmailMultiAlternatives`` and
+    return the ``src`` to use in its HTML (``cid:site-logo``); if there is no
+    PNG logo, return None and print the association's name only. Inline, so
+    mail programs that block remote pictures still show it (no third-party
+    hosting, no tracking). ``email_logo()["url"]`` is the portal address of the
+    same picture, for a program that cannot use an inline part."""
+    from email.mime.image import MIMEImage
+
+    data = email_logo()
+    if data is None:
+        return None
+    part = MIMEImage(data["png"], _subtype="png")
+    part.add_header("Content-ID", f"<{data['cid']}>")
+    part.add_header("Content-Disposition", "inline", filename="logo.png")
+    message.mixed_subtype = "related"
+    message.attach(part)
+    return f"cid:{data['cid']}"

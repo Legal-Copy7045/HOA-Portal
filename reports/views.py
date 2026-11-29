@@ -22,6 +22,26 @@ from core.lists import FORMULA_START as _FORMULA_START  # noqa: E402,F401
 from core.lists import safe_cell as _safe_cell  # noqa: E402
 
 
+def _pdf(request, rep, head, rows, params, today) -> bytes:
+    from community import site_time
+    from community.models import CommunityProfile, Person
+    from core.scoping import system_access
+    from reports import pdf as report_pdf
+
+    with system_access("report pdf header"):
+        person = Person.objects.filter(user=request.user).only("display_name").first()
+    return report_pdf.build(
+        rep,
+        head,
+        rows,
+        params,
+        generated_by=person.display_name if person else request.user.email,
+        # The community's day (D125), even if the request's zone were another.
+        generated_on=timezone.localdate(timezone=site_time.zone()),
+        org=CommunityProfile.get().legal_name,
+    )
+
+
 @login_required
 def index(request):
     policy.require(request.user, "reports.view")
@@ -49,6 +69,19 @@ def run(request, key):
         except ValueError:
             params = {"fiscal_year": today.year}
     head, rows = rep.build(**params)
+    if request.GET.get("format") == "pdf":
+        record_event(
+            "report.pdf_exported",
+            request=request,
+            actor=request.user,
+            metadata={"report": key, "rows": len(rows)},
+        )
+        response = HttpResponse(
+            _pdf(request, rep, head, rows, params, today), content_type="application/pdf"
+        )
+        response["Content-Disposition"] = f'attachment; filename="{key}-{today}.pdf"'
+        response["Cache-Control"] = "private, no-store"
+        return response
     if request.GET.get("format") == "csv":
         record_event(
             "report.exported",

@@ -197,7 +197,7 @@ def test_budget_vs_actual_from_the_closed_books(w, monkeypatch):  # noqa: F811
     profile = CommunityProfile.get()
     profile.fiscal_year_start_month = 10  # FY2026: October 2026 to September 2027
     profile.save()
-    budget = Budget.objects.create(fiscal_year=2026, status=BudgetStatus.ADOPTED)
+    budget = Budget.objects.create(fiscal_year=2026)
     BudgetLine.objects.create(
         budget=budget,
         kind=LineKind.INCOME,
@@ -205,6 +205,7 @@ def test_budget_vs_actual_from_the_closed_books(w, monkeypatch):  # noqa: F811
         income_source=IncomeSource.OTHER,
         annual_cents=120000,
     )
+    Budget.objects.filter(pk=budget.pk).update(status=BudgetStatus.ADOPTED)
     ledger.post_charge(
         lot=w["lot"],
         kind="other_charge",

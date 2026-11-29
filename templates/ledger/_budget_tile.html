@@ -1,0 +1,26 @@
+{% load portal %}<section class="card budget-tile" data-testid="budget-tile">
+  <h2>{{ t.label }}{% if t.budget %} <span class="status{% if t.budget.status == 'adopted' %} tone-success{% else %} tone-warning{% endif %}">{{ t.budget.get_status_display }}</span>{% endif %}</h2>
+  {% if t.budget %}{% with b=t.budget s=t.s %}
+    <dl class="facts small">
+      <div><dt>Income</dt><dd>{{ s.income_total|cents }}</dd></div>
+      <div><dt>Operating expenses</dt><dd>{{ s.expense_total|cents }}</dd></div>
+      <div><dt>Reserve contribution</dt><dd>{{ s.reserve_total|cents }}</dd></div>
+      <div><dt>Left over</dt><dd>{% if s.balanced %}<span class="status tone-success">$0.00, balanced</span>{% else %}{{ s.net_total|cents }}{% endif %}</dd></div>
+      <div><dt>{% term "Term" %} per home a month</dt><dd>{{ t.per_home_month|cents }}</dd></div>
+    </dl>
+    <div class="actions"><a class="btn{% if b.status == 'adopted' %} secondary{% endif %}" href="{% url 'budget_detail' b.pk %}">{% if b.status == "draft" and can_draft %}Open and edit the draft{% else %}Open{% endif %}</a>
+      <a class="btn secondary" href="{% url 'budget_compare' b.pk %}">Compare</a>
+      {% if t.versions %}<a class="btn secondary" href="{% url 'budget_versions' b.pk %}">Versions ({{ t.versions }})</a>{% endif %}
+      {% if b.status == "draft" and can_adopt %}<form method="post" action="{% url 'budget_detail' b.pk %}">{% csrf_token %}<input type="hidden" name="adopt" value="1"><button type="submit">Send for board approval</button></form>{% endif %}
+      {% if b.status == "adopted" and can_adopt %}<a class="btn secondary" href="{% url 'budget_detail' b.pk %}#restate">Restate</a>{% endif %}</div>
+  {% endwith %}{% else %}
+    <p class="muted">No budget yet.</p>
+    {% if prepare and can_manage %}<form method="post" action="{% url 'budget_prepare' %}" class="form-grid" data-testid="prepare-budget">{% csrf_token %}<input type="hidden" name="source" value="{{ prepare.pk }}">
+      <h3>{% if t.year == current_year %}Start this year's budget{% else %}Start next year's budget{% endif %}</h3><p class="small muted">A draft filled in from FY{{ prepare.fiscal_year }}, with the reserve contribution from the adopted reserve plan and the monthly {% term "term" %} it needs per home.</p>
+      <div class="field"><label for="basis{{ prepare.pk }}">Start each line from</label><select id="basis{{ prepare.pk }}" name="basis"><option value="budget">FY{{ prepare.fiscal_year }}'s budget</option><option value="actual">FY{{ prepare.fiscal_year }}'s actual spending</option><option value="higher">The higher of the two</option></select></div>
+      <div class="field"><label for="inc{{ prepare.pk }}">Increase (%)</label><input id="inc{{ prepare.pk }}" name="increase" value="0" inputmode="decimal" size="5"></div>
+      <div class="field"><label><input type="checkbox" name="reserve" value="1" checked> Reserve contribution from the adopted reserve plan</label></div>
+      <div class="form-actions"><button type="submit">Start FY{{ prepare.fiscal_year|add:1 }} budget</button></div></form>
+    {% elif can_draft %}<form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="fiscal_year" value="{{ t.year }}"><button type="submit">Start an empty FY{{ t.year }} budget</button></form>{% endif %}
+  {% endif %}
+</section>

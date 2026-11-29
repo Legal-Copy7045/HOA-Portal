@@ -51,6 +51,76 @@ class BankAccountSetup(models.Model):
         raise PermissionError("Bank accounts in the books are kept.")
 
 
+class OpeningBalance(AppendOnlyModel):
+    """A bank account's balance on the books' start date, as recorded with
+    its evidence (D123): the newest row is the one in force. Recorded only
+    while the account is unlocked (no bank line from the feed or a file yet,
+    and no closed month); afterwards a difference is an OpeningCorrection.
+    ``BankAccountSetup.opening_balance_cents`` carries the figure in force."""
+
+    connection = models.ForeignKey(
+        "ledger.BankConnection", on_delete=models.PROTECT, related_name="+"
+    )
+    as_of = models.DateField()
+    balance_cents = models.BigIntegerField()
+    note = models.CharField(max_length=300, blank=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-recorded_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"opening balance #{self.pk}"
+
+
+class OpeningCorrection(AppendOnlyModel):
+    """A correction of a locked opening balance (D123): a journal entry in an
+    open month between the bank account and the fund balance at the start
+    (3000), with a reason. It counts once a different board member agrees;
+    undoing one is a reversing correction (``reverses``)."""
+
+    connection = models.ForeignKey(
+        "ledger.BankConnection", on_delete=models.PROTECT, related_name="+"
+    )
+    posted_on = models.DateField()
+    amount_cents = models.BigIntegerField()
+    reason = models.CharField(max_length=300)
+    reverses = models.OneToOneField(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="reversed_by"
+    )
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["posted_on", "id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=~models.Q(amount_cents=0), name="opening_correction_nonzero"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"opening correction #{self.pk}"
+
+
+class OpeningCorrectionAgreement(AppendOnlyModel):
+    correction = models.OneToOneField(
+        OpeningCorrection, on_delete=models.PROTECT, related_name="agreement"
+    )
+    agreed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    agreed_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self) -> str:
+        return f"opening correction agreement #{self.pk}"
+
+
 class CategoryKind(models.TextChoices):
     INCOME = "income", "Income"
     EXPENSE = "expense", "Expense"

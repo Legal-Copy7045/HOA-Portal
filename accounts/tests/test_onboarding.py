@@ -1,6 +1,7 @@
 """Milestone 4: bulk onboarding after the register import."""
 
 import datetime
+import re
 from unittest import mock
 
 import pytest
@@ -124,7 +125,8 @@ def test_sign_ups_tab_is_board_only(client, role):
     client.force_login(make_member(roles=[getattr(Role, role)]))
     page = client.get(reverse("lot_list"), {"view": "signups"}).content.decode()
     assert "Invite everyone" not in page and "Every invitation" not in page
-    assert "?view=signups" not in page
+    # No link to the tab (the mode switch's "next" field carries the URL, D116).
+    assert not re.search(r'href="[^"]*\?view=signups"', page)
 
 
 @mock.patch("accounts.tasks.send_invitation.defer")

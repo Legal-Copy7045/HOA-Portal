@@ -10,7 +10,9 @@
   {% if m.join_url and m.status == "scheduled" %}<p class="small muted join-note">Join link: <a href="{{ m.join_url }}" target="_blank" rel="noopener noreferrer">{{ m.join_url }}</a>. Please don't forward it: it is shown only to people who can open this page.</p>{% endif %}
   {% if short_days and m.status == "scheduled" and not m.notice_sent_at %}<div class="alert warning">{% icon "alert" %}<span>Notice sent now would be {{ short_days }} day{{ short_days|pluralize }} short of the governing rule.</span></div>{% endif %}
   <div class="split">
-    <section class="card prose"><h2>Agenda</h2>{{ m.agenda|default:"No agenda yet."|linebreaks }}</section>
+    <section class="card prose" data-testid="meeting-agenda"><h2>Agenda</h2>{% if m.agenda or not structured_agenda.items and not structured_agenda.executive %}{{ m.agenda|default:"No agenda yet."|linebreaks }}{% endif %}
+      {% if structured_agenda.items or structured_agenda.executive %}<ol>{% for i in structured_agenda.items %}<li>{{ i.title }}{% if i.added_at_meeting %} <span class="small muted">(added at the meeting)</span>{% endif %}</li>{% endfor %}</ol>{% if structured_agenda.executive %}<p>{{ structured_agenda.executive_line }}</p>{% endif %}{% endif %}
+      {% if can_agenda %}<p class="small"><a href="{% url 'meeting_agenda' m.pk %}">{% icon "list" %} Board agenda for this meeting (items, votes, minutes, publish)</a></p>{% endif %}</section>
     <aside>
       {% if packets %}<section class="card" id="packet"><h3>Meeting packet</h3>
         {% for variant, p in packets.items %}<div class="stack">

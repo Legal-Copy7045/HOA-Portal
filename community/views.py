@@ -13,7 +13,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from community import forms, services
+from community import forms, services, site_time
 from community.models import (
     BoardSeat,
     Lot,
@@ -560,12 +560,16 @@ def community_settings(request):
     from community.rule_input import citation_example, example_value
     from community.rules import (
         REGISTRY,
+        choice_values,
+        default_of,
         group_title,
+        preset_note,
         rule_origin,
         unit_suffix,
         value_display,
     )
     from community.terms import charge_term, term_text
+    from core import security_level
 
     rows = {r.key: r for r in GoverningRule.objects.all()}
     needing = {s.key for s in rules_needing_attention()}
@@ -576,7 +580,7 @@ def community_settings(request):
         row = rows.get(spec.key)
         guide = pa_law.guide(spec.key)
         origin = rule_origin(spec.key)
-        raw = row.value if row and row.value != "" else (spec.default or "")
+        raw = row.value if row and row.value != "" else (default_of(spec) or "")
         effective = raw or (guide.fallback if guide and origin == "pa_law" else "")
         # As people read it everywhere: "$75.00", "51%", "3%" (value_display).
         shown = value_display(spec, effective)
@@ -601,6 +605,13 @@ def community_settings(request):
                 "origin": origin,
                 "needs_attention": spec.key in needing,
                 "unit": MONEY_UNITS.get(spec.key, ""),
+                "preset_note": preset_note(spec.key, row.value if row else None),
+                # D124: choice rules show a list or tick boxes.
+                "choices": [
+                    {"key": k, "label": label, "on": k in chosen}
+                    for chosen in [set(choice_values(spec, effective))]
+                    for k, label in spec.choices
+                ],
             }
         )
     # Rules that need attention come first: their groups first, and first
@@ -636,6 +647,7 @@ def community_settings(request):
                     "arc_form_return_to": profile.arc_form_return_to,
                     "arc_form_conditions": profile.arc_form_conditions,
                     "signin_help_contact": profile.signin_help_contact,
+                    "time_zone": site_time.name(),
                 }
             ),
             "areas": CommonArea.objects.all(),
@@ -643,6 +655,7 @@ def community_settings(request):
             "booking_rules_on": _booking_rules_on(request),
             "area_form": forms.CommonAreaForm(),
             "can_edit": policy.can(request.user, "community.manage_rules"),
+            "security_level": security_level.label(),
         },
     )
 
@@ -682,6 +695,9 @@ def community_rule_save(request):
 
     data = request.POST.copy()
     spec = REGISTRY.get(data.get("key", ""))
+    if spec is not None and spec.choices and spec.multiple:
+        # Tick boxes (D124): nothing ticked is "none".
+        data["value"] = ",".join(request.POST.getlist("value")) or "none"
     if spec is not None:
         # Shared with the community setup wizard (D51).
         try:
@@ -752,10 +768,14 @@ def community_profile_save(request):
     back = reverse("community_settings")
     if not form.is_valid():
         return _invalid(request, form, back)
+    before = site_time.name()
     try:
         services.update_profile(actor=request.user, request=request, **form.cleaned_data)
     except CommunityError as exc:
         return _failed(request, exc, back)
+    notice = site_time.change_notice(before, site_time.name())
+    if notice:
+        messages.warning(request, notice)
     return _done(request, "Community profile saved.", back)
 
 

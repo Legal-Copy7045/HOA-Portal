@@ -333,12 +333,19 @@ def approve(plan: PaymentPlan, *, note: str = "", actor, request=None) -> Paymen
     from ledger import services
 
     require(actor, "payment_plan.approve")
+    from core import setup_mode
+
     _refuse_own(actor, plan, "approve", request)
-    if plan.prepared_by_id == actor.pk:
+    alone = plan.prepared_by_id == actor.pk
+    if alone and not setup_mode.may_act_alone(actor, request):
         raise PaymentPlanError(
-            "You prepared this plan; another board member approves it (two people)."
+            setup_mode.refusal(
+                "You prepared this plan; another board member approves it (two people)."
+            )
         )
     with transaction.atomic():
+        if alone:
+            setup_mode.record_alone(actor, request, "payment_plan.approve", plan)
         CollectionCase.objects.unscoped("plan approval").select_for_update().get(pk=plan.case_id)
         if status(plan) != "proposed":
             raise PaymentPlanError("Only a plan waiting for approval can be approved.")
@@ -584,6 +591,7 @@ def board_items(user) -> list:
                     url,
                     "warning",
                     nav="payment_plans",  # the Finance overview card (D89)
+                    decision=("payment_plan", plan.pk),
                 )
             )
         elif st == "active" and can(user, "collections.manage"):

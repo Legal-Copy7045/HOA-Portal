@@ -110,8 +110,16 @@ def test_every_standard_command_is_answered(command, monkeypatch):
     )
     monkeypatch.setattr(run, "report", lambda argv: called.setdefault("report", argv) and 0)
     monkeypatch.setattr(run, "log", lambda argv: called.setdefault("log", argv) and 0)
+    import importlib
+
+    # full-check-due is answered by this project's own rule (release_logs.py, beyond:).
+    monkeypatch.setattr(
+        importlib.import_module("release_logs"),
+        "full_check_due",
+        lambda argv: called.setdefault("full-check-due", argv) and 0,
+    )
     run.tooling([command, "--x"])
-    expected = command if command in ("report", "log") else "standard"
+    expected = command if command in ("report", "log", "full-check-due") else "standard"
     assert expected in called
 
 

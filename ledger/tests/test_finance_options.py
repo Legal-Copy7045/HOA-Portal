@@ -592,6 +592,9 @@ def test_owner_budget_page_shows_only_the_two_sections_when_on(client, w):
         income_source="assessments",
         actor=w["board"],
     )
+    from ledger import budget_versions
+
+    budget_versions.ensure_balanced(budget, actor=w["board"])  # 0.48.0
     ledger.adopt_budget(budget, actor=w["board"])
     assert Budget.objects.count() == 1
     client.force_login(w["owner_a"])
@@ -625,11 +628,14 @@ def test_budget_vs_actual_counts_only_finished_months(w):
         income_source="assessments",
         actor=w["board"],
     )
+    from ledger import budget_versions
+
+    budget_versions.ensure_balanced(budget, actor=w["board"])  # 0.48.0
     ledger.adopt_budget(budget, actor=w["board"])
     bva = owner_finance.budget_vs_actual_ytd()
     months = timezone.localdate().month - 1  # fiscal year starts in January by default
     assert bva.closed_months == months
-    line = bva.lines[0]
+    line = next(x for x in bva.lines if x.name == "Assessments")
     assert line.budget_ytd == 10000 * months
     today = timezone.localdate()
     billed = [m for m in (_month(3), _month(2)) if m.year == today.year]

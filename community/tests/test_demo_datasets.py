@@ -83,7 +83,7 @@ def test_every_dataset_refuses_unless_allowed(settings, dataset):
 OAK_CREEK_PEOPLE_AND_LOTS = "419278dc99bb1dfacd5c8a7adeabc7c9d1434d82e423b1224c7034f763717c0f"
 OAK_CREEK_COUNTS = {
     "accounts.User": 20,
-    "arc.ArcRequest": 16,
+    "arc.ArcRequest": 18,  # incl. 2 approved pending a township permit (D119)
     "comms.Announcement": 4,
     "comms.Event": 10,
     "community.Account": 45,
@@ -95,10 +95,11 @@ OAK_CREEK_COUNTS = {
     "community.Person": 56,
     "community.RoleAssignment": 5,
     "compliance.Violation": 9,
-    "documents.Document": 19,  # incl. 10 from documents/demo_renewals.py (D72)
+    "documents.Document": 22,  # incl. 10 from documents/demo_renewals.py (D72), 3 governing (D103)
     "governance.Meeting": 7,
     "governance.Vote": 5,
-    "operations.Invoice": 15,  # incl. 5 from ledger/demo_finance_gaps.py (D75-D78)
+    # incl. 5 from ledger/demo_finance_gaps.py (D75-D78), 3 from demo_anomalies (D106)
+    "operations.Invoice": 18,
     # incl. 4 from documents/demo_renewals.py (D72), and the demo pond vendor
     # and the reimbursement payee from ledger/demo_finance_gaps.py (D77)
     "operations.Vendor": 10,

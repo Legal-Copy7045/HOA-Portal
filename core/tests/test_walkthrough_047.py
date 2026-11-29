@@ -31,3 +31,20 @@ def test_form_buttons_never_stretch_to_a_tall_field():
 def test_phone_menu_button_keeps_its_width():
     # The association name shrinks and truncates; the Menu button never does (owner screenshot).
     assert re.search(r"\.menu-button \{[^}]*flex: none;[^}]*white-space: nowrap", CSS)
+
+
+def test_phone_top_bar_brand_keeps_a_tap_area_and_one_menu_button_rule():
+    # 0.48.0 full check: a merged duplicate .menu-button rule undid flex:none, and the brand
+    # link shrank below 44px beside the new logo and mode chip.
+    assert CSS.count(".menu-button { background: transparent;") == 1
+    assert re.search(r"\.topbar \.brand \{[^}]*min-width: 44px", CSS)
+
+
+def test_scrolling_tables_clip_screen_reader_text():
+    # 0.48.0 walkthrough: the role map's hidden Yes/No text escaped the table's scroll box and
+    # made the whole page 438px wider than a desktop screen.
+    assert re.search(r"\.table-wrap, \.scroll \{ position: relative; \}", CSS)
+
+
+def test_phone_tabs_are_wide_enough_to_tap():
+    assert re.search(r"nav\.tabs > a \{[^}]*min-width: 44px", CSS)

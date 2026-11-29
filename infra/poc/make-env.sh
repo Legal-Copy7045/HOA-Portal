@@ -151,12 +151,9 @@ SMS_FROM=
 # treasurer's records (docs/runbook.md "Month-end and year-end close").
 BOOKS_PACKAGE_KEY=$(secret 32)
 
-# Bank feed (optional; docs/runbook.md "Bank feed (Teller, free tier)").
-BANK_FEED_TOKEN_KEY=$(secret 32)
-TELLER_APPLICATION_ID=
-TELLER_ENVIRONMENT=development
-TELLER_CERTIFICATE_B64=
-TELLER_PRIVATE_KEY_B64=
+# Bank feed (optional; docs/runbook.md "Bank feed (SimpleFIN)"): entered on
+# System status -> Keys and connections (a SimpleFIN Setup Token), not here.
+SIMPLEFIN_ACCESS_URL=
 
 # USPS tracking (optional; System status -> Keys and connections, or set-usps.sh).
 USPS_IV_ENVIRONMENT=cat

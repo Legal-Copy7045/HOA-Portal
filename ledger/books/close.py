@@ -63,6 +63,11 @@ class Item:
     accepted: bool = False
     explainable: bool = True  # may be explained with a note instead of fixed
     money: bool = False  # a note about it is a money difference (second board member)
+    show_amount: bool = True  # False when the title already says the amount (D123)
+    link: str = ""  # a page that helps fix it (the reconciliation workbench)
+    link_label: str = ""
+    hint: str = ""
+    hint_link: str = ""
 
     def as_json(self) -> dict:
         return {"key": self.key, "amount_cents": self.amount_cents, "accepted": self.accepted}
@@ -193,8 +198,10 @@ def record_note(
     actor,
     request=None,
 ) -> ExceptionNote:
-    """Explain an exception. A money difference, or a note the manager
-    records, needs a different board member's agreement to count."""
+    """Explain an exception. A note the manager records needs a board
+    member's agreement to count; so does a board member's money difference
+    at the High security level (at Medium and Low the closer's own note
+    suffices, D111)."""
     reason = (reason or "").strip()
     if len(reason) < 5:
         raise BooksError("Say what the difference is and why it is right.")
@@ -205,8 +212,12 @@ def record_note(
         _refuse_own_lot(actor, item, request)
     else:
         require(actor, "books.difference")
+    from core import security_level
+
     money = amount_cents != 0
-    needs = money or not can(actor, "books.difference_agree")
+    needs = (money and security_level.close_note_needs_agreement()) or not can(
+        actor, "books.difference_agree"
+    )
     if check_key == "late_fees":
         needs = False  # a board decision not to charge the fee
     with transaction.atomic():
@@ -236,10 +247,18 @@ def record_note(
 
 
 def agree(note: ExceptionNote, *, actor, request=None) -> ExceptionAgreement:
-    """A board member other than the one who noted it agrees."""
+    """A board member other than the one who noted it agrees (in initial
+    setup mode, D112, the one who noted it with a fresh second factor)."""
+    from core import setup_mode
+
     require(actor, "books.difference_agree")
+    alone = False
     if note.recorded_by_id == actor.pk:
-        raise BooksError("Another board member must agree with a difference you noted.")
+        if not setup_mode.may_act_alone(actor, request):
+            raise BooksError(
+                setup_mode.refusal("Another board member must agree with a difference you noted.")
+            )
+        alone = True
     if not note.needs_agreement:
         raise BooksError("This note needs no agreement.")
     with transaction.atomic():
@@ -247,6 +266,8 @@ def agree(note: ExceptionNote, *, actor, request=None) -> ExceptionAgreement:
         if ExceptionAgreement.objects.filter(note=note).exists():
             raise BooksError("Already agreed.")
         agreement = ExceptionAgreement.objects.create(note=note, agreed_by=actor)
+        if alone:
+            setup_mode.record_alone(actor, request, "books.difference_agree", note)
     record_event(
         "books.exception_agreed",
         actor=actor,
@@ -496,15 +517,27 @@ def _reconciliation_checks(end: datetime.date) -> tuple[Check, Check, list]:
                 )
             )
         elif r.difference:
+            from ledger.books import workbench
+
+            gap = workbench.opening_gap(setup)
             rec.items.append(
                 Item(
                     f"account:{setup.connection_id}",
-                    f"{setup.connection.label}: off by {format_cents(r.difference)}",
+                    f"{setup.connection.label}: {workbench.direction(r.difference)}",
                     f"Bank {format_cents(r.bank_cents)}, books {format_cents(r.book_cents)}, "
                     f"in transit {format_cents(r.outstanding_in + r.outstanding_out)}.",
                     amount_cents=r.difference,
                     obj=setup,
                     money=True,
+                    show_amount=False,
+                    link=reverse("books_workbench", args=[setup.connection_id])
+                    + f"?period={periods.month_key(end)}",
+                    link_label="Find the difference",
+                    hint="The difference equals the gap between the books' opening balance and "
+                    "the bank's balance at the books' start: the opening balance may be wrong."
+                    if gap is not None and gap == r.difference
+                    else "",
+                    hint_link=reverse("books_accounts"),
                 )
             )
     return balance, rec, recs
@@ -844,6 +877,36 @@ def _reserve_check(start: datetime.date, end: datetime.date) -> Check:
     return check
 
 
+def _reversal_check(start: datetime.date, end: datetime.date) -> Check:
+    """D123: a requested reversal of a statement import with lines in the
+    month is decided before the month closes."""
+    from ledger.bankfeeds.reversal import open_requests
+
+    check = Check(
+        "reversals",
+        "No statement import reversal is waiting",
+        True,
+        "Every requested reversal of an imported statement is decided.",
+        help="A board member reverses the import (or the request stands) on the import's "
+        "page; then the right statement is imported.",
+    )
+    for req in open_requests():
+        b = req.batch
+        if b.first_date and b.last_date and b.first_date <= end and b.last_date >= start:
+            check.items.append(
+                Item(
+                    f"reversal:{req.pk}",
+                    f"Reversal requested for an import into {b.connection.label}",
+                    req.reason[:60],
+                    obj=reverse("bank_import_review", args=[b.statement_id]),
+                    explainable=False,
+                )
+            )
+    if not check.items:
+        check.skipped = "No reversal requested."
+    return check
+
+
 @internal("books: evaluate_month")
 def evaluate_month(key: str) -> Evaluation:
     start, end = periods.month_bounds(key)
@@ -873,6 +936,7 @@ def evaluate_month(key: str) -> Evaluation:
         _fund_check(end),
         _stale_check(end),
         _reserve_check(start, end),
+        _reversal_check(start, end),
     ]
     checks = [_explain(c, notes) for c in checks]
     return Evaluation(PeriodKind.MONTH, key, start, end, checks, standing.get(key), recs)

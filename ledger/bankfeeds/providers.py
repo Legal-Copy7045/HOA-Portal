@@ -1,12 +1,11 @@
-"""The two providers: "file" (an uploaded statement) and "teller"."""
+"""The statement-file provider (an uploaded OFX/QFX or CSV statement). The
+SimpleFIN feed has its own client, ``simplefin.py``."""
 
 from __future__ import annotations
 
 import datetime
 
-from ledger.bankfeeds import tokens
 from ledger.bankfeeds.base import AccountInfo, BalanceInfo, BankFeedError, Provider, TransactionInfo
-from ledger.bankfeeds.teller import TellerProvider
 
 
 class FileProvider(Provider):
@@ -55,12 +54,3 @@ class FileProvider(Provider):
 
     def balance(self, account_id: str) -> BalanceInfo | None:
         return self._find(account_id)[1]
-
-
-def for_connection(connection, *, opener=None) -> Provider:
-    """The live provider for a stored connection (Teller only; files are uploaded)."""
-    if connection.provider != "teller":
-        raise BankFeedError("This account is updated by importing statement files.")
-    if not connection.token_encrypted:
-        raise BankFeedError("This account is disconnected.")
-    return TellerProvider(tokens.decrypt(connection.token_encrypted), opener=opener)

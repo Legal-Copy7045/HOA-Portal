@@ -3,6 +3,8 @@
 from django.utils import timezone
 from procrastinate.contrib.django import app
 
+from core import schedule
+
 
 @app.periodic(cron="*/5 * * * *")
 @app.task(queue="maintenance", queueing_lock="worker_heartbeat")
@@ -10,6 +12,9 @@ def worker_heartbeat(timestamp: int) -> None:
     from core.models import Heartbeat
 
     Heartbeat.objects.update_or_create(name="worker", defaults={"at": timezone.now()})
+    # The scheduler reads the daily jobs' clock times in the community's
+    # zone (0.48.0): a zone saved on Community settings reaches it here.
+    schedule.apply_zone()
 
 
 @app.periodic(cron="*/10 * * * *")
@@ -23,7 +28,19 @@ def health_alerts(timestamp: int) -> int:
     return alert(run_checks())
 
 
-@app.periodic(cron="23 3 * * *")  # daily
+@app.periodic(cron="41 * * * *")  # hourly
+@app.task(queue="maintenance", queueing_lock="provider_checks")
+def provider_checks(timestamp: int) -> int:
+    """Automated provider tests (D107): every configured outside service is
+    checked once an hour; results older than 90 days are removed. The
+    10-minute health alerts email any change of state."""
+    from core import provider_checks as checks
+
+    checks.purge()
+    return len(checks.run_all())
+
+
+@schedule.local("23 3 * * *")  # daily (community time)
 @app.task(queue="maintenance", queueing_lock="purge_server_errors")
 def purge_server_errors(timestamp: int) -> int:
     """Server error counts and signatures are kept RETENTION_DAYS (D45)."""
@@ -32,7 +49,7 @@ def purge_server_errors(timestamp: int) -> int:
     return purge()
 
 
-@app.periodic(cron="37 3 * * *")  # daily
+@schedule.local("37 3 * * *")  # daily (community time)
 @app.task(queue="maintenance", queueing_lock="remove_old_jobs", pass_context=True)
 async def remove_old_jobs(context, timestamp: int) -> None:
     """Finished background jobs are kept two weeks, then removed, so the job
@@ -48,7 +65,7 @@ async def remove_old_jobs(context, timestamp: int) -> None:
     )
 
 
-@app.periodic(cron="53 2 * * *")  # daily
+@schedule.local("53 2 * * *")  # daily (community time)
 @app.task(queue="maintenance", queueing_lock="growth_snapshot")
 def growth_snapshot(timestamp: int) -> bool:
     """Database and disk sizes for the 90-day trend (D74); old hourly
@@ -69,3 +86,22 @@ def reencrypt_vendor_documents() -> int:
 
     credentials.forget()
     return vendor_onboarding.reencrypt_all()
+
+
+@app.periodic(cron="7,22,37,52 * * * *")  # every 15 minutes
+@app.task(queue="maintenance", queueing_lock="apply_delayed_actions")
+def apply_delayed_actions(timestamp: int) -> int:
+    """Delayed-with-notice actions (D111) whose notice period has passed."""
+    from core import delayed
+
+    return delayed.apply_due()
+
+
+@app.periodic(cron="*/5 * * * *")
+@app.task(queue="maintenance", queueing_lock="backup_schedule")
+def backup_schedule(timestamp: int) -> str:
+    """Ask for the scheduled backup at its time, and for pruning after each
+    backup (D118); the server's agent does the work."""
+    from core import backup_schedule as schedule
+
+    return schedule.run_scheduled()

@@ -2,7 +2,7 @@
 browser. Sysadmins only, a fresh second factor, tested before saving,
 encrypted at rest under a dedicated key-encryption key, write-only, read
 through one accessor without a restart, audited by name, the board told, and
-Stripe and Teller changes approved by a second person with the provider
+Stripe and SimpleFIN changes approved by a second person with the provider
 account pinned."""
 
 from __future__ import annotations
@@ -74,10 +74,10 @@ def _fails():
 
 @pytest.fixture
 def fake_tests(monkeypatch):
-    """No network: every provider test passes (Stripe and Teller give an account)."""
+    """No network: every provider test passes (Stripe and SimpleFIN give a pin)."""
     fakes = {k: _passes() for k in credential_checks.TESTERS}
     fakes["stripe"] = _passes("acct_TESTONLYaaaa1111")
-    fakes["teller"] = _passes("app_TESTONLY1")
+    fakes["simplefin"] = _passes("beta-bridge.simplefin.org")
     monkeypatch.setattr(credential_checks, "TESTERS", fakes)
     return fakes
 
@@ -90,6 +90,7 @@ def _save_smtp2go(client, *, extra=None, action="save"):
         "SMTP2GO_REGION": "global",
         "DEFAULT_FROM_EMAIL": SENDER,
         "confirm": "on",
+        "use_for_sending": "on",
         **(extra or {}),
     }
     return client.post(reverse("keys_service", args=["smtp2go"]), data)
@@ -416,7 +417,7 @@ def test_an_error_report_carries_no_value(rf, admin, monkeypatch, fake_tests):
 
 
 def test_the_database_holds_ciphertext_only(admin):
-    credentials.save(admin, "smtp2go", {"SMTP2GO_API_KEY": SMTP2GO_KEY})
+    credentials.save(admin, "smtp2go", {"SMTP2GO_API_KEY": SMTP2GO_KEY}, use_for_sending=True)
     with connection.cursor() as cursor:
         cursor.execute("SELECT ciphertext, last4, shown, key_id FROM core_credentialvalue")
         rows = cursor.fetchall()
@@ -521,7 +522,10 @@ def test_changes_take_effect_without_a_restart(admin, settings, monkeypatch):
     assert email.transport_backend() == settings.EMAIL_TRANSPORT_BACKEND
     stale = credentials.state()  # what the worker read a moment ago
     credentials.save(
-        admin, "smtp2go", {"SMTP2GO_API_KEY": SMTP2GO_KEY, "DEFAULT_FROM_EMAIL": SENDER}
+        admin,
+        "smtp2go",
+        {"SMTP2GO_API_KEY": SMTP2GO_KEY, "DEFAULT_FROM_EMAIL": SENDER},
+        use_for_sending=True,
     )
     # This process forgot its copy on the save:
     assert email.transport_backend() == "comms.smtp2go.Smtp2goBackend"
@@ -574,7 +578,7 @@ def test_the_bounce_poller_and_usps_read_through_the_accessor(admin):
     assert usps_iv.config().configured
 
 
-# --- Stripe and Teller: a second person and a pinned account ------------------------------
+# --- Stripe and SimpleFIN: a second person and a pinned account ------------------------------
 
 
 def test_a_stripe_key_waits_for_another_board_member(
@@ -697,18 +701,44 @@ def test_the_requester_does_not_count_towards_a_pin_move(board):
         credentials.decide(both, move, "approve")
 
 
-def test_teller_pins_its_application(admin, board):
-    test = Result(True, "ok", "ok", "app_TESTONLY1")
-    values = {"TELLER_APPLICATION_ID": "app_TESTONLY1", "TELLER_ENVIRONMENT": "sandbox"}
-    change = credentials.save(admin, "teller", values, test=test)
+ACCESS_A = "https://TESTONLYuser:TESTONLYpass@beta-bridge.simplefin.org/simplefin"  # fictional
+ACCESS_B = "https://TESTONLYuser2:TESTONLYpass2@bridge.simplefin.org/simplefin"  # fictional
+
+
+def test_simplefin_pins_its_bank_login_not_only_the_host(admin, board, settings):
+    """EXP-004: the pin is the bank login (host and its accounts), so another
+    SimpleFIN login on the same bridge host is a pin change, not one approval."""
+    settings.SIMPLEFIN_ACCESS_URL = ""
+    login_a = "beta-bridge.simplefin.org#aaaaaaaaaaaaaaaa"
+    test = Result(True, "ok", "ok", login_a)
+    change = credentials.save(admin, "simplefin", {"SIMPLEFIN_ACCESS_URL": ACCESS_A}, test=test)
     assert change.approvals_needed == 1
     credentials.decide(board, change, "approve")
-    from ledger.bankfeeds import teller
+    from ledger.bankfeeds import feed
 
-    assert teller.application_id() == "app_TESTONLY1" and teller.configured()
-    other = Result(True, "ok", "ok", "app_TESTONLY2")
-    with pytest.raises(credentials.CredentialError, match="different teller application"):
-        credentials.save(admin, "teller", {"TELLER_APPLICATION_ID": "app_TESTONLY2"}, test=other)
+    assert feed.access_url() == ACCESS_A and feed.configured()
+    assert credentials.pin("simplefin") == login_a
+    # The same login reconnected (a new token): one approval, as before.
+    again = credentials.save(admin, "simplefin", {"SIMPLEFIN_ACCESS_URL": ACCESS_B}, test=test)
+    assert again.approvals_needed == 1 and again.kind == "set"
+    credentials.decide(board, again, "reject")
+    for other in ("beta-bridge.simplefin.org#bbbbbbbbbbbbbbbb", "bridge.simplefin.org"):
+        with pytest.raises(credentials.CredentialError, match="different simplefin bank login"):
+            credentials.save(
+                admin,
+                "simplefin",
+                {"SIMPLEFIN_ACCESS_URL": ACCESS_B},
+                test=Result(True, "ok", "ok", other),
+            )
+    moved = credentials.save(
+        admin,
+        "simplefin",
+        {"SIMPLEFIN_ACCESS_URL": ACCESS_B},
+        test=Result(True, "ok", "ok", "beta-bridge.simplefin.org#bbbbbbbbbbbbbbbb"),
+        pin_change=True,
+    )
+    assert moved.kind == "pin_change" and moved.approvals_needed == credentials.PIN_CHANGE_APPROVALS
+    assert moved.wait_hours == credentials.PIN_CHANGE_WAIT_HOURS
 
 
 # --- the vendor document key --------------------------------------------------------------
@@ -804,15 +834,6 @@ def test_the_smtp2go_test_uses_the_typed_key(monkeypatch):
     assert credentials.get("SMTP2GO_API_KEY") != SMTP2GO_KEY  # nothing kept
 
 
-def test_the_teller_test_needs_the_certificate_accepted(monkeypatch):
-    statuses = iter([401, 403])
-    monkeypatch.setattr(credential_checks, "teller_transport", lambda url, ctx: next(statuses))
-    values = {"TELLER_APPLICATION_ID": "app_TESTONLY1", "TELLER_ENVIRONMENT": "sandbox"}
-    first = credential_checks.run("teller", values)
-    assert first.ok and first.account_ref == "app_TESTONLY1"
-    assert credential_checks.run("teller", values).code == "certificate"
-
-
 def test_the_smtp_test_signs_in_without_sending(monkeypatch):
     opened = {}
 
@@ -855,13 +876,11 @@ def test_a_crashing_test_never_shows_its_message(monkeypatch):
 
 
 def test_the_page_lists_server_only_settings_and_what_to_do(client, admin, settings):
-    settings.BANK_FEED_TOKEN_KEY = ""  # nosec B105 - fictional test value
     _mfa(client, admin)
     page = client.get(reverse("keys_connections")).content.decode()
     assert "Set on the server at install" in page
     for label in ("Django&#x27;s secret key", "Cloudflare tunnel token", "Off-site backup bucket"):
         assert label in page
-    assert "Created on the server automatically by start-portal.sh" in page
 
 
 def test_the_page_warns_when_the_kek_is_missing(client, admin, settings):
@@ -875,3 +894,8 @@ def test_the_page_warns_when_the_kek_is_missing(client, admin, settings):
 def test_system_status_links_to_the_page(client, admin):
     client.force_login(admin)
     assert reverse("keys_connections") in client.get(reverse("system_status")).content.decode()
+
+
+@pytest.fixture(autouse=True)
+def _at_high_security_level(high_security_level):
+    """These tests describe the High security level's rules (D111)."""

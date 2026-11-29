@@ -31,6 +31,8 @@ Daily:
   problem, the month stays open with that check failing, until it is fixed;
 * ``close.year_package``: once a fiscal year closes, its year-end package
   exists, its manifest verifies, and its balance sheet balances;
+* ``anomaly.duplicate_flagged``: the daily anomaly checks (D106) flag the
+  re-typed duplicate invoice the scenario enters at the first month end;
 * ``reminders.*``: statement emails went to every emailable account once a
   month (checked account by account, review BUG-002, 0.47.0), vote and
   election deadline reminders went out before each close.
@@ -424,7 +426,30 @@ def vote_reminders(today: datetime.date) -> list[str]:
     return out
 
 
-def run_daily(today, watch: AppendOnlyWatch, *, injected_funds, injected_months) -> list[Result]:
+def anomaly_checks(today: datetime.date, injected) -> list[str]:
+    """D106: the daily checks ran without error (a failed task is a break by
+    itself) and flagged the re-typed duplicate invoice the scenario entered,
+    from the day after it was entered."""
+    from ledger.models import AnomalyFinding, AnomalyRun
+
+    if injected is None:
+        return []
+    invoice_id, entered = injected
+    if today <= entered or not AnomalyRun.objects.filter(ran_at__date__gt=entered).exists():
+        return []
+    flagged = (
+        AnomalyFinding.objects.unscoped("simulation invariant")
+        .filter(
+            rule="duplicate_invoice", target_type="operations.invoice", target_id=str(invoice_id)
+        )
+        .exists()
+    )
+    return [] if flagged else [f"duplicate invoice #{invoice_id} was not flagged"]
+
+
+def run_daily(
+    today, watch: AppendOnlyWatch, *, injected_funds, injected_months, injected_duplicate=None
+) -> list[Result]:
     return [
         _guard("books.trial_balance", trial_balance, today),
         _guard("books.statements_balance", statements_balance, today),
@@ -436,4 +461,5 @@ def run_daily(today, watch: AppendOnlyWatch, *, injected_funds, injected_months)
         _guard("close.year_package", year_package, today),
         _guard("reminders.statement_emails", statements_sent, today),
         _guard("reminders.vote_deadline", vote_reminders, today),
+        _guard("anomaly.duplicate_flagged", anomaly_checks, today, injected_duplicate),
     ]

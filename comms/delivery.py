@@ -421,8 +421,8 @@ def health():
         return False, (
             "Delivery and bounce reports are not being read: "
             f"{smtp2go.FAILURE_WORDS.get(state.last_pull_failure, 'reading failed')} "
-            f"(last read {_ago(since, now) if since else 'never'}). On the server run "
-            "manage.py check_smtp2go"
+            f"(last read {_ago(since, now) if since else 'never'}). A sysadmin can test "
+            "the key on System status, Keys and connections"
         )
     counts = bounce_counts(now)
     return True, (
@@ -440,9 +440,9 @@ def setup_status() -> dict:
         return {
             "state": "not_set_up",
             "provider": "smtp",
-            "text": "Email goes through the SMTP server in the EMAIL_ settings. To use "
-            "SMTP2Go (delivery and bounce reports without a bounce mailbox), a sysadmin runs "
-            "sudo bash infra/poc/set-smtp2go.sh on the server.",
+            "text": "Email goes through the SMTP server on Keys and connections. To use "
+            "SMTP2Go (delivery and bounce reports without a bounce mailbox), a sysadmin "
+            "chooses it there.",
         }
     cfg = smtp2go.config()
     if not cfg.configured:

@@ -54,4 +54,5 @@
       </section>
     </aside>
   </div>
+  {% url "timeline_invoice" obj.pk as history_url %}{% include "partials/timeline_link.html" with url=history_url what="invoice" %}
 {% endblock %}

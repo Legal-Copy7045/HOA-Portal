@@ -1,0 +1,474 @@
+"""Unified activity timeline per subject (D110): one history, newest first,
+of a home, an ownership account, an ARC request, a notice (violation), an
+owner request, a vendor, an invoice or an election.
+
+Sources, merged when read:
+
+* workflow steps (``core.WorkflowEvent``), as the subject's own page shows
+  them (step, new state, who as the viewer may see it, the note);
+* files attached to it (``documents.attachments.attachments_for``);
+* thread messages, through ``comms.threads.messages_for`` (internal notes
+  only for staff who may read them, never on their own matter);
+* money: ledger entries of the account(s), payments of an invoice;
+* for staff only: audit events about the subject and its parts, by the
+  action's description (never metadata, network addresses or views and
+  downloads), and for an election counts of ballots cast per day.
+
+Who sees what (``for_subject``):
+
+* the subject is fetched through its own scoped queryset (``for_user``), so
+  out of scope is 404, exactly as on its own page;
+* a viewer's own home, account and matters (D65) read as the homeowner's
+  view even for a board member;
+* owners and other residents get the homeowner's view only: no audit
+  events, no internal messages, ledger entries of the accounts of their own
+  time only (``owner era``), and only records scoped to them;
+* vendors and invoices need ``finance.view``; an election's history
+  ``election.history`` (board, manager, auditor): owners get 403;
+* secret-ballot choices never appear: ballot, choice, participation and
+  ballot-link records and any audit action about a ballot or choice are
+  left out everywhere, and an election shows only how many ballots were
+  cast each day, never which home.
+"""
+
+from __future__ import annotations
+
+import datetime
+from dataclasses import dataclass, field
+
+from django.http import Http404
+from django.urls import reverse
+from django.utils import timezone
+
+from core import policy
+from core.scoping import system_access
+
+KINDS = ("lot", "account", "arc", "violation", "request", "vendor", "invoice", "election")
+LABELS = {
+    "lot": "Home",
+    "account": "Account",
+    "arc": "Architectural request",
+    "violation": "Notice",
+    "request": "Owner request",
+    "vendor": "Vendor",
+    "invoice": "Invoice",
+    "election": "Election",
+}
+SOURCES = {
+    "activity": "Activity",
+    "step": "Workflow step",
+    "file": "Document",
+    "message": "Message",
+    "money": "Payment or charge",
+}
+# Never on any timeline (secret ballots, D56/D68): the records and the
+# actions about them.
+SECRET_TARGETS = frozenset(
+    {
+        "governance.ballot",
+        "governance.secretchoice",
+        "governance.pendingsecretchoice",
+        "governance.electionchoice",
+        "governance.electionparticipation",
+        "governance.ballotlink",
+        "governance.surveyresponse",
+        "governance.surveyanswer",
+    }
+)
+SECRET_WORDS = ("ballot", "choice", "cast", "secret")
+# Noise and access history (its own page, D72), not activity.
+SKIPPED_SUFFIXES = (".viewed", ".downloaded", "_viewed", "_downloaded")
+LIMIT = 400
+
+
+@dataclass
+class Entry:
+    at: datetime.datetime
+    source: str
+    title: str
+    detail: str = ""
+    who: object = None  # a User, shown through {% actor_label %}
+    url: str = ""
+    amount_cents: int | None = None
+    note: str = ""
+
+    @property
+    def source_label(self) -> str:
+        return SOURCES.get(self.source, self.source)
+
+
+@dataclass
+class Timeline:
+    kind: str
+    subject: object
+    title: str
+    staff: bool
+    back_url: str
+    entries: list[Entry] = field(default_factory=list)
+
+    @property
+    def label(self) -> str:
+        return LABELS[self.kind]
+
+
+def _aware(day: datetime.date) -> datetime.datetime:
+    return timezone.make_aware(datetime.datetime.combine(day, datetime.time(12)))
+
+
+def _scoped_get(model, user, pk):
+    obj = model.objects.for_user(user).filter(pk=pk).first()
+    if obj is None:
+        raise Http404
+    return obj
+
+
+def _staff(user, permission: str, obj) -> bool:
+    """Staff view: the permission, and not the viewer's own matter (D65)."""
+    from core import conflicts
+
+    return policy.can(user, permission) and not conflicts.own_matter(user, obj)
+
+
+# --- Sources ------------------------------------------------------------------------------
+
+
+def _steps(workflow: str, obj) -> list[Entry]:
+    from core.models import WorkflowEvent
+    from core.templatetags.portal import state_label, step_label
+
+    rows = WorkflowEvent.objects.filter(workflow=workflow, object_id=str(obj.pk)).select_related(
+        "actor"
+    )
+    return [
+        Entry(
+            e.created_at,
+            "step",
+            step_label(e),
+            f"Now {state_label(e.to_state)}",
+            who=e.actor,
+            note=e.note,
+        )
+        for e in rows
+    ]
+
+
+def _files(obj, url_name: str = "") -> list[Entry]:
+    from documents.attachments import attachments_for
+
+    out = []
+    with system_access("timeline: files of a subject already in scope"):
+        for f in attachments_for(obj):
+            out.append(
+                Entry(
+                    f.uploaded_at,
+                    "file",
+                    f"File added: {f.original_filename}",
+                    f.label,
+                    who=f.uploaded_by,
+                    url=reverse(url_name, args=[obj.pk, f.pk]) if url_name else "",
+                )
+            )
+    return out
+
+
+def _messages(kind: str, obj, user) -> list[Entry]:
+    from comms import threads
+
+    return [
+        Entry(
+            m.created_at,
+            "message",
+            "Internal note" if m.internal else "Message",
+            "",
+            who=m.author,
+            note=m.body,
+        )
+        for m in threads.messages_for(kind, obj, user)
+    ]
+
+
+def _audit(targets: list[tuple[str, str]]) -> list[Entry]:
+    """Staff only: audit events about these (label, id) targets, by the
+    action's description; never metadata, addresses, views or anything
+    about a ballot or choice."""
+    from django.db.models import Q
+
+    from audit.actions import ACTIONS
+    from audit.models import AuditEvent
+
+    if not targets:
+        return []
+    condition = Q(pk__in=[])
+    by_type: dict[str, list[str]] = {}
+    for label, pk in targets:
+        by_type.setdefault(label, []).append(str(pk))
+    for label, ids in by_type.items():
+        if label in SECRET_TARGETS:
+            continue
+        condition |= Q(target_type=label, target_id__in=ids)
+    out = []
+    for e in AuditEvent.objects.filter(condition).select_related("actor")[:LIMIT]:
+        action = e.action
+        if action.endswith(SKIPPED_SUFFIXES) or any(w in action for w in SECRET_WORDS):
+            continue
+        spec = ACTIONS.get(action)
+        title = spec.description if spec else action.replace(".", ": ").replace("_", " ")
+        detail = "" if e.outcome == "success" else f"Outcome: {e.get_outcome_display()}"
+        out.append(Entry(e.occurred_at, "activity", title, detail, who=e.actor))
+    return out
+
+
+def _ledger(entries) -> list[Entry]:
+    return [
+        Entry(
+            _aware(e.posted_on),
+            "money",
+            e.get_kind_display(),
+            e.description,
+            who=e.posted_by,
+            amount_cents=e.amount_cents,
+        )
+        for e in entries
+    ]
+
+
+def _owner_since(user, lot_id: int) -> datetime.date | None:
+    roles = policy.roles_for(user)
+    since = roles.lot_since.get(lot_id)
+    if since is not None:
+        return since
+    starts = [start for lid, start, _end in roles.former_periods if lid == lot_id]
+    return min(starts) if starts else None
+
+
+# --- Subjects -----------------------------------------------------------------------------
+
+
+def _lot(pk: int, user) -> Timeline:
+    from arc.models import ArcRequest
+    from community.models import Account, Lot, Ownership
+    from compliance.models import Violation
+    from ledger.models import LedgerEntry
+    from operations.models import OwnerRequest
+
+    lot = _scoped_get(Lot, user, pk)
+    staff = _staff(user, "lot.view_all", lot)
+    arcs = list(ArcRequest.objects.for_user(user).filter(lot=lot))
+    violations = list(Violation.objects.for_user(user).filter(lot=lot))
+    requests = list(OwnerRequest.objects.for_user(user).filter(lot=lot))
+    if not staff:
+        violations = [v for v in violations if v.noticed_at is not None]
+    out: list[Entry] = []
+    for a in arcs:
+        out.append(_summary(a.created_at, "Architectural request", a, "arc_detail", user))
+    for v in violations:
+        out.append(_summary(v.noticed_at or v.created_at, "Notice", v, "violation_detail", user))
+    for r in requests:
+        out.append(_summary(r.created_at, "Owner request", r, "request_detail", user))
+    entries = LedgerEntry.objects.for_user(user).filter(lot=lot)
+    if staff:
+        accounts = list(Account.objects.for_user(user).filter(lot=lot))
+        ownerships = list(Ownership.objects.for_user(user).filter(lot=lot))
+        targets = [("community.lot", lot.pk)]
+        targets += [("community.account", a.pk) for a in accounts]
+        targets += [("community.ownership", o.pk) for o in ownerships]
+        out += _audit(targets)
+    else:
+        since = _owner_since(user, lot.pk)
+        entries = entries.none() if since is None else entries.filter(posted_on__gte=since)
+    out += _ledger(entries.select_related("posted_by"))
+    back = reverse("lot_detail", args=[lot.pk]) if staff else reverse("my_lot")
+    return Timeline("lot", lot, lot.label, staff, back, out)
+
+
+def _name(obj) -> str:
+    title = getattr(obj, "title", "") or getattr(obj, "subject", "")
+    if not title and hasattr(obj, "get_category_display"):
+        title = obj.get_category_display()
+    return str(title or f"#{obj.pk}")
+
+
+def _summary(at, noun: str, obj, url_name: str, user) -> Entry:
+    from core.templatetags.portal import state_label
+
+    title = _name(obj)
+    return Entry(
+        at,
+        "activity",
+        f"{noun}: {title}",
+        f"Now {state_label(getattr(obj, 'state', ''))}",
+        url=reverse(url_name, args=[obj.pk]),
+    )
+
+
+def _account(pk: int, user) -> Timeline:
+    from community.models import Account
+    from ledger.models import LedgerEntry
+
+    account = _scoped_get(Account, user, pk)
+    staff = _staff(user, "lot.view_all", account)
+    if not staff:
+        roles = policy.roles_for(user)
+        own_now = account.lot_id in roles.account_lot_ids and account.is_active
+        if not (own_now or account.pk in roles.former_account_ids):
+            raise Http404  # another owner's period of a home (a buyer, a seller)
+    entries = LedgerEntry.objects.for_user(user).filter(account=account).select_related("posted_by")
+    out = _ledger(entries)
+    if staff:
+        out += _audit([("community.account", account.pk)])
+    back = reverse("lot_detail", args=[account.lot_id]) if staff else reverse("my_account")
+    return Timeline("account", account, f"Account {account.number}", staff, back, out)
+
+
+def _matter(kind: str, pk: int, user) -> Timeline:
+    from comms import threads
+
+    model = threads._model(kind)
+    obj = _scoped_get(model, user, pk)
+    view_perm, _post = threads.STAFF[kind]
+    staff = _staff(user, view_perm, obj)
+    if kind == "violation" and not staff and obj.noticed_at is None:
+        raise Http404  # not yet sent to the owner
+    file_url = {"arc": "arc_file", "violation": "violation_file", "request": "request_file"}[kind]
+    detail_url = threads.DETAIL_URLS[kind]
+    out = _steps({"arc": "arc", "violation": "violation", "request": "request"}[kind], obj)
+    out += _files(obj, file_url)
+    out += _messages(kind, obj, user)
+    if staff:
+        out += _audit([(obj._meta.label_lower, obj.pk)])
+    return Timeline(kind, obj, _name(obj), staff, reverse(detail_url, args=[obj.pk]), out)
+
+
+def _finance(user):
+    if not policy.can(user, "finance.view"):
+        from django.core.exceptions import PermissionDenied
+
+        raise PermissionDenied
+
+
+def _invoice(pk: int, user) -> Timeline:
+    from operations.models import Invoice
+
+    _finance(user)
+    inv = Invoice.objects.select_related("vendor").filter(pk=pk).first()
+    if inv is None:
+        raise Http404
+    out = _steps("invoice", inv) + _files(inv, "invoice_file")
+    for p in inv.payments.select_related("recorded_by"):
+        out.append(
+            Entry(
+                _aware(p.paid_on),
+                "money",
+                "Payment recorded" if p.amount_cents > 0 else "Payment reversed",
+                p.get_method_display(),
+                who=p.recorded_by,
+                amount_cents=p.amount_cents,
+            )
+        )
+    out += _audit([("operations.invoice", inv.pk)])
+    title = f"Invoice {inv.number or inv.pk} · {inv.vendor.name}"
+    return Timeline("invoice", inv, title, True, reverse("invoice_detail", args=[inv.pk]), out)
+
+
+def _vendor(pk: int, user) -> Timeline:
+    from core.templatetags.portal import state_label
+    from operations.models import Contract, Invoice, Vendor
+
+    _finance(user)
+    vendor = Vendor.objects.filter(pk=pk).first()
+    if vendor is None:
+        raise Http404
+    out: list[Entry] = []
+    invoices = list(Invoice.objects.filter(vendor=vendor))
+    for inv in invoices:
+        out.append(
+            Entry(
+                inv.created_at,
+                "activity",
+                f"Invoice {inv.number or inv.pk} entered",
+                f"Now {state_label(inv.state)}",
+                amount_cents=inv.amount_cents,
+                url=reverse("timeline_invoice", args=[inv.pk]),
+            )
+        )
+    contracts = list(Contract.objects.filter(vendor=vendor))
+    for c in contracts:
+        out.append(
+            Entry(
+                c.created_at,
+                "activity",
+                f"Contract: {c.title}",
+                f"Now {state_label(c.state)}",
+                url=reverse("contract_detail", args=[c.pk]),
+            )
+        )
+    targets = [("operations.vendor", vendor.pk)]
+    targets += [("operations.contract", c.pk) for c in contracts]
+    out += _audit(targets)
+    return Timeline(
+        "vendor", vendor, vendor.name, True, reverse("vendor_detail", args=[vendor.pk]), out
+    )
+
+
+def _election(pk: int, user) -> Timeline:
+    from django.db.models import Count
+    from django.db.models.functions import TruncDate
+
+    from governance.models import Election, ElectionParticipation, ElectionResult
+
+    policy.require(user, "election.history")
+    election = Election.objects.filter(pk=pk).first()
+    if election is None:
+        raise Http404
+    out = _audit([("governance.election", election.pk)])
+    # How many ballots were cast each day: never which home or how.
+    with system_access("timeline: ballots cast per day, counts only"):
+        days = (
+            ElectionParticipation.objects.filter(election=election)
+            .annotate(day=TruncDate("cast_at"))
+            .values("day")
+            .annotate(n=Count("id"))
+            .order_by("day")
+        )
+        for row in days:
+            out.append(
+                Entry(
+                    _aware(row["day"]),
+                    "activity",
+                    f"{row['n']} ballot{'s' if row['n'] != 1 else ''} received",
+                    "Counts only: never which home or how it voted",
+                )
+            )
+        for r in ElectionResult.objects.filter(election=election):
+            out.append(Entry(r.recorded_at, "activity", "Result recorded", ""))
+    return Timeline(
+        "election",
+        election,
+        election.title,
+        True,
+        reverse("election_detail", args=[election.pk]),
+        out,
+    )
+
+
+BUILDERS = {
+    "lot": _lot,
+    "account": _account,
+    "vendor": _vendor,
+    "invoice": _invoice,
+    "election": _election,
+}
+
+
+def for_subject(kind: str, pk: int, user) -> Timeline:
+    if kind not in KINDS:
+        raise Http404
+    if not getattr(user, "is_authenticated", False):
+        raise Http404
+    if kind in ("arc", "violation", "request"):
+        timeline = _matter(kind, pk, user)
+    else:
+        timeline = BUILDERS[kind](pk, user)
+    timeline.entries.sort(key=lambda e: e.at, reverse=True)
+    timeline.entries = timeline.entries[:LIMIT]
+    return timeline

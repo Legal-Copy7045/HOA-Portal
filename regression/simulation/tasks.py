@@ -22,7 +22,12 @@ from regression.simulation.clock import Cron
 
 # Built-in housekeeping that needs a running worker (async, Procrastinate's own
 # job tables); the engine removes finished jobs itself.
-NOT_SIMULATED = {"core.tasks.remove_old_jobs": "Procrastinate housekeeping (async worker only)"}
+NOT_SIMULATED = {
+    "core.tasks.remove_old_jobs": "Procrastinate housekeeping (async worker only)",
+    # D107: the provider tests call the real providers, all outside the
+    # simulation (no network, D102); their logic is tested with fakes.
+    "core.tasks.provider_checks": "Provider tests (outside services; no network here)",
+}
 
 
 @dataclass
@@ -32,6 +37,13 @@ class Periodic:
     func: object
 
 
+def _zone(name: str, pid: str) -> str | None:
+    from community import site_time
+    from core import schedule
+
+    return site_time.name() if (name, pid) in schedule.LOCAL else None
+
+
 def periodic_tasks() -> list[Periodic]:
     from procrastinate.contrib.django import app
 
@@ -39,7 +51,9 @@ def periodic_tasks() -> list[Periodic]:
     for (name, _pid), p in sorted(app.periodic_registry.periodic_tasks.items()):
         if name in NOT_SIMULATED:
             continue
-        out.append(Periodic(name, Cron(p.cron), p.task.func))
+        # Daily jobs read their cron in the community's zone (0.48.0,
+        # core/schedule.py); the rest in UTC.
+        out.append(Periodic(name, Cron(p.cron, tz=_zone(name, _pid)), p.task.func))
     return out
 
 

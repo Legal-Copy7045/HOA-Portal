@@ -370,7 +370,12 @@ def _operating_out(months: list[datetime.date]) -> list[int]:
             )
             if offset % step == 0:
                 out[i] += contract.amount_cap_cents
-    return out
+    # D115: the adopted budget's operating expense for each month is the
+    # floor (snow removal in winter, not spread over the year).
+    from ledger.budget_versions import monthly_operating_expense
+
+    budgeted = monthly_operating_expense(months)
+    return [max(known, planned) for known, planned in zip(out, budgeted, strict=True)]
 
 
 def _reserve_plan_parts(months: list[datetime.date]):
@@ -560,4 +565,4 @@ def pdf(forecast: Forecast, *, title: str) -> bytes:
                 f"{_dollars(r.reserve_close):>16}{_dollars(r.reserve_target):>14}  {flag}",
             )
         )
-    return pdf_.render(paragraphs, title=title)
+    return pdf_.render(paragraphs, title=title, logo_pt=30)

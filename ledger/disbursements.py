@@ -396,7 +396,17 @@ def batch_state(batch: DisbursementBatch) -> BatchState:
     elif state.have >= state.needed:
         state.status = "approved"
         state.approved_at = approvals[state.needed - 1].created_at
+    elif approvals and _approved_alone(batch):
+        # Initial setup mode (D112): one board member completed it alone.
+        state.status = "approved"
+        state.approved_at = approvals[-1].created_at
     return state
+
+
+def _approved_alone(batch) -> bool:
+    from core import setup_mode
+
+    return setup_mode.approved_alone(batch, "disbursement.approve")
 
 
 @internal("disbursement state")
@@ -654,10 +664,12 @@ def propose_surplus(
     resolution_ref: str = "",
     by_check=(),
     note: str = "",
+    title: str = "",
     actor,
     request=None,
 ) -> DisbursementBatch:
-    """Propose a surplus distribution to every home with an owner."""
+    """Propose a surplus distribution to every home with an owner (also the
+    year-end credit of the reserve above the board's minimum, D115)."""
     require(actor, "disbursement.propose")
     ref = _resolution_check(resolution, resolution_ref)
     if not 2000 <= int(year) <= 2100:
@@ -670,7 +682,7 @@ def propose_surplus(
             )
     return _create(
         kind=DisbursementKind.SURPLUS,
-        title=f"Surplus distribution \u2013 {int(year)}",
+        title=(title or f"Surplus distribution \u2013 {int(year)}")[:120],
         total_cents=total_cents,
         lines=lines,
         note=note,
@@ -833,15 +845,25 @@ def approve(batch: DisbursementBatch, *, note: str = "", actor, request=None) ->
     person_id = roles_for(actor).person_id
     with transaction.atomic(), system_access("disbursement approval"):
         _lock(_BATCH_LOCK, batch.pk)
+        from core import setup_mode
+
         state = batch_state(batch)
         if state.status != "awaiting":
             raise DisbursementError("This disbursement is not waiting for approval.")
-        if batch.proposed_by_id == actor.pk:
+        proposer = batch.proposed_by_id == actor.pk
+        again = any(d.approver_id == actor.pk for d in state.approvals)
+        short = proposer or again or state.have + 1 < state.needed
+        alone = short and setup_mode.may_act_alone(actor, request)
+        if proposer and not alone:
             raise DisbursementError(
-                "You proposed this disbursement; a different board member must approve it."
+                setup_mode.refusal(
+                    "You proposed this disbursement; a different board member must approve it."
+                )
             )
-        if any(d.approver_id == actor.pk for d in state.approvals):
-            raise DisbursementError("You have already approved this disbursement.")
+        if again and not alone:
+            raise DisbursementError(
+                setup_mode.refusal("You have already approved this disbursement.")
+            )
         recipient = person_id is not None and person_id in recipient_person_ids(batch)
         if recipient and batch.kind != DisbursementKind.SURPLUS:
             raise DisbursementError(
@@ -854,14 +876,17 @@ def approve(batch: DisbursementBatch, *, note: str = "", actor, request=None) ->
             batch.resolution_id or batch.resolution_ref
         ):
             raise DisbursementError("A surplus distribution needs its board resolution.")
-        DisbursementDecision.objects.create(
-            batch=batch,
-            decision=DisbursementDecisionKind.APPROVE,
-            approver=actor,
-            is_recipient=recipient,
-            amount_cents=batch.total_cents,
-            note=_clean_text(note, 1000),
-        )
+        if not again:
+            DisbursementDecision.objects.create(
+                batch=batch,
+                decision=DisbursementDecisionKind.APPROVE,
+                approver=actor,
+                is_recipient=recipient,
+                amount_cents=batch.total_cents,
+                note=_clean_text(note, 1000),
+            )
+        if alone:
+            setup_mode.record_alone(actor, request, "disbursement.approve", batch)
         state = batch_state(batch)
         record_event(
             "disbursement.approval_given",
@@ -1038,8 +1063,16 @@ def issue_checks(
 ) -> list[DisbursementCheck]:
     """Record the checks written for the batch's lines (all still to issue,
     or ``line_ids``), numbered from ``first_number`` in address order. A
-    refund check posts its refund entry now, taking up the credit."""
+    refund check posts its refund entry now, taking up the credit. Refused in
+    initial setup mode on the production deployment (D112: no real money moves
+    while one person can approve everything)."""
+    from core import setup_mode
+
     require(actor, "disbursement.issue")
+    try:
+        setup_mode.refuse_real_money("disbursement_check")
+    except setup_mode.SetupModeError as exc:
+        raise DisbursementError(str(exc)) from exc
     _refuse_own_refund(actor, batch, "issue", request)
     if line_ids is None:
         # "Mark as issued" for the whole batch writes the checks this person
@@ -1145,6 +1178,11 @@ def mark_cleared(
     """The check cleared the bank (typed from the statement, or confirmed
     from a bank feed line of the same amount and number)."""
     require(actor, "disbursement.issue")
+    if bank_transaction is not None:
+        from ledger.bankfeeds import services as bank_services
+
+        if bank_services.is_voided(bank_transaction.pk):
+            raise DisbursementError(bank_services.VOIDED_LINE)  # BUG-004
     with system_access("check to clear"):
         line = DisbursementLine.objects.select_related("lot").get(pk=check.line_id)
     _refuse_payment(actor, [line], "clear", request)
@@ -1364,6 +1402,7 @@ def board_items(user) -> list:
                         reverse("disbursement_detail", args=[batch.pk]),
                         "warning",
                         nav="disbursements",
+                        decision=("disbursement", batch.pk),
                     )
                 )
         if can(user, "disbursement.propose"):

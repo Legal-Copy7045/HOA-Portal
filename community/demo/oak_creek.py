@@ -51,6 +51,12 @@ def seed() -> SeedResult:
         )
 
     long_ago = today() - datetime.timedelta(days=3 * 365)
+    # D111: the full demo seeds a record in every two-person state (an invoice
+    # waiting for its second approval, a vendor with one of two approvals), so
+    # it runs at the High security level; a fresh install starts at Medium.
+    from core import security_level
+
+    security_level.set_initial(security_level.HIGH)
     with transaction.atomic(), system_access("seed_demo"):
         owners_by_lot = {}
         for number in range(1, 45):
@@ -147,6 +153,12 @@ def seed() -> SeedResult:
     from ledger import demo_finance_options  # finance options (D80-D85)
 
     demo_finance_options.seed()
+    # Release 0.49.0: anomaly findings and a reserve minimum (D106, D115).
+    __import__("ledger.demo_anomalies").demo_anomalies.seed()
+    # D112: the full demo has setup complete, so two-person rules apply.
+    from core import setup_mode
+
+    setup_mode.mark_complete_for_demo()
     return SeedResult(
         summary=(
             "Demo data created: 44 lots, joint owners on lots 7 and 23, lot 31 "

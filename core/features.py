@@ -109,6 +109,7 @@ FEATURES: list[Feature] = [
         {
             "surveys",
             "survey_detail",
+            "committee_survey_create",
             "survey_action",
             "survey_question_action",
             "survey_results",
@@ -249,17 +250,20 @@ FEATURES: list[Feature] = [
             "reserve_summary",
         },
     ),
-    # Bank feed (bankfeeds, D32-bankfeeds): Teller's free tier or statement files.
+    # Bank feed (bankfeeds, D32-bankfeeds): SimpleFIN Bridge or statement files (D123).
     _f(
         "bank_feeds",
         "Bank feed",
-        "Bank lines from Teller (free tier) or statement files, matched for reconciliation.",
+        "Bank lines from SimpleFIN Bridge or statement files (CSV, Excel, OFX, PDF), matched "
+        "for reconciliation.",
         {
             "bank_feed",
             "bank_connect",
             "bank_sync",
             "bank_disconnect",
             "bank_import",
+            "bank_import_review",
+            "bank_import_file",
             "bank_account_add",
             "bank_match",
         },
@@ -311,6 +315,8 @@ FEATURES: list[Feature] = [
             "books_close",
             "books_action",
             "books_accounts",
+            "books_opening_evidence",
+            "books_workbench",
             "books_coding",
             "accounting_quickbooks",
         },
@@ -329,7 +335,18 @@ FEATURES: list[Feature] = [
             "year_end_package",
             "tax_worksheet",
             "tax_download",
+            "audit_exports",
+            "audit_export_download",
         },
+    ),
+    # Financial anomaly checks (D106): explainable daily rules.
+    _f(
+        "anomaly_checks",
+        "Financial anomaly checks",
+        "A daily check of the books with plain rules: duplicate invoices, payments soon after "
+        "a payee change, unusual amounts, large owner credits, bank balances without lines, "
+        "funds below zero and more. The board reviews each finding.",
+        {"anomalies", "anomaly_detail"},
     ),
     # --- Finance gaps (D75-D78) ---
     _f(
@@ -502,6 +519,26 @@ FEATURES: list[Feature] = [
         },
         default=False,
     ),
+    # Electronic signatures (D121): board acknowledgements signed in the portal.
+    _f(
+        "esign",
+        "Electronic signatures",
+        "The board sends documents to sign (conflict-of-interest disclosures, codes of conduct, "
+        "minutes sign-off...); signers confirm with their passkey or authenticator app, and the "
+        "signed PDF with its certificate page is filed in the library. Anyone signed in can "
+        "check a copy on Verify a signed document.",
+        {
+            "signatures",
+            "signature_new",
+            "signature_standing",
+            "signature_verify",
+            "signature_sign",
+            "signature_detail",
+            "signature_action",
+            "signature_original",
+            "signature_signed",
+        },
+    ),
 ]
 BY_KEY = {f.key: f for f in FEATURES}
 # Shared endpoints that act on another feature's records, by their "kind"
@@ -519,6 +556,7 @@ BY_URL = {name: f.key for f in FEATURES for name in f.url_names}
 # (the page itself leaves out the parts that are off).
 ANY_OF = {
     "voting": frozenset({"votes", "elections", "surveys"}),
+    "voting_manage": frozenset({"votes", "elections", "surveys"}),
     # Budget and reserves (streamlining): the budget and the reserve summary.
     "owner_budget": frozenset({"owner_budget", "reserves", "owner_finance_dashboard"}),
 }

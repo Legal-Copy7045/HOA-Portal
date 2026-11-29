@@ -139,16 +139,17 @@ def test_hub_entry_is_current_on_its_pages_and_its_group_opens(client, w):
     work = [s for s in nav(response) if s["work"]]
     assert not [s for s in work if s["open"]]
     assert not admin["open"]
-    # Staff start with My home and Community closed (WT-040); owners keep them open.
-    assert not section(response, "My home")["open"]
-    assert not section(response, "Community")["open"]
+    # Homeowner Mode draws what an owner sees, My home and Community open (D116).
+    client.post(reverse("ui_mode"), {"mode": "home", "next": "/"})
+    mine = client.get(reverse("home"))
+    assert section(mine, "My home")["open"] and section(mine, "Community")["open"]
     client.force_login(w["owner"])
     owner = client.get(reverse("home"))
     assert section(owner, "My home")["open"] and section(owner, "Community")["open"]
     client.force_login(w["board"])
     html = response.content.decode()
     assert '<details class="nav-section nav-group" data-nav-group="association"' in html
-    assert 'data-nav-group="my-home"' in html
+    assert 'data-nav-group="my-home"' in mine.content.decode()
 
 
 def test_voting_entry_current_on_votes_and_elections(client, w):
@@ -218,32 +219,33 @@ def test_nav_labels_match_page_headings(client, w):
     from core.tests.test_nav_streamline import role_users
 
     wrong = []
+    from core.tests.test_nav_streamline import _draw
+
     for role, user in role_users(w["board"]).items():
-        client.force_login(user)
-        response = client.get(reverse("home"))
-        for s in nav(response):
-            for item in s["items"]:
-                if item["label"] == "Dashboard":  # the greeting
-                    continue
-                pairs = [(item["label"], item["url"])]
-                for hub in ("settings_hub", "community_info", "finance_more"):
-                    if item["url"] == reverse(hub):
-                        links = navigation.hub_links(response.wsgi_request, hub)
-                        # The board's Settings front shows the setup steps
-                        # instead of these tiles (WT-004).
-                        pairs += [
-                            (link["label"], link["url"])
-                            for link in links
-                            if link["name"] not in navigation.COVERED_BY_SETUP
-                        ]
-                for label, url in pairs:
-                    h1 = _h1(client, url)
-                    if (
-                        h1 != label
-                        and label not in H1_PENDING
-                        and (label, h1) not in H1_PENDING_PAIRS
-                    ):
-                        wrong.append((role, label, h1))
+        for _mode, response in _draw(client, user):
+            for s in nav(response):
+                for item in s["items"]:
+                    if item["label"] == "Dashboard":  # the greeting
+                        continue
+                    pairs = [(item["label"], item["url"])]
+                    for hub in ("settings_hub", "community_info", "finance_more"):
+                        if item["url"] == reverse(hub):
+                            links = navigation.hub_links(response.wsgi_request, hub)
+                            # The board's Settings front shows the setup steps
+                            # instead of these tiles (WT-004).
+                            pairs += [
+                                (link["label"], link["url"])
+                                for link in links
+                                if link["name"] not in navigation.COVERED_BY_SETUP
+                            ]
+                    for label, url in pairs:
+                        h1 = _h1(client, url)
+                        if (
+                            h1 != label
+                            and label not in H1_PENDING
+                            and (label, h1) not in H1_PENDING_PAIRS
+                        ):
+                            wrong.append((role, label, h1))
     assert not wrong, wrong
 
 
@@ -271,8 +273,9 @@ def test_nav_items_built_once_per_request(client, w):
 
 def test_dashboard_todos_come_before_tiles_and_use_mine(client, w):
     client.force_login(w["board"])
+    client.post(reverse("ui_mode"), {"mode": "home", "next": "/"})
     html = client.get(reverse("home")).content.decode()
-    # A board member with a home: two headed parts, to-dos before tiles (D64).
+    # A board member with a home: Homeowner Mode's part, to-dos before tiles (D64, D116).
     assert html.index('id="part-') < html.index('class="stat')
     assert f'href="{reverse("arc_list")}?mine=1"' in html
     assert f'href="{reverse("violations")}?mine=1"' in html

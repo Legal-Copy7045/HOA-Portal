@@ -1,0 +1,2226 @@
+"""The board agenda, "Send for board approval", and publishing a meeting's
+agenda and minutes (D124).
+
+* **Inbox.** Items waiting for the board: fed by the approval sources
+  (governance/agenda_sources.py, ``sync_sources``), added by a board member
+  or the manager (``add_item``, also onto a meeting's agenda during the
+  meeting), or asked for by an owner (``request_topic``).
+* **Send for board approval** (``send``, board only): decide without a
+  meeting by written consent, open for rule ``board.consent_days``, under
+  rule ``board.action_without_meeting`` (unanimous unless the Bylaws allow a
+  majority, cited); never for a kind in rule ``board.open_meeting_items``.
+  Or put it on the next board meeting, where a board member records each
+  member's vote (``record_meeting_votes``). A board member whose own home is
+  the subject abstains and is left out of the count. A passed public item is
+  a numbered ``Resolution`` (append-only); the source is updated through its
+  adoption point. A failed or lapsed item comes back to the agenda; a lapsed
+  written consent moves to the next board meeting.
+* **Private items** (executive session) are the board's alone. Owners see
+  one generic line per meeting ("Executive session: confidential matters"),
+  never a title, topic, count or position; a private decision gets a
+  board-only record number (``EX-<year>-<n>``) so the public resolution
+  numbers have no gaps, and only an outcome the board writes for
+  publication becomes a public resolution, when it publishes.
+* **Publishing** (``publish``, board only): the published content (JSON,
+  shown by the owners' meeting archive), a PDF filed in the owners' library
+  (the official copy, hashed) and a board-only executive session PDF.
+
+Every service takes an explicit actor and checks ``core.policy``; audit
+metadata carries ids, flags and counts only.
+"""
+
+from __future__ import annotations
+
+import datetime
+import hashlib
+from collections.abc import Callable
+
+from django.conf import settings
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import transaction
+from django.db.models import Max, Q
+from django.urls import reverse
+from django.utils import timezone
+
+from audit.services import record_event
+from community.models import BoardSeat, Person
+from community.rules import (
+    BOARD_ITEM_KINDS,
+    EXECUTIVE_TOPICS,
+    MAJORITY,
+    REGISTRY,
+    UNANIMOUS,
+    choice_values,
+    rule,
+    rule_with_citation,
+)
+from core import conflicts, pdf
+from core.policy import SYSTEM, can, require, roles_for
+from core.scoping import system_access
+from core.text import single_line
+from governance import agenda_sources
+from governance.models import (
+    AgendaItem,
+    AgendaState,
+    BoardDecision,
+    BoardDecisionResult,
+    BoardVote,
+    DecisionOutcome,
+    DecisionPath,
+    Meeting,
+    MeetingKind,
+    MeetingMinutesNotes,
+    MeetingPublication,
+    MeetingStatus,
+    ResolutionKind,
+    TopicRequest,
+    TopicRequestState,
+    VoteChoice,
+)
+from governance.models_agenda import OPEN_STATES, TOPIC_OPEN_STATES, TOPIC_TAGS
+
+KIND_LABELS = dict(BOARD_ITEM_KINDS)
+TOPIC_LABELS = dict(EXECUTIVE_TOPICS)
+TAG_LABELS = dict(TOPIC_TAGS)
+# What owners see for private items: one line per meeting, nothing more.
+EXECUTIVE_LINE = "Executive session: confidential matters"
+PRIVATE_RESOLUTION_TITLE = "Decision taken in executive session"
+MAX_OPEN_TOPIC_REQUESTS = 3
+OWNERS_FOLDER = "Board meeting agendas and minutes"
+BOARD_FOLDER = "Executive session minutes (board)"
+GENERIC_SUBJECT = "A board decision is waiting for your approval"
+
+
+class AgendaError(ValueError):
+    pass
+
+
+# The check a written-consent signature needs: the e-signature service's own
+# (0.48.0, documents.esign.signing_method): True when the signer has just
+# confirmed it is them with a passkey or an authenticator app
+# (core/fresh_mfa.py), the same check an electronic signature needs. A
+# written consent stays a signed vote on the motion (not a PDF envelope):
+# its unanimous or majority rule and deadline are the agenda's. The service
+# refuses a signature the caller did not confirm.
+def _fresh(request) -> bool:
+    from documents import esign
+
+    return esign.signing_method(request) is not None
+
+
+SIGNING_CHECK: Callable[[object], bool] = _fresh
+
+
+def _items():
+    return AgendaItem.objects.unscoped("board agenda service")
+
+
+def _user(actor):
+    return None if actor is SYSTEM else actor
+
+
+def _person(actor) -> Person | None:
+    if actor is SYSTEM or actor is None:
+        return None
+    with system_access("agenda: person of actor"):
+        return Person.objects.filter(user=actor).first()
+
+
+def serving_people() -> list[Person]:
+    with system_access("agenda: serving board members"):
+        ids = BoardSeat.objects.active().values_list("person_id", flat=True)
+        return list(Person.objects.filter(pk__in=ids).select_related("user").order_by("pk"))
+
+
+def _email(person) -> str:
+    if person.user_id and person.user.email:
+        return person.user.email
+    return person.email or ""
+
+
+def _link(name, *args) -> str:
+    return settings.PORTAL_BASE_URL + reverse(name, args=args)
+
+
+def _set_state(item, state, note=None, **fields):
+    values = {"state": state, "state_changed_at": timezone.now(), **fields}
+    if note is not None:
+        values["outcome_note"] = note[:300]
+    _items().filter(pk=item.pk).update(**values)
+    for key, value in values.items():
+        setattr(item, key, value)
+
+
+# --- Rules ---------------------------------------------------------------------------------
+
+
+def consent_rule() -> tuple[str, str]:
+    """(unanimous | majority, citation). Majority only with a citation: a
+    value saved without one is treated as unanimous (D124)."""
+    value, citation = rule_with_citation("board.action_without_meeting")
+    value = value or UNANIMOUS
+    if value == MAJORITY and not (citation or "").strip():
+        value = UNANIMOUS
+    if value == UNANIMOUS and not citation:
+        from community.pa_law import guide
+
+        citation = guide("board.action_without_meeting").fallback_citation
+    return value, citation or ""
+
+
+def open_meeting_kinds() -> set[str]:
+    raw = rule("board.open_meeting_items")
+    return set(choice_values(REGISTRY["board.open_meeting_items"], raw or ""))
+
+
+def allowed_topics() -> list[tuple[str, str]]:
+    raw = rule("board.executive_session_topics")
+    keys = set(choice_values(REGISTRY["board.executive_session_topics"], raw or ""))
+    return [(k, label) for k, label in EXECUTIVE_TOPICS if k in keys]
+
+
+def consent_offered(item) -> bool:
+    return item.needs_decision and item.kind not in open_meeting_kinds()
+
+
+def kind_label(kind: str) -> str:
+    source = agenda_sources.SOURCES.get(kind)
+    return KIND_LABELS.get(kind) or (source.label if source else kind.replace("_", " "))
+
+
+# --- The inbox -----------------------------------------------------------------------------
+
+
+def sync_sources(*, actor=SYSTEM) -> int:
+    """Add an item for each source record waiting for the board; withdraw
+    items whose record no longer waits (decided on its own page) while the
+    item is still only proposed. Returns how many were added."""
+    added = 0
+    from core import features
+
+    for source in list(agenda_sources.SOURCES.values()):
+        if source.feature and not features.enabled(source.feature):
+            continue
+        pending = {obj.pk: obj for obj in source.pending()}
+        open_items = {
+            i.source_id: i for i in _items().filter(source_key=source.key, state__in=OPEN_STATES)
+        }
+        for pk, obj in pending.items():
+            if pk in open_items:
+                continue
+            with transaction.atomic():
+                item = AgendaItem.objects.create(
+                    kind=source.kind,
+                    title=single_line(source.title(obj))[:200],
+                    description=source.describe(obj),
+                    source_key=source.key,
+                    source_id=pk,
+                    motion_text=source.motion(obj),
+                    private=bool(source.private_topic),
+                    private_topic=source.private_topic,
+                    private_locked=bool(source.private_topic),
+                    position=_next_position(None),
+                )
+                record_event(
+                    "agenda.item_added",
+                    actor=_user(actor),
+                    target=item,
+                    metadata={
+                        "item_id": item.pk,
+                        "private": item.private,
+                        "source": True,
+                        "at_meeting": False,
+                    },
+                )
+            added += 1
+        for pk, item in open_items.items():
+            if pk not in pending and item.state == AgendaState.PROPOSED and item.meeting_id is None:
+                _set_state(
+                    item, AgendaState.WITHDRAWN, "No longer waiting (decided on its own page)"
+                )
+                record_event(
+                    "agenda.item_withdrawn",
+                    actor=_user(actor),
+                    target=item,
+                    metadata={"item_id": item.pk},
+                )
+    from governance import govcal
+
+    return added + govcal.sync()
+
+
+def propose(source_key: str, obj, *, actor=SYSTEM, request=None) -> AgendaItem:
+    """Put one source record on the agenda now (the hook for the year-end
+    process: a new reserve minimum, a sweep to reserve, an owner credit
+    proposal, each its own source, item and resolution). Idempotent: the
+    open item is returned if there is one."""
+    source = agenda_sources.SOURCES[source_key]
+    existing = (
+        _items().filter(source_key=source_key, source_id=obj.pk, state__in=OPEN_STATES).first()
+    )
+    if existing is not None:
+        return existing
+    with transaction.atomic():
+        item = AgendaItem.objects.create(
+            kind=source.kind,
+            title=single_line(source.title(obj))[:200],
+            description=source.describe(obj),
+            source_key=source.key,
+            source_id=obj.pk,
+            motion_text=source.motion(obj),
+            private=bool(source.private_topic),
+            private_topic=source.private_topic,
+            private_locked=bool(source.private_topic),
+            position=_next_position(None),
+            created_by=_user(actor),
+        )
+        record_event(
+            "agenda.item_added",
+            actor=_user(actor),
+            request=request,
+            target=item,
+            metadata={
+                "item_id": item.pk,
+                "private": item.private,
+                "source": True,
+                "at_meeting": False,
+            },
+        )
+    return item
+
+
+def inbox(user, *, show: str = "open"):
+    """The board agenda for the board and the manager (private items
+    included). ``show``: open | done."""
+    if not can(user, "agenda.view"):
+        return []
+    rows = AgendaItem.objects.for_user(user).select_related("meeting", "resolution")
+    if show == "done":
+        rows = rows.exclude(state__in=OPEN_STATES).order_by("-state_changed_at")[:200]
+    else:
+        rows = rows.filter(state__in=OPEN_STATES).order_by("meeting__starts_at", "position", "pk")
+    return list(rows)
+
+
+def _next_position(meeting) -> int:
+    top = _items().filter(meeting=meeting).aggregate(m=Max("position"))["m"]
+    return (top or 0) + 1
+
+
+def _clean_private(private, topic, reason, *, locked=False) -> tuple[bool, str, str]:
+    if not private:
+        if locked:
+            raise AgendaError("This item is about a named owner or home: it stays private.")
+        return False, "", ""
+    allowed = dict(allowed_topics())
+    if topic not in allowed:
+        raise AgendaError(
+            "Choose why this item is private (executive session): one of the topics your "
+            "governing rules allow."
+        )
+    reason = single_line(reason or "")[:200]
+    if topic == "other" and not reason:
+        raise AgendaError("Say briefly why this matter is confidential.")
+    return True, topic, reason
+
+
+def _clean_tags(tags) -> str:
+    chosen = {t for t in (tags or []) if t in TAG_LABELS}
+    return ",".join(k for k, _label in TOPIC_TAGS if k in chosen)
+
+
+def _check_meeting_open(meeting) -> None:
+    if meeting.status != MeetingStatus.SCHEDULED:
+        raise AgendaError("Items can be added only to a meeting that is still scheduled.")
+
+
+def add_item(
+    *,
+    title: str,
+    description: str = "",
+    kind: str = "other",
+    meeting=None,
+    needs_decision: bool = False,
+    motion_text: str = "",
+    private: bool = False,
+    private_topic: str = "",
+    private_reason: str = "",
+    subject_lot=None,
+    tags=(),
+    document_ids=(),
+    actor,
+    request=None,
+) -> AgendaItem:
+    """Any board member or the manager adds an item: to the inbox, or to a
+    scheduled meeting's agenda (during the meeting too: "added at the
+    meeting"). An item about one home is private and stays so."""
+    require(actor, "agenda.prepare")
+    title = single_line(title)[:200]
+    if not title:
+        raise AgendaError("An agenda item needs a title.")
+    if kind not in KIND_LABELS:
+        raise AgendaError("Choose what kind of item it is.")
+    if meeting is not None:
+        _check_meeting_open(meeting)
+    locked = subject_lot is not None
+    if locked and not private:
+        private, private_topic = True, private_topic or "personnel"
+    private, private_topic, private_reason = _clean_private(private, private_topic, private_reason)
+    with transaction.atomic():
+        item = AgendaItem.objects.create(
+            kind=kind,
+            title=title,
+            description=(description or "").strip()[:5000],
+            meeting=meeting,
+            position=_next_position(meeting),
+            added_at_meeting=bool(meeting and timezone.now() >= meeting.starts_at),
+            needs_decision=bool(needs_decision),
+            motion_text=(motion_text or "").strip()[:5000],
+            private=private,
+            private_topic=private_topic,
+            private_reason=private_reason,
+            private_locked=locked,
+            subject_lot=subject_lot,
+            tags="" if private else _clean_tags(tags),
+            created_by=_user(actor),
+            state=AgendaState.SENT if (meeting and needs_decision) else AgendaState.PROPOSED,
+        )
+        _set_documents(item, document_ids, actor)
+        record_event(
+            "agenda.item_added",
+            actor=_user(actor),
+            request=request,
+            target=item,
+            metadata={
+                "item_id": item.pk,
+                "private": item.private,
+                "source": False,
+                "at_meeting": item.added_at_meeting,
+            },
+        )
+    return item
+
+
+def _set_documents(item, document_ids, actor) -> None:
+    from documents.models import Document
+
+    ids = {int(i) for i in document_ids or () if str(i).isdigit()}
+    if not ids:
+        return
+    docs = list(Document.objects.for_user(actor).filter(pk__in=ids))
+    if len(docs) != len(ids):
+        raise AgendaError("One of the chosen documents can't be attached.")
+    item.documents.add(*docs)
+
+
+def item_documents(item, user):
+    from documents.models import Document
+
+    ids = AgendaItem.documents.through.objects.filter(agendaitem_id=item.pk).values_list(
+        "document_id", flat=True
+    )
+    return list(
+        Document.objects.for_user(user).filter(pk__in=list(ids)).select_related("current_version")
+    )
+
+
+EDITABLE = (AgendaState.PROPOSED, AgendaState.FAILED, AgendaState.LAPSED, AgendaState.SENT)
+
+
+def _open_consent(item):
+    return (
+        BoardDecision.objects.filter(item=item, path=DecisionPath.CONSENT, result__isnull=True)
+        .order_by("-pk")
+        .first()
+    )
+
+
+def update_item(
+    item,
+    *,
+    title: str,
+    description: str,
+    motion_text: str,
+    needs_decision: bool,
+    private: bool,
+    private_topic: str = "",
+    private_reason: str = "",
+    tags=(),
+    document_ids=(),
+    actor,
+    request=None,
+) -> AgendaItem:
+    """Edit an item's draft (board or manager) until it is decided. A written
+    consent already sent keeps the text the board was asked to approve."""
+    require(actor, "agenda.prepare")
+    if item.state not in EDITABLE or _open_consent(item) is not None:
+        raise AgendaError("This item can no longer be changed.")
+    title = single_line(title)[:200]
+    if not title:
+        raise AgendaError("An agenda item needs a title.")
+    private, private_topic, private_reason = _clean_private(
+        private, private_topic, private_reason, locked=item.private_locked
+    )
+    with transaction.atomic():
+        _items().filter(pk=item.pk).update(
+            title=title,
+            description=(description or "").strip()[:5000],
+            motion_text=(motion_text or "").strip()[:5000],
+            needs_decision=bool(needs_decision),
+            private=private,
+            private_topic=private_topic,
+            private_reason=private_reason,
+            tags="" if private else _clean_tags(tags),
+            publish_outcome=item.publish_outcome and private,
+        )
+        _set_documents(item, document_ids, actor)
+        record_event(
+            "agenda.item_changed",
+            actor=_user(actor),
+            request=request,
+            target=item,
+            metadata={"item_id": item.pk, "private": private},
+        )
+    item.refresh_from_db()
+    return item
+
+
+def set_public_outcome(item, *, publish: bool, text: str = "", actor, request=None):
+    """For a private item: whether its outcome is published, with the text
+    the board writes for owners (it names no home, owner or vendor unless
+    the board deliberately writes one). Shown on the publish preview."""
+    require(actor, "agenda.publish")
+    if not item.private:
+        raise AgendaError("Public items are published in full.")
+    text = (text or "").strip()[:3000]
+    if publish and not text:
+        raise AgendaError("Write the outcome as owners should read it.")
+    if item.resolution_id:
+        raise AgendaError("This outcome has already been published.")
+    _items().filter(pk=item.pk).update(publish_outcome=bool(publish), public_outcome_text=text)
+    item.publish_outcome, item.public_outcome_text = bool(publish), text
+    record_event(
+        "agenda.item_changed",
+        actor=actor,
+        request=request,
+        target=item,
+        metadata={"item_id": item.pk, "private": True},
+    )
+    return item
+
+
+# --- Discuss offline ---------------------------------------------------------------------------
+
+
+def start_offline(item, *, until=None, actor, request=None) -> AgendaItem:
+    """The board discusses an item offline: board-only comments until a
+    date, then it sends it for approval, puts it on a meeting, or closes an
+    owner's topic with a reply two board members agree."""
+    require(actor, "agenda.send")
+    if item.state not in (AgendaState.PROPOSED, AgendaState.FAILED, AgendaState.LAPSED):
+        raise AgendaError("Only an item waiting on the agenda can be discussed offline.")
+    _refuse_own(actor, item, "offline", request)
+    today = timezone.localdate()
+    until = until or today + datetime.timedelta(days=int(rule("board.consent_days") or 7))
+    if until < today:
+        raise AgendaError("Choose a date from today on.")
+    _items().filter(pk=item.pk).update(offline=True, offline_until=until)
+    item.offline, item.offline_until = True, until
+    _topic_follows(item, actor, considering=True)
+    record_event(
+        "agenda.item_changed",
+        actor=actor,
+        request=request,
+        target=item,
+        metadata={"item_id": item.pk, "private": item.private},
+    )
+    _tell_board(item, actor, "A board item is being discussed offline")
+    return item
+
+
+def _tell_board(item, actor, subject) -> None:
+    from comms.notify import send_now
+
+    me = _person(actor)
+    send_now(
+        [_email(p) for p in serving_people() if me is None or p.pk != me.pk],
+        subject=subject,
+        body=f"{subject} on the board agenda.\n\n{_link('agenda_item', item.pk)}\n",
+        board=True,
+    )
+
+
+def add_comment(item, *, body: str, actor, request=None):
+    """A board member's comment on an item discussed offline (board only)."""
+    from governance.models import AgendaComment
+
+    require(actor, "agenda.decide")
+    if not item.offline:
+        raise AgendaError("Comments are for items the board discusses offline.")
+    _refuse_own(actor, item, "comment", request)
+    body = (body or "").strip()[:5000]
+    if not body:
+        raise AgendaError("Write your comment.")
+    comment = AgendaComment.objects.create(item=item, author=actor, body=body)
+    record_event(
+        "agenda.item_changed",
+        actor=actor,
+        request=request,
+        target=item,
+        metadata={"item_id": item.pk, "private": item.private},
+    )
+    _tell_board(item, actor, "A board member commented on an agenda item")
+    return comment
+
+
+def comments(item) -> list:
+    from governance.models import AgendaComment
+
+    return list(AgendaComment.objects.filter(item=item).select_related("author"))
+
+
+def propose_reply(item, *, text: str, actor, request=None):
+    """Propose the reply that closes an owner's topic offline; a second
+    board member must agree before it goes."""
+    from governance.models import AgendaReply
+
+    require(actor, "agenda.decide")
+    req = topic_request_for_item(item)
+    if req is None or req.state not in TOPIC_OPEN_STATES:
+        raise AgendaError("Only an owner's topic waiting for an answer is closed with a reply.")
+    _refuse_own(actor, item, "reply", request)
+    text = (text or "").strip()[:3000]
+    if not text:
+        raise AgendaError("Write the reply the owner will read.")
+    reply = AgendaReply.objects.create(item=item, text=text, proposed_by=actor)
+    record_event(
+        "agenda.item_changed",
+        actor=actor,
+        request=request,
+        target=item,
+        metadata={"item_id": item.pk, "private": item.private},
+    )
+    _tell_board(item, actor, "A reply to an owner's topic needs a second board member")
+    return reply
+
+
+def pending_reply(item):
+    from governance.models import AgendaReply
+
+    return (
+        AgendaReply.objects.filter(item=item, agreement__isnull=True)
+        .select_related("proposed_by")
+        .first()
+    )
+
+
+def agree_reply(reply, *, actor, request=None):
+    """A second board member agrees the reply: the topic is closed and the
+    owner gets the reply (never the board's comments)."""
+    from governance.models import AgendaReplyAgreement
+
+    require(actor, "agenda.decide")
+    item = reply.item
+    if reply.proposed_by_id == actor.pk:
+        raise AgendaError("A second board member must agree the reply.")
+    _refuse_own(actor, item, "reply", request)
+    req = topic_request_for_item(item)
+    with transaction.atomic():
+        AgendaItem.objects.unscoped("lock").select_for_update().filter(pk=item.pk).first()
+        if req is None or req.state not in TOPIC_OPEN_STATES:
+            raise AgendaError("This topic has already been answered.")
+        if AgendaReplyAgreement.objects.filter(reply=reply).exists():
+            raise AgendaError("This reply has already been agreed.")
+        AgendaReplyAgreement.objects.create(reply=reply, agreed_by=actor)
+        TopicRequest.objects.unscoped("answer").filter(pk=req.pk).update(
+            state=TopicRequestState.ANSWERED,
+            board_reply=reply.text,
+            decided_by=actor,
+            decided_at=timezone.now(),
+        )
+        _items().filter(pk=item.pk).update(offline=False)
+        _set_state(item, AgendaState.NOTED, "Closed with a reply to the owner")
+        record_event(
+            "agenda.topic_decided",
+            actor=actor,
+            request=request,
+            target=req,
+            metadata={"request_id": req.pk, "decision": "answered"},
+        )
+        _notify_requester(
+            req,
+            "The board's reply to your topic",
+            f"The board's reply to your topic \u201c{req.title}\u201d:\n\n{reply.text}\n\n"
+            f"{_link('my_topic_requests')}\n",
+        )
+    return req
+
+
+def offline_waiting(user) -> list:
+    """Items discussed offline this board member has not commented on yet,
+    and replies waiting for a second board member (My items)."""
+    from governance.models import AgendaComment, AgendaReply
+
+    if not can(user, "agenda.decide"):
+        return []
+    out = []
+    for item in _items().filter(offline=True, state__in=OPEN_STATES):
+        subject = _subject(item)
+        if subject is not None and conflicts.own_matter(user, subject):
+            continue
+        reply = AgendaReply.objects.filter(item=item, agreement__isnull=True).first()
+        if reply is not None and reply.proposed_by_id != user.pk:
+            out.append((item, "reply"))
+        elif not AgendaComment.objects.filter(item=item, author=user).exists():
+            out.append((item, "comment"))
+    return out
+
+
+def topic_status(req) -> str:
+    """What the owner who asked reads: never the board's comments."""
+    item = req.agenda_item
+    if req.state == TopicRequestState.ACCEPTED and item is not None and item.meeting_id:
+        when = timezone.localtime(item.meeting.starts_at)
+        return f"On the agenda of the board meeting on {when:%B} {when.day}, {when.year}"
+    if req.state == TopicRequestState.SUBMITTED and item is not None and item.offline:
+        return TopicRequestState.CONSIDERING.label
+    return req.get_state_display()
+
+
+def withdraw_item(item, *, actor, request=None) -> AgendaItem:
+    require(actor, "agenda.send")
+    if item.state not in OPEN_STATES or item.state == AgendaState.ADOPTED:
+        raise AgendaError("This item is already closed.")
+    with transaction.atomic():
+        AgendaItem.objects.unscoped("lock").select_for_update().filter(pk=item.pk).first()
+        open_consent = _open_consent(item)
+        if open_consent is not None:
+            _result(open_consent, DecisionOutcome.WITHDRAWN, "withdrawn", actor)
+        _set_state(item, AgendaState.WITHDRAWN, "Withdrawn by the board")
+        req = TopicRequest.objects.unscoped("topic of item").filter(agenda_item=item).first()
+        if req is not None and req.state in TOPIC_OPEN_STATES:
+            TopicRequest.objects.unscoped("withdraw").filter(pk=req.pk).update(
+                state=TopicRequestState.WITHDRAWN
+            )
+        record_event(
+            "agenda.item_withdrawn",
+            actor=actor,
+            request=request,
+            target=item,
+            metadata={"item_id": item.pk},
+        )
+    return item
+
+
+# --- Own matters ---------------------------------------------------------------------------
+
+
+def _subject(item):
+    """The matter an item is about, for the own-matter rule: the source
+    record (a collection case), else the item itself (its home), else the
+    owner's topic request."""
+    source = agenda_sources.source_for(item)
+    if source is not None:
+        obj = agenda_sources.source_object(item)
+        subject = source.subject(obj) if obj is not None else None
+        if subject is not None:
+            return subject
+    if item.subject_lot_id:
+        return item
+    with system_access("agenda: topic request of item"):
+        req = TopicRequest.objects.filter(agenda_item=item).first()
+    return req
+
+
+def _is_own(person, item) -> bool:
+    subject = _subject(item)
+    if subject is None or person.user_id is None:
+        return False
+    return conflicts.own_matter(person.user, subject)
+
+
+def _refuse_own(actor, item, action, request):
+    subject = _subject(item)
+    if subject is not None:
+        conflicts.refuse(
+            actor, subject, area="agenda", action=action, request=request, error=AgendaError
+        )
+
+
+def voters(item) -> tuple[list[Person], list[Person]]:
+    """(eligible, excluded): serving board members, and those whose own
+    matter it is (they abstain and are left out of the count)."""
+    eligible, excluded = [], []
+    for person in serving_people():
+        (excluded if _is_own(person, item) else eligible).append(person)
+    return eligible, excluded
+
+
+def _doc_hashes(item) -> list[dict]:
+    from documents.models import Document
+
+    ids = AgendaItem.documents.through.objects.filter(agendaitem_id=item.pk).values_list(
+        "document_id", flat=True
+    )
+    with system_access("agenda: document hashes"):
+        docs = Document.objects.filter(pk__in=list(ids)).select_related("current_version")
+        return [
+            {
+                "document_id": d.pk,
+                "version": d.current_version.number if d.current_version else None,
+                "sha256": d.current_version.sha256 if d.current_version else "",
+            }
+            for d in docs
+        ]
+
+
+# --- Send for board approval -----------------------------------------------------------------
+
+
+def draft_motion(item) -> str:
+    if item.motion_text.strip():
+        return item.motion_text
+    return f"Resolved, that the board approves: {item.title}."
+
+
+def next_board_meeting(item=None):
+    kinds = [MeetingKind.BOARD]
+    if item is not None and item.private:
+        kinds.append(MeetingKind.EXECUTIVE)
+    return (
+        Meeting.objects.filter(
+            kind__in=kinds, status=MeetingStatus.SCHEDULED, starts_at__gt=timezone.now()
+        )
+        .order_by("starts_at", "pk")
+        .first()
+    )
+
+
+def send(item, *, path: str, motion_text: str = "", meeting=None, actor, request=None):
+    """Send an item for board approval: a written consent (without a
+    meeting) or the next board meeting's agenda. Board only, never on one's
+    own matter. Returns the consent's ``BoardDecision`` or the meeting."""
+    require(actor, "agenda.send")
+    if item.state not in (AgendaState.PROPOSED, AgendaState.FAILED, AgendaState.LAPSED):
+        raise AgendaError("This item has already been sent or decided.")
+    _refuse_own(actor, item, "send", request)
+    text = (motion_text or draft_motion(item)).strip()[:5000]
+    if not text:
+        raise AgendaError("Write the resolution the board is asked to approve.")
+    # 0.48.0: a source may refuse to be sent (a budget that does not
+    # balance), and the figures sent are captured so that exactly those are
+    # adopted (BUG-003).
+    source = agenda_sources.source_for(item)
+    obj = agenda_sources.source_object(item)
+    if source is not None and obj is not None:
+        reason = source.blocked(obj)
+        if reason:
+            raise AgendaError(reason)
+        mark = source.fingerprint(obj)[:64]
+        _items().filter(pk=item.pk).update(source_fingerprint=mark)
+        item.source_fingerprint = mark
+    if path == DecisionPath.CONSENT:
+        if not item.needs_decision:
+            # An owner's topic or a reminder becomes a decision once the
+            # board writes a motion for it.
+            _items().filter(pk=item.pk).update(needs_decision=True)
+            item.needs_decision = True
+        result = _send_consent(item, text, actor, request)
+        _end_offline(item)
+        _topic_follows(item, actor, considering=True)
+        return result
+    if path == DecisionPath.MEETING:
+        result = _send_to_meeting(item, text, meeting, actor, request)
+        _end_offline(item)
+        _topic_follows(item, actor, meeting=result)
+        return result
+    raise AgendaError("Choose how the board decides.")
+
+
+def _end_offline(item) -> None:
+    if item.offline:
+        _items().filter(pk=item.pk).update(offline=False)
+        item.offline = False
+
+
+def _topic_follows(item, actor, *, considering=False, meeting=None) -> None:
+    """An owner's topic request follows its item: on a meeting (the owner
+    is told the date) or being considered by the board."""
+    req = topic_request_for_item(item)
+    if req is None or req.state not in TOPIC_OPEN_STATES:
+        return
+    if meeting is not None:
+        TopicRequest.objects.unscoped("accept").filter(pk=req.pk).update(
+            state=TopicRequestState.ACCEPTED, decided_by=_user(actor), decided_at=timezone.now()
+        )
+        when = timezone.localtime(meeting.starts_at)
+        _notify_requester(
+            req,
+            "Your topic is on a board meeting agenda",
+            f"The board put your topic \u201c{req.title}\u201d on the agenda of the board meeting "
+            f"on {when:%B} {when.day}, {when.year} at {when:%-I:%M %p}.\n\n"
+            f"{_link('my_topic_requests')}\n",
+        )
+    elif considering and req.state == TopicRequestState.SUBMITTED:
+        TopicRequest.objects.unscoped("considering").filter(pk=req.pk).update(
+            state=TopicRequestState.CONSIDERING
+        )
+
+
+def _send_consent(item, text, actor, request):
+    if not item.needs_decision:
+        raise AgendaError("This item needs no decision: put it on a meeting's agenda.")
+    if item.kind in open_meeting_kinds():
+        raise AgendaError(
+            f"{kind_label(item.kind)} is decided only at a meeting owners may attend "
+            "(rule: items the board decides only at a meeting): put it on the next meeting."
+        )
+    mode, citation = consent_rule()
+    eligible, excluded = voters(item)
+    if not eligible:
+        raise AgendaError("No serving board member can vote on this item.")
+    days = int(rule("board.consent_days") or 7)
+    with transaction.atomic():
+        AgendaItem.objects.unscoped("lock").select_for_update().filter(pk=item.pk).first()
+        if _open_consent(item) is not None:
+            raise AgendaError("A written consent is already open for this item.")
+        decision = BoardDecision.objects.create(
+            item=item,
+            path=DecisionPath.CONSENT,
+            text=text,
+            rule=mode,
+            rule_citation=citation[:300],
+            closes_at=timezone.now() + datetime.timedelta(days=days),
+            eligible=[p.pk for p in eligible],
+            excluded=[p.pk for p in excluded],
+            documents=_doc_hashes(item),
+            sent_by=actor,
+        )
+        _items().filter(pk=item.pk).update(motion_text=text, meeting=None)
+        _set_state(
+            item, AgendaState.SENT, f"Written consent open until {_when(decision.closes_at)}"
+        )
+        record_event(
+            "agenda.sent",
+            actor=actor,
+            request=request,
+            target=item,
+            metadata={"item_id": item.pk, "path": "consent", "rule": mode},
+        )
+        from comms.notify import send_now
+
+        send_now(
+            [_email(p) for p in eligible],
+            subject=GENERIC_SUBJECT,
+            body=(
+                "A written consent is waiting for your approval or objection on the board "
+                f"agenda, open until {_when(decision.closes_at)}.\n\n"
+                f"{_link('agenda_item', item.pk)}\n"
+            ),
+            board=True,
+        )
+    return decision
+
+
+def _when(at) -> str:
+    local = timezone.localtime(at)
+    return f"{local:%B} {local.day}, {local.year} {local:%-I:%M %p}"
+
+
+def _send_to_meeting(item, text, meeting, actor, request):
+    meeting = meeting or next_board_meeting(item)
+    if meeting is None:
+        raise AgendaError(
+            "There is no board meeting scheduled: schedule the next board meeting (Calendar, "
+            "New meeting), then put the item on it."
+        )
+    if meeting.kind not in (MeetingKind.BOARD, MeetingKind.EXECUTIVE):
+        raise AgendaError("Choose a board meeting.")
+    if meeting.kind == MeetingKind.EXECUTIVE and not item.private:
+        raise AgendaError("A public item goes on an open board meeting, not an executive session.")
+    _check_meeting_open(meeting)
+    with transaction.atomic():
+        _items().filter(pk=item.pk).update(
+            motion_text=text,
+            meeting=meeting,
+            position=_next_position(meeting),
+            added_at_meeting=timezone.now() >= meeting.starts_at,
+        )
+        when = timezone.localtime(meeting.starts_at)
+        _set_state(
+            item,
+            AgendaState.SENT,
+            f"On the agenda of the meeting on {when:%B} {when.day}, {when.year}",
+        )
+        record_event(
+            "agenda.moved_to_meeting",
+            actor=_user(actor),
+            request=request,
+            target=item,
+            metadata={"item_id": item.pk, "meeting_id": meeting.pk},
+        )
+    item.meeting = meeting
+    return meeting
+
+
+def remove_from_meeting(item, *, actor, request=None):
+    """Take an item off a meeting's agenda before its vote is recorded."""
+    require(actor, "agenda.send")
+    if item.meeting_id is None or item.state not in (AgendaState.SENT, AgendaState.PROPOSED):
+        raise AgendaError("This item is not waiting on a meeting.")
+    _items().filter(pk=item.pk).update(meeting=None)
+    _set_state(item, AgendaState.PROPOSED, "Taken off the meeting's agenda")
+    record_event(
+        "agenda.item_changed",
+        actor=actor,
+        request=request,
+        target=item,
+        metadata={"item_id": item.pk, "private": item.private},
+    )
+    return item
+
+
+# --- Written consent ---------------------------------------------------------------------------
+
+
+def sign(decision, *, approve: bool, fresh: bool, note: str = "", actor, request=None):
+    """A serving board member approves or objects to a written consent,
+    after a fresh passkey or authenticator check (``fresh``)."""
+    require(actor, "agenda.decide")
+    if not fresh:
+        raise AgendaError("Confirm it's you with your passkey or authenticator app first.")
+    me = _person(actor)
+    item = decision.item
+    with transaction.atomic():
+        AgendaItem.objects.unscoped("lock").select_for_update().filter(pk=item.pk).first()
+        if BoardDecisionResult.objects.filter(decision=decision).exists():
+            raise AgendaError("This written consent is closed.")
+        if decision.closes_at and timezone.now() >= decision.closes_at:
+            raise AgendaError("This written consent has passed its deadline.")
+        if me is None or me.pk not in decision.eligible:
+            if me is not None and me.pk in decision.excluded:
+                raise AgendaError("This is your own matter: you abstain and are not counted.")
+            raise AgendaError("Only the board members asked can sign.")
+        if me.pk not in {p.pk for p in serving_people()}:
+            raise AgendaError("Only serving board members can sign.")
+        if BoardVote.objects.filter(decision=decision, person=me).exists():
+            raise AgendaError("You have already signed.")
+        choice = VoteChoice.APPROVE if approve else VoteChoice.OBJECT
+        BoardVote.objects.create(
+            decision=decision,
+            person=me,
+            choice=choice,
+            how="signed",
+            recorded_by=actor,
+            fresh_check=True,
+            note=(note or "").strip()[:500],
+        )
+        record_event(
+            "agenda.vote_signed",
+            actor=actor,
+            request=request,
+            target=item,
+            metadata={"decision_id": decision.pk, "choice": choice, "fresh": True},
+        )
+        if item.state == AgendaState.SENT:
+            _set_state(item, AgendaState.VOTING)
+        _evaluate_consent(decision, actor, request)
+    item.refresh_from_db()
+    return item
+
+
+def tally(decision) -> dict:
+    votes = list(BoardVote.objects.filter(decision=decision))
+    count = {c: sum(1 for v in votes if v.choice == c) for c in VoteChoice.values}
+    return {
+        "votes": votes,
+        "approvals": count["approve"],
+        "objections": count["object"],
+        "abstentions": count["abstain"],
+        "absent": count["absent"],
+        "excluded": len(decision.excluded),
+        "eligible": len(decision.eligible),
+    }
+
+
+def _evaluate_consent(decision, actor, request) -> None:
+    t = tally(decision)
+    n = t["eligible"]
+    if decision.rule == MAJORITY:
+        if t["approvals"] * 2 > n:
+            _close(decision, DecisionOutcome.ADOPTED, "signature", actor, request)
+        elif t["objections"] * 2 >= n:
+            _close(decision, DecisionOutcome.FAILED, "objection", actor, request)
+    else:
+        if t["objections"]:
+            _close(decision, DecisionOutcome.LAPSED, "objection", actor, request)
+        elif t["approvals"] == n:
+            _close(decision, DecisionOutcome.ADOPTED, "signature", actor, request)
+
+
+REMINDER_HOURS = 48
+
+
+def send_reminders(now=None) -> int:
+    """About two days before a written consent closes, remind each board
+    member who may sign and has not, once (generic subject and text, a
+    link only)."""
+    from comms.notify import send_now
+    from governance.models import BoardDecisionReminder
+
+    now = now or timezone.now()
+    sent = 0
+    for decision in BoardDecision.objects.filter(
+        path=DecisionPath.CONSENT,
+        result__isnull=True,
+        closes_at__gt=now,
+        closes_at__lte=now + datetime.timedelta(hours=REMINDER_HOURS),
+        reminder__isnull=True,
+    ):
+        voted = set(BoardVote.objects.filter(decision=decision).values_list("person_id", flat=True))
+        waiting = [p for p in serving_people() if p.pk in decision.eligible and p.pk not in voted]
+        with transaction.atomic():
+            BoardDecisionReminder.objects.create(decision=decision, people=len(waiting))
+            send_now(
+                [_email(p) for p in waiting],
+                subject="Reminder: a board decision closes in two days",
+                body=(
+                    "A written consent waiting for your approval or objection closes on "
+                    f"{_when(decision.closes_at)}.\n\n{_link('agenda_item', decision.item_id)}\n"
+                ),
+                board=True,
+            )
+        sent += 1
+    return sent
+
+
+def close_due(now=None) -> int:
+    """Close every written consent past its deadline (the periodic task,
+    as SYSTEM): without the approvals it needs, it lapses."""
+    now = now or timezone.now()
+    closed = 0
+    for decision in BoardDecision.objects.filter(
+        path=DecisionPath.CONSENT, result__isnull=True, closes_at__lte=now
+    ).select_related("item"):
+        with transaction.atomic():
+            AgendaItem.objects.unscoped("lock").select_for_update().filter(
+                pk=decision.item_id
+            ).first()
+            if BoardDecisionResult.objects.filter(decision=decision).exists():
+                continue
+            _close(decision, DecisionOutcome.LAPSED, "deadline", SYSTEM, None)
+            closed += 1
+    return closed
+
+
+# --- At a meeting ------------------------------------------------------------------------------
+
+
+def record_meeting_votes(item, *, votes: dict, motion_text: str = "", actor, request=None):
+    """A board member records each serving member's vote on an item at its
+    meeting (approve, object, abstain or absent). Own-matter members abstain
+    and are left out. Passes with a majority of those present, once a
+    majority of the members who may vote are present."""
+    require(actor, "agenda.decide")
+    meeting = item.meeting
+    if meeting is None:
+        raise AgendaError("Put the item on a meeting first.")
+    if meeting.status == MeetingStatus.CANCELLED:
+        raise AgendaError("This meeting was cancelled.")
+    if timezone.now() < meeting.starts_at:
+        raise AgendaError("Votes are recorded at the meeting, once it has started.")
+    if not item.needs_decision:
+        raise AgendaError("This item needs no decision.")
+    if item.state not in (AgendaState.SENT, AgendaState.VOTING, AgendaState.PROPOSED):
+        raise AgendaError("This item has already been decided.")
+    _refuse_own(actor, item, "record_votes", request)
+    text = (motion_text or draft_motion(item)).strip()[:5000]
+    eligible, excluded = voters(item)
+    choices = {}
+    for person in eligible:
+        choice = votes.get(person.pk) or votes.get(str(person.pk))
+        if choice not in VoteChoice.values:
+            raise AgendaError("Record a vote (or absent) for every serving board member.")
+        choices[person.pk] = choice
+    present = sum(1 for c in choices.values() if c != VoteChoice.ABSENT)
+    if present * 2 <= len(eligible):
+        raise AgendaError(
+            "No quorum: a majority of the board members who may vote must be present."
+        )
+    with transaction.atomic():
+        AgendaItem.objects.unscoped("lock").select_for_update().filter(pk=item.pk).first()
+        if (
+            BoardDecision.objects.filter(item=item, path=DecisionPath.MEETING, meeting=meeting)
+            .filter(result__outcome=DecisionOutcome.ADOPTED)
+            .exists()
+        ):
+            raise AgendaError("This item has already been decided.")
+        decision = BoardDecision.objects.create(
+            item=item,
+            path=DecisionPath.MEETING,
+            text=text,
+            rule="meeting",
+            rule_citation="Majority of the directors present at a meeting with a quorum",
+            meeting=meeting,
+            eligible=[p.pk for p in eligible],
+            excluded=[p.pk for p in excluded],
+            documents=_doc_hashes(item),
+            sent_by=actor,
+        )
+        BoardVote.objects.bulk_create(
+            BoardVote(decision=decision, person_id=pk, choice=c, how="recorded", recorded_by=actor)
+            for pk, c in choices.items()
+        )
+        _items().filter(pk=item.pk).update(motion_text=text)
+        t = tally(decision)
+        record_event(
+            "agenda.votes_recorded",
+            actor=actor,
+            request=request,
+            target=item,
+            metadata={
+                "decision_id": decision.pk,
+                "approvals": t["approvals"],
+                "objections": t["objections"],
+                "abstentions": t["abstentions"],
+                "absent": t["absent"],
+                "excluded": t["excluded"],
+            },
+        )
+        outcome = (
+            DecisionOutcome.ADOPTED if t["approvals"] * 2 > present else DecisionOutcome.FAILED
+        )
+        _close(decision, outcome, "meeting", actor, request)
+    item.refresh_from_db()
+    return item
+
+
+# --- Outcomes ----------------------------------------------------------------------------------
+
+
+def _executive_number(year: int) -> str:
+    count = BoardDecisionResult.objects.filter(executive_number__startswith=f"EX-{year}-").count()
+    return f"EX-{year}-{count + 1:02d}"
+
+
+def _result(decision, outcome, how, actor, resolution=None, executive_number=""):
+    t = tally(decision)
+    return BoardDecisionResult.objects.create(
+        decision=decision,
+        outcome=outcome,
+        approvals=t["approvals"],
+        objections=t["objections"],
+        abstentions=t["abstentions"],
+        absent=t["absent"],
+        excluded=t["excluded"],
+        resolution=resolution,
+        executive_number=executive_number,
+        how=how,
+        decided_by=_user(actor),
+    )
+
+
+def _close(decision, outcome, how, actor, request) -> None:
+    item = decision.item
+    resolution, executive_number = None, ""
+    if outcome == DecisionOutcome.ADOPTED:
+        today = timezone.localdate()
+        if item.private:
+            executive_number = _executive_number(today.year)
+        else:
+            from governance.services import record_resolution
+
+            t = tally(decision)
+            resolution = record_resolution(
+                kind=ResolutionKind.POLICY if item.kind == "policy" else ResolutionKind.RESOLUTION,
+                title=item.title,
+                text=decision.text,
+                adopted_on=today,
+                votes_for=t["approvals"],
+                votes_against=t["objections"],
+                abstentions=t["abstentions"] + t["excluded"],
+                meeting=decision.meeting,
+                citation=_citation(decision),
+                actor=actor,
+                request=request,
+            )
+    _result(decision, outcome, how, actor, resolution, executive_number)
+    record_event(
+        "agenda.decided",
+        actor=_user(actor),
+        request=request,
+        target=item,
+        metadata={"decision_id": decision.pk, "outcome": outcome, "how": how},
+    )
+    if outcome == DecisionOutcome.ADOPTED:
+        label = f"Resolution {resolution.number}" if resolution else executive_number
+        _set_state(item, AgendaState.ADOPTED, f"Adopted, {label}", resolution=resolution)
+        _apply(item, resolution, actor, request)
+    elif outcome == DecisionOutcome.WITHDRAWN:
+        pass
+    elif decision.path == DecisionPath.CONSENT:
+        # Asynchronous first (owner, D124): a written consent that fails or
+        # lapses goes to the next board meeting, with the reason.
+        _lapse_to_meeting(item, actor, request, reason=_why(decision, how), outcome=outcome)
+    else:
+        word = "Not adopted" if outcome == DecisionOutcome.FAILED else "Lapsed"
+        _set_state(item, outcome, f"{word} on {_day(timezone.localdate())}; back on the agenda")
+    from comms.notify import send_now
+
+    send_now(
+        [_email(p) for p in serving_people()],
+        subject="A board decision has closed",
+        body=(
+            f"A board decision on the board agenda has closed.\n\n{_link('agenda_item', item.pk)}\n"
+        ),
+        board=True,
+    )
+
+
+def _citation(decision) -> str:
+    if decision.path == DecisionPath.CONSENT:
+        word = "Majority" if decision.rule == MAJORITY else "Unanimous"
+        return f"{word} written consent of the board ({decision.rule_citation})"[:200]
+    when = timezone.localtime(decision.meeting.starts_at)
+    return f"Board meeting of {when:%B} {when.day}, {when.year}"
+
+
+def _day(d) -> str:
+    return f"{d:%B} {d.day}, {d.year}"
+
+
+def _why(decision, how) -> str:
+    if how == "objection" and decision.rule == MAJORITY:
+        return "a majority of the board can no longer approve it"
+    if how == "objection":
+        return "a board member objected (unanimous written consent)"
+    if decision.rule == MAJORITY:
+        return "not enough approvals by the deadline"
+    return "a missing signature at the deadline (unanimous written consent)"
+
+
+def _lapse_to_meeting(item, actor, request, *, reason="", outcome=DecisionOutcome.LAPSED) -> None:
+    meeting = next_board_meeting(item)
+    today = _day(timezone.localdate())
+    word = "Not adopted" if outcome == DecisionOutcome.FAILED else "Lapsed"
+    reason = reason or "without the approvals it needs"
+    if meeting is None:
+        _set_state(
+            item,
+            AgendaState.FAILED if outcome == DecisionOutcome.FAILED else AgendaState.LAPSED,
+            f"{word} on {today}: {reason}; schedule the next board meeting to decide it there",
+        )
+        return
+    when = timezone.localtime(meeting.starts_at)
+    _items().filter(pk=item.pk).update(meeting=meeting, position=_next_position(meeting))
+    item.meeting = meeting
+    _set_state(
+        item,
+        AgendaState.SENT,
+        f"{word} on {today}: {reason}; moved to the meeting on {when:%B} {when.day}, {when.year}",
+    )
+    record_event(
+        "agenda.moved_to_meeting",
+        actor=_user(actor),
+        request=request,
+        target=item,
+        metadata={"item_id": item.pk, "meeting_id": meeting.pk},
+    )
+
+
+def _apply(item, resolution, actor, request) -> None:
+    """The source's own adoption point; a refusal leaves the item adopted
+    with the reason, to apply again."""
+    source = agenda_sources.source_for(item)
+    obj = agenda_sources.source_object(item)
+    if source is None or obj is None:
+        _set_state(item, AgendaState.RECORDED)
+        return
+    from django.core.exceptions import PermissionDenied
+
+    base = item.outcome_note.split(". Not yet applied")[0]
+    import inspect
+
+    kwargs = {}
+    if item.source_fingerprint and "fingerprint" in inspect.signature(source.on_adopted).parameters:
+        kwargs["fingerprint"] = item.source_fingerprint
+    try:
+        with transaction.atomic():
+            note = source.on_adopted(obj, resolution, actor, request, **kwargs)
+    except (ValueError, PermissionError, PermissionDenied) as exc:
+        reason = str(exc) if isinstance(exc, ValueError) else "not allowed"
+        _set_state(item, AgendaState.ADOPTED, f"{base}. Not yet applied: {reason}")
+        record_event(
+            "agenda.source_applied",
+            actor=_user(actor),
+            request=request,
+            target=item,
+            metadata={"item_id": item.pk, "ok": False},
+        )
+        return
+    _set_state(item, AgendaState.RECORDED, note)
+    record_event(
+        "agenda.source_applied",
+        actor=_user(actor),
+        request=request,
+        target=item,
+        metadata={"item_id": item.pk, "ok": True},
+    )
+
+
+def apply_again(item, *, actor, request=None):
+    require(actor, "agenda.decide")
+    if item.state != AgendaState.ADOPTED:
+        raise AgendaError("Only an adopted item waiting to be applied can be applied.")
+    _refuse_own(actor, item, "apply", request)
+    _apply(item, item.resolution, actor, request)
+    return item
+
+
+def latest_decision(item):
+    return BoardDecision.objects.filter(item=item).select_related("result").order_by("-pk").first()
+
+
+def awaiting_signature(user) -> list:
+    """Open written consents this board member has not answered (My items)."""
+    if not can(user, "agenda.decide"):
+        return []
+    me = _person(user)
+    if me is None:
+        return []
+    out = []
+    for d in BoardDecision.objects.filter(
+        path=DecisionPath.CONSENT, result__isnull=True, closes_at__gt=timezone.now()
+    ).select_related("item"):
+        if me.pk in d.eligible and not BoardVote.objects.filter(decision=d, person=me).exists():
+            out.append(d)
+    return out
+
+
+# --- A meeting's agenda ------------------------------------------------------------------------
+
+
+def meeting_items(meeting) -> list[AgendaItem]:
+    return list(
+        _items()
+        .filter(meeting=meeting)
+        .exclude(state=AgendaState.WITHDRAWN)
+        .order_by("position", "pk")
+    )
+
+
+def owner_agenda(meeting) -> dict:
+    """What owners see of a meeting's structured agenda: the public items'
+    titles in order and, if there is any private business, one generic
+    line at the end (no count, topic or position)."""
+    items = meeting_items(meeting)
+    return {
+        "items": [i for i in items if not i.private],
+        # The same line on every meeting, private business or not (0.48.0):
+        # its presence never tells owners that there was any.
+        "executive": meeting.kind != MeetingKind.EXECUTIVE,
+        "executive_line": EXECUTIVE_LINE,
+    }
+
+
+def move(item, *, up: bool, actor, request=None) -> None:
+    """Reorder a meeting's agenda, until the meeting starts."""
+    require(actor, "agenda.prepare")
+    meeting = item.meeting
+    if meeting is None:
+        raise AgendaError("This item is not on a meeting's agenda.")
+    if timezone.now() >= meeting.starts_at or meeting.status != MeetingStatus.SCHEDULED:
+        raise AgendaError("The agenda's order is fixed once the meeting has started.")
+    items = meeting_items(meeting)
+    index = next(i for i, x in enumerate(items) if x.pk == item.pk)
+    other = index - 1 if up else index + 1
+    if not 0 <= other < len(items):
+        return
+    items[index], items[other] = items[other], items[index]
+    with transaction.atomic():
+        for position, x in enumerate(items, start=1):
+            _items().filter(pk=x.pk).update(position=position)
+        record_event(
+            "agenda.reordered",
+            actor=actor,
+            request=request,
+            target=meeting,
+            metadata={"meeting_id": meeting.pk},
+        )
+
+
+def save_minutes_notes(meeting, *, public_notes: str, private_notes: str, actor, request=None):
+    require(actor, "agenda.prepare")
+    with transaction.atomic():
+        notes, _ = MeetingMinutesNotes.objects.select_for_update().get_or_create(
+            meeting=meeting, defaults={"updated_by": actor}
+        )
+        notes.public_notes = (public_notes or "").strip()[:20000]
+        notes.private_notes = (private_notes or "").strip()[:20000]
+        notes.updated_by = actor
+        notes.updated_at = timezone.now()
+        notes.save()
+        record_event(
+            "agenda.minutes_notes_saved",
+            actor=actor,
+            request=request,
+            target=meeting,
+            metadata={"meeting_id": meeting.pk},
+        )
+    return notes
+
+
+def _vote_rows(decision) -> list[dict]:
+    names = {}
+    with system_access("agenda: names of voters"):
+        for p in Person.objects.filter(pk__in=list(decision.eligible) + list(decision.excluded)):
+            names[p.pk] = p.display_name
+    rows = [
+        {"name": names.get(v.person_id, ""), "choice": v.get_choice_display()}
+        for v in BoardVote.objects.filter(decision=decision).order_by("pk")
+    ]
+    rows += [
+        {"name": names.get(pk, ""), "choice": "Abstained (own matter)"} for pk in decision.excluded
+    ]
+    return rows
+
+
+def _decision_summary(item, *, with_names: bool) -> dict | None:
+    decision = latest_decision(item)
+    if decision is None:
+        return None
+    try:
+        r = decision.result
+    except BoardDecisionResult.DoesNotExist:
+        return None
+    out = {
+        "motion": decision.text,
+        "how": decision.get_path_display(),
+        "outcome": r.get_outcome_display(),
+        "approvals": r.approvals,
+        "objections": r.objections,
+        "abstentions": r.abstentions,
+        "absent": r.absent,
+        "excluded": r.excluded,
+        "votes": _vote_rows(decision) if with_names else [],
+        "resolution": None,
+        "executive_number": r.executive_number,
+    }
+    if r.resolution_id:
+        res = r.resolution
+        out["resolution"] = {"number": res.number, "title": res.title, "text": res.text}
+    return out
+
+
+def previous_board_meeting(meeting):
+    return (
+        Meeting.objects.filter(
+            kind__in=[MeetingKind.BOARD, MeetingKind.EXECUTIVE],
+            starts_at__lt=meeting.starts_at,
+        )
+        .exclude(status=MeetingStatus.CANCELLED)
+        .exclude(pk=meeting.pk)
+        .order_by("-starts_at")
+        .first()
+    )
+
+
+def actions_without_meeting(meeting) -> list[AgendaItem]:
+    """Items adopted by written consent since the previous board meeting, up
+    to this one's start: listed in this meeting's minutes."""
+    since = previous_board_meeting(meeting)
+    results = BoardDecisionResult.objects.filter(
+        decision__path=DecisionPath.CONSENT,
+        outcome=DecisionOutcome.ADOPTED,
+        decided_at__lte=meeting.starts_at,
+    )
+    if since is not None:
+        results = results.filter(decided_at__gt=since.starts_at)
+    ids = list(results.order_by("decided_at").values_list("decision__item_id", flat=True))
+    by_id = {i.pk: i for i in _items().filter(pk__in=ids)}
+    return [by_id[i] for i in ids if i in by_id]
+
+
+def minutes_draft(meeting) -> dict:
+    """The board's draft minutes: the public part and, apart, the board-only
+    executive session part."""
+    notes = MeetingMinutesNotes.objects.filter(meeting=meeting).first()
+    public, private = [], []
+    for item in meeting_items(meeting):
+        row = {
+            "item": item,
+            "decision": _decision_summary(item, with_names=True) if item.needs_decision else None,
+            "topic": TOPIC_LABELS.get(item.private_topic, ""),
+        }
+        (private if item.private else public).append(row)
+    consents = []
+    for item in actions_without_meeting(meeting):
+        row = {
+            "item": item,
+            "decision": _decision_summary(item, with_names=True),
+            "topic": TOPIC_LABELS.get(item.private_topic, ""),
+        }
+        (private if item.private else consents).append(row)
+    return {"public": public, "private": private, "notes": notes, "without_meeting": consents}
+
+
+def publication_content(meeting) -> dict:
+    """What owners will see: public items in full with their votes, every
+    public resolution, one generic line for any private business, and the
+    outcomes of private items the board chose to publish (text only, apart
+    from the items, no position or topic)."""
+    items = meeting_items(meeting)
+    public = [i for i in items if not i.private]
+    notes = MeetingMinutesNotes.objects.filter(meeting=meeting).first()
+    when = timezone.localtime(meeting.starts_at)
+    rows, resolutions = [], []
+    for position, item in enumerate(public, start=1):
+        decision = _decision_summary(item, with_names=True) if item.needs_decision else None
+        rows.append(
+            {
+                "position": position,
+                "title": item.title,
+                "description": item.description,
+                "added_at_meeting": item.added_at_meeting,
+                "tags": item.tag_list,
+                "decision": decision,
+            }
+        )
+        if decision and decision["resolution"]:
+            resolutions.append({**decision["resolution"], "tags": item.tag_list})
+    # Actions taken without a meeting since the last meeting: public ones in
+    # full; private ones only inside the one generic line.
+    consents = actions_without_meeting(meeting)
+    without = []
+    for item in consents:
+        if item.private:
+            continue
+        decision = _decision_summary(item, with_names=True)
+        without.append({"title": item.title, "tags": item.tag_list, "decision": decision})
+        if decision and decision["resolution"]:
+            resolutions.append({**decision["resolution"], "tags": item.tag_list})
+    outcomes = []
+    for item in [*items, *consents]:
+        if (
+            item.private
+            and item.publish_outcome
+            and item.state
+            in (
+                AgendaState.ADOPTED,
+                AgendaState.RECORDED,
+            )
+        ):
+            outcomes.append({"text": item.public_outcome_text, "item_id": item.pk})
+    return {
+        "meeting": {
+            "id": meeting.pk,
+            "title": meeting.title,
+            "kind": meeting.get_kind_display(),
+            "date": when.date().isoformat(),
+            "time": f"{when:%-I:%M %p}",
+            "location": meeting.location,
+        },
+        "items": rows,
+        "without_meeting": without,
+        # Always the same line (0.48.0): never a sign of whether any private
+        # item existed.
+        "executive_session": meeting.kind != MeetingKind.EXECUTIVE,
+        "executive_line": EXECUTIVE_LINE,
+        "outcomes": outcomes,
+        "notes": notes.public_notes if notes else "",
+        "resolutions": resolutions,
+    }
+
+
+def _public_outcome_resolutions(meeting, content, actor, request) -> None:
+    """Record each published private outcome as a public resolution now (the
+    next public number, so the sequence has no gaps)."""
+    from governance.services import record_resolution
+
+    for outcome in content["outcomes"]:
+        item = _items().get(pk=outcome.pop("item_id"))
+        if item.resolution_id is None:
+            res = record_resolution(
+                kind=ResolutionKind.RESOLUTION,
+                title=PRIVATE_RESOLUTION_TITLE,
+                text=item.public_outcome_text,
+                adopted_on=timezone.localdate(),
+                meeting=meeting,
+                citation="Board decision in executive session",
+                actor=actor,
+                request=request,
+            )
+            _items().filter(pk=item.pk).update(resolution=res)
+            item.resolution = res
+        res = item.resolution
+        outcome.update({"number": res.number, "title": res.title})
+        content["resolutions"].append(
+            {"number": res.number, "title": res.title, "text": res.text, "tags": []}
+        )
+
+
+def _render_pdf(content: dict, *, board_part: list | None = None) -> bytes:
+    from community.models import CommunityProfile
+
+    m = content["meeting"]
+    p = [
+        ("small", pdf.plain(CommunityProfile.get().legal_name)),
+        ("heading", "Agenda and minutes" if board_part is None else "Executive session minutes"),
+        ("heading", pdf.plain(m["title"])),
+        ("normal", f"{pdf.plain(m['kind'])}, {m['date']} at {m['time']}"),
+    ]
+    if m["location"]:
+        p.append(("normal", pdf.plain(f"Location: {m['location']}")))
+    if board_part is not None:
+        p += [("normal", ""), ("heading", "CONFIDENTIAL - BOARD ONLY")]
+        for row in board_part:
+            p += [("normal", ""), ("normal", f"**{pdf.plain(row['title'])}**")]
+            if row.get("topic"):
+                p.append(("small", pdf.plain(f"Topic: {row['topic']}")))
+            if row.get("description"):
+                p.append(("normal", pdf.plain(row["description"])))
+            for line in row.get("lines", []):
+                p.append(("normal", pdf.plain(line)))
+        return pdf.render(p, title=f"Executive session minutes: {m['title']}")
+    p += [("normal", ""), ("heading", "Agenda")]
+    for row in content["items"]:
+        mark = " (added at the meeting)" if row["added_at_meeting"] else ""
+        p.append(("normal", f"{row['position']}. {pdf.plain(row['title'])}{mark}"))
+    if content["executive_session"]:
+        p.append(("normal", content["executive_line"]))
+    p += [("normal", ""), ("heading", "Minutes")]
+    for row in content["items"]:
+        p += [("normal", ""), ("normal", f"**{row['position']}. {pdf.plain(row['title'])}**")]
+        if row["description"]:
+            p.append(("normal", pdf.plain(row["description"])))
+        d = row["decision"]
+        if d:
+            p.append(("normal", pdf.plain(f"Motion: {d['motion']}")))
+            p.append(
+                (
+                    "normal",
+                    f"{d['outcome']} ({d['how'].lower()}): {d['approvals']} for, "
+                    f"{d['objections']} against, {d['abstentions'] + d['excluded']} abstaining"
+                    f"{', ' + str(d['absent']) + ' absent' if d['absent'] else ''}.",
+                )
+            )
+            for v in d["votes"]:
+                p.append(("small", pdf.plain(f"    {v['name']}: {v['choice']}")))
+            if d["resolution"]:
+                p.append(("normal", f"Resolution {d['resolution']['number']}."))
+    if content.get("without_meeting"):
+        p += [("normal", ""), ("heading", "Actions taken without a meeting since the last meeting")]
+        for row in content["without_meeting"]:
+            d = row["decision"] or {}
+            p.append(("normal", f"**{pdf.plain(row['title'])}**"))
+            if d:
+                p.append(("normal", pdf.plain(f"Motion: {d['motion']}")))
+                p.append(
+                    (
+                        "normal",
+                        f"{d['outcome']} by written consent: {d['approvals']} for, "
+                        f"{d['objections']} against, "
+                        f"{d['abstentions'] + d['excluded']} abstaining.",
+                    )
+                )
+                for v in d["votes"]:
+                    p.append(("small", pdf.plain(f"    {v['name']}: {v['choice']}")))
+                if d["resolution"]:
+                    p.append(("normal", f"Resolution {d['resolution']['number']}."))
+    if content["executive_session"]:
+        p += [("normal", ""), ("normal", content["executive_line"])]
+    for o in content["outcomes"]:
+        p.append(("normal", pdf.plain(f"Resolution {o['number']}: {o['text']}")))
+    if content["notes"]:
+        p += [("normal", ""), ("heading", "Notes"), ("normal", pdf.plain(content["notes"]))]
+    if content["resolutions"]:
+        p += [("normal", ""), ("heading", "Resolutions adopted")]
+        for r in content["resolutions"]:
+            p += [
+                ("normal", f"**Resolution {r['number']}: {pdf.plain(r['title'])}**"),
+                ("normal", pdf.plain(r["text"])),
+            ]
+    return pdf.render(p, title=f"Agenda and minutes: {m['title']}")
+
+
+def _search_text(content: dict) -> str:
+    parts = [content["meeting"]["title"], content["notes"]]
+    for row in content["items"]:
+        parts += [row["title"], row["description"]]
+        if row["decision"]:
+            parts.append(row["decision"]["motion"])
+    for row in content.get("without_meeting", []):
+        parts.append(row["title"])
+        if row["decision"]:
+            parts.append(row["decision"]["motion"])
+    for r in content["resolutions"]:
+        parts += [r["number"], r["title"], r["text"]]
+    return "\n".join(x for x in parts if x)[:200000]
+
+
+def _folder(name, visibility):
+    from documents import services as documents
+    from documents.models import Folder
+
+    existing = Folder.objects.filter(parent__isnull=True, name=name).first()
+    if existing is not None:
+        if existing.visibility != visibility:
+            raise AgendaError(f'The "{name}" folder has the wrong visibility.')
+        return existing
+    return documents.create_folder(name=name, visibility=visibility, actor=SYSTEM)
+
+
+def _file_pdf(data, *, title, filename, folder, earlier, actor, request):
+    from documents import services as documents
+    from documents.models import Category
+
+    upload = SimpleUploadedFile(filename, data, content_type="application/pdf")
+    try:
+        if earlier is not None:
+            documents.add_version(
+                earlier, file=upload, note="Republished", actor=actor, request=request
+            )
+            earlier.refresh_from_db()
+            return earlier
+        return documents.create_document(
+            title=title[:200],
+            category=Category.MINUTES,
+            visibility=folder.visibility,
+            folder=folder,
+            file=upload,
+            actor=actor,
+            request=request,
+        )
+    except documents.DocumentError as exc:
+        raise AgendaError(str(exc)) from exc
+
+
+def publish(meeting, *, actor, request=None) -> MeetingPublication:
+    """Publish a held meeting's agenda and minutes to owners (board, one
+    member, audited). Republishing adds a new version."""
+    from documents.models import Visibility
+
+    require(actor, "agenda.publish")
+    if meeting.kind == MeetingKind.EXECUTIVE:
+        raise AgendaError("An executive session is board only: nothing is published.")
+    if meeting.status != MeetingStatus.HELD:
+        raise AgendaError("Publish once the meeting is marked held.")
+    for item in meeting_items(meeting):
+        if item.private and item.publish_outcome and not item.public_outcome_text.strip():
+            raise AgendaError("A private outcome marked for publishing has no text.")
+    with transaction.atomic():
+        Meeting.objects.select_for_update().filter(pk=meeting.pk).exists()
+        content = publication_content(meeting)
+        _public_outcome_resolutions(meeting, content, actor, request)
+        data = _render_pdf(content)
+        earlier = MeetingPublication.objects.filter(meeting=meeting).order_by("-number").first()
+        when = timezone.localtime(meeting.starts_at)
+        document = _file_pdf(
+            data,
+            title=f"Agenda and minutes: {meeting.title} ({when:%b} {when.day}, {when.year})",
+            filename=f"agenda-and-minutes-{when:%Y-%m-%d}.pdf",
+            folder=_folder(OWNERS_FOLDER, Visibility.OWNERS),
+            earlier=earlier.document if earlier else None,
+            actor=actor,
+            request=request,
+        )
+        private_doc = None
+        draft = minutes_draft(meeting)
+        notes = draft["notes"]
+        if draft["private"] or (notes and notes.private_notes):
+            board_rows = []
+            for row in draft["private"]:
+                lines = []
+                d = row["decision"]
+                if d:
+                    lines.append(f"Motion: {d['motion']}")
+                    lines.append(
+                        f"{d['outcome']}: {d['approvals']} for, {d['objections']} against, "
+                        f"{d['abstentions'] + d['excluded']} abstaining. {d['executive_number']}"
+                    )
+                    lines += [f"    {v['name']}: {v['choice']}" for v in d["votes"]]
+                board_rows.append(
+                    {
+                        "title": row["item"].title,
+                        "topic": row["topic"],
+                        "description": row["item"].description,
+                        "lines": lines,
+                    }
+                )
+            if notes and notes.private_notes:
+                board_rows.append({"title": "Notes", "description": notes.private_notes})
+            private_doc = _file_pdf(
+                _render_pdf(content, board_part=board_rows),
+                title=(
+                    f"Executive session minutes: {meeting.title} "
+                    f"({when:%b} {when.day}, {when.year})"
+                ),
+                filename=f"executive-session-minutes-{when:%Y-%m-%d}.pdf",
+                folder=_folder(BOARD_FOLDER, Visibility.BOARD),
+                earlier=earlier.private_document
+                if earlier and earlier.private_document_id
+                else None,
+                actor=actor,
+                request=request,
+            )
+        version = document.current_version
+        publication = MeetingPublication.objects.create(
+            meeting=meeting,
+            number=(earlier.number + 1) if earlier else 1,
+            content=content,
+            search_text=_search_text(content),
+            document=document,
+            version=version,
+            sha256=hashlib.sha256(data).hexdigest(),
+            private_document=private_doc,
+            published_by=actor,
+        )
+        for item in meeting_items(meeting):
+            if not item.needs_decision and item.state in (AgendaState.PROPOSED, AgendaState.SENT):
+                _set_state(item, AgendaState.NOTED, "Discussed at the meeting")
+                _finish_topic(item)
+        record_event(
+            "agenda.published",
+            actor=actor,
+            request=request,
+            target=meeting,
+            metadata={
+                "meeting_id": meeting.pk,
+                "number": publication.number,
+                "public_items": len(content["items"]),
+                "resolutions": len(content["resolutions"]),
+            },
+        )
+    return publication
+
+
+def _finish_topic(item) -> None:
+    pass
+
+
+def latest_publication(meeting):
+    return MeetingPublication.objects.filter(meeting=meeting).order_by("-number").first()
+
+
+# --- The owners' meeting archive ------------------------------------------------------------------
+
+
+def _latest_publications():
+    latest = {}
+    for pub in MeetingPublication.objects.select_related("meeting").order_by(
+        "meeting_id", "-number"
+    ):
+        latest.setdefault(pub.meeting_id, pub)
+    return sorted(latest.values(), key=lambda p: p.content["meeting"]["date"], reverse=True)
+
+
+def archive(user, *, q: str = "", year: str = "", tag: str = "") -> dict:
+    """Published meetings (newest first) for everyone who may open the
+    archive; owners search only published text. The board's search also
+    covers the agenda's drafts and private items (board side)."""
+    require(user, "meetings.archive")
+    q = single_line(q)[:100]
+    rows = []
+    for pub in _latest_publications():
+        c = pub.content
+        if year and not c["meeting"]["date"].startswith(year):
+            continue
+        if tag and not any(tag in row["tags"] for row in c["items"]):
+            continue
+        if q and q.lower() not in pub.search_text.lower():
+            continue
+        rows.append(pub)
+    years = sorted({p.content["meeting"]["date"][:4] for p in _latest_publications()}, reverse=True)
+    board_hits = []
+    if q and can(user, "agenda.view"):
+        board_hits = list(
+            AgendaItem.objects.for_user(user)
+            .filter(
+                Q(title__icontains=q)
+                | Q(description__icontains=q)
+                | Q(motion_text__icontains=q)
+                | Q(public_outcome_text__icontains=q)
+            )
+            .order_by("-created_at")[:50]
+        )
+    return {"publications": rows, "years": years, "tags": TOPIC_TAGS, "board_hits": board_hits}
+
+
+def resolutions_index(*, year: str = "", tag: str = "") -> list[dict]:
+    out = []
+    for pub in _latest_publications():
+        c = pub.content
+        for r in c["resolutions"]:
+            if year and not c["meeting"]["date"].startswith(year):
+                continue
+            if tag and tag not in r.get("tags", []):
+                continue
+            out.append({**r, "date": c["meeting"]["date"], "meeting_id": pub.meeting_id})
+    return sorted(out, key=lambda r: r["number"], reverse=True)
+
+
+def archive_meeting(user, meeting_id):
+    require(user, "meetings.archive")
+    meeting = Meeting.objects.for_user(user).filter(pk=meeting_id).first()
+    if meeting is None:
+        return None
+    return latest_publication(meeting)
+
+
+# --- Owners ask for a topic --------------------------------------------------------------------
+
+
+def topic_lots(user) -> list:
+    """Homes this person may ask for a topic for: owners on the deed and
+    authorized contacts."""
+    from community.models import Lot
+
+    roles = roles_for(user)
+    ids = set(roles.owned_lot_ids) | set(roles.authorized_lot_ids)
+    with system_access("agenda: topic request homes"):
+        return list(Lot.objects.filter(pk__in=ids).order_by("street_address"))
+
+
+def request_topic(
+    *,
+    lot,
+    title: str,
+    description: str = "",
+    wants_to_speak: bool = False,
+    about_own_home: bool = False,
+    file=None,
+    actor,
+    request=None,
+) -> TopicRequest:
+    require(actor, "agenda.request_topic")
+    from community.services import _refuse_read_only
+
+    _refuse_read_only(actor)
+    if lot is None or lot.pk not in {x.pk for x in topic_lots(actor)}:
+        raise AgendaError("Choose your home.")
+    title = single_line(title)[:200]
+    if not title:
+        raise AgendaError("Give your topic a short title.")
+    with transaction.atomic():
+        from community.models import Lot
+
+        with system_access("lock home"):
+            Lot.objects.select_for_update().filter(pk=lot.pk).exists()
+        open_count = (
+            TopicRequest.objects.unscoped("rate limit")
+            .filter(lot=lot, state__in=TOPIC_OPEN_STATES)
+            .count()
+        )
+        if open_count >= MAX_OPEN_TOPIC_REQUESTS:
+            raise AgendaError(
+                f"Your home already has {MAX_OPEN_TOPIC_REQUESTS} topic requests waiting for the "
+                "board. Please wait for an answer before asking for another."
+            )
+        req = TopicRequest.objects.create(
+            lot=lot,
+            requested_by=actor,
+            title=title,
+            description=(description or "").strip()[:5000],
+            wants_to_speak=bool(wants_to_speak),
+            about_own_home=bool(about_own_home),
+        )
+        item = AgendaItem.objects.create(
+            kind="other",
+            title=title,
+            description=req.description,
+            source_key="topic_request",
+            source_id=req.pk,
+            needs_decision=False,
+            private=bool(about_own_home),
+            private_topic="personnel" if about_own_home else "",
+            private_locked=bool(about_own_home),
+            subject_lot=lot if about_own_home else None,
+            position=_next_position(None),
+        )
+        TopicRequest.objects.unscoped("link item").filter(pk=req.pk).update(agenda_item=item)
+        req.agenda_item = item
+        if file is not None:
+            from documents import attachments
+            from documents.services import DocumentError
+
+            try:
+                attachments.attach(req, file, actor=actor, request=request)
+            except DocumentError as exc:
+                raise AgendaError(str(exc)) from exc
+        record_event(
+            "agenda.topic_requested",
+            actor=actor,
+            request=request,
+            target=req,
+            metadata={"request_id": req.pk, "private": req.about_own_home},
+        )
+    return req
+
+
+def _notify_requester(req, subject, body) -> None:
+    from comms.notify import send_now
+
+    send_now([req.requested_by.email], subject=subject, body=body)
+
+
+def accept_topic(
+    req, *, meeting, private: bool = False, private_topic: str = "", actor, request=None
+):
+    """The board puts an owner's topic on a meeting's agenda (public unless
+    the owner or the board makes it private); the owner is told the date."""
+    require(actor, "agenda.send")
+    if req.state not in TOPIC_OPEN_STATES:
+        raise AgendaError("This request has already been answered.")
+    conflicts.refuse(actor, req, area="agenda", action="accept", request=request, error=AgendaError)
+    if meeting is None or meeting.kind not in (MeetingKind.BOARD, MeetingKind.EXECUTIVE):
+        raise AgendaError("Choose a scheduled board meeting.")
+    _check_meeting_open(meeting)
+    item = req.agenda_item
+    private = private or item.private
+    private, topic, _reason = _clean_private(
+        private, private_topic or item.private_topic or "personnel", ""
+    )
+    with transaction.atomic():
+        _items().filter(pk=item.pk).update(
+            meeting=meeting,
+            position=_next_position(meeting),
+            private=private,
+            private_topic=topic,
+            tags="" if private else item.tags,
+        )
+        TopicRequest.objects.unscoped("accept").filter(pk=req.pk).update(
+            state=TopicRequestState.ACCEPTED, decided_by=actor, decided_at=timezone.now()
+        )
+        record_event(
+            "agenda.topic_decided",
+            actor=actor,
+            request=request,
+            target=req,
+            metadata={"request_id": req.pk, "decision": "accepted"},
+        )
+        when = timezone.localtime(meeting.starts_at)
+        _notify_requester(
+            req,
+            "Your topic is on a board meeting agenda",
+            f"The board put your topic “{req.title}” on the agenda of the board meeting "
+            f"on {when:%B} {when.day}, {when.year} at {when:%-I:%M %p}.\n\n"
+            f"{_link('my_topic_requests')}\n",
+        )
+    req.refresh_from_db()
+    return req
+
+
+def decline_topic(req, *, reason: str, actor, request=None):
+    require(actor, "agenda.send")
+    if req.state not in TOPIC_OPEN_STATES:
+        raise AgendaError("This request has already been answered.")
+    conflicts.refuse(
+        actor, req, area="agenda", action="decline", request=request, error=AgendaError
+    )
+    reason = (reason or "").strip()[:500]
+    if not reason:
+        raise AgendaError("Tell the owner why the board declines it.")
+    with transaction.atomic():
+        TopicRequest.objects.unscoped("decline").filter(pk=req.pk).update(
+            state=TopicRequestState.DECLINED,
+            decline_reason=reason,
+            decided_by=actor,
+            decided_at=timezone.now(),
+        )
+        _set_state(req.agenda_item, AgendaState.WITHDRAWN, "Owner's topic declined")
+        record_event(
+            "agenda.topic_decided",
+            actor=actor,
+            request=request,
+            target=req,
+            metadata={"request_id": req.pk, "decision": "declined"},
+        )
+        _notify_requester(
+            req,
+            "Your topic request",
+            f"The board will not put your topic “{req.title}” on a meeting agenda.\n\n"
+            f"The board's reason: {reason}\n\n{_link('my_topic_requests')}\n",
+        )
+    req.refresh_from_db()
+    return req
+
+
+def withdraw_topic(req, *, actor, request=None):
+    """The person who asked withdraws a request still waiting."""
+    if req.requested_by_id != getattr(actor, "pk", None):
+        raise AgendaError("Only the person who asked can withdraw it.")
+    if req.state not in TOPIC_OPEN_STATES:
+        raise AgendaError("The board has already answered this request.")
+    with transaction.atomic():
+        TopicRequest.objects.unscoped("withdraw").filter(pk=req.pk).update(
+            state=TopicRequestState.WITHDRAWN
+        )
+        _set_state(req.agenda_item, AgendaState.WITHDRAWN, "Withdrawn by the owner")
+        record_event(
+            "agenda.topic_decided",
+            actor=actor,
+            request=request,
+            target=req,
+            metadata={"request_id": req.pk, "decision": "withdrawn"},
+        )
+    return req
+
+
+def my_topic_requests(user):
+    """This person's homes' topic requests (owners and authorized contacts
+    see their account's), never anyone else's."""
+    if not can(user, "agenda.request_topic"):
+        return TopicRequest.objects.unscoped("nobody's topic requests").none()
+    roles = roles_for(user)
+    qs = TopicRequest.scope_for_owner(TopicRequest.objects.unscoped("own topic requests"), roles)
+    return qs.select_related("agenda_item__meeting").order_by("-created_at")
+
+
+def topic_request_for_item(item):
+    return (
+        TopicRequest.objects.unscoped("topic of item")
+        .filter(agenda_item=item)
+        .select_related("lot", "requested_by")
+        .first()
+    )
+
+
+def packet_agenda_lines(meeting, *, board: bool) -> list[str]:
+    """The structured agenda in a meeting packet: the board packet lists
+    every item (private ones marked); the owner packet the public items and
+    one generic line."""
+    lines = []
+    position = 0
+    for item in meeting_items(meeting):
+        if item.private and not board:
+            continue
+        position += 1
+        mark = " [Private: executive session]" if item.private else ""
+        lines.append(f"{position}. {item.title}{mark}")
+    if not board and meeting.kind != MeetingKind.EXECUTIVE:
+        lines.append(EXECUTIVE_LINE)  # always, private business or not (0.48.0)
+    return lines
+
+
+# --- Several decisions under one confirmation (core/batch_decisions.py) ------------------------
+
+
+def _batch_consent(target_id, choice, note, actor, request) -> None:
+    decision = (
+        BoardDecision.objects.filter(pk=target_id, path=DecisionPath.CONSENT)
+        .select_related("item")
+        .first()
+    )
+    if decision is None:
+        raise AgendaError("This written consent no longer exists.")
+    # record_all checked the fresh confirmation once for the whole list.
+    sign(decision, approve=choice == "approve", fresh=True, note=note, actor=actor, request=request)
+
+
+def _register_batch() -> None:
+    from core import batch_decisions
+
+    batch_decisions.register("board_consent", _batch_consent, label="Written consents")
+
+
+_register_batch()

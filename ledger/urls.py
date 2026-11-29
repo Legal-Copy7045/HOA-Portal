@@ -71,12 +71,22 @@ urlpatterns = [
     path("resale/<int:pk>/certificate.pdf", views.resale_pdf, name="resale_pdf"),
 ]
 
-# Bank feed (bankfeeds, optional feature "bank_feeds").
+# Bank feed (bankfeeds, optional feature "bank_feeds"; SimpleFIN and statement import, D123).
 urlpatterns += [
     path("finance/accounting/bank/", bank_views.bank_feed, name="bank_feed"),
     path("finance/accounting/bank/connect/", bank_views.bank_connect, name="bank_connect"),
     path("finance/accounting/bank/add/", bank_views.bank_account_add, name="bank_account_add"),
     path("finance/accounting/bank/import/", bank_views.bank_import, name="bank_import"),
+    path(
+        "finance/accounting/bank/import/<int:pk>/",
+        bank_views.bank_import_review,
+        name="bank_import_review",
+    ),
+    path(
+        "finance/accounting/bank/import/<int:pk>/file/",
+        bank_views.bank_import_file,
+        name="bank_import_file",
+    ),
     path("finance/accounting/bank/match/", bank_views.bank_match, name="bank_match"),
     path("finance/accounting/bank/<int:pk>/sync/", bank_views.bank_sync, name="bank_sync"),
     path(
@@ -188,4 +198,27 @@ urlpatterns += [
     ),
     path("finance/budgets/prepare/", fg.budget_prepare, name="budget_prepare"),
     path("finance/budgets/<int:pk>/compare/", fg.budget_compare, name="budget_compare"),
+]
+
+# Release 0.49.0: audit export (D105), anomaly checks (D106), budgets and the
+# reserve minimum (D115).
+from ledger import views_049  # noqa: E402
+
+urlpatterns += [
+    path("finance/statements/audit-export/", views_049.audit_exports, name="audit_exports"),
+    path(
+        "finance/statements/audit-export/<int:pk>/download/",
+        views_049.audit_export_download,
+        name="audit_export_download",
+    ),
+    path("finance/anomalies/", views_049.anomalies_page, name="anomalies"),
+    path("finance/anomalies/<int:pk>/", views_049.anomaly_detail, name="anomaly_detail"),
+    path("finance/budgets/<int:pk>/do/", views_049.budget_action, name="budget_action"),
+    path(
+        "finance/budgets/<int:pk>/versions/", views_049.budget_versions_page, name="budget_versions"
+    ),
+    path(
+        "finance/reserves/minimum/", views_049.reserve_minimum_action, name="reserve_minimum_action"
+    ),
+    path("finance/accounting/lines/", views_049.accounting_lines, name="accounting_lines"),
 ]

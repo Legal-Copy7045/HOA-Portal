@@ -36,7 +36,7 @@
     </div>
     <div>
       <section class="card"><h2>Bank reconciliations</h2>
-        {% if reconciliations %}<ul class="list">{% for r in reconciliations %}<li><span class="grow">{{ r.statement_date|date:"M j, Y" }} · statement {{ r.statement_balance_cents|cents }}</span>{% if r.difference_cents %}<span class="status tone-danger">Off by {{ r.difference_cents|cents }}</span>{% else %}<span class="status tone-success">Balanced</span>{% endif %}</li>{% endfor %}</ul>
+        {% if reconciliations %}<ul class="list">{% for r in reconciliations %}<li><span class="grow">{{ r.statement_date|date:"M j, Y" }} · statement {{ r.statement_balance_cents|cents }}{% if r.statement_import_id %} · <a href="{% url 'bank_import_file' r.statement_import_id %}">the statement</a>{% endif %}</span>{% if r.difference_cents %}<span class="status tone-danger">Off by {{ r.difference_cents|cents }}</span>{% else %}<span class="status tone-success">Balanced</span>{% endif %}</li>{% endfor %}</ul>
         {% else %}<p class="muted small">None yet.</p>{% endif %}</section>
       <section class="card"><h2>1099 worksheet</h2>
         <form method="get" class="inline-form"><div><label for="yr">Calendar year</label><input id="yr" name="year" value="{{ year }}" inputmode="numeric" size="6"></div><button type="submit" class="secondary">Show</button><a class="btn secondary" href="{% url 'accounting_1099' year %}">{% icon "download" %} CSV</a></form>

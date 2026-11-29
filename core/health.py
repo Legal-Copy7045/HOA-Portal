@@ -206,7 +206,7 @@ def _backups():
         if production:
             return False, (
                 f"Last backup {local} h ago, but no off-site copy is set up (needed in "
-                f"production: run setup-offsite-backups.sh); {drill}"
+                f"production: ask whoever manages the server to set it up); {drill}"
             )
         return True, f"Last backup {local} h ago. Not production-ready: no off-site copy; {drill}"
     remote = age("backup_offsite")
@@ -227,18 +227,11 @@ def _backups():
 
 
 def _bank_feed():
-    """Only shown once a Teller account is connected (bank_feeds feature)."""
-    from ledger.bankfeeds.services import connections, feature_on, needs_attention
-    from ledger.models import BankConnectionStatus, BankProvider
+    """Only shown once an account is fed by SimpleFIN (bank_feeds feature,
+    D123): set up, not refused, the last sync succeeded, synced lately."""
+    from ledger.bankfeeds.feed import health as feed_health
 
-    teller = list(connections().filter(provider=BankProvider.TELLER))
-    if not teller or not feature_on():
-        return None
-    if any(c.status == BankConnectionStatus.NEEDS_REAUTH for c in teller):
-        return False, "A bank account needs reconnecting"
-    if any(needs_attention(c) for c in teller):
-        return False, "Not synced for more than 3 days"
-    return True, "Synced in the last 3 days"
+    return feed_health()
 
 
 def _demo_data():
@@ -382,7 +375,7 @@ def _tunnel_network():
     if extra:
         return False, (
             f"cloudflared is also on {', '.join(extra)[:200]}: it belongs on the edge network "
-            "only. Run sudo bash infra/poc/update-portal.sh on the server to disconnect it."
+            "only. Ask whoever manages the server to disconnect it."
         )
     return True, "cloudflared is on the edge network only"
 
@@ -424,7 +417,7 @@ def _egress_firewall():
     problem = EGRESS_PROBLEMS.get(state, EGRESS_PROBLEMS["unknown"])
     return False, (
         f"The outbound firewall {problem}. Run System status -> Server tasks -> "
-        "Re-apply host security (or sudo bash infra/poc/harden-host.sh on the server)."
+        "Re-apply host security."
     )
 
 
@@ -493,6 +486,18 @@ def run_checks() -> list[Result]:
         except Exception as exc:  # a broken check is itself a failure
             ok, detail = False, f"Check failed ({type(exc).__name__})"
         out.append(Result(key, label, ok, detail))
+    # Automated provider tests (D107): one check per configured provider,
+    # read from the newest stored result (the hourly task runs the tests).
+    try:
+        from core import provider_checks
+
+        out.extend(provider_checks.health_results())
+    except Exception as exc:  # a broken source is itself a failure
+        out.append(
+            Result(
+                "provider_tests", "Provider tests", False, f"Check failed ({type(exc).__name__})"
+            )
+        )
     return out
 
 

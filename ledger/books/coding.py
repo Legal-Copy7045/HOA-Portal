@@ -69,7 +69,7 @@ def unhandled_lines(*, through=None, since=None, connection_ids=None):
     from ledger.models import BankTransaction
 
     ids = books_connection_ids() if connection_ids is None else set(connection_ids)
-    qs = BankTransaction.objects.filter(connection_id__in=list(ids)).exclude(
+    qs = BankTransaction.objects.filter(connection_id__in=list(ids), void__isnull=True).exclude(
         pk__in=list(handled_line_ids())
     )
     start = funds.books_start()
@@ -90,12 +90,21 @@ def _correction_reference(day) -> str:
 
 
 def code_line(
-    line, category: GLCategory, *, actor, rule_obj: CodingRule | None = None, memo="", request=None
+    line,
+    category: GLCategory,
+    *,
+    actor,
+    rule_obj: CodingRule | None = None,
+    memo="",
+    request=None,
+    automatic: str = "",
 ) -> GLEntry:
     """Code ``line`` to ``category``: a GL entry dated like the line, or
-    today with a reference when the line's month is closed."""
+    today with a reference when the line's month is closed. ``automatic``:
+    why SYSTEM codes it without a rule (a year-end sweep's expected transfer
+    line, 0.48.0)."""
     if actor is SYSTEM:
-        if rule_obj is None:
+        if rule_obj is None and not automatic:
             raise BooksError("Automatic coding needs a rule.")
     else:
         require(actor, "books.code")
@@ -114,6 +123,10 @@ def code_line(
 
         # One lock for matching, coding and closing.
         AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
+        from ledger.bankfeeds import services as bank_services
+
+        if bank_services.is_voided(line.pk):
+            raise BooksError(bank_services.VOIDED_LINE)  # BUG-004: voided lines count nowhere
         if line.pk in handled_line_ids():
             raise BooksError("This bank line is already matched or coded.")
         posted_on = periods.open_date(line.posted_on)

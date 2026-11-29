@@ -161,9 +161,9 @@ def books_action(request):
     user = request.user
     try:
         if action == "code":
-            from ledger.models import BankTransaction
+            from ledger.bankfeeds.services import live_lines
 
-            line = get_object_or_404(BankTransaction, pk=request.POST.get("line") or 0)
+            line = get_object_or_404(live_lines(), pk=request.POST.get("line") or 0)
             category = get_object_or_404(GLCategory, pk=request.POST.get("category") or 0)
             coding.code_line(
                 line, category, actor=user, memo=request.POST.get("memo", ""), request=request
@@ -290,14 +290,20 @@ def books_action(request):
 @login_required
 def books_accounts(request):
     from ledger.bankfeeds import services as bank_services
+    from ledger.books import opening
+    from ledger.books.models import OpeningCorrection
     from ledger.models import AccountingSetup, BankConnection
 
     policy.require(request.user, "books.view")
     can_setup = policy.can(request.user, "books.setup")
     if request.method == "POST":
-        policy.require(request.user, "books.setup")
+        action = request.POST.get("action", "")
+        if action == "agree":
+            policy.require(request.user, "books.difference_agree")
+        else:
+            policy.require(request.user, "books.setup")
         try:
-            if request.POST.get("action") == "add":
+            if action == "add":
                 policy.require(request.user, "bank_feed.import")
                 conn = bank_services.add_file_account(
                     display_name=request.POST.get("display_name", ""),
@@ -310,19 +316,71 @@ def books_accounts(request):
                     conn,
                     fund=request.POST.get("fund", Fund.OPERATING),
                     is_primary=not funds.accounts(),
-                    opening_balance_cents=_money(request.POST.get("opening"), allow_blank=True),
+                    opening_balance_cents=None,
                     actor=request.user,
                     request=request,
                 )
                 messages.success(request, "Account added to the books.")
+                cents = _money(request.POST.get("opening"), allow_blank=True)
+                if cents is not None:
+                    opening.record(
+                        conn,
+                        as_of=_date_or_none(request.POST.get("opening_on")),
+                        balance_cents=cents,
+                        evidence=request.FILES.get("evidence"),
+                        actor=request.user,
+                        request=request,
+                    )
+                    messages.success(request, "Opening balance recorded with its evidence.")
+            elif action == "opening":
+                conn = get_object_or_404(BankConnection, pk=request.POST.get("connection") or 0)
+                opening.record(
+                    conn,
+                    as_of=_date_or_none(request.POST.get("opening_on")),
+                    balance_cents=_money(request.POST.get("opening")),
+                    evidence=request.FILES.get("evidence"),
+                    note=request.POST.get("note", ""),
+                    actor=request.user,
+                    request=request,
+                )
+                messages.success(request, "Opening balance recorded with its evidence.")
+            elif action == "correct":
+                conn = get_object_or_404(BankConnection, pk=request.POST.get("connection") or 0)
+                opening.propose_correction(
+                    conn,
+                    amount_cents=_money(request.POST.get("amount")),
+                    reason=request.POST.get("reason", ""),
+                    actor=request.user,
+                    request=request,
+                )
+                messages.success(
+                    request,
+                    "Correction recorded. It is in the books once another board member agrees.",
+                )
+            elif action in ("agree", "reverse"):
+                correction = get_object_or_404(
+                    OpeningCorrection, pk=request.POST.get("correction") or 0
+                )
+                if action == "agree":
+                    opening.agree(correction, actor=request.user, request=request)
+                    messages.success(request, "Agreed: the correction is in the books.")
+                else:
+                    opening.reverse(
+                        correction,
+                        reason=request.POST.get("reason", ""),
+                        actor=request.user,
+                        request=request,
+                    )
+                    messages.success(request, "Reversing correction recorded (needs agreement).")
             else:
                 conn = get_object_or_404(BankConnection, pk=request.POST.get("connection") or 0)
+                current = funds.setup_for(conn.pk)
                 funds.save_account(
                     conn,
                     fund=request.POST.get("fund", ""),
                     gl_account=request.POST.get("gl_account", ""),
                     is_primary=bool(request.POST.get("is_primary")),
-                    opening_balance_cents=_money(request.POST.get("opening"), allow_blank=True),
+                    opening_balance_cents=current.opening_balance_cents if current else None,
                     actor=request.user,
                     request=request,
                 )
@@ -332,16 +390,25 @@ def books_accounts(request):
         except Exception as exc:
             from ledger.bankfeeds.base import BankFeedError
 
-            if isinstance(exc, BankFeedError):
+            if isinstance(exc, BankFeedError | periods.PeriodError):
                 messages.error(request, str(exc))
             else:
                 raise
         return redirect("books_accounts")
     setups = {s.connection_id: s for s in funds.accounts()}
-    rows = [
-        {"conn": c, "setup": setups.get(c.pk)}
-        for c in BankConnection.objects.order_by("display_name", "id")
-    ]
+    rows = []
+    for c in BankConnection.objects.order_by("display_name", "id"):
+        in_force = opening.in_force(c)
+        rows.append(
+            {
+                "conn": c,
+                "setup": setups.get(c.pk),
+                "lock": opening.lock_reason(c),
+                "opening": in_force,
+                "evidence": opening.evidence_of(in_force) if in_force else None,
+                "corrections": opening.corrections(c),
+            }
+        )
     return render(
         request,
         "ledger/books/accounts.html",
@@ -349,13 +416,37 @@ def books_accounts(request):
             "rows": rows,
             "funds": Fund.choices,
             "can_setup": can_setup,
+            "can_agree": policy.can(request.user, "books.difference_agree"),
             "start": funds.books_start(),
             "locked": funds.books_start() is not None
             and periods.any_closed_after(funds.books_start()),
             "positions": bclose.fund_positions(timezone.localdate()) if funds.books_start() else {},
             "cash_default": AccountingSetup.get().accounts()["cash"],
+            "evidence_types": ", ".join(sorted(opening.EVIDENCE_TYPES)),
         },
     )
+
+
+def _date_or_none(value):
+    try:
+        return datetime.date.fromisoformat((value or "").strip())
+    except ValueError:
+        return None
+
+
+@login_required
+def books_opening_evidence(request, pk):
+    """The statement kept with an opening balance (books readers only)."""
+    from documents.attachments import serve
+    from ledger.books import opening
+    from ledger.books.models import OpeningBalance
+
+    policy.require(request.user, "books.view")
+    record = get_object_or_404(OpeningBalance, pk=pk)
+    att = opening.evidence_of(record)
+    if att is None:
+        raise Http404
+    return serve(request, record, att.pk)
 
 
 @login_required
@@ -626,3 +717,98 @@ def tax_download(request):
     response = HttpResponse(data, content_type="text/csv; charset=utf-8")
     response["Content-Disposition"] = f'attachment; filename="{name}"'
     return response
+
+
+@login_required
+def books_workbench(request, pk):
+    """Find the difference (D123): one account's bank lines and book items
+    for a month, side by side; the board matches and unmatches here."""
+    from ledger.bankfeeds import matching
+    from ledger.bankfeeds.base import BankFeedError
+    from ledger.bankfeeds.services import live_lines
+    from ledger.books import workbench
+
+    policy.require(request.user, "books.view")
+    setup = funds.setup_for(pk)
+    if setup is None:
+        raise Http404
+    try:
+        kind, key = _period_choice(request)
+    except ValueError:
+        raise Http404 from None
+    if kind != PeriodKind.MONTH:
+        raise Http404
+    back = reverse("books_workbench", args=[pk]) + f"?period={key}"
+    if request.method == "POST":
+        policy.require(request.user, "books.reconcile_match")
+        try:
+            if request.POST.get("action") == "match":
+                line = get_object_or_404(
+                    live_lines(), pk=request.POST.get("line") or 0, connection_id=pk
+                )
+                matching.confirm(
+                    line,
+                    kind=request.POST.get("kind", ""),
+                    object_id=int(request.POST.get("object_id") or 0),
+                    actor=request.user,
+                    request=request,
+                )
+                messages.success(request, "Matched.")
+            elif request.POST.get("action") == "owner":
+                from ledger.bankfeeds import owner_hints
+                from ledger.models import BankTransaction
+
+                line = get_object_or_404(
+                    BankTransaction, pk=request.POST.get("line") or 0, connection_id=pk
+                )
+                owner_hints.confirm(
+                    line,
+                    lot_id=int(request.POST.get("lot") or 0),
+                    account_id=int(request.POST.get("account") or 0),
+                    actor=request.user,
+                    request=request,
+                )
+                messages.success(request, "Matched to the owner's account.")
+            elif request.POST.get("action") == "unmatch":
+                match = get_object_or_404(
+                    matching.active_matches().filter(transaction__connection_id=pk),
+                    pk=request.POST.get("match") or 0,
+                )
+                matching.undo(match, actor=request.user, request=request)
+                messages.success(request, "Match undone.")
+            else:
+                raise Http404
+        except (BankFeedError, ValueError) as exc:
+            messages.error(request, str(exc) or "Check the values.")
+        return redirect(back + _keep_filters(request.POST))
+    filters = workbench.Filters(
+        unmatched_only=request.GET.get("unmatched") == "1",
+        min_cents=_money(request.GET.get("min"), allow_blank=True)
+        if request.GET.get("min")
+        else None,
+        max_cents=_money(request.GET.get("max"), allow_blank=True)
+        if request.GET.get("max")
+        else None,
+        since=_date_or_none(request.GET.get("since")),
+        until=_date_or_none(request.GET.get("until")),
+        source=(request.GET.get("source") or "")[:12],
+    )
+    bench = workbench.build(setup, key, filters)
+    return render(
+        request,
+        "ledger/books/workbench.html",
+        {
+            "bench": bench,
+            "filters": filters,
+            "can_match": policy.can(request.user, "books.reconcile_match"),
+            "close_url": reverse("books_close") + f"?period={key}",
+        },
+    )
+
+
+def _keep_filters(post) -> str:
+    from urllib.parse import urlencode
+
+    kept = {k: post.get(k) for k in ("unmatched", "min", "max", "since", "until", "source")}
+    kept = {k: v for k, v in kept.items() if v}
+    return "&" + urlencode(kept) if kept else ""

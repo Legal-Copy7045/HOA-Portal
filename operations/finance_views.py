@@ -8,12 +8,13 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from community.models import CommonArea
-from core import policy
+from core import phones, policy
 from core.money import MoneyField
 from core.workflow import WorkflowError
 from documents import attachments
 from documents.services import DocumentError
-from operations import services
+from operations import services, vendor_crypto
+from operations import vendor_onboarding as vo
 from operations.models import (
     Contract,
     ExpenseCategory,
@@ -25,6 +26,7 @@ from operations.models import (
     Vendor,
     WorkOrder,
 )
+from operations.onboarding_models import OPEN_ROUND_STATES, VendorType
 
 
 def _date(**kw):
@@ -35,10 +37,56 @@ class VendorForm(forms.Form):
     name = forms.CharField(max_length=200)
     contact_name = forms.CharField(max_length=120, required=False)
     email = forms.EmailField(required=False)
-    phone = forms.CharField(max_length=40, required=False)
+    phone = phones.form_field("Phone")
     services = forms.CharField(max_length=200, required=False)
     insurance_expires_on = _date(required=False)
     w9_on_file = forms.BooleanField(required=False)
+
+
+class AddVendorForm(VendorForm):
+    """Add vendor (item 4): by default also sends the onboarding form (D79)."""
+
+    send_onboarding_form = forms.BooleanField(
+        label="Send the onboarding form",
+        required=False,
+        initial=True,
+        help_text=(
+            "Emails the vendor a link to the vendor information form (kind of work, W-9, "
+            "insurance certificate). The vendor stays inactive until two board members "
+            "approve it. Needs the vendor's email address above."
+        ),
+    )
+    vendor_type = forms.ChoiceField(
+        label="Kind of work",
+        required=False,
+        choices=[("", "Choose..."), *VendorType.choices],
+        help_text="Decides which documents the form asks for. Needed to send the form.",
+    )
+
+    def __init__(self, *args, offer_onboarding: bool = True, key_ready: bool = True, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.key_ready = key_ready
+        if not offer_onboarding:
+            del self.fields["send_onboarding_form"]
+            del self.fields["vendor_type"]
+        elif not key_ready:
+            self.fields["send_onboarding_form"].initial = False
+            self.fields["send_onboarding_form"].help_text = (
+                "The server's vendor document key is not set up, so the form can't be sent "
+                "yet. A sysadmin makes it on System status, Keys and connections; then send the "
+                "form from the vendor's page."
+            )
+
+    def clean(self):
+        data = super().clean()
+        if data.get("send_onboarding_form"):
+            if not data.get("email"):
+                self.add_error("email", "Add the vendor's email so the form can be sent.")
+            if not data.get("vendor_type"):
+                self.add_error("vendor_type", "Choose the kind of work to send the form.")
+            if not self.key_ready:
+                self.add_error(None, vendor_crypto.MISSING_TEXT)
+        return data
 
 
 class WorkOrderForm(forms.Form):
@@ -102,13 +150,40 @@ def _view_finance(request):
 # --- Vendors -----------------------------------------------------------------------------
 
 
+def _offers_onboarding(request) -> bool:
+    from core import features
+
+    return features.enabled("vendor_onboarding", request) and policy.can(
+        request.user, "vendor.onboarding_invite"
+    )
+
+
 @login_required
 def vendors(request):
     _view_finance(request)
-    form = VendorForm(request.POST or None)
+    form = AddVendorForm(
+        request.POST or None,
+        offer_onboarding=_offers_onboarding(request),
+        key_ready=vendor_crypto.configured(),
+    )
     if request.method == "POST" and form.is_valid():
-        vendor = services.save_vendor(actor=request.user, request=request, **form.cleaned_data)
-        return redirect("vendor_detail", pk=vendor.pk)
+        data = dict(form.cleaned_data)
+        send = data.pop("send_onboarding_form", False)
+        vendor_type = data.pop("vendor_type", "")
+        try:
+            if send:
+                vendor = vo.add_vendor_and_invite(
+                    fields=data, vendor_type=vendor_type, actor=request.user, request=request
+                )
+                messages.success(
+                    request,
+                    f"Vendor added and the onboarding form is on its way to {vendor.email}.",
+                )
+            else:
+                vendor = services.save_vendor(actor=request.user, request=request, **data)
+            return redirect("vendor_detail", pk=vendor.pk)
+        except (vo.OnboardingError, services.OperationsError) as exc:
+            form.add_error(None, str(exc))
     # Invalid: the page is shown again with what was typed and the errors.
     soon = timezone.localdate() + timezone.timedelta(days=30)
     return render(
@@ -122,6 +197,33 @@ def vendors(request):
             "can_manage": policy.can(request.user, "vendor.manage"),
         },
     )
+
+
+def _onboarding_card(request, vendor) -> dict:
+    """The vendor page's onboarding status with resend, expire and "send the
+    form" (item 4); only for those who may review onboarding while the
+    feature is on."""
+    from core import features
+
+    if not (
+        features.enabled("vendor_onboarding", request)
+        and policy.can(request.user, "vendor.onboarding_review")
+    ):
+        return {"onboarding": None}
+    profile = vo.profile_of(vendor)
+    open_round = vendor.onboarding_rounds.filter(status__in=OPEN_ROUND_STATES).first()
+    return {
+        "onboarding": {
+            "status": vo.status_text(vendor),
+            "round": open_round,
+            "link": vo.link_state(open_round),
+            "can_invite": policy.can(request.user, "vendor.onboarding_invite"),
+            "key_ready": vendor_crypto.configured(),
+            "may_send": open_round is None and not (profile and profile.approved_at),
+            "vendor_types": VendorType.choices,
+            "current_type": profile.vendor_type if profile else "",
+        }
+    }
 
 
 @login_required
@@ -145,6 +247,7 @@ def vendor_detail(request, pk):
             "form": form,
             "invoices": vendor.invoices.all()[:100],
             "can_manage": policy.can(request.user, "vendor.manage"),
+            **_onboarding_card(request, vendor),
         },
     )
 

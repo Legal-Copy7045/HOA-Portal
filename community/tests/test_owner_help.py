@@ -352,8 +352,11 @@ def test_help_page_explains_each_menu_section(client, w):
     page = client.get(reverse("help")).content.decode()
     assert "<h1>Help</h1>" in page
     assert "What&#x27;s where" in page or "What's where" in page
-    assert helpdocs.SECTION_DESCRIPTIONS["My home"] in page
     assert helpdocs.SECTION_DESCRIPTIONS["Finance"] in page
+    # Homeowner Mode (D116) describes the owner's side of the menu.
+    client.post(reverse("ui_mode"), {"mode": "home", "next": "/"})
+    page = client.get(reverse("help")).content.decode()
+    assert helpdocs.SECTION_DESCRIPTIONS["My home"] in page
     assert helpdocs.PAGE_DESCRIPTIONS["my_account"] in page
     client.force_login(w["tenant"])
     page = client.get(reverse("help")).content.decode()

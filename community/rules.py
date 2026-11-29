@@ -28,6 +28,18 @@ class RuleSpec:
     help: str = ""
     maximum: int | None = None  # a hard upper limit (card-network caps)
     minimum: int | None = None  # a hard lower limit (security floors, D58)
+    # D124: a TEXT rule whose value is one of these (key, label) pairs, or
+    # with ``multiple`` a comma-separated set of them ("none" for an empty
+    # set). People see the labels; the governing-documents reader may return
+    # a key or a label.
+    choices: tuple[tuple[str, str], ...] = ()
+    multiple: bool = False
+    # D124: values that may be saved only with a citation (the board may
+    # decide by majority without a meeting only where the Bylaws allow it).
+    citation_required_for: tuple[str, ...] = ()
+    # For a yes/no rule whose two answers are a clear choice (D127): the labels
+    # the setup wizard shows for "true" and "false".
+    bool_labels: tuple[str, str] | None = None
 
     # Labels and help may name the monthly charge with {term}/{Terms}
     # placeholders (community/terms.py, D42); people always see these.
@@ -205,9 +217,48 @@ REGISTRY: dict[str, RuleSpec] = {
             "arc.signoff_respond_days",
             "Days neighbors are asked to respond within",
             DAYS,
-            None,
+            "14",
             "Architectural review",
-            "Shown to neighbors as 'Please respond by ...'. Empty: no date is shown.",
+            "Shown to neighbors as 'Please respond by ...'. Neighbors who have not answered are "
+            "reminded before it; at the deadline the request moves on as the next rule says.",
+            minimum=1,
+            maximum=90,
+        ),
+        # 0.48.0: reminders, and what happens at the deadline.
+        RuleSpec(
+            "arc.signoff_first_reminder_days",
+            "First reminder to neighbors who have not answered (days before the deadline)",
+            DAYS,
+            "7",
+            "Architectural review",
+            "By email to a neighbor with a portal login; for one without, a paper reminder "
+            "appears on My items for the committee to mail. 0: no first reminder.",
+            maximum=90,
+        ),
+        RuleSpec(
+            "arc.signoff_last_reminder_days",
+            "Last reminder to neighbors who have not answered (days before the deadline)",
+            DAYS,
+            "2",
+            "Architectural review",
+            "0: no last reminder.",
+            maximum=90,
+        ),
+        RuleSpec(
+            "arc.signoff_on_no_response",
+            "At the deadline, if some neighbors have not answered",
+            TEXT,
+            "proceed",
+            "Architectural review",
+            "proceed: the request goes to the committee and each neighbor who did not answer is "
+            "recorded as 'no response' (neither an approval nor an objection); a late answer is "
+            "still recorded and shown to the committee before it decides. wait: the request "
+            "waits for every answer (cite the governing document that requires it).",
+            choices=(
+                ("proceed", "Go to the committee without the missing answers"),
+                ("wait", "Wait for every neighbor's answer"),
+            ),
+            citation_required_for=("wait",),
         ),
         RuleSpec("violation.cure_days", "Days given to cure a violation", DAYS, None, "Violations"),
         RuleSpec(
@@ -584,6 +635,22 @@ REGISTRY: dict[str, RuleSpec] = {
             maximum=336,
             minimum=24,
         ),
+        # D104: when two board members shorten a recovery's wait after
+        # confirming who it is, it still waits this long after their approval.
+        RuleSpec(
+            "recovery.shortened_wait_hours",
+            "Hours a recovery still waits after two board members shorten it",
+            INT,
+            "2",
+            "Account recovery",
+            "After one board member confirms it is really the person (in person with photo "
+            "ID, a video call, or a call to the number on file) and a second approves, the "
+            "recovery can be finished this many hours later instead of after the full wait. "
+            "The person and every address on file are told and can still cancel until then. "
+            "At least 1, at most 24.",
+            maximum=24,
+            minimum=1,
+        ),
         # D74: how early System status warns that the server's disk will fill.
         RuleSpec(
             "monitoring.disk_full_warn_days",
@@ -641,7 +708,9 @@ REGISTRY: dict[str, RuleSpec] = {
             INT,
             "4",
             "Vendors",
-            "After this, the W-9 is listed for two board members to dispose of. At least 3.",
+            "After this, the W-9 is listed for two board members to dispose of. At least 3. "
+            "Not changed by keeping everything forever under Document retention: a W-9 holds a "
+            "tax ID number, so it is kept no longer than the tax rules need.",
             maximum=20,
             minimum=3,
         ),
@@ -691,6 +760,20 @@ REGISTRY: dict[str, RuleSpec] = {
             "For a contract that renews by itself, the deadline is its end less the notice it "
             "needs to cancel; for one that does not, its end.",
             maximum=365,
+        ),
+        # D127: the board may keep every record forever, with no disposal at all.
+        RuleSpec(
+            "records.keep_forever",
+            "Keep every record forever (no disposal)",
+            BOOL,
+            "false",
+            "Document retention",
+            "Yes: the nightly check lists nothing for disposal, no disposal can be proposed or "
+            "confirmed, and the pages say everything is kept by the board's choice. The years "
+            "below stay as they are and apply again if you choose to follow the schedule. "
+            "Vendors' W-9s are separate: they hold tax ID numbers, so their own period under "
+            "Vendors still applies.",
+            bool_labels=("Keep everything forever (no disposal)", "Follow the retention schedule"),
         ),
         *[
             RuleSpec(
@@ -810,6 +893,22 @@ REGISTRY.update(
                 "500000",
                 PROJECTS_GROUP,
             ),
+            # D111: the fresh passkey or app check window, preset by the
+            # security level (High 5, Medium 15, Low 15); sensitive steps never
+            # get more than 5 minutes (core.fresh_mfa).
+            RuleSpec(
+                "security.confirm_window_minutes",
+                "Minutes a passkey or app check stays valid for approvals",
+                INT,
+                "15",
+                "Security",
+                "How long after confirming it's you a person may approve without being asked "
+                "again. Keys and connections, restoring a backup, granting sysadmin and "
+                "changing the security level always ask again after 5 minutes at most. "
+                "Between 1 and 30.",
+                maximum=30,
+                minimum=1,
+            ),
             RuleSpec(
                 "insurance.second_approval_cents",
                 "Insurance settlement needing two board approvals to accept",
@@ -820,6 +919,359 @@ REGISTRY.update(
         ]
     }
 )
+
+ANOMALY_GROUP = "Anomaly checks"
+_A = [
+    (
+        "anomaly.lookback_days",
+        "Days of recent records the daily checks look at",
+        "days",
+        "45",
+        "Older records are the baseline, not checked again.",
+        1,
+    ),
+    (
+        "anomaly.duplicate_window_days",
+        "Days apart two same-amount invoices of a vendor count as a possible duplicate",
+        "days",
+        "14",
+        "Invoices whose numbers match (ignoring spaces, punctuation and leading zeros, "
+        "or one character apart) are flagged at any distance.",
+        0,
+    ),
+    (
+        "anomaly.payee_change_days",
+        "Days after a vendor's payee details change that a payment is flagged",
+        "days",
+        "30",
+        "A change to the vendor's name, address or email, then a payment: confirm the "
+        "change with the vendor by a known phone number.",
+        0,
+    ),
+    (
+        "anomaly.history_multiple",
+        "A payment this many times its usual (median) amount is flagged",
+        "int",
+        "3",
+        "",
+        2,
+    ),
+    (
+        "anomaly.history_min_count",
+        "Earlier payments needed before an amount counts as unusual",
+        "int",
+        "3",
+        "",
+        2,
+    ),
+    (
+        "anomaly.large_min_cents",
+        "Smallest payment the unusual-amount check looks at",
+        "cents",
+        "50000",
+        "",
+        0,
+    ),
+    (
+        "anomaly.round_amount_cents",
+        "Invoices that are an exact multiple of this are flagged",
+        "cents",
+        "100000",
+        "Blank or 0: off.",
+        0,
+    ),
+    (
+        "anomaly.just_under_percent",
+        "Invoices within this many percent below the two-approval limit are flagged",
+        "percent",
+        "5",
+        "0: off.",
+        0,
+    ),
+    (
+        "anomaly.owner_credit_cents",
+        "Owner credits and refunds of at least this are flagged",
+        "cents",
+        "25000",
+        "",
+        0,
+    ),
+    (
+        "anomaly.business_hours_start",
+        "Business hours start (hour, 0 to 23)",
+        "int",
+        "7",
+        "Money posted by a person before this hour is flagged.",
+        0,
+    ),
+    (
+        "anomaly.business_hours_end",
+        "Business hours end (hour, 1 to 24)",
+        "int",
+        "21",
+        "Money posted by a person from this hour on is flagged.",
+        1,
+    ),
+    (
+        "anomaly.unusual_actor_days",
+        "Days without recording a vendor payment before a person's next one is flagged",
+        "days",
+        "365",
+        "",
+        1,
+    ),
+    (
+        "anomaly.reversal_cluster_count",
+        "Reversals by one person that count as a cluster",
+        "int",
+        "3",
+        "",
+        2,
+    ),
+    (
+        "anomaly.reversal_cluster_days",
+        "Days the reversal cluster is counted over",
+        "days",
+        "7",
+        "",
+        1,
+    ),
+    (
+        "anomaly.check_gap_max",
+        "Largest run of missing check numbers flagged (bigger is a new check book)",
+        "int",
+        "20",
+        "",
+        1,
+    ),
+    (
+        "anomaly.email_summary",
+        "Email the board a summary of new findings",
+        "bool",
+        "true",
+        "One message per daily run that finds something; titles and counts only.",
+        None,
+    ),
+]
+REGISTRY.update(
+    {
+        key: RuleSpec(
+            key,
+            label,
+            kind,
+            default,
+            ANOMALY_GROUP,
+            help_,
+            maximum={"anomaly.business_hours_start": 23, "anomaly.business_hours_end": 24}.get(key),
+            minimum=minimum,
+        )
+        for key, label, kind, default, help_, minimum in _A
+    }
+)
+# D115: the reserve above the board's minimum at the end of a fiscal year.
+REGISTRY["reserves.year_end_credit"] = RuleSpec(
+    "reserves.year_end_credit",
+    "At year end, propose crediting the reserve above the board's minimum to the homes",
+    BOOL,
+    "true",
+    "Disbursements",
+    "Only when the board has recorded a minimum reserve balance. The proposal is split like a "
+    "surplus distribution and credited only after the board approves it.",
+)
+# 0.48.0: the year-end process as three board resolutions (ledger/year_end.py).
+REGISTRY["finance.operating_cash_floor_cents"] = RuleSpec(
+    "finance.operating_cash_floor_cents",
+    "Operating cash floor kept back from the year-end sweep to reserve",
+    CENTS,
+    "",
+    "Disbursements",
+    "The year-end sweep moves the operating surplus above this amount to the reserve account "
+    "(never more than the operating account holds counting uncleared items). Blank: next "
+    "month's budgeted operating expenses, else a twelfth of the year's.",
+)
+REGISTRY["reserve.excess_margin_pct"] = RuleSpec(
+    "reserve.excess_margin_pct",
+    "Margin above the reserve minimum before an owner credit is proposed (%)",
+    PERCENT,
+    "10",
+    "Disbursements",
+    "At year end the portal proposes crediting owners the reserve above the minimum only when "
+    "the reserve is above the minimum by more than this, and no planned spending within the "
+    "plan's horizon would take it below the minimum.",
+)
+
+# --- Board decisions (D124): how the board decides agenda items without a
+# meeting, how long a written consent stays open, which items must be
+# decided at a meeting owners may attend, and which topics the board may take
+# in executive session. The kinds of agenda item are listed here (not in
+# governance) so the rules stay data the setup wizard and the governing-
+# documents reader can show without importing the agenda.
+BOARD_GROUP = "Board decisions"
+UNANIMOUS, MAJORITY = "unanimous", "majority"
+BOARD_ITEM_KINDS: tuple[tuple[str, str], ...] = (
+    ("budget", "Annual budget adoption"),
+    ("reserve_plan", "Reserve plan and reserve minimum"),
+    ("policy", "Policies and rules changes"),
+    ("contract", "Contracts above the invoice two-approver limit"),
+    ("special_assessment", "Special assessments"),
+    ("collection_referral", "Collection referrals to counsel"),
+    ("other", "Other business"),
+)
+EXECUTIVE_TOPICS: tuple[tuple[str, str], ...] = (
+    ("personnel", "Personnel or an individual owner's matter"),
+    ("collections", "Collections or delinquency of a named owner"),
+    ("legal", "Legal matters: litigation or counsel's advice"),
+    ("contracts", "Contract negotiation (including the management company)"),
+    ("violations", "Violations or a hearing about a named owner"),
+    ("other", "Other confidential matter"),
+)
+REGISTRY.update(
+    {
+        spec.key: spec
+        for spec in [
+            RuleSpec(
+                "board.action_without_meeting",
+                "How the board decides without a meeting (written consent)",
+                TEXT,
+                None,
+                BOARD_GROUP,
+                "unanimous: every serving board member must approve in writing. majority: a "
+                "majority of the serving board members is enough, and only where the Bylaws "
+                "allow it: saving majority needs the Bylaws section as its citation.",
+                choices=(
+                    (UNANIMOUS, "Unanimous written consent"),
+                    (MAJORITY, "Majority of the serving board members"),
+                ),
+                citation_required_for=(MAJORITY,),
+            ),
+            RuleSpec(
+                "board.consent_days",
+                "Days a written consent stays open for the board's signatures",
+                DAYS,
+                "7",
+                BOARD_GROUP,
+                "After this the consent closes: without the approvals it needs, it lapses and "
+                "the item goes to the next board meeting's agenda.",
+                maximum=30,
+                minimum=1,
+            ),
+            RuleSpec(
+                "board.open_meeting_items",
+                "Items the board decides only at a meeting owners may attend",
+                TEXT,
+                "budget,special_assessment",
+                BOARD_GROUP,
+                "These are never offered for decision without a meeting. Separate several with "
+                "commas; none for no such items.",
+                choices=BOARD_ITEM_KINDS,
+                multiple=True,
+            ),
+            RuleSpec(
+                "board.executive_session_topics",
+                "Topics the board may take in executive session (private)",
+                TEXT,
+                ",".join(k for k, _label in EXECUTIVE_TOPICS),
+                BOARD_GROUP,
+                "A private agenda item names one of these. Owners see only 'Executive "
+                "session' and the topic, never the item's title or details.",
+                choices=EXECUTIVE_TOPICS,
+                multiple=True,
+            ),
+        ]
+    }
+)
+
+# --- Governance calendar (D124): topics the portal puts on the board agenda
+# ahead of their due date (governance/govcal.py). One rule per topic: how
+# many days ahead (0 switches the topic off). (key, what it is, default days)
+GOVCAL_GROUP = "Governance calendar"
+GOVCAL_TOPICS: tuple[tuple[str, str, str], ...] = (
+    ("budget_preparation", "Prepare next year's budget", "120"),
+    ("budget_adoption", "Adopt next year's budget and notify owners", "60"),
+    ("annual_meeting", "Annual owners' meeting and its notice", "90"),
+    ("board_terms", "Board terms ending (elections)", "120"),
+    ("officer_appointments", "Appoint officers after an election", "30"),
+    ("reserve_review", "Yearly review of the reserve plan and reserve minimum", "60"),
+    ("insurance_renewals", "Insurance renewals", "60"),
+    ("contract_renewals", "Contract renewals and notice deadlines", "60"),
+    ("financial_review", "Annual financial review or audit", "60"),
+    ("tax_return", "Federal tax return (Form 1120-H)", "45"),
+    ("tax_1099", "Forms 1099 to vendors", "45"),
+    ("pa_annual_report", "PA Department of State annual report", "45"),
+    ("conflict_of_interest", "Board conflict-of-interest acknowledgements", "30"),
+    ("records_retention", "Yearly records retention review", "30"),
+    # 0.48.0: the three year-end resolutions (minimum, sweep, owner credit).
+    ("year_end_reserve", "Year-end reserve review (minimum, sweep, owner credit)", "30"),
+)
+REGISTRY.update(
+    {
+        f"govcal.{key}_days": RuleSpec(
+            f"govcal.{key}_days",
+            f"Board agenda: {label} (days ahead)",
+            DAYS,
+            default,
+            GOVCAL_GROUP,
+            "Put this on the board agenda this many days before it is due (on the last board "
+            "meeting scheduled before then, else the agenda inbox). 0 switches it off.",
+            maximum=365,
+        )
+        for key, label, default in GOVCAL_TOPICS
+    }
+)
+
+
+def choice_values(spec: RuleSpec, raw: str | None) -> list[str]:
+    """The chosen keys of a choice rule's stored value, in the rule's order."""
+    if not spec.choices or raw in (None, ""):
+        return []
+    chosen = {p.strip() for p in str(raw).split(",")}
+    return [k for k, _label in spec.choices if k in chosen]
+
+
+def _choice_stored(spec: RuleSpec, raw: str) -> str:
+    """Normalise a choice rule's typed value: keys or labels, any case,
+    separated by commas or semicolons; "none" for an empty set."""
+    by_word = {}
+    for k, label in spec.choices:
+        by_word[k.lower()] = k
+        by_word[label.lower()] = k
+        by_word[k.replace("_", " ").lower()] = k
+    text = raw.strip().strip(".").lower()
+    if spec.multiple and text in ("none", "no items", "nothing"):
+        return "none"
+    parts = [text] if not spec.multiple else re.split(r"\s*[,;]\s*", text)
+    out = []
+    for part in parts:
+        part = part.strip().strip(".")
+        if not part:
+            continue
+        key = by_word.get(part)
+        if key is None:
+            allowed = ", ".join(k for k, _label in spec.choices)
+            raise ValueError(f"{spec.shown_label}: choose from {allowed}.")
+        out.append(key)
+    if not out:
+        raise ValueError(f"{spec.shown_label}: choose a value.")
+    if not spec.multiple and len(out) != 1:
+        raise ValueError(f"{spec.shown_label}: choose one value.")
+    chosen = set(out)
+    return ",".join(k for k, _label in spec.choices if k in chosen)
+
+
+def citation_problem(key: str, value: str, citation: str) -> str:
+    """Why this value may not be saved with this citation, or "" (D124)."""
+    spec = REGISTRY.get(key)
+    if spec is None or not spec.citation_required_for:
+        return ""
+    if (value or "") in spec.citation_required_for and not (citation or "").strip():
+        if key == "board.action_without_meeting":
+            return (
+                "Deciding by a majority without a meeting is allowed only where the Bylaws say "
+                "so: enter the Bylaws section as the citation (for example Bylaws §3.9)."
+            )
+        return f"{spec.shown_label}: this value needs a citation."
+    return ""
+
 
 # Keys no longer in use. A value the board recorded for one stays in the
 # database (rules are never deleted, their history is kept) but nothing reads
@@ -867,6 +1319,8 @@ def validate_value(key: str, raw: str) -> str:
             raise ValueError(f"{spec.shown_label}: at least {spec.minimum}.")
     if spec.kind == BOOL and raw.lower() not in ("true", "false", "yes", "no", "1", "0"):
         raise ValueError(f"{spec.shown_label}: enter yes or no.")
+    if spec.kind == TEXT and spec.choices:
+        return _choice_stored(spec, raw)
     if spec.kind == TEXT:
         from community.terms import VALID
 
@@ -876,6 +1330,26 @@ def validate_value(key: str, raw: str) -> str:
                 "or Levy / Levies."
             )
     return raw
+
+
+def default_of(spec: RuleSpec) -> str | None:
+    """The value used until the board records one: the security level's
+    preset for the approval thresholds it governs (D111), else the default."""
+    from core import security_level
+
+    value = security_level.preset(spec.key)
+    return str(value) if value is not None else spec.default
+
+
+def preset_note(key: str, raw: str | None) -> str:
+    """ "differs from the Medium preset" when the board's recorded value is
+    not the security level's preset, else "" (D111)."""
+    from core import security_level
+
+    value = security_level.preset(key)
+    if value is None or raw in (None, "") or str(raw).strip() == str(value):
+        return ""
+    return f"differs from the {security_level.label()} preset"
 
 
 def _resolve(key: str) -> tuple[str | None, str, str]:
@@ -889,8 +1363,9 @@ def _resolve(key: str) -> tuple[str | None, str, str]:
     citation = row.citation if row else ""
     if row and row.value != "":
         return row.value, citation, "recorded"
-    if spec.default is not None:
-        return spec.default, citation, "default"
+    default = default_of(spec)
+    if default is not None:
+        return default, citation, "default"
     g = guide(key)
     if g and g.fallback is not None:
         return g.fallback, g.fallback_citation, "pa_law"
@@ -928,7 +1403,7 @@ def rules_needing_attention() -> list[RuleSpec]:
             if not row.citation:
                 missing.append(spec)
             continue
-        if spec.default is not None:
+        if default_of(spec) is not None:
             if not (row and row.citation):
                 missing.append(spec)
             continue
@@ -979,6 +1454,11 @@ def value_display(spec: RuleSpec, raw: str | int | None) -> str:
         return f"{int(text)}%"
     if spec.kind == BOOL:
         return "Yes" if text.lower() in ("1", "true", "yes") else "No"
+    if spec.choices:
+        if text == "none":
+            return "None"
+        labels = dict(spec.choices)
+        return "; ".join(labels[k] for k in choice_values(spec, text)) or text
     return text
 
 

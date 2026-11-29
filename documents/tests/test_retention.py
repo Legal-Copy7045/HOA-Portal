@@ -80,9 +80,23 @@ def test_superseded_version_due(board):
 
 
 def test_rule_change_applies(board):
+    old_doc(board, "lot", "2010 survey", 16, lot=LotFactory())
+    community.set_rule(key="records.keep_years.lot", value="10", citation="t", actor=SYSTEM)
+    assert due_titles() == {("2010 survey", 1)}
+
+
+def test_minutes_and_governing_documents_are_kept_by_law_whatever_the_setting(board):
+    """D109: a board setting cannot make minutes or the governing documents
+    disposable (15 Pa.C.S. § 5508; 68 Pa.C.S. § 5205, § 5219)."""
     old_doc(board, "minutes", "2010 minutes", 16)
-    community.set_rule(key="records.keep_years.minutes", value="10", citation="t", actor=SYSTEM)
-    assert due_titles() == {("2010 minutes", 1)}
+    gov = old_doc(board, "governing", "Declaration", 20)
+    services.add_version(gov, file=pdf("amended.pdf"), actor=board)
+    for key in ("records.keep_years.minutes", "records.keep_years.governing"):
+        community.set_rule(key=key, value="1", citation="t", actor=SYSTEM)
+    later = timezone.localdate() + datetime.timedelta(days=3 * 366)
+    assert retention.due(later) == []
+    rows = {s["category"]: s for s in retention.schedule()}
+    assert rows["minutes"]["permanent"] and rows["minutes"]["years"] == 0
 
 
 def test_two_person_disposal_removes_the_file_and_keeps_the_records(
@@ -290,3 +304,133 @@ def test_contract_documents_count_from_the_contract_end(board):
     )
     renewals.save_contract_terms(running, renewal="manual", file=pdf("pond.pdf"), actor=board)
     assert len(retention.due()) == 1  # the running contract's document is not due
+
+
+@pytest.fixture(autouse=True)
+def _at_high_security_level(high_security_level):
+    """These tests describe the High security level's rules (D111)."""
+
+
+def test_confirmed_disposal_keeps_a_certificate_with_the_manifest_hash(
+    board, board2, client, django_capture_on_commit_callbacks
+):
+    """D109: kinds, count, dates, both approvers and a SHA-256 over the
+    manifest; append-only; verified on the page; no titles or file names."""
+    from documents.models import DisposalCertificate
+
+    a = old_doc(board, "financial", "2014 ledger", 12)
+    b = old_doc(board, "financial", "2015 ledger", 11)
+    req = retention.propose(
+        [a.current_version_id, b.current_version_id], reason="Schedule", actor=board
+    )
+    with django_capture_on_commit_callbacks(execute=True):
+        retention.decide(req, approve=True, actor=board2)
+    cert = DisposalCertificate.objects.get(request=req)
+    assert cert.files == 2 and cert.by_category == {"financial": 2}
+    assert cert.proposed_by == board and cert.confirmed_by == board2
+    assert cert.earliest_kept_until < cert.latest_kept_until
+    assert len(cert.manifest_sha256) == 64 and retention.verify(cert)
+    assert "ledger" not in str(cert.manifest)
+    with pytest.raises(AppendOnlyError):
+        cert.delete()
+    with pytest.raises(AppendOnlyError):
+        cert.save()
+    tampered = DisposalCertificate(manifest=cert.manifest[:1], manifest_sha256=cert.manifest_sha256)
+    assert not retention.verify(tampered)
+    client.force_login(board)
+    page = client.get(reverse("records_retention")).content.decode()
+    assert 'id="certificates"' in page and "Verified" in page
+    assert 'id="other-records"' in page and "never disposed of" in page
+
+
+def test_a_declined_disposal_leaves_no_certificate(board):
+    from documents.models import DisposalCertificate
+
+    doc = old_doc(board, "financial", "2013 ledger", 13)
+    req = retention.propose([doc.current_version_id], reason="Schedule", actor=board)
+    retention.decide(req, approve=False, actor=board)
+    assert not DisposalCertificate.objects.exists()
+
+
+# --- Keep everything forever (D127) ---------------------------------------------------------
+
+
+def keep_forever(on: bool, actor=SYSTEM):
+    community.set_rule(
+        key="records.keep_forever", value="true" if on else "false", citation="t", actor=actor
+    )
+
+
+def test_keeping_everything_forever_is_off_by_default_and_changes_nothing(board):
+    from community.rules import REGISTRY, rule
+
+    assert rule("records.keep_forever") is False
+    assert REGISTRY["records.keep_forever"].bool_labels == (
+        "Keep everything forever (no disposal)",
+        "Follow the retention schedule",
+    )
+    old_doc(board, "financial", "2018 bank statements", 8)
+    assert due_titles() == {("2018 bank statements", 1)}
+    assert not retention.keep_forever()
+
+
+def test_when_on_nothing_is_due_proposed_or_scanned(board, board2):
+    old_doc(board, "financial", "2015 ledger", 11)
+    old_doc(board, "forms", "Old form", 1)
+    assert len(retention.preview()["ready"]) == 1
+    keep_forever(True)
+    assert retention.keep_forever()
+    assert retention.due() == [] and retention.preview()["ready"] == []
+    scan = retention.scan()
+    assert (scan.due, scan.held) == (0, 0)
+    assert len(mail.outbox) == 0  # nothing to tell the board about
+    assert retention.my_items(board) == []
+    from documents.tasks import records_retention_scan
+
+    assert records_retention_scan(0) == 0
+    # The years stay editable and keep their values while it is on.
+    community.set_rule(key="records.keep_years.financial", value="5", citation="t", actor=SYSTEM)
+    assert retention.keep_years("financial") == 5
+    # Back to the schedule: what is due is due again.
+    keep_forever(False)
+    assert {t for t, _ in due_titles()} == {"2015 ledger"}
+
+
+def test_a_proposal_made_earlier_cannot_be_confirmed_while_on(board, board2):
+    doc = old_doc(board, "financial", "2012 ledger", 14)
+    req = retention.propose([doc.current_version_id], reason="Schedule", actor=board)
+    keep_forever(True)
+    with pytest.raises(retention.RetentionError, match="kept by the board's choice"):
+        retention.decide(req, approve=True, actor=board2)
+    assert doc.current_version.file.storage.exists(doc.current_version.file.name)
+    # Declining is still possible, and proposing anew is refused.
+    assert retention.decide(req, approve=False, actor=board2) == 0
+    with pytest.raises(retention.RetentionError, match="kept by the board's choice"):
+        retention.propose([doc.current_version_id], reason="Schedule", actor=board)
+
+
+def test_the_page_says_everything_is_kept_by_the_boards_choice(client, board):
+    old_doc(board, "financial", "2015 ledger", 11)
+    client.force_login(board)
+    page = client.get(reverse("records_retention")).content.decode()
+    assert "Propose disposal" in page and 'data-testid="keep-forever"' not in page
+    keep_forever(True, actor=board)
+    page = client.get(reverse("records_retention")).content.decode()
+    assert "Everything is kept, by the board" in page and "Propose disposal" not in page
+    assert "Forever (the board&#x27;s choice)" in page or "Forever (the board's choice)" in page
+    post = client.post(
+        reverse("records_disposal_propose"), {"version": [1], "reason": "x"}, follow=True
+    )
+    assert "kept by the board" in post.content.decode()
+
+
+def test_the_choice_is_audited_and_shown_in_the_wizard(client, board):
+    client.force_login(board)
+    page = client.get(reverse("setup_step", args=["records"])).content.decode()
+    assert "Keep everything forever (no disposal)" in page
+    assert "Follow the retention schedule" in page
+    keep_forever(True, actor=board)
+    event = AuditEvent.objects.get(action="community.rule_changed")
+    assert event.metadata["key"] == "records.keep_forever"
+    page = client.get(reverse("community_settings")).content.decode()
+    assert "Keep every record forever" in page

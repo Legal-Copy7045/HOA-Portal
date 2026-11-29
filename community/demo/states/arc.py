@@ -102,6 +102,33 @@ def seed(c) -> None:
         conditions="Keep 5 ft from the property line (demo).",
     )
     decided(*APPEALABLE, ArcState.DENIED, reasons="Front-yard fences are not allowed (demo).")
+    # D119: approved pending the township permit; and a permit sent for the check.
+    decided(
+        "owner",
+        3,
+        "Sunroom addition (demo)",
+        ArcState.APPROVED_PENDING_PERMIT,
+        conditions="Township building permit (demo).",
+    )
+    req = decided(
+        "owner_b",
+        12,
+        "Detached workshop (demo)",
+        ArcState.APPROVED_PENDING_PERMIT,
+        conditions="Township zoning and building permits (demo).",
+    )
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from core.pdf import render as render_pdf
+    from documents import attachments
+
+    permit = SimpleUploadedFile(
+        "permit-demo.pdf",
+        render_pdf([("normal", "Township permit (demo, fictional)")], title="Permit"),
+        content_type="application/pdf",
+    )
+    attachments.attach(req, permit, actor=c.u("owner_b"), label=arc.PERMIT_LABEL)
+    A.apply(req, "submit_permit", actor=c.u("owner_b"))
     # Under appeal, and an appeal decided.
     req = decided("owner", 3, "Detached garage (demo)", ArcState.DENIED, reasons="Too large.")
     A.apply(req, "appeal", actor=c.u("owner"), note="We reduced the size (demo).")

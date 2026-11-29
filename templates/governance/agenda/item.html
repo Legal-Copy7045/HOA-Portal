@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}{{ item.title }} · Board agenda · {{ SITE_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'board_agenda' %}">Board agenda</a> / Item</div>
+  <div class="page-head"><div><h1>{{ item.title }}</h1>
+    <div class="meta">{% status item.state item.get_state_display %}<span>{{ kind_label }}</span>{% if item.private %}<span class="badge tone-warning" data-testid="private-badge">Private: executive session{% if topic_label %} ({{ topic_label }}){% endif %}</span>{% endif %}{% if item.added_at_meeting %}<span>Added at the meeting</span>{% endif %}{% if item.due_on %}<span>{% icon "clock" %}Due by {{ item.due_on|short_date }}</span>{% endif %}{% if item.meeting %}<span><a href="{% url 'meeting_agenda' item.meeting_id %}">{% icon "calendar" %}{{ item.meeting.title }}, {{ item.meeting.starts_at|date:"M j, Y" }}</a></span>{% endif %}</div></div></div>
+  {% workflow_stages item %}
+  {% if own_note %}<div class="alert info">{% icon "info" %}<span>{{ own_note }} You abstain on it and are not counted.</span></div>{% endif %}
+  {% if item.outcome_note %}<p class="small" data-testid="outcome-note">{{ item.outcome_note }}{% if item.resolution %} (<a href="{% url 'resolutions' %}?all=1">Resolution {{ item.resolution.number }}</a>){% endif %}</p>{% endif %}
+  <div class="split">
+    <section class="card prose">
+      {% if item.description %}{{ item.description|linebreaks }}{% else %}<p class="muted">No description.</p>{% endif %}
+      {% if item.motion_text and item.needs_decision %}<h3>Motion</h3>{{ item.motion_text|linebreaks }}{% endif %}
+      {% if source_url %}<p><a href="{{ source_url }}">{% icon "arrow-right" %} Open the {{ source_label|lower }}</a></p>{% endif %}
+      {% if documents %}<h3>Documents</h3><ul class="list">{% for d in documents %}<li><a href="{% url 'document_detail' d.pk %}">{% icon "file" %} {{ d.title }}</a></li>{% endfor %}</ul>{% endif %}
+      {% if topic %}<h3>Asked by an owner</h3><p class="small">{{ topic.lot.label }}, {{ topic.created_at|date:"M j, Y" }}{% if topic.wants_to_speak %} · would like to speak to it at the meeting{% endif %}{% if topic.about_own_home %} · about their own home (private){% endif %} · {{ topic.get_state_display }}</p>
+        {% if topic_files %}<ul class="list small">{% for a in topic_files %}<li><a href="{% url 'topic_request_file' topic.pk a.pk %}">{% icon "file" %} {{ a.original_filename }}</a></li>{% endfor %}</ul>{% endif %}{% endif %}
+    </section>
+    <aside>
+      {% if open_consent %}<section class="card" id="consent" data-testid="consent"><h3>Written consent</h3>
+        <p class="small">{{ open_consent.get_rule_display|default:open_consent.rule|capfirst }}{% if open_consent.rule == "majority" %}: passes with a majority of the {{ tally.eligible }} board member{{ tally.eligible|pluralize }} who may vote{% else %}: every one of the {{ tally.eligible }} board member{{ tally.eligible|pluralize }} who may vote must approve{% endif %}. Open until {{ open_consent.closes_at|date:"M j, Y g:i A" }}. <span class="muted">({{ open_consent.rule_citation }})</span></p>
+        <p class="small">{{ tally.approvals }} approved · {{ tally.objections }} objected{% if tally.excluded %} · {{ tally.excluded }} abstaining (own matter, not counted){% endif %}</p>
+        <div class="prose small">{{ open_consent.text|linebreaks }}</div>
+        {% if can_sign %}<form method="post" action="{% url 'agenda_sign' item.pk %}" class="form-actions" data-confirm="Sign this written consent? You confirm with your {{ confirm_with }}; your signature is recorded permanently.">{% csrf_token %}<button type="submit" name="choice" value="approve">{% for_board "Approve" %}</button><button type="submit" name="choice" value="object" class="danger">{% for_board "Object" %}</button></form>
+          <p class="help">Confirm with your {{ confirm_with }} when you sign; the check lasts 5 minutes for every decision you take in that time (<a href="{% url 'agenda_decisions' %}">all decisions waiting for you</a>).</p>{% endif %}
+      </section>{% endif %}
+      {% if summary %}<section class="card" id="result" data-testid="vote-record"><h3>Vote record</h3>
+        <p class="small"><strong>{{ summary.outcome }}</strong> ({{ summary.how|lower }}){% if summary.resolution %}: Resolution {{ summary.resolution.number }}{% elif summary.executive_number %}: board record {{ summary.executive_number }}{% endif %}</p>
+        <p class="small">{{ summary.approvals }} for · {{ summary.objections }} against · {{ summary.abstentions }} abstaining{% if summary.absent %} · {{ summary.absent }} absent{% endif %}{% if summary.excluded %} · {{ summary.excluded }} abstaining as their own matter (not counted){% endif %}</p>
+        <ul class="list small">{% for v in summary.votes %}<li><span class="grow">{{ v.name }}</span><span>{{ v.choice }}</span></li>{% endfor %}</ul>
+      </section>{% endif %}
+      {% if is_open %}<details class="panel board-actions board-panel" open><summary>{% include "partials/board_cue.html" %} Board actions</summary><div class="panel-body stack">
+        {% if blocked and sendable %}<div class="alert warning" data-testid="item-blocked">{% icon "alert" %}<span>{{ blocked }}{% if source_url %} <a href="{{ source_url }}">Open it</a>{% endif %}</span></div>{% endif %}
+        {% if can_send and sendable and not blocked %}
+          <form method="post" class="stack" id="send" data-testid="send-for-approval">{% csrf_token %}<input type="hidden" name="action" value="send">
+            <h4>Send for board approval</h4>
+            <label for="motion">Resolution text</label><textarea id="motion" name="motion_text" rows="5">{{ form.motion_text.value|default:"" }}</textarea>
+            <fieldset><legend class="field-label">How the board decides</legend>
+              {% if consent_offered %}<label class="choice"><input type="radio" name="path" value="consent" checked> Decide without a meeting: written consent, open {{ consent_days }} days ({% if consent_rule.0 == "majority" %}a majority of the serving board members{% else %}unanimous{% endif %})</label>{% endif %}
+              <label class="choice"><input type="radio" name="path" value="meeting"{% if not consent_offered %} checked{% endif %}> Put it on {% if next_meeting %}the next meeting's agenda ({{ next_meeting.starts_at|date:"M j" }}){% else %}a meeting's agenda{% endif %}</label>
+              {% if meetings %}<label for="send-meeting" class="small">Meeting</label><select id="send-meeting" name="meeting">{% for mt in meetings %}<option value="{{ mt.pk }}"{% if mt == next_meeting %} selected{% endif %}>{{ mt.title }}, {{ mt.starts_at|date:"M j, Y" }}</option>{% endfor %}</select>{% else %}<p class="small">No board meeting is scheduled: <a href="{% url 'calendar' %}?type=meetings">schedule one</a> first.</p>{% endif %}
+            </fieldset>
+            {% if open_meeting_kind %}<p class="help" data-testid="open-meeting-only">{{ kind_label }} is decided only at a meeting owners may attend (governing rule), so written consent is not offered.</p>{% endif %}
+            {% if excluded %}<p class="help">{% for p in excluded %}{{ p.display_name }}{% if not forloop.last %}, {% endif %}{% endfor %} abstain{{ excluded|length|pluralize:"s," }}: it is their own matter, and they are not counted.</p>{% endif %}
+            <div><button type="submit">{% for_board "Send for board approval" %}</button></div></form>
+          {% if not item.offline %}<form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="offline"><h4>Discuss offline</h4><p class="help">Board members comment here (board only) until the date; then send it for approval, put it on a meeting, or close an owner's topic with a reply.</p><label for="until" class="small">Comments until</label><input type="date" id="until" name="until"><div><button type="submit" class="secondary">Discuss offline</button></div></form>{% endif %}
+        {% endif %}
+        {% if vote_now and can_decide %}<form method="post" class="stack" id="record-votes" data-testid="record-votes" data-confirm="Record these votes? They are kept permanently.">{% csrf_token %}<input type="hidden" name="action" value="record_votes">
+          <h4>Record the vote at the meeting</h4>
+          <label for="motion-meeting">Motion as voted</label><textarea id="motion-meeting" name="motion_text" rows="4">{{ form.motion_text.value|default:"" }}</textarea>
+          {% for p in eligible %}<input type="hidden" name="people" value="{{ p.pk }}"><label for="vote-{{ p.pk }}" class="small">{{ p.display_name }}</label><select id="vote-{{ p.pk }}" name="vote_{{ p.pk }}"><option value="">(choose)</option>{% for value, label in choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select>{% endfor %}
+          {% for p in excluded %}<p class="small muted">{{ p.display_name }}: abstains (own matter), not counted.</p>{% endfor %}
+          <div><button type="submit">{% for_board "Record the votes" %}</button></div></form>{% endif %}
+        {% if item.state == "adopted" and can_decide %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="apply"><button type="submit" class="secondary">Apply it to its source again</button></form>{% endif %}
+        {% if item.offline %}<div class="stack" id="offline" data-testid="offline"><h4>Discussed offline until {{ item.offline_until|short_date }}</h4>
+          <ul class="list small">{% for c in comments %}<li><div class="grow"><strong>{{ c.author.get_full_name|default:c.author.email }}</strong> <span class="muted">{{ c.created_at|date:"M j g:i A" }}</span><div>{{ c.body|linebreaksbr }}</div></div></li>{% empty %}<li class="muted">No comments yet.</li>{% endfor %}</ul>
+          {% if can_decide %}<form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="comment"><label for="comment" class="small">Your comment (board only)</label><textarea id="comment" name="body" rows="3"></textarea><div><button type="submit" class="secondary small">Add comment</button></div></form>
+            {% if topic %}{% if reply %}<div class="stack" data-testid="pending-reply"><p class="small">Reply proposed by {{ reply.proposed_by.get_full_name|default:reply.proposed_by.email }}:</p><blockquote class="small">{{ reply.text|linebreaksbr }}</blockquote>
+              {% if reply.proposed_by_id != user.pk %}<form method="post" data-confirm="Agree this reply? It closes the owner's topic and is emailed to them.">{% csrf_token %}<input type="hidden" name="action" value="agree"><input type="hidden" name="reply" value="{{ reply.pk }}"><button type="submit">{% for_board "Agree and send the reply" %}</button></form>{% else %}<p class="help">A second board member must agree it.</p>{% endif %}</div>
+            {% else %}<form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="reply"><label for="reply-text" class="small">Close with a reply to the owner (a second board member must agree)</label><textarea id="reply-text" name="text" rows="3"></textarea><div><button type="submit" class="secondary small">Propose the reply</button></div></form>{% endif %}{% endif %}
+          {% endif %}</div>{% endif %}
+        {% if topic and can_send and topic.state == "submitted" or topic and can_send and topic.state == "considering" %}<form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="decline_topic"><label for="decline" class="small">Decline the owner's topic: the reason they will read</label><textarea id="decline" name="reason" rows="2"></textarea><div><button type="submit" class="danger small">Decline</button></div></form>{% endif %}
+        {% if item.private and can_publish and item.state == "adopted" or item.private and can_publish and item.state == "recorded" %}{% if not item.resolution %}<form method="post" class="stack" data-testid="publish-outcome">{% csrf_token %}<input type="hidden" name="action" value="outcome">
+          <h4>Publish the outcome</h4><label class="choice"><input type="checkbox" name="publish"{% if item.publish_outcome %} checked{% endif %}> Publish a resolution text for owners when the minutes are published</label>
+          <label for="outcome-text" class="small">Text owners will read (name no home, owner or vendor unless you mean to)</label><textarea id="outcome-text" name="text" rows="3">{{ item.public_outcome_text }}</textarea>
+          <div><button type="submit" class="secondary small">Save</button></div></form>{% endif %}{% endif %}
+        {% if item.meeting and can_send and item.state == "sent" %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="remove_meeting"><button type="submit" class="secondary small">Take it off the meeting's agenda</button></form>{% endif %}
+        {% if can_send and item.state != "adopted" %}<form method="post" data-confirm="Withdraw this item? It stays in the records as withdrawn.">{% csrf_token %}<input type="hidden" name="action" value="withdraw"><button type="submit" class="danger small">Withdraw</button></form>{% endif %}
+      </div></details>{% endif %}
+    </aside>
+  </div>
+  {% if can_prepare and editable %}<details class="panel" id="edit"><summary>{% icon "pencil" %} Edit the draft</summary><div class="panel-body">
+    <form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="action" value="edit">
+      {{ form.as_div }}
+      {% if documents_choices %}<div class="field"><label for="edit-docs">Add documents from the library</label><select id="edit-docs" name="documents" multiple size="5">{% for d in documents_choices %}<option value="{{ d.pk }}">{{ d.title }}</option>{% endfor %}</select></div>{% endif %}
+      {% if item.private_locked %}<p class="help">This item is about a named owner or home: it stays private.</p>{% endif %}
+      <div class="form-actions"><button type="submit">Save</button></div></form></div></details>{% endif %}
+  {% if decisions %}<section class="card"><h2>History</h2><ul class="list small">{% for d in decisions %}<li><span class="grow">{{ d.get_path_display }}, sent {{ d.created_at|date:"M j, Y" }}{% if d.closes_at %}, open until {{ d.closes_at|date:"M j, Y" }}{% endif %}</span><span>{% if d.result %}{{ d.result.get_outcome_display }}{% else %}Open{% endif %}</span></li>{% endfor %}</ul></section>{% endif %}
+{% endblock %}

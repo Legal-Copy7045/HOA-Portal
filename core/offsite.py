@@ -89,6 +89,17 @@ def stamps() -> list[str]:
     return sorted(s for s, files in found.items() if set(BACKUP_FILES) <= files)
 
 
+def reachable() -> None:
+    """List one name under backups/ (D107 provider test): proves the bucket
+    answers and the keys may read it. Writes nothing (the bucket is locked).
+    Raises OffsiteError with the store's code only."""
+    client = _client()
+    try:
+        client.list_objects_v2(Bucket=settings.BACKUP_S3_BUCKET, Prefix=PREFIX, MaxKeys=1)
+    except Exception as exc:
+        raise OffsiteError(f"listing failed ({_code(exc)})") from exc
+
+
 def inventory(known_versions: dict[str, str] | None = None, limit: int = 60) -> list[dict]:
     """Complete backups in the bucket, newest first (at most ``limit``), for
     Backups -> Restore from a backup (D98): stamp, total size in KB and the
@@ -156,3 +167,24 @@ def lock_probe() -> bool:
             return False
         raise OffsiteError(f"Could not check the probe file: {_code(exc)}") from exc
     return True
+
+
+def remove_backup(stamp: str) -> tuple[int, int]:
+    """Delete one backup's objects (retention, D118). Returns (removed, refused
+    by the bucket's lock) as 0 or 1 each. A well-formed stamp only; a refusal
+    is left alone."""
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{4}Z", stamp or ""):
+        raise OffsiteError("Bad backup stamp.")
+    client = _client()
+    removed = refused = 0
+    for name in (*BACKUP_FILES, "APP_VERSION"):
+        key = f"{PREFIX}{stamp}-{name}"
+        try:
+            client.delete_object(Bucket=settings.BACKUP_S3_BUCKET, Key=key)
+            removed += 1
+        except Exception as exc:
+            if _code(exc) in {"AccessDenied", "403", "ObjectLocked", "InvalidRequest"}:
+                refused += 1
+            else:
+                raise OffsiteError(f"Off-site removal failed: {_code(exc)}") from exc
+    return (1 if removed and not refused else 0), (1 if refused else 0)

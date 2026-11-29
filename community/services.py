@@ -165,9 +165,7 @@ def record_imported_contact(
     with transaction.atomic(), system_access("record imported contact"):
         if phone:
             phone = _valid_phone(phone.strip())
-            if not ContactMethod.objects.filter(
-                person=person, kind=ContactMethodKind.PHONE, value=phone
-            ).exists():
+            if not _phone_on_list(person, phone):
                 ContactMethod.objects.create(
                     person=person, kind=ContactMethodKind.PHONE, value=phone[:300]
                 )
@@ -517,14 +515,26 @@ def _refuse_if_locked(actor, what: str) -> None:
 
 
 def _valid_phone(value: str) -> str:
-    """A phone number: 7 to 15 digits, with only the usual punctuation
-    (+ ( ) . - and spaces); returned as typed, trimmed."""
-    import re
+    """A phone number in any common US form, stored as E.164 (+12155550100;
+    core/phones.py, 0.48.0); another country's number with its + code."""
+    from core import phones
 
-    digits = re.sub(r"\D", "", value)
-    if not 7 <= len(digits) <= 15 or re.search(r"[^0-9+().\- ]", value):
-        raise CommunityError("Enter a phone number, for example 215-555-0123.")
-    return value
+    try:
+        number = phones.normalize(value)
+    except phones.PhoneError as exc:
+        raise CommunityError(str(exc)) from exc
+    if not number:
+        raise CommunityError(f"Enter a phone number, for example {phones.EXAMPLE}.")
+    return number
+
+
+def _phone_on_list(person, number: str) -> bool:
+    """Whether ``number`` (E.164) is already on the Phone list, also as a
+    number typed in another form before 0.48.0 (kept as typed, no rewrite)."""
+    from core import phones
+
+    values = ContactMethod.objects.filter(person=person, kind=ContactMethodKind.PHONE)
+    return any(phones.tel(v) == number for v in values.values_list("value", flat=True))
 
 
 def _sync_profile_phone(person_id: int) -> None:
@@ -592,6 +602,7 @@ def add_contact_method(
         if (
             ContactMethod.objects.filter(person=person, kind=kind, value__iexact=value).exists()
             or value.lower() == sign_in
+            or (kind == ContactMethodKind.PHONE and _phone_on_list(person, value))
         ):
             raise CommunityError("That is already on your list.")
         if notices:
@@ -1072,6 +1083,12 @@ def record_board_seat(
             )
     except IntegrityError as exc:
         raise CommunityError("That person already holds a seat during that period.") from exc
+    # D121: a newly seated board member is sent the standing acknowledgements
+    # (code of conduct, confidentiality...) once the seat starts; the daily
+    # sweep catches future-dated seats and logins made later.
+    from documents.services import send_standing_acknowledgements
+
+    transaction.on_commit(lambda: send_standing_acknowledgements(seat))
     if actor is not SYSTEM:
         # Review A3: one member recording a seat could create a second board
         # login for themselves; the whole board now hears about every seat.
@@ -1379,8 +1396,17 @@ def approve_sysadmin(nomination, *, actor, request: HttpRequest | None = None):
         nomination = SysadminNomination.objects.select_for_update().get(pk=nomination.pk)
         if not nomination.is_open:
             raise CommunityError("This nomination is no longer open.")
+        from core import setup_mode
+
+        alone = False
         if nomination.nominated_by_id == actor.pk:
-            raise CommunityError("A different board member must approve your nomination.")
+            # Always two people at every security level (D111); in initial
+            # setup mode (D112) one board member with a fresh second factor.
+            if not setup_mode.may_act_alone(actor, request, sensitive=True):
+                raise CommunityError(
+                    setup_mode.refusal("A different board member must approve your nomination.")
+                )
+            alone = True
         _refuse_own_proposal(nomination.nominated_by_id)
         if nomination.person.user_id == actor.pk:
             raise CommunityError("You cannot approve your own nomination.")
@@ -1398,6 +1424,8 @@ def approve_sysadmin(nomination, *, actor, request: HttpRequest | None = None):
         nomination.decided_at = timezone.now()
         nomination.assignment = assignment
         nomination.save(update_fields=["outcome", "decided_by", "decided_at", "assignment"])
+        if alone:
+            setup_mode.record_alone(actor, request, "role.sysadmin_approve", nomination)
         _audit(
             "role.sysadmin_approved",
             actor=actor,
@@ -1466,7 +1494,7 @@ def set_rule(
     request: HttpRequest | None = None,
 ):
     from community.models import GoverningRule
-    from community.rules import REGISTRY, validate_value
+    from community.rules import REGISTRY, citation_problem, validate_value
 
     _authorize(actor, "community.manage_rules")
     if key not in REGISTRY:
@@ -1475,6 +1503,9 @@ def set_rule(
         value = validate_value(key, value)
     except ValueError as exc:
         raise CommunityError(str(exc)) from exc
+    problem = citation_problem(key, value, citation)
+    if problem:
+        raise CommunityError(problem)
     with transaction.atomic():
         row, _ = GoverningRule.objects.select_for_update().get_or_create(key=key)
         row.value, row.citation, row.notes = value, citation.strip()[:200], notes.strip()
@@ -1498,16 +1529,22 @@ def update_profile(
     arc_form_return_to: str | None = None,
     arc_form_conditions: str | None = None,
     signin_help_contact: str | None = None,
+    time_zone: str | None = None,
     actor,
     request: HttpRequest | None = None,
 ):
+    from community import site_time
     from community.models import CommunityProfile
 
     _authorize(actor, "community.manage_rules")
     if not 1 <= int(fiscal_year_start_month) <= 12:
         raise CommunityError("The fiscal year must start in month 1-12.")
+    time_zone = (time_zone or "").strip()
+    if time_zone and not site_time.is_valid(time_zone):
+        raise CommunityError("Choose a time zone from the list, e.g. America/Chicago.")
     with transaction.atomic():
         profile = CommunityProfile.get()
+        old_zone = site_time.name()
         profile.legal_name = legal_name.strip()[:200] or profile.legal_name
         profile.fiscal_year_start_month = int(fiscal_year_start_month)
         if welcome_message is not None:
@@ -1518,7 +1555,17 @@ def update_profile(
             profile.arc_form_conditions = arc_form_conditions.strip()[:3000]
         if signin_help_contact is not None:
             profile.signin_help_contact = " ".join(signin_help_contact.split())[:200]
+        if time_zone and time_zone != old_zone:
+            profile.time_zone = time_zone
+            _audit(
+                "community.time_zone_changed",
+                actor=actor,
+                request=request,
+                target=profile,
+                metadata={"from": old_zone, "to": time_zone},
+            )
         profile.save()
+        site_time.reset()
         _audit(
             "community.profile_changed", actor=actor, request=request, target=profile, metadata={}
         )
@@ -2294,7 +2341,16 @@ def decide_seat_nomination(nomination, *, approve: bool, actor, request=None):
             raise CommunityError("This proposal has already been decided.")
         if approve:
             if nomination.nominated_by_id == _user(actor).pk:
-                raise CommunityError("A different board member must approve your proposal.")
+                # Always two people at every security level (D111); in
+                # initial setup mode (D112) one board member with a fresh
+                # second factor.
+                from core import setup_mode
+
+                if not setup_mode.may_act_alone(actor, request):
+                    raise CommunityError(
+                        setup_mode.refusal("A different board member must approve your proposal.")
+                    )
+                setup_mode.record_alone(actor, request, "seat.approve", nomination)
             _refuse_own_proposal(nomination.nominated_by_id)
             seat = record_board_seat(
                 person=nomination.person,

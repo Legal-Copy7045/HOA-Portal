@@ -1,0 +1,17 @@
+# Security level (D111) and initial setup mode (D112).
+- feature: "Security level (D111): one setting, High, Medium (default) or Low, each a preset of the approval thresholds (invoices and contracts, disbursements, reimbursements, capital projects, insurance settlements, autopay review), vendor activation (two or one board member), W-9 and records disposal (two, or one with a 7-day notice any board member may cancel), the month-end close note, email and Gemini key changes (second board member, or 24 hours' refusable notice) and the fresh second-factor window (5 or 15 minutes); a board value overrides the preset and shows 'differs from the Medium preset'; raising is one board member at once, lowering needs a second board member, both with a fresh check, then 7 days' notice; shown on Community settings, System status and the setup wizard"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_security_level\\.py::test_"]
+- feature: "Always two people at every security level (code floors): granting sysadmin, seating a board member outside an election, an MFA reset of another person, Stripe and SimpleFIN key changes and the pinned-account move with its 72-hour wait, own-matter payments (D66), reopening a closed period, lowering the level"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_security_level\\.py::test_(sysadmin_grant|a_seat_outside|an_mfa_reset|stripe_keys|lowering_always|the_manager_never)"]
+- feature: "Delayed with notice (D111): append-only proposal and events, every board member told, any board member cancels, applied by the worker every 15 minutes; used for records and W-9 disposal and lowering the level"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_security_level\\.py::test_(lowering_needs|any_board_member_cancels|raising_cancels|the_records_are_append_only|an_owner_cannot_cancel)", "^unit:documents/tests/test_retention_levels\\.py::test_"]
+- feature: "Initial setup mode (D112): on from a fresh install and the Blank dataset, off for the full demo and for upgrades; one board member with a fresh second factor completes what needs two people (recorded and audited as approved alone in setup mode), delayed actions take effect at once; ends by itself when every wizard step is complete, or early by a board member; banner on every staff page; live Stripe keys, a live bank feed and real-money payments refused; re-entry only by a sysadmin with a fresh check on the POC, refused with production settings"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_setup_mode\\.py::test_"]

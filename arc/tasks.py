@@ -1,9 +1,10 @@
 from procrastinate.contrib.django import app
 
 from arc.services import apply_deemed_approvals
+from core import schedule
 
 
-@app.periodic(cron="7 4 * * *")
+@schedule.local("7 4 * * *")  # community time
 @app.task(queue="maintenance", queueing_lock="arc_deemed_approvals")
 def arc_deemed_approvals(timestamp: int) -> int:
     return apply_deemed_approvals()
@@ -17,3 +18,13 @@ def read_signed_form(reading_id: int) -> int:
 
     reading = ScanReading.objects.filter(pk=reading_id, state="queued").first()
     return run_reading(reading) if reading else 0
+
+
+@schedule.local("17 8 * * *")  # daily, 08:17 community time
+@app.task(queue="maintenance", queueing_lock="arc_signoff_deadlines")
+def signoff_deadlines(timestamp: int) -> dict:
+    """0.48.0: remind neighbors who have not answered, and at the deadline
+    send the request on to the committee (rule arc.signoff_on_no_response)."""
+    from arc.signoffs import run_deadlines
+
+    return run_deadlines()

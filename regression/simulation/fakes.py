@@ -3,12 +3,14 @@ refuses and records any outside lookup or connection while the fakes are in).
 
 * Stripe: ``payments/tests/fake_stripe.py`` (the suite's own fake), with the
   balance lines dated when they happen and weekly payouts to the fake bank.
-* The bank (Teller): ``FakeBank`` is the association's bank. It holds an
-  operating and a reserve account, posts lines for what really moves money
-  (deposits the manager takes to the bank, Stripe payouts, vendor checks the
-  payee cashes, transfers, fees and interest) a day after they happen, and
-  answers the portal's Teller provider calls (accounts, transactions since a
-  date, the balance at the end of yesterday).
+* The bank (SimpleFIN Bridge, D123): ``FakeBank`` is the association's bank.
+  It holds an operating and a reserve account, posts lines for what really
+  moves money (deposits the manager takes to the bank, Stripe payouts, vendor
+  checks the payee cashes, transfers, fees and interest) a day after they
+  happen, and answers the portal's SimpleFIN requests at the HTTP level
+  (``ledger.bankfeeds.simplefin.transport``): GET /accounts with its date
+  window, account filter and balances-only, amounts as decimal strings and
+  the balance at the end of yesterday.
 * Email: ``FakeSmtp2go`` answers SMTP2Go's send and activity API; every
   accepted message is delivered except to the addresses the scenario marked
   as bouncing (hard bounce), so the portal's delivery reports, bounce records
@@ -102,7 +104,7 @@ class BankAccount:
 
 
 class FakeBank:
-    """The association's bank, as Teller would show it."""
+    """The association's bank, as SimpleFIN Bridge would show it."""
 
     INSTITUTION = "Example Community Bank (fictional)"
 
@@ -131,38 +133,67 @@ class FakeBank:
         account.lines.append(line)
         return line
 
-    # The portal's provider interface (ledger.bankfeeds.base.Provider).
-    def provider(self):
-        from ledger.bankfeeds.base import AccountInfo, BalanceInfo, Provider, TransactionInfo
+    # SimpleFIN Bridge, as the portal's transport sees it.
+    def __call__(self, method, url, headers, data):
+        import urllib.parse
 
-        bank = self
-
-        class _Teller(Provider):
-            name = "teller"
-
-            def list_accounts(self):
-                bank.calls += 1
-                return [
-                    AccountInfo(a.external_id, a.name, bank.INSTITUTION, a.last_four, "depository")
-                    for a in bank.accounts.values()
+        self.calls += 1
+        parts = urllib.parse.urlsplit(url)
+        if method != "GET" or not parts.path.endswith("/accounts"):
+            return 404, b""
+        query = urllib.parse.parse_qs(parts.query)
+        wanted = set(query.get("account", [])) or set(self.accounts)
+        yesterday = timezone.localdate() - datetime.timedelta(days=1)
+        start = _sim_day(query.get("start-date", ["0"])[0], datetime.date(1900, 1, 1))
+        end = _sim_day(query.get("end-date", ["0"])[0], datetime.date(2100, 1, 1))
+        rows = []
+        for a in self.accounts.values():
+            if a.external_id not in wanted:
+                continue
+            row = {
+                "id": a.external_id,
+                "name": f"{a.name} {a.last_four}",
+                "currency": "USD",
+                "balance": _sim_amount(a.balance_through(yesterday)),
+                "balance-date": _sim_epoch(yesterday, 23),
+                "org": {"name": self.INSTITUTION, "domain": "example.org"},
+            }
+            if "balances-only" not in query:
+                row["transactions"] = [
+                    {
+                        "id": x.bank_id,
+                        "posted": _sim_epoch(x.posted_on, 12),
+                        "amount": _sim_amount(x.amount_cents),
+                        "description": x.description,
+                        "payee": "",
+                        "memo": "",
+                    }
+                    for x in a.lines
+                    if start <= x.posted_on < end and x.posted_on <= yesterday
                 ]
+            rows.append(row)
+        return 200, json.dumps({"errors": [], "accounts": rows}).encode()
 
-            def transactions(self, account_id, since):
-                bank.calls += 1
-                yesterday = timezone.localdate() - datetime.timedelta(days=1)
-                acct = bank.accounts[account_id]
-                return [
-                    TransactionInfo(x.bank_id, x.posted_on, x.amount_cents, x.description, x.kind)
-                    for x in acct.lines
-                    if since <= x.posted_on <= yesterday
-                ]
 
-            def balance(self, account_id):
-                yesterday = timezone.localdate() - datetime.timedelta(days=1)
-                acct = bank.accounts[account_id]
-                return BalanceInfo(yesterday, acct.balance_through(yesterday))
+def _sim_amount(cents: int) -> str:
+    sign = "-" if cents < 0 else ""
+    return f"{sign}{abs(cents) // 100}.{abs(cents) % 100:02d}"
 
-        return _Teller()
+
+def _sim_epoch(day: datetime.date, hour: int) -> int:
+    moment = timezone.make_aware(datetime.datetime.combine(day, datetime.time(hour)))
+    return int(moment.timestamp())
+
+
+def _sim_day(epoch: str, default: datetime.date) -> datetime.date:
+    try:
+        seconds = int(epoch)
+    except ValueError:
+        return default
+    if seconds <= 0:
+        return default
+    moment = datetime.datetime.fromtimestamp(seconds, tz=datetime.UTC)
+    return timezone.localtime(moment).date()
 
 
 # --- Email (SMTP2Go) -------------------------------------------------------------------------
@@ -241,6 +272,12 @@ def fake_ai_reader(data: bytes, content_type: str, expected: list[dict]) -> list
     return out
 
 
+def fake_governing_reader(documents: list[dict], settings: list[dict]) -> list[dict]:
+    """Reads the governing documents for the setup wizard (D103): proposes
+    nothing, so a simulated run never changes a rule from a reading."""
+    return []
+
+
 def digest(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()[:12]
 
@@ -289,20 +326,18 @@ class Fakes:
     def install(self) -> None:
         from comms import smtp2go
         from core import ai
-        from ledger.bankfeeds import services as bank_services
+        from ledger.bankfeeds import simplefin
         from payments import stripe_api
 
         self._patch(stripe_api, "transport", self.stripe)
         self._patch(smtp2go, "transport", self.smtp2go)
-        provider = self.bank.provider()
-        self._patch(bank_services, "for_connection", lambda conn, **kw: provider)
-        if hasattr(bank_services, "TellerProvider"):
-            self._patch(bank_services, "TellerProvider", lambda token, **kw: provider)
+        self._patch(simplefin, "transport", self.bank)
         from documents import scanning
         from documents.models import ScanResult
 
         self._patch(scanning, "_clamd", lambda fileobj: (ScanResult.CLEAN, ""))
         self._patch(ai, "read_signed_form", fake_ai_reader)
+        self._patch(ai, "read_governing_documents", fake_governing_reader)
         self._patch(ai, "api_key", lambda: "sim-fake-ai")
         from comms import usps_iv
         from core import health

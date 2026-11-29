@@ -294,9 +294,8 @@ def test_adopt_records_snapshot_and_audit(w):
     assert ReserveStudySnapshot.objects.count() == 2
 
 
-def test_adopt_needs_a_component_and_a_person(w):
-    with pytest.raises(reserve_plan.ReserveError):
-        reserve_plan.adopt(actor=w["board"])
+def test_adopt_needs_a_person_but_no_component(w):
+    # D115 (0.49.0): a plan may hold only a minimum balance, with no components.
     _component(w["board"])
     with pytest.raises(reserve_plan.ReserveError):
         reserve_plan.adopt(actor=SYSTEM)

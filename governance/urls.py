@@ -1,13 +1,29 @@
 from django.urls import path, re_path
 
+from governance import agenda_views as av
 from governance import committee_views as cv
 from governance import election_views as ev
 from governance import packet_views as pv
 from governance import survey_views as sv
 from governance import views
+from governance import vote_document_views as vdv
 from governance import voting_views as vv
 
 urlpatterns = [
+    # Board agenda (D124)
+    path("board/agenda/", av.board_agenda, name="board_agenda"),
+    path("board/agenda/decisions/", av.decisions_waiting, name="agenda_decisions"),
+    path("board/agenda/<int:pk>/", av.agenda_item, name="agenda_item"),
+    path("board/agenda/<int:pk>/sign/", av.agenda_sign, name="agenda_sign"),
+    path("meetings/<int:pk>/agenda/", av.meeting_agenda, name="meeting_agenda"),
+    path("meetings/archive/", av.meetings_archive, name="meetings_archive"),
+    path(
+        "meetings/archive/<int:pk>/", av.meetings_archive_meeting, name="meetings_archive_meeting"
+    ),
+    path("meetings/archive/resolutions/", av.resolutions_index, name="archive_resolutions"),
+    path("topics/", av.my_topic_requests, name="my_topic_requests"),
+    path("topics/<int:pk>/withdraw/", av.topic_request_withdraw, name="topic_request_withdraw"),
+    path("topics/<int:pk>/files/<int:file_id>/", av.topic_request_file, name="topic_request_file"),
     path("committees/", cv.committee_list, name="committees"),
     path("committees/<int:pk>/", cv.committee_detail, name="committee_detail"),
     re_path(
@@ -65,8 +81,14 @@ urlpatterns = [
         name="records_request_action",
     ),
     path("voting/", vv.voting, name="voting"),
+    path("voting/manage/", vv.voting_manage, name="voting_manage"),
     path("surveys/", vv.surveys_list, name="surveys"),
     path("surveys/<int:pk>/", sv.survey_detail, name="survey_detail"),
+    path(
+        "committees/<int:pk>/surveys/new/",
+        sv.committee_survey_create,
+        name="committee_survey_create",
+    ),
     path("surveys/<int:pk>/results/", sv.survey_results, name="survey_results"),
     path("surveys/<int:pk>/export/", sv.survey_export, name="survey_export"),
     re_path(
@@ -88,4 +110,24 @@ urlpatterns = [
         views.vote_action,
         name="vote_action",
     ),
+    # D120: documents of a vote, election or survey (manage while a draft;
+    # the frozen set's files after opening).
+    *[
+        p
+        for kind, prefix in (("vote", "votes"), ("election", "elections"), ("survey", "surveys"))
+        for p in (
+            path(
+                f"{prefix}/<int:pk>/documents/",
+                vdv.documents_manage,
+                {"kind": kind},
+                name=f"{kind}_documents",
+            ),
+            path(
+                f"{prefix}/<int:pk>/documents/<int:item>/",
+                vdv.document_file,
+                {"kind": kind},
+                name=f"{kind}_document_file",
+            ),
+        )
+    ],
 ]

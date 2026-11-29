@@ -95,6 +95,7 @@ def _render_election(request, election, *, window_form=None, extend_form=None, s
                 if can_manage and election.state == ElectionState.NOMINATIONS
                 else None
             ),
+            "can_election_history": policy.can(user, "election.history"),
             "extend_form": extend_form or ExtendForm(),
             "extend_open": extend_form is not None,
             "who_voted_url": reverse("election_who_voted_csv", args=[election.pk]),
@@ -361,24 +362,37 @@ def proxy_revoke(request, pk):
 
 @login_required
 def consents(request):
-    """Old list URL: written consents live on Resolutions and policies now.
-    POST still proposes one (the form there posts here)."""
+    """Old URL. Written consents are decided on the board agenda now (0.48.0,
+    D124): a POST (an old form or bookmark) puts the resolution on the board
+    agenda as an item to send for board approval; nothing is sent for
+    signatures from here. Earlier consents stay readable on Resolutions."""
     policy.require(request.user, "resolution.record")
     if request.method != "POST":
         return redirect(f"{reverse('resolutions')}#consents")
+    from governance import agenda
     from governance.views import ConsentForm, render_resolutions
 
     form = ConsentForm(request.POST)
     if form.is_valid():
+        data = form.cleaned_data
         try:
-            consent = elections.propose_consent(
-                actor=request.user, request=request, **form.cleaned_data
+            item = agenda.add_item(
+                title=data["title"],
+                kind="policy",
+                needs_decision=True,
+                motion_text=data["text"],
+                description=(f"Authority: {data['citation']}" if data.get("citation") else ""),
+                actor=request.user,
+                request=request,
             )
-        except elections.ElectionError as exc:
+        except agenda.AgendaError as exc:
             form.add_error(None, str(exc))
         else:
-            messages.success(request, "Sent to every board member for signature.")
-            return redirect("consent_detail", pk=consent.pk)
+            messages.success(
+                request,
+                "On the board agenda: send it for board approval there (written consent).",
+            )
+            return redirect("agenda_item", pk=item.pk)
     return render_resolutions(request, consent_form=form, open_panel="consent")
 
 

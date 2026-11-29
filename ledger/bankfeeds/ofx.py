@@ -26,6 +26,7 @@ from ledger.bankfeeds.base import (
     BalanceInfo,
     BankFeedError,
     TransactionInfo,
+    clean_check_number,
     clean_description,
     clean_text,
     last_four,
@@ -106,6 +107,7 @@ def _transaction(values: dict[str, str]) -> TransactionInfo:
         amount_cents=amount,
         description=description,
         kind=clean_text(values.get("TRNTYPE"), KIND_MAX).lower(),
+        check_number=clean_check_number(values.get("CHECKNUM")),
     )
 
 

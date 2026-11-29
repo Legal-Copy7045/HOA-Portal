@@ -214,7 +214,9 @@ def test_tunnel_network_check(states, seen_minutes_ago, expected):
     else:
         assert result[0] is expected
         if not expected:
-            assert "oak-creek-portal_default" in result[1] and "update-portal.sh" in result[1]
+            # D117: the in-app way, never a script name.
+            assert "oak-creek-portal_default" in result[1]
+            assert "Ask whoever manages the server" in result[1]
 
 
 @pytest.mark.django_db

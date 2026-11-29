@@ -62,4 +62,5 @@
     </div>
     <aside>{% include "governance/_who_voted.html" %}{% if voters %}<section class="card"><h3>Who voted</h3><ul class="list">{% for b in voters %}<li><div class="grow">{{ b.person.display_name }}{% if b.lot %} <span class="muted small">{{ b.lot.label }}</span>{% endif %}</div><span class="small">{{ b.option.label }}</span></li>{% endfor %}</ul></section>{% endif %}</aside>
   </div>
+  {% include "governance/_documents.html" with target_pk=vote.pk %}
 {% endblock %}

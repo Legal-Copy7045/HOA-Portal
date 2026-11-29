@@ -71,3 +71,14 @@ def test_new_ids_are_zero_padded(tmp_path, monkeypatch):
     assert ids.get("new") == "MAN-010"
     ids.save()
     assert re.search(r"^MAN-010: \"new\"$", (tmp_path / "manual.yaml").read_text(), re.M)
+
+
+def test_no_id_file_holds_anything_shaped_like_a_service_key():
+    """GitHub push protection rejects key-shaped strings; parametrised tests must label
+    fake keys with ids= so their node ids never carry one (0.48.0)."""
+    import re
+    from pathlib import Path
+
+    pattern = re.compile(r"\b(?:sk|rk|pk|whsec)_(?:live|test)_[A-Za-z0-9]{8,}")
+    for path in (Path(__file__).resolve().parents[1] / "ids").glob("*.yaml"):
+        assert not pattern.search(path.read_text(encoding="utf-8")), path.name

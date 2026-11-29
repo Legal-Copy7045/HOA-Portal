@@ -111,7 +111,9 @@ def test_board_member_has_both_homeowner_and_board_sides(client, board_owner):
     assert policy.can(user, "invoice.approve")
     client.force_login(user)
     page = client.get(reverse("home")).content.decode()
-    assert ">My home<" in page and ">Association<" in page
+    assert ">Association<" in page  # Board Mode first (D116)
+    client.post(reverse("ui_mode"), {"mode": "home", "next": "/"})
+    assert ">My home<" in client.get(reverse("home")).content.decode()
 
 
 def test_retiring_from_the_board_keeps_homeowner_access(client, board_owner):

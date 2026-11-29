@@ -2,15 +2,15 @@
 {% load portal %}
 {% block title %}{{ survey.title }} · {{ SITE_NAME }}{% endblock %}
 {% block content %}
-  <div class="crumbs"><a href="{% url 'voting' %}?type=surveys">Voting</a> / {{ survey.title|truncatechars:40 }}</div>
+  <div class="crumbs">{% if survey.committee_id %}<a href="{% url 'committee_detail' survey.committee_id %}">{{ survey.committee.name }}</a>{% else %}<a href="{% url 'voting' %}?type=surveys">Voting</a>{% endif %} / {{ survey.title|truncatechars:40 }}</div>
   <div class="page-head"><div><h1>{{ survey.title }}</h1>
-    <div class="meta">{% status survey.phase survey.phase_label %}<span>{% icon "calendar" %}{{ survey.opens_on|date:"M j, Y" }} to {{ survey.closes_on|date:"M j, Y" }}</span><span>{% icon "users" %}{{ survey.get_audience_display }}</span>{% if survey.anonymous %}<span>{% icon "lock" %}Anonymous</span>{% endif %}</div></div>
+    <div class="meta">{% status survey.phase survey.phase_label %}<span>{% icon "calendar" %}{{ survey.opens_on|date:"M j, Y" }} to {{ survey.closes_on|date:"M j, Y" }}</span><span>{% icon "users" %}{% if survey.committee_id %}{{ survey.committee.name }} committee members{% else %}{{ survey.get_audience_display }}{% endif %}</span>{% if survey.anonymous %}<span>{% icon "lock" %}Anonymous</span>{% endif %}</div></div>
     {% if can_manage %}<div class="actions">
-      {% if survey.phase == "closed" %}<a class="btn secondary" href="{% url 'survey_results' survey.pk %}">{% icon "chart" %} Results</a><a class="btn secondary" href="{% url 'survey_export' survey.pk %}">{% icon "download" %} Download CSV</a>{% endif %}
+      {% if survey.phase == "closed" %}<a class="btn secondary" href="{% url 'survey_results' survey.pk %}">{% icon "chart" %} Results</a>{% if can_board %}<a class="btn secondary" href="{% url 'survey_export' survey.pk %}">{% icon "download" %} Download CSV</a>{% endif %}{% endif %}
       {% if survey.status == "open" %}<form method="post" action="{% url 'survey_action' survey.pk 'close' %}" data-confirm="Close this survey now? No more answers can be given, and it cannot be reopened.">{% csrf_token %}<button type="submit" class="danger">Close survey</button></form>{% endif %}
     </div>{% endif %}
   </div>
-  <div class="alert info">{% icon "info" %}<span>This survey is informal. It is not a vote, and nothing is decided by it.{% if survey.anonymous %} It is anonymous: your answers are stored without your name, and the portal never shows anyone, including the board, which answers are yours.{% else %} The board can see who gave each answer.{% endif %}</span></div>
+  <div class="alert info">{% icon "info" %}<span>This survey is informal. It is not a vote, and nothing is decided by it.{% if survey.committee_id %} It is only for the members of the {{ survey.committee.name }} committee.{% endif %}{% if survey.anonymous %} It is anonymous: your answers are stored without your name, and the portal never shows anyone, including the board, which answers are yours.{% elif survey.committee_id %} The committee members who run this survey can see who gave each answer.{% else %} The board can see who gave each answer.{% endif %}</span></div>
   <div class="split">
     <div>
       {% if survey.intro %}<section class="card prose">{{ survey.intro|linebreaks }}</section>{% endif %}
@@ -83,9 +83,10 @@
         <section class="card"><h2>Questions</h2><ol class="list">{% for q in questions %}<li><div class="grow">{{ q.prompt }}<div class="small muted">{{ q.get_kind_display }}{% if q.required %} · required{% endif %}</div></div></li>{% endfor %}</ol></section>
       {% endif %}
     </div>
-    {% if can_manage and survey.status != "draft" %}<aside><section class="card"><h3>Sharing</h3>
+    {% if can_board and not survey.committee_id and survey.status != "draft" %}<aside><section class="card"><h3>Sharing</h3>
       <p class="small">{% if survey.share_results %}Owners see the totals once the survey closes. Written answers are never shared.{% else %}Only the board sees the results.{% endif %}</p>
       <form method="post" action="{% url 'survey_action' survey.pk survey.share_results|yesno:'unshare,share' %}">{% csrf_token %}<button type="submit" class="secondary">{% if survey.share_results %}Stop sharing results{% else %}Share totals with owners{% endif %}</button></form>
     </section></aside>{% endif %}
   </div>
+  {% include "governance/_documents.html" with target_pk=survey.pk %}
 {% endblock %}

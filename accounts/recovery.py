@@ -277,7 +277,7 @@ def send_link(user_id: int) -> str:
                 "Your account recovery is still waiting",
                 f"Someone asked again to recover the sign-in for this address.\n\n"
                 f"The recovery that is already waiting can be finished from "
-                f"{when(current.ready_at)}. Ask for a new link on the sign-in help page "
+                f"{when(current.effective_ready_at)}. Ask for a new link on the sign-in help page "
                 f"then.\n\nIf this wasn't you, cancel it: sign in as usual with your "
                 f"passkey or authenticator app (that cancels it), or open\n"
                 f"{_status_url()}\nor call the board.\n\n-- \n{settings.SITE_NAME}",
@@ -463,7 +463,7 @@ def _notify_started(user: User, recovery: AccountRecovery) -> tuple[int, bool, i
     return len(emails), sent_sms, len(board)
 
 
-def _text(number: str) -> bool:
+def _text(number: str, what: str = "someone asked to recover your sign-in") -> bool:
     """One short text, only while the text-alert feature is on and set up.
     The text carries no names or account details."""
     from comms import sms
@@ -471,8 +471,7 @@ def _text(number: str) -> bool:
     if not sms.available() or not sms.can_send():
         return False
     body = (
-        f"{settings.SITE_NAME}: someone asked to recover your sign-in. If this wasn't you, "
-        f"cancel: {_status_url()} {sms.STOP_NOTE}"
+        f"{settings.SITE_NAME}: {what}. If this wasn't you, cancel: {_status_url()} {sms.STOP_NOTE}"
     )
 
     def go():
@@ -552,7 +551,8 @@ def complete(link: RecoveryLink, *, request) -> User:
         recovery = AccountRecovery.objects.select_for_update().get(pk=link.recovery_id)
         if recovery.status == "waiting":
             raise RecoveryError(
-                f"The waiting period is not over yet: come back on {when(recovery.ready_at)}."
+                "The waiting period is not over yet: come back on "
+                f"{when(recovery.effective_ready_at)}."
             )
         if recovery.status != "ready":
             raise RecoveryError("This recovery is not open any more.")
@@ -574,6 +574,7 @@ def complete(link: RecoveryLink, *, request) -> User:
                 "user_id": user.pk,
                 "removed": removed,
                 "lock_hours": recovery.lock_hours,
+                "shortened": recovery.shortened,
             },
         )
         emails, _number = _contacts(user)
@@ -593,7 +594,9 @@ def complete(link: RecoveryLink, *, request) -> User:
         _mail(
             board_emails(),
             "Account recovery completed",
-            f"{name}{where} recovered their sign-in after the waiting period. Review it if "
+            f"{name}{where} recovered their sign-in after the "
+            f"{'shortened waiting period' if recovery.shortened else 'waiting period'}. "
+            "Review it if "
             f"you did not expect it: {_absolute(reverse('recovery_board', args=[recovery.pk]))}"
             f"\n\n-- \n{settings.SITE_NAME}",
             board=True,

@@ -1,6 +1,6 @@
 from django.urls import path, re_path
 
-from documents import renewal_views, retention_views, views
+from documents import esign_views, renewal_views, retention_views, views
 
 urlpatterns = [
     path("documents/", views.library, name="documents"),
@@ -51,6 +51,18 @@ urlpatterns = [
         retention_views.hold_release,
         name="records_hold_release",
     ),
+    # Electronic signatures (D121)
+    path("signatures/", esign_views.signatures, name="signatures"),
+    path("signatures/new/", esign_views.signature_new, name="signature_new"),
+    path("signatures/standing/", esign_views.signature_standing, name="signature_standing"),
+    path("signatures/verify/", esign_views.signature_verify, name="signature_verify"),
+    path("signatures/sign/<int:pk>/", esign_views.signature_sign, name="signature_sign"),
+    path("signatures/<int:pk>/", esign_views.signature_detail, name="signature_detail"),
+    path("signatures/<int:pk>/action/", esign_views.signature_action, name="signature_action"),
+    path(
+        "signatures/<int:pk>/document/", esign_views.signature_original, name="signature_original"
+    ),
+    path("signatures/<int:pk>/signed/", esign_views.signature_signed, name="signature_signed"),
     re_path(
         r"^documents/(?P<pk>[0-9]+)/(?P<action>archive|restore)/$",
         views.archive,

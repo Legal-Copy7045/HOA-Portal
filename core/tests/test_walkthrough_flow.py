@@ -334,7 +334,12 @@ def test_staff_menu_opens_work_with_waiting_items(rf, w):
     work = [s for s in board.values() if s["work"]]
     assert board["Finance"]["count"]
     assert not [s for s in board.values() if s["title"] and s["open"]]
-    assert not board["Community"]["open"]
+    # D116: Community is Homeowner Mode's; a board member with no home has no
+    # Homeowner Mode (WP-008), so their one menu holds it, closed, without the
+    # entries Board tools already lists.
+    if "Community" in board:
+        labels = [i["label"] for i in board["Community"]["items"]]
+        assert "Announcements" not in labels and "Documents" not in labels
     owner = sections(w["owner"])
     assert owner["My home"]["open"] and owner["Community"]["open"]
     sysadmin = sections(w["sysadmin"])

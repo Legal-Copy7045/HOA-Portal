@@ -6,7 +6,7 @@ effect before it, and recent changes show on System status and in the
 board's My items (EXP-001 / SEC-004). A saved secret is never sent to a new
 host, port or user (SEC-001), and the connection tests reach public mail
 hosts only (EXP-004). A change can be refused or cancelled until it takes
-effect (BUG-001). Removals: Stripe and Teller need the board and a server
+effect (BUG-001). Removals: Stripe and SimpleFIN need the board and a server
 fallback for the pinned account (BUG-002 / SEC-002); a removal clears only
 its own service's values (BUG-005); the vendor key is never removed while
 documents depend on it, and every earlier key stays a fallback (BUG-003 /
@@ -86,7 +86,9 @@ def _stripe(actor, key=STRIPE_KEY, account=ACCT_A, **kw):
 
 def _smtp2go(actor, **extra):
     values = {"SMTP2GO_API_KEY": SMTP2GO_KEY, "SMTP2GO_REGION": "global", **extra}
-    return credentials.save(actor, "smtp2go", values, test=Result(True, "ok", "ok"))
+    return credentials.save(
+        actor, "smtp2go", values, test=Result(True, "ok", "ok"), use_for_sending=True
+    )
 
 
 @pytest.fixture
@@ -306,7 +308,7 @@ def test_a_waiting_pin_move_can_be_cancelled_by_its_requester(client, admin, boa
         credentials.decide(board3, move, "approve")
 
 
-# --- BUG-002 / SEC-002: removing Stripe or Teller keys ------------------------------------
+# --- BUG-002 / SEC-002: removing Stripe or SimpleFIN keys ------------------------------------
 
 
 def test_removing_the_stripe_key_waits_for_the_board(admin, board, board2, settings):
@@ -440,7 +442,7 @@ def test_the_server_check_tests_the_env_value_and_says_the_portal_wins(admin, bo
         with contextlib.suppress(CommandError):
             call_command("check_stripe", "--server", stdout=io.StringIO(), stderr=err)
     assert seen and set(seen) == {STRIPE_KEY_2}
-    assert "win over .env" in err.getvalue() and "clear_portal_keys stripe" in err.getvalue()
+    assert "win over the server's own settings" in err.getvalue()
     assert STRIPE_KEY not in err.getvalue() and STRIPE_KEY_2 not in err.getvalue()
 
 
@@ -474,3 +476,8 @@ def test_error_reports_hide_the_credentials_kek(settings, rf):
         get_default_exception_reporter_filter.cache_clear()
     assert safe["CREDENTIALS_KEK"] != settings.CREDENTIALS_KEK
     assert "*" in safe["CREDENTIALS_KEK"]
+
+
+@pytest.fixture(autouse=True)
+def _at_high_security_level(high_security_level):
+    """These tests describe the High security level's rules (D111)."""

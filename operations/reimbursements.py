@@ -259,10 +259,15 @@ def _payee_vendor() -> Vendor:
 def approve(claim, *, note: str = "", actor, request=None) -> dict:
     """One approval; the last one needed turns the claim into an approved
     invoice ready to pay."""
+    from core import setup_mode
+
     require(actor, "reimbursement.approve")
     _refuse_own(actor, claim, "approve", request)
-    if claim.submitted_by_id == actor.pk:
-        raise ReimbursementError("You submitted this claim; other board members approve it.")
+    alone = setup_mode.may_act_alone(actor, request)
+    if claim.submitted_by_id == actor.pk and not alone:
+        raise ReimbursementError(
+            setup_mode.refusal("You submitted this claim; other board members approve it.")
+        )
     if not has_clean_receipt(claim):
         raise ReimbursementError(
             "No receipt has passed the malware scan yet; approve once one has."
@@ -274,8 +279,10 @@ def approve(claim, *, note: str = "", actor, request=None) -> dict:
             raise ReimbursementError("Only a claim waiting for approval can be approved.")
         if actor.pk in st["approvers"]:
             raise ReimbursementError(
-                "You have already approved this claim; a different board member gives the "
-                "second approval."
+                setup_mode.refusal(
+                    "You have already approved this claim; a different board member gives the "
+                    "second approval."
+                )
             )
         try:
             with transaction.atomic():
@@ -296,7 +303,10 @@ def approve(claim, *, note: str = "", actor, request=None) -> dict:
             target=claim,
             metadata={"claim_id": claim.pk, "have": have, "need": claim.required_approvals},
         )
-        if have >= claim.required_approvals:
+        short = have < claim.required_approvals or claim.submitted_by_id == actor.pk
+        if alone and short:
+            setup_mode.record_alone(actor, request, "reimbursement.approve", claim)
+        if have >= claim.required_approvals or alone:
             invoice = Invoice.objects.create(
                 vendor=_payee_vendor(),
                 number=f"R-{claim.pk}",
@@ -492,6 +502,7 @@ def board_items(user) -> list:
                     url,
                     "warning",
                     nav="reimbursements",
+                    decision=("reimbursement", claim.pk),
                 )
             )
         elif st["status"] == "approved" and payer and not payment_refusal(user, claim):

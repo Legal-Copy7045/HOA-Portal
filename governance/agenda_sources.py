@@ -1,0 +1,428 @@
+"""Approval sources for the board agenda (D124): the small registry that
+keeps the agenda's coupling to other areas thin.
+
+Each source says which of its records are waiting for a board decision
+(``pending``), how such a record appears on the agenda (title, a draft
+motion, its page and documents), whose matter it is (``subject``, for the
+own-matter abstention), whether it is always private, and what happens when
+the board adopts it (``on_adopted``, the source's own adoption point,
+called through that area's services). A source another area adds later
+(budget restatements, the reserve minimum) registers itself with
+``register()`` and is picked up by ``governance.agenda.sync_sources``.
+
+Sources read other apps' records (reads are allowed) and write only through
+those apps' services.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
+
+from django.urls import reverse
+
+from core.money import format_cents
+
+
+@dataclass(frozen=True)
+class ApprovalSource:
+    key: str
+    kind: str  # a community.rules.BOARD_ITEM_KINDS key (open-meeting rule, labels)
+    label: str
+    pending: Callable[[], Iterable[object]]
+    get: Callable[[int], object | None]
+    title: Callable[[object], str]
+    motion: Callable[[object], str]
+    url: Callable[[object], str]
+    # (obj, resolution or None, actor, request) -> a short note for the item
+    # ("Budget adopted"). Raise ValueError (any area's error) to leave the
+    # item adopted with the reason, to be applied again.
+    on_adopted: Callable[..., str]
+    documents: Callable[[object], list] = field(default=lambda obj: [])
+    subject: Callable[[object], object | None] = field(default=lambda obj: None)
+    private_topic: str = ""  # forced private (rules.EXECUTIVE_TOPICS key)
+    feature: str = ""
+    # Why the record cannot be sent for approval now ("" when it can), e.g.
+    # a budget that does not balance (0.48.0); shown on the item.
+    blocked: Callable[[object], str] = field(default=lambda obj: "")
+    # A hash of the figures the board is asked to approve, captured when the
+    # item is sent and checked again at adoption (0.48.0, BUG-003).
+    fingerprint: Callable[[object], str] = field(default=lambda obj: "")
+    # The item's description (the working behind a proposed figure).
+    describe: Callable[[object], str] = field(default=lambda obj: "")
+
+
+SOURCES: dict[str, ApprovalSource] = {}
+
+
+def register(source: ApprovalSource) -> ApprovalSource:
+    SOURCES[source.key] = source
+    return source
+
+
+def source_for(item) -> ApprovalSource | None:
+    return SOURCES.get(item.source_key) if item.source_key else None
+
+
+def with_the_board(source_key: str, pk: int) -> bool:
+    """A record of this source is out for a board decision: a written consent
+    open or on a meeting's agenda waiting for its vote (its draft is frozen)."""
+    from governance.models import AgendaItem, AgendaState
+
+    return (
+        AgendaItem.objects.unscoped("is it with the board")
+        .filter(
+            source_key=source_key,
+            source_id=pk,
+            state__in=(AgendaState.SENT, AgendaState.VOTING),
+        )
+        .exists()
+    )
+
+
+def blocked_reason(item) -> str:
+    source = source_for(item)
+    obj = source_object(item)
+    if source is None or obj is None:
+        return ""
+    return source.blocked(obj)
+
+
+def source_object(item):
+    source = source_for(item)
+    if source is None or item.source_id is None:
+        return None
+    return source.get(item.source_id)
+
+
+# --- Budgets ------------------------------------------------------------------------------
+
+
+def _budgets():
+    from ledger.models import Budget, BudgetStatus
+
+    return Budget.objects.filter(status=BudgetStatus.DRAFT, lines__isnull=False).distinct()
+
+
+def _budget(pk):
+    from ledger.models import Budget
+
+    return Budget.objects.filter(pk=pk).first()
+
+
+def _budget_motion(budget) -> str:
+    from ledger import services as ledger
+
+    s = ledger.budget_summary(budget)
+    return (
+        f"Resolved, that the board adopts the {budget} as proposed: income "
+        f"{format_cents(s['income'])}, expenses {format_cents(s['expense'])}, net "
+        f"{format_cents(s['net'])}."
+    )
+
+
+def _adopt_budget(budget, resolution, actor, request, fingerprint="") -> str:
+    from ledger import services as ledger
+
+    ledger.adopt_budget(budget, actor=actor, request=request, expected_fingerprint=fingerprint)
+    budget.refresh_from_db()
+    sent = ledger.send_budget_notice(budget, stage="adopted", actor=actor, request=request)
+    number = f", Resolution {resolution.number}" if resolution else ""
+    paper = f"; {len(sent['paper'])} need a paper copy (budget page)" if sent["paper"] else ""
+    return f"Adopted{number}; owners told ({sent['emailed']} emailed{paper})"
+
+
+def _budget_blocked(budget) -> str:
+    from ledger import budget_versions
+
+    return budget_versions.balance_problem(budget)
+
+
+def _budget_fingerprint(budget) -> str:
+    from ledger import budget_versions
+
+    return budget_versions.fingerprint(budget)
+
+
+register(
+    ApprovalSource(
+        key="budget",
+        kind="budget",
+        label="Proposed budget",
+        pending=_budgets,
+        get=_budget,
+        title=lambda b: f"Adopt the {b}",
+        motion=_budget_motion,
+        url=lambda b: reverse("budget_detail", args=[b.pk]),
+        on_adopted=_adopt_budget,
+        blocked=lambda b: _budget_blocked(b),
+        fingerprint=lambda b: _budget_fingerprint(b),
+    )
+)
+
+
+# --- Reserve plan -------------------------------------------------------------------------
+
+
+def _reserve_pending():
+    from core import features
+    from ledger import reserve_plan
+    from ledger.models import ReserveComponent, ReservePlanSettings
+
+    if not features.enabled("reserves"):
+        return []
+    components = ReserveComponent.objects.filter(active=True)
+    if not components.exists():
+        return []
+    plan = ReservePlanSettings.get()
+    latest = reserve_plan.latest_snapshot()
+    if latest is not None:
+        changed = (
+            plan.updated_at > latest.created_at
+            or components.filter(updated_at__gt=latest.created_at).exists()
+        )
+        if not changed:
+            return []
+    return [plan]
+
+
+def _reserve_motion(plan) -> str:
+    from ledger import reserve_plan
+
+    result, _balance = reserve_plan.current_projection()
+    funded = f"{result.percent_funded}% funded, " if result.percent_funded is not None else ""
+    return (
+        "Resolved, that the board adopts the reserve plan as now set out on the Reserve plan "
+        f"page ({funded}annual contribution {format_cents(plan.annual_contribution_cents)}, "
+        f"lowest projected balance {format_cents(result.lowest_end_cents)} in "
+        f"{result.lowest_year})."
+    )
+
+
+def _reserve_fingerprint(plan) -> str:
+    import hashlib
+    import json
+
+    from ledger.models import ReserveComponent
+
+    comps = list(
+        ReserveComponent.objects.filter(active=True).order_by("pk").values_list("pk", "updated_at")
+    )
+    plan.refresh_from_db()
+    data = [plan.annual_contribution_cents, str(plan.updated_at), [[p, str(u)] for p, u in comps]]
+    return hashlib.sha256(json.dumps(data).encode()).hexdigest()
+
+
+def _adopt_reserves(plan, resolution, actor, request, fingerprint="") -> str:
+    from ledger import reserve_plan
+
+    if fingerprint and _reserve_fingerprint(plan) != fingerprint:
+        raise ValueError(
+            "The reserve plan changed after the board was asked to adopt it: send it for "
+            "board approval again."
+        )
+    reserve_plan.adopt(actor=actor, request=request)
+    number = f", Resolution {resolution.number}" if resolution else ""
+    return f"Reserve plan adopted{number}"
+
+
+def _reserve_get(pk):
+    from ledger.models import ReservePlanSettings
+
+    return ReservePlanSettings.objects.filter(pk=pk).first()
+
+
+register(
+    ApprovalSource(
+        key="reserve_plan",
+        kind="reserve_plan",
+        label="Reserve plan",
+        pending=_reserve_pending,
+        get=_reserve_get,
+        title=lambda plan: "Adopt the reserve plan",
+        motion=_reserve_motion,
+        url=lambda plan: reverse("reserve_plan"),
+        on_adopted=_adopt_reserves,
+        fingerprint=_reserve_fingerprint,
+        feature="reserves",
+    )
+)
+
+
+# --- Contracts above the invoice two-approver limit ---------------------------------------
+
+
+def _contracts():
+    from operations import services as operations
+    from operations.models import Contract
+
+    return [
+        c
+        for c in Contract.objects.filter(state="draft").select_related("vendor")
+        if operations.contract_approvals_required(c) >= 2
+    ]
+
+
+def _contract(pk):
+    from operations.models import Contract
+
+    return Contract.objects.filter(pk=pk).select_related("vendor").first()
+
+
+def _contract_adopted(contract, resolution, actor, request) -> str:
+    # The resolution authorises the contract; its two approvals stay with
+    # two different board members on the contract page (dual control).
+    number = f"Resolution {resolution.number}" if resolution else "The board's decision"
+    return f"{number} authorises it; two board members approve it on the contract page"
+
+
+register(
+    ApprovalSource(
+        key="contract",
+        kind="contract",
+        label="Contract",
+        pending=_contracts,
+        get=_contract,
+        title=lambda c: f"Approve the contract: {c.title}",
+        motion=lambda c: (
+            f"Resolved, that the board approves the contract “{c.title}”, invoices of "
+            f"up to {format_cents(c.amount_cap_cents)} each, from {c.starts_on:%B %-d, %Y}."
+        ),
+        url=lambda c: reverse("contract_detail", args=[c.pk]),
+        on_adopted=_contract_adopted,
+    )
+)
+
+
+# --- Collection referrals to counsel (always private) ---------------------------------------
+
+
+def _referrals():
+    from core.scoping import system_access
+    from ledger.models import CollectionCase
+
+    with system_access("agenda: collection cases ready for counsel"):
+        return list(CollectionCase.objects.filter(state="final_notice"))
+
+
+def _case(pk):
+    from core.scoping import system_access
+    from ledger.models import CollectionCase
+
+    with system_access("agenda: collection case"):
+        return CollectionCase.objects.filter(pk=pk).select_related("lot").first()
+
+
+def _refer(case, resolution, actor, request) -> str:
+    from ledger import services as ledger
+
+    ledger.COLLECTION.apply(
+        case,
+        "refer",
+        actor=actor,
+        request=request,
+        note="Referred to counsel by board decision (board agenda).",
+    )
+    return "Referred to counsel"
+
+
+register(
+    ApprovalSource(
+        key="collection_referral",
+        kind="collection_referral",
+        label="Referral to counsel",
+        pending=_referrals,
+        get=_case,
+        # Never the address: the item is private, and the title must not
+        # identify the home even to someone reading over a shoulder.
+        title=lambda case: f"Refer collection case {case.pk} to counsel",
+        motion=lambda case: (
+            f"Resolved, that the board refers collection case {case.pk} to the association's "
+            "counsel for legal collection."
+        ),
+        url=lambda case: reverse("collection_detail", args=[case.pk]),
+        on_adopted=_refer,
+        subject=lambda case: case,
+        private_topic="collections",
+    )
+)
+
+
+# --- The year-end reserve process: three resolutions (0.48.0, ledger/year_end.py) ------------
+
+
+def _year_end_source(step: str, label: str, blocked, on_adopted) -> ApprovalSource:
+    def pending():
+        from core import features
+        from ledger import year_end
+
+        if not features.enabled("reserves"):
+            return []
+        return year_end.pending(step)
+
+    def get(pk):
+        from ledger import year_end
+
+        return year_end.get(pk)
+
+    def title(prop):
+        from ledger import year_end
+
+        return year_end.title(prop)
+
+    def motion(prop):
+        from ledger import year_end
+
+        return year_end.motion(prop)
+
+    def describe(prop):
+        from ledger import year_end
+
+        return year_end.working_text(prop)
+
+    return register(
+        ApprovalSource(
+            key=f"year_end_{step}",
+            kind="reserve_plan",
+            label=label,
+            pending=pending,
+            get=get,
+            title=title,
+            motion=motion,
+            url=lambda prop: reverse("reserve_plan") + "#year-end",
+            on_adopted=on_adopted,
+            blocked=blocked,
+            fingerprint=lambda prop: f"{prop.pk}:{prop.amount_cents}",
+            feature="reserves",
+            describe=describe,
+        )
+    )
+
+
+def _apply(name):
+    def apply(prop, resolution, actor, request, fingerprint=""):
+        from ledger import year_end
+
+        if fingerprint and fingerprint != f"{prop.pk}:{prop.amount_cents}":
+            raise ValueError("The proposal changed after the board was asked.")
+        return getattr(year_end, name)(prop, resolution, actor, request)
+
+    return apply
+
+
+def _blocked(name):
+    def blocked(prop):
+        from ledger import year_end
+
+        return getattr(year_end, name)(prop) if name else ""
+
+    return blocked
+
+
+_year_end_source("minimum", "New reserve minimum", _blocked(""), _apply("apply_minimum"))
+_year_end_source(
+    "sweep", "Year-end sweep to reserve", _blocked("sweep_blocked"), _apply("apply_sweep")
+)
+_year_end_source(
+    "credit", "Owner credit of reserve", _blocked("credit_blocked"), _apply("apply_credit")
+)

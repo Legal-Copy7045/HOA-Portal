@@ -1,12 +1,17 @@
 """Matching bank lines to the cash book, for the monthly reconciliation.
 
 Suggestions need the exact amount and a nearby date:
-- money in: a deposit batch dated within 5 days of the bank line, or a
+- money in: a deposit batch dated within 5 days of the bank line whose
+  reference the bank line carries (the deposit's bank reference, or the check
+  number of a payment in it: owner money is never matched on the amount alone,
+  D123, since many homes pay the same amount; a deposit without a clear
+  reference stays unmatched for a person to assign), or a
   Stripe payout arriving within 3 days of it (payments.sync.PAYOUT_BANK_DAYS;
   online payments reach the bank only in payouts, D33-acctfix-6);
 - money out: a vendor payment dated up to 5 days after or 45 days before
   the bank line (a mailed check clears weeks later), or a deposited owner
-  payment that bounced (returned item), within 5 days; a check to an owner
+  payment that bounced (returned item), within 5 days and carrying its check
+  number or deposit reference; a check to an owner
   (D52) issued on or before the bank line whose description carries its
   check number.
 
@@ -44,6 +49,8 @@ class Candidate:
     amount_cents: int
     label: str
     days_apart: int
+    # References the bank line must carry (owner money, D123).
+    refs: tuple = ()
 
 
 def active_matches():
@@ -65,11 +72,22 @@ def _open_items(today):
         DepositBatch.objects.filter(voids__isnull=False).values_list("voids_id", flat=True)
     )
     out: list[Candidate] = []
+    from core.scoping import system_access
+    from ledger.models import DepositItem
+
+    with system_access("bank matching: payment references"):
+        entry_refs: dict = {}
+        for batch_id, reference in DepositItem.objects.values_list("batch_id", "entry__reference"):
+            if reference:
+                entry_refs.setdefault(batch_id, []).append(reference)
     for d in items["deposits"]:
         if d.voids_id or d.pk in voided or ("deposit", d.pk) in taken_items:
             continue
         ref = f" · {d.bank_reference}" if d.bank_reference else ""
-        out.append(Candidate("deposit", d.pk, d.deposited_on, d.total_cents, f"Deposit{ref}", 0))
+        refs = tuple(r for r in [d.bank_reference, *entry_refs.get(d.pk, [])] if r)
+        out.append(
+            Candidate("deposit", d.pk, d.deposited_on, d.total_cents, f"Deposit{ref}", 0, refs)
+        )
     for p in items["payments"]:
         if ("payment", p.pk) in taken_items:
             continue
@@ -95,6 +113,7 @@ def _open_items(today):
                 -e.amount_cents,
                 f"Returned payment · {e.lot.label}",
                 0,
+                tuple(r for r in [e.reference, getattr(e.reverses, "reference", "")] if r),
             )
         )
     for c in items["checks"]:
@@ -112,10 +131,35 @@ def _check_number_in(line: BankTransaction, label: str) -> bool:
     return any(d.lstrip("0") == number for d in re.findall(r"[0-9]+", line.description or ""))
 
 
+def _tokens(text: str) -> list[str]:
+    import re
+
+    return re.findall(r"[A-Z0-9]+", (text or "").upper())
+
+
+def reference_in(line: BankTransaction, refs) -> bool:
+    """The bank line carries one of ``refs`` (a deposit reference or a check
+    number), as whole words: "D0001" is not in "D00012"."""
+    words = _tokens(line.description) + _tokens(getattr(line, "check_number", ""))
+    joined = f" {' '.join(words)} "
+    for ref in refs:
+        parts = _tokens(ref)
+        if not parts or len("".join(parts)) < 3:
+            continue
+        if f" {' '.join(parts)} " in joined:
+            return True
+        number = "".join(parts).lstrip("0")
+        if number.isdigit() and any(w.lstrip("0") == number for w in words if w.isdigit()):
+            return True
+    return False
+
+
 def _fits(line: BankTransaction, item: Candidate) -> int | None:
     """Days apart when ``item`` could be ``line``; None when it cannot."""
     if item.amount_cents != line.amount_cents:
         return None
+    if item.kind in ("deposit", "returned") and not reference_in(line, item.refs):
+        return None  # owner money: never on the amount alone (D123)
     gap = (line.posted_on - item.on).days  # positive: the bank is later
     if item.kind == "deposit":
         ok = abs(gap) <= DEPOSIT_DAYS
@@ -134,7 +178,11 @@ def _fits(line: BankTransaction, item: Candidate) -> int | None:
 
 def unmatched_lines(connection=None, limit: int = 200):
     taken_lines, _ = _taken()
-    qs = BankTransaction.objects.select_related("connection").exclude(pk__in=list(taken_lines))
+    qs = (
+        BankTransaction.objects.filter(void__isnull=True)
+        .select_related("connection")
+        .exclude(pk__in=list(taken_lines))
+    )
     if connection is not None:
         qs = qs.filter(connection=connection)
     return list(qs.order_by("-posted_on", "-id")[:limit])
@@ -152,7 +200,13 @@ def suggestions(lines=None) -> list[dict]:
             if gap is not None:
                 found.append(
                     Candidate(
-                        item.kind, item.object_id, item.on, item.amount_cents, item.label, gap
+                        item.kind,
+                        item.object_id,
+                        item.on,
+                        item.amount_cents,
+                        item.label,
+                        gap,
+                        item.refs,
                     )
                 )
         found.sort(key=lambda c: (c.days_apart, c.kind, c.object_id))
@@ -167,6 +221,10 @@ def confirm(line: BankTransaction, *, kind: str, object_id: int, actor, request=
     with transaction.atomic():
         # One lock for matching and reconciling (the same row reconcile() takes).
         AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
+        from ledger.bankfeeds import services as bank_services
+
+        if bank_services.is_voided(line.pk):
+            raise BankFeedError(bank_services.VOIDED_LINE)  # BUG-004
         taken_lines, taken_items = _taken()
         if line.pk in taken_lines:
             raise BankFeedError("This bank line is already matched.")

@@ -227,6 +227,10 @@ def seed(c) -> None:
         ("expense", "Insurance", 380000, {"category": cats["5300"]}),
     ):
         ledger.add_line(budget, kind=kind, name=name, annual_cents=cents, actor=treas, **extra)
+    from ledger import budget_versions
+
+    # 0.48.0: the demo draft balances to zero, so it can be sent for adoption.
+    budget_versions.ensure_balanced(budget, actor=treas)
 
     # --- Bank feed: confirm one suggested match, leave the rest to match --------------
     from ledger.bankfeeds import matching

@@ -39,7 +39,9 @@ from arc.models import (
     LotNeighbor,
     ScanReading,
     SignoffChannel,
+    SignoffLapse,
     SignoffProposal,
+    SignoffReminder,
     SignoffRequest,
     SignoffResponse,
     SignoffState,
@@ -61,6 +63,9 @@ OPEN_FOR_SIGNOFF = {
     ArcState.APPEAL,
 }
 MAX_EXTRA = 20
+# A neighbor may still answer after the deadline passed (0.48.0): the answer
+# is recorded and shown to the committee as late.
+ANSWERABLE = (SignoffState.PENDING, SignoffState.NO_RESPONSE)
 
 
 class SignoffError(ValueError):
@@ -309,13 +314,27 @@ def submit_if_acknowledged(req: ArcRequest) -> bool:
         user = getattr(req.applicant, "user", None)
     if user is not None and user.is_active and user.email:
         link = settings.PORTAL_BASE_URL + reverse("arc_detail", args=[req.pk])
+        with system_access("lapsed acknowledgements"):
+            silent = SignoffLapse.objects.filter(signoff__arc_request=req).count()
+        if silent:
+            # 0.48.0: the deadline passed without some answers.
+            subject = f"[{settings.SITE_NAME}] Your request has gone to the committee"
+            text = (
+                f"The deadline for your neighbors' acknowledgements has passed; {silent} "
+                f"neighbor{'' if silent == 1 else 's'} did not answer and "
+                f"{'is' if silent == 1 else 'are'} recorded as 'no response' (neither for "
+                "nor against). Your architectural request has gone to the committee for review."
+            )
+        else:
+            subject = f"[{settings.SITE_NAME}] Your neighbors' acknowledgements are in"
+            text = (
+                "Every neighbor has now acknowledged your architectural request, and it "
+                "has gone to the committee for review."
+            )
         send_update(
             {user.email},
-            subject=f"[{settings.SITE_NAME}] Your neighbors' acknowledgements are in",
-            body=(
-                "Every neighbor has now acknowledged your architectural request, and it "
-                f"has gone to the committee for review.\n\n{link}\n\n-- \n{settings.SITE_NAME}"
-            ),
+            subject=subject,
+            body=f"{text}\n\n{link}\n\n-- \n{settings.SITE_NAME}",
             link=link,
         )
     return True
@@ -395,7 +414,7 @@ def signoff_for_token(token: str) -> SignoffRequest | None:
     with system_access("signoff by token"):
         signoff = (
             SignoffRequest.objects.select_related("arc_request__lot", "lot")
-            .filter(token_hash=_hash(token), state=SignoffState.PENDING)
+            .filter(token_hash=_hash(token), state__in=ANSWERABLE)
             .first()
         )
     if signoff is None or not signoff.token_expires_at or signoff.token_expires_at < timezone.now():
@@ -406,7 +425,7 @@ def signoff_for_token(token: str) -> SignoffRequest | None:
 
 
 def may_answer_in_portal(user, signoff: SignoffRequest) -> bool:
-    if signoff.state != SignoffState.PENDING or not signoff.lot_id or not signoff.sent_at:
+    if signoff.state not in ANSWERABLE or not signoff.lot_id or not signoff.sent_at:
         return False
     if signoff.arc_request.state not in NEIGHBOR_VISIBLE_STATES:
         return False
@@ -457,8 +476,12 @@ def respond(
         locked = SignoffRequest.objects.select_for_update().get(pk=signoff.pk)
         if locked.state == SignoffState.WITHDRAWN:
             raise SignoffError("This acknowledgement is no longer being asked for.")
-        if channel in (SignoffChannel.PORTAL, SignoffChannel.LINK) and locked.state != "pending":
+        if (
+            channel in (SignoffChannel.PORTAL, SignoffChannel.LINK)
+            and locked.state not in ANSWERABLE
+        ):
             raise SignoffError("This has already been acknowledged.")
+        late = locked.state == SignoffState.NO_RESPONSE
         if locked.arc_request.state not in OPEN_FOR_SIGNOFF:
             raise SignoffError("The request is no longer open for acknowledgements.")
         response = SignoffResponse.objects.create(
@@ -481,9 +504,11 @@ def respond(
         actor=None if actor in (None, SYSTEM) else actor,
         request=request,
         target=signoff.arc_request,
-        metadata={"position": position, "channel": channel},
+        metadata={"position": position, "channel": channel, "late": late},
     )
     signoff.refresh_from_db()
+    if late:
+        _tell_committee_late(signoff)
     submit_if_acknowledged(signoff.arc_request)
     return response
 
@@ -535,14 +560,39 @@ def summary(req: ArcRequest) -> dict:
             .select_related("lot")
             .prefetch_related("responses")
         )
-    counts = dict.fromkeys((SignoffState.PENDING, SignoffState.APPROVED, SignoffState.OBJECTED), 0)
+    counts = dict.fromkeys(
+        (
+            SignoffState.PENDING,
+            SignoffState.APPROVED,
+            SignoffState.OBJECTED,
+            SignoffState.NO_RESPONSE,
+        ),
+        0,
+    )
     names = owner_names([r.lot_id for r in rows if r.lot_id])
+    with system_access("signoff summary: lapses"):
+        lapses = {x.signoff_id: x for x in SignoffLapse.objects.filter(signoff__arc_request=req)}
+        reminders = {}
+        for sid in SignoffReminder.objects.filter(signoff__arc_request=req).values_list(
+            "signoff_id", flat=True
+        ):
+            reminders[sid] = reminders.get(sid, 0) + 1
+    late = 0
     for r in rows:
         r.owner_names = names.get(r.lot_id, "")
         answers = list(r.responses.all())
         r.last_response = answers[-1] if answers else None
+        # 0.48.0: "no response after N reminders", and a late answer marked.
+        r.lapse_record = lapses.get(r.pk)
+        r.reminder_count = reminders.get(r.pk, 0)
+        r.late_answer = bool(
+            r.last_response
+            and r.lapse_record
+            and r.last_response.created_at > r.lapse_record.recorded_at
+        )
+        late += r.late_answer
         counts[r.state] = counts.get(r.state, 0) + 1
-    return {"rows": rows, "counts": counts}
+    return {"rows": rows, "counts": counts, "deadline": deadline(req), "late": late}
 
 
 # --- The printable form ---------------------------------------------------------------
@@ -869,3 +919,184 @@ def reject_proposal(proposal: SignoffProposal, *, actor) -> None:
 
 def _user(actor):
     return None if actor is SYSTEM else actor
+
+
+# --- Reminders and the deadline (0.48.0) --------------------------------------------------
+
+
+def deadline(req: ArcRequest):
+    """The day the neighbors were asked to answer by (the latest of the
+    waiting ones), or None without a respond-by rule or anyone asked."""
+    days = []
+    with system_access("acknowledgement deadline"):
+        rows = list(
+            SignoffRequest.objects.filter(
+                arc_request=req, state=SignoffState.PENDING, sent_at__isnull=False
+            )
+        )
+    for s in rows:
+        d = respond_by(s)
+        if d is not None:
+            days.append(d)
+    return max(days) if days else None
+
+
+def _reminder_offsets() -> list[tuple[int, int]]:
+    """[(reminder number, days before the deadline)] as the board set them."""
+    out = []
+    for number, key in (
+        (1, "arc.signoff_first_reminder_days"),
+        (2, "arc.signoff_last_reminder_days"),
+    ):
+        days = rule(key)
+        if days:
+            out.append((number, int(days)))
+    return out
+
+
+def _emails_for(signoff) -> set[str]:
+    emails = set()
+    if signoff.lot_id:
+        for o in _owners_of(signoff.lot_id):
+            user = o.person.user
+            if user is not None and user.is_active and user.email:
+                emails.add(user.email)
+    return emails
+
+
+def _remind(signoff, number: int, by) -> str:
+    emails = _emails_for(signoff)
+    channel = "email" if emails else "paper"
+    try:
+        with transaction.atomic():
+            SignoffReminder.objects.create(signoff=signoff, number=number, channel=channel)
+    except IntegrityError:
+        return ""
+    if emails:
+        req = signoff.arc_request
+        link = settings.PORTAL_BASE_URL + reverse("signoff_detail", args=[signoff.pk])
+        where = single_line(req.lot.street_address)
+        when = f"{by:%B} {by.day}, {by.year}"
+        for email in emails:
+            send_update(
+                {email},
+                subject=f"[{settings.SITE_NAME}] Reminder: please review your neighbor's project",
+                body=(
+                    f"Your neighbor at {where} asked for your acknowledgement of an exterior "
+                    f"project. Please respond by {when}: sign in to review the plans and "
+                    f"answer.\n{link}\n\nIf you do not answer by then, the committee reviews "
+                    "it without your answer.\n\n-- \n" + settings.SITE_NAME
+                ),
+                link=link,
+            )
+    record_event(
+        "arc.signoff_reminded",
+        target=signoff.arc_request,
+        metadata={"signoff_id": signoff.pk, "number": number, "channel": channel},
+    )
+    return channel
+
+
+def _lapse_all(req: ArcRequest, by) -> int:
+    """Record each neighbor who did not answer as "no response after N
+    reminders" and send the request on to the committee."""
+    with transaction.atomic(), system_access("acknowledgement lapse"):
+        waiting = list(
+            SignoffRequest.objects.select_for_update(of=("self",)).filter(
+                arc_request=req, state=SignoffState.PENDING
+            )
+        )
+        for s in waiting:
+            n = SignoffReminder.objects.filter(signoff=s).count()
+            SignoffLapse.objects.create(signoff=s, reminders=n, deadline=by)
+            SignoffRequest.objects.filter(pk=s.pk).update(state=SignoffState.NO_RESPONSE)
+    record_event(
+        "arc.signoffs_lapsed",
+        target=req,
+        metadata={"request_id": req.pk, "no_response": len(waiting)},
+    )
+    if submit_if_acknowledged(req):
+        _tell_neighbors_moved_on(req, waiting)
+    return len(waiting)
+
+
+def _tell_neighbors_moved_on(req: ArcRequest, lapsed: list) -> None:
+    where = single_line(req.lot.street_address)
+    for s in lapsed:
+        emails = _emails_for(s)
+        if not emails:
+            continue
+        link = settings.PORTAL_BASE_URL + reverse("signoff_detail", args=[s.pk])
+        for email in emails:
+            send_update(
+                {email},
+                subject=f"[{settings.SITE_NAME}] Your neighbor's project went to the committee",
+                body=(
+                    f"The project at {where} has gone to the architectural committee without "
+                    "your answer: you are recorded as 'no response' (neither for nor against). "
+                    "You can still answer: the committee sees a late answer before it "
+                    f"decides.\n{link}\n\n-- \n" + settings.SITE_NAME
+                ),
+                link=link,
+            )
+
+
+def _tell_committee_late(signoff) -> None:
+    """A late answer: the committee sees it before it decides (shown on the
+    request), and the request's reviewers are told."""
+    req = signoff.arc_request
+    if req.state not in (ArcState.SUBMITTED, ArcState.IN_REVIEW, ArcState.APPEAL):
+        return
+    from arc import notify
+
+    notify.late_acknowledgement(req)
+
+
+def run_deadlines(today=None) -> dict:
+    """Daily (``arc.tasks.signoff_deadlines``): remind neighbors who have
+    not answered as the deadline nears, then at the deadline send the
+    request on (rule ``arc.signoff_on_no_response`` = proceed) or let it
+    wait (= wait)."""
+    today = today or timezone.localdate()
+    out = {"email": 0, "paper": 0, "lapsed": 0}
+    with system_access("acknowledgement deadlines"):
+        reqs = list(ArcRequest.objects.filter(state=ArcState.NEIGHBORS).select_related("lot"))
+    offsets = _reminder_offsets()
+    proceed = (rule("arc.signoff_on_no_response") or "proceed") == "proceed"
+    for req in reqs:
+        with system_access("acknowledgement deadlines"):
+            waiting = list(
+                SignoffRequest.objects.filter(
+                    arc_request=req, state=SignoffState.PENDING, sent_at__isnull=False
+                ).select_related("lot", "arc_request__lot")
+            )
+        for s in waiting:
+            by = respond_by(s)
+            if by is None:
+                continue
+            left = (by - today).days
+            for number, before in offsets:
+                if (
+                    0 <= left <= before
+                    and not SignoffReminder.objects.filter(signoff=s, number=number).exists()
+                ):
+                    channel = _remind(s, number, by)
+                    if channel:
+                        out[channel] += 1
+                    break  # one reminder a day at most
+        by = deadline(req)
+        if proceed and by is not None and today > by:
+            out["lapsed"] += _lapse_all(req, by)
+    return out
+
+
+def paper_reminders(req: ArcRequest | None = None):
+    """Paper reminders to mail (neighbors without a login), still unanswered."""
+    qs = SignoffReminder.objects.filter(
+        channel="paper",
+        signoff__state=SignoffState.PENDING,
+        signoff__arc_request__state=ArcState.NEIGHBORS,
+    ).select_related("signoff__arc_request")
+    if req is not None:
+        qs = qs.filter(signoff__arc_request=req)
+    return list(qs)

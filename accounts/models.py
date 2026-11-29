@@ -5,12 +5,14 @@ roles) lives on ``community.Person``, linked one-to-one (decision D1). Users
 are never deleted; deactivate them instead, so audit history stays intact.
 """
 
+from datetime import timedelta
+
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
 from django.db import models
 from django.db.models.functions import Lower
 from django.utils import timezone
 
-from core.append_only import AppendOnlyModel
+from core.append_only import AppendOnlyModel, ScopedAppendOnlyModel
 from core.scoping import ScopedModel, ScopedQuerySet
 
 
@@ -247,16 +249,48 @@ class AccountRecovery(ScopedModel):
     )
     cancel_reason = models.CharField(max_length=12, choices=RecoveryCancelledBy.choices, blank=True)
     completed_at = models.DateTimeField(null=True, blank=True)
+    # D104: set once, in the same transaction as the second board member's
+    # approval (RecoveryShorteningDecision, append-only, the record of it).
+    # Never earlier than the start plus the floor, never later than ready_at
+    # (database check constraints); ready_at itself keeps the original wait.
+    shortened_ready_at = models.DateTimeField(null=True, blank=True)
 
     objects = ScopedQuerySet.as_manager()
     scope_person_path = "subject__person"
+    # Own matters (D65, D104): the subject, and anyone on their home or deed.
+    conflict_user_fields = ("subject",)
+    conflict_noun = "account recovery"
 
     class Meta:
         ordering = ["-started_at", "-id"]
         indexes = [models.Index(fields=["subject", "started_at"])]
+        constraints = [
+            models.CheckConstraint(
+                name="accountrecovery_shortened_floor",
+                condition=models.Q(shortened_ready_at__isnull=True)
+                | models.Q(shortened_ready_at__gte=models.F("started_at") + timedelta(hours=1)),
+            ),
+            models.CheckConstraint(
+                name="accountrecovery_shortened_earlier",
+                condition=models.Q(shortened_ready_at__isnull=True)
+                | models.Q(shortened_ready_at__lt=models.F("ready_at")),
+            ),
+        ]
 
     def __str__(self) -> str:
         return f"Account recovery #{self.pk}"
+
+    @property
+    def effective_ready_at(self):
+        """When it can be finished: the original wait, or the shorter one two
+        board members approved (D104)."""
+        if self.shortened_ready_at and self.shortened_ready_at < self.ready_at:
+            return self.shortened_ready_at
+        return self.ready_at
+
+    @property
+    def shortened(self) -> bool:
+        return self.effective_ready_at != self.ready_at
 
     @property
     def status(self) -> str:
@@ -265,9 +299,28 @@ class AccountRecovery(ScopedModel):
             return "cancelled"
         if self.completed_at:
             return "completed"
-        if now < self.ready_at:
+        if now < self.effective_ready_at:
             return "waiting"
         return "ready" if now < self.expires_at else "expired"
+
+    def conflict_of_interest(self, user) -> bool:
+        """A household member: anyone who is today an owner, account contact
+        or tenant of a home the subject is on, or was ever on a deed account
+        with them (D104: nobody shortens a recovery in their own household)."""
+        from core import conflicts, policy
+
+        if self.subject_id is None:
+            return False
+        subject = policy.roles_for(self.subject)
+        lots = subject.owned_lot_ids | subject.account_lot_ids | subject.tenant_lot_ids
+        if conflicts.party_to_lots(user, lots):
+            return True
+        return bool(conflicts.deed_account_ids(user) & conflicts.deed_account_ids(self.subject))
+
+    def conflict_message(self, actor) -> str:
+        if actor is not None and actor.pk == self.subject_id:
+            return "This is your own account: another board member handles it."
+        return "This account recovery is in your own household: another board member handles it."
 
     @property
     def is_open(self) -> bool:
@@ -283,6 +336,74 @@ class AccountRecovery(ScopedModel):
 
     def delete(self, *args, **kwargs):
         raise PermissionError("Recoveries are cancelled, never deleted.")
+
+
+class IdentityCheck(models.TextChoices):
+    """How a board member confirmed it is really the person (D104). A choice
+    and a short note; never an ID number."""
+
+    IN_PERSON = "in_person_photo_id", "In person, with photo ID"
+    VIDEO_CALL = "video_call", "Video call, and I recognised them"
+    PHONE_ON_FILE = "phone_on_file", "Phone call I placed to the number on file before the request"
+
+
+class ShorteningDecisionKind(models.TextChoices):
+    APPROVED = "approved", "Approved by a second board member"
+    DECLINED = "declined", "Declined by a board member"
+    WITHDRAWN = "withdrawn", "Withdrawn by the proposer"
+
+
+class RecoveryShortening(ScopedAppendOnlyModel):
+    """A board member's proposal to shorten a recovery's wait (D104).
+    Append-only: its outcome is a RecoveryShorteningDecision."""
+
+    recovery = models.ForeignKey(
+        AccountRecovery, on_delete=models.PROTECT, related_name="shortenings"
+    )
+    proposed_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
+    proposed_at = models.DateTimeField(default=timezone.now)
+    reason = models.CharField(max_length=300)
+    identity_check = models.CharField(max_length=24, choices=IdentityCheck.choices)
+    identity_note = models.CharField(max_length=200)
+    expires_at = models.DateTimeField()
+
+    scope_person_path = "recovery__subject__person"
+
+    class Meta:
+        ordering = ["-proposed_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"Shorten the wait #{self.pk}"
+
+
+class RecoveryShorteningDecision(ScopedAppendOnlyModel):
+    """The one outcome of a proposal (D104): approved (with the new time),
+    declined or withdrawn. Append-only."""
+
+    shortening = models.OneToOneField(
+        RecoveryShortening, on_delete=models.PROTECT, related_name="decision"
+    )
+    decision = models.CharField(max_length=10, choices=ShorteningDecisionKind.choices)
+    decided_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
+    decided_at = models.DateTimeField(default=timezone.now)
+    # Approved only: the minimum in effect and the new time it can be finished.
+    min_hours = models.PositiveSmallIntegerField(null=True, blank=True)
+    ready_at = models.DateTimeField(null=True, blank=True)
+
+    scope_person_path = "shortening__recovery__subject__person"
+
+    class Meta:
+        ordering = ["-decided_at", "-id"]
+        constraints = [
+            models.CheckConstraint(
+                name="shorteningdecision_approved_has_time",
+                condition=~models.Q(decision="approved")
+                | models.Q(ready_at__isnull=False, min_hours__gte=1),
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Shorten the wait decision #{self.pk}"
 
 
 class RecoveryLinkPurpose(models.TextChoices):

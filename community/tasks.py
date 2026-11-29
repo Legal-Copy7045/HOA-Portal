@@ -2,6 +2,7 @@ from django.conf import settings
 from procrastinate.contrib.django import app
 
 from community.services import board_emails
+from core import schedule
 
 # Deliberately vague: names stay inside the portal, behind sign-in.
 NOTICES = {
@@ -59,7 +60,7 @@ SUBJECTS = {
 }
 
 
-@app.periodic(cron="47 3 * * *")  # daily, 03:47 server time
+@schedule.local("47 3 * * *")  # daily, 03:47 community time
 @app.task(queue="maintenance", queueing_lock="contact_retention")
 def contact_retention(timestamp: int) -> int:
     """Clear former owners' contact details under the retention rule."""
@@ -70,7 +71,7 @@ def contact_retention(timestamp: int) -> int:
     return result.people if result is not None else 0
 
 
-@app.periodic(cron="53 3 * * *")  # daily, 03:53 server time
+@schedule.local("53 3 * * *")  # daily, 03:53 community time
 @app.task(queue="maintenance", queueing_lock="register_import_files")
 def register_import_files(timestamp: int) -> int:
     """Delete uploaded register files older than REGISTER_IMPORT_FILE_DAYS
@@ -78,3 +79,13 @@ def register_import_files(timestamp: int) -> int:
     from community import register_import
 
     return register_import.purge_old_files()
+
+
+@app.task(queue="default")
+def read_governing_documents(reading_id: int) -> int:
+    """Read the listed governing documents with Gemini for the setup wizard
+    and store what checks out as proposals (D103). Claimed once (queued to
+    running), so a second run of the same job does nothing."""
+    from community.docread import run_reading
+
+    return run_reading(reading_id)

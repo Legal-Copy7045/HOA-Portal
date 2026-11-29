@@ -7,16 +7,33 @@ from audit.views import sysadmin_activity
 from community.profile_views import directory, my_profile
 from core import demo_mode, hub_views, preview
 from core.followups import set_follow_up
+from core.incident_views import incident_detail, incident_list
 from core.keys_views import keys_change, keys_connections, keys_service
+from core.mode_views import dismiss_notice, set_mode
 from core.my_items_views import my_items_page
+from core.role_map_views import role_map_page, who_can_do_what
 from core.search_views import search_page
-from core.server_task_views import backup_restore, demo_data, server_tasks, system_restart
+from core.security_views import (
+    delayed_action,
+    security_level_page,
+    setup_mode_page,
+    setup_mode_reenter,
+)
+from core.server_task_views import (
+    backup_restore,
+    backup_schedule,
+    demo_data,
+    server_tasks,
+    system_restart,
+)
 from core.views import (
     export_my_data,
     feature_settings,
     healthz,
     home,
     ops_timeline,
+    provider_checks_history,
+    subject_timeline,
     system_status,
 )
 
@@ -28,16 +45,49 @@ def not_available(request, *args, **kwargs):
 urlpatterns = [
     path("healthz", healthz, name="healthz"),
     path("", home, name="home"),
+    path("role-map/", role_map_page, name="role_map"),
+    path("who-can-do-what/", who_can_do_what, name="who_can_do_what"),
     path("ops/status/", system_status, name="system_status"),
     path("ops/status/restart/", system_restart, name="system_restart"),
-    # Keys and connections (D93): sysadmins; Stripe and Teller changes also the board.
+    # Keys and connections (D93): sysadmins; Stripe and SimpleFIN changes also the board.
     path("ops/status/keys/", keys_connections, name="keys_connections"),
     path("ops/status/keys/change/<int:pk>/", keys_change, name="keys_change"),
     path("ops/status/keys/<slug:service>/", keys_service, name="keys_service"),
     path("ops/tasks/", server_tasks, name="server_tasks"),
     # Restore from a backup (D98): sysadmins, fresh passkey or authenticator, RESTORE typed.
     path("ops/tasks/restore/", backup_restore, name="backup_restore"),
+    path("mode/", set_mode, name="ui_mode"),
+    path("mode/dismiss/", dismiss_notice, name="ui_mode_dismiss"),
+    path("ops/tasks/schedule/", backup_schedule, name="backup_schedule"),
     path("ops/timeline/", ops_timeline, name="ops_timeline"),
+    # Security level (D111) and initial setup mode (D112).
+    path("settings/security/", security_level_page, name="security_level"),
+    path(
+        "settings/security/notice/<int:pk>/<slug:decision>/",
+        delayed_action,
+        name="delayed_action",
+    ),
+    path("settings/setup-mode/", setup_mode_page, name="setup_mode"),
+    path("ops/setup-mode/reenter/", setup_mode_reenter, name="setup_mode_reenter"),
+    # D107: automated provider tests, their history (sysadmins).
+    path("ops/status/providers/", provider_checks_history, name="provider_checks"),
+    # D108: incident response records (board and sysadmins; auditor reads).
+    path("ops/incidents/", incident_list, name="incidents"),
+    path("ops/incidents/<int:pk>/", incident_detail, name="incident_detail"),
+    # D110: one history per subject, filtered to what the viewer may see.
+    *[
+        path(f"history/{kind}/<int:pk>/", subject_timeline, {"kind": kind}, name=f"timeline_{kind}")
+        for kind in (
+            "lot",
+            "account",
+            "arc",
+            "violation",
+            "request",
+            "vendor",
+            "invoice",
+            "election",
+        )
+    ],
     path("account/profile/", my_profile, name="my_profile"),
     path("account/export/", export_my_data, name="export_my_data"),
     path("directory/", directory, name="directory"),

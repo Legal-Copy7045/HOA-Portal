@@ -84,6 +84,10 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # Self-service account recovery (D58): any board member may cancel one
     # that looks wrong; the person cancels their own from a signed-in page.
     "account_recovery.cancel": frozenset({BOARD}),
+    # D104: shorten a waiting recovery: one board member proposes (after an
+    # identity check), a different one approves. Never the manager or a sysadmin.
+    "account_recovery.shorten_propose": frozenset({BOARD}),
+    "account_recovery.shorten_approve": frozenset({BOARD}),
     # Communications
     "announcement.view": COMMUNITY,
     "announcement.publish": frozenset({BOARD, MANAGER}),
@@ -168,6 +172,10 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # Deposits, reconciliation, chart of accounts: data entry (manager) or board.
     "accounting.manage": frozenset({BOARD, MANAGER}),
     "budget.manage": frozenset({BOARD}),
+    # D115: the manager drafts budgets (lines, months, Balance to Zero); adopting
+    # and restating by board resolution are the board's.
+    "budget.draft": frozenset({BOARD, MANAGER}),
+    "budget.adopt": frozenset({BOARD}),
     "budget.view_owner": ACCOUNT_VIEWERS | {BOARD, MANAGER, AUDITOR},
     "collections.manage": frozenset({BOARD, MANAGER}),
     "collections.refer": frozenset({BOARD}),
@@ -205,6 +213,10 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # cannot answer: "sees, cannot act" (regression R2-005).
     "survey.respond": frozenset({OWNER, AUTHORIZED, TENANT}),
     "survey.manage": frozenset({BOARD}),
+    # A committee's own surveys (D114): its active members draft, open, close
+    # and read them (checked per committee in governance.surveys); the board
+    # keeps survey.manage over every survey. Never binding, never board power.
+    "survey.committee_manage": frozenset({BOARD, COMMITTEE_MEMBER}),
     # --- Event RSVPs and volunteer sign-ups (rsvp) ---
     # Residents who can see an event answer it (view-only contacts and former
     # owners cannot); board or manager set it up; only the board sees names.
@@ -226,6 +238,10 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "bank_feed.sync": frozenset({BOARD, MANAGER}),
     "bank_feed.import": frozenset({BOARD, MANAGER}),
     "bank_feed.match": frozenset({BOARD, MANAGER}),
+    # Reversing a committed statement import (D123): the board decides; the
+    # manager may only ask for it.
+    "bank_feed.reverse_import": frozenset({BOARD}),
+    "bank_feed.request_reversal": frozenset({BOARD, MANAGER}),
     # --- Online payments (D32-payments) ---
     # Owners on the deed and authorized contacts pay their own account; never
     # view-only contacts, tenants, former owners or (as such) the manager.
@@ -236,6 +252,12 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # Board and committees: names, offices and committee members only (no
     # contact details), for everyone who sees the community pages.
     "board_committees.view": COMMUNITY,
+    # --- Who can do what (D113): the role map, generated from this table ---
+    # The full map (every action, every role, with the extra rules) is for the
+    # people who run or check the association; everyone signed in sees the
+    # simplified page of their own kind of access.
+    "rolemap.view": frozenset({BOARD, MANAGER, AUDITOR, SYSADMIN}),
+    "rolemap.view_simple": COMMUNITY | {FORMER_OWNER, SYSADMIN, COMMITTEE_MEMBER},
     # --- Minutes approval (fixgov, SEC-003) ---
     # Uploading or attaching draft minutes is data entry (meeting.manage);
     # recording that the board approved them is a board decision.
@@ -247,10 +269,21 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "system.view_tasks": frozenset({BOARD, SYSADMIN}),
     # --- Keys and connections (D93) ---
     # Entering, testing and removing third-party service keys: sysadmins only
-    # (after a fresh passkey or authenticator check). Stripe and Teller
+    # (after a fresh passkey or authenticator check). Stripe and SimpleFIN
     # changes wait for a board member who did not enter them.
     "system.manage_keys": frozenset({SYSADMIN}),
     "system.approve_keys": frozenset({BOARD}),
+    # --- Security level (D111) and initial setup mode (D112) ---
+    # Seeing the level and setup mode: every staff role. Raising the level is
+    # one board member; lowering it is a board member and a second one
+    # (core.security_level). Any board member may cancel a delayed-with-notice
+    # action (core.delayed) or end setup mode early; re-entering setup mode is
+    # a sysadmin's, only on the POC (core.setup_mode.reentry_allowed).
+    "security.view": frozenset({BOARD, MANAGER, AUDITOR, SYSADMIN}),
+    "security.change_level": frozenset({BOARD}),
+    "delayed.cancel": frozenset({BOARD}),
+    "setup_mode.end": frozenset({BOARD}),
+    "setup_mode.reenter": frozenset({SYSADMIN}),
     # --- Disbursements (D52, optional feature "disbursements") ---
     # The manager prepares (proposes, prints, records check numbers and
     # clearing); approving, declining and voiding a check are board decisions.
@@ -295,8 +328,17 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "books.close": frozenset({BOARD}),
     "books.reopen_request": frozenset({BOARD}),
     "books.reopen_approve": frozenset({BOARD}),
+    # Matching and unmatching from the reconciliation workbench (D123).
+    "books.reconcile_match": frozenset({BOARD}),
     "statements.view": frozenset({BOARD, MANAGER, AUDITOR}),
     "books.package": frozenset({BOARD, AUDITOR}),
+    # The on-demand audit export (D105): board and auditor, like the package.
+    "books.audit_export": frozenset({BOARD, AUDITOR}),
+    # Financial anomaly checks (D106): the manager and the auditor see the
+    # findings; only a board member dismisses one or opens a task.
+    "anomaly.view": frozenset({BOARD, MANAGER, AUDITOR}),
+    "anomaly.run": frozenset({BOARD, MANAGER}),
+    "anomaly.decide": frozenset({BOARD}),
     # Tax worksheet, 1099 files and copies (D71-tax).
     "tax.view": frozenset({BOARD, AUDITOR}),
     # --- Finance options (D80-D85), each an optional feature ---
@@ -348,6 +390,37 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "vendor_check.view": frozenset({BOARD, MANAGER, AUDITOR}),
     "vendor_check.issue": frozenset({BOARD, MANAGER}),
     "vendor_check.void": frozenset({BOARD}),
+    # --- Electronic signatures (D121, feature "esign") ---
+    # The board sees, sends, replaces signers on and cancels envelopes and
+    # keeps the standing acknowledgements; the manager does none of it (it
+    # never decides). Signing is per slot: only the login named on the slot,
+    # who is a board or committee member for now. Verifying a copy: anyone
+    # signed in with a role.
+    "esign.view": frozenset({BOARD}),
+    "esign.send": frozenset({BOARD}),
+    "esign.sign": frozenset({BOARD, COMMITTEE_MEMBER}),
+    "esign.verify": COMMUNITY | {FORMER_OWNER, COMMITTEE_MEMBER, ARC_REVIEWER, AUDITOR, SYSADMIN},
+    # Incident response (D108): the board and sysadmins declare and work an
+    # incident; the auditor reads it. No owner data on these pages.
+    "incident.view": frozenset({BOARD, SYSADMIN, AUDITOR}),
+    "incident.manage": frozenset({BOARD, SYSADMIN}),
+    # Unified history of an election (D110): counts of ballots per day and
+    # its audit trail, never which home or how it voted.
+    "election.history": frozenset({BOARD, MANAGER, AUDITOR}),
+    # --- Board agenda and decisions (D124) ---
+    # The board and the manager see the agenda (private items included) and
+    # prepare it: add items, draft motions, attach documents, order a
+    # meeting's agenda. Sending for approval, voting or signing, recording a
+    # meeting's votes, accepting owners' topics and publishing the agenda
+    # and minutes are the board's. Owners ask for a topic (owners on the
+    # deed and authorized contacts) and see only what is published.
+    "agenda.view": frozenset({BOARD, MANAGER}),
+    "agenda.prepare": frozenset({BOARD, MANAGER}),
+    "agenda.send": frozenset({BOARD}),
+    "agenda.decide": frozenset({BOARD}),
+    "agenda.publish": frozenset({BOARD}),
+    "agenda.request_topic": frozenset({OWNER, AUTHORIZED}),
+    "meetings.archive": COMMUNITY,
 }
 
 # Role groups that require MFA... every account requires it (decision D5);

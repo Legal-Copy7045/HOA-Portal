@@ -62,12 +62,28 @@ def committee_list(request):
 
 @login_required
 def committee_detail(request, pk):
-    committee = _committee(request, pk)
+    return render_committee(request, _committee(request, pk))
+
+
+def render_committee(request, committee, *, survey_form=None):
     from comms.models import Event
+    from core import features
+    from governance import surveys
+    from governance.survey_views import CommitteeSurveyForm
     from operations.models import BoardTask
 
     can_manage = policy.can(request.user, "committee.manage")
     members = services.committee_members(committee)
+    surveys_on = features.enabled("surveys", request)
+    can_survey = bool(
+        surveys_on
+        and committee.active
+        and policy.can(request.user, "survey.committee_manage")
+        and (
+            committee.pk in policy.roles_for(request.user).committee_ids
+            or policy.can(request.user, "survey.manage")
+        )
+    )
     return render(
         request,
         "governance/committee_detail.html",
@@ -80,6 +96,14 @@ def committee_detail(request, pk):
             .filter(committee=committee, cancelled=False)
             .filter(starts_at__gte=timezone.now() - datetime.timedelta(hours=6)),
             "documents": _committee_documents(request.user, committee),
+            "surveys_on": surveys_on,
+            "committee_surveys": surveys.committee_surveys(committee, request.user)
+            if surveys_on
+            else [],
+            "can_survey": can_survey,
+            "survey_form": (survey_form or CommitteeSurveyForm(prefix="cs"))
+            if can_survey
+            else None,
             "can_work": services.can_work_in_committee(request.user, committee),
             "can_manage": can_manage,
             "people": Person.objects.for_user(request.user).order_by("display_name")

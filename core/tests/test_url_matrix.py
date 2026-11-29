@@ -41,6 +41,8 @@ PUBLIC = {
     "invite_accept",
     "account_setup_expired",
     "login_background_image",
+    "branding_logo",
+    "branding_icon",
     # Can't sign in? (D62): the guided help and its steps are sign-in steps.
     # They show no portal data and nothing about any account (tested below);
     # the setup-link form answers every address the same way.
@@ -112,6 +114,9 @@ BOARD_ONLY_MARKERS = (
     b"Draft survey: special assessment",
     # Reserve plan (reserves): component notes are board only.
     b"Board note on reserve pond liner",
+    # Board agenda (D124): a private item and owner B's topic request.
+    b"Lot B agenda item",
+    b"Lot B agenda topic",
 )
 # Pages any member may open; tests check board-only content never shows to owners.
 MEMBER_PAGES = {
@@ -136,6 +141,9 @@ MEMBER_PAGES = {
     "community_info",
     # Portal search (core.search): see also test_search_never_shows_board_only_content.
     "search",
+    # Verify a signed document (D121): any signed-in role; says nothing about
+    # a signing unless the copy or its ID matches.
+    "signature_verify",
     # Reserve plan (reserves): the adopted plan's summary (now a redirect to
     # Budget and reserves, streamlining).
     "reserve_summary",
@@ -151,6 +159,13 @@ MEMBER_PAGES = {
     # The home picker's type-ahead (D96): homes and their owners are public
     # within the community (owner's decision); address and owners' names only.
     "home_suggest",
+    # Who can do what (D113): the simplified page, resident columns only.
+    "who_can_do_what",
+    # D124: the published meeting archive and resolutions index (published
+    # text only), and the signed-in login's own board topic requests.
+    "meetings_archive",
+    "archive_resolutions",
+    "my_topic_requests",
 }
 
 # Governance streamlining (2026-11-26): old list pages that now redirect to
@@ -179,6 +194,9 @@ NAMES_AND_OFFICES = {"board_and_committees"}
 # name -> (method, kwargs builder key). Every one must refuse owner A when
 # pointed at owner B's data, and send anonymous visitors to sign in.
 PROTECTED = {
+    # Who can do what (D113): the full role map is for the board, manager,
+    # auditor and sysadmin.
+    "role_map": ("GET", None),
     "my_lot": ("GET", None),
     "lot_list": ("GET", None),
     "lot_detail": ("GET", "lot"),
@@ -211,6 +229,7 @@ PROTECTED = {
     "committees": ("GET", None),
     "committee_detail": ("GET", "committee_b"),
     "committee_action": ("POST", "committee_b"),
+    "committee_survey_create": ("POST", "committee_b"),
     "committee_task_close": ("POST", "committee_b"),
     "committee_topic_detail": ("GET", "topic_b"),
     "committee_member_end": ("POST", "membership_b"),
@@ -257,13 +276,22 @@ PROTECTED = {
     "reset_decide": ("POST", "reset"),
     # D58: a board page about one recovery (owners get 403).
     "recovery_board": ("GET", "recovery_b"),
+    # D104: shorten a recovery's wait (board only, then a fresh second factor).
+    "recovery_shorten": ("GET", "recovery_b"),
+    "recovery_shorten_decide": ("POST", "recovery_b"),
     "sysadmin_activity": ("GET", None),
     "system_status": ("GET", None),
     "server_tasks": ("GET", None),
     # D91: Restart the portal (sysadmins; then a fresh sign-in check).
     "system_restart": ("POST", None),
+    # D116: the Homeowner / Board Mode switch (404 for owners) and Manage voting.
+    "ui_mode": ("POST", None),
+    "ui_mode_dismiss": ("POST", None),
+    "voting_manage": ("GET", None),
     # D98: Restore from a backup (sysadmins; then a fresh passkey or authenticator check).
     "backup_restore": ("POST", None),
+    # D118: Backup schedule and retention (the board reads, sysadmins change it).
+    "backup_schedule": ("GET", None),
     # D93: Keys and connections (sysadmins; a key change also the board).
     "keys_connections": ("GET", None),
     "keys_service": ("POST", None),
@@ -271,6 +299,32 @@ PROTECTED = {
     # D74: the incident timeline (sysadmins); bounced email actions (board,
     # and board or manager for the paper copy).
     "ops_timeline": ("GET", None),
+    # D107: provider test history (sysadmins).
+    "provider_checks": ("GET", None),
+    # D108: incidents (board and sysadmins; auditor reads).
+    "incidents": ("GET", None),
+    "incident_detail": ("GET", None),
+    # D110: one history per subject; owner A gets 404 for lot B's and 403
+    # for staff-only subjects.
+    "timeline_lot": ("GET", "lot"),
+    # D119: the township permit upload and check (lot B's request: 404).
+    "arc_permit": ("POST", "arc_b"),
+    "arc_permit_decide": ("POST", "arc_b"),
+    # D120: documents of a vote, election or survey: the board manages them
+    # (owners 403); the frozen files of a draft or one with none are 404.
+    "vote_documents": ("POST", "draft_vote"),
+    "election_documents": ("POST", "election"),
+    "survey_documents": ("POST", "draft_survey"),
+    "vote_document_file": ("GET", "draft_vote"),
+    "election_document_file": ("GET", "election"),
+    "survey_document_file": ("GET", "draft_survey"),
+    "timeline_account": ("GET", "account_b"),
+    "timeline_arc": ("GET", "arc_b"),
+    "timeline_violation": ("GET", "violation_b"),
+    "timeline_request": ("GET", "request_b"),
+    "timeline_vendor": ("GET", "vendor"),
+    "timeline_invoice": ("GET", "invoice"),
+    "timeline_election": ("GET", "election"),
     "person_email_bounce_clear": ("POST", "person"),
     "bounce_paper_done": ("POST", "lot"),
     "demo_data": ("POST", None),  # 404 unless demo data is allowed; sysadmins only (D53)
@@ -305,6 +359,16 @@ PROTECTED = {
     "document_archive": ("POST", "board_document"),
     "meeting_detail": ("GET", "executive_meeting"),
     "meeting_action": ("POST", "executive_meeting"),
+    # Board agenda (D124): board and manager only; owners get 404.
+    "board_agenda": ("GET", None),
+    "agenda_decisions": ("GET", None),
+    "agenda_item": ("GET", "agenda_item"),
+    "agenda_sign": ("POST", "agenda_item"),
+    "meeting_agenda": ("GET", "packet_meeting"),
+    # Not published yet: 404 for everyone.
+    "meetings_archive_meeting": ("GET", "packet_meeting"),
+    "topic_request_withdraw": ("POST", "agenda_topic_b"),
+    "topic_request_file": ("GET", "agenda_topic_b"),
     "records_request_detail": ("GET", "records_request_b"),
     "records_request_action": ("POST", "records_request_b"),
     "vote_detail": ("GET", "draft_vote"),
@@ -403,6 +467,9 @@ PROTECTED = {
     "bank_connect": ("GET", None),
     "bank_account_add": ("POST", None),
     "bank_import": ("POST", None),
+    # Statement import (D123): the preview and the evidence file.
+    "bank_import_review": ("GET", "statement_import"),
+    "bank_import_file": ("GET", "statement_import"),
     "bank_match": ("POST", None),
     "bank_sync": ("POST", "bank_connection"),
     "bank_disconnect": ("POST", "bank_connection"),
@@ -486,6 +553,10 @@ PROTECTED = {
     "books_close": ("GET", None),
     "books_action": ("POST", None),
     "books_accounts": ("GET", None),
+    # An opening balance's evidence (D123): books readers only.
+    "books_opening_evidence": ("GET", "opening_balance"),
+    # Find the difference (D123): board, manager and auditor read; the board matches.
+    "books_workbench": ("GET", "bank_connection"),
     "books_coding": ("GET", None),
     "accounting_quickbooks": ("GET", None),
     "financial_statements": ("GET", None),
@@ -520,9 +591,51 @@ PROTECTED = {
     "vendor_requirements": ("GET", None),
     "vendor_w9_retention": ("GET", None),
     "vendor_w9_disposal": ("POST", None),
+    # Security level (D111) and initial setup mode (D112): staff see them; the
+    # board changes the level, agrees to or cancels a notice and ends setup
+    # mode; a sysadmin re-enters it on the POC only (404 elsewhere).
+    "security_level": ("POST", None),
+    "delayed_action": ("POST", None),
+    "setup_mode": ("POST", None),
+    "setup_mode_reenter": ("POST", None),
+    # Electronic signatures (D121): board pages and the signer's own slot;
+    # everyone else gets 404 before any record is looked up.
+    "signatures": ("GET", None),
+    "signature_new": ("GET", None),
+    "signature_standing": ("POST", None),
+    "signature_detail": ("GET", None),
+    "signature_action": ("POST", None),
+    "signature_original": ("GET", None),
+    "signature_signed": ("GET", None),
+    "signature_sign": ("GET", None),
+    # Release 0.49.0: audit export (D105, board and auditor), anomaly checks
+    # (D106, board, manager and auditor read; board decides), budgets and the
+    # reserve minimum (D115, the manager drafts, the board adopts), expense
+    # lines on the accounting setup. Owners get 403/404 everywhere.
+    "audit_exports": ("GET", None),
+    "audit_export_download": ("GET", None),
+    "anomalies": ("POST", None),
+    "anomaly_detail": ("POST", None),
+    "budget_action": ("POST", "budget"),
+    "budget_versions": ("GET", "budget"),
+    "reserve_minimum_action": ("POST", None),
+    "accounting_lines": ("POST", None),
 }
 # Pages refused before their record is looked up: any id will do (D72).
-PK_ONE = {"renewal_policy", "records_disposal_decide", "records_hold_release", "keys_change"}
+PK_ONE = {
+    "renewal_policy",
+    "records_disposal_decide",
+    "records_hold_release",
+    "keys_change",
+    "signature_detail",
+    "signature_action",
+    "signature_original",
+    "signature_signed",
+    "signature_sign",
+    "audit_export_download",
+    "anomaly_detail",
+    "incident_detail",
+}
 
 
 def _named_urls() -> set[str]:
@@ -802,7 +915,7 @@ def world():
             actor=SYSTEM,
         )
         method_b = services.add_contact_method(
-            person_b, kind="phone", value="555-0100", actor=SYSTEM
+            person_b, kind="phone", value="(215) 555-0100", actor=SYSTEM
         )
         # Reservations are an optional feature: switched on to check its pages.
         from community import reservations
@@ -825,6 +938,18 @@ def world():
         from ledger.bankfeeds import services as bank_feed
 
         bank_connection = bank_feed.add_file_account(display_name="Operating", actor=board)
+        from ledger.bankfeeds.models import StatementImport
+        from ledger.books.models import OpeningBalance
+
+        statement_import = StatementImport.objects.create(
+            connection=bank_connection, kind="csv", uploaded_by=board
+        )
+        opening_balance = OpeningBalance.objects.create(
+            connection=bank_connection,
+            as_of=timezone.localdate(),
+            balance_cents=100,
+            recorded_by=board,
+        )
         # Online payments: owner B's checkout, payment and a board item on it.
         import secrets
 
@@ -904,6 +1029,16 @@ def world():
             body="Hello {owner_names}",
             everyone=True,
         )
+    from governance import agenda as gov_agenda
+
+    agenda_item = gov_agenda.add_item(
+        title="Executive session: Lot B agenda item",
+        private=True,
+        private_topic="collections",
+        meeting=packet_meeting,
+        actor=board,
+    )
+    agenda_topic_b = gov_agenda.request_topic(lot=lot_b, title="Lot B agenda topic", actor=owner_b)
     from community import services as community_services
     from ledger import disbursements
 
@@ -956,6 +1091,8 @@ def world():
     )[0]
     targets = {
         "special_assessment": special.pk,
+        "agenda_item": agenda_item.pk,
+        "agenda_topic_b": agenda_topic_b.pk,
         "plan_b": plan_b.pk,
         "claim_b": claim_b.pk,
         "claim_b_file": claim_b_file.pk,
@@ -968,6 +1105,8 @@ def world():
         "autopay_setup_b": autopay_setup_b.pk,
         "autopay_review_b": autopay_review_b.pk,
         "bank_connection": bank_connection.pk,
+        "statement_import": statement_import.pk,
+        "opening_balance": opening_balance.pk,
         "reservation_b": reservation_b.pk,
         "area": area.pk,
         "account_b": account_b.pk,
@@ -997,7 +1136,8 @@ def world():
         "nomination": SysadminNomination.objects.unscoped("t").get(pk=nomination.pk).pk,
         "invitation": Invitation.objects.unscoped("t").get(pk=invitation.pk).pk,
         "reset": MfaReset.objects.unscoped("t").get(pk=reset.pk).pk,
-        "recovery_b": _recovery_for(owner_b).pk,
+        "recovery_b": (recovery_b := _recovery_for(owner_b)).pk,
+        "shorten_b": _shortening_for(recovery_b, board).pk,
         "board_announcement": board_note.pk,
         "event": board_event.pk,
         "event_slot": event_slot.pk,
@@ -1051,11 +1191,26 @@ def _recovery_for(user):
     )
 
 
+def _shortening_for(row, board):
+    from accounts.models import IdentityCheck, RecoveryShortening
+
+    return RecoveryShortening.objects.create(
+        recovery=row,
+        proposed_by=board,
+        reason="Locked out before a vote",
+        identity_check=IdentityCheck.IN_PERSON,
+        identity_note="Met in person",
+        expires_at=timezone.now() + timedelta(hours=24),
+    )
+
+
 def _url(name, key, targets):
     kwargs = {}
     if key:
         kwargs["pk"] = targets[key]
-    if name == "nomination_decide" or name == "reset_decide":
+    if name == "recovery_shorten_decide":
+        kwargs["sid"] = targets["shorten_b"]
+    elif name == "nomination_decide" or name == "reset_decide":
         kwargs["decision"] = "approve"
     elif name == "invitation_action":
         kwargs["action"] = "revoke"
@@ -1174,8 +1329,14 @@ def _url(name, key, targets):
         kwargs["file_id"] = 1
     elif name == "vendor_onboarding_vendor_action":
         kwargs["action"] = "update"
+    elif name.endswith("_document_file"):
+        kwargs["item"] = 1
+    elif name == "topic_request_file":
+        kwargs["file_id"] = 1
     elif name == "vendor_w9_disposal":
         kwargs = {"pk": 1, "step": "propose"}
+    elif name == "delayed_action":
+        kwargs = {"pk": 1, "decision": "cancel"}
     return reverse(name, kwargs=kwargs)
 
 
@@ -1248,6 +1409,7 @@ def test_owner_sees_own_lot_detail(client, world):
                 "server_tasks",
                 "system_restart",
                 "backup_restore",
+                "backup_schedule",
                 "keys_connections",
                 "invitations",
                 "approvals",
@@ -1269,6 +1431,7 @@ def test_owner_sees_own_lot_detail(client, world):
                 "server_tasks",
                 "system_restart",
                 "backup_restore",
+                "backup_schedule",
                 "keys_connections",
                 "my_lot",
             ],
@@ -1300,6 +1463,7 @@ def test_board_pages_load(client, world):
         "lot_list",
         "sysadmin_activity",
         "server_tasks",
+        "backup_schedule",
     ):
         assert client.get(reverse(name)).status_code == 200, name
     for key, name in (("person", "person_detail"), ("lot", "lot_detail")):

@@ -1352,7 +1352,7 @@ def fiscal_months(fiscal_year: int) -> list[tuple[int, int]]:
 
 
 def create_budget(*, fiscal_year: int, actor, request=None) -> Budget:
-    require(actor, "budget.manage")
+    require(actor, "budget.draft")  # the manager drafts; the board adopts (D115)
     try:
         budget = Budget.objects.create(fiscal_year=fiscal_year)
     except IntegrityError as exc:
@@ -1377,14 +1377,18 @@ def add_line(
     income_source: str = "",
     actor,
     request=None,
+    month_cents: list[int] | None = None,
+    role: str = "",
 ) -> BudgetLine:
-    require(actor, "budget.manage")
+    require(actor, "budget.draft")
     if budget.status != BudgetStatus.DRAFT:
-        raise LedgerError(
-            "An adopted budget cannot be changed; adopt a revised budget for a "
-            "new year or record a board resolution."
-        )
-    if kind == LineKind.EXPENSE and category is None:
+        raise LedgerError("An adopted budget cannot be changed; restate it by board resolution.")
+    from ledger import budget_versions
+
+    annual_cents, month_cents = budget_versions.clean_amounts(annual_cents, month_cents)
+    if role and role not in budget_versions.ROLES:
+        raise LedgerError("Choose what the line is for.")
+    if kind == LineKind.EXPENSE and category is None and not role:
         raise LedgerError("Expense lines need an expense category.")
     if kind == LineKind.INCOME and income_source not in IncomeSource.values:
         raise LedgerError("Income lines need an income source.")
@@ -1395,6 +1399,8 @@ def add_line(
         annual_cents=annual_cents,
         category=category,
         income_source=income_source,
+        month_cents=month_cents,
+        role=role,
     )
     record_event(
         "budget.line_added",
@@ -1406,13 +1412,31 @@ def add_line(
     return line
 
 
-def adopt_budget(budget: Budget, *, actor, request=None) -> Budget:
-    require(actor, "budget.manage")
+def adopt_budget(budget: Budget, *, actor, request=None, expected_fingerprint: str = "") -> Budget:
+    """Adopt a draft (board only, D115): its figures are kept as version 1
+    (append-only) and the reserve contribution line becomes the reserve
+    plan's annual contribution. Refused unless it balances to zero (0.48.0)
+    and, from the board agenda, unless its figures are the ones the board
+    was sent (``expected_fingerprint``, BUG-003)."""
+    require(actor, "budget.adopt")
     if budget.status != BudgetStatus.DRAFT or not budget.lines.exists():
         raise LedgerError("Only a draft budget with lines can be adopted.")
-    Budget.objects.filter(pk=budget.pk).update(
-        status=BudgetStatus.ADOPTED, adopted_on=timezone.localdate(), adopted_by=actor
-    )
+    from ledger import budget_versions
+
+    problem = budget_versions.balance_problem(budget)
+    if problem:
+        raise LedgerError(problem)
+    if expected_fingerprint and budget_versions.fingerprint(budget) != expected_fingerprint:
+        raise LedgerError(
+            "The draft changed after the board was asked to adopt it: send it for board "
+            "approval again."
+        )
+    with transaction.atomic():
+        Budget.objects.filter(pk=budget.pk).update(
+            status=BudgetStatus.ADOPTED, adopted_on=timezone.localdate(), adopted_by=actor
+        )
+        budget.refresh_from_db()
+        budget_versions.record_adopted(budget, actor=actor, request=request)
     record_event(
         "budget.adopted",
         actor=actor,
@@ -1424,11 +1448,32 @@ def adopt_budget(budget: Budget, *, actor, request=None) -> Budget:
     return budget
 
 
+def _reserve_transfers(months) -> list[int]:
+    import calendar
+
+    from ledger.books import funds
+    from ledger.books.models import Fund
+    from ledger.books.statements import income_statement
+
+    if not months or funds.books_start() is None:
+        return [0] * len(months)
+    out = []
+    for year, month in months:
+        start = datetime.date(year, month, 1)
+        end = datetime.date(year, month, calendar.monthrange(year, month)[1])
+        out.append(sum(income_statement(start, end, Fund.RESERVE)["transfers"]))
+    return out
+
+
 @internal("ledger service")
 def _actual_for(line: BudgetLine, months) -> list[int]:
     from operations.models import Invoice
 
     out = []
+    if line.kind == LineKind.EXPENSE and line.role:
+        # The reserve contribution (no category): what the books moved to the
+        # reserve fund that month (0.48.0, BUG-009); 0 without books.
+        return _reserve_transfers(months)
     for year, month in months:
         if line.kind == LineKind.EXPENSE:
             total = (
@@ -1445,10 +1490,12 @@ def _actual_for(line: BudgetLine, months) -> list[int]:
                 IncomeSource.ASSESSMENTS: [EntryKind.ASSESSMENT],
                 IncomeSource.RESALE_FEES: [EntryKind.RESALE_FEE],
                 IncomeSource.OTHER: [EntryKind.OTHER_CHARGE, EntryKind.LATE_FEE],
+                # A special assessment line (Balance to Zero, D115; BUG-001).
+                IncomeSource.SPECIAL: [EntryKind.SPECIAL_ASSESSMENT],
             }
             total = (
                 LedgerEntry.objects.filter(
-                    kind__in=kinds[line.income_source],
+                    kind__in=kinds.get(line.income_source, []),
                     posted_on__year=year,
                     posted_on__month=month,
                     reversed_by__isnull=True,
@@ -1912,7 +1959,15 @@ def budget_summary(budget: Budget) -> dict:
     lines = list(budget.lines.all())
     income = sum(line.annual_cents for line in lines if line.kind == "income")
     expense = sum(line.annual_cents for line in lines if line.kind != "income")
-    return {"lines": lines, "income": income, "expense": expense, "net": income - expense}
+    reserve = sum(line.annual_cents for line in lines if line.kind != "income" and line.role)
+    return {
+        "lines": lines,
+        "income": income,
+        "expense": expense,
+        "reserve": reserve,
+        "operating_expense": expense - reserve,
+        "net": income - expense,
+    }
 
 
 def send_budget_notice(budget: Budget, *, stage: str, actor, request=None) -> dict:

@@ -1,0 +1,6 @@
+{% load portal %}{# The unified history (D110). Expects: entries (core.subject_timeline.Entry), already filtered for the viewer. #}
+{% if entries %}<ol class="timeline">
+  {% for e in entries %}<li><div class="what">{% if e.url %}<a href="{{ e.url }}">{{ e.title }}</a>{% else %}{{ e.title }}{% endif %}{% if e.amount_cents is not None %} <span class="nowrap">{{ e.amount_cents|cents }}</span>{% endif %} <span class="muted small">· {{ e.source_label }}{% if e.detail %} · {{ e.detail }}{% endif %}</span></div>
+    <div class="when">{{ e.at|date:"M j, Y g:i A" }}{% if e.who %} · {% actor_label e.who %}{% endif %}</div>
+    {% if e.note %}<div class="note">{{ e.note|linebreaksbr }}</div>{% endif %}</li>{% endfor %}
+</ol>{% else %}<p class="muted">Nothing recorded yet.</p>{% endif %}

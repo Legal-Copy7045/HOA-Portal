@@ -42,6 +42,11 @@ class CoreConfig(AppConfig):
 
         got_request_exception.connect(on_request_exception, dispatch_uid="core.error_signature")
 
+        # The community's time zone for every job and management command (D125).
+        from community import site_time
+
+        site_time.install_hooks()
+
         import logging
 
         from django.conf import settings
