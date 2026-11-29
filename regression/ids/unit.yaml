@@ -6328,7 +6328,7 @@ UNIT-666: "core/tests/test_security_review.py::test_csv_cells_cannot_start_a_for
 UNIT-6660: "core/tests/test_keys_d136.py::test_sms_test_number_is_used_for_the_test_and_never_saved"
 UNIT-6661: "core/tests/test_keys_d136.py::test_sms_shapes_are_checked"
 UNIT-6662: "core/tests/test_keys_d136.py::test_push_keys_are_made_in_the_portal_and_rotation_signs_devices_off"
-UNIT-6663: "core/tests/test_keys_d136.py::test_live_payments_always_need_another_board_member"
+UNIT-6663: "core/tests/test_keys_d136.py::test_one_sysadmin_turns_live_payments_on_and_the_board_is_told"
 UNIT-6664: "core/tests/test_keys_d136.py::test_live_payments_are_refused_in_setup_mode_and_off_production"
 UNIT-6665: "core/tests/test_keys_d136.py::test_the_env_setting_is_a_hard_override_only_when_set"
 UNIT-6666: "core/tests/test_keys_d136.py::test_new_services_are_on_the_setup_wizard"

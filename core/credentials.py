@@ -112,9 +112,6 @@ class Service:
     # SimpleFIN; email and Gemini too since review EXP-001 (0.44.0), because the
     # relay carries every sign-in link and invitation.
     approval: bool = False
-    # Always a board member who did not make it, even while nobody else could
-    # approve (the live payments switch, D136).
-    always_board: bool = False
     pinned: str = ""  # what the pin is ("Stripe account", "SimpleFIN bank login")
     feature: str = ""  # the optional feature that uses it, if any
     generated: bool = False  # made in the portal, nothing typed (vendor key)
@@ -405,8 +402,9 @@ SERVICES: tuple[Service, ...] = (
     Service(
         "payments_live",
         "Allow live payments",
-        "The brake on real money: live Stripe keys are refused until this is on. A sysadmin "
-        "proposes, another board member approves; production only, never in setup mode.",
+        "The brake on real money: live Stripe keys are refused until this is on. One "
+        "sysadmin turns it on with a fresh second factor and the board is told; production "
+        "only, never in setup mode.",
         (
             Field(
                 "PAYMENTS_LIVE_ALLOWED",
@@ -415,8 +413,8 @@ SERVICES: tuple[Service, ...] = (
                 choices=(("false", "Not allowed"), ("true", "Allowed")),
             ),
         ),
-        approval=True,
-        always_board=True,
+        # D135 (the owner's rule): switching live payments on is one sysadmin's,
+        # with the board told; no second board member.
     ),
 )
 BY_KEY: dict[str, Service] = {s.key: s for s in SERVICES}
@@ -1248,9 +1246,7 @@ def board_terms(
         return 0, 0, None
     if not needs_board(service, actor):
         return 0, 0, None
-    # Pinned services and the live payments switch (D136, ``always_board``)
-    # wait for a board member at every level; the rest follow it (D111).
-    if service.pinned or service.always_board or security_level.credential_needs_second():
+    if service.pinned or security_level.credential_needs_second():
         return 1, 0, now + datetime.timedelta(hours=APPROVAL_HOURS)
     return 0, security_level.CREDENTIAL_DELAY_HOURS, None
 
@@ -1264,7 +1260,7 @@ def needs_board(service: Service, actor) -> bool:
     the install needs (invitations go by email), and the page says so."""
     if not service.approval:
         return False
-    if service.pinned or service.always_board:
+    if service.pinned:
         return True
     return _other_approver_exists(actor)
 
@@ -1740,6 +1736,16 @@ def _tell_board_saved(
             f"now go to the pinned Stripe account (ending {change.account_ref[-4:]}). One "
             "sysadmin may do this with a fresh passkey or app check; it took effect at once. If "
             "you did not expect this, contact the sysadmin and the board."
+        )
+    elif (
+        service.key == "payments_live"
+        and change.values.filter(name="PAYMENTS_LIVE_ALLOWED", shown="true").exists()
+    ):
+        subject = f"Live payments switched on: {service.label}"
+        body += (
+            " Live Stripe keys are now accepted, so owners' payments can be real money. One "
+            "sysadmin may do this with a fresh passkey or app check (D135); it took effect at "
+            "once. If you did not expect this, contact the sysadmin and the board."
         )
     elif step == STRIPE_FIRST:
         body += (

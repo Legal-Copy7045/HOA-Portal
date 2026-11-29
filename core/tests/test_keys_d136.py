@@ -14,7 +14,7 @@ from community.models import Role
 from community.tests.factories import make_member
 from core import browser_ops, credential_checks, credentials, offsite
 from core.credential_checks import TestResult as Result
-from core.models import CredentialValue
+from core.models import CredentialChange, CredentialValue
 
 pytestmark = pytest.mark.django_db
 
@@ -220,21 +220,52 @@ def test_push_keys_are_made_in_the_portal_and_rotation_signs_devices_off(client,
 # --- Allow live payments -------------------------------------------------------------
 
 
-def test_live_payments_always_need_another_board_member(admin, settings, fake_tests):
+def test_one_sysadmin_turns_live_payments_on_and_the_board_is_told(
+    client, admin, settings, fake_tests, django_capture_on_commit_callbacks
+):
+    """D135 (the owner's rule): switching live payments on is one sysadmin's,
+    with the page's fresh second factor, and the board is told; no second
+    board member, even while one could approve."""
+    from django.core import mail
+
+    from community.tests.factories import LotFactory
     from payments.providers import live_allowed
 
     settings.DEPLOYMENT_STAGE = "production"
     settings.PAYMENTS_LIVE_ALLOWED = False
     settings.PAYMENTS_LIVE_ALLOWED_ENV = ""
-    # No other board member exists, and still it waits (no "alone").
-    change = credentials.save(admin, "payments_live", {"PAYMENTS_LIVE_ALLOWED": "true"})
-    assert change.approvals_needed == 1
+    other = _with_mfa(make_member(board=True))  # another board member who could approve
+    url = reverse("keys_service", args=["payments_live"])
+    data = {**CHECK, "action": "save", "PAYMENTS_LIVE_ALLOWED": "true", "confirm": "on"}
+    # Owners, the manager and the auditor cannot, even with a fresh second factor.
+    for user in (
+        make_member(lots=[LotFactory()]),
+        make_member(roles=[Role.MANAGER]),
+        make_member(roles=[Role.AUDITOR]),
+    ):
+        _mfa(client, user)
+        assert client.get(url).status_code == 403
+        assert client.post(url, data).status_code == 403
+        with pytest.raises(Exception, match=r"system\.manage_keys"):
+            credentials.save(user, "payments_live", {"PAYMENTS_LIVE_ALLOWED": "true"})
+    assert not CredentialChange.objects.filter(service="payments_live").exists()
     credentials.forget()
     assert live_allowed() is False
-    board2 = _with_mfa(make_member(board=True))
-    credentials.decide(board2, change, "approve", request=None)
+    # Without a fresh second factor the page asks for one and nothing is saved.
+    client.force_login(admin)
+    client.post(url, data)
+    assert not CredentialChange.objects.filter(service="payments_live").exists()
+    mail.outbox.clear()
+    _mfa(client, admin)
+    with django_capture_on_commit_callbacks(execute=True):
+        client.post(url, data)
+    change = CredentialChange.objects.get(service="payments_live")
+    assert change.approvals_needed == 0 and change.wait_hours == 0
     credentials.forget()
     assert live_allowed() is True
+    told = [m for m in mail.outbox if "Live payments switched on: Allow live payments" in m.subject]
+    assert told, [m.subject for m in mail.outbox]
+    assert any(other.email in (m.to + m.bcc) for m in told)
 
 
 def test_live_payments_are_refused_in_setup_mode_and_off_production(settings, monkeypatch):

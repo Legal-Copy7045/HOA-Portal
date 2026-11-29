@@ -19,7 +19,7 @@
 - feature: "Moving files to R2 copies every file, checks count and SHA-256 before the switch, refuses a mismatch, moves back until the local copies are removed, and the restore drill's copy ignores the switch"
   since: "0.48"
   match: ["^unit:core/tests/test_file_store_move.py::", "^unit:core/tests/test_browser_ops_agent.py::test_the_drill_copy_never_opens_saved_keys", "^unit:core/tests/test_infra_scripts.py::test_move_to_r2_is_a_server_task"]
-- feature: "Keys and connections holds the off-site bucket (tested, object lock turned on where the provider allows), the R2 file store, Twilio (a test-only number never saved), push keys made in the portal (rotation signs devices off) and Allow live payments (always a second board member, refused in setup mode and off production, .env a hard override only when set)"
+- feature: "Keys and connections holds the off-site bucket (tested, object lock turned on where the provider allows), the R2 file store, Twilio (a test-only number never saved), push keys made in the portal (rotation signs devices off) and Allow live payments (one sysadmin, the board told (D135), refused in setup mode and off production, .env a hard override only when set)"
   since: "0.48"
   match: ["^unit:core/tests/test_keys_d136.py::"]
 - feature: "The recovery kit: encrypted with the typed passphrase (16+ characters or 5+ words, the same rule in web and on the server), opens only with it, holds the right keys and none of the regenerable ones, is downloaded once within 24 hours by its requester only (text or QR sheet, ciphertext only), goes out of date after a rotation, and restores the keys on a new server through the agent"
