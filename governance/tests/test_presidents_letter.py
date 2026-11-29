@@ -90,9 +90,9 @@ def w():
     ledger.record_payment(
         lot=lot_b, amount_cents=90000, received_on=datetime.date(2025, 6, 30), actor=SYSTEM
     )
-    budget = Budget.objects.create(
-        fiscal_year=FY, status=BudgetStatus.ADOPTED, adopted_on=datetime.date(2024, 12, 10)
-    )
+    # Lines go on a draft (an adopted budget changes only by restatement, D115);
+    # then it is marked adopted, as the ledger's own tests do.
+    budget = Budget.objects.create(fiscal_year=FY, status=BudgetStatus.DRAFT)
     ins = ExpenseCategory.objects.create(code="5300", name="Insurance")
     fees = ExpenseCategory.objects.create(code="6100", name="Bank fees")
     BudgetLine.objects.create(
@@ -104,6 +104,9 @@ def w():
     )
     BudgetLine.objects.create(
         budget=budget, kind="expense", name="Bank fees", category=fees, annual_cents=12000
+    )
+    Budget.objects.filter(pk=budget.pk).update(
+        status=BudgetStatus.ADOPTED, adopted_on=datetime.date(2024, 12, 10)
     )
     seed(today=SEED_DAY)
     return {
