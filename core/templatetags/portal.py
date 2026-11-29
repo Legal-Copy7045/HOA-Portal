@@ -168,6 +168,8 @@ _TONES = {
         "processing",
         "requested",  # server task
         "running",  # server task
+        "approval",  # server task: waiting for a board member (D136)
+        "input",  # server task: approved, waiting for the sysadmin (D136)
         "invited",  # vendor onboarding (D79)
         "approved_pending_permit",  # ARC: waiting for the township permit (D119)
         "permit_review",  # ARC: the permit is being checked (D119)
