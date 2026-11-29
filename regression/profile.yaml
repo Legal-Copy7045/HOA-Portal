@@ -151,7 +151,7 @@ reviewers:                  # where this project's risk lives (each reviewer als
     recused or former member, and a manager acting beyond their role; plus the deployment surface: Dockerfile,
     compose files, docker/, infra/poc/*.sh (secrets handling, the update agent and release tags, backups, server
     tasks), .github/workflows and .github/scripts, settings, CSP, outbound calls (push, SMS, AI, storage, Stripe,
-    Teller, USPS) and anything newly reachable without signing in.
+    SimpleFIN, USPS) and anything newly reachable without signing in.
   desktop: >-
     Read CLAUDE.md, docs/glossary.md, docs/decisions.md, core/navigation.py (menus, hubs, SUBPAGES), core/policy.py
     and core/features.py. Redundancy, naming (labels that differ from the page heading or the glossary), placement,

@@ -780,6 +780,8 @@ def reconcile(
     note: str = "",
     actor,
     request=None,
+    connection=None,
+    statement_import=None,
 ) -> BankReconciliation:
     """Record a statement: the ticked items clear; the rest are outstanding.
     The difference should be zero; a non-zero one is recorded as found.
@@ -836,6 +838,8 @@ def reconcile(
             outstanding_payments_cents=outstanding_pay,
             difference_cents=adjusted_bank - book,
             note=(note or "").strip()[:2000],
+            connection=connection,
+            statement_import=statement_import,
             reconciled_by=actor,
         )
         for k in dep_ids:

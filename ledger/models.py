@@ -471,6 +471,14 @@ class BankReconciliation(AppendOnlyModel):
     outstanding_payments_cents = models.BigIntegerField()
     difference_cents = models.BigIntegerField()
     note = models.TextField(blank=True)
+    # The account reconciled and the uploaded statement kept as its evidence
+    # (D113), when the statement was imported from this page.
+    connection = models.ForeignKey(
+        "BankConnection", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    statement_import = models.ForeignKey(
+        "ledger.StatementImport", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     reconciled_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )

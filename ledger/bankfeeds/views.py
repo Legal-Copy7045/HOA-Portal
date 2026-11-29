@@ -222,7 +222,36 @@ def bank_import(request):
     except BankFeedError as exc:
         messages.error(request, str(exc))
         return redirect("bank_feed")
+    back = _reconcile_date(request.POST.get("reconcile_date"))
+    if back:
+        # Uploaded from Reconcile a bank statement (D113): go back there on commit.
+        returns = request.session.get(RETURN_KEY, {})
+        returns[str(imp.pk)] = back
+        request.session[RETURN_KEY] = returns
     return redirect("bank_import_review", pk=imp.pk)
+
+
+RETURN_KEY = "bank_import_return"
+
+
+def _reconcile_date(value) -> str:
+    try:
+        return datetime.date.fromisoformat((value or "").strip()).isoformat()
+    except ValueError:
+        return ""
+
+
+def _after_commit(request, imp):
+    from urllib.parse import urlencode
+
+    from django.urls import reverse
+
+    back = request.session.get(RETURN_KEY, {}).pop(str(imp.pk), "")
+    request.session.modified = True
+    if not back:
+        return redirect("bank_feed")
+    query = urlencode({"date": back, "feed": imp.connection_id, "import": imp.pk})
+    return redirect(reverse("reconcile") + "?" + query)
 
 
 def _import(request, pk) -> StatementImport:
@@ -298,7 +327,7 @@ def bank_import_review(request, pk):
                     f"{result['duplicates']} duplicate(s) left out. They are matched and "
                     "reconciled like the feed's lines.",
                 )
-                return redirect("bank_feed")
+                return _after_commit(request, imp)
             elif action == "discard":
                 imports.discard(imp, actor=request.user, request=request)
                 messages.success(request, "Discarded. The file is kept with the import record.")

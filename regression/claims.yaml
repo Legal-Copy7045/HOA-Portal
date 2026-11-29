@@ -150,7 +150,7 @@
   where: [CLAUDE.md, docs/claude/finance.md, docs/decisions.md D79]
   code: ["operations/onboarding_views.py", "operations/vendor_onboarding.py", "operations/vendor_crypto.py", "operations/onboarding_models.py"]
 - id: CLM-038
-  claim: Bank-feed tokens are Fernet-encrypted under BANK_FEED_TOKEN_KEY; the Teller client talks only to api.teller.io with mTLS; Teller's CSP only on bank_connect.
+  claim: The bank feed's only secret, the SimpleFIN Access URL, is sealed on Keys and connections under CREDENTIALS_KEK, claimed once from a Setup Token and never shown or logged; the SimpleFIN client calls only SIMPLEFIN_HOSTS (SimpleFIN Bridge) over HTTPS without redirects; the bank pages load no outside script (Teller removed, D113).
   where: [docs/claude/finance.md, docs/decisions.md D32-bankfeeds]
   code: ["ledger/bankfeeds/*.py", "core/csp*.py", "core/settings/*.py"]
 - id: CLM-039
@@ -182,7 +182,7 @@
   where: [docs/claude/security.md, docs/decisions.md D93]
   code: ["core/credentials.py", "core/keys_views.py", "core/fresh_mfa.py", "core/credential_checks.py"]
 - id: CLM-046
-  claim: A Stripe or Teller key change takes effect only after a different board member approves it within 48 hours, the Stripe account is pinned, and moving the pin needs two board members other than the requester and at least 72 hours.
+  claim: A Stripe or SimpleFIN key change takes effect only after a different board member approves it within 48 hours, the Stripe account is pinned, and moving the pin needs two board members other than the requester and at least 72 hours.
   where: [docs/decisions.md D93]
   code: ["core/credentials.py", "core/keys_views.py", "core/conflicts.py"]
 - id: CLM-047
