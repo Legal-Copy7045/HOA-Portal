@@ -126,7 +126,9 @@ du -sh "$DEST" | awk '{print "    size: "$1}'
 # System status and the health alerts read these (core/health.py "Backups").
 "${COMPOSE[@]}" exec -T web python manage.py backup_heartbeat --kind local
 
-if [ -n "$(env_value BACKUP_S3_BUCKET)" ]; then
+# Off-site backups are set up on Keys and connections (D136; the keys are
+# read inside web) or, as before, with BACKUP_S3_ in .env.
+if "${COMPOSE[@]}" exec -T web python manage.py offsite_configured >/dev/null 2>&1; then
   echo "==> Copying off-site"
   # APP_VERSION is a label only (which code made the backup), not covered
   # by the keyed checksum; the restore drill shows it sanitised.
@@ -135,7 +137,7 @@ if [ -n "$(env_value BACKUP_S3_BUCKET)" ]; then
   done
   "${COMPOSE[@]}" exec -T web python manage.py backup_heartbeat --kind offsite
 else
-  echo "    (no off-site bucket set: BACKUP_S3_BUCKET in .env; local copy only)"
+  echo "    (no off-site bucket set up on Keys and connections; local copy only)"
 fi
 
 echo "==> Removing local backups older than $KEEP_DAYS days (a safety net; retention is the portal's, D118)"

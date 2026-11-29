@@ -1,0 +1,198 @@
+"""The guarded server tasks of decision D136 (what each does, whether a
+board member approves it, what is typed): data only, shared by
+core.host_tasks and core.browser_ops."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from core.models import HostTask
+
+Kind = HostTask.Kind
+
+
+@dataclass(frozen=True)
+class Guarded:
+    kind: str
+    label: str
+    effect: str  # what the confirmation page says happens
+    word: str = ""  # typed to confirm ("" = a tick box)
+    approval: bool = True  # a board member who did not ask approves
+    fresh: bool = True  # a fresh passkey or authenticator check
+    # A secret typed for the agent after approval: "token" (required) or
+    # "key" (optional: an earlier secret key from the password manager).
+    input: str = ""
+    stales_kit: bool = False  # the recovery kit no longer matches afterwards
+
+
+GUARDED: dict[str, Guarded] = {
+    g.kind: g
+    for g in (
+        Guarded(
+            Kind.ROTATE_SECRET_KEY,
+            "Rotate the Django secret key",
+            "The server makes a new secret key, keeps the old one as a fallback (so "
+            "secret ballots waiting to be counted and links already sent keep working) "
+            "and restarts the web server and the worker. Everyone, you included, is "
+            "signed out and signs in again. The portal is unavailable for about a minute.",
+            word="ROTATE",
+            stales_kit=True,
+        ),
+        Guarded(
+            Kind.ROTATE_DB_PASSWORD,
+            "Rotate the database passwords",
+            "The server gives the portal's database roles new passwords (Postgres only "
+            "ever receives a hashed verifier), writes them to the server's settings and "
+            "restarts the web server and the worker; if the portal does not come back, "
+            "the old passwords are put back. About a minute without the portal.",
+            word="ROTATE",
+            stales_kit=True,
+        ),
+        Guarded(
+            Kind.ROTATE_KEK,
+            "Rotate the key-encryption key",
+            "The server makes a new CREDENTIALS_KEK. First every saved service key is "
+            "checked; then each is sealed again under the new key in one transaction, the "
+            "portal restarts with it and every key is checked again. If anything fails, "
+            "the old key stays in use and nothing is lost. The old key is then removed: "
+            "download a new recovery kit afterwards.",
+            word="ROTATE",
+            stales_kit=True,
+        ),
+        Guarded(
+            Kind.REPLACE_TUNNEL_TOKEN,
+            "Replace the Cloudflare tunnel token",
+            "After a board member approves, you paste the new token from the Cloudflare "
+            "dashboard once. It is sealed to the server's own key in your browser's "
+            "request and never stored; the server puts it in place and restarts the "
+            "tunnel. If the tunnel does not connect within two minutes, the old token is "
+            "put back. The site is unreachable while the tunnel restarts.",
+            word="REPLACE",
+            input="token",
+            stales_kit=True,
+        ),
+        Guarded(
+            Kind.RESTORE_SECRET_KEY,
+            "Bring back an earlier secret key",
+            "For a vote that cannot close because secret ballots waiting to be counted "
+            "were sealed with an earlier secret key (a ballot-pool key error). The server "
+            "adds the earlier keys it kept when the key was rotated here as fallbacks, and "
+            "optionally one you paste from the password manager, then restarts the web "
+            "server and the worker. Nobody is signed out.",
+            word="RESTORE",
+            input="key",
+        ),
+        Guarded(
+            Kind.TUNNEL_ORPHANS,
+            "Disconnect an extra tunnel container",
+            "The server stops and removes Cloudflare tunnel connectors that are not the "
+            "portal's own (a container started by hand, or a cloudflared service installed "
+            "on the server), so every visitor reaches the portal through its own tunnel. "
+            "The portal's tunnel keeps running.",
+            approval=False,
+        ),
+        Guarded(
+            Kind.FILES_TO_R2,
+            "Move files to Cloudflare R2",
+            "Every stored file is copied to the R2 bucket saved on Keys and connections and "
+            "checked (count and SHA-256 of each file). Only then does the portal switch to "
+            "R2 (a restart of about a minute). The local copies stay until you remove them, "
+            "so you can move back.",
+            word="MOVE",
+            approval=False,
+        ),
+        Guarded(
+            Kind.FILES_TO_LOCAL,
+            "Move files back to the server",
+            "Files added in R2 since the move are copied back to the server's own file store "
+            "and checked, then the portal switches back (a restart of about a minute). R2 "
+            "keeps its copies.",
+            word="MOVE",
+            approval=False,
+        ),
+        Guarded(
+            Kind.FILES_REMOVE_LOCAL,
+            "Remove the local copies of files",
+            "Every file is checked once more in R2 (same SHA-256), then the server's own "
+            "copies are deleted and its file store stops. After this the portal can no "
+            "longer move back to the server's file store.",
+            word="REMOVE",
+        ),
+        Guarded(
+            Kind.REPAIR_AGENT,
+            "Repair the update agent",
+            "Re-installs and starts the server's update agent. When the agent itself is "
+            "stopped, the server's health check timer picks this request up instead.",
+            approval=False,
+            fresh=False,
+        ),
+        Guarded(
+            Kind.REPAIR_HEALTH_TIMER,
+            "Repair the health check timer",
+            "Re-installs the server's 10-minute health check, which also watches the update agent.",
+            approval=False,
+            fresh=False,
+        ),
+        Guarded(
+            Kind.LIVEPATCH_ON,
+            "Turn on Livepatch",
+            "The Ubuntu Pro token saved on Keys and connections is handed to the server, "
+            "sealed for its own key; the server attaches Ubuntu Pro with it and turns on "
+            "Livepatch, which applies kernel security fixes without a restart. The token is "
+            "never shown or logged.",
+            approval=False,  # the token's own save waited for a board member (D93)
+        ),
+        Guarded(
+            Kind.LIVEPATCH_OFF,
+            "Detach Ubuntu Pro",
+            "The server is detached from Ubuntu Pro: Livepatch stops and kernel fixes then "
+            "need a restart of the server. The token stays saved until it is removed on Keys "
+            "and connections.",
+        ),
+        Guarded(
+            Kind.REBOOT_SERVER,
+            "Restart the server",
+            "The whole server restarts (not only the portal), for kernel and security updates "
+            "that need it. The portal stops cleanly first and is unavailable for a few "
+            "minutes; everything starts again by itself, and this page shows when it is back. "
+            "Never while a backup, a restore or an update is running.",
+            word="RESTART",
+            approval=False,
+        ),
+        Guarded(
+            Kind.RECOVERY_KIT,
+            "Make a recovery kit",
+            "The server puts the keys a new server needs to open the backups (the backup "
+            "encryption key, its signing key and CREDENTIALS_KEK) with recovery steps into "
+            "one file, encrypted with the passphrase you choose. You download it once "
+            "within 24 hours and keep it in the password manager.",
+        ),
+        Guarded(
+            Kind.RESTORE_KIT,
+            "Restore from a recovery kit",
+            "On a new server: the server opens the kit with its passphrase and puts the "
+            "backup key and CREDENTIALS_KEK in place (keys already saved here are sealed "
+            "again under it first). Then enter the off-site keys and restore a backup.",
+            word="RESTORE",
+            stales_kit=True,
+        ),
+    )
+}
+
+# Pages the guarded tasks start from (URL names).
+OWN_PAGE = {
+    Kind.RECOVERY_KIT: "recovery_kit",
+    Kind.RESTORE_KIT: "recovery_kit_restore",
+    Kind.FILES_TO_R2: "file_store",
+    Kind.FILES_TO_LOCAL: "file_store",
+    Kind.FILES_REMOVE_LOCAL: "file_store",
+    Kind.REPAIR_AGENT: "system_repair",
+    Kind.REPAIR_HEALTH_TIMER: "system_repair",
+    Kind.LIVEPATCH_ON: "keys_connections",
+    Kind.LIVEPATCH_OFF: "keys_connections",
+    Kind.REBOOT_SERVER: "server_reboot",
+}
+
+
+def page_for(kind: str) -> str:
+    return OWN_PAGE.get(kind, "server_secret")

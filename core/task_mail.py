@@ -126,7 +126,10 @@ def task_finished(task) -> int:
         ]
     lines += ["", f"Details: {_url(page)}", "", "-- ", settings.SITE_NAME]
     recipients = [_active_email(task.requested_by), *_sysadmins()]
-    if restore:
+    from core.browser_ops import GUARDED
+
+    if restore or (task.kind in GUARDED and GUARDED[task.kind].approval):
+        # The board is told of every guarded server task's result (D136).
         recipients += _board()
     subject = f"[{settings.SITE_NAME}] Server task {outcome}: {label}"
     return _send(recipients, subject, "\n".join(lines))

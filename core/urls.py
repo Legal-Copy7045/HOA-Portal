@@ -5,6 +5,7 @@ from django.urls import include, path, re_path
 from accounts import mfa_views, password_reset, recovery_codes
 from audit.views import sysadmin_activity
 from community.profile_views import directory, my_profile
+from core import browser_ops_views as ops_views
 from core import demo_mode, hub_views, preview
 from core.decisions_views import decisions_page
 from core.followups import set_follow_up
@@ -60,6 +61,23 @@ urlpatterns = [
     path("mode/", set_mode, name="ui_mode"),
     path("mode/dismiss/", dismiss_notice, name="ui_mode_dismiss"),
     path("ops/tasks/schedule/", backup_schedule, name="backup_schedule"),
+    # Server set-up from the browser (D136).
+    path("ops/tasks/secret/<slug:kind>/", ops_views.server_secret, name="server_secret"),
+    path("ops/tasks/request/<int:pk>/", ops_views.host_task_detail, name="host_task_detail"),
+    path("ops/tasks/recovery-kit/", ops_views.recovery_kit, name="recovery_kit"),
+    path(
+        "ops/tasks/recovery-kit/<int:pk>/download/",
+        ops_views.recovery_kit_download,
+        name="recovery_kit_download",
+    ),
+    path(
+        "ops/tasks/recovery-kit/restore/",
+        ops_views.recovery_kit_restore,
+        name="recovery_kit_restore",
+    ),
+    path("ops/tasks/file-store/", ops_views.file_store_page, name="file_store"),
+    path("ops/status/repair/", ops_views.system_repair, name="system_repair"),
+    path("ops/tasks/restart-server/", ops_views.server_reboot, name="server_reboot"),
     path("ops/timeline/", ops_timeline, name="ops_timeline"),
     # Security level (D111) and initial setup mode (D112).
     path("settings/security/", security_level_page, name="security_level"),

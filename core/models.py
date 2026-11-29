@@ -191,6 +191,12 @@ class UpdateStatus(models.Model):
     # emailed (D98). Nullable, written by tolerant agent statements.
     run_started_at = models.DateTimeField(null=True, blank=True)
     result_notified_at = models.DateTimeField(null=True, blank=True)
+    # D136: the agent's RSA public key (PEM), published each minute, which
+    # web seals a typed secret to (only root on the server holds the private
+    # key), and when the health timer's watchdog last ran (the second channel
+    # that repairs a stopped agent). Nullable for the agent's INSERT.
+    agent_public_key = models.TextField(blank=True, default="", db_default="")
+    watchdog_seen_at = models.DateTimeField(null=True, blank=True)
 
     def __str__(self) -> str:
         return f"update status ({self.state})"
@@ -224,8 +230,36 @@ class HostTask(models.Model):
         # Backup retention (D118): run after each backup; the agent asks the
         # portal which backups the schedule's counts no longer keep.
         PRUNE_BACKUPS = "prune_backups", "Remove old backups"
+        # Server set-up from the browser (D136). The value of a server secret
+        # is made and written on the server by the agent, never here.
+        ROTATE_SECRET_KEY = "rotate_secret_key", "Rotate the Django secret key"
+        ROTATE_DB_PASSWORD = "rotate_db_password", "Rotate the database passwords"
+        ROTATE_KEK = "rotate_kek", "Rotate the key-encryption key"
+        REPLACE_TUNNEL_TOKEN = "replace_tunnel_token", "Replace the Cloudflare tunnel token"
+        RESTORE_SECRET_KEY = "restore_secret_key", "Bring back an earlier secret key"
+        TUNNEL_ORPHANS = "tunnel_orphans", "Disconnect an extra tunnel container"
+        FILES_TO_R2 = "files_to_r2", "Move files to Cloudflare R2"
+        FILES_TO_LOCAL = "files_to_local", "Move files back to the server"
+        FILES_REMOVE_LOCAL = "files_remove_local", "Remove the local copies of files"
+        REPAIR_AGENT = "repair_agent", "Repair the update agent"
+        REPAIR_HEALTH_TIMER = "repair_health_timer", "Repair the health check timer"
+        RECOVERY_KIT = "recovery_kit", "Make a recovery kit"
+        RESTORE_KIT = "restore_kit", "Restore from a recovery kit"
+        # Ubuntu Pro / Livepatch with the token on Keys and connections, and a
+        # clean restart of the server after kernel updates (D136).
+        LIVEPATCH_ON = "livepatch_on", "Turn on Livepatch"
+        LIVEPATCH_OFF = "livepatch_off", "Detach Ubuntu Pro"
+        REBOOT_SERVER = "reboot_server", "Restart the server"
+        # System status -> Send a test alert: the host alert path end to end.
+        TEST_ALERT = "test_alert", "Send a test alert"
 
     class State(models.TextChoices):
+        # D136: waiting for a second board member's approval, then (a
+        # replaced tunnel token only) for the sysadmin's one-time input.
+        APPROVAL = "approval", "Waiting for a board member"
+        # Restart the server tonight (D136): the agent requests it when due.
+        SCHEDULED = "scheduled", "Scheduled"
+        INPUT = "input", "Approved: waiting for the sysadmin"
         REQUESTED = "requested", "Waiting for the server"
         RUNNING = "running", "Running"
         SUCCEEDED = "succeeded", "Done"
@@ -266,6 +300,23 @@ class HostTask(models.Model):
     audited_at = models.DateTimeField(null=True, blank=True)
     # Set once the requester and the sysadmins were emailed the result (D98).
     notified_at = models.DateTimeField(null=True, blank=True)
+    # D136. A secret typed in the browser for the agent (a tunnel token, an
+    # earlier secret key, a recovery kit's passphrase): RSA-OAEP sealed in
+    # web to the agent's own public key (only root on the server opens it),
+    # cleared by the agent before it opens it. Never plaintext.
+    sealed_input = models.TextField(blank=True, default="", db_default="")
+    # D136. Ciphertext only: a recovery kit the agent made (served once, then
+    # cleared) or the one uploaded to restore from.
+    payload = models.TextField(blank=True, default="", db_default="")
+    # Progress a long task reports while it runs (R2 move: counts only).
+    progress = models.CharField(max_length=200, blank=True, default="", db_default="")
+    approved_at = models.DateTimeField(null=True, blank=True)
+    # A scheduled task (Restart the server tonight): when the agent may start it.
+    run_after = models.DateTimeField(null=True, blank=True)
+    # A recovery kit: when it was downloaded (once).
+    downloaded_at = models.DateTimeField(null=True, blank=True)
+    # The requester is a party: they never approve their own request (D65, D136).
+    conflict_user_fields = ("requested_by",)
 
     class Meta:
         ordering = ["-requested_at", "-id"]
@@ -277,7 +328,16 @@ class HostTask(models.Model):
             ),
             models.CheckConstraint(
                 condition=models.Q(
-                    state__in=["requested", "running", "succeeded", "failed", "refused"]
+                    state__in=[
+                        "approval",
+                        "scheduled",
+                        "input",
+                        "requested",
+                        "running",
+                        "succeeded",
+                        "failed",
+                        "refused",
+                    ]
                 ),
                 name="core_hosttask_state_valid",
             ),
@@ -791,3 +851,91 @@ class DashboardVisit(models.Model):
 
     def __str__(self) -> str:
         return f"dashboard visit #{self.pk}"
+
+
+# --- Server set-up from the browser (D136) ---------------------------------------------
+
+
+class HostTaskDecision(AppendOnlyModel):
+    """A board member's approval or refusal of a guarded server task, or its
+    requester's cancellation (D136, like ``CredentialDecision``). Nobody
+    approves their own request. ``alone``: taken without a second person
+    because none could approve (setup mode, or no other board member with a
+    second factor yet), recorded so the board sees it."""
+
+    class Decision(models.TextChoices):
+        APPROVE = "approve", "Approved"
+        REJECT = "reject", "Refused"
+        CANCEL = "cancel", "Cancelled"
+
+    task = models.ForeignKey(HostTask, on_delete=models.PROTECT, related_name="decisions")
+    decision = models.CharField(max_length=10, choices=Decision.choices)
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    at = models.DateTimeField(default=timezone.now)
+    alone = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["at", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["task", "by"], name="host_task_decision_once")
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.decision} task #{self.task_id}"
+
+
+class CredentialReseal(AppendOnlyModel):
+    """A ``CredentialValue`` sealed again under a new key-encryption key
+    (D136, Rotate CREDENTIALS_KEK). The value rows stay as they were
+    (append-only); readers take the copy whose ``key_id`` is the current
+    key's. Same associated data as the original, so it cannot be moved."""
+
+    value = models.ForeignKey(CredentialValue, on_delete=models.PROTECT, related_name="reseals")
+    key_id = models.CharField(max_length=16)
+    ciphertext = models.BinaryField()
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.UniqueConstraint(fields=["value", "key_id"], name="credential_reseal_once")
+        ]
+
+    def __repr__(self) -> str:  # never the ciphertext
+        return f"<CredentialReseal value={self.value_id} key={self.key_id}>"
+
+    __str__ = __repr__
+
+
+class FileStoreSwitch(AppendOnlyModel):
+    """Where uploaded files are read and written (D136): the newest row wins,
+    none means the server's own settings (.env). Written by the "Move files"
+    server tasks after every file was copied and checked; read once when web
+    and worker start."""
+
+    class Target(models.TextChoices):
+        LOCAL = "local", "The server's own file store"
+        R2 = "r2", "Cloudflare R2"
+
+    target = models.CharField(max_length=10, choices=Target.choices)
+    files = models.PositiveIntegerField(default=0)
+    task_id = models.BigIntegerField(null=True, blank=True)
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-at", "-id"]
+
+    def __str__(self) -> str:
+        return f"file store -> {self.target}"
+
+
+class RecoveryKitDeferral(AppendOnlyModel):
+    """ "I'll do this later" on the setup wizard's recovery kit step (D136):
+    the wizard may finish, and System status and My items keep asking until
+    a kit is downloaded."""
+
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-at", "-id"]

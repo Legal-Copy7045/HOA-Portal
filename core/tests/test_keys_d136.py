@@ -1,0 +1,272 @@
+"""Keys and connections additions (D136): off-site backups, the R2 file
+store, Twilio, push keys made in the portal, and Allow live payments."""
+
+from __future__ import annotations
+
+import time
+from unittest import mock
+
+import pytest
+from allauth.mfa.models import Authenticator
+from django.urls import reverse
+
+from community.models import Role
+from community.tests.factories import make_member
+from core import browser_ops, credential_checks, credentials, offsite
+from core.credential_checks import TestResult as Result
+from core.models import CredentialValue
+
+pytestmark = pytest.mark.django_db
+
+CHECK = {"check": "keys-confirmed"}
+SECRET = "TESTONLY-bucket-secret-0000000000"  # nosec B105 - fictional
+TWILIO_TOKEN = "TESTONLYtwiliotoken000000000000000"  # nosec B105 - fictional
+
+
+def _with_mfa(user):
+    Authenticator.objects.get_or_create(
+        user=user, type=Authenticator.Type.TOTP, defaults={"data": {}}
+    )
+    return user
+
+
+def _mfa(client, user):
+    client.force_login(user)
+    session = client.session
+    session["account_authentication_methods"] = [
+        {"method": "mfa", "type": "totp", "at": time.time()}
+    ]
+    session.save()
+
+
+@pytest.fixture
+def admin():
+    return _with_mfa(make_member(roles=[Role.SYSADMIN], board=True))
+
+
+@pytest.fixture
+def fake_tests(monkeypatch):
+    fakes = {
+        k: (lambda: Result(True, "ok", "Fake provider accepted it."))
+        for k in credential_checks.TESTERS
+    }
+    monkeypatch.setattr(credential_checks, "TESTERS", fakes)
+    return fakes
+
+
+def test_offsite_backup_keys_are_read_from_the_portal(admin, settings, fake_tests):
+    settings.BACKUP_S3_BUCKET = ""
+    assert not offsite.configured()
+    credentials.save(
+        admin,
+        "offsite_backup",
+        {
+            "BACKUP_S3_ENDPOINT_URL": "https://example.r2.cloudflarestorage.com",
+            "BACKUP_S3_BUCKET": "oak-creek-backups",
+            "BACKUP_S3_ACCESS_KEY_ID": "TESTONLYkeyid",
+            "BACKUP_S3_SECRET_ACCESS_KEY": SECRET,
+        },
+    )
+    credentials.forget()
+    assert offsite.configured() and offsite.bucket() == "oak-creek-backups"
+    with mock.patch("boto3.client") as client:
+        offsite._client()
+    assert client.call_args.kwargs["aws_secret_access_key"] == SECRET
+    # Stored encrypted only.
+    assert not CredentialValue.objects.filter(shown__contains=SECRET).exists()
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://example.org",
+        "https://10.0.0.5",
+        "https://localhost",
+        "https://example.org/path",
+        "https://user@example.org",
+        "https://example.org:8443",
+        "https://minio.internal",
+    ],
+)
+def test_offsite_endpoint_must_be_a_public_https_host(url):
+    problems = credential_checks.validate(
+        "offsite_backup", {"BACKUP_S3_ENDPOINT_URL": url}, merged={}
+    )
+    assert any("endpoint" in p for p in problems), url
+
+
+def test_the_backup_and_files_buckets_must_differ(admin, fake_tests):
+    credentials.save(
+        admin,
+        "file_store_r2",
+        {
+            "R2_ACCOUNT_ID": "0" * 32,
+            "R2_FILES_BUCKET": "same-bucket",
+            "R2_ACCESS_KEY_ID": "TESTONLYkeyid",
+            "R2_SECRET_ACCESS_KEY": SECRET,
+        },
+    )
+    credentials.forget()
+    problems = credential_checks.validate(
+        "offsite_backup",
+        {"BACKUP_S3_BUCKET": "same-bucket"},
+        merged={"BACKUP_S3_BUCKET": "same-bucket"},
+    )
+    assert any("different bucket" in p for p in problems)
+
+
+def test_bucket_round_trip_and_lock_state():
+    client = mock.Mock()
+    client.get_object.return_value = {"Body": mock.Mock(read=lambda: credential_checks.PROBE_BODY)}
+    client.get_object_lock_configuration.return_value = {
+        "ObjectLockConfiguration": {
+            "ObjectLockEnabled": "Enabled",
+            "Rule": {"DefaultRetention": {"Mode": "COMPLIANCE", "Days": 90}},
+        }
+    }
+    assert credential_checks._bucket_round_trip(client, "b") is None
+    key = client.put_object.call_args.kwargs["Key"]
+    assert key.startswith("connection-test/") and not key.startswith("backups/")
+    client.delete_object.assert_called_once()
+    assert credential_checks.lock_state(client, "b") == "on: compliance, 90 days"
+
+
+def test_turn_on_object_lock_is_audited(client, admin, fake_tests, monkeypatch):
+    from audit.models import AuditEvent
+
+    monkeypatch.setattr(offsite, "turn_on_lock", lambda days=90: "on: compliance, 90 days")
+    credentials.save(
+        admin,
+        "offsite_backup",
+        {
+            "BACKUP_S3_ENDPOINT_URL": "https://example.r2.cloudflarestorage.com",
+            "BACKUP_S3_BUCKET": "oak-creek-backups",
+            "BACKUP_S3_ACCESS_KEY_ID": "TESTONLYkeyid",
+            "BACKUP_S3_SECRET_ACCESS_KEY": SECRET,
+        },
+    )
+    _mfa(client, admin)
+    url = reverse("keys_service", args=["offsite_backup"])
+    assert "Turn on object lock" in client.get(url).content.decode()
+    client.post(url, {**CHECK, "action": "lock", "confirm": "on"})
+    assert AuditEvent.objects.get(action="system.offsite_lock_set").metadata == {"ok": True}
+
+
+def test_sms_test_number_is_used_for_the_test_and_never_saved(admin, monkeypatch):
+    sent = {}
+
+    class FakeTwilio:
+        def __init__(self):
+            self.available = bool(credentials.get("SMS_ACCOUNT_SID"))
+
+        def send(self, to, body):
+            sent["to"] = to
+            from comms.sms import SendResult
+
+            return SendResult(ok=True)
+
+        def check_account(self):
+            return True
+
+    from comms import sms
+
+    monkeypatch.setattr(sms, "TwilioProvider", FakeTwilio)
+    values = {
+        "SMS_ACCOUNT_SID": "AC" + "0" * 32,
+        "SMS_AUTH_TOKEN": TWILIO_TOKEN,
+        "SMS_FROM": "+15555550100",
+        "SMS_TEST_TO": "+15555550199",
+    }
+    result = credential_checks.run("sms", values)
+    assert result.ok and sent["to"] == "+15555550199"
+    credentials.save(admin, "sms", values, test=result)
+    names = set(CredentialValue.objects.values_list("name", flat=True))
+    assert "SMS_TEST_TO" not in names and {"SMS_AUTH_TOKEN", "SMS_PROVIDER"} <= names
+    credentials.forget()
+    assert sms.provider().__class__ is FakeTwilio
+
+
+def test_sms_shapes_are_checked():
+    problems = credential_checks.validate(
+        "sms", {"SMS_ACCOUNT_SID": "XY1", "SMS_FROM": "555", "SMS_TEST_TO": "call me"}, merged={}
+    )
+    assert len(problems) == 3
+
+
+def test_push_keys_are_made_in_the_portal_and_rotation_signs_devices_off(client, admin):
+    from comms import push
+    from comms.models import PushSubscription
+
+    _mfa(client, admin)
+    url = reverse("keys_service", args=["push"])
+    assert "Generate push keys" in client.get(url).content.decode()
+    client.post(url, {**CHECK, "action": "make", "confirm": "on"})
+    credentials.forget()
+    public = push.public_key()
+    assert push.configured() and public
+    private = credentials.get("VAPID_PRIVATE_KEY")
+    assert private not in client.get(url).content.decode()
+    assert public in client.get(url).content.decode()
+    PushSubscription.objects.create(
+        user=admin, endpoint="https://push.example.invalid/x", p256dh="x", auth="y"
+    )
+    page = client.get(url).content.decode()
+    assert "every device must turn push on again" in page.lower() or "turn push on again" in page
+    client.post(url, {**CHECK, "action": "rotate", "confirm": "on"})
+    credentials.forget()
+    assert push.public_key() != public and not PushSubscription.objects.unscoped("test").exists()
+
+
+# --- Allow live payments -------------------------------------------------------------
+
+
+def test_live_payments_always_need_another_board_member(admin, settings, fake_tests):
+    from payments.providers import live_allowed
+
+    settings.DEPLOYMENT_STAGE = "production"
+    settings.PAYMENTS_LIVE_ALLOWED = False
+    settings.PAYMENTS_LIVE_ALLOWED_ENV = ""
+    # No other board member exists, and still it waits (no "alone").
+    change = credentials.save(admin, "payments_live", {"PAYMENTS_LIVE_ALLOWED": "true"})
+    assert change.approvals_needed == 1
+    credentials.forget()
+    assert live_allowed() is False
+    board2 = _with_mfa(make_member(board=True))
+    credentials.decide(board2, change, "approve", request=None)
+    credentials.forget()
+    assert live_allowed() is True
+
+
+def test_live_payments_are_refused_in_setup_mode_and_off_production(settings, monkeypatch):
+    from payments.providers import live_allowed
+
+    settings.DEPLOYMENT_STAGE = "poc"
+    problems = credential_checks.validate(
+        "payments_live", {"PAYMENTS_LIVE_ALLOWED": "true"}, merged={}
+    )
+    assert any("production" in p for p in problems)
+    monkeypatch.setattr(browser_ops, "setup_mode", lambda: True)
+    problems = credential_checks.validate(
+        "payments_live", {"PAYMENTS_LIVE_ALLOWED": "true"}, merged={}
+    )
+    assert any("setup mode" in p for p in problems)
+    settings.PAYMENTS_LIVE_ALLOWED_ENV = "true"
+    assert live_allowed() is False  # setup mode wins over everything
+
+
+def test_the_env_setting_is_a_hard_override_only_when_set(settings, monkeypatch):
+    from payments.providers import live_allowed
+
+    monkeypatch.setattr(credentials, "source", lambda name: "portal")
+    monkeypatch.setattr(credentials, "get", lambda name: "true")
+    settings.PAYMENTS_LIVE_ALLOWED_ENV = "false"
+    assert live_allowed() is False
+    settings.PAYMENTS_LIVE_ALLOWED_ENV = ""
+    assert live_allowed() is True
+
+
+def test_new_services_are_on_the_setup_wizard():
+    from community import setup
+
+    for key in ("offsite_backup", "file_store_r2", "sms", "push", "payments_live"):
+        assert key in setup.KEY_SERVICES["server"]

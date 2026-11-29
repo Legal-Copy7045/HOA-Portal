@@ -20,77 +20,64 @@ from django.urls import reverse
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 
 from core import credential_checks, credentials, fresh_mfa, policy
-from core.models import CredentialChange
+from core.models import CredentialChange, HostTask
 
 CONFIRM_VALUE = "keys-confirmed"
 
-# Settings that stay on the server, and why (shown on the page; D93).
+# Settings that stay on the server, and why (shown on the page; D93), with
+# the in-app step that changes each since D136: the value is made on the
+# server by its agent and never shown here. (url name, its argument, words).
 SERVER_ONLY = (
     (
         "DJANGO_SECRET_KEY",
         "Django's secret key",
         "Signs sessions and seals secret ballots; the portal cannot start without it.",
-        "Set when the server was installed. Never change it: sessions end and "
-        "sealed ballots need it.",
+        ("server_secret", "rotate_secret_key", "Rotate the Django secret key"),
     ),
     (
         "CREDENTIALS_KEK",
         "Key-encryption key for this page",
         "Unlocks the keys saved here. It must never be in the database it protects.",
-        "Created on the server automatically (or by Restart the portal). Keep a copy in the "
-        "HOA's password manager with DJANGO_SECRET_KEY: ask whoever manages the server.",
+        ("server_secret", "rotate_kek", "Rotate the key-encryption key"),
     ),
     (
         "AUDIT_HASH_KEY",
         "Audit hash key",
-        "Hashes unknown sign-in addresses in the audit log.",
-        "Set when the server was installed.",
+        "Hashes unknown sign-in addresses in the audit log and bounced addresses. It is "
+        "never rotated: earlier hashes could no longer be matched (D136).",
+        None,
     ),
     (
         "DATABASE",
         "Database passwords and roles",
         "The portal needs them to reach its database at all, before it could read this page.",
-        "Set when the server was installed.",
+        ("server_secret", "rotate_db_password", "Rotate the database passwords"),
     ),
     (
         "S3_SECRET_ACCESS_KEY",
         "File store credentials",
-        "Uploaded files are read with them from the first request.",
-        "Set when the server was installed; moving to Cloudflare R2 is done by whoever "
-        "manages the server.",
+        "The server's own file store is made at install; Cloudflare R2's keys are saved here.",
+        ("file_store", "", "File store: move files to Cloudflare R2"),
     ),
     (
         "TUNNEL_TOKEN",
         "Cloudflare tunnel token",
         "Only the tunnel container has it; the portal never sees it (security review E3).",
-        "Set when the server was installed.",
+        ("server_secret", "replace_tunnel_token", "Replace the Cloudflare tunnel token"),
     ),
     (
-        "BACKUP_S3_BUCKET",
-        "Off-site backup bucket",
-        "The nightly backup runs on the server, and restoring after losing the server must not "
-        "depend on the database being there.",
-        "Optional: ask whoever manages the server to set up the off-site copy (once).",
-    ),
-    (
-        "PAYMENTS_LIVE_ALLOWED",
-        "Live payments switch",
-        "A brake on the server: live Stripe keys are refused unless the server allows them.",
-        "Production only: ask whoever manages the server to allow live payments.",
-    ),
-    (
-        "SMS_AUTH_TOKEN",
-        "Text messages (Twilio)",
-        "Not on this page yet.",
-        "Optional: ask whoever manages the server to set up text messages.",
+        "BACKUP_KEY",
+        "Backup encryption key",
+        "Encrypts every backup on the server; a new server needs it to open them.",
+        ("recovery_kit", "", "Save it in a recovery kit"),
     ),
 )
 
 
 def _server_only_rows():
     rows = []
-    for name, label, why, todo in SERVER_ONLY:
-        if name == "DATABASE":
+    for name, label, why, step in SERVER_ONLY:
+        if name in ("DATABASE", "BACKUP_KEY"):
             is_set, visible = True, True
         elif name == "TUNNEL_TOKEN":
             is_set, visible = None, False
@@ -98,12 +85,16 @@ def _server_only_rows():
             is_set, visible = credentials.kek_configured(), True
         else:
             is_set, visible = bool(getattr(settings, name, "")), True
+        url = ""
+        if step:
+            url = reverse(step[0], args=[step[1]]) if step[1] else reverse(step[0])
         rows.append(
             {
                 "name": name,
                 "label": label,
                 "why": why,
-                "todo": todo,
+                "todo": step[2] if step else "",
+                "url": url,
                 "set": is_set,
                 "visible": visible,
             }
@@ -238,6 +229,10 @@ def _keys_service(request, svc):
             return _vendor_key_action(request, svc, action)
         if action == "use" and svc.method:
             return _use_for_sending(request, svc)
+        if svc.key == "offsite_backup" and action == "lock":
+            return _offsite_lock_action(request, svc)
+        if svc.key == "livepatch" and action in ("livepatch_on", "livepatch_off"):
+            return _livepatch_action(request, svc, action)
         if action == "clear":
             if request.POST.get("confirm") != "on":
                 messages.error(request, "Tick the confirmation to remove the saved keys.")
@@ -289,6 +284,7 @@ def _keys_service(request, svc):
             ),
             **_method_context(),
             "seal": _seal_info() if svc.key == "esign_seal" else None,
+            "livepatch": credential_checks.livepatch_state() if svc.key == "livepatch" else None,
         },
     )
 
@@ -480,10 +476,105 @@ def _use_for_sending(request, svc):
     return redirect("keys_service", service=svc.key)
 
 
+def _push_key_action(request, svc, action):
+    try:
+        if action == "make":
+            credentials.make_push_keys(request.user, request=request)
+            messages.success(request, "Push keys made and in use. The board was told.")
+        elif action == "rotate":
+            credentials.make_push_keys(request.user, rotate=True, request=request)
+            messages.success(
+                request,
+                "New push keys in use. Every device was signed off push: each person turns "
+                "push on again on their device.",
+            )
+        elif action == "clear":
+            credentials.clear(request.user, svc.key, request=request)
+            messages.success(request, "The push keys made here were removed.")
+        else:
+            raise Http404
+    except credentials.CredentialError as exc:
+        messages.error(request, str(exc))
+    return redirect("keys_service", service=svc.key)
+
+
+@sensitive_variables("token", "sealed")
+def _livepatch_action(request, svc, action):
+    """Ubuntu Pro / Livepatch (D136): hand the saved token to the server,
+    sealed for its agent, as the livepatch_on server task; or detach
+    (livepatch_off, a board member approves)."""
+    from core import agent_seal, browser_ops, host_tasks
+
+    try:
+        if action == "livepatch_on":
+            token = credentials.get("UBUNTU_PRO_TOKEN") or ""
+            if not token:
+                raise host_tasks.HostTaskRefused(
+                    "Save the Ubuntu Pro token first (and wait for the board's approval)."
+                )
+            try:
+                sealed = agent_seal.seal(token)
+            except agent_seal.SealError as exc:
+                raise host_tasks.HostTaskRefused(str(exc)) from exc
+            task = browser_ops.request(
+                request.user,
+                HostTask.Kind.LIVEPATCH_ON,
+                request=request,
+                confirmation=request.POST.get("confirm", ""),
+                sealed_input=sealed,
+            )
+        else:
+            task = browser_ops.request(
+                request.user,
+                HostTask.Kind.LIVEPATCH_OFF,
+                request=request,
+                confirmation=request.POST.get("confirm", ""),
+            )
+    except host_tasks.HostTaskRefused as exc:
+        messages.error(request, str(exc))
+        return redirect("keys_service", service=svc.key)
+    messages.success(request, "Requested. Follow it here.")
+    return redirect("host_task_detail", pk=task.pk)
+
+
+def _offsite_lock_action(request, svc):
+    """Off-site backups -> Turn on object lock (D136), where the provider's
+    S3 API allows it; audited (state only)."""
+    from audit.services import record_event
+    from core import offsite
+
+    if request.POST.get("confirm") != "on":
+        messages.error(request, "Tick the confirmation first. Nothing was changed.")
+        return redirect("keys_service", service=svc.key)
+    try:
+        state = offsite.turn_on_lock()
+    except offsite.OffsiteError as exc:
+        record_event(
+            "system.offsite_lock_set",
+            actor=request.user,
+            request=request,
+            outcome="failure",
+            metadata={"ok": False},
+        )
+        messages.error(
+            request,
+            f"{exc}. With Cloudflare R2, add a bucket lock rule on backups/ (90 days) in the "
+            "R2 dashboard instead, then run Check the off-site lock on Server tasks.",
+        )
+    else:
+        record_event(
+            "system.offsite_lock_set", actor=request.user, request=request, metadata={"ok": True}
+        )
+        messages.success(request, f"Object lock: {state}. The board was told.")
+    return redirect("keys_service", service=svc.key)
+
+
 def _vendor_key_action(request, svc, action):
     if request.POST.get("confirm") != "on":
         messages.error(request, "Tick the confirmation first. Nothing was changed.")
         return redirect("keys_service", service=svc.key)
+    if svc.key == "push":
+        return _push_key_action(request, svc, action)
     try:
         if action == "make":
             credentials.make_vendor_key(request.user, request=request)

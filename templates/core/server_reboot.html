@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Restart the server · Server tasks · {{ SITE_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'server_tasks' %}">Server tasks</a> / Restart the server</div>
+  <div class="page-head"><div><h1>Restart the server</h1>
+    <p class="subtitle">Restarts the whole server, for kernel and security updates that need it. The portal only asks; the server's own agent does it and reports back here when the server is up again.</p></div></div>
+  {% if agent_warning %}<div class="alert warning" role="alert">{% icon "alert" %}<span><strong>Tasks will not run right now.</strong> The server's agent has not reported in the last few minutes; see <a href="{% url 'system_repair' %}">Repair</a>.</span></div>{% endif %}
+  <section class="card"><h2>Now</h2>
+    <p data-testid="reboot-state">{% if not st.reported %}The server has not reported yet whether it needs a restart.{% elif st.needed %}<strong>Restart needed</strong>: kernel or security updates were installed{% if st.since %} on {{ st.since|date:"M j, Y" }}{% endif %} ({{ st.packages }} package{{ st.packages|pluralize }}).{% else %}No restart needed.{% endif %}</p>
+    {% if st.scheduled %}<p data-testid="reboot-scheduled">Scheduled for {{ st.scheduled.run_after|date:"M j, g:i A" }} by {{ st.scheduled.requested_by.email }}.</p>
+      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="cancel"><button type="submit" class="secondary small">Cancel the scheduled restart</button></form>{% endif %}
+    {% if st.last %}<p class="small">Last restart: {{ st.last.requested_at|date:"M j, Y g:i A" }} · {% status st.last.state st.last.get_state_display %}{% if st.last.summary %} · {{ st.last.summary }}{% endif %}</p>{% endif %}
+  </section>
+  <section class="card" id="confirm"><h2>Confirm</h2>
+    <div class="alert warning" role="note">{% icon "alert" %}<span>{{ spec.effect }}</span></div>
+    <form method="post">{% csrf_token %}
+      <fieldset class="field"><legend>When</legend>
+        <label class="radio"><input type="radio" name="when" value="now" checked> Now</label>
+        <label class="radio"><input type="radio" name="when" value="tonight"> Tonight at {{ tonight|date:"g:i A" }}</label></fieldset>
+      <div class="field"><label for="id_confirm">Type {{ spec.word }} to confirm</label><input id="id_confirm" name="confirm" autocomplete="off" spellcheck="false" maxlength="20" required></div>
+      <div class="inline-form"><button type="submit" class="danger">Restart the server</button><a class="btn secondary" href="{% url 'server_tasks' %}">Cancel</a></div>
+    </form>
+  </section>
+  <section class="card"><h2>Earlier</h2>{% include "core/partials/task_rows.html" with rows=history empty="Not restarted from here yet." %}</section>
+{% endblock %}

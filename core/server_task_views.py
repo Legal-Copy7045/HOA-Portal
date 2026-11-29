@@ -35,6 +35,12 @@ def server_tasks(request):
         if kind == HostTask.Kind.RESTORE_BACKUP:
             # Needs a backup point, the typed word and a fresh second factor (D98).
             return redirect("backup_restore")
+        from core import browser_ops
+
+        if kind in browser_ops.GUARDED:
+            # Its own page: confirmation, fresh second factor, approval (D136).
+            page = browser_ops.page_for(kind)
+            return redirect(page, kind=kind) if page == "server_secret" else redirect(page)
         try:
             host_tasks.request_task(request.user, kind, request=request)
         except host_tasks.HostTaskRefused as exc:
@@ -51,6 +57,9 @@ def server_tasks(request):
             return redirect("system_status")
         return redirect("server_tasks")
     can_run = policy.can(request.user, "system.run_task")
+    from core import browser_ops
+
+    browser_ops.expire_stale()
     rows = HostTask.objects.select_related("requested_by")[:HISTORY_ROWS]
     history = [HistoryRow(t) for t in rows]
     status = host_tasks.current()
@@ -69,6 +78,11 @@ def server_tasks(request):
             "backups": host_tasks.backups_overview(),
             "schedule": _schedule_summary(),
             "update": _update_summary(),
+            "guarded": [
+                {"spec": g, "page": browser_ops.page_for(g.kind)}
+                for g in browser_ops.GUARDED.values()
+            ],
+            "waiting": [HistoryRow(t) for t in browser_ops.pending()],
         },
     )
 

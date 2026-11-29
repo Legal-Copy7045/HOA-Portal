@@ -682,3 +682,35 @@
   steps: "POC, fictional Stripe test-mode account, a sysadmin and two board logins with passkeys; System status -> Keys and connections -> Online payments (Stripe); the board mailboxes."
   last: ""
 
+- key: d136 off-site backups set up in the browser
+  check: "On the POC with fictional data, as a sysadmin with a passkey: Keys and connections, Off-site backups: a scratch R2 bucket with a bucket lock rule on backups/ and its keys; Test lists the bucket, writes and deletes a probe under connection-test/ and says how object lock looks; Turn on object lock says R2 uses bucket lock rules; the change waits for a second board member; after approval Take a backup copies off-site and Check the off-site lock passes, with BACKUP_S3_ empty in .env (D136)."
+  steps: "POC; a scratch R2 bucket and token; a second board login; Server tasks: Take a backup, Check the off-site lock; System status, Backups."
+  last: ""
+- key: d136 move files to r2 and back
+  check: "Keys and connections, File store (Cloudflare R2) with a scratch bucket (approved); Server tasks, File store, Move files to Cloudflare R2 with MOVE: progress shows counts while it runs, the result says how many files were copied and checked, documents open afterwards, a new upload lands in R2; Move files back copies it back and the portal uses SeaweedFS again; Remove the local copies (REMOVE, approved) empties SeaweedFS and stops it; Move files back is then refused (D136)."
+  steps: "POC with demo documents; a scratch R2 bucket; open three documents after each step; docker compose ps."
+  last: ""
+- key: d136 rotate the server's secrets
+  check: "Each of Rotate the Django secret key (everyone signed out; a secret vote open before still closes), Rotate the database passwords (the portal comes back; Server tasks still records results), Rotate the key-encryption key (every key on Keys and connections still Set and its test passes; the old CREDENTIALS_KEK is gone from .env) waits for a second board member, runs within a minute of approval, says Done, emails the requester, the sysadmins and the board, and marks the recovery kit out of date on System status. No value appears on any page, in any email or in /var/log/hoa-portal-tasks.log, and no .env.before-* copy is left (D136)."
+  steps: "POC; two board logins with passkeys; run each rotation; check sign-in, a test email, Keys and connections tests, sudo grep -c in the task log for the new .env values (expect 0)."
+  last: ""
+- key: d136 replace the tunnel token
+  check: "Replace the Cloudflare tunnel token: after approval the requester pastes a token made in Cloudflare for the same tunnel; within two minutes the tunnel reconnects (System status, Tunnel network OK) and the token is nowhere in the database (psql: SELECT count(*) FROM core_hosttask WHERE sealed_input <> '' is 0) or logs; a wrong token is refused or, if accepted by the form, the old token is put back after two minutes and the site comes back (D136)."
+  steps: "POC with a second connector token for the dev tunnel; Server tasks; the VM console to check the database and logs."
+  last: ""
+- key: d136 earlier secret key after a ballot-pool key error
+  check: "On a scratch copy: open a secret vote, cast two ballots, rotate the Django key by hand without a fallback so closing fails with the ballot-pool error page naming Bring back an earlier secret key; Server tasks, Bring back an earlier secret key (approved, nothing pasted) restores the fallback from the server's history, and the vote then closes with both ballots counted (D136)."
+  steps: "Scratch VM only, fictional data."
+  last: ""
+- key: d136 extra tunnel connector and repair
+  check: "docker run a second cloudflared container with the dev token: within a minute System status warns about 1 extra tunnel connector; Disconnect an extra tunnel container removes it and the portal's own tunnel keeps running. systemctl disable --now hoa-portal-agent.timer: within 10 minutes the health timer restarts it by itself; with both the agent timer and hoa-health.timer disabled, System status, Repair shows the install command with --repair to a sysadmin only, and running it in the console brings both back (D136)."
+  steps: "POC; the VM console for docker run and systemctl; a board login to check the command is not shown."
+  last: ""
+- key: d136 recovery kit at the end of setup and restore on a new server
+  check: "The setup wizard's review step asks to Save your recovery kit: a passphrase of 5 words makes a kit (in setup mode without a second approval, recorded), downloaded once as .txt (a second download is refused) or as a QR sheet; the review says saved on <date> by <name>; Finish works. On a fresh scratch VM installed with the one command: Server tasks, Restore from a recovery kit with the kit and passphrase puts the keys in place (a wrong passphrase is refused), the off-site keys are entered, Restore from a backup brings the data back and Keys and connections' keys are readable. The kit holds no Django key, database password or tunnel token; after a KEK rotation System status says the kit is out of date (D136)."
+  steps: "POC wizard as the first officer; a scratch VM for the restore; the password manager to store the kit."
+  last: ""
+- key: d136 livepatch restart and test alert
+  check: "System status shows Kernel live patching On on the attached POC; on a scratch VM not attached, a free Ubuntu Pro token on Keys and connections (approved) and Turn on Livepatch attach it (pro status shows livepatch enabled; the token is not in ps output or logs). After an unattended kernel update System status says Restart needed with the package count; Restart the server tonight shows Scheduled and the server restarts at the nightly hour; Restart now restarts within two minutes and the result says when it was back; it is refused while a backup runs. Send a test alert emails every sysadmin and the line lists masked addresses as sent; a second one within 10 minutes is refused (D136)."
+  steps: "POC and a scratch VM; a free Ubuntu Pro token; wait for or install a kernel update; the sysadmins' inboxes."
+  last: ""

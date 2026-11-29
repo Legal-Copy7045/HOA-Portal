@@ -45,6 +45,15 @@
     </form>
     {% if info.any_portal %}<form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="check" value="{{ check_value }}"><label class="checkbox"><input type="checkbox" name="confirm" required> Remove the certificate (signed documents are no longer sealed)</label><button type="submit" name="action" value="clear" class="secondary">Remove</button></form>{% endif %}
   </section>
+  {% elif svc.key == "push" %}
+  <section class="card"><h2>Make or rotate the push keys</h2>
+    <p class="small">The key pair is made here from the server's random source; the private key is stored encrypted under the server's key-encryption key and never shown, the public key is shown above.{% if info.configured %} <strong>Rotating</strong> makes a new pair: every phone and browser that turned push on was set up for the old key, so all of them are signed off push and each person turns it on again on their device.{% endif %}</p>
+    <form method="post">{% csrf_token %}<input type="hidden" name="check" value="{{ check_value }}">
+      <label class="checkbox"><input type="checkbox" name="confirm" required> {% if info.configured %}I understand every device must turn push on again.{% else %}Make the push notification keys.{% endif %}</label>
+      <div class="inline-form">{% if info.configured %}<button type="submit" name="action" value="rotate" class="danger">Rotate the push keys</button>{% else %}<button type="submit" name="action" value="make">Generate push keys</button>{% endif %}
+      {% if info.any_portal %}<button type="submit" name="action" value="clear" class="secondary">Remove the keys made here</button>{% endif %}</div>
+    </form>
+  </section>
   {% elif svc.generated %}
   <section class="card"><h2>Make or rotate the key</h2>
     <p class="small">The key is made here from the server's random source: nothing is typed or shown. Rotating keeps the old key so older files still open, and the background worker re-encrypts them under the new one. The database backups hold it only encrypted under the server's CREDENTIALS_KEK: keep a copy of that key apart from the backups.</p>
@@ -66,6 +75,20 @@
       <a class="btn secondary" href="{% url 'keys_connections' %}">Cancel</a></div>
     </form>
   </section>
+  {% if svc.key == "livepatch" %}<section class="card" id="livepatch"><h2>On the server</h2>
+    <p data-testid="livepatch-state">Kernel live patching: <strong>{{ livepatch.label }}</strong>{% if livepatch.kernel %} (kernel {{ livepatch.kernel }}){% endif %}.</p>
+    {% if info.configured %}<form method="post">{% csrf_token %}<input type="hidden" name="check" value="{{ check_value }}">
+      <label class="checkbox"><input type="checkbox" name="confirm" value="on" required> I am changing the server's Ubuntu Pro attachment.</label>
+      <div class="inline-form"><button type="submit" name="action" value="livepatch_on">Turn on Livepatch on the server</button>
+      {% if livepatch.pro == "attached" %}<button type="submit" name="action" value="livepatch_off" class="secondary">Detach Ubuntu Pro</button>{% endif %}</div></form>
+    <p class="small muted">Re-apply host security also uses the saved token. Detaching needs another board member's approval.</p>{% else %}<p class="small muted">Save the token above first.</p>{% endif %}
+  </section>{% endif %}
+  {% if svc.key == "offsite_backup" and info.configured %}<section class="card" id="object-lock"><h2>Turn on object lock</h2>
+    <p class="small">Sets a 90-day compliance retention on the bucket where the provider's API allows it (the bucket must have been created with object lock). Nothing in it can then be deleted or overwritten for 90 days, even with these keys. Cloudflare R2 uses bucket lock rules instead: add one on backups/ in the R2 dashboard. Either way, Server tasks, Check the off-site lock proves it.</p>
+    <form method="post">{% csrf_token %}<input type="hidden" name="check" value="{{ check_value }}">
+      <label class="checkbox"><input type="checkbox" name="confirm" required> Turn on a 90-day lock that nobody can shorten.</label>
+      <div class="inline-form"><button type="submit" name="action" value="lock">Turn on object lock</button></div></form>
+  </section>{% endif %}
   {% endif %}
   {% if info.history %}<section class="card"><h2>History</h2>
     <ul class="list">{% for cs in info.history %}<li><div class="grow"><a href="{% url 'keys_change' cs.change.pk %}">{{ cs.change.get_kind_display }}</a> · {{ cs.change.requested_at|date:"M j, Y g:i A" }} · {{ cs.change.requested_by.email|default:"the system" }}</div><span class="status">{{ cs.words }}</span></li>{% endfor %}</ul></section>{% endif %}

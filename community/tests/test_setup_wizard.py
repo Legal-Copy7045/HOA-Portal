@@ -329,7 +329,7 @@ def test_records_are_append_only(board):
 def test_rerun_counts_up_and_prefills_current_values(client, board):
     services.set_rule(key="arc.review_days", value="30", citation="Decl §9.2", actor=SYSTEM)
     client.post(reverse("setup_start"))
-    client.post(step_url("review"))
+    client.post(step_url("review"), {"defer_kit": "on"})
     assert setup.finished(1)
     # Changed after run 1 finished:
     services.set_rule(key="arc.appeal_days", value="15", citation="Decl §9.4", actor=SYSTEM)
@@ -427,7 +427,7 @@ def test_review_flags_defaults_missing_values_and_citations(client, board):
 
 
 def test_finish_marks_the_run_finished(client, board):
-    response = client.post(step_url("review"))
+    response = client.post(step_url("review"), {"defer_kit": "on"})
     assert response["Location"] == reverse("settings_hub") + "#setup"
     assert setup.finished(1)
     assert events("setup.run_finished")[0].metadata == {"run": 1}
@@ -454,7 +454,7 @@ def test_my_items_until_setup_is_finished(client, board):
     assert _setup_items(board)[0].title.startswith(
         f"Finish community setup: {len(setup.WORK_STEPS) - 1} steps left"
     )
-    client.post(step_url("review"))
+    client.post(step_url("review"), {"defer_kit": "on"})
     assert _setup_items(board) == []
     client.post(reverse("setup_start"))  # a rerun is open again
     assert len(_setup_items(board)) == 1
@@ -510,7 +510,7 @@ def test_audit_metadata_is_step_and_run_only(client, board):
     client.post(reverse("setup_start"))
     client.post(step_url("branding"), {"action": "save"})
     client.post(step_url("people"), {"action": "skip"})
-    client.post(step_url("review"))
+    client.post(step_url("review"), {"defer_kit": "on"})
     for action in (
         "setup.run_started",
         "setup.step_completed",

@@ -1046,7 +1046,21 @@ _SPECS = [
         "dataset",
         "attach_requester",
         "backup",
+        "waits_for_board",
     ),
+    # Server set-up from the browser (D136): kinds and decisions only, never a value.
+    _spec("system.task_decided", "Server task approved, refused or cancelled", "kind", "decision"),
+    _spec("system.task_input_given", "Value handed to the server agent (sealed)", "kind", "typed"),
+    _spec(
+        "system.push_keys_made",
+        "Push notification keys made or rotated",
+        "change_id",
+        "rotated",
+        "devices_removed",
+    ),
+    _spec("system.offsite_lock_set", "Off-site bucket object lock turned on", "ok"),
+    _spec("system.recovery_kit_deferred", "Recovery kit left for later at the end of setup"),
+    _spec("system.recovery_kit_downloaded", "Recovery kit downloaded (encrypted)"),
     _spec(
         "system.task_finished",
         "Server task finished on the VM",

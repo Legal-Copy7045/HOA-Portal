@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Restore from a recovery kit · Server tasks · {{ SITE_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'server_tasks' %}">Server tasks</a> / Restore from a recovery kit</div>
+  <div class="page-head"><div><h1>Restore from a recovery kit</h1>
+    <p class="subtitle">On a new server, before restoring a backup: the server opens the kit with its passphrase and puts the backup key and the key-encryption key in place. The portal never opens the kit; the passphrase is sealed for the server's own key and never stored.</p></div></div>
+  {% if agent_warning %}<div class="alert warning" role="alert">{% icon "alert" %}<span><strong>Tasks will not run right now.</strong> The server's agent has not reported in the last few minutes; see <a href="{% url 'system_repair' %}">Repair</a>.</span></div>{% endif %}
+  {% if not seal_ready %}<div class="alert warning" role="alert">{% icon "alert" %}<span>The server's agent has not published its key yet, so the passphrase cannot be handed to it. Wait a minute after the install, then try again.</span></div>{% endif %}
+  <section class="card"><h2>What happens</h2>
+    <div class="alert warning" role="note">{% icon "alert" %}<span>{{ spec.effect }}</span></div>
+    {% include "partials/form_errors.html" %}
+    <form method="post" enctype="multipart/form-data" autocomplete="off">{% csrf_token %}
+      {% for f in form %}<div class="field"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}</div>{% endfor %}
+      <div class="inline-form"><button type="submit" class="danger">Restore the keys</button><a class="btn secondary" href="{% url 'server_tasks' %}">Cancel</a></div>
+    </form>
+    <p class="small muted">Next: Keys and connections, Off-site backups (enter and test the bucket keys), then Server tasks, Restore from a backup.</p>
+  </section>
+  <section class="card"><h2>Earlier</h2>{% include "core/partials/task_rows.html" with rows=history link=True empty="Not done here yet." %}</section>
+{% endblock %}
