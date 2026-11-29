@@ -123,7 +123,7 @@ def test_start_opens_decisions_waiting_for_the_decidable_first_item(w, monkeypat
     other = Item("Owner requests", "Reply", "x", "/r/")
     monkeypatch.setattr(batch_decisions, "waiting", lambda user, items=None: [object()])
     week = zones.this_week(w["board"], [other, first], today=TODAY)
-    assert week.start_batch and week.start_url == reverse("agenda_decisions")
+    assert week.start_batch and week.start_url == reverse("decisions")
     # First item not decidable: it opens that item.
     undec = Item("Owner requests", "Reply", "x", "/r/", due=day(-3))
     week = zones.this_week(w["board"], [first, undec], today=TODAY)

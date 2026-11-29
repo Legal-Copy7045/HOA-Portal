@@ -10,7 +10,7 @@
         <span class="small muted week-meta">{% if r.when %}<span class="badge tone-{{ r.tone }}">{{ r.when }}</span> · {% endif %}about {{ r.minutes }} min</span>
       </li>{% endfor %}
     </ol>
-    <div class="form-actions"><a class="btn" href="{{ w.start_url }}" data-testid="week-start">{% icon "arrow-right" %} Start</a>{% if w.start_batch %}<span class="small muted">opens Decisions waiting for you</span>{% elif dash.decisions %}<a class="small" href="{% url 'agenda_decisions' %}" data-testid="week-decisions">{% icon "check" %} Decisions waiting for you ({{ dash.decisions }})</a>{% endif %}{% if w.total > w.rows|length %}<a class="small" href="{% url 'my_items' %}">{{ w.total|add:"0" }} waiting in all · My items</a>{% endif %}</div>
+    <div class="form-actions"><a class="btn" href="{{ w.start_url }}" data-testid="week-start">{% icon "arrow-right" %} Start</a>{% if w.start_batch %}<span class="small muted">opens Decisions waiting for you</span>{% elif dash.decisions %}<a class="small" href="{% url 'decisions' %}" data-testid="week-decisions">{% icon "check" %} Decisions waiting for you ({{ dash.decisions }})</a>{% endif %}{% if w.total > w.rows|length %}<a class="small" href="{% url 'my_items' %}">{{ w.total|add:"0" }} waiting in all · My items</a>{% endif %}</div>
   {% else %}
     {% include "partials/empty.html" with icon="check-circle" title="Nothing needs you this week" text=dash.week_empty %}
   {% endif %}

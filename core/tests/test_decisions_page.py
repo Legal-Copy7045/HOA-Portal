@@ -217,3 +217,33 @@ def test_old_pages_open_it_filtered(client, w):
     # The old links on My items lead to the new page.
     urls = {i.url for i in my_items.items_for(w["b2"]) if i.area == "Second approvals"}
     assert urls == {reverse("decisions") + "?kind=second"}
+
+
+def test_dashboard_this_week_my_items_and_the_switch_read_the_decisions_list(client, w):
+    """Integration 0.49.0: the dashboard's "Decisions waiting for you" and
+    This week (D133), My items, the Homeowner/Board switch (D116) and the
+    Decisions page (D134) all count from the one My items list."""
+    b3 = w["b3"]  # board member with a home (so the switch shows) and recused items
+    client.force_login(b3)
+    response = client.get(reverse("home"))
+    page = response.content.decode()
+    dash, nav = response.context["dash"], response.context["nav"]
+    stats = my_items.side_stats(response.wsgi_request)
+    waiting = decisions.count(b3)
+    assert waiting >= 3  # seat proposal, the owner's reset, the level lowering
+    # Dashboard and This week: the same count, the same page.
+    assert dash["decisions"] == waiting
+    assert f"Decisions waiting for you ({waiting})" in page
+    assert dash["week"].total == stats[my_items.BOARD_SIDE]["n"] >= waiting
+    assert dash["week"].start_url in (reverse("decisions"), dash["week"].rows[0].item.url)
+    assert reverse("agenda_decisions") not in page  # straight to the page, no redirect
+    # The switch's two segments are side_stats, and they add up to My items.
+    mode = nav["mode_info"]
+    assert mode["board_count"] == stats[my_items.BOARD_SIDE]["n"]
+    assert mode["home_count"] == stats[my_items.HOME]["n"]
+    total = my_items.nav_counts(b3, response.wsgi_request)["my_items"]
+    assert total == mode["board_count"] + mode["home_count"]
+    # The Decisions page itself: the same number, recused items not counted.
+    response = client.get(reverse("decisions"))
+    assert response.context["total"] == waiting
+    assert waiting == sum(1 for i in my_items.items_for(b3) if i.decision)

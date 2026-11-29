@@ -196,7 +196,7 @@ def this_week(user, items, *, today: datetime.date | None = None, total: int = 0
         first = week.rows[0].item
         decidable = bool(first.decision) and policy.can(user, "agenda.decide")
         if decidable and batch_decisions.waiting(user, items=mine):
-            week.start_url, week.start_batch = reverse("agenda_decisions"), True
+            week.start_url, week.start_batch = reverse("decisions"), True
         else:
             week.start_url = first.url
     return week
