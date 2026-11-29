@@ -169,6 +169,9 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
         "Meetings, records and announcements",
         {
             "announcement.publish": "Publish announcements",
+            "letter.manage": "Prepare the President's letter (facts, draft, signer)",
+            "letter.approve": "Approve another board member's President's letter",
+            "letter.sign": "Sign and publish the President's letter (the signer)",
             "faq.manage": "Edit the frequently asked questions",
             "calendar.manage": "Add and cancel calendar events",
             "event.rsvp_manage": "Set up event RSVPs and volunteer slots",
