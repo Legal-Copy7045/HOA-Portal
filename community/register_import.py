@@ -276,8 +276,9 @@ def _clean(value: str) -> str:
 
 
 def _valid_phone(value: str) -> bool:
-    digits = re.sub(r"\D", "", value)
-    return 7 <= len(digits) <= 15 and not re.search(r"[^0-9+().\- ]", value)
+    from core import phones
+
+    return phones.is_valid(value)
 
 
 def _is_example(row: dict) -> bool:
@@ -347,7 +348,11 @@ def validate(sheet: Sheet) -> tuple[dict, list[Problem]]:
             problem(f"ownership_type must be one of {OwnershipType.values}", "ownership_type")
         phone = _clean(row.get("owner_phone", ""))
         if phone and not _valid_phone(phone):
-            problem("owner_phone is not a phone number (7 to 15 digits)", "owner_phone")
+            problem(
+                "owner_phone is not a phone number (a US number with its area code, "
+                "e.g. (215) 555-0123)",
+                "owner_phone",
+            )
         mailing = None
         given = {c: _clean(row.get(c, "")) for c in MAILING}
         if any(given.values()):

@@ -155,10 +155,10 @@ def test_phone_added_with_a_type_and_mirrored_as_the_main_phone(client, owner):
         {"section": "phone_add", "phone_type": "mobile", "number": "215-555-0123"},
     )
     (phone,) = _methods(owner, "phone")
-    assert phone.phone_type == "mobile" and phone.value == "215-555-0123"
-    assert _profile(owner).phone == "215-555-0123"  # the directory's phone
+    assert phone.phone_type == "mobile" and phone.value == "+12155550123"
+    assert _profile(owner).phone == "+12155550123"  # the directory's phone
     page = client.get(reverse("my_profile")).content.decode()
-    assert "215-555-0123" in page and "Mobile" in page
+    assert "(215) 555-0123" in page and "Mobile" in page
     client.post(reverse("contact_method_remove", args=[phone.pk]))
     assert _profile(owner).phone == ""
 

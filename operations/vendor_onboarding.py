@@ -892,6 +892,13 @@ def save_answers(rnd: OnboardingRound, data: dict) -> OnboardingRound:
         if key in TEXT_FIELDS:
             value = (value or "").strip()[: TEXT_FIELDS[key]]
             check_free_text(_label(key), value, phone=key == "contact_phone")
+            if key == "contact_phone" and value:
+                from core import phones
+
+                try:
+                    value = phones.normalize(value)
+                except phones.PhoneError as exc:
+                    raise OnboardingError(str(exc)) from exc
         elif isinstance(value, datetime.date):
             value = value.isoformat()
         clean[key] = value

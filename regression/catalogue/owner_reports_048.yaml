@@ -13,3 +13,7 @@
   since: "0.48"
   docs: docs/claude/security.md
   match: ["^unit:core/tests/test_email_method.py::test_send_mail_uses_the_smtp_login_saved"]
+- feature: "Every phone field (My profile, the board's person page, the register import, vendors, vendor onboarding, the texts opt-in) accepts the common US forms, stores E.164, refuses letters and too few or too many digits with a clear message, and shows (215) 555-0100; the same number typed another way is a duplicate"
+  since: "0.48"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_phones.py::test_"]

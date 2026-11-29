@@ -59,7 +59,7 @@ def test_profile_still_saves_every_choice(client):
         },
     )
     profile = ContactProfile.objects.unscoped("t").get(person__user=user)
-    assert profile.phone == "215-555-0199"
+    assert profile.phone == "+12155550199"
     assert profile.electronic_notice_consent and profile.in_directory
     assert profile.directory_show_phone and not profile.directory_show_email
     assert profile.weekly_digest

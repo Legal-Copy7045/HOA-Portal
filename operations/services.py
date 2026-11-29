@@ -76,6 +76,13 @@ def save_vendor(*, vendor=None, actor, request=None, **fields) -> Vendor:
     require(actor, "vendor.manage")
     if not (fields.get("name") or "").strip():
         raise OperationsError("A vendor needs a name.")
+    if fields.get("phone"):
+        from core import phones
+
+        try:
+            fields["phone"] = phones.normalize(fields["phone"])
+        except phones.PhoneError as exc:
+            raise OperationsError(str(exc)) from exc
     vendor = vendor or Vendor()
     for key, value in fields.items():
         setattr(vendor, key, value)

@@ -165,9 +165,7 @@ def record_imported_contact(
     with transaction.atomic(), system_access("record imported contact"):
         if phone:
             phone = _valid_phone(phone.strip())
-            if not ContactMethod.objects.filter(
-                person=person, kind=ContactMethodKind.PHONE, value=phone
-            ).exists():
+            if not _phone_on_list(person, phone):
                 ContactMethod.objects.create(
                     person=person, kind=ContactMethodKind.PHONE, value=phone[:300]
                 )
@@ -517,14 +515,26 @@ def _refuse_if_locked(actor, what: str) -> None:
 
 
 def _valid_phone(value: str) -> str:
-    """A phone number: 7 to 15 digits, with only the usual punctuation
-    (+ ( ) . - and spaces); returned as typed, trimmed."""
-    import re
+    """A phone number in any common US form, stored as E.164 (+12155550100;
+    core/phones.py, 0.48.0); another country's number with its + code."""
+    from core import phones
 
-    digits = re.sub(r"\D", "", value)
-    if not 7 <= len(digits) <= 15 or re.search(r"[^0-9+().\- ]", value):
-        raise CommunityError("Enter a phone number, for example 215-555-0123.")
-    return value
+    try:
+        number = phones.normalize(value)
+    except phones.PhoneError as exc:
+        raise CommunityError(str(exc)) from exc
+    if not number:
+        raise CommunityError(f"Enter a phone number, for example {phones.EXAMPLE}.")
+    return number
+
+
+def _phone_on_list(person, number: str) -> bool:
+    """Whether ``number`` (E.164) is already on the Phone list, also as a
+    number typed in another form before 0.48.0 (kept as typed, no rewrite)."""
+    from core import phones
+
+    values = ContactMethod.objects.filter(person=person, kind=ContactMethodKind.PHONE)
+    return any(phones.tel(v) == number for v in values.values_list("value", flat=True))
 
 
 def _sync_profile_phone(person_id: int) -> None:
@@ -592,6 +602,7 @@ def add_contact_method(
         if (
             ContactMethod.objects.filter(person=person, kind=kind, value__iexact=value).exists()
             or value.lower() == sign_in
+            or (kind == ContactMethodKind.PHONE and _phone_on_list(person, value))
         ):
             raise CommunityError("That is already on your list.")
         if notices:

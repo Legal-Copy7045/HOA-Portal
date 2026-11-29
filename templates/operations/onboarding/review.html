@@ -18,7 +18,7 @@
         <dt>Doing business as</dt><dd>{{ answers.dba|default:"—" }}</dd>
         <dt>Taxed as</dt><dd>{{ entity_label|default:"—" }}{% if answers.entity_other %} ({{ answers.entity_other }}){% endif %}</dd>
         <dt>Form 1099</dt><dd>{% if eligible_1099 is None %}Not known yet{% elif eligible_1099 %}Likely reportable{% else %}Generally not reportable{% endif %} <span class="small muted">({{ citation_1099 }}. {{ preparer_caveat }})</span></dd>
-        <dt>Contact</dt><dd>{{ answers.contact_name|default:"—" }} · {{ answers.contact_email|default:"" }} · {{ answers.contact_phone|default:"" }}</dd>
+        <dt>Contact</dt><dd>{{ answers.contact_name|default:"—" }} · {{ answers.contact_email|default:"" }} · {{ answers.contact_phone|phone }}</dd>
         <dt>Remit-to address (checks only)</dt><dd>{{ answers.remit_address|default:"—"|linebreaksbr }}</dd>
         <dt>Services</dt><dd>{{ answers.services|default:"—" }}</dd>
         <dt>Conflict of interest</dt><dd>{% if answers.conflict == "yes" %}Yes: {{ answers.conflict_details }}{% elif answers.conflict == "no" %}No{% else %}—{% endif %}</dd>

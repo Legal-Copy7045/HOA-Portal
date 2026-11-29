@@ -231,6 +231,14 @@ def list_messages(messages) -> dict:
 
 
 @register.filter
+def phone(value) -> str:
+    """A stored phone number for people: (215) 555-0100 (core/phones.py)."""
+    from core import phones
+
+    return phones.display(str(value or ""))
+
+
+@register.filter
 def short_date(value) -> str:
     """{{ d|short_date }}: "Nov 3" this month, "Nov 3, 2027" otherwise."""
     from core.dates import short_date as _short
