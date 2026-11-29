@@ -517,7 +517,11 @@ def _server_status():
         )
     except Exception:  # shown as not run
         provider_tests = None
+    from core import environment
+
     return {
+        # The test box (D132): which environment, and what is redirected.
+        "environment": environment.summary(),
         "provider_tests": provider_tests,
         "canary": bool(settings.PROVIDER_CANARY_EMAIL),
         "egress": egress,

@@ -222,3 +222,11 @@ def test_starting_the_books_from_history_is_on_the_history_step(client, board):
     page = _page(client, "history")
     assert reverse("books_start_from_history") in page
     assert "Start the books where the history ends" in page
+def test_the_server_step_shows_the_environment(client, board, settings):
+    """D132: production or the test box, and what the test box redirects."""
+    page = _page(client, "server")
+    assert 'data-testid="setup-environment"' in page and "Production" in page
+    settings.ENVIRONMENT = "test"
+    settings.TEST_EMAIL_INBOX = ""
+    page = _page(client, "server")
+    assert "This is the test box" in page and "TEST_EMAIL_INBOX is not set" in page
