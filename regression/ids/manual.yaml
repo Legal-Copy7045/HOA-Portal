@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-182
+# highest issued: MAN-183
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -182,3 +182,4 @@ MAN-179: "d136 earlier secret key after a ballot-pool key error"
 MAN-180: "d136 extra tunnel connector and repair"
 MAN-181: "d136 recovery kit at the end of setup and restore on a new server"
 MAN-182: "d136 livepatch restart and test alert"
+MAN-183: "president's letter drafted with live gemini on the poc"

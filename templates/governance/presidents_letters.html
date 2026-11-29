@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}President's letter · {{ SITE_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs">{% hub_crumb "finance_overview" %}President's letter</div>
+  <div class="page-head"><div><h1>President's letter</h1>
+    <p class="subtitle">The year-end letter to every owner: how the community did last year and what the budget and reserve plan hold for the next.</p></div></div>
+  <section class="card prose">
+    <ol>
+      <li><strong>Facts first.</strong> A facts sheet is computed from the books and records of the year: totals, counts and dates only, never a name, an address or an account. The board checks and edits it.</li>
+      <li><strong>Draft.</strong> With a Gemini key (Keys and connections) the AI writes a draft from the approved facts sheet and a short style brief only; without one, the letter is written from the facts. Every number in the draft is checked against the sheet.</li>
+      <li><strong>Approve and sign.</strong> A board member other than the one who sends it approves the exact text; the president (or the signer the board chooses) signs with a passkey or authenticator check.</li>
+      <li><strong>Publish.</strong> Filed in Documents ("Annual letters"), emailed to owners who take notices by email, a paper copy prepared for the rest, and shown on owners' dashboards for 60 days.</li>
+    </ol>
+  </section>
+  {% if latest_closed %}<div class="alert info">{% icon "check-circle" %}<span>Fiscal year {{ latest_closed }} is closed: its figures are final.</span></div>{% endif %}
+  <details class="panel"{% if error or not letters %} open{% endif %} id="start"><summary>Start a letter</summary><div class="panel-body">
+    <form method="post" class="form-grid">{% csrf_token %}
+      {% if error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
+      <div class="field"><label for="fiscal_year">Fiscal year in review</label>
+        <select id="fiscal_year" name="fiscal_year">{% for y in years %}<option value="{{ y }}"{% if y == default_year %} selected{% endif %}>{{ y }}</option>{% endfor %}</select>
+        <p class="help">The facts sheet looks back at this year and ahead to the next one's budget and plans.</p></div>
+      <div class="form-actions"><button type="submit">Compute the facts sheet</button></div>
+    </form></div></details>
+  <section class="card"><h2>Letters</h2>
+    {% if letters %}<ul class="list">{% for l in letters %}
+      <li class="row-link"><div class="grow"><a class="title row-main" href="{% url 'presidents_letter' l.pk %}">{{ l.title|default:l }}</a>
+        <div class="small muted">Fiscal year {{ l.fiscal_year }} · {{ l.get_state_display }} · updated {{ l.updated_at|short_date }}</div></div></li>
+    {% endfor %}</ul>
+    {% else %}{% include "partials/empty.html" with icon="mail" title="No letters yet" %}{% endif %}
+  </section>
+{% endblock %}

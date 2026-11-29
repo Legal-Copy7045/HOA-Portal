@@ -285,6 +285,10 @@ SUBPAGES = {
         "audit_exports",
         "anomalies",
         "accounting_lines",
+        # The President's letter (D128).
+        "presidents_letters",
+        "presidents_letter",
+        "presidents_letter_sign",
     ],
 }
 

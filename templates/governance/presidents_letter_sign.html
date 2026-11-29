@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Sign the President's letter · {{ SITE_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs">{% hub_crumb "finance_overview" %}<a href="{% url 'presidents_letters' %}">President's letter</a> / <a href="{% url 'presidents_letter' letter.pk %}">{{ letter.fiscal_year }}</a> / Sign</div>
+  <div class="page-head"><div><h1>Sign the President's letter</h1>
+    <p class="subtitle">Your sign-off publishes the letter exactly as the board approved it.</p></div></div>
+  {% if error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
+  <section class="card prose">
+    <p>When you sign, the letter is:</p>
+    <ul>
+      <li>filed in Documents, folder "Annual letters", for every owner;</li>
+      <li>emailed to owners who take official notices by email;</li>
+      <li>prepared as a paper mailing (Paper mail) for owners who get notices on paper;</li>
+      <li>shown in the community area of owners' dashboards for 60 days.</li>
+    </ul>
+    <p>The published text is kept unchanged with its SHA-256 fingerprint.</p>
+  </section>
+  <section class="card"><div class="prose letter-preview"><h2>{{ letter.title }}</h2>{{ preview }}<p><em>{{ signature }}</em></p></div></section>
+  {% if approval %}
+  <form method="post" data-confirm="Sign and publish this letter to every owner now? It cannot be changed afterwards.">{% csrf_token %}
+    <div class="form-actions"><button type="submit">Sign and publish</button> <a href="{% url 'presidents_letter' letter.pk %}">Not yet</a></div>
+  </form>
+  {% else %}<p>The board has not approved this text.</p>{% endif %}
+{% endblock %}

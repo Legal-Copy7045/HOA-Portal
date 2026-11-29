@@ -11,6 +11,15 @@ def flush_secret_choices(kind: str, target_id: int) -> int:
     return mixing.flush(kind, int(target_id))
 
 
+@app.task(queue="email", queueing_lock="presidents_letter_email", retry=3)
+def email_presidents_letter(published_id: int) -> dict:
+    """After the President's letter is published (D128): email it once to
+    owners who take notices by email (the paper mailing covers the rest)."""
+    from governance import presidents_letter
+
+    return presidents_letter.send_emails(int(published_id))
+
+
 @app.periodic(cron="19 * * * *")  # hourly
 @app.task(queue="maintenance", queueing_lock="secret_choice_sweep")
 def sweep_secret_choices(timestamp: int) -> int:

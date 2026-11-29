@@ -350,6 +350,10 @@ def build(user, request=None) -> dict:
             news = news.filter(audience=Audience.MEMBERS)
         data["news"] = [(a, a.pk in read) for a in news[:4]]
         data["events"] = with_page_urls(upcoming(user)[:4], user)
+    # The President's letter (D128): in the community area for 60 days.
+    from governance.presidents_letter import dashboard_letter
+
+    data["letter"] = dashboard_letter(user)
     if policy.can(user, "calendar.view"):
         from comms.rsvp import my_upcoming
 

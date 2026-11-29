@@ -1,6 +1,11 @@
 {% load portal %}{# Latest news, Coming up, Events I'm going to: what owners see. On the two-zone dashboard they sit inside the Your home zone (D116). #}
   <div class="split dash">
     <div>
+      {% if dash.letter %}<section class="card" id="presidents-letter" data-testid="dash-letter">
+        <div class="card-head"><h2>{{ dash.letter.title }}</h2><a href="{{ dash.letter.url }}" class="small">Read the letter</a></div>
+        <p class="small muted">{{ dash.letter.signature }} · {{ dash.letter.signed_on|short_date }}</p>
+        {% if dash.letter.excerpt %}<p>{{ dash.letter.excerpt }}</p>{% endif %}
+      </section>{% endif %}
       {% if user|can:"announcement.view" %}<section class="card">
         <div class="card-head"><h2>Latest news</h2><a href="{% url 'announcements' %}" class="small">All announcements</a></div>
         {% with news=dash.news %}

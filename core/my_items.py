@@ -1170,6 +1170,12 @@ def items_for(user) -> list[Item]:
         from documents import esign
 
         out.extend(esign.my_items(user))
+    # The President's letter (D128): write it after the year-end close,
+    # approve one another board member sent, sign the approved one.
+    if can(user, "letter.manage"):
+        from governance import presidents_letter
+
+        out.extend(presidents_letter.my_items(user))
     # Key changes the board may still approve or refuse (D93; review EXP-001 and
     # BUG-001, 0.44.0): in the portal, not only by email.
     from core import credentials
