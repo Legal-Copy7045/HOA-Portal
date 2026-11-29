@@ -221,6 +221,16 @@ def lock_probe() -> bool:
     return True
 
 
+# The answers a bucket gives when its lock (or a policy) keeps an object: AWS
+# and most S3 stores say AccessDenied / ObjectLocked; Cloudflare R2's bucket
+# lock rules say ObjectLockedByBucketPolicy. Any code naming a lock counts.
+_LOCK_REFUSALS = frozenset({"AccessDenied", "403", "ObjectLocked", "InvalidRequest"})
+
+
+def _refused_by_lock(code: str) -> bool:
+    return code in _LOCK_REFUSALS or "Lock" in (code or "")
+
+
 def remove_backup(stamp: str) -> tuple[int, int]:
     """Delete one backup's objects (retention, D118). Returns (removed, refused
     by the bucket's lock) as 0 or 1 each. A well-formed stamp only; a refusal
@@ -235,7 +245,7 @@ def remove_backup(stamp: str) -> tuple[int, int]:
             client.delete_object(Bucket=bucket(), Key=key)
             removed += 1
         except Exception as exc:
-            if _code(exc) in {"AccessDenied", "403", "ObjectLocked", "InvalidRequest"}:
+            if _refused_by_lock(_code(exc)):
                 refused += 1
             else:
                 raise OffsiteError(f"Off-site removal failed: {_code(exc)}") from exc

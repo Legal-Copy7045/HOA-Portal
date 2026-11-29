@@ -39,6 +39,10 @@ Everyone
 - Phone: the top bar is the menu icon, the logo and the Homeowner/Board chip; Help and search
   are in the menu; your name and account buttons are at the bottom of the menu.
 
+Fixes
+- Off-site backup clean-up skips backups still inside Cloudflare R2's bucket lock instead of
+  failing (R2 answers "ObjectLockedByBucketPolicy").
+
 Development
 - Builder gate (D143): every change passes the cross-cutting checks, a secrets scan and the
   tests as CI runs them before it is merged.
