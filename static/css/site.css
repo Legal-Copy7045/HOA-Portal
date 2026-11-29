@@ -961,3 +961,4 @@ details.more-items > summary { display: inline-flex; align-items: center; min-he
   .sidebar-foot .foot-links > a, .sidebar-foot .foot-links > form, .sidebar-foot .foot-links > form button.link { width: 100%; }
   .sidebar-foot .foot-links > a, .sidebar-foot .foot-links > form button.link { justify-content: center; min-height: 44px; padding: .3rem .5rem; border: 1px solid rgba(255, 255, 255, .18); border-radius: 8px; text-align: center; text-decoration: none; line-height: 1.2; }
 }
+.filing-links { display: block; margin-top: .15rem; }

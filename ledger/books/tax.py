@@ -421,6 +421,38 @@ DEADLINES = [
 ]
 
 
+# Where each filing's form is and where it is filed (owner, 0.47.1). External links are the
+# official IRS and Pennsylvania Department of State pages; in-portal links name the worksheet
+# section that holds the figures.
+FILING_LINKS = {
+    "Federal Form 1120-H (or 1120) for the association": [
+        ("Form 1120-H and instructions (IRS)", "https://www.irs.gov/forms-pubs/about-form-1120-h"),
+        (
+            "Where to file or e-file (IRS)",
+            "https://www.irs.gov/filing/where-to-file-your-taxes-for-form-1120-h",
+        ),
+        ("Instructions (IRS)", "https://www.irs.gov/instructions/i1120h"),
+        ("Figures: Form 1120-H above", "#form-1120h"),
+    ],
+    "Forms 1099-NEC and 1099-MISC to vendors and the IRS (IRIS)": [
+        ("File in IRIS (IRS)", "https://www.irs.gov/filing/e-file-information-returns-with-iris"),
+        ("Form 1099-NEC instructions (IRS)", "https://www.irs.gov/forms-pubs/about-form-1099-nec"),
+        ("Figures and IRIS file: 1099s above", "#form-1099"),
+    ],
+    "PA Department of State annual report (nonprofit corporation)": [
+        ("File the annual report (PA Department of State)", "https://file.dos.pa.gov/"),
+        (
+            "About annual reports (PA Department of State)",
+            "https://www.pa.gov/agencies/dos/programs/business/types-of-filings-and-registrations/annual-reports.html",
+        ),
+    ],
+}
+
+
+def filing_links(title: str) -> list[tuple[str, str]]:
+    return FILING_LINKS.get(title, [])
+
+
 def ensure_deadlines(*, actor, fiscal_year: int | None = None, request=None) -> int:
     """Put the filings on Recurring deadlines (once; idempotent by title).
     An existing Pennsylvania annual report item is kept."""
