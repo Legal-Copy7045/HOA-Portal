@@ -859,7 +859,7 @@ def test_the_page_lists_server_only_settings_and_what_to_do(client, admin, setti
     _mfa(client, admin)
     page = client.get(reverse("keys_connections")).content.decode()
     # D127: each points to its in-app step; the value is never shown.
-    assert "The server&#x27;s own secrets" in page
+    assert "The server's own secrets" in page
     for label in ("Django&#x27;s secret key", "Cloudflare tunnel token", "Backup encryption key"):
         assert label in page
     for url in (

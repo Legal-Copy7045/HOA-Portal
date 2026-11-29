@@ -605,7 +605,7 @@ def test_harden_host_installs_root_copies_and_applies():
     # The re-apply server task is harden-host.sh itself.
     tasks = (POC / "host-tasks.sh").read_text()
     assert (
-        'harden_host)\n      TASK_MINUTES=25; TASK_CMD=(bash "$APP_DIR/infra/poc/harden-host.sh")'
+        'TASK_MINUTES=25; TASK_SEALED=2; TASK_CMD=(bash "$APP_DIR/infra/poc/harden-host.sh")'
         in tasks
     )
 

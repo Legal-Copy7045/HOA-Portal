@@ -69,7 +69,9 @@ host_task_command() {
       TASK_MINUTES=5; TASK_CMD=(bash "$APP_DIR/infra/poc/restart-portal.sh") ;;
     restore_backup)
       TASK_MINUTES=28; TASK_NEEDS_BACKUP=1; TASK_CMD=(bash "$APP_DIR/infra/poc/restore-portal.sh") ;;
-    # Server set-up from the browser (D127): fixed scripts, fixed actions.
+    # Server set-up from the browser (D127): fixed scripts, fixed actions. A
+    # move stopped by its 28-minute limit (the agent's service allows 30) is
+    # simply asked for again: files already copied and checked are kept.
     rotate_secret_key)
       TASK_MINUTES=10; TASK_NEEDS_APPROVAL=1; TASK_CMD=(bash "$secrets" rotate-secret-key) ;;
     rotate_db_password)
@@ -85,11 +87,11 @@ host_task_command() {
     tunnel_orphans)
       TASK_MINUTES=5; TASK_CMD=(bash "$secrets" tunnel-orphans) ;;
     files_to_r2)
-      TASK_MINUTES=120; TASK_PASS_ID=1; TASK_CMD=(bash "$files" to-r2) ;;
+      TASK_MINUTES=28; TASK_PASS_ID=1; TASK_CMD=(bash "$files" to-r2) ;;
     files_to_local)
-      TASK_MINUTES=120; TASK_PASS_ID=1; TASK_CMD=(bash "$files" to-local) ;;
+      TASK_MINUTES=28; TASK_PASS_ID=1; TASK_CMD=(bash "$files" to-local) ;;
     files_remove_local)
-      TASK_MINUTES=60; TASK_NEEDS_APPROVAL=1; TASK_PASS_ID=1; TASK_CMD=(bash "$files" remove-local) ;;
+      TASK_MINUTES=28; TASK_NEEDS_APPROVAL=1; TASK_PASS_ID=1; TASK_CMD=(bash "$files" remove-local) ;;
     repair_agent)
       TASK_MINUTES=5; TASK_CMD=(bash "$APP_DIR/infra/poc/agent-watchdog.sh" --repair) ;;
     repair_health_timer)
