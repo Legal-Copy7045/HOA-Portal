@@ -947,7 +947,16 @@ def chosen_stages(argv: list[str] | None = None) -> list[str]:
 
 # --- after the stages: the standard's tooling (STANDARD.md 3.3) ----------------------------
 
-TOOLING = {"brief", "report", "log", "summary", "manual", "schema", "walkthrough-due"}
+TOOLING = {
+    "brief",
+    "report",
+    "log",
+    "summary",
+    "manual",
+    "schema",
+    "walkthrough-due",
+    "full-check-due",
+}
 
 
 def report_tz() -> str:
@@ -1098,6 +1107,12 @@ def tooling(argv: list[str]) -> int:
         return report(argv[1:])
     if argv[0] == "log":
         return log(argv[1:])
+    if argv[0] == "full-check-due":
+        # This project's rule (release_logs.py, kept under beyond:) answers the
+        # standard's question the same way: exit 0 and the reasons if due, 3 if not.
+        import release_logs
+
+        return release_logs.full_check_due(argv[1:])
     return standard.main(argv)
 
 

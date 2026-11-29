@@ -295,7 +295,7 @@ def test_release_path_and_versions_files():
         u["name"] for u in ups
     }
     std = yaml.safe_load((ROOT / ".github" / "standard.yaml").read_text())
-    assert std["standard"] == "1.3.0" and std["beyond"] and std["exceptions"]
+    assert std["standard"] == "1.4.0" and std["beyond"] and std["exceptions"]
 
 
 def test_pull_request_ci_never_runs_the_simulation_smoke():

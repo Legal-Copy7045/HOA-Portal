@@ -401,3 +401,58 @@ def test_an_owner_waiver_covers_only_the_material_rule_for_its_version():
     assert waived(text, "1.2.6") is None  # a reason is required
     assert waived(text, "9.9.9") is None
     assert waived("", "1.2.3") is None
+
+
+# --- standard 1.4.0: maintenance releases and `run.py full-check-due` ---------
+
+
+def test_maintenance_release_skips_the_weekly_and_every_n_rules():
+    runs = _runs(("2026-10-01 10:00", "abc1234", "0.40.0"))
+    walks = _walks(("2026-10-01 10:00", "abc1234", "0.40.0"))
+    log = _changelog(*[(f"0.4{i}.0", f"2026-11-2{i}") for i in range(1, 8)])
+    args = ("0.47.0", runs, walks, log, FIXTURE_SETTINGS, [], dt.date(2026, 11, 29))
+    assert release_logs.problems(*args)  # weekly and every-N both due
+    assert release_logs.problems(*args, maintenance=True) == []
+
+
+def test_maintenance_release_still_needs_a_check_for_material_paths():
+    runs = _runs(("2026-10-01 10:00", "abc1234", "0.40.0"))
+    walks = _walks(("2026-10-01 10:00", "abc1234", "0.40.0"))
+    log = _changelog(("0.41.0", "2026-11-28"))
+    changed = ["core/policy.py"]
+    found = release_logs.problems(
+        "0.41.0",
+        runs,
+        walks,
+        log,
+        FIXTURE_SETTINGS,
+        changed,
+        dt.date(2026, 11, 29),
+        maintenance=True,
+    )
+    assert len(found) == 1 and "security or accounting change" in found[0]
+
+
+def test_maintenance_major_release_still_needs_a_check():
+    found = release_logs.problems(
+        "1.0.0", "", "", _changelog(("0.9.0", "2026-11-01")), FIXTURE_SETTINGS, [], maintenance=True
+    )
+    assert found and "major release" in found[0]
+
+
+def test_full_check_due_is_answered_by_run_py(monkeypatch, capsys):
+    assert "full-check-due" in run.TOOLING
+    import importlib
+
+    # run.py imports the module by its own name (regression/ on sys.path).
+    monkeypatch.setattr(
+        importlib.import_module("release_logs"),
+        "report",
+        lambda root=None, today=None, maintenance=False: (
+            (["A full check is due (weekly): x"], []) if not maintenance else ([], [])
+        ),
+    )
+    assert run.tooling(["full-check-due"]) == 0
+    assert "full check required before this release" in capsys.readouterr().out
+    assert run.tooling(["full-check-due", "--maintenance"]) == 3
+    assert "no full check required before this release" in capsys.readouterr().out
