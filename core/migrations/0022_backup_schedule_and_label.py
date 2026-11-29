@@ -10,7 +10,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("core", "0018_hosttask_requested_by_user_id"),
+        ("core", "0021_incidents"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
