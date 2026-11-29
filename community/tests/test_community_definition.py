@@ -113,3 +113,8 @@ def test_manager_can_view_but_not_edit_settings(client):
     response = client.get(reverse("community_settings"))
     assert response.status_code == 200 and b"rule-form" not in response.content
     assert client.post(reverse("community_rule_save"), {"key": "late_fee.cents"}).status_code == 403
+
+
+@pytest.fixture(autouse=True)
+def _at_high_security_level(high_security_level):
+    """These tests describe the High security level's rules (D111)."""

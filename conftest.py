@@ -75,3 +75,14 @@ def _fresh_service_credentials():
     credentials.forget()
     yield
     credentials.forget()
+
+
+@pytest.fixture
+def high_security_level(db):
+    """The High security level (D111): the two-person thresholds and rules as
+    they were before the level existed. Tests written for those rules use it
+    (autouse in their module); the level's own tests are core/tests/
+    test_security_level.py."""
+    from core import security_level
+
+    security_level.set_initial(security_level.HIGH)

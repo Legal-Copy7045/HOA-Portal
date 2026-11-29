@@ -520,6 +520,13 @@ PROTECTED = {
     "vendor_requirements": ("GET", None),
     "vendor_w9_retention": ("GET", None),
     "vendor_w9_disposal": ("POST", None),
+    # Security level (D111) and initial setup mode (D112): staff see them; the
+    # board changes the level, agrees to or cancels a notice and ends setup
+    # mode; a sysadmin re-enters it on the POC only (404 elsewhere).
+    "security_level": ("POST", None),
+    "delayed_action": ("POST", None),
+    "setup_mode": ("POST", None),
+    "setup_mode_reenter": ("POST", None),
 }
 # Pages refused before their record is looked up: any id will do (D72).
 PK_ONE = {"renewal_policy", "records_disposal_decide", "records_hold_release", "keys_change"}
@@ -1176,6 +1183,8 @@ def _url(name, key, targets):
         kwargs["action"] = "update"
     elif name == "vendor_w9_disposal":
         kwargs = {"pk": 1, "step": "propose"}
+    elif name == "delayed_action":
+        kwargs = {"pk": 1, "decision": "cancel"}
     return reverse(name, kwargs=kwargs)
 
 

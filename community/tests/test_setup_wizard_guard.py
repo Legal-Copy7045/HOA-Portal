@@ -135,3 +135,20 @@ def test_the_server_step_shows_the_outbound_firewall(client, board):
         host_security={"egress": "active", "egress_networks": "2"}
     )
     assert "On for 2 portal network(s)" in _page(client, "server")
+
+
+def test_the_security_level_and_setup_mode_are_on_a_step(client, board):
+    """D111/D112: the security level is chosen on its own step, which also
+    shows initial setup mode; saving the step with a higher level raises it."""
+    from core import security_level
+
+    assert "security" in setup.WORK_STEPS
+    page = _page(client, "security")
+    assert 'data-testid="setup-security-level"' in page
+    assert 'data-testid="setup-mode-status"' in page
+    for name in ("High", "Medium", "Low"):
+        assert name in page
+    response = client.post(reverse("setup_step", args=["security"]), {"level": "high"})
+    assert response.status_code == 302
+    assert security_level.current() == "high"
+    assert setup.step_states(setup.current_run()).get("security") == "completed"

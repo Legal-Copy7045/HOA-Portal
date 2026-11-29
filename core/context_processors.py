@@ -62,3 +62,11 @@ def demo_mode(request):
         return {}
     data = demo.banner(request)
     return {"demo_banner": data} if data else {}
+
+
+def setup_mode(request):
+    """The initial setup mode banner (D112) on every staff page while it is on."""
+    from core import setup_mode as mode
+
+    data = mode.banner(request)
+    return {"setup_mode_banner": data} if data else {}

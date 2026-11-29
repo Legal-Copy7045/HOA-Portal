@@ -42,7 +42,7 @@
         {% if inv.offsite_at %}<p class="small muted">Listed {{ inv.offsite_at|timesince }} ago. An off-site copy is downloaded and checked first, so it takes a little longer.</p>{% endif %}
       {% else %}<p class="muted">No off-site copies listed{% if not inv.offsite_at %} (off-site backups are not set up, or not listed yet){% endif %}.</p>{% endif %}
       <div class="field"><label for="id_confirm">{{ form.confirm.label }}</label>{{ form.confirm }}{% if form.confirm.errors %}<p class="error">{{ form.confirm.errors|join:" " }}</p>{% endif %}
-        <p class="small muted">You confirmed it's you with your {% if has_passkey %}passkey{% else %}authenticator app{% endif %} in the last 5 minutes; after that you are asked again.</p></div>
+        <p class="small muted">You confirmed it's you with your {% if has_passkey %}passkey{% else %}authenticator app{% endif %} in the last {{ window_minutes|default:5 }} minutes; after that you are asked again.</p></div>
       <div class="inline-form"><button type="submit" class="danger"{% if current %} disabled title="A server task is waiting or running"{% endif %}>Restore this backup</button>
         <a class="btn secondary" href="{% url 'server_tasks' %}">Cancel</a></div>
     </form>

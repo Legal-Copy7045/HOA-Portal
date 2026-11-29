@@ -878,6 +878,26 @@ def validate_value(key: str, raw: str) -> str:
     return raw
 
 
+def default_of(spec: RuleSpec) -> str | None:
+    """The value used until the board records one: the security level's
+    preset for the approval thresholds it governs (D111), else the default."""
+    from core import security_level
+
+    value = security_level.preset(spec.key)
+    return str(value) if value is not None else spec.default
+
+
+def preset_note(key: str, raw: str | None) -> str:
+    """ "differs from the Medium preset" when the board's recorded value is
+    not the security level's preset, else "" (D111)."""
+    from core import security_level
+
+    value = security_level.preset(key)
+    if value is None or raw in (None, "") or str(raw).strip() == str(value):
+        return ""
+    return f"differs from the {security_level.label()} preset"
+
+
 def _resolve(key: str) -> tuple[str | None, str, str]:
     """(raw value, citation, origin) where origin is "recorded", "default",
     "pa_law" (a statutory fallback, community/pa_law.py) or "unset"."""
@@ -889,8 +909,9 @@ def _resolve(key: str) -> tuple[str | None, str, str]:
     citation = row.citation if row else ""
     if row and row.value != "":
         return row.value, citation, "recorded"
-    if spec.default is not None:
-        return spec.default, citation, "default"
+    default = default_of(spec)
+    if default is not None:
+        return default, citation, "default"
     g = guide(key)
     if g and g.fallback is not None:
         return g.fallback, g.fallback_citation, "pa_law"
@@ -928,7 +949,7 @@ def rules_needing_attention() -> list[RuleSpec]:
             if not row.citation:
                 missing.append(spec)
             continue
-        if spec.default is not None:
+        if default_of(spec) is not None:
             if not (row and row.citation):
                 missing.append(spec)
             continue

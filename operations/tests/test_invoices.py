@@ -181,3 +181,8 @@ def test_invoice_payment_must_be_positive(w, amount):
         services.record_payment(
             inv, paid_on=TODAY, method="check", amount_cents=amount, actor=w["manager"]
         )
+
+
+@pytest.fixture(autouse=True)
+def _at_high_security_level(high_security_level):
+    """These tests describe the High security level's rules (D111)."""

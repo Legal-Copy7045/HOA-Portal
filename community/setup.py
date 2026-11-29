@@ -30,7 +30,7 @@ from core import policy
 
 PERMISSION = "community.manage_rules"
 
-PROFILE, BRANDING, RULES, FEATURES, PEOPLE, SERVER, REVIEW = (
+PROFILE, BRANDING, RULES, FEATURES, PEOPLE, SERVER, REVIEW, SECURITY = (
     "profile",
     "branding",
     "rules",
@@ -38,6 +38,7 @@ PROFILE, BRANDING, RULES, FEATURES, PEOPLE, SERVER, REVIEW = (
     "people",
     "server",
     "review",
+    "security",
 )
 
 
@@ -269,6 +270,21 @@ STEPS: list[Step] = [
         "menu; its records are kept.",
         kind=FEATURES,
     ),
+    # D111/D112: the security level (a preset of the approval amounts and
+    # two-person rules) and initial setup mode, which ends when every step
+    # here is complete.
+    Step(
+        "security",
+        "Security level",
+        "How strict the portal's two-person rules are: High, Medium (the default) or Low. "
+        "Each level is a preset of the approval amounts and of who must agree; the board can "
+        "still record its own amounts on Community settings. Some steps always need two "
+        "people at every level. Raising the level takes effect at once; lowering it needs a "
+        "second board member and 7 days' notice. Initial setup mode, shown here, ends when "
+        "every step of this setup is complete.",
+        kind=SECURITY,
+        links=(("Security level", "security_level", "security.view"),),
+    ),
     Step(
         "people",
         "People and access",
@@ -488,6 +504,9 @@ def record_step(step_key: str, *, skipped: bool = False, actor, request=None) ->
             request,
             {"step": step_key, "run": run},
         )
+    from core import setup_mode
+
+    setup_mode.check_complete(actor=actor, request=request)  # D112: ends when all are done
     return run
 
 

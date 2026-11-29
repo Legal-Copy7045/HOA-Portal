@@ -62,6 +62,14 @@ def connect_teller(*, access_token: str, actor, request=None, provider=None) -> 
     """Store a Teller Connect enrollment: one connection per open bank account
     it gives access to. The token is encrypted before it is stored."""
     require(actor, "bank_feed.connect")
+    # Initial setup mode (D112): only Teller's sandbox, never a live bank.
+    from core import setup_mode
+    from ledger.bankfeeds.teller import environment
+
+    try:
+        setup_mode.refuse_live_bank_feed(environment())
+    except setup_mode.SetupModeError as exc:
+        raise BankFeedError(str(exc)) from exc
     token = (access_token or "").strip()
     if not token or len(token) > TOKEN_MAX or not token.isprintable() or " " in token:
         raise BankFeedError("Teller did not return a usable connection; try again.")

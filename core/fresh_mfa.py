@@ -4,7 +4,8 @@ four characters, and a board member's approval or refusal of a Stripe or
 Teller change.
 
 Fresh means allauth recorded a second-factor use in this session within the
-last ``WINDOW_SECONDS`` (5 minutes): a passkey (WebAuthn), or an
+last :func:`window_seconds`: 5 minutes at the High security level
+(``WINDOW_SECONDS``), 15 at Medium and Low (D111): a passkey (WebAuthn), or an
 authenticator-app code for a login that has no passkey yet. A password alone,
 an emailed code (allauth's "code" method) and a recovery code never count.
 Every save, approval and reveal checks again, so after the window the person
@@ -28,7 +29,17 @@ from django.core.exceptions import PermissionDenied
 from django.shortcuts import redirect
 from django.urls import reverse
 
-WINDOW_SECONDS = 5 * 60
+WINDOW_SECONDS = 5 * 60  # the High security level (D111)
+
+
+def window_seconds() -> int:
+    """How long a second-factor check stays fresh at the security level in
+    force (D111): 5 minutes at High, 15 at Medium and Low."""
+    from core import security_level
+
+    return security_level.fresh_mfa_seconds()
+
+
 SESSION_KEY = "account_authentication_methods"
 PASSKEY, APP = "webauthn", "totp"
 
@@ -78,7 +89,7 @@ def is_fresh(request, now: float | None = None) -> bool:
     if at is None:
         return False
     now = time.time() if now is None else now
-    return 0 <= now - at < WINDOW_SECONDS
+    return 0 <= now - at < window_seconds()
 
 
 def prompt_url(request, next_url: str) -> str:
@@ -102,7 +113,7 @@ def required(view):
                     request,
                     "Confirm it's you again with your "
                     + ("passkey" if has_passkey(request.user) else "authenticator app")
-                    + ": nothing was saved. The check lasts 5 minutes.",
+                    + f": nothing was saved. The check lasts {window_seconds() // 60} minutes.",
                 )
             return redirect(prompt_url(request, request.get_full_path()))
         return view(request, *args, **kwargs)

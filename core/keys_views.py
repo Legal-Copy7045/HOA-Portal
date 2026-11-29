@@ -136,7 +136,7 @@ def keys_connections(request):
             "fresh": fresh,
             "reveal_url": fresh_mfa.prompt_url(request, reverse("keys_connections")),
             "has_passkey": fresh_mfa.has_passkey(request.user),
-            "window_minutes": fresh_mfa.WINDOW_SECONDS // 60,
+            "window_minutes": fresh_mfa.window_seconds() // 60,
         },
     )
 

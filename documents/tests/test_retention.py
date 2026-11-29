@@ -290,3 +290,8 @@ def test_contract_documents_count_from_the_contract_end(board):
     )
     renewals.save_contract_terms(running, renewal="manual", file=pdf("pond.pdf"), actor=board)
     assert len(retention.due()) == 1  # the running contract's document is not due
+
+
+@pytest.fixture(autouse=True)
+def _at_high_security_level(high_security_level):
+    """These tests describe the High security level's rules (D111)."""

@@ -1,0 +1,420 @@
+"""Delayed with notice (D111): an action one board member takes that comes
+into effect after a notice period, unless another board member cancels it.
+
+Built once and used where the security level asks for it: disposing of
+records and W-9s past retention at Medium and Low (7 days), and lowering the
+security level (a second board member agrees first, then 7 days). Email and
+Gemini key changes at Medium and Low use the same idea inside Keys and
+connections' own records (24 hours, refusable), which already carry a wait.
+
+* Records are append-only: ``core.DelayedAction`` (what, by whom, the delay)
+  and ``core.DelayedActionEvent`` (agreed, cancelled, applied, failed).
+* Every board member is told when it is proposed, agreed, cancelled and when
+  it takes effect; open ones are in the board's My items.
+* Any board member may cancel it until it takes effect (the proposer too, as
+  a withdrawal). Cancelling needs ``delayed.cancel`` (board).
+* The worker applies due actions every 15 minutes (``core.tasks``);
+  :func:`apply_due` is also called when a page about one is shown.
+* In initial setup mode (D112) one board member with a fresh second factor
+  completes it at once (agreement and notice period included), recorded as
+  done alone in setup mode.
+
+A kind registers a :class:`Handler`; ``apply`` does the work and returns ""
+or a sentence saying why nothing was done (recorded as failed).
+"""
+
+from __future__ import annotations
+
+import datetime
+import logging
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from django.conf import settings
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+
+from core import policy
+
+logger = logging.getLogger(__name__)
+
+WAITING_AGREEMENT, WAITING, APPLIED, CANCELLED, FAILED = (
+    "waiting_agreement",
+    "waiting",
+    "applied",
+    "cancelled",
+    "failed",
+)
+WORDS = {
+    WAITING_AGREEMENT: "Waiting for a second board member",
+    WAITING: "Takes effect after the notice period",
+    APPLIED: "Took effect",
+    CANCELLED: "Cancelled",
+    FAILED: "Did not take effect",
+}
+OPEN = (WAITING_AGREEMENT, WAITING)
+
+
+class DelayedError(Exception):
+    """A refusal; the message is safe to show."""
+
+
+@dataclass(frozen=True)
+class Handler:
+    apply: Callable  # (action) -> "" or why nothing was done
+    url: Callable  # (action) -> the page about it
+    area: str = "Security"
+    on_cancel: Callable | None = None  # (action, actor) -> None
+    agree_needs_fresh: bool = False
+
+
+HANDLERS: dict[str, Handler] = {}
+
+
+def register(kind: str, handler: Handler) -> None:
+    HANDLERS[kind] = handler
+
+
+def _handlers() -> dict[str, Handler]:
+    if not HANDLERS:
+        from core import security_level
+
+        security_level.register()
+        from documents import retention
+        from operations import vendor_onboarding
+
+        retention.register_delayed()
+        vendor_onboarding.register_delayed()
+    return HANDLERS
+
+
+def handler(kind: str) -> Handler:
+    return _handlers()[kind]
+
+
+@dataclass
+class State:
+    action: object
+    state: str
+    effective_at: datetime.datetime | None
+    agreed_by_id: int | None = None
+    ended: object = None
+    alone: bool = False
+
+    @property
+    def words(self) -> str:
+        return WORDS[self.state]
+
+    @property
+    def is_open(self) -> bool:
+        return self.state in OPEN
+
+
+def state(action, events=None) -> State:
+    from core.models import DelayedActionEvent
+
+    K = DelayedActionEvent.Kind
+    events = list(action.events.all()) if events is None else events
+    end = next((e for e in events if e.kind in (K.CANCELLED, K.APPLIED, K.FAILED)), None)
+    agreed = next((e for e in events if e.kind == K.APPROVED), None)
+    alone = any(e.alone_in_setup_mode for e in events)
+    start = action.proposed_at
+    if action.approvals_needed:
+        start = agreed.at if agreed is not None else None
+    effective = start + datetime.timedelta(hours=action.delay_hours) if start is not None else None
+    if end is not None:
+        kind = {K.CANCELLED: CANCELLED, K.APPLIED: APPLIED, K.FAILED: FAILED}[end.kind]
+        return State(action, kind, end.at, getattr(agreed, "by_id", None), end, alone)
+    if start is None:
+        return State(action, WAITING_AGREEMENT, None, None, None, alone)
+    return State(action, WAITING, effective, getattr(agreed, "by_id", None), None, alone)
+
+
+def _actions(kind: str | None = None, target=None):
+    from core.models import DelayedAction
+
+    qs = DelayedAction.objects.prefetch_related("events").select_related("proposed_by")
+    if kind:
+        qs = qs.filter(kind=kind)
+    if target is not None:
+        qs = qs.filter(target_type=target._meta.label_lower, target_id=str(target.pk))
+    return qs
+
+
+def open_actions(kind: str | None = None, target=None) -> list:
+    return [a for a in _actions(kind, target) if state(a).is_open]
+
+
+def open_for(target, kind: str | None = None):
+    found = open_actions(kind, target)
+    return found[0] if found else None
+
+
+def recent(days: int = 30, limit: int = 20) -> list[State]:
+    since = timezone.now() - datetime.timedelta(days=days)
+    rows = list(_actions().order_by("-proposed_at", "-id")[: limit * 2])
+    out = [state(a) for a in rows]
+    return [s for s in out if s.is_open or s.action.proposed_at >= since][:limit]
+
+
+def _audit(action_name, actor=None, request=None, outcome="success", **metadata):
+    from audit.services import record_event
+
+    record_event(
+        action_name,
+        actor=None if actor is policy.SYSTEM else actor,
+        request=request,
+        outcome=outcome,
+        metadata=metadata,
+    )
+
+
+def name(user) -> str:
+    if user is None or user is policy.SYSTEM:
+        return "The system"
+    try:
+        from core.people import display_name
+
+        return display_name(user)
+    except Exception:  # a name is only a courtesy here
+        return "A board member"
+
+
+def when(at) -> str:
+    return timezone.localtime(at).strftime("%b %-d, %Y at %-I:%M %p")
+
+
+def tell_board(subject: str, body: str, link: str = "") -> None:
+    """Email every board member once the transaction commits."""
+    from comms.notify import mail_board
+    from community.services import board_emails
+
+    text = body + (f"\n\n{settings.PORTAL_BASE_URL}{link}" if link else "")
+
+    def go():
+        try:
+            mail_board(board_emails(), subject=subject, body=text)
+        except Exception as exc:  # the action stands; only the notice failed
+            logger.warning("delayed.board_not_told", extra={"exc_type": type(exc).__name__})
+
+    transaction.on_commit(go)
+
+
+def _url(action) -> str:
+    try:
+        return handler(action.kind).url(action)
+    except Exception:
+        return ""
+
+
+def propose(
+    kind: str,
+    *,
+    actor,
+    request=None,
+    target=None,
+    payload: dict | None = None,
+    summary: str,
+    delay_hours: int,
+    approvals_needed: int = 0,
+):
+    """Record the action and tell the board. In setup mode, one board member
+    with a fresh second factor completes it at once."""
+    from core import setup_mode
+    from core.models import DelayedAction
+
+    handler(kind)  # unknown kinds are refused before anything is written
+    with transaction.atomic():
+        action = DelayedAction.objects.create(
+            kind=kind,
+            target_type=target._meta.label_lower if target is not None else "",
+            target_id=str(target.pk) if target is not None else "",
+            payload=payload or {},
+            summary=summary[:200],
+            proposed_by=None if actor is policy.SYSTEM else actor,
+            approvals_needed=1 if approvals_needed else 0,
+            delay_hours=int(delay_hours),
+        )
+        _audit(
+            "delayed.proposed",
+            actor,
+            request,
+            kind=kind,
+            delayed_id=action.pk,
+            delay_hours=action.delay_hours,
+            approvals_needed=action.approvals_needed,
+        )
+        if setup_mode.may_act_alone(actor, request):
+            if action.approvals_needed:
+                _event(action, "approved", actor, alone=True)
+            setup_mode.record_alone(actor, request, f"delayed.{kind}", action)
+            _apply(action, actor=actor, request=request, alone=True)
+            return action
+        st = state(action)
+        if st.state == WAITING_AGREEMENT:
+            body = (
+                f"{name(actor)} proposed: {action.summary}. It needs a second board member to "
+                f"agree, then takes effect {action.delay_hours // 24} days later unless a board "
+                "member cancels it."
+            )
+        else:
+            body = (
+                f"{name(actor)} proposed: {action.summary}. It takes effect on "
+                f"{when(st.effective_at)} unless a board member cancels it before then."
+            )
+        tell_board(f"Notice: {action.summary}", body, _url(action))
+    return action
+
+
+def _event(action, kind, actor, *, note: str = "", alone: bool = False):
+    from core.models import DelayedActionEvent
+
+    return DelayedActionEvent.objects.create(
+        action=action,
+        kind=kind,
+        by=None if actor is None or actor is policy.SYSTEM else actor,
+        note=note[:300],
+        alone_in_setup_mode=alone,
+    )
+
+
+def agree(action, *, actor, request=None):
+    """A second board member (not the proposer) agrees; the notice period
+    starts now."""
+    from core import fresh_mfa, setup_mode
+
+    policy.require(actor, "delayed.cancel")
+    st = state(action)
+    if st.state != WAITING_AGREEMENT:
+        raise DelayedError(f"This is not waiting for agreement ({st.words.lower()}).")
+    alone = False
+    if action.proposed_by_id == getattr(actor, "pk", None):
+        if not setup_mode.may_act_alone(actor, request):
+            raise DelayedError(
+                setup_mode.refusal("A different board member must agree to what you proposed.")
+            )
+        alone = True
+    if handler(action.kind).agree_needs_fresh and (
+        request is None or not fresh_mfa.is_fresh(request)
+    ):
+        raise DelayedError(
+            "This needs a fresh check: confirm it's you with your passkey or authenticator app, "
+            "then try again."
+        )
+    alone = alone or setup_mode.may_act_alone(actor, request)
+    try:
+        with transaction.atomic():
+            _event(action, "approved", actor, alone=alone)
+            _audit("delayed.agreed", actor, request, kind=action.kind, delayed_id=action.pk)
+            if alone:
+                setup_mode.record_alone(actor, request, f"delayed.{action.kind}", action)
+                _apply(action, actor=actor, request=request, alone=True)
+            else:
+                st = state(action, list(action.events.all()))
+                tell_board(
+                    f"Agreed: {action.summary}",
+                    f"{name(actor)} agreed to: {action.summary} (proposed by "
+                    f"{name(action.proposed_by)}). It takes effect on {when(st.effective_at)} "
+                    "unless a board member cancels it before then.",
+                    _url(action),
+                )
+    except IntegrityError as exc:
+        raise DelayedError("This has already been agreed.") from exc
+    return state(action)
+
+
+def cancel(action, *, actor, request=None, note: str = "", _system: bool = False):
+    """Any board member cancels it before it takes effect."""
+    if not _system:
+        policy.require(actor, "delayed.cancel")
+    st = state(action)
+    if not st.is_open:
+        raise DelayedError(f"This can no longer be cancelled ({st.words.lower()}).")
+    note = " ".join((note or "").split())[:300]
+    try:
+        with transaction.atomic():
+            _event(action, "cancelled", actor, note=note)
+            hook = handler(action.kind).on_cancel
+            if hook is not None:
+                hook(action, actor)
+            _audit("delayed.cancelled", actor, request, kind=action.kind, delayed_id=action.pk)
+            tell_board(
+                f"Cancelled: {action.summary}",
+                f"{name(actor)} cancelled: {action.summary} (proposed by "
+                f"{name(action.proposed_by)}). Nothing was changed."
+                + (f" Reason: {note}" if note else ""),
+                _url(action),
+            )
+    except IntegrityError as exc:
+        raise DelayedError("This has already ended.") from exc
+    return state(action)
+
+
+def _apply(action, *, actor=None, request=None, alone: bool = False) -> State:
+    """Carry the action out now (inside the caller's transaction)."""
+    why = handler(action.kind).apply(action)
+    kind = "failed" if why else "applied"
+    _event(action, kind, actor, note=why or "", alone=alone)
+    _audit(
+        "delayed.applied" if not why else "delayed.failed",
+        actor,
+        request,
+        kind=action.kind,
+        delayed_id=action.pk,
+        alone_in_setup_mode=alone,
+    )
+    words = (
+        f"Took effect: {action.summary} (proposed by {name(action.proposed_by)})."
+        if not why
+        else f"Did not take effect: {action.summary}. {why}"
+    )
+    if alone:
+        words += " Done at once by one board member in initial setup mode."
+    tell_board(("Took effect: " if not why else "Not done: ") + action.summary, words, _url(action))
+    return state(action)
+
+
+def apply_due(now=None) -> int:
+    """Carry out every open action whose notice period has passed."""
+    now = now or timezone.now()
+    done = 0
+    for action in _actions().order_by("proposed_at", "id"):
+        st = state(action)
+        if st.state != WAITING or st.effective_at is None or st.effective_at > now:
+            continue
+        try:
+            with transaction.atomic():
+                from core.models import DelayedAction
+
+                DelayedAction.objects.select_for_update().filter(pk=action.pk).exists()
+                if state(action, list(action.events.all())).state != WAITING:
+                    continue
+                _apply(action)
+                done += 1
+        except IntegrityError:
+            continue  # applied by another process a moment ago
+    return done
+
+
+def board_items(user) -> list:
+    """My items: open notices a board member may cancel or agree to."""
+    if not policy.can(user, "delayed.cancel"):
+        return []
+    from core.my_items import Item
+
+    items = []
+    for action in open_actions():
+        st = state(action)
+        mine = action.proposed_by_id == user.pk
+        if st.state == WAITING_AGREEMENT:
+            if mine:
+                continue
+            title, detail, due = action.summary, "Needs a second board member to agree", None
+        else:
+            title = action.summary
+            detail = f"Takes effect {when(st.effective_at)} unless a board member cancels it"
+            due = timezone.localdate(st.effective_at)
+        items.append(
+            Item("Security", title, detail, _url(action) or "", "warning", due, nav="", icon="lock")
+        )
+    return items

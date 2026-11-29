@@ -875,3 +875,8 @@ def test_the_page_warns_when_the_kek_is_missing(client, admin, settings):
 def test_system_status_links_to_the_page(client, admin):
     client.force_login(admin)
     assert reverse("keys_connections") in client.get(reverse("system_status")).content.decode()
+
+
+@pytest.fixture(autouse=True)
+def _at_high_security_level(high_security_level):
+    """These tests describe the High security level's rules (D111)."""

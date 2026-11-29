@@ -77,7 +77,18 @@ from operations.models import (
 logger = logging.getLogger(__name__)
 
 FEATURE = "vendor_onboarding"
-APPROVALS_NEEDED = 2
+APPROVALS_NEEDED = 2  # at the High security level (D111); see approvals_needed()
+
+
+def approvals_needed() -> int:
+    """Board approvals that activate a vendor (D111): two at High, one at
+    Medium and Low. Never the board member who sent the link, nor anyone
+    named in the conflict-of-interest disclosure, at any level."""
+    from core import security_level
+
+    return security_level.vendor_approvals_needed()
+
+
 MAX_FILE_BYTES = 10 * 1024 * 1024
 MAX_FILES_PER_ROUND = 30
 SESSION_SECONDS = 2 * 60 * 60
@@ -1191,14 +1202,23 @@ def approvers(submission: OnboardingSubmission) -> set[int]:
     )
 
 
-def approval_refusal(rnd: OnboardingRound, actor) -> str | None:
-    """Why ``actor`` may not approve (shown before any button), or None."""
+def approval_refusal(rnd: OnboardingRound, actor, request=None) -> str | None:
+    """Why ``actor`` may not approve (shown before any button), or None. In
+    initial setup mode (D112) a board member with a fresh second factor
+    completes it alone, even after sending the link."""
+    from core import setup_mode
+
     if actor is SYSTEM:
         return None
     if not policy.can(actor, "vendor.onboarding_approve"):
         return "Only board members approve vendors."
-    if rnd.created_by_id == actor.pk:
-        return "You sent this vendor its onboarding link; two other board members approve it."
+    if rnd.created_by_id == actor.pk and not setup_mode.may_act_alone(actor, request):
+        who = (
+            "two other board members approve"
+            if approvals_needed() > 1
+            else "another board member approves"
+        )
+        return setup_mode.refusal(f"You sent this vendor its onboarding link; {who} it.")
     if person_conflicted(actor, rnd.vendor_id):
         return (
             "You are named in this vendor's conflict-of-interest disclosure: other board "
@@ -1206,7 +1226,7 @@ def approval_refusal(rnd: OnboardingRound, actor) -> str | None:
         )
     submission = latest_submission(rnd)
     if submission is not None and actor.pk in approvers(submission):
-        return (
+        return setup_mode.refusal(
             "You have approved this submission; a different board member gives the second approval."
         )
     return None
@@ -1230,9 +1250,12 @@ def approve(rnd: OnboardingRound, *, actor, note: str = "", request=None) -> Onb
         rnd = OnboardingRound.objects.select_for_update().get(pk=rnd.pk)
         if rnd.status != RoundStatus.SUBMITTED:
             raise OnboardingError("Only a submitted onboarding can be approved.")
-        problem = approval_refusal(rnd, actor)
+        problem = approval_refusal(rnd, actor, request)
         if problem:
             raise OnboardingError(problem)
+        from core import setup_mode
+
+        alone = setup_mode.may_act_alone(actor, request)
         submission = latest_submission(rnd)
         try:
             with transaction.atomic():
@@ -1254,10 +1277,12 @@ def approve(rnd: OnboardingRound, *, actor, note: str = "", request=None) -> Onb
                 "submission_id": submission.pk,
                 "decision": Decision.APPROVE,
                 "have": have,
-                "need": APPROVALS_NEEDED,
+                "need": approvals_needed(),
             },
         )
-        if have >= APPROVALS_NEEDED:
+        if have >= approvals_needed() or alone:
+            if have < approvals_needed() or rnd.created_by_id == actor.pk:
+                setup_mode.record_alone(actor, request, "vendor.onboarding_approve", rnd)
             _activate(rnd, submission, request=request)
             rnd.refresh_from_db()
     return rnd
@@ -1622,6 +1647,11 @@ def retention_due(on: datetime.date | None = None) -> list[dict]:
 
 
 def propose_disposal(vf: VendorFile, *, reason: str, actor, request=None) -> VendorFileDisposal:
+    """Propose disposing of a vendor document past retention. At High a
+    second board member confirms; at Medium and Low it takes effect after a
+    7-day notice to the board, any of whom may cancel it (D111)."""
+    from core import delayed, security_level
+
     require(actor, "vendor.w9_dispose")
     if vf.pk not in {r["file"].pk for r in retention_due()}:
         raise OnboardingError("This document isn't past its retention period.")
@@ -1633,25 +1663,97 @@ def propose_disposal(vf: VendorFile, *, reason: str, actor, request=None) -> Ven
                 by=actor,
                 reason=(reason or "Retention ended")[:200],
             )
+            record_event(
+                "vendor.document_disposal",
+                actor=actor,
+                request=request,
+                target=vf.round.vendor,
+                metadata={"file_id": vf.pk, "step": "propose"},
+            )
+            if not security_level.disposal_two_people():
+                delayed.propose(
+                    W9_DELAYED_KIND,
+                    actor=actor,
+                    request=request,
+                    target=vf,
+                    summary="Dispose of a vendor document past its retention period",
+                    delay_hours=security_level.DISPOSAL_DELAY_HOURS,
+                )
     except IntegrityError as exc:
         raise OnboardingError("Disposal is already proposed.") from exc
-    record_event(
-        "vendor.document_disposal",
-        actor=actor,
-        request=request,
-        target=vf.round.vendor,
-        metadata={"file_id": vf.pk, "step": "propose"},
-    )
     return row
 
 
+W9_DELAYED_KIND = "vendor.w9_disposal"
+
+
+def _confirm_row(vf, by, reason):
+    row = VendorFileDisposal.objects.create(
+        file=vf, step=DisposalStep.CONFIRM, by=by, reason=reason
+    )
+    name, storage = vf.file.name, vf.file.storage
+    transaction.on_commit(lambda: storage.delete(name))
+    return row
+
+
+def _apply_w9_delayed(action) -> str:
+    vf = VendorFile.objects.filter(pk=int(action.target_id)).first()
+    if vf is None:
+        return "The document no longer exists."
+    if vf.disposals.filter(step=DisposalStep.CONFIRM).exists():
+        return "The document had already been disposed of."
+    if vf.pk not in {r["file"].pk for r in retention_due()}:
+        return "The document is no longer past its retention period."
+    proposal = vf.disposals.filter(step=DisposalStep.PROPOSE).first()
+    _confirm_row(vf, action.proposed_by, proposal.reason if proposal else "Retention ended")
+    record_event(
+        "vendor.document_disposal",
+        actor=None,
+        target=vf.round.vendor,
+        metadata={"file_id": vf.pk, "step": "confirm"},
+    )
+    return ""
+
+
+def _url_w9_delayed(action) -> str:
+    from django.urls import reverse
+
+    return reverse("vendor_w9_retention")
+
+
+def register_delayed() -> None:
+    from core import delayed
+
+    delayed.register(
+        W9_DELAYED_KIND,
+        delayed.Handler(apply=_apply_w9_delayed, url=_url_w9_delayed, area="Vendors"),
+    )
+
+
 def confirm_disposal(vf: VendorFile, *, actor, request=None) -> VendorFileDisposal:
+    """A second board member confirms (at any level, sooner than a notice
+    period); in initial setup mode the proposer alone with a fresh second
+    factor (D112)."""
+    from core import delayed, setup_mode
+
     require(actor, "vendor.w9_dispose")
     proposal = vf.disposals.filter(step=DisposalStep.PROPOSE).first()
     if proposal is None:
         raise OnboardingError("Another board member must propose the disposal first.")
+    alone = False
     if proposal.by_id == actor.pk:
-        raise OnboardingError("A different board member confirms the disposal.")
+        if not setup_mode.may_act_alone(actor, request):
+            pending = delayed.open_for(vf, W9_DELAYED_KIND)
+            if pending is not None:
+                raise OnboardingError(
+                    "Your proposal takes effect on "
+                    f"{delayed.when(delayed.state(pending).effective_at)} unless a board member "
+                    "cancels it; another board member may confirm it sooner."
+                )
+            raise OnboardingError(
+                setup_mode.refusal("A different board member confirms the disposal.")
+            )
+        alone = True
     if vf.pk not in {r["file"].pk for r in retention_due()}:
         raise OnboardingError("This document isn't past its retention period.")
     try:
@@ -1659,6 +1761,13 @@ def confirm_disposal(vf: VendorFile, *, actor, request=None) -> VendorFileDispos
             row = VendorFileDisposal.objects.create(
                 file=vf, step=DisposalStep.CONFIRM, by=actor, reason=proposal.reason
             )
+            pending = delayed.open_for(vf, W9_DELAYED_KIND)
+            if pending is not None:
+                delayed.cancel(
+                    pending, actor=actor, request=request, note="Confirmed.", _system=True
+                )
+            if alone:
+                setup_mode.record_alone(actor, request, "vendor.w9_dispose", vf)
     except IntegrityError as exc:
         raise OnboardingError("Already disposed of.") from exc
     vf.file.storage.delete(vf.file.name)
@@ -1866,7 +1975,7 @@ def my_items(user) -> list:
                 Item(
                     "Vendors",
                     f"Review vendor onboarding: {rnd.vendor.name}",
-                    f"{have} of {APPROVALS_NEEDED} approvals · submitted "
+                    f"{have} of {approvals_needed()} approvals · submitted "
                     f"{short_date(timezone.localdate(rnd.status_changed_at))}",
                     reverse("vendor_onboarding_review", args=[rnd.pk]),
                     "warning",

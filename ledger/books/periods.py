@@ -250,10 +250,19 @@ def request_reopen(close: PeriodClose, *, reason: str, actor, request=None) -> P
 def decide_reopen(
     req: PeriodReopenRequest, *, approve: bool, note: str = "", actor, request=None
 ) -> PeriodReopenDecision:
-    """A board member other than the one who asked approves or declines."""
+    """A board member other than the one who asked approves or declines.
+    Always two people at every security level (D111); in initial setup mode
+    (D112) the one who asked, with a fresh second factor."""
+    from core import setup_mode
+
     require(actor, "books.reopen_approve")
+    alone = False
     if req.requested_by_id == actor.pk:
-        raise PeriodError("Another board member must decide a reopen you asked for.")
+        if not (approve and setup_mode.may_act_alone(actor, request)):
+            raise PeriodError(
+                setup_mode.refusal("Another board member must decide a reopen you asked for.")
+            )
+        alone = True
     note = (note or "").strip()
     if not approve and len(note) < 3:
         raise PeriodError("Say why the reopen is declined.")
@@ -264,6 +273,8 @@ def decide_reopen(
         decision = PeriodReopenDecision.objects.create(
             request=req, approved=bool(approve), note=note[:2000], decided_by=actor
         )
+        if alone:
+            setup_mode.record_alone(actor, request, "books.reopen_approve", req)
     record_event(
         "books.reopen_approved" if approve else "books.reopen_declined",
         actor=actor,

@@ -341,6 +341,8 @@ MEMBER_READS = {
                 "special_assessment.view",
                 "reimbursement.view_all",
                 "vendor_check.view",
+                # D111/D112: the security level and setup mode (read only).
+                "security.view",
             },
         ),
         ("arc", MEMBER_READS | {"arc.view_all", "arc.intake", "arc.decide"}),
@@ -358,6 +360,9 @@ MEMBER_READS = {
                 "system.manage_keys",
                 # Demo mode (D97, POC only)
                 "demo.switch",
+                # D111/D112: see the level; re-enter setup mode on the POC.
+                "security.view",
+                "setup_mode.reenter",
             },
         ),
         # Former owners read their old requests inside My history.

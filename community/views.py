@@ -560,12 +560,15 @@ def community_settings(request):
     from community.rule_input import citation_example, example_value
     from community.rules import (
         REGISTRY,
+        default_of,
         group_title,
+        preset_note,
         rule_origin,
         unit_suffix,
         value_display,
     )
     from community.terms import charge_term, term_text
+    from core import security_level
 
     rows = {r.key: r for r in GoverningRule.objects.all()}
     needing = {s.key for s in rules_needing_attention()}
@@ -576,7 +579,7 @@ def community_settings(request):
         row = rows.get(spec.key)
         guide = pa_law.guide(spec.key)
         origin = rule_origin(spec.key)
-        raw = row.value if row and row.value != "" else (spec.default or "")
+        raw = row.value if row and row.value != "" else (default_of(spec) or "")
         effective = raw or (guide.fallback if guide and origin == "pa_law" else "")
         # As people read it everywhere: "$75.00", "51%", "3%" (value_display).
         shown = value_display(spec, effective)
@@ -601,6 +604,7 @@ def community_settings(request):
                 "origin": origin,
                 "needs_attention": spec.key in needing,
                 "unit": MONEY_UNITS.get(spec.key, ""),
+                "preset_note": preset_note(spec.key, row.value if row else None),
             }
         )
     # Rules that need attention come first: their groups first, and first
@@ -643,6 +647,7 @@ def community_settings(request):
             "booking_rules_on": _booking_rules_on(request),
             "area_form": forms.CommonAreaForm(),
             "can_edit": policy.can(request.user, "community.manage_rules"),
+            "security_level": security_level.label(),
         },
     )
 

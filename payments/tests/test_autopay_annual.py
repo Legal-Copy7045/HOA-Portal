@@ -675,3 +675,8 @@ def test_a_sale_ends_annual_autopay_and_the_credit_stays_with_the_seller(
     assert allocation.unapplied_credit(aw["lot"].pk, account=seller.pk) == credit
     assert allocation.unapplied_credit(aw["lot"].pk, account=buyer_account.pk) == 0
     assert autopay.state(buyer_account.pk).status == autopay.OFF
+
+
+@pytest.fixture(autouse=True)
+def _at_high_security_level(high_security_level):
+    """These tests describe the High security level's rules (D111)."""

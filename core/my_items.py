@@ -115,6 +115,7 @@ AREA_NAV = {
     "Paper mail": "paper_mail",
     # Not in the sidebar: counted only in My items' own total.
     "Keys and connections": "",
+    "Security": "security_level",
     "Sign-in and security": "",
 }
 
@@ -142,6 +143,7 @@ AREA_ICONS = {
     "Setup": "sliders",
     "Paper mail": "mail",
     "Keys and connections": "key",
+    "Security": "lock",
     "Sign-in and security": "key",
 }
 
@@ -169,6 +171,7 @@ AREAS = [
     "People",
     "Paper mail",
     "Keys and connections",
+    "Security",
     "Setup",
     "Sign-in and security",
 ]
@@ -1040,6 +1043,10 @@ def items_for(user) -> list[Item]:
     from core import credentials
 
     out.extend(credentials.board_items(user))
+    # Delayed-with-notice actions (D111) a board member may agree to or cancel.
+    from core import delayed
+
+    out.extend(delayed.board_items(user))
 
     order = {a: i for i, a in enumerate(AREAS)}
     out.sort(key=lambda i: (order.get(i.area, 99), not i.overdue, i.due or datetime.date.max))

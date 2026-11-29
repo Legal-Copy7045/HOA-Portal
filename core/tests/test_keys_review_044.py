@@ -474,3 +474,8 @@ def test_error_reports_hide_the_credentials_kek(settings, rf):
         get_default_exception_reporter_filter.cache_clear()
     assert safe["CREDENTIALS_KEK"] != settings.CREDENTIALS_KEK
     assert "*" in safe["CREDENTIALS_KEK"]
+
+
+@pytest.fixture(autouse=True)
+def _at_high_security_level(high_security_level):
+    """These tests describe the High security level's rules (D111)."""

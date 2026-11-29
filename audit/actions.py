@@ -953,6 +953,57 @@ _SPECS = [
     ),
     _spec("records.disposal_declined", "Records disposal declined", "request_id"),
     _spec("records.retention_scan", "Nightly records retention check", "due", "held", "removed"),
+    # Security level (D111) and initial setup mode (D112): levels, kinds and ids only.
+    _spec(
+        "security.level_changed",
+        "Security level changed",
+        "level",
+        "previous",
+        "how",
+        "delayed_id",
+    ),
+    _spec(
+        "security.level_lowering_proposed",
+        "Lowering the security level proposed",
+        "level",
+        "previous",
+        "delayed_id",
+    ),
+    _spec(
+        "delayed.proposed",
+        "Action proposed to take effect after a notice period",
+        "kind",
+        "delayed_id",
+        "delay_hours",
+        "approvals_needed",
+    ),
+    _spec("delayed.agreed", "Delayed action agreed by a second board member", "kind", "delayed_id"),
+    _spec("delayed.cancelled", "Delayed action cancelled", "kind", "delayed_id"),
+    _spec(
+        "delayed.applied",
+        "Delayed action took effect",
+        "kind",
+        "delayed_id",
+        "alone_in_setup_mode",
+    ),
+    _spec(
+        "delayed.failed",
+        "Delayed action could not take effect",
+        "kind",
+        "delayed_id",
+        "alone_in_setup_mode",
+    ),
+    _spec("setup_mode.started", "Initial setup mode started", "reason"),
+    _spec("setup_mode.ended", "Initial setup mode ended", "how"),
+    _spec("setup_mode.reentered", "Initial setup mode entered again (POC only)"),
+    _spec(
+        "setup_mode.approved_alone",
+        "A step needing two people completed by one board member in setup mode",
+        "action",
+        "target_type",
+        "target_id",
+    ),
+    _spec("setup_mode.refused", "Refused in initial setup mode", "what"),
 ]
 
 ACTIONS: dict[str, ActionSpec] = {spec.name: spec for spec in _SPECS}
