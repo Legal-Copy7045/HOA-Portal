@@ -12,7 +12,7 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
-from core.append_only import AppendOnlyModel
+from core.append_only import AppendOnlyError, AppendOnlyModel
 
 
 class SimpleFINAccount(models.Model):
@@ -106,6 +106,40 @@ class ImportStatus(models.TextChoices):
     DISCARDED = "discarded", "Discarded"
 
 
+# Once an import is committed (or discarded) its record is final (SEC-005):
+# the model refuses changes here, a trigger refuses them in the database
+# (migration 0031), and the runtime role may never delete an import.
+FINAL_STATUSES = ("committed", "discarded")
+
+
+class StatementImportQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        if self.filter(status__in=FINAL_STATUSES).exists():
+            raise AppendOnlyError("A committed or discarded statement import cannot be changed")
+        return super().update(**kwargs)
+
+    def delete(self):
+        raise AppendOnlyError("Statement imports are kept with their file")
+
+
+class StatementImportLineQuerySet(models.QuerySet):
+    def _refuse_committed(self, what: str) -> None:
+        if self.filter(statement__status="committed").exists():
+            raise AppendOnlyError(f"The lines of a committed statement import cannot be {what}")
+
+    def update(self, **kwargs):
+        self._refuse_committed("changed")
+        return super().update(**kwargs)
+
+    def delete(self):
+        self._refuse_committed("deleted")
+        return super().delete()
+
+    def bulk_update(self, objs, fields, batch_size=None):
+        self._refuse_committed("changed")
+        return super().bulk_update(objs, fields, batch_size=batch_size)
+
+
 class StatementImport(models.Model):
     """One uploaded statement file for one association bank account. The
     original file is kept as its evidence (an Attachment, checked, scanned
@@ -147,11 +181,21 @@ class StatementImport(models.Model):
     )
     committed_at = models.DateTimeField(null=True, blank=True)
 
+    objects = StatementImportQuerySet.as_manager()
+
     class Meta:
         ordering = ["-uploaded_at", "-id"]
 
     def __str__(self) -> str:
         return f"statement import #{self.pk}"
+
+    def save(self, *args, **kwargs) -> None:
+        if (
+            not self._state.adding
+            and type(self)._base_manager.filter(pk=self.pk, status__in=FINAL_STATUSES).exists()
+        ):
+            raise AppendOnlyError("A committed or discarded statement import cannot be changed")
+        super().save(*args, **kwargs)
 
     def delete(self, *args, **kwargs):
         raise PermissionError("Statement imports are kept with their file.")
@@ -183,11 +227,28 @@ class StatementImportLine(models.Model):
     problem = models.CharField(max_length=120, blank=True)
     include = models.BooleanField(default=True)
 
+    objects = StatementImportLineQuerySet.as_manager()
+
     class Meta:
         ordering = ["row", "id"]
 
     def __str__(self) -> str:
         return f"import line #{self.pk}"
+
+    def save(self, *args, **kwargs) -> None:
+        if self._committed():
+            raise AppendOnlyError("The lines of a committed statement import cannot be changed")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        if self._committed():
+            raise AppendOnlyError("The lines of a committed statement import cannot be deleted")
+        return super().delete(*args, **kwargs)
+
+    def _committed(self) -> bool:
+        return StatementImport._base_manager.filter(
+            pk=self.statement_id, status="committed"
+        ).exists()
 
 
 class StatementMapping(models.Model):

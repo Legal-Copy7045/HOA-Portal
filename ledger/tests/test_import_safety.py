@@ -375,3 +375,75 @@ def test_a_forty_dollar_deposit_needs_its_reference_to_be_suggested(w):
     )
     deposit.refresh_from_db()
     assert deposit.deposited_on == day  # a match never moves a date
+
+
+# --- A committed import is final (SEC-005) ---------------------------------------------------
+
+
+def test_a_committed_import_and_its_lines_are_final(w):
+    from core.append_only import AppendOnlyError
+    from ledger.bankfeeds.models import StatementImport, StatementImportLine
+
+    draft = _import(w, _csv((2026, 3)))
+    imports.set_included(draft, [], actor=w["manager"])  # a preview still changes
+    StatementImport.objects.filter(pk=draft.pk).update(missing_note="")
+    imports.set_included(draft, draft.lines.values_list("pk", flat=True), actor=w["manager"])
+    _commit(w, draft)
+    imp = StatementImport.objects.get(pk=draft.pk)
+    line = imp.lines.first()
+    for attempt in (
+        lambda: imp.save(),
+        lambda: StatementImport.objects.filter(pk=imp.pk).update(missing_note="x"),
+        lambda: StatementImport.objects.filter(pk=imp.pk).delete(),
+        lambda: line.save(),
+        lambda: line.delete(),
+        lambda: imp.lines.update(include=False),
+        lambda: imp.lines.all().delete(),
+        lambda: StatementImportLine.objects.bulk_update([line], ["include"]),
+    ):
+        with pytest.raises(AppendOnlyError):
+            attempt()
+    with pytest.raises(BankFeedError, match="finished"):
+        imports.discard(imp, actor=w["manager"])
+    # The database refuses too, whatever code runs.
+    for statement, params in (
+        ("UPDATE ledger_statementimport SET missing_note = 'x' WHERE id = %s", [imp.pk]),
+        ("UPDATE ledger_statementimport SET status = 'preview' WHERE id = %s", [imp.pk]),
+        ("DELETE FROM ledger_statementimport WHERE id = %s", [imp.pk]),
+        ("UPDATE ledger_statementimportline SET include = false WHERE id = %s", [line.pk]),
+        ("DELETE FROM ledger_statementimportline WHERE id = %s", [line.pk]),
+        (
+            "INSERT INTO ledger_statementimportline (statement_id, row, posted_on, amount_cents,"
+            " description, check_number, bank_id, duplicate_kind, duplicate_in_file, problem,"
+            " include) VALUES (%s, 99, '2026-03-02', 100, '', '', 'x', '', false, '', true)",
+            [imp.pk],
+        ),
+    ):
+        with pytest.raises(DatabaseError), transaction.atomic(), connection.cursor() as cursor:
+            cursor.execute(statement, params)
+    imp.refresh_from_db()
+    assert imp.status == "committed" and imp.lines.count() == HOMES
+
+
+def test_a_discarded_import_is_final_but_its_preview_lines_go(w):
+    from core.append_only import AppendOnlyError
+    from ledger.bankfeeds.models import StatementImport
+
+    imp = _import(w, _csv((2026, 4)))
+    imports.discard(imp, actor=w["manager"])
+    imp = StatementImport.objects.get(pk=imp.pk)
+    assert imp.status == "discarded" and not imp.lines.exists()
+    with pytest.raises(AppendOnlyError):
+        imp.save()
+    with pytest.raises(DatabaseError), transaction.atomic(), connection.cursor() as cursor:
+        cursor.execute(
+            "UPDATE ledger_statementimport SET status = 'preview' WHERE id = %s", [imp.pk]
+        )
+
+
+def test_the_runtime_role_cannot_delete_a_statement_import(w, app_role_connection):
+    import psycopg
+
+    imp = _import(w, _csv((2026, 5)))
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        app_role_connection.execute("DELETE FROM ledger_statementimport WHERE id = %s", [imp.pk])
