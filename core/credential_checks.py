@@ -416,7 +416,19 @@ def _simplefin() -> TestResult:
         feed.note_request(FetchKind.TEST, ok=False, code=exc.code, http_status=exc.status)
         return failed(exc.code, str(exc))
     feed.note_request(FetchKind.TEST, ok=True, accounts=len(snap.accounts))
-    return passed(f"SimpleFIN Bridge ({host}) answered: {len(snap.accounts)} account(s).", host)
+    ref = simplefin.login_ref(host, snap.accounts)
+    if not ref:
+        return failed(
+            "no_accounts",
+            f"SimpleFIN Bridge ({host}) answered but listed no account, so the bank login cannot "
+            "be checked. Connect the association's accounts on SimpleFIN Bridge first.",
+        )
+    names = ", ".join(
+        a.name + (f" ending {a.last_four}" if a.last_four else "") for a in snap.accounts[:6]
+    )
+    return passed(
+        f"SimpleFIN Bridge ({host}) answered: {len(snap.accounts)} account(s): {names}.", ref
+    )
 
 
 @sensitive_variables("values", "token", "access")
@@ -448,19 +460,21 @@ PREPARE_SAVE = {"simplefin": _simplefin_claim}
 
 @sensitive_variables("values")
 def after_prepare(service_key: str, values: dict, before: TestResult) -> TestResult:
-    """The test on the exchanged value. A claimed Setup Token cannot be
-    claimed again, so a failed account list does not lose it: the claim
-    itself proved the bridge issued the access for its host."""
+    """The test on the exchanged value: its account list says which bank
+    login it is (the pin, EXP-004). When the list cannot be read the login
+    cannot be checked against the pin, so nothing is saved: a new Setup Token
+    is made and saved again (a claimed one cannot be claimed twice)."""
     result = run(service_key, values)
     if result.ok:
         return result
     from ledger.bankfeeds import simplefin
 
     host = simplefin.host_of(values.get("SIMPLEFIN_ACCESS_URL", "")) or before.account_ref
-    return passed(
-        f"The Setup Token was claimed at {host}; the account list could not be read just now "
-        f"({result.code}), so the first sync tries again.",
-        host,
+    return failed(
+        result.code,
+        f"The Setup Token was claimed at {host}, but its accounts could not be read just now "
+        f"({result.code}), so which bank login it is cannot be checked and nothing was saved. "
+        "Make a new Setup Token on SimpleFIN Bridge and save it again in a few minutes.",
     )
 
 

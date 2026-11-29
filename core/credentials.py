@@ -110,7 +110,7 @@ class Service:
     # SimpleFIN; email and Gemini too since review EXP-001 (0.44.0), because the
     # relay carries every sign-in link and invitation.
     approval: bool = False
-    pinned: str = ""  # what the pin is ("Stripe account", "SimpleFIN Bridge host")
+    pinned: str = ""  # what the pin is ("Stripe account", "SimpleFIN bank login")
     feature: str = ""  # the optional feature that uses it, if any
     generated: bool = False  # made in the portal, nothing typed (vendor key)
     # Where the secrets go (host, port, user, region): when one of these
@@ -204,8 +204,12 @@ SERVICES: tuple[Service, ...] = (
     # SimpleFIN Bridge (D123, replacing Teller): the sysadmin pastes a
     # Setup Token; the portal claims it once on save (credential_checks.
     # PREPARE_SAVE) and seals only the Access URL it gets back. The pin is
-    # the bridge host, not the per-token user name (a new token always has a
-    # new one), so reconnecting stays a one-approval change.
+    # the bank login (0.48.0 review EXP-004): the bridge host and a
+    # fingerprint of the accounts the Access URL lists
+    # (simplefin.login_ref), not the per-token user name (a new token always
+    # has a new one). Reconnecting the same login stays a one-approval
+    # change; another login (another SimpleFIN account, or one with other
+    # bank accounts) is a pin change: two board members and the wait.
     Service(
         "simplefin",
         "Bank feed (SimpleFIN Bridge)",
@@ -221,7 +225,7 @@ SERVICES: tuple[Service, ...] = (
             ),
         ),
         approval=True,
-        pinned="SimpleFIN Bridge host",
+        pinned="SimpleFIN bank login",
         feature="bank_feeds",
     ),
     Service(

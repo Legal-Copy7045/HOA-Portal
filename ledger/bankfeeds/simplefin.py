@@ -408,6 +408,21 @@ def _account(row: dict) -> Account | None:
     return account
 
 
+def login_ref(host: str, accounts) -> str:
+    """What the Keys and connections pin holds for SimpleFIN (EXP-004): the
+    bridge host and a fingerprint of the bank login behind the Access URL,
+    the set of its accounts (SimpleFIN account id and institution). The
+    Access URL's own user name is new with every Setup Token, so it cannot be
+    the pin; the accounts are the same for a reconnect of the same bank login
+    and differ for anyone else's. "" when no account was listed."""
+    import hashlib
+
+    rows = sorted({f"{a.org_name}|{a.external_id}" for a in accounts if a.external_id})
+    if not host or not rows:
+        return ""
+    return f"{host}#{hashlib.sha256(chr(10).join(rows).encode()).hexdigest()[:16]}"
+
+
 def parse_accounts(body: bytes) -> Snapshot:
     try:
         data = json.loads(body, parse_float=Decimal)
