@@ -124,10 +124,32 @@ def evidence(imp: StatementImport):
     return attachments_for(imp).filter(label=EVIDENCE_LABEL).first()
 
 
+class ScanPending(BankFeedError):
+    """The statement has no clean malware scan yet: nothing reads it."""
+
+
+SCAN_WAITING = (
+    "The file has not passed its malware scan yet. It is read once the scan is clean: "
+    "come back to this page in a few minutes."
+)
+
+
+def scan_clean(imp: StatementImport) -> bool:
+    from documents.attachments import current_scan
+    from documents.services import scan_allows_download
+
+    att = evidence(imp)
+    return att is not None and scan_allows_download(current_scan(att))
+
+
 def file_bytes(imp: StatementImport) -> bytes:
+    """The statement's bytes, only once its malware scan is clean (EXP-002):
+    nothing parses the file or sends it to Gemini before."""
     att = evidence(imp)
     if att is None:
         raise BankFeedError("The statement file is missing.")
+    if not scan_clean(imp):
+        raise ScanPending(SCAN_WAITING)
     limit = MAX_BYTES[imp.kind]
     with att.file.open("rb") as handle:
         data = handle.read(limit + 1)
@@ -712,6 +734,10 @@ def start(
         target=imp,
         metadata={"connection_id": conn.pk, "import_id": imp.pk, "kind": kind},
     )
+    if not scan_clean(imp):
+        # Scanner unavailable (the rescan is queued): read it once it is clean
+        # (``read_when_scanned``), never before (EXP-002).
+        return StatementImport.objects.get(pk=imp.pk)
     try:
         _read(imp, actor=actor)
     except BankFeedError:
@@ -719,6 +745,28 @@ def start(
             discard(imp, actor=actor, request=request)
         raise
     return StatementImport.objects.get(pk=imp.pk)
+
+
+def waiting_for_scan(imp: StatementImport) -> bool:
+    """Uploaded, not read yet, and the scan is not clean."""
+    return imp.status == ImportStatus.MAPPING and not imp.mapping and not scan_clean(imp)
+
+
+def read_when_scanned(imp: StatementImport, *, actor) -> bool:
+    """The review page: an import left unread at upload because its scan was
+    not clean is read now that it is. True when it was read."""
+    require(actor, "bank_feed.import")
+    if imp.status != ImportStatus.MAPPING or imp.mapping or imp.lines.exists():
+        return False
+    if (
+        imp.kind in (ImportKind.CSV, ImportKind.XLSX)
+        and not StatementMapping.objects.filter(connection=imp.connection, kind=imp.kind).exists()
+    ):
+        return False  # nothing remembered: the person chooses the columns
+    if not scan_clean(imp):
+        return False
+    _read(imp, actor=actor)
+    return True
 
 
 def _read(imp: StatementImport, *, actor) -> None:

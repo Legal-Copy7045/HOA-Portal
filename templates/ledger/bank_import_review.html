@@ -5,9 +5,11 @@
   {% include "ledger/finance_nav.html" %}
   <div class="crumbs"><a href="{% url 'accounting' %}">Accounting</a> / <a href="{% url 'bank_feed' %}">Bank feed</a> / Statement import</div>
   <div class="page-head"><div><h1>Statement import</h1><p class="subtitle">{{ imp.get_kind_display }} for {{ imp.connection.label }}, uploaded {{ imp.uploaded_at|short_date }}. {{ imp.get_status_display }}.{% if evidence %} <a href="{% url 'bank_import_file' imp.pk %}">The file</a> is kept as evidence.{% endif %}</p></div></div>
-  {% if imp.kind == "pdf" %}<p class="small">This PDF was sent to Google Gemini to read its lines. Check every line against the statement before you import.</p>{% endif %}
+  {% if imp.kind == "pdf" and not scan_waiting %}<p class="small">This PDF was sent to Google Gemini to read its lines. Check every line against the statement before you import.</p>{% endif %}
 
-  {% if imp.status == "mapping" %}
+  {% if scan_waiting %}
+    <section class="card" data-testid="import-scan-waiting"><h2>Waiting for the malware scan</h2><p>The file is stored privately and has not passed its malware scan yet, so nothing has read it{% if imp.kind == "pdf" %} and it has not been sent to Google Gemini{% endif %}. It is read once the scan is clean: come back to this page in a few minutes.</p></section>
+  {% elif imp.status == "mapping" %}
     <form method="post">{% csrf_token %}<input type="hidden" name="action" value="map">
       <section class="card"><h2>Which column is which</h2><div class="form-grid">
         {% for f in fields %}<div class="field"><label for="col_{{ f.key }}">{{ f.label }}{% if f.required %}<span class="required-mark" aria-hidden="true">*</span><span class="sr-only"> (required)</span>{% endif %}</label>

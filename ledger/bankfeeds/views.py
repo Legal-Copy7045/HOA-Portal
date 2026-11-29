@@ -339,13 +339,21 @@ def bank_import_review(request, pk):
         except ValueError:
             messages.error(request, "Check the amounts (dollars, e.g. 1250.00).")
         return redirect("bank_import_review", pk=imp.pk)
+    if policy.can(request.user, "bank_feed.import"):
+        try:
+            imports.read_when_scanned(imp, actor=request.user)
+        except BankFeedError as exc:
+            messages.error(request, str(exc))
     imp.refresh_from_db()
     context = {
         "imp": imp,
         "can_import": policy.can(request.user, "bank_feed.import"),
         "evidence": imports.evidence(imp),
+        "scan_waiting": imports.waiting_for_scan(imp),
     }
-    if imp.status == ImportStatus.MAPPING:
+    if context["scan_waiting"]:
+        pass  # nothing is read before the scan is clean (EXP-002)
+    elif imp.status == ImportStatus.MAPPING:
         try:
             headers, sample = imports.headers_and_sample(imp)
         except BankFeedError as exc:

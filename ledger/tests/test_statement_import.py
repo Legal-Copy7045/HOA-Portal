@@ -401,3 +401,67 @@ def test_owners_and_auditors_cannot_import(w):
     for who in ("owner", "auditor"):
         with pytest.raises(Exception, match=r"bank_feed\.import"):
             _start(w, "nov.csv", CSV, actor=who)
+
+
+# --- Nothing reads the file before its malware scan is clean (EXP-002) ------------------------
+
+
+@pytest.fixture
+def scanner_down(monkeypatch):
+    """The scanner is unavailable at upload: the file is stored with an
+    error result and a rescan is queued."""
+    from documents import attachments
+    from documents.models import ScanResult
+
+    monkeypatch.setattr(attachments, "scan", lambda f: (ScanResult.ERROR, "clamd"))
+
+
+def _rescan_clean(imp):
+    from documents.models import AttachmentScan, ScanResult
+
+    AttachmentScan.objects.create(
+        attachment=imports.evidence(imp), result=ScanResult.CLEAN, scanner="clamd"
+    )
+
+
+def test_a_pdf_is_not_sent_to_gemini_before_a_clean_scan(client, w, gemini, scanner_down):
+    imp = _start(w, "nov.pdf", PDF)
+    assert gemini.sent == [] and imp.status == "mapping" and not imp.lines.exists()
+    assert imports.waiting_for_scan(imp)
+    with pytest.raises(imports.ScanPending):
+        imports.file_bytes(imp)
+    client.force_login(w["manager"])
+    page = client.get(reverse("bank_import_review", args=[imp.pk])).content.decode()
+    assert "Waiting for the malware scan" in page and "not been sent to Google Gemini" in page
+    assert gemini.sent == []
+    _rescan_clean(imp)
+    page = client.get(reverse("bank_import_review", args=[imp.pk])).content.decode()
+    assert gemini.sent == [PDF]  # read once, now
+    imp.refresh_from_db()
+    assert imp.status == "preview" and imp.lines.count() == 3
+    client.get(reverse("bank_import_review", args=[imp.pk]))
+    assert gemini.sent == [PDF]
+
+
+def test_csv_files_are_not_parsed_before_a_clean_scan(w, scanner_down, monkeypatch):
+    first = _start(w, "nov.csv", CSV)
+    with pytest.raises(imports.ScanPending):
+        imports.headers_and_sample(first)
+    with pytest.raises(imports.ScanPending):
+        imports.set_mapping(first, MAP, actor=w["manager"])
+    _rescan_clean(first)
+    imports.set_mapping(first, MAP, actor=w["manager"])  # remembered for the account
+    parsed = []
+    real = imports.parse_rows
+    monkeypatch.setattr(imports, "parse_rows", lambda *a: parsed.append(1) or real(*a))
+    later = _start(w, "dec.csv", CSV)
+    assert later.status == "mapping" and parsed == []  # the remembered columns wait too
+    assert not imports.read_when_scanned(later, actor=w["manager"])
+    _rescan_clean(later)
+    assert imports.read_when_scanned(later, actor=w["manager"])
+    later.refresh_from_db()
+    assert later.status == "preview" and parsed == [1]
+    from django.core.exceptions import PermissionDenied
+
+    with pytest.raises(PermissionDenied):
+        imports.read_when_scanned(later, actor=w["owner"])
