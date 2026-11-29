@@ -10,7 +10,7 @@ from core.append_only import append_only_trigger_operations
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("core", "0019_provider_checks"),
+        ("core", "0020_provider_checks"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

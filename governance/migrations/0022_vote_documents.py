@@ -10,8 +10,8 @@ from core.append_only import append_only_trigger_operations
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("documents", "0008_disposal_certificate"),
-        ("governance", "0020_drop_readable_pending_payload"),
+        ("documents", "0009_disposal_certificate"),
+        ("governance", "0021_committee_surveys"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

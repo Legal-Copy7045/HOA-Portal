@@ -10,7 +10,7 @@ from core.append_only import append_only_trigger_operations
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("documents", "0007_renewals_retention"),
+        ("documents", "0008_esign"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
