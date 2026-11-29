@@ -500,7 +500,7 @@ def test_kit_is_stale_after_a_kek_rotation(client, admin, rf, agent_key):
 
 def test_kit_request_needs_a_strong_passphrase(client, admin, agent_key):
     _mfa(client, admin)
-    client.post(reverse("recovery_kit"), {"passphrase": "short", "again": "short"})
+    client.post(reverse("recovery_kit"), {"passphrase": "short", "again": "short"})  # nosec B105 - fictional, too short on purpose
     assert not HostTask.objects.exists()
     client.post(reverse("recovery_kit"), {"passphrase": PASSPHRASE, "again": PASSPHRASE + "!"})
     assert not HostTask.objects.exists()

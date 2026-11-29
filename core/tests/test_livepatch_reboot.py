@@ -31,6 +31,9 @@ PRO_TOKEN = "TESTONLYprotoken0000000000"  # nosec B105 - fictional
 CHECK = {"check": "keys-confirmed"}
 
 
+HOSTILE_TOKEN = "abc; rm -rf /"  # nosec B105 - hostile input, not a secret
+
+
 def _ss():
     spec = importlib.util.spec_from_file_location("server_secrets", POC / "server_secrets.py")
     module = importlib.util.module_from_spec(spec)
@@ -84,7 +87,7 @@ def _states(**states):
 
 def test_the_token_shape_is_checked():
     problems = credential_checks.validate(
-        "livepatch", {"UBUNTU_PRO_TOKEN": "abc; rm -rf /"}, merged={}
+        "livepatch", {"UBUNTU_PRO_TOKEN": HOSTILE_TOKEN}, merged={}
     )
     assert problems
     assert not credential_checks.validate("livepatch", {"UBUNTU_PRO_TOKEN": PRO_TOKEN}, merged={})
