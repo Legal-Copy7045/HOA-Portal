@@ -11,6 +11,7 @@ from django.utils import timezone
 from core import pdf
 from core.money import format_cents
 from core.scoping import internal
+from core.site_name import short_name
 
 
 @internal("receipt")
@@ -105,6 +106,6 @@ def email_receipt(payment) -> None:
     ]
     send_now(
         [user.email],
-        subject=f"[{settings.SITE_NAME}] Payment received",
+        subject=f"[{short_name()}] Payment received",
         body="\n".join(body),
     )

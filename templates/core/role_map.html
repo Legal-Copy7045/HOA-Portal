@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}{% if simple %}Who can do what{% else %}Role map{% endif %} · {{ SITE_NAME }}{% endblock %}
+{% block title %}{% if simple %}Who can do what{% else %}Role map{% endif %} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="page-head"><div><h1>{% if simple %}Who can do what{% else %}Role map{% endif %}</h1>
     <p class="subtitle">{% if simple %}What each kind of access allows here. Board members and the manager do the rest on your behalf.{% else %}Who can do what in the portal, read live from the permission table: when a permission changes, this page changes with it.{% endif %}

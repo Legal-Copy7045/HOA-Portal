@@ -59,6 +59,9 @@ img, svg { max-width: 100%; }
 .sidebar .site-logo-img { box-shadow: 0 0 0 1px rgba(255, 255, 255, .28); }
 .brand-mark { width: 34px; height: 34px; border-radius: 9px; background: #2f7d5b; display: grid; place-items: center; flex: none; }
 .brand-mark svg { width: 22px; height: 22px; stroke: #fff; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+/* The brand text is one line at the sidebar width: a name up to 24 characters, an ellipsis past it (full name in the title attribute). */
+.brand .brand-text { min-width: 0; flex: 1 1 auto; overflow: hidden; }
+.brand .brand-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .brand small { display: block; font-weight: 500; color: #9cc3ad; font-size: .74rem; letter-spacing: .04em; text-transform: uppercase; }
 .nav { padding: .25rem .6rem 1rem; flex: 1; }
 .nav-section { margin-top: .9rem; }
@@ -1058,13 +1061,26 @@ body[data-ui-mode="home"] .board-panel, body[data-ui-mode="home"] [data-board-on
 
 /* The dashboard's two zones (D116): Board (the board purple) and Your home (green), each with its band. */
 .dash-zone { margin: 0 0 1.5rem; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); overflow: hidden; }
-.dash-zone > .card, .dash-zone > .split, .dash-zone > section { margin-left: .8rem; margin-right: .8rem; }
-.dash-zone > :last-child { margin-bottom: .8rem; }
-.zone-band { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; padding: .55rem .9rem; margin-bottom: .8rem; color: #fff; font-weight: 800; }
+/* One inset (.9rem) and one gap (.8rem) for everything in a zone, whatever wrappers the cards sit in. */
+.zone-body { padding: 0 .9rem .9rem; }
+.zone-stack { display: flex; flex-direction: column; gap: .8rem; min-width: 0; }
+.zone-stack .card, .zone-stack .split, .zone-stack section { margin: 0; min-width: 0; }
+.zone-stack .split { gap: .8rem; align-items: stretch; }
+/* Latest news and Coming up: two equal columns, stretched to the taller (owner, 2026-11-29). */
+.split.split-even { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+.split.split-even > div, .split.split-even > aside { display: flex; flex-direction: column; gap: .8rem; min-width: 0; }
+.split.split-even > div > .card, .split.split-even > aside > .card { margin: 0; flex: 1 1 auto; }
+@media (max-width: 960px) { .split.split-even { grid-template-columns: minmax(0, 1fr); } }
+.zone-stack .split > div, .zone-stack .split > aside { display: flex; flex-direction: column; gap: .8rem; min-width: 0; }
+.zone-stack .split > div > .card:last-child, .zone-stack .split > aside > .card:last-child { flex: 1 1 auto; }
+.dash-zone .dash-more { margin: 0; }
+.dash-zone .dash-more > summary { margin: 0; padding: .7rem 0; min-height: 44px; box-sizing: border-box; }
+.dash-zone .dash-more[open] > summary { margin-bottom: .8rem; }
+.zone-band { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; padding: .55rem .9rem; margin-bottom: .9rem; color: #fff; font-weight: 650; }
 .zone-title { display: inline-flex; align-items: center; gap: .45rem; font-size: 1.05rem; }
 .zone-title svg { width: 1.1rem; height: 1.1rem; }
 .zone-band form { margin: 0; }
-.zone-band .zone-switch { min-height: 44px; color: #fff; font-weight: 700; }
+.zone-band .zone-switch { min-height: 44px; color: #fff; font-weight: 600; }
 .dash-zone-board { border-color: var(--board-line); }
 .dash-zone-board .zone-band { background: var(--board); }
 .dash-zone-home .zone-band { background: var(--green-600); }
@@ -1139,3 +1155,20 @@ svg.chart { display: block; width: 100%; height: auto; margin: .25rem 0 .75rem; 
 .release-notes p { margin: .25rem 0 .75rem; }
 .release-notes .action-line { background: var(--warning-bg); border-radius: var(--radius-sm); padding: .1rem .3rem; }
 .action-box { border-color: var(--warning-line); background: var(--warning-bg); display: block; }
+
+/* Community vendor reviews (D140): cards, never wide tables; 44px taps. */
+.vendor-review-notice p { margin: 0; }
+.vendor-review-guidelines ul { margin: .25rem 0 .75rem 1.1rem; padding: 0; }
+.review-text { margin: .5rem 0; overflow-wrap: anywhere; }
+.report-box summary, .vendor-suggest-list a { display: inline-flex; align-items: center; min-height: 44px; }
+.vendor-suggest-list { list-style: none; margin: .25rem 0 0; padding: 0; border: 1px solid var(--line, #d7ddd9); border-radius: var(--radius-sm); background: var(--surface, #fff); }
+.vendor-suggest-list li a { display: flex; width: 100%; padding: 0 .75rem; text-decoration: none; }
+.merge-row { flex-wrap: wrap; gap: .5rem 1rem; }
+.merge-row label { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; }
+.review-photos { list-style: none; display: flex; flex-wrap: wrap; gap: .5rem; margin: .5rem 0; padding: 0; }
+.review-photos li { max-width: 100%; }
+.review-photos .photo-link { display: inline-block; min-width: 44px; min-height: 44px; }
+.review-photos img { display: block; width: 96px; height: 96px; object-fit: cover; border-radius: var(--radius-sm); border: 1px solid var(--line); max-width: 100%; }
+.photo-add summary { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; }
+.photo-wait { display: inline-flex; align-items: center; min-height: 44px; }
+.vendor-review-guidelines li { overflow-wrap: anywhere; }

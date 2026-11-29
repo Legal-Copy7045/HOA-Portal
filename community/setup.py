@@ -141,14 +141,17 @@ STEPS: list[Step] = [
         "Books and close",
         "The association's own books: whether months and years close by themselves when "
         "everything balances, the close day, the deposit and check limits, the monthly "
-        "reserve contribution and how bank lines are coded. Bank accounts, their funds and "
-        "the categories are set on the linked pages.",
+        "reserve contribution and how bank lines are coded, and the official reporting basis "
+        "(accrual unless the board changes it). Bank accounts, their funds, the categories "
+        "and the basis are set on the linked pages.",
         groups=("Books and close",),
         features=("books", "financial_statements"),
         links=(
             ("Bank accounts and funds", "books_accounts", "books.setup"),
             ("Bank categories and rules", "books_coding", "books.view"),
             ("Month and year close", "books_close", "books.view"),
+            # D138: the official reporting basis by fiscal year (two board members).
+            ("Reporting basis", "books_basis", "statements.view"),
             # D115: expense and income lines of the chart, the same list the budget uses.
             ("Expense and income lines", "accounting_lines", "budget.manage"),
             ("Audit export", "audit_exports", "books.audit_export"),
@@ -282,6 +285,19 @@ STEPS: list[Step] = [
         # must be named by a step (a guard test fails otherwise).
         catch_all=True,
         features=("votes", "elections", "surveys"),
+    ),
+    Step(
+        "vendor_reviews",
+        "Community vendor reviews",
+        "Whether residents may review businesses they hired for their own homes (off until "
+        "you switch it on), and how many new reviews one person may write in a day. The board "
+        "checks every review, new business and edit before it shows, and merges duplicates.",
+        groups=("Vendor reviews",),
+        features=("vendor_reviews",),
+        links=(
+            ("Review moderation", "vendor_review_moderation", "vendor_review.queue"),
+            ("Merge vendors", "vendor_review_merge", "vendor_review.merge"),
+        ),
     ),
     Step(
         "privacy",

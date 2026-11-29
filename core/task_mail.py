@@ -24,6 +24,8 @@ from django.conf import settings
 from django.core.mail import send_mail
 from django.urls import reverse
 
+from core.site_name import short_name
+
 logger = logging.getLogger(__name__)
 
 _EMAIL = re.compile(r"[^\s@]+@[^\s@]+")
@@ -138,7 +140,7 @@ def task_finished(task) -> int:
     if restore or (task.kind in GUARDED and GUARDED[task.kind].approval):
         # The board is told of every guarded server task's result (D136).
         recipients += _board()
-    subject = f"[{settings.SITE_NAME}] Server task {outcome}: {label}"
+    subject = f"[{short_name()}] Server task {outcome}: {label}"
     return _send(recipients, subject, "\n".join(lines))
 
 
@@ -166,7 +168,7 @@ def restore_requested(task) -> int:
         ]
     )
     recipients = [_active_email(task.requested_by), *_sysadmins(), *_board()]
-    subject = f"[{settings.SITE_NAME}] Restore from a backup requested"
+    subject = f"[{short_name()}] Restore from a backup requested"
     return _send(recipients, subject, body)
 
 
@@ -185,7 +187,5 @@ def update_finished(status) -> int:
         settings.SITE_NAME,
     ]
     recipients = [_active_email(status.requested_by), *_sysadmins()]
-    subject = (
-        f"[{settings.SITE_NAME}] Server task {'succeeded' if ok else 'failed'}: Install update"
-    )
+    subject = f"[{short_name()}] Server task {'succeeded' if ok else 'failed'}: Install update"
     return _send(recipients, subject, "\n".join(lines))

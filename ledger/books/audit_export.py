@@ -149,11 +149,11 @@ def status(export: AuditExport) -> str:
 # --- The files ------------------------------------------------------------------------------
 
 
-def _gl_files(start, end) -> dict[str, bytes]:
+def _gl_files(start, end, basis: str = "modified_cash") -> dict[str, bytes]:
     """General ledger detail by account (running balance) and the trial
-    balance per fund."""
-    opening = journal.balances_as_of(start - datetime.timedelta(days=1))
-    lines = journal.with_interfund(journal.journal(max(start, _first() or start), end))
+    balance per fund, on ``basis`` (D138)."""
+    opening = journal.balances_as_of(start - datetime.timedelta(days=1), basis)
+    lines = journal.with_interfund(journal.journal(max(start, _first() or start), end, basis))
     by_account: dict = defaultdict(list)
     for line in lines:
         by_account[(line.fund, line.account)].append(line)
@@ -672,7 +672,7 @@ def _summary_pdf(export, s, files, skipped) -> bytes:
     p = [
         ("heading", "Financial audit export"),
         ("small", f"{export.label}: {export.starts_on:%B %-d, %Y} to {export.ends_on:%B %-d, %Y}"),
-        ("small", statements.BASIS),
+        ("small", s["basis"]),
         ("normal", ""),
         ("subheading", "At the end of the period"),
         ("row", pdf.plain(f"{'Total assets':40} {format_cents(bs['total_assets']):>14}")),
@@ -775,8 +775,8 @@ def _build(export: AuditExport) -> AuditExportResult:
         statements.pdf_paragraphs(s), title=f"Financial statements {export.label}"
     )
     files["summary/financial-statements.csv"] = statements.csv_bytes(s)
-    files.update(_gl_files(start, end))
-    for name, data in package._journal_files(start, end).items():
+    files.update(_gl_files(start, end, s["basis_key"]))
+    for name, data in package._journal_files(start, end, s["basis_key"]).items():
         files[name] = data
     files.update(
         dict(

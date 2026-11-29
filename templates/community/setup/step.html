@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Setup: {{ title }} · {{ SITE_NAME }}{% endblock %}
+{% block title %}Setup: {{ title }} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'settings_hub' %}">Settings</a> / <a href="{% url 'settings_hub' %}#setup">Community setup</a> / Step {{ number }} of {{ total }}</div>
   <div class="setup-progress">
@@ -22,6 +22,7 @@
         {% if profile_changed %}<p><span class="status tone-info">Changed since the last setup</span></p>{% endif %}
         {% include "community/setup/_field.html" with f=profile_form.legal_name %}
         {% include "community/setup/_field.html" with f=profile_form.fiscal_year_start_month %}
+        {% include "community/setup/_field.html" with f=profile_form.short_name %}
         {% include "community/setup/_field.html" with f=profile_form.time_zone %}
         {% include "community/setup/_field.html" with f=profile_form.signin_help_contact %}
         {% include "community/setup/_field.html" with f=profile_form.welcome_message %}
@@ -129,6 +130,13 @@
           <li><a href="{% url 'lot_list' %}">Homes and owners</a></li>
           <li><a href="{% url 'lot_list' %}?view=signups">Invitations and sign-ups</a></li>
         </ul>
+      </section>
+    {% endif %}
+
+    {% if reporting_basis %}
+      <section class="card setup-group" data-testid="setup-reporting-basis"><h2>Reporting basis</h2>
+        <ul class="list">{% for y in reporting_basis %}<li data-fiscal-year="{{ y.fiscal_year }}"><div class="grow"><div class="title">Fiscal year {{ y.fiscal_year }}{% if y.under_way %} (under way){% endif %}{% if y.closed %} (closed){% endif %}: {{ y.label }}</div><div class="small muted">{{ y.citation }}</div></div></li>{% endfor %}</ul>
+        <p class="small muted">The official basis of the statements, the year-end package, the annual accounting, budget against actual, the tax worksheet and owners' figures (accrual unless the board changes it); the other basis is a supplementary view. A change takes effect from the next fiscal year only and needs two board members, each with a fresh passkey or authenticator check: <a href="{% url 'books_basis' %}">Reporting basis</a>.</p>
       </section>
     {% endif %}
 

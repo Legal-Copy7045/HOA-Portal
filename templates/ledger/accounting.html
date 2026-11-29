@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Accounting · {{ SITE_NAME }}{% endblock %}
+{% block title %}Accounting · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {% include "ledger/finance_nav.html" %}
   <div class="page-head"><div><h1>Accounting</h1><p class="subtitle">Journal export for the accounting package, bank deposits, monthly bank reconciliation, and the 1099 worksheet. Book cash balance today: <strong>{{ book_balance|cents }}</strong>.</p></div>

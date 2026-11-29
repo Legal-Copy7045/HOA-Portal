@@ -1861,10 +1861,19 @@ def overview(service: Service) -> dict:
     history = [cs for cs in st.changes if cs.change.service == service.key]
     history.reverse()
     last_test = next((cs.change for cs in history if cs.change.test_ok is not None), None)
+    in_portal = all(r["set"] for r in rows if r["field"].required)
+    # Ubuntu Pro / Livepatch may have been set up on the server itself (when the host was
+    # hardened): the agent reports it attached with Livepatch on, so it counts as set up.
+    on_server = False
+    if service.key == "livepatch" and not in_portal:
+        from core import credential_checks
+
+        on_server = credential_checks.livepatch_state()["label"] == "on"
     return {
         "service": service,
         "rows": rows,
-        "configured": all(r["set"] for r in rows if r["field"].required),
+        "configured": in_portal or on_server,
+        "on_server_only": on_server,
         # Only what this service saved (the other email service's sender is not "here").
         "any_portal": bool(portal_names(service.key)),
         "unreadable": any(r["unreadable"] for r in rows),

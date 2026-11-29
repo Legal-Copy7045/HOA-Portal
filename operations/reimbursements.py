@@ -329,6 +329,10 @@ def approve(claim, *, note: str = "", actor, request=None) -> dict:
                     note=f"Reimbursement claim #{claim.pk} approved",
                 )
             ReimbursementInvoice.objects.create(claim=claim, invoice=invoice)
+            # D138: the approved claim is in the accrual books from its date.
+            from ledger import services as ledger_services
+
+            ledger_services.accrue_invoice(invoice, actor=actor)
             record_event(
                 "reimbursement.approved",
                 actor=actor,

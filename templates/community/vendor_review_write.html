@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% load portal vendor_review_tags %}
+{% block title %}{% if editing %}Change your review{% else %}Write a review{% endif %} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="page-head"><div><h1>{% if editing %}Change your review{% else %}Write a review{% endif %}</h1>
+    <p class="subtitle">{% if step == "find" %}First find the business, so it is not listed twice.{% elif editing %}A change waits for the board again; the version already approved stays up until then.{% else %}Reviews wait for a board member's decision before they show.{% endif %}</p></div>
+    <div class="actions"><a class="btn secondary" href="{% url 'vendor_reviews' %}">Back to vendor reviews</a></div></div>
+
+  {% vendor_review_notice %}
+
+  {% if step == "find" %}
+  <section class="card"><h2>Find the business</h2>
+    <form method="get" class="form-grid" action="{% url 'vendor_review_write' %}">
+      <label for="id_q">Business name or trade</label>
+      <input type="search" name="q" id="id_q" value="{{ q }}" maxlength="80" autocomplete="off" data-vendor-suggest data-suggest-url="{{ suggest_url }}" autofocus>
+      <div class="form-actions"><button type="submit">{% icon "search" %} Search</button></div>
+    </form>
+    {% if q %}
+      {% if matches %}<h3>Is it one of these?</h3><ul class="list">{% for v in matches %}<li class="row-link"><div class="grow"><div class="title"><a class="row-main" href="{% url 'vendor_review_write' %}?vendor={{ v.pk }}">{{ v.name }}</a></div><div class="small muted">{{ v.trade.name }}{% if v.service_area %} · {{ v.service_area }}{% endif %}</div></div><span class="btn secondary small">Review this one</span></li>{% endfor %}</ul>
+      {% else %}<p class="muted">No listed business matches “{{ q }}”.</p>{% endif %}
+      <p><a class="btn secondary" href="{% url 'vendor_review_write' %}?new=1&amp;name={{ q|urlencode }}">Not listed? Add a new business</a></p>
+    {% else %}<p class="small muted">Type part of the name. Nothing is added until you review it.</p>{% endif %}
+  </section>
+  {% else %}
+  <section class="card">
+    {% include "partials/form_errors.html" %}
+    {% if no_home %}<div class="alert warning" role="alert">{% icon "alert" %}<span>Reviews can be written from a current home only.</span></div>{% endif %}
+    <form method="post" class="form-grid" enctype="multipart/form-data">{% csrf_token %}
+      {% if vendor %}<input type="hidden" name="vendor" value="{{ vendor.pk }}"><h2>{{ vendor.name }}</h2><p class="muted">{{ vendor.trade.name }}</p>
+      {% elif vendor_form %}<input type="hidden" name="new" value="1">
+        {% if did_you_mean %}<div class="alert warning" role="alert">{% icon "alert" %}<div><strong>Did you mean one of these?</strong>
+          <ul>{% for v in did_you_mean %}<li><a href="{% url 'vendor_review_write' %}?vendor={{ v.pk }}">{{ v.name }}</a> ({{ v.trade.name }})</li>{% endfor %}</ul>
+          <label><input type="checkbox" name="confirm_new" value="on"> No, it is a different business: add it as new</label></div></div>{% endif %}
+        <h2>The business</h2>{{ vendor_form }}{% endif %}
+      <h2>Your review</h2>
+      {% vendor_review_guidelines %}
+      {{ form }}
+      <div class="form-actions"><button type="submit"{% if no_home %} disabled{% endif %}>{% if editing %}Save the change{% else %}Send to the board{% endif %}</button></div>
+    </form>
+  </section>
+  {% endif %}
+{% endblock %}

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Budget and reserves · {{ SITE_NAME }}{% endblock %}
+{% block title %}Budget and reserves · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="page-head"><div><h1>Budget and reserves</h1>
     <p class="subtitle">{% if budget %}{{ budget }} · {% if budget.status == "adopted" %}Adopted by the board on {{ budget.adopted_on|date:"F j, Y" }}.{% else %}Proposed by the board: owners may comment before it is adopted.{% endif %}{% else %}What the association plans to spend this year, and what it saves for big replacements.{% endif %}</p></div></div>

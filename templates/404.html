@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}{# Missing and out-of-scope pages look the same (no hint that something exists, WT-048). #}
-{% block title %}Page not found · {{ SITE_NAME }}{% endblock %}
+{% block title %}Page not found · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <section class="error-page" data-testid="error-404">
     <h1>Page not found</h1>

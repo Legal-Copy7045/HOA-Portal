@@ -522,6 +522,28 @@ class Preview:
         return out
 
     @property
+    def credits(self) -> list:
+        """Every income or expense line with a negative amount (a credit or
+        reversal of its category, D139), listed for the board before and
+        after importing: month, fund, kind, category, amount, description,
+        source and what importing does with the row."""
+        return [
+            {
+                "row_id": r.row_id,
+                "month": r.month,
+                "fund": r.values.get("fund", ""),
+                "kind": r.values.get("kind", ""),
+                "category_code": r.values.get("category_code", ""),
+                "category_name": r.values.get("category_name", ""),
+                "amount": r.values.get("amount"),
+                "description": r.values.get("description", ""),
+                "source_ref": r.values.get("source_ref", ""),
+                "outcome": self.row_outcome.get(("lines", r.row_id), ""),
+            }
+            for r in pk.credits(self.package.rows.get("lines", []))
+        ]
+
+    @property
     def unmapped(self) -> list:
         return [c for c in self.categories if not c["account"]]
 
@@ -1141,9 +1163,11 @@ HOWTO = [
         "lines.csv",
         "One row per income or spending line in a month: the month (YYYY-MM), the fund "
         "(operating or reserve), the kind (income, expense, transfer_in, transfer_out), the "
-        "source's category code and label, the amount (positive, two decimal places), a short "
-        "description and where it came from (the report and page). A transfer between funds "
-        "appears once on each side with the same source_ref.",
+        "source's category code and label, the amount (two decimal places, never zero; a minus "
+        "sign only on an income or expense line, for a credit or reversal of that category, "
+        "e.g. -2050.00 for a snow removal charge partly backed out), a short description and "
+        "where it came from (the report and page). Transfers are always positive. A transfer "
+        "between funds appears once on each side with the same source_ref.",
     ),
     (
         "balances.csv",
@@ -1168,8 +1192,8 @@ HOWTO = [
         "payables, prepaids, uncleared_checks, deposits_in_transit, interfund, equity or "
         "other), the amount (signed, two decimal places: positive when the bank is higher than "
         "the books; each amount is the month's change, not the outstanding position), a short "
-        "description and where it came from. The only file where a "
-        "minus sign is allowed on an amount (apart from an overdrawn bank balance).",
+        "description and where it came from. Besides this file, a minus sign is allowed only "
+        "on an overdrawn bank balance and on an income or expense line (a credit or reversal).",
     ),
     (
         "manifest.json",

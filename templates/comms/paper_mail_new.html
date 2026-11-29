@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}New mailing · {{ SITE_NAME }}{% endblock %}
+{% block title %}New mailing · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'paper_mail' %}">Paper mail</a> / New mailing</div>
   <div class="page-head"><div><h1>New mailing</h1><p class="subtitle">{{ kind_label }}{% if source %}: {{ source }}{% endif %}. Preview the first letter, then prepare the mailing and print it.</p></div></div>

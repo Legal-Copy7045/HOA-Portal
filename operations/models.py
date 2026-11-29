@@ -210,6 +210,17 @@ class Invoice(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
     created_at = models.DateTimeField(default=timezone.now)
+    # The accrual books (D138): the fund the cost belongs to, and for a cost
+    # covering a period (insurance, a yearly contract) its first month and
+    # how many months. Set while the invoice is a draft or awaiting approval;
+    # frozen into ledger.InvoiceAccrual when it is approved.
+    fund = models.CharField(
+        max_length=10,
+        choices=[("operating", "Operating fund"), ("reserve", "Reserve fund")],
+        default="operating",
+    )
+    covers_from = models.DateField(null=True, blank=True)
+    covers_months = models.PositiveSmallIntegerField(null=True, blank=True)
 
     class Meta:
         ordering = ["-invoice_date", "-id"]

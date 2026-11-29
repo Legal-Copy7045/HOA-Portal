@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}{# Refused pages keep the portal layout and a way back (WT-048). Never says why in detail. #}
-{% block title %}No access · {{ SITE_NAME }}{% endblock %}
+{% block title %}No access · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <section class="error-page" data-testid="error-403">
     <h1>You don't have access to this page</h1>

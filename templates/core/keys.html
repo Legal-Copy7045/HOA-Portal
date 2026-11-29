@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Keys and connections · {{ SITE_NAME }}{% endblock %}
+{% block title %}Keys and connections · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'system_status' %}">System status</a> / Keys and connections</div>
   <div class="page-head"><div><h1>Keys and connections</h1>
@@ -12,11 +12,11 @@
 
   {% for info in services %}<section class="card" id="keys-{{ info.service.key }}">
     <div class="card-head"><h2>{{ info.service.label }}</h2>
-      <span class="status tone-{% if info.unreadable %}danger{% elif info.configured %}success{% else %}neutral{% endif %}">{% if info.unreadable %}Can't be read{% elif info.configured %}Configured{% else %}Not configured{% endif %}</span></div>
+      <span class="status tone-{% if info.unreadable %}danger{% elif info.configured %}success{% else %}neutral{% endif %}">{% if info.unreadable %}Can't be read{% elif info.on_server_only %}Set up on the server (Livepatch on){% elif info.configured %}Configured{% else %}Not configured{% endif %}</span></div>
     <p class="small muted">{{ info.service.summary }}{% if info.service.approval %} Changes wait for a board member who did not enter them.{% endif %}</p>
     {% if info.service.method %}<p class="small" data-testid="method-{{ info.service.key }}">{% if info.service.method == sending_method %}<span class="status tone-success">Sending email</span> The portal's email goes this way{% if not sending_ready %}, but it is not set up yet: email cannot go out{% endif %}.{% else %}<span class="status tone-neutral">Not used for sending</span> Email goes through {{ sending_label }}; these keys are kept. Open it and choose "Use this for sending" to switch.{% endif %}</p>{% endif %}
     <ul class="list">{% for r in info.rows %}<li><div class="grow"><div class="title">{{ r.field.label }}</div>
-      <div class="small muted">{% if r.unreadable %}Saved here but can't be opened: the server's CREDENTIALS_KEK is not the one it was saved with. Enter it again.{% elif r.set %}Set{% if r.source == "portal" %} here{% if r.change %}, by {{ r.change.requested_by.email|default:"the system" }} {{ r.change.requested_at|date:"M j, Y g:i A" }}{% endif %}{% else %} on the server{% endif %}{% if r.field.secret %}{% if fresh and r.last4 %} · ends in {{ r.last4 }}{% endif %}{% elif r.shown %} · {{ r.shown }}{% endif %}{% else %}Not set{% endif %}</div></div></li>{% endfor %}</ul>
+      <div class="small muted">{% if r.unreadable %}Saved here but can't be opened: the server's CREDENTIALS_KEK is not the one it was saved with. Enter it again.{% elif r.set %}Set{% if r.source == "portal" %} here{% if r.change %}, by {{ r.change.requested_by.email|default:"the system" }} {{ r.change.requested_at|date:"M j, Y g:i A" }}{% endif %}{% else %} on the server{% endif %}{% if r.field.secret %}{% if fresh and r.last4 %} · ends in {{ r.last4 }}{% endif %}{% elif r.shown %} · {{ r.shown }}{% endif %}{% elif info.on_server_only %}Attached on the server; the token isn't stored in the portal (it was set up on the server directly). Saving a token is optional.{% else %}Not set{% endif %}</div></div></li>{% endfor %}</ul>
     {% if info.pin %}<p class="small">Pinned {{ info.service.pinned|lower }}: ending {{ info.pin|slice:"-4:" }}. A key for another account is refused.</p>{% endif %}
     {% if info.last_test %}<p class="small">Last test {{ info.last_test.requested_at|date:"M j, Y g:i A" }}: {% if info.last_test.test_ok %}passed{% else %}failed ({{ info.last_test.test_code }}){% if info.last_test.saved_anyway %}, saved anyway{% endif %}{% endif %}.</p>{% endif %}
     {% for cs in info.pending %}<p class="small"><a href="{% url 'keys_change' cs.change.pk %}">{{ cs.change.get_kind_display }} {{ cs.change.requested_at|date:"M j, g:i A" }}</a>: {{ cs.words }}.</p>{% endfor %}

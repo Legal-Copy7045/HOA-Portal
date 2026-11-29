@@ -136,6 +136,15 @@ class ProfileForm(forms.Form):
         widget=TimeZoneWidget,
         help_text=TIME_ZONE_HELP,
     )
+    short_name = forms.CharField(
+        required=False,
+        max_length=24,
+        label="Short name",
+        help_text="Up to 24 characters, plain text. Used in the menu, the phone logo label, "
+        "browser tab titles and the [ ] at the start of email subjects. Leave empty to use "
+        "the site name. "
+        "Letters, statements and certificates keep the legal name.",
+    )
     welcome_message = forms.CharField(
         required=False,
         max_length=2000,

@@ -21,6 +21,7 @@ from audit.services import record_event
 from core.money import format_cents
 from core.policy import SYSTEM
 from core.scoping import internal, system_access
+from core.site_name import short_name
 from payments import stripe_api
 from payments.checkout import _alert, _set_state, check
 from payments.models import (
@@ -533,7 +534,7 @@ def _email_board_and_sysadmins(count: int) -> None:
         ]
     send_now(
         set(board) | set(sysadmin_emails()),
-        subject=f"[{settings.SITE_NAME}] Online payments: records do not match Stripe",
+        subject=f"[{short_name()}] Online payments: records do not match Stripe",
         body=(
             f"The daily check found {count} difference(s) between online payments in the "
             "portal and Stripe's records. Nothing was changed.\n\nSee Finance -> Online "

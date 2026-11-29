@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Search · {{ SITE_NAME }}{% endblock %}
+{% block title %}Search · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="page-head"><div><h1>Search</h1><p class="subtitle">Find announcements, documents, meetings, requests and more. You only see what you can already open.</p></div></div>
   <form method="get" action="{% url 'search' %}" class="inline-form search-form" role="search">

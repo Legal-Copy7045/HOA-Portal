@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Common area bookings · {{ SITE_NAME }}{% endblock %}
+{% block title %}Common area bookings · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="page-head"><div><h1>Common area bookings</h1><p class="subtitle">Book a common area for your home. Other homes' bookings show only as "Booked".</p></div>
     {% if can_configure %}<div class="actions"><a class="btn secondary" href="{% url 'reservation_settings' %}">{% icon "sliders" %} Booking rules</a></div>{% endif %}</div>

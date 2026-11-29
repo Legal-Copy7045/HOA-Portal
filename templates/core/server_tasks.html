@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Server tasks · {{ SITE_NAME }}{% endblock %}
+{% block title %}Server tasks · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="page-head"><div><h1>Server tasks</h1><p class="subtitle">Backups, restore drills and other upkeep on the server. The portal only asks; the server's own agent runs each task from a fixed list and reports back here.{% if not can_run %} Sysadmins start tasks; the board sees the history.{% endif %}</p></div></div>
   {% if agent_warning %}<div class="alert warning" role="alert">{% icon "alert" %}<span><strong>Tasks will not run right now.</strong> {% if agent_seen %}The server's agent was last seen {{ agent_seen|timesince }} ago: it may be stopped, or busy installing an update.{% else %}The server's agent has not reported yet: it is installed when the server is set up.{% endif %} Requests wait until it is back.</span></div>{% endif %}

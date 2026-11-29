@@ -396,3 +396,112 @@ class YearEndPackage(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"year-end package FY{self.fiscal_year}"
+
+
+# --- Accrual basis (D138) -------------------------------------------------------------------------
+
+
+class Basis(models.TextChoices):
+    ACCRUAL = "accrual", "Accrual"
+    MODIFIED_CASH = "modified_cash", "Modified cash"
+
+
+class AccrualKind(models.TextChoices):
+    APPROVED = "approved", "Invoice approved: expense against accounts payable"
+    REVERSED = "reversed", "Invoice voided or declined: the approval reversed"
+
+
+class InvoiceAccrual(AppendOnlyModel):
+    """A vendor invoice in the accrual books (D138). On approval the cost is
+    an expense (by the invoice's category and fund) against accounts payable,
+    or, for an invoice covering a period, a prepaid expense spread evenly over
+    those months (computed from this row, never posted month by month); the
+    payment clears accounts payable against cash. A voided or declined
+    invoice gets a reversing row (``reverses``). The modified cash view never
+    reads these rows. Everything the books need is frozen here at approval."""
+
+    invoice = models.ForeignKey("operations.Invoice", on_delete=models.PROTECT, related_name="+")
+    kind = models.CharField(max_length=8, choices=AccrualKind.choices)
+    posted_on = models.DateField()
+    # The invoice's date (the cost's date); posted_on differs only when that
+    # month is closed or before the books' start (``reference`` says so).
+    incurred_on = models.DateField()
+    amount_cents = models.BigIntegerField()
+    expense_account = models.CharField(max_length=160)
+    fund = models.CharField(max_length=10, choices=Fund.choices)
+    # A prepaid invoice: the first month it covers and how many months.
+    covers_from = models.DateField(null=True, blank=True)
+    covers_months = models.PositiveSmallIntegerField(null=True, blank=True)
+    reverses = models.OneToOneField(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="reversed_by"
+    )
+    reference = models.CharField(max_length=160, blank=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["posted_on", "id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(amount_cents__gt=0), name="invoice_accrual_positive"
+            ),
+            models.UniqueConstraint(
+                fields=["invoice"],
+                condition=models.Q(kind="approved"),
+                name="invoice_accrual_once_per_invoice",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(covers_from__isnull=True, covers_months__isnull=True)
+                    | models.Q(
+                        covers_from__isnull=False,
+                        covers_months__gte=1,
+                        covers_months__lte=60,
+                    )
+                ),
+                name="invoice_accrual_coverage_whole",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"invoice accrual #{self.pk}"
+
+
+class ReportingBasisChange(AppendOnlyModel):
+    """A proposal to change the official reporting basis from a fiscal year
+    on (D138): a board member proposes, with the citation (the board
+    resolution, the preparer's advice); a different board member agrees,
+    both with a fresh second factor. Only for the next fiscal year, never
+    for one under way or closed. The newest agreed change in force wins."""
+
+    fiscal_year = models.PositiveSmallIntegerField()
+    basis = models.CharField(max_length=14, choices=Basis.choices)
+    citation = models.CharField(max_length=200)
+    note = models.CharField(max_length=500, blank=True)
+    proposed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    proposed_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-proposed_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"reporting basis change #{self.pk}"
+
+
+class ReportingBasisDecision(AppendOnlyModel):
+    change = models.OneToOneField(
+        ReportingBasisChange, on_delete=models.PROTECT, related_name="decision"
+    )
+    agreed = models.BooleanField()
+    note = models.CharField(max_length=500, blank=True)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    decided_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self) -> str:
+        return f"reporting basis decision #{self.pk}"

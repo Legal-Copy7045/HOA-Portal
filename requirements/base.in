@@ -13,6 +13,8 @@ django-simple-history
 django-allauth[mfa]>=65.23.0
 django-axes
 Pillow
+# Reads HEIC photos from iPhones for the vendor review photos (D140); they are re-encoded to JPEG.
+pillow-heif
 segno
 # Register import (D54): reading and writing .xlsx, read-only, no macros.
 # defusedxml makes openpyxl parse the workbook's XML with entity expansion off.

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}{{ vote.title }} · {{ SITE_NAME }}{% endblock %}
+{% block title %}{{ vote.title }} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'voting' %}">Voting</a> / {{ vote.title|truncatechars:40 }}</div>
   <div class="page-head"><div><h1>{{ vote.title }}</h1>

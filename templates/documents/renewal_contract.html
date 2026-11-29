@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}{{ contract.title }}: renewal · {{ SITE_NAME }}{% endblock %}
+{% block title %}{{ contract.title }}: renewal · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'renewals' %}">Renewals</a> / {{ contract.title }}</div>
   <div class="page-head"><div><h1>{{ contract.title }}: renewal</h1>

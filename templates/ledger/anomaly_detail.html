@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Finding · {{ SITE_NAME }}{% endblock %}
+{% block title %}Finding · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "finance_overview" %}<a href="{% url 'anomalies' %}">Anomaly checks</a> / Finding</nav>
   <div class="page-head"><div><h1>{{ f.title }}</h1><div class="meta"><span>{{ label }}</span><span>Found {{ f.found_on|date:"F j, Y" }}</span>{% if f.amount_cents is not None %}<span>{{ f.amount_cents|cents }}</span>{% endif %}</div></div></div>

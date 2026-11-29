@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Record a policy · {{ SITE_NAME }}{% endblock %}
+{% block title %}Record a policy · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'renewals' %}">Renewals</a> / {% if renews %}Next term{% else %}New policy{% endif %}</div>
   <div class="page-head"><div><h1>{% if renews %}Record the next term{% else %}Record a policy{% endif %}</h1>

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}{{ lot.label }} · {{ SITE_NAME }}{% endblock %}
+{% block title %}{{ lot.label }} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'lot_list' %}">Homes and owners</a> / {{ lot.label }}</div>
   {% if own_matter %}<p class="board-note" data-testid="own-home-note">{{ own_note }}</p>{% endif %}

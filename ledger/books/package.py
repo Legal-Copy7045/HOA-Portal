@@ -150,11 +150,11 @@ def _d(value) -> str:
 # --- The files ----------------------------------------------------------------------------------
 
 
-def _journal_files(start, end) -> dict[str, bytes]:
+def _journal_files(start, end, basis: str = "modified_cash") -> dict[str, bytes]:
     from ledger.accounting import EXPORT_HEADER, journal_lines
     from ledger.books import quickbooks
 
-    lines = journal_lines(start, end)
+    lines = journal_lines(start, end, basis)
     rows = [[*line.row(), funds.FUND_LABELS.get(line.fund, line.fund)] for line in lines]
     return {
         "journal/journal.csv": _csv([*EXPORT_HEADER, "Fund"], rows),
@@ -775,12 +775,20 @@ def build(fiscal_year: int, *, actor, automatic: bool = False, request=None) -> 
     closed = periods.is_closed_period(periods.year_key(fiscal_year), PeriodKind.YEAR)
     who = _Who()
     period = statements.period_for(year=fiscal_year)
-    s = statements.statement_set(period)
+    # The year's official basis (D138); the other basis as a supplementary CSV.
+    from ledger.books import basis as basis_mod
+
+    official = basis_mod.official_basis(fiscal_year)
+    s = statements.statement_set(period, official)
     files: dict[str, bytes] = {}
     files["statements/financial-statements.pdf"] = pdf.render(
         statements.pdf_paragraphs(s), title=f"Financial statements FY{fiscal_year}"
     )
     files["statements/financial-statements.csv"] = statements.csv_bytes(s)
+    other = next(b for b in basis_mod.BASES if b != official)
+    files[f"statements/supplementary-{other.replace('_', '-')}-statements.csv"] = (
+        statements.csv_bytes(statements.statement_set(period, other))
+    )
     a = s["annual"]
     files["statements/annual-accounting.csv"] = _csv(
         ["Fiscal year", "Income", "Expenditures", "Reserves set aside", "Net excess (deficit)"],
@@ -806,7 +814,7 @@ def build(fiscal_year: int, *, actor, automatic: bool = False, request=None) -> 
             ["Note", t["note"]],
         ],
     )
-    files.update(_journal_files(start, end))
+    files.update(_journal_files(start, end, official))
     files.update(_reconciliation_files(fiscal_year, who))
     files["bank/bank-lines.csv"] = _bank_lines(start, end, who)
     files["owners/owner-subledger.csv"] = _owner_subledger(start, end)
@@ -822,7 +830,7 @@ def build(fiscal_year: int, *, actor, automatic: bool = False, request=None) -> 
     )
     for name, data in docs:
         files[name] = data
-    files["README.txt"] = _readme(fiscal_year, closed).encode()
+    files["README.txt"] = _readme(fiscal_year, closed, official).encode()
     built_at = timezone.now()
     manifest = {
         "format": FORMAT,
@@ -889,10 +897,15 @@ def _random_key() -> str:
     return secrets.token_hex(16)
 
 
-def _readme(fiscal_year: int, closed: bool) -> str:
+def _readme(fiscal_year: int, closed: bool, basis: str = "modified_cash") -> str:
+    from ledger.books import basis as basis_mod
+
     status = "closed" if closed else "NOT CLOSED: figures may still change"
     return (
-        f"Year-end package, fiscal year {fiscal_year} ({status}).\r\n\r\n"
+        f"Year-end package, fiscal year {fiscal_year} ({status}).\r\n"
+        f"Reporting basis: {basis_mod.LABELS[basis].lower()} (the association's official basis "
+        "for the year); the journal is on the same basis, and the other basis is in\r\n"
+        "statements/supplementary-*.csv, labelled supplementary.\r\n\r\n"
         "statements/   financial statements (PDF and CSV), the annual accounting figure and the\r\n"
         "              tax worksheet for the preparer\r\n"
         "journal/      the journal (owner ledger and coded bank lines), with each line's fund,\r\n"

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}{{ survey.title }} · {{ SITE_NAME }}{% endblock %}
+{% block title %}{{ survey.title }} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs">{% if survey.committee_id %}<a href="{% url 'committee_detail' survey.committee_id %}">{{ survey.committee.name }}</a>{% else %}<a href="{% url 'voting' %}?type=surveys">Voting</a>{% endif %} / {{ survey.title|truncatechars:40 }}</div>
   <div class="page-head"><div><h1>{{ survey.title }}</h1>

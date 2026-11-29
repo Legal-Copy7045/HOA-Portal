@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% load portal vendor_review_tags %}
+{% block title %}Merge vendors · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="page-head"><div><h1>Merge vendors</h1><p class="subtitle">When residents list the same business twice, merge the entries: all reviews move under the one you keep, and the other names still find it.</p></div>
+    <div class="actions"><a class="btn secondary" href="{% url 'vendor_review_moderation' %}">Review moderation</a></div></div>
+
+  {% if can_merge %}<section class="card"><h2>Choose the entries</h2>
+    <p class="small muted">Tick two or more, pick the one that stays, say why, and confirm once. A merge can be undone entry by entry below; the record of it is kept.</p>
+    <form method="post" class="form-grid">{% csrf_token %}
+      <ul class="list">{% for e in entries %}<li class="merge-row"><div class="grow">
+        <div class="title">{{ e.name }}</div><div class="small muted">{{ e.trade.name }} · {{ e.shown_reviews }} showing, {{ e.total_reviews }} in all</div></div>
+        <label class="inline"><input type="checkbox" name="entries" value="{{ e.pk }}"> Merge</label>
+        <label class="inline"><input type="radio" name="survivor" value="{{ e.pk }}"> Keep this one</label></li>{% endfor %}</ul>
+      <label for="mr">Why are they the same business?</label>
+      <input type="text" name="reason" id="mr" maxlength="{{ reason_max }}" required>
+      <label><input type="checkbox" name="confirm" value="yes"> I confirm: these entries are the same business. Reviews move to the one kept.</label>
+      <div class="form-actions"><button type="submit">Merge</button></div>
+    </form></section>
+  {% else %}<div class="alert info" role="note">{% icon "info" %}<span>You can read this page; only board members merge entries.</span></div>{% endif %}
+
+  <section class="card"><h2>Merged entries</h2>
+    {% if merged %}<ul class="list">{% for e, into in merged %}<li><div class="grow"><div class="title">{{ e.name }}</div><div class="small muted">now under <a href="{% url 'vendor_review_vendor' into.pk %}">{{ into.name }}</a></div></div>
+      {% if can_merge %}<form method="post" action="{% url 'vendor_review_merge_undo' e.pk %}" class="form-grid">{% csrf_token %}<label for="ur-{{ e.pk }}">Why split it back out?</label><input type="text" name="reason" id="ur-{{ e.pk }}" maxlength="{{ reason_max }}" required><div class="form-actions"><button type="submit" class="secondary small">Split back out</button></div></form>{% endif %}</li>{% endfor %}</ul>
+    {% else %}{% include "partials/empty.html" with icon="check-circle" title="Nothing merged" %}{% endif %}
+  </section>
+
+  {% if history %}<section class="card"><h2>History</h2><ul class="list">{% for h in history %}<li><div class="grow"><div class="title">{{ h.get_kind_display }}: {{ h.survivor.name }}</div>
+    <div class="small muted">{{ h.at|date:"M j, Y" }} · by {{ h.by.person.display_name }} · {{ h.reviews_moved }} review{{ h.reviews_moved|pluralize }} moved · {% for m in h.members.all %}{{ m.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>
+    <div class="small">{{ h.reason }}</div></div></li>{% endfor %}</ul></section>{% endif %}
+{% endblock %}

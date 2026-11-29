@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Shorten the wait · {{ SITE_NAME }}{% endblock %}
+{% block title %}Shorten the wait · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'my_items' %}">My items</a> / <a href="{% url 'recovery_board' row.pk %}">Account recovery</a> / Shorten the wait</div>
   <div class="page-head"><div><h1>Shorten the wait</h1><p class="subtitle">{{ name }}{% if homes %} · {{ homes|join:", " }}{% endif %} · can be finished from {{ ready }}</p></div></div>

@@ -7,7 +7,9 @@ not match (``PackageError``: format, version, a file's row count or SHA-256),
 and returns the rows with every row-level problem (a bad month, an amount
 without exactly two decimal places, a value that looks like an email address
 or a phone number...) for the preview; a package with problems cannot be
-imported. ``month_table`` and ``continuity`` are the spec's checks, used by
+imported. Income and expense lines may carry a minus sign (a credit or
+reversal of the category, never zero, D139); transfers stay positive.
+``month_table`` and ``continuity`` are the spec's checks, used by
 the preview on the package and by the insights on the stored layer.
 
 Nothing here logs or audits a value: problems name the file, the line and
@@ -111,8 +113,13 @@ MONEY = {
 COUNTS = {"collections": ("homes_total", "homes_billed", "homes_paid", "prepaid_homes")}
 # A bank balance may be below zero (an overdrawn fund), and a reconciling
 # item is signed (positive: the bank is higher than the books); every other
-# amount is a positive decimal with exactly two places.
+# amount is a positive decimal with exactly two places, except the amount of
+# an income or expense line (below).
 SIGNED = {("balances", "bank_balance"), ("reconciling", "amount")}
+# Income and expense lines may be negative: a credit or reversal of that
+# category (owner decision 2026-11-29, D139), never zero. Transfers stay
+# positive.
+SIGNED_LINE_KINDS = ("income", "expense")
 
 MANIFEST_NAME = "manifest.json"
 MEMBER_NAMES = {f"{name}.csv": name for name in FILES}
@@ -679,9 +686,18 @@ def _check_row(pkg: Package, name: str, line: int, cells: dict, seen: set) -> Ro
         if not text:
             values[column] = None
             continue
-        signed = (name, column) in SIGNED
+        signed_line = name == "lines" and cells.get("kind") in SIGNED_LINE_KINDS
+        signed = (name, column) in SIGNED or signed_line
         cents = parse_cents(text, signed=signed)
-        if cents is None:
+        if cents is None and signed_line:
+            bad(
+                column,
+                "an income or expense amount is a decimal with exactly two places, a minus "
+                "sign for a credit or reversal, and no thousands separators (e.g. -24.73).",
+            )
+        elif signed_line and cents == 0:
+            bad(column, "an income or expense amount is never zero: leave the line out.")
+        elif cents is None:
             bad(
                 column,
                 "amounts are written as decimals with exactly two places, a minus sign "
@@ -821,6 +837,27 @@ def against_bank(basis: str) -> str:
 
 
 TOLERANCE = 1  # cents: "within $0.01"
+
+
+def credits(lines: list[Row]) -> list[Row]:
+    """The income and expense lines with a negative amount: credits and
+    reversals of their category (D139), for the board to see before and
+    after importing. In month, fund, kind and category order."""
+    out = [
+        r
+        for r in lines
+        if r.values.get("kind") in SIGNED_LINE_KINDS and (r.values.get("amount") or 0) < 0
+    ]
+    return sorted(
+        out,
+        key=lambda r: (
+            r.values.get("month", ""),
+            r.values.get("fund", ""),
+            r.values.get("kind", ""),
+            r.values.get("category_code", ""),
+            r.row_id,
+        ),
+    )
 
 
 def checks(pkg: Package) -> tuple[list[dict], dict]:

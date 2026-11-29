@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Backup schedule · {{ SITE_NAME }}{% endblock %}
+{% block title %}Backup schedule · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'server_tasks' %}">Server tasks</a> / Backup schedule</div>
   <div class="page-head"><div><h1>Backup schedule</h1><p class="subtitle">When the portal takes a backup, and how many to keep. Everything here is set in the browser; the server's agent does the work.{% if not can_run %} Sysadmins change it; the board can read it.{% endif %}</p></div></div>

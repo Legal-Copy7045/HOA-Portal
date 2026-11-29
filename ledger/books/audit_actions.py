@@ -114,8 +114,51 @@ SPECS = [
     _spec("books.reopen_declined", "Reopening a closed period declined", "period", "kind"),
     _spec("books.auto_close_ran", "Automatic close ran", "coded", "matched", "closed"),
     _spec(
-        "books.statements_exported", "Financial statements downloaded", "period", "format", "closed"
+        "books.statements_exported",
+        "Financial statements downloaded",
+        "period",
+        "format",
+        "closed",
+        "basis",
     ),
+    # The accrual basis (D138)
+    _spec(
+        "books.invoice_accrued",
+        "Approved invoice posted to the accrual books",
+        "invoice_id",
+        "amount_cents",
+        "fund",
+        "months",
+        "moved",
+    ),
+    _spec(
+        "books.invoice_accrual_reversed",
+        "Invoice accrual reversed (voided or declined)",
+        "invoice_id",
+        "amount_cents",
+        "why",
+    ),
+    _spec(
+        "books.basis_change_proposed",
+        "Change of the official reporting basis proposed",
+        "fiscal_year",
+        "basis",
+    ),
+    _spec(
+        "books.basis_changed",
+        "Official reporting basis changed",
+        "fiscal_year",
+        "basis",
+        "how",
+    ),
+    _spec(
+        "books.basis_change_declined",
+        "Change of the official reporting basis declined",
+        "fiscal_year",
+        "basis",
+        "how",
+    ),
+    _spec("invoice.books_details_set", "Invoice fund and period set", "fund", "months"),
     _spec(
         "books.package_built",
         "Year-end package built",
@@ -129,7 +172,9 @@ SPECS = [
     _spec(
         "books.package_downloaded", "Year-end package downloaded", "fiscal_year", "files", "size"
     ),
-    _spec("tax.exported", "Tax worksheet or 1099 file downloaded", "year", "format", "count"),
+    _spec(
+        "tax.exported", "Tax worksheet or 1099 file downloaded", "year", "format", "count", "basis"
+    ),
     _spec("tax.deadlines_added", "Tax and state filings put on Recurring deadlines", "count"),
     _spec(
         "accounting.quickbooks_exported", "QuickBooks journal downloaded", "start", "end", "rows"

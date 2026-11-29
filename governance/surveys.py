@@ -33,6 +33,7 @@ from core import policy
 from core.lists import safe_cell
 from core.policy import can, require
 from core.scoping import system_access
+from core.site_name import short_name
 from core.text import single_line
 from governance.models import (
     TEXT_ANSWER_MAX,
@@ -540,7 +541,7 @@ def _announce(survey: Survey) -> int:
     )
     send_update(
         emails,
-        subject=f"[{settings.SITE_NAME}] New survey: {survey.title}"[:200],
+        subject=f"[{short_name()}] New survey: {survey.title}"[:200],
         body=(
             f"{who} would like your views. The survey is open {when}until "
             f"{survey.closes_on:%B} {survey.closes_on.day}, {survey.closes_on.year}. "

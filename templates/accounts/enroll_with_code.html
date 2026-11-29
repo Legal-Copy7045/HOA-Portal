@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal signin %}
-{% block title %}Enter your reset code · {{ SITE_NAME }}{% endblock %}
+{% block title %}Enter your reset code · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {% signin_contact as contact %}
   {% if signin_setup %}{% include "accounts/_setup_steps.html" with steps=signin_setup.steps %}{% endif %}

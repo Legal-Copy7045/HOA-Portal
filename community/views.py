@@ -602,6 +602,7 @@ def community_settings(request):
                     "arc_form_conditions": profile.arc_form_conditions,
                     "signin_help_contact": profile.signin_help_contact,
                     "time_zone": site_time.name(),
+                    "short_name": profile.short_name,
                 }
             ),
             "areas": CommonArea.objects.all(),

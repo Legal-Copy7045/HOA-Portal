@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}{{ e.title }} · {{ SITE_NAME }}{% endblock %}
+{% block title %}{{ e.title }} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {# The way back, like a meeting page (WT-019). #}
   <div class="crumbs"><a href="{% url 'calendar' %}">Calendar</a> / {{ e.starts_at|date:"M j, Y" }}</div>

@@ -176,12 +176,15 @@ def test_secret_scan_covers_the_whole_history_weekly_and_fails_on_findings():
     assert not (WORKFLOWS / "secrets.yml").exists()
     config = tomllib.loads((ROOT / ".gitleaks.toml").read_text())
     assert config["extend"]["useDefault"] is True
-    # Allowances are markers or exact fixtures, never whole directories.
-    for allow in config["allowlists"]:
-        for path in allow.get("paths", []):
-            assert path.startswith("^") and path.endswith("$"), path
-        if allow.get("paths"):
-            assert allow.get("condition") == "AND" and allow.get("regexes")
+    # Strict scanning (D143 addendum): the pinned gitleaks 8.24 reads only the
+    # singular [allowlist]; no plural tables remain, and the one table holds
+    # exact published values only: no paths, no stop words, no wildcards.
+    assert "allowlists" not in config
+    allow = config["allowlist"]
+    assert not allow.get("paths") and not allow.get("stopwords")
+    assert allow["regexes"]
+    for value in allow["regexes"]:
+        assert not re.search(r"[.*+?|()\[\]{}^$]", value), value
 
 
 def test_privacy_guard_runs_on_pull_requests_and_the_private_terms_on_main():

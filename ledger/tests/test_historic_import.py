@@ -340,7 +340,14 @@ def test_columns_the_format_does_not_define_are_refused():
     [("1000.00", True), ("1000", False), ("1,000.00", False), ("-5.00", False), ("10.5", False)],
 )
 def test_amounts_follow_the_format(amount, ok):
-    tables = {"lines": [h.line("2026-07", "operating", "expense", "lawn-care", amount)]}
+    # A transfer's amount is always positive (an income or expense line may
+    # be negative, D139: test_historic_v2.py).
+    tables = {
+        "lines": [
+            h.line("2026-07", "operating", "transfer_out", "reserve-transfer", amount, ref="T1"),
+            h.line("2026-07", "reserve", "transfer_in", "reserve-transfer", "1000.00", ref="T1"),
+        ]
+    }
     assert (not _problems(tables)) is ok
 
 

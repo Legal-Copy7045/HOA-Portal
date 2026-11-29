@@ -154,7 +154,16 @@ def current_account(lot: Lot) -> Account:
 
 
 # Area modules in this package, each with seed(c), run in this order.
-AREAS = ("requests", "arc", "violations", "operations", "governance", "ledger", "comms")
+AREAS = (
+    "requests",
+    "arc",
+    "violations",
+    "operations",
+    "governance",
+    "ledger",
+    "comms",
+    "vendor_reviews",
+)
 
 
 def seed() -> None:
@@ -281,7 +290,7 @@ def _features(c: Ctx) -> None:
     from core import features
 
     # Optional features with demo data that need no outside service.
-    for key in ("reservations", "bank_feeds"):
+    for key in ("reservations", "bank_feeds", "vendor_reviews"):
         features.set_feature(key, True, actor=SYSTEM)
 
 

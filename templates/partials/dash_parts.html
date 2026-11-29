@@ -6,10 +6,14 @@
     {# WP-007: the link only where it changes something: on the combined dashboard, or the other mode's zone. #}
     {% if nav.mode_info and nav.mode_info.combined or nav.mode_info and nav.mode != p.key %}<form method="post" action="{% url 'ui_mode' %}" class="inline">{% csrf_token %}<input type="hidden" name="next" value="/"><button type="submit" name="mode" value="{{ p.key }}" class="link zone-switch">Go to {% if p.key == "board" %}{{ nav.mode_info.board_label }}{% else %}Homeowner{% endif %} Mode</button></form>{% endif %}
   </header>
+  <div class="zone-body zone-stack">
   {% if p.key == "board" and dash.week %}{% include "partials/dash_board_top.html" %}{% elif p.key == "home" and dash.home.any %}{% include "partials/dash_home_zone.html" %}{% endif %}
-  <details class="dash-more" id="more-{{ p.key }}" data-testid="more-{{ p.key }}"{% if p.key == "board" and not dash.week or p.key == "home" and not dash.home.any %} open{% endif %}><summary>More: {% if p.key == "board" %}everything waiting for the association, finance at a glance{% else %}all of your home{% endif %}</summary>
-  <section class="card dash-part" id="part-{{ p.key }}" aria-labelledby="part-{{ p.key }}-h">
-    <div class="card-head"><h2 id="part-{{ p.key }}-h" class="dash-part-title">{% if p.key == "board" %}<span class="board-badge">{{ nav.work_label }}</span> {% endif %}{{ p.title }}</h2>{% if p.total %}<span class="small muted" data-testid="part-{{ p.key }}-total">{{ p.total }} need{{ p.total|pluralize:"s," }} you</span>{% endif %}</div>
+  {# The "More" fold sits after the zone's helpful top, where it reads as a way on. A zone with no top has nothing to fold under, so its cards show directly, with no link under the band. #}
+  {% if p.key == "board" and dash.week or p.key == "home" and dash.home.any %}<details class="dash-more" id="more-{{ p.key }}" data-testid="more-{{ p.key }}"><summary>More: {% if p.key == "board" %}everything waiting for the association, finance at a glance{% else %}all of your home{% endif %}</summary>{% else %}<div class="dash-more" id="more-{{ p.key }}" data-testid="more-{{ p.key }}">{% endif %}
+  <div class="zone-stack">
+  {# The zone band above is this card's heading (owner, 2026-11-29): the card does not repeat it. #}
+  <section class="card dash-part" id="part-{{ p.key }}" aria-label="{% if p.key == "board" %}{{ nav.work_label }} work{% else %}{{ p.title }}{% endif %}">
+    {% if p.total %}<div class="card-head"><span class="small muted" data-testid="part-{{ p.key }}-total">{{ p.total }} need{{ p.total|pluralize:"s," }} you</span></div>{% endif %}
     {% if p.key == "board" %}{% if dash.decisions is not None %}<p class="small" data-testid="dash-decisions"><a href="{% url 'decisions' %}">{% icon "check" %} Decisions waiting for you ({{ dash.decisions }})</a></p>{% endif %}{% endif %}
     {% if p.groups|length > 1 %}<nav class="dash-groups" aria-label="{% if p.key == 'board' %}{{ nav.work_label }} work{% else %}{{ p.title }}{% endif %} by group" data-testid="part-{{ p.key }}-groups"><ul class="group-tiles">{% for g in p.groups %}<li><a href="{{ g.url }}"><span>{{ g.area }}</span> <strong>{{ g.count }}</strong>{% if g.overdue %} <span class="status tone-danger">{{ g.overdue }} overdue</span>{% endif %}</a></li>{% endfor %}</ul></nav>{% endif %}
     {% if p.todos %}
@@ -30,6 +34,8 @@
   </section>
   {# The Board zone holds Finance at a glance (D100); the Your home zone, the community cards owners see. Nothing of one in the other. #}
   {% if p.key == "board" %}{% include "partials/dash_finance.html" %}{% else %}{% include "partials/dash_community.html" %}{% endif %}
-  </details>
+  </div>
+  {% if p.key == "board" and dash.week or p.key == "home" and dash.home.any %}</details>{% else %}</div>{% endif %}
+  </div>
 </div>
 {% endfor %}

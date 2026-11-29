@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}{{ component.name }} · Reserve plan · {{ SITE_NAME }}{% endblock %}
+{% block title %}{{ component.name }} · Reserve plan · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {% include "ledger/finance_nav.html" %}
   <div class="crumbs"><a href="{% url 'reserve_plan' %}">Reserve plan</a> / {{ component.name }}</div>

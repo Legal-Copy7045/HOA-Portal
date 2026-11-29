@@ -148,14 +148,15 @@ def test_arc_reviewer_dashboard_heading_has_no_doubled_word(client):
     html = _html(client, reviewer, reverse("home"))
     assert "Staff Staff" not in html and ">Staff</span> work" not in html
     assert '<div class="nav-work-heading" id="nav-work-h">ARC</div>' in html
-    if 'id="part-board"' in html:
-        assert '<span class="board-badge">ARC</span> work' in html
+    # The zone band is the heading; the card under it does not repeat it.
+    assert '<span class="board-badge">ARC</span> work' not in html
 
 
 def test_board_dashboard_heading_reads_board_work_once(client, w):
     _invoice(w["manager"])
     html = _html(client, w["board"], reverse("home"))
-    assert '<span class="board-badge">Board</span> work</h2>' in html
+    assert 'aria-label="Board work"' in html and 'class="zone-title"' in html
+    assert '<span class="board-badge">Board</span> work</h2>' not in html
     assert "Board Board" not in html
 
 

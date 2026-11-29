@@ -221,6 +221,9 @@ _TONES = {
         "unscanned",
         "disconnected",
         "no_response",  # an ARC neighbor who did not answer (0.48.0)
+        "hidden",  # a vendor review the board hid (D140)
+        "kept",  # a reported vendor review the board kept visible (D140)
+        "removed",  # a review photo its writer took off (D140)
     },
 }
 _LABELS = {
@@ -241,6 +244,8 @@ _LABELS = {
     "submitted": "Submitted",
     "referred": "Referred to counsel",
     "neighbors": "Awaiting neighbor acknowledgements",
+    "hidden": "Hidden by the board",
+    "removed": "Removed by the writer",
 }
 
 
@@ -267,6 +272,7 @@ def state_label(state: str) -> str:
 
 _DANGER_ACTIONS = {
     "void",
+    "void_approved",
     "cancel",
     "reject",
     "deny",

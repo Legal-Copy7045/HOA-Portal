@@ -53,6 +53,7 @@ from community.rules import rule
 from core import capacity, policy
 from core.policy import SYSTEM, can, require
 from core.scoping import system_access
+from core.site_name import short_name
 from core.text import single_line
 
 OPEN_FOR_SIGNOFF = {
@@ -318,7 +319,7 @@ def submit_if_acknowledged(req: ArcRequest) -> bool:
             silent = SignoffLapse.objects.filter(signoff__arc_request=req).count()
         if silent:
             # 0.48.0: the deadline passed without some answers.
-            subject = f"[{settings.SITE_NAME}] Your request has gone to the committee"
+            subject = f"[{short_name()}] Your request has gone to the committee"
             text = (
                 f"The deadline for your neighbors' acknowledgements has passed; {silent} "
                 f"neighbor{'' if silent == 1 else 's'} did not answer and "
@@ -326,7 +327,7 @@ def submit_if_acknowledged(req: ArcRequest) -> bool:
                 "nor against). Your architectural request has gone to the committee for review."
             )
         else:
-            subject = f"[{settings.SITE_NAME}] Your neighbors' acknowledgements are in"
+            subject = f"[{short_name()}] Your neighbors' acknowledgements are in"
             text = (
                 "Every neighbor has now acknowledged your architectural request, and it "
                 "has gone to the committee for review."
@@ -383,7 +384,7 @@ def send_signoffs(req: ArcRequest, *, actor, request=None) -> dict:
                 sent["portal"] += 1
             SignoffRequest.objects.filter(pk=signoff.pk).update(sent_at=timezone.now())
     where = single_line(req.lot.street_address)
-    subject = f"[{settings.SITE_NAME}] Please review your neighbor's project"
+    subject = f"[{short_name()}] Please review your neighbor's project"
     for email, link in messages:
         body = (
             f"Your neighbor at {where} is applying to the architectural committee for "
@@ -1039,7 +1040,7 @@ def _remind(signoff, number: int, by) -> str:
         for email in emails:
             send_update(
                 {email},
-                subject=f"[{settings.SITE_NAME}] Reminder: please review your neighbor's project",
+                subject=f"[{short_name()}] Reminder: please review your neighbor's project",
                 body=(
                     f"Your neighbor at {where} asked for your acknowledgement of an exterior "
                     f"project. Please respond by {when}: sign in to review the plans and "
@@ -1089,7 +1090,7 @@ def _tell_neighbors_moved_on(req: ArcRequest, lapsed: list) -> None:
         for email in emails:
             send_update(
                 {email},
-                subject=f"[{settings.SITE_NAME}] Your neighbor's project went to the committee",
+                subject=f"[{short_name()}] Your neighbor's project went to the committee",
                 body=(
                     f"The project at {where} has gone to the architectural committee without "
                     "your answer: you are recorded as 'no response' (neither for nor against). "

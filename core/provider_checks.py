@@ -44,6 +44,7 @@ from django.conf import settings
 from django.utils import timezone
 
 from audit import actions as audit_actions
+from core.site_name import short_name
 
 logger = logging.getLogger(__name__)
 
@@ -200,7 +201,7 @@ def _canary() -> Outcome | None:
         return ok("Canary email sent in the last day.")
     try:
         sent = send_mail(
-            f"[{settings.SITE_NAME}] Mail check",
+            f"[{short_name()}] Mail check",
             "This is the portal's daily mail check. It needs no answer.\n",
             None,
             [address],

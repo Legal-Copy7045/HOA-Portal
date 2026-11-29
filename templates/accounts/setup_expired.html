@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal signin %}
-{% block title %}Your setup link expired · {{ SITE_NAME }}{% endblock %}
+{% block title %}Your setup link expired · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {% signin_contact as contact %}{% enrollment_window as window %}
   <h1>Your setup link expired</h1>

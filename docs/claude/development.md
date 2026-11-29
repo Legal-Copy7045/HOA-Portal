@@ -56,6 +56,10 @@ Owner, 2026-11-29: fewer failures, releases that land when estimated.
   once; a release takes three or four features at most. At freeze: version, changelog, then
   `run.py check` locally while a `workflow_dispatch` CI run starts on the same commit; the pull request
   is marked ready when both pass, so only CI-only surprises remain and they surface early.
+- **Push, then mark ready.** Wait about a minute after the last push before marking the pull request
+  ready: both at once start two CI runs and the second cancels the first (0.50.0). A run started by
+  hand (`workflow_dispatch`) scans the whole history for secrets; judge its other jobs, and rely on
+  the pull request's own run for the secrets result.
 - **One machine, bounded.** At most two builders and one integration run tests at a time; each uses
   its own database names, set inline (never a shared env script); run `run.py` with the project's
   virtualenv Python.

@@ -48,6 +48,9 @@ GATE_TESTS = (
     "community/tests/test_authorization.py::test_permission_matrix",
     "regression/tests/test_ids_files.py",
     "regression/tests/test_standard_contract.py",
+    # The server helper and off-site backups: missed by 0.49.0's and 0.50.0's merges.
+    "core/tests/test_offsite.py",
+    "core/tests/test_host_tasks_agent.py",
 )
 
 # Key-shaped strings (the fallback when gitleaks is not installed). Fictional
@@ -79,7 +82,10 @@ def lint() -> tuple[bool, str]:
 
 
 def migrations() -> tuple[bool, str]:
-    code, out = _run([PY, "manage.py", "makemigrations", "--check", "--dry-run"])
+    # The test settings: no server .env is needed to check for missing migrations.
+    code, out = _run(
+        [PY, "manage.py", "makemigrations", "--check", "--dry-run", "--settings=core.settings.test"]
+    )
     return code == 0, "no changes" if code == 0 else out[-1500:]
 
 
@@ -134,6 +140,11 @@ def _as_ci(cmd: list[str], env: dict) -> list[str]:
         pwd.getpwnam("nobody")
     except KeyError:
         return cmd
+    # The suite's own output folder must be writable by the unprivileged user
+    # (regression/out is git-ignored scratch space).
+    for folder in (HERE / "out", HERE / "out" / "logs"):
+        folder.mkdir(exist_ok=True)
+        folder.chmod(0o777)  # nosec B103 - git-ignored scratch output
     home = Path(tempfile.gettempdir()) / "hoa-gate-nobody"
     home.mkdir(exist_ok=True)
     home.chmod(0o777)  # nosec B103 - a scratch folder for the unprivileged test user

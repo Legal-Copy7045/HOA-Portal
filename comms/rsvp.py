@@ -33,6 +33,7 @@ from comms.models import Event, EventRsvp, RsvpAnswer, VolunteerSignup, Voluntee
 from core import policy
 from core.policy import SYSTEM, require
 from core.scoping import system_access
+from core.site_name import short_name
 from core.text import single_line
 
 MAX_GUESTS_LIMIT = 20
@@ -470,7 +471,7 @@ def send_reminders(now=None) -> int:
             )
             send_update(
                 emails,
-                subject=f"[{settings.SITE_NAME}] Reminder: {title}",
+                subject=f"[{short_name()}] Reminder: {title}",
                 body=body,
                 link=link,
             )

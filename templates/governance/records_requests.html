@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load help_tags portal %}
-{% block title %}{% if mine %}My records requests{% else %}Records requests{% endif %} · {{ SITE_NAME }}{% endblock %}
+{% block title %}{% if mine %}My records requests{% else %}Records requests{% endif %} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {# D95: the owner's records requests are a section of My requests. #}
   {% if mine %}<div class="crumbs"><a href="{% url 'requests' %}?mine=1">My requests</a> / Records requests</div>{% endif %}

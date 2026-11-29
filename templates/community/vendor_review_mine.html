@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% load portal vendor_review_tags %}
+{% block title %}My reviews · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="page-head"><div><h1>My reviews</h1><p class="subtitle">Your reviews, with where each one stands. Only you and the board see a review that is waiting or declined.</p></div>
+    <div class="actions"><a class="btn secondary" href="{% url 'vendor_reviews' %}">Vendor reviews</a>{% if can_write %}<a class="btn" href="{% url 'vendor_review_write' %}">{% icon "plus" %} Write a review</a>{% endif %}</div></div>
+  {% vendor_review_notice %}
+  <section class="card">
+    {% if rows %}<ul class="list">{% for row in rows %}<li class="review"><div class="grow">
+      <div class="title">{% if row.review.state == "approved" %}<a href="{% url 'vendor_review_vendor' row.review.vendor_id %}">{{ row.review.vendor.name }}</a>{% else %}{{ row.review.vendor.name }}{% endif %} {% status row.review.state %}{% if row.edit_waiting %} {% status "pending" "Your change is waiting" %}{% endif %}</div>
+      <div class="small muted">{{ row.rev.rating|stars }} · {{ row.rev.work_kind }} · work done {{ row.rev.worked_on|date:"F Y" }}</div>
+      <p class="review-text">{{ row.rev.text|linebreaksbr }}</p>
+      {% if row.decision and row.decision.outcome == "declined" %}<div class="alert warning" role="note">{% icon "alert" %}<span><strong>Why it was declined:</strong> {{ row.decision.reason }}</span></div>{% endif %}
+      {% if row.hidden_reason %}<div class="alert warning" role="note">{% icon "alert" %}<span><strong>Why it was hidden:</strong> {{ row.hidden_reason }}</span></div>{% endif %}
+      {% if row.photos %}<ul class="review-photos" aria-label="Your photos">{% for ph in row.photos %}<li>
+        {% if ph.ready %}<a class="photo-link" href="{{ ph.url }}" aria-label="Open the full-size photo: {{ ph.photo.alt }}"><img src="{{ ph.thumb_url }}" alt="{{ ph.photo.alt }}" loading="lazy"></a>{% else %}<span class="photo-wait small muted">Being checked</span>{% endif %}
+        <div class="small">{% status ph.photo.state %}</div>
+        {% if ph.photo.state == "declined" and ph.reason %}<div class="small">Declined: {{ ph.reason }}</div>{% endif %}
+        <form method="post" action="{% url 'vendor_review_photo_remove' ph.photo.pk %}" class="inline">{% csrf_token %}<button type="submit" class="secondary small">Remove</button></form></li>{% endfor %}</ul>{% endif %}
+      {% if row.can_photo %}<details class="photo-add"><summary class="small">{% icon "plus" %} Add a photo ({{ row.room }} more allowed)</summary>
+        <form method="post" action="{% url 'vendor_review_photo_add' row.review.pk %}" enctype="multipart/form-data" class="form-grid">{% csrf_token %}
+          <label for="ph-{{ row.review.pk }}">Photo of the work (JPEG, PNG or HEIC, up to 10 MB)</label>
+          <input type="file" name="photo" id="ph-{{ row.review.pk }}" accept="image/jpeg,image/png,image/heic,image/heif" required>
+          <label for="pc-{{ row.review.pk }}">What it shows (optional; read aloud to people who cannot see it)</label>
+          <input type="text" name="caption" id="pc-{{ row.review.pk }}" maxlength="120">
+          <p class="small muted">Location and camera details are removed. The board checks every photo before it shows. Photos of the work only: no people, no house numbers, no neighbours' homes or property.</p>
+          <div class="form-actions"><button type="submit">Add the photo</button></div></form></details>{% endif %}
+      <div class="actions">
+        {% if row.can_edit %}<a class="btn secondary small" href="{% url 'vendor_review_edit' row.review.pk %}">{% icon "pencil" %} Change</a>{% endif %}
+        {% if row.can_withdraw %}<form method="post" action="{% url 'vendor_review_action' row.review.pk 'withdraw' %}" class="inline">{% csrf_token %}<button type="submit" class="secondary small">Withdraw</button></form>{% endif %}
+      </div></div></li>{% endfor %}</ul>
+    {% else %}{% include "partials/empty.html" with icon="wrench" title="You have not written a review yet" %}{% endif %}
+  </section>
+{% endblock %}

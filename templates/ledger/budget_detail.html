@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}FY{{ budget.fiscal_year }} budget · {{ SITE_NAME }}{% endblock %}
+{% block title %}FY{{ budget.fiscal_year }} budget · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {% include "ledger/finance_nav.html" %}
   <div class="crumbs"><a href="{% url 'budgets' %}">Budgets</a> / FY{{ budget.fiscal_year }}</div>

@@ -61,8 +61,9 @@ def form_1120h(fiscal_year: int) -> dict:
     managing, maintaining and caring for association property (amounts set
     aside in reserves for that count, Treas. Reg. § 1.528-6)."""
     t = statements.tax_worksheet(fiscal_year)
+    basis = t["basis"]  # the year's official basis (D138)
     start, end = periods.year_bounds(fiscal_year)
-    stmt = statements.income_statement(start, end)
+    stmt = statements.income_statement(start, end, basis=basis)
     from ledger.books.models import GLCategory
 
     interest_accounts = set(
@@ -83,7 +84,9 @@ def form_1120h(fiscal_year: int) -> dict:
     # The 90% test.
     excluded = _prefixes(rule("tax.nonqualifying_accounts") or "")
     expense_rows = stmt["expense_rows"]
-    reserves = max(0, -statements.income_statement(start, end, "operating")["transfers_total"])
+    reserves = max(
+        0, -statements.income_statement(start, end, "operating", basis)["transfers_total"]
+    )
     total_spent = sum(r["total"] for r in expense_rows) + reserves
     not_property = sum(r["total"] for r in expense_rows if _matches(r["account"], excluded))
     qualifying = total_spent - not_property
@@ -125,6 +128,8 @@ def form_1120h(fiscal_year: int) -> dict:
             "excluded_cents": not_property,
         },
         "qualifies": sixty and ninety,
+        "basis": basis,
+        "basis_note": t["basis_note"],
         "caveat": CAVEAT,
         "due": filing_due(fiscal_year),
     }
@@ -147,6 +152,7 @@ def worksheet_rows(w: dict) -> list[list[str]]:
             "closed" if w["closed"] else "not closed",
         ],
         [w["caveat"]],
+        [w["basis_note"]],
         [],
         ["Exempt-function income (not reported as gross income)", _c(w["exempt_function_cents"])],
         ["Line", "Description", "Amount"],
@@ -186,6 +192,7 @@ def worksheet_paragraphs(w: dict) -> list[tuple[str, str]]:
         ("heading", f"Form 1120-H worksheet, fiscal year {w['fiscal_year']}"),
         ("normal", "Closed books" if w["closed"] else "NOT CLOSED: figures may still change."),
         ("small", w["caveat"]),
+        ("small", w["basis_note"]),
         ("normal", ""),
         ("row", row("Exempt-function income", format_cents(w["exempt_function_cents"]))),
         ("normal", ""),
@@ -512,12 +519,12 @@ def deadline_rows() -> list[list[str]]:
 
 
 def _audit(fmt: str, year: int, count: int, actor, request) -> None:
-    record_event(
-        "tax.exported",
-        actor=_user(actor),
-        request=request,
-        metadata={"year": year, "format": fmt, "count": count},
-    )
+    from ledger.books import basis
+
+    metadata = {"year": year, "format": fmt, "count": count}
+    if fmt.startswith("worksheet"):  # the worksheet states its basis (D138)
+        metadata["basis"] = basis.official_basis(year)
+    record_event("tax.exported", actor=_user(actor), request=request, metadata=metadata)
 
 
 def worksheet_csv(fiscal_year: int, *, actor, request=None) -> bytes:

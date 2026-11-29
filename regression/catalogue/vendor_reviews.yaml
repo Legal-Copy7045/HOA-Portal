@@ -1,0 +1,46 @@
+# Community vendor reviews (D140). `match` runs over "<stage>:<check>".
+- feature: "Who writes and reads: owners, authorized contacts and tenants write from a current home; view-only contacts read only; former owners have no vendor review pages; anonymous visitors are sent to sign in"
+  since: "0.49"
+  docs: docs/decisions.md
+  match: ["^unit:community/tests/test_vendor_reviews\\.py::test_(owner_contact_and_tenant|former_owner_has_no|view_only_contact_reads|anonymous_visitors)"]
+- feature: "Nothing is visible before approval: a new review, a new business and an edit wait for a board member; approved reviews show to everyone signed in with the average rating, count and share who would hire again; the writer chooses their name and street or 'A homeowner' and the board always sees who"
+  since: "0.49"
+  docs: docs/decisions.md
+  match: ["^unit:community/tests/test_vendor_reviews\\.py::test_(nothing_shows_before|approved_review_shows|the_writer_chooses|edit_of_an_approved|declined_edit_keeps)"]
+- feature: "Moderation: decline needs a reason the writer sees; the writer is emailed; a board member never decides their own or their household's review (audited); the manager reads the queue and decides nothing; also on My items and Decisions waiting for you"
+  since: "0.49"
+  docs: docs/decisions.md
+  match: ["^unit:community/tests/test_vendor_reviews\\.py::test_(decline_needs|approval_tells|a_board_member|the_manager_sees|auditor_and_residents|decision_through|moderation_items|own_review_is_not)"]
+- feature: "Withdraw, report and hide: only the writer edits or withdraws their review (another resident gets 404); a reported review stays visible until the board keeps or hides it with a reason"
+  since: "0.49"
+  docs: docs/decisions.md
+  match: ["^unit:community/tests/test_vendor_reviews\\.py::test_(one_user_cannot|writer_withdraws|report_keeps|the_board_can_keep|a_report_of|a_declined_review|versions_are)"]
+- feature: "Find first and 'Did you mean': type-ahead and search before adding a business; close names shown before a duplicate is created; filters by trade and rating; per-person daily limit as a governing rule; input validated and text escaped"
+  since: "0.49"
+  docs: docs/decisions.md
+  match: ["^unit:community/tests/test_vendor_reviews\\.py::test_(did_you_mean|find_first|filters_by|rate_limit|input_is_validated|review_text_is_escaped)"]
+- feature: "Merge duplicate businesses: one board member, all reviews move, merged names become aliases (search finds the survivor), old links redirect; unmerge splits back the reviews originally written against an entry; merge records are append-only and audited; board links an entry to an association vendor without showing association data"
+  since: "0.49"
+  docs: docs/decisions.md
+  match: ["^unit:community/tests/test_vendor_reviews\\.py::test_(merge|unmerge|board_links|trades_are)", "^manual:vendor review merge on a phone"]
+- feature: "Feature switch and setup: off by default, 404 and no menu entry when off, on the Features step and its rule in the wizard; models refuse unscoped reads; audit carries ids only"
+  since: "0.49"
+  docs: docs/decisions.md
+  match: ["^unit:community/tests/test_vendor_reviews\\.py::test_(feature|models_refuse|audit_carries)", "^unit:community/tests/test_setup_wizard_guard"]
+- feature: "The owner's disclaimer on the list, each vendor page, the write form and the moderation page (one partial, the association's name from the settings), the guidelines on the form and moderation page; cards and 44 px taps on phones"
+  since: "0.49"
+  docs: docs/decisions.md
+  match: ["^unit:community/tests/test_vendor_reviews\\.py::test_(the_disclaimer|pages_use_cards|pages_render)", "^manual:vendor review moderation on a phone"]
+- feature: "Every vendor review page is classified in the URL matrix (cross-owner and board-only pages refuse owners, anonymous goes to sign in); the demo seed shows each state"
+  since: "0.49"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_url_matrix\\.py::test_.*\\[vendor_review", "^unit:community/tests/test_demo_coverage\\.py::test_vendor_reviews"]
+- feature: "Review photos: up to 4 per review; type read from the content (renamed executables, GIF, PDF refused), 10 MB limit, original scanned before decoding, a bomb over 40 megapixels refused; every photo re-encoded (orientation applied, GPS, camera and date metadata removed), longest side 1600 px never enlarged plus a 400 px thumbnail, progressive JPEG at quality 80, PNG and HEIC become JPEG, transparency onto white; the original is never stored; sizes are governing rules in the setup wizard"
+  since: "0.49"
+  docs: docs/decisions.md
+  match: ["^unit:community/tests/test_vendor_review_photos\\.py::test_(a_6000|stored_files|a_small_image|a_png|a_heic|metadata_is_stripped|a_bomb|the_stored_size|the_sizes_are|the_wizard_shows|type_is_read|a_truncated|the_ten_megabyte|only_the_optimised)", "^manual:vendor review photo location removed"]
+- feature: "Photo access and moderation: stored privately and streamed through the app only after the review's check and a clean scan; anonymous goes to sign in; other residents cannot add, remove or decide; the board declines one photo (reason) and approves the rest; a photo added to an approved review waits on its own; limits of 4 and 8; a withdrawn or hidden review hides its photos; thumbnails with alt text"
+  since: "0.49"
+  docs: docs/decisions.md
+  match: ["^unit:community/tests/test_vendor_review_photos\\.py::test_(a_photo_is_served|anonymous_visitors|a_photo_stays|an_infected|other_residents|the_board_declines|a_photo_added_later|a_board_member_cannot|moderation_page_shows|the_form_shows|at_most_four|photos_only_on|a_withdrawn_or_hidden|a_writer_removes|thumbnails_with|photo_markup|audit_for_photos)", "^unit:core/tests/test_url_matrix\\.py::test_.*\\[vendor_review_photo"]
+

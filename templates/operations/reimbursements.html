@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}{% if mine %}My reimbursements{% else %}Reimbursements{% endif %} · {{ SITE_NAME }}{% endblock %}
+{% block title %}{% if mine %}My reimbursements{% else %}Reimbursements{% endif %} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="page-head">
     <div><h1>{% if mine %}My reimbursements{% else %}Reimbursements{% endif %}</h1>

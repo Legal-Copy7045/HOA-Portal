@@ -125,6 +125,8 @@ STATES = [
     ("community.Reservation", "state", {"pending", "confirmed", "declined", "cancelled"}),
     ("community.RoleAssignment", "role", {"arc_reviewer", "auditor", "sysadmin", "manager"}),
     ("comms.MailingEvent", "kind", {"mailed", "discarded"}),
+    ("community.VendorReview", "state", {"pending", "approved", "declined"}),
+    ("community.ReviewPhoto", "state", {"pending", "approved"}),
 ]
 
 
@@ -421,3 +423,15 @@ def test_the_guide_names_only_seeded_people_and_homes(seeded):
     assert addresses <= known_addresses, sorted(addresses - known_addresses)
     for key, user in users.items():
         assert user.email in text, f"the guide does not name the {key} persona ({user.email})"
+
+
+def test_vendor_reviews_are_seeded_with_an_open_report_a_duplicate_and_an_edit(seeded):
+    """D140: the walkthrough has reviews to moderate, a report, a business listed
+    twice (to merge) and an approved review with an edit waiting."""
+    from community.models import CommunityVendor, ReviewReport, VendorReview
+
+    with system_access("demo coverage"):
+        assert ReviewReport.objects.filter(decision__isnull=True).exists()
+        names = set(CommunityVendor.objects.values_list("name", flat=True))
+        assert {"Hartley Plumbing and Heating (fictional)", "Hartley Plumbing (fictional)"} <= names
+        assert any(r.edit_waiting for r in VendorReview.objects.filter(state="approved"))

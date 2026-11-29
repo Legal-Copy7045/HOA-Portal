@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Access history · {{ SITE_NAME }}{% endblock %}
+{% block title %}Access history · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'documents' %}">Documents</a> / <a href="{% url 'document_detail' document.pk %}">{{ document.title }}</a> / Access history</div>
   <div class="page-head"><div><h1>Access history</h1>

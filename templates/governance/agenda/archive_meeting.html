@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}{{ c.meeting.title }} · Board meetings · {{ SITE_NAME }}{% endblock %}
+{% block title %}{{ c.meeting.title }} · Board meetings · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'meetings_archive' %}">Board meetings</a> / {{ c.meeting.date }}</div>
   <div class="page-head"><div><h1>{{ c.meeting.title }}</h1><div class="meta"><span>{{ c.meeting.kind }}</span><span>{% icon "calendar" %}{{ c.meeting.date }} {{ c.meeting.time }}</span>{% if c.meeting.location %}<span>{% icon "pin" %}{{ c.meeting.location }}</span>{% endif %}</div></div>

@@ -36,6 +36,7 @@ from audit.services import record_event
 from core import conflicts, policy
 from core.money import format_cents
 from core.scoping import internal, system_access
+from core.site_name import short_name
 from payments.models import (
     AutopayAttempt,
     AutopayReview,
@@ -298,7 +299,7 @@ def _email(review: AutopayReview, *, declined_reason: str = "") -> None:
     lot = review.lot
     amount = format_cents(review.total_cents)
     if declined_reason:
-        subject = f"[{settings.SITE_NAME}] Your automatic payment was not approved"
+        subject = f"[{short_name()}] Your automatic payment was not approved"
         lines = [
             f"The board did not approve the automatic payment of {amount} for {lot.label} "
             f"({what_text(review)}). Nothing was charged.",
@@ -306,7 +307,7 @@ def _email(review: AutopayReview, *, declined_reason: str = "") -> None:
             f"The board's reason: {declined_reason}",
         ]
     else:
-        subject = f"[{settings.SITE_NAME}] Your automatic payment was not charged"
+        subject = f"[{short_name()}] Your automatic payment was not charged"
         lines = [
             f"The automatic payment of {amount} for {lot.label} ({what_text(review)}) "
             f"waited for the board's review and was not decided within {REVIEW_DAYS} days, "

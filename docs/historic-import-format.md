@@ -14,7 +14,8 @@ account numbers, phone numbers or emails anywhere in the files.
 
 One `.zip` named `historic-<from YYYY-MM>-<to YYYY-MM>.zip` holding UTF-8 CSV files with a
 header row (comma separated, `"` quoting, `.` decimal point, no thousands separators,
-amounts as positive decimals with exactly two places unless a file says otherwise,
+amounts as positive decimals with exactly two places unless a file or kind says otherwise
+(see [Credits and reversals](#credits-and-reversals-signed-lines) and `reconciling.csv`),
 `YYYY-MM` months, `YYYY-MM-DD` dates) and a `manifest.json`. An `.xlsx` with one sheet per
 CSV (same names and columns) and a `manifest` sheet is accepted too. Files that have no
 data may be left out.
@@ -41,6 +42,42 @@ Values:
 - `source_ref`: where the figure came from (e.g. `Management company monthly report 2026-10 p.3`).
   It is shown to the board as evidence; it may name the management company, never a person.
 - `bank_balance` may carry a minus sign (an overdrawn account).
+- `amount` in `lines.csv` may carry a minus sign on an `income` or `expense` line only: a
+  credit or reversal of that category (below). `budgets.csv` and `collections.csv` stay
+  positive-only.
+
+### Credits and reversals (signed lines)
+
+Owner decision 2026-11-29 (D139). The management company's reports contain credits and
+reversals: negative expenses and negative income. They are coded **on their own category,
+with a negative amount**, never as a positive amount on the opposite kind (that would
+inflate both income and spending).
+
+- Applies to `lines.csv` (and the workbook's `lines` sheet), kind `income` or `expense`.
+- `amount`: an optional leading minus, exactly two decimal places, no `+`, no thousands
+  separators, and **never zero** (`0.00` and `-0.00` are refused: leave the line out).
+- `transfer_in` and `transfer_out` stay positive-only and refuse a minus sign as before.
+- A negative amount lowers its category's total for the month and the year, so a category
+  can show a lower total, or a total below zero, which the portal shows as such. In the
+  bank-against-books check a negative expense raises the books' closing and a negative
+  income lowers it (flows are income − spending).
+- The import preview and review list every negative line under "Credits and reversals
+  (N)" (month, fund, kind, category, amount, description, source) before the board
+  imports. Re-imports work by `row_id` as always: a row whose amount changes sign is a
+  changed value, offered as a correction.
+
+```csv
+row_id,month,fund,kind,category_code,category_name,amount,description,source_ref
+lines:2026-02:operating:expense:snow-removal:1,2026-02,operating,expense,snow-removal,Snow removal,4100.00,February plowing,Management company monthly report 2026-02 p.3
+lines:2026-03:operating:expense:snow-removal:1,2026-03,operating,expense,snow-removal,Snow removal,-2050.00,February charge partly backed out,Management company monthly report 2026-03 p.3
+lines:2026-03:operating:expense:insurance:1,2026-03,operating,expense,insurance,Insurance,-893.75,Premium reclassified to prepaid,Management company monthly report 2026-03 p.3
+lines:2026-03:operating:income:other:1,2026-03,operating,income,other,Miscellaneous income,-24.73,Miscellaneous income reversed,Management company monthly report 2026-03 p.2
+```
+
+**Version.** Signed income and expense lines are part of format version 2 **from portal
+0.51.0**; the manifest's `version` stays `2`. Older portals refuse a signed line with a
+plain message ("amounts are written as positive decimals..."), so an exporter should
+check the portal's version (shown on System status) before sending signed lines to it.
 
 ### `reconciling.csv` (version 2)
 
@@ -52,8 +89,10 @@ Why a fund's bank balance differs from its books at a month end, one row per ite
   accepted.
 - `amount`: a **signed** decimal with exactly two places (`-12.50`, `350.00`, `0.00`; no
   `+`, no thousands separators). **Positive means the bank is higher than the books** for
-  that fund at that month end. This is the only file where a signed amount is allowed
-  (besides an overdrawn `bank_balance`); a minus sign anywhere else is refused.
+  that fund at that month end. Besides this file, a signed amount is allowed only on an
+  overdrawn `bank_balance` and on an income or expense line (a credit or reversal, from
+  0.51.0); a minus sign anywhere else is refused. Unlike a line, a reconciling amount may
+  be `0.00`.
 - `description` and `source_ref`: as in `lines.csv`, and refused the same way when they
   look like personal data.
 - **Each reconciling amount is the month's change (movement), not the outstanding

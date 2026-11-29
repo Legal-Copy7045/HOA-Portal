@@ -194,3 +194,16 @@ def test_the_time_zone_logo_and_retention_choice_are_in_the_wizard(client, board
     assert "Keep every record forever" in records
     # W-9s keep their own period: the help text says so.
     assert "does not apply to W-9s" in records or "W-9" in _page(client, "vendors")
+
+
+def test_the_reporting_basis_is_on_the_books_step(client, board):
+    """D138: the official reporting basis (accrual by default), per fiscal
+    year with its citation, is shown on the Books and close step with a link
+    to the page where two board members change it (never a rule box here)."""
+    page = _page(client, "books")
+    assert 'data-testid="setup-reporting-basis"' in page
+    assert "Accrual basis" in page and "D138" in page
+    assert reverse("books_basis") in page
+    assert "next fiscal year only" in page
+    keys = {s.key for s in setup.rules_for("books")}
+    assert not any("basis" in k for k in keys)

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Incident #{{ incident.pk }} · {{ SITE_NAME }}{% endblock %}
+{% block title %}Incident #{{ incident.pk }} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'incidents' %}">Incidents</a> / #{{ incident.pk }}</div>
   <div class="page-head"><div><h1>{{ incident.title }}</h1><p class="subtitle">{{ incident.get_kind_display }} · {{ severity }} · declared {{ incident.declared_at|date:"M j, Y, g:i A" }} · {% if closure %}closed {{ closure.closed_at|date:"M j, Y" }}{% else %}open{% endif %}</p></div></div>

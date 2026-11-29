@@ -419,3 +419,34 @@ def test_week_counts_come_from_my_items(w, monkeypatch):
     items = _items(monkeypatch, [Item("Invoices", f"I{n}", "x", f"/i/{n}/") for n in range(3)])
     data = dashboard.build(w["manager"])
     assert data["week"].total == len(items)
+
+
+# --- Zone layout: one heading, one inset (owner, 2026-11-29) ------------------------------
+
+
+def test_owner_home_zone_has_one_your_home_heading(client, w):
+    # The two-zone dashboard is for an owner who also holds an office.
+    html = _page(client, w["board"], mode="home")
+    zone = html.split('class="dash-zone dash-zone-home"')[1]
+    assert zone.count("Your home</span>") == 1  # the band
+    assert "dash-part-title" not in zone and 'id="part-home-h"' not in zone
+    assert 'class="zone-body zone-stack"' in zone
+
+
+def test_zone_css_has_one_inset_and_gap_and_band_weight():
+    from pathlib import Path
+
+    css = Path("static/css/site.css").read_text()
+    assert "font-weight: 650" in css.split(".zone-band {")[1].split("}")[0]
+    assert ".zone-body { padding: 0 .9rem .9rem; }" in css
+    assert "gap: .8rem" in css.split(".zone-stack {")[1].split("}")[0]
+    assert ".dash-zone > .card" not in css
+
+
+def test_news_and_coming_up_use_the_equal_two_column_row(client, w):
+    from pathlib import Path
+
+    html = _page(client, w["board"], mode="home")
+    assert 'class="split dash split-even"' in html
+    css = Path("static/css/site.css").read_text()
+    assert ".split.split-even { grid-template-columns: repeat(2, minmax(0, 1fr));" in css

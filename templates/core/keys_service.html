@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}{{ svc.label }} · Keys and connections · {{ SITE_NAME }}{% endblock %}
+{% block title %}{{ svc.label }} · Keys and connections · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'system_status' %}">System status</a> / <a href="{% url 'keys_connections' %}">Keys and connections</a> / {{ svc.label }}</div>
   <div class="page-head"><div><h1>{{ svc.label }}</h1>
@@ -17,7 +17,7 @@
   {% if result %}<div class="alert {% if result.ok %}success{% else %}danger{% endif %}" role="status">{% icon "alert" %}<span><strong>Test {% if result.ok %}passed{% else %}failed{% endif %}:</strong> {{ result.words }}</span></div>{% endif %}
 
   <section class="card"><h2>Now</h2>
-    <ul class="list">{% for r in info.rows %}<li><div class="grow"><div class="title">{{ r.field.label }}</div><div class="small muted">{% if r.unreadable %}Saved here but can't be opened (the server's key changed). Enter it again.{% elif r.set %}Set {% if r.source == "portal" %}here{% else %}on the server{% endif %}{% if r.field.secret %}{% if r.last4 %} · ends in {{ r.last4 }}{% endif %}{% elif r.shown %} · {{ r.shown }}{% endif %}{% else %}Not set{% endif %}</div></div></li>{% endfor %}</ul>
+    <ul class="list">{% for r in info.rows %}<li><div class="grow"><div class="title">{{ r.field.label }}</div><div class="small muted">{% if r.unreadable %}Saved here but can't be opened (the server's key changed). Enter it again.{% elif info.on_server_only %}Attached on the server; the token isn't stored in the portal (it was set up on the server directly). Saving a token here is optional: it lets the portal re-attach a new or restored server.{% elif r.set %}Set {% if r.source == "portal" %}here{% else %}on the server{% endif %}{% if r.field.secret %}{% if r.last4 %} · ends in {{ r.last4 }}{% endif %}{% elif r.shown %} · {{ r.shown }}{% endif %}{% else %}Not set{% endif %}</div></div></li>{% endfor %}</ul>
     {% if info.pin %}<p class="small">Pinned {{ svc.pinned|lower }}: ending {{ info.pin|slice:"-4:" }}.</p>{% endif %}
     {% for cs in info.pending %}<p class="small"><a href="{% url 'keys_change' cs.change.pk %}">Change of {{ cs.change.requested_at|date:"M j, g:i A" }}</a>: {{ cs.words }}.</p>{% endfor %}
   </section>
@@ -81,7 +81,10 @@
       <label class="checkbox"><input type="checkbox" name="confirm" value="on" required> I am changing the server's Ubuntu Pro attachment.</label>
       <div class="inline-form"><button type="submit" name="action" value="livepatch_on">Turn on Livepatch on the server</button>
       {% if livepatch.pro == "attached" %}<button type="submit" name="action" value="livepatch_off" class="secondary">Detach Ubuntu Pro</button>{% endif %}</div></form>
-    <p class="small muted">Re-apply host security also uses the saved token. Detaching needs another board member's approval.</p>{% else %}<p class="small muted">Save the token above first.</p>{% endif %}
+    <p class="small muted">Re-apply host security also uses the saved token. Detaching needs another board member's approval.</p>{% elif info.on_server_only %}<form method="post">{% csrf_token %}<input type="hidden" name="check" value="{{ check_value }}">
+      <label class="checkbox"><input type="checkbox" name="confirm" value="on" required> I am changing the server's Ubuntu Pro attachment.</label>
+      <div class="inline-form"><button type="submit" name="action" value="livepatch_off" class="secondary">Detach Ubuntu Pro</button></div></form>
+    <p class="small muted">Detaching needs another board member's approval.</p>{% else %}<p class="small muted">Save the token above first.</p>{% endif %}
   </section>{% endif %}
   {% if svc.key == "offsite_backup" and info.configured %}<section class="card" id="object-lock"><h2>Turn on object lock</h2>
     <p class="small">Sets a 90-day compliance retention on the bucket where the provider's API allows it (the bucket must have been created with object lock). Nothing in it can then be deleted or overwritten for 90 days, even with these keys. Cloudflare R2 uses bucket lock rules instead: add one on backups/ in the R2 dashboard. Either way, Server tasks, Check the off-site lock proves it.</p>

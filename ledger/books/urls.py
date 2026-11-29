@@ -33,6 +33,7 @@ urlpatterns = [
         views.financial_statements_pdf,
         name="financial_statements_pdf",
     ),
+    path("finance/statements/basis/", views.books_basis, name="books_basis"),
     path("finance/statements/package/", views.year_end_package, name="year_end_package"),
     path("finance/tax/", views.tax_worksheet, name="tax_worksheet"),
     path("finance/tax/download/", views.tax_download, name="tax_download"),

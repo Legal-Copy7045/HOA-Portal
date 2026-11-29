@@ -40,3 +40,5 @@ Moved from CLAUDE.md when it was cut to its essentials (D90): the same rules and
 - Failed logins for unknown emails store a keyed hash (`AUDIT_HASH_KEY`), never the address. No user-agent strings. Event metadata is checked against a per-action field allowlist.
 
 - Security review findings and fixes: `docs/security-review-2026-11.md`
+- Vendor review photos (D140): content-sniffed, original scanned then re-encoded server-side (orientation applied, all metadata dropped, resized, progressive JPEG; the original never stored), kept as private `documents.Attachment` rows (full and thumbnail), served inline by the app only after the review's own check and a clean scan, moderated per photo; `community/vendor_review_photos.py`.
+

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}{{ a.title }} · {{ SITE_NAME }}{% endblock %}
+{% block title %}{{ a.title }} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'announcements' %}">Announcements</a> / {{ a.published_at|date:"M j, Y" }}</div>
   <div class="page-head"><div><h1>{{ a.title }}</h1><div class="meta">{% if a.urgent %}<span class="status tone-danger">Urgent</span>{% endif %}<span>{{ a.published_at|date:"F j, Y g:i A" }}</span>{% if a.audience == "board" %}<span>{% icon "lock" %}Board only</span>{% endif %}</div></div></div>

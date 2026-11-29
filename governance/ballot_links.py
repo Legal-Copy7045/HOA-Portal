@@ -27,6 +27,7 @@ from audit.services import record_event
 from comms.notify import send_now
 from community.models import Ownership
 from core.scoping import system_access
+from core.site_name import short_name
 from governance.models import BallotLink, Election, ElectionState, Vote, VoteStatus
 
 
@@ -83,7 +84,7 @@ def issue(target: Vote | Election) -> int:
             # Never into the weekly digest: the link is personal and single-use.
             send_now(
                 {user.email},
-                subject=f"[{settings.SITE_NAME}] Voting is open: {title}"[:200],
+                subject=f"[{short_name()}] Voting is open: {title}"[:200],
                 body=(
                     f"Voting is open: {title}.\n\n"
                     f"{_window_text(target)}"

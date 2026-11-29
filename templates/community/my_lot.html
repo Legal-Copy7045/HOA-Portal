@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}My home · {{ SITE_NAME }}{% endblock %}
+{% block title %}My home · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="page-head"><div><h1>My home</h1><p class="subtitle">Your home, the people on your account, and changes you have asked the board to make.</p></div></div>
   {% for lot, ownerships, acct in lots %}

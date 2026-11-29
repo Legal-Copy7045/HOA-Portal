@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}{{ envelope.title }} · Signatures · {{ SITE_NAME }}{% endblock %}
+{% block title %}{{ envelope.title }} · Signatures · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'signatures' %}">Signatures</a> / Signing {{ envelope.ref }}</div>
   <div class="page-head"><div><h1>{{ envelope.title }}</h1>

@@ -740,6 +740,8 @@ PAGE_DESCRIPTIONS = {
     "owner_budget": "This year's budget and the reserve plan's summary.",
     "community_info": "Frequently asked questions, the board and committees, the directory.",
     "reservations": "Booking the community's common areas.",
+    "vendor_reviews": "Neighbors' reviews of businesses they hired for their own homes.",
+    "vendor_review_moderation": "New reviews, edits and reports waiting for a board member.",
     "requests": "Owners' questions and reports, with response targets.",
     "arc_list": "Every home improvement request and its review.",
     "violations": "Covenant and rule notices to owners.",

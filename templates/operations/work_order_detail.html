@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Work order #{{ obj.pk }} · {{ SITE_NAME }}{% endblock %}
+{% block title %}Work order #{{ obj.pk }} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {% include "ledger/finance_nav.html" %}
   <div class="crumbs"><a href="{% url 'work_orders' %}">Work orders</a> / Work order #{{ obj.pk }}</div>

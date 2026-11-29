@@ -8,6 +8,7 @@ from comms.models import Announcement
 from comms.services import recipients_for
 from core import schedule
 from core.email import EmailUnavailable
+from core.site_name import short_name
 from core.text import single_line
 
 
@@ -24,7 +25,7 @@ def email_announcement(announcement_id: int) -> int:
     sent = 0
     for address in recipients_for(announcement.audience):
         send_mail(
-            f"[{settings.SITE_NAME}] {prefix}{single_line(announcement.title)}",
+            f"[{short_name()}] {prefix}{single_line(announcement.title)}",
             body,
             None,
             [address],

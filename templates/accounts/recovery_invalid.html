@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal signin %}
-{% block title %}Account recovery · {{ SITE_NAME }}{% endblock %}
+{% block title %}Account recovery · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <h1>This recovery link can't be used</h1>
   {% if signed_in %}<p class="muted">You're already signed in, so you don't need to recover your account. Sign-in and security lets you add a new passkey or app.</p>

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Checks · {{ SITE_NAME }}{% endblock %}
+{% block title %}Checks · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="page-head"><div><h1>Checks</h1>
     <p class="subtitle">Pay approved invoices and reimbursements by check on the association's pre-printed check stock. Check numbers are shared with owner refund checks: each is used once. Outstanding (not cleared): {{ outstanding_cents|cents }}.</p></div>

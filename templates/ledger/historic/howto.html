@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}How to fill in historic data · {{ SITE_NAME }}{% endblock %}
+{% block title %}How to fill in historic data · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs">{% hub_crumb "finance_overview" %}<a href="{% url 'historic_import' %}">Historic data</a> / How to fill it in</div>
   <div class="page-head"><div><h1>How to fill in historic data</h1>
@@ -8,7 +8,7 @@
   <section class="card"><h2>The rules</h2>
     <ul>
       <li><strong>No personal data.</strong> No owner names, home addresses, account numbers, phone numbers or emails anywhere in the files. A value that looks like an email, a phone number or an account number is refused.</li>
-      <li>UTF-8 CSV files with a header row, comma separated, <code>"</code> quoting. Amounts are positive decimals with exactly two places and no thousands separators (<code>1850.00</code>); only <code>reconciling.csv</code>'s amounts (and an overdrawn bank balance) take a minus sign (<code>-12.50</code>); months are <code>YYYY-MM</code>, dates <code>YYYY-MM-DD</code>.</li>
+      <li>UTF-8 CSV files with a header row, comma separated, <code>"</code> quoting. Amounts are positive decimals with exactly two places and no thousands separators (<code>1850.00</code>); a minus sign is allowed only on <code>reconciling.csv</code>'s amounts, an overdrawn bank balance, and an income or expense line in <code>lines.csv</code> (a credit or reversal of that category, never zero, e.g. <code>-2050.00</code>; transfers are always positive); months are <code>YYYY-MM</code>, dates <code>YYYY-MM-DD</code>.</li>
       <li><code>fund</code> and <code>account</code>: <code>operating</code> or <code>reserve</code>. <code>kind</code>: <code>income</code>, <code>expense</code>, <code>transfer_in</code> or <code>transfer_out</code>.</li>
       <li>The manifest says the reporting basis: <code>accrual</code> or <code>modified_cash</code>. Every imported month carries it; a version 1 package's months are "basis not stated".</li>
       <li>Files without data may be left out (and out of the manifest).</li>

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}{% if kind == "refund" %}Propose a refund{% else %}Propose a surplus distribution{% endif %} · {{ SITE_NAME }}{% endblock %}
+{% block title %}{% if kind == "refund" %}Propose a refund{% else %}Propose a surplus distribution{% endif %} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'disbursements' %}">Disbursements</a> / New</div>
   {% if kind == "refund" %}

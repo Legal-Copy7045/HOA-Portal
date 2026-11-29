@@ -12,22 +12,21 @@ title = "Oak Creek Farms HOA portal"
 [extend]
 useDefault = true
 
-[[allowlists]]
-description = "Throwaway values that say what they are (tests, CI, local dev, regression)"
-regexTarget = "line"
-regexes = [
-  '''test-only[-_a-z]*''',
-  '''ci-only[-_a-z]*''',
-  '''not-a-secret''',
-  '''dev-insecure[-_a-z0-9]*''',
-  '''regression-check-only''',
-  '''ci-(superuser|owner|app|not-a-token)''',
-  '''local-dev-[-a-z]+''',  # .env.example's local Compose stack
-]
+# The earlier plural allowlists tables (marker words, the bank-feed fixture by path) were
+# removed in 0.51.0: gitleaks 8.24 never read them, and the owner chose to keep scanning
+# strict (D143). Fake test values are split so they never look like keys.
 
-[[allowlists]]
-description = "Truncated, invalid PEM header used to test the bank-feed key parser"
-condition = "AND"
-paths = ['''^ledger/tests/test_bank_feeds\.py$''']
-regexes = ['''-----BEGIN PRIVATE KEY-----\\nAA\\n''']
-regexTarget = "line"
+# gitleaks 8.24 (the version CI pins, project-standards gitleaks.yml) reads only this
+# singular allowlist table; the plural form needs 8.25+ and is ignored
+# until the pin moves (found 2026-11-29). This table holds exact published values only.
+[allowlist]
+description = "Published, public values flagged by the full-history scan (0.51.0): not secrets"
+regexes = [
+  # Falco's package-signing key fingerprint, as Falco publishes it (harden-host.sh, D34).
+  '''478B2FBBC75F4237B731DA4365106822B35B1B1F''',
+  # The Web Push test vector's auth secret from RFC 8291 section 5 (test_pwa_push.py).
+  '''BTBZMqHH6r4Tts7J_aSIgg''',
+  # The truncated, invalid PEM header the bank-feed tests and the privacy guard quote.
+  # Written with \x20 for the space so this file never itself holds the header the privacy guard looks for.
+  '''-----BEGIN PRIVATE\x20KEY-----\\nAA\\n''',
+]

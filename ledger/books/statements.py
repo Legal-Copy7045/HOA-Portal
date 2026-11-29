@@ -2,10 +2,15 @@
 with budget against actual (monthly and year to date), reserve activity,
 unpaid balances by age, the annual accounting figure, and the tax worksheet.
 
-Basis: owner charges are income when charged (receivables), expenses when
-paid (vendor payments, coded bank lines): a modified cash basis, stated on
-every statement. All figures are integer cents from the journal
-(``ledger.accounting.journal_lines``) and the opening balances.
+Basis (D138): every statement takes a basis, "accrual" or "modified_cash",
+both from the same records; ``None`` means the official basis of the fiscal
+year (``ledger.books.basis``), accrual unless the board changed it. On
+accrual, approved vendor invoices are expenses against accounts payable and
+prepaid invoices are spread over their months; on modified cash, expenses
+are recorded when paid. Owner charges are income when charged on both. The
+basis is stated on every statement, PDF and CSV, and the one that is not
+official is labelled supplementary. All figures are integer cents from the
+journal (``ledger.accounting.journal_lines``) and the opening balances.
 """
 
 from __future__ import annotations
@@ -23,14 +28,17 @@ from core.lists import safe_cell
 from core.money import format_cents
 from core.policy import SYSTEM, require
 from core.scoping import internal, system_access
+from ledger.books import basis as basis_mod
 from ledger.books import funds, journal, periods
 from ledger.books.funds import ASSET, EQUITY, EXPENSE, FUND_LABELS, FUNDS, INCOME, LIABILITY
 from ledger.books.models import CategoryKind, Fund, PeriodKind
 
-BASIS = (
-    "Basis: owner charges are income when charged; expenses are recorded when paid "
-    "(modified cash basis). Figures are from the portal's books."
-)
+ACCRUAL, MODIFIED_CASH = basis_mod.ACCRUAL, basis_mod.MODIFIED_CASH
+
+
+def _basis(basis: str | None, day: datetime.date) -> str:
+    """The basis asked for, else the official basis of ``day``'s fiscal year."""
+    return basis_mod.clean(basis) or basis_mod.official_for(day)
 
 
 def _user(actor):
@@ -63,10 +71,13 @@ def _owner_split(as_of: datetime.date) -> tuple[int, int, int]:
 
 
 @internal("books: balance_sheet")
-def balance_sheet(as_of: datetime.date) -> dict:
+def balance_sheet(as_of: datetime.date, basis: str | None = None) -> dict:
+    """Assets, liabilities and the fund balance of each fund. On accrual the
+    funds also show accounts payable and prepaid expenses (D138)."""
     from ledger.models import AccountingSetup
 
-    b = journal.balances_as_of(as_of)
+    basis = _basis(basis, as_of)
+    b = journal.balances_as_of(as_of, basis)
     receivable = AccountingSetup.get().accounts()["receivable"]
     owed, held, owing = _owner_split(as_of)
     out = {}
@@ -94,6 +105,7 @@ def balance_sheet(as_of: datetime.date) -> dict:
         }
     return {
         "as_of": as_of,
+        "basis": basis,
         "funds": out,
         "total_assets": sum(f["assets"] for f in out.values()),
         "total_liabilities": sum(f["liabilities"] for f in out.values()),
@@ -114,11 +126,17 @@ def _months(start: datetime.date, end: datetime.date) -> list[tuple[datetime.dat
 
 
 @internal("books: income_statement")
-def income_statement(start: datetime.date, end: datetime.date, fund: str | None = None) -> dict:
+def income_statement(
+    start: datetime.date,
+    end: datetime.date,
+    fund: str | None = None,
+    basis: str | None = None,
+) -> dict:
     """Income and expenses by account for the period, with one column per
     month and the total; transfers between funds shown apart."""
+    basis = _basis(basis, end)
     months = _months(start, end)
-    per_month = [journal.activity(s, e) for s, e in months]
+    per_month = [journal.activity(s, e, basis) for s, e in months]
     rows: dict[str, dict] = {}
     for kind in (INCOME, EXPENSE):
         accounts: dict[str, list[int]] = defaultdict(lambda: [0] * len(months))
@@ -141,6 +159,7 @@ def income_statement(start: datetime.date, end: datetime.date, fund: str | None 
         "start": start,
         "end": end,
         "fund": fund,
+        "basis": basis,
         "months": [s for s, _e in months],
         "income_rows": rows[INCOME],
         "expense_rows": rows[EXPENSE],
@@ -169,15 +188,19 @@ def _budget_account(line, gl: dict) -> str | None:
 
 
 @internal("books: budget_vs_actual")
-def budget_vs_actual(fiscal_year: int, through: datetime.date | None = None) -> dict:
+def budget_vs_actual(
+    fiscal_year: int, through: datetime.date | None = None, basis: str | None = None
+) -> dict:
     """Each adopted budget line against the year's actuals, monthly and to
-    date; actual figures no budget line covers are listed as unbudgeted."""
+    date; actual figures no budget line covers are listed as unbudgeted.
+    The official basis of the year unless ``basis`` says otherwise."""
     from ledger.models import AccountingSetup, Budget, BudgetStatus, IncomeSource, LineKind
 
+    basis = basis_mod.clean(basis) or basis_mod.official_basis(fiscal_year)
     start, end = periods.year_bounds(fiscal_year)
     if through is not None:
         end = min(end, through)
-    stmt = income_statement(start, end)
+    stmt = income_statement(start, end, basis=basis)
     gl = AccountingSetup.get().accounts()
     budget = Budget.objects.filter(fiscal_year=fiscal_year, status=BudgetStatus.ADOPTED).first()
     actual = {r["account"]: r for r in stmt["income_rows"] + stmt["expense_rows"]}
@@ -203,7 +226,7 @@ def budget_vs_actual(fiscal_year: int, through: datetime.date | None = None) -> 
                 line.role
                 or (not any(months) and line.category and "reserve" in line.category.name.lower())
             ):
-                months = list(income_statement(start, end, Fund.RESERVE)["transfers"])
+                months = list(income_statement(start, end, Fund.RESERVE, basis)["transfers"])
             rows.append(
                 {
                     "name": line.name,
@@ -223,6 +246,7 @@ def budget_vs_actual(fiscal_year: int, through: datetime.date | None = None) -> 
     ]
     return {
         "fiscal_year": fiscal_year,
+        "basis": basis,
         "budget": budget,
         "months": stmt["months"],
         "rows": rows,
@@ -233,19 +257,20 @@ def budget_vs_actual(fiscal_year: int, through: datetime.date | None = None) -> 
 # --- Reserve activity, aging, the annual accounting -----------------------------------------------
 
 
-def _fund_balance(fund: str, as_of: datetime.date) -> int:
+def _fund_balance(fund: str, as_of: datetime.date, basis: str = MODIFIED_CASH) -> int:
     first = funds.books_start()
     if first is None or as_of < first:
         return 0
-    b = journal.balances_as_of(as_of)
+    b = journal.balances_as_of(as_of, basis)
     return b.total(ASSET, fund) + b.total(LIABILITY, fund)
 
 
-def reserve_activity(start: datetime.date, end: datetime.date) -> dict:
-    b = journal.activity(start, end)
+def reserve_activity(start: datetime.date, end: datetime.date, basis: str | None = None) -> dict:
+    basis = _basis(basis, end)
+    b = journal.activity(start, end, basis)
     fund = Fund.RESERVE
     equity = b.by_kind(EQUITY, fund)
-    opening = _fund_balance(fund, start - datetime.timedelta(days=1))
+    opening = _fund_balance(fund, start - datetime.timedelta(days=1), basis)
     transfers = -equity.get(funds.TRANSFER_ACCOUNT, 0)
     interfund = -equity.get(funds.INTERFUND_ACCOUNT, 0)
     income = -b.total(INCOME, fund)
@@ -253,8 +278,9 @@ def reserve_activity(start: datetime.date, end: datetime.date) -> dict:
     other = -sum(
         v for a, v in equity.items() if a not in (funds.TRANSFER_ACCOUNT, funds.INTERFUND_ACCOUNT)
     )
-    closing = _fund_balance(fund, end)
+    closing = _fund_balance(fund, end, basis)
     return {
+        "basis": basis,
         "opening": opening,
         "transfers_in": transfers,
         "income": income,
@@ -290,16 +316,19 @@ def aging_totals(as_of: datetime.date) -> dict:
 
 
 @internal("books: annual_accounting")
-def annual_accounting(fiscal_year: int) -> dict:
+def annual_accounting(fiscal_year: int, basis: str | None = None) -> dict:
     """The Declaration's annual accounting figure (§8.8 style): the net excess
     or deficit of income over expenditures plus reserves, for the operating
-    fund. The surplus candidate for D67; the board decides any distribution."""
+    fund. The surplus candidate for D67; the board decides any distribution.
+    On the year's official basis (D138) unless ``basis`` says otherwise."""
+    basis = basis_mod.clean(basis) or basis_mod.official_basis(fiscal_year)
     start, end = periods.year_bounds(fiscal_year)
-    op = income_statement(start, end, Fund.OPERATING)
+    op = income_statement(start, end, Fund.OPERATING, basis)
     reserves = -op["transfers_total"]  # money moved out of operating into reserves
     net = op["income_total"] - op["expense_total"] - reserves
     return {
         "fiscal_year": fiscal_year,
+        "basis": basis,
         "income_cents": op["income_total"],
         "expenditures_cents": op["expense_total"],
         "reserves_cents": reserves,
@@ -309,7 +338,7 @@ def annual_accounting(fiscal_year: int) -> dict:
 
 
 @internal("books: tax_worksheet")
-def tax_worksheet(fiscal_year: int) -> dict:
+def tax_worksheet(fiscal_year: int, basis: str | None = None) -> dict:
     """Totals for the tax preparer: exempt-function income (from members as
     members: assessments, special assessments, owner fees, interest and
     collection costs charged to owners) against other income (bank
@@ -319,8 +348,9 @@ def tax_worksheet(fiscal_year: int) -> dict:
     from ledger.books.models import GLCategory
     from ledger.models import AccountingSetup
 
+    basis = basis_mod.clean(basis) or basis_mod.official_basis(fiscal_year)
     start, end = periods.year_bounds(fiscal_year)
-    stmt = income_statement(start, end)
+    stmt = income_statement(start, end, basis=basis)
     gl = AccountingSetup.get().accounts()
     member = {
         gl[k]
@@ -351,6 +381,8 @@ def tax_worksheet(fiscal_year: int) -> dict:
     gross = exempt + other
     return {
         "fiscal_year": fiscal_year,
+        "basis": basis,
+        "basis_note": tax_basis_note(basis),
         "exempt_function_cents": exempt,
         "other_income_rows": [(r["account"], r["total"]) for r in other_rows],
         "other_income_cents": other,
@@ -366,6 +398,14 @@ def tax_worksheet(fiscal_year: int) -> dict:
             "(1120-H or 1120) and the figures."
         ),
     }
+
+
+def tax_basis_note(basis: str) -> str:
+    return (
+        f"These figures are on the {basis_mod.LABELS[basis].lower()}. A change of the tax "
+        "return's accounting method may need the IRS's consent (Form 3115): confirm with "
+        "your preparer."
+    )
 
 
 # --- One set of statements ------------------------------------------------------------------------
@@ -398,23 +438,95 @@ def period_for(*, month: str = "", year: int | None = None) -> dict:
 
 
 @internal("books: statement_set")
-def statement_set(period: dict) -> dict:
+def statement_set(period: dict, basis: str | None = None) -> dict:
+    """One set of statements on ``basis`` (default: the fiscal year's
+    official basis, D138)."""
     fy = period["fiscal_year"]
     fy_start, _fy_end = periods.year_bounds(fy)
     end = period["end"]
+    official = basis_mod.official_basis(fy)
+    basis = basis_mod.clean(basis) or official
+    year = period["kind"] == PeriodKind.YEAR
     return {
         "period": period,
-        "basis": BASIS,
-        "balance_sheet": balance_sheet(end),
-        "income": income_statement(period["start"], end),
-        "income_by_fund": {f: income_statement(period["start"], end, f) for f in FUNDS},
-        "year_to_date": income_statement(fy_start, end),
-        "budget": budget_vs_actual(fy, through=end),
-        "reserve": reserve_activity(period["start"], end),
+        "basis": basis_mod.statement_text(basis, official),
+        "basis_key": basis,
+        "basis_label": basis_mod.LABELS[basis],
+        "official_basis": official,
+        "supplementary": basis != official,
+        "balance_sheet": balance_sheet(end, basis),
+        "income": income_statement(period["start"], end, basis=basis),
+        "income_by_fund": {f: income_statement(period["start"], end, f, basis) for f in FUNDS},
+        "year_to_date": income_statement(fy_start, end, basis=basis),
+        "budget": budget_vs_actual(fy, through=end, basis=basis),
+        "reserve": reserve_activity(period["start"], end, basis),
         "aging": aging_totals(end),
-        "annual": annual_accounting(fy) if period["kind"] == PeriodKind.YEAR else None,
-        "tax": tax_worksheet(fy) if period["kind"] == PeriodKind.YEAR else None,
+        "reconciling": accrual_to_bank(end) if basis == ACCRUAL else None,
+        "annual": annual_accounting(fy, basis) if year else None,
+        "tax": tax_worksheet(fy, basis) if year else None,
     }
+
+
+# --- From the accrual balance sheet to the bank ---------------------------------------------------
+
+
+@internal("books: accrual_to_bank")
+def accrual_to_bank(as_of: datetime.date) -> dict:
+    """The reconciling lines between each fund's accrual balance and its
+    bank balances (D138): the bank, uncleared items (and any unexplained
+    difference) give the cash in the books; then receivables and credits
+    held for homes, prepaid expenses, accounts payable and anything else
+    (Stripe clearing) give the fund balance. Reconciliation to the bank
+    itself stays on cash (``journal.reconcile_account``)."""
+    from django.utils import timezone
+
+    bs = balance_sheet(as_of, ACCRUAL)
+    items = journal.cash_items(max(timezone.localdate(), as_of))
+    recs = {f: [] for f in FUNDS}
+    for setup in funds.accounts():
+        recs.setdefault(setup.fund, []).append(journal.reconcile_account(setup, as_of, items))
+    b = journal.balances_as_of(as_of, ACCRUAL)
+    cash_accounts = {s.gl_account for s in funds.accounts()}
+    out = {}
+    for fund in FUNDS:
+        f = bs["funds"][fund]
+        assets, liabilities = dict(f["assets_rows"]), dict(f["liabilities_rows"])
+        cash = sum(v for a, v in b.by_kind(ASSET, fund).items() if a in cash_accounts)
+        known = [r for r in recs[fund] if r.bank_cents is not None]
+        bank = sum(r.bank_cents for r in known) if known else None
+        uncleared = sum(r.outstanding_in + r.outstanding_out - r.bank_ahead for r in known)
+        book_known = sum(r.book_cents for r in known)
+        unexplained = book_known - (bank or 0) - uncleared if known else 0
+        unknown = cash - book_known  # accounts with no bank balance yet
+        receivable = assets.get("Owner receivables (homes that owe)", 0)
+        held = liabilities.get("Owner prepayments and credits", 0)
+        prepaid = assets.get(funds.PREPAID_ACCOUNT, 0)
+        payable = liabilities.get(funds.PAYABLE_ACCOUNT, 0)
+        other = (f["assets"] - f["liabilities"]) - cash - receivable + held - prepaid + payable
+        lines = [
+            ("Bank balances at the period end", bank if bank is not None else 0),
+            ("Uncleared items (deposits and payments not yet at the bank)", uncleared),
+        ]
+        if unexplained:
+            lines.append(("Not yet explained (see the month's reconciliation)", unexplained))
+        if unknown:
+            lines.append(("Cash in accounts with no bank balance yet", unknown))
+        lines += [
+            ("Owner receivables (homes that owe)", receivable),
+            ("Less credit held for homes", -held),
+            ("Prepaid expenses", prepaid),
+            ("Less accounts payable", -payable),
+        ]
+        if other:
+            lines.append(("Other assets and liabilities (such as Stripe clearing)", other))
+        out[fund] = {
+            "label": FUND_LABELS[fund],
+            "bank_known": bank is not None,
+            "lines": lines,
+            "fund_balance": f["fund_balance"],
+            "adds_up": sum(c for _l, c in lines) == f["fund_balance"],
+        }
+    return {"as_of": as_of, "funds": out}
 
 
 # --- CSV and PDF ----------------------------------------------------------------------------------
@@ -425,6 +537,7 @@ def csv_rows(s: dict) -> list[list[str]]:
     status = "closed" if p["closed"] else "not closed"
     rows: list[list[str]] = [
         ["Financial statements", p["label"], status],
+        ["Basis", s["basis_label"], "supplementary" if s["supplementary"] else "official"],
         [s["basis"]],
         [],
         ["Balance sheet", f"at {p['end']:%Y-%m-%d}", "Fund", "Amount"],
@@ -434,6 +547,12 @@ def csv_rows(s: dict) -> list[list[str]]:
             for account, cents in f[key]:
                 rows.append([heading, account, f["label"], _cents(cents)])
         rows.append(["Fund balance", "", f["label"], _cents(f["fund_balance"])])
+    if s.get("reconciling"):
+        rows += [[], ["From the accrual balance sheet to the bank", f"at {p['end']:%Y-%m-%d}"]]
+        for f in s["reconciling"]["funds"].values():
+            for label, cents in f["lines"]:
+                rows.append(["Reconciling", label, f["label"], _cents(cents)])
+            rows.append(["Reconciling", "Fund balance", f["label"], _cents(f["fund_balance"])])
     rows += [[], ["Income and expenses", f"{p['start']:%Y-%m-%d} to {p['end']:%Y-%m-%d}"]]
     inc = s["income"]
     rows.append(["Account", *[f"{m:%b %Y}" for m in inc["months"]], "Total"])
@@ -497,6 +616,7 @@ def csv_rows(s: dict) -> list[list[str]]:
                 f"{t['exempt_share_percent']}%" if t["exempt_share_percent"] is not None else "",
             ],
             [t["note"]],
+            [t["basis_note"]],
         ]
     return rows
 
@@ -535,6 +655,10 @@ def pdf_paragraphs(s: dict) -> list[tuple[str, str]]:
         ("small", pdf.plain(CommunityProfile.get().legal_name)),
         ("heading", f"Financial statements: {p['label']}"),
         ("normal", "Closed" if p["closed"] else "NOT CLOSED: figures may still change."),
+        (
+            "normal",
+            s["basis_label"] + (f": {basis_mod.SUPPLEMENTARY}" if s["supplementary"] else ""),
+        ),
         ("small", s["basis"]),
         ("normal", ""),
         ("subheading", f"Balance sheet at {p['end']:%B %-d, %Y}"),
@@ -548,6 +672,13 @@ def pdf_paragraphs(s: dict) -> list[tuple[str, str]]:
         out.append(("row", _row("  Fund balance", format_cents(f["fund_balance"]))))
     bs = s["balance_sheet"]
     out.append(("rowhead", _row("All funds", format_cents(bs["total_fund_balance"]))))
+    if s.get("reconciling"):
+        out += [("normal", ""), ("subheading", "From the accrual balance sheet to the bank")]
+        for f in s["reconciling"]["funds"].values():
+            out.append(("rowhead", _row(f["label"], "")))
+            for label, cents in f["lines"]:
+                out.append(("row", _row(f"  {label}", format_cents(cents))))
+            out.append(("row", _row("  Fund balance", format_cents(f["fund_balance"]))))
     inc = s["income"]
     out += [("normal", ""), ("subheading", "Income and expenses")]
     out.append(("rowhead", _row("", "Period", "Year to date")))
@@ -648,6 +779,7 @@ def pdf_paragraphs(s: dict) -> list[tuple[str, str]]:
             ("row", _row("Other income", format_cents(t["other_income_cents"]))),
             ("row", _row("Gross income", format_cents(t["gross_income_cents"]))),
             ("small", t["note"]),
+            ("small", t["basis_note"]),
         ]
     return out
 
@@ -666,7 +798,12 @@ def _audit(fmt: str, s: dict, actor, request) -> None:
         "books.statements_exported",
         actor=_user(actor),
         request=request,
-        metadata={"period": s["period"]["key"], "format": fmt, "closed": s["period"]["closed"]},
+        metadata={
+            "period": s["period"]["key"],
+            "format": fmt,
+            "closed": s["period"]["closed"],
+            "basis": s["basis_key"],
+        },
     )
 
 

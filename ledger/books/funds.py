@@ -40,6 +40,10 @@ FUNDS = [Fund.OPERATING, Fund.RESERVE]
 TRANSFER_ACCOUNT = "3900 Transfers between funds"
 INTERFUND_ACCOUNT = "3950 Due to and from other funds"
 OPENING_EQUITY = "3000 Fund balance at the start of the books"
+# The accrual basis (D138): one of each per fund (the fund is the journal's
+# class, as for cash).
+PAYABLE_ACCOUNT = "2100 Accounts payable"
+PREPAID_ACCOUNT = "1400 Prepaid expenses"
 
 # key, name, account, kind, exempt-function income (Form 1120-H)
 DEFAULT_CATEGORIES = [

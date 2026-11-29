@@ -163,8 +163,8 @@ def test_bug_009_books_budget_vs_actual_maps_reserve_and_special(w, monkeypatch)
     assert statements._budget_account(special, gl) == gl["special_assess"]
     real = statements.income_statement
 
-    def fake(start, end, fund=None):
-        out = real(start, end, fund)
+    def fake(start, end, fund=None, basis=None):  # D138: statements take a basis
+        out = real(start, end, fund, basis)
         if fund == "reserve":
             out["transfers"] = [25000] * len(out["transfers"])
         return out

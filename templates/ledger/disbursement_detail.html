@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}{{ batch.title }} · {{ SITE_NAME }}{% endblock %}
+{% block title %}{{ batch.title }} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'disbursements' %}">Disbursements</a> / {{ batch.title }}</div>
   <div class="page-head">

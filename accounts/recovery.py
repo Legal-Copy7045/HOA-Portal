@@ -54,6 +54,7 @@ from accounts.models import (
 )
 from audit.services import record_event
 from core.scoping import system_access
+from core.site_name import short_name
 
 # Floors and ceilings that hold whatever the board's settings say.
 MIN_WAIT_HOURS = 48
@@ -238,9 +239,7 @@ def _refuse(user: User, reason: str) -> None:
 def _mail(emails, subject: str, body: str, board: bool = False) -> None:
     from comms.notify import send_now
 
-    send_now(
-        emails, subject=f"[{settings.SITE_NAME}] {subject}", body=body, board=board, urgent=board
-    )
+    send_now(emails, subject=f"[{short_name()}] {subject}", body=body, board=board, urgent=board)
 
 
 def _status_url() -> str:

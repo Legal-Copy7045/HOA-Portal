@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}{{ obj.title }} · {{ SITE_NAME }}{% endblock %}
+{% block title %}{{ obj.title }} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {% include "ledger/finance_nav.html" %}
   <div class="crumbs"><a href="{% url 'contracts' %}">Contracts</a> / {{ obj.title }}</div>

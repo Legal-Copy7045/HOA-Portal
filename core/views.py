@@ -13,6 +13,7 @@ from core import policy
 from core.health import CLEARABLE as health_clearable
 from core.health import SCAN_ALERT_MINUTES, SCAN_STUCK_MINUTES, run_checks
 from core.health import resources as health_resources
+from core.site_name import short_name
 
 
 @require_GET
@@ -272,6 +273,26 @@ def system_update_review(request):
     )
 
 
+def _send_failure_words(exc) -> str:
+    """Why a send failed, in words safe to show: SMTP2Go's own reason, or the
+    kind of SMTP failure. Never the exception text (it can carry addresses)."""
+    import smtplib
+
+    from comms import smtp2go
+
+    if isinstance(exc, smtp2go.Smtp2goError):
+        return "SMTP2Go: " + exc.words
+    if isinstance(exc, smtplib.SMTPAuthenticationError):
+        return "the SMTP server refused the user name or password"
+    if isinstance(exc, smtplib.SMTPSenderRefused):
+        return "the SMTP server refused the sender address"
+    if isinstance(exc, smtplib.SMTPException):
+        return f"the SMTP server refused it ({type(exc).__name__})"
+    if isinstance(exc, OSError):
+        return "the SMTP server could not be reached (network or timeout)"
+    return ""
+
+
 def _send_test_email(request):
     """Only to the signed-in person's own address, so the button cannot be
     used to email anyone else. Audited."""
@@ -283,15 +304,17 @@ def _send_test_email(request):
     from core.email import EmailUnavailable
 
     ok = True
+    reason = ""
     try:
         send_mail(
-            f"[{settings.SITE_NAME}] Test email",
+            f"[{short_name()}] Test email",
             "This is a test email from the portal. If you can read it, outgoing email works.",
             None,
             [request.user.email],
         )
-    except EmailUnavailable:
+    except EmailUnavailable as exc:
         ok = False
+        reason = _send_failure_words(exc.__cause__)
     record_event("system.test_email_sent", actor=request.user, request=request, metadata={"ok": ok})
     if ok:
         where = "the redirect inbox" if settings.EMAIL_REDIRECT_ALL_TO else "your email address"
@@ -299,8 +322,13 @@ def _send_test_email(request):
     else:
         messages.error(
             request,
-            "The mail server refused or did not answer. Check the email settings on Keys and "
-            "connections (see Outgoing email below) and try again.",
+            (
+                f"The test email was not sent: {reason}."
+                if reason
+                else "The mail server refused or did not answer."
+            )
+            + " Check the email settings on Keys and connections (see Outgoing email below) "
+            "and try again.",
         )
     if request.POST.get("next") == "server_tasks":
         return redirect("server_tasks")

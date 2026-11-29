@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Invoice {{ obj.number }} · {{ SITE_NAME }}{% endblock %}
+{% block title %}Invoice {{ obj.number }} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {% include "ledger/finance_nav.html" %}
   <div class="crumbs"><a href="{% url 'invoices' %}">Invoices</a> / {{ obj.number }}</div>
@@ -39,6 +39,15 @@
         <section class="card"><p class="small">{% icon "wallet" %} This invoice pays <a href="{% url 'reimbursement_detail' claim.pk %}">expense reimbursement claim #{{ claim.pk }}</a>: pay it from the claim.</p></section>
       {% endif %}
       {% if obj.contract %}<section class="card"><p class="small">{% icon "book" %} Under contract <a href="{% url 'contract_detail' obj.contract_id %}">{{ obj.contract.title }}</a>{% if obj.contract_period %}: pre-approved for {{ obj.contract_period }}{% elif obj.state != "draft" %}: outside the contract's cap or period, so it needs the usual approvals{% endif %}.</p></section>{% endif %}
+      <section class="card" data-testid="invoice-books" aria-labelledby="invoice-books-h">
+        <h2 id="invoice-books-h">In the books</h2>
+        <p class="small">{{ obj.get_fund_display }}{% if obj.covers_from %} · covers {{ obj.covers_months }} month{{ obj.covers_months|pluralize }} from {{ obj.covers_from|date:"F Y" }} (spread evenly on the accrual basis; prepaid until then){% endif %}.</p>
+        {% if accrual %}<ul class="list small">{% for a in accrual.rows %}<li><span class="grow">{{ a.get_kind_display }} · {{ a.posted_on|date:"M j, Y" }}{% if a.reference %} · {{ a.reference }}{% endif %}</span><span class="num">{{ a.amount_cents|cents }}</span></li>{% endfor %}</ul>
+          {% if accrual.schedule %}<details><summary class="small">Monthly expense on the accrual basis</summary><ul class="list small">{% for day, c in accrual.schedule %}<li><span class="grow">{{ day|date:"M j, Y" }}</span><span class="num">{{ c|cents }}</span></li>{% endfor %}</ul></details>{% endif %}
+        {% elif obj.state == "approved" or obj.state == "paid" %}<p class="small muted">Approved before the accrual books: an expense when paid.</p>{% endif %}
+        {% if fund_hint %}<p class="alert warning small" data-testid="fund-hint">{% icon "alert" %}<span>{{ fund_hint }}</span></p>{% endif %}
+        {% if can_books %}<form method="post" action="{% url 'invoice_action' obj.pk 'books' %}" class="form-grid">{% csrf_token %}{{ books_form }}<div class="form-actions"><button type="submit" class="secondary small">Save fund and period</button></div></form>{% endif %}
+      </section>
       {% include "partials/workflow.html" with obj=obj %}
     </div>
     <aside>

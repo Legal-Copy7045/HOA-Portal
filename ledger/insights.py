@@ -79,19 +79,17 @@ def go_live() -> datetime.date | None:
     return funds.first_month()
 
 
-def portal_basis() -> str:
-    """The reporting basis of the portal's books: on this branch the
-    statements' modified cash basis (owner charges when charged, expenses
-    when paid, ``ledger.books.statements.BASIS``).
+def portal_basis(day: datetime.date | None = None) -> str:
+    """The reporting basis of the portal's books for the month of ``day``
+    (today when omitted): the official basis of that fiscal year (D138,
+    ``ledger.books.basis.official_for``; accrual unless the board changed
+    it, and a closed year keeps the basis it closed on). The live months'
+    figures are computed on this same basis, so the label is never only a
+    label."""
+    from ledger.books import basis as books_basis
 
-    INTEGRATION HOOK (D138, accrual reporting): when the books gain a basis
-    setting, read it here (``AccountingSetup.basis`` or
-    ``statements.BASIS_KEY``)."""
-    from ledger.books import statements
-    from ledger.models import AccountingSetup
-
-    value = getattr(AccountingSetup.get(), "basis", None) or getattr(statements, "BASIS_KEY", None)
-    return value if value in pk.BASES else pk.MODIFIED_CASH
+    value = books_basis.official_for(day or timezone.localdate())
+    return str(value) if value in pk.BASES else pk.MODIFIED_CASH
 
 
 def historic_months() -> dict[datetime.date, Month]:
@@ -182,8 +180,8 @@ def collections_at(as_of: datetime.date) -> dict:
 
 def live_months(first: datetime.date, last: datetime.date) -> dict[datetime.date, Month]:
     """The portal's books by month, from go-live: income and expenses by
-    account (income when charged, expenses when paid, as the statements),
-    transfers into the reserve, each fund's bank cash at month end and the
+    account on the official basis of each month's fiscal year (D138, as the
+    statements), transfers into the reserve, each fund's bank cash at month end and the
     collection totals."""
     from ledger.books import funds, journal
     from ledger.books.funds import EQUITY, EXPENSE, INCOME, TRANSFER_ACCOUNT
@@ -196,8 +194,9 @@ def live_months(first: datetime.date, last: datetime.date) -> dict[datetime.date
     if first > last:
         return {}
     cash = _cash_accounts()
-    basis = portal_basis()
-    before = journal.balances_as_of(first - datetime.timedelta(days=1))
+    # Cash accounts carry the same lines on both bases, so the running bank
+    # cash does not depend on the basis; income and expenses do (D138).
+    before = journal.balances_as_of(first - datetime.timedelta(days=1), portal_basis(first))
     running = dict.fromkeys(FUNDS, 0)
     for (fund, account), net in before.net.items():
         if account in cash and fund in running:
@@ -206,7 +205,8 @@ def live_months(first: datetime.date, last: datetime.date) -> dict[datetime.date
     day = first
     while day <= last:
         end = pk.next_month(day) - datetime.timedelta(days=1)
-        b = journal.activity(day, end)
+        basis = portal_basis(day)
+        b = journal.activity(day, end, basis)
         m = Month(day, LIVE, basis=basis)
         for (fund, account), net in b.net.items():
             kind = b.kinds.get(account)

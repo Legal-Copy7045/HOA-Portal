@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Link not valid · {{ SITE_NAME }}{% endblock %}
+{% block title %}Link not valid · {{ SHORT_NAME }}{% endblock %}
 {% block content %}<section class="card"><h1>This link is no longer valid</h1>
   <p>It may have expired, the project may already have been decided, or the link is for another household.</p>
   <p><strong>What next:</strong> any project you are asked to look at is listed under <a href="{% url 'signoffs_mine' %}">Neighbor acknowledgements</a>.</p>

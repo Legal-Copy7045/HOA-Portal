@@ -116,6 +116,47 @@ class InvoiceForm(forms.Form):
         help_text="Within the contract's cap and the first for its period: pre-approved.",
     )
     description = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 2}))
+    fund = forms.ChoiceField(
+        choices=[("operating", "Operating fund"), ("reserve", "Reserve fund")],
+        initial="operating",
+        help_text="The fund this cost belongs to in the books.",
+    )
+    covers_from = forms.CharField(
+        required=False,
+        label="Covers a period from (month)",
+        widget=forms.TextInput(attrs={"type": "month"}),
+        help_text="Only for a cost paid ahead for a period, such as a year of insurance.",
+    )
+    covers_months = forms.IntegerField(
+        required=False, min_value=1, max_value=60, label="Number of months covered"
+    )
+
+    def clean_covers_from(self):
+        return _month(self.cleaned_data.get("covers_from"))
+
+
+def _month(value):
+    """A "YYYY-MM" month input as its first day, or None."""
+    import datetime
+
+    value = (value or "").strip()
+    if not value:
+        return None
+    try:
+        return datetime.date.fromisoformat(f"{value[:7]}-01")
+    except ValueError as exc:
+        raise forms.ValidationError("Choose a month.") from exc
+
+
+class BooksDetailsForm(forms.Form):
+    """D138: the fund and period of a cost, before approval."""
+
+    fund = InvoiceForm.base_fields["fund"]
+    covers_from = InvoiceForm.base_fields["covers_from"]
+    covers_months = InvoiceForm.base_fields["covers_months"]
+
+    def clean_covers_from(self):
+        return _month(self.cleaned_data.get("covers_from"))
 
 
 class ContractForm(forms.Form):
@@ -362,6 +403,9 @@ def invoices(request):
                 request,
                 "Invoice entered as a draft. Attach the PDF, then submit it for approval.",
             )
+            hint = _fund_hint(inv)
+            if hint:
+                messages.warning(request, hint)
             return redirect("invoice_detail", pk=inv.pk)
     from core.lists import csv_response, filter_list, paginate, wants_csv
     from core.money import format_cents
@@ -403,6 +447,7 @@ def invoices(request):
             "states": ["draft", "pending_approval", "approved", "paid", "rejected", "void"],
             "can_enter": policy.can(request.user, "invoice.enter"),
             "has_categories": ExpenseCategory.objects.exists(),
+            "reserve_categories": _reserve_categories(),
         },
     )
 
@@ -427,8 +472,21 @@ def invoice_detail(request, pk):
             "needed": services.approvals_required(inv),
             "files": attachments.attachments_for(inv),
             "actions": [
-                t for t in services.INVOICE.available(inv, user) if t.action in ("submit", "void")
+                t
+                for t in services.INVOICE.available(inv, user)
+                if t.action in ("submit", "void", "void_approved")
             ],
+            "accrual": _accrual_view(inv),
+            "fund_hint": _fund_hint(inv) if inv.state in ("draft", "pending_approval") else "",
+            "can_books": policy.can(user, "invoice.enter")
+            and inv.state in ("draft", "pending_approval"),
+            "books_form": BooksDetailsForm(
+                initial={
+                    "fund": inv.fund,
+                    "covers_from": f"{inv.covers_from:%Y-%m}" if inv.covers_from else "",
+                    "covers_months": inv.covers_months,
+                }
+            ),
             "history": services.INVOICE.history(inv),
             "action_url_name": "invoice_action",
             "can_approve": (
@@ -471,6 +529,15 @@ def invoice_action(request, pk, action):
         elif action == "attach":
             policy.require(request.user, "invoice.enter")
             attachments.attach(inv, request.FILES["file"], actor=request.user, request=request)
+        elif action == "books":
+            form = BooksDetailsForm(request.POST)
+            if not form.is_valid():
+                raise services.OperationsError("Check the fund and the period covered.")
+            services.set_books_details(
+                inv, actor=request.user, request=request, **form.cleaned_data
+            )
+        elif action == "void_approved":
+            services.void_approved(inv, note=note, actor=request.user, request=request)
         elif action in ("submit", "void"):
             services.INVOICE.apply(inv, action, actor=request.user, note=note, request=request)
         else:
@@ -478,6 +545,36 @@ def invoice_action(request, pk, action):
     except (services.OperationsError, WorkflowError, DocumentError, KeyError) as exc:
         messages.error(request, str(exc) or "Something was missing.")
     return redirect("invoice_detail", pk=inv.pk)
+
+
+def _fund_hint(inv) -> str:
+    """D138: a hint only; the fund is never changed for the person."""
+    from ledger.books import accrual
+
+    return accrual.fund_hint(fund=inv.fund, category_id=inv.category_id, vendor_id=inv.vendor_id)
+
+
+def _reserve_categories() -> list[str]:
+    from ledger.books import accrual
+
+    ids = accrual.reserve_category_ids()
+    return [str(c) for c in ExpenseCategory.objects.filter(pk__in=ids, active=True)]
+
+
+def _accrual_view(inv) -> dict | None:
+    """The invoice in the accrual books (D138), for its page."""
+    from ledger.books import accrual
+    from ledger.books.models import InvoiceAccrual
+
+    rows = list(InvoiceAccrual.objects.filter(invoice_id=inv.pk).order_by("id"))
+    if not rows:
+        return None
+    approved = rows[0]
+    return {
+        "rows": rows,
+        "schedule": accrual.schedule(approved),
+        "reversed": len(rows) > 1,
+    }
 
 
 @login_required
