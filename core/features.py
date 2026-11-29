@@ -502,6 +502,26 @@ FEATURES: list[Feature] = [
         },
         default=False,
     ),
+    # Electronic signatures (D121): board acknowledgements signed in the portal.
+    _f(
+        "esign",
+        "Electronic signatures",
+        "The board sends documents to sign (conflict-of-interest disclosures, codes of conduct, "
+        "minutes sign-off...); signers confirm with their passkey or authenticator app, and the "
+        "signed PDF with its certificate page is filed in the library. Anyone signed in can "
+        "check a copy on Verify a signed document.",
+        {
+            "signatures",
+            "signature_new",
+            "signature_standing",
+            "signature_verify",
+            "signature_sign",
+            "signature_detail",
+            "signature_action",
+            "signature_original",
+            "signature_signed",
+        },
+    ),
 ]
 BY_KEY = {f.key: f for f in FEATURES}
 # Shared endpoints that act on another feature's records, by their "kind"

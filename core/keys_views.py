@@ -218,6 +218,8 @@ def _keys_service(request, svc):
         action = request.POST.get("action", "")
         if request.POST.get("check") != CONFIRM_VALUE:
             raise PermissionDenied("keys form")
+        if svc.key == "esign_seal":
+            return _seal_action(request, svc, action)
         if svc.generated:
             return _vendor_key_action(request, svc, action)
         if action == "clear":
@@ -265,8 +267,66 @@ def _keys_service(request, svc):
             "approval_hours": credentials.APPROVAL_HOURS,
             "pin_wait": credentials.PIN_CHANGE_WAIT_HOURS,
             "needs_board": credentials.needs_board(svc, request.user),
+            "seal": _seal_info() if svc.key == "esign_seal" else None,
         },
     )
+
+
+def _seal_info():
+    """The document seal certificate in use (D121): public details only."""
+    from documents import esign_seal
+
+    return esign_seal.configured()
+
+
+@sensitive_variables("password", "values")
+def _seal_action(request, svc, action):
+    """Document seal certificate (D121): make a self-signed certificate, or
+    take a CA-issued one from a PKCS#12 file; its test seals a sample PDF.
+    The private key is never typed back or shown."""
+    from documents import esign_seal
+
+    if request.POST.get("confirm") != "on" and action != "test":
+        messages.error(request, "Tick the confirmation first. Nothing was changed.")
+        return redirect("keys_service", service=svc.key)
+    try:
+        if action == "make":
+            values = esign_seal.make_self_signed()
+            change = esign_seal.save_certificate(
+                request.user, values, source="self_signed", request=request
+            )
+        elif action == "upload":
+            upload = request.FILES.get("pkcs12")
+            if upload is None or upload.size > esign_seal.PKCS12_MAX_BYTES:
+                raise esign_seal.SealError("Choose a PKCS#12 file (.p12 or .pfx) under 50 KB.")
+            password = request.POST.get("password", "")
+            values = esign_seal.from_pkcs12(upload.read(esign_seal.PKCS12_MAX_BYTES + 1), password)
+            change = esign_seal.save_certificate(
+                request.user, values, source="pkcs12", request=request
+            )
+        elif action == "clear":
+            change = credentials.clear(request.user, svc.key, request=request)
+            messages.success(
+                request,
+                "Removing the certificate waits for another board member's approval."
+                if change.approvals_needed
+                else "The certificate was removed: signed documents are no longer sealed.",
+            )
+            return redirect("keys_service", service=svc.key)
+        else:
+            raise Http404
+    except (credentials.CredentialError, esign_seal.SealError) as exc:
+        messages.error(request, str(exc))
+        return redirect("keys_service", service=svc.key)
+    messages.success(
+        request,
+        "Certificate saved and waiting for another board member's approval (within "
+        f"{credentials.APPROVAL_HOURS} hours)."
+        if change.approvals_needed
+        else "Certificate saved and in use: signed documents are sealed from now on. The board "
+        "was told.",
+    )
+    return redirect("keys_service", service=svc.key)
 
 
 def _rebound(svc, request):

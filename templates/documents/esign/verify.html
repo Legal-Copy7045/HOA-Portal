@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Verify a signed document · {{ SITE_NAME }}{% endblock %}
+{% block content %}
+  <div class="page-head"><div><h1>Verify a signed document</h1>
+    <p class="subtitle">Check whether a copy of a document signed in this portal is exactly the signed file. The copy is checked in memory and not kept.</p></div></div>
+
+  {% if result %}
+    {% if result.outcome == "genuine" %}<div class="alert success" role="status" data-testid="verify-genuine">{% icon "check" %}<span><strong>Genuine.</strong> This file is exactly the signed document of signing {{ result.envelope.ref }}, completed {{ result.signed.created_at|date:"M j, Y g:i A" }}{% if result.seal %}{% if result.seal.intact %}; its digital seal is intact{% else %}; its digital seal does not validate{% endif %}{% endif %}.</span></div>
+    {% elif result.outcome == "original" %}<div class="alert info" role="status" data-testid="verify-original">{% icon "info" %}<span>This is the original document sent for signing {{ result.envelope.ref }}, without the signatures: it is not a signed copy.</span></div>
+    {% elif result.outcome == "tampered" %}<div class="alert danger" role="alert" data-testid="verify-tampered">{% icon "alert" %}<div><strong>Not the signed file.</strong> This copy names signing {{ result.envelope.ref }}{% if result.fingerprint_matches %} and carries the fingerprint of the document that was signed{% endif %}, but it differs from the signed file:<ul>{% for d in result.differences %}<li>{{ d }}</li>{% endfor %}</ul></div></div>
+    {% elif result.outcome == "unreadable" %}<div class="alert warning" role="status" data-testid="verify-unreadable">{% icon "alert" %}<span>This is not a PDF the portal could read, so it is not a signed document from here.</span></div>
+    {% else %}<div class="alert warning" role="status" data-testid="verify-unknown">{% icon "alert" %}<span>No match: this file is not a document signed in this portal (or it was changed so much that nothing identifies it).</span></div>{% endif %}
+    {% if details and result_state %}<section class="card"><h2>{{ result.envelope.title }}</h2><ul class="list">{% for s in result_state.slots %}{% if s.signature %}<li><div class="grow">{{ s.slot.person.display_name }} · {{ s.signature.office_label }}</div><span class="small muted">{{ s.signature.at|date:"M j, Y g:i A" }}</span></li>{% endif %}{% endfor %}</ul></section>{% endif %}
+  {% endif %}
+
+  {% if looked_up %}
+    {% if by_ref %}<section class="card" data-testid="verify-by-id"><h2>Signing {{ by_ref.ref }}{% if details %}: {{ by_ref.title }}{% endif %}</h2>
+      <p class="small">{{ by_ref_state.words }}{% if by_ref_signed %}, {{ by_ref_signed.created_at|date:"M j, Y" }} · {{ by_ref_signed.pages }} pages · {% if by_ref_signed.sealed %}sealed{% else %}not sealed{% endif %}{% endif %}.</p>
+      <p class="small">Original fingerprint: <code>{{ by_ref.original_sha256 }}</code></p>
+      {% if by_ref_signed %}<p class="small">Signed file SHA-256: <code>{{ by_ref_signed.sha256 }}</code></p>{% endif %}
+    </section>
+    {% else %}<div class="alert warning" role="status" data-testid="verify-no-id">{% icon "alert" %}<span>No signing has that ID.</span></div>{% endif %}
+  {% endif %}
+
+  <section class="card"><h2>Check a copy</h2>
+    <form method="post" enctype="multipart/form-data">{% csrf_token %}
+      <div class="field"><label for="id_copy">PDF copy</label><input type="file" id="id_copy" name="copy" accept=".pdf" required><p class="hint">Up to {{ max_mb }} MB.</p></div>
+      <div class="form-actions"><button type="submit">Check</button></div></form>
+  </section>
+  <section class="card"><h2>Look up a signing ID</h2>
+    <form method="get" class="inline-form"><input name="ref" value="{{ ref }}" placeholder="S-XXXXXXXXXX" maxlength="20" aria-label="Signing ID"><button type="submit" class="secondary">Look up</button></form>
+    <p class="small muted">The ID is in every page's footer of a signed document.</p>
+  </section>
+{% endblock %}

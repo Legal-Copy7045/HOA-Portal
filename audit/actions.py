@@ -953,6 +953,35 @@ _SPECS = [
     ),
     _spec("records.disposal_declined", "Records disposal declined", "request_id"),
     _spec("records.retention_scan", "Nightly records retention check", "due", "held", "removed"),
+    # Electronic signatures (D121): ids, counts and codes only, never the
+    # document's text, a name or the typed name.
+    _spec(
+        "esign.sent",
+        "Document sent for signature",
+        "envelope_id",
+        "kind",
+        "order",
+        "signers",
+        "warnings",
+        "standing",
+    ),
+    _spec("esign.signed", "Document signed", "envelope_id", "slot_id", "method"),
+    _spec("esign.declined", "Signature declined", "envelope_id", "slot_id"),
+    _spec("esign.signer_replaced", "Signer replaced", "envelope_id", "slot_id", "replaced_slot_id"),
+    _spec("esign.cancelled", "Signature request cancelled", "envelope_id"),
+    _spec("esign.reminded", "Signature reminder sent", "envelope_id", "signers"),
+    _spec(
+        "esign.completed",
+        "Signed document completed and filed",
+        "envelope_id",
+        "document_id",
+        "pages",
+        "sealed",
+    ),
+    _spec("esign.document_opened", "Document to sign opened", "envelope_id", "which"),
+    _spec("esign.standing_changed", "Standing acknowledgement changed", "standing_id", "active"),
+    _spec("esign.verified", "Signed document checked", "outcome", "envelope_id"),
+    _spec("esign.seal_certificate_saved", "Document seal certificate saved", "change_id", "source"),
 ]
 
 ACTIONS: dict[str, ActionSpec] = {spec.name: spec for spec in _SPECS}

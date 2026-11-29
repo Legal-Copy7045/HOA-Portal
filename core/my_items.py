@@ -113,6 +113,7 @@ AREA_NAV = {
     "Records retention": "records_retention",
     "Setup": "community_settings",
     "Paper mail": "paper_mail",
+    "Signatures": "signatures",
     # Not in the sidebar: counted only in My items' own total.
     "Keys and connections": "",
     "Sign-in and security": "",
@@ -141,6 +142,7 @@ AREA_ICONS = {
     "Tasks": "list",
     "Setup": "sliders",
     "Paper mail": "mail",
+    "Signatures": "pencil",
     "Keys and connections": "key",
     "Sign-in and security": "key",
 }
@@ -168,6 +170,7 @@ AREAS = [
     "Tasks",
     "People",
     "Paper mail",
+    "Signatures",
     "Keys and connections",
     "Setup",
     "Sign-in and security",
@@ -1035,6 +1038,12 @@ def items_for(user) -> list[Item]:
     # Finance options (D81-D85): each module's own items, only with its
     # feature on (the path check below hides them too).
     out.extend(_finance_option_items(user))
+    # Documents waiting for this person's signature, and the sender's
+    # declined envelopes (D121).
+    if _feat.enabled("esign"):
+        from documents import esign
+
+        out.extend(esign.my_items(user))
     # Key changes the board may still approve or refuse (D93; review EXP-001 and
     # BUG-001, 0.44.0): in the portal, not only by email.
     from core import credentials

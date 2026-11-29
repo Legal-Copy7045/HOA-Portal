@@ -348,6 +348,16 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "vendor_check.view": frozenset({BOARD, MANAGER, AUDITOR}),
     "vendor_check.issue": frozenset({BOARD, MANAGER}),
     "vendor_check.void": frozenset({BOARD}),
+    # --- Electronic signatures (D121, feature "esign") ---
+    # The board sees, sends, replaces signers on and cancels envelopes and
+    # keeps the standing acknowledgements; the manager does none of it (it
+    # never decides). Signing is per slot: only the login named on the slot,
+    # who is a board or committee member for now. Verifying a copy: anyone
+    # signed in with a role.
+    "esign.view": frozenset({BOARD}),
+    "esign.send": frozenset({BOARD}),
+    "esign.sign": frozenset({BOARD, COMMITTEE_MEMBER}),
+    "esign.verify": COMMUNITY | {FORMER_OWNER, COMMITTEE_MEMBER, ARC_REVIEWER, AUDITOR, SYSADMIN},
 }
 
 # Role groups that require MFA... every account requires it (decision D5);

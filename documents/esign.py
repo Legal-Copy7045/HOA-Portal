@@ -1,0 +1,1407 @@
+"""Electronic signatures in the portal (D121): board acknowledgements now,
+built to take owners and vendors later.
+
+* Send (board, ``esign.send``): a library PDF or a new upload (the normal
+  upload path: checked, scanned, private), signers by name (board members),
+  by office (resolved from today's office holdings), all board members, or
+  all members of a committee (with a login). Any order, or one after another.
+  Warnings (an empty office, a person in two slots, no login) are shown
+  before anything is sent; sending anyway needs a tick.
+* Sign (the slot's own login only, ``esign.sign``): the signer opens the exact
+  bytes, ticks the ESIGN / Pennsylvania UETA consent, types their full name and
+  confirms with a fresh passkey or authenticator-app check
+  (``core.fresh_mfa``; never a password alone or an emailed code). Or
+  declines with a reason.
+* Replace a signer, remind, cancel, or send a changed document as a new
+  envelope (board). Every change is a new append-only row.
+* Completion: the signed PDF (``documents.esign_pdf``), sealed when a
+  certificate is set up (``documents.esign_seal``), filed in the library next
+  to the original, its SHA-256 recorded.
+* Verification (anyone signed in with a role): a copy is hashed in memory
+  (never stored) and compared.
+
+Audit events carry ids, counts and codes only: never document text, names
+or the typed name. Signature events keep no IP address.
+"""
+
+from __future__ import annotations
+
+import datetime
+import hashlib
+import logging
+import re
+import secrets
+import unicodedata
+from dataclasses import dataclass, field
+
+from django.conf import settings
+from django.core.exceptions import PermissionDenied
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import IntegrityError, transaction
+from django.urls import reverse
+from django.utils import timezone
+
+from audit.services import record_event
+from core import policy
+from core.policy import SYSTEM
+from core.scoping import system_access
+from documents.models import (
+    Category,
+    ChosenAs,
+    Document,
+    DocumentVersion,
+    EnvelopeKind,
+    EventKind,
+    SignatureEnvelope,
+    SignatureEvent,
+    SignedDocument,
+    SignerSlot,
+    SigningOrder,
+    SignMethod,
+    StandingAcknowledgement,
+    Visibility,
+)
+
+logger = logging.getLogger(__name__)
+
+CONSENT_VERSION = "2026-11-29"
+CONSENT_LABEL = "I have read this document and agree to sign it electronically."
+CONSENT_TEXT = (
+    "By signing electronically I agree that my electronic signature (my full name typed "
+    "below, confirmed with my passkey or authenticator app) is my signature on this document "
+    "and has the same effect as my handwritten signature, under the federal Electronic "
+    "Signatures in Global and National Commerce Act (15 U.S.C. § 7001 et seq.) and the "
+    "Pennsylvania Uniform Electronic Transactions Act (73 P.S. § 2260.101 et seq.). I "
+    "agree to do this by electronic means. I may instead decline, and I may ask the board "
+    "for a paper copy of this document and of the signed record at no charge."
+)
+REF_ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ"
+REF_RE = re.compile(r"^S-[0-9A-Z]{10}$")
+MAX_SIGNER_LINES = 10
+MAX_SIGNERS = 40
+REMIND_EVERY_DAYS = 3
+AUTO_REMINDERS = 5
+MANUAL_REMINDER_GAP = datetime.timedelta(hours=1)
+STANDING_DUE_DAYS = 30
+VERIFY_MAX_BYTES = 25 * 1024 * 1024
+VERIFY_PER_HOUR = 30
+
+OPEN, DECLINED, COMPLETED, CANCELLED = "open", "declined", "completed", "cancelled"
+STATUS_WORDS = {
+    OPEN: "Waiting for signatures",
+    DECLINED: "Declined by a signer",
+    COMPLETED: "Completed",
+    CANCELLED: "Cancelled",
+}
+SIGNED, READY, WAITING, CLOSED = "signed", "ready", "waiting", "closed"
+SLOT_WORDS = {
+    SIGNED: "Signed",
+    "declined": "Declined",
+    READY: "Waiting for their signature",
+    WAITING: "Waits for the signer before them",
+    CLOSED: "Not signed",
+}
+METHOD_FOR_FACTOR = {"webauthn": SignMethod.PASSKEY, "totp": SignMethod.AUTHENTICATOR}
+
+
+class EsignError(ValueError):
+    """A step was refused; the message is safe to show."""
+
+
+# --- Reading an envelope's state ----------------------------------------------------------
+
+
+@dataclass
+class SlotState:
+    slot: SignerSlot
+    status: str
+    signature: SignatureEvent | None = None
+    decline: SignatureEvent | None = None
+
+    @property
+    def words(self) -> str:
+        return SLOT_WORDS[self.status]
+
+
+@dataclass
+class EnvelopeState:
+    envelope: SignatureEnvelope
+    status: str
+    slots: list[SlotState] = field(default_factory=list)
+    events: list[SignatureEvent] = field(default_factory=list)
+    replaced: list[SignerSlot] = field(default_factory=list)
+
+    @property
+    def words(self) -> str:
+        return STATUS_WORDS[self.status]
+
+    @property
+    def is_open(self) -> bool:
+        return self.status in (OPEN, DECLINED)
+
+    @property
+    def signed_count(self) -> int:
+        return sum(1 for s in self.slots if s.status == SIGNED)
+
+    def slot_state(self, slot) -> SlotState | None:
+        return next((s for s in self.slots if s.slot.pk == slot.pk), None)
+
+
+def state(envelope: SignatureEnvelope) -> EnvelopeState:
+    events = list(envelope.events.select_related("slot", "actor"))
+    slots = list(envelope.slots.select_related("person", "user").order_by("position", "id"))
+    replaced_ids = {s.replaces_id for s in slots if s.replaces_id}
+    active = [s for s in slots if s.pk not in replaced_ids]
+    by_slot = {}
+    for e in events:
+        if e.slot_id and e.kind in (EventKind.SIGNED, EventKind.DECLINED):
+            by_slot[e.slot_id] = e
+    ended = {e.kind for e in events if e.kind in (EventKind.COMPLETED, EventKind.CANCELLED)}
+    states: list[SlotState] = []
+    blocked = False  # sequential: an earlier slot is not signed yet
+    for s in active:
+        outcome = by_slot.get(s.pk)
+        if outcome is not None and outcome.kind == EventKind.SIGNED:
+            states.append(SlotState(s, SIGNED, signature=outcome))
+            continue
+        if outcome is not None:
+            states.append(SlotState(s, "declined", decline=outcome))
+            blocked = True
+            continue
+        if ended:
+            states.append(SlotState(s, CLOSED))
+        elif envelope.order == SigningOrder.SEQUENTIAL and blocked:
+            states.append(SlotState(s, WAITING))
+        else:
+            states.append(SlotState(s, READY))
+        if envelope.order == SigningOrder.SEQUENTIAL:
+            blocked = True
+    if EventKind.CANCELLED in ended:
+        status = CANCELLED
+    elif EventKind.COMPLETED in ended:
+        status = COMPLETED
+    elif any(s.status == "declined" for s in states):
+        status = DECLINED
+    else:
+        status = OPEN
+    return EnvelopeState(
+        envelope, status, states, events, [s for s in slots if s.pk in replaced_ids]
+    )
+
+
+def all_signed(st: EnvelopeState) -> bool:
+    return bool(st.slots) and all(s.status == SIGNED for s in st.slots)
+
+
+# --- Who signs --------------------------------------------------------------------------
+
+
+@dataclass
+class Signer:
+    person: object
+    user: object
+    chosen_as: str
+    office: str = ""
+    committee: object = None
+    labels: list[str] = field(default_factory=list)
+
+
+def office_label(code: str) -> str:
+    from community.models import Office
+
+    return dict(Office.choices).get(code, code)
+
+
+def _board_people(on) -> dict[int, object]:
+    from community.models import BoardSeat
+
+    with system_access("esign: board members"):
+        seats = BoardSeat.objects.active(on).select_related("person", "person__user")
+        return {s.person_id: s.person for s in seats}
+
+
+def parse_lines(lines: list[str]) -> list[tuple]:
+    """Form lines ("person:12", "office:treasurer", "board", "committee:3")
+    as (kind, value) pairs, in order; blanks dropped."""
+    from community.models import Office
+
+    out = []
+    for raw in lines[:MAX_SIGNER_LINES]:
+        raw = (raw or "").strip()
+        if not raw:
+            continue
+        kind, _, value = raw.partition(":")
+        if kind == "board" and not value:
+            out.append(("board", None))
+        elif kind == "office" and value in Office.values:
+            out.append(("office", value))
+        elif kind in ("person", "committee") and value.isdigit():
+            out.append((kind, int(value)))
+        else:
+            raise EsignError("One of the signer lines is not something the portal knows.")
+    return out
+
+
+def resolve(lines: list[tuple], on: datetime.date | None = None):
+    """The signers ``lines`` name today (offices from today's holdings), in
+    order, one slot per person, and the warnings to show before sending."""
+    from community.models import OfficeHolding, Person
+    from governance.models import Committee, CommitteeMembership
+
+    on = on or timezone.localdate()
+    board = _board_people(on)
+    signers: list[Signer] = []
+    warnings: list[str] = []
+    seen: dict[int, Signer] = {}
+
+    def add(person, chosen_as, label, office="", committee=None):
+        user = getattr(person, "user", None)
+        if user is None or not user.is_active:
+            warnings.append(f"{person.display_name} has no portal login, so was left out.")
+            return
+        if person.pk in seen:
+            first = seen[person.pk]
+            first.labels.append(label)
+            warnings.append(
+                f"{person.display_name} holds two signer slots ({' and '.join(first.labels)}): "
+                "they sign once."
+            )
+            return
+        s = Signer(person, user, chosen_as, office, committee, [label])
+        seen[person.pk] = s
+        signers.append(s)
+
+    with system_access("esign: resolve signers"):
+        for kind, value in lines:
+            if kind == "board":
+                for person in sorted(board.values(), key=lambda p: (p.display_name, p.pk)):
+                    add(person, ChosenAs.BOARD, "board member")
+            elif kind == "person":
+                person = board.get(value)
+                if person is None:
+                    raise EsignError("Only current board members can be chosen by name.")
+                add(person, ChosenAs.PERSON, "by name")
+            elif kind == "office":
+                holding = (
+                    OfficeHolding.objects.active(on)
+                    .filter(office=value)
+                    .select_related("person", "person__user")
+                    .first()
+                )
+                if holding is None:
+                    warnings.append(
+                        f"No one holds the office of {office_label(value).lower()} today, so "
+                        "that line was left out."
+                    )
+                    continue
+                add(holding.person, ChosenAs.OFFICE, office_label(value).lower(), office=value)
+            elif kind == "committee":
+                committee = Committee.objects.filter(pk=value, active=True).first()
+                if committee is None:
+                    raise EsignError("That committee is not active.")
+                members = (
+                    CommitteeMembership.objects.active(on)
+                    .filter(committee=committee)
+                    .values_list("person_id", flat=True)
+                )
+                people = Person.objects.filter(pk__in=list(members)).select_related("user")
+                if not people:
+                    warnings.append(f"The {committee.name} committee has no members today.")
+                for person in sorted(people, key=lambda p: (p.display_name, p.pk)):
+                    add(person, ChosenAs.COMMITTEE, f"{committee.name} member", committee=committee)
+    if len(signers) > MAX_SIGNERS:
+        raise EsignError(f"An envelope can have at most {MAX_SIGNERS} signers.")
+    return signers, warnings
+
+
+def signer_choices(on=None) -> list[tuple[str, str]]:
+    """The options of each signer line on the send form."""
+    from community.models import Office
+    from governance.models import Committee
+
+    on = on or timezone.localdate()
+    out = [("", "(none)"), ("board", "All board members")]
+    out += [(f"office:{code}", f"Office: {label}") for code, label in Office.choices]
+    for person in sorted(_board_people(on).values(), key=lambda p: (p.display_name, p.pk)):
+        out.append((f"person:{person.pk}", f"Board member: {person.display_name}"))
+    for c in Committee.objects.filter(active=True).order_by("name"):
+        out.append((f"committee:{c.pk}", f"All members of the {c.name} committee"))
+    return out
+
+
+# --- Sending ------------------------------------------------------------------------------
+
+
+def _new_ref() -> str:
+    return "S-" + "".join(secrets.choice(REF_ALPHABET) for _ in range(10))
+
+
+def _read(version: DocumentVersion) -> bytes:
+    with version.file.open("rb") as fh:
+        return fh.read()
+
+
+def _sendable(version: DocumentVersion) -> tuple[bytes, int]:
+    from documents import esign_pdf, services
+
+    if version.content_type != "application/pdf":
+        raise EsignError("Only PDF documents can be sent for signature.")
+    if not services.downloadable(version):
+        raise EsignError(
+            "The file has not passed its malware scan yet. Send it once the library shows it "
+            "as available."
+        )
+    data = _read(version)
+    if hashlib.sha256(data).hexdigest() != version.sha256:
+        raise EsignError("The stored file does not match its recorded fingerprint.")
+    try:
+        pages = esign_pdf.page_count(data)
+    except esign_pdf.PdfProblem as exc:
+        raise EsignError(str(exc)) from exc
+    return data, pages
+
+
+def pdf_documents(user):
+    """Library documents the board may send: current version a PDF."""
+    return (
+        Document.objects.for_user(user)
+        .filter(archived=False, current_version__content_type="application/pdf")
+        .select_related("current_version")
+        .order_by("title")
+    )
+
+
+def _actor_user(actor):
+    return None if actor is SYSTEM else actor
+
+
+def send(
+    *,
+    actor,
+    title: str,
+    kind: str,
+    lines: list[tuple] | None = None,
+    signers: list[Signer] | None = None,
+    document: Document | None = None,
+    file=None,
+    category: str = Category.OTHER,
+    order: str = SigningOrder.ANY,
+    due_on: datetime.date | None = None,
+    message: str = "",
+    share_with_owners: bool = False,
+    send_anyway: bool = False,
+    created_by=None,
+    seat=None,
+    standing=None,
+    supersedes=None,
+    request=None,
+) -> SignatureEnvelope:
+    """Send a document for signature. ``lines`` from the form (or resolved
+    ``signers``); ``document`` from the library or ``file`` to upload."""
+    from documents import services
+
+    policy.require(actor, "esign.send")
+    title = " ".join((title or "").split())[:200]
+    if kind not in EnvelopeKind.values:
+        raise EsignError("Choose what kind of document this is.")
+    if order not in SigningOrder.values:
+        raise EsignError("Choose the signing order.")
+    if due_on is not None and due_on < timezone.localdate():
+        raise EsignError("The due date is in the past.")
+    if (document is None) == (file is None):
+        raise EsignError("Choose a document from the library or upload a PDF.")
+    warnings: list[str] = []
+    if signers is None:
+        signers, warnings = resolve(lines or [])
+    if not signers:
+        raise EsignError(
+            "Nobody would be asked to sign: " + (" ".join(warnings) or "add a signer.")
+        )
+    if warnings and not send_anyway:
+        raise EsignError("Check the signers first: " + " ".join(warnings))
+    sender = created_by or _actor_user(actor)
+    if sender is None:
+        raise EsignError("An envelope needs a sender.")
+    if file is not None:
+        if (file.name or "").lower().rsplit(".", 1)[-1] != "pdf":
+            raise EsignError("Upload a PDF.")
+        try:
+            document = services.create_document(
+                title=title or file.name,
+                category=category if category in Category.values else Category.OTHER,
+                visibility=Visibility.BOARD,
+                file=file,
+                actor=actor,
+                request=request,
+            )
+        except services.DocumentError as exc:
+            raise EsignError(str(exc)) from exc
+    elif (
+        actor is not SYSTEM and not Document.objects.for_user(actor).filter(pk=document.pk).exists()
+    ):
+        raise EsignError("That document is not in the library.")
+    document.refresh_from_db()
+    version = document.current_version
+    if version is None:
+        raise EsignError("That document has no file yet.")
+    _data, pages = _sendable(version)
+    title = title or document.title
+    with transaction.atomic():
+        for _ in range(5):
+            ref = _new_ref()
+            if not SignatureEnvelope.objects.filter(ref=ref).exists():
+                break
+        envelope = SignatureEnvelope.objects.create(
+            ref=ref,
+            title=title,
+            kind=kind,
+            document=document,
+            version=version,
+            original_sha256=version.sha256,
+            original_pages=pages,
+            order=order,
+            due_on=due_on,
+            message=(message or "").strip()[:2000],
+            share_with_owners=bool(share_with_owners),
+            supersedes=supersedes,
+            seat=seat,
+            standing=standing,
+            created_by=sender,
+        )
+        for position, s in enumerate(signers, start=1):
+            SignerSlot.objects.create(
+                envelope=envelope,
+                position=position,
+                person=s.person,
+                user=s.user,
+                chosen_as=s.chosen_as,
+                office=s.office,
+                committee=s.committee,
+                created_by=_actor_user(actor),
+            )
+        SignatureEvent.objects.create(
+            envelope=envelope, kind=EventKind.SENT, actor=_actor_user(actor)
+        )
+        record_event(
+            "esign.sent",
+            actor=_actor_user(actor),
+            request=request,
+            target=envelope,
+            metadata={
+                "envelope_id": envelope.pk,
+                "kind": kind,
+                "order": order,
+                "signers": len(signers),
+                "warnings": len(warnings),
+                "standing": bool(standing),
+            },
+        )
+        transaction.on_commit(lambda: _ask_ready(envelope, set()))
+    return envelope
+
+
+# --- Email ---------------------------------------------------------------------------------
+
+
+def _url(name: str, *args) -> str:
+    return settings.PORTAL_BASE_URL + reverse(name, args=args)
+
+
+def _when(at) -> str:
+    return timezone.localtime(at).strftime("%b %-d, %Y %-I:%M %p %Z")
+
+
+def _mail(emails, subject: str, template: str, context: dict) -> None:
+    """One plain message per address through comms.notify (board work, sent
+    at once: never the weekly digest). The template stays simple text."""
+    from django.template.loader import render_to_string
+
+    from comms.notify import send_now
+
+    body = render_to_string(template, {"site": settings.SITE_NAME, **context})
+    send_now(emails, subject=subject, body=body, board=True)
+
+
+def _ask_ready(envelope, already: set[int]) -> None:
+    """Email every signer whose turn it is and who was not asked yet."""
+    st = state(envelope)
+    if not st.is_open:
+        return
+    for s in st.slots:
+        if s.status != READY or s.slot.pk in already:
+            continue
+        _mail(
+            [s.slot.user.email],
+            "A document is waiting for your signature",
+            "documents/esign/email_request.txt",
+            {
+                "envelope": envelope,
+                "link": _url("signature_sign", s.slot.pk),
+                "due": envelope.due_on,
+            },
+        )
+
+
+def _ready_ids(envelope) -> set[int]:
+    return {s.slot.pk for s in state(envelope).slots if s.status == READY}
+
+
+# --- Signing and declining ---------------------------------------------------------------
+
+
+def _norm(name: str) -> str:
+    name = unicodedata.normalize("NFKC", name or "").casefold()
+    name = re.sub(r"\([^)]*\)", " ", name)  # "(demo)" and the like
+    return " ".join(re.sub(r"[^\w\s'-]", " ", name).split())
+
+
+def _own_slot(slot: SignerSlot, actor) -> None:
+    """Only the slot's own login acts on it (nobody signs for someone else)."""
+    if actor is SYSTEM or getattr(actor, "pk", None) != slot.user_id:
+        raise PermissionDenied("esign slot")
+    policy.require(actor, "esign.sign")
+
+
+def _locked(envelope) -> SignatureEnvelope:
+    return SignatureEnvelope.objects.select_for_update().get(pk=envelope.pk)
+
+
+def _office_at_signing(slot) -> str:
+    from community.models import BoardSeat, OfficeHolding
+
+    with system_access("esign: office at signing"):
+        offices = list(
+            OfficeHolding.objects.active()
+            .filter(person_id=slot.person_id)
+            .values_list("office", flat=True)
+        )
+        if offices:
+            return ", ".join(office_label(o) for o in sorted(offices))[:60]
+        if BoardSeat.objects.active().filter(person_id=slot.person_id).exists():
+            return "Board member"
+    if slot.committee_id:
+        return f"{slot.committee.name} member"[:60]
+    return "Member"
+
+
+def sign(
+    slot: SignerSlot,
+    *,
+    actor,
+    typed_name: str,
+    consent: bool,
+    factor: str | None,
+    fingerprint: str,
+    request=None,
+) -> SignatureEvent:
+    """Record the signer's own signature. ``factor``: the second factor this
+    session confirmed within the last few minutes (``fresh_mfa.fresh_type``);
+    without one nothing is signed."""
+    _own_slot(slot, actor)
+    method = METHOD_FOR_FACTOR.get(factor or "")
+    if method is None:
+        raise EsignError(
+            "Confirm it's you with your passkey or authenticator app first (within 5 minutes)."
+        )
+    if not consent:
+        raise EsignError("Tick that you have read the document and agree to sign electronically.")
+    typed = " ".join((typed_name or "").split())[:150]
+    if not typed or _norm(typed) != _norm(slot.person.display_name):
+        raise EsignError(
+            "Type your full name as the portal has it: " + slot.person.display_name + "."
+        )
+    with transaction.atomic():
+        envelope = _locked(slot.envelope)
+        st = state(envelope)
+        mine = st.slot_state(slot)
+        if not st.is_open:
+            raise EsignError("This envelope is no longer open for signatures.")
+        if mine is None:
+            raise EsignError("This signer was replaced: there is nothing to sign here.")
+        if mine.status == SIGNED:
+            raise EsignError("You have already signed this document.")
+        if mine.status != READY:
+            raise EsignError("It is not your turn yet: the signer before you has not signed.")
+        if fingerprint != envelope.original_sha256:
+            raise EsignError(
+                "The document changed since you opened this page. Open it again and sign."
+            )
+        before = _ready_ids(envelope)
+        try:
+            event = SignatureEvent.objects.create(
+                envelope=envelope,
+                slot=slot,
+                kind=EventKind.SIGNED,
+                actor=actor,
+                typed_name=typed,
+                consent_version=CONSENT_VERSION,
+                method=method,
+                office_label=_office_at_signing(slot),
+                original_sha256=envelope.original_sha256,
+            )
+        except IntegrityError as exc:
+            raise EsignError("You have already signed this document.") from exc
+        # No request: the audit event keeps no IP address for a signature.
+        record_event(
+            "esign.signed",
+            actor=actor,
+            target=envelope,
+            channel="web",
+            metadata={"envelope_id": envelope.pk, "slot_id": slot.pk, "method": method},
+        )
+        transaction.on_commit(lambda: _ask_ready(envelope, before))
+    if all_signed(state(envelope)):
+        try:
+            complete(envelope)
+        except Exception:
+            logger.exception("esign.complete_failed", extra={"envelope_id": envelope.pk})
+    return event
+
+
+def decline(slot: SignerSlot, *, actor, reason: str, request=None) -> SignatureEvent:
+    _own_slot(slot, actor)
+    reason = " ".join((reason or "").split())[:500]
+    if not reason:
+        raise EsignError("Say why you decline, so the board can follow up.")
+    with transaction.atomic():
+        envelope = _locked(slot.envelope)
+        st = state(envelope)
+        mine = st.slot_state(slot)
+        if st.status not in (OPEN, DECLINED) or mine is None or mine.status in (SIGNED, "declined"):
+            raise EsignError("There is nothing left to decline here.")
+        try:
+            event = SignatureEvent.objects.create(
+                envelope=envelope, slot=slot, kind=EventKind.DECLINED, actor=actor, reason=reason
+            )
+        except IntegrityError as exc:
+            raise EsignError("There is nothing left to decline here.") from exc
+        record_event(
+            "esign.declined",
+            actor=actor,
+            target=envelope,
+            channel="web",
+            metadata={"envelope_id": envelope.pk, "slot_id": slot.pk},
+        )
+        transaction.on_commit(
+            lambda: _mail(
+                [envelope.created_by.email],
+                "A signer declined a document",
+                "documents/esign/email_declined.txt",
+                {"envelope": envelope, "link": _url("signature_detail", envelope.pk)},
+            )
+        )
+    return event
+
+
+# --- The board's steps on an open envelope ----------------------------------------------
+
+
+def _open_for_change(envelope) -> EnvelopeState:
+    st = state(envelope)
+    if not st.is_open:
+        raise EsignError(f"This envelope is {st.words.lower()}: nothing can be changed.")
+    return st
+
+
+def replace_signer(
+    slot: SignerSlot, *, actor, person=None, use_office: bool = False, reason: str, request=None
+) -> SignerSlot:
+    """A new signer in the slot's place (e.g. a new treasurer seated). The
+    signatures already given stay valid: the document version is the same."""
+    from community.models import OfficeHolding, Person
+    from governance.models import CommitteeMembership
+
+    policy.require(actor, "esign.send")
+    reason = " ".join((reason or "").split())[:300]
+    if not reason:
+        raise EsignError("Say why the signer is replaced.")
+    with system_access("esign: replacement signer"):
+        if use_office:
+            if not slot.office:
+                raise EsignError("This signer was not chosen by office.")
+            holding = OfficeHolding.objects.active().filter(office=slot.office).first()
+            if holding is None:
+                raise EsignError(f"No one holds the office of {office_label(slot.office)} today.")
+            person = holding.person
+        if person is None:
+            raise EsignError("Choose who signs instead.")
+        person = Person.objects.select_related("user").get(pk=person.pk)
+        allowed = person.pk in _board_people(timezone.localdate())
+        if not allowed and slot.committee_id:
+            allowed = (
+                CommitteeMembership.objects.active()
+                .filter(committee_id=slot.committee_id, person=person)
+                .exists()
+            )
+    if not allowed:
+        raise EsignError("The new signer must be a board member (or on the slot's committee).")
+    if person.user is None or not person.user.is_active:
+        raise EsignError(f"{person.display_name} has no portal login.")
+    with transaction.atomic():
+        envelope = _locked(slot.envelope)
+        st = _open_for_change(envelope)
+        mine = st.slot_state(slot)
+        if mine is None:
+            raise EsignError("This signer was already replaced.")
+        if mine.status == SIGNED:
+            raise EsignError("This signer has signed: a signature is never taken back.")
+        if person.pk in {s.slot.person_id for s in st.slots}:
+            raise EsignError(f"{person.display_name} already signs this envelope.")
+        before = _ready_ids(envelope)
+        new = SignerSlot.objects.create(
+            envelope=envelope,
+            position=slot.position,
+            person=person,
+            user=person.user,
+            chosen_as=ChosenAs.OFFICE if use_office else ChosenAs.REPLACEMENT,
+            office=slot.office if use_office else "",
+            committee=slot.committee,
+            replaces=slot,
+            reason=reason,
+            created_by=actor,
+        )
+        SignatureEvent.objects.create(
+            envelope=envelope, slot=new, kind=EventKind.REPLACED, actor=actor, reason=reason
+        )
+        record_event(
+            "esign.signer_replaced",
+            actor=actor,
+            request=request,
+            target=envelope,
+            metadata={"envelope_id": envelope.pk, "slot_id": new.pk, "replaced_slot_id": slot.pk},
+        )
+        transaction.on_commit(lambda: _ask_ready(envelope, before))
+    return new
+
+
+def cancel(envelope: SignatureEnvelope, *, actor, reason: str, request=None) -> SignatureEvent:
+    policy.require(actor, "esign.send")
+    reason = " ".join((reason or "").split())[:500]
+    if not reason:
+        raise EsignError("Say why the envelope is cancelled.")
+    with transaction.atomic():
+        envelope = _locked(envelope)
+        st = _open_for_change(envelope)
+        try:
+            event = SignatureEvent.objects.create(
+                envelope=envelope, kind=EventKind.CANCELLED, actor=_actor_user(actor), reason=reason
+            )
+        except IntegrityError as exc:
+            raise EsignError("This envelope has already ended.") from exc
+        record_event(
+            "esign.cancelled",
+            actor=_actor_user(actor),
+            request=request,
+            target=envelope,
+            metadata={"envelope_id": envelope.pk},
+        )
+        waiting = [s.slot.user.email for s in st.slots if s.status in (READY, WAITING)]
+        transaction.on_commit(
+            lambda: _mail(
+                waiting,
+                "A signature request was cancelled",
+                "documents/esign/email_cancelled.txt",
+                {"envelope": envelope},
+            )
+        )
+    return event
+
+
+def remind(envelope: SignatureEnvelope, *, actor, request=None) -> int:
+    """Email the signers whose turn it is again (board: at most once an hour)."""
+    if actor is not SYSTEM:
+        policy.require(actor, "esign.send")
+    with transaction.atomic():
+        envelope = _locked(envelope)
+        st = state(envelope)
+        if st.status != OPEN:
+            raise EsignError("Only an open envelope can be resent.")
+        last = max((e.at for e in st.events if e.kind == EventKind.REMINDED), default=None)
+        if actor is not SYSTEM and last and timezone.now() - last < MANUAL_REMINDER_GAP:
+            raise EsignError("A reminder went out less than an hour ago.")
+        ready = [s for s in st.slots if s.status == READY]
+        if not ready:
+            return 0
+        SignatureEvent.objects.create(
+            envelope=envelope, kind=EventKind.REMINDED, actor=_actor_user(actor)
+        )
+        record_event(
+            "esign.reminded",
+            actor=_actor_user(actor),
+            request=request,
+            target=envelope,
+            metadata={"envelope_id": envelope.pk, "signers": len(ready)},
+        )
+        transaction.on_commit(lambda: _ask_ready(envelope, set()))
+    return len(ready)
+
+
+def send_reminders(now=None) -> int:
+    """Daily: an envelope still waiting is resent every few days, a few times."""
+    now = now or timezone.now()
+    count = 0
+    ended = SignatureEvent.objects.filter(kind__in=[EventKind.COMPLETED, EventKind.CANCELLED])
+    for envelope in SignatureEnvelope.objects.exclude(pk__in=ended.values("envelope_id")).order_by(
+        "id"
+    ):
+        events = list(envelope.events.all())
+        auto = [e for e in events if e.kind == EventKind.REMINDED and e.actor_id is None]
+        if len(auto) >= AUTO_REMINDERS:
+            continue
+        last = max(
+            (
+                e.at
+                for e in events
+                if e.kind
+                in (EventKind.SENT, EventKind.REMINDED, EventKind.SIGNED, EventKind.REPLACED)
+            ),
+            default=envelope.created_at,
+        )
+        if now - last < datetime.timedelta(days=REMIND_EVERY_DAYS):
+            continue
+        try:
+            count += 1 if remind(envelope, actor=SYSTEM) else 0
+        except EsignError:
+            continue
+    return count
+
+
+def new_version(envelope: SignatureEnvelope, *, actor, file, reason: str = "", request=None):
+    """A changed document: a new version in the library and a new envelope to
+    the same signers. Signatures on the earlier version do not carry over."""
+    from documents import services
+
+    policy.require(actor, "esign.send")
+    st = state(envelope)
+    if SignatureEnvelope.objects.filter(supersedes=envelope).exists():
+        raise EsignError("A newer version was already sent.")
+    if st.status == CANCELLED:
+        raise EsignError("This envelope was cancelled: send the document again instead.")
+    if file is None or (file.name or "").lower().rsplit(".", 1)[-1] != "pdf":
+        raise EsignError("Upload the changed document as a PDF.")
+    signers = [
+        Signer(s.slot.person, s.slot.user, s.slot.chosen_as, s.slot.office, s.slot.committee)
+        for s in st.slots
+    ]
+    try:
+        services.add_version(
+            envelope.document,
+            file=file,
+            note=f"Changed for signing (replaces signing {envelope.ref})",
+            actor=actor,
+            request=request,
+        )
+    except services.DocumentError as exc:
+        raise EsignError(str(exc)) from exc
+    envelope.document.refresh_from_db()
+    if st.is_open:
+        cancel(
+            envelope,
+            actor=actor,
+            reason="A changed version of the document was sent as a new envelope.",
+            request=request,
+        )
+    return send(
+        actor=actor,
+        title=envelope.title,
+        kind=envelope.kind,
+        signers=signers,
+        document=envelope.document,
+        order=envelope.order,
+        due_on=envelope.due_on
+        if envelope.due_on and envelope.due_on >= timezone.localdate()
+        else None,
+        message=envelope.message,
+        share_with_owners=envelope.share_with_owners,
+        supersedes=envelope,
+        request=request,
+    )
+
+
+# --- Completion ---------------------------------------------------------------------------
+
+
+def _certificate(envelope: SignatureEnvelope, st: EnvelopeState, seal_sha: str) -> list:
+    from core.pdf import plain
+
+    v = envelope.version
+    p = [
+        ("title", "Certificate of completion"),
+        ("normal", f"**Signing {envelope.ref}** · {settings.SITE_NAME}"),
+        ("gap", ""),
+        ("normal", "Document: " + plain(envelope.title)),
+        ("normal", f"Library version: {v.number} ({plain(v.original_filename)})"),
+        ("normal", f"Pages in the original: {envelope.original_pages}"),
+        (
+            "small",
+            "Fingerprint of the original (SHA-256 of the exact file every signer was shown):",
+        ),
+        ("mono", envelope.original_sha256),
+        (
+            "normal",
+            f"Sent by {plain(_display(envelope.created_by))} on {_when(envelope.created_at)} · "
+            + SigningOrder(envelope.order).label.lower(),
+        ),
+        ("subheading", "Signatures"),
+    ]
+    for n, s in enumerate((x for x in st.slots if x.status == SIGNED), start=1):
+        e = s.signature
+        p += [
+            ("normal", f"{n}. **{plain(s.slot.person.display_name)}** · {plain(e.office_label)}"),
+            ("small", f"Signed {_when(e.at)} · typed name: {plain(e.typed_name)}"),
+            (
+                "small",
+                f"Confirmed with: {SignMethod(e.method).label.lower()} · consent wording "
+                f"{e.consent_version} · fingerprint seen: {e.original_sha256[:12]}"
+                + (" (matches)" if e.original_sha256 == envelope.original_sha256 else " (DIFFERS)"),
+            ),
+        ]
+    history = [
+        e
+        for e in st.events
+        if e.kind in (EventKind.DECLINED, EventKind.REPLACED, EventKind.REMINDED)
+    ]
+    if history:
+        p.append(("subheading", "History"))
+        for e in history:
+            if e.kind == EventKind.DECLINED:
+                line = f"{plain(e.slot.person.display_name)} declined: {plain(e.reason)}"
+            elif e.kind == EventKind.REPLACED:
+                old = e.slot.replaces.person.display_name if e.slot.replaces_id else "a signer"
+                line = (
+                    f"{plain(old)} was replaced by {plain(e.slot.person.display_name)}"
+                    f" ({plain(e.reason)})"
+                )
+            else:
+                line = "Reminder sent to the signers"
+            p.append(("small", f"{_when(e.at)}: {line}"))
+    p += [
+        ("subheading", "Consent to sign electronically"),
+        ("small", CONSENT_LABEL + " " + CONSENT_TEXT),
+        ("gap", ""),
+        (
+            "small",
+            (
+                "This file is sealed with the association's document seal certificate (SHA-256 "
+                f"{seal_sha[:16]}...): a PDF reader shows if it changed after completion."
+            )
+            if seal_sha
+            else "This file is not digitally sealed (the portal has no seal certificate yet).",
+        ),
+        (
+            "small",
+            "Check a copy on the portal: Verify a signed document, or by the signing ID above.",
+        ),
+    ]
+    return p
+
+
+def _display(user) -> str:
+    person = getattr(user, "person", None)
+    return getattr(person, "display_name", "") or "a board member"
+
+
+def complete(envelope: SignatureEnvelope) -> SignedDocument | None:
+    """Make, seal and file the signed PDF once every signer has signed.
+    Idempotent: a completed envelope is left alone."""
+    from documents import esign_pdf, esign_seal, services
+
+    with transaction.atomic():
+        envelope = _locked(envelope)
+        existing = SignedDocument.objects.filter(envelope=envelope).first()
+        if existing:
+            return existing
+        st = state(envelope)
+        if st.status != OPEN or not all_signed(st):
+            return None
+        original = _read(envelope.version)
+        if hashlib.sha256(original).hexdigest() != envelope.original_sha256:
+            raise EsignError("The stored original no longer matches its fingerprint.")
+        cert = esign_seal.configured()
+        seal_sha = cert.sha256 if cert else ""
+        data = esign_pdf.build(
+            original,
+            _certificate(envelope, st, seal_sha),
+            ref=envelope.ref,
+            fingerprint=envelope.original_sha256,
+            title=envelope.title,
+        )
+        pages = esign_pdf.page_count(data)
+        sealed = False
+        if cert:
+            data, seal_sha = esign_seal.seal(data, reason=f"Signing {envelope.ref} completed")
+            sealed = True
+        source = envelope.document
+        visibility = Visibility.OWNERS if envelope.share_with_owners else Visibility.BOARD
+        folder = source.folder if source.folder and source.folder.visibility == visibility else None
+        with system_access("esign: file the signed document"):
+            document = Document.objects.create(
+                title=f"{envelope.title} (signed)"[:200],
+                category=source.category if source.category != Category.LOT else Category.OTHER,
+                visibility=visibility,
+                folder=folder,
+                description=f"Signed copy of signing {envelope.ref}.",
+                dated_on=timezone.localdate(),
+                created_by=envelope.created_by,
+            )
+        upload = SimpleUploadedFile(
+            f"{envelope.ref}-signed.pdf", data, content_type="application/pdf"
+        )
+        version = services._store_version(
+            document, upload, actor=envelope.created_by, note=f"Signing {envelope.ref}"
+        )
+        signed = SignedDocument.objects.create(
+            envelope=envelope,
+            document=document,
+            version=version,
+            sha256=hashlib.sha256(data).hexdigest(),
+            pages=pages,
+            sealed=sealed,
+            seal_certificate_sha256=seal_sha if sealed else "",
+        )
+        SignatureEvent.objects.create(envelope=envelope, kind=EventKind.COMPLETED)
+        record_event(
+            "esign.completed",
+            target=envelope,
+            metadata={
+                "envelope_id": envelope.pk,
+                "document_id": document.pk,
+                "pages": pages,
+                "sealed": sealed,
+            },
+        )
+        emails = {s.slot.user.email for s in st.slots} | {envelope.created_by.email}
+        transaction.on_commit(
+            lambda: _mail(
+                emails,
+                "A document you signed is complete",
+                "documents/esign/email_completed.txt",
+                {"envelope": envelope, "link": _url("signature_signed", envelope.pk)},
+            )
+        )
+    return signed
+
+
+def complete_due() -> int:
+    """Sweep: complete any fully signed envelope whose completion did not run
+    (an error after the last signature)."""
+    done = 0
+    ended = SignatureEvent.objects.filter(kind__in=[EventKind.COMPLETED, EventKind.CANCELLED])
+    for envelope in SignatureEnvelope.objects.exclude(pk__in=ended.values("envelope_id")):
+        if all_signed(state(envelope)):
+            try:
+                if complete(envelope):
+                    done += 1
+            except Exception:
+                logger.exception("esign.complete_failed", extra={"envelope_id": envelope.pk})
+    return done
+
+
+# --- Standing acknowledgements for new board members ------------------------------------
+
+
+def add_standing(*, document: Document, kind: str, actor, request=None) -> StandingAcknowledgement:
+    policy.require(actor, "esign.send")
+    if kind not in EnvelopeKind.values:
+        raise EsignError("Choose what kind of document this is.")
+    if document.current_version is None:
+        raise EsignError("That document has no file yet.")
+    _sendable(document.current_version)
+    if StandingAcknowledgement.objects.filter(document=document, active=True).exists():
+        raise EsignError("That document is already on the list.")
+    item = StandingAcknowledgement.objects.create(document=document, kind=kind, added_by=actor)
+    record_event(
+        "esign.standing_changed",
+        actor=actor,
+        request=request,
+        target=item,
+        metadata={"standing_id": item.pk, "active": True},
+    )
+    return item
+
+
+def set_standing_active(item: StandingAcknowledgement, *, active: bool, actor, request=None):
+    policy.require(actor, "esign.send")
+    item.active = bool(active)
+    item.save(update_fields=["active"])  # kept in its change history
+    record_event(
+        "esign.standing_changed",
+        actor=actor,
+        request=request,
+        target=item,
+        metadata={"standing_id": item.pk, "active": bool(active)},
+    )
+    return item
+
+
+def send_standing_for_seat(seat) -> int:
+    """Send the standing acknowledgements to a newly seated board member: the
+    seat has started, was recorded after the item was listed, and the person
+    has a login. Each item once per seat."""
+    from community.models import BoardSeat
+
+    today = timezone.localdate()
+    with system_access("esign: standing acknowledgements"):
+        seat = BoardSeat.objects.select_related("person", "person__user").get(pk=seat.pk)
+    if not (seat.term_start <= today and (seat.ended_on is None or seat.ended_on > today)):
+        return 0
+    user = seat.person.user
+    if user is None or not user.is_active:
+        return 0
+    sent = 0
+    for item in StandingAcknowledgement.objects.filter(
+        active=True, added_at__lte=seat.created_at
+    ).select_related("document", "document__current_version"):
+        if SignatureEnvelope.objects.filter(seat=seat, standing=item).exists():
+            continue
+        try:
+            send(
+                actor=SYSTEM,
+                title=item.document.title,
+                kind=item.kind,
+                signers=[Signer(seat.person, user, ChosenAs.PERSON)],
+                document=item.document,
+                due_on=today + datetime.timedelta(days=STANDING_DUE_DAYS),
+                message="Every new board member is asked to sign this when seated.",
+                created_by=item.added_by,
+                seat=seat,
+                standing=item,
+            )
+        except (EsignError, IntegrityError):
+            logger.warning("esign.standing_not_sent", extra={"standing_id": item.pk})
+            continue
+        sent += 1
+    return sent
+
+
+def standing_sweep() -> int:
+    """Daily: seats that started since (a future-dated seat, a person who got
+    a login later) get their standing acknowledgements."""
+    from community.models import BoardSeat
+
+    if not StandingAcknowledgement.objects.filter(active=True).exists():
+        return 0
+    with system_access("esign: seats for standing acknowledgements"):
+        seats = list(BoardSeat.objects.active())
+    return sum(send_standing_for_seat(seat) for seat in seats)
+
+
+# --- Lists, My items and the pages' lookups ----------------------------------------------
+
+
+def envelopes(user):
+    policy.require(user, "esign.view")
+    return SignatureEnvelope.objects.select_related("document", "created_by").order_by(
+        "-created_at", "-id"
+    )
+
+
+def slot_for(user, pk: int) -> SignerSlot:
+    """The signer's own slot, or 404 (another person's slot is never shown)."""
+    from django.http import Http404
+
+    slot = (
+        SignerSlot.objects.filter(pk=pk, user_id=getattr(user, "pk", None))
+        .select_related("envelope", "person")
+        .first()
+    )
+    if slot is None:
+        raise Http404
+    return slot
+
+
+def may_open(user, envelope: SignatureEnvelope) -> bool:
+    """The board, and the envelope's own signers (any of their slots)."""
+    if policy.can(user, "esign.view"):
+        return True
+    return SignerSlot.objects.filter(envelope=envelope, user_id=getattr(user, "pk", None)).exists()
+
+
+def my_items(user) -> list:
+    from core.my_items import Item, _due_tone
+
+    today = timezone.localdate()
+    out = []
+    ended = SignatureEvent.objects.filter(kind__in=[EventKind.COMPLETED, EventKind.CANCELLED])
+    mine = (
+        SignatureEnvelope.objects.filter(slots__user=user)
+        .exclude(pk__in=ended.values("envelope_id"))
+        .distinct()
+    )
+    for envelope in mine:
+        st = state(envelope)
+        for s in st.slots:
+            if s.slot.user_id == user.pk and s.status == READY:
+                out.append(
+                    Item(
+                        "Signatures",
+                        f"Sign: {envelope.title}",
+                        "Waiting for your signature"
+                        + (f" · due {envelope.due_on:%b %-d}" if envelope.due_on else ""),
+                        reverse("signature_sign", args=[s.slot.pk]),
+                        _due_tone(envelope.due_on, today),
+                        envelope.due_on,
+                        icon="pencil",
+                    )
+                )
+    if policy.can(user, "esign.send"):
+        for envelope in SignatureEnvelope.objects.filter(created_by=user).exclude(
+            pk__in=ended.values("envelope_id")
+        ):
+            if state(envelope).status == DECLINED:
+                out.append(
+                    Item(
+                        "Signatures",
+                        f"Declined: {envelope.title}",
+                        "A signer declined: replace them, send a new version or cancel",
+                        reverse("signature_detail", args=[envelope.pk]),
+                        "warning",
+                        icon="pencil",
+                    )
+                )
+    return out
+
+
+# --- Verification ---------------------------------------------------------------------------
+
+
+@dataclass
+class Verification:
+    outcome: str  # genuine, original, tampered, unknown, unreadable
+    envelope: SignatureEnvelope | None = None
+    signed: SignedDocument | None = None
+    differences: list[str] = field(default_factory=list)
+    fingerprint_matches: bool = False
+    seal: object = None
+    pages: int = 0
+
+
+def _rate_ok(user) -> bool:
+    from django.core.cache import cache
+
+    key = f"esign:verify:{getattr(user, 'pk', 0)}"
+    cache.add(key, 0, timeout=3600)
+    try:
+        return cache.incr(key) <= VERIFY_PER_HOUR
+    except ValueError:
+        return True
+
+
+def show_details(user, envelope: SignatureEnvelope) -> bool:
+    """Title and signers: the board, the envelope's signers, or anyone when
+    the signed copy is shared with owners (or the viewer holds the file)."""
+    return envelope.share_with_owners or may_open(user, envelope)
+
+
+def verify_copy(data: bytes, *, actor, request=None) -> Verification:
+    """Compare an uploaded copy with the signed files (in memory; the copy
+    is never stored). Says genuine, or what differs."""
+    from documents import esign_pdf, esign_seal
+
+    policy.require(actor, "esign.verify")
+    if not _rate_ok(actor):
+        raise EsignError("Too many checks in the last hour. Try again later.")
+    digest = hashlib.sha256(data).hexdigest()
+    result = None
+    signed = SignedDocument.objects.filter(sha256=digest).select_related("envelope").first()
+    if signed is not None:
+        result = Verification(
+            "genuine",
+            signed.envelope,
+            signed,
+            fingerprint_matches=True,
+            seal=esign_seal.validate(data) if signed.sealed else None,
+            pages=signed.pages,
+        )
+    else:
+        original = SignatureEnvelope.objects.filter(original_sha256=digest).first()
+        if original is not None:
+            result = Verification("original", original, fingerprint_matches=True)
+    if result is None:
+        if not data[:1024].lstrip().startswith(b"%PDF-"):
+            result = Verification("unreadable")
+        else:
+            result = _compare(data, esign_pdf.inspect(data))
+    record_event(
+        "esign.verified",
+        actor=actor,
+        request=request,
+        target=result.envelope,
+        metadata={
+            "outcome": result.outcome,
+            "envelope_id": result.envelope.pk if result.envelope else None,
+        },
+    )
+    return result
+
+
+def _compare(data: bytes, seen) -> Verification:
+    if not seen.readable:
+        return Verification("unreadable")
+    candidates = SignatureEnvelope.objects.filter(ref__in=sorted(seen.refs)[:5])
+    for envelope in candidates:
+        signed = SignedDocument.objects.filter(envelope=envelope).first()
+        fingerprints = {f[3] for f in seen.footers if f and f[0] == envelope.ref}
+        matches = envelope.original_sha256[:12] in fingerprints
+        out = Verification(
+            "tampered", envelope, signed, fingerprint_matches=matches, pages=seen.pages
+        )
+        if signed is None:
+            out.differences.append(
+                "This signing has not been completed, so no copy is genuine yet."
+            )
+            return out
+        if not matches:
+            out.differences.append(
+                "Its footers name this signing but not the fingerprint of the document that was "
+                "signed."
+            )
+        stored = _read(signed.version)
+        if data.startswith(stored) and len(data) > len(stored):
+            out.differences.append(
+                "Changes were added to the end of the signed file after it was completed "
+                "(an incremental update, e.g. an annotation, form entry or another signature)."
+            )
+        numbers = seen.page_numbers
+        if seen.pages < signed.pages:
+            missing = sorted(set(range(1, signed.pages + 1)) - set(numbers))
+            words = f"{signed.pages - seen.pages} page(s) were removed"
+            if missing and len(missing) <= 20:
+                words += " (page " + ", ".join(str(n) for n in missing) + " of the signed file)"
+            out.differences.append(
+                words + f": the signed file has {signed.pages}, this copy {seen.pages}."
+            )
+        elif seen.pages > signed.pages:
+            extra = sum(1 for f in seen.footers if not f)
+            out.differences.append(
+                f"{seen.pages - signed.pages} page(s) were added: the signed file has "
+                f"{signed.pages}, this copy {seen.pages}"
+                + (f" ({extra} without the signing footer)." if extra else ".")
+            )
+        elif sorted(numbers) != list(range(1, signed.pages + 1)):
+            out.differences.append("The pages are out of order or some were swapped.")
+        if not out.differences or (len(out.differences) == 1 and not matches):
+            out.differences.append(
+                "The pages are all there, but the content differs from the signed file "
+                "(text, pictures or the file's structure changed)."
+            )
+        return out
+    return Verification("unknown", pages=seen.pages)
+
+
+def verify_ref(ref: str, *, actor, request=None) -> SignatureEnvelope | None:
+    policy.require(actor, "esign.verify")
+    ref = (ref or "").strip().upper()
+    if not REF_RE.match(ref):
+        return None
+    if not _rate_ok(actor):
+        raise EsignError("Too many checks in the last hour. Try again later.")
+    envelope = SignatureEnvelope.objects.filter(ref=ref).first()
+    record_event(
+        "esign.verified",
+        actor=actor,
+        request=request,
+        target=envelope,
+        metadata={"outcome": "by_id", "envelope_id": envelope.pk if envelope else None},
+    )
+    return envelope

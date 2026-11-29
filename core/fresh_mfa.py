@@ -81,6 +81,28 @@ def is_fresh(request, now: float | None = None) -> bool:
     return 0 <= now - at < WINDOW_SECONDS
 
 
+def fresh_type(request, now: float | None = None) -> str | None:
+    """Which accepted second factor was used within the window: ``PASSKEY``
+    or ``APP`` (the newest), or None when none is fresh (electronic
+    signatures, D121, record the method on each signature)."""
+    if not is_fresh(request, now):
+        return None
+    wanted = accepted_types(request.user)
+    best = None
+    for entry in request.session.get(SESSION_KEY) or []:
+        if not isinstance(entry, dict) or entry.get("method") != "mfa":
+            continue
+        if entry.get("type") not in wanted:
+            continue
+        try:
+            at = float(entry.get("at"))
+        except (TypeError, ValueError):
+            continue
+        if best is None or at > best[0]:
+            best = (at, entry.get("type"))
+    return best[1] if best else None
+
+
 def prompt_url(request, next_url: str) -> str:
     name = "mfa_reauthenticate_webauthn" if has_passkey(request.user) else "mfa_reauthenticate"
     return f"{reverse(name)}?{urlencode({'next': next_url})}"

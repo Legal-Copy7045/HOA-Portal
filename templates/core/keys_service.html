@@ -14,7 +14,30 @@
     {% for cs in info.pending %}<p class="small"><a href="{% url 'keys_change' cs.change.pk %}">Change of {{ cs.change.requested_at|date:"M j, g:i A" }}</a>: {{ cs.words }}.</p>{% endfor %}
   </section>
 
-  {% if svc.generated %}
+  {% if svc.key == "esign_seal" %}
+  <section class="card" data-testid="seal-certificate"><h2>Certificate in use</h2>
+    {% if seal %}<p class="small">{{ seal.subject }} · {% if seal.self_signed %}self-signed{% else %}issued by {{ seal.issuer }}{% endif %} · valid until {{ seal.not_after|date:"M j, Y" }}</p>
+    <p class="small muted">Fingerprint (SHA-256): <code>{{ seal.sha256 }}</code>. To have Adobe Reader show a self-signed seal as trusted, add this certificate to its trusted certificates once (compare the fingerprint).</p>
+    {% else %}<p class="small">None yet: signed documents still complete with their certificate page, footers and fingerprints, but are not sealed.</p>{% endif %}
+  </section>
+  <section class="card"><h2>Make a self-signed certificate</h2>
+    <p class="small">The key is made here from the server's random source: nothing is typed or shown. A test seals a sample document before anything is saved.{% if needs_board %} A board member who did not make it approves it within {{ approval_hours }} hours.{% endif %}</p>
+    <form method="post">{% csrf_token %}<input type="hidden" name="check" value="{{ check_value }}">
+      <label class="checkbox"><input type="checkbox" name="confirm" required> I am changing the certificate that seals the association's signed documents.</label>
+      <div class="inline-form"><button type="submit" name="action" value="make">{% if seal %}Make a new certificate{% else %}Make the certificate{% endif %}</button></div>
+    </form>
+  </section>
+  <section class="card"><h2>Upload a CA-issued certificate</h2>
+    <p class="small">A PKCS#12 file (.p12 or .pfx) holding the certificate, its private key and the issuer's certificates. The password opens the file here once and is not kept.</p>
+    <form method="post" enctype="multipart/form-data" autocomplete="off">{% csrf_token %}<input type="hidden" name="check" value="{{ check_value }}">
+      <div class="field"><label for="id_pkcs12">PKCS#12 file</label><input type="file" name="pkcs12" id="id_pkcs12" accept=".p12,.pfx" required></div>
+      <div class="field"><label for="id_p12_password">File password</label><input type="password" name="password" id="id_p12_password" autocomplete="off"></div>
+      <label class="checkbox"><input type="checkbox" name="confirm" required> I am changing the certificate that seals the association's signed documents.</label>
+      <div class="inline-form"><button type="submit" name="action" value="upload">Test and save</button></div>
+    </form>
+    {% if info.any_portal %}<form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="check" value="{{ check_value }}"><label class="checkbox"><input type="checkbox" name="confirm" required> Remove the certificate (signed documents are no longer sealed)</label><button type="submit" name="action" value="clear" class="secondary">Remove</button></form>{% endif %}
+  </section>
+  {% elif svc.generated %}
   <section class="card"><h2>Make or rotate the key</h2>
     <p class="small">The key is made here from the server's random source: nothing is typed or shown. Rotating keeps the old key so older files still open, and the background worker re-encrypts them under the new one. The database backups hold it only encrypted under the server's CREDENTIALS_KEK: keep a copy of that key apart from the backups.</p>
     <form method="post">{% csrf_token %}<input type="hidden" name="check" value="{{ check_value }}">

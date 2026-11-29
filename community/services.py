@@ -1072,6 +1072,12 @@ def record_board_seat(
             )
     except IntegrityError as exc:
         raise CommunityError("That person already holds a seat during that period.") from exc
+    # D121: a newly seated board member is sent the standing acknowledgements
+    # (code of conduct, confidentiality...) once the seat starts; the daily
+    # sweep catches future-dated seats and logins made later.
+    from documents.services import send_standing_acknowledgements
+
+    transaction.on_commit(lambda: send_standing_acknowledgements(seat))
     if actor is not SYSTEM:
         # Review A3: one member recording a seat could create a second board
         # login for themselves; the whole board now hears about every seat.

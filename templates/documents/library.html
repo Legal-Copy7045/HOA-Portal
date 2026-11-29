@@ -30,4 +30,5 @@
       <p class="muted small">PDF, Word (.docx, no macros), Excel (.xlsx), images (PNG/JPG), text or CSV. Each upload is kept forever; publish a new version rather than replacing.</p>
       <form method="post" enctype="multipart/form-data" class="form-grid">{% csrf_token %}{% include "partials/form_errors.html" %}{{ form }}<div class="form-actions"><button type="submit">Upload</button></div></form></div></details>
   {% endif %}
+  {% if can_verify %}<p class="small muted"><a href="{% url 'signature_verify' %}">Verify a signed document</a>: check whether a copy of a document signed in the portal is exactly the signed file.</p>{% endif %}
 {% endblock %}

@@ -1,0 +1,395 @@
+"""Electronic signatures pages (D121). Board pages answer 404 to everyone
+else (owners and the manager included); a signing page opens only for the
+login named on that slot; the verification page is for anyone signed in with
+a role. Signing needs a fresh passkey or authenticator check."""
+
+from __future__ import annotations
+
+from django import forms
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django.http import FileResponse, Http404
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from audit.services import record_event
+from core import fresh_mfa, policy
+from documents import esign, esign_seal, services
+from documents.models import (
+    Category,
+    Document,
+    EnvelopeKind,
+    SignatureEnvelope,
+    SignedDocument,
+    SignerSlot,
+    SigningOrder,
+    StandingAcknowledgement,
+)
+
+
+def _board(request, action: str = "esign.view") -> None:
+    if not policy.can(request.user, action):
+        raise Http404
+
+
+def _date(**kw):
+    return forms.DateField(widget=forms.DateInput(attrs={"type": "date"}), **kw)
+
+
+class SendForm(forms.Form):
+    title = forms.CharField(max_length=200, required=False, help_text="Blank: the document's.")
+    kind = forms.ChoiceField(choices=EnvelopeKind.choices, label="What it is")
+    document = forms.ModelChoiceField(
+        queryset=Document.objects.none(), required=False, label="Document from the library"
+    )
+    file = forms.FileField(required=False, label="Or upload a PDF")
+    category = forms.ChoiceField(
+        choices=[c for c in Category.choices if c[0] != "lot"],
+        initial="other",
+        label="Library category for an upload",
+    )
+    order = forms.ChoiceField(choices=SigningOrder.choices, initial="any", label="Signing order")
+    due_on = _date(required=False, label="Due")
+    message = forms.CharField(
+        required=False, max_length=2000, widget=forms.Textarea(attrs={"rows": 3})
+    )
+    share_with_owners = forms.BooleanField(
+        required=False, label="File the signed copy where owners can see it (otherwise board only)"
+    )
+    send_anyway = forms.BooleanField(required=False, label="Send anyway despite the warnings")
+
+    def __init__(self, *args, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["document"].queryset = esign.pdf_documents(user)
+        choices = esign.signer_choices()
+        for i in range(1, 7):
+            self.fields[f"signer_{i}"] = forms.ChoiceField(
+                choices=choices, required=False, label=f"Signer {i}"
+            )
+
+    def lines(self) -> list[str]:
+        return [self.cleaned_data.get(f"signer_{i}") or "" for i in range(1, 7)]
+
+
+@login_required
+def signatures(request):
+    _board(request)
+    rows = []
+    for envelope in esign.envelopes(request.user)[:200]:
+        st = esign.state(envelope)
+        rows.append({"envelope": envelope, "st": st})
+    return render(
+        request,
+        "documents/esign/list.html",
+        {
+            "open": [r for r in rows if r["st"].is_open],
+            "ended": [r for r in rows if not r["st"].is_open][:50],
+            "can_send": policy.can(request.user, "esign.send"),
+            "seal": esign_seal.configured(),
+            "standing": StandingAcknowledgement.objects.select_related("document"),
+            "pdfs": esign.pdf_documents(request.user),
+            "kinds": EnvelopeKind.choices,
+        },
+    )
+
+
+@login_required
+def signature_new(request):
+    _board(request, "esign.send")
+    warnings: list[str] = []
+    form = SendForm(request.POST or None, request.FILES or None, user=request.user)
+    if request.method == "POST" and form.is_valid():
+        data = form.cleaned_data
+        try:
+            lines = esign.parse_lines(form.lines())
+            signers, warnings = esign.resolve(lines)
+            if warnings and not data["send_anyway"]:
+                raise esign.EsignError("")
+            envelope = esign.send(
+                actor=request.user,
+                title=data["title"],
+                kind=data["kind"],
+                signers=signers,
+                document=data["document"],
+                file=data["file"],
+                category=data["category"],
+                order=data["order"],
+                due_on=data["due_on"],
+                message=data["message"],
+                share_with_owners=data["share_with_owners"],
+                send_anyway=data["send_anyway"],
+                request=request,
+            )
+        except esign.EsignError as exc:
+            if str(exc):
+                messages.error(request, str(exc))
+        else:
+            messages.success(request, f"Sent for signature (signing {envelope.ref}).")
+            return redirect("signature_detail", pk=envelope.pk)
+    return render(
+        request,
+        "documents/esign/new.html",
+        {"form": form, "warnings": warnings, "had_file": bool(request.FILES)},
+    )
+
+
+@login_required
+def signature_detail(request, pk):
+    _board(request)
+    envelope = get_object_or_404(SignatureEnvelope, pk=pk)
+    st = esign.state(envelope)
+    return render(
+        request,
+        "documents/esign/detail.html",
+        {
+            "envelope": envelope,
+            "st": st,
+            "signed": SignedDocument.objects.filter(envelope=envelope).first(),
+            "can_send": policy.can(request.user, "esign.send"),
+            "choices": [c for c in esign.signer_choices() if c[0].startswith("person:")],
+            "successor": SignatureEnvelope.objects.filter(supersedes=envelope).first(),
+        },
+    )
+
+
+@login_required
+@require_POST
+def signature_action(request, pk):
+    _board(request, "esign.send")
+    envelope = get_object_or_404(SignatureEnvelope, pk=pk)
+    action = request.POST.get("action", "")
+    try:
+        if action == "remind":
+            n = esign.remind(envelope, actor=request.user, request=request)
+            messages.success(
+                request, f"Reminder sent to {n} signer(s)." if n else "Nobody to remind."
+            )
+        elif action == "cancel":
+            esign.cancel(
+                envelope, actor=request.user, reason=request.POST.get("reason", ""), request=request
+            )
+            messages.success(request, "Cancelled. The signers who had not signed were told.")
+        elif action == "replace":
+            slot = get_object_or_404(
+                SignerSlot, pk=request.POST.get("slot") or 0, envelope=envelope
+            )
+            person = None
+            use_office = request.POST.get("signer") == "office"
+            raw = request.POST.get("signer", "")
+            if raw.startswith("person:") and raw[7:].isdigit():
+                from community.models import Person
+                from core.scoping import system_access
+
+                with system_access("esign: replacement person"):
+                    person = Person.objects.filter(pk=int(raw[7:])).first()
+            esign.replace_signer(
+                slot,
+                actor=request.user,
+                person=person,
+                use_office=use_office,
+                reason=request.POST.get("reason", ""),
+                request=request,
+            )
+            messages.success(request, "Signer replaced. Signatures already given stay valid.")
+        elif action == "new_version":
+            new = esign.new_version(
+                envelope, actor=request.user, file=request.FILES.get("file"), request=request
+            )
+            messages.success(request, f"The changed document was sent as signing {new.ref}.")
+            return redirect("signature_detail", pk=new.pk)
+        else:
+            raise Http404
+    except esign.EsignError as exc:
+        messages.error(request, str(exc))
+    return redirect("signature_detail", pk=envelope.pk)
+
+
+@login_required
+@require_POST
+def signature_standing(request):
+    _board(request, "esign.send")
+    action = request.POST.get("action", "")
+    try:
+        if action == "add":
+            document = get_object_or_404(
+                esign.pdf_documents(request.user), pk=request.POST.get("document") or 0
+            )
+            esign.add_standing(
+                document=document,
+                kind=request.POST.get("kind", ""),
+                actor=request.user,
+                request=request,
+            )
+            messages.success(request, "Added: every newly seated board member is asked to sign it.")
+        elif action in ("on", "off"):
+            item = get_object_or_404(StandingAcknowledgement, pk=request.POST.get("item") or 0)
+            esign.set_standing_active(
+                item, active=action == "on", actor=request.user, request=request
+            )
+            messages.success(request, "Saved.")
+        else:
+            raise Http404
+    except esign.EsignError as exc:
+        messages.error(request, str(exc))
+    return redirect("signatures")
+
+
+def _stream(request, version, filename: str, *, inline: bool):
+    if not services.downloadable(version):
+        raise Http404
+    response = FileResponse(
+        version.file.open("rb"),
+        as_attachment=not inline,
+        filename=filename,
+        content_type="application/pdf",
+    )
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    # Shown in the browser's PDF viewer (a sandboxed page would not render
+    # it): nothing else may load, and no page may frame it.
+    response["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+    return response
+
+
+@login_required
+def signature_original(request, pk):
+    """The exact bytes the signers sign (the board, and the envelope's signers)."""
+    envelope = get_object_or_404(SignatureEnvelope, pk=pk)
+    if not esign.may_open(request.user, envelope):
+        raise Http404
+    record_event(
+        "esign.document_opened",
+        actor=request.user,
+        request=request,
+        target=envelope,
+        metadata={"envelope_id": envelope.pk, "which": "original"},
+    )
+    return _stream(request, envelope.version, f"{envelope.ref}.pdf", inline=True)
+
+
+@login_required
+def signature_signed(request, pk):
+    """The signed copy (the board, and the envelope's signers)."""
+    envelope = get_object_or_404(SignatureEnvelope, pk=pk)
+    if not esign.may_open(request.user, envelope):
+        raise Http404
+    signed = get_object_or_404(SignedDocument, envelope=envelope)
+    record_event(
+        "esign.document_opened",
+        actor=request.user,
+        request=request,
+        target=envelope,
+        metadata={"envelope_id": envelope.pk, "which": "signed"},
+    )
+    return _stream(request, signed.version, f"{envelope.ref}-signed.pdf", inline=False)
+
+
+@login_required
+def signature_sign(request, pk):
+    """The signer's own page: read, consent, type the name, confirm with a
+    passkey or authenticator app; or decline."""
+    slot = esign.slot_for(request.user, pk)
+    envelope = slot.envelope
+    if request.method == "POST":
+        action = request.POST.get("action", "")
+        try:
+            if action == "sign":
+                esign.sign(
+                    slot,
+                    actor=request.user,
+                    typed_name=request.POST.get("typed_name", ""),
+                    consent=request.POST.get("consent") == "on",
+                    factor=fresh_mfa.fresh_type(request),
+                    fingerprint=request.POST.get("fingerprint", ""),
+                    request=request,
+                )
+                messages.success(request, "Signed. Thank you.")
+            elif action == "decline":
+                esign.decline(
+                    slot, actor=request.user, reason=request.POST.get("reason", ""), request=request
+                )
+                messages.success(request, "Declined. The board was told.")
+            else:
+                raise Http404
+        except PermissionDenied:
+            raise Http404 from None
+        except esign.EsignError as exc:
+            messages.error(request, str(exc))
+        return redirect("signature_sign", pk=slot.pk)
+    st = esign.state(envelope)
+    mine = st.slot_state(slot)
+    prior = (
+        [s for s in st.slots if s.status == esign.SIGNED and s.slot.position < slot.position]
+        if envelope.order == SigningOrder.SEQUENTIAL
+        else [s for s in st.slots if s.status == esign.SIGNED]
+    )
+    return render(
+        request,
+        "documents/esign/sign.html",
+        {
+            "envelope": envelope,
+            "slot": slot,
+            "st": st,
+            "mine": mine,
+            "prior": prior,
+            "fresh": fresh_mfa.is_fresh(request),
+            "confirm_url": fresh_mfa.prompt_url(request, request.get_full_path()),
+            "has_passkey": fresh_mfa.has_passkey(request.user),
+            "consent_label": esign.CONSENT_LABEL,
+            "consent_text": esign.CONSENT_TEXT,
+            "signed": SignedDocument.objects.filter(envelope=envelope).first(),
+            "can_sign": policy.can(request.user, "esign.sign"),
+            "today": timezone.localdate(),
+        },
+    )
+
+
+@login_required
+def signature_verify(request):
+    """Verify a signed document: upload a copy (hashed in memory, never
+    stored), or look a signing up by its ID."""
+    if not policy.can(request.user, "esign.verify"):
+        raise Http404
+    result = None
+    by_ref = None
+    ref = (request.GET.get("ref") or "").strip()
+    looked_up = False
+    try:
+        if request.method == "POST":
+            upload = request.FILES.get("copy")
+            if upload is None:
+                messages.error(request, "Choose the PDF to check.")
+            elif upload.size > esign.VERIFY_MAX_BYTES:
+                messages.error(request, "That file is too large to be a signed document from here.")
+            else:
+                data = upload.read(esign.VERIFY_MAX_BYTES + 1)
+                result = esign.verify_copy(data, actor=request.user, request=request)
+        elif ref:
+            looked_up = True
+            by_ref = esign.verify_ref(ref, actor=request.user, request=request)
+    except esign.EsignError as exc:
+        messages.error(request, str(exc))
+    envelope = (result.envelope if result else None) or by_ref
+    return render(
+        request,
+        "documents/esign/verify.html",
+        {
+            "result": result,
+            "by_ref": by_ref,
+            "looked_up": looked_up,
+            "ref": ref[:20],
+            "details": bool(envelope)
+            and (
+                (result is not None and result.outcome == "genuine")
+                or esign.show_details(request.user, envelope)
+            ),
+            "by_ref_state": esign.state(by_ref) if by_ref else None,
+            "by_ref_signed": SignedDocument.objects.filter(envelope=by_ref).first()
+            if by_ref
+            else None,
+            "result_state": esign.state(result.envelope) if result and result.envelope else None,
+            "max_mb": esign.VERIFY_MAX_BYTES // (1024 * 1024),
+        },
+    )

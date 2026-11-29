@@ -258,4 +258,8 @@ class AttachmentScan(AppendOnlyModel):
 # Kept with the document library: each policy, certificate and contract term
 # points at its document (a library version), and retention works on versions.
 
+# --- Electronic signatures (D121) -------------------------------------------------------
+# Envelopes, signer slots, signature events and signed documents are
+# append-only; the signed PDF is filed in this library.
+from documents.esign_models import *  # noqa: E402, F403
 from documents.renewal_models import *  # noqa: E402, F403

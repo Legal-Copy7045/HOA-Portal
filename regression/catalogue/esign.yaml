@@ -1,0 +1,37 @@
+# Electronic signatures in the portal (D121). `match` runs over "<stage>:<check>".
+- feature: "Send for signature (board): a library PDF or a scanned board-only upload; signers by name, by office (today's holdings), all board members or a committee's members with logins; warnings for an empty office, one person in two slots (merged) or no login before sending; any order or sequential (next signer asked only after the previous signs, sees prior signatures)"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:documents/tests/test_esign\\.py::test_(parallel_flow|sequential_order|offices_resolve|all_board_and_committee|uploading_a_pdf|send_form_warns)"]
+- feature: "Signing: only the slot's own login; consent (ESIGN and PA UETA wording, versioned), the full name typed as on file, a fresh passkey or authenticator check (never a password, emailed code or recovery code); the fingerprint shown must match; decline with a reason; nobody signs for someone else, the sender included"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:documents/tests/test_esign\\.py::test_(signing_needs_a_fresh|a_passkey_is_recorded|name_consent_and_fingerprint|nobody_signs_for_someone_else|a_committee_member_signs)"]
+- feature: "Board steps: replace a signer (prior signatures stay; the new office holder), resend (once an hour) and automatic reminders, cancel with a reason, a changed document as a new envelope (everyone signs again); the sender's declined envelopes and each signer's turn on My items"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:documents/tests/test_esign\\.py::test_(decline_then_replace|replace_with_the_new_office|cancel_and_remind|automatic_reminders|a_changed_document|my_items_lists)"]
+- feature: "Envelopes, signer slots, signature events and signed documents are append-only (model, trigger, runtime grants); audit carries ids and codes only and no IP address for a signature"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:documents/tests/test_esign\\.py::test_(records_are_append_only|audit_carries_ids_only)", "^unit:core/tests/test_append_only_coverage\\.py::"]
+- feature: "The signed PDF: original pages unchanged, a certificate of completion (ID, document and version, SHA-256 of the original, each signer's name, office, time, method, history, consent), the footer 'Signing <ID> · page x of n · fingerprint' on every page, filed in the library next to the original with its own SHA-256"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:documents/tests/test_esign\\.py::test_parallel_flow_produces_the_signed_pdf", "^manual:signed pdf opened in a reader"]
+- feature: "Verify a signed document (any signed-in role): a copy hashed in memory and never stored; genuine, the unsigned original, unknown, or what differs (pages removed with their numbers, pages added, bytes appended after completion, content changed); lookup by ID without the title for people who may not see it"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:documents/tests/test_esign\\.py::test_verification_"]
+- feature: "Digital seal (PAdES, pyHanko, offline): a certificate made in the portal (self-signed) or uploaded (PKCS#12) on Keys and connections by a sysadmin with a fresh second factor, tested by sealing a sample, approved by another board member, the key never shown; sealed PDFs validate (intact, trusted, unchanged); without a certificate the page says the seal is off"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:documents/tests/test_esign\\.py::test_(a_sealed_document|without_a_certificate|the_certificate_is_made|a_ca_issued_pkcs12)", "^unit:community/tests/test_setup_wizard_guard\\.py::test_every_service_key_is_on_a_step", "^manual:sealed pdf in adobe reader"]
+- feature: "Standing acknowledgements: newly seated board members are sent the listed documents when the seat starts (after commit and daily), once per seat and item; existing members and switched-off items are not"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:documents/tests/test_esign\\.py::test_(new_board_members_get|a_future_seat)"]
+- feature: "Authorization: board pages 404 for owners, the manager and others; signers reach only their own slot, the document and their signed copy; the feature switch hides every page"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:documents/tests/test_esign\\.py::test_(owners_and_the_manager|the_feature_switch)", "^unit:core/tests/test_url_matrix\\.py::test_.*\\[signature"]

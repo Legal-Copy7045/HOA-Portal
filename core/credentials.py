@@ -282,6 +282,24 @@ SERVICES: tuple[Service, ...] = (
         feature="vendor_onboarding",
         generated=True,
     ),
+    # Electronic signatures (D121): the certificate that seals signed PDFs.
+    # Made here (self-signed) or taken from a CA-issued PKCS#12 file; the key
+    # is never typed or shown. A board member who did not make the change
+    # approves it, as for email and Gemini.
+    Service(
+        "esign_seal",
+        "Document seal certificate",
+        "Seals every signed PDF so PDF readers show it has not changed. Made here as a "
+        "self-signed certificate, or a CA-issued one uploaded as a PKCS#12 file.",
+        (
+            Field("ESIGN_SEAL_CERTIFICATE", "Certificate", GENERATED),
+            Field("ESIGN_SEAL_KEY", "Private key", GENERATED),
+            Field("ESIGN_SEAL_CHAIN", "Issuer certificates", LIST, required=False),
+        ),
+        approval=True,
+        feature="esign",
+        generated=True,
+    ),
 )
 BY_KEY: dict[str, Service] = {s.key: s for s in SERVICES}
 FIELDS: dict[str, Field] = {}
@@ -839,7 +857,10 @@ def save(
                 change=change,
                 name=name,
                 ciphertext=seal(str(value), name, change.pk),
-                last4=last4(str(value)) if is_secret and fld.kind != FILE else "",
+                # A PEM certificate or key (D121) ends in its armour: no last four.
+                last4=last4(str(value))
+                if is_secret and fld.kind != FILE and not str(value).startswith("-----")
+                else "",
                 shown="" if is_secret else str(value)[:200],
                 key_id=kid,
             )
@@ -981,7 +1002,7 @@ def clear(actor, service_key: str, *, request=None, from_server: bool = False):
     names = portal_names(service_key)
     if not names:
         raise CredentialError(f"Nothing is saved in the portal for {service.label}.")
-    if service.generated:
+    if service.key == "vendor_key":
         from operations.vendor_onboarding import stored_document_count
 
         held = stored_document_count()

@@ -305,7 +305,19 @@ KEY_SERVICES: dict[str, tuple[str, ...]] = {
     "arc": ("ai",),
     "vendors": ("vendor_key",),
     "notices": ("usps",),
-    "server": ("smtp2go", "smtp", "bounce", "stripe", "teller", "usps", "ai", "vendor_key"),
+    # The seal on signed documents (D121).
+    "governance": ("esign_seal",),
+    "server": (
+        "smtp2go",
+        "smtp",
+        "bounce",
+        "stripe",
+        "teller",
+        "usps",
+        "ai",
+        "vendor_key",
+        "esign_seal",
+    ),
 }
 KEYS = [s.key for s in STEPS]
 # Steps a run must complete (or skip) before Finish; Review is the finish.

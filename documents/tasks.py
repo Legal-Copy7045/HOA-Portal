@@ -46,3 +46,20 @@ def records_retention_scan(timestamp: int) -> int:
     if not enabled("records_retention"):
         return 0
     return retention.scan().due
+
+
+# Electronic signatures (D121).
+
+
+@app.periodic(cron="41 8 * * *")  # daily, 08:41 server time
+@app.task(queue="email", queueing_lock="esign_daily")
+def esign_daily(timestamp: int) -> int:
+    """Remind signers who have not signed, send newly seated board members
+    their standing acknowledgements, and complete any fully signed envelope
+    whose completion did not run."""
+    from core.features import enabled
+    from documents import esign
+
+    if not enabled("esign"):
+        return 0
+    return esign.complete_due() + esign.standing_sweep() + esign.send_reminders()

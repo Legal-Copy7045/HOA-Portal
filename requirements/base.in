@@ -18,3 +18,8 @@ segno
 # defusedxml makes openpyxl parse the workbook's XML with entity expansion off.
 openpyxl
 defusedxml
+# Electronic signatures (D121): pypdf reads the original and writes the signed
+# PDF (certificate page, footers); pyHanko seals it (PAdES) with the portal's
+# certificate and validates seals, offline (no timestamp or revocation fetch).
+pypdf
+pyHanko
