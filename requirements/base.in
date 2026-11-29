@@ -19,5 +19,9 @@ segno
 openpyxl
 defusedxml
 # Governing documents read into the setup wizard (D103): the text of each page,
-# to check the reader's quotes and page numbers. Pure Python, no dependencies.
+# to check the reader's quotes and page numbers. Electronic signatures (D121):
+# pypdf also reads the original and writes the signed PDF (certificate page,
+# footers); pyHanko seals it (PAdES) with the portal's certificate and validates
+# seals, offline (no timestamp or revocation fetch).
 pypdf
+pyHanko

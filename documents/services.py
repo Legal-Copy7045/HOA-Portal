@@ -407,3 +407,26 @@ def _waiting_q(blocked):
     from django.db.models import Q
 
     return Q(latest__in=blocked) | Q(latest__isnull=True, scan_result__in=blocked)
+
+
+# --- Electronic signatures (D121) -----------------------------------------------------
+
+
+def send_standing_acknowledgements(seat) -> int:
+    """For community.services when a board seat is recorded: send the
+    standing acknowledgements to the new board member (never fails the seat:
+    the daily sweep tries again)."""
+    import logging
+
+    from core.features import enabled
+    from documents import esign
+
+    if not enabled("esign"):
+        return 0
+    try:
+        return esign.send_standing_for_seat(seat)
+    except Exception:
+        logging.getLogger(__name__).exception(
+            "esign.standing_failed", extra={"seat_id": getattr(seat, "pk", None)}
+        )
+        return 0

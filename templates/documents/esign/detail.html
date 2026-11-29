@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}{{ envelope.title }} · Signatures · {{ SITE_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'signatures' %}">Signatures</a> / Signing {{ envelope.ref }}</div>
+  <div class="page-head"><div><h1>{{ envelope.title }}</h1>
+    <div class="meta"><span>Signing {{ envelope.ref }}</span><span>{{ envelope.get_kind_display }}</span><span>{{ envelope.get_order_display }}</span>{% if envelope.due_on %}<span>Due {{ envelope.due_on|date:"M j, Y" }}</span>{% endif %}<span class="status tone-{% if st.status == 'completed' %}success{% elif st.status == 'declined' %}warning{% elif st.status == 'cancelled' %}neutral{% else %}info{% endif %}" data-testid="envelope-status">{{ st.words }}</span></div></div>
+    <div class="actions"><a class="btn secondary" href="{% url 'signature_original' envelope.pk %}" target="_blank" rel="noopener">Open the document</a>{% if signed %}<a class="btn" href="{% url 'signature_signed' envelope.pk %}">{% icon "download" %} Signed PDF</a>{% endif %}</div></div>
+
+  <section class="card"><h2>Document</h2>
+    <p class="small">Library: <a href="{% url 'document_detail' envelope.document.pk %}">{{ envelope.document.title }}</a>, version {{ envelope.version.number }} · {{ envelope.original_pages }} page{{ envelope.original_pages|pluralize }}</p>
+    <p class="small">Fingerprint (SHA-256 of the exact file signers see): <code>{{ envelope.original_sha256 }}</code></p>
+    {% if envelope.supersedes %}<p class="small">Replaces signing <a href="{% url 'signature_detail' envelope.supersedes.pk %}">{{ envelope.supersedes.ref }}</a> (an earlier version: its signatures did not carry over).</p>{% endif %}
+    {% if successor %}<p class="small">A changed version was sent as signing <a href="{% url 'signature_detail' successor.pk %}">{{ successor.ref }}</a>.</p>{% endif %}
+    {% if signed %}<p class="small" data-testid="signed-file">Signed PDF: <a href="{% url 'document_detail' signed.document.pk %}">{{ signed.document.title }}</a> · {{ signed.pages }} pages · {% if signed.sealed %}sealed{% else %}not sealed{% endif %} · SHA-256 <code>{{ signed.sha256 }}</code></p>{% endif %}
+    {% if envelope.message %}<p class="small muted">Message to signers: {{ envelope.message }}</p>{% endif %}
+  </section>
+
+  <section class="card"><h2>Signers</h2>
+    <ul class="list">{% for s in st.slots %}<li><div class="grow"><div class="title">{{ s.slot.position }}. {{ s.slot.person.display_name }}</div><div class="small muted">{{ s.slot.get_chosen_as_display }}{% if s.slot.office %} ({{ s.slot.office }}){% endif %}{% if s.signature %} · signed {{ s.signature.at|date:"M j, Y g:i A" }} as {{ s.signature.office_label }} with {{ s.signature.get_method_display|lower }}{% endif %}{% if s.decline %} · declined: {{ s.decline.reason }}{% endif %}</div></div><span class="status tone-{% if s.status == 'signed' %}success{% elif s.status == 'declined' %}warning{% else %}neutral{% endif %}">{{ s.words }}</span>
+      {% if can_send and st.is_open and s.status != "signed" %}<details class="panel"><summary>Replace</summary><div class="panel-body"><form method="post" action="{% url 'signature_action' envelope.pk %}">{% csrf_token %}<input type="hidden" name="action" value="replace"><input type="hidden" name="slot" value="{{ s.slot.pk }}">
+        <select name="signer" aria-label="New signer">{% if s.slot.office %}<option value="office">Whoever holds the office today</option>{% endif %}{% for value, label in choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select>
+        <input name="reason" required maxlength="300" placeholder="Why (e.g. new treasurer seated)" aria-label="Reason"><button type="submit" class="secondary">Replace</button></form></div></details>{% endif %}</li>{% endfor %}</ul>
+  </section>
+
+  {% if can_send and st.is_open %}<section class="card"><h2>Board steps</h2>
+    <form method="post" action="{% url 'signature_action' envelope.pk %}" class="inline-form">{% csrf_token %}<button type="submit" name="action" value="remind" class="secondary">Resend to the signers waiting</button></form>
+    <details class="panel"><summary>The document changed: send a new version</summary><div class="panel-body"><form method="post" action="{% url 'signature_action' envelope.pk %}" enctype="multipart/form-data">{% csrf_token %}<input type="hidden" name="action" value="new_version"><input type="file" name="file" accept=".pdf" required aria-label="Changed PDF"><p class="hint">The library document gets a new version; this envelope is cancelled and the same signers are asked again. Signatures on this version do not carry over.</p><button type="submit" class="secondary">Send the new version</button></form></div></details>
+    <details class="panel"><summary>Cancel</summary><div class="panel-body"><form method="post" action="{% url 'signature_action' envelope.pk %}">{% csrf_token %}<input type="hidden" name="action" value="cancel"><input name="reason" required maxlength="500" placeholder="Why" aria-label="Reason"><button type="submit" class="danger">Cancel the signing</button></form></div></details>
+  </section>{% endif %}
+
+  <section class="card"><h2>History</h2>
+    <ul class="list">{% for e in st.events %}<li><div class="grow">{{ e.get_kind_display }}{% if e.slot %} · {{ e.slot.person.display_name }}{% endif %}{% if e.reason %} · {{ e.reason }}{% endif %}</div><span class="small muted">{{ e.at|date:"M j, Y g:i A" }}{% if e.actor %} · {{ e.actor.person.display_name|default:"" }}{% endif %}</span></li>{% endfor %}</ul>
+  </section>
+{% endblock %}

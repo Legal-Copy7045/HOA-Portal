@@ -144,6 +144,8 @@ MENUS = {
             "People",
             "Homes and owners",
             "Paper mail",
+            # Documents to sign (D121).
+            "Signatures",
         ],
         "Maintenance": MAINTENANCE,
         "Finance": FINANCE,
@@ -232,6 +234,7 @@ def test_board_menu_has_every_section_and_no_retired_entries(client, board):
         "People",
         "Homes and owners",
         "Paper mail",
+        "Signatures",
     ]
     assert sections["Maintenance"] == MAINTENANCE
     assert sections["Finance"] == FINANCE

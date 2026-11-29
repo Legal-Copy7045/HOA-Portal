@@ -1,0 +1,10 @@
+{% autoescape off %}The board of {{ site }} asks you to sign a document in the portal:
+
+{{ envelope.title }} ({{ envelope.get_kind_display }})
+Signing {{ envelope.ref }}{% if due %}, due {{ due|date:"F j, Y" }}{% endif %}
+
+Open it, read it and sign (you confirm with your passkey or authenticator app):
+{{ link }}
+
+The link needs you to sign in. If you do not want to sign, you can decline on the same page and say why.
+{% endautoescape %}

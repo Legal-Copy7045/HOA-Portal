@@ -546,3 +546,15 @@
   check: "Three PDF reports from Finance -> Reports look like reports: association name, title, parameters, who generated it and when, a summary of key totals, grouped and subtotalled tables with right-aligned money, repeated headers on every page, a prepared by / reviewed by block on the financial ones, and 'Page x of n' with the generated-from-the-portal footer; the totals equal the CSV's."
   steps: "On the POC as a board member open Reports, run Unpaid balances by age, Open invoices and Budget lines (fiscal year with a budget), press 'PDF report' on each, open the files on a computer and a phone, and compare the totals with 'Download CSV'. Check that a wide report (budget vs actual by month) prints landscape without cut figures."
   last: ""
+- key: sealed pdf in adobe reader
+  check: "On the POC with a self-signed document seal certificate made on Keys and connections (and approved by a second board member), complete a signing and open the signed PDF in Adobe Acrobat Reader: the signature panel shows one certifying signature by the association's seal, 'unknown' until the certificate is trusted; after Edit -> Preferences -> Signatures -> Identities & Trusted Certificates -> add the certificate (compare the SHA-256 fingerprint shown on Keys and connections) it reads 'Certified by ... The document has not been modified'; editing or annotating the file and saving it makes Reader say the document was changed after it was certified, and Verify a signed document says it differs (D121)."
+  steps: "POC, fictional data; Keys and connections -> Document seal certificate -> Make the certificate; second board member approves; Signatures -> Send for signature to two test board members; both sign; download the signed PDF; open in Adobe Reader on Windows or macOS; trust the certificate; add a comment and save; upload the changed copy on Verify a signed document."
+  last: ""
+- key: signed pdf opened in a reader
+  check: "The signed PDF opens in Chrome, Firefox, Safari (iPhone) and Adobe Reader: the original pages look as uploaded, every page (portrait, landscape and a rotated page) carries the footer 'Signing S-... · page x of n · fingerprint ...' readable at the bottom, and the certificate of completion lists each signer, office, time (Eastern), method and the original's fingerprint; the 'Open the document' link shows the PDF in the browser's viewer on desktop and phone (D121)."
+  steps: "POC, fictional data; send a three-page PDF with one landscape and one rotated page; sign as two board members (one with a passkey, one with an authenticator app); open the signed copy in each reader."
+  last: ""
+- key: signing with a passkey on a phone
+  check: "A board member opens the emailed signing link on a phone, signs in, opens the document, taps 'Confirm it's me' with the phone's passkey, ticks the consent, types their name and signs; the certificate says 'passkey'. With the check older than 5 minutes Sign is disabled and asks again (D121)."
+  steps: "POC, fictional data; iPhone and Android; a test board member with a passkey."
+  last: ""

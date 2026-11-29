@@ -264,6 +264,8 @@ MEMBER_READS = {
     "announcement.view",
     "calendar.view",
     "document.view_owner",
+    # Verify a signed document (D121): any signed-in role.
+    "esign.verify",
     "meeting.view",
     "resolution.view",
     "vote.view",
@@ -368,10 +370,12 @@ MEMBER_READS = {
                 # Who can do what (D113)
                 "rolemap.view",
                 "rolemap.view_simple",
+                # Verify a signed document (D121)
+                "esign.verify",
             },
         ),
         # Former owners read their old requests inside My history.
-        ("former", {"history.view_own", "rolemap.view_simple"}),
+        ("former", {"history.view_own", "rolemap.view_simple", "esign.verify"}),
     ],
 )
 def test_permission_matrix(world, who, allowed):

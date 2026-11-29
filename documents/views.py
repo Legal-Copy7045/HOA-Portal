@@ -123,6 +123,9 @@ def library(request):
             "pinned_group": Category.GOVERNING.label,
             "can_ask_records": policy.can(request.user, "records_request.submit")
             and features.url_name_enabled("records_requests", request),
+            # Verify a signed document (D121), for everyone who sees the library.
+            "can_verify": policy.can(request.user, "esign.verify")
+            and features.url_name_enabled("signature_verify", request),
         },
     )
 

@@ -341,6 +341,8 @@ SECTIONS = [
             ("Homes and owners", "lot_list", "map", "lot.view_all"),
             # Letters, envelopes and labels for owners who get paper (D55).
             ("Paper mail", "paper_mail", "mail", "mail.print"),
+            # Documents to sign (D121): envelopes, standing acknowledgements.
+            ("Signatures", "signatures", "pencil", "esign.view"),
         ],
     ),
     (

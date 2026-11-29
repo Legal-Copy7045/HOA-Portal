@@ -210,9 +210,12 @@ def validate(service_key: str, values: dict, *, merged: dict) -> list[str]:
         elif f.name in PORTS and int(v) not in PORTS[f.name]:
             allowed = ", ".join(str(p) for p in sorted(PORTS[f.name]))
             problems.append(f"{f.label} must be one of {allowed}.")
-        if isinstance(v, str) and len(v) > f.max_length and f.kind != credentials.FILE:
+        # Files and values made by the portal (a PEM certificate) are checked by
+        # their own test, not as typed text.
+        typed = f.kind not in (credentials.FILE, credentials.GENERATED, credentials.LIST)
+        if isinstance(v, str) and len(v) > f.max_length and typed:
             problems.append(f"{f.label} is too long.")
-        if isinstance(v, str) and ("\n" in v or "\r" in v) and f.kind != credentials.FILE:
+        if isinstance(v, str) and ("\n" in v or "\r" in v) and typed:
             problems.append(f"{f.label} may not contain a line break.")
     key = values.get("SMTP2GO_API_KEY")
     if key:
@@ -488,6 +491,15 @@ def _vendor_key() -> TestResult:
     return passed("A test value was encrypted and opened.")
 
 
+def _esign_seal() -> TestResult:
+    """D121: the certificate and key seal a small PDF that then validates
+    (offline: no timestamp server, no revocation lookups)."""
+    from documents import esign_seal
+
+    ok, words = esign_seal.test_values()
+    return passed(words) if ok else failed("seal", words)
+
+
 TESTERS = {
     "smtp2go": _smtp2go,
     "smtp": _smtp,
@@ -497,6 +509,7 @@ TESTERS = {
     "bounce": _bounce,
     "ai": _ai,
     "vendor_key": _vendor_key,
+    "esign_seal": _esign_seal,
 }
 
 

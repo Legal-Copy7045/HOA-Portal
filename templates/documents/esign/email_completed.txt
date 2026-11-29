@@ -1,0 +1,5 @@
+{% autoescape off %}Everyone has signed "{{ envelope.title }}" (signing {{ envelope.ref }}).
+
+The signed PDF, with its certificate of completion, is filed in the portal's library. Your copy:
+{{ link }}
+{% endautoescape %}

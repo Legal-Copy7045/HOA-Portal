@@ -136,6 +136,9 @@ MEMBER_PAGES = {
     "community_info",
     # Portal search (core.search): see also test_search_never_shows_board_only_content.
     "search",
+    # Verify a signed document (D121): any signed-in role; says nothing about
+    # a signing unless the copy or its ID matches.
+    "signature_verify",
     # Reserve plan (reserves): the adopted plan's summary (now a redirect to
     # Budget and reserves, streamlining).
     "reserve_summary",
@@ -536,9 +539,29 @@ PROTECTED = {
     "delayed_action": ("POST", None),
     "setup_mode": ("POST", None),
     "setup_mode_reenter": ("POST", None),
+    # Electronic signatures (D121): board pages and the signer's own slot;
+    # everyone else gets 404 before any record is looked up.
+    "signatures": ("GET", None),
+    "signature_new": ("GET", None),
+    "signature_standing": ("POST", None),
+    "signature_detail": ("GET", None),
+    "signature_action": ("POST", None),
+    "signature_original": ("GET", None),
+    "signature_signed": ("GET", None),
+    "signature_sign": ("GET", None),
 }
 # Pages refused before their record is looked up: any id will do (D72).
-PK_ONE = {"renewal_policy", "records_disposal_decide", "records_hold_release", "keys_change"}
+PK_ONE = {
+    "renewal_policy",
+    "records_disposal_decide",
+    "records_hold_release",
+    "keys_change",
+    "signature_detail",
+    "signature_action",
+    "signature_original",
+    "signature_signed",
+    "signature_sign",
+}
 
 
 def _named_urls() -> set[str]:
