@@ -374,6 +374,7 @@ def system_status(request):
             "clearable": health_clearable,
             "update": _update_status(),
             "can_run_task": policy.can(request.user, "system.run_task"),
+            "can_view_tasks": policy.can(request.user, "system.view_tasks"),
             "task_busy": _task_busy(),
             "last_restart": _last_restart(),
             "scanner": settings.DOCUMENT_SCANNER,

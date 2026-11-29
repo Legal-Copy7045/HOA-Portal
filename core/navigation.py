@@ -377,11 +377,14 @@ SECTIONS = [
         "Admin",
         [
             ("System status", "system_status", "activity", "system.view_status"),
-            # Before Server tasks: for the board it holds the task history
-            # (SUBPAGES), so Server tasks is not a second entry (WT-007).
+            # Backups, restore drills and other host tasks (D36): right under
+            # System status for whoever runs them (sysadmins), also when they
+            # sit on the board and see Sysadmin activity (owner's report,
+            # 0.48.0: "server tasks page is really hard to find").
+            ("Server tasks", "server_tasks", "clock", "system.run_task"),
+            # For a board member who is not a sysadmin it holds the task
+            # history (SUBPAGES), so Server tasks is not a second entry (WT-007).
             ("Sysadmin activity", "sysadmin_activity", "shield", "audit.view_sysadmin_activity"),
-            # Backups, restore drills and other host tasks (D36): sysadmins.
-            ("Server tasks", "server_tasks", "clock", "system.view_tasks"),
             # Sysadmins re-send and revoke (D9); the board has them on the
             # Sign-ups tab of Homes and owners, its SUBPAGE (WT-002, WT-018).
             ("Invitations", "invitations", "mail", "invite.resend"),
@@ -638,6 +641,13 @@ def build(request) -> dict:
                 continue
             seen.add(name)
             item, children = found
+            # A subpage that already has its own entry (Server tasks above
+            # Sysadmin activity for a sysadmin on the board) is counted once.
+            for c in children:
+                if c["name"] in seen and c["name"] != name and "label" not in c:
+                    item["count"] -= counts.get(c["name"], 0)
+                    item["section_count"] -= counts.get(c["name"], 0)
+            children = [c for c in children if c["name"] not in seen or "label" in c]
             seen.update(c["name"] for c in children)
             for candidate in [item["url"]] + [c["url"] for c in children]:
                 base = candidate.partition("?")[0]

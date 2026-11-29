@@ -246,7 +246,9 @@ OWNER_B_OR_BOARD_ONLY = [
 # who may search them at all (former owners may not).
 # Help pages (D73): the same for everyone allowed; per-role topics are
 # checked in community/tests/test_owner_help.py.
-COMMUNITY_WIDE = {"resolutions", "help"}
+# Pages (0.48.0) reads no records: each person finds only their own menu's pages
+# (core/tests/test_server_tasks_reach.py).
+COMMUNITY_WIDE = {"resolutions", "help", "pages"}
 
 
 def test_every_provider_is_covered_here():

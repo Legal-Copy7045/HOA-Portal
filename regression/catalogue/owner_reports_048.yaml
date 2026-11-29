@@ -21,3 +21,7 @@
   since: "0.48"
   docs: docs/claude/finance.md
   match: ["^unit:ledger/tests/test_disbursement_next_steps.py::test_"]
+- feature: "Server tasks is in the Admin menu right under System status for every sysadmin (also one on the board), has a button on System status and is found by search (Pages: server tasks, backup, restore); board members who are not sysadmins, owners, the manager and the auditor get no entry, button or result to run tasks"
+  since: "0.48"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_server_tasks_reach.py::test_"]

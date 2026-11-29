@@ -37,6 +37,8 @@ SNIPPET_LENGTH = 180
 # Modules that register providers, loaded on first use. Keep the order: it is
 # the order of the groups on the results page.
 PROVIDER_MODULES = (
+    # Pages by name (Server tasks, Keys and connections...), 0.48.0.
+    "core.page_search",
     "comms.search",
     # Help pages (D73), next to the FAQ.
     "community.help_search",
