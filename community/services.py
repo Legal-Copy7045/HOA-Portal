@@ -1385,7 +1385,7 @@ def approve_sysadmin(nomination, *, actor, request: HttpRequest | None = None):
         if nomination.nominated_by_id == actor.pk:
             # Always two people at every security level (D111); in initial
             # setup mode (D112) one board member with a fresh second factor.
-            if not setup_mode.may_act_alone(actor, request):
+            if not setup_mode.may_act_alone(actor, request, sensitive=True):
                 raise CommunityError(
                     setup_mode.refusal("A different board member must approve your nomination.")
                 )

@@ -280,10 +280,10 @@ def check_restore(request, backup: str, confirmation: str) -> None:
     demo_mode.refuse_switched(request, error=HostTaskRefused)
     if request is not None and preview.current_for(request.user) is not None:
         raise HostTaskRefused("Leave the homeowner view first.")
-    if request is None or not fresh_mfa.is_fresh(request):
+    if request is None or not fresh_mfa.is_fresh(request, sensitive=True):
         raise HostTaskRefused(
             "Confirm it's you with your passkey or authenticator app first (within "
-            f"{fresh_mfa.window_seconds() // 60} minutes)."
+            f"{fresh_mfa.window_seconds(request, sensitive=True) // 60} minutes)."
         )
     if confirmation != RESTORE_WORD:
         raise HostTaskRefused(f"Type {RESTORE_WORD} in capitals to confirm the restore.")

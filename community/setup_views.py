@@ -594,7 +594,7 @@ def setup_step(request, step):
     profile_form = rule_form = area_form = None
     if s.kind == setup.PROFILE:
         profile_form = _profile_form(data)
-    specs = setup.rules_for(step) if s.kind == setup.RULES else []
+    specs = setup.rules_for(step) if s.kind in (setup.RULES, setup.SECURITY) else []
     if specs:
         rule_form = RuleStepForm(specs, _rule_rows(), data)
     if step == "common_areas":

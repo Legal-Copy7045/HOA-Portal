@@ -54,8 +54,10 @@ LOWER_DELAY_HOURS = 7 * 24
 DISPOSAL_DELAY_HOURS = 7 * 24
 CREDENTIAL_DELAY_HOURS = 24
 
-# Governing rules whose default is the level's preset (cents).
+# Governing rules whose default is the level's preset (cents, except the
+# confirmation window, in minutes).
 RULE_PRESETS: dict[str, dict[str, int]] = {
+    "security.confirm_window_minutes": {HIGH: 5, MEDIUM: 15, LOW: 15},
     "invoice.dual_approval_cents": {HIGH: 50_000, MEDIUM: 250_000, LOW: 500_000},
     "disbursement.second_approval_cents": {HIGH: 50_000, MEDIUM: 100_000, LOW: 250_000},
     "reimbursement.second_approval_cents": {HIGH: 50_000, MEDIUM: 100_000, LOW: 250_000},
@@ -170,6 +172,9 @@ def preset(key: str, level: str | None = None) -> int | None:
 
 
 def fresh_mfa_seconds(level: str | None = None) -> int:
+    """The level's preset window (the governing rule
+    ``security.confirm_window_minutes`` may differ; ``core.fresh_mfa`` reads
+    the rule)."""
     try:
         return FRESH_MFA_SECONDS[level or current()]
     except Exception:  # no database yet (checks at start-up): the strictest
@@ -277,7 +282,7 @@ def change(*, level: str, actor, request=None):
                 f"{LABELS[level]}. It applies at once.",
             )
         return "raised", row
-    if request is None or not fresh_mfa.is_fresh(request):
+    if request is None or not fresh_mfa.is_fresh(request, sensitive=True):
         raise SecurityLevelError(
             "Lowering the security level needs a fresh check: confirm it's you with your passkey "
             "or authenticator app, then try again."

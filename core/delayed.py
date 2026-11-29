@@ -92,6 +92,12 @@ def handler(kind: str) -> Handler:
     return _handlers()[kind]
 
 
+def _sensitive(kind: str) -> bool:
+    """A kind whose agreement needs a fresh check from the last 5 minutes at
+    most (changing the security level)."""
+    return handler(kind).agree_needs_fresh
+
+
 @dataclass
 class State:
     action: object
@@ -244,7 +250,7 @@ def propose(
             delay_hours=action.delay_hours,
             approvals_needed=action.approvals_needed,
         )
-        if setup_mode.may_act_alone(actor, request):
+        if setup_mode.may_act_alone(actor, request, sensitive=_sensitive(action.kind)):
             if action.approvals_needed:
                 _event(action, "approved", actor, alone=True)
             setup_mode.record_alone(actor, request, f"delayed.{kind}", action)
@@ -289,19 +295,19 @@ def agree(action, *, actor, request=None):
         raise DelayedError(f"This is not waiting for agreement ({st.words.lower()}).")
     alone = False
     if action.proposed_by_id == getattr(actor, "pk", None):
-        if not setup_mode.may_act_alone(actor, request):
+        if not setup_mode.may_act_alone(actor, request, sensitive=_sensitive(action.kind)):
             raise DelayedError(
                 setup_mode.refusal("A different board member must agree to what you proposed.")
             )
         alone = True
     if handler(action.kind).agree_needs_fresh and (
-        request is None or not fresh_mfa.is_fresh(request)
+        request is None or not fresh_mfa.is_fresh(request, sensitive=True)
     ):
         raise DelayedError(
             "This needs a fresh check: confirm it's you with your passkey or authenticator app, "
             "then try again."
         )
-    alone = alone or setup_mode.may_act_alone(actor, request)
+    alone = alone or setup_mode.may_act_alone(actor, request, sensitive=_sensitive(action.kind))
     try:
         with transaction.atomic():
             _event(action, "approved", actor, alone=alone)

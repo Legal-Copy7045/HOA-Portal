@@ -283,6 +283,7 @@ STEPS: list[Step] = [
         "second board member and 7 days' notice. Initial setup mode, shown here, ends when "
         "every step of this setup is complete.",
         kind=SECURITY,
+        groups=("Security",),
         links=(("Security level", "security_level", "security.view"),),
     ),
     Step(

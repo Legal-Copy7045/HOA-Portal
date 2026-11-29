@@ -67,9 +67,9 @@ def security_level_page(request):
             "notices": delayed.recent(),
             "can_change": policy.can(request.user, "security.change_level"),
             "can_cancel": policy.can(request.user, "delayed.cancel"),
-            "fresh": fresh_mfa.is_fresh(request),
+            "fresh": fresh_mfa.is_fresh(request, sensitive=True),
             "fresh_url": fresh_mfa.prompt_url(request, request.get_full_path()),
-            "window_minutes": fresh_mfa.window_seconds() // 60,
+            "window_minutes": fresh_mfa.window_seconds(request, sensitive=True) // 60,
             "setup_mode": setup_mode.status(),
         },
     )

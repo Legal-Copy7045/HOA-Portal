@@ -474,3 +474,99 @@ def test_set_initial_is_for_trusted_code_only():
     security_level.set_initial("high")
     assert security_level.current() == "high"
     assert SYSTEM  # the seed path records no actor
+
+
+# --- The confirmation window setting (security.confirm_window_minutes) --------------------
+
+WINDOW_KEY = "security.confirm_window_minutes"
+
+
+@pytest.mark.parametrize(("level", "minutes"), [("high", 5), ("medium", 15), ("low", 15)])
+def test_the_window_setting_is_preset_by_the_level(level, minutes, b1):
+    at(level)
+    assert rule(WINDOW_KEY) == minutes
+    assert fresh_mfa.window_seconds() == minutes * 60
+    assert fresh_mfa.window_seconds(sensitive=True) == 5 * 60
+
+
+def test_a_recorded_window_changes_approvals_and_is_audited(b1, b2):
+    community.set_rule(key=WINDOW_KEY, value="25", citation="Board resolution 9", actor=b1)
+    assert preset_note(WINDOW_KEY, "25") == "differs from the Medium preset"
+    assert AuditEvent.objects.filter(
+        action="community.rule_changed", metadata__key=WINDOW_KEY
+    ).exists()
+    assert fresh_mfa.is_fresh(fresh(b1, age=24 * 60))
+    assert not fresh_mfa.is_fresh(fresh(b1, age=26 * 60))
+    # An approval in setup mode follows it too.
+    from core import setup_mode
+
+    setup_mode.start()
+    assert setup_mode.may_act_alone(b1, fresh(b1, age=20 * 60))
+    community.set_rule(key=WINDOW_KEY, value="2", citation="Board resolution 10", actor=b1)
+    assert not fresh_mfa.is_fresh(fresh(b1, age=3 * 60))
+
+
+def test_sensitive_steps_are_capped_at_five_minutes(b1, b2):
+    from core import setup_mode
+
+    community.set_rule(key=WINDOW_KEY, value="30", citation="R", actor=b1)
+    old = fresh(b1, age=10 * 60)
+    assert fresh_mfa.is_fresh(old)  # an ordinary approval: 30 minutes
+    assert not fresh_mfa.is_fresh(fresh(b1, age=10 * 60), sensitive=True)
+    # Changing the security level, granting sysadmin, keys: 5 minutes at most.
+    with pytest.raises(security_level.SecurityLevelError, match="fresh check"):
+        security_level.change(level="low", actor=b1, request=fresh(b1, age=10 * 60))
+    setup_mode.start()
+    nomination = community.nominate_sysadmin(person=PersonFactory(), actor=b1)
+    with pytest.raises(community.CommunityError):
+        community.approve_sysadmin(nomination, actor=b1, request=fresh(b1, age=10 * 60))
+    community.approve_sysadmin(nomination, actor=b1, request=fresh(b1, age=60))
+    # A shorter setting applies to sensitive steps too.
+    community.set_rule(key=WINDOW_KEY, value="2", citation="R", actor=b1)
+    assert not fresh_mfa.is_fresh(fresh(b1, age=3 * 60), sensitive=True)
+
+
+def test_the_keys_page_asks_again_after_five_minutes_whatever_the_setting(client, b1):
+    community.set_rule(key=WINDOW_KEY, value="30", citation="R", actor=b1)
+    admin = make_member(roles=[Role.SYSADMIN])
+    client.force_login(admin)
+    session = client.session
+    session[fresh_mfa.SESSION_KEY] = [
+        {"method": "mfa", "type": "totp", "at": time.time() - 6 * 60, "reauthenticated": True}
+    ]
+    session.save()
+    response = client.get(reverse("keys_service", args=["smtp2go"]))
+    assert response.status_code == 302 and "reauthenticate" in response["Location"]
+
+
+@pytest.mark.parametrize("value", ["0", "31", "999"])
+def test_the_limits_are_enforced(value, b1):
+    with pytest.raises(community.CommunityError):
+        community.set_rule(key=WINDOW_KEY, value=value, citation="R", actor=b1)
+    for ok in ("1", "30"):
+        community.set_rule(key=WINDOW_KEY, value=ok, citation="R", actor=b1)
+
+
+def test_a_stored_value_out_of_range_is_held_to_the_limits(b1):
+    from community.models import GoverningRule
+
+    GoverningRule.objects.create(key=WINDOW_KEY, value="120", citation="R")
+    assert fresh_mfa.window_seconds() == 30 * 60
+    GoverningRule.objects.filter(key=WINDOW_KEY).update(value="0")
+    assert fresh_mfa.window_seconds() == 60
+
+
+def test_the_window_is_read_once_per_request(b1, django_assert_max_num_queries):
+    request = fresh(b1)
+    fresh_mfa.window_seconds(request)
+    with django_assert_max_num_queries(0):
+        for _ in range(5):
+            fresh_mfa.window_seconds(request)
+            fresh_mfa.window_seconds(request, sensitive=True)
+
+
+def test_the_window_is_on_settings_and_the_setup_step(client, b1):
+    client.force_login(b1)
+    assert WINDOW_KEY in client.get(reverse("community_settings")).content.decode()
+    page = client.get(reverse("setup_step", args=["security"])).content.decode()
+    assert "Minutes a passkey or app check stays valid" in page

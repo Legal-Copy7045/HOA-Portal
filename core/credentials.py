@@ -824,7 +824,7 @@ def save(
             )
     now = timezone.now()
     needed, wait, expires = board_terms(service, actor, pin_change=pin_change, now=now)
-    alone = (needed > 0 or wait > 0) and setup_mode.may_act_alone(actor, request)
+    alone = (needed > 0 or wait > 0) and setup_mode.may_act_alone(actor, request, sensitive=True)
     if alone:
         # Initial setup mode (D112): a sysadmin who is also on the board
         # completes it alone with a fresh second factor and a notice period
@@ -1046,7 +1046,7 @@ def clear(actor, service_key: str, *, request=None, from_server: bool = False):
     needed, wait, expires = 0, 0, None
     if not from_server:
         needed, wait, expires = board_terms(service, actor)
-    alone = (needed > 0 or wait > 0) and setup_mode.may_act_alone(actor, request)
+    alone = (needed > 0 or wait > 0) and setup_mode.may_act_alone(actor, request, sensitive=True)
     if alone:
         needed, wait, expires = 0, 0, None
     with transaction.atomic():
@@ -1137,7 +1137,7 @@ def _alone_in_setup(actor, change, request) -> bool:
     from core import setup_mode
 
     return getattr(actor, "pk", None) == change.requested_by_id and setup_mode.may_act_alone(
-        actor, request
+        actor, request, sensitive=True
     )
 
 
@@ -1204,7 +1204,7 @@ def decide(actor, change, decision: str, *, request=None):
         raise CredentialError("Unknown decision.")
     from core import setup_mode
 
-    alone = decision == "approve" and setup_mode.may_act_alone(actor, request)
+    alone = decision == "approve" and setup_mode.may_act_alone(actor, request, sensitive=True)
     with transaction.atomic():
         row = CredentialDecision.objects.create(change=change, decision=decision, by=actor)
         if alone:
