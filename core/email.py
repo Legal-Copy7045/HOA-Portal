@@ -346,3 +346,23 @@ def _record(messages, sent: int) -> None:
         delivery.record_sent(messages, all_sent=sent >= len(messages), provider=provider_name())
     except Exception as exc:  # the email went; only its record is missing
         logger.warning("email.not_recorded", extra={"exc_type": type(exc).__name__})
+
+
+def send_failure_words(exc) -> str:
+    """Why a send failed, in words safe to show: SMTP2Go's own reason, or the
+    kind of SMTP failure. Never the exception text (it can carry addresses)."""
+    import smtplib
+
+    from comms import smtp2go
+
+    if isinstance(exc, smtp2go.Smtp2goError):
+        return "SMTP2Go: " + exc.words
+    if isinstance(exc, smtplib.SMTPAuthenticationError):
+        return "the SMTP server refused the user name or password"
+    if isinstance(exc, smtplib.SMTPSenderRefused):
+        return "the SMTP server refused the sender address"
+    if isinstance(exc, smtplib.SMTPException):
+        return f"the SMTP server refused it ({type(exc).__name__})"
+    if isinstance(exc, OSError):
+        return "the SMTP server could not be reached (network or timeout)"
+    return ""

@@ -7,7 +7,8 @@ import smtplib
 import pytest
 
 from comms import smtp2go
-from core import keys_views, views
+from core import keys_views
+from core.email import send_failure_words
 
 
 def test_the_django_secret_key_row_reads_django_s_own_setting(settings):
@@ -27,9 +28,9 @@ def test_the_django_secret_key_row_reads_django_s_own_setting(settings):
     ids=["smtp2go", "smtp-auth", "smtp-sender", "network"],
 )
 def test_a_failed_test_email_says_why(exc, words):
-    assert words in views._send_failure_words(exc)
+    assert words in send_failure_words(exc)
 
 
 def test_the_reason_never_carries_an_address():
     exc = smtplib.SMTPSenderRefused(550, b"no", "someone@example.test")
-    assert "example.test" not in views._send_failure_words(exc)
+    assert "example.test" not in send_failure_words(exc)
