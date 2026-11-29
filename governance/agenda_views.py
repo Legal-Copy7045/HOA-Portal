@@ -210,6 +210,8 @@ def agenda_item(request, pk):
     eligible, excluded = agenda.voters(item)
     topic = agenda.topic_request_for_item(item)
     label, url = _source_link(item)
+    if url.startswith(reverse("people")) and not policy.can(user, "person.manage"):
+        url = ""  # the officer-appointment reminder links to People, which only the board opens
     form = ItemForm(
         initial={
             "title": item.title,
