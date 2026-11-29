@@ -542,3 +542,14 @@ def test_people_find_by_name_or_home_and_sign_up_filter(client, w):
 def test_people_find_is_board_only(client, w):
     client.force_login(w["owner"])
     assert client.get(reverse("people"), {"q": "a"}).status_code == 403
+
+
+def test_sysadmin_activity_filter_sits_right_above_the_list_it_filters(client, w):
+    # Owner: the filter was above the Server tasks card, so its results changed out of sight.
+    client.force_login(w["board"])
+    html = client.get(reverse("sysadmin_activity")).content.decode()
+    tasks = html.find('id="server-tasks"')
+    filt = html.index('class="list-filter"')
+    window = html.index('data-testid="activity-window"')
+    assert tasks == -1 or tasks < filt
+    assert filt < window
