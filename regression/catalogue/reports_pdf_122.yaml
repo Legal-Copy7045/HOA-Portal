@@ -1,0 +1,10 @@
+# PDF reports beside the CSV exports (D122).
+- feature: "Every board report has a PDF version (PDF report button next to Download CSV): cover with association name, title, parameters and who generated it, summary totals, grouped and subtotalled tables, repeated headers, page x of n and generated-from-the-portal footer; landscape for wide reports; prepared by / reviewed by lines on financial reports"
+  since: "0.48"
+  match: ["^unit:reports/tests/test_report_pdfs\\.py::test_(every_report_renders|financial_reports_have|parameters_are_printed|long_tables_repeat|wide_reports_are_landscape|text_that_could_break)"]
+- feature: "PDF summaries and totals equal the CSV's (unpaid balances, open invoices, paid by vendor, budget; default summary is the row count)"
+  since: "0.48"
+  match: ["^unit:reports/tests/test_report_pdfs\\.py::test_(ar_aging_summary|open_invoices_and_paid|budget_summary|default_summary)"]
+- feature: "PDF reports have exactly the CSV's authorization (board, auditor and manager; ARC reviewer, sysadmin, owners and anonymous refused) and are audited as report.pdf_exported"
+  since: "0.48"
+  match: ["^unit:reports/tests/test_report_pdfs\\.py::test_(pdf_authorization|owners_and_anonymous|download_is_audited)"]

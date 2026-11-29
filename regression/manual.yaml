@@ -502,3 +502,7 @@
   check: "Actions -> simulation -> Run workflow with months 25 stops at once ('months must be from 1 to 24'); with months 1 the run starts the Postgres service from the pinned postgres:16.16-alpine@sha256 image, finishes, and its report shows 'no outbound network call' passed and no 'refusals:' check failed (D102 review fixes 0.47.0)."
   steps: "GitHub, the repository's Actions tab, workflow 'simulation': one run with months 25, one with months 1 (fictional data only)."
   last: ""
+- key: PDF reports read as reports (D122)
+  check: "Three PDF reports from Finance -> Reports look like reports: association name, title, parameters, who generated it and when, a summary of key totals, grouped and subtotalled tables with right-aligned money, repeated headers on every page, a prepared by / reviewed by block on the financial ones, and 'Page x of n' with the generated-from-the-portal footer; the totals equal the CSV's."
+  steps: "On the POC as a board member open Reports, run Unpaid balances by age, Open invoices and Budget lines (fiscal year with a budget), press 'PDF report' on each, open the files on a computer and a phone, and compare the totals with 'Download CSV'. Check that a wide report (budget vs actual by month) prints landscape without cut figures."
+  last: ""

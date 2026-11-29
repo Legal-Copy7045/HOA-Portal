@@ -18,6 +18,26 @@ RANGE, AS_OF, FISCAL_YEAR = "range", "as_of", "fiscal_year"
 
 
 @dataclass(frozen=True)
+class PdfSpec:
+    """How a report reads as a PDF (D122). Column numbers count the CSV's
+    columns. The PDF is built from the same rows as the CSV, so its totals
+    cannot differ from it."""
+
+    summary: Callable | None = None  # (head, rows, params) -> [(label, value)]
+    money: tuple = ()  # right-aligned $ columns
+    counts: tuple = ()  # right-aligned whole-number columns
+    sum_money: tuple = ()  # $ columns that get subtotals and a total
+    sum_counts: tuple = ()
+    group: int | None = None  # heading and subtotal per value of this column
+    group_month: bool = False  # ... or per month of this date column
+    drop_group_column: bool = False
+    subtotals: bool = True
+    drop: tuple = ()  # columns left out (sort keys)
+    landscape: bool = False
+    financial: bool = False  # prepared by / reviewed by lines at the end
+
+
+@dataclass(frozen=True)
 class Report:
     key: str
     title: str
@@ -25,14 +45,15 @@ class Report:
     group: str
     params: str
     build: Callable
+    pdf: PdfSpec = PdfSpec()
 
 
 REPORTS: dict[str, Report] = {}
 
 
-def report(key, title, description, group, params):
+def report(key, title, description, group, params, pdf=None):
     def decorator(fn):
-        REPORTS[key] = Report(key, title, description, group, params, fn)
+        REPORTS[key] = Report(key, title, description, group, params, fn, pdf or PdfSpec())
         return fn
 
     return decorator
@@ -40,6 +61,128 @@ def report(key, title, description, group, params):
 
 def money(cents):
     return format_cents(cents or 0)
+
+
+def cents(text) -> int:
+    """The integer cents of a money cell ("-$1,234.56"), 0 for blank."""
+    text = str(text or "").replace("$", "").replace(",", "").strip()
+    if not text:
+        return 0
+    sign = -1 if text.startswith("-") else 1
+    whole, _, frac = text.lstrip("-").partition(".")
+    return sign * (int(whole or 0) * 100 + int((frac + "00")[:2]))
+
+
+def _count_by(pairs):
+    """[(key, status)] -> one summary line per status, each key counted once."""
+    seen = dict(pairs)
+    out = defaultdict(int)
+    for status in seen.values():
+        out[status] += 1
+    return [(f"Now {status}", str(n)) for status, n in sorted(out.items())]
+
+
+def _events_summary(noun, id_col, status_col):
+    def summary(head, rows, params):
+        items = [
+            ("Steps in the period", str(len(rows))),
+            (f"{noun} involved", str(len({r[id_col] for r in rows}))),
+        ]
+        return items + _count_by([(r[id_col], r[status_col]) for r in rows])
+
+    return summary
+
+
+def _sum(rows, col):
+    return sum(cents(r[col]) for r in rows)
+
+
+def _open_invoices_summary(head, rows, params):
+    by_state = defaultdict(int)
+    for r in rows:
+        by_state[r[4]] += 1
+    return [
+        ("Open invoices", str(len(rows))),
+        ("Vendors", str(len({r[0] for r in rows}))),
+        ("Total invoiced", money(_sum(rows, 5))),
+        ("Paid so far", money(_sum(rows, 6))),
+        ("Remaining to pay", money(_sum(rows, 7))),
+        *((f"Status: {state}", str(n)) for state, n in sorted(by_state.items())),
+    ]
+
+
+def _transfers_summary(head, rows, params):
+    return [
+        ("Ownership changes", str(len(rows))),
+        ("Homes", str(len({r[5] for r in rows}))),
+    ]
+
+
+def _paid_summary(head, rows, params):
+    return [
+        ("Vendors paid", str(len(rows))),
+        ("Payments", str(sum(int(r[4]) for r in rows))),
+        ("Total paid", money(_sum(rows, 5))),
+    ]
+
+
+def _collections_summary(head, rows, params):
+    latest = {r[2]: r for r in rows}
+    by_state = defaultdict(int)
+    for r in latest.values():
+        by_state[r[4]] += 1
+    return [
+        ("Steps in the period", str(len(rows))),
+        ("Cases involved", str(len(latest))),
+        ("Balance now across those cases", money(sum(cents(r[5]) for r in latest.values()))),
+        *((f"Now {state}", str(n)) for state, n in sorted(by_state.items())),
+    ]
+
+
+def _ar_summary(head, rows, params):
+    items = [("Homes with a balance", str(len(rows)))]
+    items += [(f"Owed: {head[2 + i]}", money(_sum(rows, 2 + i))) for i in range(5)]
+    items += [("Credits", money(_sum(rows, 7))), ("Net balance", money(_sum(rows, 8)))]
+    return items
+
+
+def _budget_summary(head, rows, params):
+    from ledger import budget_prep
+
+    budget = _budget(params["fiscal_year"])
+    if budget is None:
+        return [("Budget", "none for this fiscal year")]
+    income = sum(cents(r[2]) for r in rows if r[1] == "Income")
+    expense = sum(cents(r[2]) for r in rows if r[1] == "Expense")
+    annual, _snapshot = budget_prep.reserve_contribution()
+    sharing = budget_prep.per_home(budget)
+    return [
+        ("Total income", money(income)),
+        ("Total expenses", money(expense)),
+        ("Income less expenses", money(income - expense)),
+        ("Reserve contribution (annual)", money(annual) if annual is not None else "no plan"),
+        ("Homes", str(sharing["homes"])),
+        ("Monthly assessment per home", money(sharing["monthly_cents"])),
+        ("Budget status", budget.get_status_display()),
+    ]
+
+
+def _spread_summary(head, rows, params):
+    budget = _budget(params["fiscal_year"])
+    if budget is None:
+        return [("Budget", "none for this fiscal year")]
+    kind = {line.name: line.kind for line in budget.lines.all()}
+    totals = defaultdict(int)
+    for r in rows:
+        totals[(kind.get(r[0], "expense"), r[1])] += cents(r[-1])
+    return [
+        ("Budgeted income", money(totals[("income", "Budget")])),
+        ("Actual income", money(totals[("income", "Actual")])),
+        ("Budgeted expenses", money(totals[("expense", "Budget")])),
+        ("Actual expenses", money(totals[("expense", "Actual")])),
+        ("Expense variance (actual less budget)", money(totals[("expense", "Variance")])),
+        ("Lines", str(len({r[0] for r in rows}))),
+    ]
 
 
 def _events(workflow, start, end):
@@ -59,6 +202,7 @@ def _events(workflow, start, end):
     "Every architectural request action in the date range.",
     "Association",
     RANGE,
+    pdf=PdfSpec(summary=_events_summary("Requests", 2, 5), group=1, group_month=True),
 )
 def arc_report(start, end):
     from arc.models import ArcRequest
@@ -97,6 +241,14 @@ def arc_report(start, end):
     "Collection cases and their latest steps.",
     "Association",
     RANGE,
+    pdf=PdfSpec(
+        summary=_collections_summary,
+        money=(5,),
+        group=1,
+        group_month=True,
+        drop=(6,),
+        financial=True,
+    ),
 )
 def collections_report(start, end):
     from ledger.models import CollectionCase
@@ -131,7 +283,19 @@ def collections_report(start, end):
 
 
 @report(
-    "open_invoices", "Open invoices", "Invoices entered but not yet paid.", "Association", AS_OF
+    "open_invoices",
+    "Open invoices",
+    "Invoices entered but not yet paid.",
+    "Association",
+    AS_OF,
+    pdf=PdfSpec(
+        summary=_open_invoices_summary,
+        money=(5, 6, 7),
+        sum_money=(5, 6, 7),
+        group=0,
+        drop_group_column=True,
+        financial=True,
+    ),
 )
 def open_invoices(as_of):
     from operations.models import Invoice
@@ -163,6 +327,7 @@ def open_invoices(as_of):
     "Ownerships that started in the date range and who they replaced.",
     "Association",
     RANGE,
+    pdf=PdfSpec(summary=_transfers_summary, group=1, group_month=True, drop=(5,), landscape=True),
 )
 def owner_transfers(start, end):
     from community.models import Ownership
@@ -194,6 +359,15 @@ def owner_transfers(start, end):
     "Vendor contact details and amounts paid in the date range.",
     "Association",
     RANGE,
+    pdf=PdfSpec(
+        summary=_paid_summary,
+        money=(5,),
+        counts=(4,),
+        sum_money=(5,),
+        sum_counts=(4,),
+        landscape=True,
+        financial=True,
+    ),
 )
 def paid_by_vendor(start, end):
     from operations.models import InvoicePayment
@@ -255,6 +429,7 @@ def _violation_rows(start, end, photos: bool):
     "Every violation step in the date range.",
     "Association",
     RANGE,
+    pdf=PdfSpec(summary=_events_summary("Violations", 2, 5), group=1, group_month=True),
 )
 def violations_report(start, end):
     return (
@@ -269,6 +444,9 @@ def violations_report(start, end):
     "As above, listing the photos on file for each violation.",
     "Association",
     RANGE,
+    pdf=PdfSpec(
+        summary=_events_summary("Violations", 2, 5), group=1, group_month=True, landscape=True
+    ),
 )
 def violations_photos(start, end):
     return (
@@ -292,6 +470,7 @@ def violations_photos(start, end):
     "Every work order step in the date range.",
     "Association",
     RANGE,
+    pdf=PdfSpec(summary=_events_summary("Work orders", 1, 6), group=0, group_month=True),
 )
 def work_orders_report(start, end):
     from operations.models import WorkOrder
@@ -324,6 +503,14 @@ def work_orders_report(start, end):
     "Owners with a balance, by how long charges have been open.",
     "Financials",
     AS_OF,
+    pdf=PdfSpec(
+        summary=_ar_summary,
+        money=tuple(range(2, 9)),
+        sum_money=tuple(range(2, 9)),
+        drop=(9,),
+        landscape=True,
+        financial=True,
+    ),
 )
 def ar_aging(as_of):
     from community.models import Lot, Ownership
@@ -366,6 +553,14 @@ def _budget(fiscal_year):
     "Each line of the fiscal year's budget with its annual amount.",
     "Financials",
     FISCAL_YEAR,
+    pdf=PdfSpec(
+        summary=_budget_summary,
+        money=(2,),
+        sum_money=(2,),
+        group=1,
+        drop_group_column=True,
+        financial=True,
+    ),
 )
 def budget_report(fiscal_year):
     budget = _budget(fiscal_year)
@@ -384,6 +579,15 @@ def budget_report(fiscal_year):
     "Monthly budget, actual and variance for the fiscal year.",
     "Financials",
     FISCAL_YEAR,
+    pdf=PdfSpec(
+        summary=_spread_summary,
+        money=tuple(range(2, 15)),
+        group=0,
+        subtotals=False,
+        drop_group_column=True,
+        landscape=True,
+        financial=True,
+    ),
 )
 def budget_spread(fiscal_year):
     from ledger.services import budget_vs_actual
