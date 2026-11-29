@@ -524,7 +524,7 @@ def test_setup_wizard_says_configured_or_not_and_never_the_key(fake, client, set
     client.force_login(board)
     page = client.get(reverse("setup_step", args=["server"])).content.decode()
     line = page.split('data-testid="setup-smtp2go"', 1)[1].split("</li>", 1)[0]
-    assert "Configured" in line and "infra/poc/set-smtp2go.sh" in line and KEY not in page
+    assert "Configured" in line and "Keys and connections" in line and KEY not in page
     settings.EMAIL_PROVIDER = "smtp"
     page = client.get(reverse("setup_step", args=["server"])).content.decode()
     line = page.split('data-testid="setup-smtp2go"', 1)[1].split("</li>", 1)[0]

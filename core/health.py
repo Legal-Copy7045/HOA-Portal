@@ -206,7 +206,7 @@ def _backups():
         if production:
             return False, (
                 f"Last backup {local} h ago, but no off-site copy is set up (needed in "
-                f"production: run setup-offsite-backups.sh); {drill}"
+                f"production: ask whoever manages the server to set it up); {drill}"
             )
         return True, f"Last backup {local} h ago. Not production-ready: no off-site copy; {drill}"
     remote = age("backup_offsite")
@@ -382,7 +382,7 @@ def _tunnel_network():
     if extra:
         return False, (
             f"cloudflared is also on {', '.join(extra)[:200]}: it belongs on the edge network "
-            "only. Run sudo bash infra/poc/update-portal.sh on the server to disconnect it."
+            "only. Ask whoever manages the server to disconnect it."
         )
     return True, "cloudflared is on the edge network only"
 
@@ -424,7 +424,7 @@ def _egress_firewall():
     problem = EGRESS_PROBLEMS.get(state, EGRESS_PROBLEMS["unknown"])
     return False, (
         f"The outbound firewall {problem}. Run System status -> Server tasks -> "
-        "Re-apply host security (or sudo bash infra/poc/harden-host.sh on the server)."
+        "Re-apply host security."
     )
 
 

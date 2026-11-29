@@ -11,7 +11,7 @@
     <dl class="kv">
       <dt>Provider</dt><dd>{{ email.provider }}{% if email.config_problem %} <span class="status tone-danger">Not configured</span><div class="small muted">{{ email.config_problem }}</div>{% endif %}</dd>
       <dt>Last successful send</dt><dd>{% if email.last_send_at %}{{ email.last_send_at|date:"M j, g:i A" }}{% else %}None recorded yet{% endif %}{% if email.send_problem %}<div class="small"><span class="status tone-danger">Last send failed {{ email.send_problem_at|date:"M j, g:i A" }}</span> {{ email.send_problem }}.</div>{% endif %}</dd>
-      <dt>Last read of delivery reports</dt><dd>{% if not email.smtp2go %}Only with SMTP2Go (sudo bash infra/poc/set-smtp2go.sh); with plain SMTP, bounces come from the bounce mailbox if one is set up{% elif email.last_pull_at %}{{ email.last_pull_at|date:"M j, g:i A" }}{% else %}Not yet (every 5 minutes){% endif %}{% if email.pull_problem %}<div class="small"><span class="status tone-warning">Last read failed</span> {{ email.pull_problem }}.</div>{% endif %}</dd>
+      <dt>Last read of delivery reports</dt><dd>{% if not email.smtp2go %}Only with SMTP2Go (Keys and connections); with plain SMTP, bounces come from the bounce mailbox if one is set up{% elif email.last_pull_at %}{{ email.last_pull_at|date:"M j, g:i A" }}{% else %}Not yet (every 5 minutes){% endif %}{% if email.pull_problem %}<div class="small"><span class="status tone-warning">Last read failed</span> {{ email.pull_problem }}.</div>{% endif %}</dd>
       <dt>Bounces in the last 7 days</dt><dd>{{ email.bounces.total }}{% if email.bounces.hard %} ({{ email.bounces.hard }} to addresses that no longer accept mail: see People and My items){% endif %}</dd>
     </dl>
     <p class="small muted">Counts and times only: no addresses. Delivery of an ARC decision email shows on the ARC request; of a meeting notice, on the meeting.</p></section>{% endif %}
@@ -44,7 +44,7 @@
     <p class="small muted">Recorded once a day (the last 90 days). The estimate is a straight line through the disk in use; it needs a week of figures.</p></section>{% endif %}
   <div class="grid grid-4 stack-sm">
     <div class="stat {% if update and update.s.state == 'failed' %}tone-danger{% elif update and update.s.behind %}tone-warning{% else %}tone-success{% endif %}"><div class="label">Version</div><div class="value small-value">{{ version }}</div><div class="hint">Build {{ build }}</div>
-      <div class="hint">{% if not update %}Update checks start once the VM's update agent is installed (run update-portal.sh once).
+      <div class="hint">{% if not update %}Update checks start once the server's update agent is installed: ask whoever manages the server.
         {% elif update.s.state == "scheduled" %}Update scheduled for {{ update.s.scheduled_for|date:"g:i A" }} on {{ update.s.scheduled_for|date:"M j" }}{% if update.s.latest_version %} (version {{ update.s.latest_version }} or newer){% endif %}.
         {% elif update.s.state == "requested" %}Update requested; starting within a minute.
         {% elif update.s.state == "running" %}Updating now… refresh in a few minutes.
@@ -76,7 +76,7 @@
     <div class="stat {% if not update.host or update.host_problem %}tone-warning{% else %}tone-success{% endif %}"><div class="label">Host security</div>
       {% if update.host %}<div class="value small-value">{% if update.host_problem %}Needs attention{% else %}All on{% endif %}</div>
         <ul class="stat-list">{% for label, state, ok in update.host %}<li><span>{{ label }}</span><span class="status {% if ok %}tone-success{% else %}tone-warning{% endif %}">{% if ok %}On{% else %}{{ state|capfirst }}{% endif %}</span></li>{% endfor %}</ul>
-      {% else %}<div class="value small-value">Not set up</div><div class="hint">Run infra/poc/harden-host.sh once on the VM (see the runbook, Host security).</div>{% endif %}</div>
+      {% else %}<div class="value small-value">Not set up</div><div class="hint">Host security is not applied yet: use Server tasks, Re-apply host security, or ask whoever manages the server.</div>{% endif %}</div>
     <div class="stat {% if scanner == 'none' or scanner_info and not scanner_info.answering or scan and scan.waiting %}tone-warning{% elif scanner != 'none' %}tone-success{% endif %}"><div class="label">Malware scanning</div><div class="value small-value">{% if scanner == 'none' %}Off{% elif scanner_info.answering %}On{% if scanner_info.version %} · ClamAV {{ scanner_info.version }}{% endif %}{% else %}Not answering{% endif %}</div>
       <div class="hint">{% if scanner == 'none' %}Uploads are not scanned{% elif require_clean_scan %}Only clean files download{% else %}Unscanned files still download{% endif %}{% if scanner_info.signatures_at %}<br>Signatures updated {{ signatures_ago }} ago{% endif %}</div>
       {% if scan %}<ul class="stat-list"><li><span>Scanned, last {{ scan.days }} days</span><span>{{ scan.scanned }}</span></li><li><span>Infected, blocked</span><span{% if scan.infected %} class="status tone-danger"{% endif %}>{{ scan.infected }}</span></li><li><span>Scan errors</span><span>{{ scan.errors }}</span></li><li><span>{% if scan.waiting %}<a href="#scan-queue">Waiting to be scanned</a>{% else %}Waiting to be scanned{% endif %}</span><span{% if scan.waiting %} class="status tone-warning"{% endif %}>{{ scan.waiting }}</span></li></ul>{% endif %}</div>

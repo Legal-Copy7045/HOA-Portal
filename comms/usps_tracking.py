@@ -345,8 +345,8 @@ def _alert_auth_failure(state: UspsPollState, now) -> None:
 
     body = (
         "USPS refused the portal's sign-in to Informed Visibility, so paper mail scans are "
-        "not being read.\n\nOn the server, run:\n  sudo bash infra/poc/set-usps.sh\n"
-        "to enter the Business Customer Gateway login again (check it still has IV-MTR "
+        "not being read.\n\nA sysadmin can enter the Business Customer Gateway login "
+        "again on System status, Keys and connections (check it still has IV-MTR "
         "access). This email is sent at most once a day.\n\n"
         f"Details: {settings.PORTAL_BASE_URL}/ops/status/\n\n-- \n{settings.SITE_NAME}"
     )
@@ -447,7 +447,7 @@ def poll(*, now=None) -> dict:
 
 
 _FAILURE_WORDS = {
-    "auth": "USPS refused the sign-in: a sysadmin runs infra/poc/set-usps.sh again",
+    "auth": "USPS refused the sign-in: a sysadmin enters the login again on Keys and connections",
     "network": "USPS could not be reached",
     "server": "USPS answered with an error",
     "rate_limited": "USPS said too many requests",
@@ -500,8 +500,8 @@ def setup_status() -> dict:
     state = UspsPollState.objects.filter(pk=1).first()
     if not cfg.configured:
         text = (
-            "Not set up: a sysadmin runs sudo bash infra/poc/set-usps.sh on the server "
-            "to enter the association's USPS Business Customer Gateway login."
+            "Not set up: a sysadmin enters the association's USPS Business Customer Gateway "
+            "login on System status, Keys and connections."
         )
         if cfg.problem and not cfg.api_host:  # a wrong environment or host
             text = f"Not working: {cfg.problem}"

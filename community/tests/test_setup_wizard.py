@@ -479,13 +479,13 @@ def test_no_field_accepts_keys_or_secrets(client, board):
                 name,
             )
     html = client.get(step_url("payments")).content.decode()
-    assert "sudo bash infra/poc/set-stripe-key.sh" in html
+    assert "Keys and connections" in html and "infra/poc" not in html
 
 
 def test_server_step_shows_usps_setup_and_features_lists_usps_tracking(client, board):
     html = client.get(step_url("server")).content.decode()
     assert "USPS tracking" in html
-    assert "sudo bash infra/poc/set-usps.sh" in html  # not set up in tests
+    assert "USPS tracking" in html and "Not set up" in html  # not set up in tests
     html = client.get(step_url("features")).content.decode()
     assert 'name="feature__usps_tracking"' in html
 

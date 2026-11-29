@@ -111,7 +111,6 @@ class Service:
     # relay carries every sign-in link and invitation.
     approval: bool = False
     pinned: str = ""  # what the pin is ("Stripe account", "Teller application")
-    script: str = ""  # the optional server fallback
     feature: str = ""  # the optional feature that uses it, if any
     generated: bool = False  # made in the portal, nothing typed (vendor key)
     # Where the secrets go (host, port, user, region): when one of these
@@ -160,7 +159,6 @@ SERVICES: tuple[Service, ...] = (
         ),
         implied={"EMAIL_PROVIDER": "smtp2go"},
         approval=True,
-        script="set-smtp2go.sh",
         endpoint=("SMTP2GO_REGION",),
     ),
     Service(
@@ -195,7 +193,6 @@ SERVICES: tuple[Service, ...] = (
         implied={"PAYMENTS_PROVIDER": "stripe"},
         approval=True,
         pinned="Stripe account",
-        script="set-stripe-key.sh",
         feature="online_payments",
     ),
     Service(
@@ -219,7 +216,6 @@ SERVICES: tuple[Service, ...] = (
         ),
         approval=True,
         pinned="Teller application",
-        script="set-teller.sh",
         feature="bank_feeds",
     ),
     Service(
@@ -236,7 +232,6 @@ SERVICES: tuple[Service, ...] = (
             Field("USPS_IV_USERNAME", "BCG user name", TEXT, max_length=100),
             Field("USPS_IV_PASSWORD", "BCG password", SECRET, max_length=200),
         ),
-        script="set-usps.sh",
         feature="usps_tracking",
         endpoint=("USPS_IV_ENVIRONMENT", "USPS_IV_USERNAME"),
     ),
@@ -251,7 +246,6 @@ SERVICES: tuple[Service, ...] = (
             Field("BOUNCE_IMAP_PASSWORD", "Password or app password", SECRET),
             Field("BOUNCE_IMAP_FOLDER", "Folder", TEXT, "Usually INBOX.", max_length=100),
         ),
-        script="set-bounce-mailbox.sh",
         feature="bounce_tracking",
         endpoint=("BOUNCE_IMAP_HOST", "BOUNCE_IMAP_PORT", "BOUNCE_IMAP_USER"),
     ),
@@ -278,7 +272,6 @@ SERVICES: tuple[Service, ...] = (
                 required=False,
             ),
         ),
-        script="set-vendor-key.sh",
         feature="vendor_onboarding",
         generated=True,
     ),
@@ -307,7 +300,7 @@ def _data_key() -> bytes:
     if len(kek) < MIN_KEK_LENGTH:
         raise CredentialError(
             "The server's key-encryption key (CREDENTIALS_KEK) is missing, so nothing can be "
-            "saved here. It is created on the server at install (start-portal.sh)."
+            "saved here. Use Restart the portal, or ask whoever manages the server."
         )
     return HKDF(algorithm=hashes.SHA256(), length=32, salt=_SALT, info=_INFO).derive(kek.encode())
 
@@ -657,10 +650,9 @@ def override_note(service_key: str) -> str:
         return ""
     return (
         f"Note: Keys and connections in the portal holds {', '.join(sorted(names))} for "
-        f"{BY_KEY[service_key].label}, and the portal's values win over .env. This check "
-        "tested the server's .env values; the portal keeps using its own until they are "
-        "removed there or with: python manage.py clear_portal_keys "
-        f"{service_key}"
+        f"{BY_KEY[service_key].label}, and the portal's values win over the server's own "
+        "settings. This check tested the server's own values; the portal keeps using its "
+        "own until they are removed from Keys and connections."
     )
 
 
@@ -761,7 +753,7 @@ def save(
     if not kek_configured():
         raise CredentialError(
             "The server's key-encryption key (CREDENTIALS_KEK) is missing: nothing can be saved "
-            "here until start-portal.sh has added it."
+            "here until it is set up on the server. Ask whoever manages the server."
         )
     if _rate_limited(actor):
         _audit(
@@ -1067,7 +1059,7 @@ def _check_server_fallback(service: Service, current_pin: str, actor, request) -
         reason="server_other_account" if result.ok else "server_untested",
     )
     raise CredentialError(
-        f"The server's own {service.label} settings (.env) would apply after this, and "
+        f"The server's own {service.label} settings would apply after this, and "
         + (
             f"they belong to a different {service.pinned.lower()} than the pinned one"
             if result.ok

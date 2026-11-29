@@ -861,7 +861,7 @@ def test_the_page_lists_server_only_settings_and_what_to_do(client, admin, setti
     assert "Set on the server at install" in page
     for label in ("Django&#x27;s secret key", "Cloudflare tunnel token", "Off-site backup bucket"):
         assert label in page
-    assert "Created on the server automatically by start-portal.sh" in page
+    assert "Created on the server automatically" in page
 
 
 def test_the_page_warns_when_the_kek_is_missing(client, admin, settings):

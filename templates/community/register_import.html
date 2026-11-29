@@ -37,5 +37,4 @@
       {% if h.has_file %}<form method="post" action="{% url 'register_import_remove' h.pk %}" data-confirm="Delete this file? The record of the import is kept.">{% csrf_token %}<input type="hidden" name="next" value="list"><button type="submit" class="secondary small">Delete file</button></form>{% endif %}</li>{% endfor %}</ul>
     {% else %}{% include "partials/empty.html" with icon="inbox" title="Nothing uploaded yet" %}{% endif %}
   </section>
-  {% if not homes %}<p class="small muted">The register can also be loaded on the server with <code>python manage.py import_register</code>.</p>{% endif %}
 {% endblock %}

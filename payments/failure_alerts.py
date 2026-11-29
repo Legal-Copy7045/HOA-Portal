@@ -92,8 +92,8 @@ def problems(f: dict) -> list[str]:
         out.append(
             f"Stripe did not answer or refused the portal's key {f['stripe_errors']} times in "
             f"the last {STRIPE_HOURS} hours ({f['stripe_code'] or 'no code'}), so payments are "
-            "not being checked or recorded. On the server run manage.py check_stripe; if the "
-            "key was changed or revoked, run set-stripe-key.sh again."
+            "not being checked or recorded. A sysadmin tests the key on System status, Keys and "
+            "connections (Stripe); if it was changed or revoked, enter the new one there."
         )
     if f["mismatched"]:
         out.append(

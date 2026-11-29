@@ -147,6 +147,15 @@ def tag(message):
             headers["From"] = tagged.from_email or default_from()
         tagged.from_email = envelope
     tagged.extra_headers = headers
+    # D117: every message goes out as multipart/alternative with the branded
+    # HTML next to its plain text; a failure here sends the plain text alone.
+    try:
+        from core import email_html
+
+        tagged.alternatives = list(getattr(message, "alternatives", None) or [])
+        email_html.add_html(tagged, kind)
+    except Exception as exc:
+        logger.warning("email.html_not_added", extra={"exc_type": type(exc).__name__})
     tagged.portal_ref = ref
     tagged.portal_kind = kind
     tagged.portal_about = _about.get()

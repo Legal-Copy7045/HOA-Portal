@@ -601,6 +601,58 @@ def _user(actor):
     return None if actor is SYSTEM else actor
 
 
+def add_vendor_and_invite(*, fields: dict, vendor_type: str, actor, request=None) -> Vendor:
+    """ "Add vendor" with "Send the onboarding form" ticked (item 4, D79): the
+    vendor is created inactive with its onboarding round and link (the worker
+    emails it after commit), and the other details typed on the form are saved
+    on it, all or nothing."""
+    from operations import services
+
+    with transaction.atomic():
+        vendor = invite_vendor(
+            name=fields.get("name", ""),
+            email=fields.get("email", ""),
+            services=fields.get("services", ""),
+            vendor_type=vendor_type,
+            actor=actor,
+            request=request,
+        )
+        extra = {k: v for k, v in fields.items() if k not in ("name", "email", "services")}
+        services.save_vendor(
+            vendor=vendor,
+            actor=actor,
+            request=request,
+            name=vendor.name,
+            email=vendor.email,
+            services=vendor.services,
+            **extra,
+        )
+    return vendor
+
+
+def link_state(rnd: OnboardingRound | None) -> dict | None:
+    """What the vendor's page says about the open request's link: sent when,
+    expires when, opened how often, or that it expired (so "Resend" is the
+    next step). None without an open request."""
+    if rnd is None:
+        return None
+    link = rnd.links.order_by("-created_at", "-id").first()
+    if link is None:
+        return {"text": "No link yet", "usable": False, "link": None}
+    now = timezone.now()
+    if link.ended_at is not None or link.expires_at <= now:
+        text = "The link has expired" if link.ended_at is None else "The link was replaced or ended"
+        return {"text": text, "usable": False, "link": link}
+    if link.sent_at is None:
+        return {"text": "The email is being sent", "usable": True, "link": link}
+    text = f"Link emailed {timezone.localtime(link.sent_at):%b %-d, %Y}"
+    if link.opened_count:
+        text += f", opened {link.opened_count} time{'s' if link.opened_count != 1 else ''}"
+    else:
+        text += ", not opened yet"
+    return {"text": text, "usable": True, "link": link}
+
+
 def _new_link(rnd: OnboardingRound, *, actor, request=None) -> OnboardingLink:
     """End any open link of the round and create a new one; the worker mints
     the token and emails it after the transaction commits."""
