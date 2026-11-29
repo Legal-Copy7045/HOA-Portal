@@ -1084,3 +1084,7 @@ class FrozenVoteDocument(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"frozen vote document #{self.pk}"
+
+
+# --- Board agenda and decisions (D124): governance/models_agenda.py -------------------------
+from governance.models_agenda import *  # noqa: E402, F403

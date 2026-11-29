@@ -621,3 +621,15 @@
   steps: "POC with a real mailbox as the vendor email; Finance -> Vendors -> Add a vendor; open the email on a phone and a desktop."
   last: ""
 
+- key: board agenda written consent with a passkey on a phone
+  check: "Board agenda: send an item for written consent; each board member signs on a phone with a passkey (the fresh check prompt appears, the signature is recorded once); with an objection under the unanimous rule it moves to the next board meeting (D124)."
+  steps: "POC, fictional data, three board logins with passkeys; Association -> Board agenda -> an item -> Send for board approval (written consent); sign on each phone."
+  last: ""
+- key: published minutes reveal nothing private
+  check: "After a board meeting with a private (executive session) item, publish the agenda and minutes; as an owner read the meeting archive page, the PDF in Documents, the meeting page and the owner packet: only 'Executive session: confidential matters' appears, never the item, its topic, a count or a position (D124)."
+  steps: "POC, fictional data; board: add a private collections item and a public item to a meeting, record both votes, mark held, Preview, Publish; owner: Community -> Board meetings; open the PDF."
+  last: ""
+- key: owner topic request to the meeting date email
+  check: "An owner asks for a board meeting topic; the board puts it on a meeting; the owner's email gives the date and My requests shows the status; a topic closed offline needs a second board member and the owner sees only the reply (D124)."
+  steps: "POC, fictional data; owner: My requests -> Ask for a board meeting topic; board: Board agenda -> the item -> Send (meeting), or Discuss offline -> reply -> second member agrees; check the owner's mailbox."
+  last: ""

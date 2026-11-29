@@ -28,6 +28,15 @@ class RuleSpec:
     help: str = ""
     maximum: int | None = None  # a hard upper limit (card-network caps)
     minimum: int | None = None  # a hard lower limit (security floors, D58)
+    # D124: a TEXT rule whose value is one of these (key, label) pairs, or
+    # with ``multiple`` a comma-separated set of them ("none" for an empty
+    # set). People see the labels; the governing-documents reader may return
+    # a key or a label.
+    choices: tuple[tuple[str, str], ...] = ()
+    multiple: bool = False
+    # D124: values that may be saved only with a citation (the board may
+    # decide by majority without a meeting only where the Bylaws allow it).
+    citation_required_for: tuple[str, ...] = ()
 
     # Labels and help may name the monthly charge with {term}/{Terms}
     # placeholders (community/terms.py, D42); people always see these.
@@ -1012,6 +1021,177 @@ REGISTRY["reserves.year_end_credit"] = RuleSpec(
     "surplus distribution and credited only after the board approves it.",
 )
 
+# --- Board decisions (D124): how the board decides agenda items without a
+# meeting, how long a written consent stays open, which items must be
+# decided at a meeting owners may attend, and which topics the board may take
+# in executive session. The kinds of agenda item are listed here (not in
+# governance) so the rules stay data the setup wizard and the governing-
+# documents reader can show without importing the agenda.
+BOARD_GROUP = "Board decisions"
+UNANIMOUS, MAJORITY = "unanimous", "majority"
+BOARD_ITEM_KINDS: tuple[tuple[str, str], ...] = (
+    ("budget", "Annual budget adoption"),
+    ("reserve_plan", "Reserve plan and reserve minimum"),
+    ("policy", "Policies and rules changes"),
+    ("contract", "Contracts above the invoice two-approver limit"),
+    ("special_assessment", "Special assessments"),
+    ("collection_referral", "Collection referrals to counsel"),
+    ("other", "Other business"),
+)
+EXECUTIVE_TOPICS: tuple[tuple[str, str], ...] = (
+    ("personnel", "Personnel or an individual owner's matter"),
+    ("collections", "Collections or delinquency of a named owner"),
+    ("legal", "Legal matters: litigation or counsel's advice"),
+    ("contracts", "Contract negotiation (including the management company)"),
+    ("violations", "Violations or a hearing about a named owner"),
+    ("other", "Other confidential matter"),
+)
+REGISTRY.update(
+    {
+        spec.key: spec
+        for spec in [
+            RuleSpec(
+                "board.action_without_meeting",
+                "How the board decides without a meeting (written consent)",
+                TEXT,
+                None,
+                BOARD_GROUP,
+                "unanimous: every serving board member must approve in writing. majority: a "
+                "majority of the serving board members is enough, and only where the Bylaws "
+                "allow it: saving majority needs the Bylaws section as its citation.",
+                choices=(
+                    (UNANIMOUS, "Unanimous written consent"),
+                    (MAJORITY, "Majority of the serving board members"),
+                ),
+                citation_required_for=(MAJORITY,),
+            ),
+            RuleSpec(
+                "board.consent_days",
+                "Days a written consent stays open for the board's signatures",
+                DAYS,
+                "7",
+                BOARD_GROUP,
+                "After this the consent closes: without the approvals it needs, it lapses and "
+                "the item goes to the next board meeting's agenda.",
+                maximum=30,
+                minimum=1,
+            ),
+            RuleSpec(
+                "board.open_meeting_items",
+                "Items the board decides only at a meeting owners may attend",
+                TEXT,
+                "budget,special_assessment",
+                BOARD_GROUP,
+                "These are never offered for decision without a meeting. Separate several with "
+                "commas; none for no such items.",
+                choices=BOARD_ITEM_KINDS,
+                multiple=True,
+            ),
+            RuleSpec(
+                "board.executive_session_topics",
+                "Topics the board may take in executive session (private)",
+                TEXT,
+                ",".join(k for k, _label in EXECUTIVE_TOPICS),
+                BOARD_GROUP,
+                "A private agenda item names one of these. Owners see only 'Executive "
+                "session' and the topic, never the item's title or details.",
+                choices=EXECUTIVE_TOPICS,
+                multiple=True,
+            ),
+        ]
+    }
+)
+
+# --- Governance calendar (D124): topics the portal puts on the board agenda
+# ahead of their due date (governance/govcal.py). One rule per topic: how
+# many days ahead (0 switches the topic off). (key, what it is, default days)
+GOVCAL_GROUP = "Governance calendar"
+GOVCAL_TOPICS: tuple[tuple[str, str, str], ...] = (
+    ("budget_preparation", "Prepare next year's budget", "120"),
+    ("budget_adoption", "Adopt next year's budget and notify owners", "60"),
+    ("annual_meeting", "Annual owners' meeting and its notice", "90"),
+    ("board_terms", "Board terms ending (elections)", "120"),
+    ("officer_appointments", "Appoint officers after an election", "30"),
+    ("reserve_review", "Yearly review of the reserve plan and reserve minimum", "60"),
+    ("insurance_renewals", "Insurance renewals", "60"),
+    ("contract_renewals", "Contract renewals and notice deadlines", "60"),
+    ("financial_review", "Annual financial review or audit", "60"),
+    ("tax_return", "Federal tax return (Form 1120-H)", "45"),
+    ("tax_1099", "Forms 1099 to vendors", "45"),
+    ("pa_annual_report", "PA Department of State annual report", "45"),
+    ("conflict_of_interest", "Board conflict-of-interest acknowledgements", "30"),
+    ("records_retention", "Yearly records retention review", "30"),
+)
+REGISTRY.update(
+    {
+        f"govcal.{key}_days": RuleSpec(
+            f"govcal.{key}_days",
+            f"Board agenda: {label} (days ahead)",
+            DAYS,
+            default,
+            GOVCAL_GROUP,
+            "Put this on the board agenda this many days before it is due (on the last board "
+            "meeting scheduled before then, else the agenda inbox). 0 switches it off.",
+            maximum=365,
+        )
+        for key, label, default in GOVCAL_TOPICS
+    }
+)
+
+
+def choice_values(spec: RuleSpec, raw: str | None) -> list[str]:
+    """The chosen keys of a choice rule's stored value, in the rule's order."""
+    if not spec.choices or raw in (None, ""):
+        return []
+    chosen = {p.strip() for p in str(raw).split(",")}
+    return [k for k, _label in spec.choices if k in chosen]
+
+
+def _choice_stored(spec: RuleSpec, raw: str) -> str:
+    """Normalise a choice rule's typed value: keys or labels, any case,
+    separated by commas or semicolons; "none" for an empty set."""
+    by_word = {}
+    for k, label in spec.choices:
+        by_word[k.lower()] = k
+        by_word[label.lower()] = k
+        by_word[k.replace("_", " ").lower()] = k
+    text = raw.strip().strip(".").lower()
+    if spec.multiple and text in ("none", "no items", "nothing"):
+        return "none"
+    parts = [text] if not spec.multiple else re.split(r"\s*[,;]\s*", text)
+    out = []
+    for part in parts:
+        part = part.strip().strip(".")
+        if not part:
+            continue
+        key = by_word.get(part)
+        if key is None:
+            allowed = ", ".join(k for k, _label in spec.choices)
+            raise ValueError(f"{spec.shown_label}: choose from {allowed}.")
+        out.append(key)
+    if not out:
+        raise ValueError(f"{spec.shown_label}: choose a value.")
+    if not spec.multiple and len(out) != 1:
+        raise ValueError(f"{spec.shown_label}: choose one value.")
+    chosen = set(out)
+    return ",".join(k for k, _label in spec.choices if k in chosen)
+
+
+def citation_problem(key: str, value: str, citation: str) -> str:
+    """Why this value may not be saved with this citation, or "" (D124)."""
+    spec = REGISTRY.get(key)
+    if spec is None or not spec.citation_required_for:
+        return ""
+    if (value or "") in spec.citation_required_for and not (citation or "").strip():
+        if key == "board.action_without_meeting":
+            return (
+                "Deciding by a majority without a meeting is allowed only where the Bylaws say "
+                "so: enter the Bylaws section as the citation (for example Bylaws §3.9)."
+            )
+        return f"{spec.shown_label}: this value needs a citation."
+    return ""
+
+
 # Keys no longer in use. A value the board recorded for one stays in the
 # database (rules are never deleted, their history is kept) but nothing reads
 # it and the settings page does not list it.
@@ -1058,6 +1238,8 @@ def validate_value(key: str, raw: str) -> str:
             raise ValueError(f"{spec.shown_label}: at least {spec.minimum}.")
     if spec.kind == BOOL and raw.lower() not in ("true", "false", "yes", "no", "1", "0"):
         raise ValueError(f"{spec.shown_label}: enter yes or no.")
+    if spec.kind == TEXT and spec.choices:
+        return _choice_stored(spec, raw)
     if spec.kind == TEXT:
         from community.terms import VALID
 
@@ -1191,6 +1373,11 @@ def value_display(spec: RuleSpec, raw: str | int | None) -> str:
         return f"{int(text)}%"
     if spec.kind == BOOL:
         return "Yes" if text.lower() in ("1", "true", "yes") else "No"
+    if spec.choices:
+        if text == "none":
+            return "None"
+        labels = dict(spec.choices)
+        return "; ".join(labels[k] for k in choice_values(spec, text)) or text
     return text
 
 

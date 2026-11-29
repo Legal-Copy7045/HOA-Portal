@@ -459,3 +459,16 @@ def test_the_zone_bands_use_the_modes_colours():
     css = Path("static/css/site.css").read_text()
     assert ".dash-zone-board .zone-band { background: var(--board); }" in css
     assert ".dash-zone-home .zone-band { background: var(--green-600); }" in css
+
+
+def test_the_board_agenda_is_a_board_tool(client, board):
+    """D124 in the D116 menu: Board agenda (with Decisions waiting for you as
+    its subpage) sits in Board tools, not Association, and not in Homeowner
+    Mode."""
+    nav = client.get(reverse("home")).context["nav"]
+    by_title = {s["title"]: [i["label"] for i in s["items"]] for s in nav["sections"]}
+    assert "Board agenda" in by_title["Board tools"]
+    assert "Board agenda" not in by_title.get("Association", [])
+    assert "agenda_decisions" in navigation.SUBPAGES["board_agenda"]
+    switch(client, "home")
+    assert "Board agenda" not in nav_labels(client.get(reverse("home")))

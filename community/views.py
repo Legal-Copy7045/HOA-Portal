@@ -560,6 +560,7 @@ def community_settings(request):
     from community.rule_input import citation_example, example_value
     from community.rules import (
         REGISTRY,
+        choice_values,
         default_of,
         group_title,
         preset_note,
@@ -605,6 +606,12 @@ def community_settings(request):
                 "needs_attention": spec.key in needing,
                 "unit": MONEY_UNITS.get(spec.key, ""),
                 "preset_note": preset_note(spec.key, row.value if row else None),
+                # D124: choice rules show a list or tick boxes.
+                "choices": [
+                    {"key": k, "label": label, "on": k in chosen}
+                    for chosen in [set(choice_values(spec, effective))]
+                    for k, label in spec.choices
+                ],
             }
         )
     # Rules that need attention come first: their groups first, and first
@@ -687,6 +694,9 @@ def community_rule_save(request):
 
     data = request.POST.copy()
     spec = REGISTRY.get(data.get("key", ""))
+    if spec is not None and spec.choices and spec.multiple:
+        # Tick boxes (D124): nothing ticked is "none".
+        data["value"] = ",".join(request.POST.getlist("value")) or "none"
     if spec is not None:
         # Shared with the community setup wizard (D51).
         try:

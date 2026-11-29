@@ -407,6 +407,20 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # Unified history of an election (D110): counts of ballots per day and
     # its audit trail, never which home or how it voted.
     "election.history": frozenset({BOARD, MANAGER, AUDITOR}),
+    # --- Board agenda and decisions (D124) ---
+    # The board and the manager see the agenda (private items included) and
+    # prepare it: add items, draft motions, attach documents, order a
+    # meeting's agenda. Sending for approval, voting or signing, recording a
+    # meeting's votes, accepting owners' topics and publishing the agenda
+    # and minutes are the board's. Owners ask for a topic (owners on the
+    # deed and authorized contacts) and see only what is published.
+    "agenda.view": frozenset({BOARD, MANAGER}),
+    "agenda.prepare": frozenset({BOARD, MANAGER}),
+    "agenda.send": frozenset({BOARD}),
+    "agenda.decide": frozenset({BOARD}),
+    "agenda.publish": frozenset({BOARD}),
+    "agenda.request_topic": frozenset({OWNER, AUTHORIZED}),
+    "meetings.archive": COMMUNITY,
 }
 
 # Role groups that require MFA... every account requires it (decision D5);

@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Resolutions index · {{ SITE_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'meetings_archive' %}">Board meetings</a> / Resolutions index</div>
+  <div class="page-head"><div><h1>Resolutions index</h1><p class="muted">Resolutions adopted at published board meetings, by number. Every resolution in force is also on <a href="{% url 'resolutions' %}">Resolutions and policies</a>.</p></div></div>
+  <form method="get" class="filters inline-form"><label for="year">Year</label><input id="year" name="year" value="{{ year }}" size="4" inputmode="numeric">
+    <label for="tag">Topic</label><select id="tag" name="tag"><option value="">All</option>{% for k, label in tags %}<option value="{{ k }}"{% if k == tag %} selected{% endif %}>{{ label }}</option>{% endfor %}</select><button type="submit" class="secondary">Filter</button></form>
+  <section class="card" data-testid="resolutions-index">{% if rows %}<div class="table-wrap"><table class="stack-sm"><thead><tr><th>Number</th><th>Title</th><th>Date</th><th>Topics</th></tr></thead><tbody>
+    {% for r in rows %}<tr><td data-label="Number"><a href="{% url 'meetings_archive_meeting' r.meeting_id %}">{{ r.number }}</a></td><td data-label="Title">{{ r.title }}</td><td data-label="Date" class="nowrap">{{ r.date }}</td><td data-label="Topics">{% for t in r.tags %}{{ tag_labels|get_item:t }}{% if not forloop.last %}, {% endif %}{% endfor %}</td></tr>{% endfor %}
+  </tbody></table></div>{% else %}<p class="muted">No resolutions published yet.</p>{% endif %}</section>
+{% endblock %}

@@ -166,6 +166,12 @@ def requests_list(request):
         from governance.services import my_records_requests
 
         records = list(my_records_requests(user)[:50])
+    # D124: owners' board meeting topics are a section of My requests too.
+    topics = None
+    if mine and policy.can(user, "agenda.request_topic"):
+        from governance import agenda
+
+        topics = [(t, agenda.topic_status(t)) for t in agenda.my_topic_requests(user)[:20]]
     return render(
         request,
         "operations/requests.html",
@@ -186,6 +192,7 @@ def requests_list(request):
             # View-only contacts: the account's requests, read-only.
             "read_only": mine and not policy.can(user, "request.submit"),
             "records": records,
+            "topics": topics,
         },
     )
 

@@ -1494,7 +1494,7 @@ def set_rule(
     request: HttpRequest | None = None,
 ):
     from community.models import GoverningRule
-    from community.rules import REGISTRY, validate_value
+    from community.rules import REGISTRY, citation_problem, validate_value
 
     _authorize(actor, "community.manage_rules")
     if key not in REGISTRY:
@@ -1503,6 +1503,9 @@ def set_rule(
         value = validate_value(key, value)
     except ValueError as exc:
         raise CommunityError(str(exc)) from exc
+    problem = citation_problem(key, value, citation)
+    if problem:
+        raise CommunityError(problem)
     with transaction.atomic():
         row, _ = GoverningRule.objects.select_for_update().get_or_create(key=key)
         row.value, row.citation, row.notes = value, citation.strip()[:200], notes.strip()

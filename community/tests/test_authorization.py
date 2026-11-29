@@ -274,6 +274,7 @@ MEMBER_READS = {
     "board_committees.view",  # Board and committees: names and offices only
     "help.view",  # Owner help pages (D73)
     "rolemap.view_simple",  # Who can do what, simplified (D113)
+    "meetings.archive",  # Published agendas and minutes (D124)
 }
 
 
@@ -284,6 +285,7 @@ MEMBER_READS = {
             "owner_a",
             MEMBER_READS
             | {
+                "agenda.request_topic",  # D124: ask for a board meeting topic
                 "lot.view_own",
                 "directory.view",
                 "records_request.submit",

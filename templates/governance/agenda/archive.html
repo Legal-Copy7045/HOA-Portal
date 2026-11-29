@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Board meetings · {{ SITE_NAME }}{% endblock %}
+{% block content %}
+  <div class="page-head"><div><h1>Board meetings</h1><p class="muted">Published agendas, minutes, votes and resolutions of board meetings. Each page is generated from the published version; its PDF in Documents is the official copy.</p></div>
+    <div class="actions"><a class="btn secondary" href="{% url 'archive_resolutions' %}">{% icon "book" %} Resolutions index</a></div></div>
+  <form method="get" class="filters inline-form" role="search"><label for="q">Search</label><input id="q" type="search" name="q" value="{{ q }}" maxlength="100">
+    <label for="year">Year</label><select id="year" name="year"><option value="">All</option>{% for y in years %}<option value="{{ y }}"{% if y == year %} selected{% endif %}>{{ y }}</option>{% endfor %}</select>
+    <label for="tag">Topic</label><select id="tag" name="tag"><option value="">All</option>{% for k, label in tags %}<option value="{{ k }}"{% if k == tag %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+    <button type="submit" class="secondary">Search</button></form>
+  <section class="card" data-testid="archive-list">{% if publications %}<ul class="list">{% for p in publications %}<li><div class="todo-icon">{% icon "book" %}</div><div class="grow"><a class="title" href="{% url 'meetings_archive_meeting' p.meeting_id %}">{{ p.content.meeting.title }}</a><div class="small muted">{{ p.content.meeting.date }} · {{ p.content.items|length }} item{{ p.content.items|length|pluralize }} · {{ p.content.resolutions|length }} resolution{{ p.content.resolutions|length|pluralize }}</div></div></li>{% endfor %}</ul>
+    {% else %}<p class="muted">{% if q or year or tag %}Nothing published matches.{% else %}No meeting minutes have been published yet.{% endif %}</p>{% endif %}</section>
+  {% if board_hits %}<section class="card" data-testid="board-hits"><h2>Board agenda (board only)</h2><p class="small muted">Drafts and private items: only the board and the manager see these.</p>
+    <ul class="list">{% for i in board_hits %}<li><a href="{% url 'agenda_item' i.pk %}">{{ i.title }}</a>{% if i.private %} <span class="badge tone-warning">Private</span>{% endif %} <span class="small muted">{{ i.get_state_display }}</span></li>{% endfor %}</ul></section>{% endif %}
+{% endblock %}

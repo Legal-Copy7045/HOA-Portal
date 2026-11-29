@@ -249,8 +249,19 @@ STEPS: list[Step] = [
         "Meetings, voting, records and resale",
         "Meeting notice; for formal votes and elections the quorum, the passing share, the "
         "shortest voting period, whether the board may close voting early and whether owners "
-        "see the turnout while voting is open; records requests and resale certificates.",
-        groups=("Meetings", "Voting", "Records", "Resale"),
+        "see the turnout while voting is open; how the board decides agenda items without a "
+        "meeting (unanimous, or a majority where the Bylaws allow it), how long a written "
+        "consent stays open, which items need a meeting owners may attend and which topics "
+        "may be private (executive session); which yearly governance topics the portal puts on "
+        "the board agenda and how far ahead; records requests and resale certificates.",
+        groups=(
+            "Meetings",
+            "Voting",
+            "Board decisions",
+            "Governance calendar",
+            "Records",
+            "Resale",
+        ),
         # Catch-all only as a safety net: every group in community/rules.py
         # must be named by a step (a guard test fails otherwise).
         catch_all=True,

@@ -31,6 +31,8 @@ from community.rules import (
     BOOL,
     CENTS,
     TEXT,
+    choice_values,
+    citation_problem,
     default_of,
     group_title,
     unit_suffix,
@@ -85,6 +87,13 @@ def _default_text(spec) -> str:
     return ""
 
 
+class _ChoiceSet(djforms.MultipleChoiceField):
+    """Tick boxes for a choice rule (D124); an empty value is ignored."""
+
+    def to_python(self, value):
+        return [v for v in super().to_python(value) if v != ""]
+
+
 class RuleStepForm(djforms.Form):
     """One value and one citation field per rule of a step. Values are typed
     as on Community settings (money in dollars) and checked by the same code
@@ -99,7 +108,28 @@ class RuleStepForm(djforms.Form):
             row = rows.get(spec.key)
             slug = _slug(spec.key)
             default = _default_text(spec)
-            if spec.kind == BOOL:
+            if spec.choices and spec.multiple:
+                # D124: a set of choices, ticked; the default is ticked
+                # until the board records its own set.
+                field = _ChoiceSet(
+                    required=False,
+                    choices=list(spec.choices),
+                    widget=djforms.CheckboxSelectMultiple,
+                    help_text="Nothing ticked means none."
+                    + (f" Default: {default}." if default else ""),
+                )
+                recorded = row.value if row and row.value else (spec.default or "")
+                initial = choice_values(spec, recorded)
+            elif spec.choices:
+                field = djforms.ChoiceField(
+                    required=False,
+                    choices=[
+                        ("", f"Not set (default: {default})" if default else "Not set"),
+                        *spec.choices,
+                    ],
+                )
+                initial = row.value if row else ""
+            elif spec.kind == BOOL:
                 field = djforms.ChoiceField(
                     required=False,
                     choices=[
@@ -150,15 +180,36 @@ class RuleStepForm(djforms.Form):
         for spec in self.specs:
             slug = _slug(spec.key)
             typed = cleaned.get(f"{slug}__value") or ""
+            row = self.rows.get(spec.key)
+            if spec.choices and spec.multiple:
+                posted = (
+                    self.data.getlist(f"{slug}__value") if hasattr(self.data, "getlist") else []
+                )
+                if posted and all(v == "" for v in posted):
+                    # An empty value posted (not tick boxes left unticked):
+                    # what is recorded stays as it is.
+                    typed = row.value if row else ""
+                else:
+                    typed = ",".join(typed) if typed else "none"
+                if typed and (
+                    not (row and row.value)
+                    and set(choice_values(spec, typed))
+                    == set(choice_values(spec, spec.default or ""))
+                    and typed != "none"
+                ):
+                    typed = ""  # still the default: nothing to record
             try:
                 value = validate_value(spec.key, to_stored(spec, typed))
             except ValueError as exc:
                 self.add_error(f"{slug}__value", str(exc))
                 continue
             citation = (cleaned.get(f"{slug}__citation") or "").strip()
-            row = self.rows.get(spec.key)
             if not citation and row and is_demo_citation(row.citation):
                 citation = row.citation  # left empty: the demo citation stays as it was
+            problem = citation_problem(spec.key, value, citation)
+            if problem:
+                self.add_error(f"{slug}__citation", problem)
+                continue
             self.stored[spec.key] = (value, citation)
         return cleaned
 

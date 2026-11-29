@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Agenda: {{ m.title }} · {{ SITE_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'board_agenda' %}">Board agenda</a> / <a href="{% url 'meeting_detail' m.pk %}">{{ m.title }}</a> / Agenda</div>
+  <div class="page-head"><div><h1>Agenda: {{ m.title }}</h1>
+    <div class="meta">{% status m.status %}<span>{{ m.get_kind_display }}</span><span>{% icon "calendar" %}{{ m.starts_at|date:"l F j, Y g:i A" }}</span>{% if publication %}<span class="badge tone-success">Published {{ publication.published_at|date:"M j, Y" }} (version {{ publication.number }})</span>{% endif %}</div></div></div>
+  <section class="card" data-testid="meeting-items"><h2>Items</h2>
+    {% if items %}<ol class="list">{% for i in items %}<li><div class="grow"><a class="title" href="{% url 'agenda_item' i.pk %}">{{ i.title }}</a>
+        <div class="small muted">{% status i.state i.get_state_display %}{% if i.private %} <span class="badge tone-warning">Private: executive session ({{ topic_labels|get_item:i.private_topic }})</span>{% endif %}{% if i.added_at_meeting %} · added at the meeting{% endif %}{% if i.needs_decision %} · needs a decision{% endif %}</div></div>
+      {% if can_prepare and not started and m.status == "scheduled" %}<form method="post" class="inline">{% csrf_token %}<input type="hidden" name="item" value="{{ i.pk }}"><button type="submit" name="action" value="up" class="secondary small" aria-label="Move {{ i.title }} up">Up</button><button type="submit" name="action" value="down" class="secondary small" aria-label="Move {{ i.title }} down">Down</button></form>{% endif %}</li>{% endfor %}</ol>
+    {% else %}<p class="muted">No items on this meeting's agenda yet.</p>{% endif %}
+    {% if started %}<p class="small muted">The meeting has started: the order is fixed; items added now are marked "added at the meeting".</p>{% endif %}
+  </section>
+  {% if can_prepare and m.status == "scheduled" %}<details class="panel" id="add-on-the-fly"><summary>{% icon "plus" %} Add an item to this meeting{% if started %} (at the meeting){% endif %}</summary><div class="panel-body">
+    <form method="post" action="{% url 'board_agenda' %}" class="form-grid">{% csrf_token %}<input type="hidden" name="meeting" value="{{ m.pk }}">
+      {{ form.as_div }}
+      {% if documents %}<div class="field"><label for="mt-docs">Documents from the library (optional)</label><select id="mt-docs" name="documents" multiple size="5">{% for d in documents %}<option value="{{ d.pk }}">{{ d.title }}</option>{% endfor %}</select></div>{% endif %}
+      <div class="form-actions"><button type="submit">Add to this meeting</button></div></form></div></details>{% endif %}
+  <section class="card" id="minutes-draft" data-testid="minutes-draft"><h2>Draft minutes</h2>
+    {% for row in draft.public %}<div class="stack"><h3>{{ forloop.counter }}. {{ row.item.title }}{% if row.item.added_at_meeting %} <span class="small muted">(added at the meeting)</span>{% endif %}</h3>
+      {% if row.decision %}<p class="small">Motion: {{ row.decision.motion }}</p><p class="small"><strong>{{ row.decision.outcome }}</strong>: {{ row.decision.approvals }} for, {{ row.decision.objections }} against, {{ row.decision.abstentions }} abstaining{% if row.decision.resolution %}. Resolution {{ row.decision.resolution.number }}{% endif %}.</p>
+        <ul class="list small">{% for v in row.decision.votes %}<li><span class="grow">{{ v.name }}</span><span>{{ v.choice }}</span></li>{% endfor %}</ul>{% endif %}</div>{% empty %}<p class="muted small">No public items.</p>{% endfor %}
+    {% if draft.without_meeting %}<div class="stack" data-testid="without-meeting"><h3>Actions taken without a meeting since the last meeting</h3>{% for row in draft.without_meeting %}<p class="small"><strong>{{ row.item.title }}</strong>{% if row.decision %}: {{ row.decision.outcome }} by written consent, {{ row.decision.approvals }} for, {{ row.decision.objections }} against{% if row.decision.resolution %}. Resolution {{ row.decision.resolution.number }}{% endif %}{% endif %}.</p>{% endfor %}</div>{% endif %}
+    {% if draft.private %}<div class="stack board-only" data-testid="executive-draft"><h3>Executive session (board only)</h3><p class="small muted">Kept in a separate board-only document. Owners see only "Executive session: confidential matters".</p>
+      {% for row in draft.private %}<div class="stack"><h4>{{ row.item.title }} <span class="small muted">({{ row.topic }})</span></h4>{% if row.decision %}<p class="small"><strong>{{ row.decision.outcome }}</strong>: {{ row.decision.approvals }} for, {{ row.decision.objections }} against{% if row.decision.executive_number %} · {{ row.decision.executive_number }}{% endif %}{% if row.item.publish_outcome %} · outcome to be published{% endif %}</p>{% endif %}</div>{% endfor %}</div>{% endif %}
+    {% if can_prepare %}<form method="post" class="stack">{% csrf_token %}<input type="hidden" name="action" value="notes">
+      <label for="public-notes">Minutes notes (published to owners)</label><textarea id="public-notes" name="public_notes" rows="5">{{ draft.notes.public_notes|default:"" }}</textarea>
+      <label for="private-notes">Executive session notes (board only, never published)</label><textarea id="private-notes" name="private_notes" rows="4">{{ draft.notes.private_notes|default:"" }}</textarea>
+      <div><button type="submit" class="secondary">Save notes</button></div></form>{% endif %}
+  </section>
+  {% if can_publish %}<section class="card" id="publish" data-testid="publish"><h2>Publish to owners</h2>
+    {% if preview %}<div class="stack" data-testid="publish-preview"><h3>Preview: what owners will see</h3>
+      <ol class="small">{% for row in preview.items %}<li>{{ row.title }}{% if row.decision %}: {{ row.decision.outcome }}{% endif %}</li>{% endfor %}</ol>
+      {% if preview.executive_session %}<p class="small">{{ preview.executive_line }}</p>{% endif %}
+      {% for o in preview.outcomes %}<p class="small" data-testid="preview-outcome">Published outcome: {{ o.text }}</p>{% endfor %}
+      {% if preview.notes %}<div class="small prose">{{ preview.notes|linebreaks }}</div>{% endif %}
+      <form method="post" data-confirm="Publish the agenda and minutes to every owner? A PDF is filed in Documents and the meeting archive shows it.">{% csrf_token %}<input type="hidden" name="action" value="publish"><button type="submit">{% for_board "Publish to owners" %}</button></form></div>
+    {% else %}<p class="small">Owners get the public items in full with their votes, every resolution, your public notes and one line for any private business. <a class="btn secondary small" href="?preview=1#publish">Preview what owners will see</a></p>{% endif %}
+  </section>{% endif %}
+{% endblock %}
