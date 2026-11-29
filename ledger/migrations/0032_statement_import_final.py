@@ -61,7 +61,7 @@ DROP FUNCTION IF EXISTS ledger_statementimport_final();
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("ledger", "0030_release_049"),
+        ("ledger", "0031_year_end_resolutions"),
     ]
 
     operations = [migrations.RunSQL(sql=SQL, reverse_sql=REVERSE)]
