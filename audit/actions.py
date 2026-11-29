@@ -865,6 +865,15 @@ _SPECS = [
         "backup",
         "requested_by_user_id",
     ),
+    # Backup schedule and retention (D118): the settings only, no times of runs.
+    _spec(
+        "system.backup_schedule_saved",
+        "Backup schedule or retention changed",
+        "mode",
+        "run_at",
+        "local",
+        "offsite",
+    ),
     # Keys and connections (D93): service and setting names, ids and states only, never a value.
     _spec(
         "system.credential_saved",

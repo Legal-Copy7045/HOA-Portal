@@ -7,11 +7,11 @@
 #
 # Writes to /var/backups/hoa-portal/<date>/, encrypted with the key in
 # /root/hoa-backup.key (created on first run - COPY IT SOMEWHERE SAFE AND
-# OFFLINE: without it the backups cannot be restored). Keeps 14 days locally.
+# OFFLINE: without it the backups cannot be restored). Old backups are removed by the portal's retention counts (D118).
 # If BACKUP_S3_BUCKET is set in .env, the encrypted files are also copied
 # off-site. Nothing is ever decrypted on the way out. --keep (the safety
 # backup restore-portal.sh takes first) marks the folder with a KEEP file, so
-# the 14-day clean-up leaves it; remove it by hand once it is not needed.
+# retention leaves it; remove it by hand once it is not needed.
 set -euo pipefail
 trap 'echo "ERROR: backup.sh stopped at line $LINENO (exit $?)." >&2' ERR
 
@@ -24,7 +24,9 @@ command -v python3 >/dev/null || { echo "python3 is needed (apt-get install pyth
 
 BACKUP_ROOT="${HOA_BACKUP_DIR:-/var/backups/hoa-portal}"
 KEY_FILE="${HOA_BACKUP_KEY:-/root/hoa-backup.key}"
-KEEP_DAYS="${HOA_BACKUP_KEEP_DAYS:-14}"
+# Only a safety net now: the portal removes old backups by the daily / weekly /
+# monthly counts on Backup schedule (D118, prune-backups.sh).
+KEEP_DAYS="${HOA_BACKUP_KEEP_DAYS:-400}"
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
 
 env_value() { grep -E "^$1=" .env | tail -1 | cut -d= -f2-; }
@@ -136,7 +138,7 @@ else
   echo "    (no off-site bucket set: BACKUP_S3_BUCKET in .env; local copy only)"
 fi
 
-echo "==> Removing local backups older than $KEEP_DAYS days (kept safety backups stay)"
+echo "==> Removing local backups older than $KEEP_DAYS days (a safety net; retention is the portal's, D118)"
 find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d -mtime "+$KEEP_DAYS" ! -exec test -e '{}/KEEP' ';' \
   -print -exec rm -rf {} +
 

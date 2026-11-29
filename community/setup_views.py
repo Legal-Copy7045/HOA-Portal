@@ -302,6 +302,18 @@ def _people_status(user):
     }
 
 
+def _backup_schedule() -> dict:
+    from core import backup_schedule
+
+    s = backup_schedule.BackupSchedule.get()
+    return {
+        "mode": s.mode,
+        "run_at": s.run_at,
+        "local": backup_schedule.counts("local", s),
+        "offsite": backup_schedule.counts("offsite", s),
+    }
+
+
 def _server_status():
     """Where the server-side set-up stands: yes/no facts and the command a
     sysadmin runs. Never a key, and never a field to type one into (D36)."""
@@ -360,6 +372,7 @@ def _server_status():
         "test_email": test,
         "test_email_ok": bool(test and test.metadata.get("ok")),
         "backups": host_tasks.backups_overview(),
+        "schedule": _backup_schedule(),
         "offsite": offsite.configured(),
         "last_health": last_health,
         "stripe": stripe,
@@ -392,7 +405,6 @@ def _key_services(step_key: str) -> list[dict]:
                 "error": type(exc).__name__,
             }
         info["key"] = key
-        info["script"] = credentials.BY_KEY[key].script
         out.append(info)
     return out
 

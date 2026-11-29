@@ -156,3 +156,24 @@ def lock_probe() -> bool:
             return False
         raise OffsiteError(f"Could not check the probe file: {_code(exc)}") from exc
     return True
+
+
+def remove_backup(stamp: str) -> tuple[int, int]:
+    """Delete one backup's objects (retention, D118). Returns (removed, refused
+    by the bucket's lock) as 0 or 1 each. A well-formed stamp only; a refusal
+    is left alone."""
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{4}Z", stamp or ""):
+        raise OffsiteError("Bad backup stamp.")
+    client = _client()
+    removed = refused = 0
+    for name in (*BACKUP_FILES, "APP_VERSION"):
+        key = f"{PREFIX}{stamp}-{name}"
+        try:
+            client.delete_object(Bucket=settings.BACKUP_S3_BUCKET, Key=key)
+            removed += 1
+        except Exception as exc:
+            if _code(exc) in {"AccessDenied", "403", "ObjectLocked", "InvalidRequest"}:
+                refused += 1
+            else:
+                raise OffsiteError(f"Off-site removal failed: {_code(exc)}") from exc
+    return (1 if removed and not refused else 0), (1 if refused else 0)

@@ -35,6 +35,8 @@ host_task_command() {
   case "$1" in
     backup)
       TASK_MINUTES=20; TASK_CMD=(bash "$APP_DIR/infra/poc/backup.sh") ;;
+    prune_backups)
+      TASK_MINUTES=10; TASK_CMD=(bash "$APP_DIR/infra/poc/prune-backups.sh") ;;
     restore_drill)
       TASK_MINUTES=25; TASK_CMD=(bash "$APP_DIR/infra/poc/restore-drill.sh") ;;
     restore_drill_offsite)
@@ -184,6 +186,8 @@ host_task_summary() {
         size="$(sed -n 's|^ *size: ||p' "$out" | tail -1)"
         if grep -q '^==> Copying off-site' "$out"; then where="copied off-site"; else where="local copy only"; fi
         echo "Backup ${stamp:-made}, ${size:-size unknown}, $where" ;;
+      prune_backups:0)
+        echo "$(grep '^Server:' "$out" | tail -1) $(grep '^Off-site:' "$out" | tail -1)" ;;
       health_check:*)
         echo "$(grep -c '^OK ' "$out") checks OK, $(grep -c '^FAIL' "$out") failing" ;;
       restore_backup:[1-9]*)

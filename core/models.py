@@ -3,6 +3,8 @@ applies runtime DB grants (see core.db_roles)."""
 
 from __future__ import annotations
 
+import datetime
+
 from django.conf import settings
 from django.db import models
 from django.db.models.functions import Now
@@ -109,6 +111,43 @@ class FeatureSetting(models.Model):
         return f"{self.key}: {'on' if self.enabled else 'off'}"
 
 
+class BackupSchedule(models.Model):
+    """When the portal asks for a backup and how many to keep (D118). One row
+    (pk 1), changed on Server tasks -> Backup schedule by a sysadmin, audited.
+    The counts are for the newest backup of each day, week and month; the
+    newest backup, safety backups and anything made while a legal hold is
+    active are never removed (core/backup_schedule.py)."""
+
+    class Mode(models.TextChoices):
+        DAILY = "daily", "Every day"
+        OFF = "off", "Off (backups only when started by hand)"
+
+    mode = models.CharField(max_length=10, choices=Mode.choices, default=Mode.DAILY)
+    run_at = models.TimeField(default=datetime.time(2, 30))
+    local_daily = models.PositiveSmallIntegerField(default=7)
+    local_weekly = models.PositiveSmallIntegerField(default=4)
+    local_monthly = models.PositiveSmallIntegerField(default=12)
+    offsite_daily = models.PositiveSmallIntegerField(default=7)
+    offsite_weekly = models.PositiveSmallIntegerField(default=4)
+    offsite_monthly = models.PositiveSmallIntegerField(default=12)
+    # The local date a scheduled backup was last asked for, and the id of the
+    # last backup task already followed by a prune request.
+    last_scheduled_on = models.DateField(null=True, blank=True)
+    pruned_after_task_id = models.BigIntegerField(default=0)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    updated_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self) -> str:
+        return f"backup schedule: {self.mode}"
+
+    @classmethod
+    def get(cls) -> BackupSchedule:
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+
 class UpdateStatus(models.Model):
     """One row, kept by the VM's update agent (infra/poc/portal-agent.sh):
     which commit runs, whether GitHub has a newer one, and an install
@@ -182,6 +221,9 @@ class HostTask(models.Model):
         # Backups -> Restore from a backup (D98): replaces the live database and
         # files with one backup point, after a safety backup.
         RESTORE_BACKUP = "restore_backup", "Restore from a backup"
+        # Backup retention (D118): run after each backup; the agent asks the
+        # portal which backups the schedule's counts no longer keep.
+        PRUNE_BACKUPS = "prune_backups", "Remove old backups"
 
     class State(models.TextChoices):
         REQUESTED = "requested", "Waiting for the server"
@@ -404,7 +446,7 @@ class CredentialChange(AppendOnlyModel):
 
     class Kind(models.TextChoices):
         SET = "set", "Saved"
-        CLEAR = "clear", "Removed (back to the server's .env)"
+        CLEAR = "clear", "Removed (back to the server's own setting)"
         PIN_CHANGE = "pin_change", "Change of the pinned account"
 
     service = models.CharField(max_length=30)
