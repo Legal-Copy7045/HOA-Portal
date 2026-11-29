@@ -394,6 +394,16 @@ def test_the_notice_can_be_dismissed_for_the_session(client, board, monkeypatch)
     assert "cross-notice" in client.get(reverse("my_items")).content.decode()
 
 
+@pytest.mark.parametrize(
+    "target", ["/\\evil.example/", "//evil.example/", "https://evil.example/", "/\\/evil", ""]
+)
+def test_dismissing_never_redirects_off_the_site(client, board, target):
+    # EXP-006: browsers read "/\\host" as "//host".
+    switch(client, "home")
+    response = client.post(reverse("ui_mode_dismiss"), {"side": "board", "next": target})
+    assert response.status_code == 302 and response["Location"] == "/"
+
+
 def test_the_dismiss_and_notice_do_nothing_for_owner_only_users(client, monkeypatch):
     owner = make_member(lots=[LotFactory()])
     client.force_login(owner)
