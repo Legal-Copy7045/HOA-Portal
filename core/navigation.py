@@ -243,7 +243,9 @@ SUBPAGES = {
     # sysadmins, who cannot open that page, keep Server tasks in the menu.
     "sysadmin_activity": ["server_tasks", "incidents", "incident_detail"],
     # Restore from a backup opens from Server tasks (D98).
-    "server_tasks": ["backup_restore"],
+    "server_tasks": ["backup_restore", "backup_schedule"],
+    # Board Mode's voting tools (D116): the lists and detail pages of each kind.
+    "voting_manage": ["votes", "elections", "surveys", "consents"],
     # Help pages (D73): the topics, Getting started and Welcome mark Help.
     "help": ["welcome"],
     # Finance components without their own menu entry open from the Finance
@@ -350,6 +352,19 @@ SECTIONS = [
         ],
     ),
     (
+        # D116: the create-and-manage side of what owners see in Community.
+        # "?manage=1" gives each entry its own name where the page is shared
+        # with Homeowner Mode (the page itself ignores it); a deep link with it
+        # switches to Board Mode.
+        "Board tools",
+        [
+            ("Manage voting", "voting_manage", "vote", ("vote.manage", "survey.manage")),
+            ("Announcements", "announcements?manage=1", "megaphone", "announcement.publish"),
+            ("Calendar", "calendar?manage=1", "calendar", "meeting.manage"),
+            ("Documents", "documents?manage=1", "folder", "document.manage"),
+        ],
+    ),
+    (
         "Maintenance",
         [
             ("Work orders", "work_orders", "wrench", "finance.view"),
@@ -414,7 +429,7 @@ PERSONAL_SECTIONS = {"My home", "Community"}
 # colour (D64): a page inside them is a board page (the "Board" badge and
 # strip, base.html). Owners never see these sections, so their pages never
 # carry the cue.
-WORK_SECTIONS = ("Association", "Maintenance", "Finance", "Admin")
+WORK_SECTIONS = ("Association", "Board tools", "Maintenance", "Finance", "Admin")
 
 
 # Roles that make someone association staff (management company, auditor,
@@ -622,27 +637,219 @@ def _item(request, groups, label, name, icon, permission, counts) -> tuple[dict,
     return item, children
 
 
-def build(request) -> dict:
-    user = request.user
-    roles = policy.roles_for(user)
+# --- Homeowner Mode and Board Mode (D116) ------------------------------------------------
+# Presentation only: the mode picks which menu, dashboard part and tabs are
+# drawn. It never grants or removes a permission; every page and action is
+# still checked by core.policy, whatever the mode.
+HOME_MODE, BOARD_MODE = "home", "board"
+MODE_SESSION_KEY = "ui_mode"
+DISMISSED_SESSION_KEY = "ui_cross_dismissed"
+PERSONAL_TITLES = ("", "My home", "Community")
+# The same page in the other mode: where a switch lands when the current page
+# belongs to one side (url name -> {new mode: url name}).
+EQUIVALENT_PAGES = {
+    "voting": {BOARD_MODE: "voting_manage"},
+    "voting_manage": {HOME_MODE: "voting"},
+}
+
+
+def has_toggle(groups: frozenset[str]) -> bool:
+    """Only people with a board or staff role (board, manager, ARC reviewer,
+    auditor, sysadmin) can switch; owners and committee members never see it."""
+    return bool(groups & STAFF_GROUPS)
+
+
+def _side_tables() -> tuple[frozenset[str], frozenset[str]]:
+    """(board-side page keys, home-side page keys); a key on both sides is
+    neutral. Keys are menu names, with their query ("arc_list?mine=1")."""
+    board: set[str] = set()
+    home: set[str] = set()
+    for title, items in SECTIONS:
+        target = board if title in WORK_SECTIONS else home if title in PERSONAL_TITLES else None
+        if target is None or not title:
+            continue  # the untitled lead (Dashboard, My items, Help) is neutral
+        for _label, name, _icon, permission in items:
+            if permission == HUB:
+                continue  # hubs: their children redirect to the Voting page
+            target.add(name)
+            target.update(SUBPAGES.get(name, []))
+    home.update({"voting"})
+    both = board & home
+    return frozenset(board - both), frozenset(home - both)
+
+
+def page_side(request) -> str | None:
+    """Which side the current page belongs to: "board", "home" or None for a
+    page both modes share (a detail page, My items, the dashboard)."""
+    match = getattr(request, "resolver_match", None)
+    name = getattr(match, "url_name", "") or ""
+    if not name:
+        return None
+    query = request.GET
+    key = name
+    if query.get("manage") == "1":
+        key = f"{name}?manage=1"
+    elif query.get("mine") == "1":
+        key = f"{name}?mine=1"
+    board, home = _side_tables()
+    if key in board:
+        return BOARD_MODE
+    if key in home:
+        return HOME_MODE
+    return None
+
+
+def _stored_mode(request) -> str:
+    try:
+        value = request.session.get(MODE_SESSION_KEY, "")
+    except Exception:  # no session (a test request): fall back to the default
+        value = ""
+    return value if value in (HOME_MODE, BOARD_MODE) else ""
+
+
+def store_mode(request, mode: str) -> None:
+    try:
+        request.session[MODE_SESSION_KEY] = mode
+    except Exception:  # a mode is a convenience; never fail a page for it
+        return
+
+
+def current_mode(request, groups: frozenset[str] | None = None) -> str:
+    """The mode this request is drawn in, once per request: "" when the person
+    has no toggle. A page that belongs to one side switches to it (deep links),
+    otherwise the remembered mode, otherwise Board Mode for staff."""
+    cached = getattr(request, "_ui_mode", None)
+    if cached is not None:
+        return cached
+    user = getattr(request, "user", None)
+    mode = ""
+    if user is not None and user.is_authenticated:
+        groups = groups if groups is not None else policy.roles_for(user).groups
+        if has_toggle(groups):
+            side = page_side(request) if request.method in ("GET", "HEAD") else None
+            stored = _stored_mode(request)
+            mode = side or stored or BOARD_MODE
+            # Chosen by where the person goes (or the switch); the first
+            # dashboard of a session shows both sides, so a default is not stored.
+            request._ui_mode_chosen = bool(side or stored)
+            if side and side != stored:
+                store_mode(request, side)
+    request._ui_mode = mode
+    return mode
+
+
+def cross_side_notice_dismissed(request, side: str) -> bool:
+    try:
+        return side in (request.session.get(DISMISSED_SESSION_KEY) or [])
+    except Exception:
+        return False
+
+
+def dismiss_cross_side_notice(request, side: str) -> None:
+    try:
+        seen = list(request.session.get(DISMISSED_SESSION_KEY) or [])
+        if side not in seen:
+            request.session[DISMISSED_SESSION_KEY] = [*seen, side]
+    except Exception:  # a convenience; never fail for it
+        return
+
+
+def combined_dashboard(request) -> bool:
+    """The first dashboard of a session (no mode chosen yet) shows both sides."""
+    current_mode(request)
+    match = getattr(request, "resolver_match", None)
+    return (
+        getattr(match, "url_name", "") == "home"
+        and getattr(request, "_ui_mode", "") != ""
+        and not getattr(request, "_ui_mode_chosen", True)
+    )
+
+
+def _cross_side(request, mode: str, label: str) -> dict:
+    """What waits on the other side (D116): counts from My items, an urgent
+    flag (overdue or due within two days) and the notice's words."""
+    from core.my_items import side_stats
+
+    try:
+        stats = side_stats(request)
+    except Exception:  # a count must never break the page
+        stats = {HOME_MODE: {"n": 0, "urgent": 0, "overdue": 0, "soon": 0}}
+        stats[BOARD_MODE] = dict(stats[HOME_MODE])
+    other = HOME_MODE if mode == BOARD_MODE else BOARD_MODE
+    row = stats[other]
+    out = {"side": other, "count": row["n"], "urgent": row["urgent"], "stats": stats}
+    out["notice"] = None
+    if row["n"] and row["urgent"] and not combined_dashboard(request):
+        if cross_side_notice_dismissed(request, other):
+            return out
+        parts = []
+        if row["overdue"]:
+            parts.append(f"{row['overdue']} overdue")
+        if row["soon"]:
+            parts.append(f"{row['soon']} due soon")
+        where = f"{label.lower()} items waiting" if other == BOARD_MODE else "items waiting at home"
+        out["notice"] = {
+            "text": f"You have {row['n']} {where} ({', '.join(parts)})",
+            "switch": f"Switch to {label if other == BOARD_MODE else 'Homeowner'} Mode",
+            "mode": other,
+        }
+    return out
+
+
+def switch_target(request, mode: str, next_url: str) -> str:
+    """Where a switch to ``mode`` lands: the equivalent page on the new side
+    when there is one, the page itself when both modes share it, otherwise the
+    dashboard."""
+    from django.urls import Resolver404, resolve
+    from django.utils.http import url_has_allowed_host_and_scheme
+
+    home_url = reverse("home")
+    if not next_url or not url_has_allowed_host_and_scheme(
+        next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        return home_url
+    path, _, query = next_url.partition("?")
+    try:
+        match = resolve(path)
+    except Resolver404:
+        return home_url
+    name = match.url_name or ""
+    from urllib.parse import parse_qs
+
+    params = parse_qs(query)
+    key = name
+    if params.get("manage") == ["1"]:
+        key = f"{name}?manage=1"
+    elif params.get("mine") == ["1"]:
+        key = f"{name}?mine=1"
+    board, home = _side_tables()
+    side = BOARD_MODE if key in board else HOME_MODE if key in home else None
+    if side is None or side == mode:
+        return next_url
+    equivalent = EQUIVALENT_PAGES.get(name, {}).get(mode)
+    if equivalent:
+        return reverse(equivalent)
+    return home_url
+
+
+def _build_side(request, groups, counts, side: str, staff: bool):
+    """The menu sections of one side ("home": the personal sections, "board":
+    the work sections) and the entry that marks the current page."""
     path = request.path
     here_mine = request.GET.get("mine") == "1"
     seen: set[str] = set()
     sections = []
-    from core.my_items import nav_counts
-
-    try:
-        counts = nav_counts(user, request) if user.is_authenticated else {}
-    except Exception:  # a count must never break the page
-        counts = {}
-    staff = bool(roles.groups & STAFF_GROUPS)
-    best = ("", None, None)  # longest matching URL wins the "current page" mark
+    best = ("", None, None)
     for title, items in SECTIONS:
+        if side == HOME_MODE and title in WORK_SECTIONS:
+            continue
+        if side == BOARD_MODE and title not in WORK_SECTIONS and title != "":
+            continue
         visible = []
         for label, name, icon, permission in items:
             if name in seen:
                 continue
-            found = _item(request, roles.groups, label, name, icon, permission, counts)
+            found = _item(request, groups, label, name, icon, permission, counts)
             if found is None:
                 continue
             seen.add(name)
@@ -662,19 +869,62 @@ def build(request) -> dict:
             visible.append(item)
         if visible:
             count = sum(i["section_count"] for i in visible)
-            if title == "My home" and not roles.groups & policy.RESIDENTS:
-                # A former owner's one section holds only My history (WT-014).
-                title = "My history"
+            shown_title = title
+            if title == "My home" and not groups & policy.RESIDENTS:
+                shown_title = "My history"
             sections.append(
                 {
-                    "title": title,
-                    "key": title.lower().replace(" ", "-"),
+                    "title": shown_title,
+                    "key": shown_title.lower().replace(" ", "-"),
                     "items": visible,
-                    "open": _open_by_default(title, count, staff),
+                    "open": _open_by_default(shown_title, count, staff),
                     "count": count,
                     "work": title in WORK_SECTIONS,
                 }
             )
+    return sections, best
+
+
+def build(request) -> dict:
+    user = request.user
+    roles = policy.roles_for(user)
+    from core.my_items import nav_counts
+
+    try:
+        counts = nav_counts(user, request) if user.is_authenticated else {}
+    except Exception:  # a count must never break the page
+        counts = {}
+    staff = bool(roles.groups & STAFF_GROUPS)
+    mode = current_mode(request, roles.groups)
+    toggle = bool(mode)
+    mode_info = None
+    if toggle:
+        # Homeowner Mode draws what an owner sees; Board Mode the work sections
+        # (D116). Both are built so each segment can show its waiting count.
+        home_sections, home_best = _build_side(request, roles.groups, counts, HOME_MODE, False)
+        board_sections, board_best = _build_side(request, roles.groups, counts, BOARD_MODE, True)
+        sections, best = (
+            (board_sections, board_best) if mode == BOARD_MODE else (home_sections, home_best)
+        )
+        label = "Board" if policy.BOARD in roles.groups else "Staff"
+        cross = _cross_side(request, mode, label)
+        mode_info = {
+            "toggle": True,
+            "current": mode,
+            "board_label": label,
+            "home_count": sum(s["count"] for s in home_sections),
+            "board_count": sum(s["count"] for s in board_sections),
+            "next": request.get_full_path(),
+            # The other side's waiting items (D116): the chip's dot, the urgent
+            # badge and the notice under the page header.
+            "other_count": cross["count"],
+            "other_urgent": bool(cross["urgent"]),
+            "other_side": cross["side"],
+            "notice": cross["notice"],
+            "combined": combined_dashboard(request),
+        }
+    else:
+        sections, best = _build_side(request, roles.groups, counts, "", staff)
     work = [s for s in sections if s["work"]]
     if staff and len(work) == 1:
         # One work section (a sysadmin's Admin): nothing to choose between.
@@ -693,7 +943,8 @@ def build(request) -> dict:
         # The menu as drawn: the untitled lead section (Dashboard, My items),
         # then for staff the work sections under one heading in the accent
         # colour (D64) before their own home (D100, WT-009); for everyone
-        # else the personal sections first.
+        # else the personal sections first. With the toggle (D116) each mode
+        # draws only its own side.
         "personal_sections": personal,
         "lead_sections": [s for s in personal if not s["title"]],
         "own_sections": [s for s in personal if s["title"]],
@@ -704,9 +955,11 @@ def build(request) -> dict:
         # The page is one of the work sections' pages: base.html shows the
         # "Board" (or "Staff") badge and the accent strip (D64).
         "board_page": board_page,
-        "tabbar": tabbar(sections, roles.groups),
+        "tabbar": tabbar(sections, roles.groups, mode),
         "roles": role_labels(roles),
         "person_id": roles.person_id,
+        "mode": mode,
+        "mode_info": mode_info,
     }
 
 
@@ -735,7 +988,7 @@ TABBAR_OWNER = ("home", "my_account", "voting")
 TABBAR_FALLBACK = ("my_items", "search")
 
 
-def tabbar(sections: list[dict], groups: frozenset[str]) -> list[dict]:
+def tabbar(sections: list[dict], groups: frozenset[str], mode: str = "") -> list[dict]:
     """Up to three tabs (the template adds Menu): each a menu entry, or Search."""
     entries = {i["name"]: i for s in sections for i in s["items"]}
     search = {
@@ -746,7 +999,9 @@ def tabbar(sections: list[dict], groups: frozenset[str]) -> list[dict]:
         "count": 0,
         "name": "search",
     }
-    if groups & TABBAR_STAFF_GROUPS:
+    if mode == HOME_MODE:
+        wanted = TABBAR_OWNER  # Homeowner Mode: the tabs an owner has (D116)
+    elif groups & TABBAR_STAFF_GROUPS:
         wanted = TABBAR_STAFF
     elif policy.AUDITOR in groups:
         wanted = TABBAR_AUDITOR

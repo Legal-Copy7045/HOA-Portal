@@ -40,17 +40,19 @@ def test_board_badge_only_on_work_section_pages_for_every_role(client, board):
     or Admin carries the badge; My home, Community and the dashboard never
     do. Owners have no work sections, so none of their pages does."""
     wrong = []
+    from core.tests.test_nav_streamline import _draw
+
     for role, user in role_users(board).items():
-        client.force_login(user)
-        home = client.get(reverse("home"))
-        assert BADGE not in home.content.decode(), role
-        for section, item in _entries(home):
-            page = client.get(item["url"], follow=True)
-            if page.status_code != 200:
-                continue
-            has = BADGE in page.content.decode()
-            if has != section["work"]:
-                wrong.append((role, item["label"], has))
+        for _mode, home in _draw(client, user):
+            assert BADGE not in home.content.decode(), role
+            for section, item in _entries(home):
+                page = client.get(item["url"], follow=True)
+                if page.status_code != 200:
+                    continue
+                has = BADGE in page.content.decode()
+                # Board tools repeat shared pages: the page itself is the same page.
+                if has != section["work"] and section["title"] != "Board tools":
+                    wrong.append((role, item["label"], has))
     assert not wrong, wrong
 
 
@@ -80,24 +82,25 @@ def test_owner_cannot_reach_board_pages_and_sees_no_cue(client):
 
 def test_work_sections_sit_under_one_board_heading(client, board):
     client.force_login(board)
+    client.post(reverse("ui_mode"), {"mode": "board", "next": "/"})
     response = client.get(reverse("home"))
     nav = response.context["nav"]
     assert [s["title"] for s in nav["work_sections"]] == [
         "Association",
+        "Board tools",
         "Maintenance",
         "Finance",
         "Admin",
     ]
-    assert [s["title"] for s in nav["personal_sections"]] == ["", "My home", "Community"]
+    # Board Mode draws no personal sections but the lead (D116).
+    assert [s["title"] for s in nav["personal_sections"]] == [""]
     html = response.content.decode()
     heading = '<div class="nav-work-heading" id="nav-work-h">Board</div>'
     assert heading in html
-    # Staff: the own sections follow the work sections (D100), outside the heading.
-    work = html.split(heading)[1].split('data-testid="nav-own"')[0]
-    assert html.index(heading) < html.index('data-testid="nav-own"')
-    for title in ("Association", "Maintenance", "Finance", "Admin"):
+    work = html.split(heading)[1]
+    for title in ("Association", "Board tools", "Maintenance", "Finance", "Admin"):
         assert f"<span>{title}</span>" in work
-    assert "<span>My home</span>" not in work
+    assert "<span>My home</span>" not in html.split('id="sidebar"')[1].split("</aside>")[0]
     client.force_login(make_member(roles=[Role.AUDITOR]))
     assert '<div class="nav-work-heading" id="nav-work-h">Staff</div>' in (
         client.get(reverse("home")).content.decode()
@@ -231,12 +234,15 @@ def test_disbursement_refund_to_oneself_says_so_first(client, board):
 def test_board_member_with_a_home_sees_board_work_then_your_home(client, board):
     _invoice(make_member(roles=[Role.MANAGER]))
     client.force_login(board)
+    client.post(reverse("ui_mode"), {"mode": "board", "next": "/"})
     html = client.get(reverse("home")).content.decode()
-    assert 'id="part-board"' in html and 'id="part-home"' in html
-    assert html.index('id="part-board"') < html.index('id="part-home"')
-    board_part = html.split('id="part-board"')[1].split('id="part-home"')[0]
+    # The dashboard follows the mode (D116): Board Mode draws the work part.
+    assert 'id="part-board"' in html and 'id="part-home"' not in html
+    board_part = html.split('id="part-board"')[1]
     assert "Invoice PP-7" in board_part and "Record payments received" in board_part
     assert 'id="todos"' not in html  # no third list
+    client.post(reverse("ui_mode"), {"mode": "home", "next": "/"})
+    assert 'id="part-home"' in client.get(reverse("home")).content.decode()
 
 
 def test_your_home_first_when_no_board_work_waits(rf, board):
@@ -380,6 +386,7 @@ def test_committees_once_on_community_info(client, board):
     assert f'href="{reverse("committees")}"' not in html
     page = client.get(reverse("board_and_committees")).content.decode()
     assert f'href="{reverse("committees")}#new-committee"' in page
+    client.post(reverse("ui_mode"), {"mode": "home", "next": "/"})
     response = client.get(reverse("committees"))
     assert [i["label"] for _s, i in _entries(response) if i["current"]] == ["Community info"]
     client.force_login(make_member(lots=[LotFactory()]))

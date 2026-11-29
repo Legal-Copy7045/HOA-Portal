@@ -30,58 +30,59 @@ SERVER_ONLY = (
         "DJANGO_SECRET_KEY",
         "Django's secret key",
         "Signs sessions and seals secret ballots; the portal cannot start without it.",
-        "Set on the server at install (make-env.sh). Never change it by hand: sessions end and "
+        "Set when the server was installed. Never change it: sessions end and "
         "sealed ballots need it.",
     ),
     (
         "CREDENTIALS_KEK",
         "Key-encryption key for this page",
         "Unlocks the keys saved here. It must never be in the database it protects.",
-        "Created on the server automatically by start-portal.sh (System status -> Install, or "
-        "Restart). Keep a copy in the HOA's password manager with DJANGO_SECRET_KEY.",
+        "Created on the server automatically (or by Restart the portal). Keep a copy in the "
+        "HOA's password manager with DJANGO_SECRET_KEY: ask whoever manages the server.",
     ),
     (
         "AUDIT_HASH_KEY",
         "Audit hash key",
         "Hashes unknown sign-in addresses in the audit log.",
-        "Set on the server at install (make-env.sh).",
+        "Set when the server was installed.",
     ),
     (
         "DATABASE",
         "Database passwords and roles",
         "The portal needs them to reach its database at all, before it could read this page.",
-        "Set on the server at install (make-env.sh, docker/postgres/init-roles.sh).",
+        "Set when the server was installed.",
     ),
     (
         "S3_SECRET_ACCESS_KEY",
         "File store credentials",
         "Uploaded files are read with them from the first request.",
-        "Set on the server at install; moving to Cloudflare R2 is move-files-to-r2.sh.",
+        "Set when the server was installed; moving to Cloudflare R2 is done by whoever "
+        "manages the server.",
     ),
     (
         "TUNNEL_TOKEN",
         "Cloudflare tunnel token",
         "Only the tunnel container has it; the portal never sees it (security review E3).",
-        "Set on the server at install (make-env.sh asks for it).",
+        "Set when the server was installed.",
     ),
     (
         "BACKUP_S3_BUCKET",
         "Off-site backup bucket",
         "The nightly backup runs on the server, and restoring after losing the server must not "
         "depend on the database being there.",
-        "Optional: sudo bash infra/poc/setup-offsite-backups.sh on the server (once).",
+        "Optional: ask whoever manages the server to set up the off-site copy (once).",
     ),
     (
         "PAYMENTS_LIVE_ALLOWED",
         "Live payments switch",
         "A brake on the server: live Stripe keys are refused unless the server allows them.",
-        "Production only: PAYMENTS_LIVE_ALLOWED=true and DEPLOYMENT_STAGE=production in .env.",
+        "Production only: ask whoever manages the server to allow live payments.",
     ),
     (
         "SMS_AUTH_TOKEN",
         "Text messages (Twilio)",
         "Not on this page yet.",
-        "Optional: SMS_PROVIDER and the SMS_ settings in .env, then Restart.",
+        "Optional: ask whoever manages the server to set up text messages.",
     ),
 )
 

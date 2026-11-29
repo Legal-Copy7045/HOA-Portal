@@ -13,13 +13,15 @@
   <form method="post" action="{% url 'vendor_onboarding_form' %}">{% csrf_token %}
     {% include "partials/form_errors.html" %}
     {% if form.non_field_errors %}<div class="alert danger" role="alert"><div>{{ form.non_field_errors|join:" " }}</div></div>{% endif %}
+    <div class="vf-grid">
     {% for field in form %}
       {% if field.name == "terms_accepted" %}
-        <h2>The association's vendor terms</h2>
-        <div class="card"><p class="small">{{ terms|linebreaksbr }}</p></div>
+        <h2 class="vf-wide">The association's vendor terms</h2>
+        <div class="card vf-wide"><p class="small">{{ terms|linebreaksbr }}</p></div>
       {% endif %}
-      <div class="field">{{ field.label_tag }}{{ field }}{% if field.errors %}<div class="error">{{ field.errors|first }}</div>{% endif %}</div>
+      <div class="field{% if field.widget_type == 'textarea' or field.widget_type == 'checkbox' or field.name == 'terms_accepted' %} vf-wide{% endif %}">{{ field.label_tag }}{{ field }}{% if field.errors %}<div class="error">{{ field.errors|first }}</div>{% endif %}</div>
     {% endfor %}
+    </div>
     <div class="form-actions"><button type="submit">Save</button></div>
   </form>
 

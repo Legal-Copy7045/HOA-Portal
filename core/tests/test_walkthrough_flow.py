@@ -334,7 +334,7 @@ def test_staff_menu_opens_work_with_waiting_items(rf, w):
     work = [s for s in board.values() if s["work"]]
     assert board["Finance"]["count"]
     assert not [s for s in board.values() if s["title"] and s["open"]]
-    assert not board["Community"]["open"]
+    assert "Community" not in board  # Homeowner Mode's section (D116)
     owner = sections(w["owner"])
     assert owner["My home"]["open"] and owner["Community"]["open"]
     sysadmin = sections(w["sysadmin"])

@@ -28,6 +28,16 @@ def healthz(request: HttpRequest) -> JsonResponse:
     return JsonResponse({"status": "ok"})
 
 
+def zone_order(parts: list[dict]) -> list[dict]:
+    """The combined dashboard's two zones (D116): Board first for staff, unless
+    only Your home has overdue or soon-due items, then it comes first."""
+    by = {p["key"]: p for p in parts}
+    board, home = by.get("board"), by.get("home")
+    if board and home and home["urgent"] and not board["urgent"]:
+        return [home, board]
+    return [p for p in (board, home) if p]
+
+
 def home(request):
     if not request.user.is_authenticated:
         return render(request, "home.html", {})
@@ -35,9 +45,18 @@ def home(request):
 
     hour = timezone.localtime().hour
     greeting = "Good morning" if hour < 12 else "Good afternoon" if hour < 18 else "Good evening"
-    return render(
-        request, "home.html", {"dash": dashboard.build(request.user, request), "greeting": greeting}
-    )
+    dash = dashboard.build(request.user, request)
+    # The dashboard follows the mode (D116): Homeowner Mode shows "Your home",
+    # Board Mode the work part. Nothing is dropped from My items.
+    from core import navigation
+
+    mode = navigation.current_mode(request)
+    if mode and dash.get("parts"):
+        if navigation.combined_dashboard(request):
+            dash["parts"] = zone_order(dash["parts"])
+        else:
+            dash["parts"] = [p for p in dash["parts"] if p["key"] == mode]
+    return render(request, "home.html", {"dash": dash, "greeting": greeting})
 
 
 def _update_status():
@@ -209,7 +228,7 @@ def _send_test_email(request):
         messages.error(
             request,
             "The mail server refused or did not answer. Check the email settings on Keys and "
-            "connections (or the EMAIL_ settings in .env; see Outgoing email below) and try again.",
+            "connections (see Outgoing email below) and try again.",
         )
     if request.POST.get("next") == "server_tasks":
         return redirect("server_tasks")

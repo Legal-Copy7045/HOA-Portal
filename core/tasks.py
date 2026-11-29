@@ -90,3 +90,13 @@ def apply_delayed_actions(timestamp: int) -> int:
     from core import delayed
 
     return delayed.apply_due()
+
+
+@app.periodic(cron="*/5 * * * *")
+@app.task(queue="maintenance", queueing_lock="backup_schedule")
+def backup_schedule(timestamp: int) -> str:
+    """Ask for the scheduled backup at its time, and for pruning after each
+    backup (D118); the server's agent does the work."""
+    from core import backup_schedule as schedule
+
+    return schedule.run_scheduled()

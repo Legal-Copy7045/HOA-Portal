@@ -56,19 +56,41 @@ def role_users(board) -> dict:
     }
 
 
-def menu(client, user, url=None) -> dict[str, list[str]]:
+def _modes(user):
+    """The modes a login can draw (D116): both for board and staff, else none."""
+    from core import policy
+
+    return ("home", "board") if navigation.has_toggle(policy.roles_for(user).groups) else (None,)
+
+
+def _draw(client, user, url=None):
+    """(mode, response) for each mode the login has, through the page's switch."""
     client.force_login(user)
-    response = client.get(url or reverse("home"))
-    return {
-        s["title"]: [i["label"] for i in s["items"]] for s in response.context["nav"]["sections"]
-    }
+    for mode in _modes(user):
+        if mode:
+            client.post(reverse("ui_mode"), {"mode": mode, "next": "/"})
+        yield mode, client.get(url or reverse("home"))
+
+
+def menu(client, user, url=None) -> dict[str, list[str]]:
+    """The sidebar as the login's modes draw it together (Homeowner Mode's
+    sections, then Board Mode's work sections), without Board tools, which
+    repeat Community pages for creating (their own test below)."""
+    merged: dict[str, list[str]] = {}
+    for _mode, response in _draw(client, user, url):
+        for s in response.context["nav"]["sections"]:
+            if s["title"] != "Board tools":
+                merged.setdefault(s["title"], [i["label"] for i in s["items"]])
+    return merged
 
 
 def entry(client, user, label, url=None) -> dict:
-    client.force_login(user)
-    response = client.get(url or reverse("home"))
-    items = [i for s in response.context["nav"]["sections"] for i in s["items"]]
-    return next(i for i in items if i["label"] == label)
+    for _mode, response in _draw(client, user, url):
+        items = [i for s in response.context["nav"]["sections"] for i in s["items"]]
+        found = next((i for i in items if i["label"] == label), None)
+        if found:
+            return found
+    raise StopIteration(label)
 
 
 @pytest.fixture

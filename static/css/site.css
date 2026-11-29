@@ -287,6 +287,11 @@ details:not(.panel) > summary { cursor: pointer; color: var(--green-700); font-w
 .auth-brand { display: flex; align-items: center; gap: .6rem; margin-bottom: 1.25rem; color: var(--ink); text-decoration: none; font-weight: 700; }
 .auth-brand .brand-mark { background: var(--green-700); }
 .auth-card h1 { font-size: 1.35rem; }
+/* Vendor onboarding (item 5): a comfortable desktop card, two columns where fields pair, full width on phones. */
+.vendor-form .auth-card { max-width: 820px; }
+.vf-grid { display: grid; grid-template-columns: 1fr; gap: 0 1.25rem; }
+@media (min-width: 760px) { .vf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .vf-grid .vf-wide { grid-column: 1 / -1; } }
+@media (max-width: 700px) { .vendor-form .auth-card { max-width: none; } }
 .auth-card input:not([type=checkbox]):not([type=radio]) { max-width: none; }
 .auth-card button[type=submit] { width: 100%; margin-top: .25rem; }
 .auth-foot { text-align: center; color: var(--muted); font-size: .82rem; margin-top: 1.25rem; }
@@ -995,3 +1000,43 @@ details.more-items > summary { display: inline-flex; align-items: center; min-he
 .budget-tile dl.facts div { display: contents; }
 .budget-tile dl.facts dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .month-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr)); gap: .25rem .5rem; }
+
+/* Homeowner Mode / Board Mode switch (D116). A two-segment radio group at the top
+   of the menu; the active segment is filled (green for Homeowner, the board
+   purple for Board / Staff). 44px tap targets, visible focus. */
+.mode-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; margin: 0 .9rem .8rem; padding: 3px; border-radius: 12px; background: rgba(255, 255, 255, .1); }
+.mode-seg { display: flex; align-items: center; justify-content: center; gap: .35rem; min-height: 44px; padding: .3rem .4rem; border: 0; border-radius: 9px; background: transparent; color: #dbe9e1; font: inherit; font-weight: 700; font-size: .88rem; cursor: pointer; width: auto; margin: 0; white-space: nowrap; }
+.mode-seg svg { width: 1rem; height: 1rem; flex: none; }
+.mode-seg:focus-visible { outline: 3px solid #f2c14e; outline-offset: 1px; }
+.mode-seg.active.mode-seg-home { background: var(--green-600); color: #fff; }
+.mode-seg.active.mode-seg-board { background: var(--board); color: #fff; }
+.mode-seg .badge-count { margin-left: .1rem; background: #f2c14e; color: #3a2a00; font-size: .7rem; font-weight: 700; padding: 0 .38rem; border-radius: 99px; line-height: 1.5; }
+.mode-bar { height: 4px; background: var(--board); }
+.mode-chip-form { display: none; margin: 0; }
+.mode-chip { display: inline-flex; align-items: center; gap: .3rem; min-height: 44px; padding: .2rem .7rem; border: 0; border-radius: 99px; background: var(--board); color: #fff; font: inherit; font-weight: 700; font-size: .85rem; cursor: pointer; width: auto; }
+.mode-chip svg { width: 1rem; height: 1rem; }
+.mode-chip:focus-visible { outline: 3px solid #f2c14e; outline-offset: 2px; }
+@media (max-width: 820px) { .mode-chip-form { display: block; margin-left: auto; } }
+/* Homeowner Mode shows an owner's pages: a board member's create-and-manage panels are Board Mode's. */
+body[data-ui-mode="home"] .board-panel, body[data-ui-mode="home"] [data-board-only] { display: none; }
+
+/* The other side has waiting items (D116): an urgent badge, a dot on the phone chip and a slim notice. */
+.mode-seg .badge-count.urgent, .mode-dot.urgent { background: #b3261e; color: #fff; }
+.mode-dot { display: inline-block; min-width: 1.15rem; padding: 0 .3rem; border-radius: 99px; background: #f2c14e; color: #3a2a00; font-size: .7rem; font-weight: 700; line-height: 1.4; text-align: center; }
+.mode-chip-home { background: var(--green-600); }
+.cross-notice { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .9rem; margin: 0 0 1rem; padding: .45rem .8rem; border-left: 4px solid #b3261e; background: #fdecea; color: #5c1410; border-radius: var(--radius-sm); font-size: .9rem; }
+.cross-notice form { margin: 0; display: inline; }
+.cross-notice button.link { min-height: 44px; color: inherit; font-weight: 700; }
+
+/* The dashboard's two zones (D116): Board (the board purple) and Your home (green), each with its band. */
+.dash-zone { margin: 0 0 1.5rem; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); overflow: hidden; }
+.dash-zone > .card, .dash-zone > .split, .dash-zone > section { margin-left: .8rem; margin-right: .8rem; }
+.dash-zone > :last-child { margin-bottom: .8rem; }
+.zone-band { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; padding: .55rem .9rem; margin-bottom: .8rem; color: #fff; font-weight: 800; }
+.zone-title { display: inline-flex; align-items: center; gap: .45rem; font-size: 1.05rem; }
+.zone-title svg { width: 1.1rem; height: 1.1rem; }
+.zone-band form { margin: 0; }
+.zone-band .zone-switch { min-height: 44px; color: #fff; font-weight: 700; }
+.dash-zone-board { border-color: var(--board-line); }
+.dash-zone-board .zone-band { background: var(--board); }
+.dash-zone-home .zone-band { background: var(--green-600); }

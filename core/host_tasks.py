@@ -103,6 +103,14 @@ TASKS = [
         "Take a backup now? It takes about a minute; the site stays up.",
     ),
     TaskSpec(
+        Kind.PRUNE_BACKUPS,
+        "Remove old backups",
+        "Removes backups the retention counts on Backup schedule no longer keep, on the "
+        "server and in the off-site bucket. Never the newest backup, a safety backup or "
+        "one made under a legal hold. Runs by itself after each backup.",
+        "Remove old backups now? Only ones the retention counts no longer keep go.",
+    ),
+    TaskSpec(
         Kind.RESTORE_DRILL,
         "Restore drill",
         "Loads the newest backup into a throwaway copy of the portal and checks it. "

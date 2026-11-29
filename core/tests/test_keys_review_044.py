@@ -442,7 +442,7 @@ def test_the_server_check_tests_the_env_value_and_says_the_portal_wins(admin, bo
         with contextlib.suppress(CommandError):
             call_command("check_stripe", "--server", stdout=io.StringIO(), stderr=err)
     assert seen and set(seen) == {STRIPE_KEY_2}
-    assert "win over .env" in err.getvalue() and "clear_portal_keys stripe" in err.getvalue()
+    assert "win over the server's own settings" in err.getvalue()
     assert STRIPE_KEY not in err.getvalue() and STRIPE_KEY_2 not in err.getvalue()
 
 

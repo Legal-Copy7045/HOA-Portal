@@ -308,18 +308,22 @@ def _short(value) -> str:
     return short_date(value)
 
 
-def _rows(request, shown: dict[str, bool]) -> list[dict]:
+def _rows(request, shown: dict[str, bool], manage: bool = True) -> list[dict]:
     user = request.user
     rows: list[dict] = []
     if shown["votes"]:
         votes = Vote.objects.all()
-        if not policy.can(user, "vote.manage"):
+        if not (manage and policy.can(user, "vote.manage")):
             votes = votes.exclude(status=VoteStatus.DRAFT)
         rows += [_vote_row(v, user) for v in votes[:200]]
     if shown["elections"]:
         rows += [_election_row(e, user) for e in Election.objects.all()[:100]]
     if shown["surveys"]:
-        rows += [_survey_row(s, user) for s in surveys.visible_surveys(user)[:200]]
+        rows += [
+            _survey_row(s, user)
+            for s in surveys.visible_surveys(user)[:200]
+            if manage or s.phase != "draft"
+        ]
     rows.sort(key=lambda r: r["when"], reverse=True)
     return rows
 
@@ -348,8 +352,26 @@ def _proxy_meetings(user) -> list[dict]:
     ]
 
 
-def render_voting(request, *, open_panel: str = "", forms_: dict | None = None, status=200):
+def _owner_view(request) -> bool:
+    """Homeowner Mode's Voting (D116): see and cast votes, read results. Someone
+    with a board or staff role gets creating, drafts and reviewing on "Manage
+    voting" (Board Mode) instead; a committee member without such a role keeps
+    their survey tools here (the committee tools stay on the homeowner side)."""
+    from core import navigation
+
+    return navigation.has_toggle(policy.roles_for(request.user).groups)
+
+
+def render_voting(
+    request,
+    *,
+    open_panel: str = "",
+    forms_: dict | None = None,
+    status=200,
+    manage: bool = False,
+):
     user = request.user
+    owner_view = _owner_view(request) and not manage
     shown = _shown(request)
     if not policy.can(user, "vote.view") and not policy.can(user, "survey.view"):
         policy.require(user, "vote.view")
@@ -360,28 +382,35 @@ def render_voting(request, *, open_panel: str = "", forms_: dict | None = None, 
         kind = ""
     # Open = what people can act on now (or is scheduled to open); drafts are
     # the board's own list, never under Open (WT-012).
-    can_draft = policy.can(user, "vote.manage") or surveys.can_manage(user)
+    can_draft = (policy.can(user, "vote.manage") or surveys.can_manage(user)) and not owner_view
     bucket = request.GET.get("status") or "open"
     if bucket not in ("open", "past") and not (bucket == "drafts" and can_draft):
         bucket = "open"
     past = bucket == "past"
-    all_rows = _rows(request, {k: v and (not kind or k == kind) for k, v in shown.items()})
+    all_rows = _rows(
+        request, {k: v and (not kind or k == kind) for k, v in shown.items()}, not owner_view
+    )
     want = {"open": "open", "past": "past", "drafts": "draft"}[bucket]
     rows = [r for r in all_rows if r["bucket"] == want]
     rows.sort(key=lambda r: (r["state"] not in ("open", "voting", "nominations"),))
     forms_ = forms_ or {}
-    can_vote_manage = policy.can(user, "vote.manage")
+    can_vote_manage = policy.can(user, "vote.manage") and not owner_view
     new = {
         "vote": shown["votes"] and can_vote_manage,
         "election": shown["elections"] and can_vote_manage,
-        "survey": shown["surveys"] and surveys.can_manage(user),
+        "survey": shown["surveys"] and surveys.can_manage(user) and not owner_view,
     }
     panel = open_panel or request.GET.get("new", "")
     context = {
         "rows": rows,
         # Someone who can only answer surveys (a tenant) sees "Surveys", as
         # their menu does (WT-018).
-        "heading": "Surveys" if [k for k, v in shown.items() if v] == ["surveys"] else "Voting",
+        "heading": "Manage voting"
+        if manage
+        else ("Surveys" if [k for k, v in shown.items() if v] == ["surveys"] else "Voting"),
+        "manage": manage,
+        # A board member in Homeowner Mode is pointed to Board Mode for creating.
+        "manage_hint": owner_view and (policy.can(user, "vote.manage") or surveys.can_manage(user)),
         "open_count": sum(1 for r in all_rows if r["bucket"] == "open"),
         "draft_count": sum(1 for r in all_rows if r["bucket"] == "draft"),
         "can_draft": can_draft,
@@ -406,6 +435,11 @@ def render_voting(request, *, open_panel: str = "", forms_: dict | None = None, 
     return render(request, "governance/voting.html", context, status=status)
 
 
+def _manage_perm(user) -> None:
+    if not (policy.can(user, "vote.manage") or surveys.can_manage(user)):
+        policy.require(user, "vote.manage")
+
+
 def _to_voting(kind: str):
     return redirect(f"{reverse('voting')}?type={kind}")
 
@@ -413,6 +447,15 @@ def _to_voting(kind: str):
 @login_required
 def voting(request):
     return render_voting(request)
+
+
+@login_required
+def voting_manage(request):
+    """Board Mode's voting tools (D116): create votes, elections and surveys,
+    their drafts, tallies and certification (each on its own page). Needs the
+    same permissions as before: the mode changes nothing about who may."""
+    _manage_perm(request.user)
+    return render_voting(request, manage=True)
 
 
 @login_required
@@ -435,7 +478,7 @@ def votes(request):
         else:
             messages.success(request, "Vote created as a draft.")
             return redirect("vote_detail", pk=vote.pk)
-    return render_voting(request, open_panel="vote", forms_={"vote": form})
+    return render_voting(request, open_panel="vote", forms_={"vote": form}, manage=True)
 
 
 @login_required
@@ -456,7 +499,7 @@ def elections(request):
         else:
             messages.success(request, "Election created: nominations are open.")
             return redirect("election_detail", pk=election.pk)
-    return render_voting(request, open_panel="election", forms_={"election": form})
+    return render_voting(request, open_panel="election", forms_={"election": form}, manage=True)
 
 
 @login_required
@@ -475,4 +518,4 @@ def surveys_list(request):
         else:
             messages.success(request, "Survey created as a draft. Now add its questions.")
             return redirect("survey_detail", pk=survey.pk)
-    return render_voting(request, open_panel="survey", forms_={"survey": form})
+    return render_voting(request, open_panel="survey", forms_={"survey": form}, manage=True)

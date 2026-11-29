@@ -1,0 +1,23 @@
+# Release 0.48 owner requests: Homeowner Mode and Board Mode (D116), in-app instructions
+# and branded HTML email (D117), backup schedule and retention (D118), vendor onboarding
+# that sends the form with a wide, branded public page.
+- feature: "Homeowner Mode and Board Mode: a switch for board and staff roles only (owners and committee members never see it), remembered per login, deep links that switch it, a menu, dashboard part and phone tabs that follow it, Voting split into see-and-cast and Manage voting, and no change to any permission in either mode"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_modes\\.py::test_"]
+- feature: "Nothing on the portal names a script or an operating-system command: templates and every page, email, help and health string in the apps are scanned (sudo, .sh, docker, /opt/, systemctl, manage.py, infra/, .env)"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_no_scripts_on_portal\\.py::test_"]
+- feature: "Every outgoing email is multipart/alternative with a branded HTML part (one base template, per-email blocks, why-you-got-it footer, absolute safe links, no remote images) next to the unchanged plain text"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_email_html\\.py::test_"]
+- feature: "Backup schedule and retention: a daily time or off, keep N daily, weekly and monthly for the server and the off-site copy separately, scheduled and pruned through the server agent, never the newest backup, a safety backup, a legal-hold backup or anything during a restore; next run, last results and what is kept on Server tasks; sysadmins emailed on failure"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_backup_schedule\\.py::test_"]
+- feature: "Add vendor sends the onboarding form (ticked by default) with the vendor's email and kind of work; the vendor page shows onboarding status with Resend and Expire, or sends the form later; the public onboarding pages use the sign-in Branding background and a wide card on desktop"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:operations/tests/test_vendor_add_onboarding\\.py::test_"]

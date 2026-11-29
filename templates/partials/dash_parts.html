@@ -1,5 +1,10 @@
 {% load portal %}{# D64: the dashboard of someone with a home and board work, in two headed parts. D100: each is a short summary (counts per group, the top few), never a copy of My items; then the finance glance. #}
 {% for p in dash.parts %}
+<div class="dash-zone dash-zone-{{ p.key }}" id="zone-{{ p.key }}" data-testid="zone-{{ p.key }}">
+  <header class="zone-band">
+    <span class="zone-title">{% if p.key == "board" %}{% icon "shield" %} {{ nav.mode_info.board_label|default:"Board" }}{% else %}{% icon "home" %} Your home{% endif %}</span>
+    {% if nav.mode_info %}<form method="post" action="{% url 'ui_mode' %}" class="inline">{% csrf_token %}<input type="hidden" name="next" value="/"><button type="submit" name="mode" value="{{ p.key }}" class="link zone-switch">Go to {% if p.key == "board" %}{{ nav.mode_info.board_label }}{% else %}Homeowner{% endif %} Mode</button></form>{% endif %}
+  </header>
   <section class="card dash-part" id="part-{{ p.key }}" aria-labelledby="part-{{ p.key }}-h">
     <div class="card-head"><h2 id="part-{{ p.key }}-h" class="dash-part-title">{% if p.key == "board" %}<span class="board-badge">{{ nav.work_label }}</span> {% endif %}{{ p.title }}</h2>{% if p.total %}<span class="small muted">{{ p.total }} waiting</span>{% endif %}</div>
     {% if p.groups|length > 1 %}<nav class="jump-links small dash-groups" aria-label="{% if p.key == 'board' %}{{ nav.work_label }} work{% else %}{{ p.title }}{% endif %} by group" data-testid="part-{{ p.key }}-groups">{% for g in p.groups %}<a href="{{ g.url }}">{{ g.area }} {{ g.count }}{% if g.overdue %} <span class="status tone-danger">{{ g.overdue }} overdue</span>{% endif %}</a>{% if not forloop.last %} · {% endif %}{% endfor %}</nav>{% endif %}
@@ -15,10 +20,11 @@
       {% include "partials/empty.html" with icon="check-circle" title="Nothing needs you for your home" %}
     {% endif %}
     {% if p.key == "home" and dash.owner.accounts %}
-      <div class="grid grid-4" data-testid="home-balances">{% for a in dash.owner.accounts %}<a class="stat {% if a.balance > 0 %}tone-warning{% else %}tone-success{% endif %}" href="{% url 'my_account' %}"><div class="label">{{ a.lot.label }}</div><div class="value">{% if a.balance > 0 %}{{ a.balance|cents }}{% elif a.balance < 0 %}{{ a.balance|cents|cut:"-" }}{% else %}$0.00{% endif %}</div><div class="hint">{% if a.balance > 0 %}due{% elif a.balance < 0 %}in credit{% else %}paid up{% endif %}</div></a>{% endfor %}</div>
+      <div class="grid grid-4" data-testid="home-balances">{% for a in dash.owner.accounts %}<a class="stat {% if a.balance > 0 %}tone-warning{% else %}tone-success{% endif %}" href="{% url 'my_account' %}"><div class="label">{{ a.lot.label }}</div><div class="value" data-testid="home-balance">{% if a.balance > 0 %}{{ a.balance|cents }}{% elif a.balance < 0 %}{{ a.balance|cents|cut:"-" }} credit{% else %}$0.00{% endif %}</div><div class="hint">{% if a.balance > 0 %}due{% else %}balance{% endif %}</div></a>{% endfor %}</div>
     {% endif %}
     {% if p.quick %}<div class="form-actions">{% for q in p.quick %}<a class="btn secondary" href="{{ q.url }}">{% icon q.icon %} {{ q.label }}</a>{% endfor %}</div>{% endif %}
   </section>
+  {# The Board zone holds Finance at a glance (D100); the Your home zone, the community cards owners see. Nothing of one in the other. #}
+  {% if p.key == "board" %}{% include "partials/dash_finance.html" %}{% else %}{% include "partials/dash_community.html" %}{% endif %}
+</div>
 {% endfor %}
-{# Finance at a glance: after the work and Your home (D100). #}
-{% include "partials/dash_finance.html" %}

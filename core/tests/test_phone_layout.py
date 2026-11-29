@@ -160,11 +160,13 @@ def test_arc_header_button_only_while_the_panel_is_closed(client, w):
 
 def test_voting_new_buttons_open_their_panel_with_no_second_heading(client, w):
     client.force_login(w["board"])
-    page = client.get(reverse("voting")).content.decode()
+    # Creating lives on Manage voting in Board Mode (D116).
+    assert 'data-opens="new-vote"' not in client.get(reverse("voting")).content.decode()
+    page = client.get(reverse("voting_manage")).content.decode()
     assert 'data-opens="new-vote"' in page
     # The closed panel is not shown: only the header button offers "New vote".
     assert '<details class="panel board-panel" hidden id="new-vote" data-hide-closed>' in page
-    page = client.get(reverse("voting") + "?new=vote").content.decode()
+    page = client.get(reverse("voting_manage") + "?new=vote").content.decode()
     assert 'data-opens="new-vote"' not in page
     assert '<details class="panel board-panel" open id="new-vote" data-hide-closed>' in page
     assert 'data-opens="new-election"' in page

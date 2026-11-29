@@ -389,7 +389,7 @@ def test_health_hidden_until_set_up_or_switched_on(settings):
     assert bounces.health() is None
     features.set_feature(bounces.FEATURE, True, actor=SYSTEM)
     ok, detail = bounces.health()
-    assert not ok and "set-bounce-mailbox.sh" in detail
+    assert not ok and "Keys and connections" in detail and ".sh" not in detail
 
 
 def test_config_refuses_odd_hosts(settings):
@@ -588,4 +588,4 @@ def test_a_burst_of_hard_bounces_goes_on_the_timeline(mailbox, fake_imap):
 def test_set_up_status_for_the_wizard(settings):
     settings.BOUNCE_IMAP_HOST = ""
     assert bounces.setup_status()["state"] == "not_set_up"
-    assert "set-bounce-mailbox.sh" in bounces.setup_status()["text"]
+    assert "Keys and connections" in bounces.setup_status()["text"]

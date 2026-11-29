@@ -129,7 +129,9 @@ def test_one_list_with_open_and_past_filters(client, w):
     # The board sees its draft under Drafts, never under Open (WT-012).
     client.force_login(board)
     assert "Draft formal vote" not in _page(client, reverse("voting"))
-    assert "Draft formal vote" in _page(client, reverse("voting") + "?status=drafts")
+    # Drafts are Board Mode's: Manage voting (D116), not Voting's Homeowner side.
+    assert "Draft formal vote" in _page(client, reverse("voting_manage") + "?status=drafts")
+    assert "Draft formal vote" not in _page(client, reverse("voting") + "?status=drafts")
     assert draft.status == "draft" and election.pk
 
 
@@ -144,10 +146,12 @@ def test_type_filter_ignores_switched_off_types(client, w):
 
 def test_board_gets_new_buttons_owners_do_not(client, w):
     client.force_login(w["board"])
-    html = _page(client, reverse("voting"))
+    html = _page(client, reverse("voting_manage"))
     for label in ("New vote", "New election", "New survey"):
         assert label in html
-    assert 'open id="new-vote"' in _page(client, reverse("voting") + "?new=vote")
+    assert 'open id="new-vote"' in _page(client, reverse("voting_manage") + "?new=vote")
+    # Voting itself is the owner's page, whoever looks at it (D116).
+    assert "New vote" not in _page(client, reverse("voting"))
     for user in (w["owner"], w["manager"]):
         client.force_login(user)
         html = _page(client, reverse("voting"))
@@ -169,7 +173,7 @@ def _window_post() -> dict:
 
 def test_vote_form_offers_formal_votes_only(client, w):
     client.force_login(w["board"])
-    html = _page(client, reverse("voting"))
+    html = _page(client, reverse("voting_manage"))
     assert "informal" not in html.lower().split('id="new-vote"')[1].split("</details>")[0]
     response = client.post(
         reverse("votes"),

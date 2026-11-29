@@ -8,7 +8,8 @@
 // path are one page type, as in pages.js; GET only, no downloads, no sign-out).
 // Per page it records the final URL, HTTP status, <h1>, breadcrumbs, section
 // headings, buttons, links and forms (labels only) and a full-page screenshot in
-// <shots dir>/<role>/<desktop|phone>/<slug>.png.
+// <shots dir>/<role>/<desktop|phone>/<slug>.png (and <role>-homeowner/ for the
+// Homeowner Mode pass of a role with the Homeowner/Board switch, D116).
 //
 // Automated checks (stable IDs WALK-, regression/ids/walkthrough.yaml):
 //   - a menu entry or hub tile has the same label as its page's <h1>;
@@ -80,7 +81,7 @@ function readMenu() {
     };
   });
   const foot = [...document.querySelectorAll('#sidebar .foot-links a')].map((a) => ({ label: clean(a), href: a.getAttribute('href') }));
-  return { sections, foot, roles: txt(document.querySelector('#sidebar .who-sub')) };
+  return { sections, foot, roles: txt(document.querySelector('#sidebar .who-sub')), mode: document.body.getAttribute('data-ui-mode') || '' };
 }
 
 function readPage() {
@@ -312,6 +313,71 @@ async function visit(view, role, width, p) {
   };
 }
 
+
+// Homeowner Mode and Board Mode (D116): a role with the switch is recorded in both. The
+// crawl above runs in Board Mode (the staff default; a page of the homeowner side flips
+// the mode by itself and flips back on the next board page). This pass switches by the
+// pill itself and records the Homeowner Mode menu and its pages in <role>-homeowner/,
+// then switches back. Roles without the switch (owners, committee members) are skipped,
+// and checked to have none.
+async function modePass(views, role, add, inv) {
+  for (const width of Object.keys(WIDTHS)) {
+    const { page } = views[width];
+    await page.goto(base + '/', { waitUntil: 'load' });
+    const has = await page.locator('[data-mode-switch]').count();
+    if (!has) {
+      add(`${role} ${width}: no mode switch for this role`, !['board', 'officer', 'manager', 'arc_reviewer', 'auditor', 'sysadmin'].includes(role),
+        'a role with board or staff powers should have the Homeowner/Board switch');
+      continue;
+    }
+    const open = async () => {
+      if (width === 'phone' && (await page.locator('.topbar [data-nav-toggle]').count())) {
+        await page.locator('.topbar [data-nav-toggle]').click();
+        await page.waitForTimeout(300);
+      }
+    };
+    await open();
+    const seg = await page.evaluate((tap) => {
+      const b = [...document.querySelectorAll('[data-mode-switch] [role=radio]')].map((el) => {
+        const r = el.getBoundingClientRect();
+        return { label: (el.textContent || '').replace(/\s+/g, ' ').trim(), w: Math.round(r.width), h: Math.round(r.height), checked: el.getAttribute('aria-checked') };
+      });
+      return b;
+    }, TAP);
+    add(`${role} ${width}: the mode switch has two segments, at least ${TAP} px tall`, seg.length === 2 && seg.every((x) => x.h >= TAP),
+      JSON.stringify(seg));
+    // Switch to Homeowner Mode with the pill.
+    await page.locator('[data-mode-switch] .mode-seg-home').click();
+    await page.waitForLoadState('load');
+    await open();
+    const dir = path.join(shotsDir, `${role}-homeowner`, width);
+    fs.mkdirSync(dir, { recursive: true });
+    const menu = await page.evaluate(readMenu);
+    const workTitles = ['Association', 'Board tools', 'Maintenance', 'Finance', 'Admin'];
+    const leaked = menu.sections.filter((x) => workTitles.includes(x.title)).map((x) => x.title);
+    add(`${role} ${width}: Homeowner Mode shows no board section`, menu.mode === 'home' && leaked.length === 0,
+      `mode ${menu.mode}; board sections: ${leaked.join(', ') || 'none'}`);
+    await page.screenshot({ path: path.join(dir, 'menu.png'), fullPage: false });
+    const homeInv = { menu, pages: [] };
+    const hrefs = [...new Set(menu.sections.flatMap((x) => x.items.map((i) => i.href)))].filter((h) => h && h.startsWith('/')).slice(0, 14);
+    for (const href of hrefs) {
+      const rec = await visit(views[width], `${role}-homeowner`, width, href);
+      delete rec.hrefs;
+      homeInv.pages.push(rec);
+      add(`${role} ${width}: Homeowner Mode ${rec.key} has no sideways scroll`, rec.layout.scroll <= 1, `${rec.layout.scroll}px wider than the screen`, rec.screenshot);
+      add(`${role} ${width}: Homeowner Mode ${rec.key} has no console or CSP errors`, rec.console.length === 0, rec.console.join(' | '), rec.screenshot);
+    }
+    inv[width].homeowner_mode = homeInv;
+    // And back to Board Mode through the pill (the staff default).
+    await page.goto(base + '/', { waitUntil: 'load' });
+    await open();
+    await page.locator('[data-mode-switch] .mode-seg-board').click();
+    await page.waitForLoadState('load');
+    const back = await page.evaluate(() => document.body.getAttribute('data-ui-mode'));
+    add(`${role} ${width}: the pill switches back to Board Mode`, back === 'board', `mode ${back}`);
+  }
+}
+
 async function walkRole(browser, role) {
   const results = [];
   const add = (check, ok, detail = '', evidence = '') => results.push({ check, status: ok ? 'pass' : 'fail', detail, evidence });
@@ -411,6 +477,7 @@ async function walkRole(browser, role) {
     inv[width].menu.tile_count = Object.values(hubs).reduce((n, h) => n + h.tiles.length, 0);
     for (const rec of inv[width].pages) delete rec.hrefs;
   }
+  try { await modePass(views, role, add, inv); } catch (e) { add(`${role}: the mode pass ran`, false, String(e).slice(0, 300)); }
   for (const v of Object.values(views)) await v.ctx.close();
   console.log(`${role}: ${count} page types, ${results.filter((r) => r.status === 'fail').length} failing checks`);
   return { role, inv, results };

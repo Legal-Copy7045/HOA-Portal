@@ -556,6 +556,7 @@ BY_URL = {name: f.key for f in FEATURES for name in f.url_names}
 # (the page itself leaves out the parts that are off).
 ANY_OF = {
     "voting": frozenset({"votes", "elections", "surveys"}),
+    "voting_manage": frozenset({"votes", "elections", "surveys"}),
     # Budget and reserves (streamlining): the budget and the reserve summary.
     "owner_budget": frozenset({"owner_budget", "reserves", "owner_finance_dashboard"}),
 }

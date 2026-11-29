@@ -97,6 +97,15 @@ def task_finished(task) -> int:
         HostTask.State.REFUSED: "was refused",
     }.get(task.state, task.state)
     restore = task.kind == HostTask.Kind.RESTORE_BACKUP
+    # The portal's own scheduled backup and its pruning (D118) email only when
+    # they fail, so a working schedule is quiet.
+    if (
+        task.requested_by_id is None
+        and task.requested_by_user_id is None
+        and task.kind in (HostTask.Kind.BACKUP, HostTask.Kind.PRUNE_BACKUPS)
+        and task.state == HostTask.State.SUCCEEDED
+    ):
+        return 0
     page = "backup_restore" if restore else "server_tasks"
     lines = [
         f"{label} {outcome}.",

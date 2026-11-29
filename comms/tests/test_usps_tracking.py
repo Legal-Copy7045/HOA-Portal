@@ -424,7 +424,7 @@ def test_a_refused_sign_in_stops_the_run_and_emails_sysadmins_once_a_day(w, usps
     usps_tracking.poll()
     sent = [m for m in mail.outbox if "USPS tracking" in m.subject]
     assert len(sent) == 1 and sent[0].to == ["sysadmin@example.com"]
-    assert "set-usps.sh" in sent[0].body and PASSWORD not in sent[0].body
+    assert "Keys and connections" in sent[0].body and PASSWORD not in sent[0].body
     ok, detail = usps_tracking.health()
     assert not ok and "refused the sign-in" in detail
     # The next day it may email again.
@@ -532,7 +532,7 @@ def test_setup_status_wording(w, usps, settings):
     _feature()
     settings.USPS_IV_PASSWORD = ""  # nosec B105  # empty: "not set"
     status = usps_tracking.setup_status()
-    assert status["state"] == "not_set_up" and "sudo bash infra/poc/set-usps.sh" in status["text"]
+    assert status["state"] == "not_set_up" and "Keys and connections" in status["text"]
     settings.USPS_IV_PASSWORD = PASSWORD
     assert usps_tracking.setup_status()["text"].startswith(
         "Connected to the USPS test environment (CAT)."
@@ -634,7 +634,7 @@ def test_settings_page_shows_the_setup_status(client, w, usps, settings):
     assert "Connected to the USPS test environment (CAT)." in page
     settings.USPS_IV_USERNAME = ""
     page = client.get(reverse("paper_mail_settings")).content.decode()
-    assert "Not set up: a sysadmin runs sudo bash infra/poc/set-usps.sh" in page
+    assert "Not set up: a sysadmin enters the association" in page
     assert PASSWORD not in page
 
 
