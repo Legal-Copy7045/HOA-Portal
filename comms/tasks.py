@@ -39,6 +39,10 @@ def email_announcement(announcement_id: int) -> int:
 @app.task(queue="email", queueing_lock="weekly_digest")
 def weekly_digest(timestamp: int) -> int:
     from comms.notify import send_digests
+    from core import environment
+
+    if environment.paused("weekly_digest"):  # the test box (D132)
+        return 0
 
     return send_digests()
 
@@ -76,6 +80,10 @@ def event_reminders(timestamp: int) -> int:
     """Remind people going to an event the day before (events that asked
     for it). Each event is reminded once."""
     from comms.rsvp import send_reminders
+    from core import environment
+
+    if environment.paused("event_reminders"):  # the test box (D132)
+        return 0
 
     return send_reminders()
 

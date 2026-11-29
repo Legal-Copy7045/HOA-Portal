@@ -837,6 +837,19 @@ REGISTRY: dict[str, RuleSpec] = {
             "sysadmins and the board get the result. A sysadmin can also run one from Server "
             "tasks.",
         ),
+        # D132: releases go to the test box first.
+        RuleSpec(
+            "releases.require_test_soak_hours",
+            "Hours a release must run on the test box before production installs it",
+            INT,
+            "0",
+            "Releases",
+            "0 (the default) switches this off. Above 0, Install update on production refuses "
+            "a release the test box has not reported running for this long (its signed "
+            "heartbeat). Off while no test box key is set on Keys and connections.",
+            maximum=720,
+            minimum=0,
+        ),
         # D73: how long a new login sees the getting-started checklist.
         RuleSpec(
             "help.welcome_days",

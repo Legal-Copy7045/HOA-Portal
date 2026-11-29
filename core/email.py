@@ -3,6 +3,8 @@
 When ``EMAIL_REDIRECT_ALL_TO`` is set (POC only), every message goes to that
 one address instead, with the intended recipients noted in the subject. The
 seed data uses @example.com addresses, so without this nothing would arrive.
+On the test box (``ENVIRONMENT=test``, D132) every message goes to
+``TEST_EMAIL_INBOX``, and nothing is sent while that is empty.
 
 Every message also gets a bounce token (D74, comms/bounces.py): an
 ``X-Portal-Ref`` header, the token inside its Message-ID and, when
@@ -308,8 +310,12 @@ class RedirectingBackend(BaseEmailBackend):
         return sent
 
     def _send(self, email_messages):
+        from core import environment
+
+        # The test box (D132): everything to the one test inbox, nothing at
+        # all without one (TestInboxMissing is an OSError: noted and refused).
+        target = environment.email_target()
         email_messages = _tagged(email_messages)
-        target = settings.EMAIL_REDIRECT_ALL_TO
         if not target:
             return self._send_and_record(email_messages)
         redirected = []

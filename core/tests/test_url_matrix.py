@@ -330,6 +330,10 @@ PROTECTED = {
     "backup_restore": ("POST", None),
     # D118: Backup schedule and retention (the board reads, sysadmins change it).
     "backup_schedule": ("GET", None),
+    # D132: the test box page (board and sysadmins; steps need a fresh second
+    # factor) and paused jobs run by hand (sysadmins, test box only).
+    "test_copy": ("POST", None),
+    "paused_job_run": ("POST", None),
     # D93: Keys and connections (sysadmins; a key change also the board).
     "keys_connections": ("GET", None),
     "keys_service": ("POST", None),

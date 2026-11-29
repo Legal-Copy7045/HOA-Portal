@@ -473,6 +473,33 @@ SERVICES: tuple[Service, ...] = (
         # D135 (the owner's rule): switching live payments on is one sysadmin's,
         # with the board told; no second board member.
     ),
+    Service(
+        "test_box",
+        "Test box (masked copy)",
+        "Public keys only, never a secret (D132). On production: the test box's key, "
+        "so masked copies are encrypted to it and its heartbeat is checked. On the test "
+        "box: production's copy-signing key, so only copies production signed load.",
+        (
+            Field(
+                "TEST_BOX_PUBLIC_KEY",
+                "The test box's public key (paste on production)",
+                TEXT,
+                "Shown on the test box's System status; starts with hoatest1:.",
+                required=False,
+                max_length=120,
+            ),
+            Field(
+                "PRODUCTION_COPY_PUBLIC_KEY",
+                "Production's copy-signing key (paste on the test box)",
+                TEXT,
+                "Shown on production's System status; starts with hoaprod1:.",
+                required=False,
+                max_length=120,
+            ),
+        ),
+        # Where the masked copy goes: a board member who did not make the change approves it.
+        approval=True,
+    ),
 )
 
 

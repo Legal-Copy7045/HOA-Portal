@@ -306,6 +306,10 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "delayed.cancel": frozenset({BOARD}),
     "setup_mode.end": frozenset({BOARD}),
     "setup_mode.reenter": frozenset({SYSADMIN}),
+    # --- The masked copy to the test box (D132) ---
+    # A sysadmin asks; a board member who did not ask approves (fresh second
+    # factor on both sides); then the server task runs.
+    "system.approve_test_copy": frozenset({BOARD}),
     # --- Disbursements (D52, optional feature "disbursements") ---
     # The manager prepares (proposes, prints, records check numbers and
     # clearing); approving, declining and voiding a check are board decisions.

@@ -66,6 +66,13 @@ x-app-env: &app-env
   EMAIL_USE_SSL: ${EMAIL_USE_SSL:-false}
   DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-Oak Creek Farms HOA <portal@example.com>}
   EMAIL_REDIRECT_ALL_TO: ${EMAIL_REDIRECT_ALL_TO:-}
+  # The test box (D132): ENVIRONMENT=test there, production everywhere else.
+  # Non-secret: the operator's test inbox and phone, and the two public keys.
+  ENVIRONMENT: ${ENVIRONMENT:-production}
+  TEST_EMAIL_INBOX: ${TEST_EMAIL_INBOX:-}
+  TEST_SMS_NUMBER: ${TEST_SMS_NUMBER:-}
+  TEST_BOX_PUBLIC_KEY: ${TEST_BOX_PUBLIC_KEY:-}
+  PRODUCTION_COPY_PUBLIC_KEY: ${PRODUCTION_COPY_PUBLIC_KEY:-}
   # Email relay (infra/poc/set-smtp2go.sh). The API key goes to web and
   # worker only (below): both send mail (web sends sign-in codes, the test
   # email and notices while the person waits); migrate and create-bucket
@@ -272,6 +279,11 @@ services:
       BOUNCE_IMAP_PASSWORD: ${BOUNCE_IMAP_PASSWORD:-}
       SMTP2GO_API_KEY: ${SMTP2GO_API_KEY:-}
       CREDENTIALS_KEK: ${CREDENTIALS_KEK:-}
+      # The masked copy's keys (D132), worker only: on the test box its own
+      # seed (decrypts copies, signs the heartbeat), on production the seed
+      # that signs each copy. Made by start-portal.sh; never leave the server.
+      TEST_COPY_SEED: ${TEST_COPY_SEED:-}
+      MASKCOPY_SIGNING_SEED: ${MASKCOPY_SIGNING_SEED:-}
     depends_on:
       migrate: {condition: service_completed_successfully}
 

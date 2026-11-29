@@ -28,6 +28,7 @@ from core.server_task_views import (
     server_tasks,
     system_restart,
 )
+from core.testcopy_views import paused_job_run, test_copy
 from core.views import (
     export_my_data,
     feature_settings,
@@ -90,6 +91,9 @@ urlpatterns = [
     path("ops/tasks/dr-test/", ops_views.dr_test_page, name="dr_test"),
     # 0.52.0: Back up now (the scheduled backup, started by a sysadmin).
     path("ops/tasks/back-up-now/", ops_views.backup_now_page, name="backup_now"),
+    # The test box (D132): the masked copy, and paused jobs run by hand.
+    path("ops/tasks/test-box/", test_copy, name="test_copy"),
+    path("ops/tasks/paused-jobs/", paused_job_run, name="paused_job_run"),
     path("ops/timeline/", ops_timeline, name="ops_timeline"),
     # Security level (D111) and initial setup mode (D112).
     path("settings/security/", security_level_page, name="security_level"),

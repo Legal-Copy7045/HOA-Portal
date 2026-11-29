@@ -115,3 +115,23 @@ def dr_test_schedule(timestamp: int) -> bool:
     from core import dr_test
 
     return dr_test.schedule_due() is not None
+@app.task(queue="maintenance", queueing_lock="run_paused_job")
+def run_paused_job(name: str):
+    """The test box (D132): one paused people-facing job, run once because a
+    sysadmin asked for it on Server tasks (core.environment.run_by_hand)."""
+    from core import environment
+
+    if name not in environment.JOBS_BY_NAME:
+        return None
+    return environment.run_job_now(name)
+
+
+@app.periodic(cron="11,26,41,56 * * * *")  # every 15 minutes
+@app.task(queue="maintenance", queueing_lock="test_copy_keys")
+def test_copy_keys(timestamp: int) -> dict:
+    """The masked copy (D132): publish this box's public key for the Test box
+    page (never the private one), and on the test box write the signed
+    heartbeat production's soak rule reads."""
+    from core import testcopy
+
+    return testcopy.publish_keys_and_heartbeat()

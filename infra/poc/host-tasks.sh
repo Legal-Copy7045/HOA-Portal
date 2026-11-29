@@ -127,6 +127,12 @@ host_task_command() {
     # agent's 30-minute limit; the throwaway copy is removed whatever happens.
     dr_test)
       TASK_MINUTES=28; TASK_PASS_ID=1; TASK_TEARDOWN=1; TASK_CMD=(bash "$APP_DIR/infra/poc/dr-test.sh") ;;
+    # The test box (D132): fixed scripts, no arguments. send_test_copy runs
+    # only once a board member who did not ask approved it (D136 approvals).
+    send_test_copy)
+      TASK_MINUTES=28; TASK_NEEDS_APPROVAL=1; TASK_CMD=(bash "$APP_DIR/infra/poc/send-test-copy.sh") ;;
+    refresh_test_copy)
+      TASK_MINUTES=28; TASK_CMD=(bash "$APP_DIR/infra/poc/refresh-test-copy.sh") ;;
     *)
       return 1 ;;
   esac

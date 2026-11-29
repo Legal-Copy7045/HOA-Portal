@@ -48,8 +48,10 @@ def test_every_kind_has_wording_and_offsite_tasks_wait_for_offsite(settings):
     assert {"backup", "restore_drill", "harden_host", "health_check"} <= kinds
     settings.BACKUP_S3_BUCKET = "backups"
     # The demo reseed only where demo data is allowed (D53, test_demo_reseed.py).
+    # The test box's refresh only there (D132, core/tests/test_testcopy.py).
     assert {spec.kind for spec in host_tasks.offered()} == set(HostTask.Kind.values) - {
-        "reseed_demo"
+        "reseed_demo",
+        "refresh_test_copy",
     }
 
 

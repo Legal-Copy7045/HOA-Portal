@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from django.conf import settings
 from django.views.decorators.debug import sensitive_variables
 
-from core import credentials
+from core import credentials, environment
 
 logger = logging.getLogger(__name__)
 
@@ -238,9 +238,15 @@ def validate(service_key: str, values: dict, *, merged: dict) -> list[str]:
             )
         elif not re.match(r"^rk_(test|live)_[A-Za-z0-9]{10,}$", stripe):
             problems.append("That is not a Stripe restricted key (rk_...).")
+        elif stripe.startswith("rk_live_") and environment.stripe_live_refused():
+            problems.append(environment.LIVE_STRIPE_REFUSED)
         elif stripe.startswith("rk_live_") and settings.DEPLOYMENT_STAGE != "production":
             problems.append("This is not the production portal: use a test key (rk_test_...).")
-        elif stripe.startswith("rk_test_") and settings.DEPLOYMENT_STAGE == "production":
+        elif (
+            stripe.startswith("rk_test_")
+            and settings.DEPLOYMENT_STAGE == "production"
+            and not environment.is_test()
+        ):
             problems.append("Test keys are refused in production.")
     for entry, (provider, name) in credentials.BANK_FEED_CREDENTIALS.items():
         typed = values.get(name)
@@ -988,6 +994,23 @@ def _livepatch() -> TestResult:
     return passed(
         "The token has the right form (Ubuntu checks it when the server attaches). " + where
     )
+def _test_box() -> TestResult:
+    from core import testcopy
+
+    box, prod = (
+        credentials.get("TEST_BOX_PUBLIC_KEY"),
+        credentials.get("PRODUCTION_COPY_PUBLIC_KEY"),
+    )
+    try:
+        if box:
+            testcopy.parse_box_public(box)
+        if prod:
+            testcopy.parse_production_public(prod)
+    except testcopy.CopyError as exc:
+        return failed("format", str(exc))
+    if not box and not prod:
+        return failed("not_configured", "No key entered.")
+    return passed("The key is well formed. Nothing was sent anywhere.")
 
 
 TESTERS = {
@@ -1008,6 +1031,7 @@ TESTERS = {
     "ai_model": _ai_model,
     "vendor_key": _vendor_key,
     "esign_seal": _esign_seal,
+    "test_box": _test_box,
 }
 # Every bank connection's entry (D146): its provider's test, for that entry.
 for _key, (_provider, _name) in credentials.BANK_FEED_CREDENTIALS.items():

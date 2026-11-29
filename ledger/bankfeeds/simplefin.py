@@ -97,7 +97,13 @@ def allowed_hosts() -> tuple[str, ...]:
     hosts = getattr(settings, "SIMPLEFIN_HOSTS", None) or DEFAULT_HOSTS
     if isinstance(hosts, str):
         hosts = [h for h in hosts.split(",") if h.strip()]
-    return tuple(h.strip().lower() for h in hosts)
+    from core import environment
+
+    # The test box (D132): only the SimpleFIN demo bridge, which holds no
+    # real account.
+    return tuple(
+        h.strip().lower() for h in hosts if environment.bank_environment_allowed(h.strip().lower())
+    )
 
 
 def _host_ok(parts: urllib.parse.SplitResult) -> bool:

@@ -85,6 +85,11 @@ if DEPLOYMENT_STAGE == "production":
 if _problems:
     raise ImproperlyConfigured("Unsafe production configuration: " + "; ".join(_problems))
 
+# The test box (D132): never live payments, whatever .env says (live keys
+# are refused there by payments.providers too).
+if ENVIRONMENT == "test":  # noqa: F405
+    PAYMENTS_LIVE_ALLOWED = False
+
 # Demo data may only be loaded on a deployment explicitly marked as the POC
 # (security review 2026-11). Anywhere else the flag is ignored.
 if DEPLOYMENT_STAGE != "poc":

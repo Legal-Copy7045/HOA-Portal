@@ -57,6 +57,11 @@ ensure_compose_file .env
 # sysadmin enters in the browser. Made here on the first start after the
 # update, never typed; an existing value is kept.
 env_ensure_secret .env CREDENTIALS_KEK 32
+# The masked production copy (D132): each box's own key seed, server-only.
+# The test box's decrypts copies and signs its heartbeat; production's signs
+# copies. Harmless where unused.
+env_ensure_secret .env TEST_COPY_SEED 32
+env_ensure_secret .env MASKCOPY_SIGNING_SEED 32
 if grep -q '^DEPLOYMENT_STAGE=poc' .env; then
   add_setting BOARD_SEAT_SECOND_APPROVAL false
 fi

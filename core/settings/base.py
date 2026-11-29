@@ -46,6 +46,29 @@ APP_RELEASE = _release()
 # "Install tonight" on System status runs the update at this hour, site time
 # (America/New_York), when nobody is likely to be using the portal (D38).
 UPDATE_NIGHTLY_HOUR = env.int("UPDATE_NIGHTLY_HOUR", default=4)
+# The live portal or the test box fed by a masked production copy (D132):
+# "production" (default) or "test", read once here. On the test box every
+# page carries a TEST banner, all email goes to TEST_EMAIL_INBOX (nothing is
+# sent while it is empty), texts to TEST_SMS_NUMBER, push is off, Stripe live
+# keys and live bank feeds are refused, and the people-facing scheduled jobs
+# are paused (core/environment.py).
+ENVIRONMENT = env("ENVIRONMENT", default="production").strip().lower()
+if ENVIRONMENT not in ("production", "test"):
+    from django.core.exceptions import ImproperlyConfigured
+
+    raise ImproperlyConfigured('ENVIRONMENT must be "production" or "test"')
+TEST_EMAIL_INBOX = env("TEST_EMAIL_INBOX", default="").strip()
+TEST_SMS_NUMBER = env("TEST_SMS_NUMBER", default="").strip()
+# The masked production copy (D132). On the test box: the seed of its own
+# key pair (X25519 to decrypt copies, Ed25519 to sign its heartbeat), made
+# there by start-portal.sh and never leaving it. On production: the seed of
+# the key that signs each copy. Both server-only, like CREDENTIALS_KEK; the
+# public halves are pasted on the other box's Keys and connections.
+TEST_COPY_SEED = env("TEST_COPY_SEED", default="")
+MASKCOPY_SIGNING_SEED = env("MASKCOPY_SIGNING_SEED", default="")
+# The live database's name as configured, read before test runners rename
+# it: the masker never touches this database (core/maskcopy.py).
+LIVE_DATABASE_NAME = env.db("DATABASE_URL").get("NAME", "")
 # seed_demo refuses to run unless this is true (never set it in production).
 SEED_DEMO_ALLOWED = env.bool("SEED_DEMO_ALLOWED", default=False)
 # Decision D21 (security review A3): a new board seat needs a second board
@@ -85,6 +108,12 @@ BACKUP_S3_READ_SECRET_ACCESS_KEY = env("BACKUP_S3_READ_SECRET_ACCESS_KEY", defau
 BACKUP_S3_READ_BUCKET = env("BACKUP_S3_READ_BUCKET", default="")
 BACKUP_S3_READ_ENDPOINT_URL = env("BACKUP_S3_READ_ENDPOINT_URL", default="")
 BACKUP_S3_READ_REGION = env("BACKUP_S3_READ_REGION", default="")
+# The test box (D132): public keys only, normally pasted on Keys and
+# connections. On production, the test box's public key (copies are
+# encrypted to it; its heartbeat is checked with it). On the test box,
+# production's copy-signing public key (a copy not signed by it is refused).
+TEST_BOX_PUBLIC_KEY = env("TEST_BOX_PUBLIC_KEY", default="")
+PRODUCTION_COPY_PUBLIC_KEY = env("PRODUCTION_COPY_PUBLIC_KEY", default="")
 GEMINI_API_KEY = env("GEMINI_API_KEY", default="")
 GEMINI_MODEL = env("GEMINI_MODEL", default="gemini-flash-lite-latest")
 # Absolute address used in emailed links (the worker has no request to ask).

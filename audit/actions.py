@@ -1491,6 +1491,29 @@ _SPECS = [
     _spec("esign.standing_changed", "Standing acknowledgement changed", "standing_id", "active"),
     _spec("esign.verified", "Signed document checked", "outcome", "envelope_id"),
     _spec("esign.seal_certificate_saved", "Document seal certificate saved", "change_id", "source"),
+    # The test box and the masked production copy (D132). Ids, stamps and
+    # job names only.
+    _spec(
+        "system.install_refused",
+        "Portal update refused: not run on the test box long enough",
+        "reason",
+        "requested",
+    ),
+    _spec("system.paused_job_run", "Paused scheduled job run by hand on the test box", "job"),
+    _spec("testcopy.requested", "Masked copy to the test box requested", "request_id"),
+    _spec(
+        "testcopy.decided",
+        "Masked copy to the test box approved, refused or cancelled",
+        "request_id",
+        "decision",
+        "task_id",
+    ),
+    _spec("testcopy.loaded", "Masked production copy loaded on the test box", "stamp", "release"),
+    _spec(
+        "testcopy.operator_link",
+        "One-time sysadmin sign-in link made for the test box operator",
+        "person_id",
+    ),
 ]
 
 ACTIONS: dict[str, ActionSpec] = {spec.name: spec for spec in _SPECS}

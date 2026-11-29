@@ -437,6 +437,10 @@ details.coverage ul { columns: 2; column-gap: 2rem; }
 .preview-banner { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; padding: .7rem 1rem; margin: 0 0 1.25rem; border-radius: 10px; background: var(--warning-bg); color: var(--ink); border: 1px solid var(--warning); }
 .preview-banner > span { flex: 1 1 16rem; }
 .preview-banner form { margin: 0; }
+/* The test box (D132): a red banner on every page */
+.test-env-banner { position: sticky; top: 0; z-index: 1000; padding: .45rem 1rem; text-align: center; background: #b3261e; color: #fff; font-size: .95rem; }
+.key-text { overflow-wrap: anywhere; word-break: break-all; }
+.test-env-banner strong { letter-spacing: .02em; margin-right: .4rem; }
 /* Demo mode (D97): who you are viewing as, and the persona picker */
 .demo-banner { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; padding: .7rem 1rem; margin: 0 0 1.25rem; border-radius: 10px; background: var(--warning-bg); color: var(--ink); border: 1px dashed var(--warning); }
 .demo-banner > span { flex: 1 1 16rem; }

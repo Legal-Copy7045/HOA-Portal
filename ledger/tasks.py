@@ -4,7 +4,7 @@ from django.utils import timezone
 from procrastinate.contrib.django import app
 
 from community.rules import rule
-from core import schedule
+from core import environment, schedule
 from core.policy import SYSTEM
 from ledger.services import LedgerError, post_monthly_assessments
 
@@ -64,6 +64,8 @@ def late_fees(timestamp: int) -> int:
 @schedule.local("17 9 * * *")  # daily; does nothing unless the board set the day (community time)
 @app.task(queue="maintenance", queueing_lock="courtesy_reminders")
 def courtesy_reminders(timestamp: int) -> int:
+    if environment.paused("courtesy_reminders"):  # the test box (D132)
+        return 0
     from ledger.accounting import send_courtesy_reminders
 
     return send_courtesy_reminders()
@@ -81,6 +83,8 @@ def bank_feed_sync(timestamp: int) -> int:
 def send_statement_emails(year: int, month: int) -> int:
     """Queued when the month's charge is posted (D42); each account's
     statement goes out at most once a month, so re-runs are harmless."""
+    if environment.paused("send_statement_emails"):  # the test box (D132)
+        return 0
     from ledger.statement_email import send_monthly_statements
 
     return send_monthly_statements(year=year, month=month)["emails"]

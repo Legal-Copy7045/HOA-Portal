@@ -208,6 +208,20 @@ SQL
   record_release_notes "$version"
 }
 
+# soak_refusal: the reason the release on offer must not install yet
+# (D132), or nothing. Only an explicit "Not installed" answer refuses: an
+# older portal without the check, or a web container that does not answer,
+# never blocks an update.
+soak_refusal() {
+  local version out
+  version="$(g show "$(update_target):VERSION" 2>/dev/null | head -1 | tr -cd '0-9.' | cut -c1-20)"
+  [ -n "$version" ] || return 0
+  out="$("${COMPOSE[@]}" exec -T web python manage.py release_soak_check --release "$version" 2>&1)" \
+    && return 0
+  out="$(printf '%s' "$out" | LC_ALL=C tr -cd '\40-\176\n' | grep -m1 -o 'Not installed.*' | cut -c1-300)" || true
+  printf '%s' "$out"
+}
+
 UPDATED=0
 # "Install tonight" (D38): at the scheduled time a scheduled update becomes a
 # request, installed below. Tolerant of a database not yet migrated (the
@@ -232,6 +246,17 @@ if [ "$STATE" = "requested" ] && ! branch_allowed "$BRANCH" "$(env_value ALLOW_B
   # branch installs from here only when .env names it in ALLOW_BRANCH.
   echo "=== $(date -u +%FT%TZ) update refused: the checkout is on $BRANCH, not main" >>"$LOG"
   psql_run -v message="Not installed: the VM follows ${BRANCH:0:60}; updates install only from main (or ALLOW_BRANCH in .env)." >/dev/null <<'SQL'
+UPDATE core_updatestatus SET state = 'failed', state_changed_at = now(), message = :'message'
+ WHERE id = 1;
+SQL
+  record_host_tasks
+elif [ "$STATE" = "requested" ] && [ "$BRANCH" = "main" ] \
+  && SOAK_MSG="$(soak_refusal)" && [ -n "$SOAK_MSG" ]; then
+  # MASKCOPY-HOOK: releases test-first (D132). With releases.require_test_soak_hours
+  # set, a release the test box has not reported running for that long is
+  # not installed, even one tagged after the button was pressed.
+  echo "=== $(date -u +%FT%TZ) update refused: not run on the test box long enough" >>"$LOG"
+  psql_run -v message="$SOAK_MSG" >/dev/null <<'SQL'
 UPDATE core_updatestatus SET state = 'failed', state_changed_at = now(), message = :'message'
  WHERE id = 1;
 SQL

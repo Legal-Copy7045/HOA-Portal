@@ -75,6 +75,12 @@ RESTORE_CONFIRM_TEXT = (
 )
 
 
+# The test box (D132): the masked copy. Sending is started only by a board
+# member's approval of a sysadmin's request (core/testcopy_tasks.py); the
+# refresh only from its own page with this word typed.
+REFRESH_WORD = "REFRESH"
+
+
 class HostTaskRefused(Exception):
     """A request the portal will not pass on (shown to the person as is)."""
 
@@ -92,6 +98,9 @@ class TaskSpec:
     # Started from its own page (a URL name) after a confirmation step, never
     # with the plain Start button (restart_app, D91).
     own_page: str = ""
+    # The test box (D132): offered only on production, or only on the test box.
+    production_only: bool = False
+    test_only: bool = False
 
 
 TASKS = [
@@ -177,6 +186,27 @@ TASKS = [
         "every 10 minutes.",
         "Send a test alert to the sysadmins now?",
     ),
+    TaskSpec(
+        Kind.SEND_TEST_COPY,
+        "Send a masked copy to test",
+        "Masks a copy of the newest backup on this server (every person fictional, no "
+        "keys, tokens or sign-in factors) and sends it, encrypted to the test box's key, "
+        "through the backup bucket. Asked for by a sysadmin, approved by another board "
+        "member; started from Server tasks, Test box.",
+        "Started by a board member's approval on Server tasks, Test box.",
+        own_page="test_copy",
+        production_only=True,
+    ),
+    TaskSpec(
+        Kind.REFRESH_TEST_COPY,
+        "Refresh from production copy",
+        "Replaces everything on this test box with the newest masked copy of production "
+        "and emails a one-time sign-in link for a test operator to the test inbox. Test "
+        "box only; started from Server tasks, Test box.",
+        "Started from Server tasks, Test box.",
+        own_page="test_copy",
+        test_only=True,
+    ),
 ]
 
 TEST_ALERT_COOLDOWN = datetime.timedelta(minutes=10)
@@ -207,14 +237,18 @@ BY_KIND = {spec.kind: spec for spec in TASKS}
 def offered() -> list[TaskSpec]:
     """The tasks this server offers (off-site ones only once it is set up,
     the demo reseed only where demo data is allowed)."""
-    from core import demo_reseed, offsite
+    from core import demo_reseed, environment, offsite
 
     has_offsite = offsite.configured()
     demo = demo_reseed.allowed()
+    test = environment.is_test()
     return [
         spec
         for spec in TASKS
-        if (has_offsite or not spec.offsite_only) and (demo or not spec.demo_only)
+        if (has_offsite or not spec.offsite_only)
+        and (demo or not spec.demo_only)
+        and not (spec.production_only and test)
+        and not (spec.test_only and not test)
     ]
 
 
@@ -276,6 +310,21 @@ def request_task(
             raise HostTaskRefused(
                 "A test alert was sent a few minutes ago; send another in 10 minutes."
             )
+    if kind == Kind.SEND_TEST_COPY:
+        # Only a board member's approval queues it (core/testcopy_tasks.py, D132).
+        raise HostTaskRefused(
+            "A masked copy is sent once another board member approves the request "
+            "(Server tasks, Test box)."
+        )
+    if kind == Kind.REFRESH_TEST_COPY:
+        from core import fresh_mfa
+
+        if request is None or not fresh_mfa.is_fresh(request):
+            raise HostTaskRefused(
+                "Confirm it's you with your passkey or authenticator app first (within 5 minutes)."
+            )
+        if confirmation != REFRESH_WORD:
+            raise HostTaskRefused(f"Type {REFRESH_WORD} in capitals to confirm.")
     if kind == Kind.RESTORE_BACKUP:
         check_restore(request, backup, confirmation)
     else:

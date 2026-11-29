@@ -370,10 +370,11 @@ STEPS: list[Step] = [
     Step(
         "monitoring",
         "Server warnings",
-        "How early the sysadmins are warned that the server's disk is filling up (D74), and "
-        "whether the disaster recovery test runs once a quarter (D137). Everything else "
-        "about the server is on the Server and email step.",
-        groups=("Server warnings",),
+        "How early the sysadmins are warned that the server's disk is filling up (D74), "
+        "whether the disaster recovery test runs once a quarter (D137) and how long a "
+        "release runs on the test box before production installs it (D132). Everything "
+        "else about the server is on the Server and email step.",
+        groups=("Server warnings", "Releases"),
     ),
     Step(
         "features",
@@ -463,6 +464,8 @@ KEY_SERVICES: dict[str, tuple[str, ...]] = {
         "push",
         "payments_live",
         "livepatch",
+        # The test box's public key (D132).
+        "test_box",
     ),
 }
 # Bank connections (D146): every connection's own key entry beyond the first

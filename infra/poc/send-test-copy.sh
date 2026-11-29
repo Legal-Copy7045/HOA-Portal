@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# Send a masked copy of production to the test box (decision D132). Run by the
+# VM agent as the send_test_copy server task (infra/poc/host-tasks.sh) once a
+# sysadmin asked and another board member approved it; it takes no arguments.
+# By hand (the same checks, no approval: only for the server's own operator):
+#
+#   sudo bash /opt/hoa-portal/infra/poc/send-test-copy.sh
+#
+# Nothing unmasked leaves this server:
+#   1. the newest local backup is checked (keyed checksum, as the restore
+#      drill does) and restored into a temporary database on this server's
+#      Postgres, hoa_maskcopy_<stamp> (never the live database; the live
+#      portal keeps running and is not touched);
+#   2. manage.py maskcopy_make (the owner role) migrates and masks it in place
+#      and refuses to go on if any real name, email, phone or street is left
+#      (core/maskcopy.py);
+#   3. the masked database is dumped straight into manage.py testcopy_seal
+#      (the worker), which encrypts it to the test box's public key, signs it
+#      with production's key and uploads it under test-copies/ in the backup
+#      bucket; the plaintext dump is never written to disk;
+#   4. the temporary database is deleted, whatever happened.
+set -euo pipefail
+trap 'echo "ERROR: send-test-copy.sh stopped at line $LINENO (exit $?)." >&2' ERR
+
+[ "$(id -u)" -eq 0 ] || { echo "Run with sudo." >&2; exit 1; }
+[ "$#" -eq 0 ] || { echo "Refusing: send-test-copy.sh takes no arguments." >&2; exit 1; }
+SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
+APP_DIR="$(cd "$(dirname "$SCRIPT_PATH")/../.." && pwd)"
+# shellcheck source=infra/poc/lib.sh
+source "$APP_DIR/infra/poc/lib.sh"
+cd "$APP_DIR"
+[ -f .env ] || { echo "No .env in $APP_DIR." >&2; exit 1; }
+command -v python3 >/dev/null || { echo "python3 is needed (apt-get install python3)." >&2; exit 1; }
+
+BACKUP_ROOT="${HOA_BACKUP_DIR:-/var/backups/hoa-portal}"
+KEY_FILE="${HOA_BACKUP_KEY:-/root/hoa-backup.key}"
+COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
+env_value() { grep -E "^$1=" .env | tail -1 | cut -d= -f2- | tr -d '"'"'"; }
+ENVIRONMENT_NAME="$(env_value ENVIRONMENT)"
+[ "${ENVIRONMENT_NAME:-production}" = production ] \
+  || { echo "Refusing: this is not production (ENVIRONMENT=$ENVIRONMENT_NAME); the test box does not send copies." >&2; exit 1; }
+OWNER_USER="$(env_value HOA_OWNER_DB_USER)"
+OWNER_PW="$(env_value HOA_OWNER_DB_PASSWORD)"
+LIVE_DB="$(env_value HOA_DB_NAME)"; LIVE_DB="${LIVE_DB:-hoa}"
+[ -n "$OWNER_USER" ] || { echo "Refusing: the database roles are not in .env." >&2; exit 1; }
+[ -f "$KEY_FILE" ] || { echo "Refusing: the backup key $KEY_FILE is not on this server." >&2; exit 1; }
+decrypt() { openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass "file:$KEY_FILE"; }
+# SQL on stdin as the owner role against one database; values as psql variables.
+psql_db() {
+  local db="$1"; shift
+  PGPASSWORD="$OWNER_PW" "${COMPOSE[@]}" exec -T -e PGPASSWORD postgres \
+    psql -h 127.0.0.1 -U "$OWNER_USER" -d "$db" -tAq -v ON_ERROR_STOP=1 "$@"
+}
+
+SRC="$(ls -1d "$BACKUP_ROOT"/*/ 2>/dev/null | sort | tail -1)"; SRC="${SRC%/}"
+STAMP="${SRC##*/}"
+backup_stamp_ok "$STAMP" && [ -f "$SRC/db.dump.enc" ] && [ ! -L "$SRC" ] \
+  || { echo "Refusing: no complete backup in $BACKUP_ROOT to copy." >&2; exit 1; }
+
+echo "==> Checking the backup $STAMP was made with this server's key and not altered"
+SIGNED="$(python3 -I "$APP_DIR/infra/poc/backup_mac.py" verify "$SRC" "$KEY_FILE")" \
+  || { echo "Refusing: the backup $STAMP failed its keyed checksum." >&2; exit 1; }
+[ "$SIGNED" = "$STAMP" ] || { echo "Refusing: the backup's keyed checksum names another time." >&2; exit 1; }
+
+# The temporary database: a fixed prefix and the checked stamp in lower case.
+COPY_DB="hoa_maskcopy_$(LC_ALL=C tr -cd '0-9TZ' <<<"$STAMP" | tr 'TZ' 'tz')"
+[[ "$COPY_DB" =~ ^hoa_maskcopy_[0-9]{8}t[0-9]{4}z$ ]] && [ "$COPY_DB" != "$LIVE_DB" ] \
+  || { echo "Refusing: bad temporary database name." >&2; exit 1; }
+
+drop_copy() {
+  psql_db postgres -v db="$COPY_DB" >/dev/null 2>&1 <<'SQL' || true
+SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = :'db';
+DROP DATABASE IF EXISTS :"db";
+SQL
+}
+finish() {
+  local rc=$?
+  echo "==> Deleting the temporary database $COPY_DB"
+  drop_copy
+  exit "$rc"
+}
+trap finish EXIT
+
+drop_copy
+echo "==> Restoring the backup into the temporary database $COPY_DB"
+psql_db postgres -v db="$COPY_DB" -v owner="$OWNER_USER" >/dev/null <<'SQL'
+CREATE DATABASE :"db" OWNER :"owner";
+REVOKE ALL ON DATABASE :"db" FROM PUBLIC;
+SQL
+decrypt <"$SRC/db.dump.enc" | PGPASSWORD="$OWNER_PW" "${COMPOSE[@]}" exec -T -e PGPASSWORD postgres \
+  pg_restore -h 127.0.0.1 -U "$OWNER_USER" -d "$COPY_DB" --no-owner --no-acl \
+  --role="$OWNER_USER" --exit-on-error
+
+echo "==> Masking the copy (every person fictional; refuses if anything real is left)"
+"${COMPOSE[@]}" run --rm -T --no-deps migrate manage maskcopy_make --copy-db "$COPY_DB"
+
+echo "==> Encrypting the masked copy to the test box and uploading it"
+# Straight from pg_dump into the sealer: the masked dump is never on disk.
+PGPASSWORD="$OWNER_PW" "${COMPOSE[@]}" exec -T -e PGPASSWORD postgres \
+  pg_dump -h 127.0.0.1 -U "$OWNER_USER" -d "$COPY_DB" -Fc --no-owner --no-acl \
+  | "${COMPOSE[@]}" exec -T worker python manage.py testcopy_seal --stamp "$STAMP"
+
+echo "Sent a masked copy of the backup of $STAMP to the test box (test-copies/ in the backup bucket)."

@@ -116,6 +116,8 @@ def task_finished(task) -> int:
     ):
         return 0
     page = "backup_restore" if restore else "server_tasks"
+    if task.kind in (HostTask.Kind.SEND_TEST_COPY, HostTask.Kind.REFRESH_TEST_COPY):
+        page = "test_copy"  # D132
     lines = [
         f"{label} {outcome}.",
         "",

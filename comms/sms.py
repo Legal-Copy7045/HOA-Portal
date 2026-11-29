@@ -149,12 +149,32 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+class TestBoxProvider(SmsProvider):
+    """The test box (D132): every text goes to TEST_SMS_NUMBER instead."""
+
+    def __init__(self, inner: SmsProvider, number: str):
+        self.inner = inner
+        self.number = number
+        self.name = inner.name
+        self.available = inner.available
+
+    def send(self, to: str, body: str) -> SendResult:
+        return self.inner.send(self.number, body)
+
+
 def provider() -> SmsProvider:
-    from core import credentials
+    from core import credentials, environment
 
     if (credentials.get("SMS_PROVIDER") or settings.SMS_PROVIDER) == "twilio":
-        return TwilioProvider()
-    return SmsProvider()
+        inner = TwilioProvider()
+    else:
+        inner = SmsProvider()
+    target = environment.sms_target()
+    if target is None:
+        return inner
+    if not target:  # the test box without a test number sends no text
+        return SmsProvider()
+    return TestBoxProvider(inner, target)
 
 
 def available(request=None) -> bool:

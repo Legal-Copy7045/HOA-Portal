@@ -46,7 +46,11 @@ def close_due_votes(timestamp: int) -> int:
 def vote_deadline_reminders(timestamp: int) -> int:
     """About 48 hours before a formal vote or an election closes, remind the
     owners of homes that have not voted, once (D61)."""
+    from core import environment
     from governance import window
+
+    if environment.paused("vote_deadline_reminders"):  # the test box (D132)
+        return 0
 
     return window.send_reminders()
 
