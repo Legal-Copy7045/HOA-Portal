@@ -502,6 +502,7 @@ def board_items(user) -> list:
                     url,
                     "warning",
                     nav="reimbursements",
+                    decision=("reimbursement", claim.pk),
                 )
             )
         elif st["status"] == "approved" and payer and not payment_refusal(user, claim):

@@ -1397,6 +1397,7 @@ def board_items(user) -> list:
                         reverse("disbursement_detail", args=[batch.pk]),
                         "warning",
                         nav="disbursements",
+                        decision=("disbursement", batch.pk),
                     )
                 )
         if can(user, "disbursement.propose"):

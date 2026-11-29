@@ -40,6 +40,9 @@ class Item:
     # the association. Defaults from the area; the dashboard of someone with
     # both shows them under "Your home" and "Board work".
     side: str = ""
+    # An approval that "Decisions waiting for you" can record with the
+    # others under one confirmation (core/batch_decisions.py): (kind, id).
+    decision: tuple = ()
 
     def __post_init__(self):
         if not self.nav:
@@ -270,6 +273,7 @@ def items_for(user) -> list[Item]:
                     "warning",
                     inv.due_date,
                     nav="invoices",
+                    decision=("invoice", inv.pk),
                 )
             )
     if can(user, "seat.manage"):
