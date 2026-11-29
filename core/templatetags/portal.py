@@ -122,6 +122,8 @@ _TONES = {
         "requested",  # server task
         "running",  # server task
         "invited",  # vendor onboarding (D79)
+        "approved_pending_permit",  # ARC: waiting for the township permit (D119)
+        "permit_review",  # ARC: the permit is being checked (D119)
         "returned",  # vendor onboarding: back with the vendor
         "planned",  # capital project (D83)
         "reported",  # insurance claim (D85)

@@ -728,7 +728,7 @@ def _readme(export) -> str:
         "Verifying: the same as a year-end package. manifest.json lists every file's\r\n"
         "SHA-256; its hmac_sha256 is HMAC-SHA256(key, the manifest's JSON without hmac_sha256,\r\n"
         "keys sorted, separators ',' and ':'), the key being the server's BOOKS_PACKAGE_KEY.\r\n"
-        "On the server: python manage.py verify_books_package <zip>.\r\n"
+        "Whoever manages the server can check it with the verify_books_package command.\r\n"
     )
 
 

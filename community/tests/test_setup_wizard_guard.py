@@ -78,14 +78,14 @@ def _secret_scripts_from_claude_md() -> list[str]:
 
 
 def test_every_secret_taking_server_script_has_a_status_line(client, board):
-    """Each secret-taking step (Stripe, Teller, USPS, bounce mailbox, SMTP2Go,
+    """Each secret-taking step (Stripe, SimpleFIN, USPS, bounce mailbox, SMTP2Go,
     vendor key) has a status line on the server step, and none of them tells
     anyone to run a script (D117): the in-app way is Keys and connections."""
     page = _page(client, "server")
     assert _secret_scripts_from_claude_md()
     for title in (
         "Stripe",
-        "Bank feed (Teller)",
+        "Bank feed (SimpleFIN Bridge)",
         "USPS tracking",
         "Bounce mailbox",
         "Email provider (SMTP2Go)",

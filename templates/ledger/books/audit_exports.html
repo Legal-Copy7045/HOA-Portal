@@ -16,6 +16,6 @@
       <td class="num" data-label="Files">{% if r.result and r.result.ok %}{{ r.result.file_count }}{% endif %}</td>
       <td>{% if r.status == "ready" %}<a class="btn secondary" href="{% url 'audit_export_download' r.export.pk %}">{% icon "download" %} Download</a>{% endif %}</td></tr>{% endfor %}
     </tbody></table></div>{% else %}{% include "partials/empty.html" with icon="file" title="No audit exports yet" %}{% endif %}
-    <p class="small muted">Check one: <code>python manage.py verify_books_package &lt;zip&gt;</code> on the server, or README.txt in the export.</p>
+    <p class="small muted">Check one with README.txt in the export (the checksums and the signature); whoever manages the server can also check its signature with the portal's verify_books_package command.</p>
   </section>
 {% endblock %}
