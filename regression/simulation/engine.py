@@ -337,6 +337,7 @@ class Engine:
                     self.watch,
                     injected_funds=self.scenario.injected_funds,
                     injected_months=self.scenario.injected_months,
+                    injected_duplicate=getattr(self.scenario, "injected_duplicate", None),
                 ):
                     if r.ok:
                         run.invariant_days[r.key] += 1
@@ -418,6 +419,7 @@ AUDITED_TASKS = {
     "ledger.tasks.special_assessments",
     "arc.tasks.arc_deemed_approvals",
     "governance.tasks.close_due_votes",
+    "ledger.tasks.anomaly_checks",
 }
 
 

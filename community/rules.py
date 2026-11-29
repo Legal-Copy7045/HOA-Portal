@@ -853,6 +853,165 @@ REGISTRY.update(
     }
 )
 
+ANOMALY_GROUP = "Anomaly checks"
+_A = [
+    (
+        "anomaly.lookback_days",
+        "Days of recent records the daily checks look at",
+        "days",
+        "45",
+        "Older records are the baseline, not checked again.",
+        1,
+    ),
+    (
+        "anomaly.duplicate_window_days",
+        "Days apart two same-amount invoices of a vendor count as a possible duplicate",
+        "days",
+        "14",
+        "Invoices whose numbers match (ignoring spaces, punctuation and leading zeros, "
+        "or one character apart) are flagged at any distance.",
+        0,
+    ),
+    (
+        "anomaly.payee_change_days",
+        "Days after a vendor's payee details change that a payment is flagged",
+        "days",
+        "30",
+        "A change to the vendor's name, address or email, then a payment: confirm the "
+        "change with the vendor by a known phone number.",
+        0,
+    ),
+    (
+        "anomaly.history_multiple",
+        "A payment this many times its usual (median) amount is flagged",
+        "int",
+        "3",
+        "",
+        2,
+    ),
+    (
+        "anomaly.history_min_count",
+        "Earlier payments needed before an amount counts as unusual",
+        "int",
+        "3",
+        "",
+        2,
+    ),
+    (
+        "anomaly.large_min_cents",
+        "Smallest payment the unusual-amount check looks at",
+        "cents",
+        "50000",
+        "",
+        0,
+    ),
+    (
+        "anomaly.round_amount_cents",
+        "Invoices that are an exact multiple of this are flagged",
+        "cents",
+        "100000",
+        "Blank or 0: off.",
+        0,
+    ),
+    (
+        "anomaly.just_under_percent",
+        "Invoices within this many percent below the two-approval limit are flagged",
+        "percent",
+        "5",
+        "0: off.",
+        0,
+    ),
+    (
+        "anomaly.owner_credit_cents",
+        "Owner credits and refunds of at least this are flagged",
+        "cents",
+        "25000",
+        "",
+        0,
+    ),
+    (
+        "anomaly.business_hours_start",
+        "Business hours start (hour, 0 to 23)",
+        "int",
+        "7",
+        "Money posted by a person before this hour is flagged.",
+        0,
+    ),
+    (
+        "anomaly.business_hours_end",
+        "Business hours end (hour, 1 to 24)",
+        "int",
+        "21",
+        "Money posted by a person from this hour on is flagged.",
+        1,
+    ),
+    (
+        "anomaly.unusual_actor_days",
+        "Days without recording a vendor payment before a person's next one is flagged",
+        "days",
+        "365",
+        "",
+        1,
+    ),
+    (
+        "anomaly.reversal_cluster_count",
+        "Reversals by one person that count as a cluster",
+        "int",
+        "3",
+        "",
+        2,
+    ),
+    (
+        "anomaly.reversal_cluster_days",
+        "Days the reversal cluster is counted over",
+        "days",
+        "7",
+        "",
+        1,
+    ),
+    (
+        "anomaly.check_gap_max",
+        "Largest run of missing check numbers flagged (bigger is a new check book)",
+        "int",
+        "20",
+        "",
+        1,
+    ),
+    (
+        "anomaly.email_summary",
+        "Email the board a summary of new findings",
+        "bool",
+        "true",
+        "One message per daily run that finds something; titles and counts only.",
+        None,
+    ),
+]
+REGISTRY.update(
+    {
+        key: RuleSpec(
+            key,
+            label,
+            kind,
+            default,
+            ANOMALY_GROUP,
+            help_,
+            maximum={"anomaly.business_hours_start": 23, "anomaly.business_hours_end": 24}.get(key),
+            minimum=minimum,
+        )
+        for key, label, kind, default, help_, minimum in _A
+    }
+)
+# D115: the reserve above the board's minimum at the end of a fiscal year.
+REGISTRY["reserves.year_end_credit"] = RuleSpec(
+    "reserves.year_end_credit",
+    "At year end, propose crediting the reserve above the board's minimum to the homes",
+    BOOL,
+    "true",
+    "Disbursements",
+    "Only when the board has recorded a minimum reserve balance. The proposal is split like a "
+    "surplus distribution and credited only after the board approves it.",
+)
+
 # Keys no longer in use. A value the board recorded for one stays in the
 # database (rules are never deleted, their history is kept) but nothing reads
 # it and the settings page does not list it.

@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-143
+# highest issued: MAN-149
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -143,3 +143,9 @@ MAN-140: "signing with a passkey on a phone"
 MAN-141: "pdf statement read by gemini"
 MAN-142: "statement import reversal end to end"
 MAN-143: "find the difference on a real month"
+MAN-144: "audit export opened by an auditor"
+MAN-145: "anomaly findings reviewed by the board"
+MAN-146: "budget balance to zero and restatement on a phone and a desktop"
+MAN-147: "reserve minimum and year-end credit proposal"
+MAN-148: "expense lines in the accounting setup"
+MAN-149: "budget tiles and balances as amounts on a phone and a desktop"

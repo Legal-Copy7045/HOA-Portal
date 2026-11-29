@@ -98,7 +98,8 @@ OAK_CREEK_COUNTS = {
     "documents.Document": 22,  # incl. 10 from documents/demo_renewals.py (D72), 3 governing (D103)
     "governance.Meeting": 7,
     "governance.Vote": 5,
-    "operations.Invoice": 15,  # incl. 5 from ledger/demo_finance_gaps.py (D75-D78)
+    # incl. 5 from ledger/demo_finance_gaps.py (D75-D78), 3 from demo_anomalies (D106)
+    "operations.Invoice": 18,
     # incl. 4 from documents/demo_renewals.py (D72), and the demo pond vendor
     # and the reimbursement payee from ledger/demo_finance_gaps.py (D77)
     "operations.Vendor": 10,

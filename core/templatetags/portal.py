@@ -88,6 +88,7 @@ _TONES = {
         "active",  # bank feed connection
         "succeeded",  # server task
         "committed",  # statement import (D123)
+        "task",  # an anomaly finding turned into a task (D106)
     },
     "info": {"nominations"},
     "warning": {

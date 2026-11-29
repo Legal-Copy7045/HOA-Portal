@@ -664,10 +664,12 @@ def propose_surplus(
     resolution_ref: str = "",
     by_check=(),
     note: str = "",
+    title: str = "",
     actor,
     request=None,
 ) -> DisbursementBatch:
-    """Propose a surplus distribution to every home with an owner."""
+    """Propose a surplus distribution to every home with an owner (also the
+    year-end credit of the reserve above the board's minimum, D115)."""
     require(actor, "disbursement.propose")
     ref = _resolution_check(resolution, resolution_ref)
     if not 2000 <= int(year) <= 2100:
@@ -680,7 +682,7 @@ def propose_surplus(
             )
     return _create(
         kind=DisbursementKind.SURPLUS,
-        title=f"Surplus distribution \u2013 {int(year)}",
+        title=(title or f"Surplus distribution \u2013 {int(year)}")[:120],
         total_cents=total_cents,
         lines=lines,
         note=note,

@@ -1,0 +1,864 @@
+"""Financial anomaly checks (D106): explainable rules, no AI.
+
+A daily task (``ledger.tasks.anomaly_checks``) runs every rule over recent
+records (rule ``anomaly.lookback_days``) with the history before them as the
+baseline. Each finding is an append-only ``AnomalyFinding`` with the figures
+that made it fire; its ``key`` keeps a re-run from recording it twice. A
+board member dismisses it with a reason or opens a task: the decision is a
+new ``AnomalyDecision``. The manager and the auditor see findings but never
+decide (the manager never decides); nobody decides a finding about their own
+action or their own home (core.conflicts, D65). New findings are emailed to
+the board as one summary ("[Board] ...", counts and titles, no owner data).
+
+The rules (thresholds are settings on the setup wizard's "Anomaly checks"
+step):
+
+* ``duplicate_invoice``: two invoices of one vendor whose numbers are the
+  same once spaces, punctuation and leading zeros are ignored (or one letter
+  apart), or with the same amount within ``anomaly.duplicate_window_days``;
+* ``payee_changed``: a vendor payment within ``anomaly.payee_change_days``
+  of a change to the vendor's name, address or email (or onboarding remit-to
+  address), or a check made out to a name other than the vendor's;
+* ``large_payment``: a vendor payment or an owner payment more than
+  ``anomaly.history_multiple`` times the median of at least
+  ``anomaly.history_min_count`` earlier ones, and at least
+  ``anomaly.large_min_cents``;
+* ``round_amount`` / ``just_under_limit``: an invoice that is a multiple of
+  ``anomaly.round_amount_cents``, or within ``anomaly.just_under_percent`` %
+  below the two-approval limit;
+* ``owner_credit``: an owner credit or refund of ``anomaly.owner_credit_cents``
+  or more;
+* ``bank_balance``: a bank account's balance moved between two statement
+  dates by a different amount than its bank lines add up to;
+* ``negative_fund``: the reserve (or operating) fund's cash below zero;
+* ``off_hours``: money posted by a person outside
+  ``anomaly.business_hours_start``-``anomaly.business_hours_end`` (local);
+* ``unusual_actor``: a person recording a vendor payment who recorded none
+  in the ``anomaly.unusual_actor_days`` before while others did;
+* ``self_approved_vendor``: an invoice approved by the person who created
+  the vendor or changed its payee details;
+* ``reversal_cluster``: ``anomaly.reversal_cluster_count`` or more
+  reversals by one person within ``anomaly.reversal_cluster_days``;
+* ``check_gap``: check numbers skipped between two recorded checks (at most
+  ``anomaly.check_gap_max`` missing; a bigger jump is a new check book).
+"""
+
+from __future__ import annotations
+
+import datetime
+import itertools
+import re
+import statistics
+from dataclasses import dataclass
+
+from django.db import IntegrityError, transaction
+from django.urls import reverse
+from django.utils import timezone
+
+from audit.services import record_event
+from community.rules import rule
+from core import conflicts, features
+from core.money import format_cents
+from core.policy import SYSTEM, can, require
+from core.scoping import internal, system_access
+from ledger.models import AnomalyDecision, AnomalyFinding, AnomalyOutcome, AnomalyRun
+
+RULE_LABELS = {
+    "duplicate_invoice": "Possible duplicate invoice",
+    "payee_changed": "Payment soon after a payee change",
+    "large_payment": "Payment far above the usual",
+    "round_amount": "Round-number invoice",
+    "just_under_limit": "Just under the approval limit",
+    "owner_credit": "Large owner credit or refund",
+    "bank_balance": "Bank balance moved without bank lines",
+    "negative_fund": "Fund below zero",
+    "off_hours": "Posted outside business hours",
+    "unusual_actor": "Unusual person recording a payment",
+    "self_approved_vendor": "Approved by the person who set up the vendor",
+    "reversal_cluster": "Cluster of reversals",
+    "check_gap": "Gap in check numbers",
+}
+FEATURE = "anomaly_checks"
+
+
+class AnomalyError(ValueError):
+    pass
+
+
+@dataclass
+class Found:
+    rule: str
+    key: str
+    title: str
+    explanation: str
+    amount_cents: int | None = None
+    target: object = None
+    lot_id: int | None = None
+    subject_id: int | None = None
+    other_id: int | None = None
+    severity: str = "warning"
+
+
+def _who(users: dict, user_id) -> str:
+    """A staff name for the explanation (board and staff act for the
+    association; owners never appear by name)."""
+    if user_id is None:
+        return "the portal"
+    return users.get(user_id) or f"login #{user_id}"
+
+
+def _staff_names() -> dict:
+    from community.models import BoardSeat, Person, RoleAssignment
+
+    with system_access("anomaly staff names"):
+        people = set(BoardSeat.objects.values_list("person_id", flat=True))
+        people |= set(RoleAssignment.objects.values_list("person_id", flat=True))
+        return dict(
+            Person.objects.filter(pk__in=people, user__isnull=False).values_list(
+                "user_id", "display_name"
+            )
+        )
+
+
+def _norm_number(text: str) -> str:
+    s = re.sub(r"[^0-9a-z]", "", (text or "").lower())
+    s = re.sub(r"^(inv|invoice|no|nr)", "", s)
+    return s.lstrip("0") or s
+
+
+def _one_apart(a: str, b: str) -> bool:
+    """Levenshtein distance at most one (both at least 4 characters)."""
+    if min(len(a), len(b)) < 4 or abs(len(a) - len(b)) > 1:
+        return False
+    if len(a) == len(b):
+        return sum(x != y for x, y in zip(a, b, strict=True)) <= 1
+    if len(a) > len(b):
+        a, b = b, a
+    return any(b[:i] + b[i + 1 :] == a for i in range(len(b)))
+
+
+def _local(dt) -> datetime.datetime:
+    return timezone.localtime(dt)
+
+
+# --- The rules ------------------------------------------------------------------------------
+
+
+def _duplicate_invoices(since, today, names) -> list[Found]:
+    from operations.models import Invoice
+
+    window = rule("anomaly.duplicate_window_days")
+    live = Invoice.objects.exclude(state__in=["void", "rejected"]).select_related("vendor")
+    recent = list(live.filter(created_at__date__gte=since))
+    out = []
+    for inv in recent:
+        others = live.filter(vendor_id=inv.vendor_id).exclude(pk=inv.pk)
+        for other in others:
+            if other.created_at > inv.created_at or (
+                other.created_at == inv.created_at and other.pk > inv.pk
+            ):
+                continue  # compare each new invoice with the earlier ones only
+            a, b = _norm_number(inv.number), _norm_number(other.number)
+            same_number = a == b or _one_apart(a, b)
+            days = abs((inv.invoice_date - other.invoice_date).days)
+            same_amount = inv.amount_cents == other.amount_cents
+            contract_periods = (
+                inv.contract_id
+                and other.contract_id
+                and inv.contract_period
+                and other.contract_period
+                and inv.contract_period != other.contract_period
+            )
+            if not (same_number or (same_amount and days <= window)) or contract_periods:
+                continue
+            why = []
+            if same_number:
+                why.append(f'numbers "{inv.number}" and "{other.number}" match')
+            if same_amount:
+                why.append(f"same amount {format_cents(inv.amount_cents)}")
+            why.append(f"dated {days} day{'s' if days != 1 else ''} apart")
+            out.append(
+                Found(
+                    "duplicate_invoice",
+                    f"dup:{min(inv.pk, other.pk)}:{max(inv.pk, other.pk)}",
+                    f"Invoice {inv.number} from {inv.vendor.name} may duplicate {other.number}",
+                    "Same vendor; " + ", ".join(why) + f" (window {window} days). "
+                    f"Entered by {_who(names, inv.entered_by_id)}.",
+                    inv.amount_cents,
+                    inv,
+                    subject_id=inv.entered_by_id,
+                    severity="danger" if same_number and same_amount else "warning",
+                )
+            )
+    return out
+
+
+def _payee_changes(names) -> dict[int, list]:
+    """vendor id -> [(when, actor id)] of changes to its payee details."""
+    from audit.models import AuditEvent
+
+    out: dict[int, list] = {}
+    for ev in AuditEvent.objects.filter(
+        action__in=["vendor.saved", "vendor.onboarding_activated"],
+        target_type="operations.vendor",
+        metadata__payee_changed=True,
+    ).only("occurred_at", "actor_id", "target_id"):
+        out.setdefault(int(ev.target_id), []).append((ev.occurred_at, ev.actor_id))
+    return out
+
+
+def _vendor_creators() -> dict[int, int]:
+    from audit.models import AuditEvent
+
+    out: dict[int, int] = {}
+    for ev in AuditEvent.objects.filter(
+        action="vendor.saved", target_type="operations.vendor", actor__isnull=False
+    ).order_by("occurred_at", "id"):
+        out.setdefault(int(ev.target_id), ev.actor_id)
+    return out
+
+
+def _payee_rules(since, names, changes) -> list[Found]:
+    from operations.models import InvoicePayment, VendorCheck
+
+    days = rule("anomaly.payee_change_days")
+    out = []
+    for p in InvoicePayment.objects.filter(created_at__date__gte=since, amount_cents__gt=0):
+        inv = p.invoice
+        for when, by in changes.get(inv.vendor_id, []):
+            gap = (p.created_at - when).days
+            if 0 <= gap <= days and when <= p.created_at:
+                out.append(
+                    Found(
+                        "payee_changed",
+                        f"payee:{p.pk}",
+                        f"{format_cents(p.amount_cents)} to {inv.vendor.name} {gap} days after "
+                        "its payee details changed",
+                        f"The vendor's name, address or email was changed by {_who(names, by)} "
+                        f"on {_local(when):%b %-d, %Y}; this payment for invoice {inv.number} "
+                        f"was recorded by {_who(names, p.recorded_by_id)} (rule: within {days} "
+                        "days). Confirm the change with the vendor by a known phone number.",
+                        p.amount_cents,
+                        inv,
+                        subject_id=by,
+                        other_id=p.recorded_by_id,
+                        severity="danger",
+                    )
+                )
+                break
+    for c in VendorCheck.objects.filter(created_at__date__gte=since).select_related(
+        "invoice__vendor"
+    ):
+        vendor = c.invoice.vendor
+        if _norm_name(c.payee_name) and _norm_name(c.payee_name) != _norm_name(vendor.name):
+            out.append(
+                Found(
+                    "payee_changed",
+                    f"checkpayee:{c.pk}",
+                    f"Check {c.number} is made out to someone other than {vendor.name}",
+                    f'The check for invoice {c.invoice.number} names "{c.payee_name}"; the '
+                    f"vendor on the invoice is {vendor.name}. Issued by "
+                    f"{_who(names, c.issued_by_id)}.",
+                    c.amount_cents,
+                    c.invoice,
+                    subject_id=c.issued_by_id,
+                    severity="danger",
+                )
+            )
+    return out
+
+
+def _norm_name(text: str) -> str:
+    return re.sub(r"[^0-9a-z]", "", (text or "").lower())
+
+
+def _large(amount, history) -> tuple[bool, int]:
+    n = rule("anomaly.history_min_count")
+    if len(history) < n or amount < rule("anomaly.large_min_cents"):
+        return False, 0
+    median = int(statistics.median(history))
+    return median > 0 and amount > rule("anomaly.history_multiple") * median, median
+
+
+def _large_payments(since, names) -> list[Found]:
+    from ledger.models import EntryKind, LedgerEntry
+    from operations.models import InvoicePayment
+
+    times = rule("anomaly.history_multiple")
+    out = []
+    for p in InvoicePayment.objects.filter(
+        created_at__date__gte=since, amount_cents__gt=0
+    ).select_related("invoice__vendor"):
+        history = list(
+            InvoicePayment.objects.filter(
+                invoice__vendor_id=p.invoice.vendor_id,
+                created_at__lt=p.created_at,
+                amount_cents__gt=0,
+            ).values_list("amount_cents", flat=True)
+        )
+        big, median = _large(p.amount_cents, history)
+        if big:
+            out.append(
+                Found(
+                    "large_payment",
+                    f"bigvendor:{p.pk}",
+                    f"{format_cents(p.amount_cents)} to {p.invoice.vendor.name} is far above "
+                    "its usual payment",
+                    f"More than {times} times the median ({format_cents(median)}) of its "
+                    f"{len(history)} earlier payments. Recorded by "
+                    f"{_who(names, p.recorded_by_id)}.",
+                    p.amount_cents,
+                    p.invoice,
+                    subject_id=p.recorded_by_id,
+                )
+            )
+    with system_access("anomaly owner payments"):
+        for e in LedgerEntry.objects.filter(
+            kind=EntryKind.PAYMENT, created_at__date__gte=since
+        ).select_related("lot"):
+            history = [
+                -c
+                for c in LedgerEntry.objects.filter(
+                    account_id=e.account_id, kind=EntryKind.PAYMENT, created_at__lt=e.created_at
+                ).values_list("amount_cents", flat=True)
+                if c < 0
+            ]
+            big, median = _large(-e.amount_cents, history)
+            if big:
+                out.append(
+                    Found(
+                        "large_payment",
+                        f"bigowner:{e.pk}",
+                        f"{format_cents(-e.amount_cents)} payment on {e.lot.label} is far above "
+                        "the account's usual payment",
+                        f"More than {times} times the median ({format_cents(median)}) of the "
+                        f"account's {len(history)} earlier payments.",
+                        -e.amount_cents,
+                        e,
+                        lot_id=e.lot_id,
+                        subject_id=e.posted_by_id,
+                    )
+                )
+    return out
+
+
+def _limit_rules(since, names) -> list[Found]:
+    from operations.models import Invoice
+
+    round_to = rule("anomaly.round_amount_cents") or 0
+    pct = rule("anomaly.just_under_percent") or 0
+    limit = rule("invoice.dual_approval_cents") or 0
+    out = []
+    for inv in Invoice.objects.filter(created_at__date__gte=since).exclude(
+        state__in=["void", "rejected"]
+    ):
+        if round_to and inv.amount_cents >= round_to and inv.amount_cents % round_to == 0:
+            out.append(
+                Found(
+                    "round_amount",
+                    f"round:{inv.pk}",
+                    f"Invoice {inv.number} from {inv.vendor.name} is a round "
+                    f"{format_cents(inv.amount_cents)}",
+                    f"An exact multiple of {format_cents(round_to)}: real invoices rarely are. "
+                    f"Check it against the work and the vendor's quote. Entered by "
+                    f"{_who(names, inv.entered_by_id)}.",
+                    inv.amount_cents,
+                    inv,
+                    subject_id=inv.entered_by_id,
+                )
+            )
+        if limit and pct and limit * (100 - pct) <= inv.amount_cents * 100 < limit * 100:
+            out.append(
+                Found(
+                    "just_under_limit",
+                    f"under:{inv.pk}",
+                    f"Invoice {inv.number} ({format_cents(inv.amount_cents)}) is just under the "
+                    "two-approval limit",
+                    f"Within {pct}% below {format_cents(limit)}, the amount that needs a second "
+                    "board approval; look for a related invoice split from it. Entered by "
+                    f"{_who(names, inv.entered_by_id)}.",
+                    inv.amount_cents,
+                    inv,
+                    subject_id=inv.entered_by_id,
+                )
+            )
+    return out
+
+
+def _owner_credits(since, names) -> list[Found]:
+    from ledger.models import EntryKind, LedgerEntry
+
+    floor = rule("anomaly.owner_credit_cents")
+    out = []
+    with system_access("anomaly owner credits"):
+        for e in LedgerEntry.objects.filter(
+            kind__in=[EntryKind.CREDIT, EntryKind.REFUND], created_at__date__gte=since
+        ).select_related("lot"):
+            cents = abs(e.amount_cents)
+            if cents < floor or e.moved_from_id:
+                continue
+            out.append(
+                Found(
+                    "owner_credit",
+                    f"credit:{e.pk}",
+                    f"{e.get_kind_display()} of {format_cents(cents)} on {e.lot.label}",
+                    f"At or above {format_cents(floor)}. Posted by {_who(names, e.posted_by_id)} "
+                    f"on {e.posted_on:%b %-d, %Y}.",
+                    cents,
+                    e,
+                    lot_id=e.lot_id,
+                    subject_id=e.posted_by_id,
+                )
+            )
+    return out
+
+
+def _bank_balances(since) -> list[Found]:
+    from django.db.models import Sum
+
+    from ledger.models import BankBalance, BankConnection, BankTransaction
+
+    out = []
+    for conn in BankConnection.objects.all():
+        latest: dict = {}
+        for b in BankBalance.objects.filter(connection=conn).order_by("as_of", "recorded_at", "id"):
+            latest[b.as_of] = b.balance_cents
+        days = sorted(latest)
+        for prev, cur in itertools.pairwise(days):
+            if cur < since:
+                continue
+            lines = (
+                BankTransaction.objects.filter(
+                    connection=conn, posted_on__gt=prev, posted_on__lte=cur
+                ).aggregate(s=Sum("amount_cents"))["s"]
+                or 0
+            )
+            moved = latest[cur] - latest[prev]
+            if moved != lines:
+                out.append(
+                    Found(
+                        "bank_balance",
+                        f"bal:{conn.pk}:{prev}:{cur}",
+                        f"{conn.label}: balance moved {format_cents(moved)} but its lines add up "
+                        f"to {format_cents(lines)}",
+                        f"From {prev:%b %-d} to {cur:%b %-d, %Y} the bank balance changed by "
+                        f"{format_cents(moved)}; the bank lines in the books for those days add "
+                        f"up to {format_cents(lines)}, leaving {format_cents(moved - lines)} "
+                        "unexplained. A line may be missing from the feed or import.",
+                        moved - lines,
+                        conn,
+                        severity="danger",
+                    )
+                )
+    return out
+
+
+def _negative_funds(today) -> list[Found]:
+    from ledger.books import close
+    from ledger.books.funds import FUND_LABELS
+
+    if not close.books_in_use():
+        return []
+    out = []
+    for fund, pos in close.fund_positions(today).items():
+        if pos["cash"] < 0:
+            out.append(
+                Found(
+                    "negative_fund",
+                    f"neg:{fund}:{today:%Y-%m}",
+                    f"{FUND_LABELS.get(fund, fund)} cash is below zero",
+                    f"{format_cents(pos['cash'])} on {today:%b %-d, %Y}: the fund has spent "
+                    "money it does not hold. Check for a payment from the wrong account.",
+                    pos["cash"],
+                    severity="danger",
+                )
+            )
+    return out
+
+
+def _off_hours(since, names) -> list[Found]:
+    from ledger.books.models import GLEntry
+    from ledger.models import LedgerEntry
+    from operations.models import InvoiceApproval, InvoicePayment
+
+    start, end = rule("anomaly.business_hours_start"), rule("anomaly.business_hours_end")
+    out = []
+
+    def check(obj, user_id, what, cents, lot_id=None):
+        if user_id is None:
+            return
+        at = _local(obj.created_at)
+        if start <= at.hour < end:
+            return
+        out.append(
+            Found(
+                "off_hours",
+                f"hours:{type(obj).__name__}:{obj.pk}",
+                f"{what} recorded at {at:%-I:%M %p} by {_who(names, user_id)}",
+                f"Outside business hours ({start}:00 to {end}:00) on {at:%a %b %-d, %Y}. "
+                "Usually nothing: confirm the person did it.",
+                cents,
+                obj,
+                lot_id=lot_id,
+                subject_id=user_id,
+            )
+        )
+
+    for p in InvoicePayment.objects.filter(created_at__date__gte=since):
+        check(p, p.recorded_by_id, "Vendor payment", p.amount_cents)
+    for a in InvoiceApproval.objects.filter(created_at__date__gte=since):
+        check(a, a.approver_id, "Invoice approval", a.amount_cents)
+    for g in GLEntry.objects.filter(created_at__date__gte=since, coded_by__isnull=False):
+        check(g, g.coded_by_id, "Bank line coding", g.amount_cents)
+    with system_access("anomaly off hours"):
+        for e in LedgerEntry.objects.filter(
+            created_at__date__gte=since, posted_by__isnull=False, moved_from__isnull=True
+        ).exclude(kind="assessment"):
+            check(
+                e, e.posted_by_id, f"Owner {e.get_kind_display().lower()}", e.amount_cents, e.lot_id
+            )
+    return out
+
+
+def _unusual_actor(since, names) -> list[Found]:
+    from operations.models import InvoicePayment
+
+    days = rule("anomaly.unusual_actor_days")
+    out = []
+    for p in InvoicePayment.objects.filter(created_at__date__gte=since, recorded_by__isnull=False):
+        before = InvoicePayment.objects.filter(
+            created_at__lt=p.created_at,
+            created_at__gte=p.created_at - datetime.timedelta(days=days),
+        )
+        mine = before.filter(recorded_by_id=p.recorded_by_id).count()
+        others = before.exclude(recorded_by_id=p.recorded_by_id).count()
+        if mine == 0 and others >= rule("anomaly.history_min_count"):
+            out.append(
+                Found(
+                    "unusual_actor",
+                    f"actor:{p.pk}",
+                    f"First vendor payment in {days} days recorded by "
+                    f"{_who(names, p.recorded_by_id)}",
+                    f"{others} vendor payments in that time were recorded by others. Usually a "
+                    "change of who does the work; confirm it.",
+                    p.amount_cents,
+                    p.invoice,
+                    subject_id=p.recorded_by_id,
+                )
+            )
+    return out
+
+
+def _self_approved(since, names, changes, creators) -> list[Found]:
+    from operations.models import InvoiceApproval
+
+    out = []
+    for a in InvoiceApproval.objects.filter(
+        created_at__date__gte=since, decision="approve"
+    ).select_related("invoice__vendor"):
+        vendor_id = a.invoice.vendor_id
+        setup = {creators.get(vendor_id)} | {by for _w, by in changes.get(vendor_id, [])}
+        if a.approver_id in setup - {None}:
+            out.append(
+                Found(
+                    "self_approved_vendor",
+                    f"selfvendor:{a.pk}",
+                    f"Invoice {a.invoice.number} approved by the person who set up "
+                    f"{a.invoice.vendor.name}",
+                    f"{_who(names, a.approver_id)} created the vendor or changed its payee "
+                    "details and also approved this invoice; another board member should "
+                    "check it.",
+                    a.amount_cents,
+                    a.invoice,
+                    subject_id=a.approver_id,
+                )
+            )
+    return out
+
+
+def _reversal_clusters(since, today, names) -> list[Found]:
+    from ledger.books.models import GLEntry
+    from ledger.models import EntryKind, LedgerEntry
+
+    count, days = rule("anomaly.reversal_cluster_count"), rule("anomaly.reversal_cluster_days")
+    by_user: dict[int, list] = {}
+    with system_access("anomaly reversals"):
+        for e in LedgerEntry.objects.filter(
+            kind=EntryKind.REVERSAL,
+            posted_by__isnull=False,
+            created_at__date__gte=since,
+            reverses__moved_to__isnull=True,
+        ):
+            by_user.setdefault(e.posted_by_id, []).append(e.created_at)
+    for g in GLEntry.objects.filter(
+        reverses__isnull=False, coded_by__isnull=False, created_at__date__gte=since
+    ):
+        by_user.setdefault(g.coded_by_id, []).append(g.created_at)
+    out = []
+    for user_id, times in by_user.items():
+        times.sort()
+        for i in range(len(times) - count + 1):
+            first, last = times[i], times[i + count - 1]
+            if (last - first).days < days:
+                out.append(
+                    Found(
+                        "reversal_cluster",
+                        f"rev:{user_id}:{_local(first):%Y-%m-%d}",
+                        f"{count} or more reversals by {_who(names, user_id)} within {days} days",
+                        f"From {_local(first):%b %-d} to {_local(last):%b %-d, %Y}. Reversals "
+                        "correct mistakes; many at once can also hide them. Look at each one's "
+                        "reason in the audit export or the home's ledger.",
+                        None,
+                        subject_id=user_id,
+                    )
+                )
+                break
+    return out
+
+
+def _check_gaps(since) -> list[Found]:
+    from ledger.models import DisbursementCheck
+    from operations.models import VendorCheck
+
+    biggest = rule("anomaly.check_gap_max")
+    with system_access("anomaly check numbers"):
+        rows = list(DisbursementCheck.objects.values_list("number", "issued_on"))
+    rows += list(VendorCheck.objects.values_list("number", "issued_on"))
+    nums = sorted({(int(n), d) for n, d in rows if n.isdigit()})
+    out = []
+    for (a, _da), (b, db) in itertools.pairwise(nums):
+        missing = b - a - 1
+        if 0 < missing <= biggest and db >= since:
+            out.append(
+                Found(
+                    "check_gap",
+                    f"gap:{a}:{b}",
+                    f"Check numbers {a + 1}"
+                    + (f" to {b - 1}" if missing > 1 else "")
+                    + " are not recorded",
+                    f"Checks {a} and {b} are recorded but the {missing} between them are not. "
+                    "A check may have been written outside the portal, or spoiled: record or "
+                    "void it.",
+                    None,
+                )
+            )
+    return out
+
+
+@internal("anomaly checks")
+def detect(today: datetime.date | None = None) -> list[Found]:
+    today = today or timezone.localdate()
+    since = today - datetime.timedelta(days=rule("anomaly.lookback_days"))
+    names = _staff_names()
+    changes = _payee_changes(names)
+    creators = _vendor_creators()
+    found: list[Found] = []
+    found += _duplicate_invoices(since, today, names)
+    found += _payee_rules(since, names, changes)
+    found += _large_payments(since, names)
+    found += _limit_rules(since, names)
+    found += _owner_credits(since, names)
+    found += _bank_balances(since)
+    found += _negative_funds(today)
+    found += _off_hours(since, names)
+    found += _unusual_actor(since, names)
+    found += _self_approved(since, names, changes, creators)
+    found += _reversal_clusters(since, today, names)
+    found += _check_gaps(since)
+    return found
+
+
+@internal("anomaly checks")
+def run(*, actor=SYSTEM, today: datetime.date | None = None, request=None) -> AnomalyRun | None:
+    """Run every rule; record what is new; email the board a summary."""
+    if not features.enabled(FEATURE):
+        return None
+    if actor is not SYSTEM:
+        require(actor, "anomaly.run")
+    found = detect(today)
+    known = set(
+        AnomalyFinding.objects.filter(key__in=[f.key for f in found]).values_list("key", flat=True)
+    )
+    new, seen = [], set()
+    for f in found:
+        if f.key not in known and f.key not in seen:
+            seen.add(f.key)
+            new.append(f)
+    by_rule: dict[str, int] = {}
+    for f in new:
+        by_rule[f.rule] = by_rule.get(f.rule, 0) + 1
+    created = []
+    with transaction.atomic():
+        run_ = AnomalyRun.objects.create(
+            ran_by=None if actor is SYSTEM else actor, found=len(new), by_rule=by_rule
+        )
+        for f in new:
+            target = f.target
+            try:
+                with transaction.atomic():
+                    row = AnomalyFinding.objects.create(
+                        run=run_,
+                        rule=f.rule,
+                        key=f.key[:160],
+                        severity=f.severity,
+                        title=f.title[:200],
+                        explanation=f.explanation,
+                        amount_cents=f.amount_cents,
+                        target_type=target._meta.label_lower if target is not None else "",
+                        target_id=str(target.pk) if target is not None else "",
+                        lot_id=f.lot_id,
+                        subject_user_id=f.subject_id,
+                        other_user_id=f.other_id,
+                        found_on=today or timezone.localdate(),
+                    )
+            except IntegrityError:
+                continue  # recorded by a run at the same moment
+            created.append(row)
+    record_event(
+        "anomaly.run",
+        actor=None if actor is SYSTEM else actor,
+        request=request,
+        target=run_,
+        metadata={"found": len(created), "rules": len(by_rule)},
+    )
+    if created and rule("anomaly.email_summary"):
+        transaction.on_commit(lambda: _email(created))
+    return run_
+
+
+def _email(rows) -> None:
+    from django.conf import settings
+
+    from comms.notify import mail_board
+    from community.services import board_emails
+
+    link = f"{settings.PORTAL_BASE_URL}{reverse('anomalies')}"
+    lines = [f"- {RULE_LABELS.get(r.rule, r.rule)}: {r.title}" for r in rows[:20]]
+    if len(rows) > 20:
+        lines.append(f"- and {len(rows) - 20} more")
+    body = (
+        f"The daily financial checks found {len(rows)} new item"
+        f"{'' if len(rows) == 1 else 's'} to look at:\n\n"
+        + "\n".join(lines)
+        + f"\n\nReview them: {link}\n"
+        "A board member dismisses each with a reason or opens a task; nobody decides one about "
+        "their own action.\n"
+    )
+    mail_board(board_emails(), subject="Financial checks: items to review", body=body)
+
+
+# --- Reading and deciding -------------------------------------------------------------------
+
+
+def open_findings(user=None):
+    qs = (
+        AnomalyFinding.objects.unscoped("anomaly list")
+        if user is None
+        else AnomalyFinding.objects.for_user(user)
+    )
+    return qs.filter(decision__isnull=True).select_related("lot").order_by("-created_at", "-id")
+
+
+def is_open(finding: AnomalyFinding) -> bool:
+    return not AnomalyDecision.objects.filter(finding_id=finding.pk).exists()
+
+
+def decide(
+    finding: AnomalyFinding,
+    *,
+    outcome: str,
+    reason: str,
+    actor,
+    request=None,
+    assignee=None,
+    due_date=None,
+) -> AnomalyDecision:
+    """Dismiss with a reason, or open a task (board only; never the person
+    whose action it is about, nor an owner of the home it concerns)."""
+    require(actor, "anomaly.decide")
+    if actor is SYSTEM:
+        raise AnomalyError("A board member decides a finding.")
+    if outcome not in AnomalyOutcome.values:
+        raise AnomalyError("Dismiss it or open a task.")
+    reason = (reason or "").strip()
+    if not reason:
+        raise AnomalyError("Say why: the reason is kept with the finding.")
+    conflicts.refuse(
+        actor,
+        finding,
+        area="anomaly",
+        action=outcome,
+        request=request,
+        error=AnomalyError,
+        message="This finding is about your own action or home: another board member decides it.",
+    )
+    task = None
+    with transaction.atomic():
+        if AnomalyDecision.objects.filter(finding_id=finding.pk).exists():
+            raise AnomalyError("This finding is already decided.")
+        if outcome == AnomalyOutcome.TASK:
+            from operations import services as ops
+
+            task = ops.create_task(
+                title=f"Look into: {finding.title}"[:200],
+                description=f"{finding.explanation}\n\n{reason}",
+                assignee=assignee,
+                due_date=due_date,
+                actor=actor,
+                request=request,
+            )
+        try:
+            decision = AnomalyDecision.objects.create(
+                finding=finding, outcome=outcome, reason=reason, task=task, decided_by=actor
+            )
+        except IntegrityError as exc:
+            raise AnomalyError("This finding is already decided.") from exc
+    record_event(
+        "anomaly.decided",
+        actor=actor,
+        request=request,
+        target=finding,
+        metadata={"finding_id": finding.pk, "rule": finding.rule, "outcome": outcome},
+    )
+    return decision
+
+
+def board_items(user) -> list:
+    """One My item per open finding this person may decide (at most 20,
+    then one line for the rest)."""
+    from core.my_items import Item
+
+    if not features.enabled(FEATURE) or not can(user, "anomaly.decide"):
+        return []
+    url = reverse("anomalies")
+    rows = [f for f in open_findings() if not conflicts.own_matter(user, f)]
+    out = [
+        Item(
+            "Finance overview",
+            f"Review: {f.title}",
+            RULE_LABELS.get(f.rule, f.rule) + ". Dismiss it with a reason or open a task.",
+            reverse("anomaly_detail", args=[f.pk]),
+            "danger" if f.severity == "danger" else "warning",
+            nav="anomalies",
+        )
+        for f in rows[:20]
+    ]
+    if len(rows) > 20:
+        out.append(
+            Item(
+                "Finance overview",
+                f"{len(rows) - 20} more financial check findings to review",
+                "Each one is on the Anomaly checks page.",
+                url,
+                "warning",
+                nav="anomalies",
+            )
+        )
+    return out
+
+
+def overview_line(user) -> str:
+    n = open_findings().count()
+    if not n:
+        return "Nothing unusual found."
+    return f"{n} open finding{'' if n == 1 else 's'} to review."

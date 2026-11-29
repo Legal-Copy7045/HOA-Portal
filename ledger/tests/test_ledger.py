@@ -152,7 +152,7 @@ def test_new_owner_starts_clean_and_the_sellers_arrears_stay_on_the_old_account(
     assert (
         "Balance brought forward" not in page and "Assessment \N{EN DASH} January 2026" not in page
     )
-    assert "Paid up" in page
+    assert "Paid up" not in page and "$0.00" in page  # the balance itself, never a word (0.49.0)
     client.force_login(w["board"])
     page = client.get(reverse("lot_ledger", args=[w["lot"].pk])).content.decode()
     assert "Still owed by former owner: <strong>$45.00</strong>" in page

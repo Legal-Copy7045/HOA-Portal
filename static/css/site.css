@@ -989,3 +989,9 @@ details.more-items > summary { display: inline-flex; align-items: center; min-he
   .rm-filters .field { flex: 1 1 100%; }
   .rm-filters select, .rm-filters input { min-height: 44px; }
 }
+
+/* Budgets page (0.49.0): one tile per fiscal year; tiles stack on a phone. */
+.budget-tile dl.facts { display: grid; grid-template-columns: 1fr auto; gap: .25rem 1rem; margin: .5rem 0 1rem; }
+.budget-tile dl.facts div { display: contents; }
+.budget-tile dl.facts dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.month-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr)); gap: .25rem .5rem; }

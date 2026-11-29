@@ -4,7 +4,7 @@
 {% block content %}
   {% include "ledger/finance_nav.html" %}
   <div class="page-head"><div><h1>Accounting</h1><p class="subtitle">Which account in your accounting package each kind of entry goes to in the journal export, and the bank balance the books start from.</p></div></div>
-  <nav class="subnav" aria-label="Accounting"><a href="{% url 'accounting' %}">Overview</a><a href="{% url 'accounting' %}?tab=setup" aria-current="page">Setup</a></nav>
+  <nav class="subnav" aria-label="Accounting"><a href="{% url 'accounting' %}">Overview</a><a href="{% url 'accounting' %}?tab=setup" aria-current="page">Setup</a><a href="{% url 'accounting_lines' %}" data-testid="accounting-lines-link">Expense and income lines</a></nav>
   <form method="post" action="{% url 'accounting' %}" class="accounting-setup" data-testid="accounting-setup">{% csrf_token %}<input type="hidden" name="section" value="setup">
     {% include "partials/form_errors.html" %}
     <p class="small muted">Type the account number and name as they appear in your accounting package, e.g. "1000 Operating cash". Leave a box empty to use the standard account shown in it. Expenses use each invoice's category code.</p>

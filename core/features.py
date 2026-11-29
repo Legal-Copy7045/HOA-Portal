@@ -335,7 +335,18 @@ FEATURES: list[Feature] = [
             "year_end_package",
             "tax_worksheet",
             "tax_download",
+            "audit_exports",
+            "audit_export_download",
         },
+    ),
+    # Financial anomaly checks (D106): explainable daily rules.
+    _f(
+        "anomaly_checks",
+        "Financial anomaly checks",
+        "A daily check of the books with plain rules: duplicate invoices, payments soon after "
+        "a payee change, unusual amounts, large owner credits, bank balances without lines, "
+        "funds below zero and more. The board reviews each finding.",
+        {"anomalies", "anomaly_detail"},
     ),
     # --- Finance gaps (D75-D78) ---
     _f(

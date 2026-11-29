@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Anomaly checks · {{ SITE_NAME }}{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "finance_overview" %}Anomaly checks</nav>
+  <div class="page-head"><div><h1>Anomaly checks</h1>
+    <p class="subtitle">Each day the portal checks the books with plain rules (duplicate invoices, payments soon after a payee change, unusual amounts, large credits, bank balances without lines, funds below zero, postings at odd hours, reversals, check gaps). A board member dismisses each finding with a reason or opens a task; nobody decides one about their own action. The thresholds are on the setup wizard's Anomaly checks step.</p></div>
+    {% if can_run %}<div class="actions"><form method="post">{% csrf_token %}<button type="submit" class="secondary">{% icon "refresh" %} Run the checks now</button></form></div>{% endif %}</div>
+  <nav class="tabs" aria-label="Show"><a href="?show=open"{% if show == "open" %} aria-current="page"{% endif %}>Open</a><a href="?show=all"{% if show != "open" %} aria-current="page"{% endif %}>All</a></nav>
+  {% if rows %}<ul class="list" data-testid="anomaly-list">{% for r in rows %}<li><div class="todo-icon">{% icon "alert" %}</div><div class="grow"><a class="title" href="{% url 'anomaly_detail' r.f.pk %}">{{ r.f.title }}</a><div class="small muted">{{ r.label }} · found {{ r.f.found_on|date:"M j, Y" }}{% if r.own %} · about your own action or home{% endif %}</div></div>{% if r.f.decision %}<span class="status">{{ r.f.decision.get_outcome_display }}</span>{% else %}<span class="status tone-{% if r.f.severity == 'danger' %}danger{% else %}warning{% endif %}">Open</span>{% endif %}</li>{% endfor %}</ul>
+  {% else %}{% include "partials/empty.html" with icon="check" title="Nothing unusual found" %}{% endif %}
+{% endblock %}

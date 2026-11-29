@@ -1352,7 +1352,7 @@ def fiscal_months(fiscal_year: int) -> list[tuple[int, int]]:
 
 
 def create_budget(*, fiscal_year: int, actor, request=None) -> Budget:
-    require(actor, "budget.manage")
+    require(actor, "budget.draft")  # the manager drafts; the board adopts (D115)
     try:
         budget = Budget.objects.create(fiscal_year=fiscal_year)
     except IntegrityError as exc:
@@ -1377,14 +1377,18 @@ def add_line(
     income_source: str = "",
     actor,
     request=None,
+    month_cents: list[int] | None = None,
+    role: str = "",
 ) -> BudgetLine:
-    require(actor, "budget.manage")
+    require(actor, "budget.draft")
     if budget.status != BudgetStatus.DRAFT:
-        raise LedgerError(
-            "An adopted budget cannot be changed; adopt a revised budget for a "
-            "new year or record a board resolution."
-        )
-    if kind == LineKind.EXPENSE and category is None:
+        raise LedgerError("An adopted budget cannot be changed; restate it by board resolution.")
+    from ledger import budget_versions
+
+    annual_cents, month_cents = budget_versions.clean_amounts(annual_cents, month_cents)
+    if role and role not in budget_versions.ROLES:
+        raise LedgerError("Choose what the line is for.")
+    if kind == LineKind.EXPENSE and category is None and not role:
         raise LedgerError("Expense lines need an expense category.")
     if kind == LineKind.INCOME and income_source not in IncomeSource.values:
         raise LedgerError("Income lines need an income source.")
@@ -1395,6 +1399,8 @@ def add_line(
         annual_cents=annual_cents,
         category=category,
         income_source=income_source,
+        month_cents=month_cents,
+        role=role,
     )
     record_event(
         "budget.line_added",
@@ -1407,12 +1413,20 @@ def add_line(
 
 
 def adopt_budget(budget: Budget, *, actor, request=None) -> Budget:
-    require(actor, "budget.manage")
+    """Adopt a draft (board only, D115): its figures are kept as version 1
+    (append-only) and the reserve contribution line becomes the reserve
+    plan's annual contribution."""
+    require(actor, "budget.adopt")
     if budget.status != BudgetStatus.DRAFT or not budget.lines.exists():
         raise LedgerError("Only a draft budget with lines can be adopted.")
-    Budget.objects.filter(pk=budget.pk).update(
-        status=BudgetStatus.ADOPTED, adopted_on=timezone.localdate(), adopted_by=actor
-    )
+    from ledger import budget_versions
+
+    with transaction.atomic():
+        Budget.objects.filter(pk=budget.pk).update(
+            status=BudgetStatus.ADOPTED, adopted_on=timezone.localdate(), adopted_by=actor
+        )
+        budget.refresh_from_db()
+        budget_versions.record_adopted(budget, actor=actor, request=request)
     record_event(
         "budget.adopted",
         actor=actor,
@@ -1912,7 +1926,15 @@ def budget_summary(budget: Budget) -> dict:
     lines = list(budget.lines.all())
     income = sum(line.annual_cents for line in lines if line.kind == "income")
     expense = sum(line.annual_cents for line in lines if line.kind != "income")
-    return {"lines": lines, "income": income, "expense": expense, "net": income - expense}
+    reserve = sum(line.annual_cents for line in lines if line.kind != "income" and line.role)
+    return {
+        "lines": lines,
+        "income": income,
+        "expense": expense,
+        "reserve": reserve,
+        "operating_expense": expense - reserve,
+        "net": income - expense,
+    }
 
 
 def send_budget_notice(budget: Budget, *, stage: str, actor, request=None) -> dict:

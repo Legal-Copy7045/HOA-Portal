@@ -126,3 +126,37 @@ def payment_plans(timestamp: int) -> dict:
     from ledger.payment_plans import check_plans
 
     return check_plans()
+
+
+# --- Release 0.49.0 (D105, D106, D115) ------------------------------------------------------
+
+
+@app.task(queue="maintenance", queueing_lock="audit_export")
+def build_audit_export(export_id: int) -> int:
+    """Build one requested audit export (D105); never twice."""
+    from ledger.books import audit_export
+    from ledger.models import AuditExport
+
+    export = AuditExport.objects.filter(pk=export_id).first()
+    if export is None:
+        return 0
+    return int(audit_export.build(export).ok)
+
+
+@app.periodic(cron="13 9 * * *")  # daily, about 04:13 site time
+@app.task(queue="maintenance", queueing_lock="anomaly_checks")
+def anomaly_checks(timestamp: int) -> int:
+    """The financial anomaly checks (D106): new findings, one board email."""
+    from ledger.anomalies import run
+
+    found = run()
+    return found.found if found else 0
+
+
+@app.periodic(cron="7 10 * * *")  # daily; acts once a fiscal year (D115)
+@app.task(queue="maintenance", queueing_lock="reserve_year_end")
+def reserve_year_end(timestamp: int) -> int:
+    """After a fiscal year ends: record the reserve above the board's minimum."""
+    from ledger.reserve_minimum import find_year_end
+
+    return 1 if find_year_end() else 0

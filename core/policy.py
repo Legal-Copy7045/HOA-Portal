@@ -172,6 +172,10 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # Deposits, reconciliation, chart of accounts: data entry (manager) or board.
     "accounting.manage": frozenset({BOARD, MANAGER}),
     "budget.manage": frozenset({BOARD}),
+    # D115: the manager drafts budgets (lines, months, Balance to Zero); adopting
+    # and restating by board resolution are the board's.
+    "budget.draft": frozenset({BOARD, MANAGER}),
+    "budget.adopt": frozenset({BOARD}),
     "budget.view_owner": ACCOUNT_VIEWERS | {BOARD, MANAGER, AUDITOR},
     "collections.manage": frozenset({BOARD, MANAGER}),
     "collections.refer": frozenset({BOARD}),
@@ -328,6 +332,13 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "books.reconcile_match": frozenset({BOARD}),
     "statements.view": frozenset({BOARD, MANAGER, AUDITOR}),
     "books.package": frozenset({BOARD, AUDITOR}),
+    # The on-demand audit export (D105): board and auditor, like the package.
+    "books.audit_export": frozenset({BOARD, AUDITOR}),
+    # Financial anomaly checks (D106): the manager and the auditor see the
+    # findings; only a board member dismisses one or opens a task.
+    "anomaly.view": frozenset({BOARD, MANAGER, AUDITOR}),
+    "anomaly.run": frozenset({BOARD, MANAGER}),
+    "anomaly.decide": frozenset({BOARD}),
     # Tax worksheet, 1099 files and copies (D71-tax).
     "tax.view": frozenset({BOARD, AUDITOR}),
     # --- Finance options (D80-D85), each an optional feature ---

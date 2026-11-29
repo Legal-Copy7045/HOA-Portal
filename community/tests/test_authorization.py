@@ -328,6 +328,9 @@ MEMBER_READS = {
                 "reserves.view_summary",
                 "bank_feed.view",
                 "disbursement.view",
+                # 0.49.0: the audit export (D105) and the anomaly findings (D106).
+                "books.audit_export",
+                "anomaly.view",
                 # D72: Renewals (read only) and document access history.
                 "rolemap.view",  # the role map (D113)
                 "renewals.view",

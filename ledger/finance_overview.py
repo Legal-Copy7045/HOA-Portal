@@ -269,6 +269,21 @@ def _insurance_claims(ctx) -> str:
     return f"{_n(n, 'open claim')}." if n else "No open claims."
 
 
+def _anomalies(ctx) -> str:
+    from ledger.anomalies import overview_line
+
+    return overview_line(ctx.user)
+
+
+def _audit_export(ctx) -> str:
+    from ledger.models import AuditExport
+
+    last = AuditExport.objects.first()
+    if last is None:
+        return "Any period, for the accountant or auditor."
+    return f"Last asked for {last.label}."
+
+
 @dataclass(frozen=True)
 class Card:
     group: str
@@ -425,6 +440,16 @@ CARDS: tuple[Card, ...] = (
         BOOKS, "Accounting", "accounting", "receipt", "finance.view", _accounting, ("accounting",)
     ),
     Card(BOOKS, "Bank feed", "bank_feed", "activity", "bank_feed.view", _bank_feed, ("bank_feed",)),
+    # D106: the daily financial checks.
+    Card(
+        BOOKS,
+        "Anomaly checks",
+        "anomalies",
+        "alert",
+        "anomaly.view",
+        _anomalies,
+        ("anomalies",),
+    ),
     Card(BOOKS, "Reports", "reports", "chart", "reports.view", _reports, ("reports",)),
     # Planning
     Card(PLANNING, "Budgets", "budgets", "chart", "finance.view", _budgets, ("budgets",)),
@@ -476,6 +501,16 @@ CARDS: tuple[Card, ...] = (
         anchor="#package",
     ),
     Card(YEAR_END, "Tax worksheet", "tax_worksheet", "file", "tax.view", _tax, ("tax_worksheet",)),
+    # D105: the on-demand audit export.
+    Card(
+        YEAR_END,
+        "Audit export",
+        "audit_exports",
+        "download",
+        "books.audit_export",
+        _audit_export,
+        (),
+    ),
 )
 URL_NAMES = tuple(dict.fromkeys(c.url_name for c in CARDS))
 
@@ -562,6 +597,7 @@ def build(request) -> dict:
                 "url": reverse("ledger_home"),
             },
         ]
+    tiles += _reserve_minimum_tile(request)
     return {
         **_fund_strip(request),
         "groups": [
@@ -573,6 +609,32 @@ def build(request) -> dict:
         "waiting": sum(r["count"] for r in rows),
         "today": timezone.localdate(),
     }
+
+
+def _reserve_minimum_tile(request) -> list[dict]:
+    """D115: the reserve balance against the board's minimum."""
+    from core.templatetags.portal import cents
+
+    if not features.enabled("reserves", request) or not policy.can(request.user, "reserves.view"):
+        return []
+    from ledger import reserve_minimum
+
+    st = reserve_minimum.status()
+    if st is None:
+        return []
+    return [
+        {
+            "label": "Reserve against its minimum",
+            "value": cents(st["balance_cents"]),
+            "hint": (
+                f"{cents(-st['above_cents'])} below the minimum of "
+                if st["below"]
+                else f"{cents(st['above_cents'])} above the minimum of "
+            )
+            + cents(st["minimum"].amount_cents),
+            "url": reverse("reserve_plan") + "#minimum",
+        }
+    ]
 
 
 def _fund_strip(request) -> dict:

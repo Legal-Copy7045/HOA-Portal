@@ -222,6 +222,25 @@ def save_settings(
     return plan
 
 
+def set_budgeted_contribution(cents: int, *, fiscal_year: int, actor, request=None):
+    """The adopted (or restated) budget's reserve contribution becomes the
+    plan's annual contribution (D115): one figure, from the budget."""
+    plan = ReservePlanSettings.get()
+    if plan.annual_contribution_cents == cents:
+        return plan
+    plan.annual_contribution_cents = max(0, int(cents))
+    plan.updated_by = _user(actor)
+    plan.updated_at = timezone.now()
+    plan.save()
+    record_event(
+        "reserves.contribution_from_budget",
+        actor=_user(actor),
+        request=request,
+        metadata={"fiscal_year": fiscal_year, "annual_contribution_cents": cents},
+    )
+    return plan
+
+
 @transaction.atomic
 def adopt(*, actor, request=None) -> ReserveStudySnapshot:
     """Record the current plan as adopted by the board (append-only)."""
@@ -230,8 +249,7 @@ def adopt(*, actor, request=None) -> ReserveStudySnapshot:
         raise ReserveError("A board member adopts the reserve plan.")
     result, balance = current_projection()
     inputs = result.inputs
-    if not inputs.components:
-        raise ReserveError("Add at least one active component before adopting the plan.")
+    # D115: components are optional; a plan may only hold a minimum balance.
     snapshot = ReserveStudySnapshot.objects.create(
         adopted_on=timezone.localdate(),
         adopted_by=actor,

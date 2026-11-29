@@ -556,6 +556,18 @@ PROTECTED = {
     "signature_original": ("GET", None),
     "signature_signed": ("GET", None),
     "signature_sign": ("GET", None),
+    # Release 0.49.0: audit export (D105, board and auditor), anomaly checks
+    # (D106, board, manager and auditor read; board decides), budgets and the
+    # reserve minimum (D115, the manager drafts, the board adopts), expense
+    # lines on the accounting setup. Owners get 403/404 everywhere.
+    "audit_exports": ("GET", None),
+    "audit_export_download": ("GET", None),
+    "anomalies": ("POST", None),
+    "anomaly_detail": ("POST", None),
+    "budget_action": ("POST", "budget"),
+    "budget_versions": ("GET", "budget"),
+    "reserve_minimum_action": ("POST", None),
+    "accounting_lines": ("POST", None),
 }
 # Pages refused before their record is looked up: any id will do (D72).
 PK_ONE = {
@@ -568,6 +580,8 @@ PK_ONE = {
     "signature_original",
     "signature_signed",
     "signature_sign",
+    "audit_export_download",
+    "anomaly_detail",
 }
 
 

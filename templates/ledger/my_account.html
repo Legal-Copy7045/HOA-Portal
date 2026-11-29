@@ -10,7 +10,7 @@
       <div class="card-head"><div>{% home_title a.lot "h2" %}</div>
         <div class="balance {% if a.statement.balance > 0 %}is-due{% else %}is-clear{% endif %}">
           <div class="small muted">{% if a.statement.balance > 0 %}Amount due{% elif a.statement.balance < 0 %}Credit on account{% else %}Balance{% endif %}</div>
-          <div class="amount-big">{% if a.statement.balance > 0 %}{{ a.statement.balance|cents }}{% elif a.statement.balance < 0 %}{{ a.statement.balance|cents|cut:"-" }}{% else %}Paid up{% endif %}</div>
+          <div class="amount-big">{% if a.statement.balance > 0 %}{{ a.statement.balance|cents }}{% elif a.statement.balance < 0 %}{{ a.statement.balance|cents|cut:"-" }} credit{% else %}$0.00{% endif %}</div>
           {% if a.statement.balance > 0 and a.due.due_on %}<div class="small" data-testid="due-by">{% if a.due.past_due %}<span class="status tone-danger">Past due since {{ a.due.due_on|date:"M j, Y" }}</span>{% else %}Due by {{ a.due.due_on|date:"M j, Y" }}{% endif %}</div>{% endif %}
         </div>
       </div>
