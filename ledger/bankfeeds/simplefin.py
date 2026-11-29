@@ -64,7 +64,7 @@ REAUTH_STATUSES = {401, 403}
 
 WORDS = {
     "not_configured": "SimpleFIN is not set up (Keys and connections).",
-    "bad_token": "That is not a SimpleFIN Setup Token.",
+    "bad_token": "That is not a SimpleFIN Setup Token.",  # nosec B105 - an error message
     "bad_access": "The saved SimpleFIN access is not usable; enter a new Setup Token.",
     "host": "SimpleFIN may only be reached at the SimpleFIN Bridge host.",
     "claimed": "SimpleFIN refused the Setup Token: it was already used or has been revoked. "

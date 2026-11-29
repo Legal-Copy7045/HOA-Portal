@@ -339,7 +339,7 @@ def test_reversal_records_are_append_only_in_the_database(w):
         "ledger_banklinevoid",
     ):
         with pytest.raises(DatabaseError), transaction.atomic(), connection.cursor() as cursor:
-            cursor.execute(f"DELETE FROM {table}")
+            cursor.execute(f"DELETE FROM {table}")  # nosec B608 - the fixed names above
     with pytest.raises(DatabaseError), transaction.atomic(), connection.cursor() as cursor:
         cursor.execute("UPDATE ledger_importbatch SET line_count = 0")
     assert BankLineVoid.objects.count() == HOMES
