@@ -19,7 +19,7 @@
   {% if with_balance and paid_up_count %}<p class="small muted" data-testid="hidden-paid-up">{{ paid_up_count }} paid-up home{{ paid_up_count|pluralize }} not shown.</p>{% endif %}
   <div class="table-card"><div class="table-wrap"><table class="stack-sm one-line">
     <thead><tr><th>Home</th><th class="num">Balance</th></tr></thead>
-    <tbody>{% for lot, bal in rows %}<tr class="row-link"><td class="cell-title"><a class="row-main" href="{% url 'lot_ledger' lot.pk %}">{{ lot.label }}</a></td><td class="num">{% if bal > 0 %}<span class="status tone-warning">{{ bal|cents }} due</span>{% elif bal < 0 %}<span class="status tone-success">{{ bal|cents|cut:"-" }} credit</span>{% else %}<span class="muted">Paid up</span>{% endif %}</td></tr>
+    <tbody>{% for lot, bal in rows %}<tr class="row-link"><td class="cell-title"><a class="row-main" href="{% url 'lot_ledger' lot.pk %}">{{ lot.label }}</a></td><td class="num">{% if bal > 0 %}<span class="status tone-warning">{{ bal|cents }} due</span>{% elif bal < 0 %}<span class="status tone-success">{{ bal|cents|cut:"-" }} credit</span>{% else %}<span class="muted" data-testid="balance-zero">$0.00</span>{% endif %}</td></tr>
     {% empty %}<tr><td colspan="2">{% include "partials/empty.html" with icon="check-circle" title="Every home is paid up" %}</td></tr>{% endfor %}</tbody>
   </table></div></div>
   </div>

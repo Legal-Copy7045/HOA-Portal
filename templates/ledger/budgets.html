@@ -4,25 +4,11 @@
 {% block content %}
   <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "finance_overview" %}Budgets</nav>
   {% include "ledger/finance_nav.html" %}
-  <div class="page-head"><div><h1>Budgets</h1><p class="subtitle">Fiscal year starts January 1. Adopted budgets are locked.</p></div></div>
-  <div class="split">
-    <section class="card">
-      <h2>Budgets</h2>
-      {% if budgets %}<ul class="list">{% for b in budgets %}<li><div class="todo-icon">{% icon "chart" %}</div><a class="grow title" href="{% url 'budget_detail' b.pk %}">FY{{ b.fiscal_year }}</a>{% status b.status %}</li>{% endfor %}</ul>
-      {% else %}{% include "partials/empty.html" with icon="chart" title="No budgets yet" %}{% endif %}
-      {% if can_manage and latest %}<form method="post" action="{% url 'budget_prepare' %}" class="form-grid" data-testid="prepare-budget">{% csrf_token %}<input type="hidden" name="source" value="{{ latest.pk }}">
-        <h3>Start next year's budget</h3><p class="small muted">A draft for FY{{ latest.fiscal_year|add:1 }} filled in from FY{{ latest.fiscal_year }}, with the reserve contribution from the adopted reserve plan and the monthly {% term "term" %} it needs per home.</p>
-        <div class="field"><label for="basis">Start each line from</label><select id="basis" name="basis"><option value="budget">This year's budget</option><option value="actual">This year's actual spending</option><option value="higher">The higher of the two</option></select></div>
-        <div class="field"><label for="increase">Increase (%)</label><input id="increase" name="increase" value="0" inputmode="decimal" size="5"></div>
-        <div class="field"><label><input type="checkbox" name="reserve" value="1" checked> Reserve contribution from the adopted reserve plan</label></div>
-        <div class="form-actions"><button type="submit">Start FY{{ latest.fiscal_year|add:1 }} budget</button></div></form>{% endif %}
-      {% if can_manage %}<form method="post" class="inline-form">{% csrf_token %}<div><label for="fy">New budget for fiscal year</label><input id="fy" name="fiscal_year" value="{{ year }}" inputmode="numeric" size="6"></div><button type="submit">Create</button></form>{% endif %}
-    </section>
-    <section class="card">
-      <h2>Expense categories</h2>
-      {% if categories %}<ul class="list">{% for c in categories %}<li><span class="muted nowrap">{{ c.code }}</span><span class="grow">{{ c.name }}</span></li>{% endfor %}</ul>
-      {% else %}<p class="muted">None yet. Invoices need a category.</p>{% endif %}
-      {% if can_manage %}<form method="post" class="inline-form">{% csrf_token %}<div><label for="cc">Code</label><input id="cc" name="code" placeholder="5100" size="6"></div><div class="grow"><label for="cn">Name</label><input id="cn" name="name" placeholder="Pond maintenance"></div><button type="submit" class="secondary">Add</button></form>{% endif %}
-    </section>
+  <div class="page-head"><div><h1>Budgets</h1><p class="subtitle">One tile per fiscal year: this year's budget and next year's are kept apart. Adopted budgets are locked and change only by restatement (board resolution). Expense lines are on <a href="{% url 'accounting_lines' %}">Accounting: expense and income lines</a>.</p></div></div>
+  <div class="grid grid-2 budget-tiles" data-testid="budget-tiles">
+    {% for t, prepare in tile_pairs %}{% include "ledger/_budget_tile.html" with t=t prepare=prepare %}{% endfor %}
   </div>
+  {% if later %}<section class="card"><h2>Later years</h2><div class="grid grid-2">{% for t in later %}{% include "ledger/_budget_tile.html" with t=t %}{% endfor %}</div></section>{% endif %}
+  {% if past %}<details class="panel" data-testid="past-budgets"><summary>Past budgets ({{ past|length }})</summary><div class="panel-body grid grid-2">{% for t in past %}{% include "ledger/_budget_tile.html" with t=t %}{% endfor %}</div></details>{% endif %}
+  {% if can_draft %}<details class="panel" data-testid="other-year"><summary>Other year…</summary><div class="panel-body"><p class="small muted">For an unusual year only (a short first year, a missing past year). Next year's budget is started from its tile above.</p><form method="post" class="inline-form">{% csrf_token %}<div><label for="fy">Empty budget for fiscal year</label><input id="fy" name="fiscal_year" inputmode="numeric" size="6"></div><button type="submit" class="secondary">Create</button></form></div></details>{% endif %}
 {% endblock %}

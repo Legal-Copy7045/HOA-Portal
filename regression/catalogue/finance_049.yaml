@@ -1,0 +1,36 @@
+# Release 0.49.0: the audit export (D105), financial anomaly checks (D106),
+# and the owner's budget and reserve requests (D115).
+- feature: "Audit export (D105): any fiscal year or dates, built by the worker, every part (GL detail, trial balance per fund at zero, aging by account, payouts, unexplained lines, adjustments, audit log, document index), manifest signed and verified, tampering found, owners by address and account only"
+  since: "0.49"
+  docs: docs/decisions.md
+  match: ["^unit:ledger/tests/test_audit_export\\.py::test_(export_has|trial_balance|tampering|owners_appear|period_is_checked|a_failure)"]
+- feature: "Audit export: board and auditor only (manager and owners refused), request, build and download audited, the page queues only the id, append-only, one result per request"
+  since: "0.49"
+  match: ["^unit:ledger/tests/test_audit_export\\.py::test_(request_and_download|the_page_queues|records_are_append_only)", "^unit:core/tests/test_url_matrix\\.py::test_.*audit_export"]
+- feature: "Anomaly rules (D106): fuzzy duplicate invoice numbers, same amount within the window, payment after a payee change, large payment against history, round amount, just under the approval limit, large owner credit, bank balance without lines, negative fund, off hours, unusual actor, approval by the vendor's creator, reversal cluster, check gaps"
+  since: "0.49"
+  match: ["^unit:ledger/tests/test_anomalies\\.py::test_(fuzzy|same_amount|payment_soon|large_payment|round_amount|large_owner|bank_balance|off_hours|unusual_actor|approval_by|reversal_cluster|check_number|negative_fund)"]
+- feature: "Anomaly findings: recorded once, run audited, board email summary; dismissal or task as a new append-only decision; manager and auditor see but never decide; nobody decides a finding about their own action or home; owners see nothing; My items and Finance overview; feature switch; simulation invariant"
+  since: "0.49"
+  match: ["^unit:ledger/tests/test_anomalies\\.py::test_(run_records|board_dismisses|opening_a_task|manager_and_auditor|nobody_decides|a_finding_about|owners_see|my_items|feature_off|run_now|simulation_invariant)", "^unit:core/tests/test_url_matrix\\.py::test_.*anomal"]
+- feature: "Budgets by month (D115): twelve months per line with totals, even spread with the remainder last, edit by month or year; cash-flow forecast reads the months"
+  since: "0.49"
+  match: ["^unit:ledger/tests/test_budget_049\\.py::test_(monthly_lines|save_line|cashflow_reads)"]
+- feature: "Balance to Zero (D115): surplus becomes the reserve contribution (and the reserve plan's), shortfall raised by the assessment or a special assessment line as chosen; operating budget nets to zero"
+  since: "0.49"
+  match: ["^unit:ledger/tests/test_budget_049\\.py::test_balance_to_zero", "^unit:ledger/tests/test_budget_049\\.py::test_adoption_keeps"]
+- feature: "Budget drafts and restatement (D115): the manager drafts, the board adopts and restates by resolution with an effective date and reason; adopted versions append-only, past months kept, versions compared; owners refused"
+  since: "0.49"
+  match: ["^unit:ledger/tests/test_budget_049\\.py::test_(manager_drafts|adoption_keeps|restatement|budget_pages)", "^unit:core/tests/test_url_matrix\\.py::test_.*budget_(action|versions)"]
+- feature: "Reserve minimum (D115): plan without components, board minimum with a resolution, year-end excess found once, proposed as surplus credits that post only after board approval, cents exact; Reserve page and Finance overview"
+  since: "0.49"
+  match: ["^unit:ledger/tests/test_budget_049\\.py::test_(reserve_plan_adopts|minimum_is|year_end_excess|nothing_above|reserve_page)", "^unit:core/tests/test_url_matrix\\.py::test_.*reserve_minimum"]
+- feature: "Accounting setup expense and income lines (D115): created and edited with the budget's service, one list; board only"
+  since: "0.49"
+  match: ["^unit:ledger/tests/test_budget_049\\.py::test_accounting_setup", "^unit:core/tests/test_url_matrix\\.py::test_.*accounting_lines"]
+- feature: "Budgets page tiles (D115): current and next year apart with status, totals, assessment per home and their own actions; past years folded; Start next year only into an empty slot; the manager cannot adopt"
+  since: "0.49"
+  match: ["^unit:ledger/tests/test_budget_049\\.py::test_budgets_page_has_a_tile_per_year"]
+- feature: "Owner balances shown as amounts, never 'Paid up' ($0.00, '$40.00 credit', the amount owed)"
+  since: "0.49"
+  match: ["^unit:ledger/tests/test_budget_049\\.py::test_owner_accounts_show_the_balance", "^unit:ledger/tests/test_ledger\\.py::test_new_owner_starts_clean"]

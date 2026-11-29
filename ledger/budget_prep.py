@@ -231,6 +231,7 @@ def prepare_next(
                 "name": RESERVE_NAME,
                 "category": reserve_cat,
                 "annual_cents": reserve_cents,
+                "role": "reserve",  # the equity contribution, shown apart (D115)
             }
         )
     fake = [
@@ -263,6 +264,7 @@ def prepare_next(
                 annual_cents=p["annual_cents"],
                 category=p.get("category"),
                 income_source=p.get("income_source", ""),
+                role=p.get("role", ""),
                 actor=actor,
                 request=request,
             )

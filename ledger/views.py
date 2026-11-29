@@ -824,8 +824,9 @@ class LineForm(forms.Form):
 def budgets(request):
     _finance(request)
     if request.method == "POST":
-        policy.require(request.user, "budget.manage")
+        policy.require(request.user, "budget.draft")
         if "code" in request.POST:
+            policy.require(request.user, "budget.manage")
             from operations import services as ops
 
             try:
@@ -849,18 +850,68 @@ def budgets(request):
             "Budget created.",
         )
         return redirect("budget_detail", pk=budget.pk) if budget else redirect("budgets")
-    return render(
-        request,
-        "ledger/budgets.html",
-        {
-            "budgets": Budget.objects.all(),
-            # D78: "Start next year's budget" from the latest one.
-            "latest": _prepare_source(),
-            "categories": ExpenseCategory.objects.all(),
-            "year": timezone.localdate().year + 1,
-            "can_manage": policy.can(request.user, "budget.manage"),
-        },
-    )
+    ctx = _budget_tiles(request)
+    ctx["tile_pairs"] = [
+        (ctx["current"], ctx["prepare_current"]),
+        (ctx["next"], ctx["prepare_next"]),
+    ]
+    return render(request, "ledger/budgets.html", ctx)
+
+
+def _budget_tiles(request) -> dict:
+    """The Budgets page (0.49.0): one tile per fiscal year, the current and
+    next years apart and labelled, older years folded under Past budgets."""
+    from ledger import budget_versions
+    from ledger.books.periods import fiscal_year_of
+    from ledger.budget_prep import homes
+
+    current = fiscal_year_of(timezone.localdate())
+    count = homes()
+
+    def tile(budget, label, year=None):
+        if budget is None:
+            return {"label": label, "budget": None, "year": year}
+        s = budget_versions.summary(budget)
+        assessments = sum(
+            x.annual_cents
+            for x in budget.lines.all()
+            if x.kind == LineKind.INCOME and x.income_source == IncomeSource.ASSESSMENTS
+        )
+        return {
+            "label": label,
+            "budget": budget,
+            "s": s,
+            "per_home_month": -(-assessments // (count * 12)) if count and assessments else 0,
+            "versions": budget.versions.count(),
+        }
+
+    by_year = {b.fiscal_year: b for b in Budget.objects.all()}
+    return {
+        "current_year": current,
+        "current": tile(by_year.get(current), f"Current year \u2013 FY{current}", current),
+        "next": tile(by_year.get(current + 1), f"Next year \u2013 FY{current + 1}", current + 1),
+        "past": [
+            tile(b, f"FY{b.fiscal_year}")
+            for y, b in sorted(by_year.items(), reverse=True)
+            if y < current
+        ],
+        "later": [
+            tile(b, f"FY{b.fiscal_year}") for y, b in sorted(by_year.items()) if y > current + 1
+        ],
+        # D78: "Start next year's budget": only into an empty slot, from the
+        # year before it (with lines).
+        "prepare_next": _with_lines(by_year.get(current)) if current + 1 not in by_year else None,
+        "prepare_current": _with_lines(by_year.get(current - 1))
+        if current not in by_year
+        else None,
+        "can_manage": policy.can(request.user, "budget.manage"),
+        "can_draft": policy.can(request.user, "budget.draft"),
+        "can_adopt": policy.can(request.user, "budget.adopt"),
+    }
+
+
+def _with_lines(budget):
+    return budget if budget is not None and budget.lines.exists() else None
 
 
 def _prepare_source():
@@ -873,8 +924,9 @@ def budget_detail(request, pk):
     _finance(request)
     budget = get_object_or_404(Budget, pk=pk)
     if request.method == "POST":
-        policy.require(request.user, "budget.manage")
+        policy.require(request.user, "budget.draft")
         if request.POST.get("notice") in ("proposed", "adopted"):
+            policy.require(request.user, "budget.manage")
             result = _flash(
                 request,
                 lambda: services.send_budget_notice(
@@ -914,6 +966,7 @@ def budget_detail(request, pk):
             "report": services.budget_vs_actual(budget),
             "form": LineForm(),
             "can_manage": policy.can(request.user, "budget.manage"),
+            **_budget_049(request, budget),
             "reserve": _reserve_suggestion(request),
             # Paper copies of a notice already emailed (D55).
             "paper_homes": _paper_homes(request.user)
@@ -921,6 +974,22 @@ def budget_detail(request, pk):
             else None,
         },
     )
+
+
+def _budget_049(request, budget) -> dict:
+    """D115: the operating budget's balance, line editing and restatement."""
+    from ledger import budget_versions
+    from ledger.views_049 import _resolutions
+
+    return {
+        "bal": budget_versions.summary(budget),
+        "edit_lines": budget_versions.lines_of(budget),
+        "can_draft": policy.can(request.user, "budget.draft"),
+        "can_adopt": policy.can(request.user, "budget.adopt"),
+        "resolutions": _resolutions() if budget.status != "draft" else [],
+        "version_count": budget.versions.count(),
+        "month_numbers": list(range(1, 13)),
+    }
 
 
 def _paper_homes(user):

@@ -17,6 +17,21 @@
   {% else %}<div class="alert warning">{% icon "alert" %}<span>No reserve plan has been adopted yet. Owners see nothing until the board records one as adopted.</span></div>{% endif %}
   {% if result.first_negative_year %}<div class="alert danger">{% icon "alert" %}<span>At the current contribution the reserve fund drops below zero in <strong>{{ result.first_negative_year }}</strong> (lowest {{ result.lowest_end_cents|cents }} in {{ result.lowest_year }}).</span></div>{% endif %}
 
+  {# D115: a minimum reserve balance; components are optional. #}
+  <section class="card" id="minimum" data-testid="reserve-minimum"><h2>Minimum reserve balance</h2>
+    {% if minimum %}<p>The board holds at least <strong>{{ minimum.minimum.amount_cents|cents }}</strong> in reserve ({% if minimum.minimum.resolution %}Resolution {{ minimum.minimum.resolution.number }}{% else %}{{ minimum.minimum.resolution_ref }}{% endif %}, from {{ minimum.minimum.effective_on|date:"M j, Y" }}). The reserve holds <strong>{{ minimum.balance_cents|cents }}</strong>{% if minimum.source == "books" %} (the books' reserve fund){% else %} (the balance typed below){% endif %}: {% if minimum.below %}<span class="status tone-danger">{{ minimum.above_cents|cents }} below the minimum</span>{% else %}<span class="status tone-success">{{ minimum.above_cents|cents }} above it</span>{% endif %}.</p>
+      <p class="small muted">After each fiscal year ends, the amount above the minimum is put on My items to propose as statement credits to the homes (split as Community settings say for a surplus); the credits post only after the board approves them on Disbursements.</p>
+    {% else %}<p class="muted">No minimum is set. A reserve plan needs no components: the board may simply hold a minimum balance.</p>{% endif %}
+    {% if budget_contribution %}<p class="small">FY{{ budget_contribution.fiscal_year }} budget's reserve contribution: <strong>{{ budget_contribution.cents|cents }}</strong> (from the adopted budget's Balance to Zero).</p>{% endif %}
+    {% for e in excess_waiting %}<div class="alert info">{% icon "info" %}<span>FY{{ e.fiscal_year }} ended with {{ e.balance_cents|cents }}: <strong>{{ e.excess_cents|cents }}</strong> above the minimum of {{ e.minimum_cents|cents }}.</span>{% if can_propose %}<form method="post" action="{% url 'reserve_minimum_action' %}">{% csrf_token %}<input type="hidden" name="action" value="propose"><input type="hidden" name="excess" value="{{ e.pk }}"><button type="submit">Propose the credits</button></form>{% endif %}</div>{% endfor %}
+    {% if can_manage %}<form method="post" action="{% url 'reserve_minimum_action' %}" class="form-grid">{% csrf_token %}<input type="hidden" name="action" value="adopt">
+      <div class="field"><label for="rmin">Minimum to hold ($; 0 ends it)</label><input id="rmin" name="amount" inputmode="decimal" required></div>
+      <div class="field"><label for="rmres">Board resolution</label><select id="rmres" name="resolution"><option value="">Typed below</option>{% for r in resolutions %}<option value="{{ r.pk }}">{{ r.number }}: {{ r.title }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="rmref">Or its reference</label><input id="rmref" name="resolution_ref"></div>
+      <div class="field"><label for="rmeff">From</label><input id="rmeff" name="effective_on" type="date"></div>
+      <div class="form-actions"><button type="submit" class="secondary">Record the minimum</button></div></form>{% endif %}
+  </section>
+
   <div class="grid grid-4">
     <div class="stat"><div class="label">Percent funded today</div><div class="value">{% if result.percent_funded is None %}-{% else %}{{ result.percent_funded }}%{% endif %}</div><div class="hint">Balance compared with the fully funded balance of {{ result.fully_funded_cents|cents }}</div></div>
     <div class="stat"><div class="label">Reserve balance</div><div class="value">{{ balance.cents|cents }}</div><div class="hint">{% if balance.source == "typed" %}Typed by the board{% elif balance.source == "letters" %}From Letters and certificates (resale certificate){% else %}Not entered yet{% endif %}{% if balance.as_of %}, as of {{ balance.as_of|short_date }}{% endif %}</div></div>

@@ -5,6 +5,50 @@ description, a name or an address."""
 from audit.actions import _spec, register
 
 SPECS = [
+    # Audit export (D105)
+    _spec("books.audit_export_requested", "Audit export requested", "starts_on", "ends_on"),
+    _spec(
+        "books.audit_export_built", "Audit export built", "files", "documents", "skipped", "days"
+    ),
+    _spec("books.audit_export_failed", "Audit export failed", "error"),
+    _spec("books.audit_export_downloaded", "Audit export downloaded", "files", "size"),
+    # Anomaly checks (D106)
+    _spec("anomaly.run", "Financial anomaly checks ran", "found", "rules"),
+    _spec("anomaly.decided", "Anomaly finding decided", "finding_id", "rule", "outcome"),
+    # Budgets and the reserve minimum (D115)
+    _spec("budget.line_changed", "Budget line changed", "line_id", "annual_cents", "by_month"),
+    _spec("budget.line_removed", "Budget line removed", "line_id"),
+    _spec("budget.balanced", "Budget balanced to zero", "how", "amount_cents"),
+    _spec(
+        "budget.restated",
+        "Budget restated by board resolution",
+        "fiscal_year",
+        "version",
+        "lines",
+        "effective_on",
+    ),
+    _spec("reserves.minimum_adopted", "Reserve minimum recorded", "amount_cents"),
+    _spec(
+        "reserves.contribution_from_budget",
+        "Reserve contribution set from the budget",
+        "fiscal_year",
+        "annual_contribution_cents",
+    ),
+    _spec(
+        "reserves.year_end_found",
+        "Reserve above the minimum found at year end",
+        "fiscal_year",
+        "balance_cents",
+        "minimum_cents",
+        "excess_cents",
+    ),
+    _spec(
+        "reserves.excess_proposed",
+        "Reserve above the minimum proposed as credits",
+        "fiscal_year",
+        "batch_id",
+    ),
+    _spec("category.saved", "Expense category changed", "active"),
     _spec(
         "books.account_saved",
         "Bank account put in the books",

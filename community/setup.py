@@ -135,7 +135,23 @@ STEPS: list[Step] = [
             ("Bank accounts and funds", "books_accounts", "books.setup"),
             ("Bank categories and rules", "books_coding", "books.view"),
             ("Month and year close", "books_close", "books.view"),
+            # D115: expense and income lines of the chart, the same list the budget uses.
+            ("Expense and income lines", "accounting_lines", "budget.manage"),
+            ("Audit export", "audit_exports", "books.audit_export"),
         ),
+    ),
+    # Financial anomaly checks (D106).
+    Step(
+        "anomalies",
+        "Anomaly checks",
+        "The daily financial checks: how far back they look, when two invoices look like "
+        "duplicates, how soon after a payee change a payment is flagged, what counts as an "
+        "unusual amount or a large owner credit, business hours, reversal clusters and check "
+        "number gaps, and whether the board gets an email summary. The checks decide nothing: "
+        "a board member reviews each finding.",
+        groups=("Anomaly checks",),
+        features=("anomaly_checks",),
+        links=(("Anomaly checks", "anomalies", "anomaly.view"),),
     ),
     Step(
         "vendors",

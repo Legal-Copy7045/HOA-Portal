@@ -147,6 +147,8 @@ def seed() -> SeedResult:
     from ledger import demo_finance_options  # finance options (D80-D85)
 
     demo_finance_options.seed()
+    # Release 0.49.0: anomaly findings and a reserve minimum (D106, D115).
+    __import__("ledger.demo_anomalies").demo_anomalies.seed()
     return SeedResult(
         summary=(
             "Demo data created: 44 lots, joint owners on lots 7 and 23, lot 31 "

@@ -162,13 +162,16 @@ def _journal_files(start, end) -> dict[str, bytes]:
     }
 
 
-def _reconciliation_files(fiscal_year: int, who) -> dict[str, bytes]:
+def _reconciliation_files(fiscal_year: int | None, who, months=None) -> dict[str, bytes]:
+    """The month-end reconciliations of the fiscal year (or of ``months``,
+    "YYYY-MM" keys, for the audit export, D105)."""
     from ledger.books import close as books_close
     from ledger.books.models import CloseRun, ExceptionNote, PeriodClose
 
     standing = periods.standing_closes()
     rows = []
-    for key in periods.year_months(fiscal_year):
+    months = list(months) if months is not None else periods.year_months(fiscal_year)
+    for key in months:
         close = standing.get(key)
         if close is not None:
             accounts = close.summary.get("accounts", [])
@@ -212,7 +215,9 @@ def _reconciliation_files(fiscal_year: int, who) -> dict[str, bytes]:
         ],
         rows,
     )
-    keys = set(periods.year_months(fiscal_year)) | {periods.year_key(fiscal_year)}
+    keys = set(months)
+    if fiscal_year is not None:
+        keys.add(periods.year_key(fiscal_year))
     notes = []
     for n in ExceptionNote.objects.filter(period__in=keys).order_by("recorded_at"):
         agreement = getattr(n, "agreement", None)

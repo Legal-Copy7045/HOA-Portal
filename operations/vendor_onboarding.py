@@ -135,7 +135,9 @@ for _spec in (
         frozenset({"submission_id", "decision", "have", "need"}),
     ),
     ActionSpec(
-        "vendor.onboarding_activated", "Vendor approved and active", frozenset({"round_id"})
+        "vendor.onboarding_activated",
+        "Vendor approved and active",
+        frozenset({"round_id", "payee_changed"}),
     ),
     ActionSpec(
         "vendor.onboarding_cancelled", "Vendor onboarding cancelled", frozenset({"round_id"})
@@ -1322,12 +1324,20 @@ def _activate(rnd, submission, *, request=None) -> None:
             vendor_changes["address"] = a["remit_address"]
         if a.get("services"):
             vendor_changes["services"] = a["services"][:200]
+    payee_changed = bool(
+        vendor_changes.get("address")
+        and (vendor.address or "").strip()
+        and vendor_changes["address"].strip() != vendor.address.strip()
+    )
     Vendor.objects.filter(pk=vendor.pk).update(**vendor_changes)
     OnboardingRound.objects.filter(pk=rnd.pk).update(
         status=RoundStatus.APPROVED, status_changed_at=now
     )
     record_event(
-        "vendor.onboarding_activated", request=request, target=vendor, metadata={"round_id": rnd.pk}
+        "vendor.onboarding_activated",
+        request=request,
+        target=vendor,
+        metadata={"round_id": rnd.pk, "payee_changed": payee_changed},
     )
 
 

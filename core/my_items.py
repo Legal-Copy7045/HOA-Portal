@@ -672,6 +672,14 @@ def items_for(user) -> list[Item]:
 
         out.extend(board_items(user))
     # Books and close (D70): exceptions, second agreements and reopens.
+    if can(user, "anomaly.decide"):
+        from ledger.anomalies import board_items as anomaly_items
+
+        out.extend(anomaly_items(user))
+    if can(user, "disbursement.propose"):
+        from ledger.reserve_minimum import board_items as reserve_items
+
+        out.extend(reserve_items(user))
     if can(user, "books.code") or can(user, "books.close"):
         from ledger.books.close import board_items as books_items
 

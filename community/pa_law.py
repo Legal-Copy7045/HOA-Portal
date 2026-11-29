@@ -855,5 +855,42 @@ GUIDES["vendor.w9_retention_years"] = Guide(
 )
 
 
+GROUP_NOTES["Anomaly checks"] = (
+    f"The Act does not prescribe internal controls; it requires financial records detailed "
+    f"enough for resale certificates and reasonably available to owners ({ACT} § 5316). These "
+    f"checks are a board control: they find things to look at and decide nothing."
+)
+for _key in (
+    "anomaly.lookback_days",
+    "anomaly.duplicate_window_days",
+    "anomaly.payee_change_days",
+    "anomaly.history_multiple",
+    "anomaly.history_min_count",
+    "anomaly.large_min_cents",
+    "anomaly.round_amount_cents",
+    "anomaly.just_under_percent",
+    "anomaly.owner_credit_cents",
+    "anomaly.business_hours_start",
+    "anomaly.business_hours_end",
+    "anomaly.unusual_actor_days",
+    "anomaly.reversal_cluster_count",
+    "anomaly.reversal_cluster_days",
+    "anomaly.check_gap_max",
+    "anomaly.email_summary",
+):
+    GUIDES[_key] = Guide(
+        BOARD,
+        "Not covered by the Act; an internal control the board sets (see the group note).",
+        "The default: Board resolution 2027-03 (financial controls).",
+    )
+GUIDES["reserves.year_end_credit"] = Guide(
+    DECLARATION,
+    f"The Act lets the Declaration say what happens to common expense surpluses ({ACT} "
+    f"§ 5313): unless it says otherwise, a surplus is paid to the owners or credited against "
+    f"their future assessments. Reserves the board decides to hold are not surplus.",
+    "On, with a minimum of $150,000: Declaration §8.10; Board resolution 2027-04.",
+)
+
+
 def guide(key: str) -> Guide | None:
     return GUIDES.get(key)

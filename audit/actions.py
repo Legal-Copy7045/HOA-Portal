@@ -386,7 +386,7 @@ _SPECS = [
     _spec("arc.letter_downloaded", "ARC decision letter downloaded"),
     _spec("violation.reported", "Violation reported", "lot_id", "category"),
     _spec("violation.letter_downloaded", "Violation notice downloaded"),
-    _spec("vendor.saved", "Vendor saved"),
+    _spec("vendor.saved", "Vendor saved", "payee_changed"),
     _spec("category.created", "Expense category created"),
     _spec("work_order.created", "Work order created", "priority"),
     _spec("work_order.vendor_set", "Work order vendor set"),

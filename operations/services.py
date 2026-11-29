@@ -71,16 +71,30 @@ from operations.models import (  # noqa: E402
     WorkOrder,
 )
 
+PAYEE_FIELDS = ("name", "address", "email")
+
 
 def save_vendor(*, vendor=None, actor, request=None, **fields) -> Vendor:
     require(actor, "vendor.manage")
     if not (fields.get("name") or "").strip():
         raise OperationsError("A vendor needs a name.")
     vendor = vendor or Vendor()
+    # D106: a change to where money goes (name, address, email) is marked in
+    # the audit event, so the anomaly checks can flag a payment soon after.
+    before = {k: getattr(vendor, k) for k in PAYEE_FIELDS} if vendor.pk else None
     for key, value in fields.items():
         setattr(vendor, key, value)
     vendor.save()
-    record_event("vendor.saved", actor=actor, request=request, target=vendor)
+    changed = before is not None and any(
+        (before[k] or "").strip() != (getattr(vendor, k) or "").strip() for k in PAYEE_FIELDS
+    )
+    record_event(
+        "vendor.saved",
+        actor=actor,
+        request=request,
+        target=vendor,
+        metadata={"payee_changed": changed},
+    )
     return vendor
 
 
@@ -93,6 +107,24 @@ def save_category(*, code: str, name: str, actor, request=None) -> ExpenseCatego
     except IntegrityError as exc:
         raise OperationsError("That code is already used.") from exc
     record_event("category.created", actor=actor, request=request, target=category)
+    return category
+
+
+def update_category(category: ExpenseCategory, *, name: str, active: bool, actor, request=None):
+    """Rename or deactivate an expense line of the chart (D115): the one list
+    the budget, invoices and the accounting setup all use."""
+    require(actor, "budget.manage")
+    if not (name or "").strip():
+        raise OperationsError("A category needs a name.")
+    category.name, category.active = name.strip()[:120], bool(active)
+    category.save()
+    record_event(
+        "category.saved",
+        actor=actor,
+        request=request,
+        target=category,
+        metadata={"active": category.active},
+    )
     return category
 
 

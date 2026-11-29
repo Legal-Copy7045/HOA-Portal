@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Expense and income lines · {{ SITE_NAME }}{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "finance_overview" %}<a href="{% url 'accounting' %}">Accounting</a> / Expense and income lines</nav>
+  <div class="page-head"><div><h1>Expense and income lines</h1><p class="subtitle">The chart's expense lines: the same list the budget, invoices and the reports use, so a line added here is on the budget page too. Income lines are the budget's income sources and the books' income categories.</p></div></div>
+  <section class="card"><h2>Expense lines</h2>
+    {% if categories %}<ul class="list" data-testid="expense-lines">{% for c in categories %}<li>{% if can_manage %}<form method="post" class="inline-form grow">{% csrf_token %}<input type="hidden" name="category" value="{{ c.pk }}"><span class="muted nowrap">{{ c.code }}</span><div class="grow"><label class="sr-only" for="n{{ c.pk }}">Name</label><input id="n{{ c.pk }}" name="name" value="{{ c.name }}"></div><label><input type="checkbox" name="active" value="1"{% if c.active %} checked{% endif %}> In use</label><button type="submit" class="secondary">Save</button></form>{% else %}<span class="muted nowrap">{{ c.code }}</span><span class="grow">{{ c.name }}</span>{% if not c.active %}<span class="status">Not in use</span>{% endif %}{% endif %}</li>{% endfor %}</ul>
+    {% else %}<p class="muted">None yet. Invoices and budget expense lines need one.</p>{% endif %}
+    {% if can_manage %}<form method="post" class="inline-form">{% csrf_token %}<div><label for="cc">Code</label><input id="cc" name="code" placeholder="5100" size="6"></div><div class="grow"><label for="cn">Name</label><input id="cn" name="name" placeholder="Snow removal"></div><button type="submit">Add expense line</button></form>{% endif %}
+  </section>
+  <section class="card"><h2>Income lines</h2>
+    <ul class="list">{% for key, label in income_sources %}<li><span class="grow">{{ label }}</span><span class="small muted">budget income source</span></li>{% endfor %}
+    {% for c in income_categories %}<li><span class="grow">{{ c.name }}</span><span class="small muted">{{ c.account }} · bank category</span></li>{% endfor %}</ul>
+    <p class="small"><a href="{% url 'books_coding' %}">Add or change bank income categories</a></p>
+  </section>
+{% endblock %}

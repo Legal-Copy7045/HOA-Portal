@@ -269,6 +269,10 @@ SUBPAGES = {
         "vendor_checks",
         "interest",
         "cashflow",
+        # Release 0.49.0 (D105, D106, D115).
+        "audit_exports",
+        "anomalies",
+        "accounting_lines",
     ],
 }
 

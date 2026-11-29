@@ -182,6 +182,7 @@ def _render_plan(request, *, settings_form=None, component_form=None):
             "can_manage": can_manage,
             "settings_form": settings_form or SettingsForm.for_settings(plan),
             "component_form": component_form or ComponentForm(initial={"active": True}),
+            **_reserve_extra(request),
             "open_settings": settings_form is not None,
             "open_component": component_form is not None,
         },
@@ -283,3 +284,9 @@ def reserve_summary(request):
     """The old Reserve plan summary page: now part of Budget and reserves."""
     policy.require(request.user, "reserves.view_summary")
     return redirect("owner_budget")
+
+
+def _reserve_extra(request) -> dict:
+    from ledger.views_049 import reserve_context
+
+    return reserve_context(request)

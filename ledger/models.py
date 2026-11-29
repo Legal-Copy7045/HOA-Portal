@@ -10,6 +10,8 @@ corrected with a reversing entry.
 
 from __future__ import annotations
 
+import contextvars
+
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
@@ -163,6 +165,12 @@ class EntryMoveNotice(ScopedModel):
 # --- Budgets ---------------------------------------------------------------------------
 
 
+# Set only by ledger.budget_versions.restate (D115).
+BUDGET_RESTATING: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "budget_restating", default=False
+)
+
+
 class BudgetStatus(models.TextChoices):
     DRAFT = "draft", "Draft"
     ADOPTED = "adopted", "Adopted"
@@ -202,6 +210,17 @@ class IncomeSource(models.TextChoices):
     ASSESSMENTS = "assessments", "Assessments"
     RESALE_FEES = "resale_fees", "Resale certificate fees"
     OTHER = "other", "Other income"
+    # D115: a special assessment line raised to balance the operating budget.
+    SPECIAL = "special", "Special assessment"
+
+
+class LineRole(models.TextChoices):
+    """D115: what a line is for in the balanced budget. Ordinary lines are
+    operating income or expense; the reserve contribution is the equity
+    contribution transferred to the reserve fund (shown apart)."""
+
+    OPERATING = "", "Operating"
+    RESERVE_CONTRIBUTION = "reserve", "Reserve contribution (to the reserve fund)"
 
 
 class BudgetLine(models.Model):
@@ -223,6 +242,10 @@ class BudgetLine(models.Model):
         help_text="Income lines: actuals come from the ledger.",
     )
     annual_cents = models.BigIntegerField()
+    # D115: the twelve fiscal months as entered (cents, fiscal month order);
+    # empty: an even spread of annual_cents. annual_cents is always their sum.
+    month_cents = models.JSONField(default=list, blank=True)
+    role = models.CharField(max_length=8, choices=LineRole.choices, default="", blank=True)
 
     class Meta:
         ordering = ["kind", "name"]
@@ -230,8 +253,23 @@ class BudgetLine(models.Model):
     def __str__(self) -> str:
         return self.name
 
+    def save(self, *args, **kwargs):
+        # D115: an adopted budget's lines change only by restatement (a new
+        # append-only BudgetVersion with its board resolution).
+        if not BUDGET_RESTATING.get() and self.budget.status != BudgetStatus.DRAFT:
+            raise PermissionError("An adopted budget changes only by restatement.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        if self.budget.status != BudgetStatus.DRAFT:
+            raise PermissionError("An adopted budget's lines are kept.")
+        return super().delete(*args, **kwargs)
+
     def monthly_cents(self) -> list[int]:
-        """Even monthly spread; any remainder lands in the last month."""
+        """The months as entered, else an even monthly spread; any remainder
+        lands in the last month."""
+        if len(self.month_cents or []) == 12:
+            return [int(c) for c in self.month_cents]
         base = self.annual_cents // 12
         months = [base] * 12
         months[-1] += self.annual_cents - base * 12
@@ -1182,6 +1220,11 @@ class CheckPrintSettings(models.Model):
 
 # --- Books and close (D69-D71): ledger/books/models.py ---------------------------------
 from ledger.books.models import *  # noqa: E402, F403
+
+# Release 0.49.0: financial anomaly checks (D106), budget versions and the
+# reserve minimum (D115).
+from ledger.models_anomalies import *  # noqa: E402, F403
+from ledger.models_budget import *  # noqa: E402, F403
 
 # Special assessments (D75) and payment plans (D76): their own module, so the
 # models merge cleanly with other ledger work.

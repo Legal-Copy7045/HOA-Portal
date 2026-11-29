@@ -25,6 +25,8 @@ from __future__ import annotations
 
 import datetime
 
+from django.db import transaction
+
 from core.policy import SYSTEM
 from core.scoping import system_access
 from regression.simulation import world as world_mod
@@ -42,6 +44,9 @@ class Scenario:
         # Problems injected on purpose: the invariants expect them.
         self.injected_funds: set[str] = set()
         self.injected_months: dict[str, str] = {}
+        # D106: a re-typed duplicate invoice the anomaly checks must flag
+        # (invoice id, the day it was entered).
+        self.injected_duplicate: tuple[int, datetime.date] | None = None
         self.notes: dict = {}
 
     # --- helpers for the area modules ----------------------------------------------------------
@@ -107,7 +112,29 @@ class Scenario:
         )
 
     def end_of_month(self, day: datetime.date) -> None:
-        pass
+        if self.injected_duplicate is None:
+            self._inject_duplicate_invoice(day)
+
+    def _inject_duplicate_invoice(self, day: datetime.date) -> None:
+        """Enter an invoice a second time under a re-typed number (D106)."""
+        from operations import services as ops
+        from operations.models import Invoice
+
+        staff = self.world.manager or (self.world.board[0] if self.world.board else None)
+        first = Invoice.objects.exclude(state__in=["void", "rejected"]).order_by("-id").first()
+        if staff is None or first is None:
+            return
+        with transaction.atomic():
+            dup = ops.create_invoice(
+                vendor=first.vendor,
+                number=f"{first.number}A"[:60],
+                invoice_date=first.invoice_date,
+                amount_cents=first.amount_cents,
+                category=first.category,
+                description="Simulation: entered twice",
+                actor=staff,
+            )
+        self.injected_duplicate = (dup.pk, day)
 
     def year_end_figures(self) -> dict:
         from regression.simulation.scenario import money

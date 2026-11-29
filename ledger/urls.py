@@ -189,3 +189,26 @@ urlpatterns += [
     path("finance/budgets/prepare/", fg.budget_prepare, name="budget_prepare"),
     path("finance/budgets/<int:pk>/compare/", fg.budget_compare, name="budget_compare"),
 ]
+
+# Release 0.49.0: audit export (D105), anomaly checks (D106), budgets and the
+# reserve minimum (D115).
+from ledger import views_049  # noqa: E402
+
+urlpatterns += [
+    path("finance/statements/audit-export/", views_049.audit_exports, name="audit_exports"),
+    path(
+        "finance/statements/audit-export/<int:pk>/download/",
+        views_049.audit_export_download,
+        name="audit_export_download",
+    ),
+    path("finance/anomalies/", views_049.anomalies_page, name="anomalies"),
+    path("finance/anomalies/<int:pk>/", views_049.anomaly_detail, name="anomaly_detail"),
+    path("finance/budgets/<int:pk>/do/", views_049.budget_action, name="budget_action"),
+    path(
+        "finance/budgets/<int:pk>/versions/", views_049.budget_versions_page, name="budget_versions"
+    ),
+    path(
+        "finance/reserves/minimum/", views_049.reserve_minimum_action, name="reserve_minimum_action"
+    ),
+    path("finance/accounting/lines/", views_049.accounting_lines, name="accounting_lines"),
+]

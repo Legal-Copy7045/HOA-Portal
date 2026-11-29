@@ -6,10 +6,10 @@
   <div class="crumbs"><a href="{% url 'budgets' %}">Budgets</a> / FY{{ budget.fiscal_year }}</div>
   <div class="page-head">
     <div><h1>FY{{ budget.fiscal_year }} budget</h1><div class="meta">{% status budget.status %}<span>Expense actuals from approved and paid invoices; income actuals from the owner ledger.</span></div></div>
-    <div class="actions"><a class="btn secondary" href="{% url 'budget_compare' budget.pk %}">Compare with last year</a></div>
+    <div class="actions"><a class="btn secondary" href="{% url 'budget_compare' budget.pk %}">Compare with last year</a>{% if version_count %}<a class="btn secondary" href="{% url 'budget_versions' budget.pk %}">Versions ({{ version_count }})</a>{% endif %}</div>
     {% if can_manage %}<div class="actions">
       {% if budget.status == "draft" %}<form method="post" data-confirm="Email the proposed budget to owners now?">{% csrf_token %}<input type="hidden" name="notice" value="proposed"><button type="submit" class="secondary">{% icon "mail" %} Send proposed budget to owners{% if budget.proposed_notice_sent_at %} again{% endif %}</button></form>
-      <form method="post" data-confirm="Adopt this budget? Its lines will be locked.">{% csrf_token %}<input type="hidden" name="adopt" value="1"><button type="submit">{% icon "check" %} Adopt budget</button></form>{% else %}
+      {% if can_adopt %}<form method="post" data-confirm="Adopt this budget? Its lines will be locked; later changes are restatements by board resolution.">{% csrf_token %}<input type="hidden" name="adopt" value="1"><button type="submit">{% icon "check" %} Adopt budget</button></form>{% endif %}{% else %}
       <form method="post" data-confirm="Email owners the adopted budget and their monthly {% term "term" %}?">{% csrf_token %}<input type="hidden" name="notice" value="adopted"><button type="submit" class="secondary">{% icon "mail" %} Send adopted budget and {% term "term" %} notice{% if budget.adopted_notice_sent_at %} again{% endif %}</button></form>{% endif %}
     </div>{% endif %}
   </div>
@@ -22,7 +22,40 @@
       <tr><td class="muted small">actual</td>{% for a in r.actual %}<td class="num">{{ a|cents }}</td>{% endfor %}<td></td><td class="num"><strong>{{ r.actual_total|cents }}</strong></td><td class="num">{{ r.variance|cents }}</td></tr>
     {% empty %}<tr><td colspan="16">{% include "partials/empty.html" with icon="chart" title="No lines yet" %}</td></tr>{% endfor %}</tbody>
   </table></div></div>
-  {% if can_manage and budget.status == "draft" %}
+
+  {# D115: the operating budget balances to zero; the reserve contribution is shown apart. #}
+  <section class="card" data-testid="budget-balance"><h2>Operating budget</h2>
+    <div class="table-wrap">{# data-wide: the operating budget by month: a wide grid read on a computer (WT-029) #}<table data-wide class="dense"><thead><tr><th></th>{% for y, m in report.months %}<th class="num">{{ m }}/{{ y|stringformat:"d"|slice:"2:" }}</th>{% endfor %}<th class="num">Year</th></tr></thead><tbody>
+      <tr><th scope="row">Operating income</th>{% for c in bal.income %}<td class="num">{{ c|cents }}</td>{% endfor %}<td class="num"><strong>{{ bal.income_total|cents }}</strong></td></tr>
+      <tr><th scope="row">Operating expenses</th>{% for c in bal.expense %}<td class="num">{{ c|cents }}</td>{% endfor %}<td class="num"><strong>{{ bal.expense_total|cents }}</strong></td></tr>
+      <tr><th scope="row">Reserve contribution (equity, to the reserve account)</th>{% for c in bal.reserve %}<td class="num">{{ c|cents }}</td>{% endfor %}<td class="num"><strong>{{ bal.reserve_total|cents }}</strong></td></tr>
+      <tr class="group-start" data-testid="budget-net"><th scope="row">Left over (zero when balanced)</th>{% for c in bal.net %}<td class="num">{{ c|cents }}</td>{% endfor %}<td class="num"><strong>{{ bal.net_total|cents }}</strong></td></tr>
+      <tr><th scope="row">Total per month (all lines)</th>{% for c in bal.month_totals %}<td class="num muted">{{ c|cents }}</td>{% endfor %}<td></td></tr>
+    </tbody></table></div>
+    {% if bal.balanced %}<p class="small"><span class="status tone-success">Balances to zero</span></p>
+    {% elif can_draft and budget.status == "draft" %}<form method="post" action="{% url 'budget_action' budget.pk %}" class="inline-form" data-testid="balance-to-zero">{% csrf_token %}<input type="hidden" name="action" value="balance">
+      {% if bal.net_total > 0 %}<p class="small grow">Income is {{ bal.net_total|cents }} more than expenses: Balance to Zero records it as the reserve contribution.</p>
+      {% else %}<div><label for="sf">Expenses are {{ bal.net_total|cents }} short. Raise it by</label><select id="sf" name="shortfall"><option value="assessment">raising the assessment</option><option value="special">a special assessment line</option></select></div>{% endif %}
+      <button type="submit">Balance to Zero</button></form>
+    {% else %}<div class="alert warning">{% icon "alert" %}<span>The operating budget does not balance to zero ({{ bal.net_total|cents }} left over).</span></div>{% endif %}
+  </section>
+  {% if can_draft and budget.status == "draft" and edit_lines %}<details class="panel"><summary>Edit lines (by year or month by month)</summary><div class="panel-body">
+    {% for l in edit_lines %}<form method="post" action="{% url 'budget_action' budget.pk %}" class="form-grid" data-testid="edit-line">{% csrf_token %}<input type="hidden" name="line" value="{{ l.pk }}">
+      <div class="field"><label for="ln{{ l.pk }}">Name</label><input id="ln{{ l.pk }}" name="name" value="{{ l.name }}"></div>
+      <div class="field"><label for="la{{ l.pk }}">Year, spread evenly ($)</label><input id="la{{ l.pk }}" name="annual" value="{{ l.annual_cents|cents_plain }}" inputmode="decimal"></div>
+      <fieldset class="field"><legend>Or each month ($; leave all blank to use the year)</legend><div class="month-grid">{% for c in l.monthly_cents %}<label>{{ forloop.counter }} <input name="m{{ forloop.counter }}" value="{% if l.month_cents %}{{ c|cents_plain }}{% endif %}" inputmode="decimal" size="7"></label>{% endfor %}</div></fieldset>
+      <div class="form-actions"><button type="submit" name="action" value="save_line" class="secondary">Save line</button><button type="submit" name="action" value="remove_line" class="secondary" data-confirm="Remove this line?">Remove</button></div></form>{% endfor %}
+  </div></details>{% endif %}
+  {% if can_adopt and budget.status == "adopted" %}<details class="panel" id="restate" data-testid="restate-budget"><summary>Restate budget (board resolution)</summary><div class="panel-body">
+    <p class="small muted">The adopted figures stay as version {{ version_count }}. Months before the effective date keep their amounts; the change is spread over the months from it on.</p>
+    <form method="post" action="{% url 'budget_action' budget.pk %}" class="form-grid">{% csrf_token %}<input type="hidden" name="action" value="restate">
+      {% for l in edit_lines %}<div class="field"><label for="ra{{ l.pk }}">{{ l.name }}: new amount for the year ($)</label><input id="ra{{ l.pk }}" name="annual_{{ l.pk }}" placeholder="{{ l.annual_cents|cents_plain }}" inputmode="decimal"></div>{% endfor %}
+      <div class="field"><label for="rres">Board resolution</label><select id="rres" name="resolution"><option value="">Typed below</option>{% for r in resolutions %}<option value="{{ r.pk }}">{{ r.number }}: {{ r.title }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="rref">Or its reference</label><input id="rref" name="resolution_ref"></div>
+      <div class="field"><label for="reff">Effective</label><input id="reff" name="effective_on" type="date" required></div>
+      <div class="field"><label for="rwhy">Reason</label><textarea id="rwhy" name="reason" rows="2" required></textarea></div>
+      <div class="form-actions"><button type="submit">Restate budget</button></div></form></div></details>{% endif %}
+  {% if can_draft and budget.status == "draft" %}
     <details class="panel"{% if not report.rows %} open{% endif %}><summary>Add a line</summary><div class="panel-body"><form method="post" class="form-grid">{% csrf_token %}{{ form }}<div class="form-actions"><button type="submit">Add line</button></div></form></div></details>
   {% endif %}
 {% endblock %}

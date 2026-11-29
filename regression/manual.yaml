@@ -502,3 +502,27 @@
   check: "Actions -> simulation -> Run workflow with months 25 stops at once ('months must be from 1 to 24'); with months 1 the run starts the Postgres service from the pinned postgres:16.16-alpine@sha256 image, finishes, and its report shows 'no outbound network call' passed and no 'refusals:' check failed (D102 review fixes 0.47.0)."
   steps: "GitHub, the repository's Actions tab, workflow 'simulation': one run with months 25, one with months 1 (fictional data only)."
   last: ""
+- key: audit export opened by an auditor
+  check: "As the auditor (fictional data), Financial statements -> Audit export: build FY last year and a date range; each shows Being built then Ready within a few minutes on the POC; the .zip opens in a spreadsheet program, the trial balance's TOTAL rows read 0.00, aging-by-account shows addresses and account numbers but no owner name, README.txt's Python verifies with the key from the sysadmin, and sudo docker compose exec web python manage.py verify_books_package <zip> says OK; the manager cannot open the page (D105)."
+  steps: "POC with demo data; an auditor login and a manager login; the worker running."
+  last: ""
+- key: anomaly findings reviewed by the board
+  check: "With demo data, Finance overview shows Anomaly checks with a count; My items lists 'Review: ...' for a board member; a finding page explains the figures; the manager sees it without Dismiss; the board member whose action it is sees 'another board member decides it'; another board member dismisses one with a reason and opens a task for another (the task appears on Tasks); a '[Board] Financial checks' email arrived once for the run (D106)."
+  steps: "POC or local demo; two board logins and the manager; the mail catcher."
+  last: ""
+- key: budget balance to zero and restatement on a phone and a desktop
+  check: "On a draft budget, the Operating budget table shows income, expenses, reserve contribution and Left over per month; editing Snow removal month by month leaves July at $0 and the year total updates; Balance to Zero with a surplus adds the reserve contribution and the Reserve page shows it after adoption; with a shortfall the choice of assessment or special assessment line works; the manager can do all but Adopt; after adoption Restate budget asks for the resolution, date and reason and the Versions page compares version 1 and 2; the 12-month grid scrolls sideways on a 390 px phone without widening the page (D115)."
+  steps: "Local demo; a board login and the manager; a draft budget for next year; a phone at 390 px."
+  last: ""
+- key: reserve minimum and year-end credit proposal
+  check: "On the Reserve page record a minimum with a resolution; the page and the Finance overview tile show the balance against it; on a database whose fiscal year has ended with the reserve above the minimum, My items shows 'Propose crediting $X'; proposing opens the disbursement, no owner credit appears until a second board member approves it, then each home's credit appears and they add up to the amount (D115)."
+  steps: "Local demo or a simulation snapshot past a year end; two board logins."
+  last: ""
+- key: expense lines in the accounting setup
+  check: "Accounting -> Setup -> Expense and income lines: add a line and rename one; both appear in the budget's line form and on an invoice's category list; unticking In use hides it from new budget lines (D115)."
+  steps: "Local demo; a board login."
+  last: ""
+- key: budget tiles and balances as amounts on a phone and a desktop
+  check: "Finance -> Budgets on a 390 px phone and a desktop: Current year and Next year tiles stand apart (stacked on the phone) with their status, totals and assessment per home; Past budgets is folded; Start next year appears only in an empty next-year slot; Other year… holds the empty-budget box; Owner accounts and an owner's My account show $0.00, a credit as '$40.00 credit' and an amount owed, never 'Paid up' (D115)."
+  steps: "Local demo; a board login, the manager, an owner with a zero balance and one with a credit."
+  last: ""
