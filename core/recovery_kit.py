@@ -219,10 +219,12 @@ def board_items(user) -> list:
     from core import policy
     from core.my_items import Item
 
-    if not policy.can(user, "system.run_task"):
-        return []
+    # The state first: the permission is only asked when there is something
+    # to show, so ordinary pages never check an operations permission (D97).
     st = status()
     if st["state"] not in ("deferred", "stale"):
+        return []
+    if not policy.can(user, "system.run_task"):
         return []
     detail = (
         "Setup finished without one" if st["state"] == "deferred" else "A server key changed since"
