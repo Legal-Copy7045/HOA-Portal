@@ -473,6 +473,13 @@ GUIDES["monitoring.disk_full_warn_days"] = Guide(
     "60 days: Board operations policy.",
 )
 
+GUIDES["monitoring.quarterly_dr_test"] = Guide(
+    BOARD,
+    "Not covered by the Act. Proving every quarter that the backups restore keeps the "
+    f"association's records ({ACT} § 5316) recoverable if the server is lost.",
+    "On: Board operations policy (a quarterly disaster recovery test).",
+)
+
 GUIDES["books.auto_close"] = Guide(
     BOARD,
     f"The Act requires financial records sufficiently detailed to enable the association to "

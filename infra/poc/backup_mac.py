@@ -26,6 +26,10 @@ import sys
 from pathlib import Path
 
 FILES = ("db.dump.enc", "files.tar.enc")
+# Signed when present (D137): the row counts the disaster recovery test
+# compares with. Older backups have none; one present without its checksum,
+# or listed without the file, is refused.
+OPTIONAL = ("MANIFEST.json",)
 MAC_FILE = "HMAC-SHA256"
 FORMAT = "hoa-backup-mac-v2"
 STAMP_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{4}Z$")
@@ -75,6 +79,9 @@ def sign(directory: Path, key: bytes, stamp: str) -> None:
     lines = [f"format {FORMAT}", f"stamp {stamp}"]
     for name in FILES:
         lines.append(f"{file_mac(key, stamp, name, directory / name)}  {name}")
+    for name in OPTIONAL:
+        if (directory / name).is_file():
+            lines.append(f"{file_mac(key, stamp, name, directory / name)}  {name}")
     (directory / MAC_FILE).write_text("\n".join(lines) + "\n")
 
 
@@ -109,6 +116,15 @@ def verify(directory: Path, key: bytes, *, allow_unsigned: bool = False) -> str:
             if not want:
                 raise Refused(f"{name} has no keyed checksum.")
             if not hmac.compare_digest(want, file_mac(key, stamp, name, directory / name)):
+                raise Refused(f"{name} fails its keyed checksum.")
+        for name in OPTIONAL:
+            want = sums.get(name)
+            present = (directory / name).is_file()
+            if want and not present:
+                raise Refused(f"{name} is missing from the backup.")
+            if present and not want:
+                raise Refused(f"{name} has no keyed checksum.")
+            if want and not hmac.compare_digest(want, file_mac(key, stamp, name, directory / name)):
                 raise Refused(f"{name} fails its keyed checksum.")
         # A backup directory is named after its stamp; a mismatch means files
         # from a different backup were put here.

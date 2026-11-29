@@ -26,36 +26,76 @@ class OffsiteError(Exception):
 
 def _setting(name: str) -> str:
     # Keys and connections (D136), else the server's .env (setup-offsite-backups.sh).
+    from django.conf import settings
+
     from core import credentials
 
-    return credentials.get(name) or ""
+    if name in credentials.NAMES:
+        return credentials.get(name) or ""
+    # The recovery kit's copy in a new server's .env (D137): server-only.
+    return getattr(settings, name, "") or ""
 
 
 def bucket() -> str:
-    return _setting("BACKUP_S3_BUCKET")
+    # On a new server, before the database is back, only the recovery kit's
+    # copy in .env names the bucket (D137, BACKUP_S3_READ_*).
+    return _setting("BACKUP_S3_BUCKET") or _setting("BACKUP_S3_READ_BUCKET")
+
+
+def endpoint() -> str:
+    return _setting("BACKUP_S3_ENDPOINT_URL") or _setting("BACKUP_S3_READ_ENDPOINT_URL")
+
+
+def region() -> str:
+    return _setting("BACKUP_S3_REGION") or _setting("BACKUP_S3_READ_REGION") or "auto"
 
 
 def configured() -> bool:
     return bool(bucket())
 
 
-def _client():
+def read_only_configured() -> bool:
+    """The bucket's read-only key is saved (D137)."""
+    return bool(
+        configured()
+        and _setting("BACKUP_S3_READ_ACCESS_KEY_ID")
+        and _setting("BACKUP_S3_READ_SECRET_ACCESS_KEY")
+    )
+
+
+def _client(read_only: bool = False):
+    """The write key's client; ``read_only``: the read-only key's (D137),
+    which listing and downloading use whenever it is saved."""
     if not configured():
         raise OffsiteError("No off-site bucket configured (Keys and connections).")
     import boto3
     from botocore.config import Config
 
+    if read_only:
+        key_id = _setting("BACKUP_S3_READ_ACCESS_KEY_ID")
+        secret = _setting("BACKUP_S3_READ_SECRET_ACCESS_KEY")
+    else:
+        key_id = _setting("BACKUP_S3_ACCESS_KEY_ID")
+        secret = _setting("BACKUP_S3_SECRET_ACCESS_KEY")
     return boto3.client(
         "s3",
-        endpoint_url=_setting("BACKUP_S3_ENDPOINT_URL") or None,
-        aws_access_key_id=_setting("BACKUP_S3_ACCESS_KEY_ID"),
-        aws_secret_access_key=_setting("BACKUP_S3_SECRET_ACCESS_KEY"),
-        region_name=_setting("BACKUP_S3_REGION") or "auto",
+        endpoint_url=endpoint() or None,
+        aws_access_key_id=key_id,
+        aws_secret_access_key=secret,
+        region_name=region(),
         config=Config(
             request_checksum_calculation="when_required",
             response_checksum_validation="when_required",
         ),
     )
+
+
+def _reader(read_only: bool = False):
+    """Reads (listing, downloads) use the least access there is: the
+    read-only key when it is saved; ``read_only`` insists on it."""
+    if read_only and not read_only_configured():
+        raise OffsiteError("No read-only key for the off-site bucket (Keys and connections).")
+    return _client(read_only=read_only or read_only_configured())
 
 
 def _code(exc: Exception) -> str:
@@ -80,9 +120,9 @@ def push(name: str, stream) -> int:
         raise OffsiteError(f"Off-site upload failed: {_code(exc)}") from exc
 
 
-def stamps() -> list[str]:
+def stamps(read_only: bool = False) -> list[str]:
     """Stamps of complete backups (all four files present), oldest first."""
-    client = _client()
+    client = _reader(read_only)
     found: dict[str, set[str]] = {}
     try:
         for page in client.get_paginator("list_objects_v2").paginate(
@@ -109,7 +149,9 @@ def reachable() -> None:
         raise OffsiteError(f"listing failed ({_code(exc)})") from exc
 
 
-def inventory(known_versions: dict[str, str] | None = None, limit: int = 60) -> list[dict]:
+def inventory(
+    known_versions: dict[str, str] | None = None, limit: int = 60, read_only: bool = False
+) -> list[dict]:
     """Complete backups in the bucket, newest first (at most ``limit``), for
     Backups -> Restore from a backup (D98): stamp, total size in KB and the
     release label from its APP_VERSION object (fetched once per backup; the
@@ -117,7 +159,7 @@ def inventory(known_versions: dict[str, str] | None = None, limit: int = 60) -> 
     checksum: it is shown cleaned and checked again before a restore."""
     import io
 
-    client = _client()
+    client = _reader(read_only)
     found: dict[str, dict[str, int]] = {}
     try:
         for page in client.get_paginator("list_objects_v2").paginate(
@@ -140,17 +182,18 @@ def inventory(known_versions: dict[str, str] | None = None, limit: int = 60) -> 
         if not version and "APP_VERSION" in files:
             buf = io.BytesIO()
             with contextlib.suppress(OffsiteError):
-                fetch(f"{stamp}-APP_VERSION", buf)
+                fetch(f"{stamp}-APP_VERSION", buf, read_only=read_only)
             version = re.sub(r"[^a-z0-9.-]", "", buf.getvalue()[:64].decode("ascii", "ignore"))
         size_kb = sum(size for name, size in files.items() if name in BACKUP_FILES) // 1024
         rows.append({"stamp": stamp, "size_kb": size_kb, "version": version[:48]})
     return rows
 
 
-def fetch(name: str, out) -> None:
+def fetch(name: str, out, read_only: bool = False) -> None:
     key = _check_name(name)
+    client = _reader(read_only)
     try:
-        _client().download_fileobj(bucket(), key, out)
+        client.download_fileobj(bucket(), key, out)
     except Exception as exc:
         raise OffsiteError(f"Off-site download failed: {_code(exc)}") from exc
 

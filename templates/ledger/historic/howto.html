@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}How to fill in historic data · {{ SITE_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs">{% hub_crumb "finance_overview" %}<a href="{% url 'historic_import' %}">Historic data</a> / How to fill it in</div>
+  <div class="page-head"><div><h1>How to fill in historic data</h1>
+    <p class="subtitle">The exchange format, version 2 (version 1 still accepted): what goes in each file, and how re-importing stays safe.</p></div></div>
+  <section class="card"><h2>The rules</h2>
+    <ul>
+      <li><strong>No personal data.</strong> No owner names, home addresses, account numbers, phone numbers or emails anywhere in the files. A value that looks like an email, a phone number or an account number is refused.</li>
+      <li>UTF-8 CSV files with a header row, comma separated, <code>"</code> quoting. Amounts are positive decimals with exactly two places and no thousands separators (<code>1850.00</code>); only <code>reconciling.csv</code>'s amounts (and an overdrawn bank balance) take a minus sign (<code>-12.50</code>); months are <code>YYYY-MM</code>, dates <code>YYYY-MM-DD</code>.</li>
+      <li><code>fund</code> and <code>account</code>: <code>operating</code> or <code>reserve</code>. <code>kind</code>: <code>income</code>, <code>expense</code>, <code>transfer_in</code> or <code>transfer_out</code>.</li>
+      <li>The manifest says the reporting basis: <code>accrual</code> or <code>modified_cash</code>. Every imported month carries it; a version 1 package's months are "basis not stated".</li>
+      <li>Files without data may be left out (and out of the manifest).</li>
+      <li>Every figure is marked <em>{{ unaudited|lower }}</em> wherever it is shown.</li>
+    </ul>
+  </section>
+  <section class="card"><h2>Each file</h2>
+    <div class="table-wrap"><table class="stack-sm"><thead><tr><th scope="col">File</th><th scope="col">What to enter</th></tr></thead>
+      <tbody>{% for name, text in howto %}<tr><td class="cell-title"><code>{{ name }}</code></td><td data-label="What to enter">{{ text }}</td></tr>{% endfor %}</tbody></table></div>
+    <h3>Columns</h3>
+    <ul>{% for name, cols in files.items %}<li><code>{{ name }}.csv</code>: {% for c in cols %}<code>{{ c }}</code>{% if not forloop.last %}, {% endif %}{% endfor %}</li>{% endfor %}</ul>
+  </section>
+  <section class="card"><h2>row_id: what makes re-importing safe</h2>
+    <p>Every row has a <code>row_id</code> that stays the same when the same source is exported again. Build it from the row's identity, not its position, for example <code>lines:2026-10:operating:expense:lawn-care:1</code>, <code>balances:2026-10:reserve</code>, <code>budgets:2026:3:operating:expense:snow-removal</code>, <code>collections:2026-10</code>, <code>reconciling:2026-10:operating:receivables:1</code>.</p>
+    <ul>
+      <li>A new <code>row_id</code> is added.</li>
+      <li>The same <code>row_id</code> with the same values is skipped: importing the same package again, or a later one that overlaps, only ever adds new rows.</li>
+      <li>The same <code>row_id</code> with different values is not overwritten: it waits as a correction for a board member to accept (kept as a new version with a reason; the earlier value stays on record) or reject.</li>
+      <li>A <code>row_id</code> missing from a later package is listed as "not in this export"; nothing is deleted.</li>
+    </ul>
+  </section>
+  <section class="card"><h2>The checks</h2>
+    <ul>
+      <li>The manifest's format and version, every file's row count and SHA-256: a package that does not match is refused.</li>
+      <li>For each fund and month, with the opening the previous month's bank balance, books closing = opening + income + transfers in − spending − transfers out, and bank balance − books closing − that month's reconciling items (each the month's change, not the outstanding position) is within $0.01 ("reconciled"); otherwise the difference is shown as unexplained, never refused or plugged, and a board member may note it with a reason. A version 1 package has no reconciling items, so every difference shows as unexplained.</li>
+      <li>A fund below zero is flagged, months must run without gaps, and at go-live the last historic month's closing balances should equal the portal's opening balances.</li>
+    </ul>
+    <p class="actions"><a class="btn secondary" href="{% url 'historic_template' 'zip' %}">{% icon "download" %} Package template (.zip)</a> <a class="btn secondary" href="{% url 'historic_template' 'xlsx' %}">{% icon "download" %} Workbook template (.xlsx)</a></p>
+  </section>
+{% endblock %}

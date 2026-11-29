@@ -222,3 +222,8 @@ urlpatterns += [
     ),
     path("finance/accounting/lines/", views_049.accounting_lines, name="accounting_lines"),
 ]
+
+# Historic data import (D129) and finance insights (D130).
+from ledger.historic.urls import urlpatterns as _historic  # noqa: E402
+
+urlpatterns += _historic

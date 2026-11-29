@@ -107,16 +107,27 @@ def test_update_controls_only_record_a_request(client):
     )
     page = client.get(reverse("system_status")).content.decode()
     assert "Update available: 2 changes" in page and "Install now" in page
-    client.post(reverse("system_status"), {"action": "install_update"})
+    # Since D141 the install goes through the release notes review.
+    client.post(
+        reverse("system_update_review"), {"action": "install_update", "confirm_notes": "yes"}
+    )
     status = UpdateStatus.objects.get(pk=1)
     assert status.state == "requested" and status.requested_by == admin
-    client.post(reverse("system_status"), {"action": "install_update"})  # no double request
+    client.post(
+        reverse("system_update_review"), {"action": "install_update", "confirm_notes": "yes"}
+    )  # no double request
     assert AuditEvent.objects.filter(action="system.install_update").count() == 2
     client.post(reverse("system_status"), {"action": "check_updates"})
     assert UpdateStatus.objects.get(pk=1).check_requested_at is not None
     board = make_member(board=True)
     client.force_login(board)
     assert client.post(reverse("system_status"), {"action": "install_update"}).status_code == 403
+    assert (
+        client.post(
+            reverse("system_update_review"), {"action": "install_update", "confirm_notes": "yes"}
+        ).status_code
+        == 403
+    )
 
 
 def test_agent_script_passes_values_as_psql_variables_only():
@@ -341,7 +352,9 @@ def test_install_tonight_schedules_and_can_be_cancelled(client):
     )
     page = client.get(reverse("system_status")).content.decode()
     assert "Install now" in page and "Install tonight at 4:00 am" in page
-    client.post(reverse("system_status"), {"action": "schedule_update"})
+    client.post(
+        reverse("system_update_review"), {"action": "schedule_update", "confirm_notes": "yes"}
+    )
     status = UpdateStatus.objects.get(pk=1)
     assert status.state == "scheduled" and status.scheduled_for > timezone.now()
     assert timezone.localtime(status.scheduled_for).hour == 4
@@ -352,12 +365,17 @@ def test_install_tonight_schedules_and_can_be_cancelled(client):
     status.refresh_from_db()
     assert status.state == "idle" and status.scheduled_for is None
     # Install now still works while one is scheduled, and clears the schedule.
-    client.post(reverse("system_status"), {"action": "schedule_update"})
-    client.post(reverse("system_status"), {"action": "install_update"})
+    client.post(
+        reverse("system_update_review"), {"action": "schedule_update", "confirm_notes": "yes"}
+    )
+    client.post(
+        reverse("system_update_review"), {"action": "install_update", "confirm_notes": "yes"}
+    )
     status.refresh_from_db()
     assert status.state == "requested" and status.scheduled_for is None
     client.force_login(make_member(board=True))
     assert client.post(reverse("system_status"), {"action": "schedule_update"}).status_code == 403
+    assert client.get(reverse("system_update_review")).status_code == 403
 
 
 @pytest.mark.django_db

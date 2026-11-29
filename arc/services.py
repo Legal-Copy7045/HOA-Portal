@@ -1006,6 +1006,14 @@ def decision_letter(req: ArcRequest, decision: Decision) -> bytes:
                 "checks that they match the approved project and then sends the full approval.",
             ),
         ]
+    from arc.signoffs import answer_line, recorded_answers
+
+    answers = recorded_answers(req)
+    if answers:
+        # D142: each neighbor's name and the address they acknowledged for,
+        # as recorded when they signed.
+        body += [("normal", ""), ("normal", "Neighbor acknowledgements:")]
+        body += [("small", answer_line(a)) for a in answers]
     body += [("normal", ""), ("normal", f"Governing provision: {decision.citation}")]
     if (
         req.appeal_due_on

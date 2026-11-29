@@ -1,0 +1,29 @@
+# The release notes review before an update is installed (D141).
+- feature: "Install now and Install tonight open a release notes review first: the installed and the new version, the CHANGELOG section of every release between them (skipped versions included) newest first with its date, and the notes of the System status What's new link; the same review for a scheduled install, none to cancel one; only the roles that may install today reach it (403 for the rest)"
+  since: "0.49"
+  docs: docs/claude/deployment.md
+  match: ["^unit:core/tests/test_update_notes\\.py::test_(review_page_lists|review_keeps_only|a_scheduled_install|only_roles|nothing_to_review|system_status_links)", "^unit:core/tests/test_url_matrix\\.py::.*system_update_review", "^unit:core/tests/test_monitoring\\.py::test_(update|install|schedule)"]
+- feature: "The notes are untrusted text: escaped, never rendered as HTML, links and images shown as plain text; only headings, bullet lists and line breaks are formatted; what the agent recorded is checked again by the portal"
+  since: "0.49"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_update_notes\\.py::test_(hostile_notes|blocks_are|notes_are_unavailable|no_link_when)"]
+- feature: "Lines starting Action needed: show in a highlighted box above the notes under Things to do before or after installing"
+  since: "0.49"
+  docs: docs/claude/development.md
+  match: ["^unit:core/tests/test_update_notes\\.py::test_action_needed"]
+- feature: "The install needs the box I've read the release notes ticked (buttons disabled in the page, refused by the server, a newer version found meanwhile must be read again); the audit records the versions shown, that notes were available and that the person confirmed"
+  since: "0.49"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_update_notes\\.py::test_(install_is_refused|the_old_buttons|install_after|a_newer_version)"]
+- feature: "Without notes (an older agent, or before the first check) the review says they are not available yet, links to the GitHub Releases page the agent recorded, and install stays possible"
+  since: "0.49"
+  docs: docs/claude/deployment.md
+  match: ["^unit:core/tests/test_update_notes\\.py::test_missing_notes"]
+- feature: "The update agent records each newer release tag's CHANGELOG section, date and the releases address from the local checkout only (no network), through psql variables and tolerant of a database not yet migrated"
+  since: "0.49"
+  docs: docs/claude/deployment.md
+  match: ["^unit:core/tests/test_update_notes\\.py::test_(section_cuts|releases_between|releases_url|the_cli|agent_script_records)"]
+- feature: "A sysadmin installs a real update on the VM and sees the release notes first"
+  since: "0.49"
+  docs: docs/claude/deployment.md
+  match: ["^manual:release notes before installing an update"]

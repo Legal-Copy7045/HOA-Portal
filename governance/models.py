@@ -9,6 +9,7 @@ from django.db import models
 from django.utils import timezone
 
 from core.append_only import AppendOnlyModel
+from core.capacity import SigningCapacityFields
 from core.scoping import ScopedModel, ScopedQuerySet
 
 # --- Meetings -----------------------------------------------------------------------
@@ -612,7 +613,10 @@ class ConsentRequest(models.Model):
         raise PermissionError("Consent requests are kept.")
 
 
-class ConsentSignature(AppendOnlyModel):
+class ConsentSignature(AppendOnlyModel, SigningCapacityFields):
+    """D142: keeps the capacity the board member signed in (the office held
+    that day, or "Director"), fixed at signing."""
+
     consent = models.ForeignKey(ConsentRequest, on_delete=models.PROTECT, related_name="signatures")
     person = models.ForeignKey("community.Person", on_delete=models.PROTECT, related_name="+")
     signed_by = models.ForeignKey(

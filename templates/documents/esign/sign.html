@@ -7,7 +7,7 @@
     <div class="actions"><a class="btn secondary" href="{% url 'signature_original' envelope.pk %}" target="_blank" rel="noopener">Open the document ({{ envelope.original_pages }} page{{ envelope.original_pages|pluralize }})</a>{% if signed %}<a class="btn" href="{% url 'signature_signed' envelope.pk %}">{% icon "download" %} Signed PDF</a>{% endif %}</div></div>
   {% if envelope.message %}<section class="card prose">{{ envelope.message|linebreaks }}</section>{% endif %}
   <p class="small muted">Fingerprint of the document you sign (SHA-256): <code>{{ envelope.original_sha256 }}</code></p>
-  {% if prior %}<section class="card"><h2>Signed so far</h2><ul class="list">{% for s in prior %}<li><div class="grow">{{ s.slot.person.display_name }} · {{ s.signature.office_label }}</div><span class="small muted">{{ s.signature.at|date:"M j, Y g:i A" }}</span></li>{% endfor %}</ul></section>{% endif %}
+  {% if prior %}<section class="card"><h2>Signed so far</h2><ul class="list">{% for s in prior %}<li><div class="grow">{{ s.slot.person.display_name }} · {{ s.signature.office_label }}<div class="small muted">Signing as: {{ s.signature.signing_as_display }}</div></div><span class="small muted">{{ s.signature.at|date:"M j, Y g:i A" }}</span></li>{% endfor %}</ul></section>{% endif %}
 
   {% if mine and mine.status == "ready" and st.is_open %}
   <section class="card" data-testid="sign-form"><h2>Sign</h2>
@@ -18,6 +18,7 @@
     <form method="post" autocomplete="off">{% csrf_token %}<input type="hidden" name="fingerprint" value="{{ envelope.original_sha256 }}">
       <label class="checkbox"><input type="checkbox" name="consent" required> {{ consent_label }}</label>
       <div class="field"><label for="id_typed_name">Your full name</label><input id="id_typed_name" name="typed_name" maxlength="150" required placeholder="{{ slot.person.display_name }}"><p class="hint">As the portal has it: {{ slot.person.display_name }}.</p></div>
+      <p data-testid="signing-as">You are signing as: <strong>{{ signing_as }}</strong></p>
       <div class="form-actions"><button type="submit" name="action" value="sign"{% if not fresh %} disabled{% endif %}>Sign</button></div>
     </form>
     {% endif %}

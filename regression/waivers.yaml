@@ -25,3 +25,11 @@
     Owner asked to release 0.49.0 and 0.50.0 without a full check and run one full check after
     0.50.0, its fixes in 0.50.1 ("push 0.49 and 0.50 without the full check and then do a full
     check after"). CI runs every test, the secrets scan, dependency audit and image scan.
+- version: "0.51.0"
+  rule: material
+  approved_by: owner
+  date: "2026-11-29"
+  reason: >-
+    Owner asked to release 0.51.0 (accrual basis, vendor reviews) before the full check and to run
+    one full check after it, with the fixes from all of it in the next release ("do 51 before the
+    full check, then do fixes from all").

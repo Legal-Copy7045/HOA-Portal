@@ -637,3 +637,179 @@ def test_printable_form_names_homes_with_the_lot_number(w):
     for key in ("applicant_lot", "portal_lot", "paper_lot"):
         lot = w[key]
         assert f"{lot.street_address} (Lot {lot.number})" in text, key
+
+
+# --- D142: the capacity each acknowledgement was given in ---------------------------------
+
+
+def _pdf_text(data: bytes) -> str:
+    import io
+
+    from pypdf import PdfReader
+
+    return " ".join(p.extract_text() for p in PdfReader(io.BytesIO(data)).pages)
+
+
+def _answer_in_portal(client, user, signoff, name):
+    client.force_login(user)
+    return client.post(
+        reverse("signoff_detail", args=[signoff.pk]),
+        {"position": "approved", "signer_name": name, "comment": ""},
+    )
+
+
+def test_portal_answer_records_and_shows_the_neighbor_and_their_address(
+    client, w, django_capture_on_commit_callbacks
+):
+    from audit.models import AuditEvent
+
+    _send(w, django_capture_on_commit_callbacks)
+    with system_access("t"):
+        signoff = SignoffRequest.objects.get(lot=w["portal_lot"])
+        name = Person.objects.get(user=w["neighbor"]).display_name
+    address = w["portal_lot"].label
+    client.force_login(w["neighbor"])
+    page = client.get(reverse("signoff_detail", args=[signoff.pk])).content.decode()
+    assert f"You are acknowledging as: <strong>Owner of {address}</strong>" in page
+    assert _answer_in_portal(client, w["neighbor"], signoff, name).status_code == 302
+    with system_access("t"):
+        response = SignoffResponse.objects.get(signoff=signoff)
+    assert response.signing_kind == "owner"
+    assert response.signing_as == f"Owner of {address}"
+    assert response.signing_address == address
+    # The confirmation the neighbor sees.
+    page = client.get(reverse("signoff_detail", args=[signoff.pk])).content.decode()
+    assert f"{name}, Owner of {address}" in page
+    # The applicant (whose request page already lists the neighbors' names
+    # and homes) and the board see it on the request.
+    for viewer in (w["applicant"], w["board"]):
+        client.force_login(viewer)
+        page = client.get(reverse("arc_detail", args=[w["req"].pk])).content.decode()
+        assert f"{name}, Owner of {address}" in page
+    # An unrelated owner cannot see the request, nor the form.
+    client.force_login(w["outsider"])
+    assert client.get(reverse("arc_detail", args=[w["req"].pk])).status_code == 404
+    assert client.get(reverse("arc_signoff_form", args=[w["req"].pk])).status_code == 404
+    # The printable form carries it; the audit entry carries no address or name.
+    client.force_login(w["applicant"])
+    form = _pdf_text(client.get(reverse("arc_signoff_form", args=[w["req"].pk])).content)
+    assert f"{name}, Owner of {address}" in form
+    event = AuditEvent.objects.filter(action="arc.signoff_answered").latest("id")
+    assert address not in str(event.metadata) and name not in str(event.metadata)
+
+
+def test_the_snapshot_survives_a_sale_and_is_append_only(
+    client, w, django_capture_on_commit_callbacks
+):
+    from community.models import Lot
+
+    _send(w, django_capture_on_commit_callbacks)
+    with system_access("t"):
+        signoff = SignoffRequest.objects.get(lot=w["portal_lot"])
+        name = Person.objects.get(user=w["neighbor"]).display_name
+    address = w["portal_lot"].label
+    _answer_in_portal(client, w["neighbor"], signoff, name)
+    buyer = community.record_person(display_name="Bea Buyer", actor=SYSTEM)
+    community.transfer_lot(w["portal_lot"], new_owners=[buyer], actor=SYSTEM)
+    with system_access("t"):
+        Lot.objects.filter(pk=w["portal_lot"].pk).update(street_address="99 Renamed Road")
+        response = SignoffResponse.objects.get(signoff=signoff)
+    assert response.signing_as == f"Owner of {address}"
+    client.force_login(w["board"])
+    page = client.get(reverse("arc_detail", args=[w["req"].pk])).content.decode()
+    assert f"{name}, Owner of {address}" in page
+    response.signing_as = "Owner of somewhere else"
+    with pytest.raises(AppendOnlyError):
+        response.save()
+    with pytest.raises(AppendOnlyError), system_access("t"):
+        SignoffResponse.objects.filter(pk=response.pk).update(signing_as="x")
+
+
+def test_several_owners_of_one_home_each_show_their_name_with_that_address(
+    client, w, django_capture_on_commit_callbacks
+):
+    co_owner = make_member()
+    with system_access("t"):
+        co_person = Person.objects.get(user=co_owner)
+        first = Person.objects.get(user=w["neighbor"]).display_name
+    community.record_ownership(
+        person=co_person, lot=w["portal_lot"], start_date=applicant_lot_start(), actor=SYSTEM
+    )
+    _send(w, django_capture_on_commit_callbacks)
+    with system_access("t"):
+        signoff = SignoffRequest.objects.get(lot=w["portal_lot"])
+    _answer_in_portal(client, co_owner, signoff, co_person.display_name)
+    # The other owner signed the paper form; staff enter it.
+    signoffs.respond(
+        signoff, position="approved", signer_name=first, channel="paper", actor=w["board"]
+    )
+    address = w["portal_lot"].label
+    with system_access("t"):
+        answers = list(SignoffResponse.objects.filter(signoff=signoff).order_by("id"))
+    assert [a.signer_name for a in answers] == [co_person.display_name, first]
+    assert {a.signing_address for a in answers} == {address}
+    assert answers[0].signing_as == f"Owner of {address}"
+    assert answers[1].signing_as == f"Neighbor at {address} (signed paper form)"
+    client.force_login(w["applicant"])
+    page = client.get(reverse("arc_detail", args=[w["req"].pk])).content.decode()
+    assert f"{co_person.display_name}, Owner of {address}" in page
+    assert f"{first}, Neighbor at {address} (signed paper form)" in page
+
+
+def test_a_person_with_two_homes_signs_for_the_home_it_was_asked_of(
+    client, w, django_capture_on_commit_callbacks
+):
+    from core import capacity
+
+    # The left neighbor also owns a home whose address sorts first.
+    other_home = LotFactory(street_address="1 Aardvark Court")
+    with system_access("t"):
+        person = Person.objects.get(user=w["neighbor"])
+    community.record_ownership(
+        person=person, lot=other_home, start_date=applicant_lot_start(), actor=SYSTEM
+    )
+    assert capacity.homes_for(person)[0].pk == other_home.pk
+    assert {lot.pk for lot in capacity.homes_for(person)} == {other_home.pk, w["portal_lot"].pk}
+    _send(w, django_capture_on_commit_callbacks)
+    with system_access("t"):
+        signoff = SignoffRequest.objects.get(lot=w["portal_lot"])
+    _answer_in_portal(client, w["neighbor"], signoff, person.display_name)
+    with system_access("t"):
+        response = SignoffResponse.objects.get(signoff=signoff)
+    assert response.signing_address == w["portal_lot"].label
+    assert "Aardvark" not in response.signing_as
+
+
+def test_the_decision_letter_lists_each_acknowledgement_with_its_address(
+    client, w, django_capture_on_commit_callbacks
+):
+    from django.utils import timezone
+
+    from arc.models import Decision
+
+    _send(w, django_capture_on_commit_callbacks)
+    with system_access("t"):
+        signoff = SignoffRequest.objects.get(lot=w["portal_lot"])
+        name = Person.objects.get(user=w["neighbor"]).display_name
+    _answer_in_portal(client, w["neighbor"], signoff, name)
+    decision = Decision(
+        request=w["req"], outcome="approved", decided_at=timezone.now(), citation="Decl. 9.1"
+    )
+    text = _pdf_text(arc.decision_letter(w["req"], decision))
+    assert "Neighbor acknowledgements" in text
+    assert f"{name}, Owner of {w['portal_lot'].label}" in text
+
+
+def test_answers_from_before_d142_show_capacity_not_recorded(client, w):
+    signoffs.prepare_signoffs(w["req"], actor=w["applicant"])
+    with system_access("t"):
+        signoff = SignoffRequest.objects.get(lot=w["paper_lot"])
+        # As stored before the change: no capacity.
+        SignoffResponse.objects.create(
+            signoff=signoff, position="approved", signer_name="Pat Paper", channel="paper"
+        )
+    client.force_login(w["board"])
+    page = client.get(reverse("arc_detail", args=[w["req"].pk])).content.decode()
+    assert "Pat Paper, (capacity not recorded)" in page
+    form = _pdf_text(client.get(reverse("arc_signoff_form", args=[w["req"].pk])).content)
+    assert "(capacity not recorded)" in form

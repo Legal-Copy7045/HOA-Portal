@@ -136,7 +136,8 @@ def test_the_phone_chip_says_where_it_goes(client, board):
     switch(client, "board")
     html = client.get(reverse("my_items")).content.decode()
     chip = html.split('data-testid="mode-chip"', 1)[1].split("</button>", 1)[0]
-    assert "Switch to</span>" in chip and ">Homeowner</span>" in chip
+    assert "Switch to</span>" not in chip and ">Homeowner</span>" in chip
+    assert 'title="Switch to Homeowner Mode' in html
     assert 'value="home"' in html.split('data-testid="mode-chip"', 1)[0].rsplit("<button", 1)[1]
     switch(client, "home")
     html = client.get(reverse("my_items")).content.decode()

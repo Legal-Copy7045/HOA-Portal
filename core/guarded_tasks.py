@@ -163,8 +163,9 @@ GUARDED: dict[str, Guarded] = {
             Kind.RECOVERY_KIT,
             "Make a recovery kit",
             "The server puts the keys a new server needs to open the backups (the backup "
-            "encryption key, its signing key and CREDENTIALS_KEK) with recovery steps into "
-            "one file, encrypted with the passphrase you choose. You download it once "
+            "encryption key, its signing key and CREDENTIALS_KEK) and the off-site bucket's name, "
+            "endpoint and read-only key (never the write key) with recovery steps into one "
+            "file, encrypted with the passphrase you choose. You download it once "
             "within 24 hours and keep it in the password manager.",
         ),
         Guarded(
@@ -172,9 +173,22 @@ GUARDED: dict[str, Guarded] = {
             "Restore from a recovery kit",
             "On a new server: the server opens the kit with its passphrase and puts the "
             "backup key and CREDENTIALS_KEK in place (keys already saved here are sealed "
-            "again under it first). Then enter the off-site keys and restore a backup.",
+            "again under it first), and the off-site read-only key the kit carries. Then "
+            "restore the newest off-site backup.",
             word="RESTORE",
             stales_kit=True,
+        ),
+        Guarded(
+            Kind.DR_TEST,
+            "Disaster recovery test",
+            "The server fetches the newest off-site backup with the bucket's read-only key, "
+            "restores it into a throwaway database and file area on this server (never the "
+            "live portal), checks it (migrations, row counts against the backup's manifest, "
+            "a sample of files, the append-only protections), times it against the 2-hour "
+            "target and removes the copy whatever happens. The site stays up; it uses extra "
+            "disk and memory for a few minutes. It runs by itself once a quarter.",
+            word="TEST",
+            approval=False,
         ),
     )
 }
@@ -191,6 +205,7 @@ OWN_PAGE = {
     Kind.LIVEPATCH_ON: "keys_connections",
     Kind.LIVEPATCH_OFF: "keys_connections",
     Kind.REBOOT_SERVER: "server_reboot",
+    Kind.DR_TEST: "dr_test",
 }
 
 

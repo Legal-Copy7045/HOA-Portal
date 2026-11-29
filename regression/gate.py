@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+"""The builder's gate: the cross-cutting checks every branch must pass before
+it is handed back for integration (docs/claude/development.md, "Builder gate").
+
+    python3 regression/run.py gate [pytest args for the branch's own tests]
+
+It runs, in order, and stops at nothing (one summary at the end):
+
+1. ruff check and ruff format --check;
+2. makemigrations --check;
+3. a secrets scan of the commits not yet on origin/main: gitleaks with the
+   default branch's .gitleaks.toml when gitleaks is installed, otherwise a
+   built-in scan for key-shaped strings in the added lines;
+4. the cross-cutting tests (GATE_TESTS) plus any test paths given, as a
+   non-root user when run as root, because CI runs without root.
+
+Exit 0 when everything passed, 1 otherwise. Standard library only.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import subprocess  # nosec B404 - fixed command lists on this checkout
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+PY = sys.executable
+TOOLS = Path(PY).parent
+
+# Tests that check the whole project rather than one feature: the ones that
+# failed late in 0.48.0 and 0.49.0 because builders ran only their own tests.
+GATE_TESTS = (
+    "core/tests/test_url_matrix.py",
+    "core/tests/test_role_map.py",
+    "core/tests/test_ux_nav.py",
+    "core/tests/test_no_scripts_on_portal.py",
+    "core/tests/test_append_only_coverage.py",
+    "core/tests/test_demo_review_045.py",
+    "core/tests/test_nav_streamline.py",
+    "core/tests/test_image_pins.py",
+    "core/tests/test_claude_md.py",
+    "community/tests/test_setup_wizard_guard.py",
+    "community/tests/test_authorization.py::test_permission_matrix",
+    "regression/tests/test_ids_files.py",
+    "regression/tests/test_standard_contract.py",
+)
+
+# Key-shaped strings (the fallback when gitleaks is not installed). Fictional
+# values in tests must be split ("rk_test_" + "...") so they never match.
+SECRET_PATTERNS = (
+    re.compile(r"\b(?:sk|rk|pk)_(?:live|test|prod)_[A-Za-z0-9]{10,}"),
+    re.compile(r"\bwhsec_[A-Za-z0-9]{10,}"),
+    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |)PRIVATE KEY-----"),
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{36,}"),
+    re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}"),
+    re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b"),
+)
+
+
+def _run(cmd: list[str], **kw) -> tuple[int, str]:
+    proc = subprocess.run(  # nosec B603
+        cmd, cwd=ROOT, capture_output=True, text=True, check=False, **kw
+    )
+    return proc.returncode, (proc.stdout + proc.stderr).strip()
+
+
+def lint() -> tuple[bool, str]:
+    ruff = str(TOOLS / "ruff") if (TOOLS / "ruff").exists() else "ruff"
+    a, out_a = _run([ruff, "check", "."])
+    b, out_b = _run([ruff, "format", "--check", "."])
+    ok = a == 0 and b == 0
+    return ok, "clean" if ok else (out_a + "\n" + out_b)[-1500:]
+
+
+def migrations() -> tuple[bool, str]:
+    code, out = _run([PY, "manage.py", "makemigrations", "--check", "--dry-run"])
+    return code == 0, "no changes" if code == 0 else out[-1500:]
+
+
+def _range() -> str:
+    code, base = _run(["git", "merge-base", "origin/main", "HEAD"])
+    return f"{base}..HEAD" if code == 0 and base else "HEAD~50..HEAD"
+
+
+def added_line_hits(diff: str) -> list[str]:
+    """Key-shaped strings on added lines of a ``git log -p`` / diff text."""
+    hits = []
+    commit = ""
+    path = ""
+    for line in diff.splitlines():
+        if line.startswith("commit "):
+            commit = line.split()[1][:9]
+        elif line.startswith("+++ b/"):
+            path = line[6:]
+        elif line.startswith("+") and not line.startswith("+++"):
+            for pattern in SECRET_PATTERNS:
+                if pattern.search(line):
+                    hits.append(f"{commit} {path}: {pattern.pattern[:30]}")
+    return hits
+
+
+def secrets() -> tuple[bool, str]:
+    span = _range()
+    gitleaks = shutil.which("gitleaks")
+    if gitleaks:
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / "gitleaks.toml"
+            code, text = _run(["git", "show", "origin/main:.gitleaks.toml"])
+            args = [gitleaks, "git", ".", "--redact", "--no-banner", f"--log-opts={span}"]
+            if code == 0:
+                config.write_text(text + "\n")
+                args += ["-c", str(config)]
+            code, out = _run(args)
+        return code == 0, "gitleaks: no leaks" if code == 0 else out[-1500:]
+    code, diff = _run(["git", "log", "-p", "--no-color", span])
+    hits = added_line_hits(diff) if code == 0 else [f"git log failed: {diff[-300:]}"]
+    note = "built-in scan (gitleaks not installed)"
+    return not hits, f"{note}: none" if not hits else note + ":\n" + "\n".join(hits[:20])
+
+
+def _as_ci(cmd: list[str], env: dict) -> list[str]:
+    """CI runs without root: when this runs as root, run the tests as nobody."""
+    if os.geteuid() != 0 or not shutil.which("runuser"):
+        return cmd
+    try:
+        import pwd
+
+        pwd.getpwnam("nobody")
+    except KeyError:
+        return cmd
+    home = Path(tempfile.gettempdir()) / "hoa-gate-nobody"
+    home.mkdir(exist_ok=True)
+    home.chmod(0o777)  # nosec B103 - a scratch folder for the unprivileged test user
+    env["HOME"] = str(home)
+    passed = [f"{k}={v}" for k, v in env.items()]
+    return ["runuser", "-u", "nobody", "--", "env", *passed, *cmd, f"--basetemp={home}/bt"]
+
+
+def tests(extra: list[str]) -> tuple[bool, str]:
+    present = [t for t in GATE_TESTS if (ROOT / t.split("::")[0]).exists()]
+    cmd = [PY, "-m", "pytest", "-q", "-p", "no:cacheprovider", *present, *extra]
+    env = {
+        k: os.environ[k]
+        for k in ("PATH", "DATABASE_URL", "DJANGO_SETTINGS_MODULE", "LANG")
+        if k in os.environ
+    }
+    code, out = _run(_as_ci(cmd, env), env={**os.environ, **env})
+    tail = "\n".join(out.splitlines()[-25:])
+    return code == 0, tail
+
+
+def main(argv: list[str] | None = None) -> int:
+    extra = list(argv or [])
+    results = []
+    for name, step in (("lint", lint), ("migrations", migrations), ("secrets", secrets)):
+        ok, detail = step()
+        results.append((name, ok, detail))
+        print(f"{'PASS' if ok else 'FAIL'}  {name}: {detail.splitlines()[0] if ok else ''}")
+        if not ok:
+            print(detail)
+    ok, detail = tests(extra)
+    results.append(("tests", ok, detail))
+    print(f"{'PASS' if ok else 'FAIL'}  tests (as CI runs them)")
+    print(detail)
+    failed = [name for name, ok, _ in results if not ok]
+    print("gate: passed" if not failed else f"gate: FAILED ({', '.join(failed)})")
+    return 0 if not failed else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -309,6 +309,9 @@ MEMBER_READS = {
                 # D76: agree to one's payment plan. Claiming an expense back is
                 # board and committee work, not an owner's (0.44.0, D95).
                 "payment_plan.acknowledge",
+                # Where our money stands (D130): association totals for
+                # owners and account contacts.
+                "insights.view_owner",
             },
         ),
         (
@@ -355,6 +358,11 @@ MEMBER_READS = {
                 # D108, D110: incident records and an election's history (read only).
                 "incident.view",
                 "election.history",
+                # D129, D130: finance readers see historic data and both
+                # insights pages; never upload, map, import, decide or note.
+                "historic.view",
+                "insights.view",
+                "insights.view_owner",
             },
         ),
         ("arc", MEMBER_READS | {"arc.view_all", "arc.intake", "arc.decide"}),

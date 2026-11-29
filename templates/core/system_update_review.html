@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Review the release notes · {{ SITE_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'system_status' %}">System status</a> / Review the release notes</div>
+  <div class="page-head"><div><h1>Review the release notes</h1>
+    {% if not review %}<p class="subtitle" data-testid="up-to-date">The portal is up to date: there is nothing to install. <a href="{% url 'system_status' %}">Back to System status</a>.</p></div></div>{% else %}
+    <p class="subtitle">Read what changes before the portal installs the update. Installed now: <strong data-testid="installed-version">{{ review.installed }}</strong>{% if review.latest %} · will install: <strong data-testid="latest-version">{{ review.latest }}</strong>{% endif %}.</p></div></div>
+  {% if error %}<div class="alert danger" role="alert" data-testid="review-error">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
+  {% if busy %}<div class="alert info" role="status">{% icon "alert" %}<span>An update is already on its way.</span></div>{% endif %}
+  {% if scheduled %}<div class="alert info" role="status">{% icon "clock" %}<span>An update is scheduled for {{ update.scheduled_for|date:"g:i A" }} on {{ update.scheduled_for|date:"M j" }}. Cancel it from <a href="{% url 'system_status' %}">System status</a>, or install now.</span></div>{% endif %}
+
+  {% if review.actions %}<section class="card action-box" id="actions" data-testid="actions-box"><h2>Things to do before or after installing</h2>
+    <ul>{% for version, text in review.actions %}<li><strong>{{ version }}:</strong> {{ text }}</li>{% endfor %}</ul></section>{% endif %}
+
+  <section class="card release-notes" id="notes"><h2>Release notes</h2>
+    {% if review.available %}
+      {% for r in review.releases %}<div data-testid="release-{{ r.version }}"><h3>{{ r.version }}{% if r.date %} <span class="muted small">· {{ r.date }}</span>{% endif %}</h3>
+        {% for b in r.blocks %}{% if b.kind == "heading" %}<h4>{{ b.text }}</h4>
+        {% elif b.kind == "list" %}<ul>{% for text, action in b.rows %}<li{% if action %} class="action-line"{% endif %}>{{ text }}</li>{% endfor %}</ul>
+        {% else %}<p>{{ b.text|linebreaksbr }}</p>{% endif %}{% endfor %}</div>{% endfor %}
+    {% else %}
+      <p data-testid="notes-missing">Release notes aren't available yet — they appear after the next update check.{% if review.releases_url %} The notes for every release are on the <a href="{{ review.releases_url }}" rel="noopener noreferrer" target="_blank">GitHub Releases page</a>.{% endif %} You can still install.</p>
+    {% endif %}
+  </section>
+
+  <section class="card" id="confirm"><h2>Install</h2>
+    <form method="post">{% csrf_token %}
+      <input type="hidden" name="latest_version" value="{{ review.latest }}">
+      <p><label><input type="checkbox" name="confirm_notes" value="yes" data-gate data-testid="confirm-notes"> I've read the release notes for these versions</label></p>
+      <div class="actions">
+        <button type="submit" name="action" value="install_update" data-gated disabled data-testid="install-now">Install now</button>
+        {% if not scheduled %}<button type="submit" name="action" value="schedule_update" class="secondary" data-gated disabled data-testid="install-tonight">Install at {{ nightly_hour_label }} tonight</button>{% endif %}
+        <a class="btn secondary" href="{% url 'system_status' %}">Not now</a>
+      </div>
+      <p class="small muted">The portal restarts at the end and may be unavailable for a few seconds. Installing tonight takes the newest version at that time.</p>
+    </form></section>
+{% endif %}{% endblock %}

@@ -103,7 +103,7 @@ args = sys.argv[1:]
 if args[:2] == ["network", "ls"]:
     label = next(a for a in args if a.startswith("label=com.docker.compose.project="))
     project = label.split("=", 2)[2]
-    assert project in {"oak-creek-portal", "hoa-restore-drill"}, args
+    assert project in {"oak-creek-portal", "hoa-restore-drill", "hoa-dr-test"}, args
     print("\n".join(n for n in nets if n.startswith(project + "_")))
 elif args[:2] == ["network", "inspect"]:
     driver, nid, opt = nets[args[-1]]
@@ -516,7 +516,7 @@ def test_the_restore_drills_network_is_filtered_too(fw):
     assert _verdict(chains, {"in": drill_br, "dst": "198.41.192.7", "port": 7844}) == "DROP"
     assert _verdict(chains, {"in": drill_br, "dst": "198.51.99.10", "port": 443}) == "RETURN"
     conf = (POC / "egress-firewall.conf").read_text()
-    assert "\nEXTRA_PROJECTS=hoa-restore-drill\n" in conf
+    assert "\nEXTRA_PROJECTS=hoa-restore-drill hoa-dr-test\n" in conf
     fw.local_conf.write_text("EXTRA_PROJECTS=bad;name\n")
     result = fw.run("apply")
     assert result.returncode != 0 and "EXTRA_PROJECTS" in result.stderr

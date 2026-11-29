@@ -163,6 +163,14 @@ class UpdateStatus(models.Model):
     latest_version = models.CharField(max_length=20, blank=True, default="", db_default="")
     behind = models.PositiveIntegerField(default=0)
     changes = models.TextField(blank=True)  # commit subjects, newest first
+    # The release notes between the running version and the newest (D141): a
+    # list of {"version", "date", "notes"}, newest first, each the tag's
+    # CHANGELOG.md section, recorded by the agent (infra/poc/release_notes.py)
+    # and only read here; null until an agent that knows how has checked.
+    # Nullable or db_default, like every column the agent writes tolerantly.
+    release_notes = models.JSONField(null=True, blank=True)
+    # The GitHub releases page the agent found in the checkout's origin.
+    releases_url = models.CharField(max_length=200, blank=True, default="", db_default="")
     checked_at = models.DateTimeField(null=True, blank=True)
     check_requested_at = models.DateTimeField(null=True, blank=True)
     state = models.CharField(
@@ -252,6 +260,9 @@ class HostTask(models.Model):
         REBOOT_SERVER = "reboot_server", "Restart the server"
         # System status -> Send a test alert: the host alert path end to end.
         TEST_ALERT = "test_alert", "Send a test alert"
+        # D137: the quarterly disaster recovery test (or on demand): the newest
+        # off-site backup restored with the read-only key into a throwaway copy.
+        DR_TEST = "dr_test", "Disaster recovery test"
 
     class State(models.TextChoices):
         # D136: waiting for a second board member's approval, then (a
@@ -939,3 +950,64 @@ class RecoveryKitDeferral(AppendOnlyModel):
 
     class Meta:
         ordering = ["-at", "-id"]
+
+
+class DrTest(AppendOnlyModel):
+    """One disaster recovery test (D137): the newest off-site backup,
+    fetched with the bucket's read-only key, restored into a throwaway
+    database and file area on this server and checked (migrations, row
+    counts against the backup's manifest, a sample of files by SHA-256, the
+    append-only protections), timed against the 2-hour target, and torn down.
+    Recorded by the server agent through ``manage.py record_dr_test`` (or,
+    when the agent was cut off, by ``record_host_tasks``). Operations words
+    and counts only: never a name, an address, a key or a path."""
+
+    class Outcome(models.TextChoices):
+        PASSED = "passed", "Passed"
+        FAILED = "failed", "Failed"
+        REFUSED = "refused", "Did not start"
+
+    class Trigger(models.TextChoices):
+        SCHEDULED = "scheduled", "Quarterly schedule"
+        ON_DEMAND = "on_demand", "Started by a sysadmin"
+
+    task = models.OneToOneField(
+        HostTask, null=True, blank=True, on_delete=models.PROTECT, related_name="dr_test"
+    )
+    trigger = models.CharField(max_length=10, choices=Trigger.choices)
+    requested_by_user_id = models.BigIntegerField(null=True, blank=True)
+    recorded_at = models.DateTimeField(default=timezone.now)
+    started_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+    outcome = models.CharField(max_length=10, choices=Outcome.choices)
+    # backup.sh's stamp of the backup restored (YYYY-MM-DDTHHMMZ), or "".
+    backup_stamp = models.CharField(max_length=20, blank=True, default="")
+    # From the start of the download to the restored copy checked.
+    restore_seconds = models.PositiveIntegerField(null=True, blank=True)
+    target_seconds = models.PositiveIntegerField(default=7200)
+    # Each check by its fixed name -> {"ok": bool, "detail": short words}.
+    checks = models.JSONField(default=dict, blank=True)
+    failed_step = models.CharField(max_length=40, blank=True, default="")
+    reason = models.CharField(max_length=300, blank=True, default="")
+    # Whether the throwaway copy was removed (None: not known).
+    torn_down = models.BooleanField(null=True)
+
+    class Meta:
+        ordering = ["-recorded_at", "-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(
+                    backup_stamp__regex=r"^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{4}Z)?$"
+                ),
+                name="core_drtest_stamp_plain",
+            )
+        ]
+
+    @property
+    def within_target(self) -> bool | None:
+        if self.restore_seconds is None:
+            return None
+        return self.restore_seconds <= self.target_seconds
+
+    def __str__(self) -> str:
+        return f"DR test #{self.pk} ({self.outcome})"

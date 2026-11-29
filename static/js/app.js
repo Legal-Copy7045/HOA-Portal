@@ -472,3 +472,21 @@ portalButtonConfirm();
   h1.parentNode.insertBefore(tag, h1);
   document.documentElement.classList.add("board-badge-moved");
 })();
+
+// <input type="checkbox" data-gate> in a form: the form's <button data-gated>
+// stay disabled until it is ticked (the release-notes review, D141). The server
+// checks the box too, so this only saves a round trip.
+(function () {
+  "use strict";
+  Array.prototype.forEach.call(document.querySelectorAll("input[data-gate]"), function (box) {
+    var form = box.form;
+    if (!form) return;
+    function sync() {
+      Array.prototype.forEach.call(form.querySelectorAll("button[data-gated]"), function (b) {
+        b.disabled = !box.checked;
+      });
+    }
+    box.addEventListener("change", sync);
+    sync();
+  });
+})();

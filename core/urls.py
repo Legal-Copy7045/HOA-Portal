@@ -37,6 +37,7 @@ from core.views import (
     provider_checks_history,
     subject_timeline,
     system_status,
+    system_update_review,
 )
 
 
@@ -50,6 +51,7 @@ urlpatterns = [
     path("role-map/", role_map_page, name="role_map"),
     path("who-can-do-what/", who_can_do_what, name="who_can_do_what"),
     path("ops/status/", system_status, name="system_status"),
+    path("ops/update/review/", system_update_review, name="system_update_review"),
     path("ops/status/restart/", system_restart, name="system_restart"),
     # Keys and connections (D93): sysadmins; Stripe and SimpleFIN changes also the board.
     path("ops/status/keys/", keys_connections, name="keys_connections"),
@@ -78,6 +80,8 @@ urlpatterns = [
     path("ops/tasks/file-store/", ops_views.file_store_page, name="file_store"),
     path("ops/status/repair/", ops_views.system_repair, name="system_repair"),
     path("ops/tasks/restart-server/", ops_views.server_reboot, name="server_reboot"),
+    # D137: the quarterly disaster recovery test, and Run one now.
+    path("ops/tasks/dr-test/", ops_views.dr_test_page, name="dr_test"),
     path("ops/timeline/", ops_timeline, name="ops_timeline"),
     # Security level (D111) and initial setup mode (D112).
     path("settings/security/", security_level_page, name="security_level"),

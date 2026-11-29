@@ -77,6 +77,7 @@ def server_tasks(request):
             "agent_seen": host_tasks.agent_seen(),
             "backups": host_tasks.backups_overview(),
             "schedule": _schedule_summary(),
+            "dr": _dr_overview(),
             "update": _update_summary(),
             "guarded": [
                 {"spec": g, "page": browser_ops.page_for(g.kind)}
@@ -202,6 +203,15 @@ class HistoryRow:
             self.label = f"{self.label} ({backup_points.label(task.backup)})"
         self.summary = host_tasks.clean(task.summary, 500)
         self.tail = host_tasks.clean(task.output_tail, 8400)
+
+
+def _dr_overview():
+    from core import dr_test
+
+    try:
+        return dr_test.overview()
+    except Exception:  # a status read never breaks the page
+        return None
 
 
 def _update_summary():

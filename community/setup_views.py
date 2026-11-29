@@ -481,8 +481,20 @@ def _server_status():
         "vendor_key": _vendor_key_ready(),
         "sms": _sms_ready(),
         "file_store_r2": _file_store_is_r2(),
+        "dr_test": _dr_test_status(),
         **_browser_ops_status(),
     }
+
+
+def _dr_test_status():
+    """D137: the quarterly disaster recovery test, its schedule and the last
+    result (words and dates only)."""
+    from core import dr_test
+
+    try:
+        return dr_test.overview()
+    except Exception:  # a status read never breaks the wizard
+        return None
 
 
 def _sms_ready() -> bool:

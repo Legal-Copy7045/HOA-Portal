@@ -486,3 +486,39 @@ def test_the_board_agenda_is_a_board_tool(client, board):
     assert "decisions" in navigation.SUBPAGES["my_items"]  # D134
     switch(client, "home")
     assert "Board agenda" not in nav_labels(client.get(reverse("home")))
+
+
+def test_account_block_follows_the_last_menu_group_and_sign_out_posts(client, board):
+    """The name, roles and the four account buttons close the menu (owner, 2026-11-29)."""
+    html = sidebar(client.get(reverse("home")))
+    last_group = html.rindex("data-nav-group")
+    nav_end = html.index("</nav>")
+    foot = html.index('class="sidebar-foot"')
+    assert last_group < nav_end < foot
+    top = [html.index(m) for m in ('class="brand"', "data-mode-switch", 'role="search"')]
+    assert top == sorted(top) and top[-1] < foot
+    block = html[foot:]
+    assert block.index('class="who"') < block.index('data-testid="account-links"')
+    for label in ("My profile", "Sign-in and security", "Ask the board", "Sign out"):
+        assert label in block
+    form = re.search(r"<form[^>]*>(?:(?!</form>).)*Sign out", block, re.S).group(0)
+    assert 'method="post"' in form and reverse("account_logout") in form
+    assert "csrfmiddlewaretoken" in form
+
+
+def test_phone_top_bar_is_menu_icon_logo_and_chip_only(client, board):
+    """Owner, 2026-11-29: no name, search or Help up there; the drawer has them."""
+    html = client.get(reverse("home")).content.decode()
+    bar = html.split('<header class="topbar">', 1)[1].split("</header>", 1)[0]
+    btn = re.search(r"<button[^>]*data-nav-toggle[^>]*>(.*?)</button>", bar, re.S)
+    assert 'aria-label="Menu"' in btn.group(0) and 'aria-controls="sidebar"' in btn.group(0)
+    assert "aria-expanded" in btn.group(0)
+    assert "Menu" not in re.sub(r"<[^>]+>", "", btn.group(1))  # icon only, no visible word
+    brand = re.search(r'<a class="brand"[^>]*>(.*?)</a>', bar, re.S)
+    assert "aria-label=" in brand.group(0) and "<span" not in brand.group(1)
+    assert "topbar-search" not in bar and "topbar-help" not in bar and 'href="/search/' not in bar
+    assert 'data-testid="mode-chip"' in bar and "Switch to</span>" not in bar
+    # the bottom bar's Menu, and Help and search in the drawer
+    assert re.search(r'class="tabbar".*data-nav-toggle[^>]*aria-controls="sidebar"', html, re.S)
+    drawer = html.split('id="sidebar"', 1)[1].split("</aside>", 1)[0]
+    assert f'href="{reverse("help")}"' in drawer and 'role="search"' in drawer

@@ -922,3 +922,88 @@ def test_send_form_warns_before_sending(client, board, signer1, library_doc):
     assert response.url == reverse("signature_detail", args=[envelope.pk])
     detail = client.get(response.url).content.decode()
     assert envelope.ref in detail and envelope.original_sha256 in detail
+
+
+# --- D142: the capacity each signature was given in -----------------------------------------
+
+
+def _flat(text: str) -> str:
+    return " ".join(text.split())
+
+
+def test_the_signing_as_line_is_shown_recorded_and_on_the_certificate(
+    client, board, signer1, signer2, library_doc, no_network
+):
+    from core.capacity import association_name
+
+    assoc = association_name()
+    community.record_office(
+        person=person_of(signer1), office=Office.TREASURER, start_date=days_ago(3), actor=SYSTEM
+    )
+    envelope = send(board, library_doc, [signer1, signer2])
+    slot1 = SignerSlot.objects.get(envelope=envelope, user=signer1)
+    fresh(client, signer1)
+    page = client.get(reverse("signature_sign", args=[slot1.pk])).content.decode()
+    assert f"You are signing as: <strong>Treasurer, {assoc}</strong>" in page
+    sign_via_page(client, signer1, envelope)
+    sign_via_page(client, signer2, envelope)
+    first = SignatureEvent.objects.get(slot=slot1, kind=EventKind.SIGNED)
+    second = SignatureEvent.objects.get(slot__user=signer2, kind=EventKind.SIGNED)
+    assert (first.signing_kind, first.signing_as) == ("office", f"Treasurer, {assoc}")
+    assert (second.signing_kind, second.signing_as) == ("director", f"Director, {assoc}")
+    certificate = _flat(" ".join(page_texts(signed_bytes(envelope))[2:]))
+    assert f"Signing as: Treasurer, {assoc}" in certificate
+    assert f"Signing as: Director, {assoc}" in certificate
+    # Leaving office later changes nothing recorded.
+    with system_access("test"):
+        holding = person_of(signer1).offices.get()
+    community.end_office(holding=holding, end_date=timezone.localdate(), actor=SYSTEM)
+    first.refresh_from_db()
+    assert first.signing_as == f"Treasurer, {assoc}"
+    with pytest.raises(AppendOnlyError):
+        SignatureEvent.objects.filter(pk=first.pk).update(signing_as="x")
+    # The verification page shows it to those who may see the signers.
+    page = _check(client, signer2, signed_bytes(envelope))
+    assert f"Signing as: Treasurer, {assoc}" in page
+    client.force_login(board)
+    page = client.get(reverse("signature_verify"), {"ref": envelope.ref}).content.decode()
+    assert 'data-testid="verify-signers"' in page and f"Director, {assoc}" in page
+    # An owner looking the ID up sees no signers.
+    owner = make_member(lots=[LotFactory(street_address="6 Lookup Lane")])
+    client.force_login(owner)
+    page = client.get(reverse("signature_verify"), {"ref": envelope.ref}).content.decode()
+    assert "verify-signers" not in page and "Signing as" not in page
+
+
+def test_a_committee_slot_signs_as_a_member_of_the_committee(client, board, library_doc):
+    from governance import services as governance
+
+    committee = governance.create_committee(name="Architectural Review Committee", actor=board)
+    member = make_member(lots=[LotFactory(street_address="9 Leaf Way")])
+    governance.appoint_committee_member(committee, person=person_of(member), actor=board)
+    envelope = esign.send(
+        actor=board,
+        title="Committee charter",
+        kind="policy",
+        lines=[("committee", committee.pk)],
+        document=library_doc,
+    )
+    sign_via_page(client, member, envelope)
+    event = SignatureEvent.objects.get(envelope=envelope, kind=EventKind.SIGNED)
+    assert event.signing_as == "Member, Architectural Review Committee"
+    assert "9 Leaf Way" not in event.signing_as
+
+
+def test_a_signature_without_a_stored_capacity_shows_not_recorded(
+    client, board, signer1, library_doc, monkeypatch
+):
+    from core import capacity
+
+    # As a signature made before D142: nothing stored, nothing inferred.
+    monkeypatch.setattr(esign, "signing_as", lambda slot: capacity.Capacity("", ""))
+    envelope = send(board, library_doc, [signer1])
+    sign_via_page(client, signer1, envelope)
+    event = SignatureEvent.objects.get(envelope=envelope, kind=EventKind.SIGNED)
+    assert event.signing_as == "" and event.signing_as_display == "(capacity not recorded)"
+    certificate = _flat(" ".join(page_texts(signed_bytes(envelope))[2:]))
+    assert "Signing as: (capacity not recorded)" in certificate

@@ -357,3 +357,28 @@ def test_a_consent_waits_in_my_items_until_each_board_member_answers(w):
     assert waiting(w["board"]) == [] and len(waiting(w["board2"])) == 1
     elections.sign_consent(consent, approve=True, actor=w["board2"])
     assert waiting(w["board2"]) == []  # adopted: nothing left to answer
+
+
+def test_written_consent_signatures_keep_the_office_or_director(client, w):
+    """D142: the capacity is stored at signing and shown on the consent."""
+    from community.models import Office
+    from community.tests.factories import days_ago
+    from core.capacity import association_name
+    from core.policy import SYSTEM
+    from governance.models import ConsentSignature
+
+    assoc = association_name()
+    community.record_office(
+        person=_person(w["board"]), office=Office.PRESIDENT, start_date=days_ago(5), actor=SYSTEM
+    )
+    consent = elections.propose_consent(title="Buy salt", text="Buy 2 tons.", actor=w["board"])
+    elections.sign_consent(consent, approve=True, actor=w["board"])
+    elections.sign_consent(consent, approve=True, actor=w["board2"])
+    rows = {s.person_id: s for s in ConsentSignature.objects.filter(consent=consent)}
+    president = rows[_person(w["board"]).pk]
+    director = rows[_person(w["board2"]).pk]
+    assert president.signing_as == f"President, {assoc}"
+    assert director.signing_as == f"Director, {assoc}"
+    client.force_login(w["board2"])
+    page = client.get(reverse("consent_detail", args=[consent.pk])).content.decode()
+    assert f"President, {assoc}" in page and f"Director, {assoc}" in page

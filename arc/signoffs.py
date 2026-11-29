@@ -50,7 +50,7 @@ from audit.services import record_event
 from comms.notify import send_update
 from community.models import Lot, Ownership
 from community.rules import rule
-from core import policy
+from core import capacity, policy
 from core.policy import SYSTEM, can, require
 from core.scoping import system_access
 from core.text import single_line
@@ -484,7 +484,9 @@ def respond(
         late = locked.state == SignoffState.NO_RESPONSE
         if locked.arc_request.state not in OPEN_FOR_SIGNOFF:
             raise SignoffError("The request is no longer open for acknowledgements.")
+        signed_as = signing_capacity(locked, channel=channel, actor=actor)
         response = SignoffResponse.objects.create(
+            **signed_as.fields(),
             signoff=locked,
             position=position,
             signer_name=signer_name,
@@ -511,6 +513,35 @@ def respond(
         _tell_committee_late(signoff)
     submit_if_acknowledged(signoff.arc_request)
     return response
+
+
+def neighbor_address(signoff: SignoffRequest) -> str:
+    """The street line of the neighboring home the acknowledgement was asked
+    of (the lot it was sent for, never a home the signer has on file), or of
+    the address typed for someone outside the community."""
+    if signoff.lot_id:
+        with system_access("neighbor address"):
+            return signoff.lot.label
+    return capacity.street_line(signoff.address)
+
+
+def signing_capacity(signoff: SignoffRequest, *, channel: str, actor=None) -> capacity.Capacity:
+    """What a neighbor answers as (D142), fixed when the answer is recorded.
+    In the portal the signer is an owner of that very lot (``respond``
+    checked it); on paper or by an old link it is the home it was asked of."""
+    address = neighbor_address(signoff)
+    if channel == SignoffChannel.PORTAL and signoff.lot_id:
+        with system_access("neighbor capacity"):
+            found = capacity.for_home(capacity.person_of(actor), signoff.lot)
+        return found or capacity.owner_of(address)
+    if channel == SignoffChannel.LINK:
+        return capacity.neighbor_at(address, "emailed review link")
+    return capacity.neighbor_at(address)
+
+
+def answering_as(user, signoff: SignoffRequest) -> str:
+    """The line shown before a neighbor sends their answer in the portal."""
+    return signing_capacity(signoff, channel=SignoffChannel.PORTAL, actor=user).line
 
 
 ASKED_BECAUSE = {
@@ -582,6 +613,9 @@ def summary(req: ArcRequest) -> dict:
         r.owner_names = names.get(r.lot_id, "")
         answers = list(r.responses.all())
         r.last_response = answers[-1] if answers else None
+        # D142: every answer keeps its own signer and the address signed
+        # for (several owners of one home each show their own name).
+        r.earlier_answers = answers[:-1]
         # 0.48.0: "no response after N reminders", and a late answer marked.
         r.lapse_record = lapses.get(r.pk)
         r.reminder_count = reminders.get(r.pk, 0)
@@ -593,6 +627,28 @@ def summary(req: ArcRequest) -> dict:
         late += r.late_answer
         counts[r.state] = counts.get(r.state, 0) + 1
     return {"rows": rows, "counts": counts, "deadline": deadline(req), "late": late}
+
+
+def answer_line(response: SignoffResponse) -> str:
+    """One recorded acknowledgement for the printed form and the decision
+    letter: "Acknowledged, no objection: Alex Doe, Owner of 12 Example Lane,
+    on May 3, 2026 (in the portal)"."""
+    when = response.signed_on or timezone.localtime(response.created_at).date()
+    return (
+        f"{response.get_position_display()}: {single_line(response.signer_name)}, "
+        f"{response.signing_as_display}, on {when:%B} {when.day}, {when.year} "
+        f"({response.get_channel_display().lower()})"
+    )
+
+
+def recorded_answers(req: ArcRequest) -> list[SignoffResponse]:
+    """Every neighbor answer on the request, oldest first (decision letter)."""
+    with system_access("signoff answers"):
+        return list(
+            SignoffResponse.objects.filter(signoff__arc_request=req)
+            .exclude(signoff__state=SignoffState.WITHDRAWN)
+            .order_by("created_at", "id")
+        )
 
 
 # --- The printable form ---------------------------------------------------------------
@@ -635,6 +691,7 @@ def signoff_form_pdf(req: ArcRequest) -> bytes:
             SignoffRequest.objects.filter(arc_request=req)
             .exclude(state=SignoffState.WITHDRAWN)
             .select_related("lot")
+            .prefetch_related("responses")
         )
         sides = {}
         for n in LotNeighbor.objects.filter(lot=req.lot):
@@ -730,9 +787,11 @@ def signoff_form_pdf(req: ArcRequest) -> bytes:
             )
         else:
             heading = "Also asked: " + row.label
+        paras += [("normal", ""), ("normal", heading)]
+        # D142: answers already recorded, each with who signed and the home
+        # they signed for, as stored when they signed.
+        paras += [("small", "     " + answer_line(a)) for a in row.responses.all()]
         paras += [
-            ("normal", ""),
-            ("normal", heading),
             ("normal", "     [  ] No objection   [  ] I object"),
             (
                 "normal",

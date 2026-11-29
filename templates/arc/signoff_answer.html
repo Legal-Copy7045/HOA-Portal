@@ -25,10 +25,11 @@
           <p class="help" id="so-comment-help">Optional, but needed if you object: please say what concerns you.</p></div>
         <div class="field"><label for="so-name">Type your full name<span class="required-mark" aria-hidden="true">*</span></label>
           <input type="text" id="so-name" name="signer_name" maxlength="200" required autocomplete="name" value="{{ posted.signer_name }}"></div>
+        <p data-testid="answering-as">You are acknowledging as: <strong>{{ answering_as }}</strong></p>
         <div class="form-actions"><button type="submit">Send my acknowledgement</button></div>
         <p class="small muted">Your answer and comments go to the architectural committee, which makes the decision. Neighbors don't approve or deny projects.</p>
       </form></section>
-  {% elif last %}<section class="card"><h2>Thank you</h2><p>You answered “{{ last.get_position_display|lower }}” as {{ last.signer_name }} on {{ last.signed_on|date:"M j, Y" }}. The committee will take it into account when it reviews the project.</p><p><a href="{% url 'signoffs_mine' %}">Back to neighbor acknowledgements</a></p></section>
+  {% elif last %}<section class="card"><h2>Thank you</h2><p>You answered “{{ last.get_position_display|lower }}” as <span data-testid="signed-as">{{ last.signer_name }}, {{ last.signing_as_display }}</span> on {{ last.signed_on|date:"M j, Y" }}. The committee will take it into account when it reviews the project.</p><p><a href="{% url 'signoffs_mine' %}">Back to neighbor acknowledgements</a></p></section>
   {% else %}<section class="card"><p class="muted">This acknowledgement is no longer open.</p></section>{% endif %}
   <p class="small muted">Questions about this project? {% if contact %}Contact {{ contact }}.{% else %}<a href="{% url 'requests' %}?mine=1">Send a question to the board</a>.{% endif %}</p>
 {% endblock %}

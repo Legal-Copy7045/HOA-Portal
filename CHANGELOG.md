@@ -6,6 +6,45 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.50.0 — 2026-11-29
+
+Action needed: after installing, wait for the next nightly backup before the first disaster
+recovery test (it needs a backup made by this version); to keep a recovery kit that can reach
+the off-site backups, save the read-only key on Keys and connections → Off-site backups: read-only
+key, then download a new recovery kit.
+
+Money
+- Historic data import, format version 2 (D139): the package states its basis (accrual); a
+  reconciling file explains each month's difference between the books and the bank (each row the
+  month's change; the opening is the previous month's bank balance; the first month is not
+  checked); the board can note a remaining difference (for example rounding) without changing a
+  figure; the summary reads "N months differ before explanations, M after, K noted". Every
+  imported month carries its basis, and insights never mix bases silently.
+
+Server and safety
+- Recovery kit (D137): carries a read-only key to the off-site backups (tested: it must not be
+  able to write or delete), so a new server can restore from the kit alone.
+- Quarterly disaster recovery test (D137): on the first Sunday of January, April, July and
+  October the server restores the newest off-site backup into a throwaway copy, checks row
+  counts, files and the append-only protections, times it against the 2-hour target and
+  removes the copy; a failure is urgent. A sysadmin can also start one from Server tasks.
+- Review the release notes before installing (D141): Install now and Install tonight open a
+  page with the notes of every version being installed and an "Action needed" box; tick to
+  confirm. (Shown from the next update after this one.)
+
+Everyone
+- Signatures record who they were given as (D142): ARC acknowledgements show the neighbour and
+  the street line of the home ("Owner of 12 Example Lane"; one acknowledgement per home);
+  e-signatures, written consents and payment-plan agreements show the office or capacity.
+- Phone: the top bar is the menu icon, the logo and the Homeowner/Board chip; Help and search
+  are in the menu; your name and account buttons are at the bottom of the menu.
+
+Development
+- Builder gate (D143): every change passes the cross-cutting checks, a secrets scan and the
+  tests as CI runs them before it is merged.
+- Released without a full check, at the owner's request (regression/waivers.yaml); 0.51.0
+  follows, then one full check.
+
 ## 0.49.0 — 2026-11-29
 
 Action needed: after installing, download a recovery kit from Server tasks and keep it, with

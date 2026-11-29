@@ -315,12 +315,12 @@ details:not(.panel) > summary { cursor: pointer; color: var(--green-700); font-w
   .shell.nav-open .sidebar { transform: none; visibility: visible; transition: transform .18s ease; }
   .shell.nav-open .scrim { display: block; position: fixed; inset: 0; background: rgba(10, 20, 15, .35); z-index: 40; }
   .topbar { display: flex; align-items: center; gap: .6rem; padding: .6rem 1rem; background: var(--green-900); color: #fff; position: sticky; top: 0; z-index: 30; }
-  .topbar .brand { padding: 0; font-size: .98rem; flex: 1 1 auto; min-width: 44px; min-height: 44px; overflow: hidden; }
-  /* The name shortens with an ellipsis; the logo and the link's 44px tap area never shrink (0.48.0). */
-  .topbar .brand > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Phone top bar (owner, 2026-11-29): the icon-only menu button, the logo alone (no name) and the
+     mode chip at the right; search and Help live in the drawer. Nothing shrinks or truncates. */
+  .topbar .brand { padding: 0; flex: none; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; }
   .topbar .site-logo-img, .topbar .brand-mark { flex: none; }
   .topbar .brand-mark { width: 30px; height: 30px; }
-  .menu-button { background: transparent; border: 1px solid rgba(255, 255, 255, .45); color: #fff; border-radius: 8px; min-height: 44px; padding: .35rem .7rem; display: inline-flex; align-items: center; gap: .35rem; font: inherit; font-weight: 600; cursor: pointer;
+  .menu-button { background: transparent; border: 1px solid rgba(255, 255, 255, .45); color: #fff; border-radius: 8px; min-height: 44px; padding: 0; width: 44px; display: inline-flex; align-items: center; justify-content: center; font: inherit; font-weight: 600; cursor: pointer;
     flex: none; white-space: nowrap; /* never squeezed by a long association name (owner, phone) */ }
   .topbar .site-logo-img { max-width: 160px; }
   .content { padding: 1.1rem 1rem 2.5rem; }
@@ -547,11 +547,6 @@ fieldset.choices legend { padding: 0; margin-bottom: .4rem; }
 .nav-search input::placeholder { color: #a9cbb7; }
 .nav-search button { min-height: 44px; min-width: 44px; padding: 0 .6rem; background: transparent; border: 1px solid rgba(255, 255, 255, .35); color: #fff; display: inline-flex; align-items: center; justify-content: center; }
 .nav-search input:focus-visible, .nav-search button:focus-visible { outline-color: #f2c14e; }
-.topbar-search { margin-left: auto; color: #fff; display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; border-radius: 8px; }
-.topbar-search:hover { color: #fff; background: rgba(255, 255, 255, .1); }
-/* Help (D73): the phone header's help button beside Search, the "How this works" link, the checklist. */
-.topbar-help { color: #fff; display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; border-radius: 8px; }
-.topbar-help:hover { color: #fff; background: rgba(255, 255, 255, .1); }
 .how-link { display: inline-flex; align-items: center; gap: .25rem; white-space: nowrap; font-weight: 600; }
 .how-link .icon { width: 1em; height: 1em; }
 .checklist-step { flex-wrap: wrap; }
@@ -609,11 +604,9 @@ details.collapsible > summary { display: flex; flex-wrap: wrap; align-items: cen
 details.collapsible > summary h2 { margin: 0; }
 details.collapsible > summary .summary-edit { margin-left: auto; color: var(--green-700); }
 details.collapsible[open] > summary .summary-edit { display: none; }
-/* Phone drawer: the name, Profile, Sign-in and security and Sign out sit at
-   the top, not 2,000px down (WT-040). */
-@media (max-width: 820px) {
-  .sidebar .sidebar-foot { order: -1; border-top: 0; border-bottom: 1px solid rgba(255, 255, 255, .1); }
-}
+/* Phone drawer: the account block (name, roles, My profile, Sign-in and security,
+   Ask the board, Sign out) sits after the last menu group, as on desktop; it scrolls
+   with the menu and is never pinned over entries (owner, 2026-11-29). */
 /* Accounting setup: one account per row, the whole value visible (2026-11-26). */
 .accounting-setup .setup-row { margin-bottom: .9rem; }
 .accounting-setup .setup-row input.full-width { width: 100%; max-width: 36rem; }
@@ -759,7 +752,6 @@ details.list-filter > summary { width: max-content; }
   .desktop-only { display: none; }
   #todos .list > li:nth-child(n+5) { display: none; }
   #todos .see-all { width: 100%; margin-top: .5rem; }
-  .topbar .brand span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .topbar .brand { min-width: 44px; min-height: 44px; }
 }
 
@@ -1031,22 +1023,16 @@ details.more-items > summary { display: inline-flex; align-items: center; min-he
 .mode-chip-form { display: none; margin: 0; }
 .mode-chip { display: inline-flex; align-items: center; gap: .3rem; min-height: 44px; padding: .2rem .7rem; border: 0; border-radius: 99px; background: var(--board); color: #fff; font: inherit; font-weight: 700; font-size: .85rem; cursor: pointer; width: auto; }
 .mode-chip svg { width: 1rem; height: 1rem; flex: none; }
-/* WP-002: the chip says where it goes: a small "Switch to" over the destination. */
-.mode-chip-text { display: inline-flex; flex-direction: column; align-items: flex-start; line-height: 1.05; }
-.mode-chip-verb { font-size: .66rem; font-weight: 600; opacity: .9; }
-.mode-chip-to { font-size: .82rem; }
+/* The chip is one line: the side it switches to and its count; "Switch to ..." is its title and aria-label. */
+.mode-chip { white-space: nowrap; flex: none; }
+.mode-chip-to { font-size: .85rem; }
+
 /* The top bar fits a 390px phone with the chip (WP-002): tighter gaps, no icon on the chip
-   (its colour and words say where it goes); on the narrowest phones the Menu button keeps
-   its icon and its name for screen readers only. */
+   (its colour and words say where it goes). */
 @media (max-width: 480px) {
   .topbar { gap: .4rem; padding-left: .75rem; padding-right: .75rem; }
   .mode-chip { padding: .2rem .5rem; gap: .25rem; }
   .mode-chip > svg { display: none; }
-  .mode-chip-verb { font-size: .62rem; }
-  .mode-chip-to { font-size: .76rem; }
-}
-@media (max-width: 380px) {
-  .menu-button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 .mode-chip:focus-visible { outline: 3px solid #f2c14e; outline-offset: 2px; }
 @media (max-width: 820px) { .mode-chip-form { display: block; margin-left: auto; } }
@@ -1128,3 +1114,28 @@ body[data-ui-mode="home"] .board-panel, body[data-ui-mode="home"] [data-board-on
 .decision-decline > summary { list-style: none; cursor: pointer; }
 .decision-decline > summary::-webkit-details-marker { display: none; }
 .decision-decline[open] > summary { margin-bottom: .5rem; }
+/* Finance insights charts (D130): server-rendered inline SVG, coloured from
+   the tokens so they follow the theme; no inline style (strict CSP). */
+svg.chart { display: block; width: 100%; height: auto; margin: .25rem 0 .75rem; }
+.chart text { fill: var(--muted); font-size: 11px; font-family: var(--font); }
+.chart text.label { fill: var(--ink-2); font-size: 12px; }
+.chart text.note { fill: var(--ink-2); font-size: 11px; font-weight: 600; }
+.chart .grid { stroke: var(--line-2); stroke-width: 1; }
+.chart .zero { stroke: var(--line); stroke-width: 1.5; }
+.chart .c-in { fill: var(--green-600); }
+.chart .c-out { fill: var(--info); }
+.chart .c-over { fill: var(--warning); }
+.chart .track { fill: var(--line-2); }
+.chart polyline.c-line { fill: none; stroke: var(--green-700); stroke-width: 2.5; }
+.chart circle.c-line, .chart rect.c-line { fill: var(--green-700); }
+.chart .c-min { stroke: var(--danger); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.chart line.marker { stroke: var(--ink-2); stroke-width: 1.5; stroke-dasharray: 3 3; }
+.chart rect.marker-key { fill: var(--ink-2); }
+
+/* Release notes review (D141) */
+.release-notes h3 { margin: 1rem 0 .25rem; }
+.release-notes h4 { margin: .75rem 0 .2rem; font-size: 1rem; }
+.release-notes ul { margin: .25rem 0 .75rem 1.25rem; }
+.release-notes p { margin: .25rem 0 .75rem; }
+.release-notes .action-line { background: var(--warning-bg); border-radius: var(--radius-sm); padding: .1rem .3rem; }
+.action-box { border-color: var(--warning-line); background: var(--warning-bg); display: block; }

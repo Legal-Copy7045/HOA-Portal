@@ -694,6 +694,105 @@ def _offsite_backup() -> TestResult:
     return passed(f"The bucket was listed, and a probe written, read and deleted. {words}")
 
 
+_DENIED = frozenset({"AccessDenied", "403", "Forbidden", "Unauthorized", "401"})
+_MISSING = frozenset({"NoSuchKey", "404", "NotFound"})
+CAN_WRITE_WORDS = (
+    "This key can write to the backup bucket, so it was refused: anyone holding the "
+    "recovery kit could then change or add backups. In the provider's dashboard make a key "
+    "with read-only permission for this bucket alone (Cloudflare R2: an API token with "
+    "Object Read only), and enter that one."
+)
+
+
+def offsite_read_client(key_id: str | None = None, secret: str | None = None):
+    """An S3 client with the off-site bucket's read-only key (D137)."""
+    from core import offsite
+
+    return s3_client(
+        offsite.endpoint() or None,
+        key_id or credentials.get("BACKUP_S3_READ_ACCESS_KEY_ID"),
+        secret or credentials.get("BACKUP_S3_READ_SECRET_ACCESS_KEY"),
+        offsite.region(),
+    )
+
+
+def read_only_problem(client, bucket: str) -> TestResult | None:
+    """Prove a key lists and reads the bucket and can neither write nor
+    delete (D137). None when it is read-only. The write probe goes outside
+    backups/ (never under the lock); if a write goes through, the probe is
+    removed again with the same key and the key is refused."""
+    import uuid
+
+    from core import offsite
+
+    try:
+        listed = client.list_objects_v2(Bucket=bucket, Prefix=offsite.PREFIX, MaxKeys=5)
+    except Exception as exc:
+        return failed("list", f"The key could not list the bucket ({s3_code(exc)}).")
+    keys = [o["Key"] for o in listed.get("Contents", []) if o.get("Key")]
+    # Read: one byte of a real backup file when there is one; otherwise a
+    # name that does not exist, which a key allowed to read is told is
+    # missing (and one that may not read is refused).
+    read_key = keys[0] if keys else f"{offsite.PREFIX}read-probe-{uuid.uuid4().hex}.txt"
+    try:
+        client.get_object(Bucket=bucket, Key=read_key, Range="bytes=0-0")["Body"].read()
+    except Exception as exc:
+        if keys or s3_code(exc) not in _MISSING:
+            return failed("read", f"The key could not read from the bucket ({s3_code(exc)}).")
+    probe = f"connection-test/read-only-probe-{uuid.uuid4().hex}.txt"
+    try:
+        client.put_object(Bucket=bucket, Key=probe, Body=PROBE_BODY)
+    except Exception as exc:
+        if s3_code(exc) not in _DENIED:
+            return failed(
+                "write_check",
+                f"It could not be proved that the key cannot write ({s3_code(exc)}); "
+                "nothing was saved. Try the test again.",
+            )
+    else:
+        import contextlib
+
+        with contextlib.suppress(Exception):
+            client.delete_object(Bucket=bucket, Key=probe)
+        return failed("can_write", CAN_WRITE_WORDS)
+    try:
+        client.delete_object(Bucket=bucket, Key=f"connection-test/absent-{uuid.uuid4().hex}.txt")
+    except Exception as exc:
+        if s3_code(exc) not in _DENIED:
+            return failed(
+                "write_check",
+                f"It could not be proved that the key cannot delete ({s3_code(exc)}); "
+                "nothing was saved. Try the test again.",
+            )
+    else:
+        return failed("can_write", CAN_WRITE_WORDS)
+    return None
+
+
+def _offsite_readonly() -> TestResult:
+    from core import offsite
+
+    bucket = offsite.bucket()
+    if not bucket:
+        return failed(
+            "no_bucket",
+            "Save the off-site bucket first (Off-site backups): this key is a second key for "
+            "the same bucket.",
+        )
+    key_id = credentials.get("BACKUP_S3_READ_ACCESS_KEY_ID")
+    if key_id and key_id == credentials.get("BACKUP_S3_ACCESS_KEY_ID"):
+        return failed(
+            "same_key",
+            "This is the key the server writes the backups with. Make a separate key that "
+            "can only read the bucket.",
+        )
+    problem = read_only_problem(offsite_read_client(), bucket)
+    return problem or passed(
+        "The key listed the bucket and read from it, and the bucket refused it a write and "
+        "a delete: it can only read."
+    )
+
+
 def _file_store_r2() -> TestResult:
     account = credentials.get("R2_ACCOUNT_ID")
     client = s3_client(
@@ -785,6 +884,7 @@ def _livepatch() -> TestResult:
 TESTERS = {
     "livepatch": _livepatch,
     "offsite_backup": _offsite_backup,
+    "offsite_readonly": _offsite_readonly,
     "file_store_r2": _file_store_r2,
     "sms": _sms,
     "push": _push,

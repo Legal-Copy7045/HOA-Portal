@@ -1,0 +1,17 @@
+# Every signature records and shows the capacity it was given in (D142). `match` runs over "<stage>:<check>".
+- feature: "ARC neighbor acknowledgements keep the neighbor's name and the street line of the neighboring home they were asked for (taken from the lot the acknowledgement was sent for, never another home on file), fixed when they answer; shown before sending ('You are acknowledging as'), on the thank-you, on the request page for the applicant and reviewers, on the printable form and on the decision letter; an unrelated owner gets 404; the audit entry carries no name or address"
+  since: "0.50"
+  docs: docs/decisions.md
+  match: ["^unit:arc/tests/test_signoffs\\.py::test_(portal_answer_records_and_shows|a_person_with_two_homes_signs|the_decision_letter_lists_each)", "^manual:d142 neighbor acknowledgement address on the pdf"]
+- feature: "The 'signing as' snapshot is append-only and survives a sale or a changed address; several owners of one home each show their own name with that address; answers recorded before D142 show '(capacity not recorded)', never inferred"
+  since: "0.50"
+  docs: docs/decisions.md
+  match: ["^unit:arc/tests/test_signoffs\\.py::test_(the_snapshot_survives_a_sale|several_owners_of_one_home|answers_from_before_d142)", "^unit:core/tests/test_append_only_coverage\\.py::"]
+- feature: "E-signatures (D121) record 'signing as' (the office held that day with the association's name, 'Director', or 'Member, <committee>'), shown on the signing page before Sign, on the certificate of completion and on Verify a signed document to those who may see the signers; leaving office changes nothing recorded; a signature without one shows '(capacity not recorded)'; sealing and hashing unchanged"
+  since: "0.50"
+  docs: docs/decisions.md
+  match: ["^unit:documents/tests/test_esign\\.py::test_(the_signing_as_line_is_shown|a_committee_slot_signs_as|a_signature_without_a_stored_capacity)", "^manual:d142 signing as on the certificate"]
+- feature: "Written consents keep each board member's office or 'Director'; an owner's agreement to a payment plan keeps 'Owner of <street line>'; both shown where the signature is shown"
+  since: "0.50"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_elections\\.py::test_written_consent_signatures_keep", "^unit:ledger/tests/test_finance_gaps\\.py::test_an_owners_agreement_to_a_plan_keeps"]

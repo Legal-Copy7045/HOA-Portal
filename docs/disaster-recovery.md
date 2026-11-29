@@ -16,17 +16,33 @@ Kept outside the server — in 1Password:
 1. **The recovery kit** (Server tasks → Recovery kit) and, as a separate item, its
    **passphrase**. Download a new kit after any key rotation (System status says
    when the kit is out of date).
-2. **Off-site backup bucket read access**: the bucket name, endpoint and an access
-   key that can read it. (From 0.49.0 the recovery kit carries these; until then
-   keep them in 1Password yourself.)
+2. **Off-site backup bucket read access**: the recovery kit carries it: the
+   bucket's name, endpoint and an access key that can only read it (Keys and
+   connections → Off-site backups: read-only key; its test proves it can list and
+   read and cannot write, and a key that can write is refused). The key the server
+   writes backups with is never in the kit. Changing either key marks the kit out
+   of date on System status: download a new one.
 3. **Cloudflare login** with access to the zone and to Zero Trust → Tunnels.
 4. **GitHub**: the repository is public; the install command downloads a release
    tag from it.
 5. Your **passkey or authenticator app** for the portal (passkeys keep working: the
    portal's address does not change).
 
-Also prove, at least every 90 days, that a backup restores (Server tasks →
-Restore drill), and once a year run this whole procedure on the test box.
+Also prove, at least every 90 days, that a backup restores. The portal does
+this by itself once a quarter: the **disaster recovery test** (Server tasks →
+Disaster recovery test; on by default, Community setup → Server warnings) runs on
+the first Sunday of January, April, July and October from 5:00 a.m. community
+time. It fetches the newest off-site backup with the kit's read-only key,
+restores it into a throwaway database and file area on the same server (never the
+live portal), checks that the migrations apply, that each key table's row count
+matches the backup's manifest, that a sample of files matches its checksums and
+that the append-only protections are in place, times the restore against the
+2-hour target, and removes the copy whatever happens. It never runs while a
+backup or a restore is running, and refuses with a plain message when the disk
+has too little room. The sysadmins and the board get the result; a failure is
+urgent. A sysadmin can also run one at any time from that page. The Restore
+drill on Server tasks stays for a quick check of the local backup. Once a year
+run this whole procedure on the test box, with the kit.
 
 ## A. The server is gone (unplanned)
 
@@ -47,7 +63,8 @@ Restore drill), and once a year run this whole procedure on the test box.
 5. **Put the keys back.** Sign in with the temporary first-officer link the
    install prints, open Server tasks → **Restore from a recovery kit**, upload the
    kit and type its passphrase. The server puts the backup key, the backup signing
-   key and the master encryption key in place.
+   key, the master encryption key and the off-site read-only key in place, so the
+   new server can list and fetch the off-site backups.
 6. **Restore the data.** Server tasks → **Restore from a backup** → choose the
    newest off-site backup → type RESTORE. The portal restarts with the restored
    data and files; sign in again with your own passkey or app.

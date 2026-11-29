@@ -89,6 +89,10 @@ OWNER_USER="$(env_value HOA_OWNER_DB_USER)"
 OWNER_PW="$(env_value HOA_OWNER_DB_PASSWORD)"
 
 echo "==> Database"
+# D137: the key tables' row counts just before and just after the dump (the
+# dump's own counts lie between), for the disaster recovery test's manifest.
+# Counts and table names only.
+BEFORE="$("${COMPOSE[@]}" exec -T web python manage.py backup_manifest 2>/dev/null)" || BEFORE=""
 # The secret-choice mixing pool (governance_pendingsecretchoice, D56) stays
 # in the dump on purpose. Excluding it (--exclude-table-data) would make a
 # restore taken during an open vote lose the choices still waiting there
@@ -105,6 +109,13 @@ echo "==> Database"
 PGPASSWORD="$OWNER_PW" "${COMPOSE[@]}" exec -T -e PGPASSWORD postgres \
   pg_dump -h 127.0.0.1 -U "$OWNER_USER" -d "$DB_NAME" -Fc --no-owner \
   | encrypt > "$DEST/db.dump.enc"
+
+if [ -n "$BEFORE" ]; then
+  printf '%s' "$BEFORE" | "${COMPOSE[@]}" exec -T web python manage.py backup_manifest --merge \
+    > "$DEST/MANIFEST.json" 2>/dev/null || rm -f "$DEST/MANIFEST.json"
+  [ -s "$DEST/MANIFEST.json" ] || rm -f "$DEST/MANIFEST.json"
+fi
+[ -f "$DEST/MANIFEST.json" ] || echo "    (no row-count manifest: the disaster recovery test will say so)"
 
 echo "==> Uploaded files"
 "${COMPOSE[@]}" exec -T web python manage.py export_files --out - 2>/dev/null \
@@ -132,7 +143,8 @@ if "${COMPOSE[@]}" exec -T web python manage.py offsite_configured >/dev/null 2>
   echo "==> Copying off-site"
   # APP_VERSION is a label only (which code made the backup), not covered
   # by the keyed checksum; the restore drill shows it sanitised.
-  for f in db.dump.enc files.tar.enc SHA256SUMS HMAC-SHA256 APP_VERSION; do
+  for f in db.dump.enc files.tar.enc SHA256SUMS HMAC-SHA256 APP_VERSION MANIFEST.json; do
+    [ -f "$DEST/$f" ] || continue
     "${COMPOSE[@]}" exec -T web python manage.py push_backup --name "$STAMP-$f" < "$DEST/$f"
   done
   "${COMPOSE[@]}" exec -T web python manage.py backup_heartbeat --kind offsite

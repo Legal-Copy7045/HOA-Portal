@@ -132,6 +132,21 @@ def _reserve_plan(ctx) -> str:
     return f"Adopted {snap.adopted_on:%b %-d, %Y}{funded}."
 
 
+def _historic(ctx) -> str:
+    from ledger.historic import services
+
+    last = services.last_month()
+    pending = services.pending_corrections().count()
+    if last is None:
+        return "No figures from before the portal yet."
+    tail = f"; {_n(pending, 'correction')} to decide" if pending else ""
+    return f"History to {last:%B %Y}, unaudited{tail}."
+
+
+def _insights(ctx) -> str:
+    return "Trends: budget through the year, collections, reserve path, year over year."
+
+
 def _reports(ctx) -> str:
     from reports.registry import REPORTS
 
@@ -497,6 +512,24 @@ CARDS: tuple[Card, ...] = (
         "insurance.view",
         _insurance_claims,
         ("insurance_claims",),
+    ),
+    Card(
+        PLANNING,
+        "Finance insights",
+        "finance_insights",
+        "chart",
+        "insights.view",
+        _insights,
+        (),
+    ),
+    Card(
+        PLANNING,
+        "Historic data",
+        "historic_import",
+        "clock",
+        "historic.view",
+        _historic,
+        ("historic_import",),
     ),
     # Year end and tax
     Card(

@@ -168,9 +168,11 @@ def _service_form(service: credentials.Service, data=None, files=None):
     fields["confirm"] = forms.BooleanField(
         label="I am changing the association's connection to this service.", required=False
     )
-    fields["save_anyway"] = forms.BooleanField(
-        label="Save even though the test fails (recorded and the board is told)", required=False
-    )
+    if not service.must_pass:
+        fields["save_anyway"] = forms.BooleanField(
+            label="Save even though the test fails (recorded and the board is told)",
+            required=False,
+        )
     if service.method:
         in_use = credentials.sending_method()
         fields["use_for_sending"] = forms.BooleanField(

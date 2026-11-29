@@ -546,7 +546,9 @@ def test_ask_the_board_is_in_every_menu(client, w):
         client.force_login(w[who])
         page = client.get(reverse("announcements")).content.decode()
         assert f'href="{reverse("ask_board")}"' in page, who
-        assert 'class="topbar-help"' in page, who
+        assert 'class="topbar-help"' not in page, who  # Help is in the drawer (2026-11-29)
+        drawer = page.split('id="sidebar"', 1)[1].split("</aside>", 1)[0]
+        assert f'href="{reverse("help")}"' in drawer, who
 
 
 @pytest.mark.parametrize(

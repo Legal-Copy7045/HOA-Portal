@@ -20,6 +20,14 @@ def cents(value) -> str:
     return format_cents(value) if value is not None else ""
 
 
+@register.filter
+def dr_minutes(seconds) -> str:
+    """{{ dr.restore_seconds|dr_minutes }} -> "14 min 05 s" (D137)."""
+    from core.dr_test import minutes_text
+
+    return minutes_text(seconds)
+
+
 @register.simple_tag
 def max_upload_bytes() -> int:
     """The most one form submission may carry (all its files together)."""
@@ -136,6 +144,7 @@ _TONES = {
         "noted",  # board agenda item discussed, no decision
         "answered",  # owner's topic request answered
         "published",  # President's letter (D128)
+        "passed",  # disaster recovery test (D137)
     },
     "info": {"nominations"},
     "warning": {

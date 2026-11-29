@@ -294,7 +294,7 @@ livepatch_off() {
 # --- Recovery kit -------------------------------------------------------------------
 
 recovery_kit() {
-  local pass facts newest made
+  local pass facts newest made read_note
   [ -n "$WORK" ] && [ -d "$WORK" ] || { echo "No work folder." >&2; exit 1; }
   [ -s "$KEY_FILE" ] || { echo "Refusing: there is no backup key yet; take a backup first." >&2; exit 3; }
   pass="$(read_stdin_secret)"
@@ -311,13 +311,23 @@ except ValueError:
 facts.update({"made": sys.argv[2], "backup_dir": sys.argv[3], "newest_backup": sys.argv[4]})
 print(json.dumps(facts))
 PY
-  printf '%s\n' "$pass" | "${PY[@]}" kit-make "$WORK/facts.json" "$KEY_FILE" "$ENV_FILE" "$WORK/kit.out"
+  # D137: the off-site bucket's read-only key (never the write key), read
+  # inside web into a root-only file, put in the kit, then shredded.
+  ( umask 077; : >"$WORK/read.json" )
+  "${COMPOSE[@]}" exec -T web python manage.py recovery_read_key >"$WORK/read.json" 2>/dev/null \
+    || echo '{}' >"$WORK/read.json"
+  if ! printf '%s\n' "$pass" | "${PY[@]}" kit-make "$WORK/facts.json" "$KEY_FILE" "$ENV_FILE" "$WORK/kit.out" "$WORK/read.json"; then
+    unset pass; shred -u "$WORK/read.json" 2>/dev/null || rm -f "$WORK/read.json"; exit 3
+  fi
   unset pass
-  echo "Done: recovery kit made ($made), encrypted with the passphrase; ready for one download."
+  if grep -q '"secret_access_key"' "$WORK/read.json"; then read_note="with the off-site read-only key"; else read_note="without an off-site read-only key (none saved)"; fi
+  shred -u "$WORK/read.json" 2>/dev/null || rm -f "$WORK/read.json"
+  echo "Done: recovery kit made ($made), $read_note, encrypted with the passphrase; ready for one download."
 }
 
 restore_kit() {
-  local pass line key="" kek="" stamp
+  local pass line key="" kek="" stamp name
+  local -a read=()
   [ -n "$WORK" ] && [ -s "$WORK/payload" ] || { echo "Refusing: no kit was uploaded." >&2; exit 3; }
   pass="$(read_stdin_secret)"
   ( umask 077; : >"$WORK/opened" )
@@ -329,6 +339,9 @@ restore_kit() {
     case "$line" in
       BACKUP_ENCRYPTION_KEY=*) key="${line#*=}" ;;
       CREDENTIALS_KEK=*) kek="${line#*=}" ;;
+      # D137: the off-site read-only access (kit-open checked each value).
+      BACKUP_S3_READ_BUCKET=*|BACKUP_S3_READ_ENDPOINT_URL=*|BACKUP_S3_READ_REGION=*|BACKUP_S3_READ_ACCESS_KEY_ID=*|BACKUP_S3_READ_SECRET_ACCESS_KEY=*)
+        name="${line%%=*}"; read+=("$name" "${line#*=}") ;;
     esac
   done <"$WORK/opened"
   shred -u "$WORK/opened" 2>/dev/null || rm -f "$WORK/opened"
@@ -341,10 +354,23 @@ restore_kit() {
   fi
   ( umask 077; printf '%s\n' "$key" >"$KEY_FILE.new" ); chmod 600 "$KEY_FILE.new"; mv -f "$KEY_FILE.new" "$KEY_FILE"
   unset key
+  if [ "${#read[@]}" -eq 10 ]; then
+    echo "==> The off-site read-only key"
+    ENV_COPY="$(env_backup "$ENV_FILE" restore-kit)"
+    env_update "$ENV_FILE" "${read[@]}"
+    finish_env
+  fi
   echo "==> The key-encryption key"
+  # Recreates web and worker, which then read the read-only key too.
   rotate_kek_to "$kek"
   unset kek
-  echo "Done: the kit's keys are in place. Next: the off-site keys on Keys and connections, then Restore from a backup."
+  if [ "${#read[@]}" -eq 10 ]; then
+    read=()
+    recreate_app
+    echo "Done: the kit's keys and the off-site read-only key are in place. Next: Restore from a backup (the newest off-site backup)."
+  else
+    echo "Done: the kit's keys are in place (this kit has no off-site read-only key). Next: the off-site keys on Keys and connections, then Restore from a backup."
+  fi
 }
 
 case "${1:-}" in

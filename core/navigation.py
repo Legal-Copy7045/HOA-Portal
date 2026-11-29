@@ -256,6 +256,10 @@ SUBPAGES = {
     "server_tasks": ["backup_restore", "backup_schedule"],
     # Board Mode's voting tools (D116): the lists and detail pages of each kind.
     "voting_manage": ["votes", "elections", "surveys", "consents"],
+    # Where our money stands (D130) opens from Budget and reserves, which is
+    # current on it: the owner's menu stays at its length (D100).
+    # INTEGRATION HOOK (0.48.0 Homeowner Mode dashboard zones): a tile there.
+    "owner_budget": ["money_stands"],
     # Help pages (D73): the topics, Getting started and Welcome mark Help.
     "help": ["welcome"],
     # Finance components without their own menu entry open from the Finance
@@ -289,6 +293,9 @@ SUBPAGES = {
         "presidents_letters",
         "presidents_letter",
         "presidents_letter_sign",
+        # Historic data (D129) and the board's Finance insights (D130).
+        "historic_import",
+        "finance_insights",
     ],
 }
 

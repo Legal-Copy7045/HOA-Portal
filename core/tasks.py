@@ -105,3 +105,13 @@ def backup_schedule(timestamp: int) -> str:
     from core import backup_schedule as schedule
 
     return schedule.run_scheduled()
+
+
+@app.periodic(cron="11 * * * *")  # hourly; acts once a quarter (community time)
+@app.task(queue="maintenance", queueing_lock="dr_test_schedule")
+def dr_test_schedule(timestamp: int) -> bool:
+    """The quarterly disaster recovery test (D137): asks the server agent
+    for it once this quarter's slot has come (core.dr_test.schedule_due)."""
+    from core import dr_test
+
+    return dr_test.schedule_due() is not None

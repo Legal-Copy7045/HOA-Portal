@@ -1,0 +1,23 @@
+# D137: the recovery kit carries read-only access to the off-site bucket, and
+# the quarterly disaster recovery test. `match` runs over "<stage>:<check>".
+- feature: "Keys and connections, Off-site backups: read-only key: its test lists and reads the bucket and must be refused a write and a delete; a key that can write or delete (or the write key itself) is refused with a plain explanation and no save anyway; sysadmins only with a fresh second factor; saved encrypted, audited by name, the board told; no secret in logs or audit"
+  since: "0.49"
+  match: ["^unit:core/tests/test_recovery_kit_d137.py::test_(a_read_only_key|an_empty_bucket|a_key_that|an_unclear|the_test_|a_writing_key|the_service_refuses|a_read_only_key_is_saved|only_sysadmins|the_page_needs)"]
+- feature: "The recovery kit carries the off-site bucket's name, endpoint and read-only key (never the write key), still encrypted with the passphrase; Restore from a recovery kit puts the read-only key in place; off-site reads use it; the kit is out of date after the read-only key or the bucket changes"
+  since: "0.49"
+  match: ["^unit:core/tests/test_recovery_kit_d137.py::test_(listing_and|a_new_server|recovery_read_key|the_kit_|a_kit_without|malformed|kit_make|restore_kit)"]
+- feature: "The quarterly disaster recovery test is asked for once a quarter in community time (first Sunday of January, April, July, October from 05:00), never alongside another task, retried after 20 hours, can be switched off by the board rule; a test that cannot start is recorded and the board told urgently"
+  since: "0.49"
+  match: ["^unit:core/tests/test_dr_test.py::test_(the_slot|the_rule|scheduled_test|no_scheduled|never_while|without_the_read_only)"]
+- feature: "A sysadmin runs a disaster recovery test on demand from its own page with a fresh second factor and TEST typed; owners, the manager, the auditor and the board are refused; refused without the read-only key or while a backup runs"
+  since: "0.49"
+  match: ["^unit:core/tests/test_dr_test.py::test_(a_sysadmin_starts|refused_|only_sysadmins|the_page_needs)", "^unit:core/tests/test_url_matrix.py::.*dr_test"]
+- feature: "Each test is an append-only DrTest record (checked values, cleaned words, audited without personal data); a cut-off test is recorded failed; a failure is emailed at once marked urgent to the sysadmins and the board past the digest, a pass as a routine update; Server tasks, System status (card and health check) and the setup wizard show it"
+  since: "0.49"
+  match: ["^unit:core/tests/test_dr_test.py::test_(a_pass|record_dr_test|a_cut_off|server_tasks_and|the_health_check|the_setup_wizard|no_secret)"]
+- feature: "Inside the throwaway copy: migrations apply, row counts match the backup's signed manifest (taken just before and after the dump), a sample of files is hash-checked, append-only triggers and grants are in place; the manifest is under the backup's keyed checksum"
+  since: "0.49"
+  match: ["^unit:core/tests/test_dr_test.py::test_(manifest|migrations_and|file_sample|backup_manifest|the_manifest_is_signed|backup_sh)"]
+- feature: "dr-test.sh refuses while a backup runs, without room on disk or without the read-only key, uses only the read-only key, never touches the live project, and tears the throwaway copy down and records the result whatever happens; the agent maps dr_test and tears down after a failure"
+  since: "0.49"
+  match: ["^unit:core/tests/test_dr_test.py::test_(script_|a_copy_that|the_agent_maps)", "^unit:core/tests/test_infra_scripts.py::test_scripts_parse\\[dr-test\\.sh\\]"]

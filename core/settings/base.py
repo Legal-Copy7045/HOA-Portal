@@ -74,6 +74,17 @@ BACKUP_S3_REGION = env("BACKUP_S3_REGION", default="auto")
 # Provider tests (D107): when set, one short "mail check" email a day goes to
 # this address (an association mailbox, never a person's address on file).
 PROVIDER_CANARY_EMAIL = env("PROVIDER_CANARY_EMAIL", default="")
+
+# The read-only key for the off-site bucket (D137): saved on Keys and
+# connections and carried by the recovery kit; on a new server "Restore from
+# a recovery kit" writes these to .env (with the bucket, endpoint and region
+# the kit names), so the newest off-site backup can be listed and fetched
+# before the database is back. It can list and read, never write.
+BACKUP_S3_READ_ACCESS_KEY_ID = env("BACKUP_S3_READ_ACCESS_KEY_ID", default="")
+BACKUP_S3_READ_SECRET_ACCESS_KEY = env("BACKUP_S3_READ_SECRET_ACCESS_KEY", default="")
+BACKUP_S3_READ_BUCKET = env("BACKUP_S3_READ_BUCKET", default="")
+BACKUP_S3_READ_ENDPOINT_URL = env("BACKUP_S3_READ_ENDPOINT_URL", default="")
+BACKUP_S3_READ_REGION = env("BACKUP_S3_READ_REGION", default="")
 GEMINI_API_KEY = env("GEMINI_API_KEY", default="")
 GEMINI_MODEL = env("GEMINI_MODEL", default="gemini-2.5-flash")
 # Absolute address used in emailed links (the worker has no request to ask).

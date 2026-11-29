@@ -5,6 +5,7 @@ from django.db import models
 from django.utils import timezone
 
 from core.append_only import AppendOnlyModel
+from core.capacity import SigningCapacityFields
 from core.scoping import ScopedModel, ScopedQuerySet
 
 
@@ -361,8 +362,11 @@ class SignoffChannel(models.TextChoices):
     AI = "ai", "Signed paper form (read automatically)"
 
 
-class SignoffResponse(AppendOnlyModel):
-    """A neighbor's answer. Never changed; a change of mind is a new row."""
+class SignoffResponse(AppendOnlyModel, SigningCapacityFields):
+    """A neighbor's answer. Never changed; a change of mind is a new row.
+    D142: it keeps the capacity the neighbor answered in and the street line
+    of the neighboring home it was asked of, as they were at that moment
+    (never looked up again: a neighbor who sells still shows that address)."""
 
     signoff = models.ForeignKey(SignoffRequest, on_delete=models.PROTECT, related_name="responses")
     position = models.CharField(
