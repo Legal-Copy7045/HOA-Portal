@@ -8,9 +8,12 @@ line of its own, bullet lists and a signature trimmed off. The plain-text part
 stays exactly as written (multipart/alternative).
 
 Safe by construction: everything is escaped by the template engine, only
-``http(s)`` links with no spaces or quotes become links, and the page loads no
-remote images (the portal has no logo upload yet, so the association's name is
-the wordmark; there is nothing to fetch).
+``http(s)`` links with no spaces or quotes become links, and no third-party
+images. The association's logo (D126) is attached inline (Content-ID, so mail
+programs that block remote pictures still show it; 0.48.0) through
+``community.branding.attach_email_logo``; a logo too big to attach is shown
+from the portal's own absolute address instead, and without a PNG logo the
+association's name alone is the wordmark.
 """
 
 from __future__ import annotations
@@ -137,7 +140,10 @@ def profile_url() -> str:
     return settings.PORTAL_BASE_URL + reverse("my_profile")
 
 
-def render_html(subject: str, body: str, kind: str = "other") -> str:
+INLINE_LOGO_MAX = 200 * 1024  # bytes; a bigger logo is linked, not attached
+
+
+def render_html(subject: str, body: str, kind: str = "other", logo_src: str = "") -> str:
     name = association_name()
     return render_to_string(
         "email/base.html",
@@ -150,8 +156,26 @@ def render_html(subject: str, body: str, kind: str = "other") -> str:
             "brand": BRAND,
             "brand_soft": BRAND_SOFT,
             "portal_url": settings.PORTAL_BASE_URL,
+            "logo_src": logo_src,
         },
     )
+
+
+def logo_src(message) -> str:
+    """The logo for this message's HTML: inline (``cid:``, attached to the
+    message) when it is small enough, else the portal's absolute URL of the
+    same picture, else "" (the name alone). Never fails a send."""
+    try:
+        from community import branding
+
+        data = branding.email_logo()
+        if data is None:
+            return ""
+        if len(data["png"]) > INLINE_LOGO_MAX or not hasattr(message, "attach"):
+            return data["url"]
+        return branding.attach_email_logo(message) or ""
+    except Exception:  # an email never fails for its branding
+        return ""
 
 
 def add_html(message, kind: str = "other") -> None:
@@ -168,4 +192,7 @@ def add_html(message, kind: str = "other") -> None:
 
         message.__class__ = EmailMultiAlternatives
         message.alternatives = []
-    message.attach_alternative(render_html(message.subject, message.body or "", kind), "text/html")
+    src = logo_src(message)
+    message.attach_alternative(
+        render_html(message.subject, message.body or "", kind, logo_src=src), "text/html"
+    )

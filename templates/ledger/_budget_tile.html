@@ -11,7 +11,7 @@
     <div class="actions"><a class="btn{% if b.status == 'adopted' %} secondary{% endif %}" href="{% url 'budget_detail' b.pk %}">{% if b.status == "draft" and can_draft %}Open and edit the draft{% else %}Open{% endif %}</a>
       <a class="btn secondary" href="{% url 'budget_compare' b.pk %}">Compare</a>
       {% if t.versions %}<a class="btn secondary" href="{% url 'budget_versions' b.pk %}">Versions ({{ t.versions }})</a>{% endif %}
-      {% if b.status == "draft" and can_adopt %}<form method="post" action="{% url 'budget_detail' b.pk %}" data-confirm="Adopt this budget? Its lines will be locked; later changes are restatements by board resolution.">{% csrf_token %}<input type="hidden" name="adopt" value="1"><button type="submit">Adopt</button></form>{% endif %}
+      {% if b.status == "draft" and can_adopt %}<form method="post" action="{% url 'budget_detail' b.pk %}">{% csrf_token %}<input type="hidden" name="adopt" value="1"><button type="submit">Send for board approval</button></form>{% endif %}
       {% if b.status == "adopted" and can_adopt %}<a class="btn secondary" href="{% url 'budget_detail' b.pk %}#restate">Restate</a>{% endif %}</div>
   {% endwith %}{% else %}
     <p class="muted">No budget yet.</p>

@@ -591,6 +591,7 @@ def board_items(user) -> list:
                     url,
                     "warning",
                     nav="payment_plans",  # the Finance overview card (D89)
+                    decision=("payment_plan", plan.pk),
                 )
             )
         elif st == "active" and can(user, "collections.manage"):

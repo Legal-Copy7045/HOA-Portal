@@ -96,9 +96,9 @@ def change_notice(old: str, new: str) -> str:
         when = "Local clock times are the same as before right now."
     return (
         f"The time zone changed from {old} to {new}. {when} Scheduled jobs (monthly charges, "
-        "late fees, reminders, nightly checks) run at fixed times on the server's clock, so "
-        "they now fall at a different local hour. What counts as 'today' follows the new "
-        "zone: check dates on anything due around midnight."
+        "late fees, reminders, nightly checks) keep their clock times in the new zone (within "
+        "a few minutes of saving). What counts as 'today' follows the new zone: check dates "
+        "on anything due around midnight."
     )
 
 

@@ -388,6 +388,7 @@ PENDING, WAITING, ACTIVE, SUPERSEDED, EXPIRED, REFUSED, CANCELLED, OTHER_ACCOUNT
     "cancelled",
     "other_account",
 )
+STOPS_EMAIL = "stops_email"
 STATE_WORDS = {
     PENDING: "Waiting for board approval",
     WAITING: "Approved; waiting period running",
@@ -397,6 +398,7 @@ STATE_WORDS = {
     REFUSED: "Refused by the board",
     CANCELLED: "Cancelled",
     OTHER_ACCOUNT: "Not used: its account is not the pinned one",
+    STOPS_EMAIL: "Not done: email is sent this way and removing it would stop email",
 }
 # Until it takes effect, a change can still be refused or cancelled (review
 # BUG-001, 0.44.0): a pin move in its 72-hour wait too.
@@ -491,6 +493,18 @@ def _evaluate(change, decisions, now, alone: frozenset = frozenset()) -> ChangeS
     return ChangeState(change, PENDING, None, approvers)
 
 
+def _removal_stops_email(service_key: str, state: State) -> bool:
+    service = BY_KEY.get(service_key)
+    if service is None or not service.method:
+        return False
+    held = state.values.get("EMAIL_PROVIDER")
+    raw = held.value if held is not None else _server_value("EMAIL_PROVIDER")
+    method = str(raw or METHOD_SMTP).strip().lower()
+    if method != service.method:
+        return False
+    return not method_configured(service.method, server=True)
+
+
 def _load(now=None) -> State:
     from core.models import CredentialChange, CredentialDecision, CredentialValue
 
@@ -540,6 +554,13 @@ def _load(now=None) -> State:
             # 0.44.0): the pin is checked when a key takes effect, not only
             # when it is saved, so it is never used.
             cs.state = OTHER_ACCOUNT
+            continue
+        # The server operator's own removal (no requester) is theirs to make.
+        if c.kind == "clear" and c.requested_by_id and _removal_stops_email(c.service, state):
+            # A delayed removal is checked again when it takes effect (0.48.0):
+            # if its method is still the one sending and the server's own
+            # settings would not send that way, nothing is removed.
+            cs.state = STOPS_EMAIL
             continue
         if c.account_ref and (not pinned or c.kind == "pin_change"):
             state.pins[c.service] = c.account_ref

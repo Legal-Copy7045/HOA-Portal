@@ -217,9 +217,48 @@ REGISTRY: dict[str, RuleSpec] = {
             "arc.signoff_respond_days",
             "Days neighbors are asked to respond within",
             DAYS,
-            None,
+            "14",
             "Architectural review",
-            "Shown to neighbors as 'Please respond by ...'. Empty: no date is shown.",
+            "Shown to neighbors as 'Please respond by ...'. Neighbors who have not answered are "
+            "reminded before it; at the deadline the request moves on as the next rule says.",
+            minimum=1,
+            maximum=90,
+        ),
+        # 0.48.0: reminders, and what happens at the deadline.
+        RuleSpec(
+            "arc.signoff_first_reminder_days",
+            "First reminder to neighbors who have not answered (days before the deadline)",
+            DAYS,
+            "7",
+            "Architectural review",
+            "By email to a neighbor with a portal login; for one without, a paper reminder "
+            "appears on My items for the committee to mail. 0: no first reminder.",
+            maximum=90,
+        ),
+        RuleSpec(
+            "arc.signoff_last_reminder_days",
+            "Last reminder to neighbors who have not answered (days before the deadline)",
+            DAYS,
+            "2",
+            "Architectural review",
+            "0: no last reminder.",
+            maximum=90,
+        ),
+        RuleSpec(
+            "arc.signoff_on_no_response",
+            "At the deadline, if some neighbors have not answered",
+            TEXT,
+            "proceed",
+            "Architectural review",
+            "proceed: the request goes to the committee and each neighbor who did not answer is "
+            "recorded as 'no response' (neither an approval nor an objection); a late answer is "
+            "still recorded and shown to the committee before it decides. wait: the request "
+            "waits for every answer (cite the governing document that requires it).",
+            choices=(
+                ("proceed", "Go to the committee without the missing answers"),
+                ("wait", "Wait for every neighbor's answer"),
+            ),
+            citation_required_for=("wait",),
         ),
         RuleSpec("violation.cure_days", "Days given to cure a violation", DAYS, None, "Violations"),
         RuleSpec(
@@ -1039,6 +1078,27 @@ REGISTRY["reserves.year_end_credit"] = RuleSpec(
     "Only when the board has recorded a minimum reserve balance. The proposal is split like a "
     "surplus distribution and credited only after the board approves it.",
 )
+# 0.48.0: the year-end process as three board resolutions (ledger/year_end.py).
+REGISTRY["finance.operating_cash_floor_cents"] = RuleSpec(
+    "finance.operating_cash_floor_cents",
+    "Operating cash floor kept back from the year-end sweep to reserve",
+    CENTS,
+    "",
+    "Disbursements",
+    "The year-end sweep moves the operating surplus above this amount to the reserve account "
+    "(never more than the operating account holds counting uncleared items). Blank: next "
+    "month's budgeted operating expenses, else a twelfth of the year's.",
+)
+REGISTRY["reserve.excess_margin_pct"] = RuleSpec(
+    "reserve.excess_margin_pct",
+    "Margin above the reserve minimum before an owner credit is proposed (%)",
+    PERCENT,
+    "10",
+    "Disbursements",
+    "At year end the portal proposes crediting owners the reserve above the minimum only when "
+    "the reserve is above the minimum by more than this, and no planned spending within the "
+    "plan's horizon would take it below the minimum.",
+)
 
 # --- Board decisions (D124): how the board decides agenda items without a
 # meeting, how long a written consent stays open, which items must be
@@ -1140,6 +1200,8 @@ GOVCAL_TOPICS: tuple[tuple[str, str, str], ...] = (
     ("pa_annual_report", "PA Department of State annual report", "45"),
     ("conflict_of_interest", "Board conflict-of-interest acknowledgements", "30"),
     ("records_retention", "Yearly records retention review", "30"),
+    # 0.48.0: the three year-end resolutions (minimum, sweep, owner credit).
+    ("year_end_reserve", "Year-end reserve review (minimum, sweep, owner credit)", "30"),
 )
 REGISTRY.update(
     {

@@ -2,6 +2,8 @@
 
 from procrastinate.contrib.django import app
 
+from core import schedule
+
 
 @app.task(queue="maintenance")
 def scan_file(kind: str, pk: int) -> str:
@@ -24,7 +26,7 @@ def scan_sweep(timestamp: int) -> int:
 # Renewals and records retention (D72).
 
 
-@app.periodic(cron="13 7 * * *")  # daily, 07:13 server time
+@schedule.local("13 7 * * *")  # daily, 07:13 community time
 @app.task(queue="email", queueing_lock="renewal_reminders")
 def renewal_reminders(timestamp: int) -> int:
     """Email the board about renewals that crossed a reminder threshold."""
@@ -36,7 +38,7 @@ def renewal_reminders(timestamp: int) -> int:
     return renewals.send_reminders()
 
 
-@app.periodic(cron="23 3 * * *")  # nightly, 03:23 server time
+@schedule.local("23 3 * * *")  # nightly, 03:23 community time
 @app.task(queue="maintenance", queueing_lock="records_retention_scan")
 def records_retention_scan(timestamp: int) -> int:
     """List files past their retention period (never removes one by itself)."""
@@ -51,7 +53,7 @@ def records_retention_scan(timestamp: int) -> int:
 # Electronic signatures (D121).
 
 
-@app.periodic(cron="41 8 * * *")  # daily, 08:41 server time
+@schedule.local("41 8 * * *")  # daily, 08:41 community time
 @app.task(queue="email", queueing_lock="esign_daily")
 def esign_daily(timestamp: int) -> int:
     """Remind signers who have not signed, send newly seated board members

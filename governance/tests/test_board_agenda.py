@@ -93,6 +93,9 @@ def _budget(by):
         income_source="assessments",
         actor=by,
     )
+    from ledger import budget_versions
+
+    budget_versions.ensure_balanced(budget, actor=by)  # 0.48.0: only a balanced one is sent
     return budget
 
 

@@ -88,7 +88,9 @@ def test_answer_is_recorded_and_page_thanks(client, w):
 
 def test_respond_by_and_contact_shown_when_the_board_set_them(client, w):
     page = _page(client, w)
-    assert "Please respond by" not in page  # no rule, no date
+    # 0.48.0: 14 days by default (the deadline drives reminders and the move on).
+    default_due = timezone.localtime(w["signoff"].sent_at).date() + datetime.timedelta(days=14)
+    assert "Please respond by" in page and default_due.strftime("%b") in page
     assert "Send a question to the board" in page
     community.set_rule(
         key="arc.signoff_respond_days", value="14", citation="Board resolution", actor=w["board"]

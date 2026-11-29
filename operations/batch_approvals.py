@@ -1,0 +1,73 @@
+"""Operations approvals in "Decisions waiting for you" (0.48.0,
+core/batch_decisions.py): invoices, reimbursements, vendor activations and
+capital projects. Each choice goes through the area's own approve or
+decline service with all its rules (own matters, who entered or submitted
+it, the previous step, the approvals the amount and the security level
+need); the one fresh confirmation for the list is ``record_all``'s.
+"""
+
+from __future__ import annotations
+
+from core import batch_decisions
+from core.scoping import system_access
+
+
+def _get(model, pk, error, what):
+    with system_access(f"batch decision: {what}"):
+        obj = model.objects.filter(pk=pk).first()
+    if obj is None:
+        raise error(f"This {what} no longer exists.")
+    return obj
+
+
+def _invoice(target_id, choice, note, actor, request) -> None:
+    from operations import services
+    from operations.models import Invoice
+
+    inv = _get(Invoice, target_id, services.OperationsError, "invoice")
+    if choice == batch_decisions.APPROVE:
+        services.approve(inv, note=note, actor=actor, request=request)
+    else:
+        services.reject(inv, note=note, actor=actor, request=request)
+
+
+def _reimbursement(target_id, choice, note, actor, request) -> None:
+    from operations import reimbursements
+    from operations.models import ReimbursementClaim
+
+    claim = _get(ReimbursementClaim, target_id, reimbursements.ReimbursementError, "claim")
+    if choice == batch_decisions.APPROVE:
+        reimbursements.approve(claim, note=note, actor=actor, request=request)
+    else:
+        reimbursements.decline(claim, note=note, actor=actor, request=request)
+
+
+def _vendor(target_id, choice, note, actor, request) -> None:
+    from operations import vendor_onboarding
+    from operations.models import OnboardingRound
+
+    rnd = _get(OnboardingRound, target_id, vendor_onboarding.OnboardingError, "vendor review")
+    if choice == batch_decisions.APPROVE:
+        vendor_onboarding.approve(rnd, actor=actor, note=note, request=request)
+    else:
+        vendor_onboarding.decline(rnd, reason=note, actor=actor, request=request)
+
+
+def _capital_project(target_id, choice, note, actor, request) -> None:
+    from operations import capital_projects
+    from operations.models_options import CapitalProject
+
+    project = _get(CapitalProject, target_id, capital_projects.ProjectError, "capital project")
+    capital_projects.approve(project, actor=actor, request=request)
+
+
+batch_decisions.register("invoice", _invoice, label="Invoices", object_word="Reject")
+batch_decisions.register(
+    "reimbursement", _reimbursement, label="Reimbursements", object_word="Decline"
+)
+batch_decisions.register(
+    "vendor_activation", _vendor, label="Vendor activations", object_word="Decline"
+)
+batch_decisions.register(
+    "capital_project", _capital_project, label="Capital projects", can_object=False
+)

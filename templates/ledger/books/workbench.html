@@ -18,6 +18,7 @@
   {% if bench.suggestions %}<section class="card"><h2>Suggestions</h2><ul class="list">{% for s in bench.suggestions %}<li><span class="grow">{{ s.text }}</span>
     {% if s.kind == "match" and can_match %}<form method="post">{% csrf_token %}<input type="hidden" name="period" value="{{ bench.period }}"><input type="hidden" name="action" value="match"><input type="hidden" name="line" value="{{ s.line.pk }}"><input type="hidden" name="kind" value="{{ s.candidate.kind }}"><input type="hidden" name="object_id" value="{{ s.candidate.object_id }}"><button type="submit" class="small">Match</button></form>{% endif %}
     {% if s.import_id %}<a class="btn secondary small" href="{% url 'bank_import_review' s.import_id %}">Open the import</a>{% endif %}
+    {% if s.kind == "owner" and can_match %}<form method="post">{% csrf_token %}<input type="hidden" name="period" value="{{ bench.period }}"><input type="hidden" name="action" value="owner"><input type="hidden" name="line" value="{{ s.line.pk }}"><input type="hidden" name="lot" value="{{ s.hint.lot_id }}"><input type="hidden" name="account" value="{{ s.hint.account_id }}"><button type="submit" class="small" data-testid="owner-suggestion">Confirm: account {{ s.hint.account_number }}</button></form>{% endif %}
     {% if s.kind == "opening" %}<a class="btn secondary small" href="{% url 'books_accounts' %}">Opening balance</a>{% endif %}</li>{% endfor %}</ul></section>{% endif %}
 
   <form method="get" class="card inline-form"><input type="hidden" name="period" value="{{ bench.period }}">

@@ -625,6 +625,7 @@ def my_items(user) -> list:
                 "warning",
                 nav="capital_projects",
                 icon="wrench",
+                decision=("capital_project", project.pk),
             )
         )
     for co in (

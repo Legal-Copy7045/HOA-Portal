@@ -199,8 +199,11 @@ def build(setup, key: str, filters: Filters | None = None) -> Bench:
 def _suggestions(bench: Bench, unhandled: list, suggest) -> list[dict]:
     out: list[dict] = []
     diff = bench.difference or 0
+    referenced = set()
     for row in suggest(unhandled):
         line = row["line"]
+        if row["candidates"]:
+            referenced.add(line.pk)
         for c in row["candidates"][:1]:
             out.append(
                 {
@@ -211,6 +214,22 @@ def _suggestions(bench: Bench, unhandled: list, suggest) -> list[dict]:
                     "candidate": c,
                 }
             )
+    # A deposit without a reference whose text names an owner (0.48.0):
+    # suggested only, confirmed by a board member with one click.
+    from ledger.bankfeeds import owner_hints
+
+    for row in owner_hints.suggestions(unhandled, referenced=referenced):
+        line, hint = row["line"], row["hint"]
+        out.append(
+            {
+                "kind": "owner",
+                "text": f"{line.posted_on:%b %-d} {format_cents(line.amount_cents)} names "
+                f"{hint.why_words}: it may be a payment from account {hint.account_number} "
+                f"({hint.lot_label}).",
+                "line": line,
+                "hint": hint,
+            }
+        )
     if diff:
         singles = [x for x in unhandled if x.amount_cents == diff]
         for x in singles[:3]:

@@ -3,6 +3,8 @@
 from django.utils import timezone
 from procrastinate.contrib.django import app
 
+from core import schedule
+
 
 @app.periodic(cron="*/5 * * * *")
 @app.task(queue="maintenance", queueing_lock="worker_heartbeat")
@@ -10,6 +12,9 @@ def worker_heartbeat(timestamp: int) -> None:
     from core.models import Heartbeat
 
     Heartbeat.objects.update_or_create(name="worker", defaults={"at": timezone.now()})
+    # The scheduler reads the daily jobs' clock times in the community's
+    # zone (0.48.0): a zone saved on Community settings reaches it here.
+    schedule.apply_zone()
 
 
 @app.periodic(cron="*/10 * * * *")
@@ -35,7 +40,7 @@ def provider_checks(timestamp: int) -> int:
     return len(checks.run_all())
 
 
-@app.periodic(cron="23 3 * * *")  # daily
+@schedule.local("23 3 * * *")  # daily (community time)
 @app.task(queue="maintenance", queueing_lock="purge_server_errors")
 def purge_server_errors(timestamp: int) -> int:
     """Server error counts and signatures are kept RETENTION_DAYS (D45)."""
@@ -44,7 +49,7 @@ def purge_server_errors(timestamp: int) -> int:
     return purge()
 
 
-@app.periodic(cron="37 3 * * *")  # daily
+@schedule.local("37 3 * * *")  # daily (community time)
 @app.task(queue="maintenance", queueing_lock="remove_old_jobs", pass_context=True)
 async def remove_old_jobs(context, timestamp: int) -> None:
     """Finished background jobs are kept two weeks, then removed, so the job
@@ -60,7 +65,7 @@ async def remove_old_jobs(context, timestamp: int) -> None:
     )
 
 
-@app.periodic(cron="53 2 * * *")  # daily
+@schedule.local("53 2 * * *")  # daily (community time)
 @app.task(queue="maintenance", queueing_lock="growth_snapshot")
 def growth_snapshot(timestamp: int) -> bool:
     """Database and disk sizes for the 90-day trend (D74); old hourly

@@ -109,6 +109,9 @@ class AgendaItem(ScopedModel):
     )
     state_changed_at = models.DateTimeField(default=timezone.now)
     outcome_note = models.CharField(max_length=300, blank=True)
+    # A source record's figures when the item was sent for approval (0.48.0,
+    # BUG-003): adoption applies only those figures.
+    source_fingerprint = models.CharField(max_length=64, blank=True)
     # Governance calendar items (governance/govcal.py): when it is due and
     # the page it is about.
     due_on = models.DateField(null=True, blank=True)

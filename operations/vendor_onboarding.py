@@ -2048,6 +2048,7 @@ def my_items(user) -> list:
                     f"{short_date(timezone.localdate(rnd.status_changed_at))}",
                     reverse("vendor_onboarding_review", args=[rnd.pk]),
                     "warning",
+                    decision=("vendor_activation", rnd.pk),
                 )
             )
     if policy.can(user, "vendor.onboarding_invite"):

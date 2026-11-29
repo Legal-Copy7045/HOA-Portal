@@ -165,6 +165,7 @@ def test_manager_drafts_but_cannot_adopt_or_restate_owner_cannot_edit(w):
     ):
         with pytest.raises(PermissionDenied):
             fn()
+    bv.ensure_balanced(w["budget"], actor=w["manager"])
     ledger.adopt_budget(w["budget"], actor=w["board"])
     with pytest.raises(PermissionDenied):
         bv.restate(
@@ -184,9 +185,16 @@ def test_adoption_keeps_version_one_and_locks_lines(w):
     v = BudgetVersion.objects.get()
     assert v.number == 1 and v.kind == "adopted" and v.reserve_cents == 240000
     assert v.income_cents == 1200000 and len(v.lines) == 4
-    # The reserve plan shows the budget's contribution.
-    assert ReservePlanSettings.get().annual_contribution_cents == 240000
+    # FY2027 is next year: the reserve plan keeps this year's figure until
+    # FY2027 starts (0.48.0, BUG-013), then the daily sync gives it the budget's.
+    assert ReservePlanSettings.get().annual_contribution_cents == 0
     assert bv.reserve_contribution(FY) == 240000
+    import time_machine
+
+    with time_machine.travel(datetime.datetime(FY, 1, 2, 12, tzinfo=datetime.UTC), tick=False):
+        assert bv.sync_reserve_plan() is True
+        assert bv.sync_reserve_plan() is False  # once
+    assert ReservePlanSettings.get().annual_contribution_cents == 240000
     line = w["budget"].lines.first()
     line.annual_cents = 1
     with pytest.raises(PermissionError):
@@ -201,7 +209,21 @@ def test_adoption_keeps_version_one_and_locks_lines(w):
 
 def test_restatement_keeps_past_months_and_records_a_version(w):
     _inc, g, _s = _lines(w)
+    bv.ensure_balanced(w["budget"], actor=w["manager"])
     ledger.adopt_budget(w["budget"], actor=w["board"])
+    reserve = w["budget"].lines.get(role=LineRole.RESERVE_CONTRIBUTION)
+    # 0.48.0: a restatement must balance too.
+    with pytest.raises(bv.BudgetError, match="does not balance"):
+        bv.restate(
+            w["budget"],
+            annual={g.pk: 720000},
+            resolution_ref="Resolution 2027-09",
+            effective_on=datetime.date(FY, 7, 15),
+            reason="New mowing contract",
+            actor=w["board2"],
+        )
+    g.refresh_from_db()
+    assert g.annual_cents == 600000  # nothing kept from the refused restatement
     with pytest.raises(bv.BudgetError, match="resolution"):
         bv.restate(
             w["budget"],
@@ -212,7 +234,7 @@ def test_restatement_keeps_past_months_and_records_a_version(w):
         )
     v2 = bv.restate(
         w["budget"],
-        annual={g.pk: 720000},
+        annual={g.pk: 720000, reserve.pk: 120000},
         resolution_ref="Resolution 2027-09",
         effective_on=datetime.date(FY, 7, 15),
         reason="New mowing contract",
@@ -240,7 +262,7 @@ def test_restatement_keeps_past_months_and_records_a_version(w):
     with pytest.raises(bv.BudgetError, match="fiscal year"):
         bv.restate(
             w["budget"],
-            annual={g.pk: 800000},
+            annual={g.pk: 800000, reserve.pk: 40000},
             resolution_ref="R2",
             effective_on=datetime.date(FY + 1, 1, 1),
             reason="x",
@@ -250,6 +272,7 @@ def test_restatement_keeps_past_months_and_records_a_version(w):
 
 def test_cashflow_reads_the_budget_months(w):
     _lines(w)
+    bv.ensure_balanced(w["budget"], actor=w["manager"])
     ledger.adopt_budget(w["budget"], actor=w["board"])
     months = [datetime.date(FY, 1, 1), datetime.date(FY, 7, 1)]
     assert bv.monthly_operating_expense(months) == [150000, 50000]
@@ -263,7 +286,7 @@ def test_budget_pages(client, w):
     b = w["budget"]
     client.force_login(w["manager"])
     page = client.get(reverse("budget_detail", args=[b.pk])).content.decode()
-    assert "Balance to Zero" in page and "Adopt budget" not in page
+    assert "Balance to Zero" in page and "Send for board approval" not in page
     r = client.post(reverse("budget_action", args=[b.pk]), {"action": "balance"})
     assert r.status_code == 302 and bv.summary(b)["balanced"]
     client.force_login(w["owner"])
@@ -271,16 +294,19 @@ def test_budget_pages(client, w):
         client.post(reverse("budget_action", args=[b.pk]), {"action": "balance"}).status_code == 403
     )
     client.force_login(w["board"])
-    assert "Adopt budget" in client.get(reverse("budget_detail", args=[b.pk])).content.decode()
+    page = client.get(reverse("budget_detail", args=[b.pk])).content.decode()
+    assert "Send for board approval" in page and "Adopt budget" not in page
     ledger.adopt_budget(b, actor=w["board"])
     page = client.get(reverse("budget_detail", args=[b.pk])).content.decode()
     assert "Restate budget" in page
     g = b.lines.get(name="Grounds")
+    reserve = b.lines.get(role=LineRole.RESERVE_CONTRIBUTION)
     r = client.post(
         reverse("budget_action", args=[b.pk]),
         {
             "action": "restate",
             f"annual_{g.pk}": "7200",
+            f"annual_{reserve.pk}": "1200",  # 0.48.0: still balanced to zero
             "resolution_ref": "R-1",
             "effective_on": f"{FY}-07-01",
             "reason": "mowing",
@@ -436,6 +462,7 @@ def test_budgets_page_has_a_tile_per_year(client, w):
         income_source="assessments",
         actor=w["board"],
     )
+    bv.ensure_balanced(this, actor=w["board"])
     ledger.adopt_budget(this, actor=w["board"])
     ledger.create_budget(fiscal_year=cur - 3, actor=w["board"])
     client.force_login(w["board"])
@@ -444,7 +471,8 @@ def test_budgets_page_has_a_tile_per_year(client, w):
     assert f"Next year \N{EN DASH} FY{cur + 1}" in page and "Draft" in page
     assert 'data-testid="past-budgets"' in page and "Other year" in page
     assert "Expense categories" not in page and "per home a month" in page
-    assert "Open and edit the draft" in page and ">Adopt<" in page and ">Restate<" in page
+    assert "Open and edit the draft" in page and ">Restate<" in page
+    assert ">Send for board approval<" in page
     assert "Start next year" not in page  # the next-year slot is taken
     client.force_login(w["manager"])
     page = client.get(reverse("budgets")).content.decode()

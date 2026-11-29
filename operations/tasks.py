@@ -2,8 +2,10 @@
 
 from procrastinate.contrib.django import app
 
+from core import schedule
 
-@app.periodic(cron="29 8 * * *")
+
+@schedule.local("29 8 * * *")  # community time
 @app.task(queue="email", queueing_lock="compliance_reminders")
 def compliance_reminders(timestamp: int) -> int:
     from operations.services import send_compliance_reminders

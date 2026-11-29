@@ -637,3 +637,24 @@
   check: "The logo shows correctly in a real mail program and on paper (D126): an HTML email shows the leaf mark (or the uploaded logo) at the top from the inline attachment even with remote pictures blocked, in a desktop and a phone mail program and in webmail; a printed statement and letter show it sharp at the top with the association's name and no cut-off or white box around a transparent logo; the browser tab and a phone home-screen shortcut show the icon; an SVG logo uploaded without a PNG shows on pages while letters and emails show the name only."
   steps: "POC VM, fictional data: Branding -> use the default, then upload a PNG logo with a transparent background, then an SVG with a PNG; send a statement email and a test email to a real mailbox; open it in Apple Mail, Gmail (web and phone) and Outlook; print a statement and a letter from Letters and certificates (or save the PDF and zoom to 400%); add the portal to a phone home screen."
   last: ""
+
+- key: deposit suggestion from a real bank statement
+  check: "Import a fictional month where one owner paid by Zelle with their last name in the text and another by mobile deposit with the street address: Find the difference suggests each owner's account (never the 40 lines that name nobody); Confirm records it on the right account and the line shows matched; the manager sees the page but no Confirm button (0.48.0)."
+  steps: "POC, fictional data; Books -> an account -> Find the difference for the month; import the CSV first."
+  last: ""
+- key: budget sent for adoption on the board agenda
+  check: "On a draft that does not balance the Send for board approval button says why and points to Balance to Zero; after balancing it lands on the agenda item; while the consent is open the draft's lines cannot be edited; once every board member signs the budget is adopted with the figures sent (0.48.0)."
+  steps: "POC, fictional data, three board logins; Finance -> Budgets -> next year's draft."
+  last: ""
+- key: year-end resolutions and the transfer in transit
+  check: "After a fiscal year is closed the Reserve page's Year-end reserve review shows the three resolutions; the sweep item shows its working (operating cash, the floor, the bank balance with uncleared items); after it is adopted the reconciliation shows the transfer in transit on both accounts until the bank lines arrive and are matched as a transfer; the owner credit item either can be sent or says why not, and once adopted the disbursement still needs its approvals (0.48.0)."
+  steps: "POC with the books set up and a closed December; Finance -> Reserve plan -> Year-end reserve review; Board agenda."
+  last: ""
+- key: batch approvals with one passkey check
+  check: "With an invoice, a disbursement and a reimbursement waiting, Decisions waiting for you (also from the dashboard's board zone) lists them with the written consents; choosing approve or decline for each and confirming once with a passkey records each as its own approval; one the rules refuse (your own proposal) is refused alone (0.48.0)."
+  steps: "POC, fictional data, two board logins with passkeys; Dashboard -> Decisions waiting for you."
+  last: ""
+- key: neighbor reminders and the move on at the deadline
+  check: "A neighbor with a login gets the reminder email 7 and 2 days before the deadline; one without appears on My items as a paper reminder; the day after the deadline the request shows Submitted with 'No response after 2 reminders' for the silent neighbor, the applicant's email says so, and a late answer shows as 'Late answer' on the committee's view (0.48.0)."
+  steps: "POC, fictional data; set Days neighbors are asked to respond within to 3 and the reminders to 2 and 1; watch the mailboxes and My items over four days (or move the POC's clock)."
+  last: ""

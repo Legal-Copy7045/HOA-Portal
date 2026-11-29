@@ -265,20 +265,28 @@ def test_consents_list_redirects_to_resolutions(client, w):
     assert client.get(reverse("consents")).status_code == 403
 
 
-def test_board_adopts_by_written_consent_from_resolutions(client, w):
+def test_written_consent_is_folded_into_the_board_agenda(client, w):
+    """0.48.0: Resolutions links to the board agenda; the old create path
+    puts the resolution on the agenda (no new consent request); earlier
+    consents stay readable."""
+    from governance.models import AgendaItem
+
+    old = elections.propose_consent(title="Earlier consent", text="x", actor=w["board"])
     client.force_login(w["board"])
     html = _page(client, reverse("resolutions"))
-    assert "Adopt by written consent" in html and "Waiting for signatures" in html
+    assert "Adopt by written consent (board agenda)" in html
+    assert reverse("consent_detail", args=[old.pk]) in html  # still readable
+    assert client.get(reverse("consent_detail", args=[old.pk])).status_code == 200
     response = client.post(
         reverse("consents"),
         {"title": "Approve snow contract", "text": "Resolved: sign it.", "citation": "Bylaws §4"},
     )
-    consent = ConsentRequest.objects.get(title="Approve snow contract")
+    assert not ConsentRequest.objects.filter(title="Approve snow contract").exists()
+    item = AgendaItem.objects.unscoped("t").get(title="Approve snow contract")
     assert response.status_code == 302
-    assert response["Location"] == reverse("consent_detail", args=[consent.pk])
-    html = _page(client, reverse("resolutions"))
-    assert reverse("consent_detail", args=[consent.pk]) in html
-    # Consent signatures stay their own records; nothing is a resolution yet.
+    assert response["Location"] == reverse("agenda_item", args=[item.pk])
+    assert item.needs_decision and item.motion_text == "Resolved: sign it."
+    assert "Bylaws §4" in item.description
     assert not Resolution.objects.exists()
     bad = client.post(reverse("consents"), {"title": "Keep me", "text": ""})
     assert bad.status_code == 200 and b"Keep me" in bad.content
@@ -290,14 +298,14 @@ def test_owners_never_see_consents_on_resolutions(client, w):
     client.force_login(w["owner"])
     html = _page(client, reverse("resolutions"))
     assert "Board only consent" not in html
-    assert "Waiting for signatures" not in html and "Adopt by written consent" not in html
+    assert "Written consents" not in html and "Adopt by written consent" not in html
 
 
 def test_consents_switched_off_hides_the_section(client, w):
     features.set_feature("consents", False, actor=w["board"])
     client.force_login(w["board"])
     html = _page(client, reverse("resolutions"))
-    assert "Waiting for signatures" not in html and "Adopt by written consent" not in html
+    assert "Written consents" not in html and "Adopt by written consent" not in html
     assert client.get(reverse("consents")).status_code == 404
 
 

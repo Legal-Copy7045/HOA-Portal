@@ -9,7 +9,7 @@
     <div class="actions"><a class="btn secondary" href="{% url 'budget_compare' budget.pk %}">Compare with last year</a>{% if version_count %}<a class="btn secondary" href="{% url 'budget_versions' budget.pk %}">Versions ({{ version_count }})</a>{% endif %}</div>
     {% if can_manage %}<div class="actions">
       {% if budget.status == "draft" %}<form method="post" data-confirm="Email the proposed budget to owners now?">{% csrf_token %}<input type="hidden" name="notice" value="proposed"><button type="submit" class="secondary">{% icon "mail" %} Send proposed budget to owners{% if budget.proposed_notice_sent_at %} again{% endif %}</button></form>
-      {% if can_adopt %}<form method="post" data-confirm="Adopt this budget? Its lines will be locked; later changes are restatements by board resolution.">{% csrf_token %}<input type="hidden" name="adopt" value="1"><button type="submit">{% icon "check" %} Adopt budget</button></form>{% endif %}{% else %}
+      {% if can_adopt %}<form method="post">{% csrf_token %}<input type="hidden" name="adopt" value="1"><button type="submit" data-testid="send-budget">{% icon "check" %} Send for board approval</button></form>{% endif %}{% else %}
       <form method="post" data-confirm="Email owners the adopted budget and their monthly {% term "term" %}?">{% csrf_token %}<input type="hidden" name="notice" value="adopted"><button type="submit" class="secondary">{% icon "mail" %} Send adopted budget and {% term "term" %} notice{% if budget.adopted_notice_sent_at %} again{% endif %}</button></form>{% endif %}
     </div>{% endif %}
   </div>

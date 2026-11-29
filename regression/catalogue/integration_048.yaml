@@ -1,0 +1,35 @@
+# 0.48.0 integration fixes (owner-approved): deposit match suggestions, balanced budgets only,
+# the three year-end resolutions, batch approvals, the board agenda's integration, ARC
+# acknowledgement deadlines, community-time schedules, the email logo, email-key removal.
+- feature: "Bank deposits without a reference (D123): the workbench suggests the owner account whose last name or street number and name the bank text carries (normalised, whole words); never matched automatically; a board member confirms with one click (the account's deposit of that amount, else the payment recorded, deposited and matched), audited; manager, auditor, owners and the owner's own payment refused; 44 x $40 fixture"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:ledger/tests/test_owner_deposit_hints.py", "^manual:deposit suggestion from a real bank statement"]
+- feature: "Only a budget that balances to zero is adopted (D115): adoption, the agenda's send and its adoption hook refuse an unbalanced one with Balance to Zero offered; restatements must balance; the budget page's button sends it to the board agenda (open-meeting rule kept); the draft is frozen while with the board and exactly the figures sent are adopted (BUG-003); demo and simulation budgets balance; budget vs actual with special and reserve lines (BUG-001, BUG-009); Prepare next year with a reserve line (BUG-002); only the year in progress feeds the reserve plan (BUG-013)"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:ledger/tests/test_budget_integration_048.py", "^unit:ledger/tests/test_budget_049.py::test_(adoption_keeps|restatement_keeps|budget_pages|budgets_page)", "^unit:ledger/tests/test_ledger.py::test_budget_lock_and_actuals", "^manual:budget sent for adoption on the board agenda"]
+- feature: "The year-end reserve process as three board resolutions on the agenda (D115, D124), decided by written consent by default: the coming year's minimum (board sets it), the sweep of the operating surplus above the operating cash floor (finance.operating_cash_floor_cents; default next month's budgeted operating expenses) never more than the operating account holds counting uncleared items, with its working, recorded as a transfer with expected bank lines matched as transfers when the real lines arrive; the owner credit proposed only above the minimum plus reserve.excess_margin_pct and with no planned outflow taking it below the minimum, else the item says why, then through the disbursement approvals; each linked to its resolution; the minimum in force at the year end and only once the year is closed (BUG-006); governance calendar topic"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:ledger/tests/test_year_end_resolutions.py", "^manual:year-end resolutions and the transfer in transit"]
+- feature: "Decisions waiting for you covers every approval in My items (invoices, disbursements, reimbursements, payment plans, vendor activations, capital projects) with one fresh confirmation, each recorded through its own service and rules (who entered or proposed it, approvals needed, security level, own matters, the manager never decides); reachable from the dashboard's board zone"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_batch_approvals.py", "^manual:batch approvals with one passkey check"]
+- feature: "Board agenda integration (D124): the Resolutions page's written consent goes through the agenda (old create path retired, earlier consents readable); consents sign with the e-signature check (passkey or authenticator app); the conflict-of-interest calendar topic opens an e-signature envelope to every board member; every published meeting shows the same executive-session line; the governing-documents reader is told a choice rule's allowed keys"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_agenda_integration_048.py", "^unit:governance/tests/test_streamline.py::test_(written_consent_is_folded|owners_never_see_consents|consents_switched_off)"]
+- feature: "ARC neighbor acknowledgements with a deadline (arc.signoff_respond_days, default 14): reminders 7 and 2 days before (email with a login, else a paper reminder on My items), then the request moves on (arc.signoff_on_no_response = proceed; wait needs a citation) with each silent neighbor 'no response after N reminders'; late answers recorded and shown to the committee; applicant and neighbors told; stage strip deadline; audited"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:arc/tests/test_signoff_deadlines.py", "^unit:arc/tests/test_signoff_ux.py::test_respond_by", "^manual:neighbor reminders and the move on at the deadline"]
+- feature: "Scheduled jobs at community clock times (D125, core/schedule.py): daily, weekly and monthly crons read in the community's time zone, applied at the worker heartbeat; the simulation fires them the same way; report PDF cover dates in the community's zone"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_schedule.py", "^unit:reports/tests/test_report_pdfs.py::test_the_cover_date"]
+- feature: "HTML email logo (D126, D117): inline by Content-ID through core.email (SMTP) and as SMTP2Go inlines, the portal's absolute address for a big logo or when the API cannot carry it, the name alone without a PNG logo; a delayed email-key removal is checked again when it takes effect (would stop email: not done); pull-request CI never runs the simulation smoke"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:comms/tests/test_email_logo.py", "^unit:core/tests/test_email_method_delayed.py", "^unit:core/tests/test_image_pins.py::test_pull_request_ci_never_runs_the_simulation_smoke", "^manual:logo in an email program and a printed letter"]

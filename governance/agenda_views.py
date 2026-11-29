@@ -22,7 +22,7 @@ from django.views.decorators.http import require_POST
 
 from community.rules import BOARD_ITEM_KINDS
 from core import conflicts, fresh_mfa, policy
-from governance import agenda
+from governance import agenda, agenda_sources
 from governance.models import (
     AgendaItem,
     AgendaReply,
@@ -260,6 +260,9 @@ def agenda_item(request, pk):
             "consent_days": agenda.rule("board.consent_days"),
             "editable": item.state in agenda.EDITABLE and open_consent is None,
             "sendable": item.state in ("proposed", "failed", "lapsed"),
+            # 0.48.0: why the record cannot be sent now (a budget that does
+            # not balance, an owner credit that does not qualify).
+            "blocked": agenda_sources.blocked_reason(item) if item.state in OPEN_STATES else "",
             "is_open": item.state in OPEN_STATES,
             "eligible": eligible,
             "excluded": excluded,
@@ -730,10 +733,23 @@ def _waiting(user) -> list:
     return rows
 
 
-def _chosen(request, rows) -> list:
+def _chosen(request, rows, others=()) -> list:
     from core import batch_decisions
 
     out = []
+    for row in others:
+        choice = request.POST.get(f"choice_{row['key']}", "skip")
+        allowed = ("approve", "object", "skip") if row["can_object"] else ("approve", "skip")
+        if choice not in allowed:
+            raise batch_decisions.BatchError("Choose approve, object or skip for each item.")
+        out.append(
+            batch_decisions.Decision(
+                row["kind"],
+                row["target_id"],
+                choice,
+                request.POST.get(f"note_{row['key']}", "")[:500],
+            )
+        )
     for row in rows:
         pk = row["decision"].pk
         choice = request.POST.get(f"choice_{pk}", "")
@@ -758,12 +774,15 @@ def decisions_waiting(request):
     _board(user)
     policy.require(user, "agenda.decide")
     rows = _waiting(user)
+    # Every other approval in My items (invoices, disbursements,
+    # reimbursements, payment plans, vendor activations...), 0.48.0.
+    others = batch_decisions.waiting(user)
     pending = None
     if request.method == "POST":
         action = request.POST.get("action", "")
         if action == "review":
             try:
-                chosen = _chosen(request, rows)
+                chosen = _chosen(request, rows, others)
                 if not chosen:
                     raise batch_decisions.BatchError(
                         "Choose at least one decision (nothing is approved by default)."
@@ -801,12 +820,18 @@ def decisions_waiting(request):
             raise Http404
     if request.GET.get("review"):
         stored = request.session.get(SESSION_BATCH) or []
-        by_pk = {row["decision"].pk: row for row in rows}
-        pending = [
-            {"row": by_pk[target], "choice": choice, "note": note}
-            for _kind, target, choice, note in stored
-            if target in by_pk
-        ]
+        by_key = {("board_consent", row["decision"].pk): row for row in rows}
+        by_key.update({(o["kind"], o["target_id"]): o for o in others})
+        pending = []
+        for kind, target, choice, note in stored:
+            row = by_key.get((kind, target))
+            if row is None:
+                continue
+            title = row["item"].title if kind == "board_consent" else row["title"]
+            word = "Object" if kind == "board_consent" else row["object_word"]
+            pending.append(
+                {"row": row, "title": title, "choice": choice, "note": note, "word": word}
+            )
         pending_summary = batch_decisions.summary(
             [batch_decisions.Decision(k, t, c, n) for k, t, c, n in stored]
         )
@@ -817,6 +842,7 @@ def decisions_waiting(request):
         "governance/agenda/decisions.html",
         {
             "rows": rows,
+            "others": others,
             "pending": pending,
             "summary": pending_summary,
             "confirm_with": confirm_with(user),

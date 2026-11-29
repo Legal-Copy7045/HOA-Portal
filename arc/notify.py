@@ -111,3 +111,12 @@ def notify_permit_returned(req) -> None:
     from comms import threads
 
     threads.notify_owner_side("arc", req)
+
+
+def late_acknowledgement(req) -> None:
+    """0.48.0: a neighbor answered after the deadline, once the request had
+    gone to the committee: the committee (not recused) is told, and the
+    request shows the late answer before it decides."""
+    from comms import threads
+
+    threads.notify_staff("arc", req)

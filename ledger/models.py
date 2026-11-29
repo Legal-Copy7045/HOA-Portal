@@ -1256,3 +1256,6 @@ from ledger.models_finance_gaps import *  # noqa: E402, F403
 # Finance options (D80-D85): collections legal records live in their own
 # module; imported here so Django registers them with the ledger app.
 from ledger.models_options import LegalEvent  # noqa: E402, F401
+
+# Release 0.48.0: the year-end reserve process as three board resolutions.
+from ledger.models_year_end import *  # noqa: E402, F403

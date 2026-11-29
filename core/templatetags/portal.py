@@ -205,6 +205,7 @@ _TONES = {
         "dropped",
         "unscanned",
         "disconnected",
+        "no_response",  # an ARC neighbor who did not answer (0.48.0)
     },
 }
 _LABELS = {

@@ -202,6 +202,10 @@ class Command(BaseCommand):
             ("expense", "Management", 480000, {"category": cats["5500"]}),
         ):
             ledger.add_line(budget, kind=kind, name=name, annual_cents=cents, actor=b1, **extra)
+        from ledger import budget_versions
+
+        # 0.48.0: only a budget that balances to zero is adopted.
+        budget_versions.ensure_balanced(budget, actor=b1)
         ledger.adopt_budget(budget, actor=b1)
 
         # Reserve plan (synthetic figures): a few components, settings, adopted.

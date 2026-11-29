@@ -48,6 +48,7 @@ KEY_CHANGE = track(
         outcome("Lapsed without approval", c.EXPIRED),
         outcome("Replaced by a newer change", c.SUPERSEDED),
         outcome("Not used: another account", c.OTHER_ACCOUNT),
+        outcome("Not done: it would stop email", c.STOPS_EMAIL),
     ],
     state=_state,
     visited=lambda change: [_first(change), _state(change)],

@@ -108,6 +108,17 @@ class EsignError(ValueError):
     """A step was refused; the message is safe to show."""
 
 
+def signing_method(request) -> str | None:
+    """The signature method a fresh second factor gives this request: a
+    passkey, else an authenticator app (``core.fresh_mfa``), never a
+    password, emailed code or recovery code; None when nothing is fresh.
+    Electronic signatures and the board's written consents (0.48.0,
+    ``governance.agenda.SIGNING_CHECK``) both sign with it."""
+    from core import fresh_mfa
+
+    return METHOD_FOR_FACTOR.get(fresh_mfa.fresh_type(request) or "")
+
+
 # --- Reading an envelope's state ----------------------------------------------------------
 
 
@@ -1172,6 +1183,38 @@ def send_standing_for_seat(seat) -> int:
             continue
         sent += 1
     return sent
+
+
+def send_conflict_of_interest(*, year: int, due_on: datetime.date | None = None):
+    """The governance calendar's yearly conflict-of-interest topic (0.48.0,
+    D124): send the board's conflict-of-interest policy (the active standing
+    acknowledgement of that kind) to every serving board member as one
+    envelope. Returns it, or None when no such document is set up."""
+    item = (
+        StandingAcknowledgement.objects.filter(active=True, kind=EnvelopeKind.CONFLICT_OF_INTEREST)
+        .select_related("document", "document__current_version")
+        .order_by("-added_at", "-id")
+        .first()
+    )
+    if item is None or item.document.current_version is None:
+        return None
+    if due_on is not None and due_on < timezone.localdate():
+        due_on = None
+    try:
+        return send(
+            actor=SYSTEM,
+            title=f"{item.document.title} ({year})",
+            kind=EnvelopeKind.CONFLICT_OF_INTEREST,
+            lines=[("board", None)],
+            document=item.document,
+            due_on=due_on,
+            message="The board's yearly conflict-of-interest disclosure (governance calendar).",
+            send_anyway=True,
+            created_by=item.added_by,
+        )
+    except (EsignError, IntegrityError):
+        logger.warning("esign.coi_not_sent", extra={"standing_id": item.pk})
+        return None
 
 
 def standing_sweep() -> int:

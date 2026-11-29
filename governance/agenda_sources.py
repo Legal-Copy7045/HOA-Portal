@@ -42,6 +42,14 @@ class ApprovalSource:
     subject: Callable[[object], object | None] = field(default=lambda obj: None)
     private_topic: str = ""  # forced private (rules.EXECUTIVE_TOPICS key)
     feature: str = ""
+    # Why the record cannot be sent for approval now ("" when it can), e.g.
+    # a budget that does not balance (0.48.0); shown on the item.
+    blocked: Callable[[object], str] = field(default=lambda obj: "")
+    # A hash of the figures the board is asked to approve, captured when the
+    # item is sent and checked again at adoption (0.48.0, BUG-003).
+    fingerprint: Callable[[object], str] = field(default=lambda obj: "")
+    # The item's description (the working behind a proposed figure).
+    describe: Callable[[object], str] = field(default=lambda obj: "")
 
 
 SOURCES: dict[str, ApprovalSource] = {}
@@ -54,6 +62,30 @@ def register(source: ApprovalSource) -> ApprovalSource:
 
 def source_for(item) -> ApprovalSource | None:
     return SOURCES.get(item.source_key) if item.source_key else None
+
+
+def with_the_board(source_key: str, pk: int) -> bool:
+    """A record of this source is out for a board decision: a written consent
+    open or on a meeting's agenda waiting for its vote (its draft is frozen)."""
+    from governance.models import AgendaItem, AgendaState
+
+    return (
+        AgendaItem.objects.unscoped("is it with the board")
+        .filter(
+            source_key=source_key,
+            source_id=pk,
+            state__in=(AgendaState.SENT, AgendaState.VOTING),
+        )
+        .exists()
+    )
+
+
+def blocked_reason(item) -> str:
+    source = source_for(item)
+    obj = source_object(item)
+    if source is None or obj is None:
+        return ""
+    return source.blocked(obj)
 
 
 def source_object(item):
@@ -89,15 +121,27 @@ def _budget_motion(budget) -> str:
     )
 
 
-def _adopt_budget(budget, resolution, actor, request) -> str:
+def _adopt_budget(budget, resolution, actor, request, fingerprint="") -> str:
     from ledger import services as ledger
 
-    ledger.adopt_budget(budget, actor=actor, request=request)
+    ledger.adopt_budget(budget, actor=actor, request=request, expected_fingerprint=fingerprint)
     budget.refresh_from_db()
     sent = ledger.send_budget_notice(budget, stage="adopted", actor=actor, request=request)
     number = f", Resolution {resolution.number}" if resolution else ""
     paper = f"; {len(sent['paper'])} need a paper copy (budget page)" if sent["paper"] else ""
     return f"Adopted{number}; owners told ({sent['emailed']} emailed{paper})"
+
+
+def _budget_blocked(budget) -> str:
+    from ledger import budget_versions
+
+    return budget_versions.balance_problem(budget)
+
+
+def _budget_fingerprint(budget) -> str:
+    from ledger import budget_versions
+
+    return budget_versions.fingerprint(budget)
 
 
 register(
@@ -111,6 +155,8 @@ register(
         motion=_budget_motion,
         url=lambda b: reverse("budget_detail", args=[b.pk]),
         on_adopted=_adopt_budget,
+        blocked=lambda b: _budget_blocked(b),
+        fingerprint=lambda b: _budget_fingerprint(b),
     )
 )
 
@@ -153,9 +199,28 @@ def _reserve_motion(plan) -> str:
     )
 
 
-def _adopt_reserves(plan, resolution, actor, request) -> str:
+def _reserve_fingerprint(plan) -> str:
+    import hashlib
+    import json
+
+    from ledger.models import ReserveComponent
+
+    comps = list(
+        ReserveComponent.objects.filter(active=True).order_by("pk").values_list("pk", "updated_at")
+    )
+    plan.refresh_from_db()
+    data = [plan.annual_contribution_cents, str(plan.updated_at), [[p, str(u)] for p, u in comps]]
+    return hashlib.sha256(json.dumps(data).encode()).hexdigest()
+
+
+def _adopt_reserves(plan, resolution, actor, request, fingerprint="") -> str:
     from ledger import reserve_plan
 
+    if fingerprint and _reserve_fingerprint(plan) != fingerprint:
+        raise ValueError(
+            "The reserve plan changed after the board was asked to adopt it: send it for "
+            "board approval again."
+        )
     reserve_plan.adopt(actor=actor, request=request)
     number = f", Resolution {resolution.number}" if resolution else ""
     return f"Reserve plan adopted{number}"
@@ -178,6 +243,7 @@ register(
         motion=_reserve_motion,
         url=lambda plan: reverse("reserve_plan"),
         on_adopted=_adopt_reserves,
+        fingerprint=_reserve_fingerprint,
         feature="reserves",
     )
 )
@@ -279,4 +345,84 @@ register(
         subject=lambda case: case,
         private_topic="collections",
     )
+)
+
+
+# --- The year-end reserve process: three resolutions (0.48.0, ledger/year_end.py) ------------
+
+
+def _year_end_source(step: str, label: str, blocked, on_adopted) -> ApprovalSource:
+    def pending():
+        from core import features
+        from ledger import year_end
+
+        if not features.enabled("reserves"):
+            return []
+        return year_end.pending(step)
+
+    def get(pk):
+        from ledger import year_end
+
+        return year_end.get(pk)
+
+    def title(prop):
+        from ledger import year_end
+
+        return year_end.title(prop)
+
+    def motion(prop):
+        from ledger import year_end
+
+        return year_end.motion(prop)
+
+    def describe(prop):
+        from ledger import year_end
+
+        return year_end.working_text(prop)
+
+    return register(
+        ApprovalSource(
+            key=f"year_end_{step}",
+            kind="reserve_plan",
+            label=label,
+            pending=pending,
+            get=get,
+            title=title,
+            motion=motion,
+            url=lambda prop: reverse("reserve_plan") + "#year-end",
+            on_adopted=on_adopted,
+            blocked=blocked,
+            fingerprint=lambda prop: f"{prop.pk}:{prop.amount_cents}",
+            feature="reserves",
+            describe=describe,
+        )
+    )
+
+
+def _apply(name):
+    def apply(prop, resolution, actor, request, fingerprint=""):
+        from ledger import year_end
+
+        if fingerprint and fingerprint != f"{prop.pk}:{prop.amount_cents}":
+            raise ValueError("The proposal changed after the board was asked.")
+        return getattr(year_end, name)(prop, resolution, actor, request)
+
+    return apply
+
+
+def _blocked(name):
+    def blocked(prop):
+        from ledger import year_end
+
+        return getattr(year_end, name)(prop) if name else ""
+
+    return blocked
+
+
+_year_end_source("minimum", "New reserve minimum", _blocked(""), _apply("apply_minimum"))
+_year_end_source(
+    "sweep", "Year-end sweep to reserve", _blocked("sweep_blocked"), _apply("apply_sweep")
+)
+_year_end_source(
+    "credit", "Owner credit of reserve", _blocked("credit_blocked"), _apply("apply_credit")
 )

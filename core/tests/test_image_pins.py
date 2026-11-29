@@ -292,3 +292,11 @@ def test_release_path_and_versions_files():
     }
     std = yaml.safe_load((ROOT / ".github" / "standard.yaml").read_text())
     assert std["standard"] == "1.2.2" and std["beyond"] and std["exceptions"]
+
+
+def test_pull_request_ci_never_runs_the_simulation_smoke():
+    # 0.48.0: SIM_SMOKE=0 on the PR test jobs; the weekly and manual runs keep it.
+    env = _workflow("ci.yml")["jobs"]["test-shard"]["env"]
+    assert env["SIM_SMOKE"] == "${{ github.event_name == 'pull_request' && '0' || '1' }}"
+    sim = (ROOT / "regression" / "tests" / "test_simulation.py").read_text()
+    assert 'os.environ.get("SIM_SMOKE", "1") == "0"' in sim

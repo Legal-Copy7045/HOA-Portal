@@ -296,6 +296,12 @@ def build(user, request=None) -> dict:
     data["todos_more"] = len(items) - len(data["todos"])
     data["todo_groups"] = group_links(items, "all") if can_open_queue else []
     data["can_open_queue"] = can_open_queue
+    # The board agenda's "Decisions waiting for you" from the board zone (0.48.0).
+    data["decisions"] = None
+    if policy.can(user, "agenda.decide"):
+        from core import batch_decisions
+
+        data["decisions"] = batch_decisions.waiting_count(user, items=items)
     if roles.groups & policy.ACCOUNT_VIEWERS:
         data["owner"] = owner_panel(user, roles)
     if roles.groups & {policy.BOARD, policy.MANAGER, policy.AUDITOR, policy.ARC_REVIEWER}:
