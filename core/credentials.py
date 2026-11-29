@@ -1005,7 +1005,7 @@ def _retype_words(labels: list[str]) -> str:
 def board_terms(service: Service, actor, *, pin_change: bool = False, now=None):
     """(approvals needed, hours to wait, expiry) for a change (D93, D111).
     A pin move: two board members within 7 days, at the earliest 72 hours
-    after it was made, at every security level. Stripe and Teller: a board
+    after it was made, at every security level. Stripe and SimpleFIN: a board
     member within 48 hours, at every level. Email and Gemini: a board
     member within 48 hours at High; at Medium and Low they take effect after
     24 hours' notice to the board, during which any board member may refuse."""
