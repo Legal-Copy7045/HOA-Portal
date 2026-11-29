@@ -1011,6 +1011,7 @@ _SPECS = [
         "run_at",
         "local",
         "offsite",
+        "lowering_proposed",
     ),
     # Keys and connections (D93): service and setting names, ids and states only, never a value.
     _spec(

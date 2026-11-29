@@ -98,12 +98,13 @@ class ScheduleForm(forms.Form):
         widget=forms.TimeInput(attrs={"type": "time"}, format="%H:%M"),
         help_text="The server's local time. The backup starts within a few minutes of it.",
     )
-    local_daily = forms.IntegerField(label="Daily", min_value=1, max_value=400)
-    local_weekly = forms.IntegerField(label="Weekly", min_value=0, max_value=400)
-    local_monthly = forms.IntegerField(label="Monthly", min_value=0, max_value=400)
-    offsite_daily = forms.IntegerField(label="Daily", min_value=1, max_value=400)
-    offsite_weekly = forms.IntegerField(label="Weekly", min_value=0, max_value=400)
-    offsite_monthly = forms.IntegerField(label="Monthly", min_value=0, max_value=400)
+    # The floors (core.backup_schedule.FLOOR): 7 daily, 4 weekly, 3 monthly.
+    local_daily = forms.IntegerField(label="Daily", min_value=7, max_value=400)
+    local_weekly = forms.IntegerField(label="Weekly", min_value=4, max_value=400)
+    local_monthly = forms.IntegerField(label="Monthly", min_value=3, max_value=400)
+    offsite_daily = forms.IntegerField(label="Daily", min_value=7, max_value=400)
+    offsite_weekly = forms.IntegerField(label="Weekly", min_value=4, max_value=400)
+    offsite_monthly = forms.IntegerField(label="Monthly", min_value=3, max_value=400)
 
 
 @login_required
@@ -138,7 +139,7 @@ def backup_schedule(request):
         if form.is_valid():
             d = form.cleaned_data
             try:
-                schedule.save(
+                saved = schedule.save(
                     mode=d["mode"],
                     run_at=d["run_at"],
                     local=(d["local_daily"], d["local_weekly"], d["local_monthly"]),
@@ -149,7 +150,15 @@ def backup_schedule(request):
             except schedule.ScheduleError as exc:
                 form.add_error(None, str(exc))
             else:
-                messages.success(request, "Backup schedule saved.")
+                if saved.lowering is not None:
+                    messages.success(
+                        request,
+                        "Backup schedule saved. Keeping fewer backups than the defaults needs a "
+                        "board member to agree; it then takes effect after a 48-hour notice. "
+                        "Until then the current counts stay.",
+                    )
+                else:
+                    messages.success(request, "Backup schedule saved.")
                 return redirect("backup_schedule")
     return render(
         request,

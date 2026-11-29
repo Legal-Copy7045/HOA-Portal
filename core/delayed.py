@@ -80,11 +80,13 @@ def _handlers() -> dict[str, Handler]:
         from core import security_level
 
         security_level.register()
+        from core import backup_schedule
         from documents import retention
         from operations import vendor_onboarding
 
         retention.register_delayed()
         vendor_onboarding.register_delayed()
+        backup_schedule.register_delayed()
     return HANDLERS
 
 

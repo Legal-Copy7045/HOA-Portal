@@ -18,6 +18,18 @@ does the work. What is removed is decided here, never on the server:
 The agent runs ``infra/poc/prune-backups.sh``, which asks
 ``manage.py backup_prune_plan`` for the stamps to remove and removes only
 well-formed ones that exist.
+
+Floors (0.48.0 review EXP-001, SEC-004): whatever is saved, ``plan`` never
+keeps fewer than :data:`FLOOR` (7 daily, 4 weekly, 3 monthly) nor fewer than
+the :data:`KEEP_NEWEST` newest backups, on the server and off-site, and the
+page refuses lower numbers. Lowering any count below the defaults
+(:data:`DEFAULTS`, 7/4/12) is a two-person change: the sysadmin's save
+proposes it, a board member other than the proposer agrees, and it takes
+effect after a 48-hour notice any board member may cancel (``core/delayed.py``;
+one board member with a fresh second factor completes it in initial setup
+mode, D112). ``prune-backups.sh`` applies the same floors on the host by
+itself, so neither the web container nor a sysadmin account can have root
+remove more.
 """
 
 from __future__ import annotations
@@ -33,6 +45,10 @@ from core import host_tasks, policy
 from core.models import BackupSchedule, HostTask
 
 MAX_KEEP = 400
+# Never fewer, at any setting (also in infra/poc/prune-backups.sh: keep both).
+KEEP_NEWEST = 7
+LOWER_KIND = "backup.retention_lower"
+LOWER_DELAY_HOURS = 48
 
 
 class ScheduleError(ValueError):
@@ -47,6 +63,18 @@ class Counts:
 
     def text(self) -> str:
         return f"{self.daily} daily, {self.weekly} weekly, {self.monthly} monthly"
+
+
+FLOOR = Counts(7, 4, 3)
+DEFAULTS = Counts(7, 4, 12)
+
+
+def floored(keep: Counts) -> Counts:
+    return Counts(
+        max(keep.daily, FLOOR.daily),
+        max(keep.weekly, FLOOR.weekly),
+        max(keep.monthly, FLOOR.monthly),
+    )
 
 
 def counts(where: str, schedule: BackupSchedule | None = None) -> Counts:
@@ -68,12 +96,14 @@ def plan(
     hold_since: datetime.date | None = None,
 ) -> tuple[set[str], list[str]]:
     """(stamps to keep, stamps to remove), removal oldest first. ``stamps`` are
-    complete backups. The newest is always kept; so are marked safety backups
-    and any made on or after ``hold_since`` (the oldest active legal hold)."""
+    complete backups. The newest :data:`KEEP_NEWEST` are always kept; so are
+    marked safety backups and any made on or after ``hold_since`` (the oldest
+    active legal hold). Counts below :data:`FLOOR` are raised to it."""
     ordered = sorted(set(stamps), reverse=True)
     if not ordered:
         return set(), []
-    keep_set: set[str] = {ordered[0]} | (set(ordered) & set(kept_marked))
+    keep = floored(keep)
+    keep_set: set[str] = set(ordered[:KEEP_NEWEST]) | (set(ordered) & set(kept_marked))
     if hold_since is not None:
         keep_set |= {s for s in ordered if stamp_date(s) >= hold_since}
     buckets = (
@@ -131,30 +161,91 @@ def _count(value, label: str, *, minimum: int) -> int:
     return number
 
 
+def _counts(local: tuple, offsite: tuple) -> list[tuple[int, int, int]]:
+    values = []
+    for where, triple in (("Server", local), ("Off-site", offsite)):
+        values.append(
+            (
+                _count(triple[0], f"{where} daily", minimum=FLOOR.daily),
+                _count(triple[1], f"{where} weekly", minimum=FLOOR.weekly),
+                _count(triple[2], f"{where} monthly", minimum=FLOOR.monthly),
+            )
+        )
+    return values
+
+
+def _current(s: BackupSchedule) -> list[tuple[int, int, int]]:
+    return [
+        (s.local_daily, s.local_weekly, s.local_monthly),
+        (s.offsite_daily, s.offsite_weekly, s.offsite_monthly),
+    ]
+
+
+def lowers_below_defaults(new, now) -> bool:
+    """True when any count goes down and ends below its default (7/4/12)."""
+    defaults = (DEFAULTS.daily, DEFAULTS.weekly, DEFAULTS.monthly)
+    return any(
+        n < c and n < d
+        for new_triple, now_triple in zip(new, now, strict=True)
+        for n, c, d in zip(new_triple, now_triple, defaults, strict=True)
+    )
+
+
+def _set_counts(s: BackupSchedule, values) -> None:
+    (s.local_daily, s.local_weekly, s.local_monthly) = values[0]
+    (s.offsite_daily, s.offsite_weekly, s.offsite_monthly) = values[1]
+
+
+def _words(values) -> str:
+    return f"server {Counts(*values[0]).text()}; off-site {Counts(*values[1]).text()}"
+
+
 def save(*, mode, run_at, local: tuple, offsite: tuple, actor, request=None) -> BackupSchedule:
-    """Save the schedule. Sysadmins (``system.run_task``). At least one daily
-    backup is always kept, so the newest days stay restorable."""
+    """Save the schedule. Sysadmins (``system.run_task``). Never below the
+    floors (7 daily, 4 weekly, 3 monthly). Counts that go below the defaults
+    are not changed now: they are proposed for a board member to agree, then
+    take effect after a 48-hour notice (``s.lowering`` names the proposal)."""
     policy.require(actor, "system.run_task")
     if mode not in BackupSchedule.Mode.values:
         raise ScheduleError("Choose every day or off.")
     if not isinstance(run_at, datetime.time):
         raise ScheduleError("Enter the time of day as hours and minutes.")
-    values = []
-    for where, triple in (("Server", local), ("Off-site", offsite)):
-        values.append(
-            (
-                _count(triple[0], f"{where} daily", minimum=1),
-                _count(triple[1], f"{where} weekly", minimum=0),
-                _count(triple[2], f"{where} monthly", minimum=0),
-            )
-        )
+    values = _counts(local, offsite)
+    lowering = None
     with transaction.atomic():
-        s = BackupSchedule.get()
+        s = BackupSchedule.objects.select_for_update().get(pk=BackupSchedule.get().pk)
         s.mode, s.run_at = mode, run_at.replace(second=0, microsecond=0)
-        (s.local_daily, s.local_weekly, s.local_monthly) = values[0]
-        (s.offsite_daily, s.offsite_weekly, s.offsite_monthly) = values[1]
+        now = _current(s)
+        lower = lowers_below_defaults(values, now)
+        if lower:
+            from core import fresh_mfa
+
+            if request is None or not fresh_mfa.is_fresh(request, sensitive=True):
+                raise ScheduleError(
+                    "Keeping fewer backups than the defaults needs a fresh check: confirm it's "
+                    "you with your passkey or authenticator app, then save again."
+                )
+            if pending_lowering() is not None:
+                raise ScheduleError(
+                    "A lower retention is already waiting for the board: it takes effect or is "
+                    "cancelled first."
+                )
+        else:
+            _set_counts(s, values)
         s.updated_by, s.updated_at = actor, timezone.now()
         s.save()
+        if lower:
+            from core import delayed
+
+            lowering = delayed.propose(
+                LOWER_KIND,
+                actor=actor,
+                request=request,
+                payload={"values": [list(v) for v in values]},
+                summary=f"Keep fewer backups ({_words(values)})",
+                delay_hours=LOWER_DELAY_HOURS,
+                approvals_needed=1,
+            )
     record_event(
         "system.backup_schedule_saved",
         actor=actor,
@@ -164,9 +255,52 @@ def save(*, mode, run_at, local: tuple, offsite: tuple, actor, request=None) -> 
             "run_at": f"{s.run_at:%H:%M}",
             "local": "/".join(map(str, values[0])),
             "offsite": "/".join(map(str, values[1])),
+            "lowering_proposed": lowering is not None,
         },
     )
+    s.refresh_from_db()
+    s.lowering = lowering
     return s
+
+
+def pending_lowering():
+    from core import delayed
+
+    for action in delayed.open_actions(LOWER_KIND):
+        return action
+    return None
+
+
+def _apply_lowering(action) -> str:
+    """The board agreed and the notice passed: the proposed counts apply
+    (still never below the floors)."""
+    try:
+        values = _counts(*[tuple(v) for v in action.payload["values"]])
+    except (KeyError, TypeError, ValueError, ScheduleError):
+        return "The proposed counts could not be read; nothing was changed."
+    with transaction.atomic():
+        s = BackupSchedule.objects.select_for_update().get(pk=BackupSchedule.get().pk)
+        _set_counts(s, values)
+        s.updated_at = timezone.now()
+        s.save()
+    return ""
+
+
+def _lowering_url(action) -> str:
+    from django.urls import reverse
+
+    return reverse("security_level") + "#notices"
+
+
+def register_delayed() -> None:
+    from core import delayed
+
+    delayed.register(
+        LOWER_KIND,
+        delayed.Handler(
+            apply=_apply_lowering, url=_lowering_url, area="Backups", agree_needs_fresh=True
+        ),
+    )
 
 
 # --- What the page shows ------------------------------------------------------------------

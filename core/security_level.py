@@ -29,7 +29,8 @@ another person and any board-accelerated account recovery; Stripe and SimpleFIN
 key changes and moving the pinned payment account (with its 72-hour wait);
 any payment, check, refund, disbursement or reimbursement that benefits a
 board member or their own home (D66 own matters); reopening a closed
-accounting period; lowering the security level itself.
+accounting period; lowering the security level itself; keeping fewer backups
+than the defaults (``core/backup_schedule.py``).
 
 Changing the level: raising is one board member, at once. Lowering needs the
 proposer and a different board member, both with a fresh second factor, then
@@ -136,6 +137,8 @@ ALWAYS_TWO: tuple[str, ...] = (
     "their own home (D66, core.conflicts)",
     "Reopening a closed accounting period (ledger.books.periods.decide_reopen)",
     "Lowering the security level itself",
+    "Keeping fewer backups than the defaults (7 daily, 4 weekly, 12 monthly), then a 48-hour "
+    "notice; never below 7 daily, 4 weekly and 3 monthly (core.backup_schedule)",
 )
 # Unchanged at every level and in setup mode.
 UNCHANGED: tuple[str, ...] = (
