@@ -529,3 +529,57 @@ class mock_checks:
 
 def _health_row():
     return next((r for r in health.run_checks() if r.key == "bank_feed"), None)
+
+
+# --- The bank's posting date (BUG-014) -------------------------------------------------------
+
+
+def _utc(*args) -> int:
+    return int(datetime.datetime(*args, tzinfo=datetime.UTC).timestamp())
+
+
+@pytest.mark.parametrize(
+    ("epoch", "day"),
+    [
+        # Date-only postings (midnight UTC) keep their date: never the evening before.
+        (_utc(2026, 3, 1), datetime.date(2026, 3, 1)),
+        (_utc(2027, 1, 1), datetime.date(2027, 1, 1)),
+        (_utc(2026, 10, 31), datetime.date(2026, 10, 31)),
+        # A real moment is the association's local date (America/New_York).
+        (_utc(2026, 3, 1, 3, 30), datetime.date(2026, 2, 28)),
+        (_utc(2026, 4, 1, 3, 59), datetime.date(2026, 3, 31)),
+        (_utc(2026, 4, 1, 4, 0, 1), datetime.date(2026, 4, 1)),
+        (_utc(2026, 3, 1, 12), datetime.date(2026, 3, 1)),
+        (_utc(2026, 2, 28, 23, 59, 59), datetime.date(2026, 2, 28)),
+    ],
+)
+def test_posted_dates_near_midnight_and_month_end(settings, epoch, day):
+    from django.utils import timezone as tz
+
+    settings.TIME_ZONE = "America/New_York"
+    tz.activate("America/New_York")
+    try:
+        assert simplefin._date(epoch) == day
+        assert simplefin._date(str(epoch)) == day
+    finally:
+        tz.deactivate()
+
+
+def test_a_date_only_posting_on_the_first_stays_in_its_month(settings):
+    from django.utils import timezone as tz
+
+    tz.activate("America/New_York")
+    try:
+        account = simplefin._account(
+            {
+                "id": "ACT-1",
+                "name": "Operating 1234",
+                "balance": "10.00",
+                "balance-date": _utc(2026, 3, 1),
+                "transactions": [{"id": "T1", "posted": _utc(2026, 3, 1), "amount": "40.00"}],
+            }
+        )
+    finally:
+        tz.deactivate()
+    assert account.balance_on == datetime.date(2026, 3, 1)
+    assert [x.posted_on for x in account.lines] == [datetime.date(2026, 3, 1)]

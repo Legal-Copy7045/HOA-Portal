@@ -287,7 +287,14 @@ def to_cents_exact(value) -> int:
 
 
 def _date(epoch) -> datetime.date | None:
-    """A UNIX timestamp as the association's local date (None if unusable)."""
+    """The bank's date for a SimpleFIN timestamp (None if unusable).
+
+    SimpleFIN sends ``posted`` (and ``balance-date``) as UNIX epoch seconds
+    in UTC. A bank that knows only the posting *date* sends midnight UTC of
+    that date: that is the date, and turning it into US local time would put
+    it on the evening before, often in the previous (closed) month (BUG-014).
+    So a timestamp exactly at midnight UTC is read as its UTC date; any other
+    timestamp is a real moment and is read as the association's local date."""
     if isinstance(epoch, bool) or not isinstance(epoch, int | Decimal | str):
         return None
     try:
@@ -297,6 +304,8 @@ def _date(epoch) -> datetime.date | None:
     if seconds <= 0 or seconds > 4_102_444_800:  # after 2100
         return None
     moment = datetime.datetime.fromtimestamp(seconds, tz=datetime.UTC)
+    if seconds % 86_400 == 0:  # date-only: midnight UTC of the posting date
+        return moment.date()
     return timezone.localtime(moment).date()
 
 
