@@ -409,21 +409,26 @@ def test_an_mfa_reset_needs_a_second_board_member(level, b1):
 
 
 @pytest.mark.parametrize("level", LEVELS)
-def test_stripe_keys_and_pin_moves_always_wait_for_the_board(level, b1):
+def test_stripe_key_changes_and_pin_moves_always_wait_for_the_board(level, b1):
+    """D135: the first Stripe keys are one sysadmin's; a change of existing
+    keys always waits for another board member, and a pin move for two and
+    72 hours, at every level."""
     from core import credentials
     from core.credential_checks import TestResult as Result
 
     at(level)
     admin = make_member(roles=[Role.SYSADMIN])
     stripe = credentials.BY_KEY["stripe"]
-    assert credentials.board_terms(stripe, admin)[0] == 1
+    assert credentials.board_terms(stripe, admin)[0] == 0  # nothing saved yet: first keys
     assert credentials.board_terms(stripe, admin, pin_change=True)[:2] == (2, 72)
-    key = "rk_" + "test_TESTONLYfictional000111222"
+    test = Result(True, "ok", "ok", "acct_TESTONLYaaaa1111")
+    first = credentials.save(
+        admin, "stripe", {"STRIPE_SECRET_KEY": "rk_" + "test_TESTONLYfictional000111222"}, test=test
+    )
+    assert first.approvals_needed == 0
+    assert credentials.board_terms(stripe, admin)[0] == 1
     change = credentials.save(
-        admin,
-        "stripe",
-        {"STRIPE_SECRET_KEY": key},
-        test=Result(True, "ok", "ok", "acct_TESTONLYaaaa1111"),
+        admin, "stripe", {"STRIPE_SECRET_KEY": "rk_" + "test_TESTONLYfictional333444555"}, test=test
     )
     assert change.approvals_needed == 1
 

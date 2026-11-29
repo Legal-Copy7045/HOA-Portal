@@ -271,7 +271,7 @@ def test_a_name_that_resolves_to_a_private_address_is_not_contacted(monkeypatch)
 
 def test_a_waiting_pin_move_can_be_refused_by_another_board_member(admin, board, board2):
     board3 = _with_mfa(make_member(board=True))
-    credentials.decide(board, _stripe(admin), "approve")
+    _stripe(admin)  # the first Stripe keys: in use at once (D135)
     move = _stripe(admin, key=STRIPE_KEY_2, account=ACCT_B, pin_change=True)
     credentials.decide(board, move, "approve")
     credentials.decide(board2, move, "approve")
@@ -291,7 +291,7 @@ def test_a_waiting_pin_move_can_be_refused_by_another_board_member(admin, board,
 
 
 def test_a_waiting_pin_move_can_be_cancelled_by_its_requester(client, admin, board, board2):
-    credentials.decide(board, _stripe(admin), "approve")
+    _stripe(admin)  # the first Stripe keys: in use at once (D135)
     move = _stripe(admin, key=STRIPE_KEY_2, account=ACCT_B, pin_change=True)
     credentials.decide(board, move, "approve")
     credentials.decide(board2, move, "approve")
@@ -313,7 +313,7 @@ def test_a_waiting_pin_move_can_be_cancelled_by_its_requester(client, admin, boa
 
 def test_removing_the_stripe_key_waits_for_the_board(admin, board, board2, settings):
     settings.STRIPE_SECRET_KEY = ""  # nosec B105 - no key on the server
-    credentials.decide(board, _stripe(admin), "approve")
+    _stripe(admin)  # the first Stripe keys: in use at once (D135)
     removal = credentials.clear(admin, "stripe")
     assert removal.approvals_needed == 1
     assert credentials.get("STRIPE_SECRET_KEY") == STRIPE_KEY  # still in use
@@ -326,7 +326,7 @@ def test_removing_the_stripe_key_waits_for_the_board(admin, board, board2, setti
 def test_removing_the_stripe_key_is_refused_when_the_servers_key_is_for_another_account(
     admin, board, settings, monkeypatch
 ):
-    credentials.decide(board, _stripe(admin), "approve")
+    _stripe(admin)  # the first Stripe keys: in use at once (D135)
     settings.STRIPE_SECRET_KEY = STRIPE_KEY_2
     settings.PAYMENTS_PROVIDER = "stripe"
     seen = {}
@@ -373,7 +373,7 @@ def test_removing_the_smtp_values_keeps_the_smtp2go_sender_and_provider(admin, s
 
 
 def test_a_key_for_the_old_account_approved_after_the_pin_moved_is_never_used(admin, board, board2):
-    credentials.decide(board, _stripe(admin), "approve")
+    _stripe(admin)  # the first Stripe keys: in use at once (D135)
     move = _stripe(admin, key=STRIPE_KEY_2, account=ACCT_B, pin_change=True)
     credentials.decide(board, move, "approve")
     credentials.decide(board2, move, "approve")
@@ -429,7 +429,7 @@ def test_a_removed_vendor_key_stays_a_fallback_when_a_new_one_is_made(admin, set
 
 
 def test_the_server_check_tests_the_env_value_and_says_the_portal_wins(admin, board, settings):
-    credentials.decide(board, _stripe(admin), "approve")
+    _stripe(admin)  # the first Stripe keys: in use at once (D135)
     settings.STRIPE_SECRET_KEY, settings.PAYMENTS_PROVIDER = STRIPE_KEY_2, "stripe"
     seen = []
     with mock.patch(

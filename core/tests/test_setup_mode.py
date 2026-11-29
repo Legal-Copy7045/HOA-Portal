@@ -290,12 +290,19 @@ def test_an_email_key_change_takes_effect_alone():
 def test_the_requester_approves_a_stripe_change_alone(b1):
     setup_mode.start()
     admin = make_member(board=True, roles=[Role.SYSADMIN])
-    change = credentials.save(
+    first = credentials.save(
         admin,
         "stripe",
         {"STRIPE_SECRET_KEY": STRIPE_TEST},
         test=Result(True, "ok", "ok", "acct_TESTONLYaaaa1111"),
-    )  # saved without a fresh check: it waits for a board member
+    )  # the first Stripe keys: one sysadmin, in use at once (D135)
+    assert first.approvals_needed == 0
+    change = credentials.save(
+        admin,
+        "stripe",
+        {"STRIPE_SECRET_KEY": "rk_" + "test_TESTONLYsetupmode0002"},
+        test=Result(True, "ok", "ok", "acct_TESTONLYaaaa1111"),
+    )  # a change, saved without a fresh check: it waits for a board member
     assert credentials.change_state(change).state == credentials.PENDING
     credentials.decide(admin, change, "approve", request=fresh(admin))
     assert credentials.change_state(change).state == credentials.ACTIVE
