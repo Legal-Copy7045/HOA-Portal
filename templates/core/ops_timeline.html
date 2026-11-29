@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Incident timeline · {{ SITE_NAME }}{% endblock %}
+{% block title %}Incident timeline · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'system_status' %}">System status</a> / Incident timeline</div>
   <div class="page-head"><div><h1>Incident timeline</h1><p class="subtitle">What happened to the portal as a system in the last {{ window_days }} days, newest first. Operations only: no names, addresses or messages.</p></div></div>

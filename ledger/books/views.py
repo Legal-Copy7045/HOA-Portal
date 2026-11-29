@@ -540,11 +540,23 @@ def _statement_period(request) -> dict:
     return statements.period_for(year=periods.fiscal_year_of(today))
 
 
+def _statement_basis(request, period: dict) -> tuple[str, str]:
+    """(basis shown, official basis): the page's Basis choice, defaulting to
+    the fiscal year's official basis (D138)."""
+    from ledger.books import basis
+
+    official = basis.official_basis(period["fiscal_year"])
+    return basis.clean(request.GET.get("basis")) or official, official
+
+
 @login_required
 def financial_statements(request):
+    from ledger.books import basis as basis_mod
+
     policy.require(request.user, "statements.view")
     period = _statement_period(request)
-    data = None if funds.books_start() is None else statements.statement_set(period)
+    shown, official = _statement_basis(request, period)
+    data = None if funds.books_start() is None else statements.statement_set(period, shown)
     fund = request.GET.get("fund", "")
     today = timezone.localdate()
     first = funds.first_month()
@@ -564,6 +576,10 @@ def financial_statements(request):
             "packages": YearEndPackage.objects.filter(fiscal_year=period["fiscal_year"])[:10],
             "can_package": policy.can(request.user, "books.package"),
             "key_configured": package.key_is_configured(),
+            "basis": shown,
+            "official_basis": official,
+            "bases": [(b, basis_mod.LABELS[b]) for b in basis_mod.BASES],
+            "supplementary_words": basis_mod.SUPPLEMENTARY,
         },
     )
 
@@ -573,8 +589,11 @@ def _statement_download(request, fmt: str):
     if funds.books_start() is None:
         raise Http404
     period = _statement_period(request)
-    s = statements.statement_set(period)
-    name = f"financial-statements-{period['key']}"
+    shown, official = _statement_basis(request, period)
+    s = statements.statement_set(period, shown)
+    name = f"financial-statements-{period['key']}" + (
+        f"-supplementary-{shown.replace('_', '-')}" if shown != official else ""
+    )
     if fmt == "csv":
         data = statements.statements_csv(s, actor=request.user, request=request)
         response = HttpResponse(data, content_type="text/csv; charset=utf-8")
@@ -595,6 +614,70 @@ def financial_statements_csv(request):
 @login_required
 def financial_statements_pdf(request):
     return _statement_download(request, "pdf")
+
+
+@login_required
+def books_basis(request):
+    """The official reporting basis by fiscal year (D138): who reads the
+    statements sees it; board members propose a change for the next fiscal
+    year and a different board member agrees, each with a fresh second
+    factor."""
+    from core import fresh_mfa
+    from ledger.books import basis as basis_mod
+    from ledger.books.models import ReportingBasisChange
+
+    policy.require(request.user, "statements.view")
+    user = request.user
+    if request.method == "POST":
+        policy.require(user, "books.basis_change")
+        action = request.POST.get("action", "")
+        try:
+            if action == "propose":
+                basis_mod.propose(
+                    fiscal_year=int(request.POST.get("fiscal_year") or 0),
+                    basis=request.POST.get("basis", ""),
+                    citation=request.POST.get("citation", ""),
+                    note=request.POST.get("note", ""),
+                    actor=user,
+                    request=request,
+                )
+                messages.success(request, "Change proposed: a second board member must agree.")
+            elif action in ("agree", "decline"):
+                change = get_object_or_404(ReportingBasisChange, pk=request.POST.get("change") or 0)
+                basis_mod.decide(
+                    change,
+                    agree=action == "agree",
+                    note=request.POST.get("note", ""),
+                    actor=user,
+                    request=request,
+                )
+                messages.success(request, "Recorded.")
+            else:
+                raise Http404
+        except (basis_mod.BasisError, ValueError) as exc:
+            messages.error(request, str(exc) or "Check the form.")
+        return redirect("books_basis")
+    now = periods.fiscal_year_of(timezone.localdate())
+    pending = basis_mod.pending()
+    return render(
+        request,
+        "ledger/books/basis.html",
+        {
+            "years": basis_mod.years(),
+            "next_year": now + 1,
+            "pending": pending,
+            "history": basis_mod.history(),
+            "labels": basis_mod.LABELS,
+            "descriptions": basis_mod.DESCRIPTIONS,
+            "bases": [(b, basis_mod.LABELS[b]) for b in basis_mod.BASES],
+            "can_change": policy.can(user, "books.basis_change"),
+            "fresh": fresh_mfa.is_fresh(request),
+            "fresh_url": fresh_mfa.prompt_url(request, reverse("books_basis")),
+            "can_agree": pending is not None
+            and policy.can(user, "books.basis_change")
+            and pending.proposed_by_id != user.pk,
+        },
+    )
 
 
 @login_required

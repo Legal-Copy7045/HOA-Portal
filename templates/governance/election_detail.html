@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}{{ e.title }} · {{ SITE_NAME }}{% endblock %}
+{% block title %}{{ e.title }} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'voting' %}?type=elections">Voting</a> / {{ e.title }}</div>
   <div class="page-head"><div><h1>{{ e.title }}</h1><div class="meta">{% status e.state e.get_state_display %}<span>{{ e.seats }} seat{{ e.seats|pluralize }} · {{ e.term_years }}-year terms</span>{% if e.citation %}<span>{% icon "book" %}{{ e.citation }}</span>{% endif %}{% if e.meeting %}<span>{% icon "calendar" %}<a href="{% url 'meeting_detail' e.meeting_id %}">{{ e.meeting.title }}</a></span>{% endif %}{% if e.voting_closes_at %}<span>{% icon "clock" %}{% if e.state == "voting" %}Vote by {{ e.voting_closes_at|date:"M j, Y g:i A" }}{% else %}Voting closed {{ e.voting_closed_at|default:e.voting_closes_at|date:"M j, Y g:i A" }}{% endif %}</span>{% endif %}{% if window_not_started %}<span>{% icon "calendar" %}Opens {{ e.voting_opens_at|date:"M j, Y g:i A" }}</span>{% endif %}</div></div>

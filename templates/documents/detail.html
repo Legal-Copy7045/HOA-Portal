@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}{{ document.title }} · {{ SITE_NAME }}{% endblock %}
+{% block title %}{{ document.title }} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'documents' %}">Documents</a> / {{ document.get_category_display }}</div>
   <div class="page-head">

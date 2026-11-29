@@ -116,7 +116,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.tests == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # 45, not 30 (0.51.0): a shard of the 7,000-test suite takes about 27 minutes.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:

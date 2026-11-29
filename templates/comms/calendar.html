@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load help_tags portal %}
-{% block title %}Calendar · {{ SITE_NAME }}{% endblock %}
+{% block title %}Calendar · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="page-head"><div><h1>Calendar</h1><p class="subtitle">Meetings, community events and maintenance dates. {% how_it_works "voting-and-meetings" %}</p></div>
     {% if can_manage and not open_event or can_meet and not open_meeting %}<div class="actions">

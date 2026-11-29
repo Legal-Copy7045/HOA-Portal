@@ -1,0 +1,32 @@
+# The accrual reporting basis (D138): accrual official, modified cash supplementary.
+- feature: "Accrual (D138): an approved vendor invoice is its expense (category and fund) against accounts payable; payment clears payables against cash; invoices without an accrual are expenses when paid; accrued once"
+  since: "0.49"
+  docs: docs/decisions.md
+  match: ["^unit:ledger/tests/test_accrual_basis\\.py::test_(approval_is_an_expense|an_invoice_without_an_accrual|an_invoice_is_accrued_once|fund_and_period)"]
+- feature: "Both bases from the same records: the modified cash statements are identical before and after the accrual rows exist; both balance by fund"
+  since: "0.49"
+  match: ["^unit:ledger/tests/test_accrual_basis\\.py::test_cash_view_is_exactly_as_before"]
+- feature: "Prepaid expenses: spread evenly in integer cents with the remainder in the last month, computed from the append-only row, past months caught up on the approval date; an expense when paid on the cash view"
+  since: "0.49"
+  match: ["^unit:ledger/tests/test_accrual_basis\\.py::test_(spread_is_even|prepaid_invoice_is_spread|months_already_past)"]
+- feature: "Void and decline reverse the accrual in the open month (never an edit); an approved invoice is voided by the board only and never once paid; accrual rows append-only (model and trigger); an approval dated in a closed month posts in the open month with a reference"
+  since: "0.49"
+  match: ["^unit:ledger/tests/test_accrual_basis\\.py::test_(voiding_an_approved|void_of_an_approved|reversing_a_prepaid|accrual_rows_are_append_only|an_approval_dated_in_a_closed_month)"]
+- feature: "Accrual balance sheet: payables and prepaids per fund, and the reconciling lines to the bank (bank, uncleared items, receivables, prepaids, payables) add up to each fund's balance"
+  since: "0.49"
+  match: ["^unit:ledger/tests/test_accrual_basis\\.py::test_accrual_balance_sheet_has_reconciling_lines"]
+- feature: "Official basis per fiscal year (default accrual), the other labelled supplementary on every statement, PDF and CSV; annual accounting, budget against actual, owners' figures, the tax worksheet and the package use it; a closed year keeps its basis"
+  since: "0.49"
+  match: ["^unit:ledger/tests/test_accrual_basis\\.py::test_(accrual_is_the_default|annual_accounting_budget|a_closed_year_keeps|statements_page_has_a_basis)"]
+- feature: "Changing the official basis: board only, two board members with fresh second factors at every security level, next fiscal year only, refused mid-year or closed, one waiting at a time, alone in setup mode, a My item, audited"
+  since: "0.49"
+  match: ["^unit:ledger/tests/test_accrual_basis\\.py::test_(changing_the_basis|the_basis_changes_only|an_agreement_after|decline_and_withdraw|only_the_board|in_setup_mode|a_waiting_change|basis_page_permissions)", "^unit:core/tests/test_url_matrix\\.py::test_.*books_basis", "^unit:community/tests/test_setup_wizard_guard\\.py::test_the_reporting_basis"]
+- feature: "Invoice page: the fund and the period covered are set before approval and shown with the accrual rows and the monthly spread; owners never reach it"
+  since: "0.49"
+  match: ["^unit:ledger/tests/test_accrual_basis\\.py::test_invoice_page_shows_the_books"]
+- feature: "Voiding an approved invoice (owner, 2026-11-29): one board member with a note, never their own matter (entered it, vendor conflict) and never the manager, refusal audited; every board member emailed who, which invoice, the amount and the note"
+  since: "0.49"
+  match: ["^unit:ledger/tests/test_accrual_basis\\.py::test_(voiding_an_approved_invoice_tells|the_manager_cannot_void|a_board_member_cannot_void|a_board_member_linked)"]
+- feature: "Invoice fund hint: a reserve category or a vendor whose invoices are usually reserve suggests Reserve fund on the form and the invoice page; the fund is never changed"
+  since: "0.49"
+  match: ["^unit:ledger/tests/test_accrual_basis\\.py::test_a_reserve_category_or_vendor_suggests"]

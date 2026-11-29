@@ -134,13 +134,23 @@ def _reserve_plan(ctx) -> str:
 
 def _historic(ctx) -> str:
     from ledger.historic import services
+    from ledger.historic.models import HistoricBatch
 
     last = services.last_month()
     pending = services.pending_corrections().count()
-    if last is None:
-        return "No figures from before the portal yet."
-    tail = f"; {_n(pending, 'correction')} to decide" if pending else ""
-    return f"History to {last:%B %Y}, unaudited{tail}."
+    batch = HistoricBatch.objects.order_by("-committed_at", "-id").first()
+    if last is None and batch is None:
+        return "Bring in the figures from before the portal (management company reports)."
+    parts = [f"History to {last:%B %Y}, unaudited" if last else "No monthly figures yet"]
+    if batch is not None:
+        new = int((batch.counts or {}).get("new") or 0)
+        parts.append(
+            f"last import {timezone.localtime(batch.committed_at):%b %-d, %Y} "
+            f"({batch.period_start} to {batch.period_end}, {_n(new, 'new row')})"
+        )
+    if pending:
+        parts.append(f"{_n(pending, 'correction')} to decide")
+    return "; ".join(parts) + "."
 
 
 def _insights(ctx) -> str:

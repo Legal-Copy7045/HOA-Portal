@@ -189,6 +189,7 @@ _SPECS = [
     _spec("community.rule_changed", "Governing rule changed", "key", "has_citation"),
     _spec("community.profile_changed", "Community profile changed"),
     # D125: the community's time zone (IANA names, never personal).
+    _spec("community.short_name_changed", "Community short name changed", "from", "to"),
     _spec("community.time_zone_changed", "Community time zone changed", "from", "to"),
     _spec("community.common_area_saved", "Common area saved", "kind", "active"),
     _spec(
@@ -591,6 +592,67 @@ _SPECS = [
     _spec("reservation.approved", "Common area booking confirmed", "area_id", "lot_id"),
     _spec("reservation.declined", "Common area booking declined", "area_id", "lot_id"),
     _spec("reservation.cancelled", "Common area booking cancelled", "area_id", "lot_id", "by"),
+    # Community vendor reviews (D140). Ids and counts only: never a name, a review's words,
+    # a reason or a reporter.
+    _spec(
+        "vendor_review.submitted",
+        "Vendor review sent for the board",
+        "review_id",
+        "vendor_id",
+        "version",
+        "new_vendor",
+    ),
+    _spec(
+        "vendor_review.decided",
+        "Board decided a vendor review version",
+        "review_id",
+        "version",
+        "outcome",
+    ),
+    _spec("vendor_review.withdrawn", "Vendor review withdrawn by its writer", "review_id"),
+    _spec("vendor_review.reported", "Vendor review reported to the board", "review_id"),
+    _spec(
+        "vendor_review.report_decided",
+        "Board decided the reports on a vendor review",
+        "review_id",
+        "outcome",
+        "count",
+    ),
+    _spec("vendor_review.vendor_edited", "Community vendor details changed", "vendor_id", "fields"),
+    _spec(
+        "vendor_review.vendor_linked",
+        "Community vendor linked to an association vendor",
+        "vendor_id",
+        "association_vendor_id",
+    ),
+    _spec(
+        "vendor_review.merged",
+        "Community vendors merged",
+        "merge_id",
+        "survivor_id",
+        "entries",
+        "reviews_moved",
+    ),
+    _spec(
+        "vendor_review.unmerged",
+        "Community vendor split back out",
+        "merge_id",
+        "survivor_id",
+        "vendor_id",
+        "reviews_moved",
+    ),
+    _spec("vendor_review.photo_added", "Photo added to a vendor review", "review_id", "photo_id"),
+    _spec("vendor_review.photo_removed", "Photo removed by its writer", "review_id", "photo_id"),
+    _spec(
+        "vendor_review.photo_decided",
+        "Board decided a review photo",
+        "review_id",
+        "photo_id",
+        "outcome",
+    ),
+    _spec(
+        "vendor_review.trade_saved", "Vendor trade added, renamed or retired", "trade_id", "active"
+    ),
     _spec("access_review.viewed", "Access review page viewed", "logins", "flagged"),
     _spec(
         "access_review.recorded",

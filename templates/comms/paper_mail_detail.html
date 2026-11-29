@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}{{ m.subject }} · {{ SITE_NAME }}{% endblock %}
+{% block title %}{{ m.subject }} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'paper_mail' %}">Paper mail</a> / {{ m.created_at|short_date }}</div>
   <div class="page-head"><div><h1>{{ m.subject }}</h1>

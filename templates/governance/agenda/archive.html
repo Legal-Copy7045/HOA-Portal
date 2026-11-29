@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Board meetings · {{ SITE_NAME }}{% endblock %}
+{% block title %}Board meetings · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="page-head"><div><h1>Board meetings</h1><p class="muted">Published agendas, minutes, votes and resolutions of board meetings. Each page is generated from the published version; its PDF in Documents is the official copy.</p></div>
     <div class="actions"><a class="btn secondary" href="{% url 'archive_resolutions' %}">{% icon "book" %} Resolutions index</a></div></div>

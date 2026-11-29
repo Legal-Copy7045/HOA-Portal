@@ -3,7 +3,9 @@ from django.http import HttpRequest
 
 
 def site(request: HttpRequest) -> dict[str, str]:
-    return {"SITE_NAME": settings.SITE_NAME}
+    from core.site_name import short_name
+
+    return {"SITE_NAME": settings.SITE_NAME, "SHORT_NAME": short_name()}
 
 
 def branding(request):

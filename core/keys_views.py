@@ -83,6 +83,9 @@ def _server_only_rows():
             is_set, visible = None, False
         elif name == "CREDENTIALS_KEK":
             is_set, visible = credentials.kek_configured(), True
+        elif name == "DJANGO_SECRET_KEY":
+            # Django reads it into settings.SECRET_KEY; there is no setting of this name.
+            is_set, visible = bool(getattr(settings, "SECRET_KEY", "")), True
         else:
             is_set, visible = bool(getattr(settings, name, "")), True
         url = ""

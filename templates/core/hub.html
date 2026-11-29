@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}{{ heading }} · {{ SITE_NAME }}{% endblock %}
+{% block title %}{{ heading }} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="page-head"><div><h1>{{ heading }}</h1><p class="subtitle">{{ subtitle }}</p></div></div>
   {% if own_count %}<p class="small"><a href="{% url 'my_items' %}">{{ own_count }} item{{ own_count|pluralize }} on this page in My items</a></p>{% endif %}

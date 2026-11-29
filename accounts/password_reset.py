@@ -21,6 +21,7 @@ from django.shortcuts import render
 from accounts.auth import has_strong_authenticator
 from audit.models import Outcome
 from audit.services import record_event
+from core.site_name import short_name
 
 SESSION_KEY = "password_reset_second_step"
 # How long a passed second step keeps the new-password form open.
@@ -121,7 +122,7 @@ def _password_changed_notice(user) -> None:
     emails, _number = recovery_contacts(user)
     send_now(
         emails,
-        subject=f"[{settings.SITE_NAME}] Your password was changed",
+        subject=f"[{short_name()}] Your password was changed",
         body=(
             "The password for your account was just changed with an emailed reset link and "
             "your passkey or authenticator app.\n\nSign in with the new password at "

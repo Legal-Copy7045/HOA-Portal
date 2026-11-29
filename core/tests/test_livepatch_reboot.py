@@ -333,3 +333,39 @@ def test_pro_token_never_on_a_command_line():
     assert "--attach-config" in body and "pro attach $" not in body
     assert '[[ "$token" =~ ^[A-Za-z0-9]{16,64}$ ]]' in body
     assert "HOA_TASK_INPUT" in (POC / "harden-host.sh").read_text()
+
+
+# --- Set up on the server, no token stored here ---------------------------------------
+
+
+def test_livepatch_on_without_a_token_counts_as_set_up(client, admin):
+    _states(pro="attached", livepatch_state="enabled", kernel_patch="nothing-to-apply")
+    _mfa(client, admin)
+    overview = client.get(reverse("keys_connections")).content.decode()
+    assert "Set up on the server (Livepatch on)" in overview
+    assert credentials.status("livepatch")["configured"]
+    page = client.get(reverse("keys_service", args=["livepatch"])).content.decode()
+    assert "Attached on the server; the token isn't stored in the portal" in page
+    assert "Saving a token here is optional" in page
+    assert "Save the token above first" not in page
+    assert "Not set" not in page
+
+
+def test_livepatch_off_without_a_token_stays_not_configured(client, admin):
+    for states in ({"pro": "not-attached"}, {"pro": "attached", "livepatch_state": "disabled"}, {}):
+        _states(**states)
+        _mfa(client, admin)
+        overview = client.get(reverse("keys_connections")).content.decode()
+        assert "Set up on the server" not in overview
+        assert not credentials.status("livepatch")["configured"]
+        page = client.get(reverse("keys_service", args=["livepatch"])).content.decode()
+        assert "Not set" in page and "Save the token above first" in page
+
+
+def test_a_stored_token_shows_as_set(client, admin):
+    _states(pro="not-attached")
+    credentials.save(admin, "livepatch", {"UBUNTU_PRO_TOKEN": PRO_TOKEN})
+    credentials.forget()
+    _mfa(client, admin)
+    page = client.get(reverse("keys_service", args=["livepatch"])).content.decode()
+    assert "Save the token above first" not in page

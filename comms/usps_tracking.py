@@ -52,6 +52,7 @@ from comms.models import (
 from core import features
 from core.policy import require
 from core.scoping import system_access
+from core.site_name import short_name
 
 logger = logging.getLogger("comms.usps")
 
@@ -352,7 +353,7 @@ def _alert_auth_failure(state: UspsPollState, now) -> None:
     )
     for address in sysadmin_emails():
         send_mail(
-            f"[{settings.SITE_NAME}] USPS tracking: sign-in refused",
+            f"[{short_name()}] USPS tracking: sign-in refused",
             body,
             None,
             [address],

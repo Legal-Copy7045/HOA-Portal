@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Board meeting topics · {{ SITE_NAME }}{% endblock %}
+{% block title %}Board meeting topics · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'requests' %}?mine=1">My requests</a> / Board meeting topics</div>
   <div class="page-head"><div><h1>Ask for a board meeting topic</h1><p class="muted">Ask the board to discuss something at a meeting. The board puts it on a meeting's agenda, considers it, or replies, and you get an email. Up to {{ limit }} requests per home can wait for an answer at a time.</p></div></div>

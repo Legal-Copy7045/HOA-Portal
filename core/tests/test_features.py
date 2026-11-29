@@ -23,6 +23,7 @@ def w():
 
 OFF_BY_DEFAULT = {
     "reservations",
+    "vendor_reviews",
     "push",
     "sms",
     "bank_feeds",

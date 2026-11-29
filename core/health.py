@@ -22,6 +22,8 @@ from django.core.mail import send_mail
 from django.db import connection
 from django.utils import timezone
 
+from core.site_name import short_name
+
 REALERT_HOURS = 6
 WORKER_STALE_MINUTES = 20
 SIGNATURES_STALE_DAYS = 3
@@ -627,7 +629,7 @@ def alert(results: list[Result], *, now=None) -> int:
         + "\n".join(news)
         + f"\n\nDetails: {settings.PORTAL_BASE_URL}/ops/status/\n\n-- \n{settings.SITE_NAME}"
     )
-    subject = f"[{settings.SITE_NAME}] Health: {news[0].split(':')[0].strip()}"
+    subject = f"[{short_name()}] Health: {news[0].split(':')[0].strip()}"
     sent = 0
     for address in recipients:
         sent += send_mail(subject, body, None, [address], fail_silently=True)

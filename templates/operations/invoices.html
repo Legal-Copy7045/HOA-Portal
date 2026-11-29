@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Invoices · {{ SITE_NAME }}{% endblock %}
+{% block title %}Invoices · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {% include "ledger/finance_nav.html" %}
   <div class="page-head">
@@ -23,7 +23,7 @@
   {% if can_enter %}
     {% if has_categories %}
       <details class="panel"{% if not rows or form.errors %} open{% endif %}><summary>Enter an invoice</summary><div class="panel-body">
-        <form method="post" class="form-grid">{% csrf_token %}{% include "partials/form_errors.html" %}{{ form }}<div class="form-actions"><button type="submit">Save as draft</button></div></form>
+        <form method="post" class="form-grid">{% csrf_token %}{% include "partials/form_errors.html" %}{{ form }}{% if reserve_categories %}<p class="small" data-testid="fund-hint-categories">{% icon "info" %} Reserve spending ({{ reserve_categories|join:", " }}): choose Reserve fund; the fund is never changed for you.</p>{% endif %}<div class="form-actions"><button type="submit">Save as draft</button></div></form>
       </div></details>
     {% else %}<div class="alert warning">{% icon "alert" %}<span>Add expense categories first, on the <a href="{% url 'budgets' %}">Budgets</a> page.</span></div>{% endif %}
   {% endif %}

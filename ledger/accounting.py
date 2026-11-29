@@ -30,6 +30,7 @@ from core.lists import safe_cell
 from core.money import format_cents
 from core.policy import SYSTEM, require
 from core.scoping import system_access
+from core.site_name import short_name
 from ledger.accounts import CURRENT
 from ledger.models import (
     AccountingSetup,
@@ -257,13 +258,18 @@ def journal_rows(start: datetime.date, end: datetime.date) -> list[list[str]]:
     return [line.row() for line in journal_lines(start, end)]
 
 
-def journal_lines(start: datetime.date, end: datetime.date) -> list:
+def journal_lines(start: datetime.date, end: datetime.date, basis: str = "modified_cash") -> list:
     """The journal as structured lines (ledger.books.journal.JLine), each side
     with its fund (D69): owner money is the operating fund's; cash is the
     fund of the bank account it is in (a match to a line of another account
     moves it there); a coded bank line is its category's and its account's;
     a surplus distribution is paid from the reserve fund unless the rule
-    ``books.surplus_from_reserve`` is off."""
+    ``books.surplus_from_reserve`` is off.
+
+    ``basis`` (D138): "modified_cash" (the default, unchanged) or "accrual",
+    which adds the vendor invoice accruals and prepaid spreading
+    (``ledger.books.accrual``) and has an accrued invoice's payment clear
+    accounts payable instead of being the expense."""
     from ledger.books.journal import JLine, cash_locator
     from operations.models import InvoicePayment
 
@@ -462,11 +468,31 @@ def journal_lines(start: datetime.date, end: datetime.date) -> list:
             dfund=surplus_fund,
             cfund=fund,
         )
+    from ledger.books import accrual as books_accrual
+    from ledger.books import funds as books_funds
+
+    accrued = books_accrual.payable_funds() if basis == "accrual" else {}
     for p in payments:
         inv = p.invoice
         expense = f"{inv.category.code} {inv.category.name}".strip()
         memo = f"{inv.vendor.name} invoice {inv.number}"[:120]
         cash, fund = locate.item("payment", p.pk)
+        if p.invoice_id in accrued:
+            # Accrual (D138): the expense was booked on approval; paying it
+            # clears accounts payable in the invoice's fund.
+            pair(
+                p.paid_on,
+                "Vendor payments",
+                f"P{p.pk}",
+                books_funds.PAYABLE_ACCOUNT,
+                cash,
+                p.amount_cents,
+                memo,
+                dfund=accrued[p.invoice_id],
+                cfund=fund,
+                dkind="liability",
+            )
+            continue
         pair(
             p.paid_on,
             "Vendor payments",
@@ -479,6 +505,32 @@ def journal_lines(start: datetime.date, end: datetime.date) -> list:
             cfund=fund,
             dkind="expense",
         )
+    if basis == "accrual":
+        for (
+            day,
+            jname,
+            ref,
+            debit,
+            credit,
+            cents,
+            memo,
+            fund,
+            dkind,
+            ckind,
+        ) in books_accrual.journal_items(start, end):
+            pair(
+                day,
+                jname,
+                ref,
+                debit,
+                credit,
+                cents,
+                memo,
+                dfund=fund,
+                cfund=fund,
+                dkind=dkind,
+                ckind=ckind,
+            )
     # Bank lines coded to a category (D69): bank interest, fees, debits,
     # transfers between the association's accounts.
     from ledger.books.models import GLEntry
@@ -505,7 +557,6 @@ def journal_lines(start: datetime.date, end: datetime.date) -> list:
         )
     # Corrections of locked opening balances (D123), once agreed: the bank
     # account against the fund balance at the start.
-    from ledger.books import funds as books_funds
     from ledger.books import opening as books_opening
 
     for c in books_opening.agreed(start, end):
@@ -969,7 +1020,7 @@ def send_courtesy_reminders(*, today=None) -> int:
             CourtesyReminder.objects.create(lot=lot, period=period, amount_cents=owed)
             send_now(
                 emails,
-                subject=f"[{settings.SITE_NAME}] A friendly reminder about your account",
+                subject=f"[{short_name()}] A friendly reminder about your account",
                 body=(
                     f"Our records show {format_cents(owed)} past due on your account. If you have "
                     "already paid, thank you, and please disregard this note.\n\n"

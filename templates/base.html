@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="max-upload-bytes" content="{% max_upload_bytes %}">
-  <title>{% if nav.mode == "board" %}{{ nav.mode_label }} · {% endif %}{% block title %}{{ SITE_NAME }}{% endblock %}</title>
+  <title>{% if nav.mode == "board" %}{{ nav.mode_label }} · {% endif %}{% block title %}{{ SHORT_NAME }}{% endblock %}</title>
   <link rel="icon" href="{{ brand.favicon_url }}" type="{{ brand.favicon_type }}">
   <link rel="stylesheet" href="{% static 'css/site.css' %}">
   {% if user.is_authenticated %}<link rel="manifest" href="{% url 'pwa_manifest' %}" crossorigin="use-credentials">
@@ -19,7 +19,7 @@
     <aside class="sidebar" id="sidebar" aria-label="Main navigation">
       <a class="brand" href="{% url 'home' %}">
         {% site_logo_img 34 %}
-        <span>{% if not site_logo.includes_name %}{{ SITE_NAME }}{% endif %}<small>Owner portal</small></span>
+        <span class="brand-text">{% if not site_logo.includes_name %}<span class="brand-name" title="{{ SHORT_NAME }}">{{ SHORT_NAME }}</span>{% endif %}<small>Owner portal</small></span>
       </a>
       {% if nav.mode_info %}{% include "partials/mode_switch.html" %}{% endif %}
       <form class="nav-search" method="get" action="{% url 'search' %}" role="search"><label for="nav-search-q" class="sr-only">Search the portal</label><input id="nav-search-q" type="search" name="q" placeholder="Search" maxlength="100" autocomplete="off" value="{% if request.resolver_match.url_name == 'search' %}{{ request.GET.q|truncatechars:100 }}{% endif %}"><button type="submit" aria-label="Search">{% icon "search" %}</button></form>
@@ -52,7 +52,7 @@
       {% if nav.mode == "board" %}<div class="mode-bar" aria-hidden="true" data-testid="mode-bar"></div>{% endif %}
       <header class="topbar">
         <button type="button" class="menu-button" data-nav-toggle aria-controls="sidebar" aria-expanded="false" aria-label="Menu">{% icon "menu" %}</button>
-        <a class="brand" href="{% url 'home' %}" aria-label="{{ SITE_NAME }}">{% site_logo_img 30 %}</a>
+        <a class="brand" href="{% url 'home' %}" aria-label="{{ SHORT_NAME }}">{% site_logo_img 30 %}</a>
         {# WP-002: the phone chip names where it goes ("Switch to Board" / "Switch to Homeowner"), in that side's colour, with that side's count of items that need you. #}
         {% if nav.mode_info %}{% with m=nav.mode_info %}<form method="post" action="{% url 'ui_mode' %}" class="mode-chip-form">{% csrf_token %}<input type="hidden" name="next" value="{{ m.next }}"><button type="submit" name="mode" value="{{ m.other_side }}" class="mode-chip{% if m.other_side == 'home' %} mode-chip-home{% endif %}" data-testid="mode-chip" title="Switch to {{ m.other_label }} Mode" aria-label="Switch to {{ m.other_label }} Mode{% if m.other_count %}: {{ m.other_count }} need{{ m.other_count|pluralize:'s,' }} you there{% endif %}. Now in {% if nav.mode == 'board' %}{{ m.board_label }}{% else %}Homeowner{% endif %} Mode.">{% if m.other_side == 'home' %}{% icon "home" %}{% else %}{% icon "shield" %}{% endif %}<span class="mode-chip-to">{{ m.other_label }}</span>{% if m.other_count %}<span class="mode-dot{% if m.other_urgent %} urgent{% endif %}" data-testid="mode-dot">{{ m.other_count }}</span>{% endif %}</button></form>{% endwith %}{% endif %}
       </header>
@@ -88,7 +88,7 @@
   </main>
 {% endif %}
   <script src="{% static 'js/app.js' %}"></script>
-  {% if user.is_authenticated %}<script src="{% static 'js/home-picker.js' %}"></script>{% endif %}
+  {% if user.is_authenticated %}<script src="{% static 'js/home-picker.js' %}"></script><script src="{% static 'js/vendor-suggest.js' %}"></script>{% endif %}
   {# allauth puts page scripts here (passkey sign-in form and script, recovery codes). #}
   {% block extra_body %}{% endblock %}
 </body>

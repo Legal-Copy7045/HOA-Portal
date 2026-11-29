@@ -72,6 +72,7 @@ from django.utils import timezone
 from audit.services import record_event
 from core.money import format_cents
 from core.scoping import internal, system_access
+from core.site_name import short_name
 from payments import checkout as flow
 from payments import services as fees
 from payments import stripe_api
@@ -1440,7 +1441,7 @@ def _email_failure(attempt, checkout, *, retry: bool, paused: bool) -> None:
     )
     send_now(
         _payer_emails(attempt),
-        subject=f"[{settings.SITE_NAME}] Your automatic payment didn't go through",
+        subject=f"[{short_name()}] Your automatic payment didn't go through",
         body=body,
     )
 

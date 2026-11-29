@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Sign: {{ envelope.title }} · {{ SITE_NAME }}{% endblock %}
+{% block title %}Sign: {{ envelope.title }} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="page-head"><div><h1>{{ envelope.title }}</h1>
     <div class="meta"><span>Signing {{ envelope.ref }}</span><span>{{ envelope.get_kind_display }}</span>{% if envelope.due_on %}<span>Due {{ envelope.due_on|date:"M j, Y" }}</span>{% endif %}<span class="status" data-testid="slot-status">{% if mine %}{{ mine.words }}{% else %}Replaced{% endif %}</span></div></div>

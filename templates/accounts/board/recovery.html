@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Account recovery · {{ SITE_NAME }}{% endblock %}
+{% block title %}Account recovery · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'my_items' %}">My items</a> / Account recovery</div>
   <div class="page-head"><div><h1>Account recovery</h1><p class="subtitle">{{ name }}{% if homes %} · {{ homes|join:", " }}{% endif %}</p></div></div>

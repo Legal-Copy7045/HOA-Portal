@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}{{ obj.get_kind_display }} insurance · {{ SITE_NAME }}{% endblock %}
+{% block title %}{{ obj.get_kind_display }} insurance · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'renewals' %}">Renewals</a> / {{ obj.get_kind_display }}</div>
   <div class="page-head"><div><h1>{{ obj.get_kind_display }} insurance</h1>

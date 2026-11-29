@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal static %}
-{% block title %}Neighbor acknowledgement · {{ SITE_NAME }}{% endblock %}
+{% block title %}Neighbor acknowledgement · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'signoffs_mine' %}">Neighbor acknowledgements</a> / {{ req.title|truncatechars:48 }}</div>
   <div class="page-head"><div><h1>Your neighbor's project</h1>

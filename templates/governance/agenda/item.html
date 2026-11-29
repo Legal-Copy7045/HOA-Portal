@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}{{ item.title }} · Board agenda · {{ SITE_NAME }}{% endblock %}
+{% block title %}{{ item.title }} · Board agenda · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'board_agenda' %}">Board agenda</a> / Item</div>
   <div class="page-head"><div><h1>{{ item.title }}</h1>

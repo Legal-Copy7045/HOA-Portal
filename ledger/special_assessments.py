@@ -54,6 +54,7 @@ from community.rules import rule, rule_with_citation
 from core.money import format_cents
 from core.policy import SYSTEM, can, require
 from core.scoping import internal, system_access
+from core.site_name import short_name
 from ledger.books.periods import open_date
 from ledger.models import (
     EntryKind,
@@ -607,7 +608,7 @@ def notice_text(sa: SpecialAssessment) -> tuple[str, str]:
         "",
         f"-- \n{settings.SITE_NAME}",
     ]
-    return f"[{settings.SITE_NAME}] Special assessment: {sa.title}", "\n".join(lines)
+    return f"[{short_name()}] Special assessment: {sa.title}", "\n".join(lines)
 
 
 def _resolution_label(sa: SpecialAssessment) -> str:

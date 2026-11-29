@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% load portal vendor_review_tags %}
+{% block title %}Review moderation · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="page-head"><div><h1>Review moderation</h1><p class="subtitle">Nothing shows until a board member approves it: new reviews, new businesses and changes to approved reviews. {% if not can_moderate %}You can read the queue; only board members decide.{% endif %}</p></div>
+    <div class="actions"><a class="btn secondary" href="{% url 'vendor_reviews' %}">Vendor reviews</a><a class="btn secondary" href="{% url 'vendor_review_merge' %}">Merge vendors</a></div></div>
+
+  {% vendor_review_notice %}
+  <section class="card">{% vendor_review_guidelines %}</section>
+
+  <section class="card"><h2>Waiting for a decision</h2>
+    {% if cards %}<ul class="list">{% for c in cards %}<li class="review"><div class="grow">
+      <div class="title"><a href="{% url 'vendor_review_vendor' c.review.vendor_id %}">{{ c.review.vendor.name }}</a> {% if not c.text_waiting %}{% status "pending" "New photo" %}{% elif c.new_business %}{% status "pending" "New business" %}{% elif c.shown %}{% status "pending" "Edit of an approved review" %}{% else %}{% status "pending" "New review" %}{% endif %}</div>
+      <div class="small muted">{{ c.review.vendor.trade.name }} · written by {{ c.writer }}{% if c.text_waiting %} · version {{ c.rev.number }}{% endif %}</div>
+      <div class="small">{{ c.rev.rating|stars }} · {{ c.rev.work_kind }} · work done {{ c.rev.worked_on|date:"F Y" }}{% if c.rev.cost_band %} · {{ c.rev.get_cost_band_display }}{% endif %} · {{ c.rev.hire_again|yesno:"would hire again,would not hire again" }} · {{ c.rev.show_identity|yesno:"shows name and street,shows as A homeowner" }}</div>
+      <p class="review-text">{{ c.rev.text|linebreaksbr }}</p>
+      {% if c.shown and c.text_waiting %}<details><summary class="small">The approved version now showing</summary><p class="review-text">{{ c.shown.text|linebreaksbr }}</p></details>{% endif %}
+      {% if c.photos %}<h3>Photos waiting</h3><ul class="review-photos">{% for ph in c.photos %}<li>
+        {% if ph.ready %}<a class="photo-link" href="{{ ph.url }}" aria-label="Open the full-size photo: {{ ph.photo.alt }}"><img src="{{ ph.thumb_url }}" alt="{{ ph.photo.alt }}" loading="lazy"></a>{% else %}<span class="photo-wait small muted">Not scanned clean yet</span>{% endif %}
+        {% if ph.photo.caption %}<div class="small">{{ ph.photo.caption }}</div>{% endif %}
+        {% if can_moderate and not c.own %}
+          <form method="post" action="{% url 'vendor_review_photo_decide' ph.photo.pk 'approve' %}" class="inline">{% csrf_token %}<button type="submit" class="small"{% if not ph.ready %} disabled{% endif %}>Approve photo</button></form>
+          <form method="post" action="{% url 'vendor_review_photo_decide' ph.photo.pk 'decline' %}" class="form-grid">{% csrf_token %}
+            <label for="pd-{{ ph.photo.pk }}">Reason for declining this photo</label>
+            <input type="text" name="reason" id="pd-{{ ph.photo.pk }}" maxlength="{{ reason_max }}" required>
+            <div class="form-actions"><button type="submit" class="secondary small">Decline photo</button></div></form>{% endif %}</li>{% endfor %}</ul>{% endif %}
+      {% if c.own %}<div class="alert info" role="note">{% icon "info" %}<span>{{ c.own_note }}</span></div>
+      {% elif can_moderate and c.text_waiting %}<div class="actions">
+        <form method="post" action="{% url 'vendor_review_decide' c.review.pk 'approve' %}" class="inline">{% csrf_token %}<button type="submit">Approve</button></form></div>
+        <form method="post" action="{% url 'vendor_review_decide' c.review.pk 'decline' %}" class="form-grid">{% csrf_token %}
+          <label for="dr-{{ c.review.pk }}">Reason for declining (the writer sees it)</label>
+          <input type="text" name="reason" id="dr-{{ c.review.pk }}" maxlength="{{ reason_max }}" required>
+          <div class="form-actions"><button type="submit" class="secondary">Decline</button></div></form>
+      {% endif %}
+    </div></li>{% endfor %}</ul>
+    {% else %}{% include "partials/empty.html" with icon="check-circle" title="Nothing waiting" %}{% endif %}
+  </section>
+
+  <section class="card"><h2>Reported reviews</h2><p class="small muted">A reported review stays visible until the board decides to hide it.</p>
+    {% if reports %}<ul class="list">{% for r in reports %}<li class="review"><div class="grow">
+      <div class="title"><a href="{% url 'vendor_review_vendor' r.review.vendor_id %}">{{ r.review.vendor.name }}</a> {% status "pending" "Reported" %}</div>
+      <div class="small muted">written by {{ r.writer }}</div>
+      <p class="review-text">{{ r.rev.text|linebreaksbr }}</p>
+      {% if r.photos %}<ul class="review-photos">{% for ph in r.photos %}<li><a class="photo-link" href="{{ ph.url }}" aria-label="Open the full-size photo: {{ ph.photo.alt }}"><img src="{{ ph.thumb_url }}" alt="{{ ph.photo.alt }}" loading="lazy"></a></li>{% endfor %}</ul>{% endif %}
+      <ul class="small">{% for rep in r.reports %}<li>Reported: {{ rep.reason }}</li>{% endfor %}</ul>
+      {% if r.own %}<div class="alert info" role="note">{% icon "info" %}<span>{{ r.own_note }}</span></div>
+      {% elif can_moderate %}
+        <form method="post" action="{% url 'vendor_review_decide' r.review.pk 'keep' %}" class="inline">{% csrf_token %}<button type="submit" class="secondary">Keep it visible</button></form>
+        <form method="post" action="{% url 'vendor_review_decide' r.review.pk 'hide' %}" class="form-grid">{% csrf_token %}
+          <label for="hr-{{ r.review.pk }}">Reason for hiding (the writer sees it)</label>
+          <input type="text" name="reason" id="hr-{{ r.review.pk }}" maxlength="{{ reason_max }}" required>
+          <div class="form-actions"><button type="submit">Hide it</button></div></form>
+      {% endif %}
+    </div></li>{% endfor %}</ul>
+    {% else %}{% include "partials/empty.html" with icon="check-circle" title="No reports" %}{% endif %}
+  </section>
+
+  {% if can_manage %}<section class="card"><h2>Trades</h2><p class="small muted">The kinds of work a business can be listed under.</p>
+    <ul class="list">{% for t in trades %}<li><form method="post" action="{% url 'vendor_review_trade' %}" class="form-grid">{% csrf_token %}<input type="hidden" name="trade" value="{{ t.pk }}">
+      <label for="tn-{{ t.pk }}">Name</label><input type="text" name="name" id="tn-{{ t.pk }}" value="{{ t.name }}" maxlength="60">
+      <label><input type="checkbox" name="active"{% if t.active %} checked{% endif %}> In use</label>
+      <div class="form-actions"><button type="submit" class="secondary small">Save</button></div></form></li>{% endfor %}</ul>
+    <form method="post" action="{% url 'vendor_review_trade' %}" class="form-grid">{% csrf_token %}<label for="tn-new">Add a trade</label><input type="text" name="name" id="tn-new" maxlength="60" required><div class="form-actions"><button type="submit">Add</button></div></form>
+  </section>{% endif %}
+{% endblock %}

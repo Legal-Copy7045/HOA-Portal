@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal signin %}
-{% block title %}Too many attempts · {{ SITE_NAME }}{% endblock %}
+{% block title %}Too many attempts · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {% lockout_wait cooloff_timedelta as wait %}{% signin_contact as contact %}
   <h1>Too many sign-in attempts</h1>

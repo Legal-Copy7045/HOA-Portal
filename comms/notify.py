@@ -13,6 +13,7 @@ from django.core.mail import send_mail
 from django.db import transaction
 
 from core.scoping import system_access
+from core.site_name import short_name
 
 
 def _wants_digest(emails: set[str]) -> dict[str, object]:
@@ -44,7 +45,7 @@ def board_subject(subject: str) -> str:
     subject = subject.strip()
     if subject.startswith(BOARD_PREFIX):
         return subject
-    site = f"[{settings.SITE_NAME}]"
+    site = f"[{short_name()}]"
     if subject.startswith(site):
         subject = subject[len(site) :].strip()
     return BOARD_PREFIX + subject
@@ -123,7 +124,7 @@ def hold_for_board_digest(
     if not link:
         found = _URL.search(body or "")
         link = found.group(0).rstrip(".,)") if found else settings.PORTAL_BASE_URL + "/my-items/"
-    title = subject.removeprefix(BOARD_PREFIX).removeprefix(f"[{settings.SITE_NAME}]").strip()
+    title = subject.removeprefix(BOARD_PREFIX).removeprefix(f"[{short_name()}]").strip()
     with system_access("board digest hold"):
         for user, _mode in modes.values():
             BoardDigestItem.objects.create(
@@ -214,7 +215,7 @@ def _push(emails, *, subject: str, link: str) -> None:
     user_ids = User.objects.filter(email__in=list(emails), is_active=True).values_list(
         "pk", flat=True
     )
-    title = subject.removeprefix(f"[{settings.SITE_NAME}]").strip()
+    title = subject.removeprefix(f"[{short_name()}]").strip()
     push.queue_for_users(user_ids, title=title, link=link)
 
 
@@ -357,9 +358,7 @@ def send_digests() -> int:
                 from core.email import DIGEST, mail_kind
 
                 with mail_kind(DIGEST):
-                    send_mail(
-                        f"[{settings.SITE_NAME}] Your weekly summary", body, None, [user.email]
-                    )
+                    send_mail(f"[{short_name()}] Your weekly summary", body, None, [user.email])
                 sent += 1
             DigestItem.objects.filter(pk__in=[i.pk for i in items]).delete()
     return sent

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}{{ topic.title }} · {{ SITE_NAME }}{% endblock %}
+{% block title %}{{ topic.title }} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <nav class="crumbs" aria-label="Breadcrumb"><a href="{% url 'help' %}">Help</a> / {{ topic.title }}</nav>
   <div class="page-head"><div><h1>{{ topic.title }}</h1>

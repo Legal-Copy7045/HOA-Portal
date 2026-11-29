@@ -214,7 +214,10 @@ def test_reconciling_amounts_are_signed_with_two_places(amount, ok):
 def test_signed_amounts_are_refused_outside_reconciling(file, column):
     tables = h.quarter(Q3)
     if file == "lines":
-        tables["lines"][1] = h.line("2026-07", "operating", "expense", "lawn-care", "-1000.00")
+        # Only transfers: an income or expense line may be negative (D139).
+        tables["lines"][2] = h.line(
+            "2026-07", "operating", "transfer_out", "reserve-transfer", "-500.00", ref="T2026-07"
+        )
     elif file == "budgets":
         tables["budgets"] = [h.budget_row(2026, 7, "operating", "expense", "lawn-care", "-5.00")]
     else:
@@ -640,3 +643,249 @@ def test_the_import_summary_and_its_audit(w):
         "3 months differ before explanations, 2 after, 0 noted"
     )
     assert HistoricBatch.objects.count() == 1
+
+
+# --- Signed income and expense lines (owner decision 2026-11-29) -------------------------------
+
+
+def _with_credits():
+    """The quarter with three fictional credits and reversals: a snow removal
+    charge partly backed out, an insurance premium reclassified to prepaid,
+    and a negative miscellaneous income line."""
+    tables = h.quarter(Q3)
+    tables["lines"] += [
+        h.line("2026-07", "operating", "expense", "snow-removal", "4100.00"),
+        h.line(
+            "2026-08",
+            "operating",
+            "expense",
+            "snow-removal",
+            "-2050.00",
+            description="Snow removal charge partly backed out",
+        ),
+        h.line(
+            "2026-08",
+            "operating",
+            "expense",
+            "insurance",
+            "-893.75",
+            description="Premium reclassified to prepaid",
+        ),
+        h.line("2026-09", "operating", "income", "other", "-24.73", description="Misc. income"),
+    ]
+    return tables
+
+
+@pytest.mark.parametrize(
+    "kind,code,amount",
+    [
+        ("expense", "snow-removal", "-2050.00"),
+        ("expense", "insurance", "-893.75"),
+        ("income", "other", "-24.73"),
+        ("income", "interest", "-0.01"),
+    ],
+)
+def test_a_negative_income_or_expense_line_is_accepted(kind, code, amount):
+    tables = h.quarter(Q3)
+    tables["lines"].append(h.line("2026-08", "operating", kind, code, amount))
+    parsed = _parse(tables)
+    assert parsed.ok, [str(p) for p in parsed.problems]
+    row = next(r for r in parsed.rows["lines"] if r.values["category_code"] == code)
+    assert row.values["amount"] == pk.parse_cents(amount, signed=True) < 0
+
+
+@pytest.mark.parametrize("kind", ["transfer_in", "transfer_out"])
+def test_a_negative_transfer_is_refused_plainly(kind):
+    tables = h.quarter(Q3)
+    tables["lines"].append(h.line("2026-08", "reserve", kind, "reserve-transfer", "-500.00", n=2))
+    problems = _problems(tables)
+    assert any(
+        "lines.csv" in p and "amount" in p and "positive decimals with exactly two places" in p
+        for p in problems
+    ), problems
+
+
+@pytest.mark.parametrize("kind", ["income", "expense"])
+@pytest.mark.parametrize("amount", ["0.00", "-0.00"])
+def test_a_zero_income_or_expense_line_is_refused(kind, amount):
+    tables = h.quarter(Q3)
+    tables["lines"].append(h.line("2026-08", "operating", kind, "other", amount))
+    problems = _problems(tables)
+    assert any("lines.csv" in p and "never zero" in p for p in problems), problems
+
+
+@pytest.mark.parametrize(
+    "amount", ["-12.5", "-1,000.00", "--5.00", "+5.00", "- 5.00", "-5", "5.00-", "(5.00)", "-1e3"]
+)
+def test_a_badly_written_signed_line_is_refused(amount):
+    tables = h.quarter(Q3)
+    tables["lines"].append(h.line("2026-08", "operating", "expense", "insurance", amount))
+    problems = _problems(tables)
+    assert any(
+        "lines.csv" in p and "amount" in p and "a minus sign for a credit or reversal" in p
+        for p in problems
+    ), (amount, problems)
+
+
+def test_budgets_and_collections_stay_positive_only():
+    tables = h.quarter(Q3)
+    tables["budgets"] = [h.budget_row(2026, 8, "operating", "expense", "snow-removal", "-5.00")]
+    tables["collections"] = [h.collection("2026-08", "44", "44", "40", "-150.00", "", "", "")]
+    problems = _problems(tables)
+    assert any("budgets.csv" in p and "positive" in p for p in problems)
+    assert any("collections.csv" in p and "positive" in p for p in problems)
+
+
+def test_personal_data_is_still_refused_on_a_negative_line():
+    tables = h.quarter(Q3)
+    tables["lines"].append(
+        h.line("2026-08", "operating", "expense", "insurance", "-5.00", description="acct 4321")
+    )
+    problems = _problems(tables)
+    assert any("description" in p and "personal data" in p for p in problems)
+    assert not any("acct 4321" in p for p in problems)
+
+
+def test_a_workbook_carries_negative_lines():
+    tables = h.quarter(Q3)
+    tables["lines"].append(h.line("2026-08", "operating", "expense", "insurance", "-893.75"))
+    parsed = pk.read(services.build_xlsx(tables, start="2026-07", end="2026-09"), "xlsx")
+    assert parsed.ok, [str(p) for p in parsed.problems]
+    assert any(r.values["amount"] == -89375 for r in parsed.rows["lines"])
+
+
+def test_a_negative_expense_makes_a_month_reconcile():
+    # The operating bank ends August $2,050.00 higher than its charges explain:
+    # the management company backed out part of a snow removal charge. Coded
+    # as a negative expense, the books' closing rises by the same amount.
+    tables = _shifted(h.quarter(Q3), "2026-08", "operating", 205000)
+    tables = _shifted(tables, "2026-09", "operating", 205000)
+    before = _cell(_parse(tables), AUG, "operating")
+    assert before.unexplained == 205000 and not before.reconciled
+    tables["lines"].append(
+        h.line("2026-08", "operating", "expense", "snow-removal", "-2050.00", n=2)
+    )
+    parsed = _parse(tables)
+    aug = _cell(parsed, AUG, "operating")
+    assert aug.expense == 100000 - 205000  # lawn care less the reversal
+    assert aug.flows == 660000 - (100000 - 205000) - 50000
+    assert aug.books_closing == aug.opening + aug.flows == aug.closing
+    assert aug.unexplained == 0 and aug.reconciled
+    assert _cell(parsed, SEP, "operating").reconciled
+    # A negative income line lowers the books' closing the same way.
+    tables["lines"].append(h.line("2026-09", "operating", "income", "other", "-24.73"))
+    sep = _cell(_parse(tables), SEP, "operating")
+    assert sep.income == 660000 - 2473 and sep.unexplained == 2473
+    checks, _t = pk.checks(_parse(tables))
+    assert not next(c for c in checks if c["key"] == "continuity")["ok"]
+
+
+def _map_credits(actor):
+    """Map the credits' categories to three different chart lines."""
+    from operations.models import ExpenseCategory
+
+    ExpenseCategory.objects.get_or_create(code="5200", defaults={"name": "Snow removal"})
+    ExpenseCategory.objects.get_or_create(code="5300", defaults={"name": "Insurance"})
+    snow, insurance = "5200 Snow removal", "5300 Insurance"
+    services.save_mapping(side="expense", code="snow-removal", account=snow, actor=actor)
+    services.save_mapping(side="expense", code="insurance", account=insurance, actor=actor)
+    income = services.chart_accounts()["income"]
+    assessments = services.suggest("income", "assessments", "Assessments", income) or income[0]
+    other = next(a for a in income if a != assessments)
+    services.save_mapping(side="income", code="other", account=other, actor=actor)
+    return snow, insurance, other
+
+
+def test_category_totals_net_the_signed_rows(w):
+    from ledger import insights
+
+    snow, insurance, other = _map_credits(w["board"])
+    _import(_with_credits(), w["board"])
+    months = insights.historic_months()
+    assert months[JUL].expense[snow] == 410000
+    assert months[AUG].expense[snow] == -205000
+    assert months[AUG].expense[insurance] == -89375
+    assert months[SEP].income[other] == -2473
+    assert months[AUG].total_expense == 100000 - 205000 - 89375
+    assert months[SEP].total_income == 660000 - 2473
+    assert months[AUG].expense_fund["operating"] == 100000 - 205000 - 89375
+    # The year nets them too, and a category below zero is kept.
+    series = [months[m] for m in (JUL, AUG, SEP)]
+    year = insights._years(series)[0]
+    assert year["spending"] == 3 * 100000 + 410000 - 205000 - 89375
+    assert year["income"] == 3 * 660000 - 2473
+    plan = {"income": {}, "expense": {}}
+    rows = {r["label"]: r for r in insights._category_rows(series, plan, 3, "expense")}
+    assert rows[snow]["actual"] == 205000 and rows[snow]["months"][:3] == [410000, -205000, 0]
+    assert rows[insurance]["actual"] == -89375  # shown below zero, never hidden
+    income = {r["label"]: r for r in insights._category_rows(series, plan, 3, "income")}
+    assert income[other]["actual"] == -2473
+
+
+def test_the_preview_lists_credits_and_reversals(client, w):
+    record = _upload(_with_credits(), w["board"])
+    view = services.preview(record)
+    credits = view.credits
+    assert [(c["month"], c["kind"], c["category_code"], c["amount"]) for c in credits] == [
+        (AUG, "expense", "insurance", -89375),
+        (AUG, "expense", "snow-removal", -205000),
+        (SEP, "income", "other", -2473),
+    ]
+    assert all(c["fund"] == "operating" and c["outcome"] == "new" for c in credits)
+    client.force_login(w["board"])
+    url = reverse("historic_upload", args=[record.pk])
+    page = client.get(url).content.decode()
+    assert "Credits and reversals (3)" in page
+    for text in (
+        "-$2,050.00",
+        "-$893.75",
+        "-$24.73",
+        "Snow removal charge partly backed out",
+        "Premium reclassified to prepaid",
+        "Management company monthly report 2026-08 p.1",
+        "snow-removal",
+        "Aug 2026",
+    ):
+        assert text in page, text
+    # After the import the review page still lists them.
+    h.map_all(record, w["board"])
+    services.commit(record, expect=services.preview(record).fingerprint(), actor=w["board"])
+    page = client.get(url).content.decode()
+    assert "Credits and reversals (3)" in page and "-$893.75" in page
+    # A package without credits shows no such section.
+    plain = _upload(h.quarter(("2026-10",)), w["board"], start="2026-10", end="2026-10")
+    page = client.get(reverse("historic_upload", args=[plain.pk])).content.decode()
+    assert "Credits and reversals" not in page
+
+
+def test_a_reimport_that_changes_a_rows_sign_is_offered_as_a_correction(w):
+    _import(_with_credits(), w["board"])
+    flipped = _with_credits()
+    snow_id = "lines:2026-08:operating:expense:snow-removal:1"
+    for i, row in enumerate(flipped["lines"]):
+        if row[0] == snow_id:
+            flipped["lines"][i] = h.line(
+                "2026-08",
+                "operating",
+                "expense",
+                "snow-removal",
+                "2050.00",
+                description="Snow removal charge partly backed out",
+            )
+    # The same package again: every row skipped, the negative ones included.
+    again = services.preview(_upload(_with_credits(), w["board"]))
+    assert again.outcomes["lines"]["new"] == 0 and again.outcomes["lines"]["changed"] == 0
+    record = _upload(flipped, w["board"])
+    view = services.preview(record)
+    assert view.outcomes["lines"]["changed"] == 1 and view.outcomes["lines"]["new"] == 0
+    assert view.row_outcome[("lines", snow_id)] == "changed"
+    assert len(view.credits) == 2  # the flipped row is no longer a credit
+    services.commit(record, expect=view.fingerprint(), actor=w["board"])
+    correction = HistoricCorrection.objects.get()
+    assert correction.row_id == snow_id and correction.values["amount"] == 205000
+    current = services.current_records("lines")[("lines", snow_id)]
+    assert current.values["amount"] == -205000  # not overwritten
+    assert ("amount", "-$2,050.00", "$2,050.00") in services.changed_fields(correction)
+    services.decide(correction, accept=True, reason="Report reissued", actor=w["board2"])
+    versions = HistoricRecord.objects.filter(row_id=snow_id).order_by("version")
+    assert [v.values["amount"] for v in versions] == [-205000, 205000]

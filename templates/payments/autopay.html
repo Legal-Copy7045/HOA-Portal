@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Pay assessments automatically · {{ SITE_NAME }}{% endblock %}
+{% block title %}Pay assessments automatically · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'my_account' %}">My account</a> / Pay assessments automatically</div>
   <div class="page-head"><div><h1>Pay assessments automatically</h1><p class="subtitle">{{ lot.label }}. Each monthly {% term "term" %} is paid on its due day, or the next 12 months' {% term "terms" %} once a year, from a bank account or card you save on Stripe's secure page. Late fees and other charges are never paid automatically.</p></div></div>

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal finance_options %}
-{% block title %}Collection case #{{ obj.pk }} · {{ SITE_NAME }}{% endblock %}
+{% block title %}Collection case #{{ obj.pk }} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {% include "ledger/finance_nav.html" %}
   <div class="crumbs"><a href="{% url 'collections' %}">Collections</a> / Case #{{ obj.pk }}</div>

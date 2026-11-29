@@ -37,6 +37,7 @@ from core import policy
 from core.money import format_cents
 from core.policy import SYSTEM, require
 from core.scoping import own_records, system_access
+from core.site_name import short_name
 
 
 class ReservationError(ValueError):
@@ -461,7 +462,7 @@ def _email(res: Reservation, kind: str) -> None:
         return
     link = settings.PORTAL_BASE_URL + reverse("reservation_detail", args=[res.pk])
     when = timezone.localtime(res.starts_at)
-    subject = f"[{settings.SITE_NAME}] {_SUBJECTS[kind]}"
+    subject = f"[{short_name()}] {_SUBJECTS[kind]}"
     body = (
         f"{_SUBJECTS[kind]}: {res.area.name}, {when:%a %b %-d, %Y at %-I:%M %p}.\n\n"
         f"Sign in to see the details:\n{link}\n\n-- \n{settings.SITE_NAME}"

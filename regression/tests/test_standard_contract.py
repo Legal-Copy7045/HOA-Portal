@@ -123,8 +123,12 @@ def test_every_standard_command_is_answered(command, monkeypatch):
     assert expected in called
 
 
-def test_check_runs_ci_and_unit_quietly(monkeypatch):
+def test_check_runs_ci_and_unit_quietly(monkeypatch, tmp_path):
     ran = []
+    # Never the checkout's own out/ folder: the gate runs this as an
+    # unprivileged user, who cannot create it in a fresh checkout owned by root.
+    monkeypatch.setattr(run, "OUT", tmp_path / "out")
+    monkeypatch.setattr(run, "LOGS", tmp_path / "out" / "logs")
     monkeypatch.setattr(sys, "argv", ["run.py", "check"])
     monkeypatch.setattr(run, "STAGES", {n: (lambda st, n=n: ran.append(n)) for n in run.ORDER})
     monkeypatch.setattr(

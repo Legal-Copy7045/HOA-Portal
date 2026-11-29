@@ -150,7 +150,7 @@ def current_scan(attachment: Attachment) -> str:
     return latest.result if latest else attachment.scan_result
 
 
-def serve(request, obj, attachment_id: int, *, exclude_labels=()):
+def serve(request, obj, attachment_id: int, *, exclude_labels=(), inline: bool = False):
     """``obj`` must already have been fetched through a scoped manager (or, for
     a single-use sign-off link, the link must already have been checked)."""
     files = attachments_for(obj)
@@ -183,15 +183,23 @@ def serve(request, obj, attachment_id: int, *, exclude_labels=()):
             "view": "thumbnail" if request.GET.get("view") == "thumb" else "file",
         },
     )
+    # ``inline``: a picture the page shows (a thumbnail, a photo opened on tap);
+    # still private, never cached, never sniffed, and sandboxed.
     response = FileResponse(
         stream,
-        as_attachment=True,
+        as_attachment=not inline,
         filename=download_filename(attachment.original_filename, attachment.content_type),
         content_type=attachment.content_type,
     )
     response["Cache-Control"] = "private, no-store"
     response["X-Content-Type-Options"] = "nosniff"
-    response["Content-Security-Policy"] = "default-src 'none'; sandbox"
+    # A picture opened on its own address is shown in the browser's image viewer,
+    # which styles itself inline; it can still run nothing (as the logo, D126).
+    response["Content-Security-Policy"] = (
+        "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+        if inline
+        else "default-src 'none'; sandbox"
+    )
     return response
 
 

@@ -64,3 +64,10 @@
 - feature: "Finance insights show the basis of each side (historic months their package's basis, the portal's books theirs) on both pages, in the chart descriptions and the month, year and collection tables, and say when the bases differ or are not stated: never mixed silently"
   since: "0.50"
   match: ["^unit:ledger/tests/test_finance_insights.py::test_(every_month_carries_its_basis|a_version_1_history_is_labelled)", "^manual:historic import of the real v2 package on production"]
+# Signed income and expense lines (owner decision 2026-11-29, D139).
+- feature: "Historic format v2 from 0.51.0: an income or expense line may be negative (a credit or reversal of its own category: an optional leading minus, two places, never zero, in the CSV and the workbook); transfers, budgets and collections stay positive-only with the same plain refusal; personal-data refusals unchanged"
+  since: "0.51"
+  match: ["^unit:ledger/tests/test_historic_v2.py::test_(a_negative_income_or_expense_line_is_accepted|a_negative_transfer_is_refused|a_zero_income_or_expense_line|a_badly_written_signed_line|budgets_and_collections_stay_positive|personal_data_is_still_refused_on_a_negative|a_workbook_carries_negative_lines|signed_amounts_are_refused_outside)", "^unit:ledger/tests/test_historic_import.py::test_amounts_follow_the_format"]
+- feature: "Signed lines: the bank-against-books check adds them (a negative expense raises the books' closing, a negative income lowers it); category totals and insights by month, year and category net them, a category below zero is shown and the charts draw a bar below zero; the preview and review list every negative line under 'Credits and reversals (N)'; a re-import that changes a row's sign is offered as a correction"
+  since: "0.51"
+  match: ["^unit:ledger/tests/test_historic_v2.py::test_(a_negative_expense_makes_a_month_reconcile|category_totals_net_the_signed_rows|the_preview_lists_credits_and_reversals|a_reimport_that_changes_a_rows_sign)", "^unit:ledger/tests/test_finance_insights.py::test_(insights_render_with_a_negative_net|charts_draw_a_negative_bar_below_zero)"]

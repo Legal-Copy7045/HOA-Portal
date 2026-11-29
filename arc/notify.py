@@ -17,6 +17,7 @@ from django.db import transaction
 from django.urls import reverse
 
 from core.scoping import system_access
+from core.site_name import short_name
 
 ABOUT = "arc_decision"
 
@@ -67,7 +68,7 @@ def send_decision_email(decision_id: int) -> int:
         )
     outcome = dict(ArcState.choices).get(decision.outcome, decision.outcome).lower()
     link = settings.PORTAL_BASE_URL + reverse("arc_detail", args=[req.pk])
-    subject = f"[{settings.SITE_NAME}] Decision on your architectural request"
+    subject = f"[{short_name()}] Decision on your architectural request"
     body = (
         f"The {'board' if decision.is_appeal else 'architectural committee'} has decided your "
         f'request "{single_line(req.title)}": {outcome}.\n\n'

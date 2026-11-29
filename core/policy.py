@@ -328,6 +328,8 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "books.close": frozenset({BOARD}),
     "books.reopen_request": frozenset({BOARD}),
     "books.reopen_approve": frozenset({BOARD}),
+    # D138: the official reporting basis, from the next fiscal year (two board members).
+    "books.basis_change": frozenset({BOARD}),
     # Matching and unmatching from the reconciliation workbench (D123).
     "books.reconcile_match": frozenset({BOARD}),
     "statements.view": frozenset({BOARD, MANAGER, AUDITOR}),
@@ -448,6 +450,21 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "insights.view": frozenset({BOARD, MANAGER, AUDITOR}),
     # Marking an income account one-off changes how trends read: board.
     "insights.flag": frozenset({BOARD}),
+    # --- Community vendor reviews (D140, optional feature "vendor_reviews") ---
+    # Anyone with community pages reads approved reviews and may report one
+    # (former owners keep no current community pages). Owners, authorized
+    # contacts and tenants write; view-only contacts only read. Only a board
+    # member decides (never the manager, who sees the queue); a board member
+    # never decides their own home's review (core.conflicts). Merging
+    # duplicate entries, linking one to an association vendor and editing the
+    # trades list are the board's.
+    "vendor_review.view": COMMUNITY,
+    "vendor_review.report": COMMUNITY,
+    "vendor_review.write": frozenset({OWNER, AUTHORIZED, TENANT}),
+    "vendor_review.queue": frozenset({BOARD, MANAGER}),
+    "vendor_review.moderate": frozenset({BOARD}),
+    "vendor_review.merge": frozenset({BOARD}),
+    "vendor_review.manage": frozenset({BOARD}),
 }
 
 # Role groups that require MFA... every account requires it (decision D5);

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Documents · {{ SITE_NAME }}{% endblock %}
+{% block title %}Documents · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {% if current %}<div class="crumbs"><a href="{% url 'documents' %}">Documents</a>{% if current.parent %} / <a href="?folder={{ current.parent_id }}">{{ current.parent }}</a>{% endif %} / {{ current.name }}</div>{% endif %}
   <div class="page-head"><div><h1>{% if current %}{{ current.name }}{% else %}Documents{% endif %}</h1><p class="subtitle">{% if current %}{{ current.get_visibility_display }}{% if current.committee %}: {{ current.committee }}{% endif %}{% else %}Governing documents, minutes, financials and forms. Every version is kept.{% endif %}</p></div></div>

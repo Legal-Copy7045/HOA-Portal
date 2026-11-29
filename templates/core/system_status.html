@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}System status · {{ SITE_NAME }}{% endblock %}
+{% block title %}System status · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="page-head"><div><h1>System status</h1><p class="subtitle">System health only. Sysadmins do not see owner data (decision D9).</p></div>
     {% if can_view_tasks %}<div class="actions"><a class="btn" href="{% url 'server_tasks' %}" data-testid="open-server-tasks">{% icon "clock" %} Server tasks</a><a class="btn secondary" href="{% url 'keys_connections' %}">{% icon "key" %} Keys and connections</a></div>{% endif %}</div>

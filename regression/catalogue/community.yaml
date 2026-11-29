@@ -75,3 +75,6 @@
 - feature: "How we reach you on My profile (D44): notices choice, extra emails with notices only after choosing email, typed phones, one structured mailing address for post read first by letters, old addresses flagged with a to-do, cross-person 404s"
   since: M5
   match: ["^unit:community/tests/test_how_we_reach_you", "^manual:how we reach you on a phone"]
+- feature: "A short name for the association (owner request 2026-11-29): board-editable in Community details and the setup wizard, at most 24 plain-text characters, audited; blank means the site name; used in the menu brand (one line, ellipsis, full text in the title), the phone logo label, browser tab titles and the [ ] of email subjects; documents keep the legal name"
+  since: "0.51"
+  match: ["^unit:community/tests/test_short_name.py", "^manual:short name in the menu"]

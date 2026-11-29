@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% load portal signin %}
 {# The same page for every address (D62): never say whether it matched. #}
-{% block title %}Thanks, we've passed it on · {{ SITE_NAME }}{% endblock %}
+{% block title %}Thanks, we've passed it on · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {% signin_contact as contact %}
   <h1>Thanks, we've passed it on</h1>

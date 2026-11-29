@@ -17,6 +17,7 @@ from core.email import NOTICE, mail_about, mail_kind
 from core.policy import SYSTEM, can, require
 from core.policy import invalidate_roles as _invalidate_roles
 from core.scoping import system_access
+from core.site_name import short_name
 from core.text import single_line
 from core.workflow import Stages, Transition, Workflow, outcome, stage
 from governance.models import (
@@ -240,7 +241,7 @@ def send_notice(meeting: Meeting, *, actor, request=None) -> dict:
                 # A bounce asks for a paper copy (D74); delivery shows on the meeting.
                 with mail_kind(NOTICE), mail_about("meeting_notice", meeting.pk):
                     send_mail(
-                        f"[{settings.SITE_NAME}] Meeting notice: {single_line(meeting.title)}",
+                        f"[{short_name()}] Meeting notice: {single_line(meeting.title)}",
                         body,
                         None,
                         to,

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Payment plan · {{ SITE_NAME }}{% endblock %}
+{% block title %}Payment plan · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'payment_plans' %}">Payment plans</a> / {{ plan.lot.label }}</div>
   <div class="page-head"><div><h1>Payment plan: {{ plan.lot.label }}</h1>

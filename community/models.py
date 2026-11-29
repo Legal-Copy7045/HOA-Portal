@@ -500,6 +500,9 @@ class CommunityProfile(models.Model):
     # The association's IANA time zone (D125); blank follows the server's
     # TIME_ZONE setting. Everything that computes "today" runs in it.
     time_zone = models.CharField(max_length=64, blank=True)
+    # A short name for the menu brand, the phone logo label, tab titles and email subject
+    # prefixes (owner request 2026-11-29). Blank means SITE_NAME; the legal name stays in documents.
+    short_name = models.CharField(max_length=24, blank=True)
     # Letters and statements (Milestone 4): set by the board, never hard-coded.
     letterhead = models.TextField(
         blank=True, help_text="Lines at the top of letters, e.g. name, c/o manager, address, email."
@@ -1399,3 +1402,7 @@ class RuleProposalDecision(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"rule proposal decision #{self.pk}"
+
+
+# --- Community vendor reviews (D140): community/models_vendor_reviews.py ----------------------
+from community.models_vendor_reviews import *  # noqa: E402, F403

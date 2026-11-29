@@ -42,6 +42,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from core.models import DrTest, HostTask
+from core.site_name import short_name
 
 logger = logging.getLogger(__name__)
 
@@ -372,14 +373,14 @@ def notify(dr: DrTest) -> int:
     body = "\n".join([*result_lines(dr), "", f"Details: {link}", "", "-- ", settings.SITE_NAME])
     recipients = {*task_mail._sysadmins(), *task_mail._board()}
     if dr.outcome == DrTest.Outcome.PASSED:
-        subject = f"[{settings.SITE_NAME}] Disaster recovery test passed"
+        subject = f"[{short_name()}] Disaster recovery test passed"
         try:
             send_update(recipients, subject=subject, body=body, link=link, board=True)
         except Exception as exc:  # the record stands; only the notice failed
             logger.warning("dr_test.notify_failed", extra={"error": type(exc).__name__})
             return 0
         return len(recipients)
-    subject = f"[{settings.SITE_NAME}] URGENT: disaster recovery test " + (
+    subject = f"[{short_name()}] URGENT: disaster recovery test " + (
         "failed" if dr.outcome == DrTest.Outcome.FAILED else "could not start"
     )
     return task_mail._send(recipients, subject, body)

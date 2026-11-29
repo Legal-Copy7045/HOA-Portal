@@ -20,6 +20,7 @@ from core import conflicts, pdf
 from core.money import format_cents
 from core.policy import SYSTEM, require
 from core.scoping import internal, system_access
+from core.site_name import short_name
 from core.workflow import Stages, Transition, Workflow, outcome, stage
 from ledger import accounts
 from ledger.accounts import ALL, CURRENT, MOVED_AWAY, account_q
@@ -1991,14 +1992,14 @@ def send_budget_notice(budget: Budget, *, stage: str, actor, request=None) -> di
     link = settings.PORTAL_BASE_URL + reverse("owner_budget")
     dues, cite = rule_with_citation("dues.monthly_cents")
     if stage == "proposed":
-        subject = f"[{settings.SITE_NAME}] Proposed budget for {budget}"
+        subject = f"[{short_name()}] Proposed budget for {budget}"
         body = (
             f"The board has proposed the {budget}: income {format_cents(summary['income'])}, "
             f"expenses {format_cents(summary['expense'])}.\n\nSee the details:\n{link}\n"
         )
     else:
         term = charge_term().variants()
-        subject = f"[{settings.SITE_NAME}] Adopted budget and {term['term']} for {budget}"
+        subject = f"[{short_name()}] Adopted budget and {term['term']} for {budget}"
         body = (
             f"The board adopted the {budget} on {budget.adopted_on:%B %-d, %Y}.\n"
             + (
@@ -2157,3 +2158,21 @@ def generate_notice(lot: Lot, kind: str, *, actor, request=None) -> bytes:
         metadata={"kind": kind, "lot_id": lot.pk},
     )
     return data
+
+
+# --- The accrual books (D138): called by operations when an invoice is decided ---------------
+
+
+def accrue_invoice(invoice, *, actor=SYSTEM):
+    """An approved vendor invoice: expense (or prepaid) against accounts
+    payable in the accrual books (``ledger.books.accrual``)."""
+    from ledger.books import accrual
+
+    return accrual.accrue(invoice, actor=actor)
+
+
+def reverse_invoice_accrual(invoice, *, actor=SYSTEM, why: str = "voided"):
+    """A voided or declined invoice: the accrual reversed, never edited."""
+    from ledger.books import accrual
+
+    return accrual.reverse(invoice, actor=actor, why=why)

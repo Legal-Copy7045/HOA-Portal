@@ -868,6 +868,12 @@ def _render_step(
         extra["sms_ready"] = _server_status()["sms"]
     if s.key in setup.KEY_SERVICES:
         extra["key_services"] = _key_services(s.key)
+    if s.key == "books":
+        # D138: the official reporting basis, changed on its own page by two
+        # board members (never one of this step's rule boxes).
+        from ledger.books import basis as books_basis
+
+        extra["reporting_basis"] = books_basis.years()
     extra["has_proposals"] = any(
         r["proposal"] for group in extra["rule_groups"] for r in group["rules"]
     )
@@ -992,6 +998,7 @@ PROFILE_FIELDS = (
     "legal_name",
     "fiscal_year_start_month",
     "time_zone",
+    "short_name",
     "welcome_message",
     "arc_form_return_to",
     "arc_form_conditions",
@@ -1149,6 +1156,7 @@ def _review_rows(request):
                 ("remit_to", "Where owners mail checks"),
                 ("letter_contact", "Contact line used in letters"),
                 ("signin_help_contact", "Sign-in help contact"),
+                ("short_name", "Short name"),
                 ("time_zone", "Time zone"),
             ):
                 value = (getattr(profile, field) or "").strip()

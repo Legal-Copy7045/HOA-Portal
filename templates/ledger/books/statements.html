@@ -1,20 +1,28 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Financial statements · {{ SITE_NAME }}{% endblock %}
+{% block title %}Financial statements · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="page-head"><div><h1>Financial statements</h1>
     <p class="subtitle">{{ period.label }}{% if period.closed %} · closed{% else %} · <strong>not closed</strong>: figures may still change{% endif %}. Balance sheet by fund, income and expenses with the budget, reserve activity and unpaid balances, from the portal's books.</p></div>
     {% if s %}<div class="actions"><a class="btn secondary" href="{% url 'financial_statements_pdf' %}?{{ query }}">{% icon "download" %} PDF</a><a class="btn secondary" href="{% url 'financial_statements_csv' %}?{{ query }}">{% icon "download" %} CSV</a></div>{% endif %}</div>
-  <form method="get" class="inline-form"><div><label for="sy">Fiscal year</label><select id="sy" name="year">{% for y in years %}<option value="{{ y }}"{% if period.kind == "year" and period.fiscal_year == y %} selected{% endif %}>{{ y }}</option>{% endfor %}</select></div><button type="submit" class="secondary">Show year</button></form>
-  {% if months %}<form method="get" class="inline-form"><div><label for="sm">Month</label><select id="sm" name="month">{% for m in months %}<option value="{{ m }}"{% if period.key == m %} selected{% endif %}>{{ m }}</option>{% endfor %}</select></div><button type="submit" class="secondary">Show month</button></form>{% endif %}
+  <form method="get" class="inline-form"><div><label for="sy">Fiscal year</label><select id="sy" name="year">{% for y in years %}<option value="{{ y }}"{% if period.kind == "year" and period.fiscal_year == y %} selected{% endif %}>{{ y }}</option>{% endfor %}</select></div><input type="hidden" name="basis" value="{{ basis }}"><button type="submit" class="secondary">Show year</button></form>
+  {% if months %}<form method="get" class="inline-form"><div><label for="sm">Month</label><select id="sm" name="month">{% for m in months %}<option value="{{ m }}"{% if period.key == m %} selected{% endif %}>{{ m }}</option>{% endfor %}</select></div><input type="hidden" name="basis" value="{{ basis }}"><button type="submit" class="secondary">Show month</button></form>{% endif %}
+  <form method="get" class="inline-form" data-testid="basis-choice">{% if period.kind == "month" %}<input type="hidden" name="month" value="{{ period.key }}">{% else %}<input type="hidden" name="year" value="{{ period.fiscal_year }}">{% endif %}<div><label for="sb">Basis</label><select id="sb" name="basis">{% for b, label in bases %}<option value="{{ b }}"{% if b == basis %} selected{% endif %}>{{ label }}{% if b == official_basis %} (official){% else %} (supplementary){% endif %}</option>{% endfor %}</select></div><button type="submit" class="secondary">Show basis</button></form>
+  <p class="small"><a href="{% url 'books_basis' %}">Reporting basis by fiscal year</a></p>
   {% if not s %}<div class="alert warning">{% icon "alert" %}<span>The books have no start date yet: <a href="{% url 'accounting' %}?tab=setup">Accounting setup</a>.</span></div>{% else %}
-  <p class="small muted">{{ s.basis }}</p>
+  {% if s.supplementary %}<div class="alert warning" data-testid="basis-supplementary">{% icon "alert" %}<span><strong>{{ s.basis_label }}: {{ supplementary_words }}.</strong></span></div>{% endif %}
+  <p class="small muted" data-testid="statement-basis">{{ s.basis }}</p>
   <section class="card"><h2>Balance sheet at {{ period.end|date:"M j, Y" }}</h2>
     <div class="split">{% for fund, f in s.balance_sheet.funds.items %}<div data-testid="fund-{{ fund }}"><h3>{{ f.label }}</h3><div class="table-wrap"><table class="stack-sm"><tbody>
       {% for a, c in f.assets_rows %}<tr><td class="cell-title">{{ a }}</td><td class="num" data-label="Amount">{{ c|cents }}</td></tr>{% endfor %}
       {% for a, c in f.liabilities_rows %}<tr><td class="cell-title">Less {{ a }}</td><td class="num" data-label="Amount">{{ c|cents }}</td></tr>{% endfor %}
       <tr><th>Fund balance</th><th class="num">{{ f.fund_balance|cents }}</th></tr></tbody></table></div></div>{% endfor %}</div>
     <p><strong>All funds: {{ s.balance_sheet.total_fund_balance|cents }}</strong></p></section>
+  {% if s.reconciling %}<section class="card" data-testid="accrual-to-bank"><h2>From the accrual balance sheet to the bank</h2>
+    <p class="small muted">Reconciliation to the bank stays on cash (Month and year close). These lines explain the difference between each fund's accrual balance and its bank balances.</p>
+    <div class="split">{% for fund, f in s.reconciling.funds.items %}<div><h3>{{ f.label }}</h3><div class="table-wrap"><table class="stack-sm"><tbody>
+      {% for label, c in f.lines %}<tr><td class="cell-title">{{ label }}</td><td class="num" data-label="Amount">{{ c|cents }}</td></tr>{% endfor %}
+      <tr><th>Fund balance (accrual)</th><th class="num">{{ f.fund_balance|cents }}</th></tr></tbody></table></div>{% if not f.bank_known %}<p class="small muted">No bank balance entered for this fund's accounts yet.</p>{% endif %}</div>{% endfor %}</div></section>{% endif %}
   <section class="card"><h2>Income and expenses</h2><div class="table-wrap"><table class="stack-sm"><thead><tr><th>Account</th><th class="num">This period</th><th class="num">Year to date</th></tr></thead><tbody>
     {% for r in s.income.income_rows %}<tr><td class="cell-title">{{ r.account }}</td><td class="num" data-label="Period">{{ r.total|cents }}</td><td></td></tr>{% endfor %}
     <tr><th>Income</th><th class="num">{{ s.income.income_total|cents }}</th><th class="num">{{ s.year_to_date.income_total|cents }}</th></tr>

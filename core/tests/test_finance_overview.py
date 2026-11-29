@@ -352,3 +352,36 @@ def test_action_rows_never_touch_the_tiles_below():
     assert ".form-actions + .grid, .form-actions + .stat, .quick-row + .grid" in css
     js = (Path(settings.BASE_DIR) / "regression/walkthrough.js").read_text()
     assert "buttons and boxes do not overlap or touch" in js
+
+
+def test_historic_data_and_insights_cards_link_for_the_board_not_owners(client, board):
+    # The owner asked where to import the finances: the Historic data page
+    # (D129) and Finance insights (D130) are cards on the Finance overview.
+    from ledger.tests import historic_helpers as h
+    from operations.models import ExpenseCategory
+
+    client.force_login(board)
+    html = client.get(reverse("finance_overview")).content.decode()
+    assert f'href="{reverse("historic_import")}"' in html
+    assert f'href="{reverse("finance_insights")}"' in html
+    assert "Bring in the figures from before the portal (management company reports)." in html
+    # After an import: the history and the last import's summary.
+    ExpenseCategory.objects.get_or_create(code="5100", defaults={"name": "Lawn care"})
+    batch = h.import_package(h.quarter(), "2026-07", "2026-09", board)
+    response = client.get(reverse("finance_overview"))
+    cards = {c["label"]: c for g in response.context["groups"] for c in g["cards"]}
+    status = cards["Historic data"]["status"]
+    assert status.startswith("History to September 2026, unaudited; last import ")
+    assert f"(2026-07 to 2026-09, {batch.counts['new']} new rows)" in status
+    # Switched off, the card goes.
+    features.set_feature("historic_import", False, actor=board)
+    html = client.get(reverse("finance_overview")).content.decode()
+    assert f'href="{reverse("historic_import")}"' not in html
+    # An owner gets neither card (no Finance overview, no historic pages).
+    owner = make_member(lots=[LotFactory()])
+    client.force_login(owner)
+    response = client.get(reverse("finance_overview"))
+    page = response.content.decode()
+    assert f'href="{reverse("historic_import")}"' not in page
+    assert f'href="{reverse("finance_insights")}"' not in page
+    assert client.get(reverse("historic_import")).status_code in (403, 404)

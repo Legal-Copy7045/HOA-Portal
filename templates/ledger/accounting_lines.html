@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Expense and income lines · {{ SITE_NAME }}{% endblock %}
+{% block title %}Expense and income lines · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "finance_overview" %}<a href="{% url 'accounting' %}">Accounting</a> / Expense and income lines</nav>
   <div class="page-head"><div><h1>Expense and income lines</h1><p class="subtitle">The chart's expense lines: the same list the budget, invoices and the reports use, so a line added here is on the budget page too. Income lines are the budget's income sources and the books' income categories.</p></div></div>

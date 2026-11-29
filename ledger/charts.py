@@ -103,8 +103,14 @@ def paired_bars(
     """Grouped bars: ``series`` is [(name, css class, values)], one value per
     label (money in and money out per month)."""
     head, tail = _open(title, desc)
-    hi = _nice(max([0, *(v for _n, _c, vals in series for v in vals)]))
-    parts, y = _axis(0, hi)
+    values = [v for _n, _c, vals in series for v in vals]
+    hi = _nice(max([0, *values]))
+    # A month whose net is below zero (credits and reversals larger than the
+    # month's charges, D139) gets a bar below the zero line, never hidden.
+    lo = min([0, *values])
+    if lo < 0:
+        lo = -_nice(-lo)
+    parts, y = _axis(lo, hi)
     n = max(1, len(labels))
     slot = (W - LEFT - RIGHT) / n
     bar = max(2.0, slot * 0.8 / max(1, len(series)))
@@ -115,9 +121,10 @@ def paired_bars(
         for k, (name, css, vals) in enumerate(series):
             v = vals[i]
             top = y(max(0, v))
+            bottom = y(min(0, v))
             parts.append(
                 f'<rect class="{css}" x="{x0 + bar * k:.1f}" y="{top:.1f}" width="{bar:.1f}" '
-                f'height="{max(0.0, y(0) - top):.1f}"><title>{escape(name)} '
+                f'height="{max(0.0, bottom - top):.1f}"><title>{escape(name)} '
                 f"{escape(labels[i])}: {escape(short_money(v))}</title></rect>"
             )
     parts += _x_labels(labels, xs)
@@ -214,22 +221,36 @@ def budget_bars(rows: list[dict], *, title: str, desc: str) -> SafeString:
     label_w = 190
     plot_w = W - label_w - RIGHT - 60
     hi = _nice(max([1, *(max(r["actual"], r["annual"] or 0) for r in rows)]))
+    # A category whose net is below zero (credits and reversals, D139) draws
+    # its bar to the left of a zero line, never hidden.
+    lo = min([0, *(r["actual"] for r in rows)])
+    if lo < 0:
+        lo = -_nice(-lo)
+    scale = plot_w / (hi - lo)
+    zero = label_w - lo * scale
     parts = _legend([("Spent so far", "c-out"), ("Budget for the time of year", "marker-key")])
+    if lo < 0:
+        parts.append(
+            f'<line class="zero" x1="{zero:.1f}" y1="{TOP}" x2="{zero:.1f}" '
+            f'y2="{TOP + row_h * max(1, len(rows))}"/>'
+        )
     for i, r in enumerate(rows):
         top = TOP + row_h * i
-        scale = plot_w / hi
+        actual = r["actual"]
+        bar_x = zero + min(0, actual) * scale
         parts.append(
             f'<text class="label" x="{label_w - 8}" y="{top + 15}" text-anchor="end">'
             f"{escape(r['label'][:32])}</text>"
-            f'<rect class="track" x="{label_w}" y="{top + 4}" '
+            f'<rect class="track" x="{zero:.1f}" y="{top + 4}" '
             f'width="{(r["annual"] or 0) * scale:.1f}" height="14"/>'
-            f'<rect class="{"c-over" if r.get("over") else "c-out"}" x="{label_w}" y="{top + 4}" '
-            f'width="{max(0, r["actual"]) * scale:.1f}" height="14"/>'
+            f'<rect class="{"c-over" if r.get("over") else "c-out"}" x="{bar_x:.1f}" '
+            f'y="{top + 4}" width="{abs(actual) * scale:.1f}" height="14">'
+            f"<title>{escape(r['label'][:32])}: {escape(short_money(actual))}</title></rect>"
             f'<text class="tick" x="{label_w + plot_w + 6}" y="{top + 15}">'
-            f"{escape(short_money(r['actual']))}</text>"
+            f"{escape(short_money(actual))}</text>"
         )
         if r.get("budget_ytd"):
-            mx = label_w + r["budget_ytd"] * scale
+            mx = zero + r["budget_ytd"] * scale
             parts.append(
                 f'<line class="marker" x1="{mx:.1f}" y1="{top}" x2="{mx:.1f}" y2="{top + 22}"/>'
             )

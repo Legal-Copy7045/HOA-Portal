@@ -57,6 +57,7 @@ AREAS = {
     "community.accountchangerequest": "Recorded deed (account change)",
     "ledger.resalerequest": "Resale certificate",
     "governance.recordsrequest": "Records request file",
+    "community.reviewphoto": "Vendor review photo",
 }
 ARC_FORM_LABELS = ("Signed acknowledgement form", "Signed sign-off form")
 

@@ -109,6 +109,9 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "help.checklist": "Use the getting-started checklist",
             "rolemap.view_simple": "See the simplified Who can do what page",
             "event.rsvp": "Answer an event RSVP or volunteer sign-up",
+            "vendor_review.view": "Read neighbors' reviews of businesses they hired",
+            "vendor_review.report": "Report a review to the board",
+            "vendor_review.write": "Write a review of a business you hired",
         },
     ),
     (
@@ -164,6 +167,10 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "survey.respond": "Answer a survey",
             "survey.manage": "Create and run any survey",
             "survey.committee_manage": "Run surveys for your own committee",
+            "vendor_review.queue": "See the vendor review moderation queue",
+            "vendor_review.moderate": "Approve, decline or hide a vendor review",
+            "vendor_review.merge": "Merge duplicate vendors in the community directory",
+            "vendor_review.manage": "Edit community vendors, link and set trades",
         },
     ),
     (
@@ -311,6 +318,7 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "books.close": "Close a period",
             "books.reopen_request": "Ask to reopen a closed period",
             "books.reopen_approve": "Approve reopening a closed period",
+            "books.basis_change": "Propose or agree a change of the reporting basis",
             "books.package": "Open the year-end package",
             "tax.view": "See the tax worksheet and 1099 files",
             "budget.manage": "Prepare and adopt the budget",
@@ -421,6 +429,7 @@ OWN_MATTER_ACTIONS = frozenset(
         "disbursement.issue",
         "disbursement.void",
         "special_assessment.levy",
+        "vendor_review.moderate",
     }
 )
 # Staff roles for whom the own-matter refusal applies (people with staff powers).
@@ -446,6 +455,7 @@ PREVIOUS_STEP = {
 ALWAYS_SECOND = {
     "seat.manage": "a second board member approves a new seat (after the start-up exception)",
     "records_retention.manage": "two board members dispose of records",
+    "books.basis_change": "a second board member agrees a change of the reporting basis",
 }
 
 # Two-person thresholds, read from the governing rules as they stand today:

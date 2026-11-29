@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Onboarding record: {{ vendor.name }} · {{ SITE_NAME }}{% endblock %}
+{% block title %}Onboarding record: {{ vendor.name }} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {% include "ledger/finance_nav.html" %}
   <div class="crumbs"><a href="{% url 'vendors' %}">Vendors</a> / <a href="{% url 'vendor_detail' vendor.pk %}">{{ vendor.name }}</a> / Onboarding record</div>

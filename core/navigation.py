@@ -242,6 +242,9 @@ SUBPAGES = {
     # policies and from each meeting page (the owner menu stays at 14).
     "resolutions": ["meetings_archive", "meetings_archive_meeting", "archive_resolutions"],
     "people": ["access_review"],
+    # D140: writing, one's own reviews and a business's page open from the list.
+    "vendor_reviews": ["vendor_review_write", "vendor_review_mine"],
+    "vendor_review_moderation": ["vendor_review_merge"],
     "lot_list": ["invitations"],
     "tasks": ["compliance"],
     # Committee workspaces open from Board and committees (WT-008).
@@ -277,6 +280,7 @@ SUBPAGES = {
         "books_coding",
         "tax_worksheet",
         "year_end_package",
+        "books_basis",
         "special_assessments",
         "payment_plans",
         "reimbursements",
@@ -353,6 +357,8 @@ SECTIONS = [
             ("Community projects", "community_projects", "wrench", "capital_project.view_summary"),
             ("Community info", "community_info", "info", HUB),
             ("Common area bookings", "reservations", "calendar", "reservation.view"),
+            # Residents' reviews of businesses they hired (D140, optional feature).
+            ("Vendor reviews", "vendor_reviews", "wrench", "vendor_review.view"),
         ],
     ),
     (
@@ -386,6 +392,9 @@ SECTIONS = [
             ("Announcements", "announcements?manage=1", "megaphone", "announcement.publish"),
             ("Calendar", "calendar?manage=1", "calendar", "meeting.manage"),
             ("Documents", "documents?manage=1", "folder", "document.manage"),
+            # D140: the board checks each vendor review before it shows; Merge
+            # vendors opens from it (SUBPAGES). The manager sees, never decides.
+            ("Review moderation", "vendor_review_moderation", "flag", "vendor_review.queue"),
         ],
     ),
     (
@@ -754,7 +763,7 @@ def page_side(request) -> str | None:
 # survey is cast and read in Homeowner Mode and managed in Board Mode (D116).
 NEUTRAL_PREFIXES = ("votes", "elections", "surveys")
 # Board pages reached from My items and the dashboard rather than the menu.
-BOARD_ONLY_PAGES = frozenset({"approvals", "decisions"})
+BOARD_ONLY_PAGES = frozenset({"approvals", "decisions", "vendor_review_vendor_edit"})
 
 
 @functools.lru_cache(maxsize=1)

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Pay online · {{ SITE_NAME }}{% endblock %}
+{% block title %}Pay online · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'my_account' %}">My account</a> / Pay online</div>
   <div class="page-head"><div><h1>Pay online</h1><p class="subtitle">{{ lot.label }}. You pay on Stripe's secure page; the portal never sees your card or bank details.</p></div></div>

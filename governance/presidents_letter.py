@@ -45,6 +45,7 @@ from audit.services import record_event
 from core import pdf
 from core.policy import SYSTEM, can, require
 from core.scoping import system_access
+from core.site_name import short_name
 from governance import letter_draft, letter_facts
 from governance.models_letter import (
     ApprovalDecision,
@@ -814,7 +815,7 @@ def send_emails(published_id: int) -> dict:
             f"{link}\n\n-- \n{settings.SITE_NAME}"
         )
         html = email_html(published, link)
-        subject = f"[{settings.SITE_NAME}] {published.title}"
+        subject = f"[{short_name()}] {published.title}"
         sent = 0
         with mail_kind(NOTICE), mail_about("presidents_letter", published.pk):
             for address in emails:

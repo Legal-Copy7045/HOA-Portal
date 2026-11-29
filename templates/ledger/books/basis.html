@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Reporting basis · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'financial_statements' %}">Financial statements</a> / Reporting basis</div>
+  <div class="page-head"><div><h1>Reporting basis</h1>
+    <p class="subtitle">The association's official basis for each fiscal year. The statements, the year-end package, the annual accounting, budget against actual, the tax worksheet and owners' figures use it; the other basis stays available as a supplementary view.</p></div></div>
+  <section class="card" data-testid="basis-years"><h2>By fiscal year</h2>
+    <div class="table-wrap"><table class="stack-sm"><thead><tr><th>Fiscal year</th><th>Official basis</th><th>Citation</th></tr></thead><tbody>
+      {% for y in years %}<tr><td class="cell-title">{{ y.fiscal_year }}{% if y.under_way %} <span class="small muted">under way</span>{% endif %}{% if y.closed %} <span class="small muted">closed</span>{% endif %}</td><td data-label="Basis">{{ y.label }}</td><td data-label="Citation" class="small">{{ y.citation }}</td></tr>{% endfor %}
+    </tbody></table></div>
+    <ul class="list small">{% for b, label in bases %}<li><span class="grow"><strong>{{ label }}:</strong> {{ descriptions|get_item:b }}</span></li>{% endfor %}</ul>
+    <p class="small muted">A change takes effect from the next fiscal year only, never for a year under way or closed. It needs two board members, each with a fresh passkey or authenticator check. A change of the tax return's accounting method may need the IRS's consent: confirm with your preparer.</p>
+  </section>
+  {% if pending %}<section class="card" data-testid="basis-pending"><h2>Waiting for a second board member</h2>
+    <p>{{ labels|get_item:pending.basis }} from fiscal year {{ pending.fiscal_year }} · proposed {{ pending.proposed_at|date:"M j, Y" }} · {{ pending.citation }}{% if pending.note %} · {{ pending.note }}{% endif %}</p>
+    {% if can_change %}<form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="change" value="{{ pending.pk }}"><div><label for="bn">Note</label><input id="bn" name="note"></div>
+      {% if can_agree %}<button type="submit" name="action" value="agree">Agree</button>{% endif %}<button type="submit" name="action" value="decline" class="danger">{% if can_agree %}Decline{% else %}Withdraw{% endif %}</button></form>{% endif %}
+  </section>{% elif can_change %}<section class="card" data-testid="basis-propose"><h2>Change the basis from fiscal year {{ next_year }}</h2>
+    <form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="action" value="propose"><input type="hidden" name="fiscal_year" value="{{ next_year }}">
+      <div><label for="bb">Basis</label><select id="bb" name="basis">{% for b, label in bases %}<option value="{{ b }}">{{ label }}</option>{% endfor %}</select></div>
+      <div><label for="bc">Citation<span class="required-mark" aria-hidden="true">*</span></label><input id="bc" name="citation" required maxlength="200"><p class="help">The board resolution, and the preparer's advice.</p></div>
+      <div><label for="bnote">Note</label><input id="bnote" name="note" maxlength="500"></div>
+      <div class="form-actions"><button type="submit">Propose</button></div></form>
+  </section>{% endif %}
+  {% if can_change and not fresh %}<p class="small">{% icon "lock" %} <a href="{{ fresh_url }}">Confirm it's you</a> before proposing or agreeing.</p>{% endif %}
+  {% if history %}<section class="card"><h2>History</h2><ul class="list small">{% for c in history %}<li><span class="grow">{{ labels|get_item:c.basis }} from fiscal year {{ c.fiscal_year }} · proposed {{ c.proposed_at|date:"M j, Y" }} · {{ c.citation }}</span><span>{% if c.decision %}{% if c.decision.agreed %}agreed {{ c.decision.decided_at|date:"M j, Y" }}{% else %}declined{% endif %}{% else %}waiting{% endif %}</span></li>{% endfor %}</ul></section>{% endif %}
+{% endblock %}

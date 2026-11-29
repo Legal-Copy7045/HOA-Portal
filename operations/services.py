@@ -327,6 +327,90 @@ def _fully_paid(obj, actor):
     return None if paid_cents(obj) >= obj.amount_cents else "Not fully paid yet."
 
 
+def _accrue(obj, actor) -> None:
+    """D138: an approved invoice goes into the accrual books."""
+    from ledger import services as ledger_services
+
+    ledger_services.accrue_invoice(obj, actor=actor)
+
+
+def _reverse_accrual(why):
+    def after(obj, actor) -> None:
+        from ledger import services as ledger_services
+
+        ledger_services.reverse_invoice_accrual(obj, actor=actor, why=why)
+
+    return after
+
+
+def void_own_matter(invoice: Invoice, actor) -> str | None:
+    """D138, D65: why voiding this approved invoice is the actor's own
+    matter, or None. Own: the vendor's conflict disclosure names them
+    (``Invoice.conflict_of_interest``), they entered (submitted) it, or it
+    pays an expense reimbursement they claimed."""
+    if actor is SYSTEM or actor is None:
+        return None
+    if conflicts.own_matter(actor, invoice):
+        return conflicts.note_for(invoice, actor)
+    if invoice.entered_by_id == actor.pk:
+        return "You entered this invoice: another board member voids it."
+    from operations.reimbursements import claim_for_invoice
+
+    claim = claim_for_invoice(invoice)
+    if claim is not None and conflicts.own_matter(actor, claim):
+        return "This invoice pays your own expense claim: another board member voids it."
+    return None
+
+
+def _nothing_paid(obj, actor):
+    """D138: an approved invoice is voided only while nothing is paid on it,
+    an expense reimbursement only from its claim, and never by a board
+    member whose own matter it is (D65)."""
+    from operations.models import ReimbursementInvoice
+
+    own = void_own_matter(obj, actor)
+    if own:
+        return conflicts.OwnMatter(own)
+    if ReimbursementInvoice.objects.filter(invoice_id=obj.pk).exists():
+        return NotForYou("An expense reimbursement is handled from its claim.")
+    if paid_cents(obj):
+        return "Part of this invoice is paid: void the payment first."
+    return None
+
+
+def void_approved(invoice: Invoice, *, note: str, actor, request=None) -> Invoice:
+    """D138: one board member voids an approved, unpaid invoice with a note
+    (never their own matter, refused and audited); the accrual is reversed
+    and every board member is told who voided which invoice, the amount and
+    the note."""
+    from core.delayed import name, tell_board
+    from core.money import format_cents
+
+    require(actor, "invoice.approve")
+    own = void_own_matter(invoice, actor)
+    if own:
+        conflicts.audit_refusal(
+            actor, invoice, area="invoice", action="void_approved", request=request
+        )
+        raise OperationsError(own)
+    with transaction.atomic():
+        invoice = INVOICE.apply(invoice, "void_approved", actor=actor, note=note, request=request)
+        tell_board(
+            "Approved invoice voided",
+            f"{name(actor)} voided approved invoice {invoice.number} from "
+            f"{invoice.vendor.name} for {format_cents(invoice.amount_cents)}.\n\n"
+            f"Note: {note.strip()[:500]}\n\nThe books reverse its cost in the open month.",
+            reverse_url("invoice_detail", invoice.pk),
+        )
+    return invoice
+
+
+def reverse_url(name: str, pk: int) -> str:
+    from django.urls import reverse
+
+    return reverse(name, args=[pk])
+
+
 INVOICE = Workflow(
     "invoice",
     [
@@ -347,6 +431,7 @@ INVOICE = Workflow(
             "Approved",
             confirm="Approve this invoice for payment?",
             guard=_enough_approvals,
+            after=_accrue,
         ),
         Transition(
             "reject",
@@ -357,6 +442,7 @@ INVOICE = Workflow(
             confirm="Reject this invoice? It will not be paid.",
             guard=_not_entrant,
             note_required=True,
+            after=_reverse_accrual("declined"),
         ),
         Transition(
             "mark_paid",
@@ -387,6 +473,20 @@ INVOICE = Workflow(
             "Void",
             confirm="Void this invoice? It stays on record but can't be paid.",
             note_required=True,
+            after=_reverse_accrual("voided"),
+        ),
+        # D138: an approved invoice not yet paid can be voided by a board
+        # member; its accrual is reversed in the open month.
+        Transition(
+            "void_approved",
+            {"approved"},
+            "void",
+            "invoice.approve",
+            "Void the approved invoice",
+            confirm="Void this approved invoice? It will not be paid; the books reverse its cost.",
+            guard=_nothing_paid,
+            note_required=True,
+            after=_reverse_accrual("voided"),
         ),
     ],
     # The stage tracker (D99).
@@ -414,12 +514,16 @@ def create_invoice(
     description: str = "",
     work_order=None,
     contract=None,
+    fund: str = "operating",
+    covers_from=None,
+    covers_months: int | None = None,
     actor,
     request=None,
 ) -> Invoice:
     require(actor, "invoice.enter")
     if amount_cents <= 0 or not number.strip():
         raise OperationsError("An invoice needs a number and a positive amount.")
+    fund, covers_from, covers_months = _books_details(fund, covers_from, covers_months)
     if contract is not None and contract.vendor_id != vendor.pk:
         raise OperationsError("That contract is with a different vendor.")
     try:
@@ -434,6 +538,9 @@ def create_invoice(
                 description=description,
                 work_order=work_order,
                 contract=contract,
+                fund=fund,
+                covers_from=covers_from,
+                covers_months=covers_months,
                 entered_by=actor,
             )
     except IntegrityError as exc:
@@ -444,6 +551,61 @@ def create_invoice(
         request=request,
         target=invoice,
         metadata={"amount_cents": amount_cents},
+    )
+    return invoice
+
+
+INVOICE_FUNDS = ("operating", "reserve")
+
+
+def _books_details(fund, covers_from, covers_months):
+    """D138: the fund and the period a cost covers, checked."""
+    fund = fund or "operating"
+    if fund not in INVOICE_FUNDS:
+        raise OperationsError("Choose the operating or the reserve fund.")
+    if covers_months in (None, "", 0) and covers_from is None:
+        return fund, None, None
+    if covers_from is None or not covers_months:
+        raise OperationsError(
+            "For a cost covering a period, give both its first month and the number of months."
+        )
+    try:
+        covers_months = int(covers_months)
+    except (TypeError, ValueError) as exc:
+        raise OperationsError("The number of months is a whole number.") from exc
+    if not 1 <= covers_months <= 60:
+        raise OperationsError("A cost can cover 1 to 60 months.")
+    return fund, covers_from.replace(day=1), covers_months
+
+
+def set_books_details(
+    invoice: Invoice,
+    *,
+    fund: str,
+    covers_from=None,
+    covers_months: int | None = None,
+    actor,
+    request=None,
+) -> Invoice:
+    """The fund and the period covered, while the invoice is a draft or
+    awaiting approval (frozen into the accrual books on approval, D138)."""
+    require(actor, "invoice.enter")
+    fund, covers_from, covers_months = _books_details(fund, covers_from, covers_months)
+    with transaction.atomic():
+        invoice = Invoice.objects.select_for_update().get(pk=invoice.pk)
+        if invoice.state not in ("draft", "pending_approval"):
+            raise OperationsError(
+                "The fund and period are fixed once the invoice is approved: void it and enter "
+                "it again to change them."
+            )
+        invoice.fund, invoice.covers_from, invoice.covers_months = fund, covers_from, covers_months
+        invoice.save(update_fields=["fund", "covers_from", "covers_months"])
+    record_event(
+        "invoice.books_details_set",
+        actor=actor,
+        request=request,
+        target=invoice,
+        metadata={"fund": fund, "months": covers_months or 0},
     )
     return invoice
 

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}History · {{ timeline.title }} · {{ SITE_NAME }}{% endblock %}
+{% block title %}History · {{ timeline.title }} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{{ timeline.back_url }}">{{ timeline.label }}: {{ timeline.title }}</a> / History</div>
   <div class="page-head"><div><h1>History</h1><p class="subtitle">Everything recorded about this {{ timeline.label|lower }}, newest first{% if timeline.staff %}: steps, files, messages, money and the audit trail{% else %}: the steps, files, messages and money you can see{% endif %}.{% if timeline.kind == "election" %} Ballots appear only as counts per day: never which home or how it voted.{% endif %}</p></div></div>

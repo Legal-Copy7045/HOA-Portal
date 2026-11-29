@@ -71,6 +71,7 @@ MODULES = (
     "ledger.batch_approvals",
     "operations.batch_approvals",
     "core.decision_kinds",
+    "community.batch_vendor_reviews",
 )
 
 

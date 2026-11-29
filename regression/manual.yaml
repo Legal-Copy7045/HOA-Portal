@@ -748,3 +748,31 @@
   check: "A signing sent to the treasurer and a board member without an office: each signing page shows 'You are signing as: Treasurer, <association name>' or 'Director, <association name>' before Sign; the certificate of completion in the signed PDF shows the same 'Signing as' line under each signer, and Verify a signed document (the signed copy, and the signing ID as a board member) lists it; an earlier signed PDF is unchanged and still verifies as genuine (D142)."
   steps: "POC, fictional data; record a treasurer; Signatures -> Send for signature to the treasurer and another board member; sign as each; open the signed PDF in a reader; verify the copy and the ID; verify a signed PDF made before this release."
   last: ""
+- key: treasurer checks an accrual month against the bank
+  check: "For a closed month on the accrual basis, the treasurer takes Financial statements (Basis: Accrual) and the bank statements of every account: each fund's reconciling lines (From the accrual balance sheet to the bank) start from the bank's closing balances, the uncleared items match the month's reconciliation on Month and year close, and receivables, prepaid expenses and accounts payable match the homes that owe, the prepaid invoices still being spread and the approved invoices not yet paid; the lines end at the fund's accrual balance. The same month on Modified cash says Supplementary — not the association's reporting basis (D138)."
+  steps: "POC, fictional data, books set up with an approved unpaid invoice, a prepaid insurance invoice covering 12 months and one uncleared check; Finance -> Financial statements -> the month, Basis Accrual; compare with the bank statements and Month and year close; then Basis Modified cash, the PDF and the CSV."
+  last: ""
+- key: reporting basis change by two board members
+  check: "A board member proposes Modified cash from next fiscal year on Reporting basis after a fresh passkey check; a second board member sees it on My items and agrees after their own passkey check; the current year stays on accrual and the setup wizard's Books and close step shows both years (D138)."
+  steps: "POC, two board logins with passkeys; Financial statements -> Reporting basis; then propose Accrual back for the next year and decline it."
+  last: ""
+- key: vendor review moderation on a phone
+  check: "On a phone, a board member opens Review moderation from My items, reads the disclaimer and guidelines, approves one review and declines another with a reason; the writer gets the email and sees the reason on My reviews; buttons are easy to tap and nothing scrolls sideways."
+  steps: "Demo POC: sign in as a resident (owner), Vendor reviews -> Write a review for a listed business; then as a board member on a phone: My items -> Review moderation -> Approve, then Decline with a reason; then as the writer open My reviews."
+  last: ""
+- key: vendor review merge on a phone
+  check: "On a phone, a board member merges the two Hartley plumbing entries: ticks both, picks the one to keep, gives a reason and confirms; the reviews appear under one business, the old name still finds it, the old link opens the surviving page, and Split back out works."
+  steps: "Demo POC: board member -> Review moderation -> Merge vendors; then Vendor reviews, search the merged name, open the old vendor link; then Split back out."
+  last: ""
+- key: vendor review photo location removed
+  check: "A person adds a photo taken on a phone with location turned on to a review; after the board approves it, the photo shown on the vendor page (saved or opened in a viewer that shows file details) carries no location, camera or date, is upright and is no larger than about 1600 pixels."
+  steps: "Demo POC: on a phone with Camera location on, take a photo; as a resident open My reviews -> Add a photo; as a board member approve it on Review moderation; open the vendor page, tap the thumbnail, save the picture and look at its details (Photos app info, or an EXIF viewer) for GPS, camera model and date."
+  last: ""
+- key: short name in the menu
+  check: "With a 24-character short name set in Community details, the sidebar brand and the phone drawer show it on one line (an ellipsis, never two lines, the full name on hover), the phone top bar logo reads it aloud, the browser tab ends with it, and an emailed notice starts with [short name]; a letter, statement and certificate still print the legal name. Cleared, everything reads the site name again."
+  steps: "POC, fictional data; Community details -> Short name 'Oak Creek Farms HOA 24 chars' (24 characters); check the sidebar at desktop width and a 390 px phone; send a test notice; open a statement PDF."
+  last: ""
+- key: dashboard zone spacing on a phone
+  check: "On a 390 px phone and a desktop, a board member's Your home zone and an owner-with-office's Board zone show one heading (the coloured band, not repeated by a card), the same inset on all four sides, the same gap between every card and row, no card touching the zone's border, the More link at the end of the zone's top with the same inset and a full-size tap target, and Latest news and Coming up as two equal columns of equal height on a desktop and stacked on a phone, with no sideways scroll."
+  steps: "POC, fictional data; sign in as a board member with a home; Homeowner Mode and Board Mode; resize to 390 px."
+  last: ""

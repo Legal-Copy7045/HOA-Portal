@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Key change · {{ SITE_NAME }}{% endblock %}
+{% block title %}Key change · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'system_status' %}">System status</a> / Keys and connections / Change</div>
   <div class="page-head"><div><h1>{{ svc.label|default:change.service }}: {{ change.get_kind_display|lower }}</h1>

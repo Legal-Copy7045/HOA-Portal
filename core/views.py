@@ -13,6 +13,7 @@ from core import policy
 from core.health import CLEARABLE as health_clearable
 from core.health import SCAN_ALERT_MINUTES, SCAN_STUCK_MINUTES, run_checks
 from core.health import resources as health_resources
+from core.site_name import short_name
 
 
 @require_GET
@@ -280,18 +281,20 @@ def _send_test_email(request):
     from django.shortcuts import redirect
 
     from audit.services import record_event
-    from core.email import EmailUnavailable
+    from core.email import EmailUnavailable, send_failure_words
 
     ok = True
+    reason = ""
     try:
         send_mail(
-            f"[{settings.SITE_NAME}] Test email",
+            f"[{short_name()}] Test email",
             "This is a test email from the portal. If you can read it, outgoing email works.",
             None,
             [request.user.email],
         )
-    except EmailUnavailable:
+    except EmailUnavailable as exc:
         ok = False
+        reason = send_failure_words(exc.__cause__)
     record_event("system.test_email_sent", actor=request.user, request=request, metadata={"ok": ok})
     if ok:
         where = "the redirect inbox" if settings.EMAIL_REDIRECT_ALL_TO else "your email address"
@@ -299,8 +302,13 @@ def _send_test_email(request):
     else:
         messages.error(
             request,
-            "The mail server refused or did not answer. Check the email settings on Keys and "
-            "connections (see Outgoing email below) and try again.",
+            (
+                f"The test email was not sent: {reason}."
+                if reason
+                else "The mail server refused or did not answer."
+            )
+            + " Check the email settings on Keys and connections (see Outgoing email below) "
+            "and try again.",
         )
     if request.POST.get("next") == "server_tasks":
         return redirect("server_tasks")

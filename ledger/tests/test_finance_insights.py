@@ -246,9 +246,33 @@ def test_charts_are_inline_svg_with_no_outside_request(client, w):
             assert "<title id=" in svg and "<desc id=" in svg and 'role="img"' in svg
 
 
-def test_every_month_carries_its_basis_and_the_pages_show_each_side(client, w):
+def test_portal_months_use_the_official_basis_so_accrual_history_matches(client, w):
     # The fixture's history is a version 2 package on the accrual basis; the
-    # portal's books here are on the modified cash basis (statements.BASIS).
+    # portal's books are on the official basis (D138: accrual by default),
+    # so historic and portal months show the same basis and nothing is mixed.
+    assert insights.portal_basis() == "accrual"
+    series = insights.months(datetime.date(2026, 7, 1), datetime.date(2026, 10, 1))
+    assert [m.basis for m in series] == ["accrual"] * 4
+    ctx = insights.board_view(TODAY)
+    note = ctx["sources"]
+    assert note["historic_basis"] == "accrual basis"
+    assert note["live_basis"] == "accrual basis" and not note["mixed"]
+    assert ctx["basis_line"] == (
+        "Basis: historic figures: accrual basis; the portal's books: accrual basis."
+    )
+    year = ctx["years"][-1]
+    assert not year["mixed_basis"] and year["basis"] == "accrual basis"
+    client.force_login(w["board"])
+    for name in ("money_stands", "finance_insights"):
+        page = client.get(reverse(name)).content.decode()
+        assert escape(ctx["basis_line"]) in page, name
+        assert "bases differ" not in page, name
+
+
+def test_every_month_carries_its_basis_and_the_pages_show_each_side(client, w, monkeypatch):
+    # The official basis for the portal's year set to modified cash (a board
+    # change, D138): the accrual history then differs and the pages say so.
+    monkeypatch.setattr("ledger.books.basis.official_for", lambda day: "modified_cash")
     assert insights.portal_basis() == "modified_cash"
     series = insights.months(datetime.date(2026, 7, 1), datetime.date(2026, 10, 1))
     assert [m.basis for m in series] == ["accrual", "accrual", "accrual", "modified_cash"]
@@ -399,3 +423,85 @@ def test_the_demo_history_is_three_years_that_meet_the_books_at_go_live(db):
     assert insights.one_off_accounts() == {"4900 Other owner charges"}
     rows = view.package.all_rows()
     assert not any(pk.looks_personal(r.values.get("description", "")) for r in rows)
+
+
+def test_insights_render_with_a_negative_net(client, w):
+    """Credits and reversals are negative amounts on their own category
+    (owner decision 2026-11-29, D139): a category whose net is below zero is
+    shown as such on both pages and in their charts, never hidden."""
+    from ledger.historic import services as historic
+
+    credits = {
+        "lines": [
+            h.line(
+                "2026-08",
+                "operating",
+                "expense",
+                "snow-removal",
+                "-2050.00",
+                description="Snow removal charge partly backed out",
+            ),
+            h.line("2026-09", "operating", "income", "other", "-24.73"),
+        ]
+    }
+    # Miscellaneous income gets its own chart line, apart from assessments.
+    assessments = historic.mapping()[("income", "assessments")]
+    other_line = next(a for a in historic.chart_accounts()["income"] if a != assessments)
+    historic.save_mapping(side="income", code="other", account=other_line, actor=SYSTEM)
+    h.import_package(credits, "2026-08", "2026-09", SYSTEM)
+    maps = historic.mapping()
+    snow = historic.account_for({"kind": "expense", "category_code": "snow-removal"}, maps)
+    other = historic.account_for({"kind": "income", "category_code": "other"}, maps)
+    ctx = insights.board_view(TODAY)
+    rows = {r["label"]: r for r in ctx["seasonal_expense"]}
+    assert rows[snow]["actual"] == -205000
+    assert any(r["label"] == other and r["actual"] == -2473 for r in ctx["seasonal_income"])
+    yoy = {r["label"]: r["values"] for r in ctx["yoy"]["expense"]}
+    assert -205000 in yoy[snow]
+    assert 'class="zero"' in str(ctx["chart_spend"])
+    assert escape(charts.short_money(-205000)) in str(ctx["chart_spend"])
+    client.force_login(w["board"])
+    for name in ("money_stands", "finance_insights"):
+        response = client.get(reverse(name))
+        assert response.status_code == 200, name
+        assert "-$2,050.00" in response.content.decode(), name
+
+
+_RECT = re.compile(r'<rect class="c-out"[^>]* y="([\d.]+)"[^>]* height="([\d.]+)"')
+
+
+def _rects(svg: str) -> list[tuple[float, float]]:
+    return [(float(y), float(height)) for y, height in _RECT.findall(svg)]
+
+
+def test_charts_draw_a_negative_bar_below_zero():
+    svg = str(
+        charts.paired_bars(
+            ["Jul", "Aug"],
+            [("Money out", "c-out", [100000, -50000])],
+            title="t",
+            desc="d",
+        )
+    )
+    zero = float(re.search(r'<line class="zero" x1="[\d.]+" y1="([\d.]+)"', svg).group(1))
+    (up_y, up_h), (down_y, down_h) = _rects(svg)[:2]  # the last is the legend key
+    assert up_h > 0 and abs(up_y + up_h - zero) < 0.2
+    assert down_h > 0 and abs(down_y - zero) < 0.2
+    assert "-$500" in svg
+    bars = str(
+        charts.budget_bars(
+            [
+                {"label": "Snow removal", "actual": -205000, "budget_ytd": 0, "annual": 0},
+                {"label": "Lawn care", "actual": 200000, "budget_ytd": 250000, "annual": 600000},
+            ],
+            title="t",
+            desc="d",
+        )
+    )
+    zero_x = float(re.search(r'<line class="zero" x1="([\d.]+)"', bars).group(1))
+    widths = re.findall(r'<rect class="c-out" x="([\d.]+)" y="[\d.]+" width="([\d.]+)"', bars)
+    # The first is the legend key.
+    (neg_x, neg_w), (pos_x, pos_w) = [(float(x), float(wd)) for x, wd in widths[1:]]
+    assert neg_w > 0 and abs(neg_x + neg_w - zero_x) < 0.2
+    assert pos_w > 0 and abs(pos_x - zero_x) < 0.2
+    assert "-$2.0k" in bars

@@ -122,6 +122,7 @@ AREA_NAV = {
     "Setup": "community_settings",
     "Paper mail": "paper_mail",
     "Signatures": "signatures",
+    "Review moderation": "vendor_review_moderation",
     "Incidents": "sysadmin_activity",
     # Not in the sidebar: counted only in My items' own total.
     "Keys and connections": "",
@@ -155,6 +156,7 @@ AREA_ICONS = {
     "Setup": "sliders",
     "Paper mail": "mail",
     "Signatures": "pencil",
+    "Review moderation": "flag",
     "Incidents": "alert",
     "Keys and connections": "key",
     "Security": "lock",
@@ -187,6 +189,7 @@ AREAS = [
     "People",
     "Paper mail",
     "Signatures",
+    "Review moderation",
     "Incidents",
     "Keys and connections",
     "Security",
@@ -789,6 +792,11 @@ def items_for(user) -> list[Item]:
         from ledger.books.close import board_items as books_items
 
         out.extend(books_items(user))
+    # The official reporting basis (D138): a change waiting for a second board member.
+    if can(user, "books.basis_change"):
+        from ledger.books.basis import board_items as basis_items
+
+        out.extend(basis_items(user))
     # Finance gaps (D75-D77): special assessment notices, payment plans to
     # approve or with a missed installment, reimbursements to approve or pay.
     from core import features as _features
@@ -1168,6 +1176,7 @@ def items_for(user) -> list[Item]:
     # Finance options (D81-D85): each module's own items, only with its
     # feature on (the path check below hides them too).
     out.extend(_finance_option_items(user))
+    out.extend(_vendor_review_items(user))
     # Documents waiting for this person's signature, and the sender's
     # declined envelopes (D121).
     if _feat.enabled("esign"):
@@ -1202,6 +1211,57 @@ def items_for(user) -> list[Item]:
 
     states = features.states()  # one query, not one per item (optimization A9)
     return [i for i in out if features.path_enabled(i.url, states_=states)]
+
+
+def _vendor_review_items(user) -> list[Item]:
+    """Community vendor reviews waiting for this board member (D140): each new
+    review, new business or edit (also on "Decisions waiting for you"), and each
+    reported review. Never one's own household's review."""
+    from core import conflicts, features
+
+    if not features.enabled("vendor_reviews") or not policy.can(user, "vendor_review.moderate"):
+        return []
+    from community import vendor_reviews
+
+    url = reverse("vendor_review_moderation")
+    out: list[Item] = []
+    for review in vendor_reviews.awaiting_decision(user):
+        if conflicts.own_matter(user, review):
+            continue
+        if not vendor_reviews.text_waiting(review):
+            title = f"New photo on a review of {review.vendor.name}"
+        elif vendor_reviews.is_new_business(review):
+            title = f"New business and review: {review.vendor.name}"
+        elif review.shown_revision_id:
+            title = f"Edit of a review of {review.vendor.name}"
+        else:
+            title = f"New review of {review.vendor.name}"
+        out.append(
+            Item(
+                "Review moderation",
+                title,
+                "Waiting for a board member's decision",
+                url,
+                "warning",
+                # Photos are decided on the page, one by one; the list decides text.
+                decision=("vendor_review", review.pk)
+                if vendor_reviews.text_waiting(review)
+                else (),
+            )
+        )
+    for review in vendor_reviews.open_reports(user):
+        if conflicts.own_matter(user, review):
+            continue
+        out.append(
+            Item(
+                "Review moderation",
+                f"Reported review of {review.vendor.name}",
+                "Still showing until the board decides to keep or hide it",
+                url,
+                "warning",
+            )
+        )
+    return out
 
 
 def _finance_option_items(user) -> list[Item]:

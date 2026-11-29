@@ -138,12 +138,12 @@ def cash_locator() -> CashLocator:
 # --- Balances by fund and account -------------------------------------------------------------
 
 
-def journal(start: datetime.date, end: datetime.date) -> list[JLine]:
+def journal(start: datetime.date, end: datetime.date, basis: str = "modified_cash") -> list[JLine]:
     from ledger.accounting import journal_lines
 
     if end < start:
         return []
-    return journal_lines(start, end)
+    return journal_lines(start, end, basis)
 
 
 def with_interfund(lines: list[JLine]) -> list[JLine]:
@@ -286,22 +286,24 @@ def opening_lines() -> list[JLine]:
 
 
 @internal("books: balances_as_of")
-def balances_as_of(as_of: datetime.date) -> Balances:
-    """The trial balance at the end of ``as_of`` (from the books' start)."""
+def balances_as_of(as_of: datetime.date, basis: str = "modified_cash") -> Balances:
+    """The trial balance at the end of ``as_of`` (from the books' start), on
+    the modified cash basis or, with ``basis="accrual"``, the accrual one
+    (D138)."""
     start = funds.books_start()
     if start is None or as_of < start:
         return Balances({}, {})
-    return sum_lines(opening_lines() + journal(start + datetime.timedelta(days=1), as_of))
+    return sum_lines(opening_lines() + journal(start + datetime.timedelta(days=1), as_of, basis))
 
 
 @internal("books: activity")
-def activity(start: datetime.date, end: datetime.date) -> Balances:
+def activity(start: datetime.date, end: datetime.date, basis: str = "modified_cash") -> Balances:
     """What moved between ``start`` and ``end`` (inclusive), within the books."""
     first = funds.books_start()
     if first is None:
         return Balances({}, {})
     start = max(start, first + datetime.timedelta(days=1))
-    return sum_lines(journal(start, end))
+    return sum_lines(journal(start, end, basis))
 
 
 # --- Each bank account's cash book ------------------------------------------------------------

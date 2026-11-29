@@ -6,6 +6,38 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.51.0 — 2026-11-29
+
+Action needed: after installing, check Finance → Statements → Reporting basis shows accrual for
+this fiscal year; mark reserve-fund invoices as "Reserve fund" when entering them (the form hints
+when a reserve category is used). If you use vendor reviews, turn them on in the setup wizard.
+
+Money
+- Accrual is the official reporting basis (D138): approved invoices are owed to vendors (accounts
+  payable per fund) until paid; prepaid costs (an invoice covering months) are spread over them;
+  every statement shows its basis and modified cash stays as a labelled supplementary view; the
+  basis for a fiscal year changes only from the next year, by two board members. Voiding an
+  approved, unpaid invoice: one board member, never their own matter, the board told.
+- Historic import: credits and reversals as negative amounts on their own income or expense
+  category, listed on the preview (D139); the Historic data card on the Finance overview.
+
+Community
+- Vendor reviews (D140, optional, off by default): residents review businesses they've used, with
+  up to 4 photos (location removed, resized); the board approves before anything shows; duplicate
+  businesses merge; a disclaimer that reviews are residents' own opinions.
+
+Everyone
+- Dashboard: one even inset and gap in each zone, one heading, equal Latest news and Coming up.
+- A short name for the portal (Community details), used in the menu, tab titles and email subjects.
+- Keys and connections: Livepatch shows as set up when the server has it on; the Django secret key
+  row no longer says Missing; a failed test email says why.
+
+Development
+- The gate checks migrations with the test settings and runs as CI does; the secrets scanner's
+  allowance holds three exact published values only (D143).
+- Released without a full check, at the owner's request (regression/waivers.yaml); the full check
+  follows now, with its fixes in 0.51.1.
+
 ## 0.50.0 — 2026-11-29
 
 Action needed: after installing, wait for the next nightly backup before the first disaster

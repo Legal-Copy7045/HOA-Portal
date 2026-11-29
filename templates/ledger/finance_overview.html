@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Finance overview · {{ SITE_NAME }}{% endblock %}
+{% block title %}Finance overview · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {% include "ledger/finance_nav.html" %}
   <div class="page-head"><div><h1>Finance overview</h1><p class="subtitle">Every part of the association's money in one place: where each stands, and what waits on you there.{% if waiting %} <strong>{{ waiting }} waiting on you</strong> in all.{% endif %}</p></div>

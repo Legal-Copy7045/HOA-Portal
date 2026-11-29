@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Check the register · {{ SITE_NAME }}{% endblock %}
+{% block title %}Check the register · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="page-head"><div><h1>Check the register</h1>
     <p class="subtitle">{{ record.get_kind_display }} uploaded {{ record.uploaded_at|short_date }}. Nothing has been written yet.</p></div>

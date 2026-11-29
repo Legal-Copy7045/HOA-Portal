@@ -274,6 +274,40 @@ REGISTRY: dict[str, RuleSpec] = {
         RuleSpec(
             "records.response_days", "Days to respond to a records request", DAYS, None, "Records"
         ),
+        RuleSpec(
+            "vendor_reviews.per_day",
+            "New vendor reviews each person may write in a day",
+            INT,
+            "3",
+            "Vendor reviews",
+            "Keeps one person from filling the board's queue. Edits of a review are limited "
+            "separately (six versions of one review).",
+            minimum=1,
+            maximum=20,
+        ),
+        RuleSpec(
+            "vendor_reviews.photo_max_side",
+            "Longest side of a review photo as stored (pixels)",
+            INT,
+            "1600",
+            "Vendor reviews",
+            "Every photo is re-encoded when it is added: resized so its longest side is at "
+            "most this (never enlarged) and stripped of all location and camera data. "
+            "Larger means sharper and bigger files. A thumbnail 400 pixels wide is made too.",
+            minimum=800,
+            maximum=4000,
+        ),
+        RuleSpec(
+            "vendor_reviews.photo_quality",
+            "JPEG quality of a stored review photo (50 to 95)",
+            INT,
+            "80",
+            "Vendor reviews",
+            "Higher is sharper and makes bigger files; 80 gives about 200 to 400 KB for "
+            "a typical phone photo.",
+            minimum=50,
+            maximum=95,
+        ),
         RuleSpec("resale.fee_cents", "Resale certificate fee", CENTS, None, "Resale"),
         RuleSpec(
             "resale.deadline_days", "Days to provide a resale certificate", DAYS, None, "Resale"

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}President's letter {{ letter.fiscal_year }} · {{ SITE_NAME }}{% endblock %}
+{% block title %}President's letter {{ letter.fiscal_year }} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs">{% hub_crumb "finance_overview" %}<a href="{% url 'presidents_letters' %}">President's letter</a> / {{ letter.fiscal_year }}</div>
   <div class="page-head"><div><h1>President's letter</h1>

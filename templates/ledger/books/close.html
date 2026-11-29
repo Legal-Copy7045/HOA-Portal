@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Month and year close · {{ SITE_NAME }}{% endblock %}
+{% block title %}Month and year close · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="page-head"><div><h1>Month and year close</h1>
     <p class="subtitle">Each month closes by itself when every bank line is matched or coded, every account reconciles to the bank and nothing else needs the treasurer{% if not auto_close.0 %} (automatic close is off: a board member presses Close){% endif %}. It starts on day {{ close_day.0|default:3 }} of the next month. Only the exceptions below need you.</p></div>

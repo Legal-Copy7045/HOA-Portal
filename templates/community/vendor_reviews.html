@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% load portal vendor_review_tags %}
+{% block title %}Vendor reviews · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="page-head"><div><h1>Vendor reviews</h1><p class="subtitle">Businesses your neighbors have hired for their own homes, and what they thought. The board checks each review before it shows.</p></div>
+    <div class="actions">
+      {% if can_write %}<a class="btn" href="{% url 'vendor_review_write' %}">{% icon "plus" %} Write a review</a>{% endif %}
+      {% if has_mine %}<a class="btn secondary" href="{% url 'vendor_review_mine' %}">My reviews</a>{% endif %}
+      {% if is_staff %}<a class="btn secondary" href="{% url 'vendor_review_moderation' %}">Review moderation</a>{% endif %}
+    </div></div>
+
+  {% vendor_review_notice %}
+
+  <section class="card">
+    <form method="get" class="form-grid" aria-label="Find a business" action="{% url 'vendor_reviews' %}">
+      <label for="id_q">Search by name or trade</label>
+      <input type="search" name="q" id="id_q" value="{{ form.cleaned_data.q|default:'' }}" maxlength="80" autocomplete="off" data-vendor-suggest data-suggest-url="{% url 'vendor_review_suggest' %}">
+      <label for="id_trade">Trade</label>
+      <select name="trade" id="id_trade"><option value="">All trades</option>{% for t in trades %}<option value="{{ t.pk }}"{% if form.cleaned_data.trade.pk == t.pk %} selected{% endif %}>{{ t.name }}</option>{% endfor %}</select>
+      <label for="id_rating">Average rating</label>
+      <select name="rating" id="id_rating">{% for value, label in form.fields.rating.choices %}<option value="{{ value }}"{% if form.cleaned_data.rating|default:"" == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      <div class="form-actions"><button type="submit">{% icon "search" %} Search</button>{% if filtered %} <a class="btn secondary" href="{% url 'vendor_reviews' %}">Clear</a>{% endif %}</div>
+    </form>
+  </section>
+
+  <section class="card">
+    {% if vendors %}<ul class="list">{% for v in vendors %}<li class="row-link">
+      <div class="todo-icon">{% icon "wrench" %}</div>
+      <div class="grow"><div class="title"><a class="row-main" href="{% url 'vendor_review_vendor' v.pk %}">{{ v.name }}</a></div>
+        <div class="small muted">{{ v.trade.name }}{% if v.service_area %} · {{ v.service_area }}{% endif %}</div>
+        <div class="small">{{ v.average_rating|stars }} · {{ v.review_count }} review{{ v.review_count|pluralize }} · {{ v.hire_again_share|floatformat:0 }}% would hire again</div></div>
+    </li>{% endfor %}</ul>
+    {% include "partials/pager.html" %}
+    {% else %}{% include "partials/empty.html" with icon="wrench" title="No reviews to show yet" %}{% endif %}
+  </section>
+{% endblock %}

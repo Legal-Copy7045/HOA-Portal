@@ -7,6 +7,7 @@ Adding a URL without classifying it here fails
 test_every_named_url_is_classified - by design.
 """
 
+import io
 from datetime import timedelta
 from unittest import mock
 
@@ -169,6 +170,12 @@ MEMBER_PAGES = {
     # Where our money stands (D130): association totals only, nothing per
     # home (ledger/tests/test_finance_insights.py checks the rest).
     "money_stands",
+    # Community vendor reviews (D140): approved reviews are community-wide; a
+    # resident's own list holds only their own (tests/test_vendor_reviews.py).
+    "vendor_reviews",
+    "vendor_review_write",
+    "vendor_review_mine",
+    "vendor_review_suggest",
 }
 
 # Governance streamlining (2026-11-26): old list pages that now redirect to
@@ -187,6 +194,10 @@ COMMUNITY_DETAIL = {
     # Owner help (D73): a "How it works" page and the board's text on it.
     "help_topic": ("GET", None),
     "help_text_save": ("POST", None),
+    # D140: a business with an approved review (anyone signed in with community
+    # pages reads it) and reporting a review (any resident; the board decides).
+    "vendor_review_vendor": ("GET", "review_vendor"),
+    "vendor_review_report": ("POST", "review_b"),
 }
 
 # Board and committees (streamlining, owner decision 2026-11-26): every
@@ -345,6 +356,20 @@ PROTECTED = {
     "timeline_election": ("GET", "election"),
     "person_email_bounce_clear": ("POST", "person"),
     "bounce_paper_done": ("POST", "lot"),
+    # D140: another resident's review cannot be changed or withdrawn; the board's
+    # pages (moderation, deciding, merging, trades, details) are not for owners.
+    "vendor_review_edit": ("GET", "review_b"),
+    "vendor_review_photo": ("GET", "photo_b"),
+    "vendor_review_photo_add": ("POST", "review_b"),
+    "vendor_review_photo_remove": ("POST", "photo_b"),
+    "vendor_review_photo_decide": ("POST", "photo_b"),
+    "vendor_review_action": ("POST", "review_b"),
+    "vendor_review_moderation": ("GET", None),
+    "vendor_review_decide": ("POST", "review_b"),
+    "vendor_review_merge": ("GET", None),
+    "vendor_review_merge_undo": ("POST", "review_vendor"),
+    "vendor_review_vendor_edit": ("GET", "review_vendor"),
+    "vendor_review_trade": ("POST", None),
     "demo_data": ("POST", None),  # 404 unless demo data is allowed; sysadmins only (D53)
     # Demo mode (D97): 404 off the POC (and in these tests); board and
     # sysadmin only, to seeded personas only (core/tests/test_demo_mode.py).
@@ -584,6 +609,8 @@ PROTECTED = {
     "financial_statements_csv": ("GET", None),
     "financial_statements_pdf": ("GET", None),
     "year_end_package": ("GET", None),
+    # The official reporting basis (D138): statement readers see it, the board changes it.
+    "books_basis": ("GET", None),
     "tax_worksheet": ("GET", None),
     "tax_download": ("GET", None),
     # Finance options (D80-D85): board, manager and auditor pages only (each
@@ -729,6 +756,7 @@ def world():
             "owner_finance_dashboard",
             "insurance_claims",
             "vendor_onboarding",
+            "vendor_reviews",  # D140
         ):
             FeatureSetting.objects.create(key=key, enabled=True)
         lot_a, lot_b = (
@@ -1136,6 +1164,39 @@ def world():
     vendor_check = vendor_checks.issue(
         [invoice.pk], first_number="9001", issued_on=timezone.localdate(), actor=board
     )[0]
+    # Community vendor reviews (D140): owner B's approved review of a business.
+    from community import vendor_reviews as vendor_review_service
+    from community.models import VendorTrade
+
+    vendor_review_service.ensure_default_trades()
+    review_b = vendor_review_service.submit_review(
+        actor=owner_b,
+        vendor=None,
+        new_vendor={"name": "Bravo Roofing", "trade": VendorTrade.objects.get(name="Roofing")},
+        lot=lot_b,
+        rating=4,
+        work_kind="Roof repair",
+        worked_on=timezone.localdate().replace(day=1),
+        cost_band="",
+        text="Lot B roofer review text that is long enough to count.",
+        hire_again=True,
+        show_identity=False,
+    )
+    vendor_review_service.decide(actor=board, review=review_b, approve=True)
+    # A photo of owner B's review that still waits for the board (D140): other
+    # residents get 404 until it is approved.
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from PIL import Image
+
+    from community import vendor_review_photos
+
+    jpeg = io.BytesIO()
+    Image.new("RGB", (64, 48), (30, 100, 160)).save(jpeg, "JPEG")
+    photo_b = vendor_review_photos.add_photo(
+        actor=owner_b,
+        review=review_b,
+        uploaded=SimpleUploadedFile("p.jpg", jpeg.getvalue(), content_type="image/jpeg"),
+    )
     targets = {
         "special_assessment": special.pk,
         "agenda_item": agenda_item.pk,
@@ -1203,6 +1264,9 @@ def world():
         "violation_b": violation_b.pk,
         "violation_b_file": violation_b_file.pk,
         "vendor": vendor.pk,
+        "review_b": review_b.pk,
+        "photo_b": photo_b.pk,
+        "review_vendor": review_b.vendor_id,
         "vendor_round": OnboardingRound.objects.create(vendor=vendor, created_by=board).pk,
         "work_order": work_order.pk,
         "invoice": invoice.pk,
@@ -1390,6 +1454,10 @@ def _url(name, key, targets):
         kwargs["file_id"] = 1
     elif name == "vendor_w9_disposal":
         kwargs = {"pk": 1, "step": "propose"}
+    elif name in ("vendor_review_decide", "vendor_review_photo_decide"):
+        kwargs["action"] = "approve"
+    elif name == "vendor_review_action":
+        kwargs["action"] = "withdraw"
     elif name == "delayed_action":
         kwargs = {"pk": 1, "decision": "cancel"}
     return reverse(name, kwargs=kwargs)

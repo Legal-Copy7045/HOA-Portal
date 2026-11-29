@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Register imported · {{ SITE_NAME }}{% endblock %}
+{% block title %}Register imported · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="page-head"><div><h1>Register imported</h1>
     <p class="subtitle">Imported {{ record.imported_at|short_date }} by {{ record.imported_by.email }}.</p></div></div>

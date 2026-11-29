@@ -333,6 +333,7 @@ FEATURES: list[Feature] = [
             "financial_statements_csv",
             "financial_statements_pdf",
             "year_end_package",
+            "books_basis",
             "tax_worksheet",
             "tax_download",
             "audit_exports",
@@ -567,6 +568,36 @@ FEATURES: list[Feature] = [
         },
     ),
 ]
+FEATURES.append(
+    _f(
+        "vendor_reviews",
+        "Vendor reviews",
+        "Residents review businesses they hired for their homes (landscapers, plumbers...), "
+        "with up to four photos of the work; the board checks each review and photo before it "
+        "shows, and merges duplicate businesses.",
+        {
+            "vendor_reviews",
+            "vendor_review_vendor",
+            "vendor_review_suggest",
+            "vendor_review_write",
+            "vendor_review_edit",
+            "vendor_review_action",
+            "vendor_review_mine",
+            "vendor_review_report",
+            "vendor_review_moderation",
+            "vendor_review_decide",
+            "vendor_review_merge",
+            "vendor_review_merge_undo",
+            "vendor_review_vendor_edit",
+            "vendor_review_trade",
+            "vendor_review_photo",
+            "vendor_review_photo_add",
+            "vendor_review_photo_remove",
+            "vendor_review_photo_decide",
+        },
+        default=False,
+    )
+)
 BY_KEY = {f.key: f for f in FEATURES}
 # Shared endpoints that act on another feature's records, by their "kind"
 # URL argument (SEC-011): off with that feature.

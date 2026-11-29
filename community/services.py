@@ -1530,6 +1530,7 @@ def update_profile(
     arc_form_conditions: str | None = None,
     signin_help_contact: str | None = None,
     time_zone: str | None = None,
+    short_name: str | None = None,
     actor,
     request: HttpRequest | None = None,
 ):
@@ -1542,9 +1543,24 @@ def update_profile(
     time_zone = (time_zone or "").strip()
     if time_zone and not site_time.is_valid(time_zone):
         raise CommunityError("Choose a time zone from the list, e.g. America/Chicago.")
+    if short_name is not None:
+        short_name = " ".join(short_name.split())
+        if len(short_name) > 24:
+            raise CommunityError("The short name can be at most 24 characters.")
+        if any(c in short_name for c in "<>&\"'"):
+            raise CommunityError("The short name is plain text: no < > & or quote marks.")
     with transaction.atomic():
         profile = CommunityProfile.get()
         old_zone = site_time.name()
+        if short_name is not None and short_name != profile.short_name:
+            _audit(
+                "community.short_name_changed",
+                actor=actor,
+                request=request,
+                target=profile,
+                metadata={"from": profile.short_name, "to": short_name},
+            )
+            profile.short_name = short_name
         profile.legal_name = legal_name.strip()[:200] or profile.legal_name
         profile.fiscal_year_start_month = int(fiscal_year_start_month)
         if welcome_message is not None:

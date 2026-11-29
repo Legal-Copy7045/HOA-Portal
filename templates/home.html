@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Dashboard · {{ SITE_NAME }}{% endblock %}
+{% block title %}Dashboard · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
 {% if not user.is_authenticated %}
   <h1>Welcome</h1>

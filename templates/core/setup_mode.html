@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Initial setup mode · {{ SITE_NAME }}{% endblock %}
+{% block title %}Initial setup mode · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "settings_hub" %}Initial setup mode</nav>
   <div class="page-head"><div><h1>Initial setup mode: {% if status.on %}on{% else %}off{% endif %}</h1>

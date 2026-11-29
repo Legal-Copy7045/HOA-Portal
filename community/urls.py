@@ -11,10 +11,98 @@ from community import (
     reservation_views,
     retention_views,
     setup_views,
+    vendor_review_views,
     views,
 )
 
 urlpatterns = [
+    # Community vendor reviews (D140, optional feature "vendor_reviews").
+    path("community/vendor-reviews/", vendor_review_views.vendor_reviews, name="vendor_reviews"),
+    path(
+        "community/vendor-reviews/suggest/",
+        vendor_review_views.vendor_review_suggest,
+        name="vendor_review_suggest",
+    ),
+    path(
+        "community/vendor-reviews/new/",
+        vendor_review_views.vendor_review_write,
+        name="vendor_review_write",
+    ),
+    path(
+        "community/vendor-reviews/mine/",
+        vendor_review_views.vendor_review_mine,
+        name="vendor_review_mine",
+    ),
+    path(
+        "community/vendor-reviews/vendor/<int:pk>/",
+        vendor_review_views.vendor_review_vendor,
+        name="vendor_review_vendor",
+    ),
+    path(
+        "community/vendor-reviews/review/<int:pk>/edit/",
+        vendor_review_views.vendor_review_edit,
+        name="vendor_review_edit",
+    ),
+    path(
+        "community/vendor-reviews/review/<int:pk>/report/",
+        vendor_review_views.vendor_review_report,
+        name="vendor_review_report",
+    ),
+    path(
+        "community/vendor-reviews/photo/<int:pk>/",
+        vendor_review_views.vendor_review_photo,
+        name="vendor_review_photo",
+    ),
+    path(
+        "community/vendor-reviews/review/<int:pk>/photos/",
+        vendor_review_views.vendor_review_photo_add,
+        name="vendor_review_photo_add",
+    ),
+    path(
+        "community/vendor-reviews/photo/<int:pk>/remove/",
+        vendor_review_views.vendor_review_photo_remove,
+        name="vendor_review_photo_remove",
+    ),
+    re_path(
+        r"^board/vendor-reviews/photo/(?P<pk>[0-9]+)/(?P<action>approve|decline)/$",
+        vendor_review_views.vendor_review_photo_decide,
+        name="vendor_review_photo_decide",
+    ),
+    re_path(
+        r"^community/vendor-reviews/review/(?P<pk>[0-9]+)/(?P<action>withdraw)/$",
+        vendor_review_views.vendor_review_action,
+        name="vendor_review_action",
+    ),
+    path(
+        "board/vendor-reviews/moderation/",
+        vendor_review_views.vendor_review_moderation,
+        name="vendor_review_moderation",
+    ),
+    re_path(
+        r"^board/vendor-reviews/review/(?P<pk>[0-9]+)/(?P<action>approve|decline|keep|hide)/$",
+        vendor_review_views.vendor_review_decide,
+        name="vendor_review_decide",
+    ),
+    path(
+        "board/vendor-reviews/merge/",
+        vendor_review_views.vendor_review_merge,
+        name="vendor_review_merge",
+    ),
+    path(
+        "board/vendor-reviews/merge/<int:pk>/undo/",
+        vendor_review_views.vendor_review_merge_undo,
+        name="vendor_review_merge_undo",
+    ),
+    path(
+        "board/vendor-reviews/vendor/<int:pk>/edit/",
+        vendor_review_views.vendor_review_vendor_edit,
+        name="vendor_review_vendor_edit",
+    ),
+    path(
+        "board/vendor-reviews/trades/",
+        vendor_review_views.vendor_review_trade,
+        name="vendor_review_trade",
+    ),
     # The home picker's type-ahead (D96): any signed-in portal user.
     path("homes/suggest/", home_picker_views.home_suggest, name="home_suggest"),
     # Community setup wizard (D51)

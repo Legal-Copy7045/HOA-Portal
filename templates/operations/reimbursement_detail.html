@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Reimbursement claim · {{ SITE_NAME }}{% endblock %}
+{% block title %}Reimbursement claim · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'reimbursements' %}">Reimbursements</a> / Claim #{{ claim.pk }}</div>
   <div class="page-head"><div><h1>Reimbursement claim #{{ claim.pk }}</h1>

@@ -37,6 +37,7 @@ from core import policy
 from core.lists import safe_cell
 from core.policy import SYSTEM, can, require
 from core.scoping import system_access
+from core.site_name import short_name
 from core.text import single_line
 from governance.models import (
     Ballot,
@@ -256,7 +257,7 @@ def _notify_extension(target, *, old, reason) -> None:
     new = window(target)[1]
     send_now(
         set(_voter_emails().values()),
-        subject=f"[{settings.SITE_NAME}] Voting extended: {target.title}"[:200],
+        subject=f"[{short_name()}] Voting extended: {target.title}"[:200],
         body=(
             f"Voting on {target.title} now closes {when(new)} (it was {when(old)}).\n\n"
             f"Why: {reason}\n\n"
@@ -379,7 +380,7 @@ def _remind(target) -> int:
         link = ballot_links.new_link(target, person_id)
         send_now(
             {email},
-            subject=f"[{settings.SITE_NAME}] Vote by {deadline}: {target.title}"[:200],
+            subject=f"[{short_name()}] Vote by {deadline}: {target.title}"[:200],
             body=(
                 f"Voting on {target.title} closes {deadline}, and your home has not voted "
                 "yet.\n\nThis link is for you alone. Sign in to cast your ballot; you will be "

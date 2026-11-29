@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Resale certificates · {{ SITE_NAME }}{% endblock %}
+{% block title %}Resale certificates · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <nav class="crumbs" aria-label="Breadcrumb">{% if user|can:"resale.manage" %}{% hub_crumb "finance_overview" %}{% elif user|can:"ledger.view_own" %}<a href="{% url 'my_account' %}">My account</a> / {% endif %}Resale certificates</nav>
   {% if can_manage %}{% include "ledger/finance_nav.html" %}{% endif %}

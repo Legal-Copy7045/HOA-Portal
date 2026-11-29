@@ -1088,3 +1088,26 @@ for _key, (_source, _law) in _GOVCAL_LAW.items():
     GUIDES[f"govcal.{_key}_days"] = Guide(
         _source, _law, "60 days ahead: Board resolution on the governance calendar."
     )
+
+
+GROUP_NOTES["Vendor reviews"] = (
+    "Not regulated by the Act: residents' reviews of businesses they hired for their own homes "
+    "are the board's own community service, checked by the board before they show. This is an "
+    "internal limit on how many a person may write in a day."
+)
+GUIDES["vendor_reviews.per_day"] = Guide(
+    BOARD,
+    "The Act says nothing about it; an internal limit that keeps the board's moderation queue "
+    "manageable.",
+    "3 new reviews a person a day: board decision recorded in the minutes.",
+)
+GUIDES["vendor_reviews.photo_max_side"] = Guide(
+    BOARD,
+    "The Act says nothing about it; this keeps stored review photos from filling the disk.",
+    "1600 pixels on the longest side: board decision recorded in the minutes.",
+)
+GUIDES["vendor_reviews.photo_quality"] = Guide(
+    BOARD,
+    "The Act says nothing about it; a storage and sharpness choice.",
+    "Quality 80: board decision recorded in the minutes.",
+)

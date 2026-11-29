@@ -23,6 +23,7 @@ from django.core.management.base import BaseCommand, CommandError
 from audit.models import Channel
 from audit.services import record_event
 from core.health import sysadmin_emails
+from core.site_name import short_name
 
 KINDS = {
     "falco": "Container behavior (Falco)",
@@ -60,7 +61,7 @@ class Command(BaseCommand):
             ok = 0
             try:
                 ok = send_mail(
-                    f"[{settings.SITE_NAME}] Host security: {KINDS[kind]}",
+                    f"[{short_name()}] Host security: {KINDS[kind]}",
                     body,
                     None,
                     [address],

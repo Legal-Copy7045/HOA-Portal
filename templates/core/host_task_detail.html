@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}{{ spec.label }} · Server tasks · {{ SITE_NAME }}{% endblock %}
+{% block title %}{{ spec.label }} · Server tasks · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'server_tasks' %}">Server tasks</a> / {{ spec.label }}</div>
   <div class="page-head"><div><h1>{{ spec.label }}</h1>

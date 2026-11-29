@@ -727,9 +727,13 @@ def _transfer_check(start: datetime.date, end: datetime.date) -> Check:
 
 
 @internal("books: fund_positions")
-def fund_positions(as_of: datetime.date) -> dict[str, dict]:
-    """Each fund's cash and balance at the end of ``as_of`` (from the books)."""
-    b = journal.balances_as_of(as_of)
+def fund_positions(as_of: datetime.date, basis: str | None = None) -> dict[str, dict]:
+    """Each fund's cash and balance at the end of ``as_of`` (from the books),
+    the balance on the official basis of that fiscal year unless ``basis``
+    says otherwise (D138); cash is the same on both bases."""
+    from ledger.books import basis as basis_mod
+
+    b = journal.balances_as_of(as_of, basis_mod.clean(basis) or basis_mod.official_for(as_of))
     cash_accounts = {s.gl_account for s in funds.accounts()}
     out = {}
     for fund in funds.FUNDS:
@@ -975,7 +979,7 @@ def evaluate_year(fiscal_year: int) -> Evaluation:
         "statements",
         "The statements balance",
         True,
-        "Assets less liabilities equal each fund's balance.",
+        "Assets less liabilities equal each fund's balance, on the year's official basis (D138).",
     )
     reserve = Check(
         "reserve_activity",
@@ -984,17 +988,23 @@ def evaluate_year(fiscal_year: int) -> Evaluation:
         "The reserve fund's cash in the books equals its bank accounts' reconciled balances.",
     )
     if first is not None and end >= first:
-        bs = statements.balance_sheet(end)
-        for fund, f in bs["funds"].items():
-            if f["assets"] - f["liabilities"] != f["fund_balance"]:
-                sheet.items.append(
-                    Item(
-                        f"fund:{fund}",
-                        f"{funds.FUND_LABELS.get(fund, fund)} does not balance",
-                        amount_cents=f["assets"] - f["liabilities"] - f["fund_balance"],
-                        explainable=False,
+        from ledger.books import basis as basis_mod
+
+        official = basis_mod.official_basis(fiscal_year)
+        # Both bases must balance; the official one is named first (D138).
+        for basis in sorted(basis_mod.BASES, key=lambda x: x != official):
+            bs = statements.balance_sheet(end, basis)
+            for fund, f in bs["funds"].items():
+                if f["assets"] - f["liabilities"] != f["fund_balance"]:
+                    sheet.items.append(
+                        Item(
+                            f"fund:{fund}" + ("" if basis == official else f":{basis}"),
+                            f"{funds.FUND_LABELS.get(fund, fund)} does not balance "
+                            f"({basis_mod.LABELS[basis].lower()})",
+                            amount_cents=f["assets"] - f["liabilities"] - f["fund_balance"],
+                            explainable=False,
+                        )
                     )
-                )
         positions = fund_positions(end)
         items = journal.cash_items(max(timezone.localdate(), end))
         reserve_book = sum(
@@ -1089,9 +1099,12 @@ def close_year(fiscal_year: int, *, actor, how=CloseHow.MANUAL, request=None) ->
         raise BooksError("A year can close only after it has ended.")
     if not ev.passed:
         raise BooksError(f"{ev.blocking} exception(s) must be resolved before the year closes.")
+    from ledger.books import basis as basis_mod
     from ledger.books import statements
 
     summary = ev.summary()
+    # The year keeps the basis it closed on (D138): its statements stay as issued.
+    summary["basis"] = basis_mod.official_basis(fiscal_year)
     summary["annual_accounting"] = statements.annual_accounting(fiscal_year)
     close = periods.close_period(
         kind=PeriodKind.YEAR, key=ev.period, summary=summary, how=how, actor=actor, request=request

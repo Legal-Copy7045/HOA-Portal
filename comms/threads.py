@@ -26,6 +26,7 @@ from audit.services import record_event
 from comms.models import ThreadMessage
 from core import policy
 from core.scoping import system_access
+from core.site_name import short_name
 
 MAX_BODY = 5000
 
@@ -231,7 +232,7 @@ def _send(kind: str, obj, emails: set[str], board: bool = False) -> None:
         return
     label = LABELS[kind]
     whose = "" if board else "your "
-    subject = f"[{settings.SITE_NAME}] Update on {whose}{label} #{obj.pk}"
+    subject = f"[{short_name()}] Update on {whose}{label} #{obj.pk}"
     body = (
         f"There is an update on {label} #{obj.pk}.\n\n"
         f"Sign in to read it:\n{_link(kind, obj)}\n\n-- \n{settings.SITE_NAME}"

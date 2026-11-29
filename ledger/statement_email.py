@@ -37,6 +37,7 @@ from community.terms import Term, charge_term
 from core.email import KIND_HEADER, STATEMENT
 from core.money import format_cents
 from core.scoping import system_access
+from core.site_name import short_name
 from ledger.models import EntryKind, LedgerEntry, StatementEmail
 
 logger = logging.getLogger(__name__)
@@ -189,9 +190,7 @@ def send_for_account(account: Account, *, year: int, month: int, term: Term | No
     pay_url = _pay_url(account) if owed > 0 else ""
     pdf = services.statement_pdf(account.lot)
     v = term.variants()
-    subject = (
-        f"[{settings.SITE_NAME}] Your {datetime.date(year, month, 1):%B} {v['term']} statement"
-    )
+    subject = f"[{short_name()}] Your {datetime.date(year, month, 1):%B} {v['term']} statement"
     sent = failed = 0
     connection = get_connection(fail_silently=False)
     for person in people:

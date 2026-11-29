@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Compare versions · {{ SITE_NAME }}{% endblock %}
+{% block title %}Compare versions · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'documents' %}">Documents</a> / <a href="{% url 'document_detail' document.pk %}">{{ document.title }}</a> / Compare versions</div>
   <div class="page-head"><div><h1>Compare versions</h1>

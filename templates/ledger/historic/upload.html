@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Historic data preview · {{ SITE_NAME }}{% endblock %}
+{% block title %}Historic data preview · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs">{% hub_crumb "finance_overview" %}<a href="{% url 'historic_import' %}">Historic data</a> / Preview</div>
   <div class="page-head"><div><h1>Historic data preview</h1>
@@ -31,6 +31,12 @@
     <div class="table-wrap"><table class="dense stack-sm"><thead><tr><th scope="col">File</th><th scope="col" class="num">New</th><th scope="col" class="num">Already imported</th><th scope="col" class="num">Changed</th><th scope="col" class="num">Not in this export</th></tr></thead>
       <tbody>{% for name, o in view.outcomes.items %}<tr><td class="cell-title"><code>{{ name }}.csv</code></td><td class="num" data-label="New">{{ o.new }}</td><td class="num" data-label="Already imported">{{ o.skipped }}</td><td class="num" data-label="Changed">{{ o.changed }}</td><td class="num" data-label="Not in this export">{{ o.not_in_export }}</td></tr>{% endfor %}</tbody></table></div>
   </section>
+
+  {% with credits=view.credits %}{% if credits %}<section class="card" aria-labelledby="credits-h" id="credits"><h2 id="credits-h">Credits and reversals ({{ credits|length }})</h2>
+    <p class="small muted">Income and spending lines with a negative amount: a credit or reversal of their own category. They lower that category's total for the month (a total may show below zero); look at each before importing.</p>
+    <div class="table-wrap"><table class="dense stack-sm"><thead><tr><th scope="col">Month</th><th scope="col">Fund</th><th scope="col">Kind</th><th scope="col">Category</th><th scope="col" class="num">Amount</th><th scope="col">Description</th><th scope="col">Source</th></tr></thead>
+      <tbody>{% for c in credits %}<tr><td class="cell-title">{{ c.month|date:"M Y" }}</td><td data-label="Fund">{{ c.fund|capfirst }}</td><td data-label="Kind">{% if c.kind == "income" %}Income{% else %}Spending{% endif %}</td><td data-label="Category"><code>{{ c.category_code }}</code>{% if c.category_name %} <span class="small muted">{{ c.category_name }}</span>{% endif %}</td><td class="num" data-label="Amount">{{ c.amount|cents }}</td><td data-label="Description">{{ c.description|default:"–" }}</td><td data-label="Source" class="small">{{ c.source_ref|default:"–" }}</td></tr>{% endfor %}</tbody></table></div>
+  </section>{% endif %}{% endwith %}
 
   {% if problems %}<section class="card" aria-labelledby="problems-h"><h2 id="problems-h">{% icon "alert" %} {{ problem_count }} problem{{ problem_count|pluralize }} to fix</h2>
     <p>Fix them in the source or the exporter and upload the package again; a package with problems cannot be imported.</p>

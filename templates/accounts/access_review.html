@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Access review · {{ SITE_NAME }}{% endblock %}
+{% block title %}Access review · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <nav class="crumbs" aria-label="Breadcrumb">{% if user|can:"person.manage" %}<a href="{% url 'people' %}">People</a> / {% endif %}Access review</nav>
   <div class="page-head"><div><h1>Access review</h1>
