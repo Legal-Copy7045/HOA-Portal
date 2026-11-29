@@ -86,7 +86,9 @@ def _stripe(actor, key=STRIPE_KEY, account=ACCT_A, **kw):
 
 def _smtp2go(actor, **extra):
     values = {"SMTP2GO_API_KEY": SMTP2GO_KEY, "SMTP2GO_REGION": "global", **extra}
-    return credentials.save(actor, "smtp2go", values, test=Result(True, "ok", "ok"))
+    return credentials.save(
+        actor, "smtp2go", values, test=Result(True, "ok", "ok"), use_for_sending=True
+    )
 
 
 @pytest.fixture

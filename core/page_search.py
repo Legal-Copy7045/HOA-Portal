@@ -1,0 +1,71 @@
+"""Search provider: the portal's own pages by name (owner's report, 0.48.0:
+"server tasks page is really hard to find").
+
+Typing "server tasks", "backup" or "restore" finds Server tasks; "keys" or
+"smtp" finds Keys and connections. Only pages this person's menu would show
+(the same permission each menu entry uses, ``core.navigation.allowed``) and
+pages that are switched on; nothing here reads records, so it shows nothing
+a person could not already open.
+"""
+
+from __future__ import annotations
+
+from django.urls import NoReverseMatch, reverse
+
+from core import features, navigation, policy
+from core.search import LIMIT, Result, contains, register
+
+# Pages that are not menu entries of their own but are often looked for,
+# with the permission their page checks.
+EXTRA = (
+    ("Server tasks", "server_tasks", "system.view_tasks"),
+    ("Keys and connections", "keys_connections", "system.manage_keys"),
+    ("Restore from a backup", "backup_restore", "system.run_task"),
+    ("Restart the portal", "system_restart", "system.run_task"),
+    ("Incident timeline", "ops_timeline", "system.view_status"),
+)
+# Other words people use for a page.
+KEYWORDS = {
+    "server_tasks": "backup backups restore drill restart update install host security "
+    "upkeep maintenance server vm",
+    "keys_connections": "keys api key smtp smtp2go email relay stripe teller usps gemini "
+    "credentials secrets passwords",
+    "system_status": "health checks status monitoring email server",
+    "backup_restore": "backup restore",
+    "system_restart": "restart reboot",
+}
+
+
+def _pages(user):
+    groups = policy.roles_for(user).groups
+    seen: set[str] = set()
+    for _title, items in navigation.SECTIONS:
+        for label, name, _icon, permission in items:
+            if permission == navigation.HUB or name in seen:
+                continue
+            if navigation.allowed(groups, permission):
+                seen.add(name)
+                yield label, name
+    for label, name, permission in EXTRA:
+        if name not in seen and policy.can(user, permission):
+            seen.add(name)
+            yield label, name
+
+
+@register("pages", "Pages", url_name="search")
+def pages(user, q):
+    out = []
+    for label, name in _pages(user):
+        base = name.partition("?")[0]
+        if not features.url_name_enabled(base):
+            continue
+        if not contains(q, label, KEYWORDS.get(base, "")):
+            continue
+        try:
+            url = reverse(base)
+        except NoReverseMatch:
+            continue
+        if "?" in name:
+            url += "?" + name.partition("?")[2]
+        out.append(Result(title=label, url=url, detail="Page"))
+    return out[:LIMIT]

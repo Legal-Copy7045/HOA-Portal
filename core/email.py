@@ -244,19 +244,36 @@ def public_only(backend_class):
     return PublicOnlyBackend
 
 
+# What Django's send_mail() and the like pass as connection options; they
+# mean "the configured relay" and are not handed to the SMTP2Go API.
+_SMTP_KWARGS = ("host", "port", "username", "password", "use_tls", "use_ssl")
+
+
 class RedirectingBackend(BaseEmailBackend):
+    """Sends through the one chosen method only (owner's report, 0.48.0):
+    SMTP2Go's API or the SMTP relay, whichever ``EMAIL_PROVIDER`` names, the
+    other's settings never mixed in, so having both set up is harmless."""
+
     def __init__(self, fail_silently: bool = False, **kwargs):
         super().__init__(fail_silently=fail_silently)
         backend = transport_backend()
         if backend.endswith("smtp.EmailBackend"):
+            # send_mail() passes username=None / password=None: None means
+            # "the configured value", so the portal's saved login applies
+            # (setdefault kept the None, and Django then fell back to the
+            # .env login: the relay refused the portal's mail).
             for key, value in smtp_options().items():
-                kwargs.setdefault(key, value)
+                if kwargs.get(key) is None:
+                    kwargs[key] = value
             if pin_wanted(kwargs.get("host")):
                 from django.utils.module_loading import import_string
 
                 backend_class = public_only(import_string(backend))
                 self._inner = backend_class(fail_silently=fail_silently, **kwargs)
                 return
+        else:
+            for key in _SMTP_KWARGS:
+                kwargs.pop(key, None)
         self._inner = get_connection(backend, fail_silently=fail_silently, **kwargs)
 
     def open(self):

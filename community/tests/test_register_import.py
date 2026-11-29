@@ -327,9 +327,9 @@ def test_joint_owners_and_contact_details_are_recorded(client, board):
     _import(client)
     with system_access("t"):
         robin = Person.objects.get(email="robin@example.com")
-        assert ContactMethod.objects.filter(person=robin, value="215-555-0100").exists()
+        assert ContactMethod.objects.filter(person=robin, value="+12155550100").exists()
         profile = ContactProfile.objects.get(person=robin)
-        assert profile.phone == "215-555-0100"
+        assert profile.phone == "+12155550100"
         assert (profile.mail_to_home, profile.mail_state, profile.mail_zip) == (
             False,
             "PA",

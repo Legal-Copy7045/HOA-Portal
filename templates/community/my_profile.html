@@ -59,7 +59,7 @@
         {# 3. Phone (and opt-in text alerts) #}
         <div class="reach-section" id="phone">
           <h3>Phone</h3>
-          {% if phones %}<ul class="list">{% for m in phones %}<li><div class="grow"><div class="title">{{ m.value }}</div><div class="small muted">{{ m.get_phone_type_display|default:"Phone" }}{% if m.label %} · {{ m.label }}{% endif %}</div></div>
+          {% if phones %}<ul class="list">{% for m in phones %}<li><div class="grow"><div class="title">{{ m.value|phone }}</div><div class="small muted">{{ m.get_phone_type_display|default:"Phone" }}{% if m.label %} · {{ m.label }}{% endif %}</div></div>
             <form method="post" action="{% url 'contact_method_remove' m.pk %}">{% csrf_token %}<button type="submit" class="danger small">Remove</button></form></li>{% endfor %}</ul>
           {% else %}<p class="small muted">No phone numbers yet.</p>{% endif %}
           {% with form=forms.phone_add %}

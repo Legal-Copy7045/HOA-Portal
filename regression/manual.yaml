@@ -502,3 +502,15 @@
   check: "Actions -> simulation -> Run workflow with months 25 stops at once ('months must be from 1 to 24'); with months 1 the run starts the Postgres service from the pinned postgres:16.16-alpine@sha256 image, finishes, and its report shows 'no outbound network call' passed and no 'refusals:' check failed (D102 review fixes 0.47.0)."
   steps: "GitHub, the repository's Actions tab, workflow 'simulation': one run with months 25, one with months 1 (fictional data only)."
   last: ""
+- key: email with both smtp2go and smtp set up
+  check: "On the POC with SMTP2Go and an SMTP relay both saved on Keys and connections, each card says Sending email or Not used for sending; Test email arrives through the chosen one only (SMTP2Go's activity log shows it, or the relay's log does); Use this for sending on the other switches after a fresh passkey check and a second board member's approval, and the next test email goes that way; Remove the values saved here on the method in use is refused ('would stop email'), while on the other it works and email still arrives (owner's report, 0.48.0)."
+  steps: "POC, fictional recipients only; a sysadmin and a second board member; System status -> Keys and connections -> both email cards; System status -> Test email after each step."
+  last: ""
+- key: server tasks within reach on a phone and a desktop
+  check: "Signed in as a sysadmin who is also on the board, on a 390 px phone and a desktop: the menu's Admin section shows System status then Server tasks, the drawer still fits about one screen with the sections closed; System status shows a Server tasks button at the top; typing 'backup' in search lists Server tasks under Pages. As a board member without the sysadmin role, none of these appear (owner's report, 0.48.0)."
+  steps: "POC or local demo data (fictional only); a sysadmin+board login and a board-only login; phone and desktop browsers."
+  last: ""
+- key: disbursement show the split and next steps
+  check: "As a board member, Finance -> Disbursements -> Propose a surplus distribution: Show the split with a total and a year shows the split below (the page scrolls to it) or a red message saying why not; then Propose this distribution asks for the resolution. On the proposal's page the proposer reads that it waits for another board member; a second board member sees Your next step with Approve and Decline; after approval with checks, the manager sees Your step: write the checks, then mark them cleared, then Done; the stage strip shows Proposed, Approved, Checks issued, Paid out on desktop and phone (owner's report, 0.48.0)."
+  steps: "POC or local demo data (fictional only); two board logins and the manager; Disbursements feature on; a refund to a former owner with checks."
+  last: ""

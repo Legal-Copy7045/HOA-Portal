@@ -18,14 +18,16 @@
     <div class="alert warning">{% icon "alert" %}<span>Split: {% if by_share_paid %}in proportion to what each owner paid{% else %}equal per home{% endif %}{% if share_rule.1 %} ({{ share_rule.1 }}){% else %} (no citation recorded in Community settings){% endif %}. Credit {% if stays_with_home %}stays with the home{% else %}goes with the owner who paid{% endif %}{% if home_rule.1 %} ({{ home_rule.1 }}){% endif %}. Paid as: {% if cash_allowed %}statement credits, or checks for the homes you choose{% else %}statement credits only{% endif %}{% if cash_rule.1 %} ({{ cash_rule.1 }}){% endif %}. Under 68 Pa.C.S. § 5313, unless the Declaration says otherwise, surplus is paid to owners in proportion to their share of the common expenses or credited against future assessments.</span></div>
     <section class="card">
       {% include "partials/form_errors.html" %}
-      <form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="kind" value="surplus">
+      {% if form.non_field_errors %}<div class="alert danger" role="alert" data-testid="split-error">{% icon "alert" %}<span>{% for e in form.non_field_errors %}{{ e }}{% if not forloop.last %} {% endif %}{% endfor %}</span></div>{% endif %}
+      <form method="post" action="{% url 'disbursement_new' %}?kind=surplus#split" class="form-grid">{% csrf_token %}<input type="hidden" name="kind" value="surplus">
         {% for field in form %}{% if field.name != "by_check" %}{{ field.as_field_group }}{% endif %}{% endfor %}
         {# The homes to pay by check sit in a closed panel, so "Show the split" is near the top (WT-034). #}
         {% if form.by_check %}{% with chosen=form.by_check.value|length %}<details class="panel" id="by-check"{% if form.by_check.errors %} open{% endif %} data-testid="by-check"><summary>Pay some homes by check instead ({{ chosen }} chosen)</summary><div class="panel-body">{{ form.by_check.as_field_group }}</div></details>{% endwith %}{% endif %}
         <div class="form-actions"><button type="submit" name="action" value="preview" class="secondary">Show the split</button>{% if preview %}<button type="submit" name="action" value="propose">Propose this distribution</button>{% endif %}</div>
+        <p class="small muted">{% if preview %}Changed something? Show the split again before proposing. Proposing needs the board resolution and asks the other board members to approve; nothing is posted until they do.{% else %}Show the split works out each home's share from the total and the year (no resolution needed yet); then Propose this distribution appears.{% endif %}</p>
       </form>
     </section>
-    {% if preview %}<h2>The split</h2>
+    {% if preview %}<h2 id="split" tabindex="-1">The split</h2>
       <p class="small muted">{% if by_share_paid %}In proportion to what each account paid{% else %}Equal shares{% endif %}; the cents that do not divide evenly go one each to the first homes in address order. Total {{ preview_total|cents }} across {{ preview|length }} account{{ preview|length|pluralize }}.</p>
       <div class="table-card"><div class="table-wrap"><table class="stack-sm">
         <thead><tr><th scope="col">Home</th><th scope="col">Account</th>{% if by_share_paid %}<th scope="col" class="num">Paid that year</th>{% endif %}<th scope="col">Paid by</th><th scope="col">Payee and address</th><th scope="col" class="num">Amount</th></tr></thead>

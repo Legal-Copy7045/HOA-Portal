@@ -23,7 +23,7 @@
       <td class="cell-title"><a href="{% url 'lot_detail' r.lot.pk %}">{{ r.lot.label }}</a></td>
       <td>{% for p in r.owners %}{{ p.display_name }}{% if not forloop.last %}<br>{% endif %}{% empty %}<span class="muted">-</span>{% endfor %}</td>
       <td class="small">{% for c in r.contacts %}{{ c.person.display_name }} <span class="muted">({{ c.get_kind_display }})</span>{% if not forloop.last %}<br>{% endif %}{% empty %}<span class="muted">-</span>{% endfor %}</td>
-      <td class="small">{% for e in r.emails %}{{ e }}<br>{% endfor %}{% for p in r.phones %}{{ p }}<br>{% endfor %}</td>
+      <td class="small">{% for e in r.emails %}{{ e }}<br>{% endfor %}{% for p in r.phones %}{{ p|phone }}<br>{% endfor %}</td>
       <td class="num" data-label="Balance">{% if r.balance_cents is None %}-{% else %}{{ r.balance_cents|cents }}{% endif %}</td></tr>
     {% empty %}<tr><td colspan="6">{% include "partials/empty.html" with icon="users" title="No accounts yet" %}</td></tr>{% endfor %}</tbody>
   </table></div></div>

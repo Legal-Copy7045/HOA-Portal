@@ -90,6 +90,7 @@ def _save_smtp2go(client, *, extra=None, action="save"):
         "SMTP2GO_REGION": "global",
         "DEFAULT_FROM_EMAIL": SENDER,
         "confirm": "on",
+        "use_for_sending": "on",
         **(extra or {}),
     }
     return client.post(reverse("keys_service", args=["smtp2go"]), data)
@@ -416,7 +417,7 @@ def test_an_error_report_carries_no_value(rf, admin, monkeypatch, fake_tests):
 
 
 def test_the_database_holds_ciphertext_only(admin):
-    credentials.save(admin, "smtp2go", {"SMTP2GO_API_KEY": SMTP2GO_KEY})
+    credentials.save(admin, "smtp2go", {"SMTP2GO_API_KEY": SMTP2GO_KEY}, use_for_sending=True)
     with connection.cursor() as cursor:
         cursor.execute("SELECT ciphertext, last4, shown, key_id FROM core_credentialvalue")
         rows = cursor.fetchall()
@@ -521,7 +522,10 @@ def test_changes_take_effect_without_a_restart(admin, settings, monkeypatch):
     assert email.transport_backend() == settings.EMAIL_TRANSPORT_BACKEND
     stale = credentials.state()  # what the worker read a moment ago
     credentials.save(
-        admin, "smtp2go", {"SMTP2GO_API_KEY": SMTP2GO_KEY, "DEFAULT_FROM_EMAIL": SENDER}
+        admin,
+        "smtp2go",
+        {"SMTP2GO_API_KEY": SMTP2GO_KEY, "DEFAULT_FROM_EMAIL": SENDER},
+        use_for_sending=True,
     )
     # This process forgot its copy on the save:
     assert email.transport_backend() == "comms.smtp2go.Smtp2goBackend"

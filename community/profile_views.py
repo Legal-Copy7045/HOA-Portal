@@ -16,7 +16,7 @@ from community.models import (
     Person,
     PhoneType,
 )
-from core import policy
+from core import phones, policy
 
 
 def _described(field_name: str) -> dict:
@@ -88,11 +88,7 @@ class EmailAddForm(djforms.Form):
 
 class PhoneAddForm(djforms.Form):
     phone_type = djforms.ChoiceField(label="Type", choices=PhoneType.choices)
-    number = djforms.CharField(
-        label="Phone number",
-        max_length=40,
-        widget=djforms.TextInput(attrs={"type": "tel", "autocomplete": "tel"}),
-    )
+    number = phones.form_field("Phone number", required=True, attrs={"type": "tel"})
     label = djforms.CharField(label="Label (optional)", max_length=60, required=False)
 
 

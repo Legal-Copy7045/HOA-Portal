@@ -8,7 +8,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from community.models import CommonArea
-from core import policy
+from core import phones, policy
 from core.money import MoneyField
 from core.workflow import WorkflowError
 from documents import attachments
@@ -35,7 +35,7 @@ class VendorForm(forms.Form):
     name = forms.CharField(max_length=200)
     contact_name = forms.CharField(max_length=120, required=False)
     email = forms.EmailField(required=False)
-    phone = forms.CharField(max_length=40, required=False)
+    phone = phones.form_field("Phone")
     services = forms.CharField(max_length=200, required=False)
     insurance_expires_on = _date(required=False)
     w9_on_file = forms.BooleanField(required=False)
