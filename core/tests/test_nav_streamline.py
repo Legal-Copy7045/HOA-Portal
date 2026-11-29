@@ -137,6 +137,8 @@ MENUS = {
         "Community": COMMUNITY,
         "Association": [
             "Owner requests",
+            # D123: the board agenda (board and manager).
+            "Board agenda",
             "Architectural review",
             "Violations",
             "Records requests",
@@ -155,6 +157,8 @@ MENUS = {
         "Community": COMMUNITY,
         "Association": [
             "Owner requests",
+            # D123: the board agenda (board and manager).
+            "Board agenda",
             "Architectural review",
             "Violations",
             "Records requests",

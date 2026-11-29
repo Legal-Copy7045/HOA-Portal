@@ -86,6 +86,13 @@ def _default_text(spec) -> str:
     return ""
 
 
+class _ChoiceSet(djforms.MultipleChoiceField):
+    """Tick boxes for a choice rule (D123); an empty value is ignored."""
+
+    def to_python(self, value):
+        return [v for v in super().to_python(value) if v != ""]
+
+
 class RuleStepForm(djforms.Form):
     """One value and one citation field per rule of a step. Values are typed
     as on Community settings (money in dollars) and checked by the same code
@@ -103,7 +110,7 @@ class RuleStepForm(djforms.Form):
             if spec.choices and spec.multiple:
                 # D123: a set of choices, ticked; the default is ticked
                 # until the board records its own set.
-                field = djforms.MultipleChoiceField(
+                field = _ChoiceSet(
                     required=False,
                     choices=list(spec.choices),
                     widget=djforms.CheckboxSelectMultiple,
@@ -174,8 +181,16 @@ class RuleStepForm(djforms.Form):
             typed = cleaned.get(f"{slug}__value") or ""
             row = self.rows.get(spec.key)
             if spec.choices and spec.multiple:
-                typed = ",".join(typed) if typed else "none"
-                if (
+                posted = (
+                    self.data.getlist(f"{slug}__value") if hasattr(self.data, "getlist") else []
+                )
+                if posted and all(v == "" for v in posted):
+                    # An empty value posted (not tick boxes left unticked):
+                    # what is recorded stays as it is.
+                    typed = row.value if row else ""
+                else:
+                    typed = ",".join(typed) if typed else "none"
+                if typed and (
                     not (row and row.value)
                     and set(choice_values(spec, typed))
                     == set(choice_values(spec, spec.default or ""))
