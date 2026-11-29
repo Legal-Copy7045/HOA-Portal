@@ -384,3 +384,20 @@ def test_this_repository_keeps_its_logs_current():
         check=False,
     )
     assert result.returncode == 0, result.stdout
+
+
+def test_an_owner_waiver_covers_only_the_material_rule_for_its_version():
+    from regression.release_logs import waived
+
+    text = (
+        '- version: "1.2.3"\n  rule: material\n  approved_by: owner\n  reason: small script fix\n'
+        '- version: "1.2.4"\n  rule: material\n  approved_by: someone\n  reason: not the owner\n'
+        '- version: "1.2.5"\n  rule: weekly\n  approved_by: owner\n  reason: other rule\n'
+        '- version: "1.2.6"\n  rule: material\n  approved_by: owner\n  reason: ""\n'
+    )
+    assert waived(text, "1.2.3") == "small script fix"
+    assert waived(text, "1.2.4") is None  # only the owner waives
+    assert waived(text, "1.2.5") is None  # only the material rule
+    assert waived(text, "1.2.6") is None  # a reason is required
+    assert waived(text, "9.9.9") is None
+    assert waived("", "1.2.3") is None

@@ -1048,3 +1048,4 @@ body[data-ui-mode="home"] .board-panel, body[data-ui-mode="home"] [data-board-on
 .dash-zone-board { border-color: var(--board-line); }
 .dash-zone-board .zone-band { background: var(--board); }
 .dash-zone-home .zone-band { background: var(--green-600); }
+.activity-heading { margin: 1.5rem 0 .5rem; font-size: 1.15rem; }
