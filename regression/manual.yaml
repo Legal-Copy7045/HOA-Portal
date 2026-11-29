@@ -502,3 +502,7 @@
   check: "Actions -> simulation -> Run workflow with months 25 stops at once ('months must be from 1 to 24'); with months 1 the run starts the Postgres service from the pinned postgres:16.16-alpine@sha256 image, finishes, and its report shows 'no outbound network call' passed and no 'refusals:' check failed (D102 review fixes 0.47.0)."
   steps: "GitHub, the repository's Actions tab, workflow 'simulation': one run with months 25, one with months 1 (fictional data only)."
   last: ""
+- key: shorten an account recovery wait with two board members
+  check: "With a demo owner's recovery waiting: board member A opens it from My items, Propose a shorter wait asks for the passkey (or app) first, then the identity check, note and reason (a note with an ID number is refused); the owner's addresses and the other board members get an email (and a text if opted in); board member B sees 'Approve or decline a shorter recovery wait' on My items and approves after a fresh passkey check; the owner's status page and the board page show the shorter time (about 2 hours away) and the strip shows 'Wait shortened by the board'; the owner can still cancel; A cannot approve their own proposal; a board member who co-owns the home sees 'in your own household' instead of the buttons. On a phone the pages fit the screen (D104)."
+  steps: "POC with fictional data, two demo board members with passkeys and a demo owner with a test mailbox. To reach the end of the short wait, move shortened_ready_at back in a scratch database only, never on real data."
+  last: ""

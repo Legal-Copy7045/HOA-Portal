@@ -84,6 +84,10 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # Self-service account recovery (D58): any board member may cancel one
     # that looks wrong; the person cancels their own from a signed-in page.
     "account_recovery.cancel": frozenset({BOARD}),
+    # D104: shorten a waiting recovery: one board member proposes (after an
+    # identity check), a different one approves. Never the manager or a sysadmin.
+    "account_recovery.shorten_propose": frozenset({BOARD}),
+    "account_recovery.shorten_approve": frozenset({BOARD}),
     # Communications
     "announcement.view": COMMUNITY,
     "announcement.publish": frozenset({BOARD, MANAGER}),

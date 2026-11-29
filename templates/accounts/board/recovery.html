@@ -8,7 +8,7 @@
   <section class="card">
     <dl class="facts">
       <dt>Asked</dt><dd>{{ started }}</dd>
-      <dt>Can be finished from</dt><dd>{{ ready }} (a {{ row.wait_hours }}-hour wait)</dd>
+      <dt>Can be finished from</dt><dd>{{ ready }}{% if row.shortened %} (shortened by two board members; the full {{ row.wait_hours }}-hour wait would have ended {{ original_ready }}){% else %} (a {{ row.wait_hours }}-hour wait){% endif %}</dd>
       <dt>Status</dt><dd>{% if row.status == "waiting" %}Waiting{% elif row.status == "ready" %}Ready to finish{% elif row.status == "completed" %}Completed; changes locked until {{ lock_until }}{% elif row.status == "cancelled" %}Cancelled{% else %}Expired{% endif %}</dd>
     </dl>
     <p class="small muted">The person lost their phone or passkey and their recovery codes. They, every email address on file and their text number (if they get texts) were told. If this looks wrong, for example they say they didn't ask, cancel it and talk to them.</p>
@@ -18,4 +18,27 @@
       <p class="small">If it was not them, start an assisted reset from their page on People with a second board member.</p>
     {% endif %}
   </section>
+  {% if row.status == "waiting" or shorten_history %}
+  <section class="card" id="shorten">
+    <h2>Shorten the wait</h2>
+    <p class="small muted">If you confirmed it is really them (in person with photo ID, a video call, or a call you placed to the number on file before the request), you can propose a shorter wait. A different board member must approve it, and both of you confirm it's you with your passkey or authenticator app. Once approved it can be finished {{ shortened_hours }} hour{{ shortened_hours|pluralize }} later, not at once: the person and every address on file are told at each step and can still cancel until then.</p>
+    {% if shorten_pending %}
+      <p><strong>Waiting for a second board member.</strong> Proposed {{ shorten_pending.proposed_at|date:"M j, g:i A" }}; lapses {{ shorten_pending.expires_at|date:"M j, g:i A" }} if nobody decides.</p>
+      {% if shorten_pending.proposed_by_id == request.user.pk %}
+        <p class="small">You proposed it. <a href="{% url 'recovery_shorten_decide' row.pk shorten_pending.pk %}">Withdraw it</a></p>
+      {% elif decide_refusal %}
+        <p class="small muted">{{ decide_refusal }}</p>
+      {% else %}
+        <div class="form-actions"><a class="btn" href="{% url 'recovery_shorten_decide' row.pk shorten_pending.pk %}">Review and approve or decline</a></div>
+      {% endif %}
+    {% elif row.status == "waiting" %}
+      {% if shorten_refusal %}<p class="small muted">{{ shorten_refusal }}</p>
+      {% else %}<div class="form-actions"><a class="btn secondary" href="{% url 'recovery_shorten' row.pk %}">Propose a shorter wait</a></div>{% endif %}
+    {% endif %}
+    {% if shorten_history %}
+      <h3>History</h3>
+      <ul class="small">{% for p, status in shorten_history %}<li>{{ p.proposed_at|date:"M j, g:i A" }}: proposed ({{ p.get_identity_check_display }}){% if status == "approved" %}, approved {{ p.decision.decided_at|date:"M j, g:i A" }}: finish from {{ p.decision.ready_at|date:"M j, g:i A" }}{% elif status == "declined" %}, declined{% elif status == "withdrawn" %}, withdrawn{% elif status == "lapsed" %}, lapsed without a decision{% else %}, waiting{% endif %}</li>{% endfor %}</ul>
+    {% endif %}
+  </section>
+  {% endif %}
 {% endblock %}

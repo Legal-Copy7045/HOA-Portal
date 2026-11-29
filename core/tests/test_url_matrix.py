@@ -257,6 +257,9 @@ PROTECTED = {
     "reset_decide": ("POST", "reset"),
     # D58: a board page about one recovery (owners get 403).
     "recovery_board": ("GET", "recovery_b"),
+    # D104: shorten a recovery's wait (board only, then a fresh second factor).
+    "recovery_shorten": ("GET", "recovery_b"),
+    "recovery_shorten_decide": ("POST", "recovery_b"),
     "sysadmin_activity": ("GET", None),
     "system_status": ("GET", None),
     "server_tasks": ("GET", None),
@@ -997,7 +1000,8 @@ def world():
         "nomination": SysadminNomination.objects.unscoped("t").get(pk=nomination.pk).pk,
         "invitation": Invitation.objects.unscoped("t").get(pk=invitation.pk).pk,
         "reset": MfaReset.objects.unscoped("t").get(pk=reset.pk).pk,
-        "recovery_b": _recovery_for(owner_b).pk,
+        "recovery_b": (recovery_b := _recovery_for(owner_b)).pk,
+        "shorten_b": _shortening_for(recovery_b, board).pk,
         "board_announcement": board_note.pk,
         "event": board_event.pk,
         "event_slot": event_slot.pk,
@@ -1051,11 +1055,26 @@ def _recovery_for(user):
     )
 
 
+def _shortening_for(row, board):
+    from accounts.models import IdentityCheck, RecoveryShortening
+
+    return RecoveryShortening.objects.create(
+        recovery=row,
+        proposed_by=board,
+        reason="Locked out before a vote",
+        identity_check=IdentityCheck.IN_PERSON,
+        identity_note="Met in person",
+        expires_at=timezone.now() + timedelta(hours=24),
+    )
+
+
 def _url(name, key, targets):
     kwargs = {}
     if key:
         kwargs["pk"] = targets[key]
-    if name == "nomination_decide" or name == "reset_decide":
+    if name == "recovery_shorten_decide":
+        kwargs["sid"] = targets["shorten_b"]
+    elif name == "nomination_decide" or name == "reset_decide":
         kwargs["decision"] = "approve"
     elif name == "invitation_action":
         kwargs["action"] = "revoke"

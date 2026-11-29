@@ -40,11 +40,32 @@ SIGNIN_RESET = track(
 )
 
 
+def _recovery_state(row) -> str:
+    """The recovery's status, with the board's shorter wait (D104) as its
+    own branch while it waits: proposed, then shortened."""
+    status = row.status
+    if status != "waiting":
+        return status
+    if row.shortened:
+        return "shortened"
+    from accounts import recovery_shorten
+
+    return "shorten_proposed" if recovery_shorten.pending(row) is not None else status
+
+
 def _recovery_visited(row) -> list[str]:
     out = ["waiting"]
+    if row.shortened:
+        out.append("shortened")
     if row.completed_at or row.status in ("ready", "expired"):
         out.append("ready")
-    return [*out, row.status]
+    return [*out, _recovery_state(row)]
+
+
+def _shorten_who(row, viewer) -> str:
+    if row.shortened:
+        return "Nobody: it can still be cancelled from any alert until the shorter wait ends"
+    return "Another board member: approve or decline the shorter wait"
 
 
 ACCOUNT_RECOVERY = track(
@@ -54,6 +75,13 @@ ACCOUNT_RECOVERY = track(
             "Waiting period",
             "waiting",
             who="Nobody: it can be cancelled from any alert until the wait ends",
+        ),
+        stage(
+            "Wait shortened by the board",
+            "shorten_proposed",
+            "shortened",
+            branch=True,
+            who=_shorten_who,
         ),
         stage(
             "Ready",
@@ -67,13 +95,17 @@ ACCOUNT_RECOVERY = track(
         stage("Completed", "completed"),
     ],
     [outcome("Cancelled", "cancelled"), outcome("Expired", "expired")],
-    state=lambda row: row.status,
+    state=_recovery_state,
     visited=_recovery_visited,
     due=lambda row: (
-        row.ready_at
+        row.effective_ready_at
         if row.status == "waiting"
         else row.expires_at
         if row.status == "ready"
         else None
     ),
+    labels={
+        "shorten_proposed": "Waiting for a second board member",
+        "shortened": "Shorter wait approved",
+    },
 )
