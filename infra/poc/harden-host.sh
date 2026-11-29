@@ -32,9 +32,10 @@ trap 'echo "ERROR: harden-host.sh stopped at line $LINENO (exit $?)." >&2' ERR
 write_exec() {
   local tmp
   tmp="$(mktemp)"
-  cat > "$tmp"
-  install -m 0755 "$tmp" "$1"
+  local rc=0
+  { cat > "$tmp" && install -m 0755 "$tmp" "$1"; } || rc=$?
   rm -f "$tmp"
+  return "$rc"
 }
 
 [ "$(id -u)" -eq 0 ] || { echo "Run with sudo." >&2; exit 1; }
