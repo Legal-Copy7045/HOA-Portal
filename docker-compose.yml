@@ -99,16 +99,13 @@ x-app-env: &app-env
   SMS_AUTH_TOKEN: ${SMS_AUTH_TOKEN:-}
   SMS_FROM: ${SMS_FROM:-}
   SMS_API_BASE: ${SMS_API_BASE:-https://api.twilio.com}
-  # Bank feed (optional feature "bank_feeds").
-  BANK_FEED_TOKEN_KEY: ${BANK_FEED_TOKEN_KEY:-}
+  # Bank feed (optional feature "bank_feeds", D113): SimpleFIN's access is
+  # normally saved on Keys and connections; this is the server fallback.
+  SIMPLEFIN_ACCESS_URL: ${SIMPLEFIN_ACCESS_URL:-}
   BOOKS_PACKAGE_KEY: ${BOOKS_PACKAGE_KEY:-}
   # Vendor onboarding (D79): set by infra/poc/set-vendor-key.sh.
   VENDOR_DOCUMENT_KEY: ${VENDOR_DOCUMENT_KEY:-}
   VENDOR_DOCUMENT_KEY_FALLBACKS: ${VENDOR_DOCUMENT_KEY_FALLBACKS:-}
-  TELLER_APPLICATION_ID: ${TELLER_APPLICATION_ID:-}
-  TELLER_ENVIRONMENT: ${TELLER_ENVIRONMENT:-sandbox}
-  TELLER_CERTIFICATE_B64: ${TELLER_CERTIFICATE_B64:-}
-  TELLER_PRIVATE_KEY_B64: ${TELLER_PRIVATE_KEY_B64:-}
   # USPS tracking (optional feature "usps_tracking"; infra/poc/set-usps.sh).
   USPS_IV_ENVIRONMENT: ${USPS_IV_ENVIRONMENT:-cat}
   USPS_IV_USERNAME: ${USPS_IV_USERNAME:-}

@@ -251,7 +251,7 @@ REFUSED_URL_NAMES = frozenset(
         "recovery_link",
         "recovery_continue",
         "account_setup_done",
-        # Real services: Stripe, Teller, texts.
+        # Real services: Stripe, the bank feed, texts.
         "pay_checkout",
         "autopay_start",
         "autopay_cancel",

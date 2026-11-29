@@ -6,6 +6,11 @@ urlpatterns = [
     path("finance/close/", views.books_close, name="books_close"),
     path("finance/close/do/", views.books_action, name="books_action"),
     path("finance/accounting/books/accounts/", views.books_accounts, name="books_accounts"),
+    path(
+        "finance/accounting/books/accounts/opening/<int:pk>/evidence/",
+        views.books_opening_evidence,
+        name="books_opening_evidence",
+    ),
     path("finance/accounting/books/categories/", views.books_coding, name="books_coding"),
     path(
         "finance/accounting/quickbooks.csv",

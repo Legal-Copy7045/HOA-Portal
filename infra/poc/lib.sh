@@ -129,8 +129,8 @@ env_add_missing() {
 
 # env_ensure_secret <file> <key> [bytes]: give the key a fresh random hex
 # value (openssl rand, default 32 bytes) when .env has no line for it or an
-# empty one; never changes a value that is set (D93: CREDENTIALS_KEK and
-# BANK_FEED_TOKEN_KEY appear on their own at install, no manual step). Prints
+# empty one; never changes a value that is set (D93: CREDENTIALS_KEK appears
+# on its own at install, no manual step). Prints
 # the key's name only, never the value.
 env_ensure_secret() {
   local file="$1" key="$2" bytes="${3:-32}" current value

@@ -1,4 +1,7 @@
-"""Bank feed services: connecting, syncing, importing files, matching.
+"""Bank feed services: accounts, storing lines, importing files, balances.
+
+The SimpleFIN feed is ``feed.py`` (re-exported here); statement import with
+a preview is ``imports.py``.
 
 Every function takes an explicit actor and checks the policy itself. Audit
 metadata carries ids and counts only: never descriptions, amounts of single
@@ -7,7 +10,6 @@ lines, tokens or account numbers.
 
 from __future__ import annotations
 
-import contextlib
 import datetime
 
 from django.db import transaction
@@ -17,17 +19,14 @@ from django.utils import timezone
 from audit.services import record_event
 from core import features
 from core.policy import SYSTEM, require
-from ledger.bankfeeds import csvfile, ofx, tokens
+from ledger.bankfeeds import csvfile, ofx
 from ledger.bankfeeds.base import (
     AccountInfo,
     BankFeedError,
-    Provider,
     clean_description,
     clean_text,
-    last_four,
 )
-from ledger.bankfeeds.providers import FileProvider, for_connection
-from ledger.bankfeeds.teller import TellerError, TellerProvider
+from ledger.bankfeeds.providers import FileProvider
 from ledger.models import (
     BankBalance,
     BankConnection,
@@ -36,11 +35,6 @@ from ledger.models import (
     BankTransaction,
     BankTransactionSource,
 )
-
-FIRST_SYNC_DAYS = 120
-SYNC_OVERLAP_DAYS = 10
-STALE_DAYS = 3
-TOKEN_MAX = 200
 
 
 def _user(actor):
@@ -55,53 +49,7 @@ def connections():
     return BankConnection.objects.exclude(status=BankConnectionStatus.DISCONNECTED)
 
 
-# --- Connecting ----------------------------------------------------------------------------
-
-
-def connect_teller(*, access_token: str, actor, request=None, provider=None) -> list:
-    """Store a Teller Connect enrollment: one connection per open bank account
-    it gives access to. The token is encrypted before it is stored."""
-    require(actor, "bank_feed.connect")
-    token = (access_token or "").strip()
-    if not token or len(token) > TOKEN_MAX or not token.isprintable() or " " in token:
-        raise BankFeedError("Teller did not return a usable connection; try again.")
-    encrypted = tokens.encrypt(token)  # refuses first when BANK_FEED_TOKEN_KEY is unset
-    client = provider or TellerProvider(token)
-    accounts = [a for a in client.list_accounts() if a.kind in ("", "depository")]
-    if not accounts:
-        raise BankFeedError("Teller found no checking or savings account to connect.")
-    made = []
-    with transaction.atomic():
-        for account in accounts:
-            existing = connections().filter(
-                provider=BankProvider.TELLER, external_account_id=account.external_id
-            )
-            if existing.exists():
-                conn = existing.get()
-                conn.token_encrypted = encrypted
-                conn.status = BankConnectionStatus.ACTIVE
-                conn.last_error_status = None
-                conn.save(update_fields=["token_encrypted", "status", "last_error_status"])
-            else:
-                conn = BankConnection.objects.create(
-                    provider=BankProvider.TELLER,
-                    display_name=account.name,
-                    institution_name=account.institution_name,
-                    account_last_four=last_four(account.last_four),
-                    external_account_id=account.external_id,
-                    token_encrypted=encrypted,
-                    created_by=actor,
-                )
-            made.append(conn)
-    for conn in made:
-        record_event(
-            "bank_feed.connected",
-            actor=_user(actor),
-            request=request,
-            target=conn,
-            metadata={"connection_id": conn.pk, "provider": "teller"},
-        )
-    return made
+# --- Accounts ------------------------------------------------------------------------------
 
 
 def add_file_account(
@@ -137,37 +85,10 @@ def add_file_account(
     return conn
 
 
-def disconnect(conn: BankConnection, *, actor, request=None, opener=None) -> BankConnection:
-    """Delete the access token (and ask Teller to forget the account); the
-    imported lines and matches stay."""
-    require(actor, "bank_feed.connect")
-    with transaction.atomic():
-        conn = BankConnection.objects.select_for_update().get(pk=conn.pk)
-        if conn.status == BankConnectionStatus.DISCONNECTED:
-            raise BankFeedError("This account is already disconnected.")
-        if conn.provider == BankProvider.TELLER and conn.token_encrypted:
-            # Best effort: the token is deleted here either way.
-            with contextlib.suppress(BankFeedError, tokens.TokenUnreadable, tokens.TokenKeyMissing):
-                for_connection(conn, opener=opener).remove_account(conn.external_account_id)
-        conn.token_encrypted = ""  # nosec B105 - clearing the stored token
-        conn.status = BankConnectionStatus.DISCONNECTED
-        conn.disconnected_at = timezone.now()
-        conn.disconnected_by = _user(actor)
-        conn.save(update_fields=["token_encrypted", "status", "disconnected_at", "disconnected_by"])
-    record_event(
-        "bank_feed.disconnected",
-        actor=_user(actor),
-        request=request,
-        target=conn,
-        metadata={"connection_id": conn.pk},
-    )
-    return conn
-
-
 # --- Storing lines -------------------------------------------------------------------------
 
 
-def store_lines(conn, lines, *, source, actor) -> tuple[int, int]:
+def store_lines(conn, lines, *, source, actor, statement=None) -> tuple[int, int]:
     """Insert lines not seen before on this connection. (new, already there)."""
     require(actor, "bank_feed.import")
     by_id = {}
@@ -188,6 +109,8 @@ def store_lines(conn, lines, *, source, actor) -> tuple[int, int]:
             kind=clean_text(line.kind, 40),
             source=source,
             imported_by=_user(actor),
+            statement_import=statement,
+            check_number=clean_text(getattr(line, "check_number", ""), 12),
         )
         for bank_id, line in by_id.items()
         if bank_id not in existing
@@ -196,7 +119,7 @@ def store_lines(conn, lines, *, source, actor) -> tuple[int, int]:
     return len(fresh), len(existing)
 
 
-def _store_balance(conn, balance, source) -> None:
+def store_balance(conn, balance, source) -> None:
     if balance is not None:
         BankBalance.objects.create(
             connection=conn,
@@ -204,71 +127,6 @@ def _store_balance(conn, balance, source) -> None:
             balance_cents=balance.balance_cents,
             source=source,
         )
-
-
-# --- Syncing (Teller) ---------------------------------------------------------------------
-
-
-def sync(conn: BankConnection, *, actor, request=None, provider: Provider | None = None) -> dict:
-    require(actor, "bank_feed.sync")
-    if conn.provider != BankProvider.TELLER:
-        raise BankFeedError("This account is updated by importing statement files.")
-    if conn.status == BankConnectionStatus.DISCONNECTED:
-        raise BankFeedError("This account is disconnected.")
-    today = timezone.localdate()
-    if conn.last_synced_at:
-        since = timezone.localdate(conn.last_synced_at) - datetime.timedelta(SYNC_OVERLAP_DAYS)
-    else:
-        since = today - datetime.timedelta(FIRST_SYNC_DAYS)
-    try:
-        client = provider or for_connection(conn)
-        lines = client.transactions(conn.external_account_id, since)
-        balance = client.balance(conn.external_account_id)
-    except TellerError as exc:
-        conn.last_error_status = exc.status
-        if exc.needs_reauth:
-            conn.status = BankConnectionStatus.NEEDS_REAUTH
-        conn.save(update_fields=["last_error_status", "status"])
-        record_event(
-            "bank_feed.sync_failed",
-            actor=_user(actor),
-            request=request,
-            target=conn,
-            outcome="failure",
-            metadata={"connection_id": conn.pk, "status": exc.status},
-        )
-        raise
-    with transaction.atomic():
-        new, seen = store_lines(conn, lines, source=BankTransactionSource.TELLER, actor=actor)
-        _store_balance(conn, balance, BankTransactionSource.TELLER)
-        conn.last_synced_at = timezone.now()
-        conn.last_error_status = None
-        conn.status = BankConnectionStatus.ACTIVE
-        conn.save(update_fields=["last_synced_at", "last_error_status", "status"])
-    if new:
-        _apply_coding_rules()
-    record_event(
-        "bank_feed.synced",
-        actor=_user(actor),
-        request=request,
-        target=conn,
-        metadata={"connection_id": conn.pk, "new": new, "seen": seen},
-    )
-    return {"new": new, "seen": seen}
-
-
-def sync_all() -> int:
-    """The daily task: every connected Teller account (feature on only)."""
-    if not feature_on():
-        return 0
-    done = 0
-    for conn in connections().filter(provider=BankProvider.TELLER):
-        try:
-            sync(conn, actor=SYSTEM)
-        except (BankFeedError, tokens.TokenKeyMissing, tokens.TokenUnreadable):
-            continue
-        done += 1
-    return done
 
 
 # --- Importing statement files -----------------------------------------------------------
@@ -305,7 +163,7 @@ def import_ofx(conn: BankConnection, data: bytes, *, actor, request=None) -> dic
     lines = provider.transactions(account.external_id, datetime.date(1900, 1, 1))
     with transaction.atomic():
         new, seen = store_lines(conn, lines, source=BankTransactionSource.OFX, actor=actor)
-        _store_balance(conn, provider.balance(account.external_id), BankTransactionSource.OFX)
+        store_balance(conn, provider.balance(account.external_id), BankTransactionSource.OFX)
         if not conn.account_last_four and account.last_four:
             conn.account_last_four = account.last_four
             conn.save(update_fields=["account_last_four"])
@@ -380,16 +238,6 @@ def feed_balance(conn: BankConnection, on: datetime.date) -> int | None:
     return before.balance_cents + moved
 
 
-def needs_attention(conn: BankConnection) -> bool:
-    """For the health check: a Teller account not synced lately or asking to
-    be reconnected."""
-    if conn.status == BankConnectionStatus.NEEDS_REAUTH:
-        return True
-    if conn.last_synced_at is None:
-        return timezone.now() - conn.created_at > datetime.timedelta(days=STALE_DAYS)
-    return timezone.now() - conn.last_synced_at > datetime.timedelta(days=STALE_DAYS)
-
-
 # --- For the online-payments reconciliation (payments.sync) --------------------------------
 
 
@@ -415,3 +263,13 @@ def lines_through() -> datetime.date | None:
     from ledger.models import BankTransaction
 
     return BankTransaction.objects.aggregate(m=Max("posted_on"))["m"]
+
+
+# The SimpleFIN feed (D113) lives in feed.py; its entry points are offered here
+# too, where callers have always found the bank feed's services.
+from ledger.bankfeeds.feed import (  # noqa: E402, F401
+    disconnect,
+    needs_attention,
+    sync,
+    sync_all,
+)

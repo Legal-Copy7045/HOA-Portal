@@ -309,7 +309,7 @@ def activity(start: datetime.date, end: datetime.date) -> Balances:
 
 @dataclass(frozen=True)
 class CashItem:
-    kind: str  # deposit, payout, payment, returned, check, check_void, gl
+    kind: str  # deposit, payout, payment, returned, check, check_void, gl, opening_fix
     object_id: int
     on: datetime.date
     amount_cents: int  # positive into the account
@@ -436,6 +436,14 @@ def cash_items(through: datetime.date) -> list[CashItem]:
                 g.transaction.connection_id,
                 g.transaction.posted_on,
             )
+        )
+    # An agreed opening balance correction (D113) moves the book side only:
+    # it is never outstanding (the bank already shows the true balance).
+    from ledger.books.opening import agreed
+
+    for c in agreed(start + datetime.timedelta(days=1), through):
+        out.append(
+            CashItem("opening_fix", c.pk, c.posted_on, c.amount_cents, c.connection_id, c.posted_on)
         )
     return out
 

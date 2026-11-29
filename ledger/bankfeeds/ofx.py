@@ -106,6 +106,7 @@ def _transaction(values: dict[str, str]) -> TransactionInfo:
         amount_cents=amount,
         description=description,
         kind=clean_text(values.get("TRNTYPE"), KIND_MAX).lower(),
+        check_number=clean_text(values.get("CHECKNUM"), 12),
     )
 
 

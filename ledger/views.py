@@ -1355,9 +1355,21 @@ def _accounting_setup_page(request, form, status=200):
             "form": form,
             "groups": acc.setup_groups(AccountingSetup.get(), typed),
             "summary": acc.setup_summary(AccountingSetup.get()),
+            "opening_lock": _opening_lock(),
+            "books_on": features.enabled("books", request),
         },
         status=status,
     )
+
+
+def _opening_lock() -> str:
+    """D113: why the books' start and opening balance no longer change."""
+    from ledger.books.opening import books_start_lock_reason
+    from ledger.models import AccountingSetup
+
+    if AccountingSetup.get().opening_cash_on is None:
+        return ""
+    return books_start_lock_reason()
 
 
 def _accounting_setup_save(request):

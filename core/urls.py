@@ -30,7 +30,7 @@ urlpatterns = [
     path("", home, name="home"),
     path("ops/status/", system_status, name="system_status"),
     path("ops/status/restart/", system_restart, name="system_restart"),
-    # Keys and connections (D93): sysadmins; Stripe and Teller changes also the board.
+    # Keys and connections (D93): sysadmins; Stripe and SimpleFIN changes also the board.
     path("ops/status/keys/", keys_connections, name="keys_connections"),
     path("ops/status/keys/change/<int:pk>/", keys_change, name="keys_change"),
     path("ops/status/keys/<slug:service>/", keys_service, name="keys_service"),

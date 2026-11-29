@@ -1,6 +1,6 @@
 """System status -> Keys and connections (D93): sysadmins enter, test and
 remove third-party service keys in the browser; the board approves Stripe
-and Teller changes. Every page is checked in this order: signed in, the role
+and SimpleFIN changes. Every page is checked in this order: signed in, the role
 (403 before anything else), then a fresh passkey or authenticator check for
 anything that saves, decides or shows a key's last four characters.
 
@@ -70,12 +70,6 @@ SERVER_ONLY = (
         "The nightly backup runs on the server, and restoring after losing the server must not "
         "depend on the database being there.",
         "Optional: sudo bash infra/poc/setup-offsite-backups.sh on the server (once).",
-    ),
-    (
-        "BANK_FEED_TOKEN_KEY",
-        "Bank access token key",
-        "Encrypts the bank's access tokens; made on the server, nothing to type.",
-        "Created on the server automatically by start-portal.sh.",
     ),
     (
         "PAYMENTS_LIVE_ALLOWED",
@@ -307,6 +301,15 @@ def _test_and_maybe_save(request, svc, form, values, action):
     if result.code == "format":
         messages.error(request, "Nothing was saved: " + result.words)
         return result
+    if svc.key in credential_checks.PREPARE_SAVE:
+        # A single-use value (a SimpleFIN Setup Token, D113) is exchanged
+        # for what is stored, only now that the save is confirmed.
+        try:
+            values = credential_checks.prepare_save(svc.key, values)
+        except credentials.CredentialError as exc:
+            messages.error(request, str(exc))
+            return result
+        result = credential_checks.after_prepare(svc.key, values, result)
     try:
         change = credentials.save(
             request.user,
@@ -371,7 +374,7 @@ def _vendor_key_action(request, svc, action):
 @login_required
 def keys_change(request, pk):
     """One change: what it is, its state, and the board's decision on a
-    Stripe or Teller change (never by the person who made it)."""
+    Stripe or SimpleFIN change (never by the person who made it)."""
     if not _can_view_change(request.user):
         raise PermissionDenied("system.approve_keys")
     change = get_object_or_404(CredentialChange, pk=pk)

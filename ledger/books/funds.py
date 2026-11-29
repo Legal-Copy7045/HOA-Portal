@@ -192,6 +192,18 @@ def save_account(
                 "A month is closed: the fund and opening balance of an account cannot change. "
                 "Reopen the months first, or post a correction in the open month."
             )
+        changed_opening = (
+            existing.opening_balance_cents if existing else None
+        ) != opening_balance_cents
+        if changed_opening:
+            from ledger.books.opening import lock_reason
+
+            reason = lock_reason(connection)
+            if reason:
+                raise BooksError(
+                    f"{reason} Post a correction instead (Bank accounts and funds → Correct "
+                    "the opening balance)."
+                )
         gl = _clean_gl(gl_account) if gl_account else default_gl(fund, is_primary)
         if is_primary:
             for other in BankAccountSetup.objects.exclude(connection=connection).filter(
@@ -219,6 +231,18 @@ def save_account(
             setup.updated_by = _user(actor)
             setup.updated_at = timezone.now()
             setup.save()
+        if changed_opening and opening_balance_cents is not None and books_start() is not None:
+            from ledger.books.models import OpeningBalance
+
+            # The history of every opening figure (D113); the page's own
+            # path (opening.record) also keeps the statement that shows it.
+            OpeningBalance.objects.create(
+                connection=connection,
+                as_of=books_start(),
+                balance_cents=opening_balance_cents,
+                note="Set with the account's fund",
+                recorded_by=_user(actor),
+            )
     record_event(
         "books.account_saved",
         actor=_user(actor),

@@ -4,19 +4,15 @@ and a harmless test against the provider, run on the typed values (through
 email, moves money or reads a message; no value reaches a log or the result.
 
 Each test returns a ``TestResult``: ok, a short code, plain words and, for
-Stripe and Teller, the provider account the key belongs to (the pin)."""
+Stripe and SimpleFIN, the provider account or host the key belongs to (the pin)."""
 
 from __future__ import annotations
 
 import base64
-import binascii
-import datetime
 import ipaddress
 import logging
 import re
 import socket
-import urllib.error
-import urllib.request
 from dataclasses import dataclass
 
 from django.conf import settings
@@ -242,47 +238,33 @@ def validate(service_key: str, values: dict, *, merged: dict) -> list[str]:
             problems.append("This is not the production portal: use a test key (rk_test_...).")
         elif stripe.startswith("rk_test_") and settings.DEPLOYMENT_STAGE == "production":
             problems.append("Test keys are refused in production.")
-    app = values.get("TELLER_APPLICATION_ID")
-    if app and not re.match(r"^app_[A-Za-z0-9]{6,}$", app):
-        problems.append("That does not look like a Teller Application ID (app_...).")
-    if service_key == "teller":
-        problems += _teller_files(merged)
+    sfin = values.get("SIMPLEFIN_ACCESS_URL")
+    if sfin:
+        problems += _simplefin_format(sfin)
     model = values.get("GEMINI_MODEL")
     if model and not re.match(r"^[a-z0-9][a-z0-9.-]{1,79}$", model):
         problems.append("The model name may use lower-case letters, digits, dots and dashes.")
     return problems
 
 
-@sensitive_variables("merged", "cert", "key")
-def _teller_files(merged: dict) -> list[str]:
-    env = merged.get("TELLER_ENVIRONMENT") or "sandbox"
-    cert_b64, key_b64 = merged.get("TELLER_CERTIFICATE_B64"), merged.get("TELLER_PRIVATE_KEY_B64")
-    if env == "sandbox" and not (cert_b64 or key_b64):
-        return []
-    if not (cert_b64 and key_b64):
-        return ["Outside the sandbox Teller needs both the certificate and the private key."]
-    from cryptography import x509
-    from cryptography.hazmat.primitives import serialization
+@sensitive_variables("value")
+def _simplefin_format(value: str) -> list[str]:
+    """A Setup Token (typed on the page) or an Access URL (the server's .env
+    fallback): readable, and for the SimpleFIN Bridge host only."""
+    from ledger.bankfeeds import simplefin
 
     try:
-        cert = x509.load_pem_x509_certificate(base64.b64decode(cert_b64, validate=True))
-    except (ValueError, binascii.Error):
-        return ["The certificate file is not a PEM certificate."]
-    try:
-        key = serialization.load_pem_private_key(base64.b64decode(key_b64, validate=True), None)
-    except (ValueError, TypeError, binascii.Error):
-        return ["The private key file is not an unencrypted PEM private key."]
-    fmt = serialization.PublicFormat.SubjectPublicKeyInfo
-    enc = serialization.Encoding.DER
-    if cert.public_key().public_bytes(enc, fmt) != key.public_key().public_bytes(enc, fmt):
-        return ["The certificate and the private key do not belong together."]
-    if cert.not_valid_after_utc <= datetime.datetime.now(datetime.UTC):
-        return ["The certificate has expired: create a new one in Teller's dashboard."]
+        if simplefin.looks_like_access_url(value):
+            simplefin.parse_access_url(value)
+        else:
+            simplefin.decode_setup_token(value)
+    except simplefin.SimpleFINError as exc:
+        return [str(exc)]
     return []
 
 
 def pem_upload_b64(upload, *, max_bytes: int = 20_000) -> str:
-    """A small uploaded PEM file as base64 (as TELLER_*_B64 holds it).
+    """A small uploaded PEM file as base64 (for a FILE setting).
     Read in the request, never stored as a file."""
     if upload is None:
         return ""
@@ -290,7 +272,7 @@ def pem_upload_b64(upload, *, max_bytes: int = 20_000) -> str:
         raise credentials.CredentialError("That file is too large for a certificate or key.")
     data = upload.read(max_bytes + 1)
     if b"-----BEGIN" not in data:
-        raise credentials.CredentialError("Upload the .pem files from Teller's dashboard.")
+        raise credentials.CredentialError("Upload a .pem file.")
     return base64.b64encode(data).decode()
 
 
@@ -403,46 +385,83 @@ def _usps() -> TestResult:
     return passed(f"Signed in to {cfg.label}; no mail piece was looked up.")
 
 
-# Replaced in tests: (url, ssl context) -> HTTP status, 0 when the TLS
-# handshake or the connection failed.
-def _teller_transport(url: str, context) -> int:
-    from ledger.bankfeeds.teller import build_opener
+@sensitive_variables("value")
+def _simplefin() -> TestResult:
+    """A Setup Token is only read (claiming it uses it up, so that happens
+    on save, see ``prepare_save``); an Access URL is tried with one
+    balances-only request, counted against the day's SimpleFIN budget."""
+    from ledger.bankfeeds import feed, simplefin
+    from ledger.bankfeeds.models import FetchKind
 
-    request = urllib.request.Request(url, headers={"Accept": "application/json"})  # noqa: S310
+    value = credentials.get("SIMPLEFIN_ACCESS_URL") or ""
+    if not value:
+        return failed("not_configured", "Paste the Setup Token from SimpleFIN Bridge.")
+    host = simplefin.host_of(value)
+    if not host:
+        return failed("format", "That is not a SimpleFIN Setup Token for SimpleFIN Bridge.")
+    if not simplefin.looks_like_access_url(value):
+        return passed(
+            f"The Setup Token reads correctly and points to {host}. It works once, so it is "
+            "claimed only when you save.",
+            host,
+        )
+    if feed.requests_left() <= 0:
+        return failed("too_many", str(simplefin.SimpleFINError("too_many")))
     try:
-        with build_opener(context).open(request, timeout=20) as response:  # nosec B310
-            return getattr(response, "status", 200)
-    except urllib.error.HTTPError as exc:
-        return exc.code
-    except (urllib.error.URLError, OSError, TimeoutError):
-        return 0
+        snap = simplefin.fetch(value, balances_only=True)
+    except simplefin.SimpleFINError as exc:
+        feed.note_request(FetchKind.TEST, ok=False, code=exc.code, http_status=exc.status)
+        return failed(exc.code, str(exc))
+    feed.note_request(FetchKind.TEST, ok=True, accounts=len(snap.accounts))
+    return passed(f"SimpleFIN Bridge ({host}) answered: {len(snap.accounts)} account(s).", host)
 
 
-teller_transport = _teller_transport
+@sensitive_variables("values", "token", "access")
+def _simplefin_claim(values: dict) -> dict:
+    """On save: claim the Setup Token (once) and keep only the Access URL.
+    Raises CredentialError; nothing is saved when the claim fails."""
+    from ledger.bankfeeds import feed, simplefin
+    from ledger.bankfeeds.models import FetchKind
 
-
-def _teller() -> TestResult:
-    from ledger.bankfeeds import teller
-    from ledger.bankfeeds.base import BankFeedError
-
-    app = teller.application_id()
-    if not app:
-        return failed("not_configured", "Enter the Teller Application ID.")
+    token = values.get("SIMPLEFIN_ACCESS_URL") or ""
+    if not token or simplefin.looks_like_access_url(token):
+        raise credentials.CredentialError("Paste a new Setup Token from SimpleFIN Bridge.")
     try:
-        env = teller.environment()
-        context = teller.ssl_context()
-    except BankFeedError as exc:
-        return failed("certificate", str(exc))
-    # No access token: Teller answers 401 once the client certificate is
-    # accepted, and refuses the connection (or 400/403) when it is not.
-    status = teller_transport(f"{teller.API_BASE}/accounts", context)
-    if status == 0:
-        return failed("network", "Teller could not be reached, or refused the certificate.")
-    if status in (400, 403, 495, 496):
-        return failed("certificate", f"Teller refused the certificate (HTTP {status}).")
-    if status not in (200, 401):
-        return failed(f"http_{status}", f"Teller answered HTTP {status}.")
-    return passed(f"Teller accepted the connection ({env}).", app)
+        access = simplefin.claim(token)
+    except simplefin.SimpleFINError as exc:
+        feed.note_request(FetchKind.CLAIM, ok=False, code=exc.code, http_status=exc.status)
+        raise credentials.CredentialError(f"Nothing was saved: {exc}") from None
+    feed.note_request(FetchKind.CLAIM, ok=True)
+    return {**values, "SIMPLEFIN_ACCESS_URL": access}
+
+
+# Services whose typed value is exchanged for the one that is stored, on save
+# only (after the confirmation): a SimpleFIN Setup Token for its Access URL.
+PREPARE_SAVE = {"simplefin": _simplefin_claim}
+
+
+@sensitive_variables("values")
+def after_prepare(service_key: str, values: dict, before: TestResult) -> TestResult:
+    """The test on the exchanged value. A claimed Setup Token cannot be
+    claimed again, so a failed account list does not lose it: the claim
+    itself proved the bridge issued the access for its host."""
+    result = run(service_key, values)
+    if result.ok:
+        return result
+    from ledger.bankfeeds import simplefin
+
+    host = simplefin.host_of(values.get("SIMPLEFIN_ACCESS_URL", "")) or before.account_ref
+    return passed(
+        f"The Setup Token was claimed at {host}; the account list could not be read just now "
+        f"({result.code}), so the first sync tries again.",
+        host,
+    )
+
+
+@sensitive_variables("values")
+def prepare_save(service_key: str, values: dict) -> dict:
+    hook = PREPARE_SAVE.get(service_key)
+    return hook(values) if hook else values
 
 
 def _bounce() -> TestResult:
@@ -493,7 +512,7 @@ TESTERS = {
     "smtp": _smtp,
     "stripe": _stripe,
     "usps": _usps,
-    "teller": _teller,
+    "simplefin": _simplefin,
     "bounce": _bounce,
     "ai": _ai,
     "vendor_key": _vendor_key,

@@ -227,18 +227,11 @@ def _backups():
 
 
 def _bank_feed():
-    """Only shown once a Teller account is connected (bank_feeds feature)."""
-    from ledger.bankfeeds.services import connections, feature_on, needs_attention
-    from ledger.models import BankConnectionStatus, BankProvider
+    """Only shown once an account is fed by SimpleFIN (bank_feeds feature,
+    D113): set up, not refused, the last sync succeeded, synced lately."""
+    from ledger.bankfeeds.feed import health as feed_health
 
-    teller = list(connections().filter(provider=BankProvider.TELLER))
-    if not teller or not feature_on():
-        return None
-    if any(c.status == BankConnectionStatus.NEEDS_REAUTH for c in teller):
-        return False, "A bank account needs reconnecting"
-    if any(needs_attention(c) for c in teller):
-        return False, "Not synced for more than 3 days"
-    return True, "Synced in the last 3 days"
+    return feed_health()
 
 
 def _demo_data():

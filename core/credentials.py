@@ -23,7 +23,7 @@ entered in the browser, stored encrypted, read through one accessor.
   value, and the page says why.
 * Changes take effect without a restart: each process keeps what it read for
   ``CREDENTIALS_CACHE_SECONDS`` (15 s) and forgets it at once on its own saves.
-* Stripe and Teller changes wait for a board member other than the person who
+* Stripe and SimpleFIN changes wait for a board member other than the person who
   entered them (48 hours), and their provider account is pinned: a key for a
   different account is refused, and moving the pin needs two board members
   plus a 72-hour wait, with the board told at every step.
@@ -59,7 +59,7 @@ MIN_KEK_LENGTH = 32
 _SALT = b"oak-creek-portal service credentials"
 _INFO = b"oak-creek-portal service credentials aes-256-gcm v1"
 
-APPROVAL_HOURS = 48  # a Stripe or Teller change waits this long for a board member
+APPROVAL_HOURS = 48  # a Stripe or SimpleFIN change waits this long for a board member
 PIN_CHANGE_APPROVALS = 2
 PIN_CHANGE_WAIT_HOURS = 72
 PIN_CHANGE_EXPIRY_DAYS = 7
@@ -107,10 +107,10 @@ class Service:
     # Set alongside every save (e.g. EMAIL_PROVIDER=smtp2go).
     implied: dict = field(default_factory=dict)
     # A board member who did not make the change approves it (D93): Stripe and
-    # Teller; email and Gemini too since review EXP-001 (0.44.0), because the
+    # SimpleFIN; email and Gemini too since review EXP-001 (0.44.0), because the
     # relay carries every sign-in link and invitation.
     approval: bool = False
-    pinned: str = ""  # what the pin is ("Stripe account", "Teller application")
+    pinned: str = ""  # what the pin is ("Stripe account", "SimpleFIN Bridge host")
     script: str = ""  # the optional server fallback
     feature: str = ""  # the optional feature that uses it, if any
     generated: bool = False  # made in the portal, nothing typed (vendor key)
@@ -198,28 +198,27 @@ SERVICES: tuple[Service, ...] = (
         script="set-stripe-key.sh",
         feature="online_payments",
     ),
+    # SimpleFIN Bridge (D113, replacing Teller): the sysadmin pastes a
+    # Setup Token; the portal claims it once on save (credential_checks.
+    # PREPARE_SAVE) and seals only the Access URL it gets back. The pin is
+    # the bridge host, not the per-token user name (a new token always has a
+    # new one), so reconnecting stays a one-approval change.
     Service(
-        "teller",
-        "Bank feed (Teller)",
-        "The application ID and the certificate and private key from Teller's dashboard.",
+        "simplefin",
+        "Bank feed (SimpleFIN Bridge)",
+        "A Setup Token from SimpleFIN Bridge. It works once: the portal claims it when you "
+        "save and keeps only the access it returns, encrypted and never shown.",
         (
-            Field("TELLER_APPLICATION_ID", "Application ID", TEXT, "Starts with app_."),
             Field(
-                "TELLER_ENVIRONMENT",
-                "Environment",
-                CHOICE,
-                choices=(
-                    ("sandbox", "Sandbox"),
-                    ("development", "Development (free tier, real accounts)"),
-                    ("production", "Production"),
-                ),
+                "SIMPLEFIN_ACCESS_URL",
+                "Setup Token",
+                SECRET,
+                "SimpleFIN Bridge -> My account -> New connection -> Setup Token.",
+                max_length=2000,
             ),
-            Field("TELLER_CERTIFICATE_B64", "Certificate (certificate.pem)", FILE, required=False),
-            Field("TELLER_PRIVATE_KEY_B64", "Private key (private_key.pem)", FILE, required=False),
         ),
         approval=True,
-        pinned="Teller application",
-        script="set-teller.sh",
+        pinned="SimpleFIN Bridge host",
         feature="bank_feeds",
     ),
     Service(
@@ -257,8 +256,9 @@ SERVICES: tuple[Service, ...] = (
     ),
     Service(
         "ai",
-        "Reading signed forms (Gemini)",
-        "Reads scanned neighbor sign-off forms; a person confirms what it reads.",
+        "Reading documents (Gemini)",
+        "Reads scanned neighbor sign-off forms and PDF bank statements; a person confirms "
+        "what it reads.",
         (
             Field("GEMINI_API_KEY", "Gemini API key", SECRET, max_length=200),
             Field("GEMINI_MODEL", "Model", TEXT, "e.g. gemini-2.5-flash", max_length=80),
@@ -871,7 +871,7 @@ def _retype_words(labels: list[str]) -> str:
 
 def needs_board(service: Service, actor) -> bool:
     """Whether a change waits for a board member who did not make it (D93).
-    Stripe and Teller always. Email and Gemini (review EXP-001, 0.44.0) too,
+    Stripe and SimpleFIN always. Email and Gemini (review EXP-001, 0.44.0) too,
     except while nobody else could approve: until another board member has
     signed up with a second factor, the first officer sets up email alone, as
     the install needs (invitations go by email), and the page says so."""

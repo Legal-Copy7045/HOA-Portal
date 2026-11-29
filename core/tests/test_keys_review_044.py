@@ -6,7 +6,7 @@ effect before it, and recent changes show on System status and in the
 board's My items (EXP-001 / SEC-004). A saved secret is never sent to a new
 host, port or user (SEC-001), and the connection tests reach public mail
 hosts only (EXP-004). A change can be refused or cancelled until it takes
-effect (BUG-001). Removals: Stripe and Teller need the board and a server
+effect (BUG-001). Removals: Stripe and SimpleFIN need the board and a server
 fallback for the pinned account (BUG-002 / SEC-002); a removal clears only
 its own service's values (BUG-005); the vendor key is never removed while
 documents depend on it, and every earlier key stays a fallback (BUG-003 /
@@ -306,7 +306,7 @@ def test_a_waiting_pin_move_can_be_cancelled_by_its_requester(client, admin, boa
         credentials.decide(board3, move, "approve")
 
 
-# --- BUG-002 / SEC-002: removing Stripe or Teller keys ------------------------------------
+# --- BUG-002 / SEC-002: removing Stripe or SimpleFIN keys ------------------------------------
 
 
 def test_removing_the_stripe_key_waits_for_the_board(admin, board, board2, settings):

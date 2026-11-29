@@ -247,7 +247,7 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "system.view_tasks": frozenset({BOARD, SYSADMIN}),
     # --- Keys and connections (D93) ---
     # Entering, testing and removing third-party service keys: sysadmins only
-    # (after a fresh passkey or authenticator check). Stripe and Teller
+    # (after a fresh passkey or authenticator check). Stripe and SimpleFIN
     # changes wait for a board member who did not enter them.
     "system.manage_keys": frozenset({SYSADMIN}),
     "system.approve_keys": frozenset({BOARD}),

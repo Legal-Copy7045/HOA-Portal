@@ -209,6 +209,20 @@ def gl_text(setup: AccountingSetup, values: dict[str, str]) -> str:
 def save_setup(*, gl_accounts: str, opening_cash_cents: int, opening_cash_on, actor, request=None):
     require(actor, "accounting.manage")
     setup = AccountingSetup.get()
+    if (
+        int(opening_cash_cents) != setup.opening_cash_cents
+        or opening_cash_on != setup.opening_cash_on
+    ):
+        # D113: the books' start and its opening balance lock once bank lines
+        # are in (feed or statements) or a month is closed.
+        from ledger.books.opening import books_start_lock_reason
+
+        reason = books_start_lock_reason()
+        if reason:
+            raise AccountingError(
+                f"{reason} Correct an account's opening balance on Bank accounts and funds "
+                "(a journal entry with a reason)."
+            )
     setup.gl_accounts = (gl_accounts or "").strip()[:4000]
     setup.opening_cash_cents = int(opening_cash_cents)
     setup.opening_cash_on = opening_cash_on
@@ -488,6 +502,26 @@ def journal_lines(start: datetime.date, end: datetime.date) -> list:
             cfund=g.fund,
             dkind="asset",
             ckind=g.category.kind,
+        )
+    # Corrections of locked opening balances (D113), once agreed: the bank
+    # account against the fund balance at the start.
+    from ledger.books import funds as books_funds
+    from ledger.books import opening as books_opening
+
+    for c in books_opening.agreed(start, end):
+        cash_account, cash_fund = books_funds.cash_account_of(c.connection_id)
+        pair(
+            c.posted_on,
+            "Opening",
+            f"OB{c.pk}" + ("R" if c.reverses_id else ""),
+            cash_account,
+            books_funds.OPENING_EQUITY,
+            c.amount_cents,
+            "Opening balance correction",
+            dfund=cash_fund,
+            cfund=cash_fund,
+            dkind="asset",
+            ckind="equity",
         )
     return lines
 

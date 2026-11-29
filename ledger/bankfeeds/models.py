@@ -1,0 +1,201 @@
+"""Models of the SimpleFIN feed and of statement import (D113), imported by
+``ledger/models.py`` so they belong to the ledger app.
+
+Never stored: a full account or routing number (last four digits only), the
+SimpleFIN Access URL (Keys and connections holds it, sealed), or bank text in
+audit metadata.
+"""
+
+from __future__ import annotations
+
+from django.conf import settings
+from django.db import models
+from django.utils import timezone
+
+from core.append_only import AppendOnlyModel
+
+
+class SimpleFINAccount(models.Model):
+    """An account SimpleFIN Bridge reports, as last seen: what the board
+    chooses from when mapping it to an association bank account. A mirror of
+    the bridge (refreshed on every fetch), never money."""
+
+    external_id = models.CharField(max_length=255, unique=True)
+    name = models.CharField(max_length=80)
+    org_name = models.CharField(max_length=80, blank=True)
+    last_four = models.CharField(max_length=4, blank=True)
+    currency = models.CharField(max_length=10, blank=True)
+    balance_cents = models.BigIntegerField(null=True, blank=True)
+    balance_on = models.DateField(null=True, blank=True)
+    first_seen_at = models.DateTimeField(default=timezone.now)
+    last_seen_at = models.DateTimeField(default=timezone.now)
+    # False once the bridge stops listing it.
+    listed = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["org_name", "name", "id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(last_four__regex=r"^[0-9]{0,4}$"),
+                name="simplefin_account_last_four_only",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"SimpleFIN account #{self.pk}"
+
+    @property
+    def label(self) -> str:
+        tail = f" ··{self.last_four}" if self.last_four else ""
+        org = f" ({self.org_name})" if self.org_name else ""
+        return f"{self.name}{tail}{org}"
+
+
+class FetchKind(models.TextChoices):
+    SYNC = "sync", "Daily or manual sync"
+    ACCOUNTS = "accounts", "Account list refreshed"
+    TEST = "test", "Keys and connections test"
+    CLAIM = "claim", "Setup token claimed"
+
+
+class BankFeedFetch(AppendOnlyModel):
+    """One request to SimpleFIN Bridge: when, what for, and how it went.
+    Counts the day's requests (the bridge allows only a few) and is what
+    System status shows when the feed fails. Never the Access URL; the
+    bridge's own messages only cleaned, masked and capped."""
+
+    kind = models.CharField(max_length=10, choices=FetchKind.choices)
+    at = models.DateTimeField(default=timezone.now)
+    ok = models.BooleanField()
+    code = models.CharField(max_length=40, blank=True)
+    http_status = models.PositiveSmallIntegerField(null=True, blank=True)
+    window_start = models.DateField(null=True, blank=True)
+    window_end = models.DateField(null=True, blank=True)
+    accounts = models.PositiveIntegerField(default=0)
+    new_lines = models.PositiveIntegerField(default=0)
+    pending_lines = models.PositiveIntegerField(default=0)
+    skipped_lines = models.PositiveIntegerField(default=0)
+    bridge_errors = models.PositiveIntegerField(default=0)
+    message = models.CharField(max_length=200, blank=True)
+    by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["-at", "-id"]
+        indexes = [models.Index(fields=["at"])]
+
+    def __str__(self) -> str:
+        return f"SimpleFIN fetch #{self.pk}"
+
+
+class ImportKind(models.TextChoices):
+    CSV = "csv", "CSV file"
+    XLSX = "xlsx", "Excel file (XLSX)"
+    OFX = "ofx", "OFX/QFX file"
+    PDF = "pdf", "PDF statement (read by Gemini)"
+
+
+class ImportStatus(models.TextChoices):
+    MAPPING = "mapping", "Columns to choose"
+    PREVIEW = "preview", "Waiting for a person to confirm"
+    COMMITTED = "committed", "Imported"
+    DISCARDED = "discarded", "Discarded"
+
+
+class StatementImport(models.Model):
+    """One uploaded statement file for one association bank account. The
+    original file is kept as its evidence (an Attachment, checked, scanned
+    and stored privately); its lines wait in a preview until a person
+    confirms them. A committed import is never changed again."""
+
+    connection = models.ForeignKey(
+        "ledger.BankConnection", on_delete=models.PROTECT, related_name="imports"
+    )
+    kind = models.CharField(max_length=5, choices=ImportKind.choices)
+    status = models.CharField(
+        max_length=10, choices=ImportStatus.choices, default=ImportStatus.MAPPING
+    )
+    mapping = models.JSONField(default=dict, blank=True)
+    # A statement's own figures (PDF, OFX): its period and balances.
+    period_start = models.DateField(null=True, blank=True)
+    period_end = models.DateField(null=True, blank=True)
+    opening_cents = models.BigIntegerField(null=True, blank=True)
+    closing_cents = models.BigIntegerField(null=True, blank=True)
+    # A PDF that does not balance may be committed only once a person says
+    # lines are missing from it, with a note (and the difference).
+    missing_marked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    missing_note = models.CharField(max_length=300, blank=True)
+    skipped = models.PositiveIntegerField(default=0)
+    new_lines = models.PositiveIntegerField(default=0)
+    duplicates = models.PositiveIntegerField(default=0)
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    uploaded_at = models.DateTimeField(default=timezone.now)
+    committed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    committed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-uploaded_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"statement import #{self.pk}"
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError("Statement imports are kept with their file.")
+
+
+class StatementImportLine(models.Model):
+    """A line read from the file, waiting in the preview. ``duplicate_of``
+    is the bank line it repeats (same bank id, or same date, amount and
+    description); duplicates are left out unless a person includes one."""
+
+    statement = models.ForeignKey(StatementImport, on_delete=models.CASCADE, related_name="lines")
+    row = models.PositiveIntegerField()
+    page = models.PositiveSmallIntegerField(null=True, blank=True)
+    posted_on = models.DateField()
+    amount_cents = models.BigIntegerField()
+    description = models.CharField(max_length=200, blank=True)
+    check_number = models.CharField(max_length=12, blank=True)
+    balance_cents = models.BigIntegerField(null=True, blank=True)
+    bank_id = models.CharField(max_length=255)
+    duplicate_of = models.ForeignKey(
+        "ledger.BankTransaction", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    duplicate_in_file = models.BooleanField(default=False)
+    problem = models.CharField(max_length=120, blank=True)
+    include = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["row", "id"]
+
+    def __str__(self) -> str:
+        return f"import line #{self.pk}"
+
+
+class StatementMapping(models.Model):
+    """The columns chosen for an account's CSV or Excel files, remembered so
+    the next file from the same bank needs no choosing."""
+
+    connection = models.ForeignKey(
+        "ledger.BankConnection", on_delete=models.PROTECT, related_name="+"
+    )
+    kind = models.CharField(max_length=5, choices=ImportKind.choices)
+    mapping = models.JSONField(default=dict)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    updated_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["connection", "kind"], name="statement_mapping_once")
+        ]
+
+    def __str__(self) -> str:
+        return f"statement mapping #{self.pk}"

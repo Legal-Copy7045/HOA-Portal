@@ -559,10 +559,28 @@ _SPECS = [
         "bank_feed.imported",
         "Bank statement file imported",
         "connection_id",
+        "import_id",
         "source",
         "new",
         "seen",
         "skipped",
+        "duplicates",
+    ),
+    # SimpleFIN and statement import (D113): ids, kinds and counts only.
+    _spec("bank_feed.accounts_listed", "SimpleFIN account list read", "accounts", "bridge_errors"),
+    _spec(
+        "bank_feed.import_started",
+        "Bank statement uploaded for import",
+        "connection_id",
+        "import_id",
+        "kind",
+    ),
+    _spec("bank_feed.import_discarded", "Bank statement import discarded", "import_id"),
+    _spec(
+        "bank_feed.import_missing_marked",
+        "Bank statement lines recorded as missing",
+        "import_id",
+        "difference",
     ),
     _spec(
         "bank_feed.match_confirmed",

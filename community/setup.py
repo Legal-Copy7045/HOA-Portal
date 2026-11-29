@@ -301,11 +301,11 @@ BY_KEY = {s.key: s for s in STEPS}
 # (System status -> Keys and connections). Every service is on some step
 # (community/tests/test_setup_wizard_guard.py).
 KEY_SERVICES: dict[str, tuple[str, ...]] = {
-    "payments": ("stripe", "teller"),
+    "payments": ("stripe", "simplefin"),
     "arc": ("ai",),
     "vendors": ("vendor_key",),
     "notices": ("usps",),
-    "server": ("smtp2go", "smtp", "bounce", "stripe", "teller", "usps", "ai", "vendor_key"),
+    "server": ("smtp2go", "smtp", "bounce", "stripe", "simplefin", "usps", "ai", "vendor_key"),
 }
 KEYS = [s.key for s in STEPS]
 # Steps a run must complete (or skip) before Finish; Review is the finish.

@@ -40,6 +40,7 @@ class TransactionInfo:
     amount_cents: int
     description: str
     kind: str = ""
+    check_number: str = ""
 
 
 @dataclass(frozen=True)
@@ -207,4 +208,42 @@ def to_cents(raw) -> int:
         cents = -abs(cents)
     if abs(cents) >= MAX_ABS_CENTS:
         raise BankFeedError("An amount in the file is too large.")
+    return cents
+
+
+_EXACT = re.compile(r"[+-]?\d{1,15}(\.\d{1,12})?")
+
+
+def exact_cents(raw) -> int:
+    """'1,234.56', '-12.5', '(40.00)', '$7', '1.50000' -> cents, exactly:
+    never through a float, and a value with a fraction of a cent ('1.005')
+    is refused rather than rounded (statement PDFs, D113). Raises
+    BankFeedError."""
+    if isinstance(raw, bool | float):
+        raise BankFeedError("An amount is not an exact number of cents.")
+    if isinstance(raw, int):
+        text = str(raw)
+    elif isinstance(raw, Decimal):
+        text = format(raw, "f")
+    else:
+        text = str(raw or "").strip().replace("$", "").replace(" ", "").replace("\u2212", "-")
+    negative = text.startswith("(") and text.endswith(")")
+    if negative:
+        text = text[1:-1]
+    if text.endswith("-") and text[:-1].replace(",", "").replace(".", "").isdigit():
+        text, negative = text[:-1], True  # "40.00-" as some statements print it
+    if re.fullmatch(r"[+-]?\d{1,3}(,\d{3})+(\.\d+)?", text):
+        text = text.replace(",", "")
+    elif re.fullmatch(r"[+-]?\d+,\d{1,2}", text):
+        text = text.replace(",", ".")  # a decimal comma
+    if not _EXACT.fullmatch(text):
+        raise BankFeedError("An amount is not a number.")
+    hundred = Decimal(text) * 100
+    if hundred != hundred.to_integral_value():
+        raise BankFeedError("An amount is not an exact number of cents.")
+    cents = int(hundred)
+    if negative:
+        cents = -abs(cents)
+    if abs(cents) >= MAX_ABS_CENTS:
+        raise BankFeedError("An amount is too large.")
     return cents
