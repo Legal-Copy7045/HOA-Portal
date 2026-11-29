@@ -145,7 +145,7 @@ def _name_resets(rows, viewer) -> None:
         homes = "; ".join(lots.get(reset.subject_id, [])) or "no current home"
         row["title"] = f"Sign-in reset for {display_name(reset.subject)}"
         row["detail"] = (
-            f"{reset.subject.email} · {homes} · started by {display_name(reset.started_by)} on "
+            f"{reset.subject.email} · {homes} · Started by {display_name(reset.started_by)} on "
             f"{reset.started_at:%b %-d} · identity checked by "
             f"{reset.get_verification_method_display().lower()}"
         )
@@ -356,6 +356,7 @@ def own_proposals(user) -> list[dict]:
                     "title": f"Proposed board seat: {n.person.display_name}",
                     "url": reverse("seat_nomination_decide", args=[n.pk, "decline"]),
                     "button": "Withdraw",
+                    "confirm": "Withdraw this board seat proposal?",
                 }
             )
     if can(user, "role.sysadmin.approve"):
@@ -372,6 +373,7 @@ def own_proposals(user) -> list[dict]:
                         "title": f"Sysadmin nomination: {n.person.display_name}",
                         "url": reverse("nomination_decide", args=[n.pk, "decline"]),
                         "button": "Withdraw",
+                        "confirm": "Withdraw this sysadmin nomination?",
                     }
                 )
     if can(user, "mfa_reset.approve"):
@@ -391,6 +393,7 @@ def own_proposals(user) -> list[dict]:
                     "title": f"Sign-in reset for {display_name(r.subject)}",
                     "url": reverse("reset_decide", args=[r.pk, "cancel"]),
                     "button": "Cancel",
+                    "confirm": "Cancel this sign-in reset? Nothing is changed.",
                 }
             )
     return out

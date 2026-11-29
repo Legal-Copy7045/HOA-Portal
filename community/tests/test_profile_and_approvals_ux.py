@@ -76,7 +76,7 @@ def test_reset_approval_names_the_person_email_lot_and_starter(client):
         subject=owner, actor=starter, verification_method=VerificationMethod.IN_PERSON
     )
     client.force_login(approver)
-    page = client.get(reverse("approvals")).content.decode()
+    page = client.get(reverse("approvals"), follow=True).content.decode()
     assert display_name(owner) in page
     assert "reset-me@example.com" in page
     assert lot.label in page and f"Lot {lot.number}" not in page
@@ -91,7 +91,7 @@ def test_reset_for_someone_without_a_lot_says_so(client):
         subject=board_member, actor=starter, verification_method=VerificationMethod.IN_PERSON
     )
     client.force_login(approver)
-    assert "no current home" in client.get(reverse("approvals")).content.decode()
+    assert "no current home" in client.get(reverse("approvals"), follow=True).content.decode()
 
 
 def test_declining_a_seat_nomination_asks_first(client, settings):
@@ -103,15 +103,13 @@ def test_declining_a_seat_nomination_asks_first(client, settings):
     )
     assert status == "proposed"
     client.force_login(second)
-    page = client.get(reverse("approvals")).content.decode()
+    page = client.get(reverse("approvals"), follow=True).content.decode()
     decline = reverse("seat_nomination_decide", args=[nomination.pk, "decline"])
-    form = page[page.index(f'action="{decline}"') :][:300]
-    # D64: a decision says who is acting.
-    assert (
-        'data-confirm="Decline this board seat for Nominee Example?'
-        " You're acting for the association." in form
-    )
+    # D134: another board member declines it in Decisions waiting for you,
+    # with the review step before the one confirmation.
+    assert "Nominee Example" in page
+    assert f'name="choice_seat_nomination_{nomination.pk}" value="object"> Decline' in page
     client.force_login(first)
-    page = client.get(reverse("approvals")).content.decode()
+    page = client.get(reverse("approvals"), follow=True).content.decode()
     form = page[page.index(f'action="{decline}"') :][:300]
     assert 'data-confirm="Withdraw this board seat proposal?"' in form

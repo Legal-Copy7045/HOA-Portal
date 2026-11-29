@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% load portal %}
 {% block title %}Decisions waiting for you · {{ SITE_NAME }}  {% if mine %}<section class="card" data-testid="decisions-mine"><h2>Your proposals waiting for another board member</h2>
-    <ul class="list">{% for m in mine %}<li><span class="grow">{{ m.title }}</span><form method="post" action="{{ m.url }}" class="inline" data-confirm="{{ m.button }} this? Nothing else is changed.">{% csrf_token %}<button type="submit" class="secondary small">{{ m.button }}</button></form></li>{% endfor %}</ul>
+    <ul class="list">{% for m in mine %}<li><span class="grow">{{ m.title }}</span><form method="post" action="{{ m.url }}" class="inline" data-confirm="{{ m.confirm }}">{% csrf_token %}<button type="submit" class="secondary small">{{ m.button }}</button></form></li>{% endfor %}</ul>
   </section>{% endif %}
 {% endblock %}
 {% block content %}
