@@ -201,7 +201,7 @@ def tell_board(subject: str, body: str, link: str = "") -> None:
 
     def go():
         try:
-            mail_board(board_emails(), subject=subject, body=text)
+            mail_board(board_emails(), subject=subject, body=text, area="Approvals")
         except Exception as exc:  # the action stands; only the notice failed
             logger.warning("delayed.board_not_told", extra={"exc_type": type(exc).__name__})
 

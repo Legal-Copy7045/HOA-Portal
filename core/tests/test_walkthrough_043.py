@@ -37,11 +37,12 @@ def test_board_dashboard_shows_the_work_before_the_checklist(client):
     assert html.index('id="part-board"') < html.index('id="getting-started"')
 
 
-def test_owner_dashboard_keeps_the_checklist_on_top(client):
+def test_owner_dashboard_puts_what_needs_you_before_the_checklist(client):
+    """WP-011 (D133): money owed and what needs the person come before Getting started."""
     owner = make_member(lots=[LotFactory(street_address="2 Alpha Way")])
     html = _page(client, owner, reverse("home"))
-    start = html.index('id="getting-started"')
-    assert start < html.index('id="todos"') if 'id="todos"' in html else True
+    if 'id="getting-started"' in html and 'id="todos"' in html:
+        assert html.index('id="todos"') < html.index('id="getting-started"')
 
 
 # --- WT-003 / WT-034: checklist title and description apart -----------------------------

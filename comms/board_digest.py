@@ -1,0 +1,105 @@
+"""The board digest (D133, owner: "make the board digest an option for each
+board member").
+
+Board and staff notification emails (``comms.notify`` with ``board=True``,
+``mail_board``) are collected as ``BoardDigestItem`` rows for a member who
+chose "Daily digest" or "Weekly digest" in My profile, and delivered here as
+one branded email grouped by area, with counts and links, each morning
+(community time) or on Monday morning. Urgent mail (due within two days or
+overdue, security alerts, anything a service marks urgent) is never held, and
+owner-facing personal mail never comes through this path.
+
+It is operational mail: no unsubscribe link, only the My profile choice.
+Nothing is lost when the job fails: a person's items are deleted only after
+their email was accepted, and the job raises at the end so it retries.
+"""
+
+from __future__ import annotations
+
+from django.conf import settings
+from django.core.mail import send_mail
+from django.db import transaction
+
+from core.scoping import system_access
+
+MODES = ("daily", "weekly")
+
+
+def build_body(user_items, *, mode: str) -> str:
+    """Plain text (the branded HTML is made from it): blocks by area, each
+    item a bullet with its link."""
+    by_area: dict[str, list] = {}
+    for item in user_items:
+        by_area.setdefault(item.area, []).append(item)
+    total = len(user_items)
+    areas = len(by_area)
+    lead = (
+        f"{total} board update{'s' if total != 1 else ''} in {areas} "
+        f"area{'s' if areas != 1 else ''} since your last {mode} digest. "
+        "Anything urgent was sent as it happened."
+    )
+    parts = [lead]
+    for area in sorted(by_area):
+        rows = by_area[area]
+        lines = "\n".join(f"- {r.subject}\n  {r.link}" for r in rows)
+        parts.append(f"{area} ({len(rows)})\n\n{lines}")
+    parts.append(
+        "You chose this digest in My profile (Board emails); you can switch back to "
+        "emails as they happen there."
+    )
+    return "\n\n".join(parts) + f"\n\n-- \n{settings.SITE_NAME}"
+
+
+def send_digests(mode: str) -> int:
+    """One email per board member on ``mode`` with held items they can still
+    open. Returns how many went. Raises after the loop if any person's email
+    failed (their items stay for the retry)."""
+    from comms.models import BoardDigestItem
+    from comms.notify import still_visible
+    from core.email import BOARD, mail_kind
+
+    if mode not in MODES:
+        raise ValueError(mode)
+    sent, failures = 0, 0
+    with system_access("board digest"):
+        from community.models import ContactProfile
+
+        people = ContactProfile.objects.filter(board_email_mode=mode).values_list(
+            "person__user_id", flat=True
+        )
+        user_ids = set(
+            BoardDigestItem.objects.filter(user_id__in=list(people)).values_list(
+                "user_id", flat=True
+            )
+        )
+        for user_id in sorted(user_ids):
+            items = list(BoardDigestItem.objects.filter(user_id=user_id).select_related("user"))
+            if not items:
+                continue
+            user = items[0].user
+            ids = [i.pk for i in items]
+            visible = [i for i in items if user.is_active and still_visible(user, i.link)]
+            if visible:
+                try:
+                    with mail_kind(BOARD):
+                        send_mail(
+                            f"[Board] Your {mode} board digest",
+                            build_body(visible, mode=mode),
+                            None,
+                            [user.email],
+                        )
+                except Exception:
+                    failures += 1  # items stay; the retry sends them
+                    continue
+                sent += 1
+            with transaction.atomic():
+                BoardDigestItem.objects.filter(pk__in=ids).delete()
+    if failures:
+        raise RuntimeError(f"{failures} board digest email(s) failed; they will be retried")
+    return sent
+
+
+def held_count(user) -> int:
+    from comms.models import BoardDigestItem
+
+    return BoardDigestItem.objects.filter(user=user).count()

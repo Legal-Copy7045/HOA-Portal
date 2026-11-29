@@ -197,6 +197,7 @@ _SPECS = [
         "notice_consent",
         "consent_changed",
         "in_directory",
+        "board_email_mode",  # D133: now / daily / weekly
         # D44: which consent wording, where it was answered, how post is addressed.
         "notice_consent_version",
         "via",

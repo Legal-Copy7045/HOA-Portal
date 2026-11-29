@@ -547,6 +547,7 @@ def _tell_board(item, actor, subject) -> None:
         subject=subject,
         body=f"{subject} on the board agenda.\n\n{_link('agenda_item', item.pk)}\n",
         board=True,
+        area="Board agenda",
     )
 
 
@@ -918,6 +919,8 @@ def _send_consent(item, text, actor, request):
                 f"{_link('agenda_item', item.pk)}\n"
             ),
             board=True,
+            area="Board agenda",
+            due=decision.closes_at,
         )
     return decision
 
@@ -1089,6 +1092,8 @@ def send_reminders(now=None) -> int:
                     f"{_when(decision.closes_at)}.\n\n{_link('agenda_item', decision.item_id)}\n"
                 ),
                 board=True,
+                area="Board agenda",
+                urgent=True,  # closes in two days
             )
         sent += 1
     return sent
@@ -1274,6 +1279,7 @@ def _close(decision, outcome, how, actor, request) -> None:
             f"A board decision on the board agenda has closed.\n\n{_link('agenda_item', item.pk)}\n"
         ),
         board=True,
+        area="Board agenda",
     )
 
 

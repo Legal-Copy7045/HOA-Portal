@@ -1245,6 +1245,7 @@ def _tell_board_submitted(rnd, submission) -> None:
             f"the vendor is active.\n\nReview it in the portal:\n{url}\n"
         ),
         board=True,
+        area="Vendors",
     )
 
 

@@ -719,7 +719,12 @@ def scan(today=None) -> RetentionScan:
             f"and a second board member confirms it.\n\n"
             f"{settings.PORTAL_BASE_URL}{reverse('records_retention')}\n\n-- \n{settings.SITE_NAME}"
         )
-        mail_board(board_emails(), subject="Records past their retention period", body=body)
+        mail_board(
+            board_emails(),
+            subject="Records past their retention period",
+            body=body,
+            area="Records",
+        )
     return row
 
 

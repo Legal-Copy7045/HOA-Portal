@@ -57,6 +57,10 @@ KINDS = [
     ("menu entries are at least", "Menu entries smaller than 40x40 px on a phone"),
     ("menu opens", "Phone menu does not open"),
     ("console or CSP", "Console or Content-Security-Policy errors"),
+    (
+        "is done within its target",
+        "Board task over its effort target by more than 50%, or not finished",
+    ),
 ]
 THUMB_BUDGET = 6_000_000  # bytes of base64 thumbnails; the rest of the page stays small
 
@@ -158,6 +162,56 @@ class Thumbs:
         self.used += len(uri)
         self.cache[path] = uri
         return uri
+
+
+def effort_table(rows: list[dict], limit: float = 1.5) -> str:
+    """The board effort pass (D133): one row per task, desktop and phone side by
+    side, each figure with its target. Over target shows in amber and is only
+    informational; red is a task not finished or more than 50% over."""
+    e = html.escape
+    if not rows:
+        return "<p class=m>The board effort pass did not run.</p>"
+    by_task: dict[str, dict] = {}
+    for r in rows:
+        by_task.setdefault(
+            r["id"], {"title": r["title"], "as": r.get("as", ""), "from": r.get("from", "")}
+        )[r["width"]] = r
+
+    def cell(r: dict | None) -> str:
+        if not r:
+            return "<td colspan=3 class=m>not run</td>"
+        if r.get("skipped"):
+            return f"<td colspan=3 class=m>not measured: {e(r['problem'])}</td>"
+        out = []
+        for key in ("clicks", "loads", "seconds"):
+            got, want = r["measured"][key], r["target"][key]
+            ratio = got / want if want else 0
+            tone = (
+                "fail" if (not r["completed"] or ratio > limit) else "warn" if ratio > 1 else "pass"
+            )
+            out.append(f"<td class='n {tone}'>{got:g} <span class=m>/ {want:g}</span></td>")
+        return "".join(out)
+
+    body = []
+    for t in by_task.values():
+        d, p = t.get("desktop"), t.get("phone")
+        problem = next(
+            (r["problem"] for r in (d, p) if r and not r["completed"] and not r.get("skipped")), ""
+        )
+        body.append(
+            f"<tr><td><strong>{e(t['title'])}</strong>"
+            f"<div class=m>{e(t['from'])}{' (as ' + e(t['as']) + ')' if t['as'] and t['as'] != 'board' else ''}"
+            f"{' - NOT FINISHED: ' + e(problem) if problem else ''}</div></td>{cell(d)}{cell(p)}</tr>"
+        )
+    return (
+        "<style>td.warn{color:var(--warn)}td.fail{color:var(--fail);font-weight:600}</style>"
+        "<p class=m>A normal month of board tasks by clicking from the dashboard: measured / target. "
+        "Over target is informational; a task fails only when it cannot be finished or is more than "
+        f"{round((limit - 1) * 100)}% over.</p><div class=wrap><table>"
+        "<tr><th rowspan=2>Task</th><th colspan=3>Desktop</th><th colspan=3>Phone</th></tr>"
+        "<tr><th>Clicks</th><th>Page loads</th><th>Seconds</th><th>Clicks</th><th>Page loads</th>"
+        f"<th>Seconds</th></tr>{''.join(body)}</table></div>"
+    )
 
 
 def render(out: Path, *, tz: ZoneInfo, thumbs: bool = True, commit: str = "") -> str:
@@ -331,6 +385,7 @@ def render(out: Path, *, tz: ZoneInfo, thumbs: bool = True, commit: str = "") ->
 <th colspan=3>Phone</th><th rowspan=2 class=n>Failing checks</th></tr><tr><th class=n>Menu</th>
 <th class=n>Hub tiles</th><th class=n>Pages</th><th class=n>Menu</th><th class=n>Hub tiles</th>
 <th class=n>Pages</th></tr>{"".join(role_rows) or "<tr><td colspan=8 class=m>No walkthrough output.</td></tr>"}</table></div>
+<h2>Board effort</h2>{effort_table(inventory.get("effort", []))}
 <h2>Reviewer findings</h2>{"".join(finding_blocks) or "<p class=m>No reviewer findings recorded for this run.</p>"}
 <h2>Automated checks that failed</h2>{"".join(kind_blocks) or "<p class=m>None.</p>"}{thumb_note}
 {f"<h2>Proposed menus</h2><div class=cols>{''.join(proposed)}</div>" if proposed else ""}

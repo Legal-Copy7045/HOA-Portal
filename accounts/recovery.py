@@ -238,7 +238,9 @@ def _refuse(user: User, reason: str) -> None:
 def _mail(emails, subject: str, body: str, board: bool = False) -> None:
     from comms.notify import send_now
 
-    send_now(emails, subject=f"[{settings.SITE_NAME}] {subject}", body=body, board=board)
+    send_now(
+        emails, subject=f"[{settings.SITE_NAME}] {subject}", body=body, board=board, urgent=board
+    )
 
 
 def _status_url() -> str:

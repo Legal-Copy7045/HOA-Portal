@@ -120,6 +120,9 @@
             <p class="small">{{ form.weekly_digest.label }}:</p>
             {% for radio in form.weekly_digest %}<label class="choice" for="{{ radio.id_for_label }}">{{ radio.tag }} {{ radio.choice_label }}</label>{% endfor %}
             <div class="help" id="id_weekly_digest_help">{{ form.weekly_digest.help_text }}</div>
+            {% if form.board_email_mode %}<p class="small" id="board-emails">{{ form.board_email_mode.label }}:</p>
+            {% for radio in form.board_email_mode %}<label class="choice" for="{{ radio.id_for_label }}">{{ radio.tag }} {{ radio.choice_label }}</label>{% endfor %}
+            <div class="help" id="id_board_email_mode_help">{{ form.board_email_mode.help_text }}</div>{% endif %}
             <label class="choice" for="{{ form.statement_emails.auto_id }}">{{ form.statement_emails }} {{ form.statement_emails.label }}</label>
             <div class="help" id="id_statement_emails_help">{{ form.statement_emails.help_text }}</div>
           </fieldset>

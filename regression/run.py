@@ -577,6 +577,17 @@ def stage_walkthrough(st: Stage) -> None:
     if site is None:
         return
     _env, server = site
+    # The board effort pass (D133, regression/effort.yaml and effort.js): the
+    # spec as JSON for node, the persona's authenticator secret and the code command.
+    effort = yaml.safe_load((HERE / "effort.yaml").read_text(encoding="utf-8"))
+    (OUT / "effort-spec.json").write_text(json.dumps(effort), encoding="utf-8")
+    (OUT / "walkthrough-effort.json").unlink(missing_ok=True)
+    node_env = {
+        **_env,
+        "WALK_EFFORT_SPEC": str(OUT / "effort-spec.json"),
+        "WALK_EFFORT_SECRETS": str(OUT / "walk-secrets.json"),
+        "WALK_TOTP_CMD": f"{PY} {HERE / 'page_setup.py'} totp",
+    }
     try:
         _code, text = run(
             [
@@ -589,6 +600,7 @@ def stage_walkthrough(st: Stage) -> None:
                 str(OUT / "walkthrough-crawl.json"),
             ],
             log="walk-crawl.log",
+            env=node_env,
             timeout=5400,
         )
         crawl = OUT / "walkthrough-crawl.json"

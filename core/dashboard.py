@@ -295,6 +295,9 @@ def build(user, request=None) -> dict:
     from community import checklist
 
     data["checklist"] = checklist.for_dashboard(user, request)
+    data["checklist_mostly"] = bool(
+        data["checklist"] and data["checklist"].done * 2 >= data["checklist"].total
+    )
     if data["checklist"] is not None:
         started = reverse("getting_started")
         items = [i for i in items if i.url != started]
@@ -351,4 +354,37 @@ def build(user, request=None) -> dict:
         from comms.rsvp import my_upcoming
 
         data["going"] = my_upcoming(user)
+    _zones(data, user, roles, items, request)
     return data
+
+
+def _zones(data, user, roles, items, request) -> None:
+    """The helpful dashboard's parts (D133, core/dashboard_zones.py): the
+    board zone's This week, Since you were last here, Coming up and the money
+    line, and the home zone's what you owe / needs you / happening."""
+    from core import dashboard_zones as zones
+
+    if roles.groups & WORK_GROUPS:
+        from core import my_items
+
+        board_total = (
+            my_items.side_stats(request)[my_items.BOARD_SIDE]["n"] if request is not None else 0
+        )
+        data["week"] = zones.this_week(user, items, total=board_total)
+        # The visit is remembered when the page itself is drawn, not for tests
+        # or code that only builds the data.
+        since = zones.touch_visit(user) if request is not None else None
+        data["since"] = zones.since_lines(user, since)
+        data["since_at"] = since
+        data["coming"] = zones.coming_up(user, items)
+        data["money"] = zones.money_line(user)
+        data["week_empty"] = ""
+        if not data["week"].rows:
+            first = data["coming"][0] if data["coming"] else None
+            data["week_empty"] = (
+                f"Next: {first['title']}, {first['when']}."
+                if first
+                else "Nothing is scheduled in the next 30 days."
+            )
+    if roles.groups & policy.ACCOUNT_VIEWERS or roles.groups & policy.RESIDENTS:
+        data["home"] = zones.home_zone(user, roles, items, data.get("news") or [])

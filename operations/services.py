@@ -1241,7 +1241,13 @@ def send_compliance_reminders(on=None) -> int:
     )
     from comms.notify import mail_board
 
-    mail_board(board_emails(), subject="Compliance reminders", body=body)
+    mail_board(
+        board_emails(),
+        subject="Compliance reminders",
+        body=body,
+        area="Compliance",
+        due=min(i.due_on for i in fresh),
+    )
     for i in fresh:
         ComplianceItem.objects.filter(pk=i.pk).update(reminded_for=i.due_on)
     return len(fresh)

@@ -19,6 +19,9 @@
 //   - no duplicate labels in one role's menu (sidebar and hub tiles);
 //   - every page a role can reach opens (HTTP 200) instead of only redirecting;
 //   - no console or Content-Security-Policy errors.
+// With WALK_EFFORT_SPEC (regression/effort.yaml as JSON) it also runs the board effort
+// pass (regression/effort.js, D133) after the crawl: a normal month of board tasks by
+// clicking, with clicks, page loads and seconds counted per task against a target.
 // The inventory (role -> width -> menu + pages) is what the reviewers read.
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -505,15 +508,30 @@ async function walkRole(browser, role) {
     }
   }
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, roles.length) }, worker));
+  // The board's effort pass (D133, regression/effort.js) changes demo data, so
+  // it runs after the crawl, on its own contexts.
+  let effort = null;
+  if (process.env.WALK_EFFORT_SPEC) {
+    try {
+      const secrets = process.env.WALK_EFFORT_SECRETS ? JSON.parse(fs.readFileSync(process.env.WALK_EFFORT_SECRETS, 'utf8')) : {};
+      effort = await require('./effort.js').run({
+        browser, base, sessions, secrets, totpCmd: process.env.WALK_TOTP_CMD || '',
+        spec: JSON.parse(fs.readFileSync(process.env.WALK_EFFORT_SPEC, 'utf8')),
+      });
+    } catch (e) {
+      effort = { rows: [], results: [{ check: 'board effort: the pass ran', status: 'fail', detail: String(e).slice(0, 300), evidence: '' }] };
+    }
+  }
   await browser.close();
   // Results in a fixed role order so new IDs are numbered the same way every time.
-  const results = roles.flatMap((r) => done[r].results);
+  const results = roles.flatMap((r) => done[r].results).concat(effort ? effort.results : []);
   const inventory = {
     generated: new Date().toISOString(),
     seconds: Math.round((Date.now() - started) / 1000),
     widths: Object.fromEntries(Object.entries(WIDTHS).map(([k, v]) => [k, v.viewport])),
     tap_target_px: TAP,
     roles: Object.fromEntries(roles.map((r) => [r, done[r].inv])),
+    effort: effort ? effort.rows : [],
   };
   fs.writeFileSync(inventoryFile, JSON.stringify(inventory, null, 1));
   fs.writeFileSync(checksFile, JSON.stringify(results, null, 1));

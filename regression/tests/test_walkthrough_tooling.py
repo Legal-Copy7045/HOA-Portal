@@ -78,6 +78,83 @@ def test_walkthrough_script_parses():
     assert proc.returncode == 0, proc.stderr
 
 
+# --- The board effort pass (D133) ----------------------------------------------------------
+
+
+def _effort_spec() -> dict:
+    import yaml
+
+    return yaml.safe_load((HERE / "effort.yaml").read_text(encoding="utf-8"))
+
+
+def test_effort_spec_has_a_target_per_task_and_width():
+    spec = _effort_spec()
+    assert spec["over_limit"] == 1.5 and spec["persona"] == "board"
+    ids = [t["id"] for t in spec["tasks"]]
+    assert ids == [
+        "approve_invoice",
+        "decide_arc",
+        "batch_decisions",
+        "close_month",
+        "send_budget",
+        "reply_request",
+    ]
+    for task in spec["tasks"]:
+        assert task["title"]
+        for width in ("desktop", "phone"):
+            assert set(task[width]) == {"clicks", "loads", "seconds"}
+            assert all(isinstance(v, int | float) and v > 0 for v in task[width].values())
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_effort_script_parses_and_has_a_step_for_every_task():
+    proc = subprocess.run(  # nosec B603 B607
+        ["node", "--check", str(HERE / "effort.js")], capture_output=True, text=True, check=False
+    )
+    assert proc.returncode == 0, proc.stderr
+    source = (HERE / "effort.js").read_text(encoding="utf-8")
+    for task in _effort_spec()["tasks"]:
+        assert re.search(rf"async {task['id']}\(", source), task["id"]
+    assert "WALK_EFFORT_SPEC" in (HERE / "walkthrough.js").read_text(encoding="utf-8")
+
+
+def test_effort_check_names_have_ids():
+    ids = run.Ids("walkthrough")
+    for task in _effort_spec()["tasks"]:
+        for width in ("desktop", "phone"):
+            key = f"board effort: {task['title']} ({width}) is done within its target"
+            assert key in ids.by_key, key
+
+
+def test_effort_table_marks_over_target_and_unfinished():
+    def row(task, width, measured, completed=True, problem=""):
+        return {
+            "id": task,
+            "title": task.title(),
+            "as": "board",
+            "from": "Menu",
+            "width": width,
+            "measured": measured,
+            "target": {"clicks": 4, "loads": 4, "seconds": 10},
+            "completed": completed,
+            "problem": problem,
+        }
+
+    rows = [
+        row("a", "desktop", {"clicks": 4, "loads": 4, "seconds": 9}),
+        row("a", "phone", {"clicks": 5, "loads": 4, "seconds": 10}),
+        row("b", "desktop", {"clicks": 7, "loads": 4, "seconds": 9}),
+        row("b", "phone", {"clicks": 4, "loads": 4, "seconds": 9}, False, "no button"),
+    ]
+    table = walkthrough_report.effort_table(rows)
+    assert "<td class='n pass'>4 " in table
+    assert "<td class='n warn'>5 " in table  # over target: informational
+    assert "<td class='n fail'>7 " in table  # more than 50% over
+    assert "NOT FINISHED: no button" in table
+    assert "informational" in table
+    assert "did not run" in walkthrough_report.effort_table([])
+
+
 # --- The report --------------------------------------------------------------------------
 
 

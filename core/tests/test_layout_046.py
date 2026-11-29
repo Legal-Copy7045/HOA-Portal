@@ -184,11 +184,21 @@ def _many_items(monkeypatch, *, board=0, home=0, overdue=0, area="Invoices"):
 def test_board_dashboard_summarises_my_items_instead_of_copying_it(client, w, monkeypatch):
     _many_items(monkeypatch, board=12, home=5)
     html = _html(client, w["board"], reverse("home"), mode="board")
-    shown = re.findall(r"Board item \d+", html)
+    # D133: This week lists the top five up front; "More" keeps the summary.
+    assert (
+        len(
+            re.findall(
+                r"Board item \d+", html.split('data-testid="this-week"')[1].split("</section>")[0]
+            )
+        )
+        == 5
+    )
+    more = html.split('data-testid="more-board"')[1]
+    shown = re.findall(r"Board item \d+", more)
     assert len(shown) == 3 and len(set(shown)) == 3  # the top three, once each
     assert "Showing 3 of 12 · See all in My items" in html
     home = _html(client, w["board"], reverse("home"), mode="home")  # the dashboard follows the mode
-    assert len(re.findall(r"Home item \d+", home)) == 3
+    assert len(re.findall(r"Home item \d+", home.split('data-testid="more-home"')[1])) == 3
     assert "Showing 3 of 5 · See all in My items" in home
     html += home
     assert html.count(f'href="{reverse("my_items")}"') >= 2
@@ -228,7 +238,7 @@ def test_groups_link_to_their_card_on_my_items(w, monkeypatch):
 def test_staff_without_a_home_get_the_top_five(client, w, monkeypatch):
     _many_items(monkeypatch, board=9)
     html = _html(client, w["manager"], reverse("home"))
-    assert len(re.findall(r"Board item \d+", html)) == 5
+    assert len(re.findall(r"Board item \d+", html.split('id="todos"')[1])) == 5
     assert "Showing 5 of 9 · See all in My items" in html
     assert html.index('id="todos"') < html.index('id="finance-glance"')
 
