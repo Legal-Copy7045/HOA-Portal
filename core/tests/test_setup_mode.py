@@ -326,7 +326,7 @@ def test_a_disposal_takes_effect_at_once_alone(on, b1):
 # --- No real money ------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("key", [STRIPE_LIVE, STRIPE_LIVE_FULL])
+@pytest.mark.parametrize("key", [STRIPE_LIVE, STRIPE_LIVE_FULL], ids=["restricted", "secret"])
 def test_live_stripe_keys_are_refused(on, key):
     admin = make_member(roles=[Role.SYSADMIN])
     with pytest.raises(credentials.CredentialError, match="live Stripe keys are refused"):
