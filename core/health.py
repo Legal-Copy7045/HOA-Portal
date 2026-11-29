@@ -493,6 +493,18 @@ def run_checks() -> list[Result]:
         except Exception as exc:  # a broken check is itself a failure
             ok, detail = False, f"Check failed ({type(exc).__name__})"
         out.append(Result(key, label, ok, detail))
+    # Automated provider tests (D107): one check per configured provider,
+    # read from the newest stored result (the hourly task runs the tests).
+    try:
+        from core import provider_checks
+
+        out.extend(provider_checks.health_results())
+    except Exception as exc:  # a broken source is itself a failure
+        out.append(
+            Result(
+                "provider_tests", "Provider tests", False, f"Check failed ({type(exc).__name__})"
+            )
+        )
     return out
 
 

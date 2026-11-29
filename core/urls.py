@@ -17,6 +17,7 @@ from core.views import (
     healthz,
     home,
     ops_timeline,
+    provider_checks_history,
     system_status,
 )
 
@@ -38,6 +39,8 @@ urlpatterns = [
     # Restore from a backup (D98): sysadmins, fresh passkey or authenticator, RESTORE typed.
     path("ops/tasks/restore/", backup_restore, name="backup_restore"),
     path("ops/timeline/", ops_timeline, name="ops_timeline"),
+    # D107: automated provider tests, their history (sysadmins).
+    path("ops/status/providers/", provider_checks_history, name="provider_checks"),
     path("account/profile/", my_profile, name="my_profile"),
     path("account/export/", export_my_data, name="export_my_data"),
     path("directory/", directory, name="directory"),

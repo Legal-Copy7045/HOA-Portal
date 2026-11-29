@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Provider tests · {{ SITE_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'system_status' %}">System status</a> / Provider tests</div>
+  <div class="page-head"><div><h1>Provider tests</h1><p class="subtitle">The hourly tests of each outside provider, newest first, kept {{ keep_days }} days. Operations words only: no keys, addresses or names.</p></div></div>
+  <nav class="filters" aria-label="Show" data-swap>
+    <a href="{% url 'provider_checks' %}#results"{% if not provider %} aria-current="true"{% endif %}>Every provider</a>
+    {% for key, label in providers %}<a href="{% url 'provider_checks' %}?provider={{ key }}#results"{% if provider == key %} aria-current="true"{% endif %}>{{ label }}</a>{% endfor %}
+  </nav>
+  <div data-swap-region id="results">
+    <section class="card">
+      {% if rows %}<ul class="list health-list">{% for r, label in rows %}<li><div class="todo-icon tone-{% if r.ok %}success{% else %}danger{% endif %}">{% if r.ok %}{% icon "check" %}{% else %}{% icon "alert" %}{% endif %}</div>
+        <div class="grow"><div class="title">{{ label }}: {{ r.words }}</div><div class="small muted">{{ r.at|date:"M j, Y, g:i A" }} · code {{ r.code|default:"ok" }} · {{ r.duration_ms }} ms</div></div></li>{% endfor %}</ul>
+      {% else %}<p class="muted">No test has run{% if provider %} for this provider{% endif %} yet.</p>{% endif %}
+      <div class="inline-form">
+        {% if page > 1 %}<a class="btn secondary small" href="{% url 'provider_checks' %}?{% if provider %}provider={{ provider }}&amp;{% endif %}page={{ page|add:'-1' }}#results">Newer</a>{% endif %}
+        {% if more %}<a class="btn secondary small" href="{% url 'provider_checks' %}?{% if provider %}provider={{ provider }}&amp;{% endif %}page={{ page|add:'1' }}#results">Older</a>{% endif %}
+      </div>
+      <p class="small muted">Times in {{ site_tz }}.</p>
+    </section>
+  </div>
+{% endblock %}

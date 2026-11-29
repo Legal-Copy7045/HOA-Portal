@@ -366,6 +366,27 @@ class OpsTally(models.Model):
         return f"{self.name} {self.hour:%Y-%m-%d %H}:00 ({self.count})"
 
 
+class ProviderCheck(models.Model):
+    """One automated provider test result (D107, core/provider_checks.py):
+    which provider, passed or not, a short code and plain words. Never a
+    key, token, address, host reply or person. Kept 90 days (monitoring
+    history, not a record the rules keep)."""
+
+    provider = models.CharField(max_length=20)
+    at = models.DateTimeField(default=timezone.now)
+    ok = models.BooleanField()
+    code = models.CharField(max_length=40, blank=True)
+    words = models.CharField(max_length=200)
+    duration_ms = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["-at", "-id"]
+        indexes = [models.Index(fields=["provider", "at"]), models.Index(fields=["at"])]
+
+    def __str__(self) -> str:
+        return f"provider check {self.provider} {'ok' if self.ok else self.code}"
+
+
 class GrowthSnapshot(AppendOnlyModel):
     """Once a day (D74): how big the database is, its largest tables, the
     connections in use, the uploaded files' total size and the server's

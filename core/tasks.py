@@ -23,6 +23,18 @@ def health_alerts(timestamp: int) -> int:
     return alert(run_checks())
 
 
+@app.periodic(cron="41 * * * *")  # hourly
+@app.task(queue="maintenance", queueing_lock="provider_checks")
+def provider_checks(timestamp: int) -> int:
+    """Automated provider tests (D107): every configured outside service is
+    checked once an hour; results older than 90 days are removed. The
+    10-minute health alerts email any change of state."""
+    from core import provider_checks as checks
+
+    checks.purge()
+    return len(checks.run_all())
+
+
 @app.periodic(cron="23 3 * * *")  # daily
 @app.task(queue="maintenance", queueing_lock="purge_server_errors")
 def purge_server_errors(timestamp: int) -> int:

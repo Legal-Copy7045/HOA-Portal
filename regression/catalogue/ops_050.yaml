@@ -1,0 +1,5 @@
+# 0.50.0 operations (D107-D110). `match` runs over "<stage>:<check>".
+- feature: "Automated provider tests (D107): hourly synthetic test of each configured provider (mail key or relay sign-in, optional daily canary, delivery reports, bounce mailbox, Stripe key and last daily check, bank feed, file store write/read/delete probe under probe/, ClamAV PING and clean probe scan, Gemini, USPS, off-site bucket listing), fakes and no network in the tests, results kept 90 days with no secrets, one health check per provider so changes are emailed and go on the incident timeline, System status card and history page (sysadmins), Test providers now queued, audited and rate-limited, never in the simulation"
+  since: "0.50.0"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_provider_checks\\.py::test_", "^unit:core/tests/test_url_matrix\\.py::.*\\[provider_checks", "^manual:provider tests on the vm"]

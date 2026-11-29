@@ -502,3 +502,7 @@
   check: "Actions -> simulation -> Run workflow with months 25 stops at once ('months must be from 1 to 24'); with months 1 the run starts the Postgres service from the pinned postgres:16.16-alpine@sha256 image, finishes, and its report shows 'no outbound network call' passed and no 'refusals:' check failed (D102 review fixes 0.47.0)."
   steps: "GitHub, the repository's Actions tab, workflow 'simulation': one run with months 25, one with months 1 (fictional data only)."
   last: ""
+- key: provider tests on the vm
+  check: "On the POC VM with fictional data: System status -> Provider tests lists each configured provider passing within an hour; Test providers now updates them within a few minutes; after changing the SMTP2Go key to a revoked one on Keys and connections ('save anyway'), the next run fails 'Outgoing mail (provider test)', one health email reaches the sysadmins and the incident timeline shows the start, then the recovery once the key is put back; with PROVIDER_CANARY_EMAIL set, one 'Mail check' email a day arrives there (D107)."
+  steps: "POC VM; System status; Keys and connections; the sysadmin mailbox; the canary mailbox."
+  last: ""

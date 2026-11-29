@@ -336,6 +336,8 @@ def system_status(request):
         return _clear_check(request)
     if request.method == "POST" and request.POST.get("action") == "scan_waiting":
         return _scan_waiting(request)
+    if request.method == "POST" and request.POST.get("action") == "provider_checks":
+        return _provider_checks_now(request)
     if request.method == "POST" and request.POST.get("action") in (
         "check_updates",
         "install_update",
@@ -385,6 +387,79 @@ def system_status(request):
             **_server_errors_context(),
             **_monitoring_context(),
             "key_changes": _key_changes(),
+            "providers": _providers(),
+            "incidents": _open_incidents(request.user),
+        },
+    )
+
+
+def _providers() -> list:
+    """Automated provider tests (D107): each provider's newest result and
+    history strip. Operations words only."""
+    from core import provider_checks
+
+    try:
+        return provider_checks.overview()
+    except Exception:  # the page never fails on this panel
+        return []
+
+
+def _open_incidents(user) -> list:
+    """Open incidents (D108) for the System status link."""
+    try:
+        from core import incidents
+
+        return incidents.open_incidents(user)
+    except Exception:  # the page never fails on this panel
+        return []
+
+
+def _provider_checks_now(request):
+    from django.contrib import messages
+    from django.shortcuts import redirect
+
+    from core import provider_checks
+
+    if provider_checks.request_run(actor=request.user, request=request):
+        messages.success(
+            request, "Provider tests queued: results appear here within a few minutes."
+        )
+    else:
+        messages.info(
+            request,
+            "Provider tests were requested a moment ago or are already waiting: results "
+            "appear here within a few minutes.",
+        )
+    return redirect(reverse("system_status") + "#providers")
+
+
+@login_required
+def provider_checks_history(request):
+    """Provider test history (D107): sysadmins, like System status. Newest
+    first, 50 a page, a filter by provider. Operations words only."""
+    from core import provider_checks
+
+    policy.require(request.user, "system.view_status")
+    provider = request.GET.get("provider") or ""
+    if provider not in provider_checks.BY_KEY:
+        provider = ""
+    try:
+        page = max(1, min(int(request.GET.get("page") or 1), 1000))
+    except ValueError:
+        page = 1
+    rows, more = provider_checks.history(provider or None, page=page)
+    labels = {p.key: p.label for p in provider_checks.PROVIDERS}
+    return render(
+        request,
+        "core/provider_checks.html",
+        {
+            "rows": [(r, labels.get(r.provider, r.provider)) for r in rows],
+            "provider": provider,
+            "providers": [(p.key, p.label) for p in provider_checks.PROVIDERS],
+            "page": page,
+            "more": more,
+            "keep_days": provider_checks.KEEP_DAYS,
+            "site_tz": settings.TIME_ZONE,
         },
     )
 

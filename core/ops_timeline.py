@@ -46,6 +46,15 @@ CHECK_KINDS = {
     "storage_growth": OpsEventKind.STORAGE,
     "connections": OpsEventKind.STORAGE,
     "storage": OpsEventKind.STORAGE,
+    # Provider tests (D107, core/provider_checks.py).
+    "provider_mail": OpsEventKind.EMAIL,
+    "provider_delivery": OpsEventKind.EMAIL,
+    "provider_bounce": OpsEventKind.EMAIL,
+    "provider_stripe": OpsEventKind.PAYMENTS,
+    "provider_bank_feed": OpsEventKind.PAYMENTS,
+    "provider_storage": OpsEventKind.STORAGE,
+    "provider_clamav": OpsEventKind.SCANS,
+    "provider_offsite": OpsEventKind.BACKUPS,
 }
 
 # Filters on the page: the stored kinds plus the merged sources.

@@ -308,7 +308,7 @@ def _server_status():
     from django.conf import settings
 
     from audit.models import AuditEvent
-    from core import health, host_tasks, offsite
+    from core import health, host_tasks, offsite, provider_checks
     from core.models import HostTask
     from ledger.bankfeeds import teller
     from payments.providers import config
@@ -351,7 +351,19 @@ def _server_status():
         egress = health._egress_firewall()
     except Exception as exc:  # shown like a failed check
         egress = (False, f"Check failed ({type(exc).__name__})")
+    try:
+        # Provider tests (D107): how many configured providers pass now.
+        results = provider_checks.health_results()
+        provider_tests = (
+            {"total": len(results), "passing": sum(1 for r in results if r.ok)}
+            if provider_checks.latest()
+            else None
+        )
+    except Exception:  # shown as not run
+        provider_tests = None
     return {
+        "provider_tests": provider_tests,
+        "canary": bool(settings.PROVIDER_CANARY_EMAIL),
         "egress": egress,
         "relay": relay,
         "email_ok": email_ok,

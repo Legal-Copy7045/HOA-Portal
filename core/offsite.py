@@ -89,6 +89,17 @@ def stamps() -> list[str]:
     return sorted(s for s, files in found.items() if set(BACKUP_FILES) <= files)
 
 
+def reachable() -> None:
+    """List one name under backups/ (D107 provider test): proves the bucket
+    answers and the keys may read it. Writes nothing (the bucket is locked).
+    Raises OffsiteError with the store's code only."""
+    client = _client()
+    try:
+        client.list_objects_v2(Bucket=settings.BACKUP_S3_BUCKET, Prefix=PREFIX, MaxKeys=1)
+    except Exception as exc:
+        raise OffsiteError(f"listing failed ({_code(exc)})") from exc
+
+
 def inventory(known_versions: dict[str, str] | None = None, limit: int = 60) -> list[dict]:
     """Complete backups in the bucket, newest first (at most ``limit``), for
     Backups -> Restore from a backup (D98): stamp, total size in KB and the

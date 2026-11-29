@@ -271,6 +271,8 @@ PROTECTED = {
     # D74: the incident timeline (sysadmins); bounced email actions (board,
     # and board or manager for the paper copy).
     "ops_timeline": ("GET", None),
+    # D107: provider test history (sysadmins).
+    "provider_checks": ("GET", None),
     "person_email_bounce_clear": ("POST", "person"),
     "bounce_paper_done": ("POST", "lot"),
     "demo_data": ("POST", None),  # 404 unless demo data is allowed; sysadmins only (D53)
