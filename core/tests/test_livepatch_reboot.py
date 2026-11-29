@@ -100,9 +100,19 @@ def test_the_test_reports_what_the_agent_saw():
 
 
 def test_the_token_waits_for_a_board_member(admin):
+    """The same rules as the email relay (D136): a board member's approval at
+    the High security level, a 24-hour notice the board may refuse at Medium
+    (the default) and Low (D111); never in use at once."""
+    from core import security_level
+
     _with_mfa(make_member(board=True))
+    email = credentials.board_terms(credentials.BY_KEY["smtp2go"], admin)
+    assert credentials.board_terms(credentials.BY_KEY["livepatch"], admin)[:2] == email[:2]
+    assert email[:2] == (0, security_level.CREDENTIAL_DELAY_HOURS)  # Medium
     change = credentials.save(admin, "livepatch", {"UBUNTU_PRO_TOKEN": PRO_TOKEN})
-    assert change.approvals_needed == 1
+    assert (change.approvals_needed, change.wait_hours) == email[:2]
+    credentials.forget()
+    assert credentials.get("UBUNTU_PRO_TOKEN") != PRO_TOKEN
 
 
 def test_turn_on_livepatch_hands_the_token_sealed(client, admin, agent_key):

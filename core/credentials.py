@@ -1248,7 +1248,9 @@ def board_terms(
         return 0, 0, None
     if not needs_board(service, actor):
         return 0, 0, None
-    if service.pinned or security_level.credential_needs_second():
+    # Pinned services and the live payments switch (D136, ``always_board``)
+    # wait for a board member at every level; the rest follow it (D111).
+    if service.pinned or service.always_board or security_level.credential_needs_second():
         return 1, 0, now + datetime.timedelta(hours=APPROVAL_HOURS)
     return 0, security_level.CREDENTIAL_DELAY_HOURS, None
 
