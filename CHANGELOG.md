@@ -6,6 +6,12 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.47.2 — 2026-11-29
+
+- Re-apply host security no longer stops at the outbound firewall step ("unexpected
+  bridge name"): a Docker network without a custom bridge name is read correctly.
+- Phone: the Menu button keeps its width beside a long association name.
+
 ## 0.47.1 — 2026-11-29
 
 - Re-apply host security no longer stops at the file-integrity (AIDE) step:
