@@ -104,7 +104,7 @@ def reachable() -> None:
     Raises OffsiteError with the store's code only."""
     client = _client()
     try:
-        client.list_objects_v2(Bucket=settings.BACKUP_S3_BUCKET, Prefix=PREFIX, MaxKeys=1)
+        client.list_objects_v2(Bucket=bucket(), Prefix=PREFIX, MaxKeys=1)
     except Exception as exc:
         raise OffsiteError(f"listing failed ({_code(exc)})") from exc
 
@@ -189,7 +189,7 @@ def remove_backup(stamp: str) -> tuple[int, int]:
     for name in (*BACKUP_FILES, "APP_VERSION"):
         key = f"{PREFIX}{stamp}-{name}"
         try:
-            client.delete_object(Bucket=settings.BACKUP_S3_BUCKET, Key=key)
+            client.delete_object(Bucket=bucket(), Key=key)
             removed += 1
         except Exception as exc:
             if _code(exc) in {"AccessDenied", "403", "ObjectLocked", "InvalidRequest"}:
@@ -197,6 +197,8 @@ def remove_backup(stamp: str) -> tuple[int, int]:
             else:
                 raise OffsiteError(f"Off-site removal failed: {_code(exc)}") from exc
     return (1 if removed and not refused else 0), (1 if refused else 0)
+
+
 def turn_on_lock(days: int = 90) -> str:
     """Set a default COMPLIANCE retention of ``days`` on the bucket where the
     provider's S3 API allows it (D136, Keys and connections -> Off-site
