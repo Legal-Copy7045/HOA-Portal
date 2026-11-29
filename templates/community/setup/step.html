@@ -101,6 +101,7 @@
       </fieldset>
     {% endif %}
 
+    {% if step.kind == "security" %}{% include "core/_security_step.html" %}{% endif %}
     {% if step.kind == "people" %}
       <section class="card setup-group"><h2>Board</h2>
         {% if people.seats %}<ul class="list">{% for s in people.seats %}<li><div class="grow"><div class="title">{{ s.person.display_name }}</div><div class="small muted">{{ s.get_seat_type_display }}{% if s.term_end %} · term ends {{ s.term_end|short_date }}{% endif %}</div></div></li>{% endfor %}</ul>{% else %}<p class="muted">No board seats recorded.</p>{% endif %}

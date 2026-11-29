@@ -320,6 +320,17 @@ def _server_errors_context() -> dict:
 SERVER_ERRORS_SHOWN = 25
 
 
+def _security_card() -> dict:
+    """D111/D112 on System status: the level and setup mode (no owner data)."""
+    from core import security_level, setup_mode
+
+    return {
+        "label": security_level.label(),
+        "pending": security_level.pending_lowering(),
+        "setup_mode": setup_mode.status(),
+    }
+
+
 @login_required
 def system_status(request):
     """Operations view for sysadmins: health only, no owner data (decision D9)."""
@@ -369,6 +380,7 @@ def system_status(request):
             "jobs": jobs,
             "failed_jobs": failed_jobs,
             "thin": policy.thinly_covered_actions(),
+            "security": _security_card(),
             "email_redirect": bool(settings.EMAIL_REDIRECT_ALL_TO),
             "health": run_checks(),
             "clearable": health_clearable,

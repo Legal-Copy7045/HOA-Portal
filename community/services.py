@@ -1390,8 +1390,17 @@ def approve_sysadmin(nomination, *, actor, request: HttpRequest | None = None):
         nomination = SysadminNomination.objects.select_for_update().get(pk=nomination.pk)
         if not nomination.is_open:
             raise CommunityError("This nomination is no longer open.")
+        from core import setup_mode
+
+        alone = False
         if nomination.nominated_by_id == actor.pk:
-            raise CommunityError("A different board member must approve your nomination.")
+            # Always two people at every security level (D111); in initial
+            # setup mode (D112) one board member with a fresh second factor.
+            if not setup_mode.may_act_alone(actor, request, sensitive=True):
+                raise CommunityError(
+                    setup_mode.refusal("A different board member must approve your nomination.")
+                )
+            alone = True
         _refuse_own_proposal(nomination.nominated_by_id)
         if nomination.person.user_id == actor.pk:
             raise CommunityError("You cannot approve your own nomination.")
@@ -1409,6 +1418,8 @@ def approve_sysadmin(nomination, *, actor, request: HttpRequest | None = None):
         nomination.decided_at = timezone.now()
         nomination.assignment = assignment
         nomination.save(update_fields=["outcome", "decided_by", "decided_at", "assignment"])
+        if alone:
+            setup_mode.record_alone(actor, request, "role.sysadmin_approve", nomination)
         _audit(
             "role.sysadmin_approved",
             actor=actor,
@@ -2305,7 +2316,16 @@ def decide_seat_nomination(nomination, *, approve: bool, actor, request=None):
             raise CommunityError("This proposal has already been decided.")
         if approve:
             if nomination.nominated_by_id == _user(actor).pk:
-                raise CommunityError("A different board member must approve your proposal.")
+                # Always two people at every security level (D111); in
+                # initial setup mode (D112) one board member with a fresh
+                # second factor.
+                from core import setup_mode
+
+                if not setup_mode.may_act_alone(actor, request):
+                    raise CommunityError(
+                        setup_mode.refusal("A different board member must approve your proposal.")
+                    )
+                setup_mode.record_alone(actor, request, "seat.approve", nomination)
             _refuse_own_proposal(nomination.nominated_by_id)
             seat = record_board_seat(
                 person=nomination.person,

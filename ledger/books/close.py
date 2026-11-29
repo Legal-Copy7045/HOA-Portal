@@ -193,8 +193,10 @@ def record_note(
     actor,
     request=None,
 ) -> ExceptionNote:
-    """Explain an exception. A money difference, or a note the manager
-    records, needs a different board member's agreement to count."""
+    """Explain an exception. A note the manager records needs a board
+    member's agreement to count; so does a board member's money difference
+    at the High security level (at Medium and Low the closer's own note
+    suffices, D111)."""
     reason = (reason or "").strip()
     if len(reason) < 5:
         raise BooksError("Say what the difference is and why it is right.")
@@ -205,8 +207,12 @@ def record_note(
         _refuse_own_lot(actor, item, request)
     else:
         require(actor, "books.difference")
+    from core import security_level
+
     money = amount_cents != 0
-    needs = money or not can(actor, "books.difference_agree")
+    needs = (money and security_level.close_note_needs_agreement()) or not can(
+        actor, "books.difference_agree"
+    )
     if check_key == "late_fees":
         needs = False  # a board decision not to charge the fee
     with transaction.atomic():
@@ -236,10 +242,18 @@ def record_note(
 
 
 def agree(note: ExceptionNote, *, actor, request=None) -> ExceptionAgreement:
-    """A board member other than the one who noted it agrees."""
+    """A board member other than the one who noted it agrees (in initial
+    setup mode, D112, the one who noted it with a fresh second factor)."""
+    from core import setup_mode
+
     require(actor, "books.difference_agree")
+    alone = False
     if note.recorded_by_id == actor.pk:
-        raise BooksError("Another board member must agree with a difference you noted.")
+        if not setup_mode.may_act_alone(actor, request):
+            raise BooksError(
+                setup_mode.refusal("Another board member must agree with a difference you noted.")
+            )
+        alone = True
     if not note.needs_agreement:
         raise BooksError("This note needs no agreement.")
     with transaction.atomic():
@@ -247,6 +261,8 @@ def agree(note: ExceptionNote, *, actor, request=None) -> ExceptionAgreement:
         if ExceptionAgreement.objects.filter(note=note).exists():
             raise BooksError("Already agreed.")
         agreement = ExceptionAgreement.objects.create(note=note, agreed_by=actor)
+        if alone:
+            setup_mode.record_alone(actor, request, "books.difference_agree", note)
     record_event(
         "books.exception_agreed",
         actor=actor,

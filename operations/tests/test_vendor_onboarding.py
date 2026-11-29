@@ -692,3 +692,8 @@ def test_the_portal_vendor_key_is_not_removed_while_documents_are_held(w, settin
     with pytest.raises(credentials.CredentialError, match="cannot be removed"):
         credentials.clear(admin, "vendor_key")
     assert credentials.get("VENDOR_DOCUMENT_KEY")
+
+
+@pytest.fixture(autouse=True)
+def _at_high_security_level(high_security_level):
+    """These tests describe the High security level's rules (D111)."""

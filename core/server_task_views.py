@@ -278,6 +278,7 @@ def _backup_restore(request):
             "current": HistoryRow(status) if status else None,
             "last": HistoryRow(last) if last else None,
             "has_passkey": fresh_mfa.has_passkey(request.user),
+            "window_minutes": fresh_mfa.window_seconds(request, sensitive=True) // 60,
             "agent_warning": not host_tasks.agent_ok()
             and not (status and status.state == HostTask.State.RUNNING),
         },

@@ -117,7 +117,15 @@ def money_totals(claim: InsuranceClaim) -> dict[str, int]:
 
 
 def offer_status(offer: SettlementOffer) -> str:
-    return "accepted" if offer.approvals.count() >= offer.required_approvals else "pending"
+    count = offer.approvals.count()
+    if count >= offer.required_approvals:
+        return "accepted"
+    if count:
+        from core import setup_mode
+
+        if setup_mode.approved_alone(offer, "insurance.accept"):
+            return "accepted"  # initial setup mode (D112)
+    return "pending"
 
 
 def accepted_offer(claim: InsuranceClaim) -> SettlementOffer | None:
@@ -339,13 +347,20 @@ def approve_offer(offer: SettlementOffer, *, actor, request=None) -> str:
             raise ClaimError("This claim is not waiting on a settlement.")
         if offer.claim.offers.order_by("-created_at", "-id").first().pk != offer.pk:
             raise ClaimError("A newer offer was recorded; decide that one.")
+        from core import setup_mode
+
         try:
             with transaction.atomic():
                 SettlementApproval.objects.create(offer=offer, approver=actor)
         except IntegrityError as exc:
-            raise ClaimError("You have already approved accepting this offer.") from exc
+            raise ClaimError(
+                setup_mode.refusal("You have already approved accepting this offer.")
+            ) from exc
         count = offer.approvals.count()
-        if count >= offer.required_approvals:
+        alone = count < offer.required_approvals and setup_mode.may_act_alone(actor, request)
+        if alone:
+            setup_mode.record_alone(actor, request, "insurance.accept", offer)
+        if count >= offer.required_approvals or alone:
             InsuranceClaim.objects.filter(pk=claim.pk).update(
                 state=ClaimState.APPROVED, state_changed_at=timezone.now()
             )

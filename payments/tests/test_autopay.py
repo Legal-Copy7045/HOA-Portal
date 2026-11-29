@@ -646,3 +646,8 @@ def test_a_bank_debit_stuck_for_weeks_goes_to_the_board(client, aw):
         (alert,) = PaymentAlert.objects.filter(kind=AlertKind.MISMATCH)
     assert alert.key.startswith("stuck-") and "Automatic payment" in alert.detail
     assert not _payments()
+
+
+@pytest.fixture(autouse=True)
+def _at_high_security_level(high_security_level):
+    """These tests describe the High security level's rules (D111)."""

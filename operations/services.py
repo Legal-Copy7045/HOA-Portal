@@ -271,15 +271,24 @@ def approvers(invoice: Invoice) -> set[int]:
     )
 
 
+def _alone(obj, action: str) -> bool:
+    """Approved by one board member alone in initial setup mode (D112)."""
+    from core import setup_mode
+
+    return setup_mode.approved_alone(obj, action)
+
+
 def _not_entrant(obj, actor):
-    if actor is not SYSTEM and obj.entered_by_id == actor.pk:
+    if actor is not SYSTEM and obj.entered_by_id == actor.pk and not _alone(obj, "invoice.approve"):
         return "You entered this invoice; other board members must approve it."
     return None
 
 
 def _enough_approvals(obj, actor):
     have, need = len(approvers(obj)), approvals_required(obj)
-    return None if have >= need else f"{need - have} more approval(s) needed."
+    if have >= need or (have and _alone(obj, "invoice.approve")):
+        return None
+    return f"{need - have} more approval(s) needed."
 
 
 def _fully_paid(obj, actor):
@@ -456,17 +465,26 @@ def approve(invoice: Invoice, *, note: str = "", actor, request=None) -> Invoice
     require(actor, "invoice.approve")
     _vendor_may_be_paid(invoice, actor, request)
     with transaction.atomic():
+        from core import setup_mode
+
         invoice = Invoice.objects.select_for_update().get(pk=invoice.pk)
         if invoice.state != "pending_approval":
             raise OperationsError("Only invoices awaiting approval can be approved.")
-        problem = _not_entrant(invoice, actor)
+        entrant = invoice.entered_by_id == actor.pk
+        short = entrant or len(approvers(invoice)) + 1 < approvals_required(invoice)
+        alone = short and setup_mode.may_act_alone(actor, request)
+        problem = None if alone else _not_entrant(invoice, actor)
         if problem:
-            raise OperationsError(problem)
+            raise OperationsError(setup_mode.refusal(problem))
         if actor.pk in approvers(invoice):
             raise OperationsError(
-                "You have already approved this invoice; a different board "
-                "member must give the second approval."
+                setup_mode.refusal(
+                    "You have already approved this invoice; a different board "
+                    "member must give the second approval."
+                )
             )
+        if alone:
+            setup_mode.record_alone(actor, request, "invoice.approve", invoice)
         InvoiceApproval.objects.create(
             invoice=invoice,
             approver=actor,
@@ -906,7 +924,11 @@ def contract_approvers(contract) -> set[int]:
 
 
 def _not_contract_entrant(obj, actor):
-    if actor is not SYSTEM and obj.entered_by_id == actor.pk:
+    if (
+        actor is not SYSTEM
+        and obj.entered_by_id == actor.pk
+        and not _alone(obj, "contract.approve")
+    ):
         return "You entered this contract; another board member must approve it."
     return None
 
@@ -915,6 +937,8 @@ def _contract_ready(obj, actor):
     problem = _not_contract_entrant(obj, actor)
     if problem:
         return problem
+    if _alone(obj, "contract.approve"):
+        return None
     have, need = len(contract_approvers(obj)), contract_approvals_required(obj)
     return None if have >= need else f"{need - have} more approval(s) needed."
 
@@ -955,17 +979,28 @@ def approve_contract(contract: Contract, *, note: str, actor, request=None) -> C
     if not note.strip():
         raise OperationsError("Please add a note: the minutes or resolution that approve it.")
     with transaction.atomic():
+        from core import setup_mode
+
         contract = Contract.objects.select_for_update().get(pk=contract.pk)
         if contract.state != "draft":
             raise OperationsError("Only a contract waiting for approval can be approved.")
-        problem = _not_contract_entrant(contract, actor)
+        entrant = contract.entered_by_id == actor.pk
+        short = entrant or len(contract_approvers(contract)) + 1 < contract_approvals_required(
+            contract
+        )
+        alone = short and setup_mode.may_act_alone(actor, request)
+        problem = None if alone else _not_contract_entrant(contract, actor)
         if problem:
-            raise OperationsError(problem)
+            raise OperationsError(setup_mode.refusal(problem))
         if actor.pk in contract_approvers(contract):
             raise OperationsError(
-                "You have already approved this contract; a different board "
-                "member must give the second approval."
+                setup_mode.refusal(
+                    "You have already approved this contract; a different board "
+                    "member must give the second approval."
+                )
             )
+        if alone:
+            setup_mode.record_alone(actor, request, "contract.approve", contract)
         ContractApproval.objects.create(
             contract=contract,
             approver=actor,

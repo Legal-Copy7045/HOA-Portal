@@ -1,0 +1,16 @@
+{% load portal %}{# D111/D112: inside the setup step's form; the level is saved with the step. #}
+<fieldset class="card setup-group" data-testid="setup-security-level"><legend><h2>Security level</h2></legend>
+  <p>Now: <strong>{{ security.label }}</strong>.{% if security.pending %} <span class="status tone-warning">{{ security.pending.summary }}: waiting</span>{% endif %}</p>
+  <ul class="list">{% for key, name in security.levels %}<li><label class="choice" for="level-{{ key }}"><input type="radio" id="level-{{ key }}" name="level" value="{{ key }}"{% if key == security.level %} checked{% endif %}> {{ name }}{% if key == "medium" %} (default){% endif %}</label></li>{% endfor %}</ul>
+  <details class="panel"><summary>What each level means</summary><div class="panel-body">
+    <table class="table stack-sm"><thead><tr><th scope="col">Rule</th><th scope="col">High</th><th scope="col">Medium</th><th scope="col">Low</th></tr></thead>
+      <tbody>{% for what, by in security.presets %}<tr><td data-label="Rule">{{ what }}</td><td data-label="High">{{ by.high }}</td><td data-label="Medium">{{ by.medium }}</td><td data-label="Low">{{ by.low }}</td></tr>{% endfor %}</tbody></table>
+    <p class="small"><strong>Always two people, at every level:</strong></p>
+    <ul class="small">{% for line in security.always_two %}<li>{{ line }}</li>{% endfor %}</ul>
+  </div></details>
+  <p class="small muted">Raising takes effect at once. Lowering needs your fresh passkey or app check, a second board member's agreement (also with a fresh check), then 7 days' notice to the board, during which any board member may cancel it.</p>
+</fieldset>
+<section class="card setup-group" data-testid="setup-mode-status"><h2>Initial setup mode</h2>
+  {% if security.setup_mode.on %}<p><span class="status tone-warning">On</span> One board member can approve everything (with a fresh passkey or app check), waiting periods end at once, and live payment keys and live bank connections are refused. It ends by itself when every step of this setup is complete. <a href="{% url 'setup_mode' %}">Setup mode</a></p>
+  {% else %}<p><span class="status tone-success">Off</span> Two-person rules apply. <a href="{% url 'setup_mode' %}">Setup mode history</a></p>{% endif %}
+</section>

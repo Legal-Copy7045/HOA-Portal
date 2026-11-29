@@ -452,7 +452,7 @@ def forget() -> None:
         _cache[0], _cache[1] = 0.0, None
 
 
-def _evaluate(change, decisions, now) -> ChangeState:
+def _evaluate(change, decisions, now, alone: frozenset = frozenset()) -> ChangeState:
     by_kind = {}
     for d in decisions:
         by_kind.setdefault(d.decision, []).append(d)
@@ -463,11 +463,13 @@ def _evaluate(change, decisions, now) -> ChangeState:
     approvals = [
         d
         for d in by_kind.get("approve", [])
-        if d.by_id != change.requested_by_id
+        if (d.by_id != change.requested_by_id or str(change.pk) in alone)
         and (change.expires_at is None or d.at <= change.expires_at)
     ]
     approvers = [d.by_id for d in approvals]
-    if len(approvals) >= change.approvals_needed:
+    # Initial setup mode (D112): one board member's approval completes it.
+    enough = len(approvals) >= change.approvals_needed or (approvals and str(change.pk) in alone)
+    if enough:
         last = max([d.at for d in approvals], default=change.requested_at)
         active_at = max(last, change.requested_at + datetime.timedelta(hours=change.wait_hours))
         state = ACTIVE if active_at <= now else WAITING
@@ -494,8 +496,15 @@ def _load(now=None) -> State:
     newest: dict[str, int] = {}
     for c in changes:
         newest[c.service] = c.pk
+    from core.models import SoloApproval
+
+    alone = frozenset(
+        SoloApproval.objects.filter(target_type="core.credentialchange").values_list(
+            "target_id", flat=True
+        )
+    )
     for c in changes:
-        cs = _evaluate(c, decisions.get(c.pk, []), now)
+        cs = _evaluate(c, decisions.get(c.pk, []), now, alone)
         # A newer change for the service replaces one still waiting for approval.
         if cs.state == PENDING and newest[c.service] != c.pk:
             cs = ChangeState(c, SUPERSEDED, None, cs.approvers)
@@ -867,6 +876,9 @@ def save(
     if test is not None and not test.ok and not saved_anyway:
         raise CredentialError("The test failed, so nothing was saved: " + test.words)
     clean = {k: v for k, v in values.items() if k in service.names and v not in (None, "")}
+    from core import setup_mode
+
+    setup_mode.refuse_live_keys(service_key, clean)
     clean.update(service.implied)
     if service.method and use_for_sending:
         clean["EMAIL_PROVIDER"] = service.method
@@ -906,12 +918,15 @@ def save(
                 "cannot be pinned. Run the test (it must pass) and save again."
             )
     now = timezone.now()
-    needed, wait, expires = 0, 0, None
-    if pin_change:
-        needed, wait = PIN_CHANGE_APPROVALS, PIN_CHANGE_WAIT_HOURS
-        expires = now + datetime.timedelta(days=PIN_CHANGE_EXPIRY_DAYS)
-    elif needs_board(service, actor):
-        needed, expires = 1, now + datetime.timedelta(hours=APPROVAL_HOURS)
+    needed, wait, expires = board_terms(service, actor, pin_change=pin_change, now=now)
+    alone = (needed > 0 or wait > 0) and setup_mode.may_act_alone(actor, request, sensitive=True)
+    if alone:
+        # Initial setup mode (D112): a sysadmin who is also on the board
+        # completes it alone with a fresh second factor and a notice period
+        # ends at once; a pin move keeps its 72-hour wait (a floor, D111).
+        needed, expires = 0, None
+        if not pin_change:
+            wait = 0
     with transaction.atomic():
         change = CredentialChange.objects.create(
             service=service_key,
@@ -926,6 +941,8 @@ def save(
             test_code=(test.code if test is not None else "")[:40],
             saved_anyway=bool(saved_anyway and test is not None and not test.ok),
         )
+        if alone:
+            setup_mode.record_alone(actor, request, "credentials.save", change)
         kid = key_id()
         for name, value in sorted(clean.items()):
             fld = FIELDS.get(name)
@@ -945,7 +962,7 @@ def save(
             service=service_key,
             change_id=change.pk,
             names=",".join(sorted(clean))[:200],
-            waits_for_board=needed > 0,
+            waits_for_board=needed > 0 or wait > 0,
             tested=test is not None,
             test_ok=None if test is None else bool(test.ok),
             saved_anyway=change.saved_anyway,
@@ -962,6 +979,29 @@ def _retype_words(labels: list[str]) -> str:
         f"You changed where this service connects, so type the {' and the '.join(labels)} "
         "again: a saved secret is never sent to a new server, port or user name."
     )
+
+
+def board_terms(service: Service, actor, *, pin_change: bool = False, now=None):
+    """(approvals needed, hours to wait, expiry) for a change (D93, D111).
+    A pin move: two board members within 7 days, at the earliest 72 hours
+    after it was made, at every security level. Stripe and Teller: a board
+    member within 48 hours, at every level. Email and Gemini: a board
+    member within 48 hours at High; at Medium and Low they take effect after
+    24 hours' notice to the board, during which any board member may refuse."""
+    from core import security_level
+
+    now = now or timezone.now()
+    if pin_change:
+        return (
+            PIN_CHANGE_APPROVALS,
+            PIN_CHANGE_WAIT_HOURS,
+            now + datetime.timedelta(days=PIN_CHANGE_EXPIRY_DAYS),
+        )
+    if not needs_board(service, actor):
+        return 0, 0, None
+    if service.pinned or security_level.credential_needs_second():
+        return 1, 0, now + datetime.timedelta(hours=APPROVAL_HOURS)
+    return 0, security_level.CREDENTIAL_DELAY_HOURS, None
 
 
 def needs_board(service: Service, actor) -> bool:
@@ -1098,18 +1138,25 @@ def clear(actor, service_key: str, *, request=None, from_server: bool = False):
         _check_server_fallback(service, current_pin, actor, request)
     if not from_server:
         _check_method_removal(service, actor, request)
-    needed, expires = 0, None
-    if not from_server and needs_board(service, actor):
-        needed = 1
-        expires = timezone.now() + datetime.timedelta(hours=APPROVAL_HOURS)
+    from core import setup_mode
+
+    needed, wait, expires = 0, 0, None
+    if not from_server:
+        needed, wait, expires = board_terms(service, actor)
+    alone = (needed > 0 or wait > 0) and setup_mode.may_act_alone(actor, request, sensitive=True)
+    if alone:
+        needed, wait, expires = 0, 0, None
     with transaction.atomic():
         change = CredentialChange.objects.create(
             service=service_key,
             kind=CredentialChange.Kind.CLEAR,
             requested_by=actor if getattr(actor, "pk", None) else None,
             approvals_needed=needed,
+            wait_hours=wait,
             expires_at=expires,
         )
+        if alone:
+            setup_mode.record_alone(actor, request, "credentials.clear", change)
         for name in names:
             CredentialValue.objects.create(change=change, name=name, cleared=True)
         _audit(
@@ -1118,10 +1165,17 @@ def clear(actor, service_key: str, *, request=None, from_server: bool = False):
             request,
             service=service_key,
             change_id=change.pk,
-            waits_for_board=needed > 0,
+            waits_for_board=needed > 0 or wait > 0,
             from_server=from_server,
         )
-        if needed:
+        if wait and not needed:
+            subject = f"Notice: removing the {service.label} keys"
+            body = (
+                f"{_name(actor)} asked to remove the keys saved in the portal for "
+                f"{service.label} on {_when(change.requested_at)}. It takes effect after "
+                f"{wait} hours unless a board member refuses it before then."
+            )
+        elif needed:
             subject = f"Approval needed: removing the {service.label} keys"
             body = (
                 f"{_name(actor)} asked to remove the keys saved in the portal for "
@@ -1174,6 +1228,16 @@ def _check_server_fallback(service: Service, current_pin: str, actor, request) -
     )
 
 
+def _alone_in_setup(actor, change, request) -> bool:
+    """The requester approving their own change: only in initial setup mode,
+    as a board member with a fresh second factor (D112)."""
+    from core import setup_mode
+
+    return getattr(actor, "pk", None) == change.requested_by_id and setup_mode.may_act_alone(
+        actor, request, sensitive=True
+    )
+
+
 def change_state(change) -> ChangeState:
     for cs in state().changes:
         if cs.change.pk == change.pk:
@@ -1218,6 +1282,8 @@ def decide(actor, change, decision: str, *, request=None):
         if getattr(actor, "pk", None) != change.requested_by_id:
             raise CredentialError("Only the person who made the change can cancel it.")
         _require(actor, "system.manage_keys")
+    elif decision == "approve" and _alone_in_setup(actor, change, request):
+        _require(actor, "system.approve_keys")
     elif decision in ("approve", "reject"):
         _require(actor, "system.approve_keys")
         conflicts.refuse(
@@ -1233,8 +1299,13 @@ def decide(actor, change, decision: str, *, request=None):
             raise CredentialError("You have already decided on this change.")
     else:
         raise CredentialError("Unknown decision.")
+    from core import setup_mode
+
+    alone = decision == "approve" and setup_mode.may_act_alone(actor, request, sensitive=True)
     with transaction.atomic():
         row = CredentialDecision.objects.create(change=change, decision=decision, by=actor)
+        if alone:
+            setup_mode.record_alone(actor, request, "credentials.approve", change)
         _audit(
             "system.credential_decided",
             actor,
@@ -1327,6 +1398,12 @@ def _tell_board_saved(change, service, actor, before: State | None = None) -> No
             f"effect {PIN_CHANGE_WAIT_HOURS} hours after it was made at the earliest. If you did "
             "not expect this, refuse it."
         )
+    elif change.wait_hours and not change.approvals_needed:
+        subject = f"Notice: {service.label} key changed"
+        body += (
+            f" It takes effect after {change.wait_hours} hours unless a board member refuses "
+            "it before then. If you did not expect this, refuse it."
+        )
     elif change.approvals_needed:
         subject = f"Approval needed: {service.label} key"
         body += (
@@ -1334,10 +1411,18 @@ def _tell_board_saved(change, service, actor, before: State | None = None) -> No
             "hours; otherwise it lapses. If you did not expect this, refuse it."
         )
     elif service.approval:
-        body += (
-            " It took effect at once because no other board member has signed in with a "
-            "second factor yet to approve it."
-        )
+        from core import setup_mode
+
+        if setup_mode.approved_alone(change):
+            body += (
+                " It took effect at once: a board member approved it alone in initial setup "
+                "mode with a fresh passkey or app check."
+            )
+        else:
+            body += (
+                " It took effect at once because no other board member has signed in with a "
+                "second factor yet to approve it."
+            )
     _tell_board(subject, body, change, before=before)
 
 

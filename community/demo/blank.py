@@ -7,7 +7,8 @@ logins a reseed keeps (``keep_logins``: the sysadmins and other non-demo
 logins, with their passkeys and authenticator apps). Community settings stay
 at their defaults, so the portal opens on the Community setup wizard and the
 register import, as a new community's would. Fresh start is the dataset with
-44 homes, their owners and a declarant board.
+44 homes, their owners and a declarant board. It starts in initial setup mode
+(D112), as a fresh install does.
 """
 
 from __future__ import annotations
@@ -17,7 +18,11 @@ from community.demo import SeedResult
 
 def seed() -> SeedResult:
     # Nothing to create: the reseed emptied the database and put the real
-    # logins back before this runs.
+    # logins back before this runs. Like a fresh install, it starts in
+    # initial setup mode (D112) until the setup wizard is complete.
+    from core import setup_mode
+
+    setup_mode.start(reason="blank dataset")
     return SeedResult(
         summary=(
             "Blank portal: no homes, owners, board or history; settings at their defaults. "

@@ -160,6 +160,7 @@ TEMPLATES = [
                 "core.context_processors.navigation",
                 "core.context_processors.login_background",
                 "core.context_processors.demo_mode",
+                "core.context_processors.setup_mode",
             ],
         },
     },

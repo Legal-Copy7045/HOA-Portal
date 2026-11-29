@@ -611,14 +611,14 @@ def _render_review(request, rnd, *, reason_form=None, status=200):
                 "-number"
             ),
             "approvals": len(vo.approvers(submission)) if submission else 0,
-            "needed": vo.APPROVALS_NEEDED,
+            "needed": vo.approvals_needed(),
             "files": files,
             "links": rnd.links.order_by("-created_at"),
             "warnings": _coverage_warnings(answers),
             "missing": vo.missing(rnd)
             if rnd.status in (RoundStatus.DRAFT, RoundStatus.RETURNED)
             else [],
-            "approval_refusal": vo.approval_refusal(rnd, user)
+            "approval_refusal": vo.approval_refusal(rnd, user, request)
             if policy.can(user, "vendor.onboarding_approve")
             else None,
             "can_decide": policy.can(user, "vendor.onboarding_approve"),

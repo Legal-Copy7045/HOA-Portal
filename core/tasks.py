@@ -69,3 +69,12 @@ def reencrypt_vendor_documents() -> int:
 
     credentials.forget()
     return vendor_onboarding.reencrypt_all()
+
+
+@app.periodic(cron="7,22,37,52 * * * *")  # every 15 minutes
+@app.task(queue="maintenance", queueing_lock="apply_delayed_actions")
+def apply_delayed_actions(timestamp: int) -> int:
+    """Delayed-with-notice actions (D111) whose notice period has passed."""
+    from core import delayed
+
+    return delayed.apply_due()

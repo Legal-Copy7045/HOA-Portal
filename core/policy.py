@@ -255,6 +255,17 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # changes wait for a board member who did not enter them.
     "system.manage_keys": frozenset({SYSADMIN}),
     "system.approve_keys": frozenset({BOARD}),
+    # --- Security level (D111) and initial setup mode (D112) ---
+    # Seeing the level and setup mode: every staff role. Raising the level is
+    # one board member; lowering it is a board member and a second one
+    # (core.security_level). Any board member may cancel a delayed-with-notice
+    # action (core.delayed) or end setup mode early; re-entering setup mode is
+    # a sysadmin's, only on the POC (core.setup_mode.reentry_allowed).
+    "security.view": frozenset({BOARD, MANAGER, AUDITOR, SYSADMIN}),
+    "security.change_level": frozenset({BOARD}),
+    "delayed.cancel": frozenset({BOARD}),
+    "setup_mode.end": frozenset({BOARD}),
+    "setup_mode.reenter": frozenset({SYSADMIN}),
     # --- Disbursements (D52, optional feature "disbursements") ---
     # The manager prepares (proposes, prints, records check numbers and
     # clearing); approving, declining and voiding a check are board decisions.

@@ -834,6 +834,19 @@ GUIDES["insurance.second_approval_cents"] = Guide(
     "Two approvals at $5,000 and over: Board resolution 2026-07 (spending controls).",
 )
 
+# D111: the confirmation window for approvals (board internal control).
+GROUP_NOTES["Security"] = (
+    "Not covered by the Act: how the board confirms who approves is an internal control. The "
+    "security level presets it; sensitive steps (keys, restore, sysadmin, the security level) "
+    "always ask again after 5 minutes at most."
+)
+GUIDES["security.confirm_window_minutes"] = Guide(
+    BOARD,
+    "Not covered by the Act; an internal control. Between 1 and 30 minutes; the security level "
+    "presets 5 (High) or 15 (Medium, Low).",
+    "15 minutes: Board resolution 2026-12 (sign-in controls).",
+)
+
 GUIDES["vendor.onboarding_link_days"] = Guide(
     BOARD,
     "Not covered by the Act; a board security choice. The link is the only way into the "

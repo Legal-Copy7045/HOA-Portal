@@ -1114,6 +1114,16 @@ def _charge(
             _grown(account, review, total)
             return None
     cfg = config()
+    from core import setup_mode
+
+    if setup_mode.on() and setup_mode.moves_real_money(cfg.livemode):
+        # Initial setup mode (D112): no real money moves while one person can
+        # approve everything. Nothing is recorded, so the charge runs once
+        # setup mode has ended.
+        try:
+            setup_mode.refuse_real_money("autopay_charge", livemode=cfg.livemode)
+        except setup_mode.SetupModeError:
+            return None
     lot = Lot.objects.get(pk=account.lot_id)
     if schedule == ANNUAL:
         key = f"autopay-{account.pk}-annual-{period}-{try_number}"

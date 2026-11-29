@@ -31,6 +31,7 @@ from community.rules import (
     BOOL,
     CENTS,
     TEXT,
+    default_of,
     group_title,
     unit_suffix,
     validate_value,
@@ -60,7 +61,7 @@ def _default_typed(spec) -> str:
     percent (the % is shown after the box), as people read it otherwise."""
     from community.pa_law import guide
 
-    raw = spec.default
+    raw = default_of(spec)
     if raw is None:
         g = guide(spec.key)
         raw = g.fallback if g else None
@@ -76,8 +77,8 @@ def _default_text(spec) -> str:
     fallback, as people read it, or ""."""
     from community.pa_law import guide
 
-    if spec.default is not None:
-        return _shown(spec, spec.default)
+    if default_of(spec) is not None:
+        return _shown(spec, default_of(spec))
     g = guide(spec.key)
     if g and g.fallback is not None:
         return _shown(spec, g.fallback)
@@ -625,7 +626,7 @@ def setup_step(request, step):
     profile_form = rule_form = area_form = None
     if s.kind == setup.PROFILE:
         profile_form = _profile_form(data)
-    specs = setup.rules_for(step) if s.kind == setup.RULES else []
+    specs = setup.rules_for(step) if s.kind in (setup.RULES, setup.SECURITY) else []
     if specs:
         rule_form = RuleStepForm(specs, _rule_rows(), data)
     if step == "common_areas":
@@ -636,6 +637,10 @@ def setup_step(request, step):
                 return response
     feature_keys = _feature_keys(s)
 
+    if request.method == "POST" and s.kind == setup.SECURITY:
+        response = _save_security_level(request, s)
+        if response is not None:
+            return response
     if request.method == "POST":
         response = _save(
             request, s, profile_form, rule_form, area_form, feature_keys, run, states, since
@@ -733,6 +738,8 @@ def _render_step(
         extra["backgrounds"] = _branding_status()
     if s.kind == setup.PEOPLE:
         extra["people"] = _people_status(request.user)
+    if s.kind == setup.SECURITY:
+        extra["security"] = _security_status()
     if s.kind == setup.SERVER or s.key == "payments":
         extra["server"] = _server_status()
     if s.key == "notices":
@@ -750,6 +757,51 @@ def _render_step(
         _context(request, s, run, states, **extra),
         status=status,
     )
+
+
+def _security_status() -> dict:
+    """D111/D112: the level in force, its presets, a lowering waiting, and
+    initial setup mode."""
+    from core import security_level, setup_mode
+
+    level = security_level.current()
+    return {
+        "level": level,
+        "label": security_level.label(level),
+        "levels": [(k, security_level.LABELS[k]) for k in security_level.LEVELS],
+        "presets": security_level.PRESET_WORDS,
+        "always_two": security_level.ALWAYS_TWO,
+        "pending": security_level.pending_lowering(),
+        "setup_mode": setup_mode.status(),
+    }
+
+
+def _save_security_level(request, s):
+    """The level chosen on the step: raised at once, or a lowering proposed
+    (core.security_level). Same choice as the level stays; the step saves."""
+    from core import security_level
+
+    level = (request.POST.get("level") or "").strip()
+    if not level or level == security_level.current():
+        return None
+    try:
+        outcome, _row = security_level.change(level=level, actor=request.user, request=request)
+    except security_level.SecurityLevelError as exc:
+        messages.error(request, str(exc))
+        return redirect("setup_step", step=s.key)
+    if outcome == "raised":
+        messages.success(request, f"Security level raised to {security_level.label()}.")
+    elif security_level.current() == level:
+        messages.success(
+            request, f"Security level lowered to {security_level.label()} (setup mode)."
+        )
+    else:
+        messages.info(
+            request,
+            "Lowering the security level was proposed: a second board member agrees, then it "
+            "takes effect after 7 days' notice to the board.",
+        )
+    return None
 
 
 # --- Saving ------------------------------------------------------------------------------
@@ -998,6 +1050,10 @@ def _review_rows(request):
                         "flag": "Waiting",
                     }
                 )
+        if s.kind == setup.SECURITY:
+            from core import security_level
+
+            lines.append({"label": "Security level", "value": security_level.label(), "flag": ""})
         for spec in assigned.get(s.key, []):
             row = rows.get(spec.key)
             origin = rule_origin(spec.key)
@@ -1007,7 +1063,7 @@ def _review_rows(request):
                 value = _shown(spec, raw)
             elif origin == "default":
                 flag = "Default, no citation" if spec.key in needing else "Default"
-                value = _shown(spec, spec.default)
+                value = _shown(spec, default_of(spec))
             elif origin == "pa_law":
                 flag = "PA law fallback"
                 value = _default_text(spec)

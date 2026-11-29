@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-131
+# highest issued: MAN-134
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -131,3 +131,6 @@ MAN-128: "outbound firewall before containers start"
 MAN-129: "simulation workflow on GitHub after the 0.47 review fixes"
 MAN-130: "gemini reads the governing documents into the setup wizard"
 MAN-131: "shorten an account recovery wait with two board members"
+MAN-132: "initial setup mode on the poc blank dataset"
+MAN-133: "initial setup mode re-entry on the poc only"
+MAN-134: "security level presets and lowering with notice"

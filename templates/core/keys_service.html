@@ -13,6 +13,7 @@
     <p class="small muted">Tested first with the keys saved now (nothing is sent).{% if needs_board %} Waits for another board member's approval, within {{ approval_hours }} hours.{% endif %} The board is told.</p>{% endif %}
   </section>{% endif %}
   {% if not kek %}<div class="alert danger" role="alert">{% icon "alert" %}<span>The server's key-encryption key (CREDENTIALS_KEK) is missing: nothing can be saved until start-portal.sh has added it.</span></div>{% endif %}
+  {% if setup_mode_banner %}<div class="alert warning" role="note" data-testid="keys-setup-mode">{% icon "alert" %}<span><strong>Initial setup mode is on, so no real money can move:</strong> live Stripe keys (sk_live_, rk_live_) are refused here, only test keys (rk_test_); for the bank feed only Teller's sandbox is accepted. Enter the live keys after setup mode ends. <a href="{% url 'setup_mode' %}">About setup mode</a></span></div>{% endif %}
   {% if result %}<div class="alert {% if result.ok %}success{% else %}danger{% endif %}" role="status">{% icon "alert" %}<span><strong>Test {% if result.ok %}passed{% else %}failed{% endif %}:</strong> {{ result.words }}</span></div>{% endif %}
 
   <section class="card"><h2>Now</h2>

@@ -26,6 +26,13 @@ every version has been disposed of is archived (owners no longer see it).
 
 Backups taken before a disposal still hold the file until they age out
 under the backup schedule; the page says so.
+
+Security level (D111): at High a second board member confirms. At Medium
+and Low the proposal alone takes effect after a 7-day notice to every board
+member, any of whom may cancel it (``core/delayed.py``, kind
+``records.disposal``); a second board member may still confirm it sooner.
+In initial setup mode (D112) the proposer confirms alone with a fresh
+second factor, and a notice period ends at once.
 """
 
 from __future__ import annotations
@@ -337,6 +344,20 @@ def propose(version_ids, *, reason: str, actor, request=None, today=None) -> Dis
             target=req,
             metadata={"request_id": req.pk, "files": len(wanted)},
         )
+        from core import security_level
+
+        if not security_level.disposal_two_people():
+            from core import delayed
+
+            delayed.propose(
+                DELAYED_KIND,
+                actor=actor,
+                request=request,
+                target=req,
+                summary=f"Dispose of {len(wanted)} file{'s' if len(wanted) != 1 else ''} past "
+                "the retention period",
+                delay_hours=security_level.DISPOSAL_DELAY_HOURS,
+            )
     return req
 
 
@@ -344,10 +365,26 @@ def decide(req: DisposalRequest, *, approve: bool, note: str = "", actor, reques
     """Confirm (a board member other than the proposer) or decline (anyone
     on the board, the proposer included: a withdrawal). Returns the number
     of files disposed of."""
+    from core import delayed, setup_mode
+
     require(actor, PERMISSION)
     note = " ".join((note or "").split())[:300]
+    alone = False
     if approve and req.proposed_by_id == getattr(actor, "pk", None):
-        raise RetentionError("A different board member must confirm a disposal you proposed.")
+        pending = delayed.open_for(req, DELAYED_KIND)
+        if setup_mode.may_act_alone(actor, request):
+            alone = True
+        elif pending is not None:
+            st = delayed.state(pending)
+            raise RetentionError(
+                "Your proposal takes effect on "
+                f"{delayed.when(st.effective_at)} unless a board member cancels it; another "
+                "board member may confirm it sooner."
+            )
+        else:
+            raise RetentionError(
+                setup_mode.refusal("A different board member must confirm a disposal you proposed.")
+            )
     from django.db import IntegrityError
 
     disposed = skipped = 0
@@ -357,18 +394,19 @@ def decide(req: DisposalRequest, *, approve: bool, note: str = "", actor, reques
             DisposalDecision.objects.create(
                 request=req, approved=approve, note=note, decided_by=actor
             )
+            pending = delayed.open_for(req, DELAYED_KIND)
+            if pending is not None:
+                delayed.cancel(
+                    pending,
+                    actor=actor,
+                    request=request,
+                    note="Confirmed by a board member." if approve else "Declined.",
+                    _system=True,
+                )
             if approve:
-                # Re-check now: a hold placed or a rule changed since the
-                # proposal stops that file.
-                items = list(req.items.select_related("version__document"))
-                still_due = {d.version.pk: d for d in due(today) if not d.held}
-                for item in items:
-                    d = still_due.get(item.version_id)
-                    if d is None:
-                        skipped += 1
-                        continue
-                    _dispose(d, req, actor)
-                    disposed += 1
+                if alone:
+                    setup_mode.record_alone(actor, request, "records.disposal", req)
+                disposed, skipped = _carry_out(req, actor, today)
                 record_event(
                     "records.disposal_confirmed",
                     actor=actor,
@@ -387,6 +425,81 @@ def decide(req: DisposalRequest, *, approve: bool, note: str = "", actor, reques
     except IntegrityError as exc:
         raise RetentionError("This disposal has already been decided.") from exc
     return disposed
+
+
+def _carry_out(req: DisposalRequest, actor, today=None) -> tuple[int, int]:
+    """Dispose of the request's files that are still due (re-checked now: a
+    hold placed or a rule changed since the proposal stops that file)."""
+    disposed = skipped = 0
+    items = list(req.items.select_related("version__document"))
+    still_due = {d.version.pk: d for d in due(today) if not d.held}
+    for item in items:
+        d = still_due.get(item.version_id)
+        if d is None:
+            skipped += 1
+            continue
+        _dispose(d, req, actor)
+        disposed += 1
+    return disposed, skipped
+
+
+# --- Delayed with notice (D111) -----------------------------------------------------------
+
+DELAYED_KIND = "records.disposal"
+
+
+def _apply_delayed(action) -> str:
+    req = DisposalRequest.objects.filter(pk=int(action.target_id)).first()
+    if req is None:
+        return "The disposal request no longer exists."
+    if DisposalDecision.objects.filter(request=req).exists():
+        return "The disposal had already been decided."
+    DisposalDecision.objects.create(
+        request=req,
+        approved=True,
+        note="Took effect after the 7-day notice to the board.",
+        decided_by=req.proposed_by,
+    )
+    disposed, skipped = _carry_out(req, req.proposed_by)
+    record_event(
+        "records.disposal_confirmed",
+        actor=None,
+        target=req,
+        metadata={"request_id": req.pk, "disposed": disposed, "skipped": skipped},
+    )
+    return ""
+
+
+def _cancel_delayed(action, actor) -> None:
+    req = DisposalRequest.objects.filter(pk=int(action.target_id)).first()
+    if req is None or DisposalDecision.objects.filter(request=req).exists():
+        return
+    DisposalDecision.objects.create(
+        request=req, approved=False, note="Cancelled during the notice period.", decided_by=actor
+    )
+    record_event(
+        "records.disposal_declined", actor=actor, target=req, metadata={"request_id": req.pk}
+    )
+
+
+def _url_delayed(action) -> str:
+    from django.urls import reverse
+
+    return reverse("records_retention") + f"#request-{action.target_id}"
+
+
+def register_delayed() -> None:
+    from core import delayed
+
+    delayed.register(
+        DELAYED_KIND,
+        delayed.Handler(
+            apply=_apply_delayed,
+            url=_url_delayed,
+            area="Records retention",
+            on_cancel=_cancel_delayed,
+        ),
+    )
 
 
 def _dispose(d: DueVersion, req: DisposalRequest, actor) -> None:
@@ -496,9 +609,13 @@ def my_items(user, today=None) -> list:
                 icon="clock",
             )
         )
+    from core import delayed
+
     for req in pending_requests():
         if req.proposed_by_id == user.pk:
             continue
+        if delayed.open_for(req, DELAYED_KIND) is not None:
+            continue  # in the board's notices (core.delayed.board_items)
         n = len(req.items.all())
         out.append(
             Item(

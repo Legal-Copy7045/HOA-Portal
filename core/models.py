@@ -485,3 +485,137 @@ class CredentialDecision(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"{self.decision} #{self.change_id}"
+
+
+# --- Security level (D111) and initial setup mode (D112) --------------------------------
+
+
+class SecurityLevelChange(AppendOnlyModel):
+    """The security level took effect (D111): raised by one board member at
+    once, or lowered after a second board member and the 7-day notice
+    (``delayed`` names the delayed action that carried it). The newest row is
+    the level in force; none means the default (Medium)."""
+
+    level = models.CharField(max_length=8)
+    previous = models.CharField(max_length=8)
+    by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    at = models.DateTimeField(default=timezone.now)
+    delayed = models.ForeignKey(
+        "DelayedAction", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["at", "id"]
+
+    def __str__(self) -> str:
+        return f"{self.previous} -> {self.level}"
+
+
+class DelayedAction(AppendOnlyModel):
+    """An action that takes effect after a notice period unless another board
+    member cancels it (D111: "delayed with notice"). ``approvals_needed``
+    (0 or 1) is a second board member who must agree before the notice period
+    starts (lowering the security level). Its state is read from its
+    ``DelayedActionEvent`` rows; nothing here is ever changed."""
+
+    kind = models.CharField(max_length=40)
+    target_type = models.CharField(max_length=60, blank=True)
+    target_id = models.CharField(max_length=32, blank=True)
+    payload = models.JSONField(default=dict, blank=True)
+    summary = models.CharField(max_length=200)
+    proposed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    proposed_at = models.DateTimeField(default=timezone.now)
+    approvals_needed = models.PositiveSmallIntegerField(default=0)
+    delay_hours = models.PositiveIntegerField()
+
+    class Meta:
+        ordering = ["proposed_at", "id"]
+        indexes = [
+            models.Index(fields=["kind", "target_type", "target_id"], name="core_delayed_target")
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.kind} #{self.pk}"
+
+
+class DelayedActionEvent(AppendOnlyModel):
+    class Kind(models.TextChoices):
+        APPROVED = "approved", "Agreed by a second board member"
+        CANCELLED = "cancelled", "Cancelled"
+        APPLIED = "applied", "Took effect"
+        FAILED = "failed", "Could not take effect"
+
+    action = models.ForeignKey(DelayedAction, on_delete=models.PROTECT, related_name="events")
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    at = models.DateTimeField(default=timezone.now)
+    note = models.CharField(max_length=300, blank=True)
+    # Initial setup mode (D112): agreed or applied at once by one person.
+    alone_in_setup_mode = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["at", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["action"],
+                condition=models.Q(kind__in=["cancelled", "applied", "failed"]),
+                name="delayed_action_ends_once",
+            ),
+            models.UniqueConstraint(
+                fields=["action"],
+                condition=models.Q(kind="approved"),
+                name="delayed_action_agreed_once",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.kind} #{self.action_id}"
+
+
+class SetupModeEvent(AppendOnlyModel):
+    """Initial setup mode (D112) started, ended or was entered again. The
+    newest row is the state; none means off."""
+
+    class Kind(models.TextChoices):
+        STARTED = "started", "Started (fresh install)"
+        COMPLETED = "completed", "Ended: setup complete"
+        ENDED_EARLY = "ended_early", "Ended early by a board member"
+        REENTERED = "reentered", "Entered again for testing"
+
+    kind = models.CharField(max_length=12, choices=Kind.choices)
+    by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    at = models.DateTimeField(default=timezone.now)
+    reason = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        ordering = ["at", "id"]
+
+    def __str__(self) -> str:
+        return self.kind
+
+
+class SoloApproval(AppendOnlyModel):
+    """A step that needs a second person, completed by one board member in
+    initial setup mode with a fresh second factor (D112): the record behind
+    "approved alone in setup mode"."""
+
+    action = models.CharField(max_length=60)
+    target_type = models.CharField(max_length=60)
+    target_id = models.CharField(max_length=32)
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["at", "id"]
+        indexes = [models.Index(fields=["target_type", "target_id"], name="core_solo_target")]
+
+    def __str__(self) -> str:
+        return f"{self.action} {self.target_type}#{self.target_id}"
