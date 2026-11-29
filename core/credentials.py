@@ -555,7 +555,8 @@ def _load(now=None) -> State:
             # when it is saved, so it is never used.
             cs.state = OTHER_ACCOUNT
             continue
-        if c.kind == "clear" and _removal_stops_email(c.service, state):
+        # The server operator's own removal (no requester) is theirs to make.
+        if c.kind == "clear" and c.requested_by_id and _removal_stops_email(c.service, state):
             # A delayed removal is checked again when it takes effect (0.48.0):
             # if its method is still the one sending and the server's own
             # settings would not send that way, nothing is removed.

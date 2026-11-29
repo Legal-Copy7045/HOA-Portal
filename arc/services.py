@@ -137,7 +137,7 @@ def _neighbor_deadline(req):
     """The neighbors' respond-by date on the stage strip (0.48.0)."""
     from arc.signoffs import deadline
 
-    return deadline(req)
+    return deadline(req) if req.pk else None
 
 
 def _may_submit(obj, actor):
