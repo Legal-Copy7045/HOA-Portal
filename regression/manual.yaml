@@ -633,3 +633,7 @@
   check: "An owner asks for a board meeting topic; the board puts it on a meeting; the owner's email gives the date and My requests shows the status; a topic closed offline needs a second board member and the owner sees only the reply (D124)."
   steps: "POC, fictional data; owner: My requests -> Ask for a board meeting topic; board: Board agenda -> the item -> Send (meeting), or Discuss offline -> reply -> second member agrees; check the owner's mailbox."
   last: ""
+- key: logo in an email program and a printed letter
+  check: "The logo shows correctly in a real mail program and on paper (D126): an HTML email shows the leaf mark (or the uploaded logo) at the top from the inline attachment even with remote pictures blocked, in a desktop and a phone mail program and in webmail; a printed statement and letter show it sharp at the top with the association's name and no cut-off or white box around a transparent logo; the browser tab and a phone home-screen shortcut show the icon; an SVG logo uploaded without a PNG shows on pages while letters and emails show the name only."
+  steps: "POC VM, fictional data: Branding -> use the default, then upload a PNG logo with a transparent background, then an SVG with a PNG; send a statement email and a test email to a real mailbox; open it in Apple Mail, Gmail (web and phone) and Outlook; print a statement and a letter from Letters and certificates (or save the PDF and zoom to 400%); add the portal to a phone home screen."
+  last: ""

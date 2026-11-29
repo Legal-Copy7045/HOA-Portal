@@ -188,6 +188,8 @@ _SPECS = [
     _spec("sysadmin.request", "Portal request by a sysadmin", "view", "method", "status"),
     _spec("community.rule_changed", "Governing rule changed", "key", "has_citation"),
     _spec("community.profile_changed", "Community profile changed"),
+    # D125: the community's time zone (IANA names, never personal).
+    _spec("community.time_zone_changed", "Community time zone changed", "from", "to"),
     _spec("community.common_area_saved", "Common area saved", "kind", "active"),
     _spec(
         "profile.updated",
@@ -414,6 +416,17 @@ _SPECS = [
         "branding.login_background_set", "Sign-in background uploaded", "variant", "width", "height"
     ),
     _spec("branding.login_background_removed", "Sign-in background removed", "variant"),
+    # D126: the logo. Kind and size only, never the file's name or content.
+    _spec(
+        "branding.logo_set",
+        "Logo uploaded",
+        "kind",
+        "width",
+        "height",
+        "includes_name",
+        "has_raster",
+    ),
+    _spec("branding.logo_removed", "Logo removed (the default is used)"),
     _spec("preview.owner_stopped", "Preview as owner ended", "lot_id"),
     _spec("announcement.published", "Announcement published", "audience", "urgent"),
     _spec("event.created", "Calendar event created", "audience"),

@@ -8,6 +8,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET
 
+from community import site_time
 from core import policy
 from core.health import CLEARABLE as health_clearable
 from core.health import SCAN_ALERT_MINUTES, SCAN_STUCK_MINUTES, run_checks
@@ -332,7 +333,7 @@ def _server_errors_context() -> dict:
             errors.summary(since, order="recent", limit=SERVER_ERRORS_SHOWN)
         ),
         "server_errors_kinds": len(errors.summary(since)),
-        "site_tz": settings.TIME_ZONE,
+        "site_tz": site_time.name(),
     }
 
 
@@ -567,7 +568,7 @@ def ops_timeline(request):
             "page": page,
             "more": more,
             "window_days": timeline.WINDOW_DAYS,
-            "site_tz": settings.TIME_ZONE,
+            "site_tz": site_time.name(),
         },
     )
 

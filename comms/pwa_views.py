@@ -48,6 +48,29 @@ def _short_name(name: str) -> str:
     return out or name[:12]
 
 
+def _manifest_icons() -> list[dict]:
+    """The home-screen icons: the uploaded logo's (D126) when it has a PNG,
+    else the built-in leaf icons."""
+    from community import branding
+
+    if branding.has_custom_icons():
+        version = branding.logo("mark").url.partition("?")[2]
+        suffix = f"?{version}" if version else ""
+        return [
+            {
+                "src": reverse("branding_icon", args=[size]) + suffix,
+                "sizes": f"{size}x{size}",
+                "type": "image/png",
+                "purpose": "any",
+            }
+            for size in (192, 512)
+        ]
+    return [
+        {"src": static(path), "sizes": sizes, "type": "image/png", "purpose": purpose}
+        for path, sizes, purpose in ICONS
+    ]
+
+
 @login_required
 def manifest(request):
     data = {
@@ -59,10 +82,7 @@ def manifest(request):
         "display": "standalone",
         "background_color": "#ffffff",
         "theme_color": THEME_COLOR,
-        "icons": [
-            {"src": static(path), "sizes": sizes, "type": "image/png", "purpose": purpose}
-            for path, sizes, purpose in ICONS
-        ],
+        "icons": _manifest_icons(),
     }
     response = HttpResponse(json.dumps(data), content_type="application/manifest+json")
     response["Cache-Control"] = "private, no-cache"

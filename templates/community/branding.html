@@ -3,7 +3,27 @@
 {% block title %}Branding · {{ SITE_NAME }}{% endblock %}
 {% block content %}
   <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "settings_hub" %}Branding</nav>
-  <div class="page-head"><div><h1>Branding</h1><p class="subtitle">Pictures behind the sign-in page. Everyone sees them before signing in, so use community photos with no faces, house numbers or car plates.</p></div></div>
+  <div class="page-head"><div><h1>Branding</h1><p class="subtitle">The logo and the pictures behind the sign-in page. Everyone sees them before signing in, so use community photos with no faces, house numbers or car plates.</p></div></div>
+  <section class="card" id="logo" data-testid="logo-card"><h2>{% icon "leaf" %} Logo</h2>
+    <p class="muted">Shown in the menu, on the sign-in page, as the browser tab and home-screen icon, in emails and at the top of letters, statements and reports.</p>
+    <div class="logo-current">
+      <div><p class="small muted">Menu</p><div class="logo-preview on-dark"><a class="brand" href="#logo" tabindex="-1">{% site_logo_img 34 %}<span>{% if not logo.includes_name %}{{ SITE_NAME }}{% endif %}<small>Owner portal</small></span></a></div></div>
+      <div><p class="small muted">Letters and emails</p><div class="logo-preview">{% site_logo "lockup" 40 %}</div></div>
+    </div>
+    <p class="small muted" data-testid="logo-state">{% if logo.is_default %}The default logo is in use: a leaf in the brand green, with the association's name from the community settings.{% else %}Your uploaded logo is in use ({{ logo_row.width }} × {{ logo_row.height }}, {% if logo_row.content_type == "image/svg+xml" %}SVG{% else %}PNG{% endif %}, uploaded {{ logo_row.uploaded_at|date:"M j, Y" }}){% if logo_row.content_type == "image/svg+xml" and not logo_row.raster %}. Letters, PDFs and emails show the association's name only: upload a PNG version below to put the logo on them{% endif %}.{% endif %}</p>
+    <form method="post" enctype="multipart/form-data">{% csrf_token %}<input type="hidden" name="action" value="logo_upload">
+      <label for="logo-file">Upload a logo</label>
+      <input id="logo-file" type="file" name="logo" accept="image/svg+xml,image/png,image/jpeg,.svg" required>
+      <p class="help">SVG (up to {{ max_svg_kb }} KB), PNG or JPEG (up to {{ max_logo_mb }} MB). A square mark works best (it is also the tab and home-screen icon). SVG files are cleaned: any with scripts or links are refused. PNG and JPEG are re-saved as a PNG without hidden details.</p>
+      <label for="logo-png">Picture for letters, PDFs and emails (optional, for an SVG)</label>
+      <input id="logo-png" type="file" name="logo_png" accept="image/png,image/jpeg">
+      <p class="help">The portal cannot draw an SVG on paper or in an email. Give a PNG of the same logo for those; without it they show the association's name only.</p>
+      <label class="choice" for="logo-includes-name"><input id="logo-includes-name" type="checkbox" name="includes_name"> The picture already includes the association's name (do not print the name beside it)</label>
+      <div class="form-actions"><button type="submit">Upload logo</button></div>
+    </form>
+    {% if not logo.is_default %}<form method="post" data-confirm="Go back to the default logo?">{% csrf_token %}<input type="hidden" name="action" value="logo_default"><button type="submit" class="secondary small">Use the default logo</button></form>{% endif %}
+    {% if logo_history %}<details class="panel"><summary>Logo history</summary><div class="panel-body"><ul class="list">{% for h in logo_history %}<li><div class="grow"><div>{% if h.file %}Logo uploaded ({% if h.content_type == "image/svg+xml" %}SVG{% else %}PNG{% endif %}){% else %}Default logo restored{% endif %}</div><div class="small muted">{{ h.uploaded_at|date:"M j, Y g:i A" }}</div></div></li>{% endfor %}</ul></div></details>{% endif %}
+  </section>
   <div class="grid grid-2">
     {% for slot in slots %}
       <section class="card">

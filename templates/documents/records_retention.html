@@ -7,12 +7,13 @@
     <p class="subtitle">How long each kind of document is kept. Nothing is removed by itself: files past their period are listed here every night, a board member proposes disposal, and a different board member confirms it. Disposal removes the stored file only; the record of the document, every version's name, size and checksum, and the disposal itself (what, when, who and why) are kept. A legal hold stops disposal. Backups made earlier still hold the file until they age out.</p></div>
     <div class="actions"><a class="btn secondary" href="{% url 'setup_step' 'records' %}">{% icon "sliders" %} Change the schedule</a></div></div>
 
+  {% if keep_forever %}<div class="alert info" role="status" data-testid="keep-forever">{% icon "check-circle" %}<span><strong>Everything is kept, by the board's choice.</strong> The nightly check lists nothing for disposal and no disposal can be proposed or confirmed. The years below are kept and apply again if the board chooses to follow the schedule (<a href="{% url 'setup_step' 'records' %}#rule-records.keep_forever">change this choice</a>). Vendors' W-9s have their own period and are not covered by this choice.</span></div>{% endif %}
   {% for e in errors %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ e }}</span></div>{% endfor %}
 
   <section class="card"><h2>Schedule</h2>
     <div class="table-wrap"><table class="stack-sm">
       <thead><tr><th>Category</th><th>Kept</th></tr></thead>
-      <tbody>{% for s in schedule %}<tr><td class="cell-title">{{ s.label }}</td><td data-label="Kept">{% if s.permanent %}Forever, by law ({{ s.permanent }}); the setting cannot shorten it{% elif s.years %}{{ s.years }} year{{ s.years|pluralize }} {{ s.basis }}{% else %}Forever{% endif %}</td></tr>{% endfor %}</tbody>
+      <tbody>{% for s in schedule %}<tr><td class="cell-title">{{ s.label }}</td><td data-label="Kept">{% if s.permanent %}Forever, by law ({{ s.permanent }}); the setting cannot shorten it{% elif keep_forever %}Forever (the board's choice){% if s.years %} <span class="small muted">(schedule: {{ s.years }} year{{ s.years|pluralize }} {{ s.basis }})</span>{% endif %}{% elif s.years %}{{ s.years }} year{{ s.years|pluralize }} {{ s.basis }}{% else %}Forever{% endif %}</td></tr>{% endfor %}</tbody>
     </table></div>
     {% if last_scan %}<p class="small muted">Last nightly check {{ last_scan.ran_at|date:"M j, Y g:i A" }}: {{ last_scan.due }} due, {{ last_scan.held }} under a legal hold.</p>{% endif %}
   </section>
@@ -45,6 +46,7 @@
       <div class="form-actions"><button type="submit" class="danger">Propose disposal</button></div>
       <p class="small muted">Proposing removes nothing. A different board member confirms on this page (it is on their My items).</p>
     </form>
+    {% elif keep_forever %}{% include "partials/empty.html" with icon="check-circle" title="Nothing to dispose of: everything is kept by the board's choice" %}
     {% else %}{% include "partials/empty.html" with icon="check-circle" title="Nothing is past its retention period" %}{% endif %}
   </section>
 

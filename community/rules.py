@@ -37,6 +37,9 @@ class RuleSpec:
     # D124: values that may be saved only with a citation (the board may
     # decide by majority without a meeting only where the Bylaws allow it).
     citation_required_for: tuple[str, ...] = ()
+    # For a yes/no rule whose two answers are a clear choice (D127): the labels
+    # the setup wizard shows for "true" and "false".
+    bool_labels: tuple[str, str] | None = None
 
     # Labels and help may name the monthly charge with {term}/{Terms}
     # placeholders (community/terms.py, D42); people always see these.
@@ -666,7 +669,9 @@ REGISTRY: dict[str, RuleSpec] = {
             INT,
             "4",
             "Vendors",
-            "After this, the W-9 is listed for two board members to dispose of. At least 3.",
+            "After this, the W-9 is listed for two board members to dispose of. At least 3. "
+            "Not changed by keeping everything forever under Document retention: a W-9 holds a "
+            "tax ID number, so it is kept no longer than the tax rules need.",
             maximum=20,
             minimum=3,
         ),
@@ -716,6 +721,20 @@ REGISTRY: dict[str, RuleSpec] = {
             "For a contract that renews by itself, the deadline is its end less the notice it "
             "needs to cancel; for one that does not, its end.",
             maximum=365,
+        ),
+        # D127: the board may keep every record forever, with no disposal at all.
+        RuleSpec(
+            "records.keep_forever",
+            "Keep every record forever (no disposal)",
+            BOOL,
+            "false",
+            "Document retention",
+            "Yes: the nightly check lists nothing for disposal, no disposal can be proposed or "
+            "confirmed, and the pages say everything is kept by the board's choice. The years "
+            "below stay as they are and apply again if you choose to follow the schedule. "
+            "Vendors' W-9s are separate: they hold tax ID numbers, so their own period under "
+            "Vendors still applies.",
+            bool_labels=("Keep everything forever (no disposal)", "Follow the retention schedule"),
         ),
         *[
             RuleSpec(

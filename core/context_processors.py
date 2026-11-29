@@ -6,6 +6,33 @@ def site(request: HttpRequest) -> dict[str, str]:
     return {"SITE_NAME": settings.SITE_NAME}
 
 
+def branding(request):
+    """The logo and icons for every page (D126): the uploaded logo or the
+    default leaf mark. ``site_logo`` is the logo; ``brand`` holds the tab icon
+    and the home-screen icon addresses."""
+    from django.templatetags.static import static
+    from django.urls import reverse
+
+    from community import branding as brand
+
+    lg = brand.logo("lockup")
+    version = lg.url.partition("?")[2]
+    suffix = f"?{version}" if version else ""
+    custom_icons = brand.has_custom_icons()
+    return {
+        "site_logo": lg,
+        "brand": {
+            "favicon_url": static("img/favicon.svg") if lg.is_default else lg.url,
+            "favicon_type": "image/svg+xml" if lg.is_default else lg.content_type,
+            "touch_icon_url": (
+                reverse("branding_icon", args=[180]) + suffix
+                if custom_icons and not lg.is_default
+                else static("img/apple-touch-icon.png")
+            ),
+        },
+    }
+
+
 def navigation(request):
     if not getattr(request, "user", None) or not request.user.is_authenticated:
         return {}

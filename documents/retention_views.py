@@ -42,6 +42,7 @@ def _page(request, *, errors=None, reason=""):
         "documents/records_retention.html",
         {
             "schedule": retention.schedule(),
+            "keep_forever": retention.keep_forever(),
             "preview": retention.preview(),
             "requests": _requests(),
             "setup_mode_on": setup_mode.on(),

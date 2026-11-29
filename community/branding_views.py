@@ -1,11 +1,11 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.http import FileResponse, Http404
+from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_GET
 
 from community import branding
-from community.models import LoginBackground
+from community.models import BrandLogo, LoginBackground
 from core import policy
 
 
@@ -15,7 +15,21 @@ def branding_settings(request):
     if request.method == "POST":
         variant = request.POST.get("variant") or "desktop"
         try:
-            if request.POST.get("action") == "remove":
+            if request.POST.get("action") == "logo_default":
+                branding.clear_logo(actor=request.user, request=request)
+                messages.success(request, "The default logo is used again.")
+            elif request.POST.get("action") == "logo_upload":
+                if "logo" not in request.FILES:
+                    raise branding.BrandingError("Choose a logo to upload.")
+                branding.set_logo(
+                    request.FILES["logo"],
+                    raster=request.FILES.get("logo_png"),
+                    includes_name=request.POST.get("includes_name") == "on",
+                    actor=request.user,
+                    request=request,
+                )
+                messages.success(request, "New logo saved.")
+            elif request.POST.get("action") == "remove":
                 branding.clear_login_background(
                     variant=variant, actor=request.user, request=request
                 )
@@ -51,6 +65,12 @@ def branding_settings(request):
         {
             "slots": slots,
             "history": LoginBackground.objects.select_related("uploaded_by")[:12],
+            "logo": branding.logo("lockup"),
+            "mark": branding.logo("mark"),
+            "logo_row": branding.current_logo(),
+            "logo_history": BrandLogo.objects.select_related("uploaded_by")[:12],
+            "max_logo_mb": branding.MAX_LOGO_BYTES // (1024 * 1024),
+            "max_svg_kb": branding.MAX_SVG_BYTES // 1024,
             "max_mb": branding.MAX_UPLOAD_BYTES // (1024 * 1024),
         },
     )
@@ -70,3 +90,34 @@ def login_background_image(request, pk):
     response["X-Content-Type-Options"] = "nosniff"
     response["Content-Security-Policy"] = "default-src 'none'; sandbox"
     return response
+
+
+def _public_image(body: bytes, content_type: str) -> HttpResponse:
+    response = HttpResponse(body, content_type=content_type)
+    response["Cache-Control"] = "public, max-age=86400"
+    response["X-Content-Type-Options"] = "nosniff"
+    # An SVG opened on its own address can run nothing: no scripts, no fetches.
+    response["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+    return response
+
+
+@require_GET
+def branding_logo(request):
+    """The logo in use (uploaded or the default), public on purpose: the
+    sign-in page, the favicon and emails show it. ``?png=1`` gives the PNG
+    version (404 when an SVG logo came without one). It holds no personal
+    data and only the current logo is served."""
+    if request.GET.get("png"):
+        png = branding.logo_png()
+        if png is None:
+            raise Http404
+        return _public_image(png, "image/png")
+    return _public_image(branding.logo_bytes(), branding.logo("mark").content_type)
+
+
+@require_GET
+def branding_icon(request, size):
+    """A square PNG of the logo for the favicon, app icons and the manifest."""
+    if size not in branding.ICON_SIZES:
+        raise Http404
+    return _public_image(branding.icon_png(size), "image/png")

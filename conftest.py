@@ -86,3 +86,16 @@ def high_security_level(db):
     from core import security_level
 
     security_level.set_initial(security_level.HIGH)
+
+
+@pytest.fixture(autouse=True)
+def _fresh_community_settings():
+    """The community's time zone (D125) and logo (D126) are remembered for a
+    few seconds per process: every test starts and ends with nothing remembered."""
+    from community import branding, site_time
+
+    site_time.reset()
+    branding._forget_logo()
+    yield
+    site_time.reset()
+    branding._forget_logo()

@@ -4,8 +4,6 @@ Each page's URL is in its feature (core.features): switched off, 404."""
 
 from __future__ import annotations
 
-import datetime
-
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -187,7 +185,7 @@ class LegalForm(forms.Form):
         choices=[(k, v) for k, v in LegalKind.choices if k != LegalKind.COST_POSTED],
         label="What happened",
     )
-    occurred_on = _date_field(label="Date", initial=datetime.date.today)
+    occurred_on = _date_field(label="Date", initial=timezone.localdate)
     firm = forms.CharField(max_length=200, required=False, label="Law firm")
     attorney = forms.CharField(max_length=120, required=False, label="Attorney")
     reference = forms.CharField(

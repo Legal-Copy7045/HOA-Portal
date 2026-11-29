@@ -136,9 +136,20 @@ OTHER_KINDS = [
     ),
 ]
 
+KEPT_FOREVER = (
+    "Everything is kept by the board's choice, so nothing can be disposed of. Switch to "
+    "following the retention schedule in the settings to dispose of files."
+)
+
 
 def rule_key(category: str) -> str:
     return f"records.keep_years.{category}"
+
+
+def keep_forever() -> bool:
+    """The board's choice to keep every record forever (D127): no scan, no
+    proposal and no disposal while it is on. The years stay editable."""
+    return bool(rule("records.keep_forever"))
 
 
 def keep_years(category: str) -> int:
@@ -165,6 +176,7 @@ def schedule() -> list[dict]:
             "years": keep_years(category),
             "key": rule_key(category),
             "permanent": PERMANENT.get(category, ""),
+            "forever": keep_forever() or keep_years(category) == 0,
         }
         for category, label, basis, _d in RECORDS_SCHEDULE
     ]
@@ -227,6 +239,8 @@ def due(today: datetime.date | None = None) -> list[DueVersion]:
     (held ones included, marked ``held``)."""
     today = today or timezone.localdate()
     out: list[DueVersion] = []
+    if keep_forever():
+        return out  # kept by the board's choice (D127)
     with system_access("records retention: find due versions"):
         holds = list(active_holds())
         pending = {
@@ -385,6 +399,8 @@ def propose(version_ids, *, reason: str, actor, request=None, today=None) -> Dis
     reason = " ".join((reason or "").split())[:300]
     if not reason:
         raise RetentionError("Give a reason (for example the retention schedule's resolution).")
+    if keep_forever():
+        raise RetentionError(KEPT_FOREVER)
     wanted = {int(v) for v in version_ids}
     if not wanted:
         raise RetentionError("Choose at least one file.")
@@ -447,6 +463,8 @@ def decide(req: DisposalRequest, *, approve: bool, note: str = "", actor, reques
             raise RetentionError(
                 setup_mode.refusal("A different board member must confirm a disposal you proposed.")
             )
+    if approve and keep_forever():
+        raise RetentionError(KEPT_FOREVER + " Decline this proposal instead.")
     from django.db import IntegrityError
 
     disposed = skipped = 0
@@ -520,6 +538,8 @@ def _apply_delayed(action) -> str:
         return "The disposal request no longer exists."
     if DisposalDecision.objects.filter(request=req).exists():
         return "The disposal had already been decided."
+    if keep_forever():
+        return KEPT_FOREVER
     DisposalDecision.objects.create(
         request=req,
         approved=True,
@@ -668,7 +688,7 @@ def scan(today=None) -> RetentionScan:
     from django.conf import settings
     from django.urls import reverse
 
-    items = due(today)
+    items = due(today)  # empty while the board keeps everything forever (D127)
     ready = sum(1 for d in items if not d.held)
     held = sum(1 for d in items if d.held)
     removed = 0

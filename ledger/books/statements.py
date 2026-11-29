@@ -652,7 +652,9 @@ def pdf_paragraphs(s: dict) -> list[tuple[str, str]]:
 
 def statements_pdf(s: dict, *, actor, request=None) -> bytes:
     require(actor, "statements.view")
-    data = pdf.render(pdf_paragraphs(s), title=f"Financial statements {s['period']['label']}")
+    data = pdf.render(
+        pdf_paragraphs(s), title=f"Financial statements {s['period']['label']}", logo_pt=30
+    )
     _audit("pdf", s, actor, request)
     return data
 

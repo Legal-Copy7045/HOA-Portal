@@ -80,8 +80,8 @@ STEPS: list[Step] = [
     Step(
         "branding",
         "Branding",
-        "The picture behind the sign-in page. It is uploaded on the Branding page; this "
-        "step only shows whether one is set.",
+        "The logo (a default leaf is used until you upload one) and the picture behind the "
+        "sign-in page. They are uploaded on the Branding page; this step only shows what is set.",
         kind=BRANDING,
         links=(("Open Branding", "branding_settings", "branding.manage"),),
     ),

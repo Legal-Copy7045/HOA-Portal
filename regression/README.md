@@ -28,7 +28,7 @@ python3 regression/run.py --with-walkthrough     # every stage and the walkthrou
 python3 regression/run.py --stage unit           # one stage (repeatable)
 python3 regression/run.py brief [--full]         # reviewer briefs -> out/briefs/{bugs,claims,exposure}.md
 python3 regression/run.py brief --walkthrough    # -> out/briefs/{desktop,phone}.md
-python3 regression/run.py report [--walkthrough] # report.py / walkthrough_report.py (REPORT_TZ from profile.yaml)
+python3 regression/run.py report [--walkthrough] # report.py / walkthrough_report.py (REPORT_TZ, else the community's time zone, else profile.yaml)
 python3 regression/run.py log [--walkthrough | --full-check]   # the RUNS.md / WALKTHROUGHS.md row
 python3 regression/run.py summary                # <= 40 lines for the owner and for Claude
 python3 regression/run.py manual KEY pass|fail --note "..."    # manual-log.yaml, for this VERSION
