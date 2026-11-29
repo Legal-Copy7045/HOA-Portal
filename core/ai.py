@@ -1,4 +1,6 @@
-"""Gemini, used only to read scanned, signed ARC sign-off forms.
+"""Gemini: reading scanned, signed ARC sign-off forms, and drafting the
+President's letter from its approved facts sheet (D128, ``write_letter``:
+only the facts sheet and a style brief are sent, never owner data).
 
 Sends the scanned file and the list of expected neighbors (reference and
 address) and asks for JSON: which reference each signature is for, approve
@@ -137,3 +139,47 @@ def read_signed_form(data: bytes, content_type: str, expected: list[dict]) -> li
     if not isinstance(items, list):
         raise AIError("The reading service returned something unexpected.")
     return [i for i in items if isinstance(i, dict)][:200]
+
+
+# --- The President's letter (D128) ---------------------------------------------------------
+
+LETTER_MAX_CHARS = 12_000
+
+
+def write_letter(brief: str, facts_json: str) -> str:
+    """Draft the President's letter: the style brief as the system
+    instruction and the approved facts sheet (JSON) as the only content.
+    Nothing else is sent: no names, no owner data, no portal records. Returns
+    the draft text (plain paragraphs and "## " headings). Raises AIError."""
+    key, model = api_key(), credentials.get("GEMINI_MODEL") or DEFAULT_MODEL
+    if not key:
+        raise AIError("No Gemini key is configured.")
+    body = {
+        "systemInstruction": {"parts": [{"text": brief}]},
+        "contents": [{"role": "user", "parts": [{"text": "FACTS SHEET (JSON):\n" + facts_json}]}],
+        "generationConfig": {"temperature": 0.4, "maxOutputTokens": 4096},
+    }
+    req = urllib.request.Request(  # noqa: S310 - fixed https endpoint
+        ENDPOINT.format(model=urllib.parse.quote(model, safe="")),
+        data=json.dumps(body).encode(),
+        headers={"Content-Type": "application/json", "x-goog-api-key": key},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=90) as resp:  # noqa: S310  # nosec B310
+            payload = json.loads(resp.read(2 * 1024 * 1024))
+    except urllib.error.HTTPError as exc:
+        log.warning("gemini letter request failed", extra={"status": exc.code})
+        raise AIError(f"The writing service refused the request (HTTP {exc.code}).") from exc
+    except (urllib.error.URLError, TimeoutError, ValueError) as exc:
+        log.warning("gemini letter request failed", extra={"exc_type": type(exc).__name__})
+        raise AIError("The writing service could not be reached.") from exc
+    try:
+        parts = payload["candidates"][0]["content"]["parts"]
+        text = "".join(p.get("text", "") for p in parts if isinstance(p, dict))
+    except (KeyError, IndexError, TypeError, AttributeError) as exc:
+        raise AIError("The writing service returned something unexpected.") from exc
+    text = text.strip()
+    if not text:
+        raise AIError("The writing service returned an empty draft.")
+    return text[:LETTER_MAX_CHARS]

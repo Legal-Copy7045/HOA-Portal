@@ -269,6 +269,15 @@ def _insurance_claims(ctx) -> str:
     return f"{_n(n, 'open claim')}." if n else "No open claims."
 
 
+def _presidents_letter(ctx) -> str:
+    from governance.models_letter import PresidentsLetter
+
+    letter = PresidentsLetter.objects.first()
+    if letter is None:
+        return "No letter yet: start one after the year-end close."
+    return f"{letter.fiscal_year}: {letter.get_state_display().lower()}."
+
+
 @dataclass(frozen=True)
 class Card:
     group: str
@@ -476,6 +485,16 @@ CARDS: tuple[Card, ...] = (
         anchor="#package",
     ),
     Card(YEAR_END, "Tax worksheet", "tax_worksheet", "file", "tax.view", _tax, ("tax_worksheet",)),
+    # The President's letter (D128): the year-end letter to owners.
+    Card(
+        YEAR_END,
+        "President's letter",
+        "presidents_letters",
+        "mail",
+        "letter.manage",
+        _presidents_letter,
+        ("presidents_letters",),
+    ),
 )
 URL_NAMES = tuple(dict.fromkeys(c.url_name for c in CARDS))
 

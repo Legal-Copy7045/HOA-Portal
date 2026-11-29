@@ -87,6 +87,7 @@ _TONES = {
         "success",
         "active",  # bank feed connection
         "succeeded",  # server task
+        "published",  # President's letter (D128)
     },
     "info": {"nominations"},
     "warning": {
@@ -118,6 +119,9 @@ _TONES = {
         "requested",  # server task
         "running",  # server task
         "invited",  # vendor onboarding (D79)
+        "facts",  # President's letter (D128)
+        "drafting",
+        "board_review",
         "returned",  # vendor onboarding: back with the vendor
         "planned",  # capital project (D83)
         "reported",  # insurance claim (D85)

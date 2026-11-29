@@ -520,9 +520,24 @@ PROTECTED = {
     "vendor_requirements": ("GET", None),
     "vendor_w9_retention": ("GET", None),
     "vendor_w9_disposal": ("POST", None),
+    # The President's letter (D128): board pages only; owners read the
+    # published letter in Documents and on their dashboard.
+    "presidents_letters": ("GET", None),
+    "presidents_letter": ("GET", None),
+    "presidents_letter_action": ("POST", None),
+    "presidents_letter_sign": ("GET", None),
+    "presidents_letter_pdf": ("GET", None),
 }
 # Pages refused before their record is looked up: any id will do (D72).
-PK_ONE = {"renewal_policy", "records_disposal_decide", "records_hold_release", "keys_change"}
+PK_ONE = {
+    "renewal_policy",
+    "records_disposal_decide",
+    "records_hold_release",
+    "keys_change",
+    "presidents_letter",
+    "presidents_letter_sign",
+    "presidents_letter_pdf",
+}
 
 
 def _named_urls() -> set[str]:
@@ -1164,6 +1179,8 @@ def _url(name, key, targets):
         kwargs["action"] = "void"
     elif name == "register_template":
         kwargs["fmt"] = "xlsx"
+    elif name == "presidents_letter_action":
+        kwargs = {"pk": 1, "action": "draft"}
     elif name == "keys_service":
         kwargs["service"] = "stripe"
     elif name.startswith("register_import_") or name in PK_ONE:

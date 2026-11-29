@@ -29,3 +29,19 @@ ELECTION = track(
     ],
     due=lambda e: e.voting_closes_at if e.state == ElectionState.VOTING else None,
 )
+
+# The President's letter (D128): states only, never the text or the facts.
+from governance.models_letter import LetterState  # noqa: E402
+
+PRESIDENTS_LETTER = track(
+    "governance.presidentsletter",
+    [
+        stage(
+            "Checking the facts", LetterState.FACTS, who="The board: check and approve the facts"
+        ),
+        stage("Writing the letter", LetterState.DRAFTING, who="The board: draft and send it"),
+        stage("With the board", LetterState.BOARD_REVIEW, who="Another board member: approve it"),
+        stage("Approved", LetterState.APPROVED, who="The signer: sign and publish it"),
+        stage("Published", LetterState.PUBLISHED),
+    ],
+)

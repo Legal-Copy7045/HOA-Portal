@@ -139,6 +139,7 @@ PAGES = {
     "accounts.accountrecovery": "accounts/board/recovery.html",
     "accounts.mfareset": "accounts/board/reset_code.html",
     "operations.onboardinground": "operations/onboarding/vendor.html",
+    "governance.presidentsletter": "governance/presidents_letter.html",
 }
 
 

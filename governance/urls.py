@@ -2,6 +2,7 @@ from django.urls import path, re_path
 
 from governance import committee_views as cv
 from governance import election_views as ev
+from governance import letter_views as lv
 from governance import packet_views as pv
 from governance import survey_views as sv
 from governance import views
@@ -55,6 +56,24 @@ urlpatterns = [
         "meetings/<int:pk>/packets/<int:packet_id>/zip/",
         pv.meeting_packet_zip,
         name="meeting_packet_zip",
+    ),
+    # The President's letter (D128): board pages only.
+    path("board/presidents-letter/", lv.presidents_letters, name="presidents_letters"),
+    path("board/presidents-letter/<int:pk>/", lv.presidents_letter, name="presidents_letter"),
+    re_path(
+        r"^board/presidents-letter/(?P<pk>[0-9]+)/do/(?P<action>[a-z_]+)/$",
+        lv.presidents_letter_action,
+        name="presidents_letter_action",
+    ),
+    path(
+        "board/presidents-letter/<int:pk>/sign/",
+        lv.presidents_letter_sign,
+        name="presidents_letter_sign",
+    ),
+    path(
+        "board/presidents-letter/<int:pk>/letter.pdf",
+        lv.presidents_letter_pdf,
+        name="presidents_letter_pdf",
     ),
     path("resolutions/", views.resolutions, name="resolutions"),
     path("records-requests/", views.records_requests, name="records_requests"),

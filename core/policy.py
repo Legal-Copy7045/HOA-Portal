@@ -348,6 +348,15 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "vendor_check.view": frozenset({BOARD, MANAGER, AUDITOR}),
     "vendor_check.issue": frozenset({BOARD, MANAGER}),
     "vendor_check.void": frozenset({BOARD}),
+    # --- The President's letter (D128) ---
+    # The board writes it (facts sheet, draft, signer), a board member other
+    # than the one who sent it approves it, and the signer (the president,
+    # else the board's chosen signer) signs and publishes it with a fresh
+    # second factor. Owners read the published letter in Documents and on
+    # their dashboard; the manager and auditor have no part in it.
+    "letter.manage": frozenset({BOARD}),
+    "letter.approve": frozenset({BOARD}),
+    "letter.sign": frozenset({BOARD}),
 }
 
 # Role groups that require MFA... every account requires it (decision D5);

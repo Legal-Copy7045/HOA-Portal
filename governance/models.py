@@ -977,3 +977,13 @@ class PendingSecretChoice(models.Model):
 
     def __str__(self) -> str:
         return "pending secret choice"
+
+
+# The President's letter (D128) lives in its own module; imported here so
+# Django registers its models with the governance app.
+from governance.models_letter import (  # noqa: E402, F401
+    PresidentsLetter,
+    PresidentsLetterApproval,
+    PublishedLetter,
+    PublishedLetterDelivery,
+)

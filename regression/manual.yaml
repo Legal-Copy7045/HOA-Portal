@@ -502,3 +502,7 @@
   check: "Actions -> simulation -> Run workflow with months 25 stops at once ('months must be from 1 to 24'); with months 1 the run starts the Postgres service from the pinned postgres:16.16-alpine@sha256 image, finishes, and its report shows 'no outbound network call' passed and no 'refusals:' check failed (D102 review fixes 0.47.0)."
   steps: "GitHub, the repository's Actions tab, workflow 'simulation': one run with months 25, one with months 1 (fictional data only)."
   last: ""
+- key: president's letter drafted with live gemini on the poc
+  check: "On the POC (fictional data, a Gemini key on Keys and connections): start the President's letter for the closed demo year, approve the facts sheet, draft with AI; the draft has the four headings, reads warm and plain, and the page marks any number not in the facts sheet; nothing in the request (check the page's privacy note and the worker log) carries a name, an address or an email; a second board member approves, the president signs with a passkey; the letter appears in Documents (Annual letters), on an owner persona's dashboard, as a Paper mail mailing, and the HTML email reads well in a real mail client (D128)."
+  steps: "POC VM; board persona: Finance overview -> President's letter -> Compute the facts sheet -> Approve -> Draft with AI; second board persona approves; president signs; Back to me; check Documents, an owner persona's dashboard, Paper mail and the redirected inbox."
+  last: ""
