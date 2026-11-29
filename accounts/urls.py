@@ -29,6 +29,17 @@ urlpatterns = [
         name="account_recovery_status",
     ),
     path("board/recoveries/<int:pk>/", recovery_views.recovery_board, name="recovery_board"),
+    # D104: two board members shorten a waiting recovery.
+    path(
+        "board/recoveries/<int:pk>/shorten/",
+        recovery_views.recovery_shorten,
+        name="recovery_shorten",
+    ),
+    path(
+        "board/recoveries/<int:pk>/shorten/<int:sid>/",
+        recovery_views.recovery_shorten_decide,
+        name="recovery_shorten_decide",
+    ),
     path("board/invitations/", board_views.invitations, name="invitations"),
     path("board/people/<int:pk>/invite/", board_views.invite_person, name="invite_person"),
     re_path(

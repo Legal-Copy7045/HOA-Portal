@@ -370,7 +370,11 @@ def test_every_rule_lands_in_exactly_one_step():
     assert "late_fee.cents" in {s.key for s in assigned["late_fees"]}
     assert "payments.credit_card_surcharge_bp" in {s.key for s in assigned["payments"]}
     assert "notices.electronic_consent_required" in {s.key for s in assigned["notices"]}
-    assert {s.key for s in assigned["signin"]} == {"recovery.wait_hours", "recovery.lock_hours"}
+    assert {s.key for s in assigned["signin"]} == {
+        "recovery.wait_hours",
+        "recovery.lock_hours",
+        "recovery.shortened_wait_hours",  # D104
+    }
 
 
 def test_a_new_rule_shows_up_in_its_groups_step(client, board):

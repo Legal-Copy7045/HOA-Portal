@@ -584,6 +584,22 @@ REGISTRY: dict[str, RuleSpec] = {
             maximum=336,
             minimum=24,
         ),
+        # D104: when two board members shorten a recovery's wait after
+        # confirming who it is, it still waits this long after their approval.
+        RuleSpec(
+            "recovery.shortened_wait_hours",
+            "Hours a recovery still waits after two board members shorten it",
+            INT,
+            "2",
+            "Account recovery",
+            "After one board member confirms it is really the person (in person with photo "
+            "ID, a video call, or a call to the number on file) and a second approves, the "
+            "recovery can be finished this many hours later instead of after the full wait. "
+            "The person and every address on file are told and can still cancel until then. "
+            "At least 1, at most 24.",
+            maximum=24,
+            minimum=1,
+        ),
         # D74: how early System status warns that the server's disk will fill.
         RuleSpec(
             "monitoring.disk_full_warn_days",

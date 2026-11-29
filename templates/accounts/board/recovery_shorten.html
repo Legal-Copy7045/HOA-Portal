@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Shorten the wait · {{ SITE_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'my_items' %}">My items</a> / <a href="{% url 'recovery_board' row.pk %}">Account recovery</a> / Shorten the wait</div>
+  <div class="page-head"><div><h1>Shorten the wait</h1><p class="subtitle">{{ name }}{% if homes %} · {{ homes|join:", " }}{% endif %} · can be finished from {{ ready }}</p></div></div>
+  <section class="card">
+    <p>Only if you confirmed yourself that it is really them and that they asked for this recovery. Someone who controls their email could have started it; the wait is what lets the real owner notice and cancel.</p>
+    <ul class="small">
+      <li>A different board member must approve it. Until then nothing changes.</li>
+      <li>Once approved it can be finished {{ hours }} hour{{ hours|pluralize }} later. The person, every address on file and the other board members are told at each step, and the person can still cancel until then.</li>
+      <li>Write no ID, licence or phone numbers. Your reason and note are seen by the board only; the audit log records only that you did it and which kind of check.</li>
+    </ul>
+    {% if refusal %}
+      <p class="small muted">{{ refusal }}</p>
+      <p><a href="{% url 'recovery_board' row.pk %}">Back to the recovery</a></p>
+    {% else %}
+    <form method="post">{% csrf_token %}
+      {% include "partials/form_errors.html" %}
+      {% if form.non_field_errors %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ form.non_field_errors|join:" " }}</span></div>{% endif %}
+      <fieldset class="field"><legend>{{ form.identity_check.label }}</legend>
+        {% for radio in form.identity_check %}<label class="choice" for="{{ radio.id_for_label }}">{{ radio.tag }} {{ radio.choice_label }}</label>{% endfor %}
+        {% if form.identity_check.errors %}<p class="error">{{ form.identity_check.errors|join:" " }}</p>{% endif %}
+      </fieldset>
+      <div class="field"><label for="{{ form.identity_note.id_for_label }}">{{ form.identity_note.label }}</label>{{ form.identity_note }}
+        <p class="help">{{ form.identity_note.help_text }}</p>{% if form.identity_note.errors %}<p class="error">{{ form.identity_note.errors|join:" " }}</p>{% endif %}</div>
+      <div class="field"><label for="{{ form.reason.id_for_label }}">{{ form.reason.label }}</label>{{ form.reason }}
+        <p class="help">{{ form.reason.help_text }}</p>{% if form.reason.errors %}<p class="error">{{ form.reason.errors|join:" " }}</p>{% endif %}</div>
+      <p class="small muted">You confirmed it's you with your {% if has_passkey %}passkey{% else %}authenticator app{% endif %} in the last 5 minutes; after that you are asked again.</p>
+      <div class="form-actions"><button type="submit">Propose a shorter wait</button> <a class="btn secondary" href="{% url 'recovery_board' row.pk %}">Cancel</a></div>
+    </form>
+    {% endif %}
+  </section>
+{% endblock %}

@@ -15,8 +15,15 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
 
 from accounts import recovery
-from accounts.models import AccountRecovery, RecoveryCancelledBy, RecoveryLinkPurpose, User
-from core import policy
+from accounts.models import (
+    AccountRecovery,
+    IdentityCheck,
+    RecoveryCancelledBy,
+    RecoveryLinkPurpose,
+    RecoveryShortening,
+    User,
+)
+from core import fresh_mfa, policy
 
 INVALID = "accounts/recovery_invalid.html"
 
@@ -118,7 +125,7 @@ def recovery_continue(request):
         "accounts/recovery_finish.html",
         {
             "recovery": current,
-            "ready": recovery.when(current.ready_at),
+            "ready": recovery.when(current.effective_ready_at),
             "lock_hours": current.lock_hours,
             "error": error,
         },
@@ -149,7 +156,7 @@ def account_recovery_status(request):
         "accounts/recovery_status.html",
         {
             "current": current,
-            "ready": recovery.when(current.ready_at) if current else "",
+            "ready": recovery.when(current.effective_ready_at) if current else "",
             "past": list(mine[:5]),
             "locked_until": recovery.locked_until(request.user),
         },
@@ -173,9 +180,12 @@ def recovery_board(request, pk):
         else:
             messages.success(request, "Recovery cancelled. The person was told by email.")
         return redirect("recovery_board", pk=row.pk)
+    from accounts import recovery_shorten as shorten
     from community.services import person_and_homes
 
     name, homes = person_and_homes(row.subject)
+    history = [(p, shorten.status_of(p)) for p in shorten.proposals(row)]
+    waiting = next((p for p, status in history if status == "pending"), None)
     return render(
         request,
         "accounts/board/recovery.html",
@@ -184,7 +194,151 @@ def recovery_board(request, pk):
             "name": name,
             "homes": homes,
             "started": recovery.when(row.started_at),
-            "ready": recovery.when(row.ready_at),
+            "ready": recovery.when(row.effective_ready_at),
+            "original_ready": recovery.when(row.ready_at),
             "lock_until": recovery.when(row.lock_until) if row.lock_until else "",
+            # D104: shorten the wait (two board members, fresh check each).
+            "shorten_history": history,
+            "shorten_pending": waiting,
+            "shorten_refusal": shorten.propose_refusal(request.user, row),
+            "decide_refusal": shorten.decide_refusal(request.user, waiting) if waiting else "",
+            "shortened_hours": shorten.shortened_wait_hours(),
+        },
+    )
+
+
+# --- Shorten the wait (D104) ----------------------------------------------------------
+
+
+class ShortenForm(forms.Form):
+    identity_check = forms.ChoiceField(
+        label="How did you confirm it is really them?",
+        choices=IdentityCheck.choices,
+        widget=forms.RadioSelect,
+    )
+    identity_note = forms.CharField(
+        label="What you checked",
+        max_length=200,
+        help_text="For example: 'met at the clubhouse, driver's licence photo matched'. No ID, "
+        "licence or phone numbers.",
+    )
+    reason = forms.CharField(
+        label="Why the wait should be shorter",
+        max_length=300,
+        widget=forms.Textarea(attrs={"rows": 3}),
+        help_text="For example: 'locked out before the annual meeting vote'. No numbers.",
+    )
+
+
+def _board_recovery(request, pk) -> AccountRecovery:
+    return get_object_or_404(
+        AccountRecovery.objects.unscoped("board recovery page").select_related("subject"), pk=pk
+    )
+
+
+@login_required
+@never_cache
+@require_http_methods(["GET", "POST"])
+def recovery_shorten(request, pk):
+    """Board: propose a shorter wait (D104). Board only (others 403 before
+    anything else), then a fresh passkey or authenticator check."""
+    policy.require(request.user, "account_recovery.shorten_propose")
+    return _recovery_shorten(request, pk)
+
+
+@fresh_mfa.required
+def _recovery_shorten(request, pk):
+    from accounts import recovery_shorten as shorten
+    from community.services import person_and_homes
+
+    row = _board_recovery(request, pk)
+    form = ShortenForm(request.POST or None)
+    refusal = shorten.propose_refusal(request.user, row)
+    if request.method == "POST" and form.is_valid():
+        try:
+            shorten.propose(row, actor=request.user, request=request, **form.cleaned_data)
+        except shorten.ShortenError as exc:
+            form.add_error(None, str(exc))
+        else:
+            messages.success(
+                request,
+                "Proposed. A different board member must approve it; the person and every "
+                "address on file were told.",
+            )
+            return redirect("recovery_board", pk=row.pk)
+    name, homes = person_and_homes(row.subject)
+    return render(
+        request,
+        "accounts/board/recovery_shorten.html",
+        {
+            "row": row,
+            "name": name,
+            "homes": homes,
+            "form": form,
+            "refusal": refusal,
+            "ready": recovery.when(row.effective_ready_at),
+            "hours": shorten.shortened_wait_hours(),
+            "has_passkey": fresh_mfa.has_passkey(request.user),
+        },
+    )
+
+
+@login_required
+@never_cache
+@require_http_methods(["GET", "POST"])
+def recovery_shorten_decide(request, pk, sid):
+    """Board: approve or decline a proposed shorter wait, or withdraw one's
+    own proposal (D104). Board only, then a fresh check."""
+    policy.require(request.user, "account_recovery.shorten_approve")
+    return _recovery_shorten_decide(request, pk, sid)
+
+
+@fresh_mfa.required
+def _recovery_shorten_decide(request, pk, sid):
+    from accounts import recovery_shorten as shorten
+    from community.services import person_and_homes
+
+    row = _board_recovery(request, pk)
+    proposal = get_object_or_404(
+        RecoveryShortening.objects.unscoped("board shortening page").select_related(
+            "proposed_by", "recovery"
+        ),
+        pk=sid,
+        recovery=row,
+    )
+    error = ""
+    if request.method == "POST":
+        decision = request.POST.get("decision", "")
+        try:
+            shorten.decide(proposal, actor=request.user, decision=decision, request=request)
+        except shorten.ShortenError as exc:
+            error = str(exc)
+        else:
+            done = {
+                "approve": "Approved. The person and every address on file were told; they "
+                "can still cancel until the shorter wait ends.",
+                "decline": "Declined. The recovery keeps its full wait.",
+                "withdraw": "Withdrawn. The recovery keeps its full wait.",
+            }[decision]
+            messages.success(request, done)
+            return redirect("recovery_board", pk=row.pk)
+    name, homes = person_and_homes(row.subject)
+    proposer, _ = person_and_homes(proposal.proposed_by)
+    return render(
+        request,
+        "accounts/board/recovery_shorten_decide.html",
+        {
+            "row": row,
+            "name": name,
+            "homes": homes,
+            "proposal": proposal,
+            "proposer": proposer,
+            "status": shorten.status_of(proposal),
+            "mine": proposal.proposed_by_id == request.user.pk,
+            "refusal": shorten.decide_refusal(request.user, proposal),
+            "error": error,
+            "ready": recovery.when(row.effective_ready_at),
+            "hours": shorten.shortened_wait_hours(),
+            "has_passkey": fresh_mfa.has_passkey(request.user),
         },
     )

@@ -610,6 +610,15 @@ GUIDES["recovery.lock_hours"] = Guide(
     "48 hours: Board security policy (sign-in recovery), resolution 2026-12.",
 )
 
+GUIDES["recovery.shortened_wait_hours"] = Guide(
+    BOARD,
+    "Not set by the Act; a board security policy. Shortening a recovery's wait needs one "
+    "board member who confirmed the person's identity and a second who approves, both with a "
+    "fresh passkey or authenticator check. The remaining wait lets the alerts to every "
+    "address on file arrive and be acted on. The portal never allows less than 1 hour.",
+    "2 hours: Board security policy (sign-in recovery), resolution 2026-12.",
+)
+
 # D72: renewals and records retention.
 GUIDES["renewals.insurance_reminder_days"] = Guide(
     BOARD,

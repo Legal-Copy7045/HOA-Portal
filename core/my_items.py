@@ -1206,6 +1206,7 @@ def _signin_items(user) -> list[Item]:
 def _recovery_items(user) -> list[Item]:
     """D58: self-service account recoveries the board should know about:
     waiting ones (with Cancel on their page), and completed ones for a week."""
+    from accounts import recovery_shorten
     from accounts.recovery import board_items_queryset, when
     from community.services import person_and_homes
 
@@ -1227,14 +1228,33 @@ def _recovery_items(user) -> list[Item]:
                 )
             )
             continue
+        proposal = recovery_shorten.pending(row) if row.status == "waiting" else None
+        if proposal is not None and not recovery_shorten.decide_refusal(user, proposal):
+            decide = reverse("recovery_shorten_decide", args=[row.pk, proposal.pk])
+            out.append(
+                Item(
+                    "People",
+                    f"Approve or decline a shorter recovery wait for {who}",
+                    "Another board member confirmed who it is and asked to shorten the wait",
+                    decide,
+                    "warning",
+                    timezone.localdate(proposal.expires_at),
+                    nav="people",
+                    icon="key",
+                    action_label="Review",
+                    action_url=decide,
+                )
+            )
         out.append(
             Item(
                 "People",
                 f"Account recovery requested for {who}",
-                f"Can be finished from {when(row.ready_at)}. Cancel it if it looks wrong",
+                f"Can be finished from {when(row.effective_ready_at)}"
+                f"{' (wait shortened by the board)' if row.shortened else ''}. "
+                "Cancel it if it looks wrong",
                 url,
                 "warning",
-                timezone.localdate(row.ready_at),
+                timezone.localdate(row.effective_ready_at),
                 nav="people",
                 icon="key",
                 action_label="Review or cancel",
