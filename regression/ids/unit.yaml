@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-6779
+# highest issued: UNIT-6795
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -6457,7 +6457,23 @@ UNIT-6777: "core/tests/test_url_matrix.py::test_anonymous_visitors_are_sent_to_s
 UNIT-6778: "core/tests/test_url_matrix.py::test_anonymous_visitors_are_sent_to_sign_in[presidents_letters]"
 UNIT-6779: "core/tests/test_decisions_page.py::test_dashboard_this_week_my_items_and_the_switch_read_the_decisions_list"
 UNIT-678: "core/tests/test_append_only_coverage.py::test_there_is_at_least_one_append_only_model"
+UNIT-6780: "core/tests/test_append_only_coverage.py::test_append_only_model_is_fully_protected[core.HostTaskDecision]"
+UNIT-6781: "core/tests/test_append_only_coverage.py::test_append_only_model_is_fully_protected[core.CredentialReseal]"
+UNIT-6782: "core/tests/test_append_only_coverage.py::test_append_only_model_is_fully_protected[core.FileStoreSwitch]"
+UNIT-6783: "core/tests/test_append_only_coverage.py::test_append_only_model_is_fully_protected[core.RecoveryKitDeferral]"
+UNIT-6784: "core/tests/test_append_only_coverage.py::test_append_only_model_is_fully_protected[governance.PresidentsLetterApproval]"
+UNIT-6785: "core/tests/test_append_only_coverage.py::test_append_only_model_is_fully_protected[governance.PublishedLetter]"
+UNIT-6786: "core/tests/test_append_only_coverage.py::test_append_only_model_is_fully_protected[governance.PublishedLetterDelivery]"
+UNIT-6787: "core/tests/test_browser_ops_agent.py::test_each_kind_maps_to_a_fixed_command[rotate_secret_key-server-secrets.sh rotate-secret-key\\n]"
+UNIT-6788: "core/tests/test_browser_ops_agent.py::test_each_kind_maps_to_a_fixed_command[rotate_db_password-server-secrets.sh rotate-db-password\\n]"
+UNIT-6789: "core/tests/test_browser_ops_agent.py::test_each_kind_maps_to_a_fixed_command[rotate_kek-server-secrets.sh rotate-kek\\n]"
 UNIT-679: "core/tests/test_email.py::test_redirect_sends_everything_to_one_inbox"
+UNIT-6790: "core/tests/test_browser_ops_agent.py::test_each_kind_maps_to_a_fixed_command[tunnel_orphans-server-secrets.sh tunnel-orphans\\n]"
+UNIT-6791: "core/tests/test_browser_ops_agent.py::test_each_kind_maps_to_a_fixed_command[repair_agent-agent-watchdog.sh --repair\\n]"
+UNIT-6792: "core/tests/test_browser_ops_agent.py::test_each_kind_maps_to_a_fixed_command[repair_health_timer-health-timer.sh \\n]"
+UNIT-6793: "core/tests/test_browser_ops_agent.py::test_each_kind_maps_to_a_fixed_command[files_to_r2-file-store-move.sh to-r2 8\\n]"
+UNIT-6794: "core/tests/test_browser_ops_agent.py::test_each_kind_maps_to_a_fixed_command[files_to_local-file-store-move.sh to-local 8\\n]"
+UNIT-6795: "core/tests/test_browser_ops_agent.py::test_each_kind_maps_to_a_fixed_command[files_remove_local-file-store-move.sh remove-local 8\\n]"
 UNIT-680: "core/tests/test_email.py::test_no_redirect_when_unset"
 UNIT-681: "core/tests/test_security_review.py::test_the_last_authenticator_cannot_be_removed"
 UNIT-682: "core/tests/test_security_review.py::test_break_glass_enrollment_code_only_when_the_board_cannot_reset"
