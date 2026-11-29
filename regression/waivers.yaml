@@ -1,0 +1,11 @@
+# Owner waivers of the "security or accounting change" full-check rule (rule 3 in
+# regression/release_logs.py), one release at a time. The weekly, every-N-releases and
+# major-release rules are never waived here. Each entry: version, rule: material,
+# approved_by: owner, date, reason.
+- version: "0.47.2"
+  rule: material
+  approved_by: owner
+  date: "2026-11-29"
+  reason: >-
+    Owner asked to skip the full check for a one-line parsing fix in the outbound firewall
+    script (infra/poc/egress-firewall.sh); covered by its 78 unit tests and a diff review.

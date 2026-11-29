@@ -139,16 +139,17 @@ portal_networks() {
   while IFS= read -r name; do
     [ -n "$name" ] || continue
     [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$ ]] || continue
-    # "-" when the network sets no bridge name (Docker prints "<no value>", two words, for a
-    # missing option, which split into "<no" and broke the check below; 0.47.2).
-    info="$(docker network inspect -f '{{.Driver}} {{.Id}} {{with index .Options "com.docker.network.bridge.name"}}{{.}}{{else}}-{{end}}' "$name")" \
+    # "<none>" when the network sets no bridge name (Docker prints "<no value>", two words,
+    # for a missing option, which split into "<no" and broke the check below; 0.47.2). A
+    # real bridge name can never be "<none>": the check below allows no "<" or ">".
+    info="$(docker network inspect -f '{{.Driver}} {{.Id}} {{with index .Options "com.docker.network.bridge.name"}}{{.}}{{else}}<none>{{end}}' "$name")" \
       || die "could not read the network $name; nothing changed"
     read -r driver id option _ <<<"$info"
     [ "$driver" = bridge ] || continue
-    [ "$option" != "-" ] || option=""
+    [ "$option" != "<none>" ] || option=""
     [[ "$id" =~ ^[0-9a-f]{12,}$ ]] || die "network $name has an unexpected id"
     bridge="${option:-br-${id:0:12}}"
-    [[ "$bridge" =~ ^[A-Za-z0-9_.-]{1,15}$ ]] || die "network $name has an unexpected bridge name"
+    [[ "$bridge" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,14}$ ]] || die "network $name has an unexpected bridge name"
     printf '%s %s\n' "$name" "$bridge"
   done <<<"$names" | sort -u
 }
