@@ -1,6 +1,6 @@
 # Stable check IDs for the page stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: PAGE-1861
+# highest issued: PAGE-1864
 PAGE-001: "board: / loads"
 PAGE-002: "board: / has no console or CSP errors"
 PAGE-003: "board: / fits a phone screen"
@@ -1040,6 +1040,9 @@ PAGE-1858: "owner is refused board page /role-map/"
 PAGE-1859: "owner is refused board page /signatures/new/"
 PAGE-1860: "owner is refused board page /meetings/{id}/agenda/"
 PAGE-1861: "owner is refused board page /board/agenda/{id}/"
+PAGE-1862: "manager: /finance/accounting/lines/ loads"
+PAGE-1863: "manager: /finance/accounting/lines/ has no console or CSP errors"
+PAGE-1864: "manager: /finance/accounting/lines/ fits a phone screen"
 PAGE-190: "owner: /announcements/ loads"
 PAGE-191: "owner: /announcements/ has no console or CSP errors"
 PAGE-192: "owner: /announcements/ fits a phone screen"
