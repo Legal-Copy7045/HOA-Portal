@@ -14,6 +14,8 @@ from __future__ import annotations
 import datetime
 from dataclasses import dataclass, field
 
+from django.utils import timezone
+
 from core import pdf
 
 MARGIN = 36
@@ -28,6 +30,18 @@ class Col:
     right: bool = False  # money and counts
 
 
+def _community_zone():
+    from community import site_time
+
+    return site_time.zone()
+
+
+def community_today() -> datetime.date:
+    """Today in the community's time zone (D125), whatever zone is active:
+    the cover's "Generated" date (0.48.0)."""
+    return timezone.localdate(timezone=_community_zone())
+
+
 @dataclass(frozen=True)
 class Row:
     cells: list[str]
@@ -39,6 +53,8 @@ def cell_text(value) -> str:
     if value is None:
         return ""
     if isinstance(value, datetime.datetime):
+        if timezone.is_aware(value):  # the community's day (D125), not UTC's
+            value = timezone.localtime(value, _community_zone())
         value = value.date()
     if isinstance(value, datetime.date):
         return f"{value:%b} {value.day}, {value.year}"
@@ -97,7 +113,7 @@ class ReportDoc:
         if self.params_line:
             self._text(self.left, self.y, self.params_line, 9, True)
             self.y += 12
-        when = cell_text(self.generated_on)
+        when = cell_text(self.generated_on or community_today())
         by = f" by {self.generated_by}" if self.generated_by else ""
         self._text(self.left, self.y, f"Generated {when}{by}", 9)
         self.y += 8

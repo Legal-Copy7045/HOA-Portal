@@ -247,3 +247,22 @@ def test_download_is_audited(client, data):
     assert event.metadata == {"report": "ar_aging", "rows": 1}
     assert event.actor_id == data["board"].pk
     assert not AuditEvent.objects.filter(action="report.exported").exists()
+
+
+def test_the_cover_date_is_the_communitys_day(monkeypatch):
+    """0.48.0: the cover's "Generated" date and printed times follow the
+    community's time zone (D125), not UTC or the server."""
+    import time_machine
+
+    from community import site_time
+
+    monkeypatch.setattr(site_time, "name", lambda: "Asia/Tokyo")
+    # 23:30 on 31 March in New York is already 1 April in Tokyo.
+    late = datetime.datetime(2027, 4, 1, 3, 30, tzinfo=datetime.UTC)
+    with time_machine.travel(late, tick=False):
+        assert report_pdf.community_today() == datetime.date(2027, 4, 1)
+        doc = report_pdf.ReportDoc(title="T", org="Oak Creek Farms")
+        assert "Generated Apr 1, 2027" in pdf_text(doc.render())
+    assert report_pdf.cell_text(late) == "Apr 1, 2027"
+    monkeypatch.setattr(site_time, "name", lambda: "America/New_York")
+    assert report_pdf.cell_text(late) == "Mar 31, 2027"
