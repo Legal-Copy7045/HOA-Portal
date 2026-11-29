@@ -114,20 +114,46 @@ def status() -> dict | None:
     }
 
 
+def in_force(on: datetime.date) -> ReserveMinimum | None:
+    """The minimum in force on ``on``: the latest adopted with an effective
+    date on or before it (0.48.0, BUG-006); None for none or a zero one."""
+    row = (
+        ReserveMinimum.objects.filter(effective_on__lte=on)
+        .order_by("-effective_on", "-adopted_at", "-id")
+        .first()
+    )
+    return row if row and row.amount_cents > 0 else None
+
+
+YEARS_BACK = 3  # ended years examined for a missing year-end figure
+
+
 def find_year_end(today: datetime.date | None = None) -> ReserveExcess | None:
-    """Once the last fiscal year has ended: record its excess (once)."""
+    """Record an ended fiscal year's reserve above the minimum in force at
+    its end, once, and only after the year is closed in the books (so a late
+    December correction counts; 0.48.0, BUG-006). Every recent ended year
+    without a figure is examined, the oldest first."""
+    from ledger import year_end
     from ledger.books.periods import fiscal_year_of, year_bounds
 
     if not features.enabled("reserves") or not rule("reserves.year_end_credit"):
         return None
-    minimum = current()
-    if minimum is None:
-        return None
     today = today or timezone.localdate()
-    fy = fiscal_year_of(today) - 1
-    _start, end = year_bounds(fy)
-    if minimum.effective_on > end or ReserveExcess.objects.filter(fiscal_year=fy).exists():
-        return None
+    last = fiscal_year_of(today) - 1
+    for fy in range(last - YEARS_BACK + 1, last + 1):
+        if ReserveExcess.objects.filter(fiscal_year=fy).exists():
+            continue
+        _start, end = year_bounds(fy)
+        minimum = in_force(end)
+        if minimum is None or not year_end.year_closed(fy):
+            continue
+        row = _record_year(fy, end, minimum)
+        if row is not None:
+            return row
+    return None
+
+
+def _record_year(fy, end, minimum) -> ReserveExcess | None:
     cents, source, _as_of = balance(end)
     try:
         with transaction.atomic():
@@ -156,16 +182,33 @@ def find_year_end(today: datetime.date | None = None) -> ReserveExcess | None:
 
 
 def waiting() -> list[ReserveExcess]:
+    """Year-end figures with an excess no credit was proposed for, and that
+    the year-end resolution (0.48.0, on the board agenda) does not handle."""
+    from ledger.models import YearEndProposal
+
+    on_agenda = set(
+        YearEndProposal.objects.filter(step="credit", excess__isnull=False).values_list(
+            "excess_id", flat=True
+        )
+    )
     return [
         r
         for r in ReserveExcess.objects.filter(excess_cents__gt=0, proposal__isnull=True)
-        if r.excess_cents > 0
+        if r.excess_cents > 0 and r.pk not in on_agenda
     ]
 
 
-def propose(excess: ReserveExcess, *, actor, request=None) -> ReserveExcessProposal:
+def propose(
+    excess: ReserveExcess,
+    *,
+    actor,
+    request=None,
+    resolution=None,
+    amount_cents: int | None = None,
+) -> ReserveExcessProposal:
     """Propose the year's excess as statement credits through the surplus
-    distribution (its split, resolution and approvals)."""
+    distribution (its split, resolution and approvals). From the year-end
+    resolution (0.48.0): that resolution and the amount it adopted."""
     from ledger import disbursements
 
     require(actor, "disbursement.propose")
@@ -177,11 +220,16 @@ def propose(excess: ReserveExcess, *, actor, request=None) -> ReserveExcessPropo
         raise ReserveMinimumError("That year's credit is already proposed.")
     m = excess.minimum
     ref = m.resolution_ref or (f"Resolution {m.resolution.number}" if m.resolution else "")
+    if resolution is not None:
+        ref = ""
+    total = excess.excess_cents if amount_cents is None else int(amount_cents)
+    if not 0 < total <= excess.excess_cents:
+        raise ReserveMinimumError("The credit must be more than zero and at most the excess.")
     with transaction.atomic():
         batch = disbursements.propose_surplus(
-            total_cents=excess.excess_cents,
+            total_cents=total,
             year=excess.fiscal_year,
-            resolution=m.resolution,
+            resolution=resolution or m.resolution,
             resolution_ref=ref,
             note=(
                 f"Reserve above the board's minimum of {format_cents(m.amount_cents)} at the "

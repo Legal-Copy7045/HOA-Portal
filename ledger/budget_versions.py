@@ -69,6 +69,48 @@ def clean_amounts(annual_cents, month_cents=None) -> tuple[int, list[int]]:
 def _draft(budget: Budget) -> None:
     if budget.status != BudgetStatus.DRAFT:
         raise BudgetError("An adopted budget changes only by restatement (board resolution).")
+    refuse_while_with_the_board(budget)
+
+
+def refuse_while_with_the_board(budget: Budget) -> None:
+    """A draft the board has been asked to adopt (a written consent open or
+    on a meeting's agenda) is frozen: the board adopts exactly the figures it
+    was sent (0.48.0, BUG-003). Take it off the meeting's agenda or let the
+    consent close to change it."""
+    from governance import agenda_sources
+
+    if agenda_sources.with_the_board("budget", budget.pk):
+        raise BudgetError(
+            "The board has been asked to adopt this draft: it cannot change until that "
+            "decision closes or the item is taken off the meeting's agenda."
+        )
+
+
+def fingerprint(budget: Budget) -> str:
+    """A hash of every line's figures: what the board is asked to adopt."""
+    import hashlib
+    import json
+
+    rows = [{k: v for k, v in row.items() if k != "line_id"} for row in _snapshot(lines_of(budget))]
+    rows.sort(key=lambda r: json.dumps(r, sort_keys=True))
+    return hashlib.sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest()
+
+
+def balance_problem(budget: Budget, lines=None) -> str:
+    """Why the budget cannot be adopted (0.48.0, D115): operating income less
+    expenses less the reserve contribution must be zero; "" when it is."""
+    from core.money import format_cents
+
+    s = summary(budget, lines)
+    if s["balanced"]:
+        return ""
+    net = s["net_total"]
+    words = "more" if net > 0 else "less"
+    return (
+        f"The budget does not balance to zero: income is {format_cents(abs(net))} {words} than "
+        "operating expenses and the reserve contribution. Use Balance to Zero on the draft "
+        "first."
+    )
 
 
 # --- Figures --------------------------------------------------------------------------------
@@ -267,6 +309,14 @@ def balance_to_zero(budget: Budget, *, shortfall: str = "", actor, request=None)
     return {"how": how, "amount_cents": abs(net), "line": line}
 
 
+def ensure_balanced(budget: Budget, *, actor, shortfall: str = "assessment", request=None):
+    """Balance to Zero when the draft does not balance yet (the demo data and
+    the simulation use it before adopting, 0.48.0); None when it already did."""
+    if summary(budget)["balanced"]:
+        return None
+    return balance_to_zero(budget, shortfall=shortfall, actor=actor, request=request)
+
+
 # --- Versions -------------------------------------------------------------------------------
 
 
@@ -314,13 +364,37 @@ def record_adopted(budget: Budget, *, actor, request=None) -> BudgetVersion:
 
 
 def _to_reserve_plan(budget, version, *, actor, request) -> None:
+    """Only the budget of the fiscal year in progress feeds the plan (0.48.0,
+    BUG-013): next year's, adopted in the autumn, takes over when that year
+    starts (``sync_reserve_plan``, daily); an old year's restatement never."""
     if not any(x["role"] for x in version.lines):
         return
     from ledger import reserve_plan
+    from ledger.books.periods import fiscal_year_of
+
+    if budget.fiscal_year != fiscal_year_of(timezone.localdate()):
+        return
 
     reserve_plan.set_budgeted_contribution(
         version.reserve_cents, fiscal_year=budget.fiscal_year, actor=actor, request=request
     )
+
+
+def sync_reserve_plan() -> bool:
+    """Daily: the adopted budget of the year in progress gives the reserve
+    plan its annual contribution (once a new fiscal year starts)."""
+    from core.policy import SYSTEM
+    from ledger import reserve_plan
+    from ledger.books.periods import fiscal_year_of
+
+    fy = fiscal_year_of(timezone.localdate())
+    budget = Budget.objects.filter(fiscal_year=fy, status=BudgetStatus.ADOPTED).first()
+    if budget is None or not budget.lines.filter(role=LineRole.RESERVE_CONTRIBUTION).exists():
+        return False
+    before = reserve_plan.ReservePlanSettings.get().annual_contribution_cents
+    cents = summary(budget)["reserve_total"]
+    reserve_plan.set_budgeted_contribution(cents, fiscal_year=fy, actor=SYSTEM)
+    return before != cents
 
 
 def latest_version(budget: Budget) -> BudgetVersion | None:
@@ -400,6 +474,12 @@ def restate(
         BUDGET_RESTATING.reset(token)
     if not changed:
         raise BudgetError("Nothing changed: enter the new amounts.")
+    problem = balance_problem(budget)
+    if problem:  # 0.48.0: a restated budget balances to zero too
+        raise BudgetError(
+            problem.replace("Use Balance to Zero on the draft first.", "")
+            + "Restate the lines so it balances (for example the reserve contribution)."
+        )
     version = _version(
         budget,
         VersionKind.RESTATED,

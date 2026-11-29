@@ -462,6 +462,14 @@ def _allowed(spec) -> str:
         rules.BOOL: "yes or no",
         rules.TEXT: "one or two plain words, e.g. Assessment",
     }[spec.kind]
+    if spec.choices:
+        # A choice rule (0.48.0, e.g. board.action_without_meeting): only
+        # these keys, so the reader cannot invent a value the rule refuses.
+        keys = "; ".join(f"{k} ({label})" for k, label in spec.choices)
+        if spec.multiple:
+            words = "one or more of these keys, separated by commas, or none: " + keys
+        else:
+            words = "exactly one of these keys: " + keys
     return words + (f" ({', '.join(limits)})" if limits else "")
 
 

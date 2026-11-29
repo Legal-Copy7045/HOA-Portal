@@ -90,12 +90,21 @@ def _correction_reference(day) -> str:
 
 
 def code_line(
-    line, category: GLCategory, *, actor, rule_obj: CodingRule | None = None, memo="", request=None
+    line,
+    category: GLCategory,
+    *,
+    actor,
+    rule_obj: CodingRule | None = None,
+    memo="",
+    request=None,
+    automatic: str = "",
 ) -> GLEntry:
     """Code ``line`` to ``category``: a GL entry dated like the line, or
-    today with a reference when the line's month is closed."""
+    today with a reference when the line's month is closed. ``automatic``:
+    why SYSTEM codes it without a rule (a year-end sweep's expected transfer
+    line, 0.48.0)."""
     if actor is SYSTEM:
-        if rule_obj is None:
+        if rule_obj is None and not automatic:
             raise BooksError("Automatic coding needs a rule.")
     else:
         require(actor, "books.code")

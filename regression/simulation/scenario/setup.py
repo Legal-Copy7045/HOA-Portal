@@ -342,6 +342,9 @@ def budget(sc, actor, fiscal_year=None):
     ]
     for kind, name, cents, extra in lines:
         ledger.add_line(b, kind=kind, name=name, annual_cents=cents, actor=actor, **extra)
+    from ledger import budget_versions
+
+    budget_versions.ensure_balanced(b, actor=actor)  # 0.48.0: balanced to zero
     ledger.adopt_budget(b, actor=actor)
     return f"FY{fy} adopted"
 

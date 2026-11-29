@@ -25,6 +25,7 @@ from ledger import allocation, services
 from ledger.accounts import CURRENT
 from ledger.models import (
     Budget,
+    BudgetStatus,
     CollectionCase,
     CollectionLetter,
     EntryKind,
@@ -940,11 +941,26 @@ def budget_detail(request, pk):
                 )
             return redirect("budget_detail", pk=budget.pk)
         if request.POST.get("adopt"):
-            _flash(
-                request,
-                lambda: services.adopt_budget(budget, actor=request.user, request=request),
-                "Budget adopted.",
-            )
+            # 0.48.0: the board adopts a budget through the board agenda (a
+            # written consent, or the next meeting where the rule
+            # board.open_meeting_items says so), never by this button alone.
+            policy.require(request.user, "budget.adopt")
+            from governance import agenda
+            from ledger import budget_versions
+
+            problem = budget_versions.balance_problem(budget)
+            if budget.status != BudgetStatus.DRAFT:
+                messages.error(request, "Only a draft budget is adopted.")
+            elif problem:
+                messages.error(request, problem)
+            else:
+                item = agenda.propose("budget", budget, actor=request.user, request=request)
+                messages.success(
+                    request,
+                    "On the board agenda: send it for board approval there (written consent, "
+                    "or the next board meeting).",
+                )
+                return redirect("agenda_item", pk=item.pk)
         else:
             form = LineForm(request.POST)
             if form.is_valid():

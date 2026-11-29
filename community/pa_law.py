@@ -924,6 +924,21 @@ GUIDES["reserves.year_end_credit"] = Guide(
 )
 
 
+# 0.48.0: the year-end resolutions (ledger/year_end.py).
+GUIDES["finance.operating_cash_floor_cents"] = Guide(
+    BOARD,
+    "Not covered by the Act; how much operating cash the board keeps back from the year-end "
+    "sweep to reserve is the board's financial policy.",
+    "Blank (next month's budgeted operating expenses): Board resolution 2027-03.",
+)
+GUIDES["reserve.excess_margin_pct"] = Guide(
+    BOARD,
+    f"Not covered by the Act; a surplus is credited or paid to owners unless the Declaration "
+    f"says otherwise ({ACT} § 5313). The margin is the board's cushion before proposing it.",
+    "10%: Board resolution 2027-04.",
+)
+
+
 def guide(key: str) -> Guide | None:
     return GUIDES.get(key)
 
@@ -1037,6 +1052,12 @@ _GOVCAL_LAW = {
         BOARD,
         f"Records the Act requires are kept ({ACT} § 5316); the board "
         "reviews what is past its retention period.",
+    ),
+    "year_end_reserve": (
+        BOARD,
+        f"A board policy: the coming year's reserve minimum, the sweep of the operating "
+        f"surplus to reserve and any owner credit of reserve above the minimum ({ACT} "
+        "§ 5313 for surpluses) are three board resolutions after the year is closed.",
     ),
 }
 for _key, (_source, _law) in _GOVCAL_LAW.items():

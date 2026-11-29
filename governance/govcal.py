@@ -166,6 +166,28 @@ def _reserve_review(today):
     ]
 
 
+def _year_end_reserve(today):
+    """After a fiscal year ends: the board's three year-end resolutions (the
+    coming year's minimum, the sweep to reserve, the owner credit), on the
+    Reserve page (0.48.0, ledger/year_end.py)."""
+    from core import features
+    from ledger.books import periods
+
+    if not features.enabled("reserves"):
+        return []
+    fy = periods.fiscal_year_of(today) - 1
+    _start, end = _fy_bounds(fy)
+    return [
+        Due(
+            fy,
+            end + datetime.timedelta(days=30),
+            f"Year-end reserve review for FY{fy}: the new minimum, the sweep to reserve and "
+            "the owner credit (three resolutions)",
+            (_url("reserve_plan") + "#year-end") if _url("reserve_plan") else "",
+        )
+    ]
+
+
 def _renewals(kind):
     def due(today):
         from documents import renewals
@@ -243,6 +265,12 @@ for _key, _kind, _citation, _due in (
         _officer_appointments,
     ),
     ("reserve_review", "reserve_plan", "Board reserve policy; 68 Pa.C.S. § 5407", _reserve_review),
+    (
+        "year_end_reserve",
+        "reserve_plan",
+        "Board reserve policy; 68 Pa.C.S. § 5302(a)",
+        _year_end_reserve,
+    ),
     (
         "insurance_renewals",
         "other",
@@ -350,5 +378,29 @@ def sync(today: datetime.date | None = None) -> int:
                     )
             except IntegrityError:
                 continue  # another sync added this cycle at the same moment
+            if topic.key == "conflict_of_interest":
+                _open_coi_envelope(item, due)
             added += 1
     return added
+
+
+def _open_coi_envelope(item, due: Due) -> None:
+    """The conflict-of-interest topic opens an e-signature envelope to every
+    serving board member (0.48.0, D121): the item then links it. Without a
+    conflict-of-interest document on the standing list, the item says how."""
+    from documents import esign
+    from governance.models import AgendaItem
+
+    envelope = esign.send_conflict_of_interest(year=due.due_on.year, due_on=due.due_on)
+    if envelope is not None:
+        note = " Sent to every board member to sign electronically."
+        link = reverse("signature_detail", args=[envelope.pk])
+    else:
+        note = (
+            " No conflict-of-interest policy is on the standing acknowledgements list "
+            "(E-signatures): add it there to send it for signature."
+        )
+        link = reverse("signature_standing")
+    AgendaItem.objects.unscoped("governance calendar: conflict of interest").filter(
+        pk=item.pk
+    ).update(description=(item.description + note)[:2000], link_url=link[:300])

@@ -31,7 +31,8 @@
         <ul class="list small">{% for v in summary.votes %}<li><span class="grow">{{ v.name }}</span><span>{{ v.choice }}</span></li>{% endfor %}</ul>
       </section>{% endif %}
       {% if is_open %}<details class="panel board-actions board-panel" open><summary>{% include "partials/board_cue.html" %} Board actions</summary><div class="panel-body stack">
-        {% if can_send and sendable %}
+        {% if blocked and sendable %}<div class="alert warning" data-testid="item-blocked">{% icon "alert" %}<span>{{ blocked }}{% if source_url %} <a href="{{ source_url }}">Open it</a>{% endif %}</span></div>{% endif %}
+        {% if can_send and sendable and not blocked %}
           <form method="post" class="stack" id="send" data-testid="send-for-approval">{% csrf_token %}<input type="hidden" name="action" value="send">
             <h4>Send for board approval</h4>
             <label for="motion">Resolution text</label><textarea id="motion" name="motion_text" rows="5">{{ form.motion_text.value|default:"" }}</textarea>

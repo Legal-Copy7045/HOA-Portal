@@ -1412,15 +1412,25 @@ def add_line(
     return line
 
 
-def adopt_budget(budget: Budget, *, actor, request=None) -> Budget:
+def adopt_budget(budget: Budget, *, actor, request=None, expected_fingerprint: str = "") -> Budget:
     """Adopt a draft (board only, D115): its figures are kept as version 1
     (append-only) and the reserve contribution line becomes the reserve
-    plan's annual contribution."""
+    plan's annual contribution. Refused unless it balances to zero (0.48.0)
+    and, from the board agenda, unless its figures are the ones the board
+    was sent (``expected_fingerprint``, BUG-003)."""
     require(actor, "budget.adopt")
     if budget.status != BudgetStatus.DRAFT or not budget.lines.exists():
         raise LedgerError("Only a draft budget with lines can be adopted.")
     from ledger import budget_versions
 
+    problem = budget_versions.balance_problem(budget)
+    if problem:
+        raise LedgerError(problem)
+    if expected_fingerprint and budget_versions.fingerprint(budget) != expected_fingerprint:
+        raise LedgerError(
+            "The draft changed after the board was asked to adopt it: send it for board "
+            "approval again."
+        )
     with transaction.atomic():
         Budget.objects.filter(pk=budget.pk).update(
             status=BudgetStatus.ADOPTED, adopted_on=timezone.localdate(), adopted_by=actor
@@ -1438,11 +1448,32 @@ def adopt_budget(budget: Budget, *, actor, request=None) -> Budget:
     return budget
 
 
+def _reserve_transfers(months) -> list[int]:
+    import calendar
+
+    from ledger.books import funds
+    from ledger.books.models import Fund
+    from ledger.books.statements import income_statement
+
+    if not months or funds.books_start() is None:
+        return [0] * len(months)
+    out = []
+    for year, month in months:
+        start = datetime.date(year, month, 1)
+        end = datetime.date(year, month, calendar.monthrange(year, month)[1])
+        out.append(sum(income_statement(start, end, Fund.RESERVE)["transfers"]))
+    return out
+
+
 @internal("ledger service")
 def _actual_for(line: BudgetLine, months) -> list[int]:
     from operations.models import Invoice
 
     out = []
+    if line.kind == LineKind.EXPENSE and line.role:
+        # The reserve contribution (no category): what the books moved to the
+        # reserve fund that month (0.48.0, BUG-009); 0 without books.
+        return _reserve_transfers(months)
     for year, month in months:
         if line.kind == LineKind.EXPENSE:
             total = (
@@ -1459,10 +1490,12 @@ def _actual_for(line: BudgetLine, months) -> list[int]:
                 IncomeSource.ASSESSMENTS: [EntryKind.ASSESSMENT],
                 IncomeSource.RESALE_FEES: [EntryKind.RESALE_FEE],
                 IncomeSource.OTHER: [EntryKind.OTHER_CHARGE, EntryKind.LATE_FEE],
+                # A special assessment line (Balance to Zero, D115; BUG-001).
+                IncomeSource.SPECIAL: [EntryKind.SPECIAL_ASSESSMENT],
             }
             total = (
                 LedgerEntry.objects.filter(
-                    kind__in=kinds[line.income_source],
+                    kind__in=kinds.get(line.income_source, []),
                     posted_on__year=year,
                     posted_on__month=month,
                     reversed_by__isnull=True,

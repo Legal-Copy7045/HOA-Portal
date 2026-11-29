@@ -349,6 +349,7 @@ _SPECS = [
         "approvals",
         "objections",
         "recorded",
+        "kinds",
     ),
     _spec("agenda.topic_decided", "Owner's topic request decided", "request_id", "decision"),
     _spec("budget.notice_sent", "Budget notice sent", "stage", "emailed", "paper"),
@@ -710,6 +711,37 @@ _SPECS = [
         "object_id",
     ),
     _spec("bank_feed.match_undone", "Bank line match undone", "kind", "object_id"),
+    # 0.48.0: the year-end reserve process as three board resolutions.
+    _spec(
+        "year_end.proposed",
+        "Year-end reserve resolution proposed",
+        "proposal_id",
+        "step",
+        "fiscal_year",
+        "amount_cents",
+    ),
+    _spec(
+        "year_end.applied",
+        "Year-end reserve resolution applied",
+        "proposal_id",
+        "step",
+        "resolution_id",
+        "amount_cents",
+    ),
+    _spec(
+        "year_end.sweep_recorded",
+        "Transfer from operating to reserve recorded",
+        "sweep_id",
+        "amount_cents",
+        "resolution_id",
+    ),
+    _spec(
+        "year_end.transfer_matched",
+        "Expected transfer line matched to the bank",
+        "sweep_id",
+        "line_id",
+        "expected_id",
+    ),
     # 0.48.0: a deposit without a reference matched to the owner it names.
     _spec(
         "bank_feed.owner_match_confirmed",

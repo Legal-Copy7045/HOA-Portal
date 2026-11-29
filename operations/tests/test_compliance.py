@@ -198,6 +198,9 @@ def test_proposed_then_adopted_notices(client, board, budget):
     community.set_rule(
         key="dues.monthly_cents", value="4500", citation="FY2027 budget", actor=SYSTEM
     )
+    from ledger import budget_versions
+
+    budget_versions.ensure_balanced(budget, actor=board)  # 0.48.0: balanced to zero
     ledger.adopt_budget(budget, actor=board)
     budget.refresh_from_db()
     ledger.send_budget_notice(budget, stage="adopted", actor=board)

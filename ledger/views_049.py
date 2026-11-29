@@ -294,6 +294,26 @@ def reserve_minimum_action(request):
                 request=request,
             )
             messages.success(request, "Reserve minimum recorded.")
+        elif action == "year_end_minimum":
+            from ledger import year_end
+
+            prop = year_end.propose_minimum(
+                fiscal_year=year_end.ended_year(),
+                amount_cents=_cents(request.POST.get("amount")),
+                actor=request.user,
+                request=request,
+            )
+            messages.success(request, "On the board agenda: " + year_end.title(prop) + ".")
+            return redirect(reverse("reserve_plan") + "#year-end")
+        elif action == "year_end_sweep":
+            from ledger import year_end
+
+            policy.require(request.user, "reserves.manage")
+            prop = year_end.propose_sweep(
+                year_end.ended_year(), actor=request.user, request=request
+            )
+            messages.success(request, "On the board agenda: " + year_end.title(prop) + ".")
+            return redirect(reverse("reserve_plan") + "#year-end")
         elif action == "propose":
             policy.require(request.user, "disbursement.propose")
             excess = get_object_or_404(ReserveExcess, pk=request.POST.get("excess") or 0)
@@ -315,7 +335,44 @@ def reserve_context(request) -> dict:
         "can_propose": policy.can(request.user, "disbursement.propose"),
         "resolutions": _resolutions(),
         "budget_contribution": _budget_contribution(),
+        "year_end": _year_end_context(),
     }
+
+
+def _year_end_context() -> dict:
+    from governance.models import AgendaItem
+    from ledger import year_end
+    from ledger.models import YearEndStep
+
+    fy = year_end.ended_year()
+    steps = []
+    for step in YearEndStep:
+        prop = year_end.latest(step, fy)
+        item = None
+        blocked = ""
+        if prop is not None:
+            item = (
+                AgendaItem.objects.unscoped("reserve page: year-end items")
+                .filter(source_key=year_end.SOURCE[step], source_id=prop.pk)
+                .order_by("-pk")
+                .first()
+            )
+            if not hasattr(prop, "outcome"):
+                blocked = {
+                    YearEndStep.SWEEP: year_end.sweep_blocked,
+                    YearEndStep.CREDIT: year_end.credit_blocked,
+                }.get(step, lambda p: "")(prop)
+        steps.append(
+            {
+                "label": step.label,
+                "proposal": prop,
+                "title": year_end.title(prop) if prop else "",
+                "item": item,
+                "state": item.get_state_display() if item else "",
+                "blocked": blocked,
+            }
+        )
+    return {"fiscal_year": fy, "steps": steps, "transit": year_end.open_expected()}
 
 
 def _budget_contribution():

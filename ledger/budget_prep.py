@@ -189,6 +189,21 @@ def prepare_next(
     plan: list[dict] = []
     seen: set[int] = set()
     for line in source.lines.select_related("category").order_by("kind", "name"):
+        if line.kind == LineKind.EXPENSE and line.role:
+            # The Balance-to-Zero reserve contribution (no category, D115;
+            # 0.48.0 BUG-002): the reserve plan's figure replaces it below, or
+            # it is carried as it is, with its role.
+            if reserve_cat is None:
+                plan.append(
+                    {
+                        "kind": LineKind.EXPENSE,
+                        "name": line.name,
+                        "category": None,
+                        "annual_cents": line.annual_cents,
+                        "role": line.role,
+                    }
+                )
+            continue
         if line.kind == LineKind.EXPENSE:
             seen.add(line.category_id)
             if reserve_cat is not None and line.category_id == reserve_cat.pk:

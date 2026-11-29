@@ -95,15 +95,17 @@ class AgendaError(ValueError):
     pass
 
 
-# The check a written-consent signature needs (integration point for the
-# e-signature service, b-esign): called by the view with the request; True
-# when the signer has just confirmed it is them with a passkey or an
-# authenticator app (core/fresh_mfa.py). The service refuses a signature the
-# caller did not confirm.
+# The check a written-consent signature needs: the e-signature service's own
+# (0.48.0, documents.esign.signing_method): True when the signer has just
+# confirmed it is them with a passkey or an authenticator app
+# (core/fresh_mfa.py), the same check an electronic signature needs. A
+# written consent stays a signed vote on the motion (not a PDF envelope):
+# its unanimous or majority rule and deadline are the agenda's. The service
+# refuses a signature the caller did not confirm.
 def _fresh(request) -> bool:
-    from core import fresh_mfa
+    from documents import esign
 
-    return fresh_mfa.is_fresh(request)
+    return esign.signing_method(request) is not None
 
 
 SIGNING_CHECK: Callable[[object], bool] = _fresh
@@ -210,6 +212,7 @@ def sync_sources(*, actor=SYSTEM) -> int:
                 item = AgendaItem.objects.create(
                     kind=source.kind,
                     title=single_line(source.title(obj))[:200],
+                    description=source.describe(obj),
                     source_key=source.key,
                     source_id=pk,
                     motion_text=source.motion(obj),
@@ -261,6 +264,7 @@ def propose(source_key: str, obj, *, actor=SYSTEM, request=None) -> AgendaItem:
         item = AgendaItem.objects.create(
             kind=source.kind,
             title=single_line(source.title(obj))[:200],
+            description=source.describe(obj),
             source_key=source.key,
             source_id=obj.pk,
             motion_text=source.motion(obj),
@@ -803,6 +807,18 @@ def send(item, *, path: str, motion_text: str = "", meeting=None, actor, request
     text = (motion_text or draft_motion(item)).strip()[:5000]
     if not text:
         raise AgendaError("Write the resolution the board is asked to approve.")
+    # 0.48.0: a source may refuse to be sent (a budget that does not
+    # balance), and the figures sent are captured so that exactly those are
+    # adopted (BUG-003).
+    source = agenda_sources.source_for(item)
+    obj = agenda_sources.source_object(item)
+    if source is not None and obj is not None:
+        reason = source.blocked(obj)
+        if reason:
+            raise AgendaError(reason)
+        mark = source.fingerprint(obj)[:64]
+        _items().filter(pk=item.pk).update(source_fingerprint=mark)
+        item.source_fingerprint = mark
     if path == DecisionPath.CONSENT:
         if not item.needs_decision:
             # An owner's topic or a reminder becomes a decision once the
@@ -1323,9 +1339,14 @@ def _apply(item, resolution, actor, request) -> None:
     from django.core.exceptions import PermissionDenied
 
     base = item.outcome_note.split(". Not yet applied")[0]
+    import inspect
+
+    kwargs = {}
+    if item.source_fingerprint and "fingerprint" in inspect.signature(source.on_adopted).parameters:
+        kwargs["fingerprint"] = item.source_fingerprint
     try:
         with transaction.atomic():
-            note = source.on_adopted(obj, resolution, actor, request)
+            note = source.on_adopted(obj, resolution, actor, request, **kwargs)
     except (ValueError, PermissionError, PermissionDenied) as exc:
         reason = str(exc) if isinstance(exc, ValueError) else "not allowed"
         _set_state(item, AgendaState.ADOPTED, f"{base}. Not yet applied: {reason}")
@@ -1395,7 +1416,9 @@ def owner_agenda(meeting) -> dict:
     items = meeting_items(meeting)
     return {
         "items": [i for i in items if not i.private],
-        "executive": any(i.private for i in items) and meeting.kind != MeetingKind.EXECUTIVE,
+        # The same line on every meeting, private business or not (0.48.0):
+        # its presence never tells owners that there was any.
+        "executive": meeting.kind != MeetingKind.EXECUTIVE,
         "executive_line": EXECUTIVE_LINE,
     }
 
@@ -1599,7 +1622,9 @@ def publication_content(meeting) -> dict:
         },
         "items": rows,
         "without_meeting": without,
-        "executive_session": any(i.private for i in [*items, *consents]),
+        # Always the same line (0.48.0): never a sign of whether any private
+        # item existed.
+        "executive_session": meeting.kind != MeetingKind.EXECUTIVE,
         "executive_line": EXECUTIVE_LINE,
         "outcomes": outcomes,
         "notes": notes.public_notes if notes else "",
@@ -2172,8 +2197,8 @@ def packet_agenda_lines(meeting, *, board: bool) -> list[str]:
         position += 1
         mark = " [Private: executive session]" if item.private else ""
         lines.append(f"{position}. {item.title}{mark}")
-    if not board and any(i.private for i in meeting_items(meeting)):
-        lines.append(EXECUTIVE_LINE)
+    if not board and meeting.kind != MeetingKind.EXECUTIVE:
+        lines.append(EXECUTIVE_LINE)  # always, private business or not (0.48.0)
     return lines
 
 
@@ -2195,7 +2220,7 @@ def _batch_consent(target_id, choice, note, actor, request) -> None:
 def _register_batch() -> None:
     from core import batch_decisions
 
-    batch_decisions.register("board_consent", _batch_consent)
+    batch_decisions.register("board_consent", _batch_consent, label="Written consents")
 
 
 _register_batch()

@@ -869,6 +869,9 @@ def _adopt_budget(sc, day):
             return "adopted (fresh)"
         if b.status == "adopted":
             return SKIP
+        from ledger import budget_versions
+
+        budget_versions.ensure_balanced(b, actor=sc.world.board[0])  # 0.48.0
         ledger.adopt_budget(b, actor=sc.world.board[0])
         return f"FY{day.year + 1} adopted"
 

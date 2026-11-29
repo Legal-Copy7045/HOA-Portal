@@ -5,18 +5,16 @@
   <div class="page-head"><div><h1>Resolutions and policies</h1><p class="subtitle">Adopted records are permanent. A change is recorded as a new resolution that supersedes the old one.</p></div>
     {% if can_record %}<div class="actions">
       {% if not form.errors and open_panel != "record" %}<a class="btn secondary" href="?new=record#record" data-opens="record">{% icon "plus" %} Record a resolution</a>{% endif %}
-      {% if consents_on and not consent_form.errors and open_panel != "consent" %}<a class="btn secondary" href="?new=consent#adopt-consent" data-opens="adopt-consent">{% icon "pencil" %} Adopt by written consent</a>{% endif %}
+      {% if consents_on %}<a class="btn secondary" href="{% url 'board_agenda' %}" data-testid="consent-on-agenda">{% icon "pencil" %} Adopt by written consent (board agenda)</a>{% endif %}
     </div>{% endif %}
   </div>
   {# One control per form: the header button opens its panel here; a closed panel is not shown. #}
   {% if can_record %}<details class="panel"{% if form.errors or open_panel == "record" %} open{% else %} hidden{% endif %} id="record" data-hide-closed><summary>Record a resolution or policy</summary><div class="panel-body"><form method="post" action="{% url 'resolutions' %}" class="form-grid">{% csrf_token %}{% include "partials/form_errors.html" %}{{ form }}<div class="form-actions"><button type="submit">Record</button></div></form></div></details>
-  {% if consent_form %}<details class="panel"{% if consent_form.errors or open_panel == "consent" %} open{% else %} hidden{% endif %} id="adopt-consent" data-hide-closed><summary>Adopt by written consent</summary><div class="panel-body">
-    <div class="alert info">{% icon "info" %}<span>Sends the text to every serving board member to approve or decline. Counsel should confirm the Bylaws allow action without a meeting.</span></div>
-    <form method="post" action="{% url 'consents' %}" class="form-grid">{% csrf_token %}{% include "partials/form_errors.html" with form=consent_form %}{{ consent_form }}<div class="form-actions"><button type="submit">Send for signatures</button></div></form></div></details>{% endif %}{% endif %}
-  {% if consents_on %}<section class="card" id="consents" aria-labelledby="consents-head"><div class="card-head"><h2 id="consents-head">Waiting for signatures</h2></div>
-    <p class="small muted">Written consents: a board decision without a meeting. Every board member must approve in writing; one decline and it is not adopted. Once adopted it is recorded below as a resolution.</p>
-    {% if waiting %}<ul class="list">{% for c in waiting %}<li><a class="grow title" href="{% url 'consent_detail' c.pk %}">{{ c.title }}</a><span class="small muted">{{ c.created_at|short_date }}</span>{% status c.state c.get_state_display %}</li>{% endfor %}</ul>
-    {% else %}<p class="muted">Nothing is waiting for signatures.</p>{% endif %}
+  {% if consent_form and consent_form.errors %}<details class="panel" open id="adopt-consent"><summary>Adopt by written consent</summary><div class="panel-body">
+    <form method="post" action="{% url 'consents' %}" class="form-grid">{% csrf_token %}{% include "partials/form_errors.html" with form=consent_form %}{{ consent_form }}<div class="form-actions"><button type="submit">Put it on the board agenda</button></div></form></div></details>{% endif %}{% endif %}
+  {% if consents_on %}<section class="card" id="consents" aria-labelledby="consents-head"><div class="card-head"><h2 id="consents-head">Written consents</h2></div>
+    <p class="small muted">The board decides without a meeting on the <a href="{% url 'board_agenda' %}">board agenda</a>: add an item and send it for board approval by written consent. An adopted consent is recorded below as a resolution. Consents from before the board agenda are kept here as they were.</p>
+    {% if waiting %}<h3 class="small">Earlier consents still waiting for signatures</h3><ul class="list">{% for c in waiting %}<li><a class="grow title" href="{% url 'consent_detail' c.pk %}">{{ c.title }}</a><span class="small muted">{{ c.created_at|short_date }}</span>{% status c.state c.get_state_display %}</li>{% endfor %}</ul>{% endif %}
     {% if past_consents %}<details><summary class="small">Earlier written consents ({{ past_consents|length }})</summary><ul class="list">{% for c in past_consents %}<li><a class="grow title" href="{% url 'consent_detail' c.pk %}">{{ c.title }}</a><span class="small muted">{{ c.created_at|short_date }}</span>{% status c.state c.get_state_display %}</li>{% endfor %}</ul></details>{% endif %}
   </section>{% endif %}
   <div data-swap-region id="results" class="swap-anchor">

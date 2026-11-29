@@ -179,6 +179,11 @@ def test_budget_lock_and_actuals(w):
         income_source="assessments",
         actor=w["board"],
     )
+    from ledger import budget_versions
+
+    # 0.48.0: balanced to zero before adoption, here by a special assessment
+    # line (whose actual must not break budget vs actual: BUG-001).
+    budget_versions.ensure_balanced(budget, shortfall="special", actor=w["board"])
     services.adopt_budget(budget, actor=w["board"])
     with pytest.raises(services.LedgerError, match="adopted"):
         services.add_line(
@@ -196,7 +201,9 @@ def test_budget_lock_and_actuals(w):
     services.post_monthly_assessments(year=2026, month=3, actor=w["manager"])
     report = services.budget_vs_actual(budget)
     expense = next(r for r in report["rows"] if r["line"].kind == "expense")
-    income = next(r for r in report["rows"] if r["line"].kind == "income")
+    income = next(r for r in report["rows"] if r["line"].name == "Dues")
+    special = next(r for r in report["rows"] if r["line"].income_source == "special")
+    assert special["planned_total"] == 120000 - 54000 and special["actual_total"] == 0
     assert expense["actual"][2] == 15000 and expense["planned"][2] == 10000
     assert income["actual_total"] == 4500 and income["planned_total"] == 54000
 

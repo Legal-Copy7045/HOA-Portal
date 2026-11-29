@@ -1039,6 +1039,27 @@ REGISTRY["reserves.year_end_credit"] = RuleSpec(
     "Only when the board has recorded a minimum reserve balance. The proposal is split like a "
     "surplus distribution and credited only after the board approves it.",
 )
+# 0.48.0: the year-end process as three board resolutions (ledger/year_end.py).
+REGISTRY["finance.operating_cash_floor_cents"] = RuleSpec(
+    "finance.operating_cash_floor_cents",
+    "Operating cash floor kept back from the year-end sweep to reserve",
+    CENTS,
+    "",
+    "Disbursements",
+    "The year-end sweep moves the operating surplus above this amount to the reserve account "
+    "(never more than the operating account holds counting uncleared items). Blank: next "
+    "month's budgeted operating expenses, else a twelfth of the year's.",
+)
+REGISTRY["reserve.excess_margin_pct"] = RuleSpec(
+    "reserve.excess_margin_pct",
+    "Margin above the reserve minimum before an owner credit is proposed (%)",
+    PERCENT,
+    "10",
+    "Disbursements",
+    "At year end the portal proposes crediting owners the reserve above the minimum only when "
+    "the reserve is above the minimum by more than this, and no planned spending within the "
+    "plan's horizon would take it below the minimum.",
+)
 
 # --- Board decisions (D124): how the board decides agenda items without a
 # meeting, how long a written consent stays open, which items must be
@@ -1140,6 +1161,8 @@ GOVCAL_TOPICS: tuple[tuple[str, str, str], ...] = (
     ("pa_annual_report", "PA Department of State annual report", "45"),
     ("conflict_of_interest", "Board conflict-of-interest acknowledgements", "30"),
     ("records_retention", "Yearly records retention review", "30"),
+    # 0.48.0: the three year-end resolutions (minimum, sweep, owner credit).
+    ("year_end_reserve", "Year-end reserve review (minimum, sweep, owner credit)", "30"),
 )
 REGISTRY.update(
     {
