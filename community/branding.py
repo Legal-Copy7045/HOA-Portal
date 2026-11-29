@@ -438,6 +438,43 @@ def _forget_logo() -> None:
     """Drop the remembered choice (after a change, and between tests)."""
     _cached["value"] = None
     _cached["until"] = 0.0
+    _rendered.clear()
+
+
+# The public logo and icon addresses serve these (EXP-003): each picture is
+# read and drawn once per logo and process, then served from memory, so
+# repeated anonymous requests (any query string) do no file or image work. A
+# new or removed logo is a new row, hence a new key.
+_rendered: dict = {}
+_RENDERED_MAX = 16
+_NONE = object()
+
+
+def rendered(what: str):
+    """(body, content type, ETag) of ``what``: "logo", "png" (None when an SVG
+    logo came without one) or "icon-<size>"."""
+    import hashlib
+
+    cur = _current()
+    key = (cur.pk, what)
+    hit = _rendered.get(key)
+    if hit is None:
+        if what == "logo":
+            body, content_type = logo_bytes(), cur.content_type
+        elif what == "png":
+            body, content_type = logo_png(), "image/png"
+        elif what.startswith("icon-") and what[5:].isdigit():
+            body, content_type = icon_png(int(what[5:])), "image/png"
+        else:
+            raise ValueError("Unknown picture.")
+        if body is None:
+            hit = _NONE
+        else:
+            hit = (body, content_type, f'"{hashlib.sha256(body).hexdigest()[:32]}"')
+        if len(_rendered) >= _RENDERED_MAX:
+            _rendered.clear()
+        _rendered[key] = hit
+    return None if hit is _NONE else hit
 
 
 def _current() -> _Current:
