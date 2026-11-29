@@ -695,7 +695,7 @@ def test_the_portal_vendor_key_is_not_removed_while_documents_are_held(w, settin
 
 
 def test_keeping_every_record_forever_does_not_keep_w9s(w):
-    """D126: a W-9 holds a tax ID number, so it keeps its own period
+    """D127: a W-9 holds a tax ID number, so it keeps its own period
     (vendor.w9_retention_years) even when the board keeps every other record forever."""
     from community import services as community
     from core.policy import SYSTEM

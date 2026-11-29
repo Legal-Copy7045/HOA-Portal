@@ -1,4 +1,4 @@
-"""The logo (D125): upload checks (script-bearing SVG refused), the default
+"""The logo (D126): upload checks (script-bearing SVG refused), the default
 leaf logo when none is uploaded, and the logo in the menu, on the sign-in page,
 as the tab and app icon, in HTML emails and at the top of PDFs."""
 

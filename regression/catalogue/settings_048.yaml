@@ -1,4 +1,4 @@
-# Three settings for the association (D124 time zone, D125 logo, D126 keep every
+# Three settings for the association (D125 time zone, D126 logo, D127 keep every
 # record forever). Written for the release after 0.47.1.
 - feature: "Community time zone: an IANA zone chosen from a searchable list on Community details and in the setup wizard (blank follows the server's TIME_ZONE); activated for every request, background job and management command so 'today' and clock times follow it; changing it is audited (zone names only) and warns that scheduled jobs shift; the regression report falls back to it; no product code reads settings.TIME_ZONE"
   since: "0.48"

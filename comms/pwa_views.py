@@ -49,7 +49,7 @@ def _short_name(name: str) -> str:
 
 
 def _manifest_icons() -> list[dict]:
-    """The home-screen icons: the uploaded logo's (D125) when it has a PNG,
+    """The home-screen icons: the uploaded logo's (D126) when it has a PNG,
     else the built-in leaf icons."""
     from community import branding
 

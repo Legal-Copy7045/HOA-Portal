@@ -28,7 +28,7 @@ class RuleSpec:
     help: str = ""
     maximum: int | None = None  # a hard upper limit (card-network caps)
     minimum: int | None = None  # a hard lower limit (security floors, D58)
-    # For a yes/no rule whose two answers are a clear choice (D126): the labels
+    # For a yes/no rule whose two answers are a clear choice (D127): the labels
     # the setup wizard shows for "true" and "false".
     choices: tuple[str, str] | None = None
 
@@ -697,7 +697,7 @@ REGISTRY: dict[str, RuleSpec] = {
             "needs to cancel; for one that does not, its end.",
             maximum=365,
         ),
-        # D126: the board may keep every record forever, with no disposal at all.
+        # D127: the board may keep every record forever, with no disposal at all.
         RuleSpec(
             "records.keep_forever",
             "Keep every record forever (no disposal)",

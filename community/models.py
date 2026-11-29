@@ -497,7 +497,7 @@ class CommunityProfile(models.Model):
     # Who owners contact about sign-in trouble (UX review): shown on the
     # sign-in help page, which anyone can open, so association contacts only.
     signin_help_contact = models.CharField(max_length=200, blank=True)
-    # The association's IANA time zone (D124); blank follows the server's
+    # The association's IANA time zone (D125); blank follows the server's
     # TIME_ZONE setting. Everything that computes "today" runs in it.
     time_zone = models.CharField(max_length=64, blank=True)
     # Letters and statements (Milestone 4): set by the board, never hard-coded.
@@ -675,7 +675,7 @@ class LoginBackground(models.Model):
 
 
 class BrandLogo(models.Model):
-    """The association's logo (D125). The newest row is the one used;
+    """The association's logo (D126). The newest row is the one used;
     removing it ("use the default") adds a row with no file, so the history is
     kept. ``file`` is a sanitised SVG or a re-encoded PNG (never the original
     bytes); ``raster`` is the PNG that letters, PDFs, emails and app icons use

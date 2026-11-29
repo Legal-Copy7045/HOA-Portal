@@ -85,7 +85,7 @@ def rule_key(category: str) -> str:
 
 
 def keep_forever() -> bool:
-    """The board's choice to keep every record forever (D126): no scan, no
+    """The board's choice to keep every record forever (D127): no scan, no
     proposal and no disposal while it is on. The years stay editable."""
     return bool(rule("records.keep_forever"))
 
@@ -177,7 +177,7 @@ def due(today: datetime.date | None = None) -> list[DueVersion]:
     today = today or timezone.localdate()
     out: list[DueVersion] = []
     if keep_forever():
-        return out  # kept by the board's choice (D126)
+        return out  # kept by the board's choice (D127)
     with system_access("records retention: find due versions"):
         holds = list(active_holds())
         pending = {
@@ -457,7 +457,7 @@ def scan(today=None) -> RetentionScan:
     from django.conf import settings
     from django.urls import reverse
 
-    items = due(today)  # empty while the board keeps everything forever (D126)
+    items = due(today)  # empty while the board keeps everything forever (D127)
     ready = sum(1 for d in items if not d.held)
     held = sum(1 for d in items if d.held)
     removed = 0

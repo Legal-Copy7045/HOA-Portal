@@ -152,7 +152,7 @@ def _letterhead(profile) -> list[tuple[str, str]]:
 
 
 STATEMENT_MARGIN = 54  # 3/4 inch, so a typical statement fits on one page (D43)
-STATEMENT_LOGO_PT = 30  # the logo's height on a statement: small, so one still fits a page (D125)
+STATEMENT_LOGO_PT = 30  # the logo's height on a statement: small, so one still fits a page (D126)
 LETTER_LOGO_PT = 44
 _MADE_OF = "{:<11}{:<32}{:<14}{:>12}{:>13}"
 _ACTIVITY = "{:<13}{:<41}{:>14}{:>14}{:>14}"

@@ -84,7 +84,7 @@ class EmailUnavailableMiddleware:
 
 
 class CommunityTimeZoneMiddleware:
-    """Every request runs in the community's time zone (D124), so "today",
+    """Every request runs in the community's time zone (D125), so "today",
     times shown on pages and in emails sent from the request are the
     association's, whatever the server's clock says."""
 

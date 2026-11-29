@@ -57,7 +57,7 @@ def _logo_size(logo, size: int) -> tuple[int, int]:
 @register.simple_tag
 def site_logo_img(size: int = 34, extra_class: str = ""):
     """{% site_logo_img 34 %} -> the logo picture alone, ``size`` px high
-    (the uploaded logo, else the default leaf mark; D125). The picture's text
+    (the uploaded logo, else the default leaf mark; D126). The picture's text
     alternative is empty: the association's name is printed beside it."""
     from django.utils.html import format_html
 

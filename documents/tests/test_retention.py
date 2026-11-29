@@ -292,7 +292,7 @@ def test_contract_documents_count_from_the_contract_end(board):
     assert len(retention.due()) == 1  # the running contract's document is not due
 
 
-# --- Keep everything forever (D126) ---------------------------------------------------------
+# --- Keep everything forever (D127) ---------------------------------------------------------
 
 
 def keep_forever(on: bool, actor=SYSTEM):

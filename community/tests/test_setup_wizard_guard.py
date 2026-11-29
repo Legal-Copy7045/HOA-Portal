@@ -138,7 +138,7 @@ def test_the_server_step_shows_the_outbound_firewall(client, board):
 
 
 def test_the_time_zone_logo_and_retention_choice_are_in_the_wizard(client, board):
-    """D124-D126: the community's time zone (a searchable list), the logo and
+    """D125-D127: the community's time zone (a searchable list), the logo and
     the keep-everything-forever choice each have a place in the wizard."""
     page = _page(client, "community")
     assert 'name="time_zone"' in page and '<datalist id="time_zone-zones">' in page

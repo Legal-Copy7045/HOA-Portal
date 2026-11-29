@@ -79,7 +79,7 @@ def _fresh_service_credentials():
 
 @pytest.fixture(autouse=True)
 def _fresh_community_settings():
-    """The community's time zone (D124) and logo (D125) are remembered for a
+    """The community's time zone (D125) and logo (D126) are remembered for a
     few seconds per process: every test starts and ends with nothing remembered."""
     from community import branding, site_time
 

@@ -7,7 +7,7 @@ def site(request: HttpRequest) -> dict[str, str]:
 
 
 def branding(request):
-    """The logo and icons for every page (D125): the uploaded logo or the
+    """The logo and icons for every page (D126): the uploaded logo or the
     default leaf mark. ``site_logo`` is the logo; ``brand`` holds the tab icon
     and the home-screen icon addresses."""
     from django.templatetags.static import static

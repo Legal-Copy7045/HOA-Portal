@@ -951,7 +951,7 @@ TOOLING = {"brief", "report", "log", "summary", "manual", "schema", "walkthrough
 
 
 def report_tz() -> str:
-    """The reports' time zone (D124): REPORT_TZ when set, else the community's own
+    """The reports' time zone (D125): REPORT_TZ when set, else the community's own
     time zone (Community details, read with the portal's code; skipped quietly when
     there is no database to ask), else profile.yaml's report_tz, else UTC."""
     chosen = os.environ.get("REPORT_TZ")

@@ -1307,7 +1307,7 @@ Why not ufw or an outbound proxy: ufw rules do not see Docker's forwarded traffi
 
 **Review fixes (0.47.0).** (1) No network, enforced (EXP-001, EXP-002, EXP-006): the health check's ClamAV version query is faked like the scans (`fakes.fake_scanner_version`), USPS (off) answers 503, the settings pin texts, web push, the off-site copy, the bounce mailbox and the breach check off whatever the shell exports, and `regression/simulation/netguard.py` refuses every name lookup and connection outside the database host and loopback while the fakes are in: the call raises `OutboundBlocked` (not an `OSError`, so no "not answering" path swallows it), is counted by `host:port` in `simulation.json` (`outbound_blocked`), fails `sim.py` and fails the stage check "no outbound network call" (SIM-114). (2) Input ranges (EXP-003, BUG-006): months 1 to 24 in `sim.py`, `run.py` and the workflow step, the seed at most 9 digits. (3) `sim.py` drops and re-creates only a simulation database: its name starts with `hoa_` and contains `sim` (lower-case letters, digits, underscores) and is never `hoa`, `postgres`, the database in `DATABASE_URL` or `HOA_DB_NAME` (BUG-003, EXP-004); anything else exits 2 before connecting. (4) `append_only.unchanged` watches every append-only and history table: integer-keyed tables as before, UUID-keyed ones (secret and election choices, survey responses and answers) by the multiset of their rows' hashes, each of which must still be there (BUG-001). (5) `reminders.statement_emails` checks account by account: each account with a posted assessment and someone to email by the statement job's own rule (`statement_email.recipients` on the posting day) must have its `StatementEmail`; the problem lists account ids only (BUG-002). (6) Refusals per kind (BUG-006): a refused scheduled task fails the stage, and an event kind refused in more than a quarter of at least four runs fails it (`refusals: <kind>`), so an internal `*Error` counted as a refusal cannot hide. (7) Error and failed-job rows keep the exception's class, message (300 characters) and `file:line in function` frames, never source lines (EXP-005); the report's docstring says messages are kept (fictional data only). (8) The workflows' Postgres service is the compose file's image by digest (`postgres:16.16-alpine@sha256:f2f9...`, the same manifest as `16-alpine` today), kept equal by a test (SEC-001). Not changed: is_refusal still treats the portal's own `*Error` classes as refusals (narrowing it would need a list of every person-facing error); the share limit catches a kind that is refused systematically.
 
-## D124. The community sets its own time zone (2026-11-29)
+## D125. The community sets its own time zone (2026-11-29)
 
 **Owner's request.** "Allow the TZ to be set and use that." The portal had one hard-wired zone, the server's `TIME_ZONE` (America/New_York, "TZ needs to be EST", the local-dates rule), and a test banning the server clock.
 
@@ -1319,7 +1319,7 @@ Why not ufw or an outbound proxy: ufw rules do not see Docker's forwarded traffi
 
 Tests: a non-New York zone changes what "today" is near midnight UTC (Tokyo on 1 April 03:30 UTC is April, New York is March), for a request, for a job (the monthly posting job's month) and for a management command; the change is audited, validated and warned about; the list is on both pages; the report fallback.
 
-## D125. The association has a logo, with a default leaf (2026-11-29)
+## D126. The association has a logo, with a default leaf (2026-11-29)
 
 **Owner's request.** "Add a logo and create a default one from what you've done so far, I like the leaf iconography."
 
@@ -1332,7 +1332,7 @@ Tests: a non-New York zone changes what "today" is near midnight UTC (Tokyo on 1
 
 Tests: script-bearing SVG refused in thirteen shapes, a clean SVG kept and cleaned, raster re-saved without metadata, size and type limits, a flagged file refused, owners and managers refused and a sysadmin allowed; the default used when none is uploaded; the logo in the menu, on the sign-in page, as the tab icon, in the manifest, inline in an email and as an image in a PDF.
 
-## D126. Records can be kept forever, by the board's choice (2026-11-29)
+## D127. Records can be kept forever, by the board's choice (2026-11-29)
 
 **Owner's request.** "Document retention should be configurable and keep everything forever as an option."
 

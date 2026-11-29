@@ -10,7 +10,7 @@ import community.models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("community", "0025_owner_help"),
+        ("community", "0026_governing_documents"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

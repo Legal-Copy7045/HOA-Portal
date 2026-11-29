@@ -1,4 +1,4 @@
-"""The community's time zone (D124).
+"""The community's time zone (D125).
 
 One IANA zone for the whole association (``CommunityProfile.time_zone``; blank
 follows the server's ``TIME_ZONE`` setting). It is *activated* with

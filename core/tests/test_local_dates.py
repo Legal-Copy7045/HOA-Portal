@@ -42,7 +42,7 @@ def test_no_utc_or_server_dates_in_product_code():
     assert not offenders, "Use timezone.localdate():\n" + "\n".join(offenders)
 
 
-# --- The community's own time zone (D124) -----------------------------------------------------
+# --- The community's own time zone (D125) -----------------------------------------------------
 
 import datetime  # noqa: E402
 
@@ -206,7 +206,7 @@ def test_regression_reports_fall_back_to_the_community_zone(monkeypatch):
 
 
 def test_no_product_code_reads_the_servers_zone_directly():
-    """Everything shows the community's zone (D124): only community/site_time.py
+    """Everything shows the community's zone (D125): only community/site_time.py
     and the settings may name settings.TIME_ZONE."""
     offenders = []
     for path in Path(".").rglob("*.py"):

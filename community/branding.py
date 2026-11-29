@@ -1,4 +1,4 @@
-"""Branding: the sign-in page background and the logo (D87, D125).
+"""Branding: the sign-in page background and the logo (D87, D126).
 
 Both are uploaded by the board (or a sysadmin), malware-scanned, re-encoded or
 sanitised, and served from the portal itself (no third-party hosting). Neither
@@ -157,7 +157,7 @@ def current_backgrounds() -> dict[str, LoginBackground | None]:
     return {v: current_login_background(v) for v in VARIANTS}
 
 
-# --- The logo (D125) ---------------------------------------------------------------------
+# --- The logo (D126) ---------------------------------------------------------------------
 
 MAX_LOGO_BYTES = 2 * 1024 * 1024
 MAX_SVG_BYTES = 200 * 1024

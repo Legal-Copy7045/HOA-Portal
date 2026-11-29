@@ -103,7 +103,7 @@ class QrBlock:
 
 @dataclass(frozen=True)
 class LogoBlock:
-    """The association's logo as a picture at the top of a document (D125):
+    """The association's logo as a picture at the top of a document (D126):
     raw RGB pixels (``width_px`` x ``height_px`` x 3 bytes) and, optionally,
     one alpha byte per pixel. It comes from ``community.branding.logo_pixels``
     (decoded and re-saved by Pillow), never from file bytes, so nothing but
@@ -365,7 +365,7 @@ def page_count(paragraphs: list, *, margin: float = MARGIN, logo_pt: float | Non
 
 
 def _with_logo(paragraphs: list, logo_pt: float | None) -> list:
-    """The logo (D125) in front of ``paragraphs`` when asked for and the
+    """The logo (D126) in front of ``paragraphs`` when asked for and the
     association has a PNG logo. It is added here, at render time, so the
     paragraph lists callers build and test stay text only."""
     return [*logo_paragraphs(logo_pt), *paragraphs] if logo_pt else paragraphs
@@ -390,7 +390,7 @@ def render(
     "box_start" / "box_end" (a shaded box around the lines between),
     "bottom" (what follows ends at the foot of the page) and "qr" with a
     ``QrBlock`` instead of text. ``logo_pt`` puts the association's logo on
-    top, that many points high (D125; nothing when it has no PNG logo)."""
+    top, that many points high (D126; nothing when it has no PNG logo)."""
     items = _lines(_with_logo(paragraphs, logo_pt), PAGE_W - 2 * margin)
     pages = _layout(items, margin)
     streams = []
