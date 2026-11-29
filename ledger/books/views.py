@@ -754,6 +754,20 @@ def books_workbench(request, pk):
                     request=request,
                 )
                 messages.success(request, "Matched.")
+            elif request.POST.get("action") == "owner":
+                from ledger.bankfeeds import owner_hints
+
+                line = get_object_or_404(
+                    BankTransaction, pk=request.POST.get("line") or 0, connection_id=pk
+                )
+                owner_hints.confirm(
+                    line,
+                    lot_id=int(request.POST.get("lot") or 0),
+                    account_id=int(request.POST.get("account") or 0),
+                    actor=request.user,
+                    request=request,
+                )
+                messages.success(request, "Matched to the owner's account.")
             elif request.POST.get("action") == "unmatch":
                 match = get_object_or_404(
                     matching.active_matches().filter(transaction__connection_id=pk),

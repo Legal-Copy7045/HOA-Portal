@@ -710,6 +710,17 @@ _SPECS = [
         "object_id",
     ),
     _spec("bank_feed.match_undone", "Bank line match undone", "kind", "object_id"),
+    # 0.48.0: a deposit without a reference matched to the owner it names.
+    _spec(
+        "bank_feed.owner_match_confirmed",
+        "Bank deposit matched to the owner account its text names",
+        "connection_id",
+        "lot_id",
+        "account_id",
+        "deposit_id",
+        "why",
+        "payment_recorded",
+    ),
     # --- Online payments (payments, D32-payments) ---
     _spec(
         "payments.checkout_started",
