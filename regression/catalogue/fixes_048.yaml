@@ -1,0 +1,65 @@
+# Release 0.48 full-check review fixes (bugs, exposure and claims reviewers):
+# voided bank lines count nowhere (BUG-004, BUG-005), the month check's system
+# context (BUG-007), invoice-number words (BUG-008), the commit's fresh
+# closed-month check (BUG-010), audit exports queued one per request (BUG-011),
+# upgrades keep High (BUG-012), SimpleFIN date-only postings (BUG-014), backup
+# retention floors and two people (EXP-001, SEC-004), no read before a clean scan
+# (EXP-002), public pictures drawn once (EXP-003), the SimpleFIN bank-login pin
+# (EXP-004), the statement prompt and answer limit (EXP-005), the Mode notice
+# redirect (EXP-006), check numbers (SEC-002) and final statement imports (SEC-005).
+- feature: "A bank line voided by a reversed import cannot be coded, matched or used to clear a check (services refuse, pages answer 404)"
+  since: "0.48"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_voided_lines\\.py::test_(a_voided_line_cannot|the_pages_answer_404)"]
+- feature: "Voided bank lines and a reversed import's balances are left out of the audit export, the year-end package and the bank-balance anomaly check; unexplained lines are only those that could be coded"
+  since: "0.48"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_voided_lines\\.py::test_(voided_lines_are_not_in|unexplained_lines_are_only|a_reversed_import_raises_no)"]
+- feature: "The month-close evaluation runs in a system context; a statement import's commit re-checks closed months for every line and refuses inside the close lock"
+  since: "0.48"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_voided_lines\\.py::test_(evaluate_month_runs|commit_rechecks|commit_refuses_a_closed)"]
+- feature: "Duplicate-invoice numbers drop 'Invoice', 'Inv', 'No.' longest first and repeated, so 'Invoice 1042' and '1042' are flagged"
+  since: "0.48"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_anomalies\\.py::test_(invoice_number_words|the_same_number_written_two_ways)"]
+- feature: "A second audit export asked for while the first is queued is queued too (one job per request, run one at a time), never left 'being built'"
+  since: "0.48"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_audit_export\\.py::test_a_second_request_while"]
+- feature: "An install upgrading to the security level keeps High (a data migration records it when people or homes exist); a fresh install starts at Medium"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_security_level\\.py::test_(a_fresh_install_starts|an_existing_install_upgrading|an_install_that_already_chose)"]
+- feature: "A SimpleFIN posting at midnight UTC keeps its date (never the evening before, in the previous month); other timestamps are the community's local date"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:ledger/tests/test_simplefin\\.py::test_(posted_dates_near_midnight|a_date_only_posting)"]
+- feature: "Backups: never fewer than 7 daily, 4 weekly and 3 monthly nor the newest 7; fewer than the defaults is proposed with a fresh check, agreed by a board member and takes effect after a 48-hour notice; the host script keeps the same floors by itself, removes at most 31 per run and nothing under a HOLD file"
+  since: "0.48"
+  docs: docs/claude/operations.md
+  match: ["^unit:core/tests/test_backup_schedule\\.py::test_(tiny_counts_are_raised|the_newest_seven|lowering_below_the_defaults|a_board_member_may_cancel|raising_or_keeping|the_page_says_a_lowering|the_host_keeps_its_floors|the_host_removes_what|a_host_hold_file)"]
+- feature: "A statement file is not parsed or sent to Gemini before its malware scan is clean; it is read on the review page once the rescan is clean"
+  since: "0.48"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_statement_import\\.py::test_(a_pdf_is_not_sent_to_gemini|csv_files_are_not_parsed)"]
+- feature: "The anonymous logo and icon addresses draw each picture once per logo, serve it from memory with an ETag and answer 304"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:community/tests/test_logo\\.py::test_(icons_and_logo_are_rendered_once|an_svg_logo_without_a_png)"]
+- feature: "The SimpleFIN pin is the bank login (bridge host and its accounts): another login is a pin change; a claimed token whose accounts cannot be read is not saved"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_keys_connections\\.py::test_simplefin_pins_its_bank_login", "^unit:ledger/tests/test_simplefin\\.py::test_(the_login_ref_follows|an_empty_account_list|a_claimed_token_whose_accounts)"]
+- feature: "The statement prompt says to ignore instructions in the PDF; its answer has the shared 4 MB limit and checks; the Mode notice redirects only to this site"
+  since: "0.48"
+  docs: docs/claude/security.md
+  match: ["^unit:ledger/tests/test_statement_import\\.py::test_the_statement_(prompt_says|answer_is_size)", "^unit:core/tests/test_modes\\.py::test_dismissing_never_redirects"]
+- feature: "A bank line's check number keeps at most 10 digits from a check-number source only; anything longer is not kept, never cut to fit"
+  since: "0.48"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_bank_feed_redaction\\.py::test_(check_numbers_keep_at_most|no_source_stores_a_long)"]
+- feature: "A committed statement import and its lines are final (model, triggers, no DELETE for the runtime role); a discarded one too"
+  since: "0.48"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_import_safety\\.py::test_(a_committed_import_and_its_lines|a_discarded_import_is_final|the_runtime_role_cannot_delete)"]

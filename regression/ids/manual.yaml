@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-163
+# highest issued: MAN-165
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -163,3 +163,5 @@ MAN-160: "logo in an email program and a printed letter"
 MAN-161: "email with both smtp2go and smtp set up"
 MAN-162: "server tasks within reach on a phone and a desktop"
 MAN-163: "disbursement show the split and next steps"
+MAN-164: "simplefin posted dates match the bank statement"
+MAN-165: "backup retention floors on the VM"

@@ -637,3 +637,11 @@
   check: "The logo shows correctly in a real mail program and on paper (D126): an HTML email shows the leaf mark (or the uploaded logo) at the top from the inline attachment even with remote pictures blocked, in a desktop and a phone mail program and in webmail; a printed statement and letter show it sharp at the top with the association's name and no cut-off or white box around a transparent logo; the browser tab and a phone home-screen shortcut show the icon; an SVG logo uploaded without a PNG shows on pages while letters and emails show the name only."
   steps: "POC VM, fictional data: Branding -> use the default, then upload a PNG logo with a transparent background, then an SVG with a PNG; send a statement email and a test email to a real mailbox; open it in Apple Mail, Gmail (web and phone) and Outlook; print a statement and a letter from Letters and certificates (or save the PDF and zoom to 400%); add the portal to a phone home screen."
   last: ""
+- key: simplefin posted dates match the bank statement
+  check: "With the real SimpleFIN Bridge feed, every line's date in the portal is the posting date the bank's own website and statement show, including lines posted on the 1st of a month and late in the evening (0.48.0 review BUG-014: a midnight-UTC timestamp is read as its UTC date, any other as the local date); the bridge's posted timestamps could not be checked against a real feed when the fix was made."
+  steps: "POC with a SimpleFIN Bridge account connected to a fictional or demo bank; Finance -> Bank accounts -> sync; compare a month's lines around its first and last day with the bank's statement for that month."
+  last: ""
+- key: backup retention floors on the VM
+  check: "On the POC VM, Backup schedule refuses fewer than 7 daily, 4 weekly or 3 monthly backups; saving 7/4/3 asks for a board member, who sees it on Security level (notices) and in My items, and it applies only after the 48-hour notice; Remove old backups never removes one of the newest 7 or the newest of the last 7 days, 4 weeks and 3 months, and removes nothing while /var/backups/hoa-portal/HOLD exists (EXP-001, SEC-004)."
+  steps: "POC VM: sysadmin with a fresh passkey check -> Server tasks -> Backup schedule; board member -> Security level; then `sudo touch` the HOLD file, run Remove old backups, read its result, remove the file."
+  last: ""
