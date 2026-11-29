@@ -859,7 +859,7 @@ def guide(key: str) -> Guide | None:
     return GUIDES.get(key)
 
 
-# --- Board decisions (D123) ---------------------------------------------------------------
+# --- Board decisions (D124) ---------------------------------------------------------------
 NPCL = "15 Pa.C.S."
 GROUP_NOTES["Board decisions"] = (
     f"How the board acts is set by the Bylaws and the Pennsylvania Nonprofit Corporation Law "
@@ -906,7 +906,7 @@ GUIDES["board.executive_session_topics"] = Guide(
 )
 
 
-# Governance calendar (D123): where each yearly topic's due date comes from.
+# Governance calendar (D124): where each yearly topic's due date comes from.
 GROUP_NOTES["Governance calendar"] = (
     "Not set by the Act: the portal puts these recurring governance topics on the board "
     "agenda ahead of their due dates, from your governing rules and the portal's own "

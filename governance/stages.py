@@ -54,7 +54,7 @@ def _agenda_due(item):
     return d.closes_at if d else None
 
 
-# D123: a board agenda item, from proposed to recorded (board pages only).
+# D124: a board agenda item, from proposed to recorded (board pages only).
 AGENDA_ITEM = track(
     "governance.agendaitem",
     [

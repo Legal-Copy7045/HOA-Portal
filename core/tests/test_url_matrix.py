@@ -112,7 +112,7 @@ BOARD_ONLY_MARKERS = (
     b"Draft survey: special assessment",
     # Reserve plan (reserves): component notes are board only.
     b"Board note on reserve pond liner",
-    # Board agenda (D123): a private item and owner B's topic request.
+    # Board agenda (D124): a private item and owner B's topic request.
     b"Lot B agenda item",
     b"Lot B agenda topic",
 )
@@ -154,7 +154,7 @@ MEMBER_PAGES = {
     # The home picker's type-ahead (D96): homes and their owners are public
     # within the community (owner's decision); address and owners' names only.
     "home_suggest",
-    # D123: the published meeting archive and resolutions index (published
+    # D124: the published meeting archive and resolutions index (published
     # text only), and the signed-in login's own board topic requests.
     "meetings_archive",
     "archive_resolutions",
@@ -313,7 +313,7 @@ PROTECTED = {
     "document_archive": ("POST", "board_document"),
     "meeting_detail": ("GET", "executive_meeting"),
     "meeting_action": ("POST", "executive_meeting"),
-    # Board agenda (D123): board and manager only; owners get 404.
+    # Board agenda (D124): board and manager only; owners get 404.
     "board_agenda": ("GET", None),
     "agenda_decisions": ("GET", None),
     "agenda_item": ("GET", "agenda_item"),

@@ -1,4 +1,4 @@
-"""Board agenda pages (D123): the agenda inbox, an item, a meeting's agenda
+"""Board agenda pages (D124): the agenda inbox, an item, a meeting's agenda
 (order, add on the fly, record votes, minutes notes, publish), the owners'
 meeting archive and owners' topic requests.
 
@@ -252,7 +252,7 @@ def agenda_item(request, pk):
             "can_send": policy.can(user, "agenda.send") and not own.get("own_matter"),
             "can_decide": policy.can(user, "agenda.decide") and not own.get("own_matter"),
             "can_publish": policy.can(user, "agenda.publish"),
-            # Asynchronous first (D123): written consent is the default for every
+            # Asynchronous first (D124): written consent is the default for every
             # kind except those the governing rule keeps for a meeting.
             "consent_offered": item.kind not in agenda.open_meeting_kinds(),
             "open_meeting_kind": item.kind in agenda.open_meeting_kinds(),

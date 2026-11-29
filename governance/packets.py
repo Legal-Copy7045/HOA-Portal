@@ -309,7 +309,7 @@ def render_packet(
     p += [("normal", f"{i}. {c}") for i, c in enumerate(contents, start=1)]
 
     p += [("pagebreak", ""), ("heading", "1. Agenda")]
-    # D123: the board agenda's items for this meeting; the owner packet
+    # D124: the board agenda's items for this meeting; the owner packet
     # lists only public items and one generic line for private business.
     from governance.agenda import packet_agenda_lines
 

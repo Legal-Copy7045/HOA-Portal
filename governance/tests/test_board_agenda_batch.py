@@ -1,5 +1,5 @@
 """Several board decisions under one confirmation, with the most secure
-method the person has (D123, core/batch_decisions.py, core/fresh_mfa.py)."""
+method the person has (D124, core/batch_decisions.py, core/fresh_mfa.py)."""
 
 from __future__ import annotations
 

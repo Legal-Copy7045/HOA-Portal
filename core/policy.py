@@ -348,7 +348,7 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "vendor_check.view": frozenset({BOARD, MANAGER, AUDITOR}),
     "vendor_check.issue": frozenset({BOARD, MANAGER}),
     "vendor_check.void": frozenset({BOARD}),
-    # --- Board agenda and decisions (D123) ---
+    # --- Board agenda and decisions (D124) ---
     # The board and the manager see the agenda (private items included) and
     # prepare it: add items, draft motions, attach documents, order a
     # meeting's agenda. Sending for approval, voting or signing, recording a

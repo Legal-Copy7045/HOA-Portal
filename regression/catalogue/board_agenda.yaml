@@ -1,5 +1,5 @@
-# Board agenda, Send for board approval, private items, publishing, owners' topics, governance calendar (D123).
-- feature: "Board decision rules (D123): unanimous by default (15 Pa.C.S. § 5727), majority only with a Bylaws citation (settings, wizard), consent days 1-30, open-meeting items and executive session topics as choice rules on the governance step; the governing-documents reader sees them"
+# Board agenda, Send for board approval, private items, publishing, owners' topics, governance calendar (D124).
+- feature: "Board decision rules (D124): unanimous by default (15 Pa.C.S. § 5727), majority only with a Bylaws citation (settings, wizard), consent days 1-30, open-meeting items and executive session topics as choice rules on the governance step; the governing-documents reader sees them"
   since: "0.48"
   docs: docs/decisions.md
   match: ["^unit:governance/tests/test_board_agenda.py::test_(majority_needs|defaults_unanimous|the_rules_are_on|the_governing_documents)"]

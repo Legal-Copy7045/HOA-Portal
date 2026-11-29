@@ -292,7 +292,7 @@ def _render_meeting(request, meeting, *, minutes_form=None, approve_form=None, s
             "cal": _calendar_menu(meeting),
             "calendar_on": _calendar_on(request),
             "can_upload_minutes": can_upload,
-            # D123: the board agenda's items for this meeting. Owners see
+            # D124: the board agenda's items for this meeting. Owners see
             # public titles and one generic line for private business.
             "structured_agenda": _structured_agenda(meeting),
             "can_agenda": policy.can(user, "agenda.view"),

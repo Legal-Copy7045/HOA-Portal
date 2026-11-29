@@ -1,5 +1,5 @@
 """The board agenda, "Send for board approval", and publishing a meeting's
-agenda and minutes (D123).
+agenda and minutes (D124).
 
 * **Inbox.** Items waiting for the board: fed by the approval sources
   (governance/agenda_sources.py, ``sync_sources``), added by a board member
@@ -154,7 +154,7 @@ def _set_state(item, state, note=None, **fields):
 
 def consent_rule() -> tuple[str, str]:
     """(unanimous | majority, citation). Majority only with a citation: a
-    value saved without one is treated as unanimous (D123)."""
+    value saved without one is treated as unanimous (D124)."""
     value, citation = rule_with_citation("board.action_without_meeting")
     value = value or UNANIMOUS
     if value == MAJORITY and not (citation or "").strip():
@@ -1243,7 +1243,7 @@ def _close(decision, outcome, how, actor, request) -> None:
     elif outcome == DecisionOutcome.WITHDRAWN:
         pass
     elif decision.path == DecisionPath.CONSENT:
-        # Asynchronous first (owner, D123): a written consent that fails or
+        # Asynchronous first (owner, D124): a written consent that fails or
         # lapses goes to the next board meeting, with the reason.
         _lapse_to_meeting(item, actor, request, reason=_why(decision, how), outcome=outcome)
     else:

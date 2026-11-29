@@ -45,7 +45,7 @@ def vote_deadline_reminders(timestamp: int) -> int:
 @app.periodic(cron="*/15 * * * *")  # every fifteen minutes
 @app.task(queue="maintenance", queueing_lock="board_agenda")
 def board_agenda(timestamp: int) -> int:
-    """D123: close written consents past their deadline (a lapsed one moves
+    """D124: close written consents past their deadline (a lapsed one moves
     to the next board meeting) and feed the agenda from its approval sources
     and the governance calendar."""
     from governance import agenda

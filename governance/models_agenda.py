@@ -1,4 +1,4 @@
-"""The board agenda and its decisions (D123).
+"""The board agenda and its decisions (D124).
 
 An ``AgendaItem`` is one topic awaiting the board: fed by an approval source
 (a proposed budget, a reserve plan, a contract above the two-approver
@@ -131,7 +131,7 @@ class AgendaItem(ScopedModel):
     class Meta:
         ordering = ["position", "created_at", "pk"]
         constraints = [
-            # One open item per source object (D123).
+            # One open item per source object (D124).
             models.UniqueConstraint(
                 fields=["source_key", "source_id"],
                 condition=models.Q(source_id__isnull=False)

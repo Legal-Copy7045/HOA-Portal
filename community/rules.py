@@ -28,13 +28,13 @@ class RuleSpec:
     help: str = ""
     maximum: int | None = None  # a hard upper limit (card-network caps)
     minimum: int | None = None  # a hard lower limit (security floors, D58)
-    # D123: a TEXT rule whose value is one of these (key, label) pairs, or
+    # D124: a TEXT rule whose value is one of these (key, label) pairs, or
     # with ``multiple`` a comma-separated set of them ("none" for an empty
     # set). People see the labels; the governing-documents reader may return
     # a key or a label.
     choices: tuple[tuple[str, str], ...] = ()
     multiple: bool = False
-    # D123: values that may be saved only with a citation (the board may
+    # D124: values that may be saved only with a citation (the board may
     # decide by majority without a meeting only where the Bylaws allow it).
     citation_required_for: tuple[str, ...] = ()
 
@@ -830,7 +830,7 @@ REGISTRY.update(
     }
 )
 
-# --- Board decisions (D123): how the board decides agenda items without a
+# --- Board decisions (D124): how the board decides agenda items without a
 # meeting, how long a written consent stays open, which items must be
 # decided at a meeting owners may attend, and which topics the board may take
 # in executive session. The kinds of agenda item are listed here (not in
@@ -911,7 +911,7 @@ REGISTRY.update(
     }
 )
 
-# --- Governance calendar (D123): topics the portal puts on the board agenda
+# --- Governance calendar (D124): topics the portal puts on the board agenda
 # ahead of their due date (governance/govcal.py). One rule per topic: how
 # many days ahead (0 switches the topic off). (key, what it is, default days)
 GOVCAL_GROUP = "Governance calendar"
@@ -987,7 +987,7 @@ def _choice_stored(spec: RuleSpec, raw: str) -> str:
 
 
 def citation_problem(key: str, value: str, citation: str) -> str:
-    """Why this value may not be saved with this citation, or "" (D123)."""
+    """Why this value may not be saved with this citation, or "" (D124)."""
     spec = REGISTRY.get(key)
     if spec is None or not spec.citation_required_for:
         return ""

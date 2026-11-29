@@ -1,4 +1,4 @@
-"""The governance calendar (D123): recurring governance topics put on the
+"""The governance calendar (D124): recurring governance topics put on the
 board agenda ahead of their due dates.
 
 A registry of topics (``TOPICS``): each names its due dates (from the

@@ -260,7 +260,7 @@ _SPECS = [
     _spec("consent.proposed", "Written consent proposed", "signers"),
     _spec("consent.signed", "Written consent signed", "approve"),
     _spec("consent.withdrawn", "Written consent withdrawn"),
-    # Board agenda (D123): ids, flags and counts only; never an item's title,
+    # Board agenda (D124): ids, flags and counts only; never an item's title,
     # topic or text (private items stay private in the audit trail too).
     _spec(
         "agenda.item_added", "Board agenda item added", "item_id", "private", "source", "at_meeting"

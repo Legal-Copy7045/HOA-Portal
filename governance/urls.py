@@ -9,7 +9,7 @@ from governance import views
 from governance import voting_views as vv
 
 urlpatterns = [
-    # Board agenda (D123)
+    # Board agenda (D124)
     path("board/agenda/", av.board_agenda, name="board_agenda"),
     path("board/agenda/decisions/", av.decisions_waiting, name="agenda_decisions"),
     path("board/agenda/<int:pk>/", av.agenda_item, name="agenda_item"),

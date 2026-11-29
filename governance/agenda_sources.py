@@ -1,4 +1,4 @@
-"""Approval sources for the board agenda (D123): the small registry that
+"""Approval sources for the board agenda (D124): the small registry that
 keeps the agenda's coupling to other areas thin.
 
 Each source says which of its records are waiting for a board decision

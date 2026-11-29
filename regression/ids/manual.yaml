@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-132
+# highest issued: MAN-159
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -129,6 +129,6 @@ MAN-126: "layout of 0.46 on a phone and a desktop"
 MAN-127: "outbound firewall on the vm"
 MAN-128: "outbound firewall before containers start"
 MAN-129: "simulation workflow on GitHub after the 0.47 review fixes"
-MAN-130: "board agenda written consent with a passkey on a phone"
-MAN-131: "published minutes reveal nothing private"
-MAN-132: "owner topic request to the meeting date email"
+MAN-157: "board agenda written consent with a passkey on a phone"
+MAN-158: "published minutes reveal nothing private"
+MAN-159: "owner topic request to the meeting date email"

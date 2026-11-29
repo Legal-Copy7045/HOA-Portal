@@ -166,7 +166,7 @@ def requests_list(request):
         from governance.services import my_records_requests
 
         records = list(my_records_requests(user)[:50])
-    # D123: owners' board meeting topics are a section of My requests too.
+    # D124: owners' board meeting topics are a section of My requests too.
     topics = None
     if mine and policy.can(user, "agenda.request_topic"):
         from governance import agenda

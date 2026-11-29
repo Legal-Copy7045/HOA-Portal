@@ -1,4 +1,4 @@
-"""The board agenda and "Send for board approval" (D123): governing rules,
+"""The board agenda and "Send for board approval" (D124): governing rules,
 both decision paths, own matters, private items, publishing, the owners'
 archive, topic requests, offline discussion and the governance calendar."""
 
@@ -856,7 +856,7 @@ def test_pages_load_for_the_board(client, board, owner):
     assert client.get(reverse("archive_resolutions")).status_code == 200
 
 
-# --- Asynchronous first (owner, D123) -----------------------------------------------------------
+# --- Asynchronous first (owner, D124) -----------------------------------------------------------
 
 
 def test_written_consent_is_the_default_choice(client, board):

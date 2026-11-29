@@ -12,7 +12,7 @@ class Migration(migrations.Migration):
     dependencies = [
         ("community", "0025_owner_help"),
         ("documents", "0007_renewals_retention"),
-        ("governance", "0020_drop_readable_pending_payload"),
+        ("governance", "0022_vote_documents"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

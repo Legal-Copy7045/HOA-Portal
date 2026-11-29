@@ -979,5 +979,5 @@ class PendingSecretChoice(models.Model):
         return "pending secret choice"
 
 
-# --- Board agenda and decisions (D123): governance/models_agenda.py -------------------------
+# --- Board agenda and decisions (D124): governance/models_agenda.py -------------------------
 from governance.models_agenda import *  # noqa: E402, F403

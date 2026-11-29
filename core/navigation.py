@@ -231,9 +231,9 @@ SUBPAGES = {
     "arc_list?mine=1": ["signoffs_mine"],
     # Owners' records requests are a section of My requests (D95).
     "requests?mine=1": ["records_requests?mine=1", "my_topic_requests"],
-    # D123: a meeting's board agenda opens from the Board agenda.
+    # D124: a meeting's board agenda opens from the Board agenda.
     "board_agenda": ["agenda_item", "meeting_agenda", "agenda_decisions"],
-    # D123: the published meeting archive opens from Resolutions and
+    # D124: the published meeting archive opens from Resolutions and
     # policies and from each meeting page (the owner menu stays at 14).
     "resolutions": ["meetings_archive", "meetings_archive_meeting", "archive_resolutions"],
     "people": ["access_review"],
@@ -337,7 +337,7 @@ SECTIONS = [
         "Association",
         [
             ("Owner requests", "requests", "mail", "request.manage"),
-            # D123: items awaiting the board, Send for board approval.
+            # D124: items awaiting the board, Send for board approval.
             ("Board agenda", "board_agenda", "list", "agenda.view"),
             ("Architectural review", "arc_list", "pencil", "arc.view_all"),
             ("Violations", "violations", "flag", "violation.view_all"),

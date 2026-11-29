@@ -87,7 +87,7 @@ def _default_text(spec) -> str:
 
 
 class _ChoiceSet(djforms.MultipleChoiceField):
-    """Tick boxes for a choice rule (D123); an empty value is ignored."""
+    """Tick boxes for a choice rule (D124); an empty value is ignored."""
 
     def to_python(self, value):
         return [v for v in super().to_python(value) if v != ""]
@@ -108,7 +108,7 @@ class RuleStepForm(djforms.Form):
             slug = _slug(spec.key)
             default = _default_text(spec)
             if spec.choices and spec.multiple:
-                # D123: a set of choices, ticked; the default is ticked
+                # D124: a set of choices, ticked; the default is ticked
                 # until the board records its own set.
                 field = _ChoiceSet(
                     required=False,

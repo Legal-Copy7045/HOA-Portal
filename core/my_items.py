@@ -467,7 +467,7 @@ def items_for(user) -> list[Item]:
                     "warning",
                 )
             )
-    # D123: the board agenda (board members only; private items are the
+    # D124: the board agenda (board members only; private items are the
     # board's, so their titles may show here).
     if can(user, "agenda.decide"):
         from governance import agenda

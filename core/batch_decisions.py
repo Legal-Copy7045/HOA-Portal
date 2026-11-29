@@ -1,4 +1,4 @@
-"""Several approvals under one confirmation (D123, owner: "if someone has a
+"""Several approvals under one confirmation (D124, owner: "if someone has a
 list of 10 things to approve, I don't want them to have to add their MFA or
 passkey for each item").
 
