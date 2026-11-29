@@ -594,7 +594,7 @@ def tax_worksheet(request):
             "w": tax.form_1120h(year) if ready else None,
             "vendors": tax.vendor_1099s(end.year),
             "threshold": rule_with_citation("accounting.1099_threshold_cents"),
-            "deadlines": tax.deadline_rows(),
+            "deadlines": [[*row, tax.filing_links(row[0])] for row in tax.deadline_rows()],
             "years": list(range(periods.fiscal_year_of(timezone.localdate()), year - 5, -1)),
             "can_deadlines": policy.can(request.user, "compliance.manage"),
         },

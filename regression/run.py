@@ -385,7 +385,8 @@ def stage_unit(st: Stage) -> None:
             ],
             env={"DATABASE_URL": f"{base}_reg{i}", "DJANGO_SETTINGS_MODULE": "core.settings.test"},
             log=f"unit-lane{i}.log",
-            timeout=1800,
+            # A busy machine (several builders) needs longer: REGRESSION_UNIT_TIMEOUT seconds.
+            timeout=int(os.environ.get("REGRESSION_UNIT_TIMEOUT", "1800")),
         )
         return i, code, text, xml
 

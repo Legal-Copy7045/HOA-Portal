@@ -27,6 +27,17 @@
 set -euo pipefail
 trap 'echo "ERROR: harden-host.sh stopped at line $LINENO (exit $?)." >&2' ERR
 
+# Write an executable from a here-document. Not `install /dev/stdin`: when a
+# server task runs this script, /dev/stdin can't be opened (0.48.0 fix).
+write_exec() {
+  local tmp
+  tmp="$(mktemp)"
+  local rc=0
+  { cat > "$tmp" && install -m 0755 "$tmp" "$1"; } || rc=$?
+  rm -f "$tmp"
+  return "$rc"
+}
+
 [ "$(id -u)" -eq 0 ] || { echo "Run with sudo." >&2; exit 1; }
 SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
 APP_DIR="$(cd "$(dirname "$SCRIPT_PATH")/../.." && pwd)"
@@ -108,7 +119,7 @@ if [ ! -f "$STATE_DIR/aide.db" ]; then
   aide --config "$STATE_DIR/aide.conf" --init >/dev/null 2>&1 || true
   mv -f "$STATE_DIR/aide.db.new" "$STATE_DIR/aide.db"
 fi
-install -m 0755 /dev/stdin /usr/local/sbin/hoa-integrity-check <<'SCRIPT'
+write_exec /usr/local/sbin/hoa-integrity-check <<'SCRIPT'
 #!/usr/bin/env bash
 # Nightly: report changed system files and sensitive-file audit events. Only
 # once the report reached a sysadmin (host_alert exits 0 only when it sent to
@@ -271,7 +282,7 @@ cat > /etc/falco/rules.d/hoa-portal.yaml <<'RULES'
   priority: WARNING
   tags: [hoa_portal]
 RULES
-install -m 0755 /dev/stdin /usr/local/sbin/hoa-host-alerts <<'SCRIPT'
+write_exec /usr/local/sbin/hoa-host-alerts <<'SCRIPT'
 #!/usr/bin/env bash
 # Every 10 minutes: email new Falco alerts (summarised) to the sysadmins.
 set -uo pipefail

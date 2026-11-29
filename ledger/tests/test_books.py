@@ -797,6 +797,22 @@ def test_deadlines_are_created_once(w):
     )
 
 
+def test_filing_deadlines_link_to_the_forms_and_where_to_file(client, w):
+    # Owner (0.47.1): each filing links to its official form and filing page.
+    from django.urls import reverse
+
+    tax.ensure_deadlines(actor=w["board"], fiscal_year=2026)
+    client.force_login(w["board"])
+    html = client.get(reverse("tax_worksheet")).content.decode()
+    assert "https://www.irs.gov/filing/where-to-file-your-taxes-for-form-1120-h" in html
+    assert "https://www.irs.gov/filing/e-file-information-returns-with-iris" in html
+    assert "https://file.dos.pa.gov/" in html
+    assert 'rel="noopener noreferrer"' in html
+    for title, links in tax.FILING_LINKS.items():
+        assert any(title == t for t, *_ in tax.DEADLINES), title
+        assert all(href.startswith(("https://", "#")) for _label, href in links)
+
+
 # --- Audit ---------------------------------------------------------------------------------------
 
 

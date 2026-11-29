@@ -6,6 +6,15 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.47.1 — 2026-11-29
+
+- Re-apply host security no longer stops at the file-integrity (AIDE) step:
+  its two helper scripts are written from a temporary file instead of
+  `/dev/stdin`, which a server task can't open.
+- Finance overview cards no longer say "Shortcut: also in the menu under …".
+- Tax worksheet → Filing deadlines: each filing links to its official form, instructions and where to file (IRS, IRIS, PA Department of State) and to the figures on the page.
+- Form buttons keep their normal height: in two-column forms the buttons sit on their own row instead of stretching beside a tall field (e.g. "Levy for the board").
+
 ## 0.47.0 — 2026-11-28
 
 - An 18-month simulation (D102): `python3 regression/run.py --stage simulation`
