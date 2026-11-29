@@ -65,9 +65,10 @@ def _field(spec: str, low: int, high: int) -> set[int]:
 
 
 class Cron:
-    def __init__(self, expr: str):
+    def __init__(self, expr: str, tz: str | None = None):
         minute, hour, dom, month, dow = expr.split()
         self.expr = expr
+        self.tz = tz  # the zone the cron is read in (None: UTC)
         self.minutes = sorted(_field(minute, 0, 59))
         self.hours = sorted(_field(hour, 0, 23))
         self.doms = _field(dom, 1, 31)
@@ -93,13 +94,33 @@ class Cron:
 
     def fire_times(self, day: datetime.date, *, max_per_day: int = 24) -> list[datetime.datetime]:
         """The UTC times this cron fires on UTC ``day`` (thinned to ``max_per_day``)."""
-        if not self.runs_on(day):
+        if self.tz:
+            zone = zoneinfo.ZoneInfo(self.tz)
+            times = sorted(
+                t
+                for local_day in (
+                    day - datetime.timedelta(days=1),
+                    day,
+                    day + datetime.timedelta(days=1),
+                )
+                if self.runs_on(local_day)
+                for h in self.hours
+                for m in self.minutes
+                if (
+                    t := datetime.datetime(
+                        local_day.year, local_day.month, local_day.day, h, m, tzinfo=zone
+                    ).astimezone(UTC)
+                ).date()
+                == day
+            )
+        elif not self.runs_on(day):
             return []
-        times = [
-            datetime.datetime(day.year, day.month, day.day, h, m, tzinfo=UTC)
-            for h in self.hours
-            for m in self.minutes
-        ]
+        else:
+            times = [
+                datetime.datetime(day.year, day.month, day.day, h, m, tzinfo=UTC)
+                for h in self.hours
+                for m in self.minutes
+            ]
         if len(times) <= max_per_day:
             return times
         step = len(times) / max_per_day
