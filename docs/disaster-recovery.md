@@ -1,0 +1,92 @@
+# Disaster recovery and server moves
+
+What to do when the production server is gone or unusable with no time for its
+return, and how to move the portal to a new server on purpose. Written for the
+sysadmin; every step after the install command is done in the browser.
+
+**Targets.** Recovery time: about 2 hours from deciding to move to the portal
+being back. Data loss: at most what changed since the last off-site backup (the
+backup schedule on Server tasks; nightly by default — shorten it if a day's loss
+is too much).
+
+## What you must already have (check these now, not on the day)
+
+Kept outside the server — in 1Password:
+
+1. **The recovery kit** (Server tasks → Recovery kit) and, as a separate item, its
+   **passphrase**. Download a new kit after any key rotation (System status says
+   when the kit is out of date).
+2. **Off-site backup bucket read access**: the bucket name, endpoint and an access
+   key that can read it. (From 0.49.0 the recovery kit carries these; until then
+   keep them in 1Password yourself.)
+3. **Cloudflare login** with access to the zone and to Zero Trust → Tunnels.
+4. **GitHub**: the repository is public; the install command downloads a release
+   tag from it.
+5. Your **passkey or authenticator app** for the portal (passkeys keep working: the
+   portal's address does not change).
+
+Also prove, at least every 90 days, that a backup restores (Server tasks →
+Restore drill), and once a year run this whole procedure on the test box.
+
+## A. The server is gone (unplanned)
+
+1. **Decide and tell the board.** If the server has been unreachable for more than
+   about 4 hours and the provider gives no time for its return, move. Email the
+   board (the portal may be down): what happened, that you are moving the portal,
+   and that anything entered since the last backup may need re-entering.
+2. **Get a new server.** Any provider; Ubuntu 24.04 LTS, 2 vCPU, 4 GB RAM, 40 GB
+   disk or more. No inbound ports need opening (the tunnel connects outwards).
+3. **Get a tunnel token for it.** Cloudflare → Zero Trust → Networks → Tunnels →
+   the portal's tunnel → add a connector / refresh the token. Keep the same tunnel,
+   so the portal's address and DNS stay as they are. If the old server might come
+   back, delete its connector there so it can never serve the portal again.
+4. **Run the one install command** on the new server (the same command as the
+   first install, D94), choosing the latest release tag and pasting the tunnel
+   token when asked. When it finishes, the portal answers at its usual address
+   with an empty database.
+5. **Put the keys back.** Sign in with the temporary first-officer link the
+   install prints, open Server tasks → **Restore from a recovery kit**, upload the
+   kit and type its passphrase. The server puts the backup key, the backup signing
+   key and the master encryption key in place.
+6. **Restore the data.** Server tasks → **Restore from a backup** → choose the
+   newest off-site backup → type RESTORE. The portal restarts with the restored
+   data and files; sign in again with your own passkey or app.
+7. **Check it.** System status should be green. Then:
+   - Keys and connections → **Test** each service (email, SimpleFIN, Stripe,
+     Gemini, storage).
+   - Bank feed: let SimpleFIN catch up (it fetches up to 90 days) or import the
+     statements for the missing days; the import's duplicate check skips what the
+     backup already had.
+   - Payments: online payments made since the backup are picked up by the daily
+     Stripe reconciliation; check Finance → Online payments.
+   - Anything else entered since the backup (requests, ARC decisions, votes cast)
+     is listed by comparing the restored audit log's last entry with the time the
+     server went down; ask the people involved to re-enter it.
+   - Run **Re-apply host security**, then **Send a test alert**.
+8. **If the old server could have been tampered with** (stolen, hacked, provider
+   breach): on Server tasks rotate the Django key, the database passwords and the
+   master encryption key; on Keys and connections replace the Stripe, SimpleFIN,
+   email and Gemini keys; then download a new recovery kit.
+9. **Tell owners** (one announcement): the portal was moved, when, and whether
+   anything entered between two times needs re-entering.
+10. **Record it**: Incidents → the incident's timeline and closing review.
+
+## B. Moving on purpose (planned)
+
+As A, with these changes:
+
+1. Announce a short maintenance window to the board and owners.
+2. On the old server, just before the move: Server tasks → **Take a backup now**
+   and wait until the off-site copy shows it. Nothing is lost.
+3. Steps A2–A7 on the new server, using that backup.
+4. In Cloudflare, delete the old server's tunnel connector once the new one is
+   serving.
+5. Wipe the old server (the provider's "destroy" with disk wipe).
+
+## If Cloudflare or GitHub is down
+
+- **GitHub down:** the install command cannot fetch a release. Wait, or install
+  from a copy of the release kept elsewhere (a release's source archive can be
+  saved to 1Password or another store after each release).
+- **Cloudflare down:** the portal cannot be reached even on a healthy server; there
+  is nothing to move. Wait for Cloudflare; the portal keeps its data.
