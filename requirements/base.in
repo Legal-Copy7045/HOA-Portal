@@ -18,3 +18,6 @@ segno
 # defusedxml makes openpyxl parse the workbook's XML with entity expansion off.
 openpyxl
 defusedxml
+# Governing documents read into the setup wizard (D103): the text of each page,
+# to check the reader's quotes and page numbers. Pure Python, no dependencies.
+pypdf

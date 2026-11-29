@@ -30,8 +30,9 @@ from core import policy
 
 PERMISSION = "community.manage_rules"
 
-PROFILE, BRANDING, RULES, FEATURES, PEOPLE, SERVER, REVIEW = (
+PROFILE, DOCUMENTS, BRANDING, RULES, FEATURES, PEOPLE, SERVER, REVIEW = (
     "profile",
+    "documents",
     "branding",
     "rules",
     "features",
@@ -62,6 +63,18 @@ STEPS: list[Step] = [
         "The association's legal name and the lines printed on letters and statements: "
         "the letterhead, where owners mail checks, how they reach you, and the signature.",
         kind=PROFILE,
+    ),
+    # D103: the governing documents, read by Gemini into proposals that the
+    # later steps show beside each setting for a person to confirm.
+    Step(
+        "documents",
+        "Governing documents",
+        "Upload the Declaration (covenants), the Bylaws, the Rules and Regulations and any "
+        "amendments, or pick them from the document library. The portal can then read them "
+        "and propose the settings on the next steps, each with the article, page and words "
+        "it came from, for you to confirm.",
+        kind=DOCUMENTS,
+        links=(("Document library", "documents", "document.view_owner"),),
     ),
     Step(
         "branding",
@@ -301,6 +314,7 @@ BY_KEY = {s.key: s for s in STEPS}
 # (System status -> Keys and connections). Every service is on some step
 # (community/tests/test_setup_wizard_guard.py).
 KEY_SERVICES: dict[str, tuple[str, ...]] = {
+    "documents": ("ai",),
     "payments": ("stripe", "teller"),
     "arc": ("ai",),
     "vendors": ("vendor_key",),

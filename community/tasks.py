@@ -78,3 +78,13 @@ def register_import_files(timestamp: int) -> int:
     from community import register_import
 
     return register_import.purge_old_files()
+
+
+@app.task(queue="default")
+def read_governing_documents(reading_id: int) -> int:
+    """Read the listed governing documents with Gemini for the setup wizard
+    and store what checks out as proposals (D103). Claimed once (queued to
+    running), so a second run of the same job does nothing."""
+    from community.docread import run_reading
+
+    return run_reading(reading_id)

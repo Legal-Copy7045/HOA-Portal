@@ -502,3 +502,7 @@
   check: "Actions -> simulation -> Run workflow with months 25 stops at once ('months must be from 1 to 24'); with months 1 the run starts the Postgres service from the pinned postgres:16.16-alpine@sha256 image, finishes, and its report shows 'no outbound network call' passed and no 'refusals:' check failed (D102 review fixes 0.47.0)."
   steps: "GitHub, the repository's Actions tab, workflow 'simulation': one run with months 25, one with months 1 (fictional data only)."
   last: ""
+- key: gemini reads the governing documents into the setup wizard
+  check: "With the Gemini key on Keys and connections (POC, fictional documents only), the Governing documents step reads the demo's Declaration, Bylaws and Rules and Regulations (or a fictional PDF over 10 MB, which goes as text) within two minutes into proposals beside the settings, each citing the article and page with a quote marked found; a quote and page checked by hand in the downloaded file match; Confirm saves the setting with that citation, an edit then confirm saves the edit, Reject changes nothing, and the audit log shows the rule keys but no document text (D103)."
+  steps: "POC, fictional data; Settings -> Community setup -> Governing documents -> Read the documents and propose settings; refresh; open Late fees and collections; confirm one, edit one, reject one; System status -> Audit log."
+  last: ""

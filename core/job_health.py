@@ -53,6 +53,7 @@ WORDS = {
     "scan_sweep": "Retrying malware scans of waiting files",
     "register_import_files": "Removing old register import files",
     "read_signed_form": "Reading a scanned acknowledgement form",
+    "read_governing_documents": "Reading the governing documents for Community setup",
     "arc_deemed_approvals": "Architectural review deadlines",
     "compliance_reminders": "Recurring deadline reminders",
     "contact_retention": "Clearing contact details of people who left",

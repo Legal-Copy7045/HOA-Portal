@@ -1,0 +1,55 @@
+{% load portal %}{# The Governing documents step (D103). Expects: docs (setup_views._documents_status). #}
+{% if docs.error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ docs.error }}</span></div>{% endif %}
+<section class="card setup-group" data-testid="setup-documents"><h2>The governing documents</h2>
+  <ul class="list">
+    {% for r in docs.rows %}<li data-doc-kind="{{ r.kind }}"><div class="grow"><div class="title">{{ r.label }}</div><div class="small muted">{% if r.document %}<a href="{{ r.url }}">{{ r.document.title }}</a>{% if r.document.current_version %} · version {{ r.document.current_version.number }}{% endif %}{% if not r.readable %} · {{ r.why }}{% endif %}{% else %}Not listed yet: upload it below or pick it from the library.{% endif %}</div></div>
+      {% if r.document %}<span class="status tone-{% if r.readable %}success{% else %}warning{% endif %}">{% if r.readable %}In the library{% else %}Not readable yet{% endif %}</span>
+      <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="docs_action" value="remove"><input type="hidden" name="kind" value="{{ r.kind }}"><input type="hidden" name="document" value="{{ r.document.pk }}"><button type="submit" class="small secondary" aria-label="Take {{ r.document.title }} off the list">Take off the list</button></form>
+      {% else %}<span class="status tone-neutral">Missing</span>{% endif %}</li>{% endfor %}
+    {% for r in docs.amendments %}<li data-doc-kind="amendment"><div class="grow"><div class="title">Amendment</div><div class="small muted"><a href="{{ r.url }}">{{ r.document.title }}</a>{% if not r.readable %} · {{ r.why }}{% endif %}</div></div>
+      <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="docs_action" value="remove"><input type="hidden" name="kind" value="amendment"><input type="hidden" name="document" value="{{ r.document.pk }}"><button type="submit" class="small secondary" aria-label="Take {{ r.document.title }} off the list">Take off the list</button></form></li>{% endfor %}
+  </ul>
+  <p class="small muted">Recorded governing documents are public records. An upload is filed in the library's Governing documents folder, which every owner can read, unless you tick Board only; it goes through the library's usual checks and malware scan, and a document already listed gets a new version.</p>
+</section>
+
+<section class="card setup-group"><h2>Upload a governing document</h2>
+  <form method="post" enctype="multipart/form-data" data-testid="setup-documents-upload">{% csrf_token %}
+    <input type="hidden" name="docs_action" value="upload">
+    {% include "partials/form_errors.html" with form=docs.form %}
+    {% if docs.form.non_field_errors %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ docs.form.non_field_errors|join:" " }}</span></div>{% endif %}
+    {% include "community/setup/_field.html" with f=docs.form.kind %}
+    {% include "community/setup/_field.html" with f=docs.form.file %}
+    {% include "community/setup/_field.html" with f=docs.form.title %}
+    {% include "community/setup/_field.html" with f=docs.form.board_only %}
+    <button type="submit">Upload</button>
+  </form>
+  {% if docs.choices %}<h3>Or pick one already in the library</h3>
+  <form method="post" data-testid="setup-documents-pick">{% csrf_token %}
+    <input type="hidden" name="docs_action" value="pick">
+    <div class="field"><label for="docs-pick-kind">Which document</label><select id="docs-pick-kind" name="kind"><option value="declaration">Declaration (covenants)</option><option value="bylaws">Bylaws</option><option value="rules">Rules and Regulations</option><option value="amendment">Amendment</option></select></div>
+    <div class="field"><label for="docs-pick-document">Library document</label><select id="docs-pick-document" name="document">{% for d in docs.choices %}<option value="{{ d.pk }}">{{ d.title }}</option>{% endfor %}</select></div>
+    <button type="submit" class="secondary">Use this document</button>
+  </form>{% endif %}
+</section>
+
+<section class="card setup-group" data-testid="setup-documents-reading"><h2>Read the documents and propose settings</h2>
+  <p>The portal can read the listed documents and propose the settings on the next steps. Each proposal shows the article and page it came from and the words it quotes, checked against the document's text, so you can check it quickly. <strong>Nothing is saved until you confirm it.</strong></p>
+  <p class="small muted">Reading sends the listed documents (the files, or their text when they are large) to Google Gemini, the reading service set up on Keys and connections, with the list of the portal's settings. Nothing else is sent: no owner, account or payment data. Settings that are the portal's own (account recovery, server warnings) are never proposed.</p>
+  {% if not docs.ai_ready %}<div class="alert warning" role="status" data-testid="setup-documents-no-key">{% icon "alert" %}<span>Reading the documents needs the Gemini key: a sysadmin enters it on System status, Keys and connections. Uploading and listing the documents work without it, and every setting can be entered by hand.</span></div>
+  {% else %}<form method="post">{% csrf_token %}<input type="hidden" name="docs_action" value="read"><button type="submit"{% if not docs.can_read %} disabled aria-describedby="docs-read-why"{% endif %}>Read the documents and propose settings</button>{% if not docs.can_read %}<p class="help" id="docs-read-why">List at least one document that has passed its malware scan first.</p>{% endif %}</form>{% endif %}
+  {% if docs.reading %}<p class="small" data-testid="setup-documents-last-reading">Last reading: {{ docs.reading.get_state_display }}{% if docs.reading.state == "done" %}, {{ docs.reading.proposed }} setting{{ docs.reading.proposed|pluralize }} proposed{% if docs.reading.dropped %} ({{ docs.reading.dropped }} answer{{ docs.reading.dropped|pluralize }} from the reader did not pass the checks and were left out){% endif %}{% elif docs.reading.state == "failed" %}: {{ docs.reading.error }}{% else %}. Refresh in a minute.{% endif %} · {{ docs.reading.created_at|short_date }}</p>{% endif %}
+</section>
+
+{% if docs.groups %}<section class="card setup-group" data-testid="setup-documents-proposals"><h2>Proposals waiting ({{ docs.pending_count }})</h2>
+  <p class="small muted">Each step also shows its proposals beside the settings. Confirm, correct or reject them here or there.</p>
+  {% for g in docs.groups %}<details class="fold-group"{% if forloop.first %} open{% endif %}><summary class="fold-head"><h3>{% if g.step %}{{ g.step.title }}{% else %}Other settings{% endif %}</h3><span class="badge-count">{{ g.items|length }}</span></summary>
+    {% if g.url %}<p class="small"><a href="{{ g.url }}">Open the {% if g.step %}{{ g.step.title }}{% endif %} step</a></p>{% endif %}
+    {% for p in g.items %}<div id="rule-{{ p.obj.key }}">{% include "community/setup/_proposal.html" %}</div>{% endfor %}
+  </details>{% endfor %}
+  {% if docs.high %}<form method="post" data-testid="setup-documents-confirm-shown">{% csrf_token %}
+    <input type="hidden" name="proposal_action" value="confirm_shown">
+    {% for p in docs.high %}<input type="hidden" name="shown" value="{{ p.obj.pk }}">{% endfor %}
+    <p class="small">{{ docs.high|length }} of these have the reader's confidence of {{ docs.threshold }}% or more and a quote found in the document: {% for p in docs.high %}{{ p.label }} ({{ p.shown }}){% if not forloop.last %}; {% endif %}{% endfor %}.</p>
+    <button type="submit" class="secondary">Confirm these {{ docs.high|length }} as proposed</button>
+  </form>{% endif %}
+</section>{% endif %}

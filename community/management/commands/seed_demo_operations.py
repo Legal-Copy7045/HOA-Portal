@@ -577,6 +577,11 @@ class Command(BaseCommand):
             actor=b1,
             file=SimpleUploadedFile("declaration.pdf", declaration),
         )
+        # D103: fictional governing documents listed on the setup wizard's
+        # Governing documents step, with one reading's proposals to confirm.
+        from community.demo import governing
+
+        governing.seed(b1)
 
         # Meeting packets (M5): last month's board meeting with minutes, and
         # both packets for this month's.
