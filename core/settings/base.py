@@ -120,6 +120,7 @@ if ADMIN_ENABLED:
 MIDDLEWARE = [
     "core.middleware.RequestIDMiddleware",
     "core.net.TrustedProxyMiddleware",
+    "core.middleware.CommunityTimeZoneMiddleware",
     "core.uploads.RequestSizeLimitMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
@@ -157,6 +158,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "core.context_processors.site",
+                "core.context_processors.branding",
                 "core.context_processors.navigation",
                 "core.context_processors.login_background",
                 "core.context_processors.demo_mode",

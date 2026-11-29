@@ -19,7 +19,7 @@ from django.shortcuts import redirect, render
 from django.urls import NoReverseMatch, reverse
 from django.views.decorators.http import require_POST
 
-from community import forms, services, setup
+from community import forms, services, setup, site_time
 from community.rule_input import (
     citation_example,
     example_value,
@@ -103,8 +103,8 @@ class RuleStepForm(djforms.Form):
                     required=False,
                     choices=[
                         ("", f"Not set (default: {default})" if default else "Not set"),
-                        ("true", "Yes"),
-                        ("false", "No"),
+                        ("true", spec.choices[0] if spec.choices else "Yes"),
+                        ("false", spec.choices[1] if spec.choices else "No"),
                     ],
                 )
                 recorded = row.value if row else ""
@@ -278,6 +278,12 @@ def _branding_status():
     from community.branding import current_backgrounds
 
     return current_backgrounds()
+
+
+def _logo_status():
+    from community import branding
+
+    return branding.logo("mark")
 
 
 def _people_status(user):
@@ -685,6 +691,7 @@ def _render_step(
         extra["areas"] = CommonArea.objects.all()
     if s.kind == setup.BRANDING:
         extra["backgrounds"] = _branding_status()
+        extra["logo"] = _logo_status()
     if s.kind == setup.PEOPLE:
         extra["people"] = _people_status(request.user)
     if s.kind == setup.SERVER or s.key == "payments":
@@ -766,6 +773,7 @@ class CommunityDetailsForm(forms.ProfileForm):
 PROFILE_FIELDS = (
     "legal_name",
     "fiscal_year_start_month",
+    "time_zone",
     "welcome_message",
     "arc_form_return_to",
     "arc_form_conditions",
@@ -779,9 +787,9 @@ def _profile_form(data):
     if data is not None:
         return CommunityDetailsForm(data)
     profile = CommunityProfile.get()
-    return CommunityDetailsForm(
-        initial={f: getattr(profile, f) for f in PROFILE_FIELDS + LETTER_FIELDS}
-    )
+    initial = {f: getattr(profile, f) for f in PROFILE_FIELDS + LETTER_FIELDS}
+    initial["time_zone"] = site_time.name()  # blank means the server's zone
+    return CommunityDetailsForm(initial=initial)
 
 
 def _save(request, s, profile_form, rule_form, area_form, feature_keys, run, states, since):
@@ -848,12 +856,21 @@ def _save(request, s, profile_form, rule_form, area_form, feature_keys, run, sta
             if profile_form is not None:
                 cleaned = profile_form.cleaned_data
                 profile = CommunityProfile.get()
-                if any(getattr(profile, f) != cleaned[f] for f in PROFILE_FIELDS):
+                zone_before = site_time.name()
+                shown = {f: getattr(profile, f) for f in PROFILE_FIELDS}
+                shown["time_zone"] = zone_before
+                if any(
+                    shown[f] != (cleaned[f] or (zone_before if f == "time_zone" else cleaned[f]))
+                    for f in PROFILE_FIELDS
+                ):
                     services.update_profile(
                         actor=request.user,
                         request=request,
                         **{f: cleaned[f] for f in PROFILE_FIELDS},
                     )
+                zone_notice = site_time.change_notice(zone_before, site_time.name())
+                if zone_notice:
+                    messages.warning(request, zone_notice)
                 letters = {f: cleaned[f] for f in LETTER_FIELDS}
                 if any((getattr(profile, f) or "") != (letters[f] or "").strip() for f in letters):
                     services.update_letter_settings(actor=request.user, request=request, **letters)
@@ -914,8 +931,11 @@ def _review_rows(request):
                 ("remit_to", "Where owners mail checks"),
                 ("letter_contact", "Contact line used in letters"),
                 ("signin_help_contact", "Sign-in help contact"),
+                ("time_zone", "Time zone"),
             ):
                 value = (getattr(profile, field) or "").strip()
+                if field == "time_zone":
+                    value = site_time.name()
                 lines.append(
                     {
                         "label": label,

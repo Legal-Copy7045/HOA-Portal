@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="max-upload-bytes" content="{% max_upload_bytes %}">
   <title>{% block title %}{{ SITE_NAME }}{% endblock %}</title>
-  <link rel="icon" href="{% static 'img/favicon.svg' %}" type="image/svg+xml">
+  <link rel="icon" href="{{ brand.favicon_url }}" type="{{ brand.favicon_type }}">
   <link rel="stylesheet" href="{% static 'css/site.css' %}">
   {% if user.is_authenticated %}<link rel="manifest" href="{% url 'pwa_manifest' %}" crossorigin="use-credentials">
-  <link rel="apple-touch-icon" href="{% static 'img/apple-touch-icon.png' %}">
+  <link rel="apple-touch-icon" href="{{ brand.touch_icon_url }}">
   <meta name="theme-color" content="#1f5a43">{% endif %}
   {% block extra_head %}{% endblock %}
 </head>
@@ -18,8 +18,8 @@
   <div class="shell">
     <aside class="sidebar" id="sidebar" aria-label="Main navigation">
       <a class="brand" href="{% url 'home' %}">
-        <span class="brand-mark"><svg aria-hidden="true"><use href="{% static 'img/icons.svg' %}#leaf"></use></svg></span>
-        <span>{{ SITE_NAME }}<small>Owner portal</small></span>
+        {% site_logo_img 34 %}
+        <span>{% if not site_logo.includes_name %}{{ SITE_NAME }}{% endif %}<small>Owner portal</small></span>
       </a>
       <form class="nav-search" method="get" action="{% url 'search' %}" role="search"><label for="nav-search-q" class="sr-only">Search the portal</label><input id="nav-search-q" type="search" name="q" placeholder="Search" maxlength="100" autocomplete="off" value="{% if request.resolver_match.url_name == 'search' %}{{ request.GET.q|truncatechars:100 }}{% endif %}"><button type="submit" aria-label="Search">{% icon "search" %}</button></form>
       <nav class="nav">
@@ -50,7 +50,7 @@
     <div class="main">
       <header class="topbar">
         <button type="button" class="menu-button" data-nav-toggle aria-controls="sidebar" aria-expanded="false">{% icon "menu" %}<span>Menu</span></button>
-        <a class="brand" href="{% url 'home' %}"><span class="brand-mark"><svg aria-hidden="true"><use href="{% static 'img/icons.svg' %}#leaf"></use></svg></span><span>{{ SITE_NAME }}</span></a>
+        <a class="brand" href="{% url 'home' %}">{% site_logo_img 30 %}{% if not site_logo.includes_name %}<span>{{ SITE_NAME }}</span>{% endif %}</a>
         <a class="topbar-search" href="{% url 'search' %}">{% icon "search" %}<span class="sr-only">Search</span></a>
         {% feature_on "help" as help_on %}{% if help_on and user|can:"help.view" %}<a class="topbar-help" href="{% url 'help' %}">{% icon "help" %}<span class="sr-only">Help</span></a>{% endif %}
       </header>
@@ -70,7 +70,7 @@
   <main id="main" class="auth{% if login_background_url %} has-bg{% endif %}">
     {% if login_background_url %}<picture class="auth-bg"><source media="(max-width: 700px)" srcset="{{ login_background_phone_url }}"><img src="{{ login_background_url }}" alt=""></picture>{% endif %}
     <div class="auth-card">
-      <a class="auth-brand" href="{% url 'home' %}"><span class="brand-mark"><svg aria-hidden="true"><use href="{% static 'img/icons.svg' %}#leaf"></use></svg></span><span>{{ SITE_NAME }}</span></a>
+      <a class="auth-brand" href="{% url 'home' %}">{% site_logo_img 40 %}{% if not site_logo.includes_name %}<span>{{ SITE_NAME }}</span>{% endif %}</a>
 {% endif %}
         {% include "partials/messages.html" %}
         {% block body %}{% block content %}{% endblock %}{% endblock %}

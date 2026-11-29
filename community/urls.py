@@ -22,6 +22,8 @@ urlpatterns = [
     path("board/community-setup/start/", setup_views.setup_start, name="setup_start"),
     path("board/community-setup/<slug:step>/", setup_views.setup_step, name="setup_step"),
     path("board/branding/", branding_views.branding_settings, name="branding_settings"),
+    path("branding/logo/", branding_views.branding_logo, name="branding_logo"),
+    path("branding/icon-<int:size>.png", branding_views.branding_icon, name="branding_icon"),
     path(
         "branding/login-background/<int:pk>.jpg",
         branding_views.login_background_image,

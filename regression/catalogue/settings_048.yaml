@@ -1,0 +1,14 @@
+# Three settings for the association (D124 time zone, D125 logo, D126 keep every
+# record forever). Written for the release after 0.47.1.
+- feature: "Community time zone: an IANA zone chosen from a searchable list on Community details and in the setup wizard (blank follows the server's TIME_ZONE); activated for every request, background job and management command so 'today' and clock times follow it; changing it is audited (zone names only) and warns that scheduled jobs shift; the regression report falls back to it; no product code reads settings.TIME_ZONE"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_local_dates\\.py::test_", "^unit:community/tests/test_setup_wizard_guard\\.py::test_the_time_zone_logo_and_retention_choice_are_in_the_wizard", "^unit:community/tests/test_setup_wizard\\.py::test_unchanged_profile_is_not_saved_again"]
+- feature: "Logo: the default leaf mark and lockup (name as text from settings) unless the board uploads one; SVG sanitised (script-bearing, linking and entity files refused), PNG and JPEG checked, scanned and re-saved as PNG; public portal-served routes; shown in the menu, sign-in page, tab and home-screen icons, inline in HTML emails and at the top of letters, statements and reports; audited by kind and size"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:community/tests/test_logo\\.py::test_", "^unit:core/tests/test_url_matrix\\.py::test_every_named_url_is_classified", "^manual:logo in an email program and a printed letter"]
+- feature: "Keep every record forever (governing rule records.keep_forever, default off): when on the nightly scan, My items, proposals and confirmations all stop and the pages say everything is kept by the board's choice; the per-kind years stay editable; vendors' W-9s keep their own retention period; audited as a rule change; two plain answers in the wizard"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:documents/tests/test_retention\\.py::test_(keeping_everything|when_on_nothing|a_proposal_made_earlier|the_page_says_everything|the_choice_is_audited)", "^unit:operations/tests/test_vendor_onboarding\\.py::test_keeping_every_record_forever_does_not_keep_w9s"]

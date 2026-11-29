@@ -21,6 +21,7 @@
         {% if profile_changed %}<p><span class="status tone-info">Changed since the last setup</span></p>{% endif %}
         {% include "community/setup/_field.html" with f=profile_form.legal_name %}
         {% include "community/setup/_field.html" with f=profile_form.fiscal_year_start_month %}
+        {% include "community/setup/_field.html" with f=profile_form.time_zone %}
         {% include "community/setup/_field.html" with f=profile_form.signin_help_contact %}
         {% include "community/setup/_field.html" with f=profile_form.welcome_message %}
         {% include "community/setup/_field.html" with f=profile_form.arc_form_return_to %}
@@ -36,6 +37,9 @@
     {% endif %}
 
     {% if step.kind == "branding" %}
+      <section class="card setup-group"><h2>Logo</h2>
+        <p data-testid="setup-logo-state">{% if logo.is_default %}<span class="status tone-neutral">Default</span> The leaf logo in the brand green is used in the menu, on the sign-in page, in emails and on letters.{% else %}<span class="status tone-success">Your logo</span> Your uploaded logo is used everywhere the default would be.{% endif %}</p>
+      </section>
       <section class="card setup-group"><h2>Sign-in page picture</h2>
         <dl class="kv">{% for variant, bg in backgrounds.items %}<dt>{% if variant == "phone" %}Phone{% else %}Desktop and tablet{% endif %}</dt><dd>{% if bg %}<span class="status tone-success">Set</span>{% else %}<span class="status tone-neutral">Not set</span> (a plain background is shown){% endif %}</dd>{% endfor %}</dl>
         <p class="small muted">Pictures are uploaded and checked on the Branding page. Nothing here needs a decision if the plain sign-in page is fine.</p>

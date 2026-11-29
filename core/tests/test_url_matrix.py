@@ -41,6 +41,8 @@ PUBLIC = {
     "invite_accept",
     "account_setup_expired",
     "login_background_image",
+    "branding_logo",
+    "branding_icon",
     # Can't sign in? (D62): the guided help and its steps are sign-in steps.
     # They show no portal data and nothing about any account (tested below);
     # the setup-link form answers every address the same way.

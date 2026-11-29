@@ -188,7 +188,9 @@ def summary(since, *, order: str = "count", limit: int | None = None) -> list[di
 
 
 def site_tz() -> zoneinfo.ZoneInfo:
-    return zoneinfo.ZoneInfo(settings.TIME_ZONE)
+    from community import site_time
+
+    return zoneinfo.ZoneInfo(site_time.name())
 
 
 def technical(row: dict) -> str:
@@ -202,7 +204,7 @@ def technical(row: dict) -> str:
     release = row["release"] or "unknown"
     return (
         f"{row['exc_type']}{where} ({row['method']} {route}), HTTP {row['status']}, "
-        f"release {release}, {first:%H:%M}\u2013{last:%H:%M} ({settings.TIME_ZONE})"
+        f"release {release}, {first:%H:%M}\u2013{last:%H:%M} ({tz.key})"
     )
 
 

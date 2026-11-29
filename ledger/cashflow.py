@@ -560,4 +560,4 @@ def pdf(forecast: Forecast, *, title: str) -> bytes:
                 f"{_dollars(r.reserve_close):>16}{_dollars(r.reserve_target):>14}  {flag}",
             )
         )
-    return pdf_.render(paragraphs, title=title)
+    return pdf_.render(paragraphs, title=title, logo_pt=30)

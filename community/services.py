@@ -1498,16 +1498,22 @@ def update_profile(
     arc_form_return_to: str | None = None,
     arc_form_conditions: str | None = None,
     signin_help_contact: str | None = None,
+    time_zone: str | None = None,
     actor,
     request: HttpRequest | None = None,
 ):
+    from community import site_time
     from community.models import CommunityProfile
 
     _authorize(actor, "community.manage_rules")
     if not 1 <= int(fiscal_year_start_month) <= 12:
         raise CommunityError("The fiscal year must start in month 1-12.")
+    time_zone = (time_zone or "").strip()
+    if time_zone and not site_time.is_valid(time_zone):
+        raise CommunityError("Choose a time zone from the list, e.g. America/Chicago.")
     with transaction.atomic():
         profile = CommunityProfile.get()
+        old_zone = site_time.name()
         profile.legal_name = legal_name.strip()[:200] or profile.legal_name
         profile.fiscal_year_start_month = int(fiscal_year_start_month)
         if welcome_message is not None:
@@ -1518,7 +1524,17 @@ def update_profile(
             profile.arc_form_conditions = arc_form_conditions.strip()[:3000]
         if signin_help_contact is not None:
             profile.signin_help_contact = " ".join(signin_help_contact.split())[:200]
+        if time_zone and time_zone != old_zone:
+            profile.time_zone = time_zone
+            _audit(
+                "community.time_zone_changed",
+                actor=actor,
+                request=request,
+                target=profile,
+                metadata={"from": old_zone, "to": time_zone},
+            )
         profile.save()
+        site_time.reset()
         _audit(
             "community.profile_changed", actor=actor, request=request, target=profile, metadata={}
         )

@@ -219,7 +219,7 @@ def notice_letter(v: Violation) -> bytes:
         ("normal", ""),
         ("small", "No fine has been assessed by this notice."),
     ]
-    return pdf.render(body, title=f"Violation notice {v.pk}")
+    return pdf.render(body, title=f"Violation notice {v.pk}", logo_pt=40)
 
 
 def set_follow_up(violation: Violation, on, *, actor, request=None) -> Violation:

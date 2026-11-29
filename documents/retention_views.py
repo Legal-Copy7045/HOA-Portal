@@ -27,6 +27,7 @@ def _page(request, *, errors=None, reason=""):
         "documents/records_retention.html",
         {
             "schedule": retention.schedule(),
+            "keep_forever": retention.keep_forever(),
             "preview": retention.preview(),
             "requests": retention.pending_requests(),
             "holds": retention.active_holds().select_related("document", "placed_by"),

@@ -81,3 +81,18 @@ class EmailUnavailableMiddleware:
             label_error(request, EMAIL_UNAVAILABLE)
             return render(request, "email_unavailable.html", status=503)
         return None
+
+
+class CommunityTimeZoneMiddleware:
+    """Every request runs in the community's time zone (D124), so "today",
+    times shown on pages and in emails sent from the request are the
+    association's, whatever the server's clock says."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request: HttpRequest) -> HttpResponse:
+        from community import site_time
+
+        with site_time.active():
+            return self.get_response(request)

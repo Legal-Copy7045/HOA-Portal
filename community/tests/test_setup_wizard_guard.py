@@ -135,3 +135,33 @@ def test_the_server_step_shows_the_outbound_firewall(client, board):
         host_security={"egress": "active", "egress_networks": "2"}
     )
     assert "On for 2 portal network(s)" in _page(client, "server")
+
+
+def test_the_time_zone_logo_and_retention_choice_are_in_the_wizard(client, board):
+    """D124-D126: the community's time zone (a searchable list), the logo and
+    the keep-everything-forever choice each have a place in the wizard."""
+    page = _page(client, "community")
+    assert 'name="time_zone"' in page and '<datalist id="time_zone-zones">' in page
+    assert "America/New_York" in page and "Asia/Tokyo" in page
+    # Saving the step with another zone changes it (audited) and warns.
+    response = client.post(
+        reverse("setup_step", args=["community"]),
+        {
+            "legal_name": "Oak Creek Farms HOA",
+            "fiscal_year_start_month": "1",
+            "time_zone": "America/Chicago",
+        },
+        follow=True,
+    )
+    assert "The time zone changed from America/New_York to America/Chicago" in html.unescape(
+        response.content.decode()
+    )
+    branding_page = _page(client, "branding")
+    assert 'data-testid="setup-logo-state"' in branding_page and "Default" in branding_page
+    records = _page(client, "records")
+    assert "records.keep_forever" in records
+    assert "Keep everything forever (no disposal)" in records
+    assert "Follow the retention schedule" in records
+    assert "Keep every record forever" in records
+    # W-9s keep their own period: the help text says so.
+    assert "does not apply to W-9s" in records or "W-9" in _page(client, "vendors")

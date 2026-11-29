@@ -75,3 +75,16 @@ def _fresh_service_credentials():
     credentials.forget()
     yield
     credentials.forget()
+
+
+@pytest.fixture(autouse=True)
+def _fresh_community_settings():
+    """The community's time zone (D124) and logo (D125) are remembered for a
+    few seconds per process: every test starts and ends with nothing remembered."""
+    from community import branding, site_time
+
+    site_time.reset()
+    branding._forget_logo()
+    yield
+    site_time.reset()
+    branding._forget_logo()

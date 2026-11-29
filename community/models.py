@@ -497,6 +497,9 @@ class CommunityProfile(models.Model):
     # Who owners contact about sign-in trouble (UX review): shown on the
     # sign-in help page, which anyone can open, so association contacts only.
     signin_help_contact = models.CharField(max_length=200, blank=True)
+    # The association's IANA time zone (D124); blank follows the server's
+    # TIME_ZONE setting. Everything that computes "today" runs in it.
+    time_zone = models.CharField(max_length=64, blank=True)
     # Letters and statements (Milestone 4): set by the board, never hard-coded.
     letterhead = models.TextField(
         blank=True, help_text="Lines at the top of letters, e.g. name, c/o manager, address, email."
@@ -669,6 +672,33 @@ class LoginBackground(models.Model):
 
     def __str__(self) -> str:
         return f"login background #{self.pk}"
+
+
+class BrandLogo(models.Model):
+    """The association's logo (D125). The newest row is the one used;
+    removing it ("use the default") adds a row with no file, so the history is
+    kept. ``file`` is a sanitised SVG or a re-encoded PNG (never the original
+    bytes); ``raster`` is the PNG that letters, PDFs, emails and app icons use
+    (the same file for a PNG or JPEG upload, an optional second upload for an
+    SVG, since the portal ships no SVG renderer)."""
+
+    file = models.FileField(upload_to=_branding_key, max_length=200, blank=True)
+    content_type = models.CharField(max_length=40, blank=True)
+    raster = models.FileField(upload_to=_branding_key, max_length=200, blank=True)
+    # The picture already contains the association's name, so none is printed beside it.
+    includes_name = models.BooleanField(default=False)
+    width = models.PositiveIntegerField(default=0)
+    height = models.PositiveIntegerField(default=0)
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    uploaded_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-uploaded_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"logo #{self.pk}"
 
 
 class ContactKind(models.TextChoices):

@@ -692,3 +692,21 @@ def test_the_portal_vendor_key_is_not_removed_while_documents_are_held(w, settin
     with pytest.raises(credentials.CredentialError, match="cannot be removed"):
         credentials.clear(admin, "vendor_key")
     assert credentials.get("VENDOR_DOCUMENT_KEY")
+
+
+def test_keeping_every_record_forever_does_not_keep_w9s(w):
+    """D126: a W-9 holds a tax ID number, so it keeps its own period
+    (vendor.w9_retention_years) even when the board keeps every other record forever."""
+    from community import services as community
+    from core.policy import SYSTEM
+
+    _, rnd = invite(w)
+    fill_and_submit(rnd)
+    w9 = VendorFile.objects.get(round=rnd, kind="w9")
+    vo.decline(rnd, reason="No", actor=w["b1"])
+    community.set_rule(key="records.keep_forever", value="true", citation="t", actor=SYSTEM)
+    later = datetime.date(timezone.localdate().year + 5, 1, 1)
+    assert [r["file"].pk for r in vo.retention_due(on=later)] == [w9.pk]
+    from community.rules import REGISTRY
+
+    assert "Not changed by keeping everything forever" in REGISTRY["vendor.w9_retention_years"].help

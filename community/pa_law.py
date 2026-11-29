@@ -699,6 +699,15 @@ _RETENTION_GUIDES = {
         "0 (forever): Board records policy, resolution 2027-03.",
     ),
 }
+GUIDES["records.keep_forever"] = Guide(
+    BOARD,
+    f"Not required or forbidden by the Act ({ACT} § 5316 lists records an association must "
+    "keep, some permanently, and sets no date for disposal). Keeping records forever is "
+    "allowed; the cost is storage, and old records can be asked for in a dispute. Personal "
+    "data in them (for example tax ID numbers on W-9s) is the reason vendors' W-9s keep their "
+    "own period.",
+    "Keep everything forever: Board records policy, resolution 2027-03.",
+)
 for _category, (_source, _law, _example) in _RETENTION_GUIDES.items():
     GUIDES[f"records.keep_years.{_category}"] = Guide(_source, _law, _example)
 
@@ -850,7 +859,8 @@ GUIDES["vendor.w9_retention_years"] = Guide(
     f"Not set by the Act ({ACT} § 5316 only requires the association to keep its records). "
     "IRS record-keeping guidance asks payers to keep information-return records for at least "
     "3 years and employment tax records for 4; the tax preparer should confirm the period. W-9s "
-    "carry tax identification numbers, so keeping them no longer than needed reduces risk.",
+    "carry tax identification numbers, so keeping them no longer than needed reduces risk. "
+    "Keeping every other record forever (Document retention) does not apply to W-9s.",
     "4 years after the last 1099 year: Board records retention policy, resolution 2027-02.",
 )
 

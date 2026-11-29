@@ -13,7 +13,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from community import forms, services
+from community import forms, services, site_time
 from community.models import (
     BoardSeat,
     Lot,
@@ -636,6 +636,7 @@ def community_settings(request):
                     "arc_form_return_to": profile.arc_form_return_to,
                     "arc_form_conditions": profile.arc_form_conditions,
                     "signin_help_contact": profile.signin_help_contact,
+                    "time_zone": site_time.name(),
                 }
             ),
             "areas": CommonArea.objects.all(),
@@ -752,10 +753,14 @@ def community_profile_save(request):
     back = reverse("community_settings")
     if not form.is_valid():
         return _invalid(request, form, back)
+    before = site_time.name()
     try:
         services.update_profile(actor=request.user, request=request, **form.cleaned_data)
     except CommunityError as exc:
         return _failed(request, exc, back)
+    notice = site_time.change_notice(before, site_time.name())
+    if notice:
+        messages.warning(request, notice)
     return _done(request, "Community profile saved.", back)
 
 
