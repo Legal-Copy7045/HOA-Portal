@@ -48,6 +48,7 @@ from ledger.bankfeeds.base import (
     clean_description,
     clean_text,
     exact_cents,
+    last_four,
 )
 from ledger.bankfeeds.models import (
     ImportKind,
@@ -197,11 +198,13 @@ def headers_and_sample(imp: StatementImport, sample: int = 5):
     return headers, [[clean_description(c, 60) for c in r] for r in rows[1 : 1 + sample]]
 
 
-def _line_id(prefix: str, posted, amount, description, seen: dict) -> str:
+def _line_id(prefix: str, posted, amount, description, seen: dict, check: str = "") -> str:
     """The id csvfile has always given a line: a hash of date, amount and
     description plus how often that line already appeared in the file, so a
     re-imported file adds nothing twice and two identical deposits count."""
     key = f"{posted.isoformat()}|{amount}|{description.casefold()}"
+    if check:
+        key += f"|#{check}"  # two checks for the same amount on one day are two lines
     n = seen.get(key, 0)
     seen[key] = n + 1
     return f"{prefix}:{hashlib.sha256(f'{key}|{n}'.encode()).hexdigest()[:48]}"
@@ -217,6 +220,8 @@ def check_mapping(mapping: dict, columns: int) -> dict:
             raise BankFeedError("Choose the columns from the list.")
         out[key] = int(value)
     out["flip"] = bool(mapping.get("flip"))
+    if mapping.get("date_format") in DATE_FORMAT_LABELS:
+        out["date_format"] = mapping["date_format"]
     if "date" not in out or "description" not in out:
         raise BankFeedError("Choose the date and description columns.")
     money = ["amount"] if "amount" in out else ["debit", "credit"]
@@ -225,23 +230,98 @@ def check_mapping(mapping: dict, columns: int) -> dict:
     if "amount" in out:
         out.pop("debit", None)
         out.pop("credit", None)
-    used = [v for k, v in out.items() if k != "flip"]
+    used = [v for k, v in out.items() if k not in ("flip", "date_format")]
     if any(c < 0 or c >= columns for c in used) or len(set(used)) != len(used):
         raise BankFeedError("Choose a different column for each part.")
     return out
 
 
-def parse_rows(rows: list[list[str]], mapping: dict, prefix: str) -> tuple[list[Parsed], int]:
-    """(lines, rows skipped). Rows without a valid date or amount (totals,
-    notes) are skipped and counted."""
+# The date formats a bank file may use. A file's format is decided from the
+# whole date column, never line by line (owner, 2026-11-29: "It's imperative
+# we don't have them in the wrong months"): every date in the column must
+# read in that one format; a column that two formats read differently (all
+# days 12 or less: 03/04/2026) is shown with its interpretation and must be
+# confirmed; a column no single format reads is refused.
+DATE_FORMATS = (
+    ("%Y-%m-%d", "year-month-day (2026-03-04)"),
+    ("%Y/%m/%d", "year/month/day (2026/03/04)"),
+    ("%Y%m%d", "yearmonthday (20260304)"),
+    ("%m/%d/%Y", "month/day/year (03/04/2026 is March 4)"),
+    ("%d/%m/%Y", "day/month/year (03/04/2026 is 3 April)"),
+    ("%m/%d/%y", "month/day/2-digit year (03/04/26 is March 4)"),
+    ("%d/%m/%y", "day/month/2-digit year (03/04/26 is 3 April)"),
+    ("%m-%d-%Y", "month-day-year (03-04-2026 is March 4)"),
+    ("%d-%m-%Y", "day-month-year (03-04-2026 is 3 April)"),
+    ("%d.%m.%Y", "day.month.year (03.04.2026 is 3 April)"),
+    ("%b %d, %Y", "month name (Mar 4, 2026)"),
+    ("%d %b %Y", "day and month name (4 Mar 2026)"),
+)
+DATE_FORMAT_LABELS = dict(DATE_FORMATS)
+
+
+def _read_date(fmt: str, text: str) -> datetime.date | None:
+    try:
+        return datetime.datetime.strptime(text, fmt).date()
+    except ValueError:
+        return None
+
+
+@dataclass
+class DateReading:
+    fmt: str
+    ambiguous: bool
+    alternatives: list[str]
+    example: str = ""
+    example_read: datetime.date | None = None
+
+    @property
+    def label(self) -> str:
+        return DATE_FORMAT_LABELS[self.fmt]
+
+
+def detect_date_format(values: list[str], preferred: str | None = None) -> DateReading:
+    """The one format the whole date column is written in. Raises
+    BankFeedError for a column no single format reads (mixed formats)."""
+    texts = [" ".join((v or "").split())[:30] for v in values]
+    datelike = [t for t in texts if t and any(_read_date(f, t) for f, _ in DATE_FORMATS)]
+    if not datelike:
+        raise BankFeedError("No dates were found in the column chosen for the date.")
+    fits = [f for f, _ in DATE_FORMATS if all(_read_date(f, t) for t in datelike)]
+    if not fits:
+        raise BankFeedError(
+            "The date column mixes date formats (for example day/month and month/day, or "
+            "two ways of writing the year), so the months cannot be trusted. Export the "
+            "statement again from the bank, or fix the file, and import it again."
+        )
+    readings = {f: tuple(_read_date(f, t) for t in datelike) for f in fits}
+    differ = [f for f in fits if readings[f] != readings[fits[0]]]
+    chosen = preferred if preferred in fits else fits[0]
+    alternatives = [f for f in fits if readings[f] != readings[chosen]]
+    example = next((t for t in datelike if len({_read_date(f, t) for f in fits}) > 1), datelike[0])
+    return DateReading(
+        fmt=chosen,
+        ambiguous=bool(differ),
+        alternatives=alternatives,
+        example=example,
+        example_read=_read_date(chosen, example),
+    )
+
+
+def parse_rows(rows: list[list[str]], mapping: dict, prefix: str):
+    """(lines, rows skipped, the date reading). Rows without a date in the
+    column's format or without an amount (totals, notes) are skipped and
+    counted; nothing is ever given a date of its own."""
     mapping = check_mapping(mapping, max(len(r) for r in rows))
+    body = [r + [""] * (MAX_COLUMNS - len(r)) for r in rows[1:]]
+    reading = detect_date_format([r[mapping["date"]] for r in body], mapping.get("date_format"))
     out: list[Parsed] = []
     seen: dict = {}
     skipped = 0
-    for n, row in enumerate(rows[1:], start=2):
-        cells = row + [""] * (MAX_COLUMNS - len(row))
+    for n, cells in enumerate(body, start=2):
+        posted = _read_date(reading.fmt, " ".join(cells[mapping["date"]].split())[:30])
         try:
-            posted = csvfile.parse_date(cells[mapping["date"]])
+            if posted is None:
+                raise BankFeedError("No date.")
             if "amount" in mapping:
                 amount = exact_cents(cells[mapping["amount"]])
             else:
@@ -264,6 +344,7 @@ def parse_rows(rows: list[list[str]], mapping: dict, prefix: str) -> tuple[list[
             except BankFeedError:
                 balance = None
         check = clean_text(cells[mapping["check"]], 12) if "check" in mapping else ""
+        check = check if check.isdigit() else ""
         description = clean_description(cells[mapping["description"]])
         out.append(
             Parsed(
@@ -271,14 +352,14 @@ def parse_rows(rows: list[list[str]], mapping: dict, prefix: str) -> tuple[list[
                 posted_on=posted,
                 amount_cents=amount,
                 description=description,
-                bank_id=_line_id(prefix, posted, amount, description, seen),
-                check_number=check if check.isdigit() else "",
+                bank_id=_line_id(prefix, posted, amount, description, seen, check),
+                check_number=check,
                 balance_cents=balance,
             )
         )
     if not out:
         raise BankFeedError("No lines with a date and an amount were found with those columns.")
-    return out, skipped
+    return out, skipped, reading
 
 
 def parse_ofx(imp: StatementImport, data: bytes) -> tuple[list[Parsed], int, BalanceInfo | None]:
@@ -355,6 +436,7 @@ def parse_pdf_reading(result: dict) -> dict:
         )
         description = clean_description(x.get("description"))
         check = clean_text(x.get("check_number"), 12)
+        check = check if check.isdigit() else ""
         try:
             balance = exact_cents(x.get("balance")) if x.get("balance") not in (None, "") else None
         except BankFeedError:
@@ -371,8 +453,8 @@ def parse_pdf_reading(result: dict) -> dict:
                 posted_on=posted,
                 amount_cents=amount,
                 description=description,
-                bank_id=_line_id("pdf", posted, amount, description, seen),
-                check_number=check if check.isdigit() else "",
+                bank_id=_line_id("pdf", posted, amount, description, seen, check),
+                check_number=check,
                 balance_cents=balance,
                 problem=problem,
             )
@@ -384,6 +466,7 @@ def parse_pdf_reading(result: dict) -> dict:
         "closing": figures["closing_balance"],
         "lines": lines,
         "skipped": skipped,
+        "last_four": last_four(result.get("account_last_four")),
     }
 
 
@@ -391,22 +474,30 @@ def parse_pdf_reading(result: dict) -> dict:
 
 
 def _store_preview(imp: StatementImport, lines: list[Parsed], skipped: int) -> None:
-    """Replace the draft lines and flag duplicates."""
+    """Replace the draft lines and flag duplicates (D113, owner 2026-11-29).
+
+    A duplicate is the same bank id, or the same account, posted date,
+    amount, description and check number, counted: two identical $40 lines
+    on one day in the file and one already in the books give one duplicate
+    and one new line. The same amount and text on another date is never a
+    duplicate. A line with the same date and amount as a SimpleFIN line
+    whose text differs is a *possible* duplicate. Duplicates start unticked
+    and are shown; a person decides each one."""
     imp.lines.all().delete()
     conn = imp.connection
-    existing = BankTransaction.objects.filter(connection=conn)
+    existing = BankTransaction.objects.filter(connection=conn, void__isnull=True)
     by_id = dict(
         existing.filter(bank_id__in=[x.bank_id for x in lines]).values_list("bank_id", "pk")
     )
     days = {x.posted_on for x in lines}
     by_text: dict = defaultdict(list)
     by_feed: dict = defaultdict(list)
-    for pk, day, cents, text, source in existing.filter(posted_on__in=days).values_list(
-        "pk", "posted_on", "amount_cents", "description", "source"
+    for pk, day, cents, text, check, source in (
+        existing.filter(posted_on__in=days)
+        .order_by("id")
+        .values_list("pk", "posted_on", "amount_cents", "description", "check_number", "source")
     ):
-        if pk in by_id.values():
-            continue
-        by_text[(day, cents, (text or "").casefold())].append(pk)
+        by_text[(day, cents, (text or "").casefold(), check or "")].append(pk)
         if source == BankTransactionSource.SIMPLEFIN:
             by_feed[(day, cents)].append(pk)
     taken: set[int] = set()
@@ -421,12 +512,22 @@ def _store_preview(imp: StatementImport, lines: list[Parsed], skipped: int) -> N
 
     rows, dups = [], 0
     for x in lines:
+        kind = ""
         dup = by_id.get(x.bank_id)
-        if dup is None:
-            dup = take(by_text[(x.posted_on, x.amount_cents, x.description.casefold())])
-        if dup is None:
+        if dup is not None and dup in taken:
+            dup = None
+        if dup is not None:
+            taken.add(dup)
+        else:
+            key = (x.posted_on, x.amount_cents, x.description.casefold(), x.check_number)
+            dup = take(by_text[key])
+        if dup is not None:
+            kind = "same"
+        else:
             dup = take(by_feed[(x.posted_on, x.amount_cents)])
+            kind = "possible" if dup is not None else ""
         dups += dup is not None
+        closed = _closed_problem(x.posted_on)
         rows.append(
             StatementImportLine(
                 statement=imp,
@@ -439,15 +540,105 @@ def _store_preview(imp: StatementImport, lines: list[Parsed], skipped: int) -> N
                 balance_cents=x.balance_cents,
                 bank_id=x.bank_id,
                 duplicate_of_id=dup,
-                problem=x.problem,
-                include=dup is None and not x.problem,
+                duplicate_kind=kind,
+                problem=x.problem or closed,
+                include=dup is None and not x.problem and not closed,
             )
         )
     StatementImportLine.objects.bulk_create(rows)
     imp.status = ImportStatus.PREVIEW
     imp.skipped = skipped
     imp.duplicates = dups
-    imp.save(update_fields=["status", "skipped", "duplicates"])
+    imp.save(update_fields=["status", "skipped", "duplicates", "mapping"])
+
+
+def _closed_problem(day: datetime.date) -> str:
+    from ledger.books.periods import is_closed
+
+    if is_closed(day):
+        return "In a closed month: the board reopens it first (Month and year close)"
+    return ""
+
+
+# --- What a person must see before importing ------------------------------------------------
+
+
+def month_summary(imp: StatementImport) -> list[dict]:
+    """Per month: the file's lines and total, what will be imported, and
+    what the account already holds then (so a wrong-month file stands out)."""
+    lines = list(imp.lines.all())
+    months: dict = {}
+    for x in lines:
+        key = x.posted_on.replace(day=1)
+        m = months.setdefault(
+            key, {"month": key, "count": 0, "total": 0, "in_count": 0, "in_total": 0}
+        )
+        m["count"] += 1
+        m["total"] += x.amount_cents
+        if x.include:
+            m["in_count"] += 1
+            m["in_total"] += x.amount_cents
+    for key, m in months.items():
+        end = (key + datetime.timedelta(days=32)).replace(day=1) - datetime.timedelta(days=1)
+        held = BankTransaction.objects.filter(
+            connection=imp.connection, void__isnull=True, posted_on__range=(key, end)
+        ).exclude(statement_import=imp)
+        m["held_count"] = held.count()
+        m["held_total"] = sum(held.values_list("amount_cents", flat=True))
+        m["same_as_held"] = m["held_count"] >= 3 and (
+            m["held_count"] == m["count"] or m["held_total"] == m["total"]
+        )
+    return [months[k] for k in sorted(months)]
+
+
+def warnings(imp: StatementImport) -> list[str]:
+    """What a person confirms explicitly before importing (none blocks)."""
+    out: list[str] = []
+    lines = list(imp.lines.all())
+    if not lines:
+        return out
+    first, last = min(x.posted_on for x in lines), max(x.posted_on for x in lines)
+    start = imp.chosen_start or (imp.period_start if imp.kind == ImportKind.PDF else None)
+    end = imp.chosen_end or (imp.period_end if imp.kind == ImportKind.PDF else None)
+    if start and end:
+        outside = [x for x in lines if not start <= x.posted_on <= end]
+        if outside:
+            out.append(
+                f"{len(outside)} line(s) are dated outside the statement period you chose "
+                f"({start:%b %-d, %Y} to {end:%b %-d, %Y}): is this the right file?"
+            )
+    held = BankTransaction.objects.filter(
+        connection=imp.connection, void__isnull=True, posted_on__range=(first, last)
+    ).exclude(statement_import=imp)
+    if held.exists():
+        out.append(
+            f"The account already has {held.count()} line(s) between {first:%b %-d, %Y} and "
+            f"{last:%b %-d, %Y} (from the feed or an earlier import): this file overlaps them."
+        )
+    for m in month_summary(imp):
+        if m["same_as_held"]:
+            out.append(
+                f"{m['month']:%B %Y} already has {m['held_count']} line(s) totalling "
+                f"{_money(m['held_total'])} for this account, like this file: likely the same "
+                "statement twice."
+            )
+    dups = sum(1 for x in lines if x.duplicate_of_id)
+    if dups and dups * 2 >= len(lines):
+        out.append(f"{dups} of {len(lines)} lines look like lines already in the books.")
+    if imp.mapping.get("date_ambiguous"):
+        example = imp.mapping.get("date_example") or ["", ""]
+        out.append(
+            "The dates could be read two ways. They are read as "
+            f"{DATE_FORMAT_LABELS.get(imp.mapping.get('date_format'), '')}: "
+            f"{example[0]} is {example[1]}. Choose the columns again to change it."
+        )
+    return out
+
+
+def _money(cents: int) -> str:
+    from core.money import format_cents
+
+    return format_cents(cents)
 
 
 def _open(imp: StatementImport) -> StatementImport:
@@ -457,7 +648,9 @@ def _open(imp: StatementImport) -> StatementImport:
     return imp
 
 
-def start(conn, upload, *, actor, request=None) -> StatementImport:
+def start(
+    conn, upload, *, actor, request=None, chosen_start=None, chosen_end=None
+) -> StatementImport:
     """Store the uploaded statement as evidence and read what can be read
     straight away (OFX, PDF, a CSV or Excel file with remembered columns)."""
     from documents.services import DocumentError
@@ -481,7 +674,15 @@ def start(conn, upload, *, actor, request=None) -> StatementImport:
     from documents.attachments import attach
 
     with transaction.atomic():
-        imp = StatementImport.objects.create(connection=conn, kind=kind, uploaded_by=actor)
+        if chosen_start and chosen_end and chosen_end < chosen_start:
+            raise BankFeedError("The statement period ends before it starts.")
+        imp = StatementImport.objects.create(
+            connection=conn,
+            kind=kind,
+            uploaded_by=actor,
+            chosen_start=chosen_start,
+            chosen_end=chosen_end,
+        )
         try:
             attach(imp, upload, actor=actor, label=EVIDENCE_LABEL, allowed={ext}, request=request)
         except DocumentError as exc:
@@ -499,7 +700,7 @@ def start(conn, upload, *, actor, request=None) -> StatementImport:
         if kind != ImportKind.CSV and kind != ImportKind.XLSX:
             discard(imp, actor=actor, request=request)
         raise
-    return imp
+    return StatementImport.objects.get(pk=imp.pk)
 
 
 def _read(imp: StatementImport, *, actor) -> None:
@@ -523,11 +724,10 @@ def _read(imp: StatementImport, *, actor) -> None:
             rows = table_rows(imp)
             if remembered is not None:
                 try:
-                    lines, skipped = parse_rows(rows, remembered.mapping, imp.kind)
+                    lines, skipped, reading = parse_rows(rows, remembered.mapping, imp.kind)
                 except BankFeedError:
                     return  # the columns changed: the person chooses them again
-                imp.mapping = remembered.mapping
-                imp.save(update_fields=["mapping"])
+                imp.mapping = _with_reading(remembered.mapping, reading)
                 _store_preview(imp, lines, skipped)
             return
         if imp.kind == ImportKind.OFX:
@@ -544,8 +744,18 @@ def _read(imp: StatementImport, *, actor) -> None:
         imp.period_end = reading["period_end"]
         imp.opening_cents = reading["opening"]
         imp.closing_cents = reading["closing"]
+        imp.mapping = {"account_last_four": reading["last_four"]}
         imp.save(update_fields=["period_start", "period_end", "opening_cents", "closing_cents"])
         _store_preview(imp, reading["lines"], reading["skipped"])
+
+
+def _with_reading(mapping: dict, reading) -> dict:
+    return {
+        **mapping,
+        "date_format": reading.fmt,
+        "date_ambiguous": reading.ambiguous,
+        "date_example": [reading.example, f"{reading.example_read:%B %-d, %Y}"],
+    }
 
 
 def set_mapping(imp: StatementImport, mapping: dict, *, actor, request=None) -> StatementImport:
@@ -556,10 +766,10 @@ def set_mapping(imp: StatementImport, mapping: dict, *, actor, request=None) -> 
         raise BankFeedError("Only CSV and Excel files have columns to choose.")
     with transaction.atomic():
         imp = _open(imp)
-        lines, skipped = parse_rows(table_rows(imp), mapping, imp.kind)
+        lines, skipped, reading = parse_rows(table_rows(imp), mapping, imp.kind)
         clean = check_mapping(mapping, MAX_COLUMNS)
-        imp.mapping = clean
-        imp.save(update_fields=["mapping"])
+        clean["date_format"] = reading.fmt
+        imp.mapping = _with_reading(clean, reading)
         StatementMapping.objects.update_or_create(
             connection=imp.connection,
             kind=imp.kind,
@@ -609,6 +819,7 @@ def set_figures(
                 problem = "Outside the statement period"
             else:
                 problem = ""
+            problem = problem or _closed_problem(line.posted_on)
             if problem != line.problem:
                 line.problem = problem
                 line.include = line.include and not problem
@@ -671,6 +882,16 @@ def problems(imp: StatementImport) -> list[str]:
         out.append("The file has not passed the malware scan yet; try again in a few minutes.")
     if imp.lines.filter(include=True).exclude(problem="").exists():
         out.append("A ticked line has a problem (shown beside it): untick it or fix the period.")
+    read_four = (imp.mapping or {}).get("account_last_four") or ""
+    if (
+        read_four
+        and imp.connection.account_last_four
+        and read_four != imp.connection.account_last_four
+    ):
+        out.append(
+            f"The statement is for the account ending {read_four}, not "
+            f"{imp.connection.account_last_four}: choose the right account and upload it again."
+        )
     check = balance_check(imp)
     if check["applies"]:
         if imp.period_start is None or imp.period_end is None:
@@ -685,9 +906,12 @@ def problems(imp: StatementImport) -> list[str]:
     return out
 
 
-def commit(imp: StatementImport, *, actor, request=None) -> dict:
-    """A person confirms the preview: the included lines are stored."""
+def commit(imp: StatementImport, *, actor, request=None, confirm_warnings: bool = False) -> dict:
+    """A person confirms the preview: the included lines are stored as one
+    append-only batch. Warnings (wrong period, overlap, mostly duplicates,
+    dates read one of two ways) must be confirmed explicitly."""
     from ledger.bankfeeds import services
+    from ledger.bankfeeds.models import ImportBatch
 
     require(actor, "bank_feed.import")
     with transaction.atomic():
@@ -695,24 +919,58 @@ def commit(imp: StatementImport, *, actor, request=None) -> dict:
         blocked = problems(imp)
         if blocked:
             raise BankFeedError(" ".join(blocked))
-        lines = list(imp.lines.filter(include=True, problem=""))
-        infos = [
-            TransactionInfo(
-                bank_id=x.bank_id,
-                posted_on=x.posted_on,
-                amount_cents=x.amount_cents,
-                description=x.description,
-                check_number=x.check_number,
+        warned = warnings(imp)
+        if warned and not confirm_warnings:
+            raise BankFeedError(
+                "Check the warnings above and tick that you have, then import: " + " ".join(warned)
             )
-            for x in lines
-        ]
+        lines = list(imp.lines.filter(include=True, problem=""))
+        live = set(
+            BankTransaction.objects.filter(
+                connection=imp.connection, bank_id__in=[x.bank_id for x in lines]
+            ).values_list("bank_id", flat=True)
+        )
+        infos = []
+        for x in lines:
+            bank_id = x.bank_id
+            if bank_id in live:
+                # A person included a line flagged as already in the books: it
+                # is a separate transaction, so it gets its own id.
+                bank_id = f"{bank_id[:230]}~i{imp.pk}-{x.row}"
+            infos.append(
+                TransactionInfo(
+                    bank_id=bank_id,
+                    posted_on=x.posted_on,
+                    amount_cents=x.amount_cents,
+                    description=x.description,
+                    check_number=x.check_number,
+                )
+            )
         source = SOURCE[imp.kind]
         new, seen = services.store_lines(
             imp.connection, infos, source=source, actor=actor, statement=imp
         )
         balance = _closing_balance(imp, lines)
         if balance is not None:
-            services.store_balance(imp.connection, balance, source)
+            services.store_balance(imp.connection, balance, source, statement=imp)
+        stored = list(
+            BankTransaction.objects.filter(statement_import=imp).values_list(
+                "posted_on", "amount_cents"
+            )
+        )
+        att = evidence(imp)
+        ImportBatch.objects.create(
+            statement=imp,
+            connection=imp.connection,
+            sha256=att.sha256 if att else "",
+            line_count=len(stored),
+            money_in_cents=sum(c for _d, c in stored if c > 0),
+            money_out_cents=sum(c for _d, c in stored if c < 0),
+            first_date=min((d for d, _c in stored), default=None),
+            last_date=max((d for d, _c in stored), default=None),
+            warnings=warned,
+            committed_by=_user(actor),
+        )
         conn = imp.connection
         imp.status = ImportStatus.COMMITTED
         imp.committed_by = _user(actor)

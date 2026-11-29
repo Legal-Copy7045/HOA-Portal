@@ -211,7 +211,14 @@ def bank_import(request):
         messages.error(request, "Choose a statement file (CSV, Excel, OFX, QFX or PDF).")
         return redirect("bank_feed")
     try:
-        imp = imports.start(conn, upload, actor=request.user, request=request)
+        imp = imports.start(
+            conn,
+            upload,
+            actor=request.user,
+            request=request,
+            chosen_start=_date(request.POST.get("period_start")),
+            chosen_end=_date(request.POST.get("period_end")),
+        )
     except BankFeedError as exc:
         messages.error(request, str(exc))
         return redirect("bank_feed")
@@ -242,6 +249,8 @@ def _cents(value):
 @login_required
 def bank_import_review(request, pk):
     imp = _import(request, pk)
+    if request.method == "POST" and request.POST.get("action") in ("reverse", "request_reversal"):
+        return _reversal_action(request, imp)
     if request.method == "POST":
         policy.require(request.user, "bank_feed.import")
         action = request.POST.get("action", "")
@@ -249,6 +258,7 @@ def bank_import_review(request, pk):
             if action == "map":
                 mapping = {k: request.POST.get(f"col_{k}", "") for k, _l, _r in imports.MAP_FIELDS}
                 mapping["flip"] = request.POST.get("flip") == "1"
+                mapping["date_format"] = request.POST.get("date_format", "")
                 imports.set_mapping(imp, mapping, actor=request.user, request=request)
             elif action == "remap":
                 if imp.kind not in (ImportKind.CSV, ImportKind.XLSX):
@@ -276,7 +286,12 @@ def bank_import_review(request, pk):
                 messages.success(request, "Recorded. The statement can now be imported.")
             elif action == "commit":
                 imports.set_included(imp, request.POST.getlist("line"), actor=request.user)
-                result = imports.commit(imp, actor=request.user, request=request)
+                result = imports.commit(
+                    imp,
+                    actor=request.user,
+                    request=request,
+                    confirm_warnings=request.POST.get("confirm_warnings") == "1",
+                )
                 messages.success(
                     request,
                     f"Imported {result['new']} new line(s); {result['seen']} were already here; "
@@ -317,6 +332,8 @@ def bank_import_review(request, pk):
                     for k, label, req in imports.MAP_FIELDS
                 ],
                 "flip": bool(chosen.get("flip")),
+                "date_formats": imports.DATE_FORMATS,
+                "date_format": chosen.get("date_format", ""),
             }
         )
     else:
@@ -328,9 +345,63 @@ def bank_import_review(request, pk):
                 "problems": imports.problems(imp),
                 "included_total": sum(x.amount_cents for x in lines if x.include),
                 "included_count": sum(1 for x in lines if x.include),
+                "months": imports.month_summary(imp),
+                "warnings": imports.warnings(imp) if imp.status == ImportStatus.PREVIEW else [],
+            }
+        )
+    batch = getattr(imp, "batch", None) if imp.status == ImportStatus.COMMITTED else None
+    if batch is not None:
+        from ledger.bankfeeds import reversal
+
+        context.update(
+            {
+                "batch": batch,
+                "reversal": getattr(batch, "reversal", None),
+                "reversal_requests": list(batch.requests.all()),
+                "reverse_blockers": reversal.blockers(batch),
+                "can_reverse": policy.can(request.user, "bank_feed.reverse_import"),
+                "can_request_reversal": policy.can(request.user, "bank_feed.request_reversal"),
             }
         )
     return render(request, "ledger/bank_import_review.html", context)
+
+
+def _reversal_action(request, imp):
+    """Reverse a committed import (board), or ask for it (manager)."""
+    from ledger.bankfeeds import reversal
+
+    action = request.POST.get("action")
+    policy.require(
+        request.user,
+        "bank_feed.reverse_import" if action == "reverse" else "bank_feed.request_reversal",
+    )
+    batch = getattr(imp, "batch", None) if imp.status == ImportStatus.COMMITTED else None
+    if batch is None:
+        raise Http404
+    try:
+        if action == "reverse":
+            pending = reversal.open_requests().filter(batch=batch).first()
+            done = reversal.reverse(
+                batch,
+                reason=request.POST.get("reason", ""),
+                actor=request.user,
+                request=request,
+                from_request=pending,
+            )
+            messages.success(
+                request,
+                f"Reversed: {done.lines_voided} line(s) voided, {done.matches_undone} match(es) "
+                f"undone, {done.entries_reversed} coding entr(ies) reversed. The file is kept "
+                "as evidence; import the right statement now.",
+            )
+        else:
+            reversal.request_reversal(
+                batch, reason=request.POST.get("reason", ""), actor=request.user, request=request
+            )
+            messages.success(request, "Asked the board to reverse this import.")
+    except BankFeedError as exc:
+        messages.error(request, str(exc))
+    return redirect("bank_import_review", pk=imp.pk)
 
 
 def _guess(headers):

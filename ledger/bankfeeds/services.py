@@ -23,6 +23,7 @@ from ledger.bankfeeds import csvfile, ofx
 from ledger.bankfeeds.base import (
     AccountInfo,
     BankFeedError,
+    TransactionInfo,
     clean_description,
     clean_text,
 )
@@ -43,6 +44,18 @@ def _user(actor):
 
 def feature_on(request=None) -> bool:
     return features.enabled("bank_feeds", request)
+
+
+def live_lines():
+    """Bank lines in the books: every line not voided by an import reversal
+    (D113). Balances, matching, coding, duplicate checks and the close read
+    these only."""
+    return BankTransaction.objects.filter(void__isnull=True)
+
+
+def live_balances():
+    """Bank balances not from a reversed statement import."""
+    return BankBalance.objects.exclude(statement_import__batch__reversal__isnull=False)
 
 
 def connections():
@@ -95,14 +108,41 @@ def store_lines(conn, lines, *, source, actor, statement=None) -> tuple[int, int
     for line in lines:
         by_id.setdefault(line.bank_id, line)
     existing = set(
-        BankTransaction.objects.filter(connection=conn, bank_id__in=list(by_id)).values_list(
-            "bank_id", flat=True
-        )
+        live_lines()
+        .filter(connection=conn, bank_id__in=list(by_id))
+        .values_list("bank_id", flat=True)
     )
+    # A line re-imported after its first import was reversed gets its own id
+    # (the voided row keeps the original one, D113).
+    voided = set(
+        BankTransaction.objects.filter(
+            connection=conn, bank_id__in=list(by_id), void__isnull=False
+        ).values_list("bank_id", flat=True)
+    )
+    for bank_id in list(by_id):
+        if bank_id in voided and bank_id not in existing:
+            n, new_id = 1, f"{bank_id[:240]}~r1"
+            taken = set(
+                BankTransaction.objects.filter(
+                    connection=conn, bank_id__startswith=f"{bank_id[:240]}~r"
+                ).values_list("bank_id", flat=True)
+            )
+            while new_id in taken:
+                n += 1
+                new_id = f"{bank_id[:240]}~r{n}"
+            line = by_id.pop(bank_id)
+            by_id[new_id] = TransactionInfo(
+                new_id,
+                line.posted_on,
+                line.amount_cents,
+                line.description,
+                line.kind,
+                getattr(line, "check_number", ""),
+            )
     fresh = [
         BankTransaction(
             connection=conn,
-            bank_id=line.bank_id,
+            bank_id=bank_id,
             posted_on=line.posted_on,
             amount_cents=line.amount_cents,
             description=clean_description(line.description),
@@ -119,13 +159,14 @@ def store_lines(conn, lines, *, source, actor, statement=None) -> tuple[int, int
     return len(fresh), len(existing)
 
 
-def store_balance(conn, balance, source) -> None:
+def store_balance(conn, balance, source, statement=None) -> None:
     if balance is not None:
         BankBalance.objects.create(
             connection=conn,
             as_of=balance.as_of,
             balance_cents=balance.balance_cents,
             source=source,
+            statement_import=statement,
         )
 
 
@@ -213,26 +254,24 @@ def _imported(conn, source, new, seen, skipped, actor, request) -> dict:
 def feed_balance(conn: BankConnection, on: datetime.date) -> int | None:
     """The account's balance at the end of ``on``, worked out from the nearest
     balance the bank reported and the lines between; None when unknown."""
-    after = (
-        BankBalance.objects.filter(connection=conn, as_of__gte=on).order_by("as_of", "-id").first()
-    )
+    after = live_balances().filter(connection=conn, as_of__gte=on).order_by("as_of", "-id").first()
     if after is not None:
         moved = (
-            BankTransaction.objects.filter(
-                connection=conn, posted_on__gt=on, posted_on__lte=after.as_of
-            ).aggregate(t=Sum("amount_cents"))["t"]
+            live_lines()
+            .filter(connection=conn, posted_on__gt=on, posted_on__lte=after.as_of)
+            .aggregate(t=Sum("amount_cents"))["t"]
             or 0
         )
         return after.balance_cents - moved
-    before = BankBalance.objects.filter(connection=conn, as_of__lt=on).order_by("-as_of", "-id")
+    before = live_balances().filter(connection=conn, as_of__lt=on).order_by("-as_of", "-id")
     before = before.first()
     synced = conn.last_synced_at and timezone.localdate(conn.last_synced_at) >= on
     if before is None or not synced:
         return None
     moved = (
-        BankTransaction.objects.filter(
-            connection=conn, posted_on__gt=before.as_of, posted_on__lte=on
-        ).aggregate(t=Sum("amount_cents"))["t"]
+        live_lines()
+        .filter(connection=conn, posted_on__gt=before.as_of, posted_on__lte=on)
+        .aggregate(t=Sum("amount_cents"))["t"]
         or 0
     )
     return before.balance_cents + moved
@@ -246,10 +285,10 @@ def deposits_between(
 ) -> list[tuple[int, datetime.date, int]]:
     """Money in (id, posted date, cents) on every connected account between
     ``start`` and ``end``, for matching Stripe payouts to the bank."""
-    from ledger.models import BankTransaction
 
     return list(
-        BankTransaction.objects.filter(posted_on__gte=start, posted_on__lte=end, amount_cents__gt=0)
+        live_lines()
+        .filter(posted_on__gte=start, posted_on__lte=end, amount_cents__gt=0)
         .order_by("posted_on", "id")
         .values_list("id", "posted_on", "amount_cents")
     )
@@ -260,9 +299,7 @@ def lines_through() -> datetime.date | None:
     dates the bank has actually reported."""
     from django.db.models import Max
 
-    from ledger.models import BankTransaction
-
-    return BankTransaction.objects.aggregate(m=Max("posted_on"))["m"]
+    return live_lines().aggregate(m=Max("posted_on"))["m"]
 
 
 # The SimpleFIN feed (D113) lives in feed.py; its entry points are offered here

@@ -717,3 +717,83 @@ def tax_download(request):
     response = HttpResponse(data, content_type="text/csv; charset=utf-8")
     response["Content-Disposition"] = f'attachment; filename="{name}"'
     return response
+
+
+@login_required
+def books_workbench(request, pk):
+    """Find the difference (D113): one account's bank lines and book items
+    for a month, side by side; the board matches and unmatches here."""
+    from ledger.bankfeeds import matching
+    from ledger.bankfeeds.base import BankFeedError
+    from ledger.books import workbench
+    from ledger.models import BankTransaction
+
+    policy.require(request.user, "books.view")
+    setup = funds.setup_for(pk)
+    if setup is None:
+        raise Http404
+    try:
+        kind, key = _period_choice(request)
+    except ValueError:
+        raise Http404 from None
+    if kind != PeriodKind.MONTH:
+        raise Http404
+    back = reverse("books_workbench", args=[pk]) + f"?period={key}"
+    if request.method == "POST":
+        policy.require(request.user, "books.reconcile_match")
+        try:
+            if request.POST.get("action") == "match":
+                line = get_object_or_404(
+                    BankTransaction, pk=request.POST.get("line") or 0, connection_id=pk
+                )
+                matching.confirm(
+                    line,
+                    kind=request.POST.get("kind", ""),
+                    object_id=int(request.POST.get("object_id") or 0),
+                    actor=request.user,
+                    request=request,
+                )
+                messages.success(request, "Matched.")
+            elif request.POST.get("action") == "unmatch":
+                match = get_object_or_404(
+                    matching.active_matches().filter(transaction__connection_id=pk),
+                    pk=request.POST.get("match") or 0,
+                )
+                matching.undo(match, actor=request.user, request=request)
+                messages.success(request, "Match undone.")
+            else:
+                raise Http404
+        except (BankFeedError, ValueError) as exc:
+            messages.error(request, str(exc) or "Check the values.")
+        return redirect(back + _keep_filters(request.POST))
+    filters = workbench.Filters(
+        unmatched_only=request.GET.get("unmatched") == "1",
+        min_cents=_money(request.GET.get("min"), allow_blank=True)
+        if request.GET.get("min")
+        else None,
+        max_cents=_money(request.GET.get("max"), allow_blank=True)
+        if request.GET.get("max")
+        else None,
+        since=_date_or_none(request.GET.get("since")),
+        until=_date_or_none(request.GET.get("until")),
+        source=(request.GET.get("source") or "")[:12],
+    )
+    bench = workbench.build(setup, key, filters)
+    return render(
+        request,
+        "ledger/books/workbench.html",
+        {
+            "bench": bench,
+            "filters": filters,
+            "can_match": policy.can(request.user, "books.reconcile_match"),
+            "close_url": reverse("books_close") + f"?period={key}",
+        },
+    )
+
+
+def _keep_filters(post) -> str:
+    from urllib.parse import urlencode
+
+    kept = {k: post.get(k) for k in ("unmatched", "min", "max", "since", "until", "source")}
+    kept = {k: v for k, v in kept.items() if v}
+    return "&" + urlencode(kept) if kept else ""

@@ -315,6 +315,7 @@ FEATURES: list[Feature] = [
             "books_action",
             "books_accounts",
             "books_opening_evidence",
+            "books_workbench",
             "books_coding",
             "accounting_quickbooks",
         },

@@ -63,6 +63,11 @@ class Item:
     accepted: bool = False
     explainable: bool = True  # may be explained with a note instead of fixed
     money: bool = False  # a note about it is a money difference (second board member)
+    show_amount: bool = True  # False when the title already says the amount (D113)
+    link: str = ""  # a page that helps fix it (the reconciliation workbench)
+    link_label: str = ""
+    hint: str = ""
+    hint_link: str = ""
 
     def as_json(self) -> dict:
         return {"key": self.key, "amount_cents": self.amount_cents, "accepted": self.accepted}
@@ -496,15 +501,27 @@ def _reconciliation_checks(end: datetime.date) -> tuple[Check, Check, list]:
                 )
             )
         elif r.difference:
+            from ledger.books import workbench
+
+            gap = workbench.opening_gap(setup)
             rec.items.append(
                 Item(
                     f"account:{setup.connection_id}",
-                    f"{setup.connection.label}: off by {format_cents(r.difference)}",
+                    f"{setup.connection.label}: {workbench.direction(r.difference)}",
                     f"Bank {format_cents(r.bank_cents)}, books {format_cents(r.book_cents)}, "
                     f"in transit {format_cents(r.outstanding_in + r.outstanding_out)}.",
                     amount_cents=r.difference,
                     obj=setup,
                     money=True,
+                    show_amount=False,
+                    link=reverse("books_workbench", args=[setup.connection_id])
+                    + f"?period={periods.month_key(end)}",
+                    link_label="Find the difference",
+                    hint="The difference equals the gap between the books' opening balance and "
+                    "the bank's balance at the books' start: the opening balance may be wrong."
+                    if gap is not None and gap == r.difference
+                    else "",
+                    hint_link=reverse("books_accounts"),
                 )
             )
     return balance, rec, recs
@@ -845,6 +862,36 @@ def _reserve_check(start: datetime.date, end: datetime.date) -> Check:
 
 
 @internal("books: evaluate_month")
+def _reversal_check(start: datetime.date, end: datetime.date) -> Check:
+    """D113: a requested reversal of a statement import with lines in the
+    month is decided before the month closes."""
+    from ledger.bankfeeds.reversal import open_requests
+
+    check = Check(
+        "reversals",
+        "No statement import reversal is waiting",
+        True,
+        "Every requested reversal of an imported statement is decided.",
+        help="A board member reverses the import (or the request stands) on the import's "
+        "page; then the right statement is imported.",
+    )
+    for req in open_requests():
+        b = req.batch
+        if b.first_date and b.last_date and b.first_date <= end and b.last_date >= start:
+            check.items.append(
+                Item(
+                    f"reversal:{req.pk}",
+                    f"Reversal requested for an import into {b.connection.label}",
+                    req.reason[:60],
+                    obj=reverse("bank_import_review", args=[b.statement_id]),
+                    explainable=False,
+                )
+            )
+    if not check.items:
+        check.skipped = "No reversal requested."
+    return check
+
+
 def evaluate_month(key: str) -> Evaluation:
     start, end = periods.month_bounds(key)
     notes = _notes(key)
@@ -873,6 +920,7 @@ def evaluate_month(key: str) -> Evaluation:
         _fund_check(end),
         _stale_check(end),
         _reserve_check(start, end),
+        _reversal_check(start, end),
     ]
     checks = [_explain(c, notes) for c in checks]
     return Evaluation(PeriodKind.MONTH, key, start, end, checks, standing.get(key), recs)

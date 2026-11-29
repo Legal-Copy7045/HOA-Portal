@@ -48,13 +48,29 @@ def seed(today: datetime.date | None = None) -> dict:
         board_user = _a_board_user()
         if board_user is None:
             return {"skipped": True}
+        # The operating account is fed by a fictional SimpleFIN Bridge account
+        # (D113); the reserve account by statement files.
+        from ledger.bankfeeds.models import BankFeedFetch, SimpleFINAccount
+
+        SimpleFINAccount.objects.get_or_create(
+            external_id="DEMO-ACT-operating",
+            defaults={
+                "name": "Operating checking (demo)",
+                "org_name": "Example Community Bank (fictional)",
+                "last_four": "0101",
+                "currency": "USD",
+            },
+        )
         op = BankConnection.objects.create(
-            provider="file",
+            provider="simplefin",
             display_name="Operating checking (demo)",
             institution_name="Example Community Bank",
             account_last_four="0101",
+            external_account_id="DEMO-ACT-operating",
+            last_synced_at=timezone.now(),
             created_by=board_user,
         )
+        BankFeedFetch.objects.create(kind="sync", ok=True, accounts=1, code="")
         rs = BankConnection.objects.create(
             provider="file",
             display_name="Reserve savings (demo)",
@@ -107,13 +123,14 @@ def seed(today: datetime.date | None = None) -> dict:
                 )
             for conn, day, cents, text in rows:
                 n += 1
+                fed = conn.pk == op.pk
                 BankTransaction.objects.create(
                     connection=conn,
-                    bank_id=f"demo-{n}",
+                    bank_id=f"sfin:demo-{n}" if fed else f"demo-{n}",
                     posted_on=day,
                     amount_cents=cents,
                     description=text,
-                    source="ofx",
+                    source="simplefin" if fed else "ofx",
                 )
         coding.apply_rules()
         # Month-end balances the bank would report: the books less what is in
@@ -128,7 +145,10 @@ def seed(today: datetime.date | None = None) -> dict:
                 rec = journal.reconcile_account(s, m_end, items)
                 bank = rec.book_cents - rec.outstanding_in - rec.outstanding_out + rec.bank_ahead
                 BankBalance.objects.create(
-                    connection=s.connection, as_of=m_end, balance_cents=bank, source="ofx"
+                    connection=s.connection,
+                    as_of=m_end,
+                    balance_cents=bank,
+                    source="simplefin" if s.connection_id == op.pk else "ofx",
                 )
         # Last month: a line nobody has coded yet.
         if last_open:
@@ -136,11 +156,11 @@ def seed(today: datetime.date | None = None) -> dict:
             n += 1
             BankTransaction.objects.create(
                 connection=op,
-                bank_id=f"demo-{n}",
+                bank_id=f"sfin:demo-{n}",
                 posted_on=m_end - datetime.timedelta(days=3),
                 amount_cents=-4500,
                 description="CHECK 1043",
-                source="ofx",
+                source="simplefin",
             )
         closed = 0
         for key in keys[:-1]:

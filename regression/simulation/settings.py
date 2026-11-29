@@ -48,12 +48,12 @@ EMAIL_REDIRECT_ALL_TO = ""
 # assembled so it is never a literal key-shaped string.
 PAYMENTS_PROVIDER = "stripe"
 STRIPE_SECRET_KEY = "rk_" + "test_" + "SIMULATION" * 3  # nosec B105 - fake Stripe, not-a-secret
-# Bank feed (Teller), vendor documents, books package: throwaway keys.
-BANK_FEED_TOKEN_KEY = "sim-only-bank-feed-token-key-not-a-secret-0123"  # noqa: S105  # nosec B105
+# Bank feed (SimpleFIN, answered by fakes.FakeBank), vendor documents, books
+# package: throwaway values. The Access URL is assembled so it is never a
+# literal credential-shaped string.
+SIMPLEFIN_ACCESS_URL = "https://" + "sim:" + "sim-only" + "@beta-bridge.simplefin.org/simplefin"
 VENDOR_DOCUMENT_KEY = "sim-only-vendor-document-key-not-a-secret-0123"  # nosec B105
 BOOKS_PACKAGE_KEY = "sim-only-books-package-key-not-a-secret-0123456"  # nosec B105
-TELLER_ENVIRONMENT = "sandbox"
-TELLER_APPLICATION_ID = "app_sim_only"
 GEMINI_API_KEY = ""  # the AI reader is the fake (fakes.fake_ai)
 USPS_IV_USERNAME = ""
 USPS_IV_PASSWORD = ""  # nosec B105 - off
@@ -73,8 +73,6 @@ BACKUP_S3_SECRET_ACCESS_KEY = ""  # nosec B105 - off
 BOUNCE_IMAP_HOST = ""
 BOUNCE_IMAP_USER = ""
 BOUNCE_IMAP_PASSWORD = ""  # nosec B105 - off
-TELLER_CERTIFICATE_B64 = ""
-TELLER_PRIVATE_KEY_B64 = ""
 PASSWORD_BREACH_CHECK = False
 SECRET_BALLOT_MIX_MIN = 2
 LOGGING["root"]["level"] = "ERROR"  # noqa: F405

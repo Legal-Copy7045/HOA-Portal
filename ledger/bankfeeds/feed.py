@@ -281,7 +281,7 @@ def _drop_file_duplicates(conn, lines, start) -> tuple[list, int]:
         ).values_list("bank_id", flat=True)
     )
     from_files = Counter(
-        BankTransaction.objects.filter(connection=conn, posted_on__gte=start)
+        BankTransaction.objects.filter(connection=conn, posted_on__gte=start, void__isnull=True)
         .exclude(source=BankTransactionSource.SIMPLEFIN)
         .exclude(source=BankTransactionSource.ENTERED)
         .values_list("posted_on", "amount_cents")
@@ -332,7 +332,7 @@ def sync(conn=None, *, actor, request=None) -> dict:
             )
         raise
     by_id = {a.external_id: a for a in snap.accounts}
-    results, missing, new_total, pending, skipped = {}, 0, 0, 0, 0
+    results, missing, new_total, pending, skipped, covered = {}, 0, 0, 0, 0, 0
     with transaction.atomic():
         for c in conns:
             account = by_id.get(c.external_account_id)
@@ -356,6 +356,7 @@ def sync(conn=None, *, actor, request=None) -> dict:
             c.status = BankConnectionStatus.ACTIVE
             c.save(update_fields=["last_synced_at", "last_error_status", "status"])
             results[c.pk] = {"new": new, "seen": seen + dropped}
+            covered += dropped
             new_total += new
             pending += account.pending
             skipped += account.skipped
@@ -371,6 +372,7 @@ def sync(conn=None, *, actor, request=None) -> dict:
             new_lines=new_total,
             pending_lines=pending,
             skipped_lines=skipped,
+            covered_lines=covered,
             bridge_errors=len(snap.errors),
             message=snap.errors[0] if snap.errors else "",
         )
@@ -391,6 +393,7 @@ def sync(conn=None, *, actor, request=None) -> dict:
         "pending": pending,
         "skipped": skipped,
         "missing": missing,
+        "covered": covered,
         "bridge_errors": len(snap.errors),
     }
 

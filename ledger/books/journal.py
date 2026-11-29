@@ -490,17 +490,17 @@ class AccountRec:
 
 def bank_balance(connection, on: datetime.date) -> tuple[int | None, str]:
     """The bank's balance at the end of ``on`` and where it came from."""
-    from ledger.bankfeeds.services import feed_balance
-    from ledger.models import BankBalance
+    from ledger.bankfeeds.services import feed_balance, live_balances
 
     cents = feed_balance(connection, on)
     if cents is None:
         return None, ""
     row = (
-        BankBalance.objects.filter(connection=connection, as_of__gte=on)
+        live_balances()
+        .filter(connection=connection, as_of__gte=on)
         .order_by("as_of", "-id")
         .first()
-    ) or BankBalance.objects.filter(connection=connection, as_of__lt=on).order_by(
+    ) or live_balances().filter(connection=connection, as_of__lt=on).order_by(
         "-as_of", "-id"
     ).first()
     return cents, row.source if row else ""

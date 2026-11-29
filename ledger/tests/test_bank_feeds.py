@@ -227,7 +227,10 @@ def _upload_and_commit(client, conn, name, data):
     )
     imp = StatementImport.objects.order_by("-id").first()
     lines = [x.pk for x in imp.lines.filter(include=True)]
-    client.post(reverse("bank_import_review", args=[imp.pk]), {"action": "commit", "line": lines})
+    client.post(
+        reverse("bank_import_review", args=[imp.pk]),
+        {"action": "commit", "line": lines, "confirm_warnings": "1"},
+    )
     return imp
 
 
@@ -255,6 +258,10 @@ def test_import_refuses_a_file_for_another_account(client, w):
     assert not BankTransaction.objects.exists()
 
 
+# One date format for the whole column (D113: a mixed column is refused).
+CSV_PAGE = CSV_SIGNED.replace("2026-11-10", "11/10/2026")
+
+
 def test_csv_import_maps_columns_in_a_second_step(client, w):
     from ledger.bankfeeds.models import StatementImport
 
@@ -262,7 +269,7 @@ def test_csv_import_maps_columns_in_a_second_step(client, w):
     client.force_login(w["manager"])
     page = client.post(
         reverse("bank_import"),
-        {"account": conn.pk, "file": SimpleUploadedFile("nov.csv", CSV_SIGNED.encode())},
+        {"account": conn.pk, "file": SimpleUploadedFile("nov.csv", CSV_PAGE.encode())},
         follow=True,
     )
     assert page.status_code == 200 and b"Which column is which" in page.content
@@ -277,10 +284,13 @@ def test_csv_import_maps_columns_in_a_second_step(client, w):
     client.post(review, form)
     imp.refresh_from_db()
     assert imp.status == "preview" and imp.lines.count() == 3
-    client.post(review, {"action": "commit", "line": [x.pk for x in imp.lines.all()]})
+    client.post(
+        review,
+        {"action": "commit", "line": [x.pk for x in imp.lines.all()], "confirm_warnings": "1"},
+    )
     assert BankTransaction.objects.filter(connection=conn, source="csv").count() == 3
     # The same file again: the columns are remembered, every line is a duplicate.
-    _upload_and_commit(client, conn, "nov.csv", CSV_SIGNED.encode())
+    _upload_and_commit(client, conn, "nov.csv", CSV_PAGE.encode())
     assert BankTransaction.objects.filter(connection=conn, source="csv").count() == 3
 
 
@@ -310,7 +320,10 @@ def books(w):
         lot=w["lot"], amount_cents=45000, received_on=today, actor=w["manager"]
     )
     deposit = acc.create_deposit(
-        entry_ids=[payment.pk], deposited_on=today - datetime.timedelta(days=3), actor=w["board"]
+        entry_ids=[payment.pk],
+        deposited_on=today - datetime.timedelta(days=3),
+        bank_reference="D0450",
+        actor=w["board"],
     )
     invoice = Invoice.objects.create(
         vendor=Vendor.objects.create(name="Mow Co"),
@@ -330,7 +343,7 @@ def books(w):
     )
     conn = _file_account(w)
     lines = [
-        TransactionInfo("d", today, 45000, "DEPOSIT"),
+        TransactionInfo("d", today, 45000, "DEPOSIT D0450"),
         TransactionInfo("p", today, -250000, "CHECK 1001"),
         TransactionInfo("far", today - datetime.timedelta(days=30), 45000, "OLD DEPOSIT"),
         TransactionInfo("fee", today, -500, "SERVICE FEE"),

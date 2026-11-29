@@ -75,6 +75,9 @@ class BankFeedFetch(AppendOnlyModel):
     new_lines = models.PositiveIntegerField(default=0)
     pending_lines = models.PositiveIntegerField(default=0)
     skipped_lines = models.PositiveIntegerField(default=0)
+    # Feed lines left out because a statement file already put the same
+    # line (account, date and amount, counted) in the books.
+    covered_lines = models.PositiveIntegerField(default=0)
     bridge_errors = models.PositiveIntegerField(default=0)
     message = models.CharField(max_length=200, blank=True)
     by = models.ForeignKey(
@@ -128,6 +131,10 @@ class StatementImport(models.Model):
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     missing_note = models.CharField(max_length=300, blank=True)
+    # The period the person says the file covers (optional; a PDF's own
+    # period is read from it): lines outside it are a warning to confirm.
+    chosen_start = models.DateField(null=True, blank=True)
+    chosen_end = models.DateField(null=True, blank=True)
     skipped = models.PositiveIntegerField(default=0)
     new_lines = models.PositiveIntegerField(default=0)
     duplicates = models.PositiveIntegerField(default=0)
@@ -167,6 +174,11 @@ class StatementImportLine(models.Model):
     duplicate_of = models.ForeignKey(
         "ledger.BankTransaction", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
+    # "same": the same bank id, or the same date, amount, description and
+    # check number (counted, so two identical lines are two); "possible": the
+    # same date and amount as a feed line whose text differs. Neither is ever
+    # dropped silently: a person includes or leaves out each one.
+    duplicate_kind = models.CharField(max_length=8, blank=True)
     duplicate_in_file = models.BooleanField(default=False)
     problem = models.CharField(max_length=120, blank=True)
     include = models.BooleanField(default=True)
@@ -199,3 +211,94 @@ class StatementMapping(models.Model):
 
     def __str__(self) -> str:
         return f"statement mapping #{self.pk}"
+
+
+# --- Committed imports and their reversal (D113, owner's addition) -----------------------
+
+
+class ImportBatch(AppendOnlyModel):
+    """One committed statement import, as it went into the books: the file's
+    SHA-256, who confirmed it and when, and its lines' count and totals."""
+
+    statement = models.OneToOneField(
+        StatementImport, on_delete=models.PROTECT, related_name="batch"
+    )
+    connection = models.ForeignKey(
+        "ledger.BankConnection", on_delete=models.PROTECT, related_name="+"
+    )
+    sha256 = models.CharField(max_length=64)
+    line_count = models.PositiveIntegerField()
+    money_in_cents = models.BigIntegerField()
+    money_out_cents = models.BigIntegerField()
+    first_date = models.DateField(null=True, blank=True)
+    last_date = models.DateField(null=True, blank=True)
+    # The preview's warnings (dates outside the chosen period, overlap,
+    # mostly duplicates) a person confirmed before importing.
+    warnings = models.JSONField(default=list, blank=True)
+    committed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    committed_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-committed_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"import batch #{self.pk}"
+
+
+class ImportReversalRequest(AppendOnlyModel):
+    """A request to reverse a batch (the manager may ask; the board reverses)."""
+
+    batch = models.ForeignKey(ImportBatch, on_delete=models.PROTECT, related_name="requests")
+    reason = models.CharField(max_length=300)
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    requested_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-requested_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"import reversal request #{self.pk}"
+
+
+class ImportReversal(AppendOnlyModel):
+    """A whole batch reversed by a board member, with a reason: each of its
+    bank lines is voided (``BankLineVoid``), their matches undone and their
+    coding reversed by new records. Nothing is edited or deleted; the file
+    stays as evidence."""
+
+    batch = models.OneToOneField(ImportBatch, on_delete=models.PROTECT, related_name="reversal")
+    reason = models.CharField(max_length=300)
+    request = models.ForeignKey(
+        ImportReversalRequest, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    lines_voided = models.PositiveIntegerField(default=0)
+    matches_undone = models.PositiveIntegerField(default=0)
+    entries_reversed = models.PositiveIntegerField(default=0)
+    reversed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    reversed_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-reversed_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"import reversal #{self.pk}"
+
+
+class BankLineVoid(AppendOnlyModel):
+    """A bank line taken out of the books by a reversal: balances, matching,
+    coding, duplicate checks and the close ignore it from now on."""
+
+    transaction = models.OneToOneField(
+        "ledger.BankTransaction", on_delete=models.PROTECT, related_name="void"
+    )
+    reversal = models.ForeignKey(ImportReversal, on_delete=models.PROTECT, related_name="voids")
+    voided_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self) -> str:
+        return f"bank line void #{self.pk}"

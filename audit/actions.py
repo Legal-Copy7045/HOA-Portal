@@ -577,6 +577,23 @@ _SPECS = [
     ),
     _spec("bank_feed.import_discarded", "Bank statement import discarded", "import_id"),
     _spec(
+        "bank_feed.import_reversal_requested",
+        "Reversal of a bank statement import requested",
+        "batch_id",
+        "import_id",
+        "request_id",
+    ),
+    _spec(
+        "bank_feed.import_reversed",
+        "Bank statement import reversed",
+        "batch_id",
+        "import_id",
+        "connection_id",
+        "lines",
+        "matches",
+        "entries",
+    ),
+    _spec(
         "bank_feed.import_missing_marked",
         "Bank statement lines recorded as missing",
         "import_id",

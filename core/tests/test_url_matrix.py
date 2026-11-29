@@ -403,6 +403,9 @@ PROTECTED = {
     "bank_connect": ("GET", None),
     "bank_account_add": ("POST", None),
     "bank_import": ("POST", None),
+    # Statement import (D113): the preview and the evidence file.
+    "bank_import_review": ("GET", "statement_import"),
+    "bank_import_file": ("GET", "statement_import"),
     "bank_match": ("POST", None),
     "bank_sync": ("POST", "bank_connection"),
     "bank_disconnect": ("POST", "bank_connection"),
@@ -486,6 +489,10 @@ PROTECTED = {
     "books_close": ("GET", None),
     "books_action": ("POST", None),
     "books_accounts": ("GET", None),
+    # An opening balance's evidence (D113): books readers only.
+    "books_opening_evidence": ("GET", "opening_balance"),
+    # Find the difference (D113): board, manager and auditor read; the board matches.
+    "books_workbench": ("GET", "bank_connection"),
     "books_coding": ("GET", None),
     "accounting_quickbooks": ("GET", None),
     "financial_statements": ("GET", None),
@@ -825,6 +832,18 @@ def world():
         from ledger.bankfeeds import services as bank_feed
 
         bank_connection = bank_feed.add_file_account(display_name="Operating", actor=board)
+        from ledger.bankfeeds.models import StatementImport
+        from ledger.books.models import OpeningBalance
+
+        statement_import = StatementImport.objects.create(
+            connection=bank_connection, kind="csv", uploaded_by=board
+        )
+        opening_balance = OpeningBalance.objects.create(
+            connection=bank_connection,
+            as_of=timezone.localdate(),
+            balance_cents=100,
+            recorded_by=board,
+        )
         # Online payments: owner B's checkout, payment and a board item on it.
         import secrets
 
@@ -968,6 +987,8 @@ def world():
         "autopay_setup_b": autopay_setup_b.pk,
         "autopay_review_b": autopay_review_b.pk,
         "bank_connection": bank_connection.pk,
+        "statement_import": statement_import.pk,
+        "opening_balance": opening_balance.pk,
         "reservation_b": reservation_b.pk,
         "area": area.pk,
         "account_b": account_b.pk,

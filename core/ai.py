@@ -148,7 +148,9 @@ def read_signed_form(data: bytes, content_type: str, expected: list[dict]) -> li
 STATEMENT_PROMPT = (
     "This PDF is a bank account statement. Return JSON with: period_start and period_end "
     "(YYYY-MM-DD, the statement period), opening_balance and closing_balance (as printed, "
-    "as text, e.g. '1234.56'; a negative balance with a minus sign), and lines: every "
+    "as text, e.g. '1234.56'; a negative balance with a minus sign), account_last_four (the "
+    "last four digits of the account number printed, else empty; never more digits), and "
+    "lines: every "
     "transaction in the account activity, in order, each with page (the PDF page number, "
     "starting at 1), date (YYYY-MM-DD), description (as printed), amount (as text: money "
     "into the account positive, money out negative, e.g. '-45.00'), check_number (if "
@@ -163,6 +165,7 @@ STATEMENT_SCHEMA = {
         "period_end": {"type": "STRING"},
         "opening_balance": {"type": "STRING"},
         "closing_balance": {"type": "STRING"},
+        "account_last_four": {"type": "STRING"},
         "lines": {
             "type": "ARRAY",
             "items": {

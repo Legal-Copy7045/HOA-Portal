@@ -825,6 +825,10 @@ class BankBalance(AppendOnlyModel):
     as_of = models.DateField()
     balance_cents = models.BigIntegerField()
     source = models.CharField(max_length=10, choices=BankTransactionSource.choices)
+    # The statement import it came from; ignored once that import is reversed.
+    statement_import = models.ForeignKey(
+        "ledger.StatementImport", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     recorded_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
