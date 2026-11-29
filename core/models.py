@@ -557,7 +557,9 @@ class SecurityLevelChange(AppendOnlyModel):
     """The security level took effect (D111): raised by one board member at
     once, or lowered after a second board member and the 7-day notice
     (``delayed`` names the delayed action that carried it). The newest row is
-    the level in force; none means the default (Medium)."""
+    the level in force; none means the default (Medium), which only a fresh
+    install has: an install upgrading from before D111 records High
+    (migration 0023, BUG-012)."""
 
     level = models.CharField(max_length=8)
     previous = models.CharField(max_length=8)
