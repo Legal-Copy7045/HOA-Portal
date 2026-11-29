@@ -1,0 +1,9 @@
+{% load portal %}{# D116: the Homeowner Mode / Board Mode switch, a two-segment radio group at the top of the menu (the phone's slide-out menu is this same sidebar). Only people with a board or staff role get nav.mode_info. Presentation only: it never changes what anyone may do. static/js/app.js adds the arrow keys. #}
+{% with m=nav.mode_info %}
+<form class="mode-switch" method="post" action="{% url 'ui_mode' %}" role="radiogroup" aria-label="Portal mode" data-mode-switch data-testid="mode-switch">
+  {% csrf_token %}<input type="hidden" name="next" value="{{ m.next }}">
+  <button type="submit" name="mode" value="home" role="radio" class="mode-seg mode-seg-home{% if m.current == 'home' %} active{% endif %}" aria-checked="{% if m.current == 'home' %}true{% else %}false{% endif %}" tabindex="{% if m.current == 'home' %}0{% else %}-1{% endif %}">{% icon "home" %}<span>Homeowner</span>{% if m.home_count %}<span class="badge-count">{{ m.home_count }}<span class="sr-only"> waiting</span></span>{% endif %}</button>
+  <button type="submit" name="mode" value="board" role="radio" class="mode-seg mode-seg-board{% if m.current == 'board' %} active{% endif %}" aria-checked="{% if m.current == 'board' %}true{% else %}false{% endif %}" tabindex="{% if m.current == 'board' %}0{% else %}-1{% endif %}">{% icon "shield" %}<span>{{ m.board_label }}</span>{% if m.board_count %}<span class="badge-count">{{ m.board_count }}<span class="sr-only"> waiting</span></span>{% endif %}</button>
+</form>
+<p class="sr-only" role="status" aria-live="polite" data-testid="mode-announce">{% if m.current == 'board' %}{{ m.board_label }} Mode{% else %}Homeowner Mode{% endif %}</p>
+{% endwith %}

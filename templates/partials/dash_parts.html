@@ -21,4 +21,4 @@
   </section>
 {% endfor %}
 {# Finance at a glance: after the work and Your home (D100). #}
-{% include "partials/dash_finance.html" %}
+{% if nav.mode != "home" %}{% include "partials/dash_finance.html" %}{% endif %}

@@ -37,3 +37,5 @@ Settings are `KEY=value` lines (`infra/poc/egress-firewall.conf`, documented the
 - POC: a Proxmox VM on an isolated VLAN, exposed only through a Cloudflare Tunnel (cloudflared in compose, web publishes no port), with a dev subdomain behind Cloudflare Access. No LAN access mode.
 - Production: managed host or hardened VPS, behind Cloudflare, with the HOA owning all accounts.
 - A full restore-and-migrate drill to a scratch environment must be done before any real data or live payments.
+- Server tasks (D118): `prune_backups` ("Remove old backups") joins the allowlist in `infra/poc/host-tasks.sh`, run by the portal itself after each backup (no person: `requested_by` empty, shown as "The portal's schedule"); `backup.sh` keeps a 400-day safety net only, its `--install` timer (02:30) may still exist and is not doubled by the portal's schedule
+

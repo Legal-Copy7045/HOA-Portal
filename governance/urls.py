@@ -65,6 +65,7 @@ urlpatterns = [
         name="records_request_action",
     ),
     path("voting/", vv.voting, name="voting"),
+    path("voting/manage/", vv.voting_manage, name="voting_manage"),
     path("surveys/", vv.surveys_list, name="surveys"),
     path("surveys/<int:pk>/", sv.survey_detail, name="survey_detail"),
     path("surveys/<int:pk>/results/", sv.survey_results, name="survey_results"),

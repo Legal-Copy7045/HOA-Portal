@@ -35,9 +35,15 @@ def home(request):
 
     hour = timezone.localtime().hour
     greeting = "Good morning" if hour < 12 else "Good afternoon" if hour < 18 else "Good evening"
-    return render(
-        request, "home.html", {"dash": dashboard.build(request.user, request), "greeting": greeting}
-    )
+    dash = dashboard.build(request.user, request)
+    # The dashboard follows the mode (D116): Homeowner Mode shows "Your home",
+    # Board Mode the work part. Nothing is dropped from My items.
+    from core import navigation
+
+    mode = navigation.current_mode(request)
+    if mode and dash.get("parts"):
+        dash["parts"] = [p for p in dash["parts"] if p["key"] == mode]
+    return render(request, "home.html", {"dash": dash, "greeting": greeting})
 
 
 def _update_status():
@@ -209,7 +215,7 @@ def _send_test_email(request):
         messages.error(
             request,
             "The mail server refused or did not answer. Check the email settings on Keys and "
-            "connections (or the EMAIL_ settings in .env; see Outgoing email below) and try again.",
+            "connections (see Outgoing email below) and try again.",
         )
     if request.POST.get("next") == "server_tasks":
         return redirect("server_tasks")

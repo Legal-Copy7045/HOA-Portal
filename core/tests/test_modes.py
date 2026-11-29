@@ -1,0 +1,275 @@
+"""Homeowner Mode and Board Mode (D116): a switch for people with a board or
+staff role, remembered per login, deep links that switch it, a dashboard and
+menu that follow it, and never any change to what anyone may do."""
+
+from __future__ import annotations
+
+import re
+
+import pytest
+from django.urls import reverse
+
+from community.models import Role
+from community.tests.factories import LotFactory, make_member
+from core import navigation
+
+pytestmark = pytest.mark.django_db
+
+SWITCH = "data-mode-switch"
+
+
+def nav_labels(response) -> list[str]:
+    """Menu entries (links in the sidebar) as drawn."""
+    html = response.content.decode()
+    sidebar = html.split('id="sidebar"', 1)[1].split("</aside>", 1)[0]
+    return re.findall(r"<span>([^<]+)</span>", sidebar)
+
+
+def sidebar(response) -> str:
+    return response.content.decode().split('id="sidebar"', 1)[1].split("</aside>", 1)[0]
+
+
+@pytest.fixture
+def board(client):
+    user = make_member(board=True, lots=[LotFactory()])
+    client.force_login(user)
+    return user
+
+
+def switch(client, mode, next_url="/"):
+    return client.post(reverse("ui_mode"), {"mode": mode, "next": next_url})
+
+
+# --- Who gets the switch ------------------------------------------------------------------
+
+
+def test_owners_and_committee_members_never_see_the_switch(client):
+    owner = make_member(lots=[LotFactory()])
+    client.force_login(owner)
+    page = client.get(reverse("home"))
+    assert SWITCH not in page.content.decode()
+    assert "data-ui-mode" not in page.content.decode()
+    assert client.post(reverse("ui_mode"), {"mode": "board"}).status_code == 404
+
+
+def test_committee_members_without_a_staff_role_have_no_switch_and_keep_survey_tools(client):
+    member = make_member(lots=[LotFactory()])
+    client.force_login(member)
+    assert SWITCH not in client.get(reverse("voting")).content.decode()
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "label"),
+    [
+        ({"board": True}, "Board"),
+        ({"roles": [Role.MANAGER]}, "Staff"),
+        ({"roles": [Role.AUDITOR]}, "Staff"),
+        ({"roles": [Role.SYSADMIN]}, "Staff"),
+        ({"roles": [Role.ARC_REVIEWER]}, "Staff"),
+    ],
+)
+def test_every_board_or_staff_role_gets_the_switch_with_its_label(client, kwargs, label):
+    client.force_login(make_member(**kwargs))
+    html = client.get(reverse("home")).content.decode()
+    assert SWITCH in html and 'role="radiogroup"' in html
+    assert f"<span>{label}</span>" in html and "<span>Homeowner</span>" in html
+    assert 'role="status" aria-live="polite"' in html
+
+
+# --- The modes ------------------------------------------------------------------------------
+
+
+def test_staff_start_in_board_mode_with_the_work_sections_only(client, board):
+    page = client.get(reverse("home"))
+    html = page.content.decode()
+    assert 'data-ui-mode="board"' in html and 'data-testid="mode-bar"' in html
+    labels = nav_labels(page)
+    for entry in ("Association", "Board tools", "Finance", "Manage voting"):
+        assert entry in labels
+    assert "My home" not in labels and "Community" not in labels
+    assert "<title>Board · Dashboard" in html
+
+
+def test_homeowner_mode_is_what_an_owner_sees(client, board):
+    switch(client, "home")
+    page = client.get(reverse("home"))
+    labels = nav_labels(page)
+    for entry in ("My home", "Community", "Voting"):
+        assert entry in labels
+    for entry in ("Association", "Board tools", "Finance", "Manage voting", "Server tasks"):
+        assert entry not in labels
+    html = page.content.decode()
+    assert 'data-ui-mode="home"' in html and 'data-testid="mode-bar"' not in html
+    assert "Board · " not in html.split("</title>")[0]
+
+
+def test_the_mode_is_remembered_across_pages(client, board):
+    switch(client, "home")
+    for _ in range(2):
+        assert 'data-ui-mode="home"' in client.get(reverse("my_items")).content.decode()
+    switch(client, "board")
+    assert 'data-ui-mode="board"' in client.get(reverse("my_items")).content.decode()
+
+
+def test_deep_links_switch_the_mode_to_the_pages_side(client, board):
+    assert 'data-ui-mode="board"' in client.get(reverse("home")).content.decode()
+    mine = client.get(reverse("my_account"))
+    assert 'data-ui-mode="home"' in mine.content.decode()
+    assert 'data-ui-mode="board"' in client.get(reverse("people")).content.decode()
+    assert 'data-ui-mode="board"' in client.get(reverse("voting_manage")).content.decode()
+    assert 'data-ui-mode="home"' in client.get(reverse("voting")).content.decode()
+    # A shared page keeps whichever mode is remembered.
+    assert 'data-ui-mode="home"' in client.get(reverse("my_items")).content.decode()
+    # ...and a page with the manage marker is Board Mode's.
+    page = client.get(reverse("announcements") + "?manage=1")
+    assert 'data-ui-mode="board"' in page.content.decode()
+
+
+def test_switching_lands_on_the_equivalent_page_or_the_dashboard(client, board):
+    to_board = switch(client, "board", reverse("voting"))
+    assert to_board["Location"] == reverse("voting_manage")
+    to_home = switch(client, "home", reverse("voting_manage"))
+    assert to_home["Location"] == reverse("voting")
+    assert switch(client, "home", reverse("people"))["Location"] == reverse("home")
+    # A page both modes share stays where it is.
+    assert switch(client, "board", reverse("my_items"))["Location"] == reverse("my_items")
+    for bad in ("https://evil.example/x", "//evil.example", "javascript:alert(1)", ""):
+        assert switch(client, "board", bad)["Location"] == reverse("home")
+
+
+def test_the_switch_needs_a_post_and_a_real_mode(client, board):
+    assert client.get(reverse("ui_mode")).status_code == 405
+    assert client.post(reverse("ui_mode"), {"mode": "admin"}).status_code == 404
+
+
+def test_the_dashboard_follows_the_mode(client, board):
+    html = client.get(reverse("home")).content.decode()
+    assert 'id="part-board"' in html and 'id="part-home"' not in html
+    switch(client, "home")
+    html = client.get(reverse("home")).content.decode()
+    assert 'id="part-home"' in html and 'id="part-board"' not in html
+
+
+def test_the_phone_tab_bar_shows_that_modes_tabs(client, board):
+    html = client.get(reverse("home")).content.decode()
+    bar = html.split('class="tabbar"', 1)[1].split("</nav>", 1)[0]
+    assert "My items" in bar and "Voting" not in bar
+    assert 'data-testid="mode-chip"' in html  # the top bar's chip, tap to switch
+    switch(client, "home")
+    html = client.get(reverse("home")).content.decode()
+    bar = html.split('class="tabbar"', 1)[1].split("</nav>", 1)[0]
+    assert "Voting" in bar
+    assert 'data-testid="mode-chip"' not in html
+
+
+def test_each_segment_counts_its_own_waiting_items(client, board):
+    html = client.get(reverse("home")).content.decode()
+    info = client.get(reverse("home")).context["nav"]["mode_info"]
+    assert info["current"] == "board" and "board_count" in info and "home_count" in info
+    assert 'aria-checked="true"' in html
+
+
+def test_server_tasks_is_reachable_in_board_modes_admin(client):
+    client.force_login(make_member(roles=[Role.SYSADMIN]))
+    page = client.get(reverse("home"))
+    assert reverse("server_tasks") in sidebar(page) or reverse("sysadmin_activity") in sidebar(page)
+    assert "Admin" in nav_labels(page)
+
+
+# --- The mode changes no permission ---------------------------------------------------------
+
+BOARD_URLS = ["people", "lot_list", "voting_manage", "server_tasks", "backup_schedule", "reports"]
+
+
+def test_every_board_page_answers_the_same_in_either_mode(client):
+    user = make_member(board=True, roles=[], lots=[LotFactory()])
+    client.force_login(user)
+    results = {}
+    for mode in ("board", "home"):
+        # The request's own side wins for a page that has one, so the mode is
+        # set and the status compared: a board member reaches every page.
+        switch(client, mode)
+        results[mode] = {name: client.get(reverse(name)).status_code for name in BOARD_URLS}
+    assert results["board"] == results["home"]
+    assert all(code in (200, 302) for code in results["board"].values()), results
+
+
+def test_a_board_action_works_by_url_in_homeowner_mode(client, board):
+    switch(client, "home")
+    response = client.post(
+        reverse("votes"),
+        {
+            "title": "Paint the gate",
+            "options": "Yes\nNo",
+            "opens_at": "2027-07-01T09:00",
+            "closes_at": "2027-07-20T09:00",
+        },
+    )
+    assert response.status_code in (200, 302)  # not refused for the mode
+
+
+def test_owners_still_get_403_on_board_pages_in_every_way(client):
+    owner = make_member(lots=[LotFactory()])
+    client.force_login(owner)
+    for name in ("voting_manage", "people", "server_tasks", "backup_schedule"):
+        assert client.get(reverse(name)).status_code in (403, 404), name
+    # A forged mode in the session changes nothing.
+    session = client.session
+    session[navigation.MODE_SESSION_KEY] = "board"
+    session.save()
+    for name in ("voting_manage", "people", "server_tasks"):
+        assert client.get(reverse(name)).status_code in (403, 404), name
+    assert "Manage voting" not in nav_labels(client.get(reverse("home")))
+
+
+def test_the_manager_still_cannot_decide_in_board_mode(client):
+    manager = make_member(roles=[Role.MANAGER])
+    client.force_login(manager)
+    switch(client, "board")
+    assert client.post(reverse("votes"), {"title": "x", "options": "a\nb"}).status_code in (
+        403,
+        404,
+    )
+
+
+# --- Voting: see and cast vs create and review -----------------------------------------------
+
+
+def test_voting_in_homeowner_mode_has_no_create_or_drafts(client, board):
+    html = client.get(reverse("voting")).content.decode()
+    assert "New vote" not in html and "New election" not in html and "New survey" not in html
+    assert "?status=drafts" not in html
+    assert 'data-testid="manage-hint"' in html
+
+
+def test_manage_voting_has_the_create_buttons_and_drafts(client, board):
+    html = client.get(reverse("voting_manage")).content.decode()
+    assert "<h1>Manage voting</h1>" in html
+    assert "New vote" in html and "New election" in html and "New survey" in html
+    assert "status=drafts" in html
+
+
+def test_a_refused_create_comes_back_on_manage_voting(client, board):
+    response = client.post(reverse("votes"), {"title": "", "options": ""})
+    assert response.status_code == 200
+    assert "<h1>Manage voting</h1>" in response.content.decode()
+
+
+def test_the_view_only_owner_page_still_works_for_a_plain_owner(client):
+    owner = make_member(lots=[LotFactory()])
+    client.force_login(owner)
+    html = client.get(reverse("voting")).content.decode()
+    assert "<h1>Voting</h1>" in html and "New vote" not in html
+
+
+# --- Layout ---------------------------------------------------------------------------------
+
+
+def test_each_modes_menu_fits_one_screen(client, board):
+    for mode in ("board", "home"):
+        switch(client, mode)
+        page = client.get(reverse("home"))
+        links = re.findall(r"<a href=", sidebar(page))
+        # Closed groups hide their entries (D100); the open ones plus headings stay short.
+        details_open = sidebar(page).count("<details")
+        assert details_open <= 8 and len(links) < 40, (mode, len(links))

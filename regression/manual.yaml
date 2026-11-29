@@ -502,3 +502,20 @@
   check: "Actions -> simulation -> Run workflow with months 25 stops at once ('months must be from 1 to 24'); with months 1 the run starts the Postgres service from the pinned postgres:16.16-alpine@sha256 image, finishes, and its report shows 'no outbound network call' passed and no 'refusals:' check failed (D102 review fixes 0.47.0)."
   steps: "GitHub, the repository's Actions tab, workflow 'simulation': one run with months 25, one with months 1 (fictional data only)."
   last: ""
+- key: homeowner mode and board mode on a phone and a desktop
+  check: "A board member (with a home), the manager, the auditor and a sysadmin each see the Homeowner / Board pill (Staff for the non-board ones) at the top of the menu on a 1280 px desktop and in the slide-out menu on a 390 px phone, both segments at least 44 px tall with their waiting counts; Board Mode shows the accent bar, 'Board · ' before the browser title and a Board chip on the phone top bar; tapping the chip or the Homeowner segment shows exactly what an owner sees (My home, Community, Voting to see and cast) and the owner's three phone tabs; Voting in Homeowner Mode has no New vote, switching from it lands on Manage voting with New vote, election and survey; arrow keys move between the segments; a screen reader announces 'Board Mode' or 'Homeowner Mode'; an owner and a committee member see no pill (D116)."
+  steps: "POC or local demo data; sign in as each role on a phone and a desktop; switch with the pill, the chip and the arrow keys; open Voting and Manage voting; sign in as an owner and a committee member."
+  last: ""
+- key: branded email in real mail apps
+  check: "A vendor onboarding invitation, an owner invitation, a meeting notice and a statement email each show the association name in the brand green, a readable single column on a phone and a desktop in Gmail, Apple Mail and Outlook, a working button for the link, the why-you-got-it footer with a working My profile link, and the plain-text view still reads well; no remote images load (D117)."
+  steps: "Send each from the POC to a real mailbox in three mail apps; open on a phone and a desktop; view the plain-text part."
+  last: ""
+- key: backup schedule runs on the vm
+  check: "On Server tasks -> Backup schedule set a time five minutes ahead and keep counts of 2 daily, 0 weekly, 0 monthly: within a few minutes of that time a backup task appears in the history as 'The portal's schedule' and, after it, 'Remove old backups'; backups beyond the counts disappear from the server's backup folder (and from the off-site bucket unless its lock keeps them) but the newest backup and any kept safety backup stay; the page then shows the next run for tomorrow and the last results; a failing backup (stop the database dump) emails the sysadmins, a good one sends nothing; no command was typed on the server (D118)."
+  steps: "POC VM, fictional data; Server tasks -> Backup schedule; watch the History table and the backup folder with the server's own tools."
+  last: ""
+- key: vendor onboarding email and page after adding a vendor
+  check: "Add vendor with the onboarding box ticked sends a branded HTML invitation to the vendor's mailbox; its button opens the onboarding page on the branding background, a wide card (about 800 px) on a desktop with fields in two columns and full width on a phone; the vendor page then shows 'Link emailed, not opened yet' with Resend and Expire; Expire stops the link; an existing vendor can be sent the form from its page (D79, D117)."
+  steps: "POC with a real mailbox as the vendor email; Finance -> Vendors -> Add a vendor; open the email on a phone and a desktop."
+  last: ""
+

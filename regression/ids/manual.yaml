@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-129
+# highest issued: MAN-133
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -129,3 +129,8 @@ MAN-126: "layout of 0.46 on a phone and a desktop"
 MAN-127: "outbound firewall on the vm"
 MAN-128: "outbound firewall before containers start"
 MAN-129: "simulation workflow on GitHub after the 0.47 review fixes"
+MAN-130: "homeowner mode and board mode on a phone and a desktop"
+MAN-131: "branded email in real mail apps"
+MAN-132: "backup schedule runs on the vm"
+MAN-133: "vendor onboarding email and page after adding a vendor"
+

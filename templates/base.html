@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="max-upload-bytes" content="{% max_upload_bytes %}">
-  <title>{% block title %}{{ SITE_NAME }}{% endblock %}</title>
+  <title>{% if nav.mode == "board" %}{{ nav.mode_info.board_label }} · {% endif %}{% block title %}{{ SITE_NAME }}{% endblock %}</title>
   <link rel="icon" href="{% static 'img/favicon.svg' %}" type="image/svg+xml">
   <link rel="stylesheet" href="{% static 'css/site.css' %}">
   {% if user.is_authenticated %}<link rel="manifest" href="{% url 'pwa_manifest' %}" crossorigin="use-credentials">
@@ -12,7 +12,7 @@
   <meta name="theme-color" content="#1f5a43">{% endif %}
   {% block extra_head %}{% endblock %}
 </head>
-<body{% if user.is_authenticated %} data-sw="{% url 'pwa_service_worker' %}"{% endif %}>
+<body{% if user.is_authenticated %} data-sw="{% url 'pwa_service_worker' %}"{% endif %}{% if nav.mode %} data-ui-mode="{{ nav.mode }}"{% endif %}>
   <a class="skip-link" href="#main">Skip to content</a>
 {% if user.is_authenticated and nav %}
   <div class="shell">
@@ -21,6 +21,7 @@
         <span class="brand-mark"><svg aria-hidden="true"><use href="{% static 'img/icons.svg' %}#leaf"></use></svg></span>
         <span>{{ SITE_NAME }}<small>Owner portal</small></span>
       </a>
+      {% if nav.mode_info %}{% include "partials/mode_switch.html" %}{% endif %}
       <form class="nav-search" method="get" action="{% url 'search' %}" role="search"><label for="nav-search-q" class="sr-only">Search the portal</label><input id="nav-search-q" type="search" name="q" placeholder="Search" maxlength="100" autocomplete="off" value="{% if request.resolver_match.url_name == 'search' %}{{ request.GET.q|truncatechars:100 }}{% endif %}"><button type="submit" aria-label="Search">{% icon "search" %}</button></form>
       <nav class="nav">
         {# Staff: Dashboard and My items, then their work, then their own home (D100, WT-009). #}
@@ -48,9 +49,11 @@
     </aside>
     <div class="scrim" aria-hidden="true"></div>
     <div class="main">
+      {% if nav.mode == "board" %}<div class="mode-bar" aria-hidden="true" data-testid="mode-bar"></div>{% endif %}
       <header class="topbar">
         <button type="button" class="menu-button" data-nav-toggle aria-controls="sidebar" aria-expanded="false">{% icon "menu" %}<span>Menu</span></button>
         <a class="brand" href="{% url 'home' %}"><span class="brand-mark"><svg aria-hidden="true"><use href="{% static 'img/icons.svg' %}#leaf"></use></svg></span><span>{{ SITE_NAME }}</span></a>
+        {% if nav.mode == "board" %}<form method="post" action="{% url 'ui_mode' %}" class="mode-chip-form">{% csrf_token %}<input type="hidden" name="next" value="{{ nav.mode_info.next }}"><button type="submit" name="mode" value="home" class="mode-chip" data-testid="mode-chip" aria-label="{{ nav.mode_info.board_label }} Mode. Switch to Homeowner Mode.">{% icon "shield" %}<span>{{ nav.mode_info.board_label }}</span></button></form>{% endif %}
         <a class="topbar-search" href="{% url 'search' %}">{% icon "search" %}<span class="sr-only">Search</span></a>
         {% feature_on "help" as help_on %}{% if help_on and user|can:"help.view" %}<a class="topbar-help" href="{% url 'help' %}">{% icon "help" %}<span class="sr-only">Help</span></a>{% endif %}
       </header>
