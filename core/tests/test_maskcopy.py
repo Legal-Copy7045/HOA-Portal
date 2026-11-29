@@ -1,0 +1,376 @@
+"""The masked production copy (D132): the masker.
+
+A "production-like" database is seeded with known fake-real values (all
+fictional, as every value in this repository), masked in place, and then
+every row of every table is searched for them. Also: every text field is
+classified, the same person maps to the same fictional person within a copy
+and differently across copies, amounts and structure are kept, secret
+ballots are untouched and unlinkable, and the masker refuses anything but a
+copy."""
+
+from __future__ import annotations
+
+import datetime
+import hashlib
+import io
+
+import pytest
+from django.core.files.storage import InMemoryStorage
+from django.db import connection, transaction
+from django.utils import timezone
+
+from community.models import ContactProfile, Lot, Person
+from community.tests.factories import LotFactory, PersonFactory, UserFactory, make_member
+from core import maskcopy
+from core import maskcopy_fields as F
+from core.scoping import system_access
+
+pytestmark = pytest.mark.django_db
+
+# Known values standing in for real production data (fictional).
+REAL = {
+    "name": "Margaret Wintergreen-Realperson",
+    "email": "margaret.realperson@realmail.example.org",
+    "name2": "Bartholomew Quillfeather",
+    "email2": "bart.quill@roofmail.example.org",
+    "phone": "215-867-4401",
+    "street": "Wintergreen Hollow Road",
+    "mail_address": "77 Distantfarm Avenue\nFarawayburg, NJ 08001",
+    "mail_city": "Farawayburg",
+    "vendor": "Quillfeather Roofing Partners",
+    "arc_text": "Cedar fence for the Realperson family along the back line",
+    "violation": "Trailer parked on the lawn by the Quillfeather household",
+    "ip": "203.0.113.77",
+    "stripe": "evt_REALSTRIPEEVENT12345",
+}
+
+
+def _all_text() -> str:
+    """Every row of every table in the database, as text (what a dump holds)."""
+    out = []
+    with connection.cursor() as c:
+        c.execute(
+            "SELECT table_name FROM information_schema.tables "
+            "WHERE table_schema = current_schema() AND table_type = 'BASE TABLE'"
+        )
+        for (table,) in c.fetchall():
+            c.execute(f'SELECT t::text FROM "{table}" t')  # nosec B608
+            out += [r[0] for r in c.fetchall()]
+    return "\n".join(out)
+
+
+@pytest.fixture
+def production(settings):
+    """A small production-like dataset holding the REAL values."""
+    from allauth.mfa.models import Authenticator  # noqa: F401
+    from django.contrib.sessions.backends.db import SessionStore
+
+    from arc.models import ArcRequest, SignoffRequest
+    from audit.models import AuditEvent, AuditEventNetwork
+    from audit.services import record_event
+    from community.tests.factories import enroll_totp
+    from compliance.models import Violation
+    from core.models import CredentialChange
+    from documents.models import Attachment
+    from ledger.models import LedgerEntry
+    from operations.models import InsuranceClaim, Vendor
+
+    with system_access("test seed"):
+        lot1 = LotFactory(number=12, street_address=f"12 {REAL['street']}")
+        lot2 = LotFactory(number=14, street_address=f"14 {REAL['street']}")
+        user = UserFactory(email=REAL["email"])
+        enroll_totp(user)
+        person = PersonFactory(display_name=REAL["name"], email=REAL["email"], user=user)
+        other = PersonFactory(display_name=REAL["name2"], email=REAL["email2"])
+        ContactProfile.objects.create(
+            person=person,
+            phone=REAL["phone"],
+            mailing_address=REAL["mail_address"],
+            mail_street=f"77 {REAL['street']}",
+            mail_city=REAL["mail_city"],
+            mail_zip="08001",
+        )
+        Vendor.objects.create(
+            name=REAL["vendor"],
+            contact_name=REAL["name2"],
+            email=REAL["email2"],
+            phone=REAL["phone"],
+        )
+        arc = ArcRequest.objects.create(
+            lot=lot1, applicant=person, title="Fence for Realperson", description=REAL["arc_text"]
+        )
+        SignoffRequest.objects.create(
+            arc_request=arc,
+            created_by=user,
+            name=REAL["name2"],
+            address=f"14 {REAL['street']}",
+            email=REAL["email2"],
+        )
+        Violation.objects.create(
+            lot=lot2, category="parking", description=REAL["violation"], reported_by=user
+        )
+        for kind, cents in (("assessment", 25000), ("other_charge", 1234), ("late_fee", 2500)):
+            LedgerEntry.objects.create(
+                lot=lot1,
+                posted_on=datetime.date(2026, 1, 1),
+                kind=kind,
+                period="2026-01" if kind == "assessment" else "",
+                amount_cents=cents,
+                description=f"Check from {REAL['name']}",
+            )
+        Attachment.objects.create(
+            owner_type="arc_request",
+            owner_id=str(arc.pk),
+            file="uploads/margaret-realperson-id.jpg",
+            original_filename="margaret-realperson-id.jpg",
+            content_type="image/jpeg",
+            size=99999,
+            sha256="0" * 64,
+            scan_result="clean",
+            uploaded_by=user,
+        )
+        InsuranceClaim.objects.create(
+            carrier="Example Mutual",
+            incident_on=datetime.date(2026, 3, 1),
+            description=REAL["violation"],
+            created_by=user,
+            policy_number=REAL["stripe"],
+            adjuster_name=REAL["name2"],
+            adjuster_contact=REAL["email2"],
+        )
+        CredentialChange.objects.create(service="ai")
+        event = record_event("person.recorded", actor=user, metadata={"person_id": person.pk})
+        AuditEventNetwork.objects.create(event=event, ip_address=REAL["ip"])
+        session = SessionStore()
+        session["note"] = REAL["email"]
+        session.create()
+    return {
+        "lots": (lot1, lot2),
+        "person": person,
+        "other": other,
+        "user": user,
+        "audit_count": AuditEvent.objects.count(),
+    }
+
+
+# --- Classification -----------------------------------------------------------------------
+
+
+def test_every_text_field_is_classified_and_nothing_is_stale():
+    assert maskcopy.unclassified() == []
+    assert maskcopy.stale_entries() == []
+
+
+def test_a_new_unclassified_field_fails_and_stops_the_masker(monkeypatch):
+    monkeypatch.delitem(F.FIELDS["community.Person"], "email")
+    missing = maskcopy.unclassified()
+    assert "community.Person.email" in missing
+    assert "community.HistoricalPerson.email" in missing  # history follows its model
+    with pytest.raises(maskcopy.MaskError, match="not classified"):
+        maskcopy.mask("default")
+
+
+def test_every_dropped_table_is_emptied_in_order():
+    assert set(F.DROP_ORDER) == F.DROPPED
+
+
+# --- The masked copy ----------------------------------------------------------------------
+
+
+def test_no_seeded_real_value_survives_anywhere(production):
+    before = _all_text()
+    for value in REAL.values():
+        assert value.split("\n")[0] in before  # the seed really holds them
+    report = maskcopy.mask("default")
+    after = _all_text()
+    for key, value in REAL.items():
+        for part in value.split("\n"):
+            assert part not in after, key
+    assert "Realperson" not in after and "Quillfeather" not in after
+    assert "Wintergreen" not in after
+    assert report.residual == []
+    assert report.dropped["mfa.Authenticator"] >= 1
+    assert report.dropped["sessions.Session"] >= 1
+
+
+def test_people_map_consistently_within_a_copy(production):
+    from arc.models import SignoffRequest
+    from operations.models import Vendor
+
+    maskcopy.mask("default")
+    with system_access("test"):
+        person = Person.objects.get(pk=production["person"].pk)
+        other = Person.objects.get(pk=production["other"].pk)
+        user = person.user
+        signoff = SignoffRequest.objects.get()
+        vendor = Vendor.objects.get()
+        lot1, lot2 = (Lot.objects.get(pk=lot.pk) for lot in production["lots"])
+        profile = ContactProfile.objects.get(person=person)
+    assert person.email == user.email and person.email.endswith("@example.test")
+    assert signoff.name == other.display_name == vendor.contact_name
+    assert signoff.email == other.email == vendor.email
+    assert profile.phone == vendor.phone and "555-01" in profile.phone
+    # The homes keep their numbers; their street is one fictional street.
+    assert (lot1.number, lot2.number) == (12, 14)
+    assert lot1.street_address.startswith("12 ") and lot2.street_address.startswith("14 ")
+    assert lot1.street_address[3:] == lot2.street_address[3:]
+    assert signoff.address == lot2.street_address
+    assert profile.mail_street == "77 " + lot1.street_address[3:]
+    assert "Test" in lot1.street_address
+
+
+def _masked_names(salt: bytes) -> tuple[str, str]:
+    with transaction.atomic():
+        maskcopy.mask("default", salt=salt)
+        with system_access("test"):
+            names = tuple(Person.objects.order_by("pk").values_list("display_name", flat=True))
+        transaction.set_rollback(True)
+    return names
+
+
+def test_the_same_salt_gives_the_same_copy_and_another_salt_another(production):
+    with system_access("test"):
+        for i in range(30):
+            PersonFactory(display_name=f"Extra Neighbor {i}", email=f"extra{i}@example.org")
+    a = _masked_names(b"a" * 32)
+    assert a == _masked_names(b"a" * 32)
+    b = _masked_names(b"b" * 32)
+    assert a != b
+    assert set(a).isdisjoint({REAL["name"], REAL["name2"]})
+
+
+def test_amounts_counts_states_and_audit_structure_are_kept(production):
+    from audit.models import AuditEvent
+    from compliance.models import Violation
+    from ledger.models import LedgerEntry
+
+    with system_access("test"):
+        amounts = sorted(LedgerEntry.objects.values_list("amount_cents", flat=True))
+        states = list(Violation.objects.values_list("state", flat=True))
+    maskcopy.mask("default")
+    with system_access("test"):
+        assert sorted(LedgerEntry.objects.values_list("amount_cents", flat=True)) == amounts
+        assert list(Violation.objects.values_list("state", flat=True)) == states
+        entry = LedgerEntry.objects.first()
+    assert AuditEvent.objects.count() == production["audit_count"]
+    assert REAL["name"] not in entry.description and entry.description
+
+
+def test_files_become_placeholders_of_the_same_type(production):
+    from PIL import Image
+
+    from documents.models import Attachment
+
+    report = maskcopy.mask("default")
+    assert report.files >= 1
+    with system_access("test"):
+        att = Attachment.objects.get()
+    assert att.file.name == f"test-copy/documents_attachment/{att.pk}.jpg"
+    assert att.original_filename == f"placeholder-{att.pk}.jpg"
+    data = maskcopy.placeholder_bytes(".jpg")
+    assert att.sha256 == hashlib.sha256(data).hexdigest() and att.size == len(data)
+    storage = InMemoryStorage()
+    assert maskcopy.write_placeholders(storage) >= 1
+    with storage.open(att.file.name) as f:
+        Image.open(io.BytesIO(f.read())).load()
+
+
+def test_append_only_rows_are_rewritten_only_here_and_their_guards_come_back(production):
+    from audit.models import AuditEvent
+    from core.append_only import AppendOnlyError
+    from ledger.models import LedgerEntry
+
+    maskcopy.mask("default")
+    with connection.cursor() as c:
+        c.execute(
+            "SELECT count(*) FROM pg_trigger WHERE tgrelid = 'ledger_ledgerentry'::regclass "
+            "AND NOT tgisinternal AND tgenabled = 'D'"
+        )
+        assert c.fetchone()[0] == 0
+    with system_access("test"), pytest.raises(AppendOnlyError):
+        LedgerEntry.objects.update(description="x")
+    from django.db import DatabaseError
+
+    with pytest.raises(DatabaseError), transaction.atomic(), connection.cursor() as c:
+        c.execute("UPDATE audit_auditevent SET action = 'x'")
+    assert AuditEvent.objects.exists()
+
+
+def test_secret_ballots_are_untouched_and_the_sealed_pool_is_dropped(settings):
+    from community import services as community
+    from governance import mixing, services
+    from governance.models import Ballot, PendingSecretChoice, SecretChoice, VoteKind
+    from governance.tests.helpers import close_early, window_kw
+
+    settings.SECRET_BALLOT_MIX_MIN = 2
+    board = make_member(board=True)
+    community.set_rule(key="vote.quorum_percent", value="10", citation="Bylaws (test)", actor=board)
+    community.set_rule(key="vote.pass_percent", value="50", citation="Decl. (test)", actor=board)
+
+    def secret_vote(title):
+        vote = services.create_vote(
+            title=title, kind=VoteKind.FORMAL, options=["Yes", "No"], secret=True, actor=board
+        )
+        return services.open_vote(vote, actor=board, **window_kw())
+
+    closed, still_open = secret_vote("Fountain?"), secret_vote("Benches?")
+    for i in range(4):
+        lot = LotFactory()
+        voter = make_member(lots=[lot])
+        for vote in (closed, still_open):
+            option = vote.options.order_by("position")[i % 2]
+            services.cast_ballot(vote, option_id=option.pk, lot_id=lot.pk, actor=voter)
+    mixing.flush("vote", closed.pk)
+    close_early(closed, board)
+
+    def snapshot():
+        with connection.cursor() as c:
+            c.execute("SELECT * FROM governance_secretchoice ORDER BY id")
+            choices = c.fetchall()
+            c.execute("SELECT * FROM governance_ballot ORDER BY id")
+            ballots = c.fetchall()
+        return choices, ballots
+
+    with system_access("test"):
+        assert PendingSecretChoice.objects.filter(vote=still_open).exists()
+    choices, ballots = snapshot()
+    assert len(choices) == 4 and Ballot.objects.filter(vote=closed).count() == 4
+    maskcopy.mask("default")
+    assert snapshot() == (choices, ballots)
+    with system_access("test"):
+        assert not PendingSecretChoice.objects.exists()
+    # The permanent choices still hold nothing that names a person or a home.
+    columns = {f.name for f in SecretChoice._meta.concrete_fields}
+    assert not columns & {"person", "lot", "cast_by", "ballot", "created_at"}
+
+
+# --- Refusals -----------------------------------------------------------------------------
+
+
+def test_the_live_database_and_odd_names_are_refused(settings):
+    settings.LIVE_DATABASE_NAME = connection.settings_dict["NAME"]
+    with pytest.raises(maskcopy.MaskError, match="live database"):
+        maskcopy.mask("default")
+    with pytest.raises(maskcopy.MaskError, match="hoa_maskcopy_"), maskcopy.copy_database("hoa"):
+        pass
+
+
+def test_a_real_value_left_in_a_kept_column_refuses_the_copy(production, monkeypatch):
+    monkeypatch.setitem(F.FIELDS["community.ContactProfile"], "phone", F.KEEP)
+    with pytest.raises(maskcopy.MaskError) as exc:
+        maskcopy.mask("default")
+    assert "community_contactprofile.phone" in str(exc.value)
+    assert REAL["phone"] not in str(exc.value)
+    # Nothing was changed: the transaction rolled back.
+    with system_access("test"):
+        assert Person.objects.filter(display_name=REAL["name"]).exists()
+
+
+def test_open_tasks_carried_in_the_copy_never_run(production):
+    from core.models import HostTask
+
+    task = HostTask.objects.create(kind="backup", requested_by=production["user"])
+    maskcopy.mask("default")
+    task.refresh_from_db()
+    assert task.state == "refused" and "masked test copy" in task.summary
+    assert timezone.now() - task.finished_at < datetime.timedelta(minutes=5)

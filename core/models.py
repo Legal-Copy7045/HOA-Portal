@@ -263,6 +263,10 @@ class HostTask(models.Model):
         # D137: the quarterly disaster recovery test (or on demand): the newest
         # off-site backup restored with the read-only key into a throwaway copy.
         DR_TEST = "dr_test", "Disaster recovery test"
+        # The test box (D132): production sends a masked copy (after a second
+        # board member approved it); the test box loads the newest one.
+        SEND_TEST_COPY = "send_test_copy", "Send a masked copy to test"
+        REFRESH_TEST_COPY = "refresh_test_copy", "Refresh from production copy"
 
     class State(models.TextChoices):
         # D136: waiting for a second board member's approval, then (a
@@ -1011,3 +1015,81 @@ class DrTest(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"DR test #{self.pk} ({self.outcome})"
+
+
+
+class TestCopyState(models.Model):
+    """The masked production copy (D132), one row. On production: when a copy
+    was last sent, and production's copy-signing public key (shown to paste on
+    the test box). On the test box: its own public key (to paste on
+    production), which copy is loaded, and the heartbeat it last wrote. Public
+    keys, stamps and times only: never a private key."""
+
+    box_public_key = models.CharField(max_length=120, blank=True)
+    production_public_key = models.CharField(max_length=120, blank=True)
+    keys_seen_at = models.DateTimeField(null=True, blank=True)
+    last_sent_at = models.DateTimeField(null=True, blank=True)
+    last_sent_stamp = models.CharField(max_length=20, blank=True)
+    loaded_at = models.DateTimeField(null=True, blank=True)
+    loaded_stamp = models.CharField(max_length=20, blank=True)
+    loaded_release = models.CharField(max_length=40, blank=True)
+    operator_link_at = models.DateTimeField(null=True, blank=True)
+    heartbeat_at = models.DateTimeField(null=True, blank=True)
+    heartbeat_version = models.CharField(max_length=40, blank=True)
+    heartbeat_since = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self) -> str:
+        return "test copy state"
+
+    @classmethod
+    def get(cls) -> TestCopyState:
+        return cls.objects.get_or_create(pk=1)[0]
+
+
+class TestCopyRequest(AppendOnlyModel):
+    """A sysadmin's request to send a masked copy to the test box (D132). It
+    waits for a board member who did not make it (``TestCopyDecision``);
+    the approval starts the ``send_test_copy`` server task. Append-only.
+
+    MASKCOPY-HOOK: when the shared host-task approvals land (core/agent_seal.py,
+    b-browser-ops), this request and its decisions become one of those."""
+
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    requested_at = models.DateTimeField(default=timezone.now)
+    expires_at = models.DateTimeField()
+    # The requester is a party: they never approve their own request (D65).
+    conflict_user_fields = ("requested_by",)
+
+    class Meta:
+        ordering = ["-requested_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"test copy request #{self.pk}"
+
+
+class TestCopyDecision(AppendOnlyModel):
+    """A board member's approval or refusal of a ``TestCopyRequest``, or its
+    requester's cancellation (D132). The approval names the server task it
+    started."""
+
+    class Decision(models.TextChoices):
+        APPROVE = "approve", "Approved"
+        REJECT = "reject", "Refused"
+        CANCEL = "cancel", "Cancelled"
+
+    request = models.ForeignKey(TestCopyRequest, on_delete=models.PROTECT, related_name="decisions")
+    decision = models.CharField(max_length=10, choices=Decision.choices)
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    at = models.DateTimeField(default=timezone.now)
+    task = models.ForeignKey(
+        HostTask, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["at", "id"]
+        constraints = [models.UniqueConstraint(fields=["request"], name="test_copy_decision_once")]
+
+    def __str__(self) -> str:
+        return f"{self.decision} test copy request #{self.request_id}"
