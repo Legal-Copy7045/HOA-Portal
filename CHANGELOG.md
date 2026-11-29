@@ -12,6 +12,7 @@ adds an entry here.
   its two helper scripts are written from a temporary file instead of
   `/dev/stdin`, which a server task can't open.
 - Finance overview cards no longer say "Shortcut: also in the menu under …".
+- Form buttons keep their normal height: in two-column forms the buttons sit on their own row instead of stretching beside a tall field (e.g. "Levy for the board").
 
 ## 0.47.0 — 2026-11-28
 

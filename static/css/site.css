@@ -208,6 +208,10 @@ input[type=file] { font: inherit; font-size: 1rem; padding: .45rem; border: 1px 
 .errorlist { list-style: none; padding: 0; margin: .3rem 0 0; color: var(--danger); font-size: .87rem; }
 .field.has-error input, .field.has-error select, .field.has-error textarea { border-color: var(--danger); }
 .form-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+/* Buttons keep their own height: in a two-column form the actions take their own row instead of
+   stretching beside a tall field (owner, 0.47.1). */
+.form-actions { align-items: center; }
+.form-grid > .form-actions { grid-column: 1 / -1; align-self: start; }
 /* An action row followed by stat tiles or a grid never touches them (the
    dashboard's Record payments received sat on the tiles, D88). */
 .form-actions + .grid, .form-actions + .stat, .quick-row + .grid, .card > .form-actions + * { margin-top: 1rem; }
