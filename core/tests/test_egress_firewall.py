@@ -107,6 +107,10 @@ if args[:2] == ["network", "ls"]:
     print("\n".join(n for n in nets if n.startswith(project + "_")))
 elif args[:2] == ["network", "inspect"]:
     driver, nid, opt = nets[args[-1]]
+    fmt = args[args.index("-f") + 1] if "-f" in args else ""
+    if not opt:
+        # Real Docker prints "<no value>" for a missing option; the {{with}} form prints "<none>".
+        opt = "<none>" if "{{with" in fmt else "<no value>"
     print(f"{driver} {nid} {opt}")
 else:
     sys.exit("unsupported")

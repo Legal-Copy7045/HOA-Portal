@@ -273,6 +273,24 @@ def check(root: Path = ROOT, today: dt.date | None = None) -> list[str]:
     return report(root, today)[0]
 
 
+def waived(text: str, version: str) -> str | None:
+    """The owner's reason when regression/waivers.yaml waives the security or accounting
+    change rule (rule 3) for ``version``; None otherwise. Each entry needs version,
+    rule: material, approved_by: owner and a reason."""
+    import yaml
+
+    for entry in yaml.safe_load(text or "") or []:
+        if (
+            isinstance(entry, dict)
+            and str(entry.get("version")) == version
+            and entry.get("rule") == "material"
+            and entry.get("approved_by") == "owner"
+            and str(entry.get("reason") or "").strip()
+        ):
+            return str(entry["reason"]).strip()
+    return None
+
+
 def report(root: Path = ROOT, today: dt.date | None = None) -> tuple[list[str], list[str]]:
     """(problems, notes) for the checkout under ``root``."""
 
@@ -296,6 +314,14 @@ def report(root: Path = ROOT, today: dt.date | None = None) -> tuple[list[str], 
     else:
         notes.append(
             "no release tag in this clone: the security or accounting change rule was not checked"
+        )
+    # An owner's waiver of the security or accounting change rule for one release
+    # (regression/waivers.yaml). The weekly, every-N and major rules still apply.
+    waiver = waived(read("regression/waivers.yaml"), version)
+    if waiver is not None and changed is not None:
+        changed = None
+        notes.append(
+            f"the security or accounting change rule is waived by the owner for {version}: {waiver}"
         )
     found = problems(
         version,

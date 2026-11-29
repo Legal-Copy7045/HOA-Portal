@@ -70,13 +70,20 @@ systemctl enable --now apt-daily-upgrade.timer >/dev/null
 # Ubuntu Pro, when attached: ESM security updates arrive through the same
 # automatic updates (Ubuntu's defaults already include them); Livepatch
 # applies kernel fixes without a reboot.
-# The token saved on Keys and connections (D127) comes from the server
-# agent as a root-only file (HOA_TASK_INPUT) when this runs as a server task.
-if [ -n "${HOA_TASK_INPUT:-}" ] && [ -s "${HOA_TASK_INPUT}" ]; then
-  pro_attach_with_token_file "$HOA_TASK_INPUT" && echo "    Ubuntu Pro attached with the portal's token; Livepatch on." \
+if command -v pro >/dev/null 2>&1 && pro status --format json 2>/dev/null | grep -q '"attached": *true'; then
+  # Already on is fine: `pro enable` fails when the service is enabled (0.48.0 fix).
+  if pro status --format json 2>/dev/null | grep -Eq '"name": *"livepatch"[^}]*"status": *"enabled"'; then
+    echo "    Livepatch already on"
+  else
+    pro enable livepatch --assume-yes >/dev/null 2>&1 && echo "    Livepatch turned on" \
+      || echo "    (Livepatch could not be enabled; see: pro status)"
+  fi
+# Not attached yet (a new server): the token saved on Keys and connections
+# (D127) comes from the server agent as a root-only file (HOA_TASK_INPUT)
+# when this runs as a server task.
+elif [ -n "${HOA_TASK_INPUT:-}" ] && [ -s "${HOA_TASK_INPUT}" ]; then
+  pro_attach_with_token_file "$HOA_TASK_INPUT" && echo "    Ubuntu Pro attached with the portal's token; Livepatch on" \
     || echo "    (Ubuntu Pro / Livepatch with the portal's token failed; see Keys and connections, Ubuntu Pro / Livepatch)"
-elif command -v pro >/dev/null 2>&1 && pro status --format json 2>/dev/null | grep -q '"attached": *true'; then
-  pro enable livepatch --assume-yes >/dev/null 2>&1 || echo "    (Livepatch could not be enabled; see: pro status)"
 else
   echo "    (Ubuntu Pro is not attached: save a token on Keys and connections, Ubuntu Pro / Livepatch)"
 fi

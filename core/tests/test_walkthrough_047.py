@@ -26,3 +26,8 @@ def test_form_buttons_never_stretch_to_a_tall_field():
     # A form-grid's actions take a full row and keep the button's own height (0.47.1).
     assert re.search(r"\.form-grid > \.form-actions \{[^}]*grid-column: 1 / -1", CSS)
     assert re.search(r"\.form-actions \{ align-items: center; \}", CSS)
+
+
+def test_phone_menu_button_keeps_its_width():
+    # The association name shrinks and truncates; the Menu button never does (owner screenshot).
+    assert re.search(r"\.menu-button \{[^}]*flex: none;[^}]*white-space: nowrap", CSS)
