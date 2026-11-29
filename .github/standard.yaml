@@ -1,5 +1,5 @@
 # The project standard this repository follows (github.com/Legal-Copy7045/project-standards). Decision D90.
-standard: 1.2.2
+standard: 1.4.0
 profile: public             # public | private (only the CodeQL upload differs)
 weekly_slot: "Sun 03:17"    # STANDARD.md 1.6 (CodeQL Sun 05:17)
 beyond:                     # more advanced than the baseline, kept on purpose
@@ -44,6 +44,11 @@ beyond:                     # more advanced than the baseline, kept on purpose
   - concept: CLAUDE.md move check
     what: "core/tests/test_claude_md.py: CLAUDE.md stays under 8 KB and every backticked name and decision reference
       of the pre-split CLAUDE.md is still in CLAUDE.md or docs/claude/."
+  - concept: full check before a release (STANDARD.md 3.7)
+    what: "regression/release_logs.py (D91) runs in the ci stage on every release: weekly, every 5 releases counted from
+      the CHANGELOG (patches included), material paths with a not_material list, major releases, and an owner waiver of
+      the material rule for one release (regression/waivers.yaml). `run.py full-check-due [--maintenance]` answers
+      from it the way the kit's command does (exit 0 + reasons if due, 3 if not)."
 exceptions:                 # done differently, each with the reason
   - rule: "1.3 quick job"
     reason: "Split into lint (ruff, bandit, versions), audit (pip-audit) and docker (compose validation), the job names
@@ -71,3 +76,4 @@ exceptions:                 # done differently, each with the reason
   - rule: "1.5 Dependabot open-pull-requests-limit and groups"
     reason: "pip reads /requirements (pip-tools .in/.txt); Django stays on the LTS line and Postgres majors are
       ignored (planned dump and restore)."
+relock: "pip-compile --allow-unsafe --generate-hashes --output-file=requirements/base.txt --strip-extras requirements/base.in && pip-compile --allow-unsafe --generate-hashes --output-file=requirements/dev.txt --strip-extras requirements/dev.in"   # STANDARD.md 1.5: if Dependabot cannot relock the hash files faithfully

@@ -69,7 +69,7 @@ def test_committee_members_without_a_staff_role_have_no_switch_and_keep_survey_t
     ],
 )
 def test_every_board_or_staff_role_gets_the_switch_with_its_label(client, kwargs, label):
-    client.force_login(make_member(**kwargs))
+    client.force_login(make_member(lots=[LotFactory()], **kwargs))
     html = client.get(reverse("home")).content.decode()
     assert SWITCH in html and 'role="radiogroup"' in html
     assert f"<span>{label}</span>" in html and "<span>Homeowner</span>" in html
@@ -185,7 +185,7 @@ def test_each_segment_counts_its_own_waiting_items(client, board):
 
 
 def test_server_tasks_is_reachable_in_board_modes_admin(client):
-    client.force_login(make_member(roles=[Role.SYSADMIN]))
+    client.force_login(make_member(roles=[Role.SYSADMIN], lots=[LotFactory()]))
     page = client.get(reverse("home"))
     assert reverse("server_tasks") in sidebar(page) or reverse("sysadmin_activity") in sidebar(page)
     assert "Admin" in nav_labels(page)
@@ -331,7 +331,7 @@ def test_urgent_items_on_the_other_side_show_a_notice_and_an_urgent_badge(
     switch(client, "home")
     html = client.get(reverse("my_items")).content.decode()
     assert 'data-testid="cross-notice"' in html
-    assert "You have 3 board items waiting (1 overdue)" in html
+    assert "3 board items need you (1 overdue)" in html
     assert "Switch to Board Mode" in html
     assert 'class="badge-count urgent"' in html
     assert 'data-testid="mode-dot"' in html  # the phone chip's dot
@@ -341,7 +341,7 @@ def test_the_notice_names_home_items_and_due_soon(client, board, monkeypatch):
     _items(monkeypatch, home=1, soon_home=2)
     switch(client, "board")
     html = client.get(reverse("my_items")).content.decode()
-    assert "You have 3 items waiting at home (2 due soon)" in html
+    assert "3 items at home need you (2 due soon)" in html
     assert "Switch to Homeowner Mode" in html
 
 

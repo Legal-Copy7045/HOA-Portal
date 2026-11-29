@@ -5,7 +5,7 @@
   <div class="page-head"><div><h1>Board agenda</h1>
     <p class="muted">Items waiting for the board's decision: proposed budgets and reserve plans, contracts above the two-approver limit, referrals to counsel, owners' topics, the governance calendar's yearly topics, and anything a board member or the manager adds. Each one is sent for board approval: decided without a meeting by written consent, or put on the next board meeting.</p></div>
     <div class="actions">{% if waiting %}<a class="btn" href="{% url 'agenda_decisions' %}" data-testid="decisions-waiting">{% icon "check" %} Decisions waiting for you ({{ waiting }})</a>{% endif %}{% if next_meeting %}<a class="btn secondary" href="{% url 'meeting_agenda' next_meeting.pk %}">{% icon "calendar" %} Next meeting's agenda</a>{% endif %}</div></div>
-  <nav class="tabs" aria-label="Show"><a href="{% url 'board_agenda' %}"{% if show == "open" %} aria-current="page"{% endif %}>Waiting</a><a href="{% url 'board_agenda' %}?show=done"{% if show == "done" %} aria-current="page"{% endif %}>Decided and closed</a></nav>
+  <nav class="subnav" aria-label="Show" data-testid="agenda-tabs"><a href="{% url 'board_agenda' %}"{% if show == "open" %} aria-current="page"{% endif %}>Waiting</a><a href="{% url 'board_agenda' %}?show=done"{% if show == "done" %} aria-current="page"{% endif %}>Decided and closed</a></nav>
   <section class="card" data-testid="agenda-inbox">
     {% if items %}<div class="table-wrap"><table class="stack-sm"><thead><tr><th>Item</th><th>Stage</th><th>Meeting or deadline</th></tr></thead>
       <tbody>{% for i in items %}<tr class="row-link"><td class="cell-title"><a class="row-main" href="{% url 'agenda_item' i.pk %}">{{ i.title }}</a>
@@ -14,7 +14,7 @@
         <td data-label="When" class="nowrap">{% if i.meeting %}<a href="{% url 'meeting_agenda' i.meeting_id %}">{{ i.meeting.starts_at|date:"M j, Y" }}</a>{% elif i.due_on %}Due by {{ i.due_on|short_date }}{% endif %}</td></tr>{% endfor %}</tbody></table></div>
     {% else %}<p class="muted">Nothing {% if show == "open" %}is waiting for the board{% else %}decided yet{% endif %}.</p>{% endif %}
   </section>
-  {% if can_prepare and show == "open" %}<details class="panel" id="add"{% if form.errors %} open{% endif %}><summary>{% icon "plus" %} Add an item</summary><div class="panel-body">
+  {% if can_prepare and show == "open" %}<details class="panel" id="add"{% if form.errors %} open{% endif %}><summary>Add an item</summary><div class="panel-body">
     <form method="post" class="form-grid" enctype="multipart/form-data">{% csrf_token %}
       {% include "partials/form_errors.html" with form=form %}
       {{ form.as_div }}

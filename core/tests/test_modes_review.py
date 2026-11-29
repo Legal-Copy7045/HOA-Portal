@@ -1,0 +1,237 @@
+"""Homeowner Mode and Board Mode after the 0.48.0 walkthrough (D116 review
+fixes): board pages opened from the dashboard switch to Board Mode, one
+definition of "waiting", a switch only for people with a homeowner side, a
+phone chip that names where it goes, one banner on a board page."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+from django.test import RequestFactory
+from django.urls import resolve, reverse
+
+from community.models import Role
+from community.tests.factories import LotFactory, make_member
+from core import navigation
+from core.tests.test_modes import _items, switch, zone
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def board(client):
+    user = make_member(board=True, lots=[LotFactory()])
+    client.force_login(user)
+    return user
+
+
+def _side(user, path: str, own=None):
+    request = RequestFactory().get(path)
+    request.resolver_match = resolve(path)
+    request.user = user
+    if own is not None:
+        user._page_own_matter = own
+    return navigation.page_side(request)
+
+
+# --- WD-002: board pages opened from the dashboard are Board Mode's ---------------------------
+
+BOARD_DETAIL_PAGES = [
+    "/board/approvals/",
+    "/board/consents/1/",
+    "/finance/invoices/6/",
+    "/finance/disbursements/8/",
+    "/board/people/1/",
+    "/finance/vendors/5/",
+]
+
+
+@pytest.mark.parametrize("path", BOARD_DETAIL_PAGES)
+def test_board_work_pages_belong_to_board_mode(board, path):
+    assert _side(board, path) == navigation.BOARD_MODE
+
+
+@pytest.mark.parametrize("path", ["/arc/18/", "/violations/4/", "/lots/1/"])
+def test_a_shared_detail_page_follows_whose_matter_it_is(board, path):
+    # Someone else's matter: acting for the association.
+    assert _side(board, path, own=False) == navigation.BOARD_MODE
+    # One's own matter: the homeowner's page.
+    assert _side(board, path, own=True) == navigation.HOME_MODE
+
+
+def test_votes_and_meetings_stay_neutral(board):
+    for path in ("/votes/1/", "/elections/1/", "/surveys/1/"):
+        try:
+            assert _side(board, path) is None, path
+        except Exception as exc:  # an address that does not exist here
+            if "Resolver404" not in type(exc).__name__:
+                raise
+
+
+def test_opening_someone_elses_home_from_homeowner_mode_switches_to_board_mode(client):
+    mine, other = LotFactory(), LotFactory()
+    client.force_login(make_member(board=True, lots=[mine]))
+    switch(client, "home")
+    html = client.get(reverse("lot_detail", args=[other.pk])).content.decode()
+    assert 'data-ui-mode="board"' in html and "data-board-badge" in html
+    html = client.get(reverse("lot_detail", args=[mine.pk])).content.decode()
+    assert 'data-ui-mode="home"' in html and "data-board-badge" not in html
+
+
+# --- WD-003 / WP-001: one definition of "waiting" ---------------------------------------------
+
+
+def _count(html: str, testid: str) -> int:
+    m = re.search(rf'data-testid="{testid}">(\d+)', html)
+    return int(m.group(1)) if m else 0
+
+
+def test_every_count_comes_from_side_stats_and_they_agree(client, board, monkeypatch):
+    _items(monkeypatch, board=4, overdue_board=1, home=2)
+    html = client.get(reverse("home")).content.decode()  # the combined dashboard
+    board_n, home_n = 5, 2
+    assert _count(html, "mode-count-board") == board_n
+    assert _count(html, "mode-count-home") == home_n
+    assert f"{board_n} need you" in zone(html, "board")
+    assert f"{home_n} need you" in zone(html, "home")
+    # My items' badge in the menu is the sum of the two segments.
+    assert f'>{board_n + home_n}<span class="sr-only"> waiting on you' in html
+    # In Board Mode the chip and the notice count the home side; in Homeowner
+    # Mode the board side, with the same numbers.
+    switch(client, "board")
+    html = client.get(reverse("my_items")).content.decode()
+    assert _count(html, "mode-dot") == home_n
+    assert _count(html, "part-board-count") == board_n
+    assert _count(html, "part-home-count") == home_n
+    switch(client, "home")
+    html = client.get(reverse("my_items")).content.decode()
+    assert _count(html, "mode-dot") == board_n
+    assert f"{board_n} board items need you" in html
+
+
+# --- WD-007: board-only news is not homeowner news -------------------------------------------
+
+
+def test_board_only_announcements_are_not_in_homeowner_news(client, board):
+    from comms.models import Announcement, Audience
+
+    Announcement.objects.create(
+        title="Board only: quotes", body="x", audience=Audience.BOARD, published_by=board
+    )
+    Announcement.objects.create(title="Pond cleared", body="x", published_by=board)
+    switch(client, "home")
+    html = client.get(reverse("home")).content.decode()
+    assert "Pond cleared" in html and "Board only: quotes" not in html
+    # Still on Announcements for the board.
+    assert "Board only: quotes" in client.get(reverse("announcements")).content.decode()
+
+
+# --- WP-002: the phone chip names its destination --------------------------------------------
+
+
+def test_the_phone_chip_says_where_it_goes(client, board):
+    switch(client, "board")
+    html = client.get(reverse("my_items")).content.decode()
+    chip = html.split('data-testid="mode-chip"', 1)[1].split("</button>", 1)[0]
+    assert "Switch to</span>" in chip and ">Homeowner</span>" in chip
+    assert 'value="home"' in html.split('data-testid="mode-chip"', 1)[0].rsplit("<button", 1)[1]
+    switch(client, "home")
+    html = client.get(reverse("my_items")).content.decode()
+    chip = html.split('data-testid="mode-chip"', 1)[1].split("</button>", 1)[0]
+    assert ">Board</span>" in chip and "Home<" not in chip
+
+
+# --- WP-004: one banner above a board page's title ---------------------------------------------
+
+
+def test_a_board_page_has_one_banner_with_the_notice_inside(client, board, monkeypatch):
+    _items(monkeypatch, home=1, soon_home=1)
+    html = client.get(reverse("people")).content.decode()
+    main = html.split('id="main"', 1)[1].split("<h1", 1)[0]
+    assert main.count('data-testid="cross-notice"') == 1
+    strip = main.split('class="board-strip"', 1)[1]
+    assert 'data-testid="cross-notice"' in strip
+    assert '<div class="cross-notice"' not in main
+
+
+# --- WP-007: no "Go to" link to the mode one is in -------------------------------------------
+
+
+def test_zone_links_only_lead_somewhere(client, board):
+    switch(client, "board")
+    html = client.get(reverse("home")).content.decode()
+    assert "Go to Board Mode" not in html
+    switch(client, "home")
+    html = client.get(reverse("home")).content.decode()
+    assert "Go to Homeowner Mode" not in html
+
+
+# --- WP-008 / WD-010: no switch without a homeowner side --------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "label"),
+    [
+        ({"roles": [Role.MANAGER]}, "Staff"),
+        ({"roles": [Role.AUDITOR]}, "Staff"),
+        ({"roles": [Role.SYSADMIN]}, "Staff"),
+        ({"board": True}, "Board"),
+    ],
+)
+def test_staff_without_a_home_have_no_switch_and_stay_in_board_mode(client, kwargs, label):
+    client.force_login(make_member(**kwargs))
+    html = client.get(reverse("home")).content.decode()
+    assert "data-mode-switch" not in html and 'data-testid="mode-chip"' not in html
+    assert 'data-ui-mode="board"' in html and f"<title>{label} · " in html
+    assert client.post(reverse("ui_mode"), {"mode": "home"}).status_code == 404
+    session = client.session
+    session[navigation.MODE_SESSION_KEY] = "home"
+    session.save()
+    assert 'data-ui-mode="board"' in client.get(reverse("home")).content.decode()
+
+
+def test_a_manager_without_a_home_sees_each_page_once_in_the_menu(client):
+    client.force_login(make_member(roles=[Role.MANAGER]))
+    nav = client.get(reverse("home")).context["nav"]
+    urls = [i["url"].partition("?")[0] for s in nav["sections"] for i in s["items"]]
+    assert len(urls) == len(set(urls)), urls
+
+
+# --- WD-001, WD-005, WP-005, WP-013, WP-014: layout --------------------------------------------
+
+
+def test_the_switch_fits_the_sidebar():
+    css = Path("static/css/site.css").read_text()
+    assert "grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)" in css
+    rule = css.split(".mode-seg {", 1)[1].split("}", 1)[0]
+    assert "flex-direction: column" in rule and "min-height: 44px" in rule and "nowrap" not in rule
+
+
+def test_agenda_tabs_are_separate_tabs_and_add_has_one_plus(client, board):
+    html = client.get(reverse("board_agenda")).content.decode()
+    tabs = html.split('data-testid="agenda-tabs"', 1)[1].split("</nav>", 1)[0]
+    assert html.split('data-testid="agenda-tabs"', 1)[0].rstrip().endswith('aria-label="Show"')
+    assert '<nav class="subnav"' in html and tabs.count("<a ") == 2
+    summary = html.split('id="add"', 1)[1].split("</summary>", 1)[0]
+    assert "<svg" not in summary  # the panel's own marker is the one plus
+
+
+def test_role_map_has_one_role_control_per_screen():
+    tpl = Path("templates/core/role_map.html").read_text()
+    css = Path("static/css/site.css").read_text()
+    assert 'class="field rm-role-field"' in tpl
+    assert ".rm-filters .rm-role-field { display: none; }" in css
+
+
+def test_disbursement_reason_belongs_to_decline():
+    tpl = Path("templates/ledger/disbursement_detail.html").read_text()
+    decline = tpl.split('<details class="decision-decline"', 1)[1].split("</details>", 1)[0]
+    assert 'id="decline-note"' in decline and "required" in decline
+    approve = tpl.split('class="decision-form"', 1)[1].split("</form>", 1)[0]
+    assert "decline-note" not in approve
+    assert (
+        ".decision-form input:not([type=hidden]) { width: 100%; }"
+        in Path("static/css/site.css").read_text()
+    )

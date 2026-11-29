@@ -51,6 +51,12 @@ Everyone
   acknowledgement deadlines and reminders, documents attached to votes,
   activity history pages, Server tasks easier to find, and no server commands
   on any page or email.
+- Project standard 1.3.0: Dependabot updates merge only after the portal's own
+  checks have passed on that exact commit (the old auto-merge could merge before
+  checks finished where branch protection lagged).
+- Project standard 1.4.0: `run.py full-check-due [--maintenance]` says whether a release
+  needs a full check first, from the portal's own rule; dependency-only maintenance
+  releases skip the weekly and every-5-releases triggers.
 - Fixes from the full check: voided bank lines kept out of matching and
   exports, SimpleFIN dates near midnight, invoice-number matching, statement
   files read only after a clean scan, cached icons, SimpleFIN pinned to the

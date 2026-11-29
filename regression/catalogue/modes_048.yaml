@@ -21,3 +21,7 @@
   since: "0.48"
   docs: docs/decisions.md
   match: ["^unit:operations/tests/test_vendor_add_onboarding\\.py::test_"]
+- feature: "Modes after the 0.48.0 walkthrough: board pages opened from the dashboard (approvals, consents, invoices, disbursements, people, vendors) are Board Mode's; a shared detail page is Board Mode's for someone else's matter and Homeowner Mode's for one's own; one count of what needs you (my_items.side_stats) on the switch, chip, notice, dashboard zones and My items; no board-only news in Homeowner Mode; a chip that names where it goes; one banner on a board page; no switch for staff without a home; agenda tabs, role map role control and disbursement decision layout"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_modes_review\\.py::test_"]

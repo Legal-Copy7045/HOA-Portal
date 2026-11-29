@@ -2,7 +2,7 @@
 {% load portal %}
 {% block title %}My items · {{ SITE_NAME }}{% endblock %}
 {% block content %}
-  <div class="page-head"><div><h1>My items</h1><p class="subtitle">Everything waiting on you, overdue first. Each item opens the page where you take the step.</p></div>
+  <div class="page-head"><div><h1>My items</h1><p class="subtitle">Everything that needs you, overdue first. Each item opens the page where you take the step.</p></div>
     {% quick_actions %}</div>
   {% if thin %}
     <div class="alert warning" id="coverage">{% icon "alert" %}<div><strong>{{ thin|length }} action{{ thin|length|pluralize }} can be done by fewer than two people with two-step sign-in.</strong>
@@ -21,7 +21,7 @@
   </nav>{% endif %}
   {% if counts|length > 1 %}<nav class="jump-links small" aria-label="Groups on this page" data-testid="my-items-summary">{% for p in parts %}{% if split %}<span class="jump-part">{% if p.key == "board" %}{{ nav.work_label }} work{% else %}{{ p.title }}{% endif %}:</span> {% endif %}{% for c in p.counts %}<a href="#area-{{ p.key }}-{{ c.area|slugify }}">{{ c.area }} {{ c.count }}{% if c.overdue %} <span class="status tone-danger">{{ c.overdue }} overdue</span>{% endif %}</a>{% if not forloop.last %} · {% endif %}{% endfor %}{% if not forloop.last %}<br>{% endif %}{% endfor %}</nav>{% endif %}
   {% for p in parts %}
-    {% if split %}<h2 class="my-items-part" id="part-{{ p.key }}">{% if p.key == "board" %}<span class="board-badge">{{ nav.work_label }}</span> {% endif %}{{ p.title }}</h2>{% endif %}
+    {% if split %}<h2 class="my-items-part" id="part-{{ p.key }}">{% if p.key == "board" %}<span class="board-badge">{{ nav.work_label }}</span> {% endif %}{{ p.title }}{% for k, n in side_counts.items %}{% if k == p.key %} <span class="small muted" data-testid="part-{{ p.key }}-count">{{ n }} need{{ n|pluralize:"s," }} you</span>{% endif %}{% endfor %}</h2>{% endif %}
     {# D100: each group folds; the first groups and any with overdue items start open, and a long group shows its first items with "Show N more". #}
     {% for g in p.groups %}
       <details class="card fold-group" id="{{ g.id }}"{% if g.open %} open{% endif %}>

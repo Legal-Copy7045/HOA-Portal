@@ -243,7 +243,11 @@ def test_ci_is_economical():
         assert group["update-types"] == ["minor", "patch"], update["package-ecosystem"]
     auto = _workflow("dependabot-automerge.yml")
     (job,) = _reusable(auto, "dependabot-automerge.yml")
-    assert job["if"] == "github.event.pull_request.user.login == 'dependabot[bot]'"
+    # Standard 1.3.0: runs after CI (workflow_run) and confirms ci-result on that exact commit.
+    assert job["if"] == "github.event.workflow_run.actor.login == 'dependabot[bot]'"
+    trig = auto.get(True) or auto.get("on")
+    assert trig["workflow_run"]["workflows"] == [ci["name"]]
+    assert job["permissions"]["checks"] == "read"
 
 
 def _groups(path: str) -> set[str]:
@@ -291,7 +295,7 @@ def test_release_path_and_versions_files():
         u["name"] for u in ups
     }
     std = yaml.safe_load((ROOT / ".github" / "standard.yaml").read_text())
-    assert std["standard"] == "1.2.2" and std["beyond"] and std["exceptions"]
+    assert std["standard"] == "1.4.0" and std["beyond"] and std["exceptions"]
 
 
 def test_pull_request_ci_never_runs_the_simulation_smoke():

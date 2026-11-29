@@ -297,6 +297,11 @@ def page_context(user, obj, workflow=None) -> dict:
     staff controls) and, with ``workflow``, the staff steps shown disabled
     (``blocked_steps``, partials/workflow.html)."""
     own = own_matter(user, obj)
+    # The page's side (D116, WD-002): one's own matter is drawn in Homeowner
+    # Mode, someone else's in Board Mode (core.navigation.page_side reads it
+    # when the menu is drawn, after the view). Presentation only.
+    with contextlib.suppress(AttributeError):
+        user._page_own_matter = bool(own)
     ctx = {"own_matter": own, "own_note": note_for(obj, user) if own else ""}
     if own and workflow is not None:
         ctx["blocked_steps"] = [

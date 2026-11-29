@@ -21,7 +21,11 @@ of these is true, otherwise not:
    Needs the git history; skipped, and said so, in a shallow clone.
 4. Major release: X.0.0 (X >= 1) always needs a full check on that version.
 
-    python3 regression/release_logs.py     # prints the problems; exit 1 if any
+A dependency-only maintenance release (``--maintenance``, standard 1.4.0,
+STANDARD.md 3.7) is exempt from 1 and 2; 3 and 4 still apply.
+
+    python3 regression/release_logs.py [--maintenance]   # prints the problems; exit 1 if any
+    python3 regression/run.py full-check-due [--maintenance]   # the standard's form: exit 0 if due, 3 if not
 
 Run by `python3 regression/run.py check` (ci stage, CI-014) and by
 regression/tests/test_release_logs.py. Standard library only.
@@ -185,6 +189,7 @@ def problems(
     settings: Settings | None = None,
     changed: list[str] | None = None,
     today: dt.date | None = None,
+    maintenance: bool = False,
 ) -> list[str]:
     """Why the release of ``version`` needs a full check first (empty: none due).
 
@@ -199,6 +204,16 @@ def problems(
     entry = newest_full_check(runs_md, walks_md)
     major = current[0] >= 1 and current[1:] == (0, 0)
     if entry is None:
+        if maintenance:
+            # Exempt from the weekly and every-N rules; 3 has no full check to compare with.
+            return (
+                [
+                    f"A full check is due (major release): {version} needs a full check on "
+                    f"{version} itself — {HOW}"
+                ]
+                if major
+                else []
+            )
         if not released or set(released) <= {current}:
             return []  # the first release: nothing to check against yet
         return [
@@ -216,14 +231,14 @@ def problems(
     # 1. Weekly.
     release_date = released.get(current) or today or dt.date.today()
     age = (release_date - entry.date).days
-    if age > settings.max_age_days:
+    if age > settings.max_age_days and not maintenance:
         out.append(
             f"A full check is due (weekly): the last one ({last}, {entry.date}) is {age} "
             f"days older than this release ({release_date}) — {HOW}"
         )
     # 2. Every N releases, patches included; the one being released counts.
     since = sorted(v for v in set(released) | {current} if entry.version < v <= current)
-    if len(since) >= settings.every_releases:
+    if len(since) >= settings.every_releases and not maintenance:
         out.append(
             f"A full check is due (every {settings.every_releases} releases): "
             f"{len(since)} releases since the last one ({last}) — {HOW}"
@@ -273,6 +288,21 @@ def check(root: Path = ROOT, today: dt.date | None = None) -> list[str]:
     return report(root, today)[0]
 
 
+def full_check_due(argv: list[str], root: Path = ROOT) -> int:
+    """`run.py full-check-due [--maintenance]` (standard 1.4.0): the same answer as the
+    regression kit's command, from this project's rule. Exit 0 and the reasons when a
+    full check is required before this release, 3 when not."""
+    maintenance = "--maintenance" in argv
+    found, notes = report(root, maintenance=maintenance)
+    for line in notes:
+        print(line)
+    if found:
+        print("full check required before this release: " + "; ".join(found))
+        return 0
+    print("no full check required before this release")
+    return 3
+
+
 def waived(text: str, version: str) -> str | None:
     """The owner's reason when regression/waivers.yaml waives the security or accounting
     change rule (rule 3) for ``version``; None otherwise. Each entry needs version,
@@ -291,7 +321,9 @@ def waived(text: str, version: str) -> str | None:
     return None
 
 
-def report(root: Path = ROOT, today: dt.date | None = None) -> tuple[list[str], list[str]]:
+def report(
+    root: Path = ROOT, today: dt.date | None = None, maintenance: bool = False
+) -> tuple[list[str], list[str]]:
     """(problems, notes) for the checkout under ``root``."""
 
     def read(rel: str) -> str:
@@ -331,12 +363,13 @@ def report(root: Path = ROOT, today: dt.date | None = None) -> tuple[list[str], 
         load_settings(read("regression/profile.yaml")),
         changed,
         today,
+        maintenance,
     )
     return found, notes
 
 
 def main() -> int:
-    found, notes = report()
+    found, notes = report(maintenance="--maintenance" in sys.argv[1:])
     for line in notes + found:
         print(line)
     if not found:

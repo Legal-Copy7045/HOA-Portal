@@ -10,6 +10,8 @@ Labels match the pages' <h1> (docs/glossary.md).
 
 from __future__ import annotations
 
+import functools
+
 from django.urls import NoReverseMatch, reverse
 
 from community.terms import term_text
@@ -661,15 +663,22 @@ EQUIVALENT_PAGES = {
 }
 
 
-def has_toggle(groups: frozenset[str]) -> bool:
-    """Only people with a board or staff role (board, manager, ARC reviewer,
-    auditor, sysadmin) can switch; owners and committee members never see it."""
+def has_modes(groups: frozenset[str]) -> bool:
+    """People with a board or staff role (board, manager, ARC reviewer,
+    auditor, sysadmin) are drawn in a mode; owners and committee members never."""
     return bool(groups & STAFF_GROUPS)
 
 
-def _side_tables() -> tuple[frozenset[str], frozenset[str]]:
-    """(board-side page keys, home-side page keys); a key on both sides is
-    neutral. Keys are menu names, with their query ("arc_list?mine=1")."""
+def has_toggle(groups: frozenset[str]) -> bool:
+    """Only board and staff who also have a homeowner side (an ownership, a
+    contact's or a tenancy) can switch (WP-008, WD-010); staff with no home
+    are always in Board (or Staff) Mode, so the switch would lead nowhere."""
+    return has_modes(groups) and bool(groups & policy.RESIDENTS)
+
+
+def _raw_sides() -> tuple[frozenset[str], frozenset[str]]:
+    """(board-side page keys, home-side page keys) before removing the keys on
+    both. Keys are menu names, with their query ("arc_list?mine=1")."""
     board: set[str] = set()
     home: set[str] = set()
     for title, items in SECTIONS:
@@ -682,8 +691,15 @@ def _side_tables() -> tuple[frozenset[str], frozenset[str]]:
             target.add(name)
             target.update(SUBPAGES.get(name, []))
     home.update({"voting"})
+    return frozenset(board), frozenset(home)
+
+
+def _side_tables() -> tuple[frozenset[str], frozenset[str]]:
+    """(board-side page keys, home-side page keys); a key on both sides is
+    neutral."""
+    board, home = _raw_sides()
     both = board & home
-    return frozenset(board - both), frozenset(home - both)
+    return board - both, home - both
 
 
 def page_side(request) -> str | None:
@@ -704,6 +720,56 @@ def page_side(request) -> str | None:
         return BOARD_MODE
     if key in home:
         return HOME_MODE
+    # A page hanging under one side's entries (a detail page: /finance/
+    # invoices/6/ under Invoices). Under a board entry only: Board Mode
+    # (WD-002), unless it is the viewer's own matter. Under entries of both
+    # sides (an ARC request under Architectural review and My ARC requests):
+    # the viewer's own matter is the homeowner's page, someone else's matter
+    # is opened acting for the association. The view tells which through
+    # core.conflicts.page_context; without it the remembered mode applies.
+    own = getattr(getattr(request, "user", None), "_page_own_matter", None)
+    under = BOARD_MODE if name in BOARD_ONLY_PAGES else _hangs_under(request.path)
+    if own is True and under:
+        return HOME_MODE
+    if under == BOARD_MODE or (under == "both" and own is False):
+        return BOARD_MODE
+    return None
+
+
+# Detail pages under these list pages stay neutral: a vote, an election or a
+# survey is cast and read in Homeowner Mode and managed in Board Mode (D116).
+NEUTRAL_PREFIXES = ("votes", "elections", "surveys")
+# Board pages reached from My items and the dashboard rather than the menu.
+BOARD_ONLY_PAGES = frozenset({"approvals"})
+
+
+@functools.lru_cache(maxsize=1)
+def _side_prefixes() -> tuple[tuple[str, str], ...]:
+    """(path prefix, side) of every menu page with a side, longest first; a
+    prefix of pages of both sides is "both"."""
+    board, home = _raw_sides()
+    sides: dict[str, set[str]] = {}
+    for keys, side in ((board, BOARD_MODE), (home, HOME_MODE)):
+        for key in keys:
+            name = key.partition("?")[0]
+            if name in NEUTRAL_PREFIXES:
+                continue
+            try:
+                base = reverse(name)
+            except NoReverseMatch:  # a page that needs arguments has no prefix
+                base = "/"
+            if base != "/":
+                sides.setdefault(base, set()).add(side)
+    rows = [(base, next(iter(s)) if len(s) == 1 else "both") for base, s in sides.items()]
+    return tuple(sorted(rows, key=lambda r: -len(r[0])))
+
+
+def _hangs_under(path: str) -> str | None:
+    """ "board", "home" or "both": the side of the longest menu page address
+    the path starts with; None when it hangs under none."""
+    for base, side in _side_prefixes():
+        if path.startswith(base):
+            return side
     return None
 
 
@@ -733,7 +799,11 @@ def current_mode(request, groups: frozenset[str] | None = None) -> str:
     mode = ""
     if user is not None and user.is_authenticated:
         groups = groups if groups is not None else policy.roles_for(user).groups
-        if has_toggle(groups):
+        if has_modes(groups) and not has_toggle(groups):
+            # No homeowner side (WP-008): always Board (or Staff) Mode.
+            mode = BOARD_MODE
+            request._ui_mode_chosen = True
+        elif has_toggle(groups):
             side = page_side(request) if request.method in ("GET", "HEAD") else None
             stored = _stored_mode(request)
             mode = side or stored or BOARD_MODE
@@ -795,9 +865,14 @@ def _cross_side(request, mode: str, label: str) -> dict:
             parts.append(f"{row['overdue']} overdue")
         if row["soon"]:
             parts.append(f"{row['soon']} due soon")
-        where = f"{label.lower()} items waiting" if other == BOARD_MODE else "items waiting at home"
+        # "Need you": the items of My items on that side (WD-003), the same
+        # number as that side's segment, the phone chip and its dashboard zone.
+        where = f"{label.lower()} item" if other == BOARD_MODE else "item at home"
+        if row["n"] != 1:
+            where = where.replace("item", "items")
+        verb = "needs" if row["n"] == 1 else "need"
         out["notice"] = {
-            "text": f"You have {row['n']} {where} ({', '.join(parts)})",
+            "text": f"{row['n']} {where} {verb} you ({', '.join(parts)})",
             "switch": f"Switch to {label if other == BOARD_MODE else 'Homeowner'} Mode",
             "mode": other,
         }
@@ -904,33 +979,44 @@ def build(request) -> dict:
         counts = {}
     staff = bool(roles.groups & STAFF_GROUPS)
     mode = current_mode(request, roles.groups)
-    toggle = bool(mode)
+    toggle = has_toggle(roles.groups)
+    label = "Board" if policy.BOARD in roles.groups else "Staff"
     mode_info = None
     if toggle:
         # Homeowner Mode draws what an owner sees; Board Mode the work sections
-        # (D116). Both are built so each segment can show its waiting count.
-        home_sections, home_best = _build_side(request, roles.groups, counts, HOME_MODE, False)
-        board_sections, board_best = _build_side(request, roles.groups, counts, BOARD_MODE, True)
-        sections, best = (
-            (board_sections, board_best) if mode == BOARD_MODE else (home_sections, home_best)
-        )
-        label = "Board" if policy.BOARD in roles.groups else "Staff"
+        # (D116).
+        side = BOARD_MODE if mode == BOARD_MODE else HOME_MODE
+        sections, best = _build_side(request, roles.groups, counts, side, side == BOARD_MODE)
         cross = _cross_side(request, mode, label)
+        stats = cross["stats"]
         mode_info = {
             "toggle": True,
             "current": mode,
             "board_label": label,
-            "home_count": sum(s["count"] for s in home_sections),
-            "board_count": sum(s["count"] for s in board_sections),
+            # One definition of "waiting" (WD-003, WP-001): the items in My
+            # items that need this person, split by side (my_items.side_stats).
+            # The two segments add up to My items' count; the dashboard's
+            # zones, the phone chip and the notice show the same figures.
+            "home_count": stats[HOME_MODE]["n"],
+            "board_count": stats[BOARD_MODE]["n"],
             "next": request.get_full_path(),
-            # The other side's waiting items (D116): the chip's dot, the urgent
-            # badge and the notice under the page header.
+            # The other side's waiting items (D116): the chip's count, the
+            # urgent badge and the notice under the page header.
             "other_count": cross["count"],
             "other_urgent": bool(cross["urgent"]),
             "other_side": cross["side"],
+            "other_label": label if cross["side"] == BOARD_MODE else "Homeowner",
             "notice": cross["notice"],
             "combined": combined_dashboard(request),
         }
+    elif mode:
+        # Board or staff with no homeowner side (WP-008, WD-010): always in
+        # Board (or Staff) Mode, no switch; their menu keeps the Community
+        # pages they read, without repeating the Board tools entries.
+        sections, best = _build_side(request, roles.groups, counts, "", staff)
+        _drop_board_tool_twins(sections)
+        if best[1] is not None and not any(best[1] in s["items"] for s in sections):
+            best = ("", None, None)
     else:
         sections, best = _build_side(request, roles.groups, counts, "", staff)
     work = [s for s in sections if s["work"]]
@@ -967,8 +1053,27 @@ def build(request) -> dict:
         "roles": role_labels(roles),
         "person_id": roles.person_id,
         "mode": mode,
+        # "Board" or "Staff": the title prefix and the zone band (D116).
+        "mode_label": label if mode else "",
         "mode_info": mode_info,
     }
+
+
+def _drop_board_tool_twins(sections: list[dict]) -> None:
+    """Leave out a Community entry whose Board tools entry is in the same menu
+    (Announcements and Announcements?manage=1 are one page; Voting is drawn
+    as Manage voting), so a menu drawing both sides lists each page once."""
+    names = {i["name"] for s in sections if s["title"] == "Board tools" for i in s["items"]}
+    twins = {n.partition("?")[0] for n in names if n.endswith("?manage=1")}
+    if "voting_manage" in names:
+        twins.add("voting")
+    for s in sections:
+        if s["title"] != "Community":
+            continue
+        dropped = [i for i in s["items"] if i["name"] in twins]
+        s["items"] = [i for i in s["items"] if i["name"] not in twins]
+        s["count"] -= sum(i["section_count"] for i in dropped)
+    sections[:] = [s for s in sections if s["items"]]
 
 
 def _fold_single_history(sections: list[dict]) -> None:
