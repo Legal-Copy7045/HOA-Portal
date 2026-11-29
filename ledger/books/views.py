@@ -756,6 +756,7 @@ def books_workbench(request, pk):
                 messages.success(request, "Matched.")
             elif request.POST.get("action") == "owner":
                 from ledger.bankfeeds import owner_hints
+                from ledger.models import BankTransaction
 
                 line = get_object_or_404(
                     BankTransaction, pk=request.POST.get("line") or 0, connection_id=pk

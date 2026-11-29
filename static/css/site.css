@@ -315,12 +315,14 @@ details:not(.panel) > summary { cursor: pointer; color: var(--green-700); font-w
   .shell.nav-open .sidebar { transform: none; visibility: visible; transition: transform .18s ease; }
   .shell.nav-open .scrim { display: block; position: fixed; inset: 0; background: rgba(10, 20, 15, .35); z-index: 40; }
   .topbar { display: flex; align-items: center; gap: .6rem; padding: .6rem 1rem; background: var(--green-900); color: #fff; position: sticky; top: 0; z-index: 30; }
-  .topbar .brand { padding: 0; font-size: .98rem; }
+  .topbar .brand { padding: 0; font-size: .98rem; flex: 1 1 auto; min-width: 44px; min-height: 44px; overflow: hidden; }
+  /* The name shortens with an ellipsis; the logo and the link's 44px tap area never shrink (0.48.0). */
+  .topbar .brand > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .topbar .site-logo-img, .topbar .brand-mark { flex: none; }
   .topbar .brand-mark { width: 30px; height: 30px; }
   .menu-button { background: transparent; border: 1px solid rgba(255, 255, 255, .45); color: #fff; border-radius: 8px; min-height: 44px; padding: .35rem .7rem; display: inline-flex; align-items: center; gap: .35rem; font: inherit; font-weight: 600; cursor: pointer;
     flex: none; white-space: nowrap; /* never squeezed by a long association name (owner, phone) */ }
   .topbar .site-logo-img { max-width: 160px; }
-  .menu-button { background: transparent; border: 1px solid rgba(255, 255, 255, .45); color: #fff; border-radius: 8px; min-height: 44px; padding: .35rem .7rem; display: inline-flex; align-items: center; gap: .35rem; font: inherit; font-weight: 600; cursor: pointer; }
   .content { padding: 1.1rem 1rem 2.5rem; }
   .grid-2, .form-grid { grid-template-columns: minmax(0, 1fr); }
   .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
@@ -1049,3 +1051,13 @@ body[data-ui-mode="home"] .board-panel, body[data-ui-mode="home"] [data-board-on
 .dash-zone-board .zone-band { background: var(--board); }
 .dash-zone-home .zone-band { background: var(--green-600); }
 .activity-heading { margin: 1.5rem 0 .5rem; font-size: 1.15rem; }
+
+/* 0.48.0 full check (walkthrough): pages added this release fit a phone and a desktop. */
+.rm-matrix, .rm-area { min-width: 0; max-width: 100%; }
+@media (max-width: 820px) {
+  .card ul li { overflow-wrap: anywhere; }
+  [data-testid="budget-version"] { flex-wrap: wrap; }
+  [data-testid="budget-version"] .num { white-space: normal; }
+  nav.tabs > a { min-height: 44px; display: inline-flex; align-items: center; }
+  button[data-opens] { min-height: 44px; }
+}

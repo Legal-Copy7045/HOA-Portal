@@ -6,7 +6,7 @@
     {% quick_actions %}</div>
   {% if thin %}
     <div class="alert warning" id="coverage">{% icon "alert" %}<div><strong>{{ thin|length }} action{{ thin|length|pluralize }} can be done by fewer than two people with two-step sign-in.</strong>
-      Every action should be possible for at least two people, so nothing stalls if someone is away. Invite another board member from their page under <a href="{% url 'people' %}">People</a>.
+      Every action should be possible for at least two people, so nothing stalls if someone is away. {% if user|can:"person.manage" %}Invite another board member from their page under <a href="{% url 'people' %}">People</a>.{% else %}Ask the board to invite another board member.{% endif %}
       <details class="coverage"><summary>Show which</summary><ul class="small">{% for action, n in thin.items %}<li>{{ action|humanize_action }} <span class="muted">({{ n }})</span></li>{% endfor %}</ul></details></div></div>
   {% endif %}
   {% for a in alerts %}{% if "#coverage" not in a.url %}
