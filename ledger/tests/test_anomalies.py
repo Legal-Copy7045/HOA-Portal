@@ -103,6 +103,20 @@ def test_fuzzy_duplicate_invoice_numbers(w):
     assert anomalies._norm_number("INV-0042") == anomalies._norm_number("42")
 
 
+@pytest.mark.parametrize(
+    "written", ["Invoice 1042", "INVOICE #1042", "Invoice No. 1042", "Inv-1042", "No. 1042", "1042"]
+)
+def test_invoice_number_words_are_dropped_longest_first(written):
+    # BUG-008: "invoice" was read as "inv" + "oice1042".
+    assert anomalies._norm_number(written) == "1042"
+
+
+def test_the_same_number_written_two_ways_is_flagged(w):
+    _invoice(w, "Invoice 1042", 12345, approve=False)
+    _invoice(w, "1042", 9999, approve=False)
+    assert len(_by(anomalies.detect(), "duplicate_invoice")) == 1
+
+
 def test_same_amount_within_the_window_only(w):
     _invoice(w, "A-1", 31415, days_ago=2, approve=False)
     _invoice(w, "B-77", 31415, days_ago=10, approve=False)

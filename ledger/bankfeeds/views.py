@@ -25,7 +25,7 @@ from core import policy
 from ledger.bankfeeds import feed, imports, matching, services
 from ledger.bankfeeds.base import BankFeedError
 from ledger.bankfeeds.models import ImportKind, ImportStatus, SimpleFINAccount, StatementImport
-from ledger.models import BankProvider, BankTransaction
+from ledger.models import BankProvider
 
 
 def _requires(action):
@@ -471,7 +471,7 @@ def bank_match(request):
             matching.undo(match, actor=request.user, request=request)
             messages.success(request, "Match undone.")
         elif request.POST.get("action") == "confirm":
-            line = get_object_or_404(BankTransaction, pk=_int(request.POST.get("line")) or 0)
+            line = get_object_or_404(services.live_lines(), pk=_int(request.POST.get("line")) or 0)
             matching.confirm(
                 line,
                 kind=request.POST.get("kind", ""),

@@ -57,7 +57,12 @@ from ledger.bankfeeds.models import (
     StatementImportLine,
     StatementMapping,
 )
-from ledger.models import BankConnectionStatus, BankTransaction, BankTransactionSource
+from ledger.models import (
+    AccountingSetup,
+    BankConnectionStatus,
+    BankTransaction,
+    BankTransactionSource,
+)
 
 ALLOWED = {"csv", "xlsx", "ofx", "qfx", "pdf"}
 MAX_BYTES = {
@@ -552,6 +557,19 @@ def _store_preview(imp: StatementImport, lines: list[Parsed], skipped: int) -> N
     imp.save(update_fields=["status", "skipped", "duplicates", "mapping"])
 
 
+def _recheck_closed_months(imp: StatementImport) -> None:
+    """A month may have closed since the preview was built (BUG-010): its
+    lines get the closed-month problem now, so the preview shows which ones
+    and the commit is refused until they are unticked."""
+    with transaction.atomic():
+        imp = _open(imp)
+        for line in imp.lines.filter(problem=""):
+            problem = _closed_problem(line.posted_on)
+            if problem:
+                line.problem = problem
+                line.save(update_fields=["problem"])
+
+
 def _closed_problem(day: datetime.date) -> str:
     from ledger.books.periods import is_closed
 
@@ -914,7 +932,10 @@ def commit(imp: StatementImport, *, actor, request=None, confirm_warnings: bool 
     from ledger.bankfeeds.models import ImportBatch
 
     require(actor, "bank_feed.import")
+    _recheck_closed_months(imp)
     with transaction.atomic():
+        # The lock month close takes: no month closes while the lines go in.
+        AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
         imp = _open(imp)
         blocked = problems(imp)
         if blocked:
@@ -925,6 +946,12 @@ def commit(imp: StatementImport, *, actor, request=None, confirm_warnings: bool 
                 "Check the warnings above and tick that you have, then import: " + " ".join(warned)
             )
         lines = list(imp.lines.filter(include=True, problem=""))
+        # BUG-010: the preview's flags may be days old; never trust them.
+        if any(_closed_problem(x.posted_on) for x in lines):
+            raise BankFeedError(
+                "A ticked line is in a month closed since the preview: untick it, or the board "
+                "reopens the month first (Month and year close)."
+            )
         live = set(
             BankTransaction.objects.filter(
                 connection=imp.connection, bank_id__in=[x.bank_id for x in lines]

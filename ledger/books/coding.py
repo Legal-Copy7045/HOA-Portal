@@ -114,6 +114,10 @@ def code_line(
 
         # One lock for matching, coding and closing.
         AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
+        from ledger.bankfeeds import services as bank_services
+
+        if bank_services.is_voided(line.pk):
+            raise BooksError(bank_services.VOIDED_LINE)  # BUG-004: voided lines count nowhere
         if line.pk in handled_line_ids():
             raise BooksError("This bank line is already matched or coded.")
         posted_on = periods.open_date(line.posted_on)

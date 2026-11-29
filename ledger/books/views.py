@@ -161,9 +161,9 @@ def books_action(request):
     user = request.user
     try:
         if action == "code":
-            from ledger.models import BankTransaction
+            from ledger.bankfeeds.services import live_lines
 
-            line = get_object_or_404(BankTransaction, pk=request.POST.get("line") or 0)
+            line = get_object_or_404(live_lines(), pk=request.POST.get("line") or 0)
             category = get_object_or_404(GLCategory, pk=request.POST.get("category") or 0)
             coding.code_line(
                 line, category, actor=user, memo=request.POST.get("memo", ""), request=request
@@ -725,8 +725,8 @@ def books_workbench(request, pk):
     for a month, side by side; the board matches and unmatches here."""
     from ledger.bankfeeds import matching
     from ledger.bankfeeds.base import BankFeedError
+    from ledger.bankfeeds.services import live_lines
     from ledger.books import workbench
-    from ledger.models import BankTransaction
 
     policy.require(request.user, "books.view")
     setup = funds.setup_for(pk)
@@ -744,7 +744,7 @@ def books_workbench(request, pk):
         try:
             if request.POST.get("action") == "match":
                 line = get_object_or_404(
-                    BankTransaction, pk=request.POST.get("line") or 0, connection_id=pk
+                    live_lines(), pk=request.POST.get("line") or 0, connection_id=pk
                 )
                 matching.confirm(
                     line,

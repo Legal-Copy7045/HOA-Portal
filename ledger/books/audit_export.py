@@ -350,8 +350,9 @@ def _payouts(start, end, who) -> bytes:
 
 def _unexplained(start, end) -> bytes:
     from ledger.bankfeeds.matching import active_matches
+    from ledger.bankfeeds.services import live_lines
+    from ledger.books import coding
     from ledger.books.models import GLEntry
-    from ledger.models import BankTransaction
 
     matched = set(active_matches().values_list("transaction_id", flat=True))
     coded = set(
@@ -359,11 +360,17 @@ def _unexplained(start, end) -> bytes:
             "transaction_id", flat=True
         )
     )
+    # Only lines that could be coded (BUG-005): not voided by a reversed
+    # import, on an account in the books, after the books' start.
+    lines = live_lines().filter(
+        posted_on__range=(start, end), connection_id__in=list(coding.books_connection_ids())
+    )
+    books_start = funds.books_start()
+    if books_start is not None:
+        lines = lines.filter(posted_on__gt=books_start)
     rows = [
         [t.posted_on.isoformat(), t.connection.label, _c(t.amount_cents), t.description]
-        for t in BankTransaction.objects.filter(posted_on__range=(start, end))
-        .select_related("connection")
-        .order_by("posted_on", "id")
+        for t in lines.select_related("connection").order_by("posted_on", "id")
         if t.pk not in matched and t.pk not in coded
     ]
     return _csv(["Date", "Bank account", "Amount", "Description"], rows)

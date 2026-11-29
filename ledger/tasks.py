@@ -131,9 +131,12 @@ def payment_plans(timestamp: int) -> dict:
 # --- Release 0.49.0 (D105, D106, D115) ------------------------------------------------------
 
 
-@app.task(queue="maintenance", queueing_lock="audit_export")
+@app.task(queue="maintenance", lock="audit_export")
 def build_audit_export(export_id: int) -> int:
-    """Build one requested audit export (D105); never twice."""
+    """Build one requested audit export (D105); never twice. One job per
+    request, run one at a time (``lock``): a second request while the first
+    is queued is queued too, never refused (BUG-011; a queueing lock made
+    its defer fail and left the export "being built" forever)."""
     from ledger.books import audit_export
     from ledger.models import AuditExport
 

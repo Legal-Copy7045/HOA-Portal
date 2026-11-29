@@ -513,11 +513,9 @@ def disbursement_action(request, pk, action):
             if form.is_valid():
                 bank_line = None
                 if request.POST.get("bank_line"):
-                    from ledger.models import BankTransaction
+                    from ledger.bankfeeds.services import live_lines
 
-                    bank_line = get_object_or_404(
-                        BankTransaction, pk=int(request.POST["bank_line"])
-                    )
+                    bank_line = get_object_or_404(live_lines(), pk=int(request.POST["bank_line"]))
                 disb.mark_cleared(
                     check,
                     on=form.cleaned_data["on"],

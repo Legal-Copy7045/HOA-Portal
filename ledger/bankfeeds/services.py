@@ -53,6 +53,18 @@ def live_lines():
     return BankTransaction.objects.filter(void__isnull=True)
 
 
+VOIDED_LINE = (
+    "This bank line was taken out of the books when its import was reversed: "
+    "it cannot be coded, matched or used to clear a check."
+)
+
+
+def is_voided(line_id) -> bool:
+    """True when the bank line was voided by an import reversal (D123). Read
+    fresh from the database: a caller's copy of the line may predate it."""
+    return BankTransaction.objects.filter(pk=line_id, void__isnull=False).exists()
+
+
 def live_balances():
     """Bank balances not from a reversed statement import."""
     return BankBalance.objects.exclude(statement_import__batch__reversal__isnull=False)

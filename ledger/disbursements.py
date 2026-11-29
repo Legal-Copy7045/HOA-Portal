@@ -1178,6 +1178,11 @@ def mark_cleared(
     """The check cleared the bank (typed from the statement, or confirmed
     from a bank feed line of the same amount and number)."""
     require(actor, "disbursement.issue")
+    if bank_transaction is not None:
+        from ledger.bankfeeds import services as bank_services
+
+        if bank_services.is_voided(bank_transaction.pk):
+            raise DisbursementError(bank_services.VOIDED_LINE)  # BUG-004
     with system_access("check to clear"):
         line = DisbursementLine.objects.select_related("lot").get(pk=check.line_id)
     _refuse_payment(actor, [line], "clear", request)
