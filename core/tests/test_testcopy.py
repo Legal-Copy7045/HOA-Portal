@@ -394,3 +394,11 @@ def test_finishing_a_load_makes_one_operator_sysadmin_and_emails_the_link(settin
     settings.ENVIRONMENT = "production"
     with pytest.raises(testcopy_tasks.TestCopyRefused):
         testcopy_tasks.finish_load(stamp=STAMP)
+
+
+def test_the_page_on_the_test_box_offers_the_refresh(client, production, settings):
+    settings.ENVIRONMENT = "test"
+    client.force_login(production["sysadmin"])
+    page = client.get(reverse("test_copy")).content.decode()
+    assert "Refresh from production copy" in page and "Type REFRESH" in page
+    assert "Ask for a masked copy" not in page
