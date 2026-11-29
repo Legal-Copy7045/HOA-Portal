@@ -483,6 +483,6 @@ def test_the_board_agenda_is_a_board_tool(client, board):
     by_title = {s["title"]: [i["label"] for i in s["items"]] for s in nav["sections"]}
     assert "Board agenda" in by_title["Board tools"]
     assert "Board agenda" not in by_title.get("Association", [])
-    assert "agenda_decisions" in navigation.SUBPAGES["board_agenda"]
+    assert "decisions" in navigation.SUBPAGES["my_items"]  # D134
     switch(client, "home")
     assert "Board agenda" not in nav_labels(client.get(reverse("home")))

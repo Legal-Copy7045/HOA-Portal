@@ -1541,12 +1541,15 @@ def board_items(user) -> list:
             continue
         service = BY_KEY.get(c.service)
         label = service.label if service else c.service
+        decision = ()
         if cs.state == PENDING:
             title, detail, due = (
                 f"Key change: {label}",
                 "Needs a board member's approval",
                 timezone.localdate(c.expires_at) if c.expires_at else None,
             )
+            # Decisions waiting for you (D134): decided on its own page.
+            decision = ("key_change", c.pk)
         else:
             title, detail, due = (
                 f"Key change: {label}",
@@ -1563,6 +1566,7 @@ def board_items(user) -> list:
                 due,
                 nav="",
                 icon="key",
+                decision=decision,
             )
         )
     return items

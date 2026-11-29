@@ -414,15 +414,29 @@ def board_items(user) -> list:
     for action in open_actions():
         st = state(action)
         mine = action.proposed_by_id == user.pk
+        decision = ()
         if st.state == WAITING_AGREEMENT:
             if mine:
                 continue
             title, detail, due = action.summary, "Needs a second board member to agree", None
+            # Decisions waiting for you (D134): agree or cancel with the others.
+            kind = "delayed_agree_sensitive" if _sensitive(action.kind) else "delayed_agree"
+            decision = (kind, action.pk)
         else:
             title = action.summary
             detail = f"Takes effect {when(st.effective_at)} unless a board member cancels it"
             due = timezone.localdate(st.effective_at)
         items.append(
-            Item("Security", title, detail, _url(action) or "", "warning", due, nav="", icon="lock")
+            Item(
+                "Security",
+                title,
+                detail,
+                _url(action) or "",
+                "warning",
+                due,
+                nav="",
+                icon="lock",
+                decision=decision,
+            )
         )
     return items

@@ -718,136 +718,17 @@ def my_topics_link(user) -> str:
 
 # --- Decisions waiting for you: several under one confirmation ----------------------------------
 
-SESSION_BATCH = "agenda_decisions_batch"
-
-
-def _waiting(user) -> list:
-    rows = []
-    for d in agenda.awaiting_signature(user):
-        rows.append(
-            {
-                "decision": d,
-                "item": d.item,
-                "documents": agenda.item_documents(d.item, user),
-                "tally": agenda.tally(d),
-            }
-        )
-    return rows
-
-
-def _chosen(request, rows, others=()) -> list:
-    from core import batch_decisions
-
-    out = []
-    for row in others:
-        choice = request.POST.get(f"choice_{row['key']}", "skip")
-        allowed = ("approve", "object", "skip") if row["can_object"] else ("approve", "skip")
-        if choice not in allowed:
-            raise batch_decisions.BatchError("Choose approve, object or skip for each item.")
-        out.append(
-            batch_decisions.Decision(
-                row["kind"],
-                row["target_id"],
-                choice,
-                request.POST.get(f"note_{row['key']}", "")[:500],
-            )
-        )
-    for row in rows:
-        pk = row["decision"].pk
-        choice = request.POST.get(f"choice_{pk}", "")
-        if choice not in ("approve", "object", "skip"):
-            raise batch_decisions.BatchError("Choose approve, object or skip for each item.")
-        out.append(
-            batch_decisions.Decision(
-                "board_consent", pk, choice, request.POST.get(f"note_{pk}", "")[:500]
-            )
-        )
-    return batch_decisions.clean(out)
-
 
 @login_required
 def decisions_waiting(request):
-    """Your open written consents on one page: open each to read it, choose
-    approve, object (with a reason) or skip, see the summary, confirm once
-    and every choice is recorded as its own decision."""
-    from core import batch_decisions
+    """Moved (D134): Decisions waiting for you is one page for every kind,
+    ``core.decisions_views``; old bookmarks and emailed links land there."""
+    from core import decisions
 
-    user = request.user
-    _board(user)
-    policy.require(user, "agenda.decide")
-    rows = _waiting(user)
-    # Every other approval in My items (invoices, disbursements,
-    # reimbursements, payment plans, vendor activations...), 0.48.0.
-    others = batch_decisions.waiting(user)
-    pending = None
-    if request.method == "POST":
-        action = request.POST.get("action", "")
-        if action == "review":
-            try:
-                chosen = _chosen(request, rows, others)
-                if not chosen:
-                    raise batch_decisions.BatchError(
-                        "Choose at least one decision (nothing is approved by default)."
-                    )
-            except batch_decisions.BatchError as exc:
-                messages.error(request, str(exc))
-            else:
-                request.session[SESSION_BATCH] = [
-                    [d.kind, d.target_id, d.choice, d.note] for d in chosen
-                ]
-                return redirect(reverse("agenda_decisions") + "?review=1")
-        elif action == "confirm":
-            stored = request.session.get(SESSION_BATCH) or []
-            if not stored:
-                messages.error(request, "Choose your decisions first.")
-                return redirect("agenda_decisions")
-            if not fresh_mfa.is_fresh(request):
-                return _ask_to_confirm(request, reverse("agenda_decisions") + "?review=1")
-            decisions = [batch_decisions.Decision(*row) for row in stored]
-            try:
-                outcomes = batch_decisions.record_all(
-                    decisions, fresh=agenda.SIGNING_CHECK(request), actor=user, request=request
-                )
-            except batch_decisions.BatchError as exc:
-                messages.error(request, str(exc))
-                return redirect("agenda_decisions")
-            request.session.pop(SESSION_BATCH, None)
-            done = sum(1 for o in outcomes if o.ok)
-            messages.success(request, f"Recorded {done} decision{'s' if done != 1 else ''}.")
-            for o in outcomes:
-                if not o.ok:
-                    messages.error(request, o.message)
-            return redirect("agenda_decisions")
-        else:
-            raise Http404
+    if not decisions.may_open(request.user):
+        _board(request.user)
+        policy.require(request.user, "agenda.decide")
+    url = reverse("decisions")
     if request.GET.get("review"):
-        stored = request.session.get(SESSION_BATCH) or []
-        by_key = {("board_consent", row["decision"].pk): row for row in rows}
-        by_key.update({(o["kind"], o["target_id"]): o for o in others})
-        pending = []
-        for kind, target, choice, note in stored:
-            row = by_key.get((kind, target))
-            if row is None:
-                continue
-            title = row["item"].title if kind == "board_consent" else row["title"]
-            word = "Object" if kind == "board_consent" else row["object_word"]
-            pending.append(
-                {"row": row, "title": title, "choice": choice, "note": note, "word": word}
-            )
-        pending_summary = batch_decisions.summary(
-            [batch_decisions.Decision(k, t, c, n) for k, t, c, n in stored]
-        )
-    else:
-        pending_summary = None
-    return render(
-        request,
-        "governance/agenda/decisions.html",
-        {
-            "rows": rows,
-            "others": others,
-            "pending": pending,
-            "summary": pending_summary,
-            "confirm_with": confirm_with(user),
-            "fresh": fresh_mfa.is_fresh(request),
-        },
-    )
+        url += "?review=1"
+    return redirect(url)

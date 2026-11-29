@@ -481,7 +481,7 @@ def nomination_decide(request, pk, decision):
     pk = int(pk)
     policy.require(request.user, "role.sysadmin.approve")
     nomination = _scoped(SysadminNomination, request, pk)
-    back = reverse("approvals")
+    back = reverse("decisions") + "?kind=second"
     try:
         if decision == "approve":
             services.approve_sysadmin(nomination, actor=request.user, request=request)
@@ -494,59 +494,13 @@ def nomination_decide(request, pk, decision):
     return _done(request, message, back)
 
 
-def _named(resets, viewer):
-    """Who each reset is for (name, email, current lots) and who started it, so
-    the approving board member knows exactly whose authenticators go (UX review)."""
-    from community.models import Ownership
-    from core.people import display_name
-
-    out = list(resets)
-    lots: dict[int, list[str]] = {}
-    ownerships = (
-        Ownership.objects.for_user(viewer)
-        .active()
-        .filter(person__user_id__in={r.subject_id for r in out})
-        .select_related("lot", "person")
-        .order_by("lot__number")
-    )
-    for o in ownerships:
-        lots.setdefault(o.person.user_id, []).append(o.lot.label)
-    for r in out:
-        r.subject_name = display_name(r.subject)
-        r.subject_email = r.subject.email
-        r.subject_lots = lots.get(r.subject_id, [])
-        r.started_by_name = display_name(r.started_by)
-    return out
-
-
 @login_required
 def approvals(request):
+    """Second approvals moved into Decisions waiting for you (D134): old
+    bookmarks and links open it filtered to board seats, sysadmin
+    nominations and sign-in resets."""
     policy.require(request.user, "role.sysadmin.approve")
-    from accounts.models import MfaReset
-
-    nominations = SysadminNomination.objects.for_user(request.user).select_related(
-        "person", "nominated_by"
-    )
-    resets = MfaReset.objects.for_user(request.user).select_related("subject", "started_by")
-    from community.models import BoardSeatNomination
-
-    seat_proposals = (
-        BoardSeatNomination.objects.for_user(request.user)
-        .filter(outcome="")
-        .select_related("person")
-    )
-    return render(
-        request,
-        "community/approvals.html",
-        {
-            "seat_proposals": seat_proposals,
-            "nominations": [n for n in nominations if n.is_open],
-            "resets": _named(
-                (r for r in resets[:50] if r.status == "awaiting_approval"), request.user
-            ),
-            "me": request.user,
-        },
-    )
+    return redirect(reverse("decisions") + "?kind=second")
 
 
 # --- Community definition ------------------------------------------------------------
@@ -866,7 +820,7 @@ def seat_nomination_decide(request, pk, decision):
 
     policy.require(request.user, "seat.manage")
     nomination = get_object_or_404(BoardSeatNomination.objects.for_user(request.user), pk=pk)
-    back = reverse("approvals")
+    back = reverse("decisions") + "?kind=second"
     try:
         services.decide_seat_nomination(
             nomination, approve=decision == "approve", actor=request.user, request=request

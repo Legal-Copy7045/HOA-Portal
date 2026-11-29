@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Decisions waiting for you · {{ SITE_NAME }}  {% if mine %}<section class="card" data-testid="decisions-mine"><h2>Your proposals waiting for another board member</h2>
+    <ul class="list">{% for m in mine %}<li><span class="grow">{{ m.title }}</span><form method="post" action="{{ m.url }}" class="inline" data-confirm="{{ m.button }} this? Nothing else is changed.">{% csrf_token %}<button type="submit" class="secondary small">{{ m.button }}</button></form></li>{% endfor %}</ul>
+  </section>{% endif %}
+{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'my_items' %}">My items</a> / Decisions waiting for you</div>
+  <div class="page-head"><div><h1>Decisions waiting for you</h1>
+    <p class="muted">Everything waiting for your decision, by kind: written consents, second approvals (board seats, sysadmin nominations, sign-in resets), changes waiting for a second board member, key changes and the approvals of invoices, disbursements, reimbursements, payment plans, vendors and capital projects. For each one you can decide here, choose Approve, Object or Decline (with your reason where it takes one) or Skip, then submit: you confirm it's you once, with your {{ confirm_with }}, and each choice is recorded as its own decision.{% if any_sensitive %} Granting sysadmin and lowering the security level need a check from the last 5 minutes.{% endif %} Nothing is approved unless you choose it.</p></div></div>
+  {% if filter_key %}<p class="small" data-testid="decisions-filter">Showing: <strong>{{ filter_label }}</strong> · <a href="{% url 'decisions' %}">Show all {{ total }} decision{{ total|pluralize }} waiting for you</a></p>{% endif %}
+  {% if pending is not None %}<section class="card" id="review" data-testid="batch-review"><h2>Check your decisions</h2>
+    <p data-testid="batch-summary"><strong>{{ summary.text }}</strong></p>
+    <ul class="list">{% for p in pending %}<li><span class="grow">{{ p.title }}</span><span class="badge {% if p.choice == 'approve' %}tone-success{% else %}tone-danger{% endif %}">{% if p.choice == "approve" %}Approve{% else %}{{ p.word }}{% endif %}</span>{% if p.note %}<span class="small muted">{{ p.note }}</span>{% endif %}</li>{% endfor %}</ul>
+    <form method="post" action="{{ here }}" class="form-actions">{% csrf_token %}<input type="hidden" name="action" value="confirm"><button type="submit">{% if fresh %}{% for_board "Record my decisions" %}{% else %}Confirm with your {{ confirm_with }} and record{% endif %}</button><a class="btn secondary" href="{{ here }}">Change</a></form>
+  </section>{% endif %}
+  {% if single %}<section class="card" data-testid="decisions-single"><h2>Decided one at a time</h2>
+    <p class="small muted">These are never part of a batch: approving a sign-in reset shows a one-time code to you only, and the others are confirmed on their own page.</p>
+    <ul class="list">{% for o in single %}{% ifchanged o.label %}<li class="section-head"><strong>{{ o.label }}</strong></li>{% endifchanged %}<li data-testid="decision-single-{{ o.kind }}"><div class="grow"><div class="title">{{ o.title }}</div><div class="small muted">{{ o.detail }}</div></div>
+      {% if o.kind == "mfa_reset" %}<form method="post" action="{% url 'reset_decide' o.target_id 'approve' %}" class="inline" data-confirm="Approve this sign-in reset? It removes all of their passkeys and authenticator apps and signs them out everywhere. The one-time code is shown to you once. You're acting for the association.">{% csrf_token %}<button type="submit" class="small">{% for_board "Approve" %} and show code</button></form>
+      <form method="post" action="{% url 'reset_decide' o.target_id 'cancel' %}" class="inline">{% csrf_token %}<button type="submit" class="secondary small">Cancel</button></form>
+      {% else %}<a class="btn small" href="{% if o.action_url %}{{ o.action_url }}{% else %}{{ o.url }}{% endif %}">Open to decide</a>{% endif %}</li>{% endfor %}</ul>
+  </section>{% endif %}
+  {% if rows or others %}<form method="post" action="{{ here }}" class="stack" data-testid="batch-form">{% csrf_token %}<input type="hidden" name="action" value="review">
+    {% if rows %}<h2 class="section-head">Written consents (board agenda)</h2>{% endif %}
+    {% for r in rows %}<details class="card collapsible"><summary><h2>{{ r.item.title }}</h2><span class="small muted">closes {{ r.decision.closes_at|date:"M j, Y g:i A" }} · {{ r.tally.approvals }} approved, {{ r.tally.objections }} objected</span></summary>
+      <div class="prose small">{{ r.decision.text|linebreaks }}</div>
+      {% if r.documents %}<ul class="list small">{% for d in r.documents %}<li><a href="{% url 'document_detail' d.pk %}">{% icon "file" %} {{ d.title }}</a></li>{% endfor %}</ul>{% endif %}
+      <p><a class="small" href="{% url 'agenda_item' r.item.pk %}">Open the item</a></p>
+      <fieldset><legend class="field-label">Your decision</legend>
+        <label class="choice"><input type="radio" name="choice_{{ r.decision.pk }}" value="skip" checked> Skip for now</label>
+        <label class="choice"><input type="radio" name="choice_{{ r.decision.pk }}" value="approve"> Approve</label>
+        <label class="choice"><input type="radio" name="choice_{{ r.decision.pk }}" value="object"> Object</label>
+        <label for="note-{{ r.decision.pk }}" class="small">Reason for an objection (board only)</label><textarea id="note-{{ r.decision.pk }}" name="note_{{ r.decision.pk }}" rows="2"></textarea>
+      </fieldset></details>{% endfor %}
+    {% for o in others %}{% ifchanged o.label %}<h2 class="section-head">{{ o.label }}</h2>{% endifchanged %}<details class="card collapsible" data-testid="batch-other"><summary><h3>{{ o.title }}</h3><span class="small muted">{{ o.detail }}{% if o.sensitive %} · needs a check from the last 5 minutes{% endif %}</span></summary>
+      {% if o.url %}<p><a class="small" href="{{ o.url }}">Open it to read it first</a></p>{% endif %}
+      <fieldset><legend class="field-label">Your decision</legend>
+        <label class="choice"><input type="radio" name="choice_{{ o.key }}" value="skip" checked> Skip for now</label>
+        <label class="choice"><input type="radio" name="choice_{{ o.key }}" value="approve"> {% if o.kind == "delayed_agree" or o.kind == "delayed_agree_sensitive" %}Agree{% else %}Approve{% endif %}</label>
+        {% if o.can_object %}<label class="choice"><input type="radio" name="choice_{{ o.key }}" value="object"> {{ o.object_word }}</label>
+        <label for="note-{{ o.key }}" class="small">{% if o.needs_reason %}Reason (needed to {{ o.object_word|lower }}; a note with an approval is optional){% else %}Note (optional){% endif %}</label><textarea id="note-{{ o.key }}" name="note_{{ o.key }}" rows="2"></textarea>{% endif %}
+      </fieldset></details>{% endfor %}
+    <div class="form-actions"><button type="submit">Submit my decisions</button></div></form>
+  {% elif not single %}<p class="muted" data-testid="decisions-none">No decisions are waiting for you.</p>{% endif %}
+  {% if recused %}<section class="card" data-testid="decisions-recused"><h2>Recused</h2>
+    <p class="small muted">Your own matters: another board member decides these. They are not counted as waiting for you.</p>
+    <ul class="list">{% for r in recused %}<li data-testid="recused-{{ r.kind }}"><div class="grow"><div class="title">{{ r.title }}</div><div class="small muted">{{ r.label }} · {{ r.reason }}</div></div><span class="badge">Recused</span></li>{% endfor %}</ul>
+  </section>{% endif %}
+  {% if mine %}<section class="card" data-testid="decisions-mine"><h2>Your proposals waiting for another board member</h2>
+    <ul class="list">{% for m in mine %}<li><span class="grow">{{ m.title }}</span><form method="post" action="{{ m.url }}" class="inline" data-confirm="{{ m.button }} this? Nothing else is changed.">{% csrf_token %}<button type="submit" class="secondary small">{{ m.button }}</button></form></li>{% endfor %}</ul>
+  </section>{% endif %}
+{% endblock %}

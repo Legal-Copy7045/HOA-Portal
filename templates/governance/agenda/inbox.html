@@ -4,7 +4,7 @@
 {% block content %}
   <div class="page-head"><div><h1>Board agenda</h1>
     <p class="muted">Items waiting for the board's decision: proposed budgets and reserve plans, contracts above the two-approver limit, referrals to counsel, owners' topics, the governance calendar's yearly topics, and anything a board member or the manager adds. Each one is sent for board approval: decided without a meeting by written consent, or put on the next board meeting.</p></div>
-    <div class="actions">{% if waiting %}<a class="btn" href="{% url 'agenda_decisions' %}" data-testid="decisions-waiting">{% icon "check" %} Decisions waiting for you ({{ waiting }})</a>{% endif %}{% if next_meeting %}<a class="btn secondary" href="{% url 'meeting_agenda' next_meeting.pk %}">{% icon "calendar" %} Next meeting's agenda</a>{% endif %}</div></div>
+    <div class="actions">{% if waiting %}<a class="btn" href="{% url 'decisions' %}" data-testid="decisions-waiting">{% icon "check" %} Decisions waiting for you ({{ waiting }})</a>{% endif %}{% if next_meeting %}<a class="btn secondary" href="{% url 'meeting_agenda' next_meeting.pk %}">{% icon "calendar" %} Next meeting's agenda</a>{% endif %}</div></div>
   <nav class="subnav" aria-label="Show" data-testid="agenda-tabs"><a href="{% url 'board_agenda' %}"{% if show == "open" %} aria-current="page"{% endif %}>Waiting</a><a href="{% url 'board_agenda' %}?show=done"{% if show == "done" %} aria-current="page"{% endif %}>Decided and closed</a></nav>
   <section class="card" data-testid="agenda-inbox">
     {% if items %}<div class="table-wrap"><table class="stack-sm"><thead><tr><th>Item</th><th>Stage</th><th>Meeting or deadline</th></tr></thead>

@@ -424,9 +424,13 @@ def test_my_items_offers_record_checks_to_board_and_manager_only(client, board):
         assert (reverse("record_payments") in response.content.decode()) is shown
 
 
-def test_second_approvals_page_name(client, board):
+def test_second_approvals_open_in_decisions_waiting_for_you(client, board):
+    # D134: Second approvals is a filtered view of the one decisions page.
     client.force_login(board)
-    assert "<h1>Second approvals</h1>" in client.get(reverse("approvals")).content.decode()
+    response = client.get(reverse("approvals"))
+    assert response["Location"] == reverse("decisions") + "?kind=second"
+    page = client.get(response["Location"]).content.decode()
+    assert "<h1>Decisions waiting for you</h1>" in page and "Second approvals" in page
 
 
 # --- Preview as owner ---------------------------------------------------------------------

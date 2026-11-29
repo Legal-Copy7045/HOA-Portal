@@ -48,7 +48,7 @@
   {% else %}
   <section class="card" id="todos">
     <div class="card-head"><h2>Needs your attention</h2>{% if dash.todos_more %}<span class="small muted">{{ dash.todos|length|add:dash.todos_more }} waiting</span>{% endif %}</div>
-    {% if dash.decisions is not None %}<p class="small" data-testid="dash-decisions"><a href="{% url 'agenda_decisions' %}">{% icon "check" %} Decisions waiting for you ({{ dash.decisions }})</a></p>{% endif %}
+    {% if dash.decisions is not None %}<p class="small" data-testid="dash-decisions"><a href="{% url 'decisions' %}">{% icon "check" %} Decisions waiting for you ({{ dash.decisions }})</a></p>{% endif %}
     {# D100: a summary of My items (counts per group, the top few), not a copy of it. #}
     {% if dash.todo_groups|length > 1 %}<nav class="jump-links small dash-groups" aria-label="Waiting by group" data-testid="todo-groups">{% for g in dash.todo_groups %}<a href="{{ g.url }}">{{ g.area }} {{ g.count }}{% if g.overdue %} <span class="status tone-danger">{{ g.overdue }} overdue</span>{% endif %}</a>{% if not forloop.last %} · {% endif %}{% endfor %}</nav>{% endif %}
     {% if dash.todos %}

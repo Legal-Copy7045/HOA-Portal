@@ -8,7 +8,7 @@
   </header>
   <section class="card dash-part" id="part-{{ p.key }}" aria-labelledby="part-{{ p.key }}-h">
     <div class="card-head"><h2 id="part-{{ p.key }}-h" class="dash-part-title">{% if p.key == "board" %}<span class="board-badge">{{ nav.work_label }}</span> {% endif %}{{ p.title }}</h2>{% if p.total %}<span class="small muted" data-testid="part-{{ p.key }}-total">{{ p.total }} need{{ p.total|pluralize:"s," }} you</span>{% endif %}</div>
-    {% if p.key == "board" %}{% if dash.decisions is not None %}<p class="small" data-testid="dash-decisions"><a href="{% url 'agenda_decisions' %}">{% icon "check" %} Decisions waiting for you ({{ dash.decisions }})</a></p>{% endif %}{% endif %}
+    {% if p.key == "board" %}{% if dash.decisions is not None %}<p class="small" data-testid="dash-decisions"><a href="{% url 'decisions' %}">{% icon "check" %} Decisions waiting for you ({{ dash.decisions }})</a></p>{% endif %}{% endif %}
     {% if p.groups|length > 1 %}<nav class="jump-links small dash-groups" aria-label="{% if p.key == 'board' %}{{ nav.work_label }} work{% else %}{{ p.title }}{% endif %} by group" data-testid="part-{{ p.key }}-groups">{% for g in p.groups %}<a href="{{ g.url }}">{{ g.area }} {{ g.count }}{% if g.overdue %} <span class="status tone-danger">{{ g.overdue }} overdue</span>{% endif %}</a>{% if not forloop.last %} · {% endif %}{% endfor %}</nav>{% endif %}
     {% if p.todos %}
       <ul class="list">{% for t in p.todos %}{% include "partials/todo.html" %}{% endfor %}</ul>
