@@ -877,7 +877,6 @@ def _reserve_check(start: datetime.date, end: datetime.date) -> Check:
     return check
 
 
-@internal("books: evaluate_month")
 def _reversal_check(start: datetime.date, end: datetime.date) -> Check:
     """D123: a requested reversal of a statement import with lines in the
     month is decided before the month closes."""
@@ -908,6 +907,7 @@ def _reversal_check(start: datetime.date, end: datetime.date) -> Check:
     return check
 
 
+@internal("books: evaluate_month")
 def evaluate_month(key: str) -> Evaluation:
     start, end = periods.month_bounds(key)
     notes = _notes(key)

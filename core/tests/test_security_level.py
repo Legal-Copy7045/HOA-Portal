@@ -570,3 +570,46 @@ def test_the_window_is_on_settings_and_the_setup_step(client, b1):
     assert WINDOW_KEY in client.get(reverse("community_settings")).content.decode()
     page = client.get(reverse("setup_step", args=["security"])).content.decode()
     assert "Minutes a passkey or app check stays valid" in page
+
+
+# --- Upgrading keeps the behaviour an install had (BUG-012) --------------------------------
+
+
+def _upgrade_step():
+    import importlib
+
+    from django.apps import apps
+
+    module = importlib.import_module("core.migrations.0023_security_level_existing_installs")
+    module.keep_existing_installs_at_high(apps, None)
+
+
+def test_a_fresh_install_starts_at_medium():
+    from django.contrib.auth import get_user_model
+
+    from community.models import Lot
+
+    assert not get_user_model().objects.exists() and not Lot._base_manager.exists()
+    _upgrade_step()
+    assert not SecurityLevelChange.objects.exists()
+    assert security_level.current() == security_level.MEDIUM
+
+
+def test_an_existing_install_upgrading_keeps_high():
+    make_member(board=True)
+    assert not SecurityLevelChange.objects.exists()
+    _upgrade_step()
+    row = SecurityLevelChange.objects.get()
+    assert (row.level, row.previous, row.by_id) == ("high", "", None)
+    assert security_level.current() == security_level.HIGH
+    assert rule("invoice.dual_approval_cents") == 50_000  # the pre-D111 threshold
+    _upgrade_step()  # never twice
+    assert SecurityLevelChange.objects.count() == 1
+
+
+def test_an_install_that_already_chose_a_level_keeps_it():
+    make_member(board=True)
+    security_level.set_initial(security_level.LOW)
+    _upgrade_step()
+    assert security_level.current() == security_level.LOW
+    assert SecurityLevelChange.objects.count() == 1

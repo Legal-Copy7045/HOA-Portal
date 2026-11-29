@@ -705,18 +705,40 @@ ACCESS_A = "https://TESTONLYuser:TESTONLYpass@beta-bridge.simplefin.org/simplefi
 ACCESS_B = "https://TESTONLYuser2:TESTONLYpass2@bridge.simplefin.org/simplefin"  # fictional
 
 
-def test_simplefin_pins_its_bridge_host(admin, board, settings):
+def test_simplefin_pins_its_bank_login_not_only_the_host(admin, board, settings):
+    """EXP-004: the pin is the bank login (host and its accounts), so another
+    SimpleFIN login on the same bridge host is a pin change, not one approval."""
     settings.SIMPLEFIN_ACCESS_URL = ""
-    test = Result(True, "ok", "ok", "beta-bridge.simplefin.org")
+    login_a = "beta-bridge.simplefin.org#aaaaaaaaaaaaaaaa"
+    test = Result(True, "ok", "ok", login_a)
     change = credentials.save(admin, "simplefin", {"SIMPLEFIN_ACCESS_URL": ACCESS_A}, test=test)
     assert change.approvals_needed == 1
     credentials.decide(board, change, "approve")
     from ledger.bankfeeds import feed
 
     assert feed.access_url() == ACCESS_A and feed.configured()
-    other = Result(True, "ok", "ok", "bridge.simplefin.org")
-    with pytest.raises(credentials.CredentialError, match="different simplefin bridge host"):
-        credentials.save(admin, "simplefin", {"SIMPLEFIN_ACCESS_URL": ACCESS_B}, test=other)
+    assert credentials.pin("simplefin") == login_a
+    # The same login reconnected (a new token): one approval, as before.
+    again = credentials.save(admin, "simplefin", {"SIMPLEFIN_ACCESS_URL": ACCESS_B}, test=test)
+    assert again.approvals_needed == 1 and again.kind == "set"
+    credentials.decide(board, again, "reject")
+    for other in ("beta-bridge.simplefin.org#bbbbbbbbbbbbbbbb", "bridge.simplefin.org"):
+        with pytest.raises(credentials.CredentialError, match="different simplefin bank login"):
+            credentials.save(
+                admin,
+                "simplefin",
+                {"SIMPLEFIN_ACCESS_URL": ACCESS_B},
+                test=Result(True, "ok", "ok", other),
+            )
+    moved = credentials.save(
+        admin,
+        "simplefin",
+        {"SIMPLEFIN_ACCESS_URL": ACCESS_B},
+        test=Result(True, "ok", "ok", "beta-bridge.simplefin.org#bbbbbbbbbbbbbbbb"),
+        pin_change=True,
+    )
+    assert moved.kind == "pin_change" and moved.approvals_needed == credentials.PIN_CHANGE_APPROVALS
+    assert moved.wait_hours == credentials.PIN_CHANGE_WAIT_HOURS
 
 
 # --- the vendor document key --------------------------------------------------------------

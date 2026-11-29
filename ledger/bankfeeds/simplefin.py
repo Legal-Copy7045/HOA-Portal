@@ -64,7 +64,7 @@ REAUTH_STATUSES = {401, 403}
 
 WORDS = {
     "not_configured": "SimpleFIN is not set up (Keys and connections).",
-    "bad_token": "That is not a SimpleFIN Setup Token.",
+    "bad_token": "That is not a SimpleFIN Setup Token.",  # nosec B105 - an error message
     "bad_access": "The saved SimpleFIN access is not usable; enter a new Setup Token.",
     "host": "SimpleFIN may only be reached at the SimpleFIN Bridge host.",
     "claimed": "SimpleFIN refused the Setup Token: it was already used or has been revoked. "
@@ -287,7 +287,14 @@ def to_cents_exact(value) -> int:
 
 
 def _date(epoch) -> datetime.date | None:
-    """A UNIX timestamp as the association's local date (None if unusable)."""
+    """The bank's date for a SimpleFIN timestamp (None if unusable).
+
+    SimpleFIN sends ``posted`` (and ``balance-date``) as UNIX epoch seconds
+    in UTC. A bank that knows only the posting *date* sends midnight UTC of
+    that date: that is the date, and turning it into US local time would put
+    it on the evening before, often in the previous (closed) month (BUG-014).
+    So a timestamp exactly at midnight UTC is read as its UTC date; any other
+    timestamp is a real moment and is read as the association's local date."""
     if isinstance(epoch, bool) or not isinstance(epoch, int | Decimal | str):
         return None
     try:
@@ -297,6 +304,8 @@ def _date(epoch) -> datetime.date | None:
     if seconds <= 0 or seconds > 4_102_444_800:  # after 2100
         return None
     moment = datetime.datetime.fromtimestamp(seconds, tz=datetime.UTC)
+    if seconds % 86_400 == 0:  # date-only: midnight UTC of the posting date
+        return moment.date()
     return timezone.localtime(moment).date()
 
 
@@ -397,6 +406,21 @@ def _account(row: dict) -> Account | None:
             continue
         account.lines.append(Line(f"sfin:{bank_id}", posted, cents, _text(txn)))
     return account
+
+
+def login_ref(host: str, accounts) -> str:
+    """What the Keys and connections pin holds for SimpleFIN (EXP-004): the
+    bridge host and a fingerprint of the bank login behind the Access URL,
+    the set of its accounts (SimpleFIN account id and institution). The
+    Access URL's own user name is new with every Setup Token, so it cannot be
+    the pin; the accounts are the same for a reconnect of the same bank login
+    and differ for anyone else's. "" when no account was listed."""
+    import hashlib
+
+    rows = sorted({f"{a.org_name}|{a.external_id}" for a in accounts if a.external_id})
+    if not host or not rows:
+        return ""
+    return f"{host}#{hashlib.sha256(chr(10).join(rows).encode()).hexdigest()[:16]}"
 
 
 def parse_accounts(body: bytes) -> Snapshot:

@@ -23,7 +23,7 @@ def _retire_teller(apps, schema_editor):
     BankConnection = apps.get_model("ledger", "BankConnection")
     BankConnection.objects.filter(provider="teller").update(
         provider="file",
-        token_encrypted="",
+        token_encrypted="",  # nosec B106 - clears the retired Teller token; no password
         enrollment_id="",
         external_account_id="",
         last_error_status=None,

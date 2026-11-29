@@ -378,3 +378,40 @@ def test_the_branding_page_previews_the_logo_and_offers_the_default(client, boar
         follow=True,
     )
     assert "was not used" in bad.content.decode()
+
+
+# --- The public pictures are drawn once, then served from memory (EXP-003) -----------------
+
+
+def test_icons_and_logo_are_rendered_once_per_logo_and_carry_an_etag(client, board, monkeypatch):
+    branding.set_logo(png_upload(), actor=board)
+    drawn, read = [], []
+    real_icon, real_read = branding.icon_png, branding._read
+    monkeypatch.setattr(branding, "icon_png", lambda size: drawn.append(size) or real_icon(size))
+    monkeypatch.setattr(branding, "_read", lambda field: read.append(1) or real_read(field))
+    url = reverse("branding_icon", args=[512])
+    first = client.get(url)
+    assert first.status_code == 200 and first["ETag"] and "public" in first["Cache-Control"]
+    for n in range(5):  # a query string gets past an edge cache, not this one
+        again = client.get(f"{url}?n={n}")
+        assert again.content == first.content and again["ETag"] == first["ETag"]
+    assert drawn == [512]
+    before = len(read)
+    for _ in range(3):
+        client.get(reverse("branding_logo") + "?x=1")
+    assert len(read) == before + 1  # the stored logo is read once
+    not_modified = client.get(url, HTTP_IF_NONE_MATCH=first["ETag"])
+    assert not_modified.status_code == 304 and not_modified.content == b""
+    assert not_modified["ETag"] == first["ETag"]
+    # A new logo is a new picture: drawn again, with a new ETag.
+    branding.set_logo(png_upload(color=(10, 200, 30, 255)), actor=board)
+    changed = client.get(url, HTTP_IF_NONE_MATCH=first["ETag"])
+    assert changed.status_code == 200 and changed["ETag"] != first["ETag"]
+    assert drawn == [512, 512]
+
+
+def test_an_svg_logo_without_a_png_still_answers_404_for_the_png(client, board):
+    branding.set_logo(svg_upload(), actor=board)
+    for _ in range(2):
+        assert client.get(reverse("branding_logo") + "?png=1").status_code == 404
+    assert client.get(reverse("branding_logo"))["Content-Type"] == "image/svg+xml"

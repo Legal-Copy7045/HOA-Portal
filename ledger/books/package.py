@@ -297,8 +297,8 @@ def _reconciliation_files(fiscal_year: int | None, who, months=None) -> dict[str
 
 def _bank_lines(start, end, who) -> bytes:
     from ledger.bankfeeds.matching import active_matches
+    from ledger.bankfeeds.services import live_lines
     from ledger.books.models import GLEntry
-    from ledger.models import BankTransaction
 
     matches = {
         m.transaction_id: m
@@ -312,8 +312,10 @@ def _bank_lines(start, end, who) -> bytes:
     ):
         coded.setdefault(g.transaction_id, []).append(g)
     rows = []
+    # Voided lines (a reversed import, D123) count nowhere (BUG-005).
     for line in (
-        BankTransaction.objects.filter(posted_on__range=(start, end))
+        live_lines()
+        .filter(posted_on__range=(start, end))
         .select_related("connection")
         .order_by("posted_on", "id")
     ):

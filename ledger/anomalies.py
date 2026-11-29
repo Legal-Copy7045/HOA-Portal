@@ -122,7 +122,8 @@ def _staff_names() -> dict:
 
 def _norm_number(text: str) -> str:
     s = re.sub(r"[^0-9a-z]", "", (text or "").lower())
-    s = re.sub(r"^(inv|invoice|no|nr)", "", s)
+    # Longest word first, and repeated ("Invoice No. 1042"): BUG-008.
+    s = re.sub(r"^(?:invoice|inv|no|nr)+", "", s)
     return s.lstrip("0") or s
 
 
@@ -416,21 +417,23 @@ def _owner_credits(since, names) -> list[Found]:
 def _bank_balances(since) -> list[Found]:
     from django.db.models import Sum
 
-    from ledger.models import BankBalance, BankConnection, BankTransaction
+    from ledger.bankfeeds.services import live_balances, live_lines
+    from ledger.models import BankConnection
 
     out = []
     for conn in BankConnection.objects.all():
         latest: dict = {}
-        for b in BankBalance.objects.filter(connection=conn).order_by("as_of", "recorded_at", "id"):
+        # Voided lines and a reversed import's balances count nowhere (BUG-005).
+        for b in live_balances().filter(connection=conn).order_by("as_of", "recorded_at", "id"):
             latest[b.as_of] = b.balance_cents
         days = sorted(latest)
         for prev, cur in itertools.pairwise(days):
             if cur < since:
                 continue
             lines = (
-                BankTransaction.objects.filter(
-                    connection=conn, posted_on__gt=prev, posted_on__lte=cur
-                ).aggregate(s=Sum("amount_cents"))["s"]
+                live_lines()
+                .filter(connection=conn, posted_on__gt=prev, posted_on__lte=cur)
+                .aggregate(s=Sum("amount_cents"))["s"]
                 or 0
             )
             moved = latest[cur] - latest[prev]

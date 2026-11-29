@@ -181,3 +181,26 @@ def test_a_failure_is_recorded_without_details(fy, monkeypatch):  # noqa: F811
     result = audit_export.build(export)
     assert not result.ok and result.error == "RuntimeError"
     assert audit_export.status(export) == "failed"
+
+
+def test_a_second_request_while_the_first_is_queued_is_queued_too(fy):  # noqa: F811
+    """BUG-011: one job per request, run one at a time; never a queueing
+    lock that refuses the second defer and leaves it "being built"."""
+    from django.db import connection
+
+    from ledger.tasks import build_audit_export
+
+    assert build_audit_export.queueing_lock is None
+    assert build_audit_export.lock == "audit_export"
+    with mock.patch("django.db.transaction.on_commit", side_effect=lambda fn: fn()):
+        first = audit_export.request_export(START, END, actor=fy["board"])
+        second = audit_export.request_export(START, END, actor=fy["auditor"])
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT args->>'export_id' FROM procrastinate_jobs WHERE task_name LIKE %s "
+            "AND status = 'todo' ORDER BY id",
+            ["%build_audit_export"],
+        )
+        queued = [int(r[0]) for r in cursor.fetchall()]
+    assert queued[-2:] == [first.pk, second.pk]
+    assert audit_export.build(second).ok

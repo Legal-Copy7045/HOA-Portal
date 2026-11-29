@@ -47,6 +47,16 @@ def insert_delete_only_tables() -> frozenset[str]:
     return frozenset(_INSERT_DELETE_ONLY_TABLES)
 
 
+# Tables the app role may insert into and update (while a record is still a
+# draft; a trigger freezes it once final) but never delete from: statement
+# imports, final once committed (SEC-005, ledger migration 0031).
+_NO_DELETE_TABLES: set[str] = {"ledger_statementimport"}
+
+
+def no_delete_tables() -> frozenset[str]:
+    return frozenset(_NO_DELETE_TABLES)
+
+
 def append_only_tables() -> frozenset[str]:
     """Every concrete AppendOnlyModel table, plus any registered explicitly."""
     from django.apps import apps
@@ -96,6 +106,19 @@ def apply_runtime_grants(using: str = "default") -> bool:
     for table in sorted(staging & existing):
         statements.append(
             sql.SQL("REVOKE UPDATE, TRUNCATE ON TABLE {} FROM {}").format(
+                sql.Identifier(table), role_id
+            )
+        )
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT tablename FROM pg_tables WHERE schemaname = current_schema()"
+            " AND tablename = ANY(%s)",
+            [sorted(no_delete_tables() - protected)],
+        )
+        keep = {row[0] for row in cursor.fetchall()}
+    for table in sorted(keep):
+        statements.append(
+            sql.SQL("REVOKE DELETE, TRUNCATE ON TABLE {} FROM {}").format(
                 sql.Identifier(table), role_id
             )
         )

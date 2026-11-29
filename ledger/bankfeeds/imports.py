@@ -45,6 +45,7 @@ from ledger.bankfeeds.base import (
     BalanceInfo,
     BankFeedError,
     TransactionInfo,
+    clean_check_number,
     clean_description,
     clean_text,
     exact_cents,
@@ -57,7 +58,12 @@ from ledger.bankfeeds.models import (
     StatementImportLine,
     StatementMapping,
 )
-from ledger.models import BankConnectionStatus, BankTransaction, BankTransactionSource
+from ledger.models import (
+    AccountingSetup,
+    BankConnectionStatus,
+    BankTransaction,
+    BankTransactionSource,
+)
 
 ALLOWED = {"csv", "xlsx", "ofx", "qfx", "pdf"}
 MAX_BYTES = {
@@ -119,10 +125,32 @@ def evidence(imp: StatementImport):
     return attachments_for(imp).filter(label=EVIDENCE_LABEL).first()
 
 
+class ScanPending(BankFeedError):
+    """The statement has no clean malware scan yet: nothing reads it."""
+
+
+SCAN_WAITING = (
+    "The file has not passed its malware scan yet. It is read once the scan is clean: "
+    "come back to this page in a few minutes."
+)
+
+
+def scan_clean(imp: StatementImport) -> bool:
+    from documents.attachments import current_scan
+    from documents.services import scan_allows_download
+
+    att = evidence(imp)
+    return att is not None and scan_allows_download(current_scan(att))
+
+
 def file_bytes(imp: StatementImport) -> bytes:
+    """The statement's bytes, only once its malware scan is clean (EXP-002):
+    nothing parses the file or sends it to Gemini before."""
     att = evidence(imp)
     if att is None:
         raise BankFeedError("The statement file is missing.")
+    if not scan_clean(imp):
+        raise ScanPending(SCAN_WAITING)
     limit = MAX_BYTES[imp.kind]
     with att.file.open("rb") as handle:
         data = handle.read(limit + 1)
@@ -343,8 +371,7 @@ def parse_rows(rows: list[list[str]], mapping: dict, prefix: str):
                 balance = exact_cents(cells[mapping["balance"]])
             except BankFeedError:
                 balance = None
-        check = clean_text(cells[mapping["check"]], 12) if "check" in mapping else ""
-        check = check if check.isdigit() else ""
+        check = clean_check_number(cells[mapping["check"]]) if "check" in mapping else ""
         description = clean_description(cells[mapping["description"]])
         out.append(
             Parsed(
@@ -392,7 +419,7 @@ def parse_ofx(imp: StatementImport, data: bytes) -> tuple[list[Parsed], int, Bal
             amount_cents=t.amount_cents,
             description=t.description,
             bank_id=t.bank_id,
-            check_number=t.check_number if t.check_number.isdigit() else "",
+            check_number=clean_check_number(t.check_number),
         )
         for i, t in enumerate(account.transactions)
     ]
@@ -435,8 +462,7 @@ def parse_pdf_reading(result: dict) -> dict:
             else None
         )
         description = clean_description(x.get("description"))
-        check = clean_text(x.get("check_number"), 12)
-        check = check if check.isdigit() else ""
+        check = clean_check_number(x.get("check_number"))
         try:
             balance = exact_cents(x.get("balance")) if x.get("balance") not in (None, "") else None
         except BankFeedError:
@@ -550,6 +576,19 @@ def _store_preview(imp: StatementImport, lines: list[Parsed], skipped: int) -> N
     imp.skipped = skipped
     imp.duplicates = dups
     imp.save(update_fields=["status", "skipped", "duplicates", "mapping"])
+
+
+def _recheck_closed_months(imp: StatementImport) -> None:
+    """A month may have closed since the preview was built (BUG-010): its
+    lines get the closed-month problem now, so the preview shows which ones
+    and the commit is refused until they are unticked."""
+    with transaction.atomic():
+        imp = _open(imp)
+        for line in imp.lines.filter(problem=""):
+            problem = _closed_problem(line.posted_on)
+            if problem:
+                line.problem = problem
+                line.save(update_fields=["problem"])
 
 
 def _closed_problem(day: datetime.date) -> str:
@@ -694,6 +733,10 @@ def start(
         target=imp,
         metadata={"connection_id": conn.pk, "import_id": imp.pk, "kind": kind},
     )
+    if not scan_clean(imp):
+        # Scanner unavailable (the rescan is queued): read it once it is clean
+        # (``read_when_scanned``), never before (EXP-002).
+        return StatementImport.objects.get(pk=imp.pk)
     try:
         _read(imp, actor=actor)
     except BankFeedError:
@@ -701,6 +744,28 @@ def start(
             discard(imp, actor=actor, request=request)
         raise
     return StatementImport.objects.get(pk=imp.pk)
+
+
+def waiting_for_scan(imp: StatementImport) -> bool:
+    """Uploaded, not read yet, and the scan is not clean."""
+    return imp.status == ImportStatus.MAPPING and not imp.mapping and not scan_clean(imp)
+
+
+def read_when_scanned(imp: StatementImport, *, actor) -> bool:
+    """The review page: an import left unread at upload because its scan was
+    not clean is read now that it is. True when it was read."""
+    require(actor, "bank_feed.import")
+    if imp.status != ImportStatus.MAPPING or imp.mapping or imp.lines.exists():
+        return False
+    if (
+        imp.kind in (ImportKind.CSV, ImportKind.XLSX)
+        and not StatementMapping.objects.filter(connection=imp.connection, kind=imp.kind).exists()
+    ):
+        return False  # nothing remembered: the person chooses the columns
+    if not scan_clean(imp):
+        return False
+    _read(imp, actor=actor)
+    return True
 
 
 def _read(imp: StatementImport, *, actor) -> None:
@@ -914,7 +979,10 @@ def commit(imp: StatementImport, *, actor, request=None, confirm_warnings: bool 
     from ledger.bankfeeds.models import ImportBatch
 
     require(actor, "bank_feed.import")
+    _recheck_closed_months(imp)
     with transaction.atomic():
+        # The lock month close takes: no month closes while the lines go in.
+        AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
         imp = _open(imp)
         blocked = problems(imp)
         if blocked:
@@ -925,6 +993,12 @@ def commit(imp: StatementImport, *, actor, request=None, confirm_warnings: bool 
                 "Check the warnings above and tick that you have, then import: " + " ".join(warned)
             )
         lines = list(imp.lines.filter(include=True, problem=""))
+        # BUG-010: the preview's flags may be days old; never trust them.
+        if any(_closed_problem(x.posted_on) for x in lines):
+            raise BankFeedError(
+                "A ticked line is in a month closed since the preview: untick it, or the board "
+                "reopens the month first (Month and year close)."
+            )
         live = set(
             BankTransaction.objects.filter(
                 connection=imp.connection, bank_id__in=[x.bank_id for x in lines]

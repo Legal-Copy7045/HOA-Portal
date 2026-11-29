@@ -479,7 +479,10 @@ def test_testing_a_token_does_not_claim_it_and_saving_claims_it_once(client, w, 
     _post_token(client)
     assert bridge.claimed
     change = CredentialChange.objects.get(service="simplefin")
-    assert change.approvals_needed == 1 and change.account_ref == HOST
+    assert change.approvals_needed == 1 and change.account_ref.startswith(f"{HOST}#")
+    assert change.account_ref == simplefin.login_ref(
+        HOST, simplefin.fetch(ACCESS, balances_only=True).accounts
+    )
     (value,) = CredentialValue.objects.filter(change=change)
     assert ACCESS.encode() not in bytes(value.ciphertext) and PASSWORD not in value.last4
     assert feed.access_url() == ""  # waits for a board member who did not enter it
@@ -506,7 +509,8 @@ def test_a_token_for_another_host_is_refused_before_any_request(client, w, bridg
 
 def test_the_keys_test_of_an_access_url_reads_balances_only(w, bridge):
     result = credential_checks.run("simplefin", {"SIMPLEFIN_ACCESS_URL": ACCESS})
-    assert result.ok and result.account_ref == HOST and "2 account" in result.words
+    assert result.ok and result.account_ref.startswith(f"{HOST}#") and "2 account" in result.words
+    assert "ending 0101" in result.words
     assert "balances-only=1" in bridge.calls[-1][1]
     assert BankFeedFetch.objects.filter(kind="test", ok=True).exists()
 
@@ -529,3 +533,84 @@ class mock_checks:
 
 def _health_row():
     return next((r for r in health.run_checks() if r.key == "bank_feed"), None)
+
+
+# --- The bank's posting date (BUG-014) -------------------------------------------------------
+
+
+def _utc(*args) -> int:
+    return int(datetime.datetime(*args, tzinfo=datetime.UTC).timestamp())
+
+
+@pytest.mark.parametrize(
+    ("epoch", "day"),
+    [
+        # Date-only postings (midnight UTC) keep their date: never the evening before.
+        (_utc(2026, 3, 1), datetime.date(2026, 3, 1)),
+        (_utc(2027, 1, 1), datetime.date(2027, 1, 1)),
+        (_utc(2026, 10, 31), datetime.date(2026, 10, 31)),
+        # A real moment is the association's local date (America/New_York).
+        (_utc(2026, 3, 1, 3, 30), datetime.date(2026, 2, 28)),
+        (_utc(2026, 4, 1, 3, 59), datetime.date(2026, 3, 31)),
+        (_utc(2026, 4, 1, 4, 0, 1), datetime.date(2026, 4, 1)),
+        (_utc(2026, 3, 1, 12), datetime.date(2026, 3, 1)),
+        (_utc(2026, 2, 28, 23, 59, 59), datetime.date(2026, 2, 28)),
+    ],
+)
+def test_posted_dates_near_midnight_and_month_end(settings, epoch, day):
+    from django.utils import timezone as tz
+
+    settings.TIME_ZONE = "America/New_York"
+    tz.activate("America/New_York")
+    try:
+        assert simplefin._date(epoch) == day
+        assert simplefin._date(str(epoch)) == day
+    finally:
+        tz.deactivate()
+
+
+def test_a_date_only_posting_on_the_first_stays_in_its_month(settings):
+    from django.utils import timezone as tz
+
+    tz.activate("America/New_York")
+    try:
+        account = simplefin._account(
+            {
+                "id": "ACT-1",
+                "name": "Operating 1234",
+                "balance": "10.00",
+                "balance-date": _utc(2026, 3, 1),
+                "transactions": [{"id": "T1", "posted": _utc(2026, 3, 1), "amount": "40.00"}],
+            }
+        )
+    finally:
+        tz.deactivate()
+    assert account.balance_on == datetime.date(2026, 3, 1)
+    assert [x.posted_on for x in account.lines] == [datetime.date(2026, 3, 1)]
+
+
+# --- The pin is the bank login (EXP-004) -----------------------------------------------------
+
+
+def test_the_login_ref_follows_the_accounts_not_the_token(bridge):
+    snap = simplefin.fetch(ACCESS, balances_only=True)
+    ref = simplefin.login_ref(HOST, snap.accounts)
+    assert ref.startswith(f"{HOST}#") and len(ref) <= 64
+    assert simplefin.login_ref(HOST, list(reversed(snap.accounts))) == ref  # order-free
+    bridge.accounts = bridge.accounts[:1]  # another login: other accounts
+    other = simplefin.login_ref(HOST, simplefin.fetch(ACCESS, balances_only=True).accounts)
+    assert other != ref
+    assert simplefin.login_ref(HOST, []) == ""
+
+
+def test_an_empty_account_list_cannot_be_pinned(w, bridge):
+    bridge.accounts = []
+    result = credential_checks.run("simplefin", {"SIMPLEFIN_ACCESS_URL": ACCESS})
+    assert not result.ok and result.code == "no_accounts" and result.account_ref == ""
+
+
+def test_a_claimed_token_whose_accounts_cannot_be_read_is_not_saved(w, bridge):
+    bridge.status = 500
+    before = credential_checks.passed("read", HOST)
+    result = credential_checks.after_prepare("simplefin", {"SIMPLEFIN_ACCESS_URL": ACCESS}, before)
+    assert not result.ok and "nothing was saved" in result.words and not result.account_ref

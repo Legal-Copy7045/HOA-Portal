@@ -481,7 +481,7 @@ class CredentialChange(AppendOnlyModel):
     approvals_needed = models.PositiveSmallIntegerField(default=0)
     wait_hours = models.PositiveSmallIntegerField(default=0)
     expires_at = models.DateTimeField(null=True, blank=True)
-    # The provider account the key belongs to (Stripe acct_..., SimpleFIN Bridge host),
+    # The provider account the key belongs to (Stripe acct_..., SimpleFIN bank login),
     # read by the test; not a secret. Pins the account (D93).
     account_ref = models.CharField(max_length=64, blank=True)
     # The test before saving: True passed, False failed (saved anyway), None not run.
@@ -557,7 +557,9 @@ class SecurityLevelChange(AppendOnlyModel):
     """The security level took effect (D111): raised by one board member at
     once, or lowered after a second board member and the 7-day notice
     (``delayed`` names the delayed action that carried it). The newest row is
-    the level in force; none means the default (Medium)."""
+    the level in force; none means the default (Medium), which only a fresh
+    install has: an install upgrading from before D111 records High
+    (migration 0023, BUG-012)."""
 
     level = models.CharField(max_length=8)
     previous = models.CharField(max_length=8)

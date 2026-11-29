@@ -221,6 +221,10 @@ def confirm(line: BankTransaction, *, kind: str, object_id: int, actor, request=
     with transaction.atomic():
         # One lock for matching and reconciling (the same row reconcile() takes).
         AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
+        from ledger.bankfeeds import services as bank_services
+
+        if bank_services.is_voided(line.pk):
+            raise BankFeedError(bank_services.VOIDED_LINE)  # BUG-004
         taken_lines, taken_items = _taken()
         if line.pk in taken_lines:
             raise BankFeedError("This bank line is already matched.")

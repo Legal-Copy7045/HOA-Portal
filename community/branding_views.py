@@ -92,8 +92,17 @@ def login_background_image(request, pk):
     return response
 
 
-def _public_image(body: bytes, content_type: str) -> HttpResponse:
-    response = HttpResponse(body, content_type=content_type)
+def _public_image(request, picture) -> HttpResponse:
+    """Serve a remembered picture (``branding.rendered``) with its ETag; a
+    matching If-None-Match gets 304 and no body."""
+    if picture is None:
+        raise Http404
+    body, content_type, etag = picture
+    if etag in [t.strip() for t in request.headers.get("If-None-Match", "").split(",")]:
+        response = HttpResponse(status=304)
+    else:
+        response = HttpResponse(body, content_type=content_type)
+    response["ETag"] = etag
     response["Cache-Control"] = "public, max-age=86400"
     response["X-Content-Type-Options"] = "nosniff"
     # An SVG opened on its own address can run nothing: no scripts, no fetches.
@@ -107,12 +116,7 @@ def branding_logo(request):
     sign-in page, the favicon and emails show it. ``?png=1`` gives the PNG
     version (404 when an SVG logo came without one). It holds no personal
     data and only the current logo is served."""
-    if request.GET.get("png"):
-        png = branding.logo_png()
-        if png is None:
-            raise Http404
-        return _public_image(png, "image/png")
-    return _public_image(branding.logo_bytes(), branding.logo("mark").content_type)
+    return _public_image(request, branding.rendered("png" if request.GET.get("png") else "logo"))
 
 
 @require_GET
@@ -120,4 +124,4 @@ def branding_icon(request, size):
     """A square PNG of the logo for the favicon, app icons and the manifest."""
     if size not in branding.ICON_SIZES:
         raise Http404
-    return _public_image(branding.icon_png(size), "image/png")
+    return _public_image(request, branding.rendered(f"icon-{size}"))

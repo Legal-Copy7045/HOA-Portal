@@ -24,6 +24,7 @@ from ledger.bankfeeds.base import (
     AccountInfo,
     BankFeedError,
     TransactionInfo,
+    clean_check_number,
     clean_description,
     clean_text,
 )
@@ -51,6 +52,18 @@ def live_lines():
     (D123). Balances, matching, coding, duplicate checks and the close read
     these only."""
     return BankTransaction.objects.filter(void__isnull=True)
+
+
+VOIDED_LINE = (
+    "This bank line was taken out of the books when its import was reversed: "
+    "it cannot be coded, matched or used to clear a check."
+)
+
+
+def is_voided(line_id) -> bool:
+    """True when the bank line was voided by an import reversal (D123). Read
+    fresh from the database: a caller's copy of the line may predate it."""
+    return BankTransaction.objects.filter(pk=line_id, void__isnull=False).exists()
 
 
 def live_balances():
@@ -150,7 +163,7 @@ def store_lines(conn, lines, *, source, actor, statement=None) -> tuple[int, int
             source=source,
             imported_by=_user(actor),
             statement_import=statement,
-            check_number=clean_text(getattr(line, "check_number", ""), 12),
+            check_number=clean_check_number(getattr(line, "check_number", "")),
         )
         for bank_id, line in by_id.items()
         if bank_id not in existing

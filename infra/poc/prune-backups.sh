@@ -9,6 +9,13 @@
 # is not marked KEEP and is not the newest complete one. The off-site bucket
 # is pruned by `manage.py prune_offsite_backups`, which the bucket's lock may
 # refuse for backups still inside the lock.
+#
+# Host-side floors (0.48.0 review EXP-001, SEC-004): whatever the web
+# container prints, this script by itself never removes one of the newest 7
+# complete backups, the newest backup of each of the last 7 days, 4 ISO weeks
+# and 3 months (the portal's floors, core/backup_schedule.py: keep both), nor
+# more than 31 folders in one run, and removes nothing while a HOLD file
+# exists in the backup folder (a host-side hold: `sudo touch <dir>/HOLD`).
 set -euo pipefail
 trap 'echo "ERROR: prune-backups.sh stopped at line $LINENO (exit $?)." >&2' ERR
 
@@ -19,6 +26,11 @@ cd "$APP_DIR"
 BACKUP_ROOT="${HOA_BACKUP_DIR:-/var/backups/hoa-portal}"
 COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
 STAMP_RE='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{4}Z$'
+FLOOR_NEWEST=7
+FLOOR_DAILY=7
+FLOOR_WEEKLY=4
+FLOOR_MONTHLY=3
+MAX_REMOVE_PER_RUN=31
 
 listing=""
 newest=""
@@ -36,12 +48,42 @@ if [ -d "$BACKUP_ROOT" ]; then
   done
 fi
 
+# The floors, worked out here from the folders themselves (newest first: the
+# first backup of each day, week and month is its newest).
+declare -A protected=()
+declare -A seen_day=() seen_week=() seen_month=()
+n_day=0 n_week=0 n_month=0 position=0
+while IFS= read -r stamp; do
+  [ -n "$stamp" ] || continue
+  day="${stamp:0:10}"
+  week="$(date -u -d "$day" +%G-%V)"
+  month="${stamp:0:7}"
+  [ "$position" -lt "$FLOOR_NEWEST" ] && protected[$stamp]=1
+  position=$((position + 1))
+  if [ -z "${seen_day[$day]:-}" ] && [ "$n_day" -lt "$FLOOR_DAILY" ]; then
+    seen_day[$day]=1; n_day=$((n_day + 1)); protected[$stamp]=1
+  fi
+  if [ -z "${seen_week[$week]:-}" ] && [ "$n_week" -lt "$FLOOR_WEEKLY" ]; then
+    seen_week[$week]=1; n_week=$((n_week + 1)); protected[$stamp]=1
+  fi
+  if [ -z "${seen_month[$month]:-}" ] && [ "$n_month" -lt "$FLOOR_MONTHLY" ]; then
+    seen_month[$month]=1; n_month=$((n_month + 1)); protected[$stamp]=1
+  fi
+done < <(printf '%s' "$listing" | awk 'NF {print $1}' | sort -r)
+
 removed=0
-if [ -n "$listing" ]; then
+refused=0
+if [ -e "$BACKUP_ROOT/HOLD" ]; then
+  echo "Server: a HOLD file is in $BACKUP_ROOT, so no backup is removed."
+elif [ -n "$listing" ]; then
   plan="$(printf '%s' "$listing" | "${COMPOSE[@]}" exec -T web python manage.py backup_prune_plan --where local)"
   while IFS= read -r stamp; do
     [[ "$stamp" =~ $STAMP_RE ]] || continue
     [ "$stamp" = "$newest" ] && continue
+    if [ -n "${protected[$stamp]:-}" ] || [ "$removed" -ge "$MAX_REMOVE_PER_RUN" ]; then
+      refused=$((refused + 1))
+      continue
+    fi
     dir="$BACKUP_ROOT/$stamp"
     [ -d "$dir" ] && [ ! -L "$dir" ] && [ ! -e "$dir/KEEP" ] || continue
     rm -rf -- "$dir"
@@ -49,6 +91,9 @@ if [ -n "$listing" ]; then
   done <<<"$plan"
 fi
 echo "Server: removed $removed old backup(s)."
+if [ "$refused" -gt 0 ]; then
+  echo "Server: kept $refused backup(s) the portal listed: inside the server's own floors or over $MAX_REMOVE_PER_RUN in one run."
+fi
 
 if grep -qE '^BACKUP_S3_BUCKET=.+' .env; then
   "${COMPOSE[@]}" exec -T web python manage.py prune_offsite_backups
