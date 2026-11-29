@@ -44,8 +44,9 @@ alias dc='docker compose -f docker-compose.yml -f docker-compose.tunnel.yml'
   passphrase), Keys and connections -> Off-site backups (the bucket keys),
   then Server tasks -> Restore from a backup.
 - If System status says neither the update agent nor the health check timer
-  answers, System status -> Repair shows the install command with --repair
-  (sysadmins only): run it in the VM console; it repairs and changes nothing
+  answers, System status -> Repair says so (sysadmins only; the page names no
+  command, D117): run the install command again with --repair in the VM
+  console (docs/disaster-recovery.md, step A4); it repairs and changes nothing
   that is set up.
 - `CREDENTIALS_KEK` (created in `.env` by make-env.sh, or by start-portal.sh
   on the first start of 0.44.0) unlocks those saved keys. Copy it into the

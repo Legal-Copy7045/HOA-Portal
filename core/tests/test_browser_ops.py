@@ -606,22 +606,24 @@ def _status(**fields):
     UpdateStatus.objects.update_or_create(pk=1, defaults=fields)
 
 
-def test_repair_offers_and_install_command_only_when_nothing_answers(client, admin):
+def test_repair_offers_and_the_installer_card_only_when_nothing_answers(client, admin):
     old = timezone.now() - datetime.timedelta(hours=2)
     _status(agent_seen_at=old, watchdog_seen_at=timezone.now())
     _mfa(client, admin)
     page = client.get(reverse("system_repair")).content.decode()
-    assert "Repair the update agent" in page and 'data-testid="install-command"' not in page
+    assert "Repair the update agent" in page and 'data-testid="repair-by-installer"' not in page
     client.post(reverse("system_repair"), {"kind": "repair_agent"})
     assert HostTask.objects.get().kind == Kind.REPAIR_AGENT
     _status(agent_seen_at=old, watchdog_seen_at=old)
     page = client.get(reverse("system_repair")).content.decode()
-    assert 'data-testid="install-command"' in page and "install.sh | sudo bash" in page
-    assert "--repair" in page
+    assert 'data-testid="repair-by-installer"' in page
+    assert "re-run the portal's installer in repair mode" in page and "(step A4)" in page
+    # D117: the page names no command or script, only the guide's step.
+    assert "sudo" not in page and ".sh" not in page and "curl" not in page
     assert 'data-testid="repair-install"' in client.get(reverse("system_status")).content.decode()
 
 
-def test_the_install_command_is_never_shown_to_others(client):
+def test_the_repair_page_is_never_shown_to_others(client):
     old = timezone.now() - datetime.timedelta(hours=2)
     _status(agent_seen_at=old, watchdog_seen_at=old)
     board = make_member(board=True)

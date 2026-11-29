@@ -15,11 +15,9 @@
         {% if channels.agent %}<a class="btn secondary small" href="{% url 'server_tasks' %}#task-list">Server tasks</a>{% endif %}</li>
     </ul>
   </section>
-  {% if install_command %}<section class="card" id="install-again" data-testid="install-command"><h2>Neither channel answers</h2>
-    <p>Nothing in the portal can reach the server now, so the one step left is on the server itself: run the one-time install command again in the server's console. It repairs the agent, the health timer and host security, and changes nothing that is set up; it does not touch the data.</p>
-    {# The one command shown on a portal page (D136, allow-listed in core/tests/test_no_scripts_on_portal.py): sysadmins only, only when no channel answers. #}
-    <pre class="small task-output copy-box" data-allow-command="install">{{ install_command }}</pre>
-    <p class="small muted">Select it and copy it. When it has finished, this page shows both channels answering again.</p>
+  {% if channels.install_needed %}<section class="card" id="install-again" data-testid="repair-by-installer"><h2>Neither channel answers</h2>
+    <p>The server's helper isn't answering, so nothing in the portal can reach the server now. Whoever manages the server needs to re-run the portal's installer in repair mode, as described in the disaster recovery guide (step A4). It repairs the update agent, the health check timer and host security, changes nothing that is set up and does not touch the data.</p>
+    <p class="small muted">When it has finished, this page shows both channels answering again.</p>
   </section>{% endif %}
   <section class="card"><h2>Earlier repairs</h2>{% include "core/partials/task_rows.html" with rows=history empty="None yet." %}</section>
 {% endblock %}

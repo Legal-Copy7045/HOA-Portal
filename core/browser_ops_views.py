@@ -507,7 +507,6 @@ def system_repair(request):
         {
             "channels": channels,
             "host_security": host_security_rows(),
-            "install_command": browser_ops.install_command() if channels["install_needed"] else "",
             "history": [
                 HistoryRow(t)
                 for t in HostTask.objects.filter(

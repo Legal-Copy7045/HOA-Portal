@@ -400,8 +400,7 @@ def submit_input(actor, task, value: str, *, request=None) -> HostTask:
         raise HostTaskRefused("This is not waiting for a value.")
     value = "".join((value or "").split()) if spec.input == "token" else (value or "").strip()
     if spec.input == "token":
-        # A whole pasted "cloudflared service install <token>" line is fine.
-        value = value.removeprefix("cloudflaredserviceinstall").removeprefix("sudo")
+        # A whole pasted line is fine: the token is the eyJ... part of it.
         match = re.search(r"eyJ[A-Za-z0-9+/=_-]{97,}", value)
         value = match.group(0) if match else value
         if not _TOKEN_RE.match(value):
@@ -526,27 +525,3 @@ def _orphans(status) -> int:
     states = (status.host_security if status else None) or {}
     raw = str(states.get("tunnel_orphans") or "0") if isinstance(states, dict) else "0"
     return int(raw) if raw.isdigit() else 0
-
-
-def install_command() -> str:
-    """The one-time install command for this release, re-run with --repair
-    (D94). Shown only to sysadmins, only when no channel to the server
-    answers (System status -> Repair)."""
-    from django.conf import settings
-
-    version = re.sub(r"[^0-9.]", "", getattr(settings, "APP_RELEASE", "") or _version())[:20]
-    return (
-        "curl -fsSL https://raw.githubusercontent.com/Legal-Copy7045/HOA-Portal/"
-        f"v{version}/infra/poc/install.sh | sudo bash -s -- --repair"
-    )
-
-
-def _version() -> str:
-    from pathlib import Path
-
-    from django.conf import settings
-
-    try:
-        return (Path(settings.BASE_DIR) / "VERSION").read_text().strip()
-    except OSError:
-        return "0.0.0"
