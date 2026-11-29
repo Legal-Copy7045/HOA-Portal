@@ -917,6 +917,8 @@ def my_items(user) -> list:
                     "warning",
                     nav="presidents_letters",
                     icon="mail",
+                    # Decisions waiting for you (D134): decided on its page.
+                    decision=("presidents_letter", letter.pk),
                 )
             )
         if letter.state == LetterState.APPROVED:

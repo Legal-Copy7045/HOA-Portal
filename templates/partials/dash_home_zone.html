@@ -13,10 +13,15 @@
   {% if h.needs_more %}<a class="small" href="{% url 'my_items' %}">{{ h.needs_total }} waiting in all</a>{% endif %}
 </section>
 {% endif %}
-{% if h.happening %}
+{% if h.happening or h.letter %}
 <section class="card dash-happening" id="happening" aria-labelledby="happening-h" data-testid="happening">
   <h2 id="happening-h">What's happening</h2>
-  <ul class="list compact">{% for e in h.happening %}<li><a class="title" href="{{ e.url }}">{% icon e.icon %} <span class="muted">{{ e.label }}:</span> {{ e.text }}</a></li>{% endfor %}</ul>
+  {% if h.letter %}<div class="dash-letter" id="presidents-letter" data-testid="dash-letter">
+    <div class="card-head"><h3>{{ h.letter.title }}</h3><a href="{{ h.letter.url }}" class="small">Read the letter</a></div>
+    <p class="small muted">{{ h.letter.signature }} · {{ h.letter.signed_on|short_date }}</p>
+    {% if h.letter.excerpt %}<p>{{ h.letter.excerpt }}</p>{% endif %}
+  </div>{% endif %}
+  {% if h.happening %}<ul class="list compact">{% for e in h.happening %}<li><a class="title" href="{{ e.url }}">{% icon e.icon %} <span class="muted">{{ e.label }}:</span> {{ e.text }}</a></li>{% endfor %}</ul>{% endif %}
 </section>
 {% endif %}
 {% endwith %}

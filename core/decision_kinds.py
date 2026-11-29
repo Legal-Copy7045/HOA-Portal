@@ -23,7 +23,9 @@ or link and never recorded by ``record_all``:
   its page after reading the identity check;
 * ``resolution_consent``: an older written consent on Resolutions;
 * ``agenda_reply``: an owner's topic closed with a reply, which a second
-  board member must agree on its agenda item.
+  board member must agree on its agenda item;
+* ``presidents_letter``: a President's letter another board member sent for
+  approval (D128), approved or sent back on its page after reading it.
 """
 
 from __future__ import annotations
@@ -125,3 +127,6 @@ batch_decisions.register(
     "resolution_consent", None, label="Written consents on Resolutions", batch=False
 )
 batch_decisions.register("agenda_reply", None, label="Replies to owners' topics", batch=False)
+batch_decisions.register(
+    "presidents_letter", None, label="President's letters to approve", batch=False
+)

@@ -391,4 +391,6 @@ def _zones(data, user, roles, items, request) -> None:
                 else "Nothing is scheduled in the next 30 days."
             )
     if roles.groups & policy.ACCOUNT_VIEWERS or roles.groups & policy.RESIDENTS:
-        data["home"] = zones.home_zone(user, roles, items, data.get("news") or [])
+        data["home"] = zones.home_zone(
+            user, roles, items, data.get("news") or [], letter=data.get("letter")
+        )

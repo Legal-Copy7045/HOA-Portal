@@ -388,9 +388,11 @@ def money_line(user) -> dict | None:
 # --- Your home -----------------------------------------------------------------
 
 
-def home_zone(user, roles, items, news, next_meeting=None) -> dict:
+def home_zone(user, roles, items, news, next_meeting=None, letter=None) -> dict:
     """What you owe, what needs you and what is happening: only the parts
-    that have something in them."""
+    that have something in them. ``letter``: the published President's letter
+    (D128, ``presidents_letter.dashboard_letter``), shown in What's happening
+    only while one is published for the dashboard."""
     from core.my_items import HOME
 
     mine = [i for i in items if i.side == HOME]
@@ -438,7 +440,7 @@ def home_zone(user, roles, items, news, next_meeting=None) -> dict:
             }
         )
     return {
-        "any": bool(owe or needs or happening),
+        "any": bool(owe or needs or happening or letter),
         "owe": [
             {
                 "item": i,
@@ -452,4 +454,5 @@ def home_zone(user, roles, items, news, next_meeting=None) -> dict:
         "needs_more": max(0, len(needs) - 3),
         "needs_total": len(needs),
         "happening": happening,
+        "letter": letter,
     }

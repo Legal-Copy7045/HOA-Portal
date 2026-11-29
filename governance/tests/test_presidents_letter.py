@@ -499,6 +499,13 @@ def test_owner_sees_the_published_letter_on_the_dashboard_and_in_documents(clien
 
     assert "dash-letter" in page and escape(published.title) in page
     assert client.get(reverse("document_download", args=[published.document_id])).status_code == 200
+    # In the home zone's What's happening (D133), once, never under the closed More.
+    assert page.count('data-testid="dash-letter"') == 1
+    happening = page.split('data-testid="happening"', 1)[1].split("</section>", 1)[0]
+    assert 'data-testid="dash-letter"' in happening
+    if 'data-testid="more-home"' in page:
+        more = page.split('data-testid="more-home"', 1)[1].split("</details>", 1)[0]
+        assert 'data-testid="dash-letter"' not in more
 
 
 # --- Authorization and audit --------------------------------------------------------------
@@ -566,6 +573,21 @@ def test_my_items_ask_the_board_to_write_approve_and_sign(w):
     service.send_for_approval(letter, actor=w["pres"])
     assert f"Approve the President's letter for {FY}" in [i.title for i in items_for(w["other"])]
     assert f"Approve the President's letter for {FY}" not in [i.title for i in items_for(w["pres"])]
+    # Decisions waiting for you (D134): one item, decided on its page, never in a batch.
+    from core import batch_decisions, decisions
+
+    rows = [r for r in decisions.waiting(w["other"]) if r["kind"] == "presidents_letter"]
+    assert [r["target_id"] for r in rows] == [letter.pk]
+    assert rows[0]["url"] == reverse("presidents_letter", args=[letter.pk])
+    assert not batch_decisions.KINDS["presidents_letter"].batch
+    assert not [r for r in decisions.waiting(w["pres"]) if r["kind"] == "presidents_letter"]
+    with pytest.raises(batch_decisions.BatchError, match="decided on its own"):
+        batch_decisions.record_all(
+            [batch_decisions.Decision("presidents_letter", letter.pk, "approve")],
+            fresh=True,
+            actor=w["other"],
+            sensitive_fresh=True,
+        )
     service.decide(letter, decision="approve", actor=w["other"])
     assert f"Sign the President's letter for {FY}" in [i.title for i in items_for(w["pres"])]
 

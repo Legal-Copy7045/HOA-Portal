@@ -1,7 +1,8 @@
 {% load portal %}{# Latest news, Coming up, Events I'm going to: what owners see. On the two-zone dashboard they sit inside the Your home zone (D116). #}
   <div class="split dash">
     <div>
-      {% if dash.letter %}<section class="card" id="presidents-letter" data-testid="dash-letter">
+      {# The letter is in the home zone's What's happening when there is one (D128, D133). #}
+      {% if dash.letter and not dash.home.any %}<section class="card" id="presidents-letter" data-testid="dash-letter">
         <div class="card-head"><h2>{{ dash.letter.title }}</h2><a href="{{ dash.letter.url }}" class="small">Read the letter</a></div>
         <p class="small muted">{{ dash.letter.signature }} · {{ dash.letter.signed_on|short_date }}</p>
         {% if dash.letter.excerpt %}<p>{{ dash.letter.excerpt }}</p>{% endif %}
