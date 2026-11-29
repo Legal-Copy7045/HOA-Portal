@@ -1054,10 +1054,12 @@ body[data-ui-mode="home"] .board-panel, body[data-ui-mode="home"] [data-board-on
 
 /* 0.48.0 full check (walkthrough): pages added this release fit a phone and a desktop. */
 .rm-matrix, .rm-area { min-width: 0; max-width: 100%; }
+/* Screen-reader text (position: absolute) in a scrolling table sat outside the box that clips it, so the page scrolled sideways. */
+.table-wrap, .scroll { position: relative; }
 @media (max-width: 820px) {
   .card ul li { overflow-wrap: anywhere; }
   [data-testid="budget-version"] { flex-wrap: wrap; }
   [data-testid="budget-version"] .num { white-space: normal; }
-  nav.tabs > a { min-height: 44px; display: inline-flex; align-items: center; }
+  nav.tabs > a { min-height: 44px; min-width: 44px; justify-content: center; display: inline-flex; align-items: center; }
   button[data-opens] { min-height: 44px; }
 }

@@ -38,3 +38,13 @@ def test_phone_top_bar_brand_keeps_a_tap_area_and_one_menu_button_rule():
     # link shrank below 44px beside the new logo and mode chip.
     assert CSS.count(".menu-button { background: transparent;") == 1
     assert re.search(r"\.topbar \.brand \{[^}]*min-width: 44px", CSS)
+
+
+def test_scrolling_tables_clip_screen_reader_text():
+    # 0.48.0 walkthrough: the role map's hidden Yes/No text escaped the table's scroll box and
+    # made the whole page 438px wider than a desktop screen.
+    assert re.search(r"\.table-wrap, \.scroll \{ position: relative; \}", CSS)
+
+
+def test_phone_tabs_are_wide_enough_to_tap():
+    assert re.search(r"nav\.tabs > a \{[^}]*min-width: 44px", CSS)
