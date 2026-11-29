@@ -24,6 +24,7 @@
       <li><div class="grow"><a class="title" href="{% url 'search' %}">{% icon "search" %} Search</a><div class="small muted">Help pages, the FAQ, documents, announcements and more.</div></div></li>
       {% if user|can:"document.view_owner" %}<li><a class="title" href="{% url 'documents' %}">{% icon "folder" %} Documents</a></li>{% endif %}
       <li><a class="title" href="{% url 'welcome' %}">{% icon "leaf" %} The welcome page again</a></li>
+      {% if user|can:"rolemap.view_simple" %}<li><div class="grow"><a class="title" href="{% if user|can:"rolemap.view" %}{% url 'role_map' %}{% else %}{% url 'who_can_do_what' %}{% endif %}">{% icon "users" %} Who can do what</a><div class="small muted">What each kind of access allows here.</div></div></li>{% endif %}
       <li><div class="grow"><a class="title" href="{% url 'mfa_index' %}">{% icon "key" %} Sign-in and security</a><div class="small muted">Passkeys, the authenticator app and recovery codes.</div></div></li>
     </ul>
   </section>

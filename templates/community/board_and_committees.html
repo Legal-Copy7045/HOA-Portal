@@ -5,6 +5,7 @@
   <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "community_info" %}Board and committees</nav>
   <div class="page-head"><div><h1>Board and committees</h1>
     <p class="subtitle">Who serves the community.{% if user|can:"request.submit" %} To reach the board, <a href="{% url 'requests' %}?mine=1">send a request</a>.{% endif %}</p></div></div>
+  {% if user|can:"rolemap.view" %}<p class="small"><a href="{% url 'role_map' %}">{% icon "list" %} Role map: who can do what</a></p>{% elif user|can:"rolemap.view_simple" %}<p class="small"><a href="{% url 'who_can_do_what' %}">{% icon "list" %} Who can do what</a></p>{% endif %}
   <section class="card" aria-labelledby="board-h">
     <h2 id="board-h">Board of directors</h2>
     {% if board %}<ul class="list">{% for m in board %}<li><div class="todo-icon">{% icon "users" %}</div><div class="grow"><div class="title">{{ m.name }}</div><div class="small muted">{% if m.offices %}{{ m.offices|join:", " }}{% else %}Director{% endif %}</div></div></li>{% endfor %}</ul>

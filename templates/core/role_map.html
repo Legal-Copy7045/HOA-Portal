@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}{% if simple %}Who can do what{% else %}Role map{% endif %} · {{ SITE_NAME }}{% endblock %}
+{% block content %}
+  <div class="page-head"><div><h1>{% if simple %}Who can do what{% else %}Role map{% endif %}</h1>
+    <p class="subtitle">{% if simple %}What each kind of access allows here. Board members and the manager do the rest on your behalf.{% else %}Who can do what in the portal, read live from the permission table: when a permission changes, this page changes with it.{% endif %}
+      {% if not simple and user|can:"rolemap.view_simple" %}<a href="{% url 'who_can_do_what' %}">The simplified page everyone sees</a>.{% endif %}</p></div></div>
+
+  <div class="alert info">{% icon "info" %}<span>✓ means the role can do it; — means it cannot. A small note under a ✓ is an extra rule that still applies.
+    {% if not simple %}Offices (president, treasurer and so on) grant nothing extra today: every board member can do every board action.{% endif %}</span></div>
+
+  <form method="get" class="rm-filters" role="search" aria-label="Filter the map">
+    <div class="field"><label for="rm-role">Role</label>
+      <select id="rm-role" name="role"><option value="">All roles</option>{% for c in map.columns %}<option value="{{ c.key }}"{% if map.role == c.key %} selected{% endif %}>{{ c.label }}</option>{% endfor %}</select></div>
+    {% if area_names %}<div class="field"><label for="rm-area">Area</label>
+      <select id="rm-area" name="area"><option value="">All areas</option>{% for a in area_names %}<option value="{{ a }}"{% if map.area == a %} selected{% endif %}>{{ a }}</option>{% endfor %}</select></div>{% endif %}
+    <div class="field"><label for="rm-q">Search</label><input id="rm-q" type="search" name="q" value="{{ map.query }}" maxlength="80" placeholder="e.g. invoice"></div>
+    <div class="form-actions"><button type="submit">Show</button>{% if map.role or map.area or map.query %}<a class="btn secondary" href="{% if simple %}{% url 'who_can_do_what' %}{% else %}{% url 'role_map' %}{% endif %}">Clear</a>{% endif %}</div>
+  </form>
+
+  <div id="results">
+  {# Phone: one role at a time. #}
+  <section class="rm-phone" aria-label="One role at a time">
+    <nav class="filters" aria-label="Choose a role">{% for c in phone.columns %}<a href="?role={{ c.key }}{% if phone.area %}&amp;area={{ phone.area|urlencode }}{% endif %}{% if phone.query %}&amp;q={{ phone.query|urlencode }}{% endif %}#results"{% if c.key == phone_role %} aria-current="true"{% endif %}>{{ c.label }}</a>{% endfor %}</nav>
+    <h2>What a {{ phone.role_label|lower }} can do</h2>
+    {% for a in phone.areas %}<section class="card"><h3>{{ a.name }}</h3>
+      <ul class="list">{% for r in a.rows %}{% for cell in r.cells %}{% if cell.role == phone_role %}<li><div class="grow"><span class="title">{% icon "check-circle" %} {{ r.label }}</span>{% for n in cell.notes %}<div class="small muted" title="{{ n.long }}">{{ n.short }}</div>{% endfor %}</div></li>{% endif %}{% endfor %}{% endfor %}</ul>
+    </section>{% empty %}<section class="card">{% include "partials/empty.html" with icon="search" title="Nothing matches" %}</section>{% endfor %}
+  </section>
+
+  {# Desktop: the whole map. #}
+  <section class="rm-matrix" aria-label="All roles">
+    {% if map.role %}<p class="small muted">Showing what a {{ map.role_label|lower }} can do. <a href="{% if simple %}{% url 'who_can_do_what' %}{% else %}{% url 'role_map' %}{% endif %}">Show every role</a>.</p>{% endif %}
+    {% for a in map.areas %}<section class="card rm-area"><h2>{{ a.name }}</h2>
+      <div class="table-wrap"><table class="rm-table">
+        <thead><tr><th scope="col">What</th>{% for c in map.columns %}<th scope="col" title="{{ c.blurb }}">{{ c.label }}</th>{% endfor %}</tr></thead>
+        <tbody>{% for r in a.rows %}<tr><th scope="row">{{ r.label }}</th>
+          {% for cell in r.cells %}<td class="rm-cell{% if cell.ok %} rm-yes{% endif %}">{% if cell.ok %}<span class="sr-only">Yes</span><span aria-hidden="true">✓</span>{% for n in cell.notes %}<small class="rm-note" title="{{ n.long }}">{{ n.short }}</small>{% endfor %}{% else %}<span class="sr-only">No</span><span aria-hidden="true" class="muted">—</span>{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody>
+      </table></div>
+    </section>{% empty %}<section class="card">{% include "partials/empty.html" with icon="search" title="Nothing matches" text="Try another role, area or word." %}</section>{% endfor %}
+  </section>
+  </div>
+
+  {% if rules %}<section class="card" id="extra-rules" aria-labelledby="rules-h"><h2 id="rules-h">Rules that apply on top of the map</h2>
+    <p>{{ rules.offices }}</p>
+    <p>{{ rules.manager }}</p>
+    <h3>Never your own matter</h3>
+    <p class="small muted">A board member, the manager or an ARC reviewer cannot take these steps on their own home's matter, or one they are a party to. Another board member does.</p>
+    <p class="small">{{ rules.own_matter|join:" · " }}</p>
+    <h3>Never whoever did the previous step</h3>
+    <ul class="list">{% for what, text in rules.previous %}<li><div class="grow">{{ what }} <span class="muted small">({{ text }})</span></div></li>{% endfor %}</ul>
+    <h3>Two people (current values)</h3>
+    <ul class="list">{% for what, text in rules.second %}<li><div class="grow">{{ what }} <span class="muted small">({{ text }})</span></div></li>{% endfor %}</ul>
+    <h3>Fresh passkey</h3>
+    <p class="small">{{ rules.fresh|join:" · " }}. A password or an emailed code never counts.</p>
+    <h3>Former owners</h3>
+    <p class="small">Read only: {{ rules.former|join:", " }}. Any change they try is refused.</p>
+  </section>{% endif %}
+{% endblock %}

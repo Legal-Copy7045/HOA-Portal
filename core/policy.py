@@ -240,6 +240,12 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # Board and committees: names, offices and committee members only (no
     # contact details), for everyone who sees the community pages.
     "board_committees.view": COMMUNITY,
+    # --- Who can do what (D113): the role map, generated from this table ---
+    # The full map (every action, every role, with the extra rules) is for the
+    # people who run or check the association; everyone signed in sees the
+    # simplified page of their own kind of access.
+    "rolemap.view": frozenset({BOARD, MANAGER, AUDITOR, SYSADMIN}),
+    "rolemap.view_simple": COMMUNITY | {FORMER_OWNER, SYSADMIN, COMMITTEE_MEMBER},
     # --- Minutes approval (fixgov, SEC-003) ---
     # Uploading or attaching draft minutes is data entry (meeting.manage);
     # recording that the board approved them is a board decision.

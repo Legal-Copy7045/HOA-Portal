@@ -271,6 +271,7 @@ MEMBER_READS = {
     "survey.view",  # Surveys (M5); each survey's audience narrows it further
     "board_committees.view",  # Board and committees: names and offices only
     "help.view",  # Owner help pages (D73)
+    "rolemap.view_simple",  # Who can do what, simplified (D113)
 }
 
 
@@ -326,6 +327,7 @@ MEMBER_READS = {
                 "bank_feed.view",
                 "disbursement.view",
                 # D72: Renewals (read only) and document access history.
+                "rolemap.view",  # the role map (D113)
                 "renewals.view",
                 "document.access_history",
                 # Books and close (D69-D71): read only, plus the package and tax.
@@ -358,10 +360,13 @@ MEMBER_READS = {
                 "system.manage_keys",
                 # Demo mode (D97, POC only)
                 "demo.switch",
+                # Who can do what (D113)
+                "rolemap.view",
+                "rolemap.view_simple",
             },
         ),
         # Former owners read their old requests inside My history.
-        ("former", {"history.view_own"}),
+        ("former", {"history.view_own", "rolemap.view_simple"}),
     ],
 )
 def test_permission_matrix(world, who, allowed):

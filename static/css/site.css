@@ -958,3 +958,21 @@ details.more-items > summary { display: inline-flex; align-items: center; min-he
   .sidebar-foot .foot-links > a, .sidebar-foot .foot-links > form, .sidebar-foot .foot-links > form button.link { width: 100%; }
   .sidebar-foot .foot-links > a, .sidebar-foot .foot-links > form button.link { justify-content: center; min-height: 44px; padding: .3rem .5rem; border: 1px solid rgba(255, 255, 255, .18); border-radius: 8px; text-align: center; text-decoration: none; line-height: 1.2; }
 }
+
+/* Who can do what (D113): the whole map on a desktop, one role at a time on a phone. */
+.rm-filters { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; margin-bottom: 1rem; }
+.rm-filters .field { margin: 0; min-width: 11rem; }
+.rm-table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+.rm-table th, .rm-table td { padding: .4rem .5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+.rm-table thead th { font-size: .78rem; text-align: center; }
+.rm-table thead th:first-child, .rm-table tbody th { text-align: left; font-weight: 500; min-width: 14rem; }
+.rm-cell { text-align: center; }
+.rm-yes { color: var(--green-700); font-weight: 600; }
+.rm-note { display: block; font-weight: 400; font-size: .72rem; color: var(--muted); line-height: 1.2; }
+.rm-phone { display: none; }
+@media (max-width: 640px) {
+  .rm-phone { display: block; }
+  .rm-matrix { display: none; }
+  .rm-filters .field { flex: 1 1 100%; }
+  .rm-filters select, .rm-filters input { min-height: 44px; }
+}

@@ -9,6 +9,7 @@ from core import demo_mode, hub_views, preview
 from core.followups import set_follow_up
 from core.keys_views import keys_change, keys_connections, keys_service
 from core.my_items_views import my_items_page
+from core.role_map_views import role_map_page, who_can_do_what
 from core.search_views import search_page
 from core.server_task_views import backup_restore, demo_data, server_tasks, system_restart
 from core.views import (
@@ -28,6 +29,8 @@ def not_available(request, *args, **kwargs):
 urlpatterns = [
     path("healthz", healthz, name="healthz"),
     path("", home, name="home"),
+    path("role-map/", role_map_page, name="role_map"),
+    path("who-can-do-what/", who_can_do_what, name="who_can_do_what"),
     path("ops/status/", system_status, name="system_status"),
     path("ops/status/restart/", system_restart, name="system_restart"),
     # Keys and connections (D93): sysadmins; Stripe and Teller changes also the board.
