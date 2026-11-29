@@ -24,6 +24,12 @@
 
 HOST_TASK_LOG="${HOST_TASK_LOG:-/var/log/hoa-portal-tasks.log}"
 HOST_BACKUP_ROOT="${HOA_BACKUP_DIR:-/var/backups/hoa-portal}"
+# D127: the agent's own key for secrets sealed to it in the browser (root
+# only; server_secrets.py keygen), and the root-only folder a task's opened
+# input and output live in while it runs (shredded afterwards).
+HOST_AGENT_KEY="${HOA_AGENT_KEY:-/var/lib/hoa-portal/agent-key.pem}"
+HOST_TASK_WORK_ROOT="${HOA_TASK_WORK_ROOT:-/var/lib/hoa-portal/task-work}"
+HOST_PYTHON="${HOA_HOST_PYTHON:-python3}"
 
 # host_task_command <kind>: set TASK_CMD (array) and TASK_MINUTES (time
 # limit) for a known kind; fail for anything else.
@@ -32,6 +38,16 @@ host_task_command() {
   TASK_MINUTES=0
   TASK_NEEDS_DATASET=0
   TASK_NEEDS_BACKUP=0
+  # D127: 1 = a board member's approval must be on record; sealed input
+  # 1 = required, 2 = optional (given on stdin, opened here); 1 = the row's
+  # payload (ciphertext) goes to the task's work folder; 1 = the task id is
+  # the last argument (a number); 1 = the task leaves an encrypted kit.
+  TASK_NEEDS_APPROVAL=0
+  TASK_SEALED=0
+  TASK_PAYLOAD=0
+  TASK_PASS_ID=0
+  TASK_KIT=0
+  local secrets="$APP_DIR/infra/poc/server-secrets.sh" files="$APP_DIR/infra/poc/file-store-move.sh"
   case "$1" in
     backup)
       TASK_MINUTES=20; TASK_CMD=(bash "$APP_DIR/infra/poc/backup.sh") ;;
@@ -42,7 +58,9 @@ host_task_command() {
     offsite_lock_check)
       TASK_MINUTES=5; TASK_CMD=("${COMPOSE[@]}" exec -T web python manage.py check_offsite_lock) ;;
     harden_host)
-      TASK_MINUTES=25; TASK_CMD=(bash "$APP_DIR/infra/poc/harden-host.sh") ;;
+      # The Ubuntu Pro token saved in the portal, when there is one, comes
+      # sealed (D127) and reaches harden-host.sh through a root-only file.
+      TASK_MINUTES=25; TASK_SEALED=2; TASK_CMD=(bash "$APP_DIR/infra/poc/harden-host.sh") ;;
     health_check)
       TASK_MINUTES=5; TASK_CMD=("${COMPOSE[@]}" exec -T web python manage.py health_check --alert) ;;
     reseed_demo)
@@ -51,6 +69,45 @@ host_task_command() {
       TASK_MINUTES=5; TASK_CMD=(bash "$APP_DIR/infra/poc/restart-portal.sh") ;;
     restore_backup)
       TASK_MINUTES=28; TASK_NEEDS_BACKUP=1; TASK_CMD=(bash "$APP_DIR/infra/poc/restore-portal.sh") ;;
+    # Server set-up from the browser (D127): fixed scripts, fixed actions.
+    rotate_secret_key)
+      TASK_MINUTES=10; TASK_NEEDS_APPROVAL=1; TASK_CMD=(bash "$secrets" rotate-secret-key) ;;
+    rotate_db_password)
+      TASK_MINUTES=10; TASK_NEEDS_APPROVAL=1; TASK_CMD=(bash "$secrets" rotate-db-password) ;;
+    rotate_kek)
+      TASK_MINUTES=10; TASK_NEEDS_APPROVAL=1; TASK_CMD=(bash "$secrets" rotate-kek) ;;
+    replace_tunnel_token)
+      TASK_MINUTES=6; TASK_NEEDS_APPROVAL=1; TASK_SEALED=1
+      TASK_CMD=(bash "$secrets" replace-tunnel-token) ;;
+    restore_secret_key)
+      TASK_MINUTES=10; TASK_NEEDS_APPROVAL=1; TASK_SEALED=2
+      TASK_CMD=(bash "$secrets" restore-secret-key) ;;
+    tunnel_orphans)
+      TASK_MINUTES=5; TASK_CMD=(bash "$secrets" tunnel-orphans) ;;
+    files_to_r2)
+      TASK_MINUTES=120; TASK_PASS_ID=1; TASK_CMD=(bash "$files" to-r2) ;;
+    files_to_local)
+      TASK_MINUTES=120; TASK_PASS_ID=1; TASK_CMD=(bash "$files" to-local) ;;
+    files_remove_local)
+      TASK_MINUTES=60; TASK_NEEDS_APPROVAL=1; TASK_PASS_ID=1; TASK_CMD=(bash "$files" remove-local) ;;
+    repair_agent)
+      TASK_MINUTES=5; TASK_CMD=(bash "$APP_DIR/infra/poc/agent-watchdog.sh" --repair) ;;
+    repair_health_timer)
+      TASK_MINUTES=5; TASK_CMD=(bash "$APP_DIR/infra/poc/health-timer.sh") ;;
+    test_alert)
+      TASK_MINUTES=3; TASK_CMD=(bash "$APP_DIR/infra/poc/test-alert.sh") ;;
+    livepatch_on)
+      TASK_MINUTES=10; TASK_SEALED=1; TASK_CMD=(bash "$secrets" livepatch-on) ;;
+    livepatch_off)
+      TASK_MINUTES=5; TASK_NEEDS_APPROVAL=1; TASK_CMD=(bash "$secrets" livepatch-off) ;;
+    reboot_server)
+      TASK_MINUTES=5; TASK_PASS_ID=1; TASK_CMD=(bash "$APP_DIR/infra/poc/reboot-server.sh") ;;
+    recovery_kit)
+      TASK_MINUTES=5; TASK_NEEDS_APPROVAL=1; TASK_SEALED=1; TASK_KIT=1
+      TASK_CMD=(bash "$secrets" recovery-kit) ;;
+    restore_kit)
+      TASK_MINUTES=15; TASK_NEEDS_APPROVAL=1; TASK_SEALED=1; TASK_PAYLOAD=1
+      TASK_CMD=(bash "$secrets" restore-kit) ;;
     *)
       return 1 ;;
   esac
@@ -76,6 +133,92 @@ SQL
   TASK_DATASET="$value"
   [ "$attach" = "t" ] && TASK_ATTACH=1
   return 0
+}
+
+# host_task_approved <id>: a board member's approval of this task is on
+# record (D127): by someone other than the requester, or recorded as taken
+# alone (setup mode, or nobody else could approve). The portal checks this
+# too; this is the second guard.
+host_task_approved() {
+  local n
+  n="$(psql_run -v id="$1" <<'SQL'
+SELECT count(*) FROM core_hosttaskdecision d JOIN core_hosttask t ON t.id = d.task_id
+ WHERE d.task_id = :'id'::bigint AND d.decision = 'approve'
+   AND (d.alone OR d.by_id IS DISTINCT FROM t.requested_by_id);
+SQL
+)" || return 1
+  [[ "$n" =~ ^[0-9]+$ ]] && [ "$n" -ge 1 ]
+}
+
+# host_task_take <id> <column> <file>: read the row's sealed_input or
+# payload into <file> (mode 600) and clear the column in the same statement,
+# so the database never holds it once the agent has it.
+host_task_take() {
+  local id="$1" column="$2" file="$3"
+  case "$column" in sealed_input|payload) ;; *) return 2 ;; esac
+  ( umask 077; : >"$file" )
+  if [ "$column" = sealed_input ]; then
+    psql_run -v id="$id" >"$file" <<'SQL' || return 1
+WITH old AS (SELECT id, sealed_input FROM core_hosttask WHERE id = :'id'::bigint FOR UPDATE)
+UPDATE core_hosttask t SET sealed_input = '' FROM old WHERE t.id = old.id
+RETURNING old.sealed_input;
+SQL
+  else
+    psql_run -v id="$id" >"$file" <<'SQL' || return 1
+WITH old AS (SELECT id, payload FROM core_hosttask WHERE id = :'id'::bigint FOR UPDATE)
+UPDATE core_hosttask t SET payload = '' FROM old WHERE t.id = old.id
+RETURNING old.payload;
+SQL
+  fi
+}
+
+# host_task_open_sealed <sealed file> <plain file>: open what web sealed to
+# this agent's key (server_secrets.py open); the plaintext only in the file.
+host_task_open_sealed() {
+  local sealed="$1" plain="$2"
+  ( umask 077; : >"$plain" )
+  [ -s "$sealed" ] || return 0
+  local line
+  IFS= read -r line <"$sealed" || true
+  [ -n "$line" ] || return 0   # nothing was typed (an optional input)
+  # "v1:" and base64 only, 100 to 8000 characters (a plain check: a bounded
+  # repetition this long is slow in grep).
+  [[ "$line" == v1:* ]] && [ "${#line}" -ge 103 ] && [ "${#line}" -le 8003 ] || return 1
+  [[ "${line:3}" =~ ^[A-Za-z0-9+/=]+$ ]] || return 1
+  "$HOST_PYTHON" -I "$APP_DIR/infra/poc/server_secrets.py" open "$HOST_AGENT_KEY" \
+    <"$sealed" >"$plain" 2>/dev/null
+}
+
+# host_task_store_kit <id> <kit file>: the encrypted recovery kit back into
+# the row (ciphertext only, armored ASCII; checked here), for one download.
+host_task_store_kit() {
+  local id="$1" file="$2" kit
+  [ -s "$file" ] || return 1
+  kit="$(head -c 30000 "$file")"
+  [[ "$kit" =~ ^OAK-CREEK-RECOVERY-KIT\ v1$'\n' ]] || return 1
+  [[ "$kit" =~ ^[A-Za-z0-9+/=:.\ $'\n'-]+$ ]] || return 1
+  psql_run -v id="$1" -v kit="$kit" >/dev/null <<'SQL'
+UPDATE core_hosttask SET payload = :'kit' WHERE id = :'id'::bigint;
+SQL
+}
+
+# publish_agent_key: make the agent's key once (needs python3-cryptography,
+# from harden-host.sh) and publish its public half each minute (D127).
+publish_agent_key() {
+  local pem
+  "$HOST_PYTHON" -I -c 'import cryptography' >/dev/null 2>&1 || return 0
+  mkdir -p "$(dirname "$HOST_AGENT_KEY")"
+  if [ ! -s "$HOST_AGENT_KEY" ]; then
+    "$HOST_PYTHON" -I "$APP_DIR/infra/poc/server_secrets.py" keygen "$HOST_AGENT_KEY" >/dev/null 2>&1 \
+      || return 0
+  fi
+  chmod 600 "$HOST_AGENT_KEY"
+  pem="$("$HOST_PYTHON" -I "$APP_DIR/infra/poc/server_secrets.py" pubkey "$HOST_AGENT_KEY" 2>/dev/null)" \
+    || return 0
+  [[ "$pem" =~ ^-----BEGIN\ PUBLIC\ KEY----- ]] || return 0
+  psql_run -v pem="$pem" >/dev/null 2>&1 <<'SQL' || true
+UPDATE core_updatestatus SET agent_public_key = :'pem' WHERE id = 1;
+SQL
 }
 
 # host_backup_stamp_ok <stamp>: backup.sh's folder name, nothing else.
@@ -261,6 +404,15 @@ process_host_task() {
   psql_run <<'SQL' >/dev/null 2>&1 || return 0
 SELECT 1 FROM core_hosttask LIMIT 1;
 SQL
+  # A server restart asked for here (D127): record when it was back, then
+  # turn a restart scheduled for tonight into a request when it is due.
+  host_task_after_reboot
+  psql_run >/dev/null 2>&1 <<'SQL' || true
+UPDATE core_hosttask SET state = 'requested'
+ WHERE id = (SELECT id FROM core_hosttask WHERE state = 'scheduled' AND run_after <= now()
+              ORDER BY run_after, id LIMIT 1)
+   AND NOT EXISTS (SELECT 1 FROM core_hosttask WHERE state IN ('requested', 'running'));
+SQL
   # The agent holds its lock, so a task still marked running was cut off
   # (the agent was stopped or the VM restarted).
   psql_run >/dev/null <<'SQL'
@@ -307,11 +459,41 @@ SQL
     # A fixed flag and a checked stamp: never a path, never other text.
     TASK_CMD+=("--$TASK_BACKUP_WHERE" "$TASK_BACKUP_STAMP")
   fi
+  if [ "$TASK_NEEDS_APPROVAL" -eq 1 ] && ! host_task_approved "$id"; then
+    echo "=== $(date -u +%FT%TZ) server task #$id refused: no approval on record" >>"$HOST_TASK_LOG"
+    host_task_finish "$id" refused "Refused: no board member's approval is on record." ""
+    record_host_tasks
+    return 0
+  fi
+  # A root-only work folder for this task's opened input and output (D127).
+  local work input=/dev/null
+  mkdir -p "$HOST_TASK_WORK_ROOT"; chmod 700 "$HOST_TASK_WORK_ROOT"
+  work="$(mktemp -d "$HOST_TASK_WORK_ROOT/task.XXXXXX")"; chmod 700 "$work"
+  if [ "$TASK_SEALED" -ne 0 ]; then
+    if ! host_task_take "$id" sealed_input "$work/sealed" \
+       || ! host_task_open_sealed "$work/sealed" "$work/input" \
+       || { [ "$TASK_SEALED" -eq 1 ] && [ ! -s "$work/input" ]; }; then
+      host_task_wipe "$work"
+      echo "=== $(date -u +%FT%TZ) server task #$id refused: sealed input missing or unreadable" >>"$HOST_TASK_LOG"
+      host_task_finish "$id" refused "Refused: what was typed could not be opened on the server; ask again." ""
+      record_host_tasks
+      return 0
+    fi
+    input="$work/input"
+  fi
+  if [ "$TASK_PAYLOAD" -eq 1 ] && ! host_task_take "$id" payload "$work/payload"; then
+    host_task_wipe "$work"
+    host_task_finish "$id" refused "Refused: the uploaded file could not be read." ""
+    record_host_tasks
+    return 0
+  fi
+  # A number only, checked above: never text from the database.
+  if [ "$TASK_PASS_ID" -eq 1 ]; then TASK_CMD+=("$id"); fi
   out="$(mktemp)"
   chmod 600 "$out"
   echo "=== $(date -u +%FT%TZ) server task #$id $kind" >>"$HOST_TASK_LOG"
-  timeout --kill-after=30s "${HOST_TASK_LIMIT:-${TASK_MINUTES}m}" "${TASK_CMD[@]}" \
-    </dev/null >"$out" 2>&1 || rc=$?
+  HOA_TASK_WORK="$work" HOA_TASK_INPUT="$input" timeout --kill-after=30s "${HOST_TASK_LIMIT:-${TASK_MINUTES}m}" "${TASK_CMD[@]}" \
+    <"$input" >"$out" 2>&1 || rc=$?
   cat "$out" >>"$HOST_TASK_LOG"
   if [ "$rc" -eq 0 ]; then state=succeeded; else state=failed; fi
   summary="$(host_task_summary "$kind" "$rc" "$out")"
@@ -319,6 +501,12 @@ SQL
   rm -f "$out"
   # A task may have restarted the database; wait for it before writing back.
   for _ in 1 2 3 4 5 6; do "${COMPOSE[@]}" exec -T postgres pg_isready -q 2>/dev/null && break; sleep 5; done
+  # The database passwords may just have changed (D127): read them again.
+  if declare -F env_value >/dev/null; then OWNER_PW="$(env_value HOA_OWNER_DB_PASSWORD)"; fi
+  if [ "$TASK_KIT" -eq 1 ] && [ "$rc" -eq 0 ] && ! host_task_store_kit "$id" "$work/kit.out"; then
+    rc=1; state=failed; summary="Failed: the kit was made but could not be handed to the portal."
+  fi
+  host_task_wipe "$work"
   if [ "$TASK_NEEDS_BACKUP" -eq 1 ]; then
     host_task_finish_restore "$id" "$state" "$summary" "$tail"
   else
@@ -327,6 +515,34 @@ SQL
   record_host_tasks
   publish_backup_points
   publish_offsite_points
+}
+
+# host_task_after_reboot: reboot-server.sh left "<task id> <epoch>" in its
+# marker; once the server booted after that time, the task's result says when
+# it was back, and the marker goes.
+HOST_REBOOT_MARKER="${HOA_REBOOT_MARKER:-/var/lib/hoa-portal/reboot-pending}"
+host_task_after_reboot() {
+  local id at boot
+  [ -f "$HOST_REBOOT_MARKER" ] || return 0
+  read -r id at <"$HOST_REBOOT_MARKER" || true
+  [[ "$id" =~ ^[0-9]{1,18}$ && "$at" =~ ^[0-9]{9,11}$ ]] || { rm -f "$HOST_REBOOT_MARKER"; return 0; }
+  boot="$(awk '/^btime/ { print $2 }' "${HOA_PROC_STAT:-/proc/stat}" 2>/dev/null | tr -cd '0-9')"
+  [ -n "$boot" ] && [ "$boot" -gt "$at" ] || return 0
+  psql_run -v id="$id" -v back="$(date -u -d "@$boot" +%FT%TZ 2>/dev/null || echo "$boot")" >/dev/null <<'SQL' || return 0
+UPDATE core_hosttask
+   SET summary = 'The server restarted and was back at ' || :'back' || '.', notified_at = NULL
+ WHERE id = :'id'::bigint AND kind = 'reboot_server';
+SQL
+  rm -f "$HOST_REBOOT_MARKER"
+  record_host_tasks
+}
+
+# host_task_wipe <folder>: shred a task's work folder (opened input, kit).
+host_task_wipe() {
+  local dir="$1" f
+  case "$dir" in "$HOST_TASK_WORK_ROOT"/task.*) ;; *) return 0 ;; esac
+  for f in "$dir"/*; do [ -f "$f" ] && { shred -u "$f" 2>/dev/null || rm -f "$f"; }; done
+  rmdir "$dir" 2>/dev/null || rm -rf "$dir"
 }
 
 # The audit log gets each finished task (kind and state) from the app itself,

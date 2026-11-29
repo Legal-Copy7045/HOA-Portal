@@ -291,29 +291,33 @@ STATICFILES_DIRS = [BASE_DIR / "static"]
 # Signed-URL generation is off (SEC-003): a stray ``.url`` call yields a
 # plain address the private bucket refuses, never a working bearer link.
 # S3_SIGNED_URL_TTL_SECONDS is no longer read.
+# The server's own file store. Since D127 the backend is core.file_store's
+# PortalStorage: these options, or Cloudflare R2 (keys on Keys and
+# connections) once a "Move files to Cloudflare R2" server task has copied and
+# checked every file.
+FILE_STORE_LOCAL_OPTIONS = {
+    "endpoint_url": env("S3_ENDPOINT_URL", default=None),
+    "bucket_name": env("S3_BUCKET", default=""),
+    "access_key": env("S3_ACCESS_KEY_ID", default=""),
+    "secret_key": env("S3_SECRET_ACCESS_KEY", default=""),
+    "region_name": env("S3_REGION", default="auto"),
+    "signature_version": "s3v4",
+    "addressing_style": "path",
+    "default_acl": None,
+    "querystring_auth": False,
+    "file_overwrite": False,
+    # Send upload checksums only when the store requires them. Newer
+    # boto3 adds one to every upload by default, which S3-compatible
+    # stores such as SeaweedFS can reject (POC, 2026-11).
+    "client_config": BotoConfig(
+        request_checksum_calculation=env("S3_CHECKSUMS", default="when_required"),
+        response_checksum_validation=env("S3_CHECKSUMS", default="when_required"),
+    ),
+}
+# The restore drill's throwaway copy (D127): never the R2 switch in its data.
+FILE_STORE_FORCE_LOCAL = env.bool("FILE_STORE_FORCE_LOCAL", default=False)
 STORAGES = {
-    "default": {
-        "BACKEND": "storages.backends.s3.S3Storage",
-        "OPTIONS": {
-            "endpoint_url": env("S3_ENDPOINT_URL", default=None),
-            "bucket_name": env("S3_BUCKET", default=""),
-            "access_key": env("S3_ACCESS_KEY_ID", default=""),
-            "secret_key": env("S3_SECRET_ACCESS_KEY", default=""),
-            "region_name": env("S3_REGION", default="auto"),
-            "signature_version": "s3v4",
-            "addressing_style": "path",
-            "default_acl": None,
-            "querystring_auth": False,
-            "file_overwrite": False,
-            # Send upload checksums only when the store requires them. Newer
-            # boto3 adds one to every upload by default, which S3-compatible
-            # stores such as SeaweedFS can reject (POC, 2026-11).
-            "client_config": BotoConfig(
-                request_checksum_calculation=env("S3_CHECKSUMS", default="when_required"),
-                response_checksum_validation=env("S3_CHECKSUMS", default="when_required"),
-            ),
-        },
-    },
+    "default": {"BACKEND": "core.file_store.PortalStorage", "OPTIONS": FILE_STORE_LOCAL_OPTIONS},
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
 }
 
@@ -354,6 +358,9 @@ LEDGER_LATE_FEES_ENABLED = env.bool("LEDGER_LATE_FEES_ENABLED", default=True)
 PAYMENTS_PROVIDER = env("PAYMENTS_PROVIDER", default="none")
 STRIPE_SECRET_KEY = env("STRIPE_SECRET_KEY", default="")
 PAYMENTS_LIVE_ALLOWED = env.bool("PAYMENTS_LIVE_ALLOWED", default=False)
+# D127: set in .env at all, it is a hard override of the setting on Keys and
+# connections (payments.providers.live_allowed); empty, the portal decides.
+PAYMENTS_LIVE_ALLOWED_ENV = env("PAYMENTS_LIVE_ALLOWED", default="")
 # Where this server runs: "local", "poc" or "production" (production
 # settings default to "production").
 DEPLOYMENT_STAGE = env("DEPLOYMENT_STAGE", default="local")

@@ -115,6 +115,7 @@ AREA_NAV = {
     "Paper mail": "paper_mail",
     # Not in the sidebar: counted only in My items' own total.
     "Keys and connections": "",
+    "Server tasks": "",
     "Sign-in and security": "",
 }
 
@@ -142,6 +143,7 @@ AREA_ICONS = {
     "Setup": "sliders",
     "Paper mail": "mail",
     "Keys and connections": "key",
+    "Server tasks": "key",
     "Sign-in and security": "key",
 }
 
@@ -169,6 +171,7 @@ AREAS = [
     "People",
     "Paper mail",
     "Keys and connections",
+    "Server tasks",
     "Setup",
     "Sign-in and security",
 ]
@@ -1040,6 +1043,12 @@ def items_for(user) -> list[Item]:
     from core import credentials
 
     out.extend(credentials.board_items(user))
+    # Guarded server tasks waiting for a board member, and a recovery kit to
+    # save (D127).
+    from core import browser_ops, recovery_kit
+
+    out.extend(browser_ops.board_items(user))
+    out.extend(recovery_kit.board_items(user))
 
     order = {a: i for i, a in enumerate(AREAS)}
     out.sort(key=lambda i: (order.get(i.area, 99), not i.overdue, i.due or datetime.date.max))

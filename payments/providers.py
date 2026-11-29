@@ -68,13 +68,15 @@ def config() -> Config:
             )
         return Config(True, "stripe", False, restricted, "")
     if key.startswith(("sk_live_", "rk_live_")):
-        if stage != "production" or not settings.PAYMENTS_LIVE_ALLOWED:
+        if stage != "production" or not live_allowed():
             return Config(
                 False,
                 "stripe",
                 True,
                 restricted,
-                "Live keys need DEPLOYMENT_STAGE=production and PAYMENTS_LIVE_ALLOWED=true.",
+                "Live keys need the production portal and live payments allowed (Keys and "
+                "connections, Allow live payments: a sysadmin proposes, another board member "
+                "approves).",
             )
         return Config(True, "stripe", True, restricted, "")
     if not key:
@@ -90,3 +92,21 @@ def secret_key() -> str:
     from core import credentials
 
     return credentials.get("STRIPE_SECRET_KEY")
+
+
+def live_allowed() -> bool:
+    """Whether live Stripe keys may be used (D127). PAYMENTS_LIVE_ALLOWED in
+    the server's .env, when it is set there at all, is a hard override (a
+    brake that whoever controls the server keeps); otherwise the setting on
+    Keys and connections, which a sysadmin proposes and another board member
+    approves. Never in setup mode, whatever is set."""
+    from core import browser_ops, credentials
+
+    if browser_ops.setup_mode():
+        return False
+    raw = str(getattr(settings, "PAYMENTS_LIVE_ALLOWED_ENV", "") or "").strip().lower()
+    if raw:
+        return raw in ("1", "true", "yes", "on")
+    if credentials.source("PAYMENTS_LIVE_ALLOWED") == "portal":
+        return str(credentials.get("PAYMENTS_LIVE_ALLOWED")).lower() == "true"
+    return bool(settings.PAYMENTS_LIVE_ALLOWED)

@@ -66,7 +66,7 @@ PIN_CHANGE_EXPIRY_DAYS = 7
 SAVES_PER_HOUR = 10  # per sysadmin (tests count separately, TESTS_PER_HOUR)
 TESTS_PER_HOUR = 30
 
-TEXT, SECRET, CHOICE, BOOL, INT, FILE, GENERATED, LIST = (
+TEXT, SECRET, CHOICE, BOOL, INT, FILE, GENERATED, LIST, TEST_ONLY = (
     "text",
     "secret",
     "choice",
@@ -75,6 +75,8 @@ TEXT, SECRET, CHOICE, BOOL, INT, FILE, GENERATED, LIST = (
     "file",
     "generated",
     "list",
+    # Typed for the test only (a phone number to text), never saved (D127).
+    "test_only",
 )
 SECRET_KINDS = frozenset({SECRET, FILE, GENERATED, LIST})
 
@@ -110,6 +112,9 @@ class Service:
     # Teller; email and Gemini too since review EXP-001 (0.44.0), because the
     # relay carries every sign-in link and invitation.
     approval: bool = False
+    # Always a board member who did not make it, even while nobody else could
+    # approve (the live payments switch, D127).
+    always_board: bool = False
     pinned: str = ""  # what the pin is ("Stripe account", "Teller application")
     script: str = ""  # the optional server fallback
     feature: str = ""  # the optional feature that uses it, if any
@@ -124,7 +129,7 @@ class Service:
 
     @property
     def names(self) -> tuple[str, ...]:
-        return tuple(f.name for f in self.fields) + tuple(self.implied)
+        return tuple(f.name for f in self.fields if f.kind != TEST_ONLY) + tuple(self.implied)
 
 
 SECURITY_CHOICES = (("tls", "STARTTLS (port 587)"), ("ssl", "TLS from the start (port 465)"))
@@ -282,12 +287,123 @@ SERVICES: tuple[Service, ...] = (
         feature="vendor_onboarding",
         generated=True,
     ),
+    # --- D127: the rest of the server set-up, in the browser ---------------------------
+    Service(
+        "offsite_backup",
+        "Off-site backups (bucket with object lock)",
+        "Where the nightly encrypted backups are copied: a bucket that refuses to delete "
+        "them for the lock period. Not the bucket that holds the portal's files. Keep these "
+        "keys in the password manager too: a new server needs them to restore.",
+        (
+            Field(
+                "BACKUP_S3_ENDPOINT_URL",
+                "Endpoint",
+                TEXT,
+                "https://<account id>.r2.cloudflarestorage.com for Cloudflare R2, or the "
+                "provider's S3 endpoint (https only).",
+                max_length=253,
+            ),
+            Field("BACKUP_S3_BUCKET", "Bucket", TEXT, "e.g. oak-creek-backups", max_length=63),
+            Field("BACKUP_S3_REGION", "Region", TEXT, "auto for R2.", required=False),
+            Field("BACKUP_S3_ACCESS_KEY_ID", "Access key ID", TEXT, max_length=128),
+            Field("BACKUP_S3_SECRET_ACCESS_KEY", "Secret access key", SECRET, max_length=128),
+        ),
+        # Pointing the backups elsewhere, or switching them off, is a change the
+        # board must see before it applies (D127).
+        approval=True,
+        script="setup-offsite-backups.sh",
+        endpoint=("BACKUP_S3_ENDPOINT_URL", "BACKUP_S3_BUCKET", "BACKUP_S3_ACCESS_KEY_ID"),
+    ),
+    Service(
+        "file_store_r2",
+        "File store (Cloudflare R2)",
+        "A private R2 bucket for the portal's uploaded files. Saving the keys changes "
+        "nothing yet: Server tasks, Move files to Cloudflare R2 copies and checks every file "
+        "first.",
+        (
+            Field(
+                "R2_ACCOUNT_ID",
+                "Cloudflare account ID",
+                TEXT,
+                "32 letters and digits (0-9, a-f), on the R2 overview page.",
+                max_length=32,
+            ),
+            Field("R2_FILES_BUCKET", "Bucket", TEXT, "e.g. hoa-portal-files", max_length=63),
+            Field("R2_ACCESS_KEY_ID", "Access key ID", TEXT, max_length=128),
+            Field("R2_SECRET_ACCESS_KEY", "Secret access key", SECRET, max_length=128),
+        ),
+        approval=True,
+        endpoint=("R2_ACCOUNT_ID", "R2_FILES_BUCKET", "R2_ACCESS_KEY_ID"),
+    ),
+    Service(
+        "sms",
+        "Text messages (Twilio)",
+        "Sends urgent alerts as texts to owners who chose them. The test sends one text to "
+        "the number you enter (with Twilio's test credentials nothing is delivered).",
+        (
+            Field("SMS_ACCOUNT_SID", "Account SID", TEXT, "Starts with AC.", max_length=34),
+            Field("SMS_AUTH_TOKEN", "Auth token", SECRET, max_length=64),
+            Field("SMS_FROM", "Sending number", TEXT, "In +1... form.", max_length=16),
+            Field(
+                "SMS_TEST_TO",
+                "Send the test text to",
+                TEST_ONLY,
+                "Your own mobile number in +1... form. Used for the test only, never saved.",
+                required=False,
+                max_length=16,
+            ),
+        ),
+        implied={"SMS_PROVIDER": "twilio"},
+        # Same rules as the email relay (D93): texts reach owners in the
+        # association's name.
+        approval=True,
+        feature="sms",
+        endpoint=("SMS_ACCOUNT_SID",),
+    ),
+    Service(
+        "push",
+        "Push notification keys (VAPID)",
+        "The key pair the portal signs push notifications with. Made here: nothing to type.",
+        (
+            Field("VAPID_PRIVATE_KEY", "Private key", GENERATED),
+            Field("VAPID_PUBLIC_KEY", "Public key", TEXT, required=False, max_length=120),
+        ),
+        feature="push",
+        generated=True,
+    ),
+    Service(
+        "livepatch",
+        "Ubuntu Pro / Livepatch",
+        "Your Ubuntu Pro token (free for personal use, from ubuntu.com/pro/dashboard). The "
+        "server attaches with it and Livepatch applies kernel security fixes without a "
+        "restart. Saved encrypted; handed to the server sealed for its own key.",
+        (Field("UBUNTU_PRO_TOKEN", "Ubuntu Pro token", SECRET, max_length=64),),
+        # Host security: the same rules as the email relay (D93, D127).
+        approval=True,
+    ),
+    Service(
+        "payments_live",
+        "Allow live payments",
+        "The brake on real money: live Stripe keys are refused until this is on. A sysadmin "
+        "proposes, another board member approves; production only, never in setup mode.",
+        (
+            Field(
+                "PAYMENTS_LIVE_ALLOWED",
+                "Live payments",
+                CHOICE,
+                choices=(("false", "Not allowed"), ("true", "Allowed")),
+            ),
+        ),
+        approval=True,
+        always_board=True,
+    ),
 )
 BY_KEY: dict[str, Service] = {s.key: s for s in SERVICES}
 FIELDS: dict[str, Field] = {}
 for _service in SERVICES:
     for _f in _service.fields:
-        FIELDS.setdefault(_f.name, _f)
+        if _f.kind != TEST_ONLY:
+            FIELDS.setdefault(_f.name, _f)
 IMPLIED_NAMES = frozenset(n for s in SERVICES for n in s.implied)
 # EMAIL_SECURITY is the form's choice; the portal reads these two.
 DERIVED = {"EMAIL_USE_TLS": ("EMAIL_SECURITY", "tls"), "EMAIL_USE_SSL": ("EMAIL_SECURITY", "ssl")}
@@ -302,8 +418,8 @@ def kek_configured() -> bool:
 
 
 @sensitive_variables("kek")
-def _data_key() -> bytes:
-    kek = getattr(settings, "CREDENTIALS_KEK", "") or ""
+def _data_key(kek: str | None = None) -> bytes:
+    kek = (getattr(settings, "CREDENTIALS_KEK", "") or "") if kek is None else kek
     if len(kek) < MIN_KEK_LENGTH:
         raise CredentialError(
             "The server's key-encryption key (CREDENTIALS_KEK) is missing, so nothing can be "
@@ -312,18 +428,19 @@ def _data_key() -> bytes:
     return HKDF(algorithm=hashes.SHA256(), length=32, salt=_SALT, info=_INFO).derive(kek.encode())
 
 
-def key_id() -> str:
+@sensitive_variables("kek")
+def key_id(kek: str | None = None) -> str:
     """A keyed fingerprint of the current data key (not the key)."""
-    return hmac.new(_data_key(), b"key id", hashlib.sha256).hexdigest()[:16]
+    return hmac.new(_data_key(kek), b"key id", hashlib.sha256).hexdigest()[:16]
 
 
 def _aad(name: str, change_id: int) -> bytes:
     return f"service-credential:{name}:{change_id}".encode()
 
 
-@sensitive_variables("value", "key")
-def seal(value: str, name: str, change_id: int) -> bytes:
-    key = _data_key()
+@sensitive_variables("value", "key", "kek")
+def seal(value: str, name: str, change_id: int, *, kek: str | None = None) -> bytes:
+    key = _data_key(kek)
     nonce = os.urandom(NONCE_BYTES)
     return FORMAT + nonce + AESGCM(key).encrypt(nonce, value.encode(), _aad(name, change_id))
 
@@ -332,10 +449,10 @@ class Unreadable(Exception):
     """A stored value no configured key opens (fails closed)."""
 
 
-@sensitive_variables("key")
-def unseal(blob: bytes, name: str, change_id: int) -> str:
+@sensitive_variables("key", "kek")
+def unseal(blob: bytes, name: str, change_id: int, *, kek: str | None = None) -> str:
     try:
-        key = _data_key()
+        key = _data_key(kek)
     except CredentialError as exc:
         raise Unreadable() from exc
     blob = bytes(blob)
@@ -350,6 +467,31 @@ def unseal(blob: bytes, name: str, change_id: int) -> str:
         )
     except (InvalidTag, UnicodeDecodeError) as exc:
         raise Unreadable() from exc
+
+
+@sensitive_variables("kek")
+def open_value(v, reseals: list | None = None, *, kek: str | None = None) -> str:
+    """The plaintext of a ``CredentialValue``: the copy sealed under the
+    current key-encryption key (a ``CredentialReseal`` after a rotation,
+    D127), else the original. Raises ``Unreadable`` when none opens."""
+    if reseals is None:
+        reseals = list(v.reseals.all())
+    try:
+        current = key_id(kek)
+    except CredentialError as exc:
+        raise Unreadable() from exc
+    candidates = [r.ciphertext for r in reversed(reseals) if r.key_id == current]
+    if v.key_id == current or not v.key_id:
+        candidates.append(v.ciphertext)
+    candidates += [r.ciphertext for r in reversed(reseals) if r.key_id != current]
+    if v.key_id and v.key_id != current:
+        candidates.append(v.ciphertext)
+    for blob in candidates:
+        try:
+            return unseal(blob, v.name, v.change_id, kek=kek)
+        except Unreadable:
+            continue
+    raise Unreadable()
 
 
 # --- Reading: the state of every change, cached briefly ---------------------------------
@@ -479,6 +621,7 @@ def _load(now=None) -> State:
     values: dict[int, list] = {}
     for v in CredentialValue.objects.order_by("id"):
         values.setdefault(v.change_id, []).append(v)
+    reseals = _reseals()
     newest: dict[str, int] = {}
     for c in changes:
         newest[c.service] = c.pk
@@ -521,12 +664,21 @@ def _load(now=None) -> State:
                 continue
             cur = Current(source="portal", change=c, last4=v.last4, shown=v.shown)
             try:
-                cur.value = unseal(v.ciphertext, v.name, c.pk)
+                cur.value = open_value(v, reseals.get(v.pk, []))
             except Unreadable:
                 cur.value, cur.unreadable = "", True
                 logger.error("credentials.unreadable", extra={"setting": v.name})
             state.values[v.name] = cur
     return state
+
+
+def _reseals() -> dict[int, list]:
+    from core.models import CredentialReseal
+
+    out: dict[int, list] = {}
+    for r in CredentialReseal.objects.order_by("id"):
+        out.setdefault(r.value_id, []).append(r)
+    return out
 
 
 def state() -> State:
@@ -612,6 +764,12 @@ def candidate(values: dict):
         yield
     finally:
         _candidate.reset(token)
+
+
+def typed(name: str) -> str:
+    """A test-only value typed for the running test (never saved)."""
+    over = _candidate.get() or {}
+    return str(over.get(name) or "")
 
 
 def pin(service: str) -> str:
@@ -877,7 +1035,7 @@ def needs_board(service: Service, actor) -> bool:
     the install needs (invitations go by email), and the page says so."""
     if not service.approval:
         return False
-    if service.pinned:
+    if service.pinned or service.always_board:
         return True
     return _other_approver_exists(actor)
 
@@ -937,6 +1095,44 @@ def make_vendor_key(actor, *, rotate: bool = False, request=None):
     return change
 
 
+@sensitive_variables("public", "private")
+def make_push_keys(actor, *, rotate: bool = False, request=None):
+    """Make the push notification (VAPID) key pair in the portal (D127):
+    generated here, the private key sealed under CREDENTIALS_KEK like every
+    saved key, the public key shown. ``rotate`` replaces a pair in use: every
+    device's subscription was made for the old public key, so they are
+    removed and each person turns push on again (the page warns first)."""
+    from comms import webpush
+
+    forget()
+    current = get("VAPID_PRIVATE_KEY") or ""
+    if current and not rotate:
+        raise CredentialError("Push keys are already set: use Rotate to replace them.")
+    if rotate and not current:
+        raise CredentialError("There are no push keys to rotate yet: make them first.")
+    public, private = webpush.generate_vapid_keys()
+    change = save(
+        actor,
+        "push",
+        {"VAPID_PRIVATE_KEY": private, "VAPID_PUBLIC_KEY": public},
+        request=request,
+    )
+    removed = 0
+    if rotate:
+        from comms.models import PushSubscription
+
+        removed, _ = PushSubscription.objects.unscoped("push keys rotated (D127)").delete()
+    _audit(
+        "system.push_keys_made",
+        actor,
+        request,
+        change_id=change.pk,
+        rotated=rotate,
+        devices_removed=removed,
+    )
+    return change
+
+
 @sensitive_variables("out", "value")
 def _vendor_key_history() -> list[str]:
     """Every vendor document key a change that took effect ever held."""
@@ -952,7 +1148,7 @@ def _vendor_key_history() -> list[str]:
         if v.change_id not in active:
             continue
         try:
-            value = unseal(v.ciphertext, v.name, v.change_id)
+            value = open_value(v)
         except Unreadable:
             continue
         out.extend(p for p in value.split(",") if p)
@@ -1244,6 +1440,8 @@ def overview(service: Service) -> dict:
     st = state()
     rows = []
     for f in service.fields:
+        if f.kind == TEST_ONLY:
+            continue
         cur = st.values.get(f.name)
         src = "portal" if cur else ("server" if _server_value(f.name) else "")
         rows.append(

@@ -130,7 +130,7 @@
   where: [docs/claude/deployment.md, docs/decisions.md D25 D36 D90]
   code: ["core/host_tasks.py", "infra/poc/portal-agent.sh", "infra/poc/host-tasks.sh", "infra/poc/update-portal.sh", "infra/poc/lib.sh"]
 - id: CLM-033
-  claim: No secret is in the repository, chat, logs or audit; third-party service keys are entered only on Keys and connections (sysadmin, fresh second factor, tested, sealed under CREDENTIALS_KEK, write-only, the board told; payments, bank, email and Gemini changes approved by another board member) or, as a fallback, with the guided server scripts; server-only secrets (Django key, database, tunnel, file store, CREDENTIALS_KEK, off-site backups) stay in the server's .env (D93).
+  claim: No secret is in the repository, chat, logs or audit; third-party service keys are entered only on Keys and connections (sysadmin, fresh second factor, tested, sealed under CREDENTIALS_KEK, write-only, the board told; payments, bank, email and Gemini changes approved by another board member) or, as a fallback, with the guided server scripts; server-only secrets (Django key, database, tunnel, CREDENTIALS_KEK, the backup key) stay in the server's root-only .env and are changed only by the server agent from Server tasks, never seen by the browser (D93, D127).
   where: [CLAUDE.md, docs/claude/deployment.md, docs/claude/security.md, docs/decisions.md D93]
   code: ["core/credentials.py", "core/keys_views.py", "infra/poc/set-*.sh", "infra/poc/setup-offsite-backups.sh", "community/setup*.py", ".gitleaks.toml"]
 - id: CLM-034
@@ -193,3 +193,7 @@
   claim: The one-command install fetches only a release tag, never main, reads the tunnel token without it reaching a command line or log, writes .env mode 600, never regenerates existing secrets, and the restart task only restarts web and worker with both compose files.
   where: [docs/decisions.md D91, docs/decisions.md D94]
   code: ["infra/poc/install.sh", "infra/poc/lib.sh", "infra/poc/make-env.sh", "infra/poc/restart-portal.sh"]
+- id: CLM-049
+  claim: Server set-up from the browser never exposes a server secret - each rotation is made on the server by the agent after a second board member's approval (re-checked by the agent); a typed tunnel token, earlier secret key, Ubuntu Pro token or kit passphrase is sealed with RSA-OAEP to the agent's own key and cleared from the database before it is opened; the CREDENTIALS_KEK rotation re-seals every key in one transaction; the recovery kit leaves the server only encrypted with the sysadmin's passphrase and is served once.
+  where: [docs/decisions.md D127, docs/claude/security.md, docs/claude/deployment.md]
+  code: ["core/browser_ops.py", "core/agent_seal.py", "core/kek_rotation.py", "core/recovery_kit.py", "infra/poc/host-tasks.sh", "infra/poc/server-secrets.sh", "infra/poc/server_secrets.py"]

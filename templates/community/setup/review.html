@@ -22,7 +22,15 @@
     </section>
   {% endfor %}
 
+  <section class="card setup-review" id="review-recovery-kit" data-testid="setup-recovery-kit"><div class="setup-review-head"><h2>Save your recovery kit</h2>{% if kit.state == "current" or kit.state == "stale" %}<span class="status tone-success">Saved</span>{% elif kit.state == "deferred" %}<span class="status tone-warning">Later</span>{% endif %}</div>
+    <p class="small">The last step: the keys a new server needs to open the backups if this one is lost, in one file encrypted with a passphrase you choose, for the association's password manager. The server makes it; you download it once.</p>
+    {% if kit.kit %}<p data-testid="kit-saved">Recovery kit saved on {{ kit.kit.downloaded_at|date:"M j, Y" }} by {{ kit.kit.requested_by.email }}{% if kit.state == "stale" %} (out of date since: make a new one){% endif %}.</p>
+    {% elif can_make_kit %}<p><a class="btn" href="{% url 'recovery_kit' %}?next=setup">Choose a passphrase and save the kit</a></p>
+    {% else %}<p class="small muted">A sysadmin saves it (Server tasks, Recovery kit).</p>{% endif %}
+  </section>
+
   <form method="post" class="setup-form">{% csrf_token %}
+    {% if not finished and not kit.kit %}<label class="checkbox" data-testid="kit-later"><input type="checkbox" name="defer_kit" value="on"> I'll save the recovery kit later (System status and My items keep reminding until it is saved)</label>{% endif %}
     <div class="setup-actions">
       {% if finished %}<a class="btn setup-save" href="{% url 'settings_hub' %}#setup">Done</a>{% else %}<button type="submit" class="setup-save">Finish setup</button>{% endif %}
       <a class="btn secondary" href="{{ prev_url }}">Back</a>

@@ -268,6 +268,16 @@ PROTECTED = {
     "keys_connections": ("GET", None),
     "keys_service": ("POST", None),
     "keys_change": ("POST", None),
+    # D127: server set-up from the browser (sysadmins; then a fresh passkey or
+    # authenticator check; a request's page also the board, who decide on it).
+    "server_secret": ("POST", None),
+    "host_task_detail": ("POST", None),
+    "recovery_kit": ("POST", None),
+    "recovery_kit_download": ("POST", None),
+    "recovery_kit_restore": ("POST", None),
+    "file_store": ("POST", None),
+    "system_repair": ("POST", None),
+    "server_reboot": ("POST", None),
     # D74: the incident timeline (sysadmins); bounced email actions (board,
     # and board or manager for the paper copy).
     "ops_timeline": ("GET", None),
@@ -1166,7 +1176,13 @@ def _url(name, key, targets):
         kwargs["fmt"] = "xlsx"
     elif name == "keys_service":
         kwargs["service"] = "stripe"
-    elif name.startswith("register_import_") or name in PK_ONE:
+    elif name == "server_secret":
+        kwargs["kind"] = "rotate_kek"
+    elif (
+        name in ("host_task_detail", "recovery_kit_download")
+        or name.startswith("register_import_")
+        or name in PK_ONE
+    ):
         kwargs["pk"] = 1
     elif name == "vendor_onboarding_action":
         kwargs["action"] = "approve"
@@ -1249,13 +1265,16 @@ def test_owner_sees_own_lot_detail(client, world):
                 "system_restart",
                 "backup_restore",
                 "keys_connections",
+                "recovery_kit",
+                "file_store",
+                "system_repair",
                 "invitations",
                 "approvals",
             ],
         ),
         (
             "sysadmin",
-            ["system_status", "server_tasks", "invitations", "keys_connections"],
+            ["system_status", "server_tasks", "invitations", "keys_connections", "system_repair"],
             ["lot_list", "board_home", "people", "sysadmin_activity", "my_lot"],
         ),
         (
@@ -1270,6 +1289,8 @@ def test_owner_sees_own_lot_detail(client, world):
                 "system_restart",
                 "backup_restore",
                 "keys_connections",
+                "recovery_kit",
+                "system_repair",
                 "my_lot",
             ],
         ),

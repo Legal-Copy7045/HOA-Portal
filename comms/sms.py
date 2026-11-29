@@ -80,9 +80,12 @@ class TwilioProvider(SmsProvider):
     OPTED_OUT_CODES = {21610}  # "Attempt to send to unsubscribed recipient"
 
     def __init__(self):
-        self.sid = settings.SMS_ACCOUNT_SID
-        self.token = settings.SMS_AUTH_TOKEN
-        self.sender = settings.SMS_FROM
+        # Keys and connections (D127), else the server's .env.
+        from core import credentials
+
+        self.sid = credentials.get("SMS_ACCOUNT_SID") or ""
+        self.token = credentials.get("SMS_AUTH_TOKEN") or ""
+        self.sender = credentials.get("SMS_FROM") or ""
         self.base = settings.SMS_API_BASE.rstrip("/")
         self.available = bool(
             self.sid and self.token and self.sender and self.base.startswith("https://")
@@ -121,6 +124,23 @@ class TwilioProvider(SmsProvider):
             logger.warning("sms.send_failed", extra={"status": 0})
             return SendResult(ok=False)
 
+    def check_account(self) -> bool:
+        """Whether Twilio accepts the SID and token (the Keys and connections
+        test when no number is given; nothing is sent)."""
+        if not self.available:
+            return False
+        url = f"{self.base}/2010-04-01/Accounts/{urllib.parse.quote(self.sid, safe='')}.json"
+        credentials = base64.b64encode(f"{self.sid}:{self.token}".encode()).decode()
+        request = urllib.request.Request(  # noqa: S310 - https base checked above
+            url, method="GET", headers={"Authorization": f"Basic {credentials}"}
+        )
+        opener = urllib.request.build_opener(_NoRedirect)
+        try:
+            with opener.open(request, timeout=10) as response:  # nosec B310
+                return 200 <= response.status < 300
+        except (urllib.error.URLError, TimeoutError, OSError):
+            return False
+
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     """A 3xx answer is returned as an error, never followed."""
@@ -130,7 +150,9 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def provider() -> SmsProvider:
-    if settings.SMS_PROVIDER == "twilio":
+    from core import credentials
+
+    if (credentials.get("SMS_PROVIDER") or settings.SMS_PROVIDER) == "twilio":
         return TwilioProvider()
     return SmsProvider()
 

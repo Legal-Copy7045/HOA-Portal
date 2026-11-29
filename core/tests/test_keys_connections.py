@@ -858,10 +858,20 @@ def test_the_page_lists_server_only_settings_and_what_to_do(client, admin, setti
     settings.BANK_FEED_TOKEN_KEY = ""  # nosec B105 - fictional test value
     _mfa(client, admin)
     page = client.get(reverse("keys_connections")).content.decode()
-    assert "Set on the server at install" in page
-    for label in ("Django&#x27;s secret key", "Cloudflare tunnel token", "Off-site backup bucket"):
+    # D127: each points to its in-app step; the value is never shown.
+    assert "The server&#x27;s own secrets" in page
+    for label in ("Django&#x27;s secret key", "Cloudflare tunnel token", "Backup encryption key"):
         assert label in page
-    assert "Created on the server automatically by start-portal.sh" in page
+    for url in (
+        reverse("server_secret", args=["rotate_secret_key"]),
+        reverse("server_secret", args=["rotate_kek"]),
+        reverse("server_secret", args=["rotate_db_password"]),
+        reverse("server_secret", args=["replace_tunnel_token"]),
+        reverse("file_store"),
+        reverse("recovery_kit"),
+    ):
+        assert f'href="{url}"' in page
+    assert "sudo" not in page.split('id="server-only"')[1]
 
 
 def test_the_page_warns_when_the_kek_is_missing(client, admin, settings):

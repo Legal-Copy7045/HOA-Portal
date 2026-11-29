@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Repair · System status · {{ SITE_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'system_status' %}">System status</a> / Repair</div>
+  <div class="page-head"><div><h1>Repair</h1>
+    <p class="subtitle">The portal reaches the server two ways: the update agent (every minute; it runs Server tasks) and the health check timer (every 10 minutes; it also repairs a stopped agent). Each can repair the other from here.</p></div></div>
+  <section class="card"><h2>Channels to the server</h2>
+    <ul class="list">
+      <li data-testid="channel-agent"><div class="grow"><div class="title">Update agent</div><div class="small muted">{% if channels.agent %}Answering.{% elif channels.ever %}Not answering. The health check timer restarts it on its own within 10 minutes; Repair asks for it now.{% else %}Not reported yet: it starts with the portal on the server.{% endif %}</div></div>
+        {% if channels.ever and not channels.agent and channels.watchdog %}<form method="post">{% csrf_token %}<input type="hidden" name="kind" value="repair_agent"><button type="submit" class="small">Repair the update agent</button></form>{% endif %}</li>
+      <li data-testid="channel-watchdog"><div class="grow"><div class="title">Health check timer</div><div class="small muted">{% if channels.watchdog %}Answering.{% else %}Not reported in the last 25 minutes.{% endif %}</div></div>
+        {% if channels.agent and not channels.watchdog %}<form method="post">{% csrf_token %}<input type="hidden" name="kind" value="repair_health_timer"><button type="submit" class="small">Repair the health check timer</button></form>{% endif %}</li>
+      <li><div class="grow"><div class="title">Host security</div><div class="small muted">{% if host_security %}{% for label, state, ok in host_security %}{{ label }}: {% if ok %}on{% else %}{{ state }}{% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}{% else %}Not reported.{% endif %} Server tasks, Re-apply host security repairs it while the agent answers.</div></div>
+        {% if channels.agent %}<a class="btn secondary small" href="{% url 'server_tasks' %}#task-list">Server tasks</a>{% endif %}</li>
+    </ul>
+  </section>
+  {% if install_command %}<section class="card" id="install-again" data-testid="install-command"><h2>Neither channel answers</h2>
+    <p>Nothing in the portal can reach the server now, so the one step left is on the server itself: run the one-time install command again in the server's console. It repairs the agent, the health timer and host security, and changes nothing that is set up; it does not touch the data.</p>
+    {# The one command shown on a portal page (D127, allow-listed in core/tests/test_no_scripts_on_portal.py): sysadmins only, only when no channel answers. #}
+    <pre class="small task-output copy-box" data-allow-command="install">{{ install_command }}</pre>
+    <p class="small muted">Select it and copy it. When it has finished, this page shows both channels answering again.</p>
+  </section>{% endif %}
+  <section class="card"><h2>Earlier repairs</h2>{% include "core/partials/task_rows.html" with rows=history empty="None yet." %}</section>
+{% endblock %}

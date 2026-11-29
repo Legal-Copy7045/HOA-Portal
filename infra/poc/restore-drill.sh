@@ -94,6 +94,11 @@ export S3_ENDPOINT_URL="$DRILL_STORE_ENDPOINT" S3_BUCKET="$DRILL_STORE_BUCKET" S
 S3_ACCESS_KEY_ID="drill$(openssl rand -hex 8)"; export S3_ACCESS_KEY_ID
 S3_SECRET_ACCESS_KEY="$(openssl rand -hex 24)"; export S3_SECRET_ACCESS_KEY
 export BACKUP_S3_BUCKET="" BACKUP_S3_ENDPOINT_URL="" BACKUP_S3_ACCESS_KEY_ID="" BACKUP_S3_SECRET_ACCESS_KEY=""
+# D127: the restored data may say files are in R2 and hold the saved keys
+# (the R2 and off-site buckets, email). The copy ignores the file store
+# switch and gets no key-encryption key, so it can open none of them and
+# never writes to a live bucket or sends mail with the live relay.
+export FILE_STORE_FORCE_LOCAL=true CREDENTIALS_KEK=""
 
 # A separate project: its own containers and volumes, no published ports.
 SCRATCH=(docker compose --project-name hoa-restore-drill --project-directory "$APP_DIR" -f docker-compose.yml)

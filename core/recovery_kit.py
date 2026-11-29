@@ -1,0 +1,241 @@
+"""The recovery kit (decision D127): what a new server needs to open the
+backups, kept by the association in its password manager.
+
+The kit holds the backup encryption key, its signing key and CREDENTIALS_KEK,
+with plain recovery steps (``infra/poc/server_secrets.py kit_note``). The
+server agent assembles it on the server and encrypts it with a passphrase
+the sysadmin typed (sealed to the agent, ``core.agent_seal``); web only ever
+holds the encrypted file, which it serves once, within 24 hours, to the
+sysadmin who asked, and then forgets. A key rotation afterwards makes the
+kit out of date (System status says so until a new one is downloaded).
+
+The setup wizard (D127, owner 2026-11-29) ends with "Save your recovery
+kit": the wizard finishes only once a kit was downloaded or someone ticks
+"I'll do this later" (``RecoveryKitDeferral``), which leaves a warning on
+System status and a My items entry until a kit is downloaded.
+``setup_may_end`` is the hook for the setup mode's completion (b-seclevel's
+core/setup_mode.py, once merged): setup mode should end only when it says so.
+"""
+
+from __future__ import annotations
+
+import datetime
+import re
+
+from django.db import transaction
+from django.utils import timezone
+
+from core.host_tasks import HostTaskRefused
+from core.models import HostTask, RecoveryKitDeferral
+
+Kind = HostTask.Kind
+DOWNLOAD_HOURS = 24
+QR_CHUNK = 900
+MIN_PASSPHRASE = 16
+MIN_WORDS = 5
+
+
+def passphrase_problem(passphrase: str, again: str) -> str:
+    """Words for a passphrase that will not do ("" when it will). The same
+    rule is checked again on the server (server_secrets.passphrase_ok)."""
+    if passphrase != again:
+        return "The two passphrases are not the same."
+    words = [w for w in re.split(r"\s+", passphrase.strip()) if w]
+    if len(passphrase) < MIN_PASSPHRASE and len(words) < MIN_WORDS:
+        return (
+            f"Use at least {MIN_PASSPHRASE} characters or {MIN_WORDS} words, e.g. five "
+            "unrelated words from the password manager's generator."
+        )
+    if len(passphrase) > 300:
+        return "That passphrase is too long."
+    return ""
+
+
+def last_downloaded():
+    return (
+        HostTask.objects.filter(kind=Kind.RECOVERY_KIT, downloaded_at__isnull=False)
+        .select_related("requested_by")
+        .order_by("-downloaded_at")
+        .first()
+    )
+
+
+def ready_for(user):
+    """A kit made for ``user`` that can still be downloaded."""
+    since = timezone.now() - datetime.timedelta(hours=DOWNLOAD_HOURS)
+    return (
+        HostTask.objects.filter(
+            kind=Kind.RECOVERY_KIT,
+            requested_by=user,
+            state=HostTask.State.SUCCEEDED,
+            downloaded_at__isnull=True,
+            finished_at__gte=since,
+        )
+        .exclude(payload="")
+        .order_by("-finished_at")
+        .first()
+    )
+
+
+def stale_kinds() -> set[str]:
+    from core.browser_ops import GUARDED
+
+    return {k for k, g in GUARDED.items() if g.stales_kit}
+
+
+def status() -> dict:
+    """ "none" (never, no deferral), "deferred", "stale" or "current"."""
+    kit = last_downloaded()
+    deferral = RecoveryKitDeferral.objects.order_by("-at").first()
+    changed = None
+    if kit is not None:
+        changed = (
+            HostTask.objects.filter(
+                kind__in=stale_kinds(),
+                state=HostTask.State.SUCCEEDED,
+                finished_at__gt=kit.downloaded_at,
+            )
+            .order_by("-finished_at")
+            .first()
+        )
+    if kit is None:
+        state = "deferred" if deferral else "none"
+    elif changed is not None:
+        state = "stale"
+    else:
+        state = "current"
+    return {"state": state, "kit": kit, "deferral": deferral, "changed": changed}
+
+
+def setup_may_end() -> tuple[bool, str]:
+    """Whether setup may end (the wizard's last step, and the setup mode's
+    completion hook): a kit was downloaded, or "I'll do this later" was
+    ticked."""
+    st = status()
+    if st["state"] in ("current", "stale", "deferred"):
+        return True, ""
+    return False, (
+        "Save your recovery kit first (Server tasks, Recovery kit), or tick “I'll do this "
+        "later”: System status then keeps reminding until a kit is saved."
+    )
+
+
+def defer(actor, *, request=None):
+    from audit.services import record_event
+
+    row = RecoveryKitDeferral.objects.create(by=actor)
+    record_event("system.recovery_kit_deferred", actor=actor, request=request)
+    return row
+
+
+def take(actor, task, *, request=None) -> str:
+    """The encrypted kit, once: only its requester, a fresh second factor,
+    within 24 hours of it being made. Cleared from the database at once."""
+    from audit.services import record_event
+    from core import browser_ops, demo_mode, fresh_mfa, policy
+
+    demo_mode.refuse_switched(request, error=HostTaskRefused)
+    policy.require(actor, "system.run_task")
+    if request is None or not fresh_mfa.is_fresh(request):
+        raise HostTaskRefused(
+            "Confirm it's you with your passkey or authenticator app first (within 5 minutes)."
+        )
+    if task.kind != Kind.RECOVERY_KIT or task.requested_by_id != getattr(actor, "pk", None):
+        raise HostTaskRefused("Only the person who asked for this kit can download it.")
+    since = timezone.now() - datetime.timedelta(hours=DOWNLOAD_HOURS)
+    with transaction.atomic():
+        locked = HostTask.objects.select_for_update().get(pk=task.pk)
+        if (
+            locked.state != HostTask.State.SUCCEEDED
+            or locked.downloaded_at is not None
+            or not locked.payload
+            or not locked.finished_at
+            or locked.finished_at < since
+        ):
+            raise HostTaskRefused(
+                "This kit can no longer be downloaded (once, within 24 hours). Make a new one."
+            )
+        armored = locked.payload
+        locked.payload = ""
+        locked.downloaded_at = timezone.now()
+        locked.save(update_fields=["payload", "downloaded_at"])
+    record_event("system.recovery_kit_downloaded", actor=actor, request=request, target=locked)
+    browser_ops._tell_board(
+        locked,
+        "Recovery kit downloaded",
+        f"{browser_ops._name(actor)} downloaded a recovery kit on "
+        f"{browser_ops._when(locked.downloaded_at)}. It is encrypted with a passphrase only "
+        "they chose; keep it in the association's password manager.",
+    )
+    return armored
+
+
+def expire_unclaimed() -> int:
+    """Kits nobody downloaded within 24 hours are cleared."""
+    since = timezone.now() - datetime.timedelta(hours=DOWNLOAD_HOURS)
+    return (
+        HostTask.objects.filter(
+            kind=Kind.RECOVERY_KIT, downloaded_at__isnull=True, finished_at__lt=since
+        )
+        .exclude(payload="")
+        .update(payload="")
+    )
+
+
+def qr_svgs(armored: str) -> list[str]:
+    """The encrypted kit as printable QR codes (ciphertext only), in order."""
+    import segno
+
+    chunks = [armored[i : i + QR_CHUNK] for i in range(0, len(armored), QR_CHUNK)]
+    total = len(chunks)
+    return [
+        segno.make(f"KIT {n}/{total}\n{chunk}", error="m", micro=False).svg_inline(scale=2)
+        for n, chunk in enumerate(chunks, 1)
+    ]
+
+
+KIT_RE = re.compile(r"^OAK-CREEK-RECOVERY-KIT v1\n[\s\S]{40,30000}$")
+
+
+def check_upload(raw: bytes) -> str:
+    """An uploaded kit file as text, or refused (shape only: it is opened
+    on the server)."""
+    if len(raw) > 30000:
+        raise HostTaskRefused("That file is too large to be a recovery kit.")
+    try:
+        text = raw.decode("ascii").replace("\r\n", "\n")
+    except UnicodeDecodeError as exc:
+        raise HostTaskRefused("That is not a recovery kit file.") from exc
+    if not KIT_RE.match(text) or "-----END ENCRYPTED KIT-----" not in text:
+        raise HostTaskRefused("That is not a recovery kit file.")
+    return text
+
+
+def board_items(user) -> list:
+    """My items: save a recovery kit (after "I'll do this later", or when
+    the one saved is out of date) for sysadmins."""
+    from django.urls import reverse
+
+    from core import policy
+    from core.my_items import Item
+
+    if not policy.can(user, "system.run_task"):
+        return []
+    st = status()
+    if st["state"] not in ("deferred", "stale"):
+        return []
+    detail = (
+        "Setup finished without one" if st["state"] == "deferred" else "A server key changed since"
+    )
+    return [
+        Item(
+            "Server tasks",
+            "Save a recovery kit",
+            detail,
+            reverse("recovery_kit"),
+            "warning",
+            None,
+            nav="",
+            icon="key",
+        )
+    ]

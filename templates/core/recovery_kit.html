@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Recovery kit · Server tasks · {{ SITE_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'server_tasks' %}">Server tasks</a> / Recovery kit</div>
+  <div class="page-head"><div><h1>Recovery kit</h1>
+    <p class="subtitle">What a new server needs to open the backups if this one is lost: the backup encryption key, its signing key and the key-encryption key, with the recovery steps. The server puts it together and encrypts it with your passphrase; the portal only ever holds the encrypted file, once.</p></div></div>
+  {% if agent_warning %}<div class="alert warning" role="alert">{% icon "alert" %}<span><strong>Tasks will not run right now.</strong> The server's agent has not reported in the last few minutes; see <a href="{% url 'system_repair' %}">Repair</a>.</span></div>{% endif %}
+  <section class="card" id="kit-state"><h2>Now</h2>
+    <p data-testid="kit-state">{% if st.state == "current" %}Saved on {{ st.kit.downloaded_at|date:"M j, Y" }} by {{ st.kit.requested_by.email }}; still current.{% elif st.state == "stale" %}<strong>Out of date:</strong> saved on {{ st.kit.downloaded_at|date:"M j, Y" }}, but {{ st.changed.get_kind_display|lower }} ran since. Make and save a new one.{% elif st.state == "deferred" %}Not saved yet: setup finished with “I'll do this later” on {{ st.deferral.at|date:"M j, Y" }}.{% else %}No recovery kit saved yet.{% endif %}</p>
+    {% if ready %}<div class="alert success" role="status">{% icon "check" %}<span><strong>Your kit is ready.</strong> Download it once, before {{ ready.finished_at|date:"M j, g:i A" }} plus 24 hours. Choose the text file (for a password manager's secure note or file attachment) or the printable sheet of QR codes (the same encrypted text).</span></div>
+      <form method="post" action="{% url 'recovery_kit_download' ready.pk %}">{% csrf_token %}<div class="inline-form">
+        <button type="submit" name="format" value="txt">Download the kit (.txt)</button>
+        <button type="submit" name="format" value="qr" class="secondary">Open the printable QR sheet instead</button></div>
+        <p class="small muted">Either one ends the download: it cannot be fetched again.</p></form>{% endif %}
+    {% if waiting %}<h3>Waiting</h3>{% include "core/partials/task_rows.html" with rows=waiting link=True %}{% endif %}
+    {% if current and current.task.kind == "recovery_kit" %}<p class="small">Being made on the server now; refresh in a minute.</p>{% endif %}
+  </section>
+  <section class="card" id="kit-request"><h2>Make a new kit</h2>
+    <p class="small">{% if alone %}{% if setup_mode %}The portal is in setup mode, so no second board member is needed (recorded, and the board is told).{% else %}No other board member has signed in with a second factor yet, so no second approval is needed (recorded, and the board is told).{% endif %}{% else %}Another board member approves the request first (with their passkey or authenticator app); then the server makes the kit.{% endif %} You download it once, within 24 hours.</p>
+    {% if not seal_ready %}<div class="alert warning" role="alert">{% icon "alert" %}<span>The server's agent has not published its key yet, so the passphrase cannot be handed to it. Re-apply host security on Server tasks, then try again.</span></div>{% endif %}
+    {% include "partials/form_errors.html" %}
+    <form method="post" autocomplete="off">{% csrf_token %}{% if next %}<input type="hidden" name="next" value="setup">{% endif %}
+      {% for f in form %}<div class="field"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{% if f.help_text %}<p class="hint">{{ f.help_text }}</p>{% endif %}</div>{% endfor %}
+      <div class="inline-form"><button type="submit">{% if alone %}Make the kit{% else %}Ask for approval{% endif %}</button></div>
+    </form>
+  </section>
+  <section class="card"><h2>Recovering on a new server</h2>
+    <ol class="small"><li>Install the portal on the new server with the one-time install command from the install guide (it asks for a tunnel token for the new server).</li>
+      <li>Sign in, then Server tasks, <a href="{% url 'recovery_kit_restore' %}">Restore from a recovery kit</a>: upload the kit and type its passphrase.</li>
+      <li>On Keys and connections, enter the off-site backup keys and test them.</li>
+      <li>Server tasks, Restore from a backup: choose the newest off-site backup.</li></ol>
+    <p class="small muted">Not in the kit, on purpose: the Django secret key, the database passwords and the tunnel token. The new server makes its own; everyone signs in again.</p>
+  </section>
+  <section class="card"><h2>Earlier kits</h2>{% include "core/partials/task_rows.html" with rows=history link=True empty="None made yet." %}</section>
+{% endblock %}

@@ -361,13 +361,13 @@ def test_set_env_writes_values_exactly_and_replaces_repeats(tmp_path):
     assert oct(env.stat().st_mode & 0o777) == "0o600"
 
 
-def test_move_to_r2_uses_set_env_and_compares_counts():
-    script = Path(POC, "move-files-to-r2.sh").read_text()
-    assert "awk -v" not in script
-    assert 'S3_SECRET_ACCESS_KEY "$SECRET"' in script
-    assert "env_update .env S3_ENDPOINT_URL" in script
-    assert 'counts_match "$BEFORE" "$IN_R2"' in script
-    assert script.index("counts_match") < script.index("Done. Files now live in R2")
+def test_move_to_r2_is_a_server_task_that_checks_before_it_switches():
+    # D127: the portal copies and checks every file (count and SHA-256) and
+    # records the switch only then; the script restarts after that.
+    script = Path(POC, "file-store-move.sh").read_text()
+    assert "S3_SECRET_ACCESS_KEY" not in script and "read -r" not in script
+    assert '[[ "$TASK" =~ ^[0-9]{1,18}$ ]]' in script
+    assert script.index("file_store_move") < script.index("restart-portal.sh")
 
 
 # --- R2-011: updates install only from main ----------------------------------------------

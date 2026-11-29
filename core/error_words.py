@@ -78,8 +78,8 @@ CAUSES = {
     ),
     "PoolKeyError": (
         "because secret ballots waiting to be mixed could not be opened with the server's key",
-        "Put the previous DJANGO_SECRET_KEY in DJANGO_SECRET_KEY_FALLBACKS in .env and restart "
-        "(docs/runbook.md 'Secrets'); the vote stays open and no ballot is lost until then.",
+        "A sysadmin opens Server tasks, Bring back an earlier secret key (a board member "
+        "approves it; D127); the vote stays open and no ballot is lost until then.",
     ),
     "MemoryError": (
         "because the server ran out of memory",

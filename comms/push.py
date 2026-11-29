@@ -40,8 +40,19 @@ class PushError(ValueError):
     pass
 
 
+def _key(name: str) -> str:
+    # Keys and connections (D127): made in the portal, else the server's .env.
+    from core import credentials
+
+    return credentials.get(name) or ""
+
+
+def public_key() -> str:
+    return _key("VAPID_PUBLIC_KEY")
+
+
 def configured() -> bool:
-    return bool(settings.VAPID_PUBLIC_KEY and settings.VAPID_PRIVATE_KEY)
+    return bool(_key("VAPID_PUBLIC_KEY") and _key("VAPID_PRIVATE_KEY"))
 
 
 def available(request=None) -> bool:
@@ -162,8 +173,8 @@ class WebPushSender:
         body = webpush.encrypt(payload, p256dh=sub.p256dh, auth=sub.auth)
         authorization = webpush.vapid_header(
             sub.endpoint,
-            private_key=settings.VAPID_PRIVATE_KEY,
-            public_key=settings.VAPID_PUBLIC_KEY,
+            private_key=_key("VAPID_PRIVATE_KEY"),
+            public_key=_key("VAPID_PUBLIC_KEY"),
             subject=settings.VAPID_SUBJECT or settings.PORTAL_BASE_URL,
         )
         return webpush.post(sub.endpoint, body, authorization=authorization)
@@ -181,8 +192,8 @@ def deliver(user_ids, *, title: str, path: str) -> dict[str, int]:
     try:
         # A broken server key is the server's fault, not the devices': stop
         # here rather than delete every subscription (review R2-005).
-        webpush.private_key_from_b64u(settings.VAPID_PRIVATE_KEY)
-        webpush.b64u_decode(settings.VAPID_PUBLIC_KEY)
+        webpush.private_key_from_b64u(_key("VAPID_PRIVATE_KEY"))
+        webpush.b64u_decode(_key("VAPID_PUBLIC_KEY"))
     except (ValueError, TypeError):
         logger.error("push.server_key_invalid")
         return counts

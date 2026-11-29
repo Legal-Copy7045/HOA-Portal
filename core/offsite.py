@@ -13,8 +13,6 @@ import contextlib
 import re
 import uuid
 
-from django.conf import settings
-
 PREFIX = "backups/"
 NAME_RE = re.compile(r"[A-Za-z0-9._-]{1,120}")
 # backup.sh names files "<YYYY-MM-DDTHHMMZ>-<file>".
@@ -26,22 +24,33 @@ class OffsiteError(Exception):
     pass
 
 
+def _setting(name: str) -> str:
+    # Keys and connections (D127), else the server's .env (setup-offsite-backups.sh).
+    from core import credentials
+
+    return credentials.get(name) or ""
+
+
+def bucket() -> str:
+    return _setting("BACKUP_S3_BUCKET")
+
+
 def configured() -> bool:
-    return bool(settings.BACKUP_S3_BUCKET)
+    return bool(bucket())
 
 
 def _client():
     if not configured():
-        raise OffsiteError("No off-site bucket configured (BACKUP_S3_BUCKET).")
+        raise OffsiteError("No off-site bucket configured (Keys and connections).")
     import boto3
     from botocore.config import Config
 
     return boto3.client(
         "s3",
-        endpoint_url=settings.BACKUP_S3_ENDPOINT_URL or None,
-        aws_access_key_id=settings.BACKUP_S3_ACCESS_KEY_ID,
-        aws_secret_access_key=settings.BACKUP_S3_SECRET_ACCESS_KEY,
-        region_name=settings.BACKUP_S3_REGION,
+        endpoint_url=_setting("BACKUP_S3_ENDPOINT_URL") or None,
+        aws_access_key_id=_setting("BACKUP_S3_ACCESS_KEY_ID"),
+        aws_secret_access_key=_setting("BACKUP_S3_SECRET_ACCESS_KEY"),
+        region_name=_setting("BACKUP_S3_REGION") or "auto",
         config=Config(
             request_checksum_calculation="when_required",
             response_checksum_validation="when_required",
@@ -65,8 +74,8 @@ def push(name: str, stream) -> int:
     key = _check_name(name)
     client = _client()
     try:
-        client.upload_fileobj(stream, settings.BACKUP_S3_BUCKET, key)
-        return client.head_object(Bucket=settings.BACKUP_S3_BUCKET, Key=key)["ContentLength"]
+        client.upload_fileobj(stream, bucket(), key)
+        return client.head_object(Bucket=bucket(), Key=key)["ContentLength"]
     except Exception as exc:
         raise OffsiteError(f"Off-site upload failed: {_code(exc)}") from exc
 
@@ -77,7 +86,7 @@ def stamps() -> list[str]:
     found: dict[str, set[str]] = {}
     try:
         for page in client.get_paginator("list_objects_v2").paginate(
-            Bucket=settings.BACKUP_S3_BUCKET, Prefix=PREFIX
+            Bucket=bucket(), Prefix=PREFIX
         ):
             for obj in page.get("Contents", []):
                 name = obj["Key"][len(PREFIX) :]
@@ -101,7 +110,7 @@ def inventory(known_versions: dict[str, str] | None = None, limit: int = 60) -> 
     found: dict[str, dict[str, int]] = {}
     try:
         for page in client.get_paginator("list_objects_v2").paginate(
-            Bucket=settings.BACKUP_S3_BUCKET, Prefix=PREFIX
+            Bucket=bucket(), Prefix=PREFIX
         ):
             for obj in page.get("Contents", []):
                 name = obj["Key"][len(PREFIX) :]
@@ -130,7 +139,7 @@ def inventory(known_versions: dict[str, str] | None = None, limit: int = 60) -> 
 def fetch(name: str, out) -> None:
     key = _check_name(name)
     try:
-        _client().download_fileobj(settings.BACKUP_S3_BUCKET, key, out)
+        _client().download_fileobj(bucket(), key, out)
     except Exception as exc:
         raise OffsiteError(f"Off-site download failed: {_code(exc)}") from exc
 
@@ -140,19 +149,41 @@ def lock_probe() -> bool:
     it survived (True: the bucket lock protects backups). The probe file
     stays until the lock lets it go; it holds no data."""
     client = _client()
-    bucket = settings.BACKUP_S3_BUCKET
+    bucket_name = bucket()
     key = f"{PREFIX}lock-probe-{uuid.uuid4().hex}.txt"
     try:
-        client.put_object(Bucket=bucket, Key=key, Body=b"lock probe: no data\n")
+        client.put_object(Bucket=bucket_name, Key=key, Body=b"lock probe: no data\n")
     except Exception as exc:
         raise OffsiteError(f"Could not write to the bucket: {_code(exc)}") from exc
     # A refusal is what a lock should do; either way, check what survived.
     with contextlib.suppress(Exception):
-        client.delete_object(Bucket=bucket, Key=key)
+        client.delete_object(Bucket=bucket_name, Key=key)
     try:
-        client.head_object(Bucket=bucket, Key=key)
+        client.head_object(Bucket=bucket_name, Key=key)
     except Exception as exc:
         if _code(exc) in {"404", "NoSuchKey", "NotFound"}:
             return False
         raise OffsiteError(f"Could not check the probe file: {_code(exc)}") from exc
     return True
+
+
+def turn_on_lock(days: int = 90) -> str:
+    """Set a default COMPLIANCE retention of ``days`` on the bucket where the
+    provider's S3 API allows it (D127, Keys and connections -> Off-site
+    backups). Returns the lock state afterwards; raises ``OffsiteError`` with
+    the provider's code when it refuses (Cloudflare R2 uses bucket lock rules
+    in its dashboard instead)."""
+    from core import credential_checks
+
+    client = _client()
+    try:
+        client.put_object_lock_configuration(
+            Bucket=bucket(),
+            ObjectLockConfiguration={
+                "ObjectLockEnabled": "Enabled",
+                "Rule": {"DefaultRetention": {"Mode": "COMPLIANCE", "Days": int(days)}},
+            },
+        )
+    except Exception as exc:
+        raise OffsiteError(f"The provider refused to turn on object lock: {_code(exc)}") from exc
+    return credential_checks.lock_state(client, bucket())

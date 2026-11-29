@@ -1,0 +1,301 @@
+"""The agent's side of D127 (infra/poc/host-tasks.sh with fakes): guarded
+kinds run only with an approval on record, a sealed input is taken out of
+the database before it is opened and reaches the fixed script on stdin only,
+the R2 tasks get a numeric task id and nothing else, a kit goes back as
+ciphertext. Plus the server helper's SCRAM verifier and static checks of the
+new scripts (no value ever on a command line)."""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import importlib.util
+import os
+import shutil
+import subprocess  # nosec B404 - runs the repository's own scripts
+import sys
+from pathlib import Path
+
+import pytest
+
+POC = Path("infra/poc")
+BASH = shutil.which("bash")
+needs_bash = pytest.mark.skipif(BASH is None, reason="bash not installed")
+TOKEN = "eyJ" + "TESTONLYfictionaltunneltoken" * 6
+
+
+def _ss():
+    spec = importlib.util.spec_from_file_location("server_secrets", POC / "server_secrets.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["server_secrets"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+ss = _ss()
+
+HARNESS = r"""
+set -euo pipefail
+APP_DIR="$1"
+COMPOSE=(docker compose -f docker-compose.yml)
+HOST_TASK_LOG="$APP_DIR/tasks.log"
+source "$2"
+psql_run() {
+  local sql
+  sql="$(cat)"
+  { printf 'ARGS:'; printf ' [%s]' "$@"; printf '\nSQL: %s\n' "$sql"; } >>"$APP_DIR/psql.log"
+  case "$sql" in
+    *"RETURNING id, kind"*) printf '%s\n' "$CLAIM" ;;
+    *"core_hosttaskdecision"*) printf '%s\n' "${APPROVALS:-0}" ;;
+    *"RETURNING old.sealed_input"*) printf '%s\n' "${SEALED:-}" ;;
+    *"RETURNING old.payload"*) printf '%s\n' "${PAYLOAD:-}" ;;
+  esac
+  return 0
+}
+process_host_task
+"""
+
+
+def _script(path: Path, body: str) -> None:
+    path.write_text("#!/usr/bin/env bash\n" + body)
+    path.chmod(0o755)
+
+
+@pytest.fixture
+def vm(tmp_path):
+    poc = tmp_path / "infra" / "poc"
+    poc.mkdir(parents=True)
+    shutil.copy(POC / "server_secrets.py", poc / "server_secrets.py")
+    log = tmp_path / "ran.log"
+    record = (
+        f'echo "$(basename "$0") $*" >> "{log}"\n'
+        f'cat > "{tmp_path}/stdin.$$"; cat "{tmp_path}/stdin.$$" >> "{tmp_path}/stdin.log"\n'
+        f'ls "${{HOA_TASK_WORK:-/nonexistent}}" >> "{tmp_path}/work.log" 2>&1 || true\n'
+    )
+    _script(
+        poc / "server-secrets.sh",
+        record
+        + 'if [ "$1" = recovery-kit ]; then\n'
+        + "  printf 'OAK-CREEK-RECOVERY-KIT v1\\nkdf: scrypt n=131072 r=8 p=1\\n"
+        "made: 2026-11-29T10:00Z\\n-----BEGIN ENCRYPTED KIT-----\\nQUJD\\n"
+        '-----END ENCRYPTED KIT-----\\n\' > "$HOA_TASK_WORK/kit.out"\n'
+        + "fi\n"
+        + 'echo "Done: $1."\n',
+    )
+    _script(poc / "file-store-move.sh", record + 'echo "Done: moved."\n')
+    _script(poc / "agent-watchdog.sh", record + 'echo "repaired"\n')
+    _script(poc / "health-timer.sh", record + 'echo "installed"\n')
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    _script(bin_dir / "docker", f'echo "docker $*" >> "{tmp_path}/docker.log"\nexit 0\n')
+    key = tmp_path / "agent-key.pem"
+    pem = ss.keygen(str(key))
+    return tmp_path, key, pem
+
+
+def _seal(pem: str, text: str) -> str:
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import padding
+
+    pub = serialization.load_pem_public_key(pem.encode())
+    blob = pub.encrypt(
+        text.encode(),
+        padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), label=None),
+    )
+    return "v1:" + base64.b64encode(blob).decode()
+
+
+def _run(vm, claim, **extra):
+    root, key, _ = vm
+    env = {
+        "PATH": f"{root}/bin:/usr/bin:/bin",
+        "CLAIM": claim,
+        "HOA_AGENT_KEY": str(key),
+        "HOA_TASK_WORK_ROOT": str(root / "work"),
+        "HOA_HOST_PYTHON": sys.executable,
+        **extra,
+    }
+    result = subprocess.run(  # noqa: S603  # nosec B603
+        [BASH, "-c", HARNESS, "agent", str(root), str(POC / "host-tasks.sh")],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=120,
+    )
+    psql = (root / "psql.log").read_text() if (root / "psql.log").exists() else ""
+    return result, psql
+
+
+def _read(root: Path, name: str) -> str:
+    path = root / name
+    return path.read_text() if path.exists() else ""
+
+
+@needs_bash
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "rotate_secret_key",
+        "rotate_db_password",
+        "rotate_kek",
+        "replace_tunnel_token",
+        "restore_secret_key",
+        "files_remove_local",
+        "recovery_kit",
+        "restore_kit",
+    ],
+)
+def test_guarded_kinds_need_an_approval_on_record(vm, kind):
+    root, _, _ = vm
+    result, psql = _run(vm, f"7|{kind}", APPROVALS="0")
+    assert result.returncode == 0, result.stderr
+    assert "[state=refused]" in psql and "approval" in psql
+    assert _read(root, "ran.log") == ""
+
+
+@needs_bash
+@pytest.mark.parametrize(
+    ("kind", "ran"),
+    [
+        ("rotate_secret_key", "server-secrets.sh rotate-secret-key\n"),
+        ("rotate_db_password", "server-secrets.sh rotate-db-password\n"),
+        ("rotate_kek", "server-secrets.sh rotate-kek\n"),
+        ("tunnel_orphans", "server-secrets.sh tunnel-orphans\n"),
+        ("repair_agent", "agent-watchdog.sh --repair\n"),
+        ("repair_health_timer", "health-timer.sh \n"),
+        ("files_to_r2", "file-store-move.sh to-r2 8\n"),
+        ("files_to_local", "file-store-move.sh to-local 8\n"),
+        ("files_remove_local", "file-store-move.sh remove-local 8\n"),
+    ],
+)
+def test_each_kind_maps_to_a_fixed_command(vm, kind, ran):
+    root, _, _ = vm
+    result, psql = _run(vm, f"8|{kind}", APPROVALS="1")
+    assert result.returncode == 0, result.stderr
+    assert _read(root, "ran.log") == ran
+    assert "[state=succeeded]" in psql
+
+
+@needs_bash
+def test_the_token_is_taken_out_of_the_database_then_given_on_stdin(vm):
+    root, _, pem = vm
+    result, psql = _run(vm, "9|replace_tunnel_token", APPROVALS="1", SEALED=_seal(pem, TOKEN))
+    assert result.returncode == 0, result.stderr
+    assert "SET sealed_input = ''" in psql
+    assert _read(root, "ran.log") == "server-secrets.sh replace-tunnel-token\n"
+    assert _read(root, "stdin.log") == TOKEN
+    # Never on a command line, in the docker calls, the task log or the result.
+    assert TOKEN not in _read(root, "docker.log") and TOKEN not in psql
+    assert TOKEN not in _read(root, "tasks.log")
+    # The work folder is shredded afterwards.
+    assert not list((root / "work").glob("task.*"))
+
+
+@needs_bash
+def test_a_missing_or_foreign_sealed_input_is_refused(vm):
+    root, _, _ = vm
+    _, psql = _run(vm, "10|replace_tunnel_token", APPROVALS="1", SEALED="")
+    assert "[state=refused]" in psql and _read(root, "ran.log") == ""
+    other = ss.keygen(str(root / "other.pem"))
+    _, psql = _run(vm, "11|replace_tunnel_token", APPROVALS="1", SEALED=_seal(other, TOKEN))
+    assert psql.count("[state=refused]") == 2 and _read(root, "ran.log") == ""
+    _, psql = _run(vm, "12|replace_tunnel_token", APPROVALS="1", SEALED="v1:$(id)")
+    assert psql.count("[state=refused]") == 3 and _read(root, "ran.log") == ""
+
+
+@needs_bash
+def test_restore_secret_key_runs_without_a_typed_key(vm):
+    root, _, _ = vm
+    result, _ = _run(vm, "13|restore_secret_key", APPROVALS="1", SEALED="")
+    assert result.returncode == 0, result.stderr
+    assert _read(root, "ran.log") == "server-secrets.sh restore-secret-key\n"
+    assert _read(root, "stdin.log") == ""
+
+
+@needs_bash
+def test_a_recovery_kit_goes_back_as_ciphertext(vm):
+    _, _, pem = vm
+    result, psql = _run(vm, "14|recovery_kit", APPROVALS="1", SEALED=_seal(pem, "a b c d e f"))
+    assert result.returncode == 0, result.stderr
+    assert "UPDATE core_hosttask SET payload = :'kit'" in psql
+    assert "[kit=OAK-CREEK-RECOVERY-KIT v1" in psql
+    assert "a b c d e f" not in psql and "[state=succeeded]" in psql
+
+
+@needs_bash
+def test_restore_kit_gets_the_payload_in_its_work_folder(vm):
+    root, _, pem = vm
+    result, psql = _run(
+        vm,
+        "15|restore_kit",
+        APPROVALS="1",
+        SEALED=_seal(pem, "a b c d e f"),
+        PAYLOAD="OAK-CREEK-RECOVERY-KIT v1",
+    )
+    assert result.returncode == 0, result.stderr
+    assert "SET payload = ''" in psql
+    assert "payload" in _read(root, "work.log")
+    assert _read(root, "stdin.log") == "a b c d e f"
+
+
+@needs_bash
+def test_an_unknown_kind_is_refused(vm):
+    root, _, _ = vm
+    _, psql = _run(vm, "16|rotate_audit_hash_key", APPROVALS="1")
+    assert "[state=refused]" in psql and _read(root, "ran.log") == ""
+
+
+def test_scram_verifier_matches_postgres_format():
+    verifier = ss.scram("TESTONLY-password", salt=b"0123456789abcdef")
+    _, keys = verifier.split("$", 2)[1:]
+    assert verifier.startswith("SCRAM-SHA-256$4096:") and ":" in keys
+    salted = hashlib.pbkdf2_hmac("sha256", b"TESTONLY-password", b"0123456789abcdef", 4096)
+    server = hmac.new(salted, b"Server Key", hashlib.sha256).digest()
+    assert keys.endswith(base64.b64encode(server).decode())
+    assert "TESTONLY-password" not in verifier
+
+
+def test_sealed_input_from_web_opens_with_the_agents_key(tmp_path, db):
+    from django.utils import timezone
+
+    from core import agent_seal
+    from core.models import UpdateStatus
+
+    key = tmp_path / "k.pem"
+    pem = ss.keygen(str(key))
+    assert oct(key.stat().st_mode & 0o777) == "0o600"
+    UpdateStatus.objects.update_or_create(
+        pk=1, defaults={"agent_public_key": pem, "agent_seen_at": timezone.now()}
+    )
+    assert ss.open_sealed(str(key), agent_seal.seal(TOKEN)).decode() == TOKEN
+
+
+# --- Static checks of the new scripts ---------------------------------------------
+
+
+def test_secrets_never_go_on_a_command_line():
+    text = (POC / "server-secrets.sh").read_text()
+    # New values go into .env through env_update (builtins), into Postgres as a
+    # verifier, into web through the container's environment by name.
+    assert 'env_update "$ENV_FILE" DJANGO_SECRET_KEY "$new"' in text
+    assert "-e NEW_CREDENTIALS_KEK web" in text
+    assert "ALTER ROLE CURRENT_USER PASSWORD :'v';" in text
+    assert 'echo "$new' not in text and "echo $new" not in text
+    for line in text.splitlines():
+        if "openssl rand" in line and not line.lstrip().startswith("#"):
+            assert '="$(openssl rand' in line or "rotate_kek_to" in line
+
+
+def test_the_drill_copy_never_opens_saved_keys():
+    drill = (POC / "restore-drill.sh").read_text()
+    assert 'export FILE_STORE_FORCE_LOCAL=true CREDENTIALS_KEK=""' in drill
+
+
+def test_harden_host_installs_the_crypto_library():
+    assert "python3-cryptography" in (POC / "harden-host.sh").read_text()
+
+
+def test_no_move_files_script_remains():
+    assert not (POC / "move-files-to-r2.sh").exists()
+    assert os.path.exists(POC / "file-store-move.sh")

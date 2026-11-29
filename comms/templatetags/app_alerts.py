@@ -9,7 +9,6 @@ register = template.Library()
 
 @register.inclusion_tag("comms/partials/app_alerts.html", takes_context=True)
 def app_alerts_panel(context):
-    from django.conf import settings
 
     from comms import push
 
@@ -19,7 +18,7 @@ def app_alerts_panel(context):
     out["push_on"] = push.available(request)
     out["push_devices"] = push.device_count(user)
     if out["push_on"]:
-        out["vapid_public_key"] = settings.VAPID_PUBLIC_KEY
+        out["vapid_public_key"] = push.public_key()
     return out
 
 

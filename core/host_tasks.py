@@ -168,7 +168,32 @@ TASKS = [
         RESTORE_CONFIRM_TEXT,
         own_page="backup_restore",
     ),
+    TaskSpec(
+        Kind.TEST_ALERT,
+        "Send a test alert",
+        "The server sends a harmless test alert through its own host-security alert path "
+        "to every sysadmin, proving server, portal and email work together. At most once "
+        "every 10 minutes.",
+        "Send a test alert to the sysadmins now?",
+    ),
 ]
+
+TEST_ALERT_COOLDOWN = datetime.timedelta(minutes=10)
+
+
+def _guarded_specs() -> list[TaskSpec]:
+    # Server set-up from the browser (D127): each from its own page, after
+    # a fresh second factor and, for the server's secrets, a board member's
+    # approval (core/browser_ops.py).
+    from core import guarded_tasks
+
+    return [
+        TaskSpec(g.kind, g.label, g.effect, g.effect, own_page=guarded_tasks.page_for(g.kind))
+        for g in guarded_tasks.GUARDED.values()
+    ]
+
+
+TASKS += _guarded_specs()
 BY_KIND = {spec.kind: spec for spec in TASKS}
 
 
@@ -223,6 +248,12 @@ def request_task(
     # service refuses itself, behind the page and the policy.
     demo_mode.refuse_switched(request, error=HostTaskRefused)
     policy.require(actor, "system.run_task")
+    from core.guarded_tasks import GUARDED
+
+    if kind in GUARDED:
+        # Never through the plain Start button: its own page asks for the
+        # second factor, the confirmation and the board's approval (D127).
+        raise HostTaskRefused("Start this from its own page.")
     if kind not in {spec.kind for spec in offered()}:
         raise HostTaskRefused("That task is not offered on this server.")
     if kind == Kind.RESEED_DEMO:
@@ -232,6 +263,12 @@ def request_task(
         dataset, attach_requester = "", False
     if kind == Kind.RESTART_APP:
         check_restart(confirmation)
+    if kind == Kind.TEST_ALERT:
+        last = HostTask.objects.filter(kind=Kind.TEST_ALERT).first()
+        if last and last.requested_at > timezone.now() - TEST_ALERT_COOLDOWN:
+            raise HostTaskRefused(
+                "A test alert was sent a few minutes ago; send another in 10 minutes."
+            )
     if kind == Kind.RESTORE_BACKUP:
         check_restore(request, backup, confirmation)
     else:
@@ -242,6 +279,7 @@ def request_task(
             f"“{BY_KIND[waiting.kind].label if waiting.kind in BY_KIND else 'A task'}” is "
             "already waiting or running. Start another once it has finished."
         )
+    sealed = _pro_token_for_host_security() if kind == Kind.HARDEN_HOST else ""
     try:
         with transaction.atomic():
             task = HostTask.objects.create(
@@ -251,6 +289,7 @@ def request_task(
                 dataset=dataset,
                 attach_requester=attach_requester,
                 backup=backup,
+                sealed_input=sealed,
             )
     except IntegrityError as exc:  # another request got in first
         raise HostTaskRefused(
@@ -268,6 +307,21 @@ def request_task(
 
         task_mail.restore_requested(task)
     return task
+
+
+def _pro_token_for_host_security() -> str:
+    """Re-apply host security attaches Ubuntu Pro with the token saved on
+    Keys and connections (D127), sealed for the agent; "" when there is none
+    or the agent has not published its key (the step then says so)."""
+    from core import agent_seal, credentials
+
+    token = credentials.get("UBUNTU_PRO_TOKEN") or ""
+    if not token:
+        return ""
+    try:
+        return agent_seal.seal(token)
+    except agent_seal.SealError:
+        return ""
 
 
 def check_restore(request, backup: str, confirmation: str) -> None:
@@ -291,6 +345,10 @@ def check_restore(request, backup: str, confirmation: str) -> None:
         raise HostTaskRefused("Choose one of the backup points listed on this page.")
     if point.refusal:
         raise HostTaskRefused(f"That backup cannot be restored here. {point.refusal}")
+
+
+def last_test_alert() -> HostTask | None:
+    return HostTask.objects.filter(kind=Kind.TEST_ALERT).select_related("requested_by").first()
 
 
 def last_restart() -> HostTask | None:

@@ -80,6 +80,36 @@ UPDATE core_updatestatus
    SET host_security = host_security || jsonb_build_object('tunnel', :'ts', 'tunnel_extra', :'te')
  WHERE id = 1;
 SQL
+# Extra tunnel connectors (D127): containers from a cloudflared image that are
+# not the portal's own, plus a cloudflared service on the host. A count only.
+TUNNEL_ORPHANS="$(bash "$APP_DIR/infra/poc/server-secrets.sh" tunnel-orphan-count 2>/dev/null | tr -cd '0-9' | cut -c1-3)" || TUNNEL_ORPHANS=0
+if systemctl is-active --quiet cloudflared.service 2>/dev/null; then TUNNEL_ORPHANS=$(( ${TUNNEL_ORPHANS:-0} + 1 )); fi
+psql_run -v orphans="${TUNNEL_ORPHANS:-0}" >/dev/null 2>&1 <<'SQL' || true
+UPDATE core_updatestatus
+   SET host_security = host_security || jsonb_build_object('tunnel_orphans', :'orphans')
+ WHERE id = 1;
+SQL
+# The agent's public key for secrets typed in the browser (D127).
+publish_agent_key
+
+# A restart the kernel or security updates wait for (D127): yes/no, since
+# when (epoch seconds) and how many packages; Ubuntu Pro and Livepatch as
+# words. Values reduced to safe characters, through psql variables.
+REBOOT=no; REBOOT_SINCE=""; REBOOT_PKGS=0
+if [ -f /var/run/reboot-required ]; then
+  REBOOT=yes
+  REBOOT_SINCE="$(stat -c %Y /var/run/reboot-required 2>/dev/null | tr -cd '0-9')"
+  REBOOT_PKGS="$(sort -u /var/run/reboot-required.pkgs 2>/dev/null | grep -c . || true)"
+fi
+read -r PRO_STATE LIVE_STATE KERNEL_STATE <<<"$(pro_states)"
+psql_run -v rb="$REBOOT" -v rs="$REBOOT_SINCE" -v rp="${REBOOT_PKGS//[^0-9]/}" \
+  -v pro="$PRO_STATE" -v lp="$LIVE_STATE" -v kp="$KERNEL_STATE" >/dev/null 2>&1 <<'SQL' || true
+UPDATE core_updatestatus
+   SET host_security = host_security || jsonb_build_object(
+         'reboot', :'rb', 'reboot_since', :'rs', 'reboot_pkgs', :'rp',
+         'pro', :'pro', 'livepatch_state', :'lp', 'kernel_patch', :'kp')
+ WHERE id = 1;
+SQL
 
 # The outbound firewall for the containers (D101): one word and a count from
 # hoa-egress-firewall status (lib.sh egress_firewall_state checks the shape),

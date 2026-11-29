@@ -66,7 +66,9 @@ if grep -q '^DOCUMENT_SCANNER=none' .env; then
   sed -i 's/^DOCUMENT_SCANNER=none/DOCUMENT_SCANNER=clamd/' .env
   NEEDS_RESCAN=1
 fi
-# The local file store is used unless .env points at Cloudflare R2.
+# The local file store is used unless .env points at Cloudflare R2 (an empty
+# COMPOSE_PROFILES line, written after "Remove the local copies" in the
+# portal, D127, is kept: add_setting adds only a missing line).
 if ! grep -qE '^S3_ENDPOINT_URL=https://[^ ]*r2\.cloudflarestorage\.com' .env; then
   add_setting COMPOSE_PROFILES local-store
 fi
@@ -120,31 +122,10 @@ if [ -e /etc/systemd/system/hoa-cloudflared-update.timer ]; then
 fi
 
 echo "==> Installing the update agent (System status: update available / install)"
-cat > /etc/systemd/system/hoa-portal-agent.service <<UNIT
-[Unit]
-Description=HOA portal update agent (checks GitHub; installs updates requested on System status)
-After=docker.service
-Requires=docker.service
-
-[Service]
-Type=oneshot
-ExecStart=/usr/bin/bash $APP_DIR/infra/poc/portal-agent.sh
-TimeoutStartSec=30min
-UNIT
-cat > /etc/systemd/system/hoa-portal-agent.timer <<'UNIT'
-[Unit]
-Description=Run the HOA portal update agent every minute
-
-[Timer]
-OnBootSec=2min
-OnUnitInactiveSec=1min
-AccuracySec=10s
-
-[Install]
-WantedBy=timers.target
-UNIT
-systemctl daemon-reload
-systemctl enable --now hoa-portal-agent.timer >/dev/null
+install_agent_units "$APP_DIR"
+# The health check timer also watches the agent (D127, agent-watchdog.sh):
+# installed or refreshed on every start, so an update brings it.
+bash "$APP_DIR/infra/poc/health-timer.sh" >/dev/null
 
 "${COMPOSE[@]}" ps --format 'table {{.Service}}\t{{.Status}}'
 if [ "${NEEDS_RESCAN:-0}" = "1" ]; then

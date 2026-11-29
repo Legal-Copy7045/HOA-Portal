@@ -105,11 +105,7 @@ def test_env_add_missing_never_glues_onto_a_last_line_without_newline(tmp_path):
 
 
 def _scripts() -> list[Path]:
-    return sorted(
-        p
-        for p in POC.glob("*.sh")
-        if p.name.startswith(("set-", "setup-")) or p.name == "move-files-to-r2.sh"
-    )
+    return sorted(p for p in POC.glob("*.sh") if p.name.startswith(("set-", "setup-")))
 
 
 def _written_keys(text: str) -> set[str]:

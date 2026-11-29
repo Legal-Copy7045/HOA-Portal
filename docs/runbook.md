@@ -31,6 +31,22 @@ alias dc='docker compose -f docker-compose.yml -f docker-compose.tunnel.yml'
   Stripe and Teller changes wait for another board member's approval, and
   their account is pinned. The set-*.sh scripts below still work as an
   optional fallback; a value saved in the portal wins over `.env`.
+- Since D127 the server's own secrets are changed in the portal, never in a
+  console: Server tasks -> Rotate the Django secret key, Rotate the database
+  passwords, Rotate the key-encryption key, Replace the Cloudflare tunnel
+  token, Bring back an earlier secret key (a vote that cannot close after a
+  ballot-pool key error). A board member who did not ask approves each; the
+  agent makes the new value on the server. Afterwards download a new
+  recovery kit (Server tasks -> Recovery kit): it holds the backup key and
+  CREDENTIALS_KEK, encrypted with your passphrase, for the password manager.
+- Recovering on a new server: run the one-time install command, sign in,
+  Server tasks -> Restore from a recovery kit (the kit file and its
+  passphrase), Keys and connections -> Off-site backups (the bucket keys),
+  then Server tasks -> Restore from a backup.
+- If System status says neither the update agent nor the health check timer
+  answers, System status -> Repair shows the install command with --repair
+  (sysadmins only): run it in the VM console; it repairs and changes nothing
+  that is set up.
 - `CREDENTIALS_KEK` (created in `.env` by make-env.sh, or by start-portal.sh
   on the first start of 0.44.0) unlocks those saved keys. Copy it into the
   HOA password manager with `DJANGO_SECRET_KEY`, apart from the backups:

@@ -85,6 +85,15 @@ def _host_security(states):
     return rows
 
 
+def host_security_rows():
+    """The Host security card's rows from the agent's last report (D127
+    Repair page), or None."""
+    from core.models import UpdateStatus
+
+    status = UpdateStatus.objects.filter(pk=1).first()
+    return _host_security(status.host_security if status else {})
+
+
 def next_update_window(now=None):
     """The next UPDATE_NIGHTLY_HOUR:00 in the site's time zone (D38)."""
     import datetime
@@ -385,8 +394,33 @@ def system_status(request):
             **_server_errors_context(),
             **_monitoring_context(),
             "key_changes": _key_changes(),
+            **_browser_ops_context(request),
         },
     )
+
+
+def _browser_ops_context(request) -> dict:
+    """D127: the channels to the server (a Repair link when one is missing),
+    extra tunnel connectors, the recovery kit's state, open guarded requests."""
+    from core import browser_ops, credential_checks, host_tasks, recovery_kit
+
+    try:
+        return {
+            "channels": browser_ops.server_channels(),
+            "kit": recovery_kit.status(),
+            "ops_waiting": list(browser_ops.pending()[:5]),
+            "reboot": browser_ops.reboot_status(),
+            "test_alert": host_tasks.last_test_alert(),
+            "agent_ok": host_tasks.agent_ok(),
+            "livepatch": credential_checks.livepatch_state(),
+        }
+    except Exception as exc:  # a status read never breaks the page
+        import logging
+
+        logging.getLogger(__name__).warning(
+            "system_status.browser_ops", extra={"exc_type": type(exc).__name__}
+        )
+        return {}
 
 
 def _key_changes() -> list:

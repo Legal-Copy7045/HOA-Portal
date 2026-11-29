@@ -41,6 +41,8 @@ write_exec() {
 [ "$(id -u)" -eq 0 ] || { echo "Run with sudo." >&2; exit 1; }
 SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
 APP_DIR="$(cd "$(dirname "$SCRIPT_PATH")/../.." && pwd)"
+# shellcheck source=infra/poc/lib.sh
+source "$APP_DIR/infra/poc/lib.sh"  # pro_attach_with_token_file (D127)
 APP_USER="$(stat -c %U "$APP_DIR")"
 APP_HOME="$(getent passwd "$APP_USER" | cut -d: -f6)"
 KEY_FILE="${HOA_BACKUP_KEY:-/root/hoa-backup.key}"
@@ -50,7 +52,10 @@ export DEBIAN_FRONTEND=noninteractive
 
 echo "==> 1. Automatic security updates"
 apt-get update -qq
-apt-get install -y -qq --no-install-recommends unattended-upgrades apt-listchanges python3 >/dev/null
+# python3-cryptography: the server agent opens secrets sealed to it in the
+# browser and makes recovery kits with it (D127, infra/poc/server_secrets.py).
+apt-get install -y -qq --no-install-recommends unattended-upgrades apt-listchanges python3 \
+  python3-cryptography >/dev/null
 cat > /etc/apt/apt.conf.d/20auto-upgrades <<'CONF'
 APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";
@@ -65,8 +70,15 @@ systemctl enable --now apt-daily-upgrade.timer >/dev/null
 # Ubuntu Pro, when attached: ESM security updates arrive through the same
 # automatic updates (Ubuntu's defaults already include them); Livepatch
 # applies kernel fixes without a reboot.
-if command -v pro >/dev/null 2>&1 && pro status --format json 2>/dev/null | grep -q '"attached": *true'; then
+# The token saved on Keys and connections (D127) comes from the server
+# agent as a root-only file (HOA_TASK_INPUT) when this runs as a server task.
+if [ -n "${HOA_TASK_INPUT:-}" ] && [ -s "${HOA_TASK_INPUT}" ]; then
+  pro_attach_with_token_file "$HOA_TASK_INPUT" && echo "    Ubuntu Pro attached with the portal's token; Livepatch on." \
+    || echo "    (Ubuntu Pro / Livepatch with the portal's token failed; see Keys and connections, Ubuntu Pro / Livepatch)"
+elif command -v pro >/dev/null 2>&1 && pro status --format json 2>/dev/null | grep -q '"attached": *true'; then
   pro enable livepatch --assume-yes >/dev/null 2>&1 || echo "    (Livepatch could not be enabled; see: pro status)"
+else
+  echo "    (Ubuntu Pro is not attached: save a token on Keys and connections, Ubuntu Pro / Livepatch)"
 fi
 
 echo "==> 2. Audit log for sensitive files (auditd)"

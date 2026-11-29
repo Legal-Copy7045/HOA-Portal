@@ -368,9 +368,33 @@ def _server_status():
         "usps": usps,
         "bounce": bounce,
         "vendor_key": _vendor_key_ready(),
-        "sms": getattr(settings, "SMS_PROVIDER", "none") != "none",
+        "sms": _sms_ready(),
         "file_store_r2": _file_store_is_r2(),
+        **_browser_ops_status(),
     }
+
+
+def _sms_ready() -> bool:
+    from django.conf import settings
+
+    from core import credentials
+
+    return (credentials.get("SMS_PROVIDER") or getattr(settings, "SMS_PROVIDER", "none")) != "none"
+
+
+def _browser_ops_status() -> dict:
+    """D127: the recovery kit's state, the channels to the server, the
+    agent's key (for typed secrets); names and states only."""
+    from core import agent_seal, browser_ops, recovery_kit
+
+    try:
+        return {
+            "kit": recovery_kit.status(),
+            "channels": browser_ops.server_channels(),
+            "seal_ready": agent_seal.available(),
+        }
+    except Exception:  # a status read never breaks the wizard
+        return {}
 
 
 def _key_services(step_key: str) -> list[dict]:
@@ -411,6 +435,10 @@ def _file_store_is_r2() -> bool:
 
     from django.conf import settings
 
+    from core import file_store
+
+    if file_store.on_r2():  # moved from Server tasks (D127)
+        return True
     options = settings.STORAGES.get("default", {}).get("OPTIONS", {})
     host = urlsplit(options.get("endpoint_url") or "").hostname or ""
     return host.endswith(".r2.cloudflarestorage.com")
@@ -966,7 +994,19 @@ def _feature_line(key, states_, stored):
 
 
 def _review(request, s, run, states):
+    from core import policy as core_policy
+    from core import recovery_kit
+
     if request.method == "POST":
+        # The last step (D127, owner 2026-11-29): setup ends only once a
+        # recovery kit is saved or "I'll do this later" is ticked.
+        ok, why = recovery_kit.setup_may_end()
+        if not ok and request.POST.get("defer_kit") == "on":
+            recovery_kit.defer(request.user, request=request)
+            ok = True
+        if not ok:
+            messages.error(request, why)
+            return redirect(reverse("setup_step", args=["review"]) + "#review-recovery-kit")
         run = setup.finish_run(actor=request.user, request=request)
         messages.success(
             request,
@@ -994,5 +1034,7 @@ def _review(request, s, run, states):
             flagged=flagged,
             finished=setup.finished(run),
             not_done=[sec for sec in sections if sec["state"] != "completed"],
+            kit=recovery_kit.status(),
+            can_make_kit=core_policy.can(request.user, "system.run_task"),
         ),
     )

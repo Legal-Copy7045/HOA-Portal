@@ -247,6 +247,7 @@ def validate(service_key: str, values: dict, *, merged: dict) -> list[str]:
         problems.append("That does not look like a Teller Application ID (app_...).")
     if service_key == "teller":
         problems += _teller_files(merged)
+    problems += _d127_problems(service_key, values, merged)
     model = values.get("GEMINI_MODEL")
     if model and not re.match(r"^[a-z0-9][a-z0-9.-]{1,79}$", model):
         problems.append("The model name may use lower-case letters, digits, dots and dashes.")
@@ -488,7 +489,258 @@ def _vendor_key() -> TestResult:
     return passed("A test value was encrypted and opened.")
 
 
+_BUCKET = re.compile(r"^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$")
+_E164 = re.compile(r"^\+[1-9][0-9]{6,14}$")
+
+
+def _https_endpoint_problem(url: str) -> str:
+    from urllib.parse import urlsplit
+
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError:
+        return "must be a plain https:// address"
+    if parts.scheme != "https" or not parts.hostname or parts.path not in ("", "/"):
+        return "must be an https:// address with no path"
+    if port not in (None, 443) or parts.username or parts.query or parts.fragment:
+        return "must be a plain https:// address"
+    return host_problem(parts.hostname.lower())
+
+
+def _d127_problems(service_key: str, values: dict, merged: dict) -> list[str]:
+    """Checks for the D127 services: endpoints are public https hosts (the
+    test connects from inside the portal), names have their shapes."""
+    problems: list[str] = []
+    url = values.get("BACKUP_S3_ENDPOINT_URL")
+    if url:
+        problem = _https_endpoint_problem(url)
+        if problem:
+            problems.append(f"The endpoint {problem}.")
+    for name in ("BACKUP_S3_BUCKET", "R2_FILES_BUCKET"):
+        if values.get(name) and not _BUCKET.match(values[name]):
+            problems.append(f"{credentials.FIELDS[name].label}: that isn't a valid bucket name.")
+    if values.get("R2_ACCOUNT_ID") and not re.match(r"^[0-9a-f]{32}$", values["R2_ACCOUNT_ID"]):
+        problems.append("The Cloudflare account ID is 32 letters and digits (0-9, a-f).")
+    files = merged.get("R2_FILES_BUCKET") if service_key == "file_store_r2" else ""
+    if files and files == credentials.get("BACKUP_S3_BUCKET"):
+        problems.append("Use a different bucket from the off-site backups.")
+    backups = merged.get("BACKUP_S3_BUCKET") if service_key == "offsite_backup" else ""
+    if backups and backups == credentials.get("R2_FILES_BUCKET"):
+        problems.append("Use a different bucket from the portal's files.")
+    sid = values.get("SMS_ACCOUNT_SID")
+    if sid and not re.match(r"^AC[0-9a-f]{32}$", sid):
+        problems.append("A Twilio Account SID is AC and 32 letters and digits (0-9, a-f).")
+    if values.get("SMS_FROM") and not _E164.match(values["SMS_FROM"]):
+        problems.append("The sending number must be in +1... form.")
+    if values.get("SMS_TEST_TO") and not _E164.match(values["SMS_TEST_TO"]):
+        problems.append("The test number must be in +1... form.")
+    token = values.get("UBUNTU_PRO_TOKEN")
+    if token and not re.match(r"^[A-Za-z0-9]{16,64}$", token):
+        problems.append("An Ubuntu Pro token is 16 to 64 letters and digits.")
+    if service_key == "payments_live" and values.get("PAYMENTS_LIVE_ALLOWED") == "true":
+        from core import browser_ops
+
+        if browser_ops.setup_mode():
+            problems.append("Live payments cannot be allowed while the portal is in setup mode.")
+        if settings.DEPLOYMENT_STAGE != "production":
+            problems.append("Live payments are allowed only on the production portal.")
+    return problems
+
+
+def s3_client(endpoint: str, key_id: str, secret: str, region: str = "auto"):
+    import boto3
+    from botocore.config import Config
+
+    return boto3.client(
+        "s3",
+        endpoint_url=endpoint,
+        aws_access_key_id=key_id,
+        aws_secret_access_key=secret,
+        region_name=region or "auto",
+        config=Config(
+            request_checksum_calculation="when_required",
+            response_checksum_validation="when_required",
+            connect_timeout=8,
+            read_timeout=15,
+            retries={"max_attempts": 1},
+        ),
+    )
+
+
+def s3_code(exc) -> str:
+    response = getattr(exc, "response", None) or {}
+    return ((response.get("Error") or {}).get("Code") or type(exc).__name__)[:40]
+
+
+PROBE_BODY = b"connection test: no data\n"
+
+
+def _bucket_round_trip(client, bucket: str) -> TestResult | None:
+    """List, then write, read and delete a probe outside backups/ (never
+    under the lock). None when it all worked."""
+    import uuid
+
+    key = f"connection-test/probe-{uuid.uuid4().hex}.txt"
+    try:
+        client.list_objects_v2(Bucket=bucket, MaxKeys=1)
+    except Exception as exc:
+        return failed("list", f"Listing the bucket failed ({s3_code(exc)}).")
+    try:
+        client.put_object(Bucket=bucket, Key=key, Body=PROBE_BODY)
+        body = client.get_object(Bucket=bucket, Key=key)["Body"].read()
+    except Exception as exc:
+        return failed("write", f"Writing to the bucket failed ({s3_code(exc)}).")
+    try:
+        client.delete_object(Bucket=bucket, Key=key)
+    except Exception as exc:
+        return failed("delete", f"The probe could not be removed again ({s3_code(exc)}).")
+    if body != PROBE_BODY:
+        return failed("read", "The probe read back differently.")
+    return None
+
+
+def lock_state(client, bucket: str) -> str:
+    """The bucket's default object lock as the S3 API reports it: "off",
+    "unknown" (the provider does not say) or "on: <mode>, <days> days"."""
+    try:
+        conf = client.get_object_lock_configuration(Bucket=bucket)
+    except Exception as exc:
+        code = s3_code(exc)
+        if code in ("ObjectLockConfigurationNotFoundError", "NoSuchObjectLockConfiguration"):
+            return "off"
+        return "unknown"
+    conf = conf.get("ObjectLockConfiguration") or {}
+    if conf.get("ObjectLockEnabled") != "Enabled":
+        return "off"
+    rule = (conf.get("Rule") or {}).get("DefaultRetention") or {}
+    if not rule:
+        return "on"
+    days = rule.get("Days") or (rule.get("Years") or 0) * 365
+    return f"on: {str(rule.get('Mode', '')).lower() or 'mode not set'}, {days} days"
+
+
+def offsite_client():
+    return s3_client(
+        credentials.get("BACKUP_S3_ENDPOINT_URL"),
+        credentials.get("BACKUP_S3_ACCESS_KEY_ID"),
+        credentials.get("BACKUP_S3_SECRET_ACCESS_KEY"),
+        credentials.get("BACKUP_S3_REGION"),
+    )
+
+
+def _offsite_backup() -> TestResult:
+    client = offsite_client()
+    bucket = credentials.get("BACKUP_S3_BUCKET")
+    problem = _bucket_round_trip(client, bucket)
+    if problem:
+        return problem
+    lock = lock_state(client, bucket)
+    words = {
+        "off": "Object lock is off: turn it on below where the provider allows it, or add a "
+        "bucket lock rule on backups/ in the provider's dashboard, then run Check the "
+        "off-site lock on Server tasks.",
+        "unknown": "The provider does not report object lock through this API (Cloudflare R2 "
+        "uses bucket lock rules): Check the off-site lock on Server tasks proves it.",
+    }.get(lock, f"Object lock is {lock}.")
+    return passed(f"The bucket was listed, and a probe written, read and deleted. {words}")
+
+
+def _file_store_r2() -> TestResult:
+    account = credentials.get("R2_ACCOUNT_ID")
+    client = s3_client(
+        f"https://{account}.r2.cloudflarestorage.com",
+        credentials.get("R2_ACCESS_KEY_ID"),
+        credentials.get("R2_SECRET_ACCESS_KEY"),
+    )
+    problem = _bucket_round_trip(client, credentials.get("R2_FILES_BUCKET"))
+    return problem or passed("The bucket was listed, and a probe written, read and deleted.")
+
+
+def _sms() -> TestResult:
+    from comms import sms
+
+    provider = sms.TwilioProvider()
+    if not provider.available:
+        return failed("not_configured", "The Account SID, auth token and number are needed.")
+    to = credentials.typed("SMS_TEST_TO")
+    if not to:
+        if provider.check_account():
+            return passed("Twilio accepted the credentials; no text was sent.")
+        return failed("refused", "Twilio refused the Account SID or the auth token.")
+    result = provider.send(to, "Test text from the HOA portal: text alerts are set up.")
+    if result.ok:
+        return passed("Twilio accepted a test text to the number you entered.")
+    return failed("refused", "Twilio refused the test text (check the credentials and number).")
+
+
+def _push() -> TestResult:
+    from comms import webpush
+
+    try:
+        webpush.private_key_from_b64u(credentials.get("VAPID_PRIVATE_KEY"))
+        webpush.b64u_decode(credentials.get("VAPID_PUBLIC_KEY"))
+    except Exception:
+        return failed("format", "The push keys are not a valid pair.")
+    return passed("The push key pair is valid.")
+
+
+def _payments_live() -> TestResult:
+    allowed = str(credentials.get("PAYMENTS_LIVE_ALLOWED")).lower() == "true"
+    return passed(
+        "Live payments would be allowed (production, not in setup mode)."
+        if allowed
+        else "Live payments stay refused."
+    )
+
+
+def livepatch_state() -> dict:
+    """Ubuntu Pro and Livepatch as the server's agent last reported them
+    (``pro status``, ``canonical-livepatch status``): words only."""
+    from core.models import UpdateStatus
+
+    status = UpdateStatus.objects.filter(pk=1).first()
+    states = (status.host_security if status else None) or {}
+    states = states if isinstance(states, dict) else {}
+
+    def word(key):
+        value = str(states.get(key) or "")
+        return value if re.fullmatch(r"[a-z-]{1,30}", value) else ""
+
+    pro, live, kernel = word("pro"), word("livepatch_state"), word("kernel_patch")
+    if not pro:
+        label = "not reported"
+    elif pro != "attached":
+        label = "not attached"
+    elif live == "enabled":
+        label = "on"
+    else:
+        label = "off"
+    return {"pro": pro, "livepatch": live, "kernel": kernel, "label": label}
+
+
+def _livepatch() -> TestResult:
+    st = livepatch_state()
+    where = (
+        "The server has not reported Ubuntu Pro yet."
+        if st["label"] == "not reported"
+        else f"On the server now: Ubuntu Pro {st['pro'] or 'unknown'}, Livepatch "
+        f"{st['livepatch'] or 'unknown'}"
+        + (f", kernel {st['kernel']}" if st["kernel"] else "")
+        + "."
+    )
+    return passed(
+        "The token has the right form (Ubuntu checks it when the server attaches). " + where
+    )
+
+
 TESTERS = {
+    "livepatch": _livepatch,
+    "offsite_backup": _offsite_backup,
+    "file_store_r2": _file_store_r2,
+    "sms": _sms,
+    "push": _push,
+    "payments_live": _payments_live,
     "smtp2go": _smtp2go,
     "smtp": _smtp,
     "stripe": _stripe,

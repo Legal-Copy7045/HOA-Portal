@@ -536,3 +536,85 @@ egress_firewall_state() {
     echo "unknown 0"
   fi
 }
+
+# install_agent_units <app dir>: the update agent's service and its
+# one-minute timer, (re)written and started (start-portal.sh, and the health
+# timer's watchdog when the agent has stopped, D127).
+install_agent_units() {
+  local APP_DIR="$1"
+cat > /etc/systemd/system/hoa-portal-agent.service <<UNIT
+[Unit]
+Description=HOA portal update agent (checks GitHub; installs updates requested on System status)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash $APP_DIR/infra/poc/portal-agent.sh
+TimeoutStartSec=30min
+UNIT
+cat > /etc/systemd/system/hoa-portal-agent.timer <<'UNIT'
+[Unit]
+Description=Run the HOA portal update agent every minute
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=1min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target
+UNIT
+systemctl daemon-reload
+systemctl enable --now hoa-portal-agent.timer >/dev/null
+}
+
+# pro_states: "<pro> <livepatch> <kernel>" as three words (D127):
+# attached|not-attached|absent, enabled|disabled|unknown, and Livepatch's
+# kernel patch state (applied, nothing-to-apply, ...) or unknown.
+pro_states() {
+  local pro=absent live=unknown kernel=unknown json
+  if command -v pro >/dev/null 2>&1; then
+    json="$(timeout 20 pro status --format json 2>/dev/null)" || json=""
+    read -r pro live <<<"$(python3 -I -c '
+import json, sys
+try:
+    d = json.loads(sys.stdin.read() or "{}")
+except ValueError:
+    d = {}
+live = next((s.get("status", "unknown") for s in d.get("services", []) if s.get("name") == "livepatch"), "unknown")
+print("attached" if d.get("attached") else "not-attached", live or "unknown")
+' <<<"$json" 2>/dev/null)" || true
+  fi
+  if command -v canonical-livepatch >/dev/null 2>&1; then
+    kernel="$(timeout 20 canonical-livepatch status 2>/dev/null | grep -m1 -oE 'patchState: *[a-z-]+' | awk '{ print $2 }')" || kernel=""
+  fi
+  printf '%s %s %s\n' "$(tr -cd 'a-z-' <<<"${pro:-absent}" | cut -c1-30)" \
+    "$(tr -cd 'a-z-' <<<"${live:-unknown}" | cut -c1-30)" "$(tr -cd 'a-z-' <<<"${kernel:-unknown}" | cut -c1-30)"
+}
+
+# pro_attach_with_token_file <file>: attach Ubuntu Pro with the token in
+# <file> (from the portal, sealed for the agent, D127) and turn Livepatch on.
+# The token goes to pro in an attach-config file (root only), never on a
+# command line; the file is shredded afterwards.
+pro_attach_with_token_file() {
+  local file="$1" token cfg rc=0
+  command -v pro >/dev/null 2>&1 || { echo "Ubuntu Pro's client (pro) is not installed." >&2; return 1; }
+  IFS= read -r token <"$file" || true
+  token="${token//[[:space:]]/}"
+  [[ "$token" =~ ^[A-Za-z0-9]{16,64}$ ]] || { echo "Refusing: not an Ubuntu Pro token." >&2; return 3; }
+  cfg="$(mktemp "$(dirname "$file")/pro-attach.XXXXXX")"; chmod 600 "$cfg"
+  printf 'token: %s\nenable_services:\n  - livepatch\n' "$token" >"$cfg"
+  unset token
+  if ! pro status --format json 2>/dev/null | grep -q '"attached": *true'; then
+    timeout 300 pro attach --attach-config "$cfg" >/dev/null 2>&1 || rc=$?
+  fi
+  shred -u "$cfg" 2>/dev/null || rm -f "$cfg"
+  [ "$rc" -eq 0 ] || { echo "ERROR: Ubuntu Pro did not accept the token (exit $rc); see pro status." >&2; return 1; }
+  # Already enabled is fine: `pro enable` fails then (the false "could not be
+  # enabled" fixed on the main branch), so ask first.
+  read -r _ live _ <<<"$(pro_states)"
+  [ "$live" = enabled ] && return 0
+  timeout 300 pro enable livepatch --assume-yes >/dev/null 2>&1 \
+    || { echo "ERROR: Livepatch could not be enabled; see pro status." >&2; return 1; }
+}

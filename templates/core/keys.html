@@ -21,11 +21,11 @@
     <div class="inline-form"><a class="btn secondary small" href="{% url 'keys_service' info.service.key %}">{% if info.service.generated %}Make or rotate…{% else %}Change…{% endif %}</a></div>
   </section>{% endfor %}
 
-  <section class="card" id="server-only"><h2>Set on the server at install</h2>
-    <p class="small muted">These stay in the server's .env: the portal needs them before it can start or read this page, or they must not depend on the database. Nothing to do here when they are set.</p>
-    <ul class="list">{% for r in server_only %}<li><div class="grow"><div class="title">{{ r.label }}</div>
-      <div class="small muted">{{ r.why }}{% if r.visible and not r.set %} <strong>Missing.</strong> {{ r.todo }}{% elif not r.visible %} {{ r.todo }}{% endif %}</div></div>
+  <section class="card" id="server-only"><h2>The server's own secrets</h2>
+    <p class="small muted">These live only in the server's settings: the portal needs them before it can start or read this page, or they must not depend on the database. They are changed from Server tasks: the server's agent makes the new value and writes it there; this page never sees it. Changes need a board member's approval and the board is told.</p>
+    <ul class="list">{% for r in server_only %}<li data-server-only="{{ r.name }}"><div class="grow"><div class="title">{{ r.label }}</div>
+      <div class="small muted">{{ r.why }}{% if r.visible and not r.set %} <strong>Missing.</strong>{% endif %}{% if r.url %} <a href="{{ r.url }}">{{ r.todo }}</a>.{% endif %}</div></div>
       {% if r.visible %}<span class="status tone-{% if r.set %}success{% else %}warning{% endif %}">{% if r.set %}Set{% else %}Missing{% endif %}</span>{% endif %}</li>{% endfor %}</ul>
-    <p class="small muted">The server scripts (infra/poc/set-*.sh) still work as an optional fallback: a value saved here wins over the same setting in .env. Anything that genuinely needs the portal restarted: <a href="{% url 'system_restart' %}">Restart the portal</a>.</p>
+    <p class="small muted">Anything that genuinely needs the portal restarted: <a href="{% url 'system_restart' %}">Restart the portal</a>. Keep a current <a href="{% url 'recovery_kit' %}">recovery kit</a> in the password manager.</p>
   </section>
 {% endblock %}
