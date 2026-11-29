@@ -334,6 +334,10 @@ def test_a_photo_is_served_only_once_approved_and_to_signed_in_residents_only(cl
         resp["Cache-Control"] == "private, no-store" and resp["X-Content-Type-Options"] == "nosniff"
     )
     assert "attachment" not in resp.get("Content-Disposition", "")
+    # The browser's image viewer may style itself; nothing can run (as the logo, D126).
+    csp = resp["Content-Security-Policy"]
+    assert "default-src 'none'" in csp and "sandbox" in csp and "script-src" not in csp
+    assert "style-src 'unsafe-inline'" in csp
     assert _get(client, w["owner_b"], url + "?view=thumb").status_code == 200
 
 

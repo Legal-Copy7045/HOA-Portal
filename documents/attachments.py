@@ -193,7 +193,13 @@ def serve(request, obj, attachment_id: int, *, exclude_labels=(), inline: bool =
     )
     response["Cache-Control"] = "private, no-store"
     response["X-Content-Type-Options"] = "nosniff"
-    response["Content-Security-Policy"] = "default-src 'none'; sandbox"
+    # A picture opened on its own address is shown in the browser's image viewer,
+    # which styles itself inline; it can still run nothing (as the logo, D126).
+    response["Content-Security-Policy"] = (
+        "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+        if inline
+        else "default-src 'none'; sandbox"
+    )
     return response
 
 
