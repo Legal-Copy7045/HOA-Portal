@@ -25,8 +25,10 @@ the board records its own value on Community settings, which then shows
 
 Never relaxed at any level (code floors, :data:`ALWAYS_TWO`): granting
 sysadmin; seating a board member outside an election; an MFA reset of
-another person and any board-accelerated account recovery; Stripe and SimpleFIN
-key changes and moving the pinned payment account (with its 72-hour wait);
+another person and any board-accelerated account recovery; SimpleFIN key
+changes, a change of Stripe keys already in use (D135: the first keys and
+switching live payments on are one sysadmin's) and moving the pinned payment
+account (with its 72-hour wait);
 any payment, check, refund, disbursement or reimbursement that benefits a
 board member or their own home (D66 own matters); reopening a closed
 accounting period; lowering the security level itself; keeping fewer backups
@@ -131,8 +133,9 @@ ALWAYS_TWO: tuple[str, ...] = (
     "Seating a board member outside an election (community.services.propose_board_seat)",
     "Resetting another person's two-step sign-in (accounts.mfa_reset)",
     "Any board-accelerated account recovery (owner recoveries always wait, D58)",
-    "Stripe and SimpleFIN key changes, and moving the pinned payment account with its 72-hour "
-    "wait (core.credentials)",
+    "SimpleFIN key changes, a change of Stripe keys already in use (confirmed in person; the first "
+    "keys and switching live payments on are one sysadmin's, D135), and moving the pinned "
+    "payment account with its 72-hour wait (core.credentials)",
     "Any payment, check, refund, disbursement or reimbursement that benefits a board member or "
     "their own home (D66, core.conflicts)",
     "Reopening a closed accounting period (ledger.books.periods.decide_reopen)",

@@ -665,3 +665,12 @@
   check: "On the POC VM, Backup schedule refuses fewer than 7 daily, 4 weekly or 3 monthly backups; saving 7/4/3 asks for a board member, who sees it on Security level (notices) and in My items, and it applies only after the 48-hour notice; Remove old backups never removes one of the newest 7 or the newest of the last 7 days, 4 weeks and 3 months, and removes nothing while /var/backups/hoa-portal/HOLD exists (EXP-001, SEC-004)."
   steps: "POC VM: sysadmin with a fresh passkey check -> Server tasks -> Backup schedule; board member -> Security level; then `sudo touch` the HOLD file, run Remove old backups, read its result, remove the file."
   last: ""
+- key: decisions waiting for you on a phone
+  check: "With a board seat proposal, a sysadmin nomination, a sign-in reset, a security level lowering and an invoice waiting, Decisions waiting for you (from the dashboard, My items and the board agenda) shows each under its kind with the same count as the dashboard; choosing approve or decline and confirming once with a passkey records the batch kinds, granting sysadmin asks for a new check when the last one is older than 5 minutes; the sign-in reset has its own Approve and show code button and the code shows once; the nominee and the person whose sign-in is reset see their item as Recused; the page reads well on a phone (D134)."
+  steps: "POC, fictional data, three board logins with passkeys; Dashboard -> Decisions waiting for you; repeat on a phone."
+  last: ""
+- key: stripe key change confirmed in person
+  check: "A sysadmin enters the first Stripe test key: in use at once, the board told; replacing it with another key of the same account emails every board member 'Unusual activity: confirm in person'; another board member opens the change, sees the warning, cannot confirm without the tick, confirms with the tick and a passkey and the new key is in use at once; the initiator sees 'another board member has to decide'; on the production VM only, the first live key after a test key emails 'Live payments switched on' (D135)."
+  steps: "POC, fictional Stripe test-mode account, a sysadmin and two board logins with passkeys; System status -> Keys and connections -> Online payments (Stripe); the board mailboxes."
+  last: ""
+
