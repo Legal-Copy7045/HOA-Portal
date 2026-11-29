@@ -228,7 +228,9 @@ def group_links(items, part_key: str) -> list[dict]:
     ]
 
 
-def parts(items, quick, can_open_queue, groups=frozenset({policy.BOARD})) -> list[dict]:
+def parts(
+    items, quick, can_open_queue, groups=frozenset({policy.BOARD}), totals=None
+) -> list[dict]:
     """The dashboard of someone with a home and board work, in two parts:
     "Board work" first when anything waits there (WT-040), "Your home"
     otherwise first. Each holds its to-dos (overdue first) and its quick
@@ -242,6 +244,11 @@ def parts(items, quick, can_open_queue, groups=frozenset({policy.BOARD})) -> lis
 
     def part(key, title, todos, quick_links):
         shown = todos[:PART_LIMIT] if can_open_queue else todos
+        # One definition of "waiting" (WD-003): the side's count from
+        # my_items.side_stats, the same as the mode switch, the phone chip and
+        # My items (the Getting started item, shown as its own card here, is
+        # still counted).
+        total = max(len(todos), (totals or {}).get(key, {}).get("n", len(todos)))
         soon = timezone.localdate() + datetime.timedelta(days=my_items.SOON_DAYS)
         return {
             # Overdue or due within two days: decides which zone comes first (D116).
@@ -249,8 +256,8 @@ def parts(items, quick, can_open_queue, groups=frozenset({policy.BOARD})) -> lis
             "key": key,
             "title": title,
             "todos": shown,
-            "more": len(todos) - len(shown),
-            "total": len(todos),
+            "more": total - len(shown) if can_open_queue else 0,
+            "total": total,
             # Only staff can open the My items page (owners see every to-do).
             "queue": can_open_queue,
             "quick": quick_links,
@@ -310,7 +317,8 @@ def build(user, request=None) -> dict:
         data["system"] = system_panel()
     data["quick"] = quick_actions(user, roles)
     if (roles.groups & policy.RESIDENTS) and (roles.groups & WORK_GROUPS):
-        data["parts"] = parts(items, data["quick"], can_open_queue, roles.groups)
+        totals = my_items.side_stats(request) if request is not None else None
+        data["parts"] = parts(items, data["quick"], can_open_queue, roles.groups, totals)
     # A sign-in to-do (backup method, new recovery codes, D58) is the
     # login's own, not role work: the role shortcuts still show beside it.
     if not [i for i in items if i.area != "Sign-in and security"] and "system" not in data:
@@ -329,7 +337,15 @@ def build(user, request=None) -> dict:
         read = set(
             AnnouncementRead.objects.filter(user=user).values_list("announcement_id", flat=True)
         )
-        data["news"] = [(a, a.pk in read) for a in Announcement.objects.for_user(user)[:4]]
+        news = Announcement.objects.for_user(user)
+        if data.get("parts"):
+            # Latest news sits in the Your home zone, which reads as an owner
+            # (WD-007): what an owner sees; board-only (and committee)
+            # announcements stay on Announcements and in Board Mode.
+            from comms.models import Audience
+
+            news = news.filter(audience=Audience.MEMBERS)
+        data["news"] = [(a, a.pk in read) for a in news[:4]]
         data["events"] = with_page_urls(upcoming(user)[:4], user)
     if policy.can(user, "calendar.view"):
         from comms.rsvp import my_upcoming

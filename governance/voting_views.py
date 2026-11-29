@@ -359,7 +359,7 @@ def _owner_view(request) -> bool:
     their survey tools here (the committee tools stay on the homeowner side)."""
     from core import navigation
 
-    return navigation.has_toggle(policy.roles_for(request.user).groups)
+    return navigation.has_modes(policy.roles_for(request.user).groups)
 
 
 def render_voting(

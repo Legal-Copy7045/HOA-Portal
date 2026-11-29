@@ -176,7 +176,9 @@ MENUS = {
     },
     "manager": {
         "": ["Dashboard", "My items", "Help"],
-        "Community": COMMUNITY,
+        # A manager with no home has no Homeowner Mode (WP-008): Announcements,
+        # Calendar and Documents are drawn once, as their Board tools entries.
+        "Community": [c for c in COMMUNITY if c not in ("Announcements", "Calendar", "Documents")],
         "Association": [
             "Owner requests",
             "Architectural review",

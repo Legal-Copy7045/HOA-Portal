@@ -326,8 +326,14 @@ async function modePass(views, role, add, inv) {
     await page.goto(base + '/', { waitUntil: 'load' });
     const has = await page.locator('[data-mode-switch]').count();
     if (!has) {
-      add(`${role} ${width}: no mode switch for this role`, !['board', 'officer', 'manager', 'arc_reviewer', 'auditor', 'sysadmin'].includes(role),
-        'a role with board or staff powers should have the Homeowner/Board switch');
+      // WP-008 / WD-010: board and staff with a homeowner side have the switch; staff with no
+      // home here (the demo's manager, auditor and sysadmin) are always in Board/Staff Mode.
+      const noHome = ['manager', 'auditor', 'sysadmin'].includes(role);
+      const boardMode = (await page.locator('body[data-ui-mode="board"]').count()) > 0;
+      const ok = noHome ? boardMode : !['board', 'officer', 'arc_reviewer'].includes(role);
+      add(`${role} ${width}: no mode switch for this role`, ok,
+        noHome ? 'staff with no home should be drawn in Board/Staff Mode, with no switch'
+          : 'a board or staff role with a home should have the Homeowner/Board switch');
       continue;
     }
     const open = async () => {

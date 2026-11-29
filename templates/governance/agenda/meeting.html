@@ -12,7 +12,7 @@
     {% else %}<p class="muted">No items on this meeting's agenda yet.</p>{% endif %}
     {% if started %}<p class="small muted">The meeting has started: the order is fixed; items added now are marked "added at the meeting".</p>{% endif %}
   </section>
-  {% if can_prepare and m.status == "scheduled" %}<details class="panel" id="add-on-the-fly"><summary>{% icon "plus" %} Add an item to this meeting{% if started %} (at the meeting){% endif %}</summary><div class="panel-body">
+  {% if can_prepare and m.status == "scheduled" %}<details class="panel" id="add-on-the-fly"><summary>Add an item to this meeting{% if started %} (at the meeting){% endif %}</summary><div class="panel-body">
     <form method="post" action="{% url 'board_agenda' %}" class="form-grid">{% csrf_token %}<input type="hidden" name="meeting" value="{{ m.pk }}">
       {{ form.as_div }}
       {% if documents %}<div class="field"><label for="mt-docs">Documents from the library (optional)</label><select id="mt-docs" name="documents" multiple size="5">{% for d in documents %}<option value="{{ d.pk }}">{{ d.title }}</option>{% endfor %}</select></div>{% endif %}

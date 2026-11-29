@@ -10,7 +10,8 @@
     {% if not simple %}Offices (president, treasurer and so on) grant nothing extra today: every board member can do every board action.{% endif %}</span></div>
 
   <form method="get" class="rm-filters" role="search" aria-label="Filter the map">
-    <div class="field"><label for="rm-role">Role</label>
+    {# WP-013: one role control: this select on a desktop; on a phone the role chips below (the select is hidden there and carries the chosen chip's role, so Show keeps it). #}
+    <div class="field rm-role-field"><label for="rm-role">Role</label>
       <select id="rm-role" name="role"><option value="">All roles</option>{% for c in map.columns %}<option value="{{ c.key }}"{% if map.role == c.key %} selected{% endif %}>{{ c.label }}</option>{% endfor %}</select></div>
     {% if area_names %}<div class="field"><label for="rm-area">Area</label>
       <select id="rm-area" name="area"><option value="">All areas</option>{% for a in area_names %}<option value="{{ a }}"{% if map.area == a %} selected{% endif %}>{{ a }}</option>{% endfor %}</select></div>{% endif %}
@@ -21,7 +22,7 @@
   <div id="results">
   {# Phone: one role at a time. #}
   <section class="rm-phone" aria-label="One role at a time">
-    <nav class="filters" aria-label="Choose a role">{% for c in phone.columns %}<a href="?role={{ c.key }}{% if phone.area %}&amp;area={{ phone.area|urlencode }}{% endif %}{% if phone.query %}&amp;q={{ phone.query|urlencode }}{% endif %}#results"{% if c.key == phone_role %} aria-current="true"{% endif %}>{{ c.label }}</a>{% endfor %}</nav>
+    <nav class="filters" aria-label="Role" data-testid="rm-role-chips">{% for c in phone.columns %}<a href="?role={{ c.key }}{% if phone.area %}&amp;area={{ phone.area|urlencode }}{% endif %}{% if phone.query %}&amp;q={{ phone.query|urlencode }}{% endif %}#results"{% if c.key == phone_role %} aria-current="true"{% endif %}>{{ c.label }}</a>{% endfor %}</nav>
     <h2>What a {{ phone.role_label|lower }} can do</h2>
     {% for a in phone.areas %}<section class="card"><h3>{{ a.name }}</h3>
       <ul class="list">{% for r in a.rows %}{% for cell in r.cells %}{% if cell.role == phone_role %}<li><div class="grow"><span class="title">{% icon "check-circle" %} {{ r.label }}</span>{% for n in cell.notes %}<div class="small muted" title="{{ n.long }}">{{ n.short }}</div>{% endfor %}</div></li>{% endif %}{% endfor %}{% endfor %}</ul>
