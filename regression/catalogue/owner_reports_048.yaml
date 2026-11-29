@@ -17,3 +17,7 @@
   since: "0.48"
   docs: docs/claude/ui-navigation.md
   match: ["^unit:core/tests/test_phones.py::test_"]
+- feature: "Disbursements: Show the split needs only the total and the year and shows a problem with the split (e.g. nobody paid in that year) instead of coming back unchanged; every state says what happens next and whose step it is, the list shows each next step, and the stage strip has Checks issued"
+  since: "0.48"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_disbursement_next_steps.py::test_"]

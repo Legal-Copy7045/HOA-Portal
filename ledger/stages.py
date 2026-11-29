@@ -47,21 +47,37 @@ def _batch_state(batch) -> str:
     if state.status != "approved":
         return state.status
     lines = DisbursementLine.objects.unscoped("stage tracker").filter(batch=batch)
-    if any(disb.line_status(line, state) == "to_issue" for line in lines):
+    statuses = {disb.line_status(line, state) for line in lines}
+    if "to_issue" in statuses:
         return "approved"
+    if "issued" in statuses:
+        return "issued"
     return "paid"
+
+
+def _batch_visited(batch) -> list[str]:
+    now = _batch_state(batch)
+    path = ["awaiting", "approved", "issued", "paid"]
+    if now in path:
+        return path[: path.index(now) + 1]
+    return ["awaiting", now]
 
 
 DISBURSEMENT = track(
     "ledger.disbursementbatch",
     [
         stage("Proposed", "awaiting", who="The board: approve or decline"),
-        stage("Approved", "approved", who="The board or manager: write the checks"),
+        stage("Approved", "approved", who="The manager or a board member: write the checks"),
+        stage(
+            "Checks issued",
+            "issued",
+            who="The manager or a board member: mark each check cleared",
+        ),
         stage("Paid out", "paid"),
     ],
     [outcome("Declined", "declined")],
     state=_batch_state,
-    visited=lambda batch: ["awaiting", _batch_state(batch)],
+    visited=_batch_visited,
 )
 
 

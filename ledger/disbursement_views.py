@@ -65,9 +65,13 @@ class SurplusForm(forms.Form):
         widget=forms.Textarea(attrs={"rows": 2}),
     )
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, proposing: bool = True, **kwargs):
         super().__init__(*args, **kwargs)
         from governance.models import Resolution
+
+        # "Show the split" needs only the total and the year; the board
+        # resolution is asked for when the distribution is proposed (0.48.0).
+        self.proposing = proposing
 
         self.fields["resolution"].choices = [("", "None recorded in the portal")] + [
             (r.pk, f"{r.number}: {r.title}"[:120]) for r in Resolution.objects.all()[:50]
@@ -79,7 +83,11 @@ class SurplusForm(forms.Form):
 
     def clean(self):
         data = super().clean()
-        if not data.get("resolution") and not (data.get("resolution_ref") or "").strip():
+        if (
+            self.proposing
+            and not data.get("resolution")
+            and not (data.get("resolution_ref") or "").strip()
+        ):
             self.add_error("resolution_ref", "Choose the board resolution, or type its reference.")
         return data
 
@@ -180,7 +188,8 @@ def disbursement_new(request):
         return _new_refund(request)
     if kind != DisbursementKind.SURPLUS:
         raise Http404
-    form = SurplusForm(request.POST or None)
+    proposing = request.method == "POST" and request.POST.get("action") == "propose"
+    form = SurplusForm(request.POST or None, proposing=proposing)
     preview = None
     if request.method == "POST" and form.is_valid():
         d = form.cleaned_data
@@ -207,6 +216,8 @@ def disbursement_new(request):
                 d["total_cents"], year=d["year"], by_check=d.get("by_check") or ()
             )
         except disb.DisbursementError as exc:
+            # Shown above the form (the page used to drop a whole-form error,
+            # so "Show the split" seemed to do nothing: owner's report 0.48.0).
             form.add_error(None, str(exc))
     return render(
         request,
@@ -339,9 +350,97 @@ def _detail_context(request, batch, **forms_):
         "clear_form": ClearForm(),
         "void_form": VoidForm(),
         "error": forms_.get("error", ""),
+        "next_step": _next_step(
+            user,
+            batch,
+            state,
+            can_approve=can_approve,
+            own=own,
+            rows=rows,
+            to_issue=to_issue,
+            left_for_others=left_for_others,
+        ),
         "today": timezone.localdate(),
         "unclaimed_note": disb.UNCLAIMED_NOTE,
         "stale_days": disb.STALE_DAYS,
+    }
+
+
+def _next_step(user, batch, state, *, can_approve, own, rows, to_issue, left_for_others):
+    """What happens next and whose step it is, for the person looking
+    (owner's report 0.48.0: "there's nothing to move it forward"). ``mine``:
+    the step is this person's, with ``anchor`` to its buttons."""
+    more = max(state.needed - state.have, 0)
+    approvals = f"{more} more board member{'s' if more != 1 else ''}'s approval"
+    if state.status == "declined":
+        return {
+            "mine": False,
+            "text": "Declined: nothing was paid and this disbursement is closed. A corrected one "
+            "is proposed again from Disbursements.",
+        }
+    if state.status == "awaiting":
+        if can_approve:
+            return {
+                "mine": True,
+                "anchor": "approval",
+                "text": f"Your decision: approve or decline below (needs {approvals}).",
+            }
+        if batch.proposed_by_id == user.pk:
+            who = "You proposed it, so"
+        elif own:
+            who = "This refund is to an account you are on, so"
+        elif any(d.approver_id == user.pk for d in state.approvals):
+            who = "You approved it;"
+        else:
+            who = "Next:"
+        return {
+            "mine": False,
+            "text": f"{who} it waits for {approvals} (a board member who did not propose it"
+            f"{', and not an owner on the refunded account' if batch.kind == 'refund' else ''}). "
+            "They see it in My items.",
+        }
+    statuses = [r["status"] for r in rows]
+    can_issue = policy.can(user, "disbursement.issue") and not own
+    if "to_issue" in statuses:
+        count = statuses.count("to_issue")
+        if to_issue and can_issue:
+            return {
+                "mine": True,
+                "anchor": "write-checks",
+                "text": f"Your step: write the {len(to_issue)} check"
+                f"{'s' if len(to_issue) != 1 else ''} and record their numbers below.",
+            }
+        if left_for_others and can_issue:
+            return {
+                "mine": False,
+                "text": "The remaining checks are for another board member or the manager to "
+                "write (a payment to you or to an account you are on is written by someone "
+                "else).",
+            }
+        return {
+            "mine": False,
+            "text": f"Approved: {count} check{'s' if count != 1 else ''} to write, by the "
+            "manager or a board member who is not paid by it.",
+        }
+    if "issued" in statuses:
+        count = statuses.count("issued")
+        if can_issue:
+            return {
+                "mine": True,
+                "anchor": "homes",
+                "text": f"Your step: mark each of the {count} outstanding check"
+                f"{'s' if count != 1 else ''} cleared when it shows on the bank statement "
+                "(or reconcile the statement under Accounting).",
+            }
+        return {
+            "mine": False,
+            "text": f"{count} check{'s' if count != 1 else ''} issued and not yet cleared: the "
+            "manager or the board marks them cleared from the bank statement.",
+        }
+    return {
+        "mine": False,
+        "text": "Done: every statement credit is posted and every check has cleared. Nothing "
+        "more to do.",
     }
 
 
