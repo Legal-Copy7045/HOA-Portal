@@ -11,6 +11,7 @@ adds an entry here.
 - Re-apply host security no longer stops at the file-integrity (AIDE) step:
   its two helper scripts are written from a temporary file instead of
   `/dev/stdin`, which a server task can't open.
+- Finance overview cards no longer say "Shortcut: also in the menu under …".
 
 ## 0.47.0 — 2026-11-28
 

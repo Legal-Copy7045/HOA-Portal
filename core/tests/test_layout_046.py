@@ -445,10 +445,10 @@ def test_close_shows_five_exceptions_and_folds_the_rest(client, w, monkeypatch):
 # --- Naming, placement and empty cards (WT-002, WT-003, WT-005, WT-011, WT-015) ---------------
 
 
-def test_finance_cards_with_a_menu_entry_say_they_are_shortcuts(client, w):
+def test_finance_cards_carry_no_menu_shortcut_note(client, w):
+    # Owner (0.48.0): the "Shortcut: also in the menu under ..." line is not wanted.
     html = _html(client, w["board"], reverse("finance_overview"))
-    assert "Shortcut: also in the menu under Maintenance" in html  # Vendors
-    assert "Shortcut: also in the menu under Finance" in html  # Owner accounts
+    assert "Shortcut: also in the menu" not in html
 
 
 def test_setup_count_names_the_review_step(client, w):
