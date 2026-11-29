@@ -144,6 +144,10 @@ jobs:
       DB_APP_ROLE: hoa_app
       DB_APP_PASSWORD_FOR_TESTS: ci-app
       DJANGO_SECRET_KEY: ci-only-not-a-secret
+      # The simulation smoke (D102) never runs in pull-request CI (0.48.0): a
+      # subprocess month of the community is minutes of billed time. The weekly
+      # and manual runs keep it.
+      SIM_SMOKE: ${{ github.event_name == 'pull_request' && '0' || '1' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false}
