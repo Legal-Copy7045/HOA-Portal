@@ -13,7 +13,7 @@ class Migration(migrations.Migration):
     dependencies = [
         ("community", "0025_owner_help"),
         ("governance", "0020_drop_readable_pending_payload"),
-        ("ledger", "0026_finance_gaps"),
+        ("ledger", "0029_reconciliation_statement"),
         ("operations", "0014_capital_project_special_assessment"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
