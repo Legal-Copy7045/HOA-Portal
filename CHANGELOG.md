@@ -6,6 +6,56 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.48.0 — 2026-11-29
+
+Board and money
+- Board agenda (D124): items arrive by themselves (budgets, reserve changes,
+  contracts, collections at final notice, owner topic requests and 14 yearly
+  governance topics); "Send for board approval" decides without a meeting by
+  default (unanimous unless the Bylaws allow a majority), moving to the next
+  meeting if it lapses; "Decisions waiting for you" takes one passkey or app
+  check for a whole batch, including invoices, disbursements, reimbursements,
+  payment plans, vendor activations and capital projects. Private
+  (executive-session) items show owners one unchanging line; agendas, minutes
+  and resolutions are published as PDFs and a searchable archive. Owners can
+  request a meeting topic.
+- Budgets (D115): expense lines in accounting setup, monthly amounts with a
+  total line, one tile per year, Balance to Zero (a budget must balance to be
+  adopted), adoption of exactly the figures the board approved, restatement by
+  resolution. Reserve: a board-adopted minimum without components; year end as
+  three resolutions (new minimum, sweep to reserve above an operating cash
+  floor, owner credits proposed when the reserve is more than 10% over the
+  minimum and nothing planned would take it below).
+- Banking (D123): SimpleFIN replaces Teller; statement import from CSV, Excel,
+  OFX/QFX and PDF (read by Gemini) with a preview, per-month totals, duplicate
+  and wrong-month checks, reversal of a whole import, and upload on the
+  Reconcile page; Find the difference; deposit suggestions; opening balances
+  locked once transactions exist.
+- Audit export for any period, unusual-payment detection, PDF versions of every
+  report, owner balances shown as amounts.
+Security and setup
+- Security level High / Medium (default) / Low with a configurable confirmation
+  time, delayed-with-notice changes, and an "always two people" list; initial
+  setup mode (one person can approve while setting up; no real money moves).
+- The setup wizard reads the governing documents and proposes settings with
+  their source and quote for the board to confirm.
+- Board-shortened account recovery (two board members, identity checked).
+- Email method chosen explicitly (SMTP or SMTP2Go API); phone numbers checked
+  and formatted; backups on a schedule with retention floors; provider health
+  tests; incidents; records retention with "keep everything forever".
+- E-signatures (DocuSign-style) with a sealed PDF and a verification page.
+Everyone
+- Board Mode and Homeowner Mode, a role map ("who can do what"), committee
+  surveys, branded HTML email with the leaf logo, the community time zone used
+  everywhere, ARC conditional approval pending a township permit, neighbour
+  acknowledgement deadlines and reminders, documents attached to votes,
+  activity history pages, Server tasks easier to find, and no server commands
+  on any page or email.
+- Fixes from the full check: voided bank lines kept out of matching and
+  exports, SimpleFIN dates near midnight, invoice-number matching, statement
+  files read only after a clean scan, cached icons, SimpleFIN pinned to the
+  connection, existing installs keep their approval thresholds on upgrade.
+
 ## 0.47.2 — 2026-11-29
 
 - Re-apply host security no longer stops at the outbound firewall step ("unexpected
