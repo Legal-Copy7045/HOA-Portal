@@ -1510,6 +1510,12 @@ _SPECS = [
     ),
     _spec("testcopy.loaded", "Masked production copy loaded on the test box", "stamp", "release"),
     _spec(
+        "testcopy.credentials_kept",
+        "The test box's own Keys and connections put back after a refresh",
+        "services",
+        "values",
+    ),
+    _spec(
         "testcopy.operator_link",
         "One-time sysadmin sign-in link made for the test box operator",
         "person_id",

@@ -21,7 +21,7 @@
       <dt>Email</dt><dd>{% if environment.email_inbox %}Every email goes to the test inbox {{ environment.email_inbox }}{% else %}<span class="status tone-danger">Nothing is sent</span> TEST_EMAIL_INBOX is not set in the server's .env{% endif %}</dd>
       <dt>Text messages</dt><dd>{% if environment.sms_number %}Every text goes to the test number {{ environment.sms_number }}{% else %}None are sent (TEST_SMS_NUMBER is not set){% endif %}</dd>
       <dt>Push notifications</dt><dd>Off</dd>
-      <dt>Payments and bank feeds</dt><dd>Stripe test keys only; live bank feeds refused (Teller's sandbox only)</dd>
+      <dt>Payments and bank feeds</dt><dd>Stripe test keys only; bank feeds: the SimpleFIN demo bridge only</dd>
       <dt>Paused scheduled jobs</dt><dd>{{ environment.paused_jobs|join:", " }}. A sysadmin runs one by hand from <a href="{% url 'server_tasks' %}#paused-jobs">Server tasks</a>.</dd>
       {% endif %}
       {% if test_copy %}<dt>Masked copy</dt><dd>{% if environment.test %}{% if test_copy.loaded_at %}Loaded {{ test_copy.loaded_at|date:"M j, g:i A" }} (copy of {{ test_copy.loaded_stamp }}){% else %}No production copy loaded yet{% endif %}{% else %}{% if test_copy.sent_at %}Last sent to the test box {{ test_copy.sent_at|date:"M j, g:i A" }}{% else %}Never sent to a test box{% endif %}{% endif %}</dd>{% endif %}

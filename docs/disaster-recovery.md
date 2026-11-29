@@ -131,8 +131,12 @@ sign-in factors from production.
    Test box (a second board member approves it). Production's Server tasks → Test
    box shows **production's copy-signing key** (`hoaprod1:...`): put it in the
    test box's `.env` as `PRODUCTION_COPY_PUBLIC_KEY`.
-4. Keep the test box's own email relay and other keys in its `.env`: every refresh
-   replaces its database, so anything saved on its Keys and connections page goes.
+4. Set the test box's own keys (email relay, Stripe test key, SimpleFIN demo
+   bridge, ...) once in the browser on its Keys and connections page, never in
+   `.env`. A refresh keeps them: before the database is replaced they are set
+   aside, sealed under the box's own `CREDENTIALS_KEK` and never leaving the
+   server, and they are put back after the load (the production copy holds none of
+   production's keys). Keep the test box's `CREDENTIALS_KEK` unchanged.
 
 **Refresh it.**
 

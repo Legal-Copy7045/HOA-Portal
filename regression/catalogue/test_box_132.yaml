@@ -35,3 +35,7 @@
   since: "0.48"
   docs: docs/disaster-recovery.md
   match: ["^manual:masked copy to the test box end to end", "^manual:test box guards on the real test box"]
+- feature: "The test box keeps its own Keys and connections across a refresh: set aside sealed under its own CREDENTIALS_KEK before the database is emptied, restored after the load, never in logs or audit, refused if the loaded copy holds any credential, production's never present; the box allows only the SimpleFIN demo bridge for bank feeds"
+  since: "0.48"
+  docs: docs/claude/operations.md
+  match: ["^unit:core/tests/test_testcopy_credentials\\.py::", "^unit:core/tests/test_environment\\.py::test_live_bank_feeds_are_refused"]

@@ -14,7 +14,7 @@ a real account, so with ``ENVIRONMENT=test``:
   (``TEST_SMS_NUMBER``); with none set, no text is sent;
 * push notifications are off;
 * Stripe live keys are refused (test keys only), and so are live bank feeds
-  (only Teller's sandbox, which holds no real account);
+  (only the SimpleFIN demo bridge, which holds no real account);
 * the people-facing scheduled jobs (statements, reminders, automatic
   payments, digests) are paused; a sysadmin runs one by hand from Server
   tasks when a test needs it (``run_by_hand``).
@@ -89,8 +89,10 @@ def push_allowed() -> bool:
 # --- Payments and bank feeds ------------------------------------------------------------
 
 LIVE_STRIPE_REFUSED = "This is the test box: Stripe live keys are refused here (test keys only)."
+SIMPLEFIN_DEMO_BRIDGE = "beta-bridge.simplefin.org"
 LIVE_BANK_REFUSED = (
-    "This is the test box: live bank feeds are refused here (Teller's sandbox only)."
+    "This is the test box: bank feeds are refused here "
+    f"(only the SimpleFIN demo bridge, {SIMPLEFIN_DEMO_BRIDGE}, is allowed)."
 )
 
 
@@ -98,11 +100,14 @@ def stripe_live_refused() -> bool:
     return is_test()
 
 
-def bank_environment_allowed(teller_environment: str) -> bool:
-    """Only Teller's sandbox on the test box (it holds no real account).
-    MASKCOPY-HOOK: a demo SimpleFIN bridge, when one is added, is allowed here
-    too; any provider that reads a real account is not."""
-    return not is_test() or teller_environment == "sandbox"
+def bank_environment_allowed(bridge_host: str) -> bool:
+    """Only the SimpleFIN demo bridge on the test box (it holds no real
+    account; D123). ``bridge_host`` is the host the feed would read from. Any
+    provider that reads a real account, Teller included (its sandbox too), is
+    refused here."""
+    if not is_test():
+        return True
+    return (bridge_host or "").strip().lower() == SIMPLEFIN_DEMO_BRIDGE
 
 
 # --- People-facing scheduled jobs -------------------------------------------------------

@@ -18,7 +18,13 @@
 #      files and emails a one-time sign-in link for a new test operator
 #      sysadmin to TEST_EMAIL_INBOX (every login in the copy has no password
 #      or second factor);
-#   5. the decrypted (masked) dump is deleted, whatever happened.
+#      Before step 3 this box's own Keys and connections are set aside (manage.py
+#      testcopy_credentials --export: sealed under a key derived from this box's
+#      CREDENTIALS_KEK into the root-only folder, never printed or sent) and put
+#      back after the load (--restore) before testcopy_finish, so the keys are
+#      set once in the browser; the loaded copy holds none of production's;
+#   5. the decrypted (masked) dump and the sealed keys file are deleted, whatever
+#      happened.
 # On a failure after the database was emptied the test box stays empty and
 # stopped-then-started; run the refresh again (no live data is ever here).
 set -euo pipefail
@@ -80,6 +86,12 @@ chmod 600 "$WORK/copy.dump"
 "${COMPOSE[@]}" exec -T postgres pg_restore -l <"$WORK/copy.dump" >/dev/null \
   || { echo "Refusing: the copy does not read as a database dump." >&2; exit 1; }
 
+echo "==> Keeping this test box's own Keys and connections (sealed for transfer, never leaves this server)"
+umask 077
+"${COMPOSE[@]}" exec -T worker python manage.py testcopy_credentials --export >"$WORK/keys.sealed" \
+  || { echo "Refusing: this box's own keys could not be set aside; nothing was changed." >&2; exit 1; }
+chmod 600 "$WORK/keys.sealed"
+
 echo "==> Stopping the portal"
 STOPPED=1
 "${COMPOSE[@]}" stop web worker >/dev/null 2>&1
@@ -101,6 +113,9 @@ for _ in $(seq 1 24); do
   "${COMPOSE[@]}" exec -T web python manage.py check --database default >/dev/null 2>&1 && break
   sleep 5
 done
+
+echo "==> Putting this test box's own Keys and connections back (sealed under its own CREDENTIALS_KEK)"
+"${COMPOSE[@]}" exec -T worker python manage.py testcopy_credentials --restore <"$WORK/keys.sealed"
 
 echo "==> Placeholder files and the test operator's one-time sign-in link"
 "${COMPOSE[@]}" exec -T worker python manage.py testcopy_finish --stamp "$STAMP"

@@ -13,7 +13,7 @@
       <dt>This test box's public key</dt><dd>{% if state.box_public_key %}<code class="key-text">{{ state.box_public_key }}</code><div class="small muted">Paste it on production: System status, Keys and connections, Test box.</div>{% else %}Not reported yet (the worker publishes it within 10 minutes of start).{% endif %}</dd>
       <dt>Production's copy-signing key</dt><dd>{% if production_key_set %}Set{% else %}<span class="status tone-warning">Not set</span> Put it in this box's .env (PRODUCTION_COPY_PUBLIC_KEY) or on Keys and connections{% endif %}</dd>
       {% else %}
-      <dt>Production's copy-signing key</dt><dd>{% if state.production_public_key %}<code class="key-text">{{ state.production_public_key }}</code><div class="small muted">Put it in the test box's .env as PRODUCTION_COPY_PUBLIC_KEY.</div>{% else %}Not reported yet (the worker publishes it within 10 minutes of start).{% endif %}</dd>
+      <dt>Production's copy-signing key</dt><dd>{% if state.production_public_key %}<code class="key-text">{{ state.production_public_key }}</code><div class="small muted">Put it in the test box's .env as PRODUCTION_COPY_PUBLIC_KEY (a public key, not a secret).</div>{% else %}Not reported yet (the worker publishes it within 10 minutes of start).{% endif %}</dd>
       <dt>The test box's public key</dt><dd>{% if box_key_set %}Set on Keys and connections{% else %}<span class="status tone-warning">Not set</span> <a href="{% url 'keys_connections' %}">Keys and connections</a>, Test box{% endif %}</dd>
       <dt>Last copy sent</dt><dd>{% if state.last_sent_at %}{{ state.last_sent_at|date:"M j, Y g:i A" }} (backup of {{ state.last_sent_stamp }}){% else %}Never{% endif %}</dd>
       {% endif %}

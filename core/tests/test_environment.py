@@ -153,8 +153,13 @@ def test_live_bank_feeds_are_refused(test_box):
     test_box.TELLER_ENVIRONMENT = "development"
     with pytest.raises(BankFeedError, match="test box"):
         teller.environment()
+    # Teller's sandbox too: only the SimpleFIN demo bridge is allowed (D123, D132).
     test_box.TELLER_ENVIRONMENT = "sandbox"
-    assert teller.environment() == "sandbox"
+    with pytest.raises(BankFeedError, match="test box"):
+        teller.environment()
+    assert environment.bank_environment_allowed(environment.SIMPLEFIN_DEMO_BRIDGE)
+    assert not environment.bank_environment_allowed("bridge.simplefin.org")
+    assert not environment.bank_environment_allowed("api.teller.io")
 
 
 @pytest.mark.parametrize("job", [j.name for j in environment.PEOPLE_FACING_JOBS])
