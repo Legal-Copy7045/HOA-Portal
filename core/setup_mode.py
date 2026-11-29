@@ -94,7 +94,9 @@ def _tell_board(subject: str, body: str) -> None:
 
     def go():
         try:
-            mail_board(board_emails(), subject=subject, body=f"{body}\n\n{link}")
+            mail_board(
+                board_emails(), subject=subject, body=f"{body}\n\n{link}", urgent=True, area="Setup"
+            )
         except Exception as exc:  # the change stands; only the notice failed
             logger.warning("setup_mode.board_not_told", extra={"exc_type": type(exc).__name__})
 

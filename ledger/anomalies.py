@@ -747,7 +747,9 @@ def _email(rows) -> None:
         "A board member dismisses each with a reason or opens a task; nobody decides one about "
         "their own action.\n"
     )
-    mail_board(board_emails(), subject="Financial checks: items to review", body=body)
+    mail_board(
+        board_emails(), subject="Financial checks: items to review", body=body, area="Finance"
+    )
 
 
 # --- Reading and deciding -------------------------------------------------------------------

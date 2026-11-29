@@ -47,6 +47,20 @@ class ProfileForm(djforms.Form):
         widget=djforms.RadioSelect(attrs=_described("weekly_digest")),
         help_text="Official notices always come straight away.",
     )
+    # D133: only for board and staff (the field is removed for anyone else).
+    board_email_mode = djforms.ChoiceField(
+        label="Board emails",
+        choices=[
+            ("now", "Immediately (as today)"),
+            ("daily", "Daily digest (one email each morning, community time)"),
+            ("weekly", "Weekly digest (Monday morning)"),
+        ],
+        initial="now",
+        widget=djforms.RadioSelect(attrs=_described("board_email_mode")),
+        help_text="Emails about board and staff work. Anything due within 2 days or overdue, "
+        "security alerts and urgent items always come at once. Emails about your own home "
+        "and official notices are never held.",
+    )
     # D42: on by default (owner ruling); the label names the board's word.
     statement_emails = djforms.BooleanField(
         required=False,
@@ -56,10 +70,12 @@ class ProfileForm(djforms.Form):
         "Untick to stop these emails.",
     )
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, board_member: bool = False, **kwargs):
         from community.terms import term_text
 
         super().__init__(*args, **kwargs)
+        if not board_member:
+            del self.fields["board_email_mode"]
         field = self.fields["statement_emails"]
         field.label = term_text(field.label)
 
@@ -170,6 +186,7 @@ def my_profile(request):
     initial = {"statement_emails": True}  # the default until a profile is saved (D42)
     if profile:
         initial = {f: getattr(profile, f) for f in ProfileForm.base_fields}
+        initial.setdefault("board_email_mode", profile.board_email_mode)
         initial["weekly_digest"] = "weekly" if profile.weekly_digest else "now"
     mailing_initial = {"where": "home", "state": "PA"}
     if profile and profile.mail_to_home is False:
@@ -190,7 +207,11 @@ def my_profile(request):
         "email_add": EmailAddForm(posted if section == "email_add" else None),
         "phone_add": PhoneAddForm(posted if section == "phone_add" else None),
         "mailing": MailingForm(posted if section == "mailing" else None, initial=mailing_initial),
-        "prefs": ProfileForm(posted if section == "prefs" else None, initial=initial),
+        "prefs": ProfileForm(
+            posted if section == "prefs" else None,
+            initial=initial,
+            board_member=services.has_board_work(user),
+        ),
     }
     if section:
         form = forms[section]

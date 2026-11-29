@@ -55,6 +55,17 @@ def sessions(out: str, *, every_role: bool = False) -> None:
     from core.policy import SYSTEM
     from core.scoping import system_access
 
+    secrets: dict[str, str] = {}
+    extra: dict[str, list[str]] = {}  # more sessions of the same login (the effort pass)
+
+    def new_session(user) -> str:
+        store = SessionStore()
+        store[SESSION_KEY] = str(user.pk)
+        store[BACKEND_SESSION_KEY] = "allauth.account.auth_backends.AuthenticationBackend"
+        store[HASH_SESSION_KEY] = user.get_session_auth_hash()
+        store.create()
+        return store.session_key
+
     def login(person: Person, email: str) -> str:
         if person.user_id is None:
             user = User.objects.filter(email=email).first() or User.objects.create_user(email)
@@ -63,12 +74,15 @@ def sessions(out: str, *, every_role: bool = False) -> None:
         user = person.user
         if not Authenticator.objects.filter(user=user).exists():
             enroll_totp(user)
-        store = SessionStore()
-        store[SESSION_KEY] = str(user.pk)
-        store[BACKEND_SESSION_KEY] = "allauth.account.auth_backends.AuthenticationBackend"
-        store[HASH_SESSION_KEY] = user.get_session_auth_hash()
-        store.create()
-        return store.session_key
+        # The authenticator secret of each persona, for the effort pass
+        # (regression/effort.js), which confirms a batch with a fresh code.
+        found = Authenticator.objects.filter(user=user, type="totp").first()
+        if found is not None:
+            secrets[email] = found.data["secret"]  # nosec B105 (a fictional demo persona)
+        # One more session per login for each width of the effort pass: a fresh
+        # confirmation (passkey or code) on one must not make the next one cheaper.
+        extra[email] = [new_session(user), new_session(user)]
+        return new_session(user)
 
     def staff(name: str, email: str, role: str) -> Person:
         person = services.record_person(display_name=name, email=email, actor=SYSTEM)
@@ -105,6 +119,27 @@ def sessions(out: str, *, every_role: bool = False) -> None:
         result.update(_more_roles(login, staff))
     Path(out).write_text(json.dumps(result), encoding="utf-8")
     if every_role:
+        # Fictional demo personas only; the file stays under regression/out.
+        # The walkthrough's "board" is the board member without an office (reg-board2).
+        mail = (
+            "reg-board2@example.com"
+            if "reg-board2@example.com" in secrets
+            else "reg-board@example.com"
+        )
+        by_role = {
+            "board": secrets.get(mail, ""),
+            "sessions": {
+                "desktop": {
+                    "board": extra[mail][0],
+                    "arc_reviewer": extra["reg-arc@example.com"][0],
+                },
+                "phone": {
+                    "board": extra[mail][1],
+                    "arc_reviewer": extra["reg-arc@example.com"][1],
+                },
+            },
+        }
+        Path(out).with_name("walk-secrets.json").write_text(json.dumps(by_role), encoding="utf-8")
         return
 
     # A signed-out tester for the passkey stage: password + authenticator app.

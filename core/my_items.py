@@ -43,6 +43,9 @@ class Item:
     # An approval that "Decisions waiting for you" can record with the
     # others under one confirmation (core/batch_decisions.py): (kind, id).
     decision: tuple = ()
+    # "owe": a balance due on the person's own account (the dashboard's
+    # "What you owe" card, D133).
+    kind: str = ""
 
     def __post_init__(self):
         if not self.nav:
@@ -1457,6 +1460,7 @@ def _balance_items(user, roles) -> list[Item]:
                 icon="wallet",
                 action_label=label,
                 action_url=url,
+                kind="owe",
             )
         )
     return out

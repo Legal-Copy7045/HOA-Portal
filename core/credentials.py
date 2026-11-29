@@ -1404,7 +1404,12 @@ def _tell_board(subject: str, body: str, change, *, before: State | None = None)
     link = settings.PORTAL_BASE_URL + reverse("keys_change", args=[change.pk])
     try:
         with as_of(before):
-            mail_board(board_emails(), subject=subject, body=f"{body}\n\nSee the change: {link}")
+            mail_board(
+                board_emails(),
+                subject=subject,
+                body=f"{body}\n\nSee the change: {link}",
+                urgent=True,  # a key change is a security alert (D133)
+            )
     except Exception as exc:  # the change stands; only the notice failed
         logger.warning("credentials.board_not_told", extra={"exc_type": type(exc).__name__})
 

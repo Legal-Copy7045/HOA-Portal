@@ -1,0 +1,43 @@
+# Board effort (D133, owner: "Make the board's work as light as possible"):
+# a normal month of board tasks, done by clicking from the dashboard the way a
+# person would, as the demo board persona (regression/effort.js, run by the
+# walkthrough stage). Per task and width it counts clicks (a click into a
+# field to type counts as one), full page loads and seconds, and compares them
+# with the target below. Informational: a check reports "over target" in its
+# detail and fails only when a task cannot be finished or a figure is more than
+# 50% over its target (OVER_LIMIT). Targets are what a good flow costs; change
+# them here, never in the script. IDs: regression/ids/walkthrough.yaml.
+over_limit: 1.5
+persona: board   # the demo board member (regression/page_setup.py walk-sessions)
+tasks:
+  - id: approve_invoice
+    title: Approve an invoice
+    from: Menu, Invoices, Awaiting approval, the invoice, Approve
+    desktop: {clicks: 4, loads: 4, seconds: 12}
+    phone: {clicks: 5, loads: 4, seconds: 15}
+  - id: decide_arc
+    title: Decide an ARC request
+    as: arc_reviewer   # only the Architectural Review Committee decides (arc.decide)
+    from: Menu, Architectural review, a request in review, outcome, Record decision
+    desktop: {clicks: 5, loads: 4, seconds: 15}
+    phone: {clicks: 6, loads: 4, seconds: 18}
+  - id: batch_decisions
+    title: Approve two items in Decisions waiting for you
+    from: Dashboard link, open and approve each of two items, Submit, Confirm, code, Confirm, Record
+    desktop: {clicks: 10, loads: 5, seconds: 25}
+    phone: {clicks: 10, loads: 5, seconds: 28}
+  - id: close_month
+    title: Close the month
+    from: Menu, Finance overview, Month and year close, Check now
+    desktop: {clicks: 4, loads: 4, seconds: 12}
+    phone: {clicks: 5, loads: 4, seconds: 15}
+  - id: send_budget
+    title: Send the budget for approval
+    from: Menu, Finance overview, Budgets, Send for board approval
+    desktop: {clicks: 4, loads: 4, seconds: 12}
+    phone: {clicks: 5, loads: 4, seconds: 15}
+  - id: reply_request
+    title: Reply to an owner request
+    from: Menu, Owner requests, the request, type the reply, Send
+    desktop: {clicks: 5, loads: 4, seconds: 14}
+    phone: {clicks: 6, loads: 4, seconds: 17}

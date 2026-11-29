@@ -356,7 +356,13 @@ def send_reminders(today: datetime.date | None = None) -> int:
             except IntegrityError:
                 continue  # another worker sent it a moment ago
         record_event("renewals.reminders_sent", actor=None, metadata={"items": len(fresh)})
-    mail_board(board_emails(), subject="Renewals coming up", body=body)
+    mail_board(
+        board_emails(),
+        subject="Renewals coming up",
+        body=body,
+        area="Renewals",
+        due=min(r.deadline for r, _t in fresh),
+    )
     return len(fresh)
 
 

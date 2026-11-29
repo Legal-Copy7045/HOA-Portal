@@ -86,7 +86,9 @@ def _notify(incident: Incident, what: str) -> None:
     )
     emails = _recipients()
     transaction.on_commit(
-        lambda: mail_board(emails, subject=f"Incident #{incident.pk} {what}", body=body)
+        lambda: mail_board(
+            emails, subject=f"Incident #{incident.pk} {what}", body=body, urgent=True
+        )
     )
 
 

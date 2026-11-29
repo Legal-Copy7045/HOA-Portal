@@ -239,7 +239,14 @@ def _send(kind: str, obj, emails: set[str], board: bool = False) -> None:
 
     from comms.notify import send_update
 
-    send_update(emails, subject=subject, body=body, link=_link(kind, obj), board=board)
+    send_update(
+        emails,
+        subject=subject,
+        body=body,
+        link=_link(kind, obj),
+        board=board,
+        area="Requests and discussions",
+    )
 
 
 def _owner_side_emails(kind: str, obj) -> set[str]:

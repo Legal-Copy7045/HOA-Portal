@@ -775,3 +775,19 @@ class IncidentClosure(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"incident closure #{self.pk}"
+
+
+class DashboardVisit(models.Model):
+    """When someone last had the dashboard open (D133): ``seen_at`` is the
+    latest load and ``anchor`` the end of their previous visit (a gap of more
+    than 30 minutes starts a new one), the time "Since you were last here"
+    counts from. One row per login; holds times only, never content."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+"
+    )
+    seen_at = models.DateTimeField(default=timezone.now)
+    anchor = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self) -> str:
+        return f"dashboard visit #{self.pk}"

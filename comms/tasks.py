@@ -42,6 +42,22 @@ def weekly_digest(timestamp: int) -> int:
     return send_digests()
 
 
+@schedule.local("5 7 * * *")  # each morning (community time) (D133)
+@app.task(queue="email", queueing_lock="board_digest_daily", retry=3)
+def board_digest_daily(timestamp: int) -> int:
+    from comms.board_digest import send_digests
+
+    return send_digests("daily")
+
+
+@schedule.local("10 7 * * 1")  # Monday morning (community time) (D133)
+@app.task(queue="email", queueing_lock="board_digest_weekly", retry=3)
+def board_digest_weekly(timestamp: int) -> int:
+    from comms.board_digest import send_digests
+
+    return send_digests("weekly")
+
+
 # Its own queue, and one push job at a time (lock), so slow or unreachable push
 # services never hold up email: the worker runs more than one job at once
 # (docker/entrypoint.sh) and push can take only one of those slots (R2-007).

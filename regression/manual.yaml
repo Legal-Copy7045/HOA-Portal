@@ -665,3 +665,11 @@
   check: "On the POC VM, Backup schedule refuses fewer than 7 daily, 4 weekly or 3 monthly backups; saving 7/4/3 asks for a board member, who sees it on Security level (notices) and in My items, and it applies only after the 48-hour notice; Remove old backups never removes one of the newest 7 or the newest of the last 7 days, 4 weeks and 3 months, and removes nothing while /var/backups/hoa-portal/HOLD exists (EXP-001, SEC-004)."
   steps: "POC VM: sysadmin with a fresh passkey check -> Server tasks -> Backup schedule; board member -> Security level; then `sudo touch` the HOLD file, run Remove old backups, read its result, remove the file."
   last: ""
+- key: board digest on the real mailbox
+  check: "A board member who chose the daily digest gets one branded email the next morning (community time) listing the board emails held since, grouped by area with counts and working links; an urgent item (due within two days, a security alert) still arrives at once; with Weekly the digest comes on Monday morning (D133)."
+  steps: "POC with a real mailbox, fictional data: set Board emails to Daily digest in My profile, cause two board emails (an agenda note, a vendor onboarding), wait for 07:05 community time, compare; then record an incident and see it arrive at once."
+  last: ""
+- key: dashboard This week on a phone
+  check: "On a real phone the board dashboard shows This week first with its Start button, then Since you were last here, Coming up and the money line, in a compact layout with 44 px buttons, and More is closed (D133)."
+  steps: "Sign in as a demo board member on a phone; read the first screen; tap Start; open More."
+  last: ""

@@ -41,9 +41,29 @@ def notify_board(kind: str) -> int:
     from comms.notify import mail_board
 
     recipients = board_emails()
-    mail_board(recipients, subject=SUBJECTS.get(kind, "Notice"), body=body, fail_silently=False)
+    mail_board(
+        recipients,
+        subject=SUBJECTS.get(kind, "Notice"),
+        body=body,
+        fail_silently=False,
+        urgent=kind in URGENT_KINDS,
+        area="People and roles",
+    )
     return len(recipients)
 
+
+# Notices about access and sign-in security are never held for a board digest (D133).
+URGENT_KINDS = frozenset(
+    {
+        "sysadmin_nominated",
+        "sysadmin_granted",
+        "sysadmin_revoked",
+        "mfa_reset_started",
+        "mfa_reset_approved",
+        "role_granted",
+        "mfa_reset_code_locked",
+    }
+)
 
 # The subject of each notice, after "[Board] " (D64). As vague as the text.
 SUBJECTS = {

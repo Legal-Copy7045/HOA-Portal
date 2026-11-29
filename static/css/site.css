@@ -1063,3 +1063,27 @@ body[data-ui-mode="home"] .board-panel, body[data-ui-mode="home"] [data-board-on
   nav.tabs > a { min-height: 44px; min-width: 44px; justify-content: center; display: inline-flex; align-items: center; }
   button[data-opens] { min-height: 44px; }
 }
+
+/* D133: the helpful dashboard (This week, Since you were last here, Coming up, the money line, More) */
+.dash-week .week-list { list-style: none; margin: 0 0 .75rem; padding: 0; display: grid; gap: .5rem; }
+.week-item { display: grid; gap: .1rem; padding: .55rem .75rem; border-left: 4px solid var(--line); border-radius: 6px; background: var(--surface-2, transparent); }
+.week-item.tone-danger { border-left-color: var(--danger); }
+.week-item.tone-warning { border-left-color: var(--warning); }
+.week-item.tone-info { border-left-color: var(--green-700); }
+.week-item .title { font-weight: 600; }
+.dash-since .compact li, .dash-happening .compact li { padding: .3rem 0; }
+.timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+.timeline li { display: grid; grid-template-columns: 5.5rem 1fr auto; gap: .5rem; align-items: baseline; }
+.timeline .when { font-weight: 600; font-variant-numeric: tabular-nums; }
+.money-line { display: flex; align-items: center; gap: .6rem; font-weight: 600; text-decoration: none; color: inherit; min-height: 44px; }
+.money-line.tone-warning { border-color: var(--warning); }
+.dash-more { margin: 0 0 1rem; }
+.dash-more > summary { cursor: pointer; padding: .6rem .25rem; min-height: 44px; font-weight: 600; }
+.group-tiles { list-style: none; margin: 0 0 .75rem; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .5rem; }
+.group-tiles a { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; min-height: 40px; padding: .4rem .65rem; border: 1px solid var(--line); border-radius: 8px; text-decoration: none; }
+@media (max-width: 640px) {
+  .group-tiles { grid-template-columns: repeat(2, 1fr); }
+  .timeline li { grid-template-columns: 4.5rem 1fr; }
+  .timeline li .muted { display: none; }
+  .dash-week .form-actions .btn { width: 100%; justify-content: center; min-height: 44px; }
+}

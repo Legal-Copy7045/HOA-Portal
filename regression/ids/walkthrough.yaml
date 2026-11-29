@@ -1,6 +1,6 @@
 # Stable check IDs for the walkthrough stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: WALK-10484
+# highest issued: WALK-10496
 WALK-001: "owner phone: the menu opens from the Menu button"
 WALK-002: "owner phone: menu entries are at least 40x40 px"
 WALK-003: "owner desktop: / has no sideways scroll"
@@ -639,7 +639,19 @@ WALK-10481: "sysadmin phone: Homeowner Mode shows no board section"
 WALK-10482: "sysadmin phone: Homeowner Mode / has no sideways scroll"
 WALK-10483: "sysadmin phone: Homeowner Mode / has no console or CSP errors"
 WALK-10484: "sysadmin phone: the pill switches back to Board Mode"
+WALK-10485: "board effort: Approve an invoice (desktop) is done within its target"
+WALK-10486: "board effort: Approve an invoice (phone) is done within its target"
+WALK-10487: "board effort: Decide an ARC request (desktop) is done within its target"
+WALK-10488: "board effort: Decide an ARC request (phone) is done within its target"
+WALK-10489: "board effort: Approve two items in Decisions waiting for you (desktop) is done within its target"
 WALK-1049: "board desktop: /announcements/ has no console or CSP errors"
+WALK-10490: "board effort: Approve two items in Decisions waiting for you (phone) is done within its target"
+WALK-10491: "board effort: Close the month (desktop) is done within its target"
+WALK-10492: "board effort: Close the month (phone) is done within its target"
+WALK-10493: "board effort: Send the budget for approval (desktop) is done within its target"
+WALK-10494: "board effort: Send the budget for approval (phone) is done within its target"
+WALK-10495: "board effort: Reply to an owner request (desktop) is done within its target"
+WALK-10496: "board effort: Reply to an owner request (phone) is done within its target"
 WALK-105: "owner phone: /resolutions/ has no console or CSP errors"
 WALK-1050: "board phone: /announcements/ has no sideways scroll"
 WALK-1051: "board phone: /announcements/ nothing runs off screen or out of its box"
