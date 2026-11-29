@@ -17,6 +17,13 @@
             <p><label>First message <textarea name="body" rows="4" maxlength="5000" required></textarea></label></p>
             <div class="form-actions"><button type="submit">Start</button></div></form></div></details>{% endif %}
       </section>
+      {% if surveys_on %}<section class="card" id="committee-surveys"><h2>Committee surveys</h2>
+        {% if committee_surveys %}<ul class="list">{% for sv in committee_surveys %}<li><div class="todo-icon">{% icon "list" %}</div><div class="grow"><a class="title" href="{% url 'survey_detail' sv.pk %}">{{ sv.title }}</a><div class="small muted">{{ sv.phase_label }} · {{ sv.opens_on|date:"M j" }} to {{ sv.closes_on|date:"M j, Y" }}</div></div>{% if sv.phase == "closed" %}<a class="btn secondary small" href="{% url 'survey_results' sv.pk %}">Results</a>{% endif %}</li>{% endfor %}</ul>{% else %}<p class="muted small">No surveys yet.</p>{% endif %}
+        <p class="small muted">Only this committee's members take part. A survey asks for views; it is not a vote and decides nothing.</p>
+        {% if survey_form %}<details class="panel"{% if survey_form.errors %} open{% endif %}><summary>New survey for this committee</summary><div class="panel-body">
+          <form method="post" action="{% url 'committee_survey_create' committee.pk %}" class="form-grid">{% csrf_token %}{% include "partials/form_errors.html" with form=survey_form %}{{ survey_form }}<div class="form-actions"><button type="submit" class="secondary">Create draft</button></div></form>
+        </div></details>{% endif %}
+      </section>{% endif %}
       <section class="card"><h2>Documents</h2>
         {% if documents %}<ul class="list">{% for d in documents %}<li><div class="todo-icon">{% icon "file" %}</div><a class="grow title" href="{% url 'document_detail' d.pk %}">{{ d.title }}</a>{% if d.current_version %}<a class="btn secondary small" href="{% url 'document_download' d.pk %}">{% icon "download" %}</a>{% endif %}</li>{% endfor %}</ul>{% else %}<p class="muted small">No documents yet.</p>{% endif %}
         {% if can_work %}<details class="panel"><summary>Add a document</summary><div class="panel-body"><form method="post" enctype="multipart/form-data" action="{% url 'committee_upload' committee.pk %}">{% csrf_token %}

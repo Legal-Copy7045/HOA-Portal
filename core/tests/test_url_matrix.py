@@ -151,6 +151,8 @@ MEMBER_PAGES = {
     # The home picker's type-ahead (D96): homes and their owners are public
     # within the community (owner's decision); address and owners' names only.
     "home_suggest",
+    # Who can do what (D113): the simplified page, resident columns only.
+    "who_can_do_what",
 }
 
 # Governance streamlining (2026-11-26): old list pages that now redirect to
@@ -179,6 +181,9 @@ NAMES_AND_OFFICES = {"board_and_committees"}
 # name -> (method, kwargs builder key). Every one must refuse owner A when
 # pointed at owner B's data, and send anonymous visitors to sign in.
 PROTECTED = {
+    # Who can do what (D113): the full role map is for the board, manager,
+    # auditor and sysadmin.
+    "role_map": ("GET", None),
     "my_lot": ("GET", None),
     "lot_list": ("GET", None),
     "lot_detail": ("GET", "lot"),
@@ -211,6 +216,7 @@ PROTECTED = {
     "committees": ("GET", None),
     "committee_detail": ("GET", "committee_b"),
     "committee_action": ("POST", "committee_b"),
+    "committee_survey_create": ("POST", "committee_b"),
     "committee_task_close": ("POST", "committee_b"),
     "committee_topic_detail": ("GET", "topic_b"),
     "committee_member_end": ("POST", "membership_b"),

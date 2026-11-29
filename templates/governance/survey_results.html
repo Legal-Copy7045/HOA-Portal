@@ -5,9 +5,9 @@
   <div class="crumbs"><a href="{% url 'voting' %}?type=surveys">Voting</a> / <a href="{% url 'survey_detail' survey.pk %}">{{ survey.title|truncatechars:40 }}</a> / Results</div>
   <div class="page-head"><div><h1>Survey results</h1><p class="subtitle">{{ survey.title }}{% if survey.phase != "closed" %} (results so far){% endif %}</p>
     <div class="meta">{% status survey.phase survey.phase_label %}<span>{% icon "users" %}{{ results.responses }} response{{ results.responses|pluralize }}{% if can_manage %} of {{ results.audience }} asked{% endif %}</span>{% if survey.anonymous %}<span>{% icon "lock" %}Anonymous</span>{% endif %}</div></div>
-    {% if can_manage %}<div class="actions"><a class="btn secondary" href="{% url 'survey_export' survey.pk %}">{% icon "download" %} Download CSV</a></div>{% endif %}
+    {% if can_board %}<div class="actions"><a class="btn secondary" href="{% url 'survey_export' survey.pk %}">{% icon "download" %} Download CSV</a></div>{% endif %}
   </div>
-  <div class="alert info">{% icon "info" %}<span>An informal survey: these are opinions, not a vote.{% if not can_manage %} Written answers are seen by the board only.{% endif %}</span></div>
+  <div class="alert info">{% icon "info" %}<span>An informal survey: these are opinions, not a vote.{% if not can_manage %} Written answers are seen by the board only.{% elif survey.committee_id %} Only the {{ survey.committee.name }} committee and the board can see these results.{% endif %}</span></div>
   {% if results.pending %}<p class="muted small">{{ results.pending }} anonymous response{{ results.pending|pluralize }} {{ results.pending|pluralize:"is,are" }} waiting to be mixed with others before {{ results.pending|pluralize:"it appears,they appear" }} here, so no one can tell whose answers are whose. Every response is included once the survey closes.</p>{% endif %}
   {% for row in results.rows %}{% with q=row.question %}
     <section class="card"><div class="card-head"><h2>{{ forloop.counter }}. {{ q.prompt }}</h2><span class="small muted">{{ row.answered }} answered</span></div>

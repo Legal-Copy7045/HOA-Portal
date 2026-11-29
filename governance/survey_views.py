@@ -32,7 +32,10 @@ class SurveyForm(forms.Form):
         help_text="Shown above the questions. Say what the survey is for.",
     )
     audience = forms.ChoiceField(
-        label="Who is asked", choices=SurveyAudience.choices, initial=SurveyAudience.OWNERS
+        label="Who is asked",
+        # A committee's survey is made from the committee's own page (D114).
+        choices=[c for c in SurveyAudience.choices if c[0] != SurveyAudience.COMMITTEE],
+        initial=SurveyAudience.OWNERS,
     )
     opens_on = forms.DateField(label="Opens on", widget=_DATE)
     closes_on = forms.DateField(label="Closes on", widget=_DATE, help_text="Last day for answers.")
@@ -53,6 +56,31 @@ class SurveyForm(forms.Form):
         if data.get("opens_on") and data.get("closes_on") and data["closes_on"] < data["opens_on"]:
             self.add_error("closes_on", "The closing date must be on or after the opening date.")
         return data
+
+
+class CommitteeSurveyForm(forms.Form):
+    """A committee's survey (D114): only its members are asked, always named,
+    results stay with the committee and the board."""
+
+    title = forms.CharField(max_length=200)
+    intro = forms.CharField(
+        label="Introduction",
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 3}),
+        help_text="Shown above the questions. Say what the survey is for.",
+    )
+    opens_on = forms.DateField(label="Opens on", widget=_DATE)
+    closes_on = forms.DateField(label="Closes on", widget=_DATE, help_text="Last day for answers.")
+
+    def clean(self):
+        data = super().clean()
+        if data.get("opens_on") and data.get("closes_on") and data["closes_on"] < data["opens_on"]:
+            self.add_error("closes_on", "The closing date must be on or after the opening date.")
+        return data
+
+
+def settings_form_class(survey):
+    return CommitteeSurveyForm if survey.committee_id else SurveyForm
 
 
 class QuestionForm(forms.Form):
@@ -155,8 +183,20 @@ class AnswerForm(forms.Form):
         return [(q, self[f"q{q.pk}"]) for q in self.questions]
 
 
+def _manageable(request, pk) -> Survey:
+    """A survey this person runs: any one for the board, their own committee's
+    for its members; anything else is invisible (404) or refused (403)."""
+    survey = get_object_or_404(Survey.objects.select_related("committee"), pk=pk)
+    if surveys.can_manage(request.user, survey):
+        return survey
+    if survey.committee_id:
+        raise Http404  # another committee's survey: not even its existence
+    policy.require(request.user, "survey.manage")
+    return survey  # pragma: no cover
+
+
 def _visible(request, pk) -> Survey:
-    survey = get_object_or_404(Survey, pk=pk)
+    survey = get_object_or_404(Survey.objects.select_related("committee"), pk=pk)
     if not surveys.can_view(survey, request.user):
         raise Http404  # drafts and other audiences' surveys are invisible
     return survey
@@ -173,7 +213,7 @@ def _render_detail(
     status=200,
 ):
     user = request.user
-    can_manage = surveys.can_manage(user)
+    can_manage = surveys.can_manage(user, survey)
     questions = list(survey.questions.prefetch_related("choices"))
     can_respond = surveys.can_respond(survey, user)
     if can_respond and answer_form is None:
@@ -182,6 +222,7 @@ def _render_detail(
         "survey": survey,
         "questions": questions,
         "can_manage": can_manage,
+        "can_board": surveys.can_manage(user),
         "can_respond": can_respond,
         "answer_form": answer_form if can_respond else None,
         "responded_on": surveys.has_responded(survey, user),
@@ -193,20 +234,9 @@ def _render_detail(
 
         context.update(window.page_context(survey, user))
     if can_manage and survey.status == "draft":
-        context["settings_form"] = settings_form or SurveyForm(
-            initial={
-                f: getattr(survey, f)
-                for f in (
-                    "title",
-                    "intro",
-                    "audience",
-                    "opens_on",
-                    "closes_on",
-                    "anonymous",
-                    "share_results",
-                )
-            },
-            prefix="s",
+        form_class = settings_form_class(survey)
+        context["settings_form"] = settings_form or form_class(
+            initial={f: getattr(survey, f) for f in form_class.base_fields}, prefix="s"
         )
         context["question_form"] = question_form or QuestionForm(prefix="new")
         edit_forms = edit_forms or {}
@@ -250,16 +280,22 @@ def survey_detail(request, pk):
 @login_required
 @require_POST
 def survey_action(request, pk, action):
-    policy.require(request.user, "survey.manage")
-    survey = get_object_or_404(Survey, pk=pk)
+    survey = _manageable(request, pk)
     user = request.user
     try:
         if action == "settings":
-            form = SurveyForm(request.POST, prefix="s")
+            form = settings_form_class(survey)(request.POST, prefix="s")
             if not form.is_valid():
                 return _render_detail(request, survey, settings_form=form)
+            fixed = (
+                {"audience": SurveyAudience.COMMITTEE, "anonymous": False, "share_results": False}
+                if survey.committee_id
+                else {}
+            )
             try:
-                surveys.update_survey(survey, actor=user, request=request, **form.cleaned_data)
+                surveys.update_survey(
+                    survey, actor=user, request=request, **fixed, **form.cleaned_data
+                )
             except surveys.SurveyError as exc:
                 form.add_error(None, str(exc))
                 return _render_detail(request, survey, settings_form=form)
@@ -283,6 +319,9 @@ def survey_action(request, pk, action):
             surveys.close_survey(survey, actor=user, request=request)
             messages.success(request, "Survey closed. No more answers can be given.")
         elif action in ("share", "unshare"):
+            policy.require(user, "survey.manage")
+            if survey.committee_id:
+                raise Http404  # a committee's results never go to owners
             surveys.set_sharing(survey, share=action == "share", actor=user, request=request)
             messages.success(
                 request,
@@ -300,9 +339,8 @@ def survey_action(request, pk, action):
 @login_required
 @require_POST
 def survey_question_action(request, pk, action):
-    policy.require(request.user, "survey.manage")
     question = get_object_or_404(SurveyQuestion.objects.select_related("survey"), pk=pk)
-    survey = question.survey
+    survey = _manageable(request, question.survey_id)
     user = request.user
     try:
         if action == "edit":
@@ -335,7 +373,7 @@ def survey_results(request, pk):
     survey = _visible(request, pk)
     if not surveys.results_visible(survey, request.user):
         raise Http404
-    can_manage = surveys.can_manage(request.user)
+    can_manage = surveys.can_manage(request.user, survey)
     return render(
         request,
         "governance/survey_results.html",
@@ -343,8 +381,39 @@ def survey_results(request, pk):
             "survey": survey,
             "results": surveys.results(survey, include_text=can_manage),
             "can_manage": can_manage,
+            "can_board": surveys.can_manage(request.user),
         },
     )
+
+
+@login_required
+@require_POST
+def committee_survey_create(request, pk):
+    """Start a survey for one committee, from its own page (D114)."""
+    from django.core.exceptions import PermissionDenied
+
+    from governance import services
+    from governance.models import Committee
+
+    committee = get_object_or_404(Committee, pk=pk)
+    if not services.can_view_committee(request.user, committee):
+        raise Http404
+    form = CommitteeSurveyForm(request.POST, prefix="cs")
+    if form.is_valid():
+        try:
+            survey = surveys.create_committee_survey(
+                committee, actor=request.user, request=request, **form.cleaned_data
+            )
+        except surveys.SurveyError as exc:
+            form.add_error(None, str(exc))
+        except PermissionDenied:
+            raise Http404 from None
+        else:
+            messages.success(request, "Survey created as a draft. Now add its questions.")
+            return redirect("survey_detail", pk=survey.pk)
+    from governance.committee_views import render_committee
+
+    return render_committee(request, committee, survey_form=form)
 
 
 @login_required

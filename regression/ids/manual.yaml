@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-134
+# highest issued: MAN-136
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -134,3 +134,5 @@ MAN-131: "shorten an account recovery wait with two board members"
 MAN-132: "initial setup mode on the poc blank dataset"
 MAN-133: "initial setup mode re-entry on the poc only"
 MAN-134: "security level presets and lowering with notice"
+MAN-135: "committee survey on a phone as a member who is not on the board"
+MAN-136: "role map on a phone and a desktop"

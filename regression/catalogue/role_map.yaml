@@ -1,0 +1,9 @@
+# Who can do what (D113): the role map generated from the permission table.
+- feature: "Role map: generated live from core.policy (every action labelled, a new action shows up, role/area/search filters), extra rules on the cells (own matter, previous step, second-person thresholds from the current rules, fresh passkey, former owners read only), offices grant nothing"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_role_map\\.py::test_(every_policy|the_map_reads|a_new_policy|filters_by|extra_rule|threshold_rules|fresh_mfa|offices)"]
+- feature: "Role map pages: the full map for board, manager, auditor and sysadmin (owners refused), the simplified Who can do what for everyone signed in with resident columns and no staff-only action, one role at a time on a phone, listed in the URL matrix"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_role_map\\.py::test_(role_map_|simplified_)", "^unit:core/tests/test_url_matrix\\.py::.*(role_map|who_can_do_what)"]

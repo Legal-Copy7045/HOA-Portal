@@ -67,6 +67,11 @@ urlpatterns = [
     path("voting/", vv.voting, name="voting"),
     path("surveys/", vv.surveys_list, name="surveys"),
     path("surveys/<int:pk>/", sv.survey_detail, name="survey_detail"),
+    path(
+        "committees/<int:pk>/surveys/new/",
+        sv.committee_survey_create,
+        name="committee_survey_create",
+    ),
     path("surveys/<int:pk>/results/", sv.survey_results, name="survey_results"),
     path("surveys/<int:pk>/export/", sv.survey_export, name="survey_export"),
     re_path(

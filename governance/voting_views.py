@@ -279,7 +279,7 @@ def _election_row(e: Election, user) -> dict:
 
 def _survey_row(s, user) -> dict:
     responded = surveys.has_responded(s, user)
-    meta = ["Survey"]
+    meta = [f"Survey for the {s.committee.name} committee" if s.committee_id else "Survey"]
     if s.phase == "scheduled":
         meta.append(f"opens {_short(s.opens_on)}")
     meta.append("closed" if s.phase == "closed" else f"closes {_short(s.closes_on)}")

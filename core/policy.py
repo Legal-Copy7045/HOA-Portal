@@ -209,6 +209,10 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # cannot answer: "sees, cannot act" (regression R2-005).
     "survey.respond": frozenset({OWNER, AUTHORIZED, TENANT}),
     "survey.manage": frozenset({BOARD}),
+    # A committee's own surveys (D114): its active members draft, open, close
+    # and read them (checked per committee in governance.surveys); the board
+    # keeps survey.manage over every survey. Never binding, never board power.
+    "survey.committee_manage": frozenset({BOARD, COMMITTEE_MEMBER}),
     # --- Event RSVPs and volunteer sign-ups (rsvp) ---
     # Residents who can see an event answer it (view-only contacts and former
     # owners cannot); board or manager set it up; only the board sees names.
@@ -240,6 +244,12 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # Board and committees: names, offices and committee members only (no
     # contact details), for everyone who sees the community pages.
     "board_committees.view": COMMUNITY,
+    # --- Who can do what (D113): the role map, generated from this table ---
+    # The full map (every action, every role, with the extra rules) is for the
+    # people who run or check the association; everyone signed in sees the
+    # simplified page of their own kind of access.
+    "rolemap.view": frozenset({BOARD, MANAGER, AUDITOR, SYSADMIN}),
+    "rolemap.view_simple": COMMUNITY | {FORMER_OWNER, SYSADMIN, COMMITTEE_MEMBER},
     # --- Minutes approval (fixgov, SEC-003) ---
     # Uploading or attaching draft minutes is data entry (meeting.manage);
     # recording that the board approved them is a board decision.
