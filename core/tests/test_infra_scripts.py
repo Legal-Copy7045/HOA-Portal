@@ -702,3 +702,14 @@ def test_update_script_and_agent_follow_release_tags():
     assert "g tag --merged origin/main --list 'v*' | pick_release_tag" in agent
     assert 'g rev-list --count "HEAD..$TARGET"' in agent
     assert '[ "$BRANCH" = "main" ] || UPDATE_ARGS=(--ref "$BRANCH")' in agent
+
+
+def test_no_script_installs_from_dev_stdin():
+    """`install /dev/stdin` fails when a server task runs the script (0.48.0)."""
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2] / "infra"
+    for path in root.rglob("*.sh"):
+        text = path.read_text(encoding="utf-8")
+        assert not re.search(r"^\s*install\b[^\n]*/dev/stdin", text, re.M), path
