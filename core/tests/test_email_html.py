@@ -45,7 +45,11 @@ def test_every_kind_gets_html_and_keeps_its_plain_text(relay, kind):
     assert "<html" in html[0] and "Hello owner." in html[0]
     assert email_html.association_name() in html[0]
     assert "My profile" in html[0]  # why they got it and how to change notices
-    assert sent.message().get_content_type() == "multipart/alternative"
+    # The plain text and HTML side by side; with the inline logo (0.48.0) the
+    # pair sits in a multipart/related next to the picture.
+    msg = sent.message()
+    assert msg.get_content_type() in ("multipart/alternative", "multipart/related")
+    assert any(p.get_content_type() == "multipart/alternative" for p in msg.walk())
 
 
 def test_the_branding_and_footer_come_from_the_base_template():

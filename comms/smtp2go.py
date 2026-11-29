@@ -254,9 +254,22 @@ def _single_line(value) -> str:
     return " ".join(str(value or "").split())
 
 
-def _attachments(message) -> list[dict]:
+def _content_id(item) -> str:
+    """The Content-ID of an inline MIME part (the email logo), else ""."""
+    if isinstance(item, tuple | list):
+        return ""
+    return str(item.get("Content-ID", "") or "").strip().strip("<>")
+
+
+def _attachments(message, *, inline: bool = False) -> list[dict]:
+    """Attachments, or with ``inline`` the inline parts (SMTP2Go's
+    ``inlines``: the HTML refers to each as ``cid:<filename>``, so the
+    filename is the part's Content-ID)."""
     out, total = [], 0
     for item in getattr(message, "attachments", None) or []:
+        cid = _content_id(item)
+        if bool(cid) != inline:
+            continue
         if isinstance(item, tuple | list):  # (filename, content, mimetype)
             filename, content, mimetype = item
             raw = content.encode() if isinstance(content, str) else bytes(content or b"")
@@ -267,6 +280,8 @@ def _attachments(message) -> list[dict]:
         total += len(raw)
         if total > MAX_ATTACHMENTS_BYTES:
             raise Smtp2goError("too_large")
+        if cid:
+            filename = cid
         out.append(
             {
                 "filename": _single_line(filename)[:200] or "attachment",
@@ -312,7 +327,27 @@ def payload_for(message) -> dict:
     attachments = _attachments(message)
     if attachments:
         body["attachments"] = attachments
+    # 0.48.0: the inline logo (cid:site-logo in the HTML).
+    try:
+        inlines = _attachments(message, inline=True)
+    except Smtp2goError:
+        inlines = []
+    if inlines and "html_body" in body:
+        body["inlines"] = inlines
+    elif "html_body" in body and "cid:" in body["html_body"]:
+        body["html_body"] = _logo_by_url(body["html_body"])
     return body
+
+
+def _logo_by_url(html: str) -> str:
+    """The absolute-URL fallback: an HTML part that names an inline logo the
+    API cannot carry points at the portal's own copy instead."""
+    from community import branding
+
+    data = branding.email_logo()
+    if data is None:
+        return html
+    return html.replace(f"cid:{data['cid']}", data["url"])
 
 
 def send(message) -> str:

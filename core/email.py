@@ -153,6 +153,8 @@ def tag(message):
         from core import email_html
 
         tagged.alternatives = list(getattr(message, "alternatives", None) or [])
+        # Its own list: the inline logo is attached to the copy, never the original.
+        tagged.attachments = list(getattr(message, "attachments", None) or [])
         email_html.add_html(tagged, kind)
     except Exception as exc:
         logger.warning("email.html_not_added", extra={"exc_type": type(exc).__name__})
