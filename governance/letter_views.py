@@ -1,0 +1,256 @@
+"""The President's letter pages (D128): board only (``letter.manage``).
+
+Owners read the published letter in Documents ("Annual letters") and on
+their dashboard; they never open these pages.
+"""
+
+from __future__ import annotations
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.http import Http404, HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from core import fresh_mfa, policy
+from governance import letter_draft, letter_facts
+from governance import presidents_letter as service
+from governance.models_letter import (
+    ApprovalDecision,
+    LetterState,
+    LetterTone,
+    PresidentsLetter,
+)
+
+
+def _letter(request, pk) -> PresidentsLetter:
+    policy.require(request.user, "letter.manage")
+    return get_object_or_404(PresidentsLetter, pk=pk)
+
+
+@login_required
+def presidents_letters(request):
+    policy.require(request.user, "letter.manage")
+    error = ""
+    if request.method == "POST":
+        try:
+            year = int(request.POST.get("fiscal_year", ""))
+        except ValueError:
+            year = 0
+        try:
+            letter = service.start(year, actor=request.user, request=request)
+        except service.LetterError as exc:
+            error = str(exc)
+        else:
+            return redirect("presidents_letter", pk=letter.pk)
+    latest = letter_facts.latest_closed_year()
+    return render(
+        request,
+        "governance/presidents_letters.html",
+        {
+            "letters": PresidentsLetter.objects.all(),
+            "years": letter_facts.year_choices(),
+            "default_year": latest,
+            "latest_closed": latest if latest is not None and service.year_closed(latest) else None,
+            "error": error,
+        },
+    )
+
+
+def _context(request, letter: PresidentsLetter, **extra) -> dict:
+    found = service.unverified(letter) if letter.body else []
+    person, office = service.signer(letter)
+    published = (
+        getattr(letter, "published", None) if letter.state == LetterState.PUBLISHED else None
+    )
+    return {
+        "letter": letter,
+        "sheet": letter.facts,
+        "unverified": found,
+        "preview": letter_draft.highlighted(letter.body, found),
+        "missing_headings": letter_draft.missing_headings(letter.body) if letter.body else [],
+        "signer": person,
+        "signer_office": office,
+        "signature": service.signature(letter),
+        "president": service.president(),
+        "board_people": service.board_people(),
+        "approvals": letter.approvals.select_related("decided_by"),
+        "approval": service.current_approval(letter),
+        "ai_available": service.ai_available(),
+        "tones": LetterTone.choices,
+        "lengths": letter_draft.LENGTHS,
+        "headings": letter_draft.HEADINGS,
+        "published": published,
+        "verified": service.verify(published) if published else None,
+        "can_approve": policy.can(request.user, "letter.approve")
+        and letter.sent_for_approval_by_id != request.user.pk,
+        "is_signer": person is not None and person.user_id == request.user.pk,
+        "year_closed": service.year_closed(letter.fiscal_year),
+        "editable": letter.state != LetterState.PUBLISHED,
+        **extra,
+    }
+
+
+@login_required
+def presidents_letter(request, pk):
+    letter = _letter(request, pk)
+    return render(request, "governance/presidents_letter.html", _context(request, letter))
+
+
+ACTIONS = ("facts", "refresh", "approve_facts", "draft", "save", "signer", "send", "decide")
+
+
+@login_required
+@require_POST
+def presidents_letter_action(request, pk, action):
+    letter = _letter(request, pk)
+    if action not in ACTIONS:
+        raise Http404
+    post, user = request.POST, request.user
+    try:
+        if action == "facts":
+            values, removed = {}, []
+            for section in letter.facts.get("sections", []):
+                for item in section.get("items", []):
+                    key = item["key"]
+                    if post.get(f"drop-{key}"):
+                        removed.append(key)
+                    elif f"v-{key}" in post:
+                        values[key] = post.get(f"v-{key}", "")
+            service.save_facts(letter, values=values, removed=removed, actor=user, request=request)
+            messages.success(request, "Facts sheet saved. Approve it before drafting.")
+        elif action == "refresh":
+            service.refresh_facts(letter, actor=user, request=request)
+            messages.success(request, "Facts sheet computed again from the books and records.")
+        elif action == "approve_facts":
+            service.approve_facts(letter, actor=user, request=request)
+            messages.success(request, "Facts sheet approved: you can draft the letter now.")
+        elif action == "draft":
+            try:
+                length = int(post.get("length_words", "600"))
+            except ValueError:
+                length = 0
+            result = service.draft(
+                letter,
+                tone=post.get("tone", ""),
+                length_words=length,
+                notes=post.get("notes", ""),
+                use_ai=post.get("use_ai") == "1",
+                actor=user,
+                request=request,
+            )
+            if result["source"] == "ai":
+                messages.success(request, "Draft written with AI from the facts sheet. Check it.")
+            elif result["fallback"]:
+                messages.warning(
+                    request,
+                    f"{result['fallback']} The draft was written from the facts sheet instead.",
+                )
+            else:
+                messages.success(request, "Draft written from the facts sheet.")
+        elif action == "save":
+            found = service.save_text(
+                letter,
+                title=post.get("title", ""),
+                body=post.get("body", ""),
+                actor=user,
+                request=request,
+            )
+            if found:
+                messages.warning(
+                    request,
+                    "Saved. Numbers not in the facts sheet are marked: " + ", ".join(found[:6]),
+                )
+            else:
+                messages.success(request, "Saved.")
+        elif action == "signer":
+            try:
+                person_id = int(post.get("person", ""))
+            except ValueError:
+                person_id = 0
+            service.choose_signer(letter, person_id=person_id, actor=user, request=request)
+            messages.success(request, "Signer chosen.")
+        elif action == "send":
+            service.send_for_approval(letter, actor=user, request=request)
+            messages.success(request, "Sent to the board for approval.")
+        elif action == "decide":
+            decision = post.get("decision", "")
+            service.decide(
+                letter, decision=decision, note=post.get("note", ""), actor=user, request=request
+            )
+            messages.success(
+                request,
+                "Approved: the signer can sign and publish it."
+                if decision == ApprovalDecision.APPROVE
+                else "Returned for changes.",
+            )
+    except service.LetterError as exc:
+        letter.refresh_from_db()
+        if action == "save":  # keep what was typed
+            letter.title, letter.body = post.get("title", ""), post.get("body", "")
+        ctx = _context(request, letter, error=str(exc), error_action=action)
+        if action == "draft":
+            ctx["posted_notes"] = post.get("notes", "")
+        return render(request, "governance/presidents_letter.html", ctx, status=200)
+    return redirect("presidents_letter", pk=letter.pk)
+
+
+@login_required
+def presidents_letter_sign(request, pk):
+    policy.require(request.user, "letter.sign")
+    letter = get_object_or_404(PresidentsLetter, pk=pk)
+    person, _office = service.signer(letter)
+    if person is None or person.user_id != request.user.pk:
+        raise Http404
+    return _sign(request, letter)
+
+
+@fresh_mfa.required
+def _sign(request, letter):
+    error = ""
+    if request.method == "POST":
+        try:
+            service.sign_and_publish(letter, actor=request.user, request=request)
+        except service.LetterError as exc:
+            error = str(exc)
+        else:
+            messages.success(
+                request,
+                "Published: filed in Documents, on owners' dashboards, emailed, and the paper "
+                "copies are on Paper mail.",
+            )
+            return redirect("presidents_letter", pk=letter.pk)
+    return render(
+        request,
+        "governance/presidents_letter_sign.html",
+        {
+            "letter": letter,
+            "preview": letter_draft.highlighted(letter.body),
+            "signature": service.signature(letter),
+            "approval": service.current_approval(letter),
+            "error": error,
+        },
+    )
+
+
+@login_required
+def presidents_letter_pdf(request, pk):
+    """A print preview of the current text (marked as a draft until it is
+    published; the published PDF is the document in Documents)."""
+    letter = _letter(request, pk)
+    if letter.state == LetterState.PUBLISHED:
+        return redirect("document_download", pk=letter.published.document_id)
+    data = service.render_pdf(
+        title=f"DRAFT - {letter.title}",
+        body=letter.body,
+        signature_line=service.signature(letter) or "(signer to be chosen)",
+        on=timezone.localdate(),
+    )
+    response = HttpResponse(data, content_type="application/pdf")
+    response["Content-Disposition"] = (
+        f'inline; filename="presidents-letter-{letter.fiscal_year}-draft.pdf"'
+    )
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response

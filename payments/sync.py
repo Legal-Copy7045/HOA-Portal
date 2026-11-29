@@ -541,6 +541,7 @@ def _email_board_and_sysadmins(count: int) -> None:
             f"{settings.SITE_NAME}"
         ),
         board=True,
+        urgent=True,
     )
 
 

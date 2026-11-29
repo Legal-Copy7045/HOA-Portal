@@ -206,7 +206,7 @@ def _backups():
         if production:
             return False, (
                 f"Last backup {local} h ago, but no off-site copy is set up (needed in "
-                f"production: ask whoever manages the server to set it up); {drill}"
+                f"production: Keys and connections, Off-site backups); {drill}"
             )
         return True, f"Last backup {local} h ago. Not production-ready: no off-site copy; {drill}"
     remote = age("backup_offsite")
@@ -375,7 +375,7 @@ def _tunnel_network():
     if extra:
         return False, (
             f"cloudflared is also on {', '.join(extra)[:200]}: it belongs on the edge network "
-            "only. Ask whoever manages the server to disconnect it."
+            "only. Restart the portal from System status to put it back on edge alone."
         )
     return True, "cloudflared is on the edge network only"
 
@@ -417,8 +417,37 @@ def _egress_firewall():
     problem = EGRESS_PROBLEMS.get(state, EGRESS_PROBLEMS["unknown"])
     return False, (
         f"The outbound firewall {problem}. Run System status -> Server tasks -> "
-        "Re-apply host security."
+        "Re-apply host security (or System status, Repair, if the server's agent does not "
+        "answer)."
     )
+
+
+REBOOT_ALERT_HOURS = 24
+
+
+def _reboot_required():
+    """Kernel or security updates wait for a server restart (D136): the
+    agent reports /var/run/reboot-required each minute. Fails after 24 hours,
+    so the sysadmins are emailed; not applicable without a recent report."""
+    from core import browser_ops
+
+    st = browser_ops.reboot_status()
+    if not st["reported"]:
+        return None
+    if not st["needed"]:
+        return True, "No restart needed"
+    since = st["since"]
+    detail = (
+        f"Restart needed: kernel or security updates installed "
+        f"{timezone.localtime(since):%b %-d} ({st['packages']} packages)"
+        if since
+        else f"Restart needed ({st['packages']} packages)"
+    )
+    if st["scheduled"]:
+        return True, detail + "; a restart is scheduled tonight"
+    if since and timezone.now() - since > datetime.timedelta(hours=REBOOT_ALERT_HOURS):
+        return False, detail + ". Server tasks, Restart the server (now or tonight)."
+    return True, detail
 
 
 CHECKS = [
@@ -437,6 +466,7 @@ CHECKS = [
     ("memory", "Server memory", _memory),
     ("tunnel_network", "Tunnel network", _tunnel_network),
     ("egress_firewall", "Outbound firewall", _egress_firewall),
+    ("reboot_required", "Server restart", _reboot_required),
     ("connections", "Database connections", _connections),
     ("storage_growth", "Storage growth", _storage_growth),
     ("bank_feed", "Bank feed", _bank_feed),

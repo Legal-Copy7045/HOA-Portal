@@ -193,6 +193,24 @@ class DigestItem(models.Model):
         return f"digest item #{self.pk}"
 
 
+class BoardDigestItem(models.Model):
+    """A board or staff notification held for a board member's daily or weekly
+    digest (D133): the area, the subject line and a link, never the content.
+    Deleted once the digest email has gone out."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    area = models.CharField(max_length=60)
+    subject = models.CharField(max_length=200)
+    link = models.CharField(max_length=500)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+
+    def __str__(self) -> str:
+        return f"board digest item #{self.pk}"
+
+
 # --- Installable app and text alerts (Milestone 4) -------------------------------------
 
 from core.scoping import ScopedQuerySet  # noqa: E402

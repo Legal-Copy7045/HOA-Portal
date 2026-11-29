@@ -56,7 +56,7 @@ def test_unsafe_paths_in_an_archive_are_ignored():
 
 def test_push_backup_needs_a_bucket(settings):
     settings.BACKUP_S3_BUCKET = ""
-    with pytest.raises(CommandError, match="BACKUP_S3_BUCKET"):
+    with pytest.raises(CommandError, match="Keys and connections"):
         call_command("push_backup", name="db.dump.enc")
 
 
@@ -108,9 +108,10 @@ def test_r2_switch_keeps_the_local_store_optional():
     compose = Path("docker-compose.yml").read_text()
     assert 'profiles: ["local-store"]' in compose
     assert "required: false" in compose
-    script = Path("infra/poc/move-files-to-r2.sh").read_text()
-    assert "read -r -s" in script  # the secret is never echoed
-    assert "check_storage" in script and "import_files" in script
+    # D136: the move is a server task; the script never sees a key.
+    script = Path("infra/poc/file-store-move.sh").read_text()
+    assert "manage.py file_store_move" in script and "check_storage" in script
+    assert "read -r" not in script
 
 
 @pytest.mark.django_db

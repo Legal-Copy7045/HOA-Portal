@@ -296,6 +296,16 @@ PROTECTED = {
     "keys_connections": ("GET", None),
     "keys_service": ("POST", None),
     "keys_change": ("POST", None),
+    # D136: server set-up from the browser (sysadmins; then a fresh passkey or
+    # authenticator check; a request's page also the board, who decide on it).
+    "server_secret": ("POST", None),
+    "host_task_detail": ("POST", None),
+    "recovery_kit": ("POST", None),
+    "recovery_kit_download": ("POST", None),
+    "recovery_kit_restore": ("POST", None),
+    "file_store": ("POST", None),
+    "system_repair": ("POST", None),
+    "server_reboot": ("POST", None),
     # D74: the incident timeline (sysadmins); bounced email actions (board,
     # and board or manager for the paper copy).
     "ops_timeline": ("GET", None),
@@ -361,7 +371,10 @@ PROTECTED = {
     "meeting_action": ("POST", "executive_meeting"),
     # Board agenda (D124): board and manager only; owners get 404.
     "board_agenda": ("GET", None),
+    # Redirects to Decisions waiting for you (D134) for the board only.
     "agenda_decisions": ("GET", None),
+    # D134: every decision waiting on a board member, one page; board only.
+    "decisions": ("GET", None),
     "agenda_item": ("GET", "agenda_item"),
     "agenda_sign": ("POST", "agenda_item"),
     "meeting_agenda": ("GET", "packet_meeting"),
@@ -620,6 +633,13 @@ PROTECTED = {
     "budget_versions": ("GET", "budget"),
     "reserve_minimum_action": ("POST", None),
     "accounting_lines": ("POST", None),
+    # The President's letter (D128): board pages only; owners read the
+    # published letter in Documents and on their dashboard.
+    "presidents_letters": ("GET", None),
+    "presidents_letter": ("GET", None),
+    "presidents_letter_action": ("POST", None),
+    "presidents_letter_sign": ("GET", None),
+    "presidents_letter_pdf": ("GET", None),
 }
 # Pages refused before their record is looked up: any id will do (D72).
 PK_ONE = {
@@ -635,6 +655,9 @@ PK_ONE = {
     "audit_export_download",
     "anomaly_detail",
     "incident_detail",
+    "presidents_letter",
+    "presidents_letter_sign",
+    "presidents_letter_pdf",
 }
 
 
@@ -1319,9 +1342,17 @@ def _url(name, key, targets):
         kwargs["action"] = "void"
     elif name == "register_template":
         kwargs["fmt"] = "xlsx"
+    elif name == "presidents_letter_action":
+        kwargs = {"pk": 1, "action": "draft"}
     elif name == "keys_service":
         kwargs["service"] = "stripe"
-    elif name.startswith("register_import_") or name in PK_ONE:
+    elif name == "server_secret":
+        kwargs["kind"] = "rotate_kek"
+    elif (
+        name in ("host_task_detail", "recovery_kit_download")
+        or name.startswith("register_import_")
+        or name in PK_ONE
+    ):
         kwargs["pk"] = 1
     elif name == "vendor_onboarding_action":
         kwargs["action"] = "approve"
@@ -1411,13 +1442,16 @@ def test_owner_sees_own_lot_detail(client, world):
                 "backup_restore",
                 "backup_schedule",
                 "keys_connections",
+                "recovery_kit",
+                "file_store",
+                "system_repair",
                 "invitations",
                 "approvals",
             ],
         ),
         (
             "sysadmin",
-            ["system_status", "server_tasks", "invitations", "keys_connections"],
+            ["system_status", "server_tasks", "invitations", "keys_connections", "system_repair"],
             ["lot_list", "board_home", "people", "sysadmin_activity", "my_lot"],
         ),
         (
@@ -1433,6 +1467,8 @@ def test_owner_sees_own_lot_detail(client, world):
                 "backup_restore",
                 "backup_schedule",
                 "keys_connections",
+                "recovery_kit",
+                "system_repair",
                 "my_lot",
             ],
         ),
@@ -1457,9 +1493,10 @@ def test_board_pages_load(client, world):
     signups = reverse("lot_list") + "?view=signups"
     assert client.get(reverse("invitations"))["Location"] == signups
     assert client.get(signups).status_code == 200
+    assert client.get(reverse("approvals"))["Location"] == reverse("decisions") + "?kind=second"
     for name in (
         "people",
-        "approvals",
+        "decisions",
         "lot_list",
         "sysadmin_activity",
         "server_tasks",

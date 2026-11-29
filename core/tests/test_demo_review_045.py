@@ -285,7 +285,12 @@ def test_every_operations_url_is_refused_while_switched(client, w, monkeypatch):
             response = getattr(client, method)(path, {})
             if any(ok for _action, ok in checked):
                 leaks.append(f"{method} {path}: an operations permission was granted")
-            must_refuse = path.startswith("/ops/") or name in needs_ops
+            # The real user's own pages (switching, signing out, their own
+            # re-authentication) run as the real user by design (D24); the
+            # permission check above still covers them.
+            must_refuse = (
+                path.startswith("/ops/") or name in needs_ops
+            ) and name not in demo_mode.REAL_USER_URL_NAMES
             if must_refuse and response.status_code != 403:
                 leaks.append(f"{method} {path} ({name}): {response.status_code}, not 403")
         # Still switched (no page above ended the switch).

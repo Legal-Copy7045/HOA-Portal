@@ -33,6 +33,7 @@ pytestmark = pytest.mark.django_db
 SMTP2GO_KEY = "api-TESTONLYabcdefghijklmnop1234"  # fictional, never a real key
 STRIPE_KEY = "rk_" + "test_TESTONLYfictional000111222"
 STRIPE_KEY_2 = "rk_" + "test_TESTONLYfictional333444555"
+STRIPE_KEY_3 = "rk_" + "test_TESTONLYfictional666777888"
 SENDER = "Oak Creek Test <portal@example.org>"
 CHECK = {"check": "keys-confirmed"}
 
@@ -99,6 +100,24 @@ def _save_smtp2go(client, *, extra=None, action="save"):
 def _stripe(actor, key=STRIPE_KEY, account="acct_TESTONLYaaaa1111", **kw):
     test = Result(True, "ok", "ok", account)
     return credentials.save(actor, "stripe", {"STRIPE_SECRET_KEY": key}, test=test, **kw)
+
+
+def _first(actor):
+    """The first Stripe keys: one sysadmin, in use at once (D135)."""
+    change = _stripe(actor)
+    assert change.approvals_needed == 0
+    return change
+
+
+def _change(actor, key=STRIPE_KEY_2, **kw):
+    """A change of the Stripe keys in use: confirmed by another board member (D135)."""
+    if not credentials.pin("stripe"):
+        _first(actor)
+    return _stripe(actor, key=key, **kw)
+
+
+def _confirm(user, change, **kw):
+    return credentials.decide(user, change, "approve", confirmed_in_person=True, **kw)
 
 
 # --- addresses and authorization ----------------------------------------------------------
@@ -229,7 +248,7 @@ def test_the_last_four_are_shown_only_after_a_fresh_check(client, admin, fake_te
 
 
 def test_board_approval_needs_the_fresh_second_factor_too(client, admin, board, fake_tests):
-    change = _stripe(admin)
+    change = _change(admin)
     client.force_login(board)
     response = client.post(
         reverse("keys_change", args=[change.pk]), {**CHECK, "decision": "approve"}
@@ -240,6 +259,11 @@ def test_board_approval_needs_the_fresh_second_factor_too(client, admin, board, 
     assert not CredentialDecision.objects.exists()
     _mfa(client, board)
     client.post(reverse("keys_change", args=[change.pk]), {**CHECK, "decision": "approve"})
+    assert not CredentialDecision.objects.exists()  # D135: not without the in-person tick
+    client.post(
+        reverse("keys_change", args=[change.pk]),
+        {**CHECK, "decision": "approve", "in_person": "on"},
+    )
     assert CredentialDecision.objects.filter(by=board, decision="approve").count() == 1
 
 
@@ -581,44 +605,50 @@ def test_the_bounce_poller_and_usps_read_through_the_accessor(admin):
 # --- Stripe and SimpleFIN: a second person and a pinned account ------------------------------
 
 
-def test_a_stripe_key_waits_for_another_board_member(
+def test_a_change_of_stripe_keys_waits_for_another_board_member(
     admin, board, settings, django_capture_on_commit_callbacks
 ):
     settings.PAYMENTS_PROVIDER, settings.STRIPE_SECRET_KEY = "none", ""
-    with django_capture_on_commit_callbacks(execute=True):
-        change = _stripe(admin)
-    assert change.approvals_needed == 1
-    assert credentials.change_state(change).state == credentials.PENDING
-    assert credentials.get("STRIPE_SECRET_KEY") == ""  # not in use yet
-    assert any("Approval needed" in m.subject for m in mail.outbox)
+    _first(admin)
     mail.outbox.clear()
-    credentials.decide(board, change, "approve")
+    with django_capture_on_commit_callbacks(execute=True):
+        change = _change(admin)
+    assert change.approvals_needed == 1 and change.wait_hours == 0
+    assert credentials.change_state(change).state == credentials.PENDING
+    assert credentials.get("STRIPE_SECRET_KEY") == STRIPE_KEY  # the old one, still
+    assert any("Unusual activity" in m.subject for m in mail.outbox)
+    mail.outbox.clear()
+    with pytest.raises(credentials.CredentialError, match="in person"):
+        credentials.decide(board, change, "approve")  # the tick is needed
+    _confirm(board, change)
     assert credentials.change_state(change).state == credentials.ACTIVE
-    assert credentials.get("STRIPE_SECRET_KEY") == STRIPE_KEY
+    assert credentials.get("STRIPE_SECRET_KEY") == STRIPE_KEY_2
     from payments import providers
 
     assert providers.config().available
     assert credentials.pin("stripe") == "acct_TESTONLYaaaa1111"
     assert any("approved" in m.subject for m in mail.outbox)
     assert AuditEvent.objects.filter(
-        action="system.credential_decided", metadata__decision="approve"
+        action="system.credential_decided", metadata__decision="approve", metadata__in_person=True
     ).exists()
 
 
 def test_nobody_approves_their_own_change(admin):
     both = make_member(board=True, roles=[Role.SYSADMIN])
-    change = _stripe(both)
+    make_member(board=True, mfa=True)  # someone else could confirm it
+    change = _change(both)
     with pytest.raises(credentials.CredentialError, match="another board member"):
-        credentials.decide(both, change, "approve")
+        _confirm(both, change)
     assert not CredentialDecision.objects.exists()
     assert AuditEvent.objects.filter(action="policy.own_matter_refused").exists()
     with pytest.raises(Exception, match=r"system\.approve_keys"):
-        credentials.decide(admin, _stripe(admin), "approve")  # a sysadmin alone is not the board
+        _confirm(admin, _change(admin, key=STRIPE_KEY_3))  # a sysadmin alone is not the board
 
 
 def test_the_page_shows_the_own_change_note(client):
     both = make_member(board=True, roles=[Role.SYSADMIN])
-    change = _stripe(both)
+    make_member(board=True, mfa=True)
+    change = _change(both)
     _mfa(client, both)
     page = client.get(reverse("keys_change", args=[change.pk])).content.decode()
     assert "another board member has to decide" in page
@@ -626,23 +656,23 @@ def test_the_page_shows_the_own_change_note(client):
 
 
 def test_an_unapproved_change_lapses_after_48_hours(admin, board):
-    change = _stripe(admin)
+    change = _change(admin)
     later = timezone.now() + datetime.timedelta(hours=credentials.APPROVAL_HOURS, minutes=1)
     with mock.patch.object(credentials.timezone, "now", return_value=later):
         credentials.forget()
         assert credentials.change_state(change).state == credentials.EXPIRED
         with pytest.raises(credentials.CredentialError, match="not waiting"):
-            credentials.decide(board, change, "approve")
-        assert credentials.get("STRIPE_SECRET_KEY") != STRIPE_KEY
+            _confirm(board, change)
+        assert credentials.get("STRIPE_SECRET_KEY") != STRIPE_KEY_2
 
 
 def test_a_refused_or_cancelled_change_never_takes_effect(admin, board, board2):
-    change = _stripe(admin)
+    change = _change(admin)
     credentials.decide(board, change, "reject")
     with pytest.raises(credentials.CredentialError):
-        credentials.decide(board2, change, "approve")
-    assert credentials.get("STRIPE_SECRET_KEY") != STRIPE_KEY
-    other = _stripe(admin, key=STRIPE_KEY_2)
+        _confirm(board2, change)
+    assert credentials.get("STRIPE_SECRET_KEY") == STRIPE_KEY
+    other = _stripe(admin, key=STRIPE_KEY_3)
     with pytest.raises(credentials.CredentialError, match="Only the person"):
         credentials.decide(make_member(roles=[Role.SYSADMIN]), other, "cancel")
     credentials.decide(admin, other, "cancel")
@@ -650,15 +680,15 @@ def test_a_refused_or_cancelled_change_never_takes_effect(admin, board, board2):
 
 
 def test_a_newer_change_supersedes_one_still_waiting(admin, board):
-    first = _stripe(admin)
-    _stripe(admin, key=STRIPE_KEY_2)
+    first = _change(admin)
+    _stripe(admin, key=STRIPE_KEY_3)
     assert credentials.change_state(first).state == credentials.SUPERSEDED
     with pytest.raises(credentials.CredentialError):
-        credentials.decide(board, first, "approve")
+        _confirm(board, first)
 
 
 def test_a_key_for_another_stripe_account_is_refused(admin, board):
-    credentials.decide(board, _stripe(admin), "approve")
+    _first(admin)
     with pytest.raises(credentials.CredentialError, match="different stripe account"):
         _stripe(admin, key=STRIPE_KEY_2, account="acct_TESTONLYbbbb2222")
     assert AuditEvent.objects.filter(
@@ -671,7 +701,7 @@ def test_a_key_for_another_stripe_account_is_refused(admin, board):
 def test_moving_the_pin_needs_two_board_members_and_72_hours(
     admin, board, board2, django_capture_on_commit_callbacks
 ):
-    credentials.decide(board, _stripe(admin), "approve")
+    _first(admin)
     with django_capture_on_commit_callbacks(execute=True):
         move = _stripe(admin, key=STRIPE_KEY_2, account="acct_TESTONLYbbbb2222", pin_change=True)
     assert move.approvals_needed == 2 and move.wait_hours == 72
@@ -695,7 +725,7 @@ def test_moving_the_pin_needs_two_board_members_and_72_hours(
 
 def test_the_requester_does_not_count_towards_a_pin_move(board):
     both = make_member(board=True, roles=[Role.SYSADMIN])
-    credentials.decide(board, _stripe(both), "approve")
+    _first(both)
     move = _stripe(both, key=STRIPE_KEY_2, account="acct_TESTONLYbbbb2222", pin_change=True)
     with pytest.raises(credentials.CredentialError):
         credentials.decide(both, move, "approve")
@@ -781,8 +811,8 @@ def test_vendor_key_page_makes_it_with_a_confirmation(client, admin, settings):
 
 
 def test_changes_values_and_decisions_are_append_only(admin, board, app_role_connection):
-    change = _stripe(admin)
-    credentials.decide(board, change, "approve")
+    change = _change(admin)
+    _confirm(board, change)
     value = CredentialValue.objects.first()
     with pytest.raises(AppendOnlyError):
         change.save()
@@ -878,9 +908,20 @@ def test_a_crashing_test_never_shows_its_message(monkeypatch):
 def test_the_page_lists_server_only_settings_and_what_to_do(client, admin, settings):
     _mfa(client, admin)
     page = client.get(reverse("keys_connections")).content.decode()
-    assert "Set on the server at install" in page
-    for label in ("Django&#x27;s secret key", "Cloudflare tunnel token", "Off-site backup bucket"):
+    # D136: each points to its in-app step; the value is never shown.
+    assert "The server's own secrets" in page
+    for label in ("Django&#x27;s secret key", "Cloudflare tunnel token", "Backup encryption key"):
         assert label in page
+    for url in (
+        reverse("server_secret", args=["rotate_secret_key"]),
+        reverse("server_secret", args=["rotate_kek"]),
+        reverse("server_secret", args=["rotate_db_password"]),
+        reverse("server_secret", args=["replace_tunnel_token"]),
+        reverse("file_store"),
+        reverse("recovery_kit"),
+    ):
+        assert f'href="{url}"' in page
+    assert "sudo" not in page.split('id="server-only"')[1]
 
 
 def test_the_page_warns_when_the_kek_is_missing(client, admin, settings):

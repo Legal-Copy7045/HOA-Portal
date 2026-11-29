@@ -615,7 +615,6 @@ method="online"
 minutes.adopt
 mixing.flush
 monitoring.disk_full_warn_days
-move-files-to-r2.sh
 moved_from
 nav.board_page
 navigation.SHOWN_WHILE_OFF
@@ -794,7 +793,6 @@ stripe_api._note_trouble
 stripe_api.py
 sudo bash infra/poc/backup.sh [--install]
 sudo bash infra/poc/harden-host.sh
-sudo bash infra/poc/move-files-to-r2.sh
 sudo bash infra/poc/restore-drill.sh [--allow-unsigned] [dir]
 sudo bash infra/poc/set-stripe-key.sh
 sudo bash infra/poc/set-teller.sh

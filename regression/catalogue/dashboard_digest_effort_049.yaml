@@ -1,0 +1,14 @@
+# D133 (owner-approved): the board digest per member, the board-effort walkthrough pass,
+# the helpful dashboard.
+- feature: "Board digest per board member (D133): My profile Board emails Immediately (default) / Daily digest (each morning, community time) / Weekly digest (Monday); board and staff notification emails for those members are collected (area, subject, link) and sent as one branded digest grouped by area with counts and links; urgent mail (service flag, due within 2 days or overdue, security alerts) and owner-facing personal mail are never held; nothing is lost when the job fails (retry), dropped when no longer visible; no unsubscribe link"
+  since: "0.49"
+  docs: docs/decisions.md
+  match: ["^unit:comms/tests/test_board_digest.py", "^manual:board digest on the real mailbox"]
+- feature: "Board-effort walkthrough pass (D133, regression/effort.yaml and effort.js): a normal month of board tasks by clicking, desktop and phone, clicks, page loads and seconds against a target per task; informational, a failure only when unfinished or more than 50% over; a Board effort table in the walkthrough report"
+  since: "0.49"
+  docs: docs/decisions.md
+  match: ["^unit:regression/tests/test_walkthrough_tooling.py::test_(effort|board_effort)", "^walkthrough:board effort:"]
+- feature: "The helpful dashboard (D133): the Board zone reads This week (the five things that need the person, ordered by urgency, with why, due date, estimated time and one Start), Since you were last here (scoped to what the person may see, per-user last visit), Coming up (30 days), Money in one line, and the earlier panels under More; the home zone reads What you owe, What needs you and What's happening; no empty panels; money owed before Getting started (WP-011); group links as tiles (WP-006)"
+  since: "0.49"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_dashboard_zones.py", "^unit:core/tests/test_layout_046.py::test_board_dashboard_summarises", "^manual:dashboard This week on a phone"]

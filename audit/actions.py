@@ -197,6 +197,7 @@ _SPECS = [
         "notice_consent",
         "consent_changed",
         "in_directory",
+        "board_email_mode",  # D133: now / daily / weekly
         # D44: which consent wording, where it was answered, how post is addressed.
         "notice_consent_version",
         "via",
@@ -1045,7 +1046,21 @@ _SPECS = [
         "dataset",
         "attach_requester",
         "backup",
+        "waits_for_board",
     ),
+    # Server set-up from the browser (D136): kinds and decisions only, never a value.
+    _spec("system.task_decided", "Server task approved, refused or cancelled", "kind", "decision"),
+    _spec("system.task_input_given", "Value handed to the server agent (sealed)", "kind", "typed"),
+    _spec(
+        "system.push_keys_made",
+        "Push notification keys made or rotated",
+        "change_id",
+        "rotated",
+        "devices_removed",
+    ),
+    _spec("system.offsite_lock_set", "Off-site bucket object lock turned on", "ok"),
+    _spec("system.recovery_kit_deferred", "Recovery kit left for later at the end of setup"),
+    _spec("system.recovery_kit_downloaded", "Recovery kit downloaded (encrypted)"),
     _spec(
         "system.task_finished",
         "Server task finished on the VM",
@@ -1077,6 +1092,7 @@ _SPECS = [
         "test_ok",
         "saved_anyway",
         "pin_change",
+        "stripe_step",
     ),
     _spec("system.credential_tested", "Service key tested", "service", "ok", "code"),
     _spec(
@@ -1093,6 +1109,7 @@ _SPECS = [
         "service",
         "change_id",
         "decision",
+        "in_person",
     ),
     _spec("system.credential_refused", "Service key change refused", "service", "reason"),
     _spec("system.vendor_key_made", "Vendor document key made or rotated", "change_id", "rotated"),

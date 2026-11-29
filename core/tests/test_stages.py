@@ -141,6 +141,7 @@ PAGES = {
     "accounts.mfareset": "accounts/board/reset_code.html",
     "operations.onboardinground": "operations/onboarding/vendor.html",
     "governance.agendaitem": "governance/agenda/item.html",
+    "governance.presidentsletter": "governance/presidents_letter.html",
 }
 
 

@@ -234,7 +234,10 @@ SUBPAGES = {
     # Owners' records requests are a section of My requests (D95).
     "requests?mine=1": ["records_requests?mine=1", "my_topic_requests"],
     # D124: a meeting's board agenda opens from the Board agenda.
-    "board_agenda": ["agenda_item", "meeting_agenda", "agenda_decisions"],
+    "board_agenda": ["agenda_item", "meeting_agenda"],
+    # D134: Decisions waiting for you opens from My items, the dashboard and
+    # the board agenda; My items counts the same list.
+    "my_items": ["decisions"],
     # D124: the published meeting archive opens from Resolutions and
     # policies and from each meeting page (the owner menu stays at 14).
     "resolutions": ["meetings_archive", "meetings_archive_meeting", "archive_resolutions"],
@@ -282,6 +285,10 @@ SUBPAGES = {
         "audit_exports",
         "anomalies",
         "accounting_lines",
+        # The President's letter (D128).
+        "presidents_letters",
+        "presidents_letter",
+        "presidents_letter_sign",
     ],
 }
 
@@ -740,7 +747,7 @@ def page_side(request) -> str | None:
 # survey is cast and read in Homeowner Mode and managed in Board Mode (D116).
 NEUTRAL_PREFIXES = ("votes", "elections", "surveys")
 # Board pages reached from My items and the dashboard rather than the menu.
-BOARD_ONLY_PAGES = frozenset({"approvals"})
+BOARD_ONLY_PAGES = frozenset({"approvals", "decisions"})
 
 
 @functools.lru_cache(maxsize=1)

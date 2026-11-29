@@ -524,13 +524,13 @@ def _when(at) -> str:
 
 def _mail(emails, subject: str, template: str, context: dict) -> None:
     """One plain message per address through comms.notify (board work, sent
-    at once: never the weekly digest). The template stays simple text."""
+    at once unless the member chose a board digest, D133). The template stays simple text."""
     from django.template.loader import render_to_string
 
     from comms.notify import send_now
 
     body = render_to_string(template, {"site": settings.SITE_NAME, **context})
-    send_now(emails, subject=subject, body=body, board=True)
+    send_now(emails, subject=subject, body=body, board=True, area="Signatures")
 
 
 def _ask_ready(envelope, already: set[int]) -> None:

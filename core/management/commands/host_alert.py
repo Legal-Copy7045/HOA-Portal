@@ -29,6 +29,8 @@ KINDS = {
     "integrity": "System files changed (file integrity check)",
     "audit": "Sensitive files touched (audit log)",
     "updates": "Security updates",
+    # System status -> Send a test alert (D136): the same path, a fixed text.
+    "test": "Test alert",
 }
 MAX_CHARS = 8000
 logger = logging.getLogger(__name__)
@@ -53,9 +55,11 @@ class Command(BaseCommand):
             f"-- \n{settings.SITE_NAME}"
         )
         sent = 0
+        results = []
         for address in recipients:
+            ok = 0
             try:
-                sent += send_mail(
+                ok = send_mail(
                     f"[{settings.SITE_NAME}] Host security: {KINDS[kind]}",
                     body,
                     None,
@@ -63,6 +67,8 @@ class Command(BaseCommand):
                 )
             except Exception:  # counted below; no address or error text in the log
                 logger.warning("Host alert email could not be sent (kind %s).", kind)
+            sent += ok
+            results.append(f"{mask(address)} {'sent' if ok else 'failed'}")
         from core import ops_timeline
 
         ops_timeline.record(
@@ -70,7 +76,7 @@ class Command(BaseCommand):
             f"Host security alert: {KINDS[kind]} ({lines} line{'s' if lines != 1 else ''})"
             + ("" if sent else ". It reached nobody; it is sent again on the next run"),
             key=kind,
-            state="problem",
+            state="info" if kind == "test" else "problem",
             count=sent,
         )
         record_event(
@@ -83,7 +89,19 @@ class Command(BaseCommand):
             # The timers keep the report (old AIDE baseline, Falco offset, audit
             # checkpoint) and send it again next run (R2-006).
             raise CommandError(
-                f"The alert reached nobody ({len(recipients)} sysadmin address(es)); "
-                "it will be sent again on the next run."
+                f"The alert reached nobody ({len(recipients)} sysadmin address(es)"
+                + (f": {'; '.join(results)}" if kind == "test" and results else "")
+                + "); it will be sent again on the next run."
             )
-        self.stdout.write(f"Sent to {sent} sysadmin(s).")
+        if kind == "test":
+            # The task's result line on Server tasks / System status: masked
+            # addresses only (D136).
+            self.stdout.write("Test alert: " + "; ".join(results))
+        else:
+            self.stdout.write(f"Sent to {sent} sysadmin(s).")
+
+
+def mask(address: str) -> str:
+    """j***@example.com: the first letter and the domain only."""
+    local, _, domain = (address or "").partition("@")
+    return f"{local[:1]}***@{domain}" if domain else "***"

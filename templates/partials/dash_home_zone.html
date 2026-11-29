@@ -1,0 +1,27 @@
+{% load portal %}{# D133: the home zone's helpful top: what you owe (amount, due date, Pay), what needs you, what is happening. Nothing is drawn for a part with nothing in it. #}
+{% with h=dash.home %}
+{% if h.owe %}
+<section class="card dash-owe" id="what-you-owe" aria-labelledby="owe-h" data-testid="what-you-owe">
+  <h2 id="owe-h">What you owe</h2>
+  <ul class="list">{% for o in h.owe %}<li class="todo"><a class="todo-link" href="{{ o.item.url }}"><span class="todo-icon tone-{{ o.item.tone }}">{% icon "wallet" %}</span><span class="grow"><span class="title">{{ o.amount }} for {{ o.home }}</span><span class="small muted todo-detail">{{ o.when|default:o.item.detail }}</span></span></a>{% if o.item.action_url %}<a class="btn small todo-action" href="{{ o.item.action_url }}">{{ o.item.action_label }}</a>{% endif %}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% if h.needs and not skip_needs %}
+<section class="card dash-needs" id="needs-you" aria-labelledby="needs-h" data-testid="home-needs-you">
+  <h2 id="needs-h">What needs you</h2>
+  <ul class="list">{% for t in h.needs %}{% include "partials/todo.html" %}{% endfor %}</ul>
+  {% if h.needs_more %}<a class="small" href="{% url 'my_items' %}">{{ h.needs_total }} waiting in all</a>{% endif %}
+</section>
+{% endif %}
+{% if h.happening or h.letter %}
+<section class="card dash-happening" id="happening" aria-labelledby="happening-h" data-testid="happening">
+  <h2 id="happening-h">What's happening</h2>
+  {% if h.letter %}<div class="dash-letter" id="presidents-letter" data-testid="dash-letter">
+    <div class="card-head"><h3>{{ h.letter.title }}</h3><a href="{{ h.letter.url }}" class="small">Read the letter</a></div>
+    <p class="small muted">{{ h.letter.signature }} · {{ h.letter.signed_on|short_date }}</p>
+    {% if h.letter.excerpt %}<p>{{ h.letter.excerpt }}</p>{% endif %}
+  </div>{% endif %}
+  {% if h.happening %}<ul class="list compact">{% for e in h.happening %}<li><a class="title" href="{{ e.url }}">{% icon e.icon %} <span class="muted">{{ e.label }}:</span> {{ e.text }}</a></li>{% endfor %}</ul>{% endif %}
+</section>
+{% endif %}
+{% endwith %}

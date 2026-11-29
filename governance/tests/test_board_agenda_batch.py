@@ -31,7 +31,7 @@ def _three_consents(board):  # noqa: F811
 def test_one_confirmation_records_each_decision_separately(client, board):  # noqa: F811
     decisions = _three_consents(board)
     client.force_login(board[1])
-    url = reverse("agenda_decisions")
+    url = reverse("decisions")
     page = client.get(url).content.decode()
     assert page.count('value="skip" checked') == 3  # nothing chosen by default
     assert "authenticator app" in page  # the method fresh_mfa will ask for
@@ -87,10 +87,10 @@ def test_no_implicit_approvals(client, board):  # noqa: F811
     decisions = _three_consents(board)
     client.force_login(board[1])
     _fresh(client)
-    response = client.post(reverse("agenda_decisions"), {"action": "review"})
+    response = client.post(reverse("decisions"), {"action": "review"})
     assert response.status_code == 200 and not BoardVote.objects.exists()
     response = client.post(
-        reverse("agenda_decisions"),
+        reverse("decisions"),
         {"action": "review", **{f"choice_{d.pk}": "skip" for d in decisions}},
     )
     assert "nothing is approved by default" in response.content.decode()

@@ -102,6 +102,10 @@ def _run(
         "CLAIM": claim,
         "DATASET": dataset,
         "ATTACH": attach,
+        # The agent's own state lives under the test's folder, never /var/lib.
+        "HOA_TASK_WORK_ROOT": str(vm / "task-work"),
+        "HOA_REBOOT_MARKER": str(vm / "reboot-pending"),
+        "HOA_AGENT_KEY": str(vm / "agent-key.pem"),
     }
     if limit:
         env["HOST_TASK_LIMIT"] = limit
@@ -251,12 +255,12 @@ def test_a_strange_id_stops_the_agent(vm):
 
 
 def test_the_case_statement_is_the_only_mapping():
-    assert TASKS.count("TASK_CMD=(") == 11  # the reset plus one per kind
+    assert TASKS.count("TASK_CMD=(") == 28  # the reset plus one per kind (D136 added 17)
     body = TASKS.split("host_task_command() {", 1)[1].split("\n}\n", 1)[0]
-    assert body.count("TASK_CMD=(") == 11 and "*)\n      return 1 ;;" in body
+    assert body.count("TASK_CMD=(") == 28 and "*)\n      return 1 ;;" in body
     from core.models import HostTask
 
-    mapped = set(re.findall(r"^    ([a-z_]+)\)$", body, re.M))
+    mapped = set(re.findall(r"^    ([a-z0-9_]+)\)$", body, re.M))
     assert mapped == set(HostTask.Kind.values)
 
 
@@ -287,7 +291,9 @@ def test_agent_runs_tasks_after_the_update_logic_and_survives_a_missing_table():
     # Each task's time limit stays inside the agent service's 30 minutes.
     limits = [int(n) for n in re.findall(r"TASK_MINUTES=(\d+);", TASKS)]
     assert limits and max(limits) < 30
-    assert "TimeoutStartSec=30min" in (POC / "start-portal.sh").read_text()
+    # The units are written by lib.sh install_agent_units since D136.
+    assert "TimeoutStartSec=30min" in (POC / "lib.sh").read_text()
+    assert 'install_agent_units "$APP_DIR"' in (POC / "start-portal.sh").read_text()
 
 
 # --- Demo reseed (D53) --------------------------------------------------------------------

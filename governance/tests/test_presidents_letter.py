@@ -1,0 +1,621 @@
+"""The President's letter (D128): the facts sheet from the books (exact
+cents), no personal data in it, the number check, drafting with a fake
+Gemini (no network) and without a key, the board's approval and the signer's
+fresh-MFA sign-off, the append-only published letter, the paper-mail PDF,
+the multipart email and who may see what."""
+
+from __future__ import annotations
+
+import datetime
+import io
+import json
+import time
+
+import pytest
+from django.core.exceptions import PermissionDenied
+from django.core.management import call_command
+from django.db import InternalError, ProgrammingError, transaction
+from django.urls import reverse
+
+from audit.models import AuditEvent
+from community import services as community
+from community.models import Office
+from community.tests.factories import LotFactory, PersonFactory, days_ago, make_member
+from core.append_only import AppendOnlyError
+from core.policy import SYSTEM
+from core.scoping import system_access
+from governance import letter_draft, letter_facts
+from governance import presidents_letter as service
+from governance.models_letter import (
+    LetterState,
+    PresidentsLetter,
+    PublishedLetter,
+    PublishedLetterDelivery,
+)
+
+pytestmark = pytest.mark.django_db
+
+FY = 2025
+SEED_DAY = datetime.date(2026, 11, 20)
+
+
+def _fresh(client, user):
+    """Signed in with an authenticator-app check just now (core.fresh_mfa)."""
+    client.force_login(user)
+    session = client.session
+    session["account_authentication_methods_user"] = str(user.pk)
+    session["account_authentication_methods"] = [
+        {"method": "mfa", "type": "totp", "at": time.time()}
+    ]
+    session.save()
+
+
+def _president(user):
+    with system_access("t"):
+        person = user.person
+    community.record_office(
+        person=person, office=Office.PRESIDENT, start_date=days_ago(5), actor=SYSTEM
+    )
+    return person
+
+
+@pytest.fixture
+def w():
+    """Two homes owned since before FY2025, a year of assessments (one home
+    paid in full, one half), an adopted FY2025 budget, and the demo books
+    (reserve interest, bank fees, insurance, transfers; FY2025 closed)."""
+    from ledger import services as ledger
+    from ledger.demo_books import seed
+    from ledger.models import Budget, BudgetLine, BudgetStatus
+    from operations.models import ExpenseCategory
+
+    pres = make_member(board=True)
+    other = make_member(board=True)
+    lot_a = LotFactory(street_address="1 Alpha Way")
+    lot_b = LotFactory(street_address="2 Bravo Way")
+    owner_a = make_member()
+    owner_b = make_member()
+    with system_access("t"):
+        pa, pb = owner_a.person, owner_b.person
+    for person, lot in ((pa, lot_a), (pb, lot_b)):
+        community.record_ownership(
+            person=person, lot=lot, start_date=datetime.date(2024, 12, 1), actor=SYSTEM
+        )
+    community.set_rule(key="dues.monthly_cents", value="15000", citation="Decl. 6.1", actor=SYSTEM)
+    for month in range(1, 13):
+        ledger.post_monthly_assessments(year=FY, month=month, actor=SYSTEM)
+    ledger.record_payment(
+        lot=lot_a, amount_cents=180000, received_on=datetime.date(2025, 12, 15), actor=SYSTEM
+    )
+    ledger.record_payment(
+        lot=lot_b, amount_cents=90000, received_on=datetime.date(2025, 6, 30), actor=SYSTEM
+    )
+    # Lines go on a draft (an adopted budget changes only by restatement, D115);
+    # then it is marked adopted, as the ledger's own tests do.
+    budget = Budget.objects.create(fiscal_year=FY, status=BudgetStatus.DRAFT)
+    ins = ExpenseCategory.objects.create(code="5300", name="Insurance")
+    fees = ExpenseCategory.objects.create(code="6100", name="Bank fees")
+    BudgetLine.objects.create(
+        budget=budget, kind="income", name="Assessments", income_source="assessments",
+        annual_cents=360000,
+    )  # fmt: skip
+    BudgetLine.objects.create(
+        budget=budget, kind="expense", name="Insurance", category=ins, annual_cents=360000
+    )
+    BudgetLine.objects.create(
+        budget=budget, kind="expense", name="Bank fees", category=fees, annual_cents=12000
+    )
+    Budget.objects.filter(pk=budget.pk).update(
+        status=BudgetStatus.ADOPTED, adopted_on=datetime.date(2024, 12, 10)
+    )
+    seed(today=SEED_DAY)
+    return {
+        "pres": pres,
+        "other": other,
+        "owner_a": owner_a,
+        "owner_b": owner_b,
+        "lot_a": lot_a,
+        "lot_b": lot_b,
+    }
+
+
+def _facts(sheet) -> dict:
+    return {i["key"]: i["value"] for s in sheet["sections"] for i in s["items"]}
+
+
+# --- 1. Facts first -----------------------------------------------------------------------
+
+
+def test_facts_sheet_values_from_the_books_exact_cents(w):
+    sheet = letter_facts.build(FY)
+    f = _facts(sheet)
+    assert sheet["books_closed"] is True
+    # Income: assessments 2 homes x 12 x $150.00 + reserve interest
+    # sum(1800 + 7m, m=1..12) = 22,146 cents.
+    assert f["income_budget"] == "$3,600.00"
+    assert f["income_actual"] == "$3,821.46"
+    # Spending: insurance 2 x $1,850.00, bank fees 12 x $12.00.
+    assert f["spending_budget"] == "$3,720.00"
+    assert f["spending_actual"] == "$3,844.00"
+    assert f["largest_variances"] == [
+        "Insurance: $3,700.00 against a budget of $3,600.00 ($100.00 over)",
+        "Bank fees: $144.00 against a budget of $120.00 ($24.00 over)",
+    ]
+    # Reserves: $40,000.00 opening + $6,000.00 transfers + $221.46 interest.
+    assert f["reserve_start"] == "$40,000.00"
+    assert f["reserve_end"] == "$46,221.46"
+    assert f["reserve_added"] == "$6,000.00"
+    assert f["reserve_interest"] == "$221.46"
+    # Operating: $3,600.00 income - $3,844.00 spending - $6,000.00 to reserves.
+    assert f["operating_result"] == "$6,244.00"
+    assert f["reserve_contributions"] == "$6,000.00"
+    # Collections: home A paid in full, home B half.
+    assert f["homes"] == "2"
+    assert f["homes_current"] == "1"
+    assert f["assessments_charged"] == "$3,600.00"
+    assert f["assessments_collected"] == "$2,700.00"
+    assert f["collection_rate"] == "75%"
+
+
+def test_no_personal_data_in_the_sheet_of_the_demo_community(settings):
+    settings.SEED_DEMO_ALLOWED = True
+    call_command("seed_demo", stdout=io.StringIO())
+    year = letter_facts.latest_closed_year()
+    sheet = letter_facts.build(year)
+    text = json.dumps(sheet).casefold()
+    from community.models import Lot, Person
+
+    with system_access("t"):
+        names = [n for n in Person.objects.values_list("display_name", flat=True) if n]
+        emails = [e for e in Person.objects.values_list("email", flat=True) if e]
+        addresses = [a for a in Lot.objects.values_list("street_address", flat=True) if a]
+    assert names and addresses
+    for value in names:
+        assert value.casefold() not in text, "a name"
+    for value in emails:
+        assert value.casefold() not in text, "an email"
+    for value in addresses:
+        assert value.strip().splitlines()[0].casefold() not in text, "an address"
+    assert "@" not in text
+    assert service.privacy_problems(sheet) == []
+
+
+def test_titles_naming_a_home_are_left_out_and_edits_naming_people_refused(w):
+    from governance.services import record_resolution
+
+    record_resolution(
+        kind="resolution", title="Fence variance at 1 Alpha Way",
+        text="x", adopted_on=datetime.date(2025, 5, 1), actor=w["pres"],
+    )  # fmt: skip
+    record_resolution(
+        kind="policy", title="Pool rules", text="x",
+        adopted_on=datetime.date(2025, 6, 1), actor=w["pres"],
+    )  # fmt: skip
+    sheet = letter_facts.build(FY)
+    f = _facts(sheet)
+    assert f["resolutions_list"] == ["Pool rules"]
+    assert sheet["left_out"] == 1
+    letter = service.start(FY, actor=w["pres"])
+    with system_access("t"):
+        name = w["owner_a"].person.display_name
+    with pytest.raises(service.LetterError, match="a person's name"):
+        service.save_facts(letter, values={"homes": f"2, thanks {name}"}, actor=w["pres"])
+    with pytest.raises(service.LetterError, match="an email address"):
+        service.save_facts(letter, values={"homes": "ask x@example.com"}, actor=w["pres"])
+
+
+def test_board_edits_the_facts_then_approves(w):
+    letter = service.start(FY, actor=w["pres"])
+    service.save_facts(
+        letter, values={"homes": "2 homes"}, removed=["work_orders_completed"], actor=w["pres"]
+    )
+    letter.refresh_from_db()
+    f = _facts(letter.facts)
+    assert f["homes"] == "2 homes" and "work_orders_completed" not in f
+    assert _facts(letter.computed_facts)["homes"] == "2"
+    with pytest.raises(service.LetterError, match="Approve the facts"):
+        service.draft(letter, tone="warm", length_words=600, notes="", actor=w["pres"])
+    service.approve_facts(letter, actor=w["pres"])
+    assert letter.state == LetterState.DRAFTING
+
+
+def test_executive_meetings_and_resolutions_never_reach_the_sheet(w):
+    from governance.models import Meeting, MeetingKind, MeetingStatus, Resolution
+
+    exec_ = Meeting.objects.create(
+        title="Executive session: litigation", kind=MeetingKind.EXECUTIVE,
+        status=MeetingStatus.HELD, starts_at=datetime.datetime(2025, 4, 1, 19, tzinfo=datetime.UTC),
+        created_by=w["pres"],
+    )  # fmt: skip
+    Resolution.objects.create(
+        number="X-1", kind="resolution", title="Settle the counsel letter", text="x",
+        adopted_on=datetime.date(2025, 4, 1), meeting=exec_, recorded_by=w["pres"],
+    )  # fmt: skip
+    text = json.dumps(letter_facts.build(FY))
+    assert "counsel letter" not in text and "litigation" not in text
+    f = _facts(letter_facts.build(FY))
+    assert f["meetings_held"] == "0" and f["resolutions_adopted"] == "0"
+
+
+# --- 2. Drafting --------------------------------------------------------------------------
+
+
+def _ready(w):
+    letter = service.start(FY, actor=w["pres"])
+    service.approve_facts(letter, actor=w["pres"])
+    return letter
+
+
+def test_number_validation_flags_an_invented_figure(w):
+    letter = _ready(w)
+    good = "## The year in review\nWe collected $2,700.00, which is 75% of the $3,600.00 due."
+    assert letter_draft.check_numbers(good, letter.facts) == []
+    # Formatting differences are allowed: whole dollars, no symbol.
+    assert letter_draft.check_numbers("Reserves reached $46,221 and 3600.", letter.facts) == []
+    bad = "Reserves grew to $50,000.00 and 12 homes repainted; 75% collected in FY2025."
+    assert letter_draft.check_numbers(bad, letter.facts) == ["$50,000.00", "12"]
+    html = str(letter_draft.highlighted(bad, ["$50,000.00", "12"]))
+    assert '<mark class="unverified"' in html and "$50,000.00</mark>" in html
+
+
+def test_no_key_drafts_from_the_template(w, monkeypatch):
+    def no_network(*a, **k):
+        raise AssertionError("no network without a key")
+
+    monkeypatch.setattr("urllib.request.urlopen", no_network)
+    letter = _ready(w)
+    result = service.draft(letter, tone="warm", length_words=600, notes="", actor=w["pres"])
+    assert result["source"] == "template" and result["fallback"]
+    letter.refresh_from_db()
+    assert letter_draft.missing_headings(letter.body) == []
+    assert service.unverified(letter) == []
+    assert "$46,221.46" in letter.body
+
+
+class FakeGemini:
+    """Answers generateContent like Gemini; records what was sent."""
+
+    def __init__(self, text):
+        self.text, self.sent = text, []
+
+    def __call__(self, req, timeout=None):
+        self.sent.append((req.full_url, dict(req.header_items()), json.loads(req.data)))
+        body = json.dumps({"candidates": [{"content": {"parts": [{"text": self.text}]}}]})
+        return _Resp(body.encode())
+
+
+class _Resp(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+AI_TEXT = (
+    "## The year in review\nIt was a calm year.\n\n## Our finances\n"
+    "We collected **$2,700.00** and reserves reached $46,221.46.\n\n"
+    "## Looking ahead\nMore of the same, and $9,999.00 for paving.\n\n## Thank you\nThanks!"
+)
+
+
+def test_ai_draft_sends_only_the_facts_and_flags_invented_numbers(w, settings, monkeypatch):
+    settings.GEMINI_API_KEY = "test-key-not-real"
+    fake = FakeGemini(AI_TEXT)
+    monkeypatch.setattr("core.ai.urllib.request.urlopen", fake)
+    letter = _ready(w)
+    result = service.draft(
+        letter, tone="upbeat", length_words=400, notes="Thank the garden club.", actor=w["pres"]
+    )
+    assert result["source"] == "ai"
+    assert result["unverified"] == ["$9,999.00"]
+    (url, headers, body) = fake.sent[0]
+    assert "key=" not in url and headers.get("X-goog-api-key") == "test-key-not-real"
+    sent = json.dumps(body)
+    with system_access("t"):
+        people = [w[k].person for k in ("owner_a", "owner_b", "pres", "other")]
+    for p in people:
+        assert p.display_name not in sent and p.email not in sent
+        assert p.user.email not in sent
+    assert "Alpha Way" not in sent and "Bravo Way" not in sent
+    facts = json.loads(body["contents"][0]["parts"][0]["text"].split("\n", 1)[1])
+    assert facts == letter_facts.for_ai(letter.facts)
+    assert "upbeat" in body["systemInstruction"]["parts"][0]["text"]
+    assert "garden club" in body["systemInstruction"]["parts"][0]["text"]
+    letter.refresh_from_db()
+    assert "**" not in letter.body
+    # The audit has ids and counts only.
+    event = AuditEvent.objects.filter(action="letter.drafted").latest("id")
+    assert set(event.metadata) <= {"letter_id", "source", "unverified", "fallback"}
+    assert "9,999" not in json.dumps(event.metadata)
+
+
+def test_ai_failure_falls_back_to_the_template(w, settings, monkeypatch):
+    import urllib.error
+
+    settings.GEMINI_API_KEY = "test-key-not-real"
+
+    def refuse(req, timeout=None):
+        raise urllib.error.URLError("down")
+
+    monkeypatch.setattr("core.ai.urllib.request.urlopen", refuse)
+    letter = _ready(w)
+    result = service.draft(letter, tone="warm", length_words=600, notes="", actor=w["pres"])
+    assert result["source"] == "template" and "could not be reached" in result["fallback"]
+
+
+def test_notes_naming_an_owner_are_refused(w):
+    letter = _ready(w)
+    with system_access("t"):
+        name = w["owner_b"].person.display_name
+    with pytest.raises(service.LetterError, match="never sees owner data"):
+        service.draft(letter, tone="warm", length_words=600, notes=f"Thank {name}", actor=w["pres"])
+
+
+# --- 3. Approval and sign-off -------------------------------------------------------------
+
+
+def _approved(w):
+    _president(w["pres"])
+    letter = _ready(w)
+    service.draft(letter, tone="warm", length_words=600, notes="", use_ai=False, actor=w["pres"])
+    service.send_for_approval(letter, actor=w["pres"])
+    with pytest.raises(service.LetterError, match="Another board member"):
+        service.decide(letter, decision="approve", actor=w["pres"])
+    service.decide(letter, decision="approve", actor=w["other"])
+    letter.refresh_from_db()
+    assert letter.state == LetterState.APPROVED
+    return letter
+
+
+def test_unverified_numbers_block_sending(w):
+    _president(w["pres"])
+    letter = _ready(w)
+    service.draft(letter, tone="warm", length_words=600, notes="", use_ai=False, actor=w["pres"])
+    service.save_text(
+        letter, title=letter.title, body=letter.body + "\n\nWe planted 300 trees.",
+        actor=w["pres"],
+    )  # fmt: skip
+    with pytest.raises(service.LetterError, match="300 is not in the facts sheet"):
+        service.send_for_approval(letter, actor=w["pres"])
+
+
+def test_signature_from_the_president_else_the_boards_choice(w):
+    letter = _ready(w)
+    assert service.signer(letter) == (None, "")
+    with system_access("t"):
+        other = w["other"].person
+    service.choose_signer(letter, person_id=other.pk, actor=w["pres"])
+    letter.refresh_from_db()
+    assert (
+        service.signature(letter) == f"{other.display_name}, Board member, on behalf of the Board"
+    )
+    person = _president(w["pres"])
+    assert service.signature(letter) == f"{person.display_name}, President, on behalf of the Board"
+    with pytest.raises(service.LetterError, match="president signs"):
+        service.choose_signer(letter, person_id=other.pk, actor=w["pres"])
+
+
+def test_changing_approved_text_needs_a_new_approval(w):
+    letter = _approved(w)
+    service.save_text(letter, title=letter.title, body=letter.body + "\n\nP.S.", actor=w["other"])
+    letter.refresh_from_db()
+    assert letter.state == LetterState.DRAFTING and service.current_approval(letter) is None
+
+
+def test_sign_needs_the_signer_and_a_fresh_second_factor(client, w):
+    letter = _approved(w)
+    url = reverse("presidents_letter_sign", args=[letter.pk])
+    client.force_login(w["other"])
+    assert client.get(url).status_code == 404  # not the signer
+    client.force_login(w["pres"])
+    response = client.post(url)
+    assert response.status_code == 302 and "reauthenticate" in response["Location"]
+    assert not PublishedLetter.objects.exists()
+    _fresh(client, w["pres"])
+    assert client.get(url).status_code == 200
+    response = client.post(url)
+    assert response.status_code == 302, response.content[:500]
+    published = PublishedLetter.objects.get()
+    assert service.verify(published)
+    letter.refresh_from_db()
+    assert letter.state == LetterState.PUBLISHED
+    with pytest.raises(service.LetterError, match="published"):
+        service.save_text(letter, title="x", body="y", actor=w["pres"])
+
+
+def _publish(w, client):
+    letter = _approved(w)
+    _fresh(client, w["pres"])
+    client.post(reverse("presidents_letter_sign", args=[letter.pk]))
+    return PublishedLetter.objects.get()
+
+
+# --- 4. Publish ---------------------------------------------------------------------------
+
+
+def test_published_letter_is_append_only(client, w):
+    published = _publish(w, client)
+    with pytest.raises(AppendOnlyError):
+        published.title = "Changed"
+        published.save()
+    with pytest.raises(AppendOnlyError):
+        PublishedLetter.objects.filter(pk=published.pk).update(title="x")
+    with pytest.raises((InternalError, ProgrammingError)), transaction.atomic():
+        PublishedLetter.objects.raw(
+            "UPDATE governance_publishedletter SET title = 'x' RETURNING id"
+        )[0]
+    published.refresh_from_db()
+    assert published.title != "Changed"
+    assert published.sha256 == service.sha256(
+        service.letter_text(published.title, published.body, published.signature)
+    )
+
+
+def test_published_pdf_is_filed_for_owners_and_paper_mail_prepared(client, w):
+    from comms.models import Mailing
+    from documents.models import Visibility
+
+    published = _publish(w, client)
+    doc = published.document
+    assert doc.visibility == Visibility.OWNERS and doc.folder.name == "Annual letters"
+    data = b"".join(published.version.file.open("rb").chunks())
+    assert data.startswith(b"%PDF") and service.sha256 is not None
+    import hashlib
+
+    assert hashlib.sha256(data).hexdigest() == published.pdf_sha256
+    assert b"President" in data
+    # Nobody consented to email notices: both homes get paper.
+    with system_access("t"):
+        mailing = Mailing.objects.get(pk=published.mailing_id)
+    assert mailing.letters_count == 2 and published.paper_letters == 2
+    assert mailing.subject == published.title and "on behalf of the Board" in mailing.body
+
+
+def test_email_is_multipart_and_sent_once(client, w, mailoutbox):
+    community.update_my_profile(user=w["owner_a"], electronic_notice_consent=True)
+    published = _publish(w, client)
+    mailoutbox.clear()
+    result = service.send_emails(published.pk)
+    assert result == {"emailed": 1, "paper": 1}
+    message = mailoutbox[0]
+    assert message.to == [w["owner_a"].email]
+    assert "$46,221.46" in message.body and published.signature in message.body
+    html, mime = message.alternatives[0]
+    assert mime == "text/html" and "<h3>Our finances</h3>" in html
+    assert "<script" not in html
+    assert service.send_emails(published.pk)["skipped"] is True
+    assert len(mailoutbox) == 1
+    assert PublishedLetterDelivery.objects.get().emailed == 1
+
+
+def test_owner_sees_the_published_letter_on_the_dashboard_and_in_documents(client, w):
+    client.force_login(w["owner_a"])
+    assert b"dash-letter" not in client.get(reverse("home")).content
+    published = _publish(w, client)
+    client.force_login(w["owner_a"])
+    page = client.get(reverse("home")).content.decode()
+    from django.utils.html import escape
+
+    assert "dash-letter" in page and escape(published.title) in page
+    assert client.get(reverse("document_download", args=[published.document_id])).status_code == 200
+    # In the home zone's What's happening (D133), once, never under the closed More.
+    assert page.count('data-testid="dash-letter"') == 1
+    happening = page.split('data-testid="happening"', 1)[1].split("</section>", 1)[0]
+    assert 'data-testid="dash-letter"' in happening
+    if 'data-testid="more-home"' in page:
+        more = page.split('data-testid="more-home"', 1)[1].split("</details>", 1)[0]
+        assert 'data-testid="dash-letter"' not in more
+
+
+# --- Authorization and audit --------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "name,args,method",
+    [
+        ("presidents_letters", [], "get"),
+        ("presidents_letter", ["pk"], "get"),
+        ("presidents_letter_action", ["pk", "draft"], "post"),
+        ("presidents_letter_sign", ["pk"], "get"),
+        ("presidents_letter_pdf", ["pk"], "get"),
+    ],
+)
+def test_owners_and_the_manager_never_open_the_letter_pages(client, w, name, args, method):
+    from community.models import Role
+
+    letter = service.start(FY, actor=w["pres"])
+    manager = make_member(roles=[Role.MANAGER])
+    url = reverse(name, args=[letter.pk if a == "pk" else a for a in args])
+    for user in (w["owner_a"], manager):
+        client.force_login(user)
+        response = getattr(client, method)(url)
+        assert response.status_code in (403, 404), (name, response.status_code)
+
+
+def test_services_refuse_owners(w):
+    letter = service.start(FY, actor=w["pres"])
+    with pytest.raises(PermissionDenied):
+        service.start(FY, actor=w["owner_a"])
+    with pytest.raises(PermissionDenied):
+        service.decide(letter, decision="approve", actor=w["owner_a"])
+
+
+def test_board_pages_load_and_say_what_is_sent(client, w):
+    client.force_login(w["pres"])
+    response = client.post(reverse("presidents_letters"), {"fiscal_year": FY})
+    letter = PresidentsLetter.objects.get()
+    assert response["Location"] == reverse("presidents_letter", args=[letter.pk])
+    page = client.get(response["Location"]).content.decode()
+    assert "sends only the approved facts sheet" in page
+    assert "$46,221.46" in page
+    assert client.get(reverse("presidents_letters")).status_code == 200
+    service.approve_facts(letter, actor=w["pres"])
+    client.post(
+        reverse("presidents_letter_action", args=[letter.pk, "draft"]),
+        {"tone": "warm", "length_words": "600", "notes": ""},
+    )
+    page = client.get(reverse("presidents_letter", args=[letter.pk])).content.decode()
+    assert "Every number is in the facts sheet" in page
+    pdf = client.get(reverse("presidents_letter_pdf", args=[letter.pk]))
+    assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
+
+
+def test_my_items_ask_the_board_to_write_approve_and_sign(w):
+    from core.my_items import items_for
+
+    titles = [i.title for i in items_for(w["pres"])]
+    assert f"Write the President's letter for {FY}" in titles
+    assert not [i for i in items_for(w["owner_a"]) if "President" in i.title]
+    _president(w["pres"])
+    letter = _ready(w)
+    service.draft(letter, tone="warm", length_words=600, notes="", use_ai=False, actor=w["pres"])
+    service.send_for_approval(letter, actor=w["pres"])
+    assert f"Approve the President's letter for {FY}" in [i.title for i in items_for(w["other"])]
+    assert f"Approve the President's letter for {FY}" not in [i.title for i in items_for(w["pres"])]
+    # Decisions waiting for you (D134): one item, decided on its page, never in a batch.
+    from core import batch_decisions, decisions
+
+    rows = [r for r in decisions.waiting(w["other"]) if r["kind"] == "presidents_letter"]
+    assert [r["target_id"] for r in rows] == [letter.pk]
+    assert rows[0]["url"] == reverse("presidents_letter", args=[letter.pk])
+    assert not batch_decisions.KINDS["presidents_letter"].batch
+    assert not [r for r in decisions.waiting(w["pres"]) if r["kind"] == "presidents_letter"]
+    with pytest.raises(batch_decisions.BatchError, match="decided on its own"):
+        batch_decisions.record_all(
+            [batch_decisions.Decision("presidents_letter", letter.pk, "approve")],
+            fresh=True,
+            actor=w["other"],
+            sensitive_fresh=True,
+        )
+    service.decide(letter, decision="approve", actor=w["other"])
+    assert f"Sign the President's letter for {FY}" in [i.title for i in items_for(w["pres"])]
+
+
+def test_audit_metadata_has_ids_and_counts_only(client, w):
+    community.update_my_profile(user=w["owner_a"], electronic_notice_consent=True)
+    published = _publish(w, client)
+    service.send_emails(published.pk)
+    events = AuditEvent.objects.filter(action__startswith="letter.")
+    assert {e.action for e in events} >= {
+        "letter.started",
+        "letter.facts_approved",
+        "letter.drafted",
+        "letter.sent_for_approval",
+        "letter.decided",
+        "letter.published",
+        "letter.emailed",
+    }
+    blob = json.dumps([e.metadata for e in events])
+    assert "$" not in blob and "@" not in blob and "Alpha" not in blob
+    with system_access("t"):
+        assert w["pres"].person.display_name not in blob
+
+
+def test_person_factory_names_are_caught_by_the_guard():
+    person = PersonFactory(display_name="Robin Example")
+    terms = letter_facts.personal_terms()
+    assert letter_facts.find_personal("Thanks, Robin Example!", terms) == ["a person's name"]
+    assert letter_facts.find_personal("Balance $1,234,567.00", terms) == []
+    assert letter_facts.find_personal("Call 6105551234", terms) == ["an account or phone number"]
+    assert person.pk

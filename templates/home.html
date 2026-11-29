@@ -15,7 +15,6 @@
   </div>
 
   {% if dash.welcome %}<section class="card welcome">{% icon "home" %}<div class="prose">{{ dash.welcome|linebreaks }}</div></section>{% endif %}
-  {% if dash.checklist and not dash.staff %}{% include "partials/dash_checklist.html" %}{% endif %}
   {% with o=dash.owner s=dash.staff %}
   {% if user|can:"history.view_own" and not o and not s %}
     <section class="card"><h2>Your records</h2>
@@ -39,6 +38,10 @@
 
   {% comment %} To-dos first (UX review): the same list as My items and the sidebar counts.
      Roles that are never assigned anything get their usual pages instead (WT-016). {% endcomment %}
+  {# D133: money owed and what needs you come first; Getting started follows them (WP-011). #}
+  {% if not dash.parts and dash.week %}{% include "partials/dash_board_top.html" %}{% endif %}
+  {% if not dash.parts and dash.home.any %}{% include "partials/dash_home_zone.html" with skip_needs=True %}{% endif %}
+  {% if not dash.parts and dash.week %}<details class="dash-more" id="more-all" data-testid="more-board"><summary>More: everything waiting, finance at a glance</summary>{% endif %}
   {% if dash.parts %}{% include "partials/dash_parts.html" %}{% else %}
   {% if dash.shortcuts %}
   <section class="card" id="shortcuts">
@@ -48,9 +51,9 @@
   {% else %}
   <section class="card" id="todos">
     <div class="card-head"><h2>Needs your attention</h2>{% if dash.todos_more %}<span class="small muted">{{ dash.todos|length|add:dash.todos_more }} waiting</span>{% endif %}</div>
-    {% if dash.decisions is not None %}<p class="small" data-testid="dash-decisions"><a href="{% url 'agenda_decisions' %}">{% icon "check" %} Decisions waiting for you ({{ dash.decisions }})</a></p>{% endif %}
+    {% if dash.decisions is not None %}<p class="small" data-testid="dash-decisions"><a href="{% url 'decisions' %}">{% icon "check" %} Decisions waiting for you ({{ dash.decisions }})</a></p>{% endif %}
     {# D100: a summary of My items (counts per group, the top few), not a copy of it. #}
-    {% if dash.todo_groups|length > 1 %}<nav class="jump-links small dash-groups" aria-label="Waiting by group" data-testid="todo-groups">{% for g in dash.todo_groups %}<a href="{{ g.url }}">{{ g.area }} {{ g.count }}{% if g.overdue %} <span class="status tone-danger">{{ g.overdue }} overdue</span>{% endif %}</a>{% if not forloop.last %} · {% endif %}{% endfor %}</nav>{% endif %}
+    {% if dash.todo_groups|length > 1 %}<nav class="dash-groups" aria-label="Waiting by group" data-testid="todo-groups"><ul class="group-tiles">{% for g in dash.todo_groups %}<li><a href="{{ g.url }}"><span>{{ g.area }}</span> <strong>{{ g.count }}</strong>{% if g.overdue %} <span class="status tone-danger">{{ g.overdue }} overdue</span>{% endif %}</a></li>{% endfor %}</ul></nav>{% endif %}
     {% if dash.todos %}
       <ul class="list">{% for t in dash.todos %}{% include "partials/todo.html" %}{% endfor %}</ul>
       {% if dash.todos_more %}<a class="btn secondary see-all" href="{% url 'my_items' %}">Showing {{ dash.todos|length }} of {{ dash.todos|length|add:dash.todos_more }} · See all in My items</a>{% endif %}
@@ -66,7 +69,9 @@
       <div class="form-actions">{% for q in dash.quick %}<a class="btn secondary" href="{{ q.url }}">{% icon q.icon %} {{ q.label }}</a>{% endfor %}</div>
     </nav>
   {% endif %}{% endif %}
+  {% if dash.checklist and not dash.staff %}{% include "partials/dash_checklist.html" %}{% endif %}
   {% if not dash.parts %}{% include "partials/dash_finance.html" %}{% endif %}
+  {% if not dash.parts and dash.week %}</details>{% endif %}
   {# Board and staff: their work first, the checklist after it as one line (WT-002, WT-001). #}
   {% if dash.checklist and dash.staff %}{% include "partials/dash_checklist.html" with compact_card=True %}{% endif %}
 
@@ -87,7 +92,8 @@
   {% endif %}
 
 
-  {% if not dash.parts %}{% include "partials/dash_community.html" %}{% endif %}
+  {% if not dash.parts and dash.home.any and not dash.week %}<details class="dash-more" id="more-home" data-testid="more-home"><summary>More: news, events and your home</summary>{% include "partials/dash_community.html" %}</details>
+  {% elif not dash.parts %}{% include "partials/dash_community.html" %}{% endif %}
   {% endwith %}
 {% endif %}
 {% endblock %}

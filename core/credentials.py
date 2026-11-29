@@ -66,7 +66,7 @@ PIN_CHANGE_EXPIRY_DAYS = 7
 SAVES_PER_HOUR = 10  # per sysadmin (tests count separately, TESTS_PER_HOUR)
 TESTS_PER_HOUR = 30
 
-TEXT, SECRET, CHOICE, BOOL, INT, FILE, GENERATED, LIST = (
+TEXT, SECRET, CHOICE, BOOL, INT, FILE, GENERATED, LIST, TEST_ONLY = (
     "text",
     "secret",
     "choice",
@@ -75,6 +75,8 @@ TEXT, SECRET, CHOICE, BOOL, INT, FILE, GENERATED, LIST = (
     "file",
     "generated",
     "list",
+    # Typed for the test only (a phone number to text), never saved (D136).
+    "test_only",
 )
 SECRET_KINDS = frozenset({SECRET, FILE, GENERATED, LIST})
 
@@ -127,7 +129,7 @@ class Service:
 
     @property
     def names(self) -> tuple[str, ...]:
-        return tuple(f.name for f in self.fields) + tuple(self.implied)
+        return tuple(f.name for f in self.fields if f.kind != TEST_ONLY) + tuple(self.implied)
 
 
 SECURITY_CHOICES = (("tls", "STARTTLS (port 587)"), ("ssl", "TLS from the start (port 465)"))
@@ -304,12 +306,123 @@ SERVICES: tuple[Service, ...] = (
         feature="esign",
         generated=True,
     ),
+    # --- D136: the rest of the server set-up, in the browser ---------------------------
+    Service(
+        "offsite_backup",
+        "Off-site backups (bucket with object lock)",
+        "Where the nightly encrypted backups are copied: a bucket that refuses to delete "
+        "them for the lock period. Not the bucket that holds the portal's files. Keep these "
+        "keys in the password manager too: a new server needs them to restore.",
+        (
+            Field(
+                "BACKUP_S3_ENDPOINT_URL",
+                "Endpoint",
+                TEXT,
+                "https://<account id>.r2.cloudflarestorage.com for Cloudflare R2, or the "
+                "provider's S3 endpoint (https only).",
+                max_length=253,
+            ),
+            Field("BACKUP_S3_BUCKET", "Bucket", TEXT, "e.g. oak-creek-backups", max_length=63),
+            Field("BACKUP_S3_REGION", "Region", TEXT, "auto for R2.", required=False),
+            Field("BACKUP_S3_ACCESS_KEY_ID", "Access key ID", TEXT, max_length=128),
+            Field("BACKUP_S3_SECRET_ACCESS_KEY", "Secret access key", SECRET, max_length=128),
+        ),
+        # Pointing the backups elsewhere, or switching them off, is a change the
+        # board must see before it applies (D136).
+        approval=True,
+        endpoint=("BACKUP_S3_ENDPOINT_URL", "BACKUP_S3_BUCKET", "BACKUP_S3_ACCESS_KEY_ID"),
+    ),
+    Service(
+        "file_store_r2",
+        "File store (Cloudflare R2)",
+        "A private R2 bucket for the portal's uploaded files. Saving the keys changes "
+        "nothing yet: Server tasks, Move files to Cloudflare R2 copies and checks every file "
+        "first.",
+        (
+            Field(
+                "R2_ACCOUNT_ID",
+                "Cloudflare account ID",
+                TEXT,
+                "32 letters and digits (0-9, a-f), on the R2 overview page.",
+                max_length=32,
+            ),
+            Field("R2_FILES_BUCKET", "Bucket", TEXT, "e.g. hoa-portal-files", max_length=63),
+            Field("R2_ACCESS_KEY_ID", "Access key ID", TEXT, max_length=128),
+            Field("R2_SECRET_ACCESS_KEY", "Secret access key", SECRET, max_length=128),
+        ),
+        approval=True,
+        endpoint=("R2_ACCOUNT_ID", "R2_FILES_BUCKET", "R2_ACCESS_KEY_ID"),
+    ),
+    Service(
+        "sms",
+        "Text messages (Twilio)",
+        "Sends urgent alerts as texts to owners who chose them. The test sends one text to "
+        "the number you enter (with Twilio's test credentials nothing is delivered).",
+        (
+            Field("SMS_ACCOUNT_SID", "Account SID", TEXT, "Starts with AC.", max_length=34),
+            Field("SMS_AUTH_TOKEN", "Auth token", SECRET, max_length=64),
+            Field("SMS_FROM", "Sending number", TEXT, "In +1... form.", max_length=16),
+            Field(
+                "SMS_TEST_TO",
+                "Send the test text to",
+                TEST_ONLY,
+                "Your own mobile number in +1... form. Used for the test only, never saved.",
+                required=False,
+                max_length=16,
+            ),
+        ),
+        implied={"SMS_PROVIDER": "twilio"},
+        # Same rules as the email relay (D93): texts reach owners in the
+        # association's name.
+        approval=True,
+        feature="sms",
+        endpoint=("SMS_ACCOUNT_SID",),
+    ),
+    Service(
+        "push",
+        "Push notification keys (VAPID)",
+        "The key pair the portal signs push notifications with. Made here: nothing to type.",
+        (
+            Field("VAPID_PRIVATE_KEY", "Private key", GENERATED),
+            Field("VAPID_PUBLIC_KEY", "Public key", TEXT, required=False, max_length=120),
+        ),
+        feature="push",
+        generated=True,
+    ),
+    Service(
+        "livepatch",
+        "Ubuntu Pro / Livepatch",
+        "Your Ubuntu Pro token (free for personal use, from ubuntu.com/pro/dashboard). The "
+        "server attaches with it and Livepatch applies kernel security fixes without a "
+        "restart. Saved encrypted; handed to the server sealed for its own key.",
+        (Field("UBUNTU_PRO_TOKEN", "Ubuntu Pro token", SECRET, max_length=64),),
+        # Host security: the same rules as the email relay (D93, D136).
+        approval=True,
+    ),
+    Service(
+        "payments_live",
+        "Allow live payments",
+        "The brake on real money: live Stripe keys are refused until this is on. One "
+        "sysadmin turns it on with a fresh second factor and the board is told; production "
+        "only, never in setup mode.",
+        (
+            Field(
+                "PAYMENTS_LIVE_ALLOWED",
+                "Live payments",
+                CHOICE,
+                choices=(("false", "Not allowed"), ("true", "Allowed")),
+            ),
+        ),
+        # D135 (the owner's rule): switching live payments on is one sysadmin's,
+        # with the board told; no second board member.
+    ),
 )
 BY_KEY: dict[str, Service] = {s.key: s for s in SERVICES}
 FIELDS: dict[str, Field] = {}
 for _service in SERVICES:
     for _f in _service.fields:
-        FIELDS.setdefault(_f.name, _f)
+        if _f.kind != TEST_ONLY:
+            FIELDS.setdefault(_f.name, _f)
 IMPLIED_NAMES = frozenset(n for s in SERVICES for n in s.implied)
 BY_METHOD: dict[str, Service] = {s.method: s for s in SERVICES if s.method}
 # The sending method is chosen explicitly on either email service ("Use this
@@ -330,8 +443,8 @@ def kek_configured() -> bool:
 
 
 @sensitive_variables("kek")
-def _data_key() -> bytes:
-    kek = getattr(settings, "CREDENTIALS_KEK", "") or ""
+def _data_key(kek: str | None = None) -> bytes:
+    kek = (getattr(settings, "CREDENTIALS_KEK", "") or "") if kek is None else kek
     if len(kek) < MIN_KEK_LENGTH:
         raise CredentialError(
             "The server's key-encryption key (CREDENTIALS_KEK) is missing, so nothing can be "
@@ -340,18 +453,19 @@ def _data_key() -> bytes:
     return HKDF(algorithm=hashes.SHA256(), length=32, salt=_SALT, info=_INFO).derive(kek.encode())
 
 
-def key_id() -> str:
+@sensitive_variables("kek")
+def key_id(kek: str | None = None) -> str:
     """A keyed fingerprint of the current data key (not the key)."""
-    return hmac.new(_data_key(), b"key id", hashlib.sha256).hexdigest()[:16]
+    return hmac.new(_data_key(kek), b"key id", hashlib.sha256).hexdigest()[:16]
 
 
 def _aad(name: str, change_id: int) -> bytes:
     return f"service-credential:{name}:{change_id}".encode()
 
 
-@sensitive_variables("value", "key")
-def seal(value: str, name: str, change_id: int) -> bytes:
-    key = _data_key()
+@sensitive_variables("value", "key", "kek")
+def seal(value: str, name: str, change_id: int, *, kek: str | None = None) -> bytes:
+    key = _data_key(kek)
     nonce = os.urandom(NONCE_BYTES)
     return FORMAT + nonce + AESGCM(key).encrypt(nonce, value.encode(), _aad(name, change_id))
 
@@ -360,10 +474,10 @@ class Unreadable(Exception):
     """A stored value no configured key opens (fails closed)."""
 
 
-@sensitive_variables("key")
-def unseal(blob: bytes, name: str, change_id: int) -> str:
+@sensitive_variables("key", "kek")
+def unseal(blob: bytes, name: str, change_id: int, *, kek: str | None = None) -> str:
     try:
-        key = _data_key()
+        key = _data_key(kek)
     except CredentialError as exc:
         raise Unreadable() from exc
     blob = bytes(blob)
@@ -378,6 +492,31 @@ def unseal(blob: bytes, name: str, change_id: int) -> str:
         )
     except (InvalidTag, UnicodeDecodeError) as exc:
         raise Unreadable() from exc
+
+
+@sensitive_variables("kek")
+def open_value(v, reseals: list | None = None, *, kek: str | None = None) -> str:
+    """The plaintext of a ``CredentialValue``: the copy sealed under the
+    current key-encryption key (a ``CredentialReseal`` after a rotation,
+    D136), else the original. Raises ``Unreadable`` when none opens."""
+    if reseals is None:
+        reseals = list(v.reseals.all())
+    try:
+        current = key_id(kek)
+    except CredentialError as exc:
+        raise Unreadable() from exc
+    candidates = [r.ciphertext for r in reversed(reseals) if r.key_id == current]
+    if v.key_id == current or not v.key_id:
+        candidates.append(v.ciphertext)
+    candidates += [r.ciphertext for r in reversed(reseals) if r.key_id != current]
+    if v.key_id and v.key_id != current:
+        candidates.append(v.ciphertext)
+    for blob in candidates:
+        try:
+            return unseal(blob, v.name, v.change_id, kek=kek)
+        except Unreadable:
+            continue
+    raise Unreadable()
 
 
 # --- Reading: the state of every change, cached briefly ---------------------------------
@@ -523,6 +662,7 @@ def _load(now=None) -> State:
     values: dict[int, list] = {}
     for v in CredentialValue.objects.order_by("id"):
         values.setdefault(v.change_id, []).append(v)
+    reseals = _reseals()
     newest: dict[str, int] = {}
     for c in changes:
         newest[c.service] = c.pk
@@ -579,7 +719,7 @@ def _load(now=None) -> State:
                 continue
             cur = Current(source="portal", change=c, last4=v.last4, shown=v.shown)
             try:
-                cur.value = unseal(v.ciphertext, v.name, c.pk)
+                cur.value = open_value(v, reseals.get(v.pk, []))
             except Unreadable:
                 cur.value, cur.unreadable = "", True
                 logger.error("credentials.unreadable", extra={"setting": v.name})
@@ -592,6 +732,15 @@ def _owned(name: str, held_by: str, service_key: str) -> bool:
     ``held_by`` saved: only its own names, and never the sending method
     (a removal made before 0.48.0 listed it too)."""
     return name not in KEPT_ON_CLEAR and held_by == service_key
+
+
+def _reseals() -> dict[int, list]:
+    from core.models import CredentialReseal
+
+    out: dict[int, list] = {}
+    for r in CredentialReseal.objects.order_by("id"):
+        out.setdefault(r.value_id, []).append(r)
+    return out
 
 
 def state() -> State:
@@ -677,6 +826,12 @@ def candidate(values: dict):
         yield
     finally:
         _candidate.reset(token)
+
+
+def typed(name: str) -> str:
+    """A test-only value typed for the running test (never saved)."""
+    over = _candidate.get() or {}
+    return str(over.get(name) or "")
 
 
 def pin(service: str) -> str:
@@ -954,8 +1109,22 @@ def save(
                 "cannot be pinned. Run the test (it must pass) and save again."
             )
     now = timezone.now()
-    needed, wait, expires = board_terms(service, actor, pin_change=pin_change, now=now)
+    step = stripe_step(clean) if service.key == STRIPE and not pin_change else ""
+    needed, wait, expires = board_terms(
+        service, actor, pin_change=pin_change, now=now, values=clean
+    )
     alone = (needed > 0 or wait > 0) and setup_mode.may_act_alone(actor, request, sensitive=True)
+    # D135: a Stripe key change while no other board member has a second
+    # factor follows the one-person rule of D112 (recorded as approved alone).
+    sole = (
+        step == STRIPE_CHANGE
+        and needed > 0
+        and not alone
+        and not _other_approver_exists(actor)
+        and request is not None
+        and fresh_mfa_ok(request)
+    )
+    alone = alone or sole
     if alone:
         # Initial setup mode (D112): a sysadmin who is also on the board
         # completes it alone with a fresh second factor and a notice period
@@ -978,7 +1147,9 @@ def save(
             saved_anyway=bool(saved_anyway and test is not None and not test.ok),
         )
         if alone:
-            setup_mode.record_alone(actor, request, "credentials.save", change)
+            setup_mode.record_alone(
+                actor, request, "credentials.save_sole_mfa" if sole else "credentials.save", change
+            )
         kid = key_id()
         for name, value in sorted(clean.items()):
             fld = FIELDS.get(name)
@@ -1006,9 +1177,12 @@ def save(
             test_ok=None if test is None else bool(test.ok),
             saved_anyway=change.saved_anyway,
             pin_change=pin_change,
+            stripe_step=step,
         )
         transaction.on_commit(forget)
-        transaction.on_commit(lambda: _tell_board_saved(change, service, actor, before))
+        transaction.on_commit(
+            lambda: _tell_board_saved(change, service, actor, before, step=step, sole=sole)
+        )
     forget()
     return change
 
@@ -1020,13 +1194,45 @@ def _retype_words(labels: list[str]) -> str:
     )
 
 
-def board_terms(service: Service, actor, *, pin_change: bool = False, now=None):
+# --- Stripe (D135, owner's decision) -------------------------------------------------------
+
+STRIPE = "stripe"
+STRIPE_FIRST, STRIPE_LIVE_ON, STRIPE_CHANGE = "first", "live_on", "change"
+LIVE_PREFIXES = ("sk_live_", "rk_live_")
+
+
+def stripe_step(values: dict | None = None) -> str:
+    """Which of the owner's Stripe rules a save of ``values`` follows (D135):
+
+    * ``first``: no Stripe key has been in use (none in the portal or the
+      server's ``.env``, no account pinned): one sysadmin, the board told;
+    * ``live_on``: the key in use is a test key (or none) and the new one is
+      live, so this switches live payments on: one sysadmin, the board told;
+    * ``change``: every other change of existing keys: one other board
+      member confirms it (in person, a tick and a fresh check), and it goes
+      live on that confirmation; the board is emailed at once.
+    Moving the pinned account is not a step here (two board members, 72 h)."""
+    current = str(get("STRIPE_SECRET_KEY") or "")
+    if not current and not pin(STRIPE):
+        return STRIPE_FIRST
+    new = str((values or {}).get("STRIPE_SECRET_KEY") or "")
+    if new.startswith(LIVE_PREFIXES) and not current.startswith(LIVE_PREFIXES):
+        return STRIPE_LIVE_ON
+    return STRIPE_CHANGE
+
+
+def board_terms(
+    service: Service, actor, *, pin_change: bool = False, now=None, values: dict | None = None
+):
     """(approvals needed, hours to wait, expiry) for a change (D93, D111).
     A pin move: two board members within 7 days, at the earliest 72 hours
-    after it was made, at every security level. Stripe and SimpleFIN: a board
-    member within 48 hours, at every level. Email and Gemini: a board
-    member within 48 hours at High; at Medium and Low they take effect after
-    24 hours' notice to the board, during which any board member may refuse."""
+    after it was made, at every security level. Stripe (D135): first keys
+    and switching live payments on, one sysadmin; a change of existing keys,
+    one other board member within 48 hours, live at once on confirmation.
+    SimpleFIN: a board member within 48 hours, at every level. Email and
+    Gemini: a board member within 48 hours at High; at Medium and Low they
+    take effect after 24 hours' notice to the board, during which any board
+    member may refuse."""
     from core import security_level
 
     now = now or timezone.now()
@@ -1036,6 +1242,8 @@ def board_terms(service: Service, actor, *, pin_change: bool = False, now=None):
             PIN_CHANGE_WAIT_HOURS,
             now + datetime.timedelta(days=PIN_CHANGE_EXPIRY_DAYS),
         )
+    if service.key == STRIPE and stripe_step(values) in (STRIPE_FIRST, STRIPE_LIVE_ON):
+        return 0, 0, None
     if not needs_board(service, actor):
         return 0, 0, None
     if service.pinned or security_level.credential_needs_second():
@@ -1045,7 +1253,8 @@ def board_terms(service: Service, actor, *, pin_change: bool = False, now=None):
 
 def needs_board(service: Service, actor) -> bool:
     """Whether a change waits for a board member who did not make it (D93).
-    Stripe and SimpleFIN always. Email and Gemini (review EXP-001, 0.44.0) too,
+    SimpleFIN always; Stripe for a change of existing keys (D135). Email and
+    Gemini (review EXP-001, 0.44.0) too,
     except while nobody else could approve: until another board member has
     signed up with a second factor, the first officer sets up email alone, as
     the install needs (invitations go by email), and the page says so."""
@@ -1054,6 +1263,12 @@ def needs_board(service: Service, actor) -> bool:
     if service.pinned:
         return True
     return _other_approver_exists(actor)
+
+
+def fresh_mfa_ok(request) -> bool:
+    from core import fresh_mfa
+
+    return fresh_mfa.is_fresh(request, sensitive=True)
 
 
 def _other_approver_exists(actor) -> bool:
@@ -1111,6 +1326,44 @@ def make_vendor_key(actor, *, rotate: bool = False, request=None):
     return change
 
 
+@sensitive_variables("public", "private")
+def make_push_keys(actor, *, rotate: bool = False, request=None):
+    """Make the push notification (VAPID) key pair in the portal (D136):
+    generated here, the private key sealed under CREDENTIALS_KEK like every
+    saved key, the public key shown. ``rotate`` replaces a pair in use: every
+    device's subscription was made for the old public key, so they are
+    removed and each person turns push on again (the page warns first)."""
+    from comms import webpush
+
+    forget()
+    current = get("VAPID_PRIVATE_KEY") or ""
+    if current and not rotate:
+        raise CredentialError("Push keys are already set: use Rotate to replace them.")
+    if rotate and not current:
+        raise CredentialError("There are no push keys to rotate yet: make them first.")
+    public, private = webpush.generate_vapid_keys()
+    change = save(
+        actor,
+        "push",
+        {"VAPID_PRIVATE_KEY": private, "VAPID_PUBLIC_KEY": public},
+        request=request,
+    )
+    removed = 0
+    if rotate:
+        from comms.models import PushSubscription
+
+        removed, _ = PushSubscription.objects.unscoped("push keys rotated (D136)").delete()
+    _audit(
+        "system.push_keys_made",
+        actor,
+        request,
+        change_id=change.pk,
+        rotated=rotate,
+        devices_removed=removed,
+    )
+    return change
+
+
 @sensitive_variables("out", "value")
 def _vendor_key_history() -> list[str]:
     """Every vendor document key a change that took effect ever held."""
@@ -1126,7 +1379,7 @@ def _vendor_key_history() -> list[str]:
         if v.change_id not in active:
             continue
         try:
-            value = unseal(v.ciphertext, v.name, v.change_id)
+            value = open_value(v)
         except Unreadable:
             continue
         out.extend(p for p in value.split(",") if p)
@@ -1288,7 +1541,18 @@ def change_state(change) -> ChangeState:
     raise CredentialError("Unknown change.")
 
 
-def decide(actor, change, decision: str, *, request=None):
+IN_PERSON_WORDS = (
+    "Confirm a Stripe key change only after checking it in person with the sysadmin who made "
+    'it: tick "I confirmed this change in person", then confirm it\'s you.'
+)
+
+
+def needs_in_person(change) -> bool:
+    """A Stripe key change confirmed by a board member (D135)."""
+    return change.service == STRIPE and change.kind == "set" and change.approvals_needed > 0
+
+
+def decide(actor, change, decision: str, *, request=None, confirmed_in_person: bool = False):
     """A board member approves or refuses a waiting change, or its requester
     cancels it. Nobody approves their own change (D65). Until it takes effect
     a change can be refused (any board member who has not decided on it and
@@ -1336,6 +1600,15 @@ def decide(actor, change, decision: str, *, request=None):
         )
         if CredentialDecision.objects.filter(change=change, by=actor).exists():
             raise CredentialError("You have already decided on this change.")
+        if decision == "approve" and needs_in_person(change):
+            # D135: the tick, and a fresh passkey or app check on the page.
+            if not confirmed_in_person:
+                raise CredentialError(IN_PERSON_WORDS)
+            if request is not None and not fresh_mfa_ok(request):
+                raise CredentialError(
+                    "Confirm it's you with your passkey or authenticator app first (within 5 "
+                    "minutes), then confirm the change."
+                )
     else:
         raise CredentialError("Unknown decision.")
     from core import setup_mode
@@ -1352,6 +1625,7 @@ def decide(actor, change, decision: str, *, request=None):
             service=change.service,
             change_id=change.pk,
             decision=decision,
+            in_person=bool(confirmed_in_person and decision == "approve"),
         )
         transaction.on_commit(forget)
     forget()
@@ -1404,12 +1678,19 @@ def _tell_board(subject: str, body: str, change, *, before: State | None = None)
     link = settings.PORTAL_BASE_URL + reverse("keys_change", args=[change.pk])
     try:
         with as_of(before):
-            mail_board(board_emails(), subject=subject, body=f"{body}\n\nSee the change: {link}")
+            mail_board(
+                board_emails(),
+                subject=subject,
+                body=f"{body}\n\nSee the change: {link}",
+                urgent=True,  # a key change is a security alert (D133)
+            )
     except Exception as exc:  # the change stands; only the notice failed
         logger.warning("credentials.board_not_told", extra={"exc_type": type(exc).__name__})
 
 
-def _tell_board_saved(change, service, actor, before: State | None = None) -> None:
+def _tell_board_saved(
+    change, service, actor, before: State | None = None, *, step: str = "", sole: bool = False
+) -> None:
     names = ", ".join(sorted(f.label for f in service.fields if _in_change(change, f.name)))
     chosen = bool(service.method) and _in_change(change, "EMAIL_PROVIDER")
     subject = f"Key changed: {service.label}"
@@ -1436,6 +1717,47 @@ def _tell_board_saved(change, service, actor, before: State | None = None) -> No
             f"(not the person who made it) within {PIN_CHANGE_EXPIRY_DAYS} days and then takes "
             f"effect {PIN_CHANGE_WAIT_HOURS} hours after it was made at the earliest. If you did "
             "not expect this, refuse it."
+        )
+    elif step == STRIPE_CHANGE and change.approvals_needed:
+        # D135: told at once, so a board member who did not expect it acts.
+        subject = f"Unusual activity: confirm in person: {service.label} key change"
+        body += (
+            f" Changing existing {service.label} keys needs one other board member (not "
+            f"{_name(actor)}) to confirm it in person with them: check with {_name(actor)} "
+            "face to face or by a call you place to them, then open the change, tick that you "
+            "confirmed it in person and confirm it's you with your passkey or authenticator app. "
+            f"It goes live at once on that confirmation; without one it lapses in "
+            f"{APPROVAL_HOURS} hours. If you did not expect this, refuse it."
+        )
+    elif step == STRIPE_LIVE_ON:
+        subject = f"Live payments switched on: {service.label}"
+        body += (
+            " This switches online payments from test mode to live payments: owners' payments "
+            f"now go to the pinned Stripe account (ending {change.account_ref[-4:]}). One "
+            "sysadmin may do this with a fresh passkey or app check; it took effect at once. If "
+            "you did not expect this, contact the sysadmin and the board."
+        )
+    elif (
+        service.key == "payments_live"
+        and change.values.filter(name="PAYMENTS_LIVE_ALLOWED", shown="true").exists()
+    ):
+        subject = f"Live payments switched on: {service.label}"
+        body += (
+            " Live Stripe keys are now accepted, so owners' payments can be real money. One "
+            "sysadmin may do this with a fresh passkey or app check (D135); it took effect at "
+            "once. If you did not expect this, contact the sysadmin and the board."
+        )
+    elif step == STRIPE_FIRST:
+        body += (
+            " These are the association's first Stripe keys, so one sysadmin set them up and "
+            f"they are in use at once; the Stripe account ending {change.account_ref[-4:]} is "
+            "now pinned. Any later change of these keys needs another board member to confirm it."
+        )
+    elif sole:
+        body += (
+            " It took effect at once: no other board member has a second factor yet to confirm "
+            "it, so it was approved alone (as in initial setup mode) with a fresh passkey or app "
+            "check."
         )
     elif change.wait_hours and not change.approvals_needed:
         subject = f"Notice: {service.label} key changed"
@@ -1476,6 +1798,8 @@ def overview(service: Service) -> dict:
     st = state()
     rows = []
     for f in service.fields:
+        if f.kind == TEST_ONLY:
+            continue
         cur = st.values.get(f.name)
         src = "portal" if cur else ("server" if _server_value(f.name) else "")
         rows.append(
@@ -1541,12 +1865,15 @@ def board_items(user) -> list:
             continue
         service = BY_KEY.get(c.service)
         label = service.label if service else c.service
+        decision = ()
         if cs.state == PENDING:
             title, detail, due = (
                 f"Key change: {label}",
                 "Needs a board member's approval",
                 timezone.localdate(c.expires_at) if c.expires_at else None,
             )
+            # Decisions waiting for you (D134): decided on its own page.
+            decision = ("key_change", c.pk)
         else:
             title, detail, due = (
                 f"Key change: {label}",
@@ -1563,6 +1890,7 @@ def board_items(user) -> list:
                 due,
                 nav="",
                 icon="key",
+                decision=decision,
             )
         )
     return items

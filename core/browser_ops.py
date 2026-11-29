@@ -1,0 +1,527 @@
+"""Server set-up from the browser (decision D136).
+
+The steps that used to say "ask whoever manages the server" are server tasks
+here: a sysadmin starts each from its own page (Server tasks), with a fresh
+passkey or authenticator check (``core.fresh_mfa``), a confirmation saying
+what it does and, for the server's own secrets and the recovery kit, the
+approval of a board member who did not ask (``HostTaskDecision``, the D93
+rule: taken alone, and recorded so, only while no other board member could
+approve, or in setup mode). Every request, decision and result is audited
+and the board is told.
+
+Server secrets never pass through the browser: the agent makes the new value
+on the server, writes it to the root-only ``.env`` and restarts what needs
+it (``infra/poc/server-secrets.sh``); the portal only records that it
+happened. The one exception, a new Cloudflare tunnel token (made by
+Cloudflare, not by the server), and the other secrets a person types for the
+agent (an earlier Django secret key, a recovery kit's passphrase) are
+sealed to the agent's own key (``core.agent_seal``) and never stored.
+
+Not offered, on purpose: rotating AUDIT_HASH_KEY. It keys the hashes of
+unknown sign-in addresses in the audit log and of bounced email addresses;
+a new key would make every earlier hash unmatchable (old bounces would stop
+blocking an address, and the board could no longer check an address against
+old audit records), so it stays fixed (D136).
+"""
+
+from __future__ import annotations
+
+import datetime
+import importlib
+import logging
+import re
+
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+from django.views.decorators.debug import sensitive_variables
+
+from core import policy
+from core.host_tasks import HostTaskRefused
+from core.models import HostTask, HostTaskDecision
+
+logger = logging.getLogger(__name__)
+
+Kind = HostTask.Kind
+State = HostTask.State
+
+APPROVAL_HOURS = 48  # an unapproved request lapses
+INPUT_HOURS = 24  # an approved token replacement waits this long for the token
+OPEN_STATES = (State.APPROVAL, State.INPUT)
+
+
+from core.guarded_tasks import GUARDED, OWN_PAGE, Guarded, page_for  # noqa: E402,F401
+
+# --- Setup mode (b-seclevel) ------------------------------------------------------------
+
+
+def setup_mode() -> bool:
+    """Whether the portal is in setup mode. Setup mode comes from another
+    branch (``core.security_level`` / ``core.setup_mode``); until it is
+    merged, never. MERGE POINT: point this at its one function."""
+    for module, names in (
+        ("core.setup_mode", ("active", "is_active", "in_setup_mode")),
+        ("core.security_level", ("setup_mode", "in_setup_mode", "is_setup_mode")),
+    ):
+        try:
+            mod = importlib.import_module(module)
+        except ImportError:
+            continue
+        for name in names:
+            fn = getattr(mod, name, None)
+            if callable(fn):
+                try:
+                    return bool(fn())
+                except Exception:  # never let a status read break a page
+                    return False
+    return False
+
+
+# --- Requests -------------------------------------------------------------------------
+
+
+def _other_approver_exists(actor) -> bool:
+    from core.credentials import _other_approver_exists as other
+
+    return other(actor)
+
+
+def approves_alone(actor) -> bool:
+    """Taken without a second person: in setup mode, or while no other board
+    member has signed up with a second factor (the D93 rule for email)."""
+    return setup_mode() or not _other_approver_exists(actor)
+
+
+def _check_person(actor, request, spec: Guarded) -> None:
+    from core import demo_mode, fresh_mfa, preview
+
+    demo_mode.refuse_switched(request, error=HostTaskRefused)
+    policy.require(actor, "system.run_task")
+    if request is not None and preview.current_for(request.user) is not None:
+        raise HostTaskRefused("Leave the homeowner view first.")
+    if spec.fresh and (request is None or not fresh_mfa.is_fresh(request)):
+        raise HostTaskRefused(
+            "Confirm it's you with your passkey or authenticator app first (within 5 minutes)."
+        )
+
+
+def offered_problem(kind: str) -> str:
+    """Why a task cannot be asked for here now ("" when it can)."""
+    from core import file_store
+
+    if kind == Kind.FILES_TO_R2:
+        return file_store.move_problem("r2")
+    if kind == Kind.FILES_TO_LOCAL:
+        return file_store.move_problem("local")
+    if kind == Kind.FILES_REMOVE_LOCAL:
+        return file_store.move_problem("remove_local")
+    return ""
+
+
+def pending(kind: str | None = None):
+    """Open requests (waiting for a board member or for the token)."""
+    expire_stale()
+    qs = HostTask.objects.filter(state__in=OPEN_STATES).select_related("requested_by")
+    return qs.filter(kind=kind) if kind else qs
+
+
+@sensitive_variables("sealed_input", "payload")
+def request(
+    actor,
+    kind: str,
+    *,
+    request=None,
+    confirmation: str = "",
+    sealed_input: str = "",
+    payload: str = "",
+    run_after=None,
+) -> HostTask:
+    """Ask for a guarded server task. Returns the ``HostTask``: waiting for a
+    board member, or (no second person needed) for the token, or requested."""
+    from audit.services import record_event
+
+    spec = GUARDED.get(kind)
+    if spec is None:
+        raise HostTaskRefused("That task is not offered on this server.")
+    _check_person(actor, request, spec)
+    if spec.word and confirmation != spec.word:
+        raise HostTaskRefused(f"Type {spec.word} in capitals to confirm.")
+    if not spec.word and confirmation != "on":
+        raise HostTaskRefused("Tick the confirmation first.")
+    problem = offered_problem(kind)
+    if problem:
+        raise HostTaskRefused(problem)
+    if pending(kind).exists():
+        raise HostTaskRefused("This is already waiting for a decision. Open it below.")
+    needs_board = spec.approval and not approves_alone(actor)
+    if needs_board:
+        state = State.APPROVAL
+    elif spec.input:
+        state = State.INPUT
+    elif run_after is not None:
+        state = State.SCHEDULED  # the agent requests it when due (Restart tonight)
+    else:
+        state = State.REQUESTED
+    if kind == Kind.REBOOT_SERVER:
+        _check_reboot()
+    try:
+        with transaction.atomic():
+            task = HostTask.objects.create(
+                kind=kind,
+                requested_by=actor,
+                requested_by_user_id=getattr(actor, "pk", None),
+                state=state,
+                sealed_input=sealed_input,
+                payload=payload,
+                approved_at=None if needs_board else timezone.now(),
+                run_after=run_after,
+            )
+            if spec.approval and not needs_board:
+                # Recorded so: nobody else could approve (D93 rule, setup mode).
+                HostTaskDecision.objects.create(
+                    task=task, decision=HostTaskDecision.Decision.APPROVE, by=actor, alone=True
+                )
+    except IntegrityError as exc:
+        raise HostTaskRefused(
+            "Another server task is already waiting or running. Try again once it has finished."
+        ) from exc
+    record_event(
+        "system.task_requested",
+        actor=actor,
+        request=request,
+        metadata={"kind": kind, "waits_for_board": needs_board},
+    )
+    if spec.approval:
+        _tell_board(
+            task,
+            f"Approval needed: {spec.label}" if needs_board else f"Server task: {spec.label}",
+            f"{_name(actor)} asked for “{spec.label}” on {_when(task.requested_at)}. "
+            + (
+                f"It starts once another board member approves it, within {APPROVAL_HOURS} "
+                "hours; otherwise it lapses. If you did not expect this, refuse it."
+                if needs_board
+                else "It went ahead without a second board member because "
+                + (
+                    "the portal is in setup mode."
+                    if setup_mode()
+                    else "nobody else could approve it yet."
+                )
+            ),
+        )
+    return task
+
+
+def _check_reboot() -> None:
+    """Never a server restart while a backup, restore, update or another
+    restart is running or waiting (the agent checks the backup timer too)."""
+    from core.models import UpdateStatus
+
+    busy = HostTask.objects.filter(state__in=HostTask.ACTIVE).first()
+    if busy is not None:
+        raise HostTaskRefused(
+            f"“{busy.get_kind_display()}” is waiting or running: restart the server once it "
+            "has finished."
+        )
+    if UpdateStatus.objects.filter(pk=1, state__in=["requested", "running"]).exists():
+        raise HostTaskRefused("An update is being installed: restart the server afterwards.")
+    if HostTask.objects.filter(kind=Kind.REBOOT_SERVER, state=State.SCHEDULED).exists():
+        raise HostTaskRefused("A restart is already scheduled for tonight.")
+
+
+def reboot_status() -> dict:
+    """Whether the server needs a restart (the agent reads
+    /var/run/reboot-required each minute): since when, how many packages."""
+    import datetime as dt
+
+    from core.models import UpdateStatus
+
+    status = UpdateStatus.objects.filter(pk=1).first()
+    states = (status.host_security if status else None) or {}
+    states = states if isinstance(states, dict) else {}
+    needed = states.get("reboot") == "yes"
+    since = None
+    raw = str(states.get("reboot_since") or "")
+    if needed and raw.isdigit():
+        since = dt.datetime.fromtimestamp(int(raw), tz=dt.UTC)
+    pkgs = str(states.get("reboot_pkgs") or "0")
+    return {
+        "reported": "reboot" in states,
+        "needed": needed,
+        "since": since,
+        "packages": int(pkgs) if pkgs.isdigit() else 0,
+        "scheduled": HostTask.objects.filter(
+            kind=Kind.REBOOT_SERVER, state=State.SCHEDULED
+        ).first(),
+        "last": HostTask.objects.filter(kind=Kind.REBOOT_SERVER)
+        .exclude(state=State.SCHEDULED)
+        .first(),
+    }
+
+
+def expire_stale(now=None) -> int:
+    """Lapse requests nobody approved in time, and approved token
+    replacements nobody completed. Returns how many."""
+    now = now or timezone.now()
+    lapsed = HostTask.objects.filter(
+        state=State.APPROVAL, requested_at__lt=now - datetime.timedelta(hours=APPROVAL_HOURS)
+    ).update(
+        state=State.REFUSED,
+        finished_at=now,
+        summary="Lapsed: no board member approved it in time.",
+        sealed_input="",
+        payload="",
+    )
+    lapsed += HostTask.objects.filter(
+        state=State.INPUT, approved_at__lt=now - datetime.timedelta(hours=INPUT_HOURS)
+    ).update(
+        state=State.REFUSED,
+        finished_at=now,
+        summary="Lapsed: the new value was not entered in time.",
+        sealed_input="",
+        payload="",
+    )
+    return lapsed
+
+
+def can_decide(user, task) -> bool:
+    from core import conflicts
+
+    return (
+        task.state == State.APPROVAL
+        and policy.can(user, "system.approve_keys")
+        and not conflicts.own_matter(user, task)
+        and not HostTaskDecision.objects.filter(task=task, by=user).exists()
+    )
+
+
+def decide(actor, task, decision: str, *, request=None) -> HostTask:
+    """A board member approves or refuses a waiting request, or its
+    requester cancels it (until it starts)."""
+    from audit.services import record_event
+    from core import conflicts, demo_mode, fresh_mfa
+
+    expire_stale()
+    task.refresh_from_db()
+    spec = GUARDED.get(task.kind)
+    if spec is None:
+        raise HostTaskRefused("Unknown task.")
+    demo_mode.refuse_switched(request, error=HostTaskRefused)
+    if request is None or not fresh_mfa.is_fresh(request):
+        raise HostTaskRefused(
+            "Confirm it's you with your passkey or authenticator app first (within 5 minutes)."
+        )
+    if decision == "cancel":
+        if getattr(actor, "pk", None) != task.requested_by_id and not (
+            task.state == State.SCHEDULED and policy.can(actor, "system.run_task")
+        ):
+            raise HostTaskRefused("Only the person who asked can cancel it.")
+        if task.state not in (*OPEN_STATES, State.SCHEDULED):
+            raise HostTaskRefused("It can no longer be cancelled.")
+    elif decision in ("approve", "reject"):
+        policy.require(actor, "system.approve_keys")
+        conflicts.refuse(
+            actor,
+            task,
+            area="server_tasks",
+            action=decision,
+            request=request,
+            error=HostTaskRefused,
+            message="You asked for this, so another board member has to decide on it.",
+        )
+        if task.state != State.APPROVAL:
+            raise HostTaskRefused("This is not waiting for a decision.")
+        if HostTaskDecision.objects.filter(task=task, by=actor).exists():
+            raise HostTaskRefused("You have already decided on this.")
+    else:
+        raise HostTaskRefused("Unknown decision.")
+    try:
+        with transaction.atomic():
+            locked = HostTask.objects.select_for_update().get(pk=task.pk)
+            if locked.state not in (*OPEN_STATES, State.SCHEDULED):
+                raise HostTaskRefused("This was decided a moment ago.")
+            HostTaskDecision.objects.create(task=locked, decision=decision, by=actor)
+            now = timezone.now()
+            if decision == "approve":
+                locked.approved_at = now
+                locked.state = State.INPUT if spec.input else State.REQUESTED
+                locked.save(update_fields=["approved_at", "state"])
+            else:
+                locked.state = State.REFUSED
+                locked.finished_at = now
+                locked.sealed_input = ""
+                locked.payload = ""
+                locked.summary = (
+                    "Refused by a board member." if decision == "reject" else "Cancelled."
+                )
+                locked.save(
+                    update_fields=["state", "finished_at", "sealed_input", "payload", "summary"]
+                )
+    except IntegrityError as exc:
+        raise HostTaskRefused(
+            "Another server task is waiting or running. Approve this once it has finished."
+        ) from exc
+    record_event(
+        "system.task_decided",
+        actor=actor,
+        request=request,
+        target=locked,
+        metadata={"kind": task.kind, "decision": decision},
+    )
+    words = {"approve": "approved", "reject": "refused", "cancel": "cancelled"}[decision]
+    _tell_board(
+        locked,
+        f"{spec.label}: {words}",
+        f"{_name(actor)} {words} “{spec.label}”, asked for by "
+        f"{_name(task.requested_by)} on {_when(task.requested_at)}.",
+    )
+    return locked
+
+
+_TOKEN_RE = re.compile(r"^[A-Za-z0-9+/=_-]{100,2000}$")
+_KEY_RE = re.compile(r"^[A-Za-z0-9!#%&()*+,./:;<>?@\[\]^_{|}~-]{40,200}$")
+
+
+@sensitive_variables("value", "sealed")
+def submit_input(actor, task, value: str, *, request=None) -> HostTask:
+    """The one-time form after approval: the new tunnel token (or an
+    earlier secret key, or nothing for the keys kept on the server), sealed
+    for the agent at once; the task is then requested."""
+    from audit.services import record_event
+    from core import agent_seal
+
+    expire_stale()
+    task.refresh_from_db()
+    spec = GUARDED.get(task.kind)
+    if spec is None or not spec.input:
+        raise HostTaskRefused("This task takes nothing typed.")
+    _check_person(actor, request, spec)
+    if getattr(actor, "pk", None) != task.requested_by_id:
+        raise HostTaskRefused("Only the person who asked enters it.")
+    if task.state != State.INPUT:
+        raise HostTaskRefused("This is not waiting for a value.")
+    value = "".join((value or "").split()) if spec.input == "token" else (value or "").strip()
+    if spec.input == "token":
+        # A whole pasted line is fine: the token is the eyJ... part of it.
+        match = re.search(r"eyJ[A-Za-z0-9+/=_-]{97,}", value)
+        value = match.group(0) if match else value
+        if not _TOKEN_RE.match(value):
+            raise HostTaskRefused("That does not look like a Cloudflare tunnel token (eyJ...).")
+    elif value and not _KEY_RE.match(value):
+        raise HostTaskRefused("That does not look like a Django secret key.")
+    try:
+        sealed = agent_seal.seal(value) if value else ""
+    except agent_seal.SealError as exc:
+        raise HostTaskRefused(str(exc)) from exc
+    try:
+        with transaction.atomic():
+            locked = HostTask.objects.select_for_update().get(pk=task.pk)
+            if locked.state != State.INPUT:
+                raise HostTaskRefused("This is not waiting for a value.")
+            locked.sealed_input = sealed
+            locked.state = State.REQUESTED
+            locked.save(update_fields=["sealed_input", "state"])
+    except IntegrityError as exc:
+        raise HostTaskRefused(
+            "Another server task is waiting or running. Enter it again once that has finished."
+        ) from exc
+    record_event(
+        "system.task_input_given",
+        actor=actor,
+        request=request,
+        target=locked,
+        metadata={"kind": task.kind, "typed": bool(value)},
+    )
+    return locked
+
+
+# --- Board notices (names only, never a value) ---------------------------------------
+
+
+def _name(user) -> str:
+    from core.credentials import _name as name
+
+    return name(user)
+
+
+def _when(at) -> str:
+    from core.credentials import _when as when
+
+    return when(at)
+
+
+def _tell_board(task, subject: str, body: str) -> None:
+    from django.conf import settings
+    from django.urls import reverse
+
+    from comms.notify import mail_board
+    from community.services import board_emails
+
+    link = settings.PORTAL_BASE_URL + reverse("host_task_detail", args=[task.pk])
+    try:
+        mail_board(board_emails(), subject=subject, body=f"{body}\n\nSee it: {link}")
+    except Exception as exc:  # the request stands; only the notice failed
+        logger.warning("browser_ops.board_not_told", extra={"exc_type": type(exc).__name__})
+
+
+def board_items(user) -> list:
+    """My items: guarded requests this board member may decide on."""
+    if not policy.can(user, "system.approve_keys"):
+        return []
+    from django.urls import reverse
+
+    from core.my_items import Item
+
+    items = []
+    for task in pending().filter(state=State.APPROVAL):
+        if not can_decide(user, task):
+            continue
+        spec = GUARDED[task.kind]
+        items.append(
+            Item(
+                "Server tasks",
+                f"Server task: {spec.label}",
+                "Needs a board member's approval",
+                reverse("host_task_detail", args=[task.pk]),
+                "warning",
+                timezone.localdate(task.requested_at + datetime.timedelta(hours=APPROVAL_HOURS)),
+                nav="",
+                icon="key",
+            )
+        )
+    return items
+
+
+# --- What System status shows ---------------------------------------------------------
+
+WATCHDOG_STALE = datetime.timedelta(minutes=25)
+
+
+def server_channels(now=None) -> dict:
+    """Which of the two server channels answer (D136): the update agent
+    (every minute) and the health timer's watchdog (every 10 minutes).
+    ``install_needed``: neither does, so only the one-time install command
+    run again on the server can bring them back."""
+    from core import host_tasks
+    from core.models import UpdateStatus
+
+    now = now or timezone.now()
+    status = UpdateStatus.objects.filter(pk=1).first()
+    agent = host_tasks.agent_ok(now)
+    watchdog = bool(
+        status and status.watchdog_seen_at and status.watchdog_seen_at > now - WATCHDOG_STALE
+    )
+    ever = bool(status and status.agent_seen_at)
+    return {
+        "agent": agent,
+        "watchdog": watchdog,
+        "ever": ever,
+        "repair_agent": ever and not agent and watchdog,
+        "repair_watchdog": agent and not watchdog and ever,
+        "install_needed": ever and not agent and not watchdog,
+        "orphans": _orphans(status),
+    }
+
+
+def _orphans(status) -> int:
+    states = (status.host_security if status else None) or {}
+    raw = str(states.get("tunnel_orphans") or "0") if isinstance(states, dict) else "0"
+    return int(raw) if raw.isdigit() else 0

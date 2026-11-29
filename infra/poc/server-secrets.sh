@@ -1,0 +1,363 @@
+#!/usr/bin/env bash
+# The server's own secrets, changed from the portal (decision D136). Run by
+# the VM agent as a server task (infra/poc/host-tasks.sh), never by a person
+# and never with a secret on its command line:
+#
+#   server-secrets.sh rotate-secret-key     new DJANGO_SECRET_KEY; the old one a fallback
+#   server-secrets.sh rotate-db-password    new passwords for the portal's database roles
+#   server-secrets.sh rotate-kek            new CREDENTIALS_KEK; saved keys sealed again
+#   server-secrets.sh replace-tunnel-token  stdin: the new Cloudflare tunnel token
+#   server-secrets.sh restore-secret-key    stdin (may be empty): an earlier secret key
+#   server-secrets.sh tunnel-orphans        remove tunnel connectors that are not the portal's
+#   server-secrets.sh recovery-kit          stdin: the kit's passphrase; $HOA_TASK_WORK/kit.out
+#   server-secrets.sh restore-kit           stdin: the passphrase; $HOA_TASK_WORK/payload: the kit
+#
+# Every value is made here (openssl rand) or read from stdin, written only to
+# the root-only .env through lib.sh's env_update (builtins only), and never
+# printed. Each action checks the portal afterwards and puts the old values
+# back when it does not come up. Output is plain progress lines.
+set -euo pipefail
+trap 'echo "ERROR: server-secrets.sh stopped at line $LINENO (exit $?)." >&2' ERR
+
+[ "$(id -u)" -eq 0 ] || { echo "Run by the server agent (root)." >&2; exit 1; }
+SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
+APP_DIR="$(cd "$(dirname "$SCRIPT_PATH")/../.." && pwd)"
+# shellcheck source=infra/poc/lib.sh
+source "$APP_DIR/infra/poc/lib.sh"
+cd "$APP_DIR"
+COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
+ENV_FILE="$APP_DIR/.env"
+STATE_DIR="${HOA_STATE_DIR:-/var/lib/hoa-portal}"
+HISTORY="$STATE_DIR/secret-key-history"
+KEY_FILE="${HOA_BACKUP_KEY:-/root/hoa-backup.key}"
+BACKUP_ROOT="${HOA_BACKUP_DIR:-/var/backups/hoa-portal}"
+PY=(python3 -I "$APP_DIR/infra/poc/server_secrets.py")
+WORK="${HOA_TASK_WORK:-}"
+ENV_COPY=""
+
+value() { local v; v="$(env_get "$ENV_FILE" "$1" || true)"; v="${v%\"}"; v="${v#\"}"; v="${v%\'}"; printf '%s' "${v#\'}"; }
+finish_env() { env_discard_backup "$ENV_COPY"; ENV_COPY=""; }
+trap 'finish_env' EXIT
+
+# recreate_app: web and worker recreated (a restart would keep the old
+# environment), then the tunnel's network and the outbound firewall checked.
+recreate_app() {
+  "${COMPOSE[@]}" up -d --no-deps --force-recreate --wait --wait-timeout 240 web worker
+  cloudflared_edge_only
+  egress_firewall_refresh
+}
+
+read_stdin_secret() {
+  local line=""
+  IFS= read -r line || true
+  printf '%s' "$line"
+}
+
+# --- Django secret key --------------------------------------------------------------
+
+history_add() {
+  # One earlier key per line, newest last, at most 5; root only.
+  mkdir -p "$STATE_DIR"; ( umask 077; touch "$HISTORY" ); chmod 600 "$HISTORY"
+  { grep -Fxv -- "$1" "$HISTORY" || true; printf '%s\n' "$1"; } | tail -n 5 >"$HISTORY.new"
+  chmod 600 "$HISTORY.new"; mv -f "$HISTORY.new" "$HISTORY"
+}
+
+# key_shape_ok <key> <min length>: printable, no space, comma, quote, $,
+# backslash or backtick (it goes into a comma-separated .env value).
+key_shape_ok() {
+  local k="$1" min="$2"
+  [ "${#k}" -ge "$min" ] && [ "${#k}" -le 200 ] || return 1
+  case "$k" in *[[:space:]]*|*[[:cntrl:]]*|*,*|*\"*|*\'*|*\$*|*\\*|*\`*) return 1 ;; esac
+  return 0
+}
+
+# join_fallbacks <current key> <max> <key>...: comma-separated, de-duplicated,
+# never the current key, never a key with a comma or a quote.
+join_fallbacks() {
+  local current="$1" max="$2" out="" n=0 k
+  shift 2
+  for k in "$@"; do
+    [ -n "$k" ] && [ "$k" != "$current" ] || continue
+    key_shape_ok "$k" 20 || continue
+    case ",$out," in *",$k,"*) continue ;; esac
+    out="${out:+$out,}$k"; n=$((n + 1))
+    [ "$n" -lt "$max" ] || break
+  done
+  printf '%s' "$out"
+}
+
+rotate_secret_key() {
+  local old new fallbacks
+  old="$(value DJANGO_SECRET_KEY)"
+  [ -n "$old" ] || { echo "Refusing: no DJANGO_SECRET_KEY in .env." >&2; exit 1; }
+  new="$(openssl rand -hex 40)"
+  IFS=',' read -r -a olds <<<"$(value DJANGO_SECRET_KEY_FALLBACKS)"
+  fallbacks="$(join_fallbacks "$new" 3 "$old" "${olds[@]}")"
+  history_add "$old"
+  echo "==> A new secret key is made on the server; the previous one stays as a fallback"
+  ENV_COPY="$(env_backup "$ENV_FILE" rotate-secret-key)"
+  env_update "$ENV_FILE" DJANGO_SECRET_KEY "$new" DJANGO_SECRET_KEY_FALLBACKS "$fallbacks"
+  unset new old
+  echo "==> Restarting the web server and the worker with it"
+  if ! recreate_app; then
+    echo "ERROR: the portal did not come back with the new key; the old key is put back." >&2
+    env_restore_keys "$ENV_FILE" "$ENV_COPY" DJANGO_SECRET_KEY DJANGO_SECRET_KEY_FALLBACKS
+    recreate_app || true
+    exit 1
+  fi
+  "${COMPOSE[@]}" exec -T web python manage.py end_all_sessions
+  echo "Done: a new Django secret key is in use; everyone signs in again."
+}
+
+restore_secret_key() {
+  local typed current keys=() line fallbacks
+  typed="$(read_stdin_secret)"
+  current="$(value DJANGO_SECRET_KEY)"
+  if [ -n "$typed" ] && ! key_shape_ok "$typed" 40; then
+    echo "Refusing: that is not a secret key this portal can use." >&2; exit 3
+  fi
+  [ -z "$typed" ] || keys+=("$typed")
+  if [ -f "$HISTORY" ]; then
+    while IFS= read -r line; do keys+=("$line"); done < <(tac "$HISTORY")
+  fi
+  IFS=',' read -r -a olds <<<"$(value DJANGO_SECRET_KEY_FALLBACKS)"
+  [ "${#keys[@]}" -gt 0 ] || {
+    echo "Refusing: the server kept no earlier secret key (it was changed by hand). Paste it from the password manager and ask again." >&2
+    exit 3
+  }
+  fallbacks="$(join_fallbacks "$current" 5 "${keys[@]}" "${olds[@]}")"
+  unset typed keys
+  echo "==> Adding the earlier secret keys as fallbacks"
+  ENV_COPY="$(env_backup "$ENV_FILE" restore-secret-key)"
+  env_update "$ENV_FILE" DJANGO_SECRET_KEY_FALLBACKS "$fallbacks"
+  if ! recreate_app; then
+    env_restore_keys "$ENV_FILE" "$ENV_COPY" DJANGO_SECRET_KEY_FALLBACKS
+    recreate_app || true
+    echo "ERROR: the portal did not come back; the fallbacks were put back as they were." >&2
+    exit 1
+  fi
+  echo "Done: earlier secret keys are fallbacks again; close the vote once more."
+}
+
+# --- Database passwords -------------------------------------------------------------
+
+# set_role_password <user> <current password> <new password>: the role
+# changes its own password; Postgres receives a SCRAM verifier only.
+set_role_password() {
+  local user="$1" current="$2" new="$3" verifier db
+  db="$(value HOA_DB_NAME)"; db="${db:-hoa}"
+  verifier="$(printf '%s\n' "$new" | "${PY[@]}" scram)"
+  [[ "$verifier" =~ ^SCRAM-SHA-256\$4096: ]] || { echo "Could not make a verifier." >&2; return 1; }
+  PGPASSWORD="$current" "${COMPOSE[@]}" exec -T -e PGPASSWORD postgres \
+    psql -h 127.0.0.1 -U "$user" -d "$db" -tAq -v ON_ERROR_STOP=1 \
+    -v v="$verifier" >/dev/null <<'SQL'
+ALTER ROLE CURRENT_USER PASSWORD :'v';
+SQL
+}
+
+rotate_db_password() {
+  local app owner app_old owner_old app_new owner_new
+  app="$(value HOA_APP_DB_USER)"; owner="$(value HOA_OWNER_DB_USER)"
+  app_old="$(value HOA_APP_DB_PASSWORD)"; owner_old="$(value HOA_OWNER_DB_PASSWORD)"
+  [[ "$app" =~ ^[a-z_][a-z0-9_]{0,40}$ && "$owner" =~ ^[a-z_][a-z0-9_]{0,40}$ ]] \
+    || { echo "Refusing: unexpected database role names in .env." >&2; exit 1; }
+  [ -n "$app_old" ] && [ -n "$owner_old" ] || { echo "Refusing: a database password is missing in .env." >&2; exit 1; }
+  app_new="$(openssl rand -hex 24)"; owner_new="$(openssl rand -hex 24)"
+  ENV_COPY="$(env_backup "$ENV_FILE" rotate-db-password)"
+  echo "==> New passwords for the two database roles"
+  set_role_password "$app" "$app_old" "$app_new"
+  if ! set_role_password "$owner" "$owner_old" "$owner_new"; then
+    set_role_password "$app" "$app_new" "$app_old" || true
+    echo "ERROR: the owner role's password could not be changed; nothing changed." >&2; exit 1
+  fi
+  env_update "$ENV_FILE" HOA_APP_DB_PASSWORD "$app_new" HOA_OWNER_DB_PASSWORD "$owner_new"
+  echo "==> Restarting the web server and the worker with them"
+  if ! recreate_app || ! "${COMPOSE[@]}" exec -T web python manage.py check_db_role >/dev/null 2>&1; then
+    echo "ERROR: the portal did not come back; the old passwords are put back." >&2
+    set_role_password "$app" "$app_new" "$app_old" || true
+    set_role_password "$owner" "$owner_new" "$owner_old" || true
+    env_restore_keys "$ENV_FILE" "$ENV_COPY" HOA_APP_DB_PASSWORD HOA_OWNER_DB_PASSWORD
+    recreate_app || true
+    exit 1
+  fi
+  unset app_new owner_new app_old owner_old
+  echo "Done: the database roles have new passwords."
+}
+
+# --- CREDENTIALS_KEK ----------------------------------------------------------------
+
+# rotate_kek_to <new kek>: every saved key checked, sealed again under the new
+# one in one transaction, .env changed, restart, checked again; the old key
+# put back if anything fails.
+rotate_kek_to() {
+  local new="$1"
+  [[ "$new" =~ ^[A-Za-z0-9+/=_-]{32,200}$ ]] || { echo "Refusing: not a usable key." >&2; return 3; }
+  if [ "$new" = "$(value CREDENTIALS_KEK)" ]; then echo "The key-encryption key is already this one."; return 0; fi
+  echo "==> Checking every saved key opens with the current key"
+  "${COMPOSE[@]}" exec -T web python manage.py rotate_credentials_kek --check
+  echo "==> Sealing every saved key again under the new key (one transaction)"
+  NEW_CREDENTIALS_KEK="$new" "${COMPOSE[@]}" exec -T -e NEW_CREDENTIALS_KEK web \
+    python manage.py rotate_credentials_kek --reseal
+  ENV_COPY="$(env_backup "$ENV_FILE" rotate-kek)"
+  env_update "$ENV_FILE" CREDENTIALS_KEK "$new"
+  echo "==> Restarting the web server and the worker with the new key"
+  if ! recreate_app || ! "${COMPOSE[@]}" exec -T web python manage.py rotate_credentials_kek --verify; then
+    echo "ERROR: not every key opened with the new key; the old key is put back." >&2
+    env_restore_keys "$ENV_FILE" "$ENV_COPY" CREDENTIALS_KEK
+    recreate_app || true
+    return 1
+  fi
+  finish_env
+  echo "Done: a new key-encryption key is in use and the old one was removed. Download a new recovery kit."
+}
+
+rotate_kek() {
+  rotate_kek_to "$(openssl rand -hex 32)"
+}
+
+# --- Cloudflare tunnel --------------------------------------------------------------
+
+tunnel_connected() {
+  local i
+  for i in $(seq 1 24); do
+    "${COMPOSE[@]}" logs --since 3m cloudflared 2>/dev/null | grep -q 'Registered tunnel connection' && return 0
+    sleep 5
+  done
+  return 1
+}
+
+replace_tunnel_token() {
+  local token
+  token="$(read_stdin_secret)"
+  token="${token//[[:space:]]/}"
+  tunnel_token_ok "$token" >/dev/null 2>&1 || { echo "Refusing: that does not look like a tunnel token." >&2; exit 3; }
+  ENV_COPY="$(env_backup "$ENV_FILE" tunnel-token)"
+  env_update "$ENV_FILE" TUNNEL_TOKEN "$token"
+  unset token
+  echo "==> Restarting the tunnel with the new token"
+  "${COMPOSE[@]}" up -d --no-deps --force-recreate cloudflared
+  cloudflared_edge_only
+  if ! tunnel_connected; then
+    echo "ERROR: the tunnel did not connect with the new token; the old one is put back." >&2
+    env_restore_keys "$ENV_FILE" "$ENV_COPY" TUNNEL_TOKEN
+    "${COMPOSE[@]}" up -d --no-deps --force-recreate cloudflared || true
+    cloudflared_edge_only
+    exit 1
+  fi
+  egress_firewall_refresh
+  echo "Done: the tunnel runs with the new token."
+}
+
+# tunnel_orphan_ids: containers from a cloudflared image that are not the
+# portal's own tunnel service (container ids, hex only).
+tunnel_orphan_ids() {
+  local own
+  own="$("${COMPOSE[@]}" ps -q cloudflared 2>/dev/null | tr -cd '0-9a-f\n')" || true
+  docker ps -a --no-trunc --format '{{.ID}} {{.Image}}' 2>/dev/null \
+    | awk '$2 ~ /(^|\/)cloudflared([:@]|$)/ { print $1 }' \
+    | tr -cd '0-9a-f\n' | while IFS= read -r id; do
+        [ -n "$id" ] || continue
+        grep -Fq -- "${id:0:12}" <<<"$own" || printf '%s\n' "$id"
+      done
+}
+
+tunnel_orphans() {
+  local id n=0
+  while IFS= read -r id; do
+    [[ "$id" =~ ^[0-9a-f]{12,64}$ ]] || continue
+    docker rm -f "$id" >/dev/null && n=$((n + 1))
+  done < <(tunnel_orphan_ids)
+  if systemctl is-active --quiet cloudflared.service 2>/dev/null; then
+    systemctl disable --now cloudflared.service >/dev/null 2>&1 && n=$((n + 1))
+    echo "Stopped the cloudflared service installed on the server itself."
+  fi
+  cloudflared_edge_only
+  echo "Done: $n extra tunnel connector(s) removed; the portal's tunnel keeps running."
+}
+
+# --- Ubuntu Pro / Livepatch ---------------------------------------------------------
+
+livepatch_on() {
+  [ -n "$WORK" ] && [ -d "$WORK" ] || { echo "No work folder." >&2; exit 1; }
+  ( umask 077; read_stdin_secret >"$WORK/pro-token" )
+  pro_attach_with_token_file "$WORK/pro-token"
+  shred -u "$WORK/pro-token" 2>/dev/null || rm -f "$WORK/pro-token"
+  echo "Done: Ubuntu Pro attached and Livepatch on ($(pro_states))."
+}
+
+livepatch_off() {
+  command -v pro >/dev/null 2>&1 || { echo "Ubuntu Pro's client (pro) is not installed." >&2; exit 1; }
+  timeout 120 pro detach --assume-yes >/dev/null
+  echo "Done: Ubuntu Pro detached; Livepatch is off."
+}
+
+# --- Recovery kit -------------------------------------------------------------------
+
+recovery_kit() {
+  local pass facts newest made
+  [ -n "$WORK" ] && [ -d "$WORK" ] || { echo "No work folder." >&2; exit 1; }
+  [ -s "$KEY_FILE" ] || { echo "Refusing: there is no backup key yet; take a backup first." >&2; exit 3; }
+  pass="$(read_stdin_secret)"
+  made="$(date -u +%Y-%m-%dT%H:%MZ)"
+  newest="$(find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d -name '20*Z' -printf '%f\n' 2>/dev/null \
+    | LC_ALL=C sort | tail -1 | tr -cd '0-9TZ-')" || newest=""
+  facts="$("${COMPOSE[@]}" exec -T web python manage.py recovery_facts 2>/dev/null | tail -1)" || facts='{}'
+  python3 -I - "$facts" "$made" "$BACKUP_ROOT" "${newest:-none yet}" >"$WORK/facts.json" <<'PY'
+import json, sys
+try:
+    facts = json.loads(sys.argv[1])
+except ValueError:
+    facts = {}
+facts.update({"made": sys.argv[2], "backup_dir": sys.argv[3], "newest_backup": sys.argv[4]})
+print(json.dumps(facts))
+PY
+  printf '%s\n' "$pass" | "${PY[@]}" kit-make "$WORK/facts.json" "$KEY_FILE" "$ENV_FILE" "$WORK/kit.out"
+  unset pass
+  echo "Done: recovery kit made ($made), encrypted with the passphrase; ready for one download."
+}
+
+restore_kit() {
+  local pass line key="" kek="" stamp
+  [ -n "$WORK" ] && [ -s "$WORK/payload" ] || { echo "Refusing: no kit was uploaded." >&2; exit 3; }
+  pass="$(read_stdin_secret)"
+  ( umask 077; : >"$WORK/opened" )
+  if ! printf '%s\n' "$pass" | "${PY[@]}" kit-open "$WORK/payload" >"$WORK/opened"; then
+    unset pass; exit 3
+  fi
+  unset pass
+  while IFS= read -r line; do
+    case "$line" in
+      BACKUP_ENCRYPTION_KEY=*) key="${line#*=}" ;;
+      CREDENTIALS_KEK=*) kek="${line#*=}" ;;
+    esac
+  done <"$WORK/opened"
+  shred -u "$WORK/opened" 2>/dev/null || rm -f "$WORK/opened"
+  [ -n "$key" ] && [ -n "$kek" ] || { echo "Refusing: the kit does not hold both keys." >&2; exit 3; }
+  echo "==> The backup key"
+  stamp="$(date -u +%Y%m%dT%H%MZ)"
+  if [ -s "$KEY_FILE" ] && [ "$(head -c 400 "$KEY_FILE" | tr -d '\n')" != "$key" ]; then
+    mv -f "$KEY_FILE" "$KEY_FILE.before-kit-$stamp"; chmod 600 "$KEY_FILE.before-kit-$stamp"
+    echo "    the server's own backup key was kept as $(basename "$KEY_FILE").before-kit-$stamp"
+  fi
+  ( umask 077; printf '%s\n' "$key" >"$KEY_FILE.new" ); chmod 600 "$KEY_FILE.new"; mv -f "$KEY_FILE.new" "$KEY_FILE"
+  unset key
+  echo "==> The key-encryption key"
+  rotate_kek_to "$kek"
+  unset kek
+  echo "Done: the kit's keys are in place. Next: the off-site keys on Keys and connections, then Restore from a backup."
+}
+
+case "${1:-}" in
+  rotate-secret-key) rotate_secret_key ;;
+  rotate-db-password) rotate_db_password ;;
+  rotate-kek) rotate_kek ;;
+  replace-tunnel-token) replace_tunnel_token ;;
+  restore-secret-key) restore_secret_key ;;
+  tunnel-orphans) tunnel_orphans ;;
+  tunnel-orphan-count) tunnel_orphan_ids | grep -c . || true ;;
+  livepatch-on) livepatch_on ;;
+  livepatch-off) livepatch_off ;;
+  recovery-kit) recovery_kit ;;
+  restore-kit) restore_kit ;;
+  *) echo "Unknown action." >&2; exit 2 ;;
+esac

@@ -40,6 +40,7 @@ def _side(user, path: str, own=None):
 
 BOARD_DETAIL_PAGES = [
     "/board/approvals/",
+    "/board/decisions/",
     "/board/consents/1/",
     "/finance/invoices/6/",
     "/finance/disbursements/8/",

@@ -1,6 +1,6 @@
 # Stable check IDs for the walkthrough stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: WALK-10510
+# highest issued: WALK-10522
 WALK-001: "owner phone: the menu opens from the Menu button"
 WALK-002: "owner phone: menu entries are at least 40x40 px"
 WALK-003: "owner desktop: / has no sideways scroll"
@@ -669,7 +669,19 @@ WALK-10508: "auditor phone: no mode switch for this role"
 WALK-10509: "sysadmin desktop: no mode switch for this role"
 WALK-1051: "board phone: /announcements/ nothing runs off screen or out of its box"
 WALK-10510: "sysadmin phone: no mode switch for this role"
+WALK-10511: "board effort: Approve an invoice (desktop) is done within its target"
+WALK-10512: "board effort: Approve an invoice (phone) is done within its target"
+WALK-10513: "board effort: Decide an ARC request (desktop) is done within its target"
+WALK-10514: "board effort: Decide an ARC request (phone) is done within its target"
+WALK-10515: "board effort: Approve two items in Decisions waiting for you (desktop) is done within its target"
+WALK-10516: "board effort: Approve two items in Decisions waiting for you (phone) is done within its target"
+WALK-10517: "board effort: Close the month (desktop) is done within its target"
+WALK-10518: "board effort: Close the month (phone) is done within its target"
+WALK-10519: "board effort: Send the budget for approval (desktop) is done within its target"
 WALK-1052: "board phone: /announcements/ tap targets at least 40x40 px"
+WALK-10520: "board effort: Send the budget for approval (phone) is done within its target"
+WALK-10521: "board effort: Reply to an owner request (desktop) is done within its target"
+WALK-10522: "board effort: Reply to an owner request (phone) is done within its target"
 WALK-1053: "board phone: /announcements/ has no console or CSP errors"
 WALK-1054: "board: /announcements/ opens a page (HTTP 200, not only a redirect)"
 WALK-1055: "board desktop: /calendar/ has no sideways scroll"

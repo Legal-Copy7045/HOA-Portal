@@ -1,0 +1,22 @@
+# The President's letter (D128): the year-end letter to every owner, drafted
+# with AI from an approved facts sheet of aggregates only.
+- feature: "President's letter facts sheet: computed without AI from the books and records of a fiscal year (income and spending against the adopted budget with the largest differences, operating result, reserve fund start and end, homes current and the share of assessments collected, credits and special assessments; projects, ARC decisions and violations as counts, open meetings, public resolutions' titles, elections; the next year's budget, monthly assessment per home and its change, reserve plan contribution and work due, planned projects, owners' meetings and renewals), exact cents; the board edits and approves it"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_presidents_letter.py::test_(facts_sheet_values|board_edits_the_facts)"]
+- feature: "President's letter privacy: no owner name, address, email or account number in the facts sheet of the demo community; titles naming a home are left out and counted; edits and notes naming a person, a home or an email are refused; executive sessions and their resolutions never reach the sheet; the Gemini call sends only the facts sheet and the style brief (key in a header); audit records ids and counts only"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_presidents_letter.py::test_(no_personal_data|titles_naming|executive_meetings|ai_draft_sends_only|notes_naming|audit_metadata|person_factory_names)"]
+- feature: "President's letter drafting: Gemini (faked, no network) drafts from the approved facts with the four headings; every number in the draft must be in the facts sheet (formatting differences allowed), unverified numbers are marked in the editor and block sending; without a key or when the service fails the letter is written from the facts by template"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_presidents_letter.py::test_(number_validation|no_key_drafts|ai_failure_falls_back|unverified_numbers_block)"]
+- feature: "President's letter approval and sign-off: signed by the current president (else the board's chosen signer), approved by a board member other than the sender (interim, until the board agenda), bound to the text's SHA-256 so any change needs a new approval; only the signer signs, with a fresh passkey or authenticator check; owners and the manager never open the letter pages; My items ask to write, approve and sign"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_presidents_letter.py::test_(signature_from|changing_approved|sign_needs|owners_and_the_manager|services_refuse|board_pages_load|my_items_ask)", "^unit:core/tests/test_url_matrix.py::test_(owner_a_cannot_reach_owner_b_data|anonymous_visitors_are_sent_to_sign_in)\\[presidents_letter"]
+- feature: "President's letter publishing: append-only published letter with the SHA-256 of its text and PDF (model and trigger refuse changes), filed as a PDF in Documents 'Annual letters' for every owner, a paper mailing for owners who get notices on paper, a multipart (text and HTML) email once to owners who take notices by email, and the community area of owners' dashboards for 60 days"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_presidents_letter.py::test_(published_letter_is_append_only|published_pdf_is_filed|email_is_multipart|owner_sees_the_published)", "^manual:president's letter drafted with live gemini on the poc"]

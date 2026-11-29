@@ -5,6 +5,9 @@ through here: they are always sent at once."""
 
 from __future__ import annotations
 
+import datetime
+import re
+
 from django.conf import settings
 from django.core.mail import send_mail
 from django.db import transaction
@@ -47,28 +50,142 @@ def board_subject(subject: str) -> str:
     return BOARD_PREFIX + subject
 
 
-def mail_board(emails, *, subject: str, body: str, fail_silently: bool = True) -> int:
+# --- The board digest (D133) -------------------------------------------------
+# A board or staff member may choose "Daily digest" or "Weekly digest" for
+# board emails (My profile). Those emails are collected as BoardDigestItem
+# rows (area, subject line and link: never the text) and delivered as one
+# branded email by comms.board_digest. Urgent mail and owner-facing personal
+# mail never wait.
+URGENT_DAYS = 2
+_URGENT_WORDS = re.compile(
+    r"unusual|security|incident|backup|stripe key|key change|api key|credential|host alert|"
+    r"failed|failure|recovery|reset code|locked|sysadmin|do not match|alert",
+    re.IGNORECASE,
+)
+_URL = re.compile(r"https?://[^\s<>\"']+")
+
+
+def is_urgent(*, urgent: bool = False, due=None, subject: str = "") -> bool:
+    """Never digested: a service said so, something due within 2 days or
+    overdue, or a security alert (unusual activity, key changes, host
+    alerts, failed jobs or backups, incidents)."""
+    if urgent:
+        return True
+    if due is not None:
+        from django.utils import timezone
+
+        from community import site_time
+
+        due_day = due.date() if isinstance(due, datetime.datetime) else due
+        today = timezone.localdate(timezone=site_time.zone())
+        if due_day <= today + datetime.timedelta(days=URGENT_DAYS):
+            return True
+    return bool(_URGENT_WORDS.search(subject))
+
+
+def board_digest_modes(emails) -> dict[str, tuple[object, str]]:
+    """email -> (User, "daily" | "weekly") for active logins that chose a
+    digest for board emails."""
+    from accounts.models import User
+    from community.models import ContactProfile
+
+    emails = {e for e in emails if e}
+    if not emails:
+        return {}
+    with system_access("board digest preferences"):
+        chosen = dict(
+            ContactProfile.objects.exclude(board_email_mode="now").values_list(
+                "person_id", "board_email_mode"
+            )
+        )
+        if not chosen:
+            return {}
+        users = User.objects.filter(email__in=list(emails), is_active=True).select_related("person")
+        return {
+            u.email: (u, chosen[u.person.pk])
+            for u in users
+            if getattr(u, "person", None) is not None and u.person.pk in chosen
+        }
+
+
+def hold_for_board_digest(
+    emails, *, subject: str, body: str = "", link: str = "", area: str = "", urgent=False, due=None
+) -> set[str]:
+    """Collect this board email for those who chose a digest; returns the
+    addresses it was held for (the caller sends to everyone else)."""
+    if is_urgent(urgent=urgent, due=due, subject=subject):
+        return set()
+    modes = board_digest_modes(emails)
+    if not modes:
+        return set()
+    from comms.models import BoardDigestItem
+
+    if not link:
+        found = _URL.search(body or "")
+        link = found.group(0).rstrip(".,)") if found else settings.PORTAL_BASE_URL + "/my-items/"
+    title = subject.removeprefix(BOARD_PREFIX).removeprefix(f"[{settings.SITE_NAME}]").strip()
+    with system_access("board digest hold"):
+        for user, _mode in modes.values():
+            BoardDigestItem.objects.create(
+                user=user, area=(area or "Other")[:60], subject=title[:200], link=link[:500]
+            )
+    return set(modes)
+
+
+def mail_board(
+    emails,
+    *,
+    subject: str,
+    body: str,
+    fail_silently: bool = True,
+    urgent: bool = False,
+    due=None,
+    area: str = "",
+) -> int:
     """Send a board or staff notification now, one message per address (the
-    worker's tasks, which run outside a request). Returns how many went."""
+    worker's tasks, which run outside a request). Returns how many went.
+    Members who chose a digest get it collected instead unless it is urgent
+    (``urgent``, ``due`` within 2 days, or a security alert)."""
     from core.email import BOARD, mail_kind
 
+    emails = {e for e in emails if e}
+    emails -= hold_for_board_digest(
+        emails, subject=subject, body=body, area=area, urgent=urgent, due=due
+    )
     sent = 0
     with mail_kind(BOARD):
-        for address in sorted({e for e in emails if e}):
+        for address in sorted(emails):
             sent += send_mail(
                 board_subject(subject), body, None, [address], fail_silently=fail_silently
             )
     return sent
 
 
-def send_update(emails, *, subject: str, body: str, link: str, board: bool = False) -> None:
+def send_update(
+    emails,
+    *,
+    subject: str,
+    body: str,
+    link: str,
+    board: bool = False,
+    urgent: bool = False,
+    due=None,
+    area: str = "",
+) -> None:
     """Send now, after the current transaction commits, or hold for the digest.
-    ``board``: a board or staff notification ("[Board] ", D64)."""
+    ``board``: a board or staff notification ("[Board] ", D64); those held
+    for a board digest (D133) are collected unless urgent."""
     if board:
         subject = board_subject(subject)
     emails = {e for e in emails if e}
     if not emails:
         return
+    if board:
+        emails -= hold_for_board_digest(
+            emails, subject=subject, body=body, link=link, area=area, urgent=urgent, due=due
+        )
+        if not emails:
+            return
     from comms.models import DigestItem
 
     digest = _wants_digest(emails)
@@ -101,12 +218,27 @@ def _push(emails, *, subject: str, link: str) -> None:
     push.queue_for_users(user_ids, title=title, link=link)
 
 
-def send_now(emails, *, subject: str, body: str, board: bool = False) -> None:
+def send_now(
+    emails,
+    *,
+    subject: str,
+    body: str,
+    board: bool = False,
+    urgent: bool = False,
+    due=None,
+    area: str = "",
+) -> None:
     """Account notices that must not wait for a weekly digest: sent after the
-    current transaction commits. ``board``: a board or staff notification."""
+    current transaction commits. ``board``: a board or staff notification;
+    a member on a board digest (D133) has it collected unless it is urgent."""
     if board:
         subject = board_subject(subject)
-    emails = sorted({e for e in emails if e})
+    emails = {e for e in emails if e}
+    if board and emails:
+        emails -= hold_for_board_digest(
+            emails, subject=subject, body=body, area=area, urgent=urgent, due=due
+        )
+    emails = sorted(emails)
 
     def go():
         for email in emails:

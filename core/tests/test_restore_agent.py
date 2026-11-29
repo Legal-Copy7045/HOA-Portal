@@ -99,6 +99,10 @@ def _run(vm: Path, point: str, fail: bool = False, by: str = "7"):
         "HOA_BACKUP_DIR": str(vm / "backups"),
         "FAIL": "1" if fail else "",
         "AT": "2026-11-28 02:40:11.744+00",
+        # The agent's own state lives under the test's folder, never /var/lib.
+        "HOA_TASK_WORK_ROOT": str(vm / "task-work"),
+        "HOA_REBOOT_MARKER": str(vm / "reboot-pending"),
+        "HOA_AGENT_KEY": str(vm / "agent-key.pem"),
     }
     result = subprocess.run(  # noqa: S603  # nosec B603
         [BASH, "-c", HARNESS, "agent", str(vm), str(POC / "host-tasks.sh")],

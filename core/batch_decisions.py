@@ -23,6 +23,15 @@ amount and the security level need). A kind that has no refusal step
 
 A handler takes (target_id, choice, note, actor, request) and raises
 ValueError (any area's error) or PermissionDenied to refuse that one item.
+
+Since D134 the page is the one place for every decision waiting on a board
+member (``core/decisions.py``): second approvals (board seats, sysadmin
+nominations), delayed changes waiting for a second board member, and kinds
+that are decided one at a time on their own page or with their own button
+(``batch=False``: sign-in resets, which show a one-time code to the
+approver; key changes; shorter recovery waits; old-style written consents).
+A ``sensitive`` kind (granting sysadmin, lowering the security level) needs
+a check from the last 5 minutes at most, like on its own page.
 """
 
 from __future__ import annotations
@@ -46,11 +55,23 @@ class Kind:
     label: str = ""
     object_word: str = "Object"  # "Decline", "Reject"
     can_object: bool = True
+    # Decided with the others under one confirmation (False: on its own page
+    # or with its own button, never in a batch: sign-in resets, D134).
+    batch: bool = True
+    # Needs a fresh check from the last 5 minutes at most (core.fresh_mfa).
+    sensitive: bool = False
+    # An objection must give its reason (False: the step takes no reason).
+    needs_reason: bool = True
 
 
 KINDS: dict[str, Kind] = {}
 # Modules that register their kinds when imported (loaded on first use).
-MODULES = ("governance.agenda", "ledger.batch_approvals", "operations.batch_approvals")
+MODULES = (
+    "governance.agenda",
+    "ledger.batch_approvals",
+    "operations.batch_approvals",
+    "core.decision_kinds",
+)
 
 
 @dataclass(frozen=True)
@@ -74,14 +95,28 @@ class BatchError(ValueError):
 
 def register(
     kind: str,
-    handler: Handler,
+    handler: Handler | None,
     *,
     label: str = "",
     object_word: str = "Object",
     can_object: bool = True,
+    batch: bool = True,
+    sensitive: bool = False,
+    needs_reason: bool = True,
 ) -> None:
-    HANDLERS[kind] = handler
-    KINDS[kind] = Kind(kind, label or kind.replace("_", " "), object_word, can_object)
+    """``handler`` None: a kind decided only on its own page (``batch``
+    False), listed on the page but never recorded by ``record_all``."""
+    if handler is not None and batch:
+        HANDLERS[kind] = handler
+    KINDS[kind] = Kind(
+        kind,
+        label or kind.replace("_", " "),
+        object_word,
+        can_object,
+        batch=batch and handler is not None,
+        sensitive=sensitive,
+        needs_reason=needs_reason,
+    )
 
 
 def _load() -> None:
@@ -117,21 +152,22 @@ def waiting(user, *, exclude=("board_consent",), items=None) -> list[dict]:
                 "label": spec.label,
                 "object_word": spec.object_word,
                 "can_object": spec.can_object,
+                "batch": spec.batch,
+                "sensitive": spec.sensitive,
+                "needs_reason": spec.needs_reason,
+                "action_label": item.action_label,
+                "action_url": item.action_url,
             }
         )
     return out
 
 
 def waiting_count(user, *, items=None) -> int:
-    """Everything "Decisions waiting for you" lists: open written consents
-    this board member has not answered and the approvals above."""
-    from core import policy
-
-    if not policy.can(user, "agenda.decide"):
-        return 0
-    from governance import agenda
-
-    return len(agenda.awaiting_signature(user)) + len(waiting(user, items=items))
+    """Everything "Decisions waiting for you" lists as waiting (D134): every
+    My items entry tagged with a decision, written consents included, so the
+    page, the dashboard, the sidebar and ``my_items.side_stats`` read the
+    same list. Recused items are not counted (they do not wait on you)."""
+    return len(waiting(user, exclude=(), items=items))
 
 
 def summary(decisions: list[Decision]) -> dict:
@@ -151,20 +187,41 @@ def clean(decisions: list[Decision]) -> list[Decision]:
     for d in decisions:
         if d.choice == SKIP or not d.choice:
             continue
+        if d.kind in KINDS and not KINDS[d.kind].batch:
+            raise BatchError("That item is decided on its own, with its own button.")
         if d.choice not in CHOICES or d.kind not in HANDLERS:
             raise BatchError("Choose approve, object or skip for each item.")
         if d.choice == OBJECT and not KINDS[d.kind].can_object:
             raise BatchError("That item can only be approved or skipped here.")
-        if d.choice == OBJECT and not d.note.strip():
+        if d.choice == OBJECT and KINDS[d.kind].needs_reason and not d.note.strip():
             raise BatchError("Give a reason for each objection.")
         out.append(d)
     return out
 
 
-def record_all(decisions: list[Decision], *, fresh: bool, actor, request=None) -> list[Outcome]:
+def needs_sensitive(decisions: list[Decision]) -> bool:
+    """Whether any chosen decision needs a check from the last 5 minutes."""
+    _load()
+    return any(d.kind in KINDS and KINDS[d.kind].sensitive for d in decisions)
+
+
+SENSITIVE_WORDS = (
+    "This one needs a check from the last 5 minutes: confirm it's you again, then try again."
+)
+
+
+def record_all(
+    decisions: list[Decision],
+    *,
+    fresh: bool,
+    actor,
+    request=None,
+    sensitive_fresh: bool | None = None,
+) -> list[Outcome]:
     """Record each decision separately after one fresh confirmation. One
     item refused (its deadline passed, it is one's own matter) does not stop
-    the others."""
+    the others. ``sensitive_fresh``: the check is also within the 5 minutes
+    a sensitive kind needs (default: read from ``request``)."""
     from audit.services import record_event
 
     if not fresh:
@@ -172,8 +229,15 @@ def record_all(decisions: list[Decision], *, fresh: bool, actor, request=None) -
     decisions = clean(decisions)
     if not decisions:
         raise BatchError("Choose at least one decision (nothing is approved by default).")
+    if sensitive_fresh is None:
+        from core import fresh_mfa
+
+        sensitive_fresh = request is not None and fresh_mfa.is_fresh(request, sensitive=True)
     out = []
     for d in decisions:
+        if KINDS[d.kind].sensitive and not sensitive_fresh:
+            out.append(Outcome(d, False, SENSITIVE_WORDS))
+            continue
         try:
             with transaction.atomic():
                 HANDLERS[d.kind](d.target_id, d.choice, d.note, actor, request)

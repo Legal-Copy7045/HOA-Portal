@@ -135,6 +135,7 @@ _TONES = {
         "recorded",  # board agenda item (D124)
         "noted",  # board agenda item discussed, no decision
         "answered",  # owner's topic request answered
+        "published",  # President's letter (D128)
     },
     "info": {"nominations"},
     "warning": {
@@ -167,9 +168,14 @@ _TONES = {
         "processing",
         "requested",  # server task
         "running",  # server task
+        "approval",  # server task: waiting for a board member (D136)
+        "input",  # server task: approved, waiting for the sysadmin (D136)
         "invited",  # vendor onboarding (D79)
         "approved_pending_permit",  # ARC: waiting for the township permit (D119)
         "permit_review",  # ARC: the permit is being checked (D119)
+        "facts",  # President's letter (D128)
+        "drafting",
+        "board_review",
         "returned",  # vendor onboarding: back with the vendor
         "planned",  # capital project (D83)
         "reported",  # insurance claim (D85)

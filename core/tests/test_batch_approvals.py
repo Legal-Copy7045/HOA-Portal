@@ -68,7 +68,7 @@ def test_the_approvals_are_listed_for_the_board_member_they_wait_on(w):
 
 
 def test_one_confirmation_records_each_under_its_own_rules(client, w):
-    url = reverse("agenda_decisions")
+    url = reverse("decisions")
     client.force_login(w["b2"])
     page = client.get(url).content.decode()
     assert "Invoice A-1" in page and "Reject" in page and "Decline" in page
@@ -118,7 +118,7 @@ def test_the_manager_cannot_decide_through_the_batch(w, client):
     )
     assert not out[0].ok and not InvoiceApproval.objects.exists()
     client.force_login(w["manager"])
-    assert client.get(reverse("agenda_decisions")).status_code in (403, 404)
+    assert client.get(reverse("decisions")).status_code in (403, 404)
 
 
 def test_an_objection_needs_a_reason_and_approve_only_kinds_refuse_one():
@@ -142,7 +142,7 @@ def test_the_dashboard_board_zone_links_to_the_decisions(client, w):
     board_owner = make_member(board=True, lots=[LotFactory(street_address="5 Charlie Way")])
     client.force_login(board_owner)
     page = client.get(reverse("home")).content.decode()
-    assert reverse("agenda_decisions") in page and 'data-testid="dash-decisions"' in page
+    assert reverse("decisions") in page and 'data-testid="dash-decisions"' in page
     client.force_login(w["b2"])  # a board member without a home: the staff panel
     page = client.get(reverse("home")).content.decode()
     assert 'data-testid="dash-decisions"' in page

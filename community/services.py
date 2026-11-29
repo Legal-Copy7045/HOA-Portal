@@ -1647,6 +1647,7 @@ def update_my_profile(
     directory_show_phone: bool = False,
     weekly_digest: bool | None = None,
     statement_emails: bool | None = None,
+    board_email_mode: str | None = None,
     request: HttpRequest | None = None,
 ):
     """Anyone with a linked Person edits only their own profile: the
@@ -1662,17 +1663,23 @@ def update_my_profile(
     from community.models import ContactProfile
     from community.notices import CONSENT_VERSION
 
-    if weekly_digest is not None or statement_emails is not None:
+    if board_email_mode is not None and board_email_mode not in ("now", "daily", "weekly"):
+        raise CommunityError("Choose immediately, a daily digest or a weekly digest.")
+    if board_email_mode is not None and not has_board_work(user):
+        raise CommunityError("Board email choices are for board members and staff.")
+    if weekly_digest is not None or statement_emails is not None or board_email_mode is not None:
         # Statement emails and the weekly digest decide what reaches the
         # owner's inbox: locked after an account recovery too (D87).
         with system_access("email choices before the lock check"):
             current = (
                 ContactProfile.objects.filter(person__user=user)
-                .values("weekly_digest", "statement_emails")
+                .values("weekly_digest", "statement_emails", "board_email_mode")
                 .first()
-            ) or {"weekly_digest": False, "statement_emails": True}
-        if (weekly_digest is not None and weekly_digest != current["weekly_digest"]) or (
-            statement_emails is not None and statement_emails != current["statement_emails"]
+            ) or {"weekly_digest": False, "statement_emails": True, "board_email_mode": "now"}
+        if (
+            (weekly_digest is not None and weekly_digest != current["weekly_digest"])
+            or (statement_emails is not None and statement_emails != current["statement_emails"])
+            or (board_email_mode is not None and board_email_mode != current["board_email_mode"])
         ):
             _refuse_if_locked(user, "email choices")
 
@@ -1700,6 +1707,8 @@ def update_my_profile(
             profile.weekly_digest = weekly_digest
         if statement_emails is not None:
             profile.statement_emails = statement_emails
+        if board_email_mode is not None:
+            profile.board_email_mode = board_email_mode
         profile.save()
         _audit(
             "profile.updated",
@@ -1710,9 +1719,20 @@ def update_my_profile(
                 "notice_consent": profile.electronic_notice_consent,
                 "consent_changed": consent_changed,
                 "in_directory": in_directory,
+                "board_email_mode": profile.board_email_mode,
             },
         )
     return profile
+
+
+def has_board_work(user) -> bool:
+    """Board or staff: the people the "Board emails" choice (D133) is for."""
+    from core import policy
+
+    return bool(
+        policy.roles_for(user).groups
+        & {policy.BOARD, policy.MANAGER, policy.AUDITOR, policy.ARC_REVIEWER, policy.SYSADMIN}
+    )
 
 
 def sms_settings(user) -> tuple[str, bool]:

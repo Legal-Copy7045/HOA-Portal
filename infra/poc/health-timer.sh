@@ -22,6 +22,9 @@ WorkingDirectory=$APP_DIR
 # If the web container is down, the check can't run there: start a one-off
 # container to report it instead.
 ExecStart=/usr/bin/bash -c '$COMPOSE exec -T web python manage.py health_check --alert || $COMPOSE run --rm -T --no-deps web python manage.py health_check --alert || true'
+# The second channel to the server (D136): restarts a stopped update agent and
+# tells the portal this channel answers.
+ExecStartPost=-/usr/bin/bash $APP_DIR/infra/poc/agent-watchdog.sh
 UNIT
 cat > /etc/systemd/system/hoa-health.timer <<'UNIT'
 [Unit]
