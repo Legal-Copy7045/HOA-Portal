@@ -308,7 +308,8 @@ details:not(.panel) > summary { cursor: pointer; color: var(--green-700); font-w
   .topbar { display: flex; align-items: center; gap: .6rem; padding: .6rem 1rem; background: var(--green-900); color: #fff; position: sticky; top: 0; z-index: 30; }
   .topbar .brand { padding: 0; font-size: .98rem; }
   .topbar .brand-mark { width: 30px; height: 30px; }
-  .menu-button { background: transparent; border: 1px solid rgba(255, 255, 255, .45); color: #fff; border-radius: 8px; min-height: 44px; padding: .35rem .7rem; display: inline-flex; align-items: center; gap: .35rem; font: inherit; font-weight: 600; cursor: pointer; }
+  .menu-button { background: transparent; border: 1px solid rgba(255, 255, 255, .45); color: #fff; border-radius: 8px; min-height: 44px; padding: .35rem .7rem; display: inline-flex; align-items: center; gap: .35rem; font: inherit; font-weight: 600; cursor: pointer;
+    flex: none; white-space: nowrap; /* never squeezed by a long association name (owner, phone) */ }
   .content { padding: 1.1rem 1rem 2.5rem; }
   .grid-2, .form-grid { grid-template-columns: minmax(0, 1fr); }
   .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
