@@ -8,6 +8,8 @@ bubbles), so they can never disagree.
 
 from __future__ import annotations
 
+import datetime
+
 from django.urls import reverse
 from django.utils import timezone
 
@@ -231,6 +233,7 @@ def parts(items, quick, can_open_queue, groups=frozenset({policy.BOARD})) -> lis
     "Board work" first when anything waits there (WT-040), "Your home"
     otherwise first. Each holds its to-dos (overdue first) and its quick
     actions; nothing is dropped, the rest is one tap away in My items."""
+    from core import my_items
     from core.my_items import HOME
 
     board_url = {reverse(n) for n in BOARD_QUICK}
@@ -239,7 +242,10 @@ def parts(items, quick, can_open_queue, groups=frozenset({policy.BOARD})) -> lis
 
     def part(key, title, todos, quick_links):
         shown = todos[:PART_LIMIT] if can_open_queue else todos
+        soon = timezone.localdate() + datetime.timedelta(days=my_items.SOON_DAYS)
         return {
+            # Overdue or due within two days: decides which zone comes first (D116).
+            "urgent": sum(1 for t in todos if t.overdue or (t.due and t.due <= soon)),
             "key": key,
             "title": title,
             "todos": shown,

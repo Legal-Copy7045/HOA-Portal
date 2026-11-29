@@ -264,6 +264,7 @@ PROTECTED = {
     "system_restart": ("POST", None),
     # D116: the Homeowner / Board Mode switch (404 for owners) and Manage voting.
     "ui_mode": ("POST", None),
+    "ui_mode_dismiss": ("POST", None),
     "voting_manage": ("GET", None),
     # D98: Restore from a backup (sysadmins; then a fresh passkey or authenticator check).
     "backup_restore": ("POST", None),

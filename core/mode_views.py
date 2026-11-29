@@ -24,3 +24,20 @@ def set_mode(request):
     navigation.store_mode(request, mode)
     target = navigation.switch_target(request, mode, request.POST.get("next", ""))
     return redirect(target)
+
+
+@login_required
+@require_POST
+def dismiss_notice(request):
+    """Hide the "items waiting on the other side" notice for this session."""
+    groups = policy.roles_for(request.user).groups
+    if not navigation.has_toggle(groups):
+        raise Http404
+    side = request.POST.get("side", "")
+    if side not in (navigation.HOME_MODE, navigation.BOARD_MODE):
+        raise Http404
+    navigation.dismiss_cross_side_notice(request, side)
+    target = request.POST.get("next", "")
+    if not target.startswith("/") or target.startswith("//"):
+        target = "/"
+    return redirect(target)

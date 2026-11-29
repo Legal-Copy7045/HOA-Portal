@@ -28,6 +28,16 @@ def healthz(request: HttpRequest) -> JsonResponse:
     return JsonResponse({"status": "ok"})
 
 
+def zone_order(parts: list[dict]) -> list[dict]:
+    """The combined dashboard's two zones (D116): Board first for staff, unless
+    only Your home has overdue or soon-due items, then it comes first."""
+    by = {p["key"]: p for p in parts}
+    board, home = by.get("board"), by.get("home")
+    if board and home and home["urgent"] and not board["urgent"]:
+        return [home, board]
+    return [p for p in (board, home) if p]
+
+
 def home(request):
     if not request.user.is_authenticated:
         return render(request, "home.html", {})
@@ -42,7 +52,10 @@ def home(request):
 
     mode = navigation.current_mode(request)
     if mode and dash.get("parts"):
-        dash["parts"] = [p for p in dash["parts"] if p["key"] == mode]
+        if navigation.combined_dashboard(request):
+            dash["parts"] = zone_order(dash["parts"])
+        else:
+            dash["parts"] = [p for p in dash["parts"] if p["key"] == mode]
     return render(request, "home.html", {"dash": dash, "greeting": greeting})
 
 

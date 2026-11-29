@@ -634,6 +634,7 @@ def _item(request, groups, label, name, icon, permission, counts) -> tuple[dict,
 # still checked by core.policy, whatever the mode.
 HOME_MODE, BOARD_MODE = "home", "board"
 MODE_SESSION_KEY = "ui_mode"
+DISMISSED_SESSION_KEY = "ui_cross_dismissed"
 PERSONAL_TITLES = ("", "My home", "Community")
 # The same page in the other mode: where a switch lands when the current page
 # belongs to one side (url name -> {new mode: url name}).
@@ -719,10 +720,71 @@ def current_mode(request, groups: frozenset[str] | None = None) -> str:
             side = page_side(request) if request.method in ("GET", "HEAD") else None
             stored = _stored_mode(request)
             mode = side or stored or BOARD_MODE
-            if mode != stored:
-                store_mode(request, mode)
+            # Chosen by where the person goes (or the switch); the first
+            # dashboard of a session shows both sides, so a default is not stored.
+            request._ui_mode_chosen = bool(side or stored)
+            if side and side != stored:
+                store_mode(request, side)
     request._ui_mode = mode
     return mode
+
+
+def cross_side_notice_dismissed(request, side: str) -> bool:
+    try:
+        return side in (request.session.get(DISMISSED_SESSION_KEY) or [])
+    except Exception:
+        return False
+
+
+def dismiss_cross_side_notice(request, side: str) -> None:
+    try:
+        seen = list(request.session.get(DISMISSED_SESSION_KEY) or [])
+        if side not in seen:
+            request.session[DISMISSED_SESSION_KEY] = [*seen, side]
+    except Exception:  # a convenience; never fail for it
+        return
+
+
+def combined_dashboard(request) -> bool:
+    """The first dashboard of a session (no mode chosen yet) shows both sides."""
+    current_mode(request)
+    match = getattr(request, "resolver_match", None)
+    return (
+        getattr(match, "url_name", "") == "home"
+        and getattr(request, "_ui_mode", "") != ""
+        and not getattr(request, "_ui_mode_chosen", True)
+    )
+
+
+def _cross_side(request, mode: str, label: str) -> dict:
+    """What waits on the other side (D116): counts from My items, an urgent
+    flag (overdue or due within two days) and the notice's words."""
+    from core.my_items import side_stats
+
+    try:
+        stats = side_stats(request)
+    except Exception:  # a count must never break the page
+        stats = {HOME_MODE: {"n": 0, "urgent": 0, "overdue": 0, "soon": 0}}
+        stats[BOARD_MODE] = dict(stats[HOME_MODE])
+    other = HOME_MODE if mode == BOARD_MODE else BOARD_MODE
+    row = stats[other]
+    out = {"side": other, "count": row["n"], "urgent": row["urgent"], "stats": stats}
+    out["notice"] = None
+    if row["n"] and row["urgent"] and not combined_dashboard(request):
+        if cross_side_notice_dismissed(request, other):
+            return out
+        parts = []
+        if row["overdue"]:
+            parts.append(f"{row['overdue']} overdue")
+        if row["soon"]:
+            parts.append(f"{row['soon']} due soon")
+        where = f"{label.lower()} items waiting" if other == BOARD_MODE else "items waiting at home"
+        out["notice"] = {
+            "text": f"You have {row['n']} {where} ({', '.join(parts)})",
+            "switch": f"Switch to {label if other == BOARD_MODE else 'Homeowner'} Mode",
+            "mode": other,
+        }
+    return out
 
 
 def switch_target(request, mode: str, next_url: str) -> str:
@@ -829,6 +891,7 @@ def build(request) -> dict:
             (board_sections, board_best) if mode == BOARD_MODE else (home_sections, home_best)
         )
         label = "Board" if policy.BOARD in roles.groups else "Staff"
+        cross = _cross_side(request, mode, label)
         mode_info = {
             "toggle": True,
             "current": mode,
@@ -836,6 +899,13 @@ def build(request) -> dict:
             "home_count": sum(s["count"] for s in home_sections),
             "board_count": sum(s["count"] for s in board_sections),
             "next": request.get_full_path(),
+            # The other side's waiting items (D116): the chip's dot, the urgent
+            # badge and the notice under the page header.
+            "other_count": cross["count"],
+            "other_urgent": bool(cross["urgent"]),
+            "other_side": cross["side"],
+            "notice": cross["notice"],
+            "combined": combined_dashboard(request),
         }
     else:
         sections, best = _build_side(request, roles.groups, counts, "", staff)

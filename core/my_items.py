@@ -1404,3 +1404,26 @@ def nav_counts(user, request=None) -> dict[str, int]:
             counts[it.nav] = counts.get(it.nav, 0) + 1
     counts["my_items"] = len(items)
     return counts
+
+
+SOON_DAYS = 2
+
+
+def side_stats(request) -> dict[str, dict[str, int]]:
+    """Waiting items per side ("home" and "board") with how many are overdue
+    or due within two days: the same My items list as the sidebar and the
+    dashboard (D116), so the mode switch's notice never has its own count."""
+    today = timezone.localdate()
+    soon = today + datetime.timedelta(days=SOON_DAYS)
+    stats = {HOME: {"n": 0, "urgent": 0, "overdue": 0, "soon": 0}}
+    stats[BOARD_SIDE] = dict(stats[HOME])
+    for item in items_for_request(request):
+        row = stats[HOME if item.side == HOME else BOARD_SIDE]
+        row["n"] += 1
+        if item.overdue:
+            row["overdue"] += 1
+        elif item.due and item.due <= soon:
+            row["soon"] += 1
+    for row in stats.values():
+        row["urgent"] = row["overdue"] + row["soon"]
+    return stats
