@@ -344,3 +344,37 @@ class RetentionScan(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"retention scan #{self.pk}"
+
+
+class DisposalCertificate(AppendOnlyModel):
+    """The summary record of one confirmed disposal (D109): what kinds of
+    document and how many files, the retention dates they were kept until,
+    who proposed and who confirmed, and a SHA-256 over the manifest (each
+    disposed version's id, document, category, the file's own checksum and
+    its kept-until date, sorted), so the list can be shown later to be
+    unchanged. Kept for good; the files themselves are gone."""
+
+    request = models.OneToOneField(
+        DisposalRequest, on_delete=models.PROTECT, related_name="certificate"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+    files = models.PositiveIntegerField()
+    # {category: number of files}
+    by_category = models.JSONField(default=dict)
+    earliest_kept_until = models.DateField()
+    latest_kept_until = models.DateField()
+    proposed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    confirmed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    # [[version id, document id, category, file sha256, kept until], ...]
+    manifest = models.JSONField(default=list)
+    manifest_sha256 = models.CharField(max_length=64)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"disposal certificate #{self.pk}"

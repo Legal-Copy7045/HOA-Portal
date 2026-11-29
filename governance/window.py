@@ -548,7 +548,10 @@ def page_context(target, user) -> dict:
     open_now = is_open(target)
     show_turnout = open_now and (staff or (owners_see_turnout() and _is_voter(user)))
     t = turnout(target) if (show_turnout or (staff and not open_now)) else None
+    from governance import vote_documents
+
     return {
+        **vote_documents.for_page(target, user),
         "window_opens": opens_at,
         "window_closes": closes_at,
         "window_not_started": bool(open_now and opens_at and timezone.now() < opens_at),

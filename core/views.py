@@ -632,3 +632,33 @@ def _switch_off_warning(feature, open_item) -> str:
         count, one, many = open_item
         text += f" {count} {one if count == 1 else many}."
     return text + " Its records are kept and come back if you switch it on again."
+
+
+@login_required
+def subject_timeline(request, pk, kind):
+    """The unified history of one subject (D110), filtered to what the
+    viewer may see (core/subject_timeline.py). Viewing is not audited (like
+    the subject's own page); a filter by source."""
+    from core import subject_timeline as st
+
+    timeline = st.for_subject(kind, pk, request.user)
+    source = request.GET.get("source") or ""
+    rows = timeline.entries
+    if source in st.SOURCES:
+        rows = [e for e in rows if e.source == source]
+    else:
+        source = ""
+    from core.lists import paginate
+
+    page = paginate(request, rows, per_page=50)
+    return render(
+        request,
+        "core/subject_timeline.html",
+        {
+            "timeline": timeline,
+            "page": page,
+            "rows": page.object_list,
+            "source": source,
+            "sources": [(k, v) for k, v in st.SOURCES.items() if timeline.staff or k != "activity"],
+        },
+    )

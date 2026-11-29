@@ -242,8 +242,9 @@ def open_voting(
         metadata={"open_days": (closes_at - start).days},
     )
     election.refresh_from_db()
-    from governance import ballot_links
+    from governance import ballot_links, vote_documents
 
+    vote_documents.freeze(election)  # D120: what voters see is fixed now
     ballot_links.issue(election)  # personal, single-use, signed-in links (D24)
     return election
 

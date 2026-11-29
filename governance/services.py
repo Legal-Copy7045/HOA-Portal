@@ -728,6 +728,9 @@ def open_vote(vote: Vote, *, opens_at=None, closes_at=None, actor, request=None)
         metadata={"kind": vote.kind, "open_days": _open_days(fields)},
     )
     vote.refresh_from_db()
+    from governance import vote_documents
+
+    vote_documents.freeze(vote)  # D120: what voters see is fixed now
     if vote.kind == VoteKind.FORMAL:
         from governance import ballot_links
 

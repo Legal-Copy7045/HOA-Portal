@@ -3,3 +3,23 @@
   since: "0.50.0"
   docs: docs/decisions.md
   match: ["^unit:core/tests/test_provider_checks\\.py::test_", "^unit:core/tests/test_url_matrix\\.py::.*\\[provider_checks", "^manual:provider tests on the vm"]
+- feature: "Incident response (D108): docs/incident-response.md (roles, severities, first-hour checklist, containment on this stack, PA breach notification with counsel); append-only Incident, IncidentEntry and IncidentClosure; declare, timeline entries, severity changes and close with the review and breach assessment by the board or sysadmins, read by the auditor, refused to owners; audited with ids only; board and sysadmins emailed without the typed words; operations timeline lines, My items, System status link"
+  since: "0.50.0"
+  docs: docs/incident-response.md
+  match: ["^unit:core/tests/test_incidents\\.py::test_", "^unit:core/tests/test_url_matrix\\.py::.*\\[(incidents|incident_detail)", "^manual:incident exercise on the poc"]
+- feature: "Records retention additions (D109): minutes and governing documents kept forever by law whatever the setting; one append-only DisposalCertificate per confirmed disposal (kinds, count, kept-until dates, proposer and confirmer, manifest of version ids and file checksums with its SHA-256, no titles) verified on the page; none for a declined proposal; Other records card listing every append-only kind that is never disposed of"
+  since: "0.50.0"
+  docs: docs/decisions.md
+  match: ["^unit:documents/tests/test_retention\\.py::test_(minutes_and_governing|confirmed_disposal_keeps|a_declined_disposal|rule_change_applies)"]
+- feature: "Unified history per subject (D110): home, account, ARC request, notice, owner request, vendor, invoice, election; workflow steps, files, messages, money and (staff only) the audit trail merged; scoped like the subject (cross-owner 404), own matters read as the homeowner's, owners see no audit or internal notes and only their own era's money, vendors, invoices and elections staff only, secret-ballot choices never appear"
+  since: "0.50.0"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_subject_timeline\\.py::test_", "^unit:core/tests/test_url_matrix\\.py::.*\\[timeline_"]
+- feature: "ARC approval pending a township permit (D119): conditional decision and letter, owner permit upload through the scanned path, committee confirms (full approval and letter), returns or denies; deemed approval never touches the permit states; recusal and own matters unchanged; stage strip, My items, notifications, audit"
+  since: "0.50.0"
+  docs: docs/decisions.md
+  match: ["^unit:arc/tests/test_permit_approval\\.py::test_", "^unit:core/tests/test_url_matrix\\.py::.*\\[arc_permit", "^manual:arc permit approval on a phone"]
+- feature: "Vote, election and survey documents (D120): library documents every owner sees or scanned PDFs (size cap) added while a draft; frozen when voting opens (append-only, version and SHA-256, audited hash); later versions change nothing; owners see only documents they may see; announcement emails list them with the page link; pinned versions never disposed of"
+  since: "0.50.0"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_vote_documents\\.py::test_", "^unit:core/tests/test_url_matrix\\.py::.*\\[(vote|election|survey)_document"]

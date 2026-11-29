@@ -10,6 +10,7 @@ from audit.services import record_event
 from community.models import CommunityProfile, Lot, Person
 from community.rules import rule, rule_with_citation
 from core import pdf
+from core.models import WorkflowEvent
 from core.policy import SYSTEM, can, require, roles_for
 from core.scoping import system_access
 from core.workflow import (
@@ -157,6 +158,22 @@ def _send_acknowledgement_requests(obj, actor):
     send_signoffs(obj, actor=actor)
 
 
+def _permit_uploaded(obj, actor):
+    """D119: the owner submits only once a permit file was added since the
+    conditional approval."""
+    if not owns_lot(actor, obj):
+        return "Only an owner of this home can submit the permit."
+    if not permit_files(obj):
+        return "Upload the township permit first."
+    return None
+
+
+def _permit_submitted(obj, actor):
+    from arc.notify import notify_permit_submitted
+
+    notify_permit_submitted(obj)
+
+
 def _automatic(obj, actor):
     return None if actor is SYSTEM else "This happens when the last acknowledgement is in."
 
@@ -227,7 +244,14 @@ ARC = Workflow(
         ),
         Transition(
             "withdraw",
-            {ArcState.DRAFT, ArcState.NEIGHBORS, ArcState.SUBMITTED, ArcState.IN_REVIEW},
+            {
+                ArcState.DRAFT,
+                ArcState.NEIGHBORS,
+                ArcState.SUBMITTED,
+                ArcState.IN_REVIEW,
+                ArcState.APPROVED_PENDING_PERMIT,
+                ArcState.PERMIT_REVIEW,
+            },
             ArcState.WITHDRAWN,
             "arc.submit",
             "Withdraw",
@@ -253,6 +277,63 @@ ARC = Workflow(
             "Approve with conditions",
             guard=_not_recused,
             confirm="Approve with conditions? The owner gets a decision letter listing them.",
+        ),
+        # D119: approved pending the township permit(s) (through decide()).
+        Transition(
+            "approve_pending_permit",
+            {ArcState.IN_REVIEW},
+            ArcState.APPROVED_PENDING_PERMIT,
+            "arc.decide",
+            "Approve pending township permit",
+            guard=_not_recused,
+            confirm=(
+                "Approve pending the township permit? The owner gets a conditional decision "
+                "letter and uploads the permit; the committee then confirms it."
+            ),
+        ),
+        Transition(
+            "submit_permit",
+            {ArcState.APPROVED_PENDING_PERMIT},
+            ArcState.PERMIT_REVIEW,
+            "arc.submit",
+            "Send the permit to the committee",
+            guard=_permit_uploaded,
+            confirm=(
+                "Send the uploaded permit to the committee? They check it matches the "
+                "approved project and give the full approval."
+            ),
+            after=_permit_submitted,
+        ),
+        # Through decide_permit(): confirm (full approval), deny, or return.
+        Transition(
+            "confirm_permit",
+            {ArcState.PERMIT_REVIEW},
+            ArcState.APPROVED,
+            "arc.decide",
+            "Permit confirmed: approve",
+            guard=_not_recused,
+            confirm="Confirm the permit and give the full approval? The owner gets the letter.",
+        ),
+        Transition(
+            "return_permit",
+            {ArcState.PERMIT_REVIEW},
+            ArcState.APPROVED_PENDING_PERMIT,
+            "arc.decide",
+            "Return: the permit does not match",
+            guard=_not_recused,
+            confirm="Return the permit to the owner? They see your reasons and upload another.",
+            note_required=True,
+        ),
+        Transition(
+            "deny_after_permit",
+            {ArcState.PERMIT_REVIEW},
+            ArcState.DENIED,
+            "arc.decide",
+            "Deny",
+            guard=_not_recused,
+            confirm=(
+                "Deny this request? The owner gets a decision letter and can appeal to the board."
+            ),
         ),
         Transition(
             "deny",
@@ -315,6 +396,23 @@ ARC = Workflow(
             ),
             stage("Submitted", ArcState.SUBMITTED, who="The committee: check it is complete"),
             stage("In review", ArcState.IN_REVIEW, who="The committee: decide"),
+            # D119: only when the committee approves pending a township permit.
+            stage(
+                "Township permit",
+                ArcState.APPROVED_PENDING_PERMIT,
+                branch=True,
+                who=you_or(
+                    "arc.view_all",
+                    "The owner: upload the township permit",
+                    "You: upload the township permit",
+                ),
+            ),
+            stage(
+                "Permit check",
+                ArcState.PERMIT_REVIEW,
+                branch=True,
+                who="The committee: confirm the permit and give the full approval",
+            ),
             stage(
                 "Decided",
                 ArcState.APPROVED,
@@ -356,7 +454,19 @@ ARC = Workflow(
     ),
 )
 MAX_OPEN_DRAFTS = 5
-DECISION_ACTIONS = {"approve", "approve_with_conditions", "deny", "decide_appeal"}
+DECISION_ACTIONS = {
+    "approve",
+    "approve_with_conditions",
+    "approve_pending_permit",
+    "deny",
+    "decide_appeal",
+    "confirm_permit",
+    "return_permit",
+    "deny_after_permit",
+}
+# D119: the owner's permit uploads carry this label.
+PERMIT_LABEL = "Township permit"
+PERMIT_STATES = {ArcState.APPROVED_PENDING_PERMIT, ArcState.PERMIT_REVIEW}
 
 
 EDITABLE_FIELDS = (
@@ -648,11 +758,14 @@ def decide(
         ArcState.APPROVED: "approve",
         ArcState.APPROVED_WITH_CONDITIONS: "approve_with_conditions",
         ArcState.DENIED: "deny",
+        ArcState.APPROVED_PENDING_PERMIT: "approve_pending_permit",
     }.get(outcome)
     if action is None:
-        raise ArcError("Choose approve, approve with conditions, or deny.")
+        raise ArcError("Choose approve, approve with conditions, approve pending permit, or deny.")
     if outcome == ArcState.APPROVED_WITH_CONDITIONS and not conditions.strip():
         raise ArcError("State the conditions.")
+    if outcome == ArcState.APPROVED_PENDING_PERMIT and not conditions.strip():
+        raise ArcError("Say which township permit(s) the owner must upload.")
     if outcome == ArcState.DENIED and not reasons.strip():
         raise ArcError("Give the reasons for a denial.")
     citation = citation.strip() or _default_citation()
@@ -688,7 +801,7 @@ def _record_decision(
     ArcRequest.objects.unscoped("decision timestamps").filter(pk=req.pk).update(
         decided_at=decision.decided_at,
         appeal_due_on=(timezone.localdate() + datetime.timedelta(days=days))
-        if days and not is_appeal
+        if days and not is_appeal and outcome != ArcState.APPROVED_PENDING_PERMIT
         else None,
     )
     from arc.notify import queue_decision_email
@@ -721,8 +834,99 @@ def decide_appeal(
         )
 
 
+def permit_files(req: ArcRequest) -> list:
+    """Permit files the owner uploaded since the latest conditional approval
+    (D119); an earlier, returned permit does not count again."""
+    from documents.attachments import attachments_for
+
+    with system_access("arc permit files"):
+        since = (
+            Decision.objects.filter(request=req, outcome=ArcState.APPROVED_PENDING_PERMIT)
+            .order_by("-decided_at")
+            .values_list("decided_at", flat=True)
+            .first()
+        )
+        returned = (
+            WorkflowEvent.objects.filter(
+                workflow="arc", object_id=str(req.pk), action="return_permit"
+            )
+            .order_by("-created_at")
+            .values_list("created_at", flat=True)
+            .first()
+        )
+    start = max(t for t in (since, returned) if t is not None) if (since or returned) else None
+    files = attachments_for(req).filter(label=PERMIT_LABEL)
+    return list(files.filter(uploaded_at__gte=start) if start else files)
+
+
+def add_permit_files(req: ArcRequest, uploads, *, actor, request) -> int:
+    """D119: the owner uploads the township permit(s) through the normal
+    upload path (type check, scan, private storage) while the approval
+    waits for them."""
+    from documents import attachments
+
+    require(actor, "arc.submit")
+    with transaction.atomic(), system_access("add permit to arc request"):
+        req = ArcRequest.objects.select_for_update().get(pk=req.pk)
+        if req.state != ArcState.APPROVED_PENDING_PERMIT:
+            raise ArcError("The permit can be uploaded only while the approval waits for it.")
+        if not owns_lot(actor, req):
+            raise ArcError("Only an owner of this home can upload the permit.")
+        return attachments.attach_many(request, req, uploads, actor=actor, label=PERMIT_LABEL)
+
+
+def decide_permit(
+    req: ArcRequest,
+    *,
+    outcome: str,
+    reasons: str = "",
+    citation: str = "",
+    actor,
+    request=None,
+) -> Decision | None:
+    """D119: the committee checks the permit. ``approved`` gives the full
+    approval (a new Decision and letter), ``denied`` a denial (appealable),
+    ``returned`` sends it back to the owner with the reasons (no decision:
+    the conditional approval stands). Recusal and own matters as for any
+    decision."""
+    action = {
+        ArcState.APPROVED: "confirm_permit",
+        ArcState.DENIED: "deny_after_permit",
+        "returned": "return_permit",
+    }.get(outcome)
+    if action is None:
+        raise ArcError("Choose confirm, return or deny.")
+    if outcome != ArcState.APPROVED and not reasons.strip():
+        raise ArcError("Give the reasons (what does not match).")
+    citation = citation.strip() or _default_citation()
+    if outcome != "returned" and not citation:
+        raise ArcError("Cite the governing section (e.g. Declaration §9.3).")
+    _refuse_recused(actor, req, action, request, WorkflowError)
+    with transaction.atomic():
+        req = ARC.apply(req, action, actor=actor, note=reasons, request=request)
+        if outcome == "returned":
+            from arc.notify import notify_permit_returned
+
+            notify_permit_returned(req)
+            return None
+        return _record_decision(
+            req,
+            outcome=outcome,
+            reasons=reasons,
+            conditions="",
+            citation=citation,
+            actor=actor,
+        )
+
+
 def apply_deemed_approvals(today: datetime.date | None = None) -> int:
-    """Daily: approve requests whose review clock ran out, if the Declaration says so."""
+    """Daily: approve requests whose review clock ran out, if the Declaration says so.
+
+    Only requests still *in review* are deemed approved. A conditional
+    approval pending a township permit (D119) is a decision made within the
+    review period, so the clock has been met; the permit check that follows
+    is never deemed approved (the full approval needs a person to confirm
+    the permit)."""
     if not rule("arc.deemed_approval"):
         return 0
     today = today or timezone.localdate()
@@ -783,8 +987,22 @@ def decision_letter(req: ArcRequest, decision: Decision) -> bytes:
         body += [("normal", ""), ("normal", "Conditions:"), ("normal", decision.conditions)]
     if decision.reasons:
         body += [("normal", ""), ("normal", "Reasons:"), ("normal", decision.reasons)]
+    if decision.outcome == ArcState.APPROVED_PENDING_PERMIT:
+        body += [
+            ("normal", ""),
+            (
+                "normal",
+                "This approval is conditional. Before any work starts, upload the township "
+                "permit(s) named above on the request in the owner portal; the committee "
+                "checks that they match the approved project and then sends the full approval.",
+            ),
+        ]
     body += [("normal", ""), ("normal", f"Governing provision: {decision.citation}")]
-    if req.appeal_due_on and not decision.is_appeal:
+    if (
+        req.appeal_due_on
+        and not decision.is_appeal
+        and decision.outcome != ArcState.APPROVED_PENDING_PERMIT
+    ):
         # The deadline fixed when the decision was made, not today's rule.
         body += [
             ("normal", ""),

@@ -402,6 +402,9 @@ def open_survey(survey: Survey, *, notify: bool = False, actor, request=None) ->
             status=SurveyStatus.OPEN, opened_at=timezone.now()
         )
         survey.refresh_from_db()
+        from governance import vote_documents
+
+        vote_documents.freeze(survey)  # D120: what respondents see is fixed now
         emailed = _announce(survey) if notify else 0
     record_event(
         "survey.opened",
@@ -411,6 +414,12 @@ def open_survey(survey: Survey, *, notify: bool = False, actor, request=None) ->
         metadata={"questions": len(questions), "emailed": emailed},
     )
     return survey
+
+
+def _documents_text(survey: Survey) -> str:
+    from governance import vote_documents
+
+    return vote_documents.email_lines(survey)
 
 
 def _announce(survey: Survey) -> int:
@@ -439,6 +448,7 @@ def _announce(survey: Survey) -> int:
             f"The board would like your views. The survey is open {when}until "
             f"{survey.closes_on:%B} {survey.closes_on.day}, {survey.closes_on.year}. "
             "It is informal and not a vote.\n\n"
+            f"{_documents_text(survey)}"
             f"{link}\n\n-- \n{settings.SITE_NAME}"
         ),
         link=link,

@@ -113,6 +113,7 @@ AREA_NAV = {
     "Records retention": "records_retention",
     "Setup": "community_settings",
     "Paper mail": "paper_mail",
+    "Incidents": "sysadmin_activity",
     # Not in the sidebar: counted only in My items' own total.
     "Keys and connections": "",
     "Sign-in and security": "",
@@ -141,6 +142,7 @@ AREA_ICONS = {
     "Tasks": "list",
     "Setup": "sliders",
     "Paper mail": "mail",
+    "Incidents": "alert",
     "Keys and connections": "key",
     "Sign-in and security": "key",
 }
@@ -168,6 +170,7 @@ AREAS = [
     "Tasks",
     "People",
     "Paper mail",
+    "Incidents",
     "Keys and connections",
     "Setup",
     "Sign-in and security",
@@ -416,6 +419,19 @@ def items_for(user) -> list[Item]:
                         r.review_due_on,
                     )
                 )
+            # D119: a township permit the owner sent, waiting for the check.
+            for r in arc.filter(state="permit_review").order_by("state_changed_at"):
+                if is_recused(user, r):
+                    continue
+                out.append(
+                    Item(
+                        "Architectural review",
+                        f"Request #{r.pk} · {r.title}",
+                        "Check the township permit and give the full approval",
+                        reverse("arc_detail", args=[r.pk]) + "#permit",
+                        "warning",
+                    )
+                )
 
     # Follow-ups due (today or earlier) and owner responses to review.
     if can(user, "violation.manage"):
@@ -534,6 +550,10 @@ def items_for(user) -> list[Item]:
         from documents import retention
 
         out.extend(retention.my_items(user, today))
+    # Incident response (D108): each open incident for whoever works it.
+    from core import incidents
+
+    out.extend(incidents.my_items(user))
     # Vendor onboarding (D79): reviews, expired links, older vendors to complete.
     from operations.vendor_onboarding import my_items as vendor_onboarding_items
 
@@ -892,6 +912,22 @@ def items_for(user) -> list[Item]:
                     f"{r.title}: add plans or photos, then send it on",
                     reverse("arc_detail", args=[r.pk]) + "#steps",
                     "info",
+                    nav="arc_list?mine=1",
+                    icon="pencil",
+                )
+            )
+        # D119: an approval that waits for the township permit.
+        for r in own_records(ArcRequest.objects.for_user(user), user).filter(
+            state="approved_pending_permit", lot_id__in=roles.owned_lot_ids
+        ):
+            out.append(
+                Item(
+                    "My home",
+                    f"Upload the township permit for #{r.pk}",
+                    f"{r.title}: approved pending the permit; work may not start before the "
+                    "committee confirms it",
+                    reverse("arc_detail", args=[r.pk]) + "#permit",
+                    "warning",
                     nav="arc_list?mine=1",
                     icon="pencil",
                 )

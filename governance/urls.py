@@ -5,6 +5,7 @@ from governance import election_views as ev
 from governance import packet_views as pv
 from governance import survey_views as sv
 from governance import views
+from governance import vote_document_views as vdv
 from governance import voting_views as vv
 
 urlpatterns = [
@@ -88,4 +89,24 @@ urlpatterns = [
         views.vote_action,
         name="vote_action",
     ),
+    # D120: documents of a vote, election or survey (manage while a draft;
+    # the frozen set's files after opening).
+    *[
+        p
+        for kind, prefix in (("vote", "votes"), ("election", "elections"), ("survey", "surveys"))
+        for p in (
+            path(
+                f"{prefix}/<int:pk>/documents/",
+                vdv.documents_manage,
+                {"kind": kind},
+                name=f"{kind}_documents",
+            ),
+            path(
+                f"{prefix}/<int:pk>/documents/<int:item>/",
+                vdv.document_file,
+                {"kind": kind},
+                name=f"{kind}_document_file",
+            ),
+        )
+    ],
 ]

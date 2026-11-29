@@ -192,6 +192,10 @@ def _render_detail(
         from governance import window
 
         context.update(window.page_context(survey, user))
+    else:
+        from governance import vote_documents
+
+        context.update(vote_documents.for_page(survey, user))  # D120: the draft's list
     if can_manage and survey.status == "draft":
         context["settings_form"] = settings_form or SurveyForm(
             initial={

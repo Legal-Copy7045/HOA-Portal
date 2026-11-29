@@ -51,6 +51,7 @@ from core.scoping import system_access
 from documents.models import (
     Category,
     ContractTerms,
+    DisposalCertificate,
     DisposalDecision,
     DisposalRequest,
     DisposalRequestItem,
@@ -74,12 +75,67 @@ class RetentionError(ValueError):
     pass
 
 
+# D109: categories the law keeps for good. Their files are never due, whatever
+# the board's setting says (the page says so): minutes of members' and board
+# meetings are corporate records (15 Pa.C.S. § 5508); the Declaration, Bylaws
+# and their amendments are the community's founding records (68 Pa.C.S.
+# § 5205, § 5219).
+PERMANENT = {
+    "minutes": "15 Pa.C.S. § 5508 (corporate minutes)",
+    "governing": "68 Pa.C.S. § 5205, § 5219 (the Declaration, Bylaws and amendments)",
+}
+
+# D109: every other kind of stored record, and what retention applies to it.
+# Append-only by rule (CLAUDE.md "Append-only"): never disposed of, here or
+# anywhere. Listed on Records retention so the schedule is complete.
+OTHER_KINDS = [
+    (
+        "Files attached to architectural requests, notices, owner requests, invoices, "
+        "reimbursements and claims",
+        "Kept with their record for good: they are part of an append-only decision, invoice "
+        "or notice and are never disposed of.",
+    ),
+    (
+        "Ledger entries, payments, deposits, reconciliations, the books and year-end packages",
+        "Financial records: append-only, kept for good (68 Pa.C.S. § 5316).",
+    ),
+    (
+        "Votes, ballots, secret-ballot choices, elections, surveys and resolutions",
+        "Vote and decision records: append-only, kept for good; how a home voted on a secret "
+        "ballot is never shown.",
+    ),
+    (
+        "Audit events, Sysadmin activity, incidents and disposal records",
+        "Audit records: append-only, kept for good. Network addresses alone are removed after "
+        "AUDIT_IP_RETENTION_DAYS (the removal is itself audited).",
+    ),
+    (
+        "Vendors' W-9 forms",
+        "Disposed of on Vendor W-9 retention with two board members (D79).",
+    ),
+    (
+        "Uploaded homes-and-owners register files",
+        "Removed by the board or after REGISTER_IMPORT_FILE_DAYS (D54).",
+    ),
+    (
+        "Contact details of people who have left",
+        "Cleared after the Contact retention rule (Privacy and retention step).",
+    ),
+    (
+        "Server error counts, provider test results, job history",
+        "Operations data with no personal information, removed after their own periods "
+        "(server errors after RETENTION_DAYS, provider tests after 90 days, finished jobs "
+        "after 14 days).",
+    ),
+]
+
+
 def rule_key(category: str) -> str:
     return f"records.keep_years.{category}"
 
 
 def keep_years(category: str) -> int:
-    if category not in BASIS:
+    if category not in BASIS or category in PERMANENT:
         return 0
     return int(rule(rule_key(category)) or 0)
 
@@ -101,6 +157,7 @@ def schedule() -> list[dict]:
             "basis": BASIS_PHRASES[basis],
             "years": keep_years(category),
             "key": rule_key(category),
+            "permanent": PERMANENT.get(category, ""),
         }
         for category, label, basis, _d in RECORDS_SCHEDULE
     ]
@@ -172,6 +229,11 @@ def due(today: datetime.date | None = None) -> list[DueVersion]:
             ).select_related("request")
         }
         disposed = set(DocumentDisposal.objects.values_list("version_id", flat=True))
+        # D120: a version pinned as a vote's document is part of the vote
+        # record (append-only by rule): never due.
+        from governance.vote_documents import protected_version_ids
+
+        disposed |= protected_version_ids()
         contract_ends, linked = None, set()
         for category, _label, basis, _d in RECORDS_SCHEDULE:
             years = keep_years(category)
@@ -362,13 +424,17 @@ def decide(req: DisposalRequest, *, approve: bool, note: str = "", actor, reques
                 # proposal stops that file.
                 items = list(req.items.select_related("version__document"))
                 still_due = {d.version.pk: d for d in due(today) if not d.held}
+                done = []
                 for item in items:
                     d = still_due.get(item.version_id)
                     if d is None:
                         skipped += 1
                         continue
                     _dispose(d, req, actor)
+                    done.append(d)
                     disposed += 1
+                if done:
+                    _certify(req, done, actor)
                 record_event(
                     "records.disposal_confirmed",
                     actor=actor,
@@ -387,6 +453,57 @@ def decide(req: DisposalRequest, *, approve: bool, note: str = "", actor, reques
     except IntegrityError as exc:
         raise RetentionError("This disposal has already been decided.") from exc
     return disposed
+
+
+def manifest_hash(manifest: list) -> str:
+    """SHA-256 over the manifest, one line per file, sorted (D109)."""
+    import hashlib
+
+    lines = sorted("|".join(str(v) for v in row) for row in manifest)
+    return hashlib.sha256("\n".join(lines).encode()).hexdigest()
+
+
+def _certify(req: DisposalRequest, done: list[DueVersion], actor) -> DisposalCertificate:
+    """The disposal's summary record (D109): kinds, count, dates, approvers
+    and the manifest's hash. Never a title or a file name."""
+    manifest = [
+        [
+            d.version.pk,
+            d.document.pk,
+            d.document.category,
+            d.version.sha256,
+            d.kept_until.isoformat(),
+        ]
+        for d in done
+    ]
+    by_category: dict[str, int] = {}
+    for d in done:
+        by_category[d.document.category] = by_category.get(d.document.category, 0) + 1
+    return DisposalCertificate.objects.create(
+        request=req,
+        files=len(done),
+        by_category=by_category,
+        earliest_kept_until=min(d.kept_until for d in done),
+        latest_kept_until=max(d.kept_until for d in done),
+        proposed_by=req.proposed_by,
+        confirmed_by=actor,
+        manifest=manifest,
+        manifest_sha256=manifest_hash(manifest),
+    )
+
+
+def verify(certificate: DisposalCertificate) -> bool:
+    """The stored manifest still matches its hash and the versions' own
+    checksums (version rows are never changed)."""
+    if manifest_hash(certificate.manifest) != certificate.manifest_sha256:
+        return False
+    with system_access("records retention: verify a certificate"):
+        sums = dict(
+            DocumentVersion.objects.filter(
+                pk__in=[row[0] for row in certificate.manifest]
+            ).values_list("pk", "sha256")
+        )
+    return all(sums.get(row[0]) == row[3] for row in certificate.manifest)
 
 
 def _dispose(d: DueVersion, req: DisposalRequest, actor) -> None:

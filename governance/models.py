@@ -977,3 +977,97 @@ class PendingSecretChoice(models.Model):
 
     def __str__(self) -> str:
         return "pending secret choice"
+
+
+# --- Documents of a vote, election or survey (D120) ---------------------------------------
+
+
+class VoteSubject(models.TextChoices):
+    VOTE = "vote", "Vote"
+    ELECTION = "election", "Election"
+    SURVEY = "survey", "Survey"
+
+
+class VoteDocument(models.Model):
+    """A supporting document chosen while the vote, election or survey is a
+    draft: a library document (its current version is pinned when voting
+    opens) or a PDF uploaded for it (an ``Attachment`` on the subject). The
+    working list until it opens; then ``FrozenVoteDocument`` is the record."""
+
+    subject_kind = models.CharField(max_length=10, choices=VoteSubject.choices)
+    subject_id = models.PositiveBigIntegerField()
+    title = models.CharField(max_length=200)
+    document = models.ForeignKey(
+        "documents.Document", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    attachment = models.ForeignKey(
+        "documents.Attachment", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    added_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    added_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["added_at", "id"]
+        indexes = [models.Index(fields=["subject_kind", "subject_id"])]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(document__isnull=False, attachment__isnull=True)
+                | models.Q(document__isnull=True, attachment__isnull=False),
+                name="vote_document_one_source",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"vote document #{self.pk}"
+
+
+class VoteDocumentFreeze(AppendOnlyModel):
+    """The document set of a vote, election or survey as voters saw it,
+    fixed when it opened (D120): how many and a SHA-256 over the files'
+    checksums and versions. Part of the vote's permanent record."""
+
+    subject_kind = models.CharField(max_length=10, choices=VoteSubject.choices)
+    subject_id = models.PositiveBigIntegerField()
+    frozen_at = models.DateTimeField(default=timezone.now)
+    count = models.PositiveSmallIntegerField()
+    manifest_sha256 = models.CharField(max_length=64)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["subject_kind", "subject_id"], name="vote_documents_frozen_once"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"vote documents {self.subject_kind} #{self.subject_id}"
+
+
+class FrozenVoteDocument(AppendOnlyModel):
+    """One document of a frozen set: the exact library version (or uploaded
+    file) voters were shown, with its checksum. A later version of the
+    document changes nothing here."""
+
+    freeze = models.ForeignKey(VoteDocumentFreeze, on_delete=models.PROTECT, related_name="items")
+    position = models.PositiveSmallIntegerField()
+    title = models.CharField(max_length=200)
+    version = models.ForeignKey(
+        "documents.DocumentVersion",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    attachment = models.ForeignKey(
+        "documents.Attachment", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    sha256 = models.CharField(max_length=64)
+    size = models.PositiveBigIntegerField()
+
+    class Meta:
+        ordering = ["position", "id"]
+
+    def __str__(self) -> str:
+        return f"frozen vote document #{self.pk}"

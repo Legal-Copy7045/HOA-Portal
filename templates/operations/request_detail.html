@@ -30,4 +30,5 @@
       {% elif can_make_work_order %}<section class="card"><h3>Work order</h3><form method="post" action="{% url 'request_work_order' obj.pk %}">{% csrf_token %}<button type="submit" class="secondary">{% icon "wrench" %} Create a work order</button></form></section>{% endif %}
     </aside>
   </div>
+  {% url "timeline_request" obj.pk as history_url %}{% include "partials/timeline_link.html" with url=history_url what="request" %}
 {% endblock %}

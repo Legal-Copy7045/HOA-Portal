@@ -348,6 +348,13 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "vendor_check.view": frozenset({BOARD, MANAGER, AUDITOR}),
     "vendor_check.issue": frozenset({BOARD, MANAGER}),
     "vendor_check.void": frozenset({BOARD}),
+    # Incident response (D108): the board and sysadmins declare and work an
+    # incident; the auditor reads it. No owner data on these pages.
+    "incident.view": frozenset({BOARD, SYSADMIN, AUDITOR}),
+    "incident.manage": frozenset({BOARD, SYSADMIN}),
+    # Unified history of an election (D110): counts of ballots per day and
+    # its audit trail, never which home or how it voted.
+    "election.history": frozenset({BOARD, MANAGER, AUDITOR}),
 }
 
 # Role groups that require MFA... every account requires it (decision D5);

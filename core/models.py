@@ -506,3 +506,94 @@ class CredentialDecision(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"{self.decision} #{self.change_id}"
+
+
+# --- Incident response (D108) ------------------------------------------------------------
+
+
+class IncidentSeverity(models.TextChoices):
+    """docs/incident-response.md "Severity levels"."""
+
+    SEV1 = "sev1", "Severity 1: critical"
+    SEV2 = "sev2", "Severity 2: high"
+    SEV3 = "sev3", "Severity 3: moderate"
+    SEV4 = "sev4", "Severity 4: low"
+
+
+class IncidentKind(models.TextChoices):
+    SECURITY = "security", "Security"
+    PRIVACY = "privacy", "Possible exposure of personal information"
+    OPERATIONAL = "operational", "Operational (outage or failure)"
+
+
+class Incident(AppendOnlyModel):
+    """A declared security or operational incident (D108). Append-only: what
+    happens next is ``IncidentEntry`` rows (notes, actions, severity changes)
+    and one ``IncidentClosure`` with the post-incident review. Words typed
+    here are operations words; the form says not to type names, addresses
+    or keys."""
+
+    declared_at = models.DateTimeField(default=timezone.now)
+    declared_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    title = models.CharField(max_length=120)
+    kind = models.CharField(max_length=12, choices=IncidentKind.choices)
+    severity = models.CharField(max_length=4, choices=IncidentSeverity.choices)
+    summary = models.TextField(max_length=2000)
+
+    class Meta:
+        ordering = ["-declared_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"incident #{self.pk}"
+
+
+class IncidentEntryKind(models.TextChoices):
+    NOTE = "note", "Note"
+    ACTION = "action", "Action taken"
+    CONTAINMENT = "containment", "Containment step"
+    SEVERITY = "severity", "Severity changed"
+    NOTICE = "notice", "Notice sent (owners, counsel, authorities)"
+
+
+class IncidentEntry(AppendOnlyModel):
+    """One line of an incident's timeline. Never changed: a correction is a
+    new entry."""
+
+    incident = models.ForeignKey(Incident, on_delete=models.PROTECT, related_name="entries")
+    at = models.DateTimeField(default=timezone.now)
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    kind = models.CharField(max_length=12, choices=IncidentEntryKind.choices)
+    text = models.TextField(max_length=2000)
+    # Set on a severity change: the new severity.
+    severity = models.CharField(max_length=4, choices=IncidentSeverity.choices, blank=True)
+
+    class Meta:
+        ordering = ["at", "id"]
+
+    def __str__(self) -> str:
+        return f"incident entry #{self.pk}"
+
+
+class BreachAssessment(models.TextChoices):
+    NO_PERSONAL_DATA = "none", "No personal information was involved"
+    NOT_A_BREACH = "not_breach", "Personal information involved, counsel: not a notifiable breach"
+    NOTIFIED = "notified", "Notifiable breach: notices sent as counsel advised"
+
+
+class IncidentClosure(AppendOnlyModel):
+    """The incident closed, with its post-incident review (D108)."""
+
+    incident = models.OneToOneField(Incident, on_delete=models.PROTECT, related_name="closure")
+    closed_at = models.DateTimeField(default=timezone.now)
+    closed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    breach_assessment = models.CharField(max_length=12, choices=BreachAssessment.choices)
+    cause = models.TextField(max_length=2000)
+    review = models.TextField(max_length=4000)
+    follow_ups = models.TextField(max_length=2000, blank=True)
+
+    def __str__(self) -> str:
+        return f"incident closure #{self.pk}"

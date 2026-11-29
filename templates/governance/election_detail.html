@@ -63,4 +63,6 @@
       <div class="form-actions"><button type="submit" class="secondary">Nominate</button></div>
       <p class="small muted">You may nominate yourself. Others must accept to appear on the ballot.</p></form></section></aside>{% endif %}
   </div>
+  {% if can_election_history %}{% url "timeline_election" e.pk as history_url %}{% include "partials/timeline_link.html" with url=history_url what="election" %}{% endif %}
+  {% include "governance/_documents.html" with target_pk=e.pk %}
 {% endblock %}

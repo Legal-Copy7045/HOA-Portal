@@ -21,4 +21,5 @@
       {% if history %}<ul class="list">{% for o in history %}<li><span class="grow">{{ o.person.display_name }}</span><span class="small muted">{{ o.start_date|date:"M j, Y" }} – {{ o.end_date|date:"M j, Y"|default:"present" }}</span></li>{% endfor %}</ul>{% else %}<p class="muted">No earlier owners recorded.</p>{% endif %}
     </section>
   {% endif %}
+  {% url "timeline_lot" lot.pk as history_url %}{% include "partials/timeline_link.html" with url=history_url what="home" %}
 {% endblock %}
