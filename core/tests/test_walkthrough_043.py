@@ -140,7 +140,7 @@ def test_setup_step_headings_and_titles_differ_from_the_work_pages(client):
     board = make_member(board=True, lots=[LotFactory(street_address="5 Alpha Way")])
     html = _page(client, board, reverse("setup_step", args=["vendors"]))
     assert "<h1>Setup: Vendors</h1>" in html
-    assert "<title>Setup: Vendors ·" in html
+    assert re.search(r"<title>(Board · )?Setup: Vendors ·", html)  # D116 prefix in Board Mode
     assert re.search(r"Community setup</a> / Step \d+ of \d+</div>", html)
 
 

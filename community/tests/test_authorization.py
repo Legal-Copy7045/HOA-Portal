@@ -352,6 +352,9 @@ MEMBER_READS = {
                 "vendor_check.view",
                 # D111/D112: the security level and setup mode (read only).
                 "security.view",
+                # D108, D110: incident records and an election's history (read only).
+                "incident.view",
+                "election.history",
             },
         ),
         ("arc", MEMBER_READS | {"arc.view_all", "arc.intake", "arc.decide"}),
@@ -377,6 +380,9 @@ MEMBER_READS = {
                 "rolemap.view_simple",
                 # Verify a signed document (D121)
                 "esign.verify",
+                # Incident response (D108)
+                "incident.view",
+                "incident.manage",
             },
         ),
         # Former owners read their old requests inside My history.

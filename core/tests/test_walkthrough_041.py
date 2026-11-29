@@ -118,7 +118,7 @@ def test_event_board_panels_carry_the_cue_and_a_crumb(client, w):
 
 
 def test_voting_new_forms_carry_the_board_cue(client, w):
-    html = _html(client, w["board"], reverse("voting") + "?new=vote")
+    html = _html(client, w["board"], reverse("voting_manage") + "?new=vote")  # D116
     at = html.index('id="new-vote"')
     assert "board-panel" in html[at - 120 : at] and CUE in html[at : at + 300]
     assert CUE not in _html(client, w["owner"], reverse("voting"))

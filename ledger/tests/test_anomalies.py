@@ -32,6 +32,14 @@ from operations import services as ops
 from operations.models import BoardTask, ExpenseCategory, InvoiceApproval, InvoicePayment
 
 pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture(autouse=True)
+def _at_high_security_level(high_security_level):
+    """These tests describe the High security level's rules (D111): built
+    before the level existed, they keep its two-person and 5-minute rules."""
+
+
 TODAY = timezone.localdate()
 D = datetime.timedelta
 

@@ -266,9 +266,14 @@ def test_the_board_sees_the_restore_in_the_history(client, admin, board):
 
 def test_a_restored_row_without_its_requester_still_shows(client, admin):
     HostTask.objects.create(
-        kind="restore_backup", requested_by=None, backup=f"local:{OLD}", state="succeeded"
+        kind="restore_backup",
+        requested_by=None,
+        requested_by_user_id=987654,
+        backup=f"local:{OLD}",
+        state="succeeded",
     )
     client.force_login(admin)
+    # D118: a row with no login at all is the portal's own backup schedule.
     assert "a login not in this data" in client.get("/ops/tasks/").content.decode()
 
 

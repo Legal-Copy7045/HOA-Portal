@@ -492,7 +492,7 @@ def provider_checks_history(request):
             "page": page,
             "more": more,
             "keep_days": provider_checks.KEEP_DAYS,
-            "site_tz": settings.TIME_ZONE,
+            "site_tz": site_time.name(),
         },
     )
 

@@ -40,7 +40,7 @@ def test_system_problems_are_named_plainly_with_counts_only():
         _figures(stripe_errors=7, stripe_code="http_401", mismatched=1, autopay_technical=2)
     )
     assert found[0].startswith("Stripe did not answer or refused the portal's key 7 times")
-    assert "http_401" in found[0] and "check_stripe" in found[0]
+    assert "http_401" in found[0] and "Keys and connections" in found[0]  # D117
     assert found[1].startswith("1 online payment in the last day did not match")
     assert found[2].startswith("2 automatic payments in the last day could not be made")
 

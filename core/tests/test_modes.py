@@ -302,12 +302,14 @@ def _items(monkeypatch, board=0, home=0, overdue_board=0, soon_home=0):
     from core.my_items import Item
 
     today = timezone.localdate()
-    items = [Item("Invoices", f"B{i}", "d", "/finance/") for i in range(board)]
+    items = [Item("Invoices", f"Board item {i}", "d", "/finance/") for i in range(board)]
     items += [
         Item("Work orders", f"O{i}", "d", "/finance/", due=today - datetime.timedelta(days=3))
         for i in range(overdue_board)
     ]
-    items += [Item("My account", f"H{i}", "d", "/my-account/", side="home") for i in range(home)]
+    items += [
+        Item("My account", f"Home item {i}", "d", "/my-account/", side="home") for i in range(home)
+    ]
     items += [
         Item(
             "My account",
@@ -423,7 +425,9 @@ def test_the_combined_dashboard_has_a_board_zone_and_a_home_zone(client, board, 
     for card in ("Latest news", "Coming up"):
         assert card not in board_zone
     assert "Latest news" in home_zone and "Coming up" in home_zone
-    assert "B0" in board_zone and "H0" in home_zone and "B0" not in home_zone
+    # Distinct titles: a short one like "B0" can occur inside a CSRF token.
+    assert "Board item 0" in board_zone and "Home item 0" in home_zone
+    assert "Board item 0" not in home_zone
 
 
 def test_the_zone_with_urgent_items_comes_first(client, board, monkeypatch):

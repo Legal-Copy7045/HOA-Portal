@@ -915,7 +915,7 @@ def world():
             actor=SYSTEM,
         )
         method_b = services.add_contact_method(
-            person_b, kind="phone", value="555-0100", actor=SYSTEM
+            person_b, kind="phone", value="(215) 555-0100", actor=SYSTEM
         )
         # Reservations are an optional feature: switched on to check its pages.
         from community import reservations

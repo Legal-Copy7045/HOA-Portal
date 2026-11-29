@@ -249,8 +249,11 @@ def test_voting_open_excludes_drafts_which_have_their_own_filter(client, w):
     client.force_login(w["board"])
     html = client.get(reverse("voting")).content.decode()
     assert "Adopt the pet rules (draft)" not in html
+    # Drafts live on Manage voting (D116).
+    html = client.get(reverse("voting_manage")).content.decode()
+    assert "Adopt the pet rules (draft)" not in html
     assert "?status=drafts" in html
-    html = client.get(reverse("voting") + "?status=drafts").content.decode()
+    html = client.get(reverse("voting_manage") + "?status=drafts").content.decode()
     assert "Adopt the pet rules (draft)" in html
 
 
@@ -332,6 +335,8 @@ def test_kv_is_defined_once_and_stat_values_never_break_anywhere():
 def test_every_table_stacks_on_phones_or_opts_out_with_a_reason():
     bad = []
     for path in TEMPLATES:
+        if "email" in path.relative_to(ROOT / "templates").parts:
+            continue  # emails are layout tables for mail programs, not pages (D117)
         text = path.read_text()
         for m in re.finditer(r"<table\b[^>]*>", text):
             tag = m.group(0)

@@ -83,7 +83,7 @@ def test_every_dataset_refuses_unless_allowed(settings, dataset):
 OAK_CREEK_PEOPLE_AND_LOTS = "419278dc99bb1dfacd5c8a7adeabc7c9d1434d82e423b1224c7034f763717c0f"
 OAK_CREEK_COUNTS = {
     "accounts.User": 20,
-    "arc.ArcRequest": 16,
+    "arc.ArcRequest": 18,  # incl. 2 approved pending a township permit (D119)
     "comms.Announcement": 4,
     "comms.Event": 10,
     "community.Account": 45,

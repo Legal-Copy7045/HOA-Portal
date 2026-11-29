@@ -32,7 +32,8 @@
   <section class="rm-matrix" aria-label="All roles">
     {% if map.role %}<p class="small muted">Showing what a {{ map.role_label|lower }} can do. <a href="{% if simple %}{% url 'who_can_do_what' %}{% else %}{% url 'role_map' %}{% endif %}">Show every role</a>.</p>{% endif %}
     {% for a in map.areas %}<section class="card rm-area"><h2>{{ a.name }}</h2>
-      <div class="table-wrap"><table class="rm-table">
+      {# data-wide: the whole map on a desktop; a phone shows one role at a time instead (rm-phone) #}
+      <div class="table-wrap"><table class="rm-table" data-wide>
         <thead><tr><th scope="col">What</th>{% for c in map.columns %}<th scope="col" title="{{ c.blurb }}">{{ c.label }}</th>{% endfor %}</tr></thead>
         <tbody>{% for r in a.rows %}<tr><th scope="row">{{ r.label }}</th>
           {% for cell in r.cells %}<td class="rm-cell{% if cell.ok %} rm-yes{% endif %}">{% if cell.ok %}<span class="sr-only">Yes</span><span aria-hidden="true">✓</span>{% for n in cell.notes %}<small class="rm-note" title="{{ n.long }}">{{ n.short }}</small>{% endfor %}{% else %}<span class="sr-only">No</span><span aria-hidden="true" class="muted">—</span>{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody>

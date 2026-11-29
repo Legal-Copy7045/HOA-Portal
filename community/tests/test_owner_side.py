@@ -57,9 +57,11 @@ def test_menu_has_dashboard_and_a_homeowner_section(client, w):
     client.force_login(w["board_owner"])
     page = client.get(reverse("home")).content.decode()
     assert ">Dashboard<" in page
+    assert ">Architectural review<" in page  # the board's review list (Board Mode, D116)
+    client.post(reverse("ui_mode"), {"mode": "home", "next": "/"})
+    page = client.get(reverse("home")).content.decode()
     assert 'data-nav-group="my-home"' in page and ">My home<" in page
-    assert "/arc/?mine=1" in page  # my own ARC requests
-    assert ">Architectural review<" in page  # the board's review list, separately
+    assert "/arc/?mine=1" in page  # my own ARC requests, in Homeowner Mode
 
 
 def test_board_owner_raises_their_own_arc_from_the_homeowner_side(client, w):

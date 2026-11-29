@@ -33,6 +33,13 @@ from core.models import CredentialChange
 
 pytestmark = pytest.mark.django_db
 
+
+@pytest.fixture(autouse=True)
+def _at_high_security_level(high_security_level):
+    """These tests describe the High security level's rules (D111): built
+    before the level existed, they keep its two-person and 5-minute rules."""
+
+
 SMTP2GO_KEY = "api-TESTONLYabcdefghijklmnop1234"  # fictional, never a real key
 PASSWORD = "TESTONLY-smtp-password"  # nosec B105 - fictional test value
 SENDER = "Oak Creek Test <portal@example.org>"
