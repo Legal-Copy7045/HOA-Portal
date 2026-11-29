@@ -241,6 +241,12 @@ def fake_ai_reader(data: bytes, content_type: str, expected: list[dict]) -> list
     return out
 
 
+def fake_governing_reader(documents: list[dict], settings: list[dict]) -> list[dict]:
+    """Reads the governing documents for the setup wizard (D103): proposes
+    nothing, so a simulated run never changes a rule from a reading."""
+    return []
+
+
 def digest(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()[:12]
 
@@ -303,6 +309,7 @@ class Fakes:
 
         self._patch(scanning, "_clamd", lambda fileobj: (ScanResult.CLEAN, ""))
         self._patch(ai, "read_signed_form", fake_ai_reader)
+        self._patch(ai, "read_governing_documents", fake_governing_reader)
         self._patch(ai, "api_key", lambda: "sim-fake-ai")
         from comms import usps_iv
         from core import health

@@ -187,12 +187,14 @@ def _since():
     return record.at if record else None
 
 
-def _rule_items(form, since):
-    """Template rows for a rule step, grouped under their group headings."""
-    from community import pa_law
+def _rule_items(form, since, proposal_errors=None):
+    """Template rows for a rule step, grouped under their group headings,
+    each with the governing documents' proposal for it, if any (D103)."""
+    from community import docread, pa_law
     from community.rules import rule_origin, rules_needing_attention
 
     needing = {s.key for s in rules_needing_attention()}
+    proposals = docread.pending()
     groups: dict[str, dict] = {}
     for spec in form.specs:
         title = group_title(spec.group)
@@ -213,9 +215,35 @@ def _rule_items(form, since):
                 "suffix": unit_suffix(spec),
                 "needs_attention": spec.key in needing,
                 "changed": bool(since and row and row.updated_at > since),
+                "proposal": _proposal_view(proposals.get(spec.key), spec, row, proposal_errors),
             }
         )
     return list(groups.values())
+
+
+def _proposal_view(proposal, spec, row, errors=None) -> dict | None:
+    """What the page shows of one proposal: the value as people read it and
+    as it would be typed, where it came from, the quote and its check."""
+    if proposal is None:
+        return None
+    from community import docread
+
+    errors = errors or {}
+    return {
+        "obj": proposal,
+        "typed": to_typed(spec, proposal.value),
+        "shown": _shown(spec, proposal.value),
+        "is_bool": spec.kind == BOOL,
+        "bool_on": _bool_text(proposal.value) == "Yes",
+        "suffix": unit_suffix(spec),
+        "label": spec.shown_label,
+        "url": reverse(
+            "document_version_download", args=[proposal.document_id, proposal.version.number]
+        ),
+        "same": bool(row and row.value == proposal.value),
+        "high": docread.high_confidence(proposal),
+        "error": errors.get(proposal.pk, ""),
+    }
 
 
 # --- Feature switches --------------------------------------------------------------------
@@ -581,6 +609,10 @@ def setup_step(request, step):
     states = setup.step_states(run) if run and not setup.finished(run) else {}
     if s.kind == setup.REVIEW:
         return _review(request, s, run, states)
+    if request.method == "POST" and s.kind == setup.DOCUMENTS and request.POST.get("docs_action"):
+        return _documents_action(request, s, run, states)
+    if request.method == "POST" and request.POST.get("proposal_action"):
+        return _proposal_action(request, s, run, states)
     if request.method == "POST" and request.POST.get("action") == "skip":
         setup.record_step(step, skipped=True, actor=request.user, request=request)
         messages.info(request, f"Skipped for now: {s.title}. It stays on the list.")
@@ -666,14 +698,28 @@ def _area_in_use(request, s):
 
 
 def _render_step(
-    request, s, run, states, since, profile_form, rule_form, area_form, data=None, status=200
+    request,
+    s,
+    run,
+    states,
+    since,
+    profile_form,
+    rule_form,
+    area_form,
+    data=None,
+    status=200,
+    docs_form=None,
+    docs_error="",
+    proposal_errors=None,
 ):
     from community.models import CommonArea, CommunityProfile
 
     extra = {
         "profile_form": profile_form,
         "rule_form": rule_form,
-        "rule_groups": _rule_items(rule_form, since) if rule_form is not None else [],
+        "rule_groups": _rule_items(rule_form, since, proposal_errors)
+        if rule_form is not None
+        else [],
         "area_form": area_form,
         "feature_rows": _feature_rows(request, _feature_keys(s), since, data),
         "since": since,
@@ -693,6 +739,11 @@ def _render_step(
         extra["sms_ready"] = _server_status()["sms"]
     if s.key in setup.KEY_SERVICES:
         extra["key_services"] = _key_services(s.key)
+    extra["has_proposals"] = any(
+        r["proposal"] for group in extra["rule_groups"] for r in group["rules"]
+    )
+    if s.kind == setup.DOCUMENTS:
+        extra["docs"] = _documents_status(request, docs_form, docs_error, proposal_errors)
     return render(
         request,
         "community/setup/step.html",
@@ -923,6 +974,30 @@ def _review_rows(request):
                         "flag": "" if value else "Missing",
                     }
                 )
+        if s.kind == setup.DOCUMENTS:
+            from community import docread
+
+            listed = docread.sources()
+            for kind, label in DOC_KINDS:
+                if kind == docread.AMENDMENT:
+                    continue
+                document = listed.single.get(kind)
+                lines.append(
+                    {
+                        "label": label,
+                        "value": document.title if document else "",
+                        "flag": "" if document else "Not listed",
+                    }
+                )
+            waiting = len(docread.pending())
+            if waiting:
+                lines.append(
+                    {
+                        "label": "Proposals from the documents not yet confirmed or rejected",
+                        "value": str(waiting),
+                        "flag": "Waiting",
+                    }
+                )
         for spec in assigned.get(s.key, []):
             row = rows.get(spec.key)
             origin = rule_origin(spec.key)
@@ -995,4 +1070,234 @@ def _review(request, s, run, states):
             finished=setup.finished(run),
             not_done=[sec for sec in sections if sec["state"] != "completed"],
         ),
+    )
+
+
+# --- Governing documents (D103) ----------------------------------------------------------
+
+DOC_KINDS = (
+    ("declaration", "Declaration (covenants)"),
+    ("bylaws", "Bylaws"),
+    ("rules", "Rules and Regulations"),
+    ("amendment", "Amendment"),
+)
+
+
+class GoverningUploadForm(djforms.Form):
+    """Upload one governing document. The file goes through the document
+    library's own checks (documents.services): type by content, size, malware
+    scan, private storage, versions."""
+
+    kind = djforms.ChoiceField(choices=DOC_KINDS, label="Which document")
+    file = djforms.FileField(label="File (PDF, Word or plain text)")
+    title = djforms.CharField(
+        required=False,
+        max_length=200,
+        label="Title in the library (optional)",
+        widget=djforms.TextInput(attrs={"placeholder": "e.g. Declaration of Covenants (2004)"}),
+    )
+    board_only = djforms.BooleanField(
+        required=False,
+        label="Board only for now",
+        help_text="Otherwise it is filed in Governing documents, which every owner can read "
+        "(recorded governing documents are public).",
+    )
+
+
+def _documents_status(request, docs_form=None, docs_error="", proposal_errors=None) -> dict:
+    """The Governing documents step: what is listed, what the library holds,
+    the reading and the proposals waiting, grouped by the step they belong to."""
+    from community import docread
+    from community.rules import REGISTRY
+
+    listed = docread.sources()
+
+    def row(kind, label, document):
+        ok, why = docread.readable(document) if document is not None else (False, "")
+        return {
+            "kind": kind,
+            "label": label,
+            "document": document,
+            "readable": ok,
+            "why": why,
+            "url": reverse("document_detail", args=[document.pk]) if document is not None else "",
+        }
+
+    rows = [row(k, label, listed.single.get(k)) for k, label in DOC_KINDS if k != "amendment"]
+    amendments = [row("amendment", "Amendment", d) for d in listed.amendments]
+    proposals = docread.pending()
+    assigned = setup.assign_rules()
+    step_of = {spec.key: step for step, specs in assigned.items() for spec in specs}
+    recorded = _rule_rows()
+    by_step: dict[str, dict] = {}
+    for key, proposal in proposals.items():
+        spec = REGISTRY.get(key)
+        if spec is None:
+            continue
+        step_key = step_of.get(key, "")
+        entry = by_step.setdefault(
+            step_key,
+            {
+                "step": setup.BY_KEY.get(step_key),
+                "url": reverse("setup_step", args=[step_key]) if step_key else "",
+                "items": [],
+            },
+        )
+        entry["items"].append(_proposal_view(proposal, spec, recorded.get(key), proposal_errors))
+    groups = [by_step[k] for k in setup.KEYS if k in by_step]
+    high = [item for g in groups for item in g["items"] if item["high"]]
+    return {
+        "rows": rows,
+        "amendments": amendments,
+        "choices": list(docread.library_choices(request.user)),
+        "form": docs_form or GoverningUploadForm(),
+        "error": docs_error,
+        "ai_ready": docread.ai_ready(),
+        "reading": docread.latest_reading(),
+        "can_read": any(r["readable"] for r in rows + amendments),
+        "groups": groups,
+        "high": high,
+        "pending_count": len(proposals),
+        "threshold": docread.HIGH_CONFIDENCE,
+    }
+
+
+def _documents_action(request, s, run, states):
+    """Upload, pick or take off a governing document, or start a reading.
+    A refusal re-renders the step with the form and its error (never a
+    redirect); success goes back to the step."""
+    from community import docread
+    from documents.models import Document
+
+    action = request.POST.get("docs_action")
+    form = None
+
+    def again(error=""):
+        return _render_step(
+            request,
+            s,
+            run,
+            states,
+            _since(),
+            None,
+            None,
+            None,
+            docs_form=form,
+            docs_error=error,
+        )
+
+    try:
+        if action == "upload":
+            form = GoverningUploadForm(request.POST, request.FILES)
+            if not form.is_valid():
+                return again()
+            document = docread.upload(
+                form.cleaned_data["kind"],
+                form.cleaned_data["file"],
+                title=form.cleaned_data["title"],
+                board_only=form.cleaned_data["board_only"],
+                actor=request.user,
+                request=request,
+            )
+            messages.success(
+                request,
+                f"Uploaded: {document.title}. It can be read once its malware scan has passed.",
+            )
+        elif action in ("pick", "remove"):
+            kind = request.POST.get("kind", "")
+            pk = (request.POST.get("document") or "").strip()
+            if not pk.isdigit():
+                return again("Choose a document from the library.")
+            document = docread.library_choices(request.user).filter(pk=int(pk)).first()
+            if document is None and action == "remove":
+                document = Document.objects.for_user(request.user).filter(pk=int(pk)).first()
+            if document is None:
+                return again("Choose a document from the library.")
+            if action == "pick":
+                docread.add_source(kind, document, actor=request.user, request=request)
+                messages.success(request, f"Listed: {document.title}.")
+            else:
+                docread.remove_source(kind, document, actor=request.user, request=request)
+                messages.success(
+                    request, f"Taken off the list: {document.title}. It stays in the library."
+                )
+        elif action == "read":
+            docread.request_reading(actor=request.user, request=request)
+            messages.success(
+                request,
+                "The documents are being read. This takes a minute or two: refresh this page "
+                "to see the proposals.",
+            )
+        else:
+            raise Http404
+    except docread.DocReadError as exc:
+        if form is not None:
+            form.add_error(None, str(exc))
+            return again()
+        return again(str(exc))
+    return redirect("setup_step", step=s.key)
+
+
+def _proposal_action(request, s, run, states):
+    """Confirm (as proposed or edited), reject, or confirm the
+    high-confidence proposals shown. Board only (``community.manage_rules``,
+    checked again in community.docread)."""
+    from community import docread
+    from community.models import RuleProposal
+    from community.rules import REGISTRY
+
+    action = request.POST.get("proposal_action", "")
+    if action == "confirm_shown":
+        done = docread.confirm_shown(
+            request.POST.getlist("shown"), actor=request.user, request=request
+        )
+        if done:
+            messages.success(
+                request,
+                f"Confirmed {done} setting{'s' if done != 1 else ''} from the governing documents.",
+            )
+        else:
+            messages.info(
+                request, "Nothing was confirmed: the proposals shown were dealt with or replaced."
+            )
+        return redirect("setup_step", step=s.key)
+    verb, _sep, pk = action.partition(":")
+    if verb not in ("confirm", "reject") or not pk.isdigit():
+        raise Http404
+    proposal = RuleProposal.objects.filter(pk=int(pk)).select_related("version").first()
+    if proposal is None or proposal.key not in REGISTRY:
+        raise Http404
+    spec = REGISTRY[proposal.key]
+    try:
+        if verb == "reject":
+            docread.reject(proposal, actor=request.user, request=request)
+            messages.info(request, f"Rejected the proposal for: {spec.shown_label}.")
+        else:
+            typed = request.POST.get(f"proposal-{proposal.pk}-value")
+            citation = request.POST.get(f"proposal-{proposal.pk}-citation")
+            decision = docread.confirm(
+                proposal, actor=request.user, typed=typed, citation=citation, request=request
+            )
+            messages.success(request, f"Saved: {spec.shown_label}, citing {decision.citation}.")
+    except docread.DocReadError as exc:
+        return _proposal_error(request, s, run, states, proposal, str(exc))
+    return redirect(reverse("setup_step", args=[s.key]) + f"#rule-{proposal.key}")
+
+
+def _proposal_error(request, s, run, states, proposal, message):
+    """Show the step again with the refusal beside the proposal."""
+    specs = setup.rules_for(s.key) if s.kind == setup.RULES else []
+    rule_form = RuleStepForm(specs, _rule_rows()) if specs else None
+    profile_form = _profile_form(None) if s.kind == setup.PROFILE else None
+    area_form = _area_form(None) if s.key == "common_areas" else None
+    return _render_step(
+        request,
+        s,
+        run,
+        states,
+        _since(),
+        profile_form,
+        rule_form,
+        area_form,
+        proposal_errors={proposal.pk: message},
     )

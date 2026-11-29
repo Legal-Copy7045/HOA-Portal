@@ -914,6 +914,31 @@ _SPECS = [
     _spec("setup.step_completed", "Community setup step completed", "step", "run"),
     _spec("setup.step_skipped", "Community setup step skipped", "step", "run"),
     _spec("setup.run_finished", "Community setup finished", "run"),
+    # Governing documents read into the setup wizard (D103): kinds, ids,
+    # counts and rule keys only; never document text or quotes.
+    _spec("setup.governing_document_added", "Governing document listed for setup", "kind"),
+    _spec(
+        "setup.governing_document_removed", "Governing document taken off the setup list", "kind"
+    ),
+    _spec("setup.document_reading_requested", "Governing documents sent for reading", "documents"),
+    _spec(
+        "setup.document_reading_done",
+        "Governing documents read",
+        "proposals",
+        "dropped",
+        "documents",
+        "outcome",
+    ),
+    _spec(
+        "setup.rule_proposal_confirmed",
+        "Setting from the governing documents confirmed",
+        "key",
+        "edited",
+        "quote_check",
+        "confidence",
+        "bulk",
+    ),
+    _spec("setup.rule_proposal_rejected", "Setting from the governing documents rejected", "key"),
     # Renewals and records retention (D72): ids, kinds, dates and counts only.
     _spec("renewals.policy_recorded", "Insurance policy recorded", "kind", "ends_on", "renews"),
     _spec("renewals.policy_changed", "Insurance policy corrected", "fields"),

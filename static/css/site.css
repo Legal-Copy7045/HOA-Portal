@@ -782,6 +782,14 @@ details.list-filter > summary { width: max-content; }
 .setup-group > legend + * { clear: both; }
 .setup-rule { border-top: 1px solid var(--line-2); padding-top: .9rem; margin-top: .9rem; }
 .setup-group > .setup-rule:first-of-type { border-top: 0; margin-top: 0; padding-top: 0; }
+/* D103: a proposal from the governing documents beside its setting. */
+.setup-proposal { border-left: 3px solid var(--line-2); padding: .5rem 0 .25rem .85rem; margin: .75rem 0; }
+.setup-proposal p { margin: .25rem 0; }
+.setup-quote { margin: .35rem 0; padding: 0 0 0 .6rem; border-left: 2px solid var(--line-2); color: var(--ink-2); overflow-wrap: anywhere; }
+.setup-proposal-fields { display: flex; flex-wrap: wrap; gap: 0 1rem; }
+.setup-proposal-fields .field { flex: 1 1 14rem; min-width: 0; }
+.setup-proposal-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.setup-proposal-actions button { min-height: 44px; }
 .setup-flags { margin: 0 0 .3rem; }
 .setup-flags:empty { display: none; }
 .setup-features li { display: block; }

@@ -1,0 +1,14 @@
+# Governing documents read into the Community setup wizard (D103, 0.48.0).
+# `match` runs over "<stage>:<check>".
+- feature: "Setup wizard Governing documents step: the board lists the Declaration, Bylaws, Rules and Regulations and amendments (uploaded through the library's checks and scan into the owners' Governing documents folder, a new version for a kind already listed, or picked from community-wide or board library documents; append-only list); without the Gemini key it uploads and says reading needs the key; it says the documents go to Google Gemini; board only (manager, owners, auditor, ARC reviewer and sysadmin refused)"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:community/tests/test_setup_documents\\.py::test_(the_step_|step_|only_the_board|the_manager_uploads|anonymous_|upload_|a_hostile_upload|pick_and_remove|archived_)"]
+- feature: "Reading the governing documents is a background job that sends only scanned-clean files (or their text, split by pages when large) and the rule list; everything Gemini returns is checked on the server: unknown or excluded keys, unknown documents, garbage JSON and values outside the rule's own input rules and limits are dropped, text is cut to size, one proposal per rule, and each quote is checked against the document's text (found, another page, not found, no text)"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:community/tests/test_setup_documents\\.py::test_(reading_|the_job_|a_second_run|reader_failure|large_or_mixed|files_waiting|garbage_|values_are_parsed|text_is_cut|one_proposal_per_rule|quotes_are_checked|a_document_without_text|text_extraction|the_reader_call)"]
+- feature: "Proposals from the governing documents show beside each setting with the citation, quote, quote check and confidence; a board member confirms (saved through set_rule with the proposal's citation, audited without document text), edits then confirms, or rejects, each an append-only decision; older readings' proposals cannot be confirmed; the bulk confirm takes only high-confidence proposals with their quote found that were shown, each rechecked; the review lists the documents and waiting proposals"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:community/tests/test_setup_documents\\.py::test_(the_proposal_shows|confirm_|edit_then|a_bad_edit|reject_records|a_newer_reading|unknown_proposal|review_lists|proposals_and_decisions)", "^manual:gemini reads the governing documents into the setup wizard$"]

@@ -1218,3 +1218,146 @@ class HelpMark(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"help mark #{self.pk}"
+
+
+# --- Governing documents read into the setup wizard (D103) -------------------------------
+
+
+class GoverningSource(AppendOnlyModel):
+    """Which library document is the Declaration, the Bylaws, the Rules and
+    Regulations or an amendment, for the setup wizard's "Governing
+    documents" step (D103). Append-only: choosing another document is a new
+    ADDED row (the newest one of a kind wins; amendments add up), taking one
+    off the list is a REMOVED row. The file itself stays in the document
+    library (its versions, scans and visibility)."""
+
+    class Kind(models.TextChoices):
+        DECLARATION = "declaration", "Declaration"
+        BYLAWS = "bylaws", "Bylaws"
+        RULES = "rules", "Rules and Regulations"
+        AMENDMENT = "amendment", "Amendment"
+
+    class Action(models.TextChoices):
+        ADDED = "added", "Added"
+        REMOVED = "removed", "Removed"
+
+    kind = models.CharField(max_length=12, choices=Kind.choices)
+    document = models.ForeignKey("documents.Document", on_delete=models.PROTECT, related_name="+")
+    action = models.CharField(max_length=8, choices=Action.choices, default=Action.ADDED)
+    by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["at", "id"]
+
+    def __str__(self) -> str:
+        return f"governing source #{self.pk}"
+
+
+class DocumentReading(models.Model):
+    """One reading of the governing documents by Gemini (D103), a background
+    job. Only its progress changes (queued, running, done, failed); what it
+    proposed is in RuleProposal (append-only). Counts and a safe error only,
+    never document text."""
+
+    class State(models.TextChoices):
+        QUEUED = "queued", "Waiting to start"
+        RUNNING = "running", "Reading"
+        DONE = "done", "Done"
+        FAILED = "failed", "Failed"
+
+    state = models.CharField(max_length=8, choices=State.choices, default=State.QUEUED)
+    error = models.CharField(max_length=200, blank=True)
+    # What was read: [{"kind", "document_id", "version_id", "pages", "text", "sent"}]
+    # (ids, counts and flags only).
+    documents = models.JSONField(default=list, blank=True)
+    proposed = models.PositiveIntegerField(default=0)
+    dropped = models.PositiveIntegerField(default=0)
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"document reading #{self.pk}"
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError("Readings are kept.")
+
+
+class RuleProposal(AppendOnlyModel):
+    """What a reading proposes for one governing rule, checked server side
+    (D103): a known rule key, a value that passes the rule's own input rules
+    and limits, the document, section and page it came from, a short quote
+    and whether the quote was found in the document's text. Never applied on
+    its own: a person confirms, edits or rejects it (RuleProposalDecision).
+    Append-only: a proposal is never changed."""
+
+    class QuoteCheck(models.TextChoices):
+        FOUND = "found", "Quote found on that page"
+        OTHER_PAGE = "other_page", "Quote found on another page"
+        NOT_FOUND = "not_found", "Quote not found in the document"
+        NO_TEXT = "no_text", "No text in the document to check the quote against"
+
+    reading = models.ForeignKey(DocumentReading, on_delete=models.PROTECT, related_name="proposals")
+    key = models.CharField(max_length=64)
+    value = models.CharField(max_length=200)  # the stored form, already validated
+    source_kind = models.CharField(max_length=12, choices=GoverningSource.Kind.choices)
+    document = models.ForeignKey("documents.Document", on_delete=models.PROTECT, related_name="+")
+    version = models.ForeignKey(
+        "documents.DocumentVersion", on_delete=models.PROTECT, related_name="+"
+    )
+    section = models.CharField(max_length=80, blank=True)
+    page = models.PositiveIntegerField(null=True, blank=True)
+    quote = models.CharField(max_length=300, blank=True)
+    quote_check = models.CharField(max_length=10, choices=QuoteCheck.choices)
+    confidence = models.PositiveSmallIntegerField(default=0)  # 0-100
+    citation = models.CharField(max_length=200)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["key", "-confidence", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["reading", "key"], name="ruleproposal_one_per_rule"),
+            models.CheckConstraint(
+                condition=Q(confidence__lte=100), name="ruleproposal_confidence_0_100"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"rule proposal #{self.pk}"
+
+    @property
+    def quote_verified(self) -> bool:
+        return self.quote_check in (self.QuoteCheck.FOUND, self.QuoteCheck.OTHER_PAGE)
+
+
+class RuleProposalDecision(AppendOnlyModel):
+    """A person's decision on one proposal (D103): confirmed as proposed,
+    edited then confirmed (the value and citation saved), or rejected. One
+    per proposal (unique), append-only. The rule itself is saved through
+    ``services.set_rule`` in the same transaction."""
+
+    class Action(models.TextChoices):
+        CONFIRMED = "confirmed", "Confirmed"
+        EDITED = "edited", "Edited, then confirmed"
+        REJECTED = "rejected", "Rejected"
+
+    proposal = models.OneToOneField(RuleProposal, on_delete=models.PROTECT, related_name="decision")
+    action = models.CharField(max_length=10, choices=Action.choices)
+    value = models.CharField(max_length=200, blank=True)
+    citation = models.CharField(max_length=200, blank=True)
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["at", "id"]
+
+    def __str__(self) -> str:
+        return f"rule proposal decision #{self.pk}"

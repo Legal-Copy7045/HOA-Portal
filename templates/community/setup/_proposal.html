@@ -1,0 +1,20 @@
+{% load portal %}{# One proposal from the governing documents (D103). Expects: p (setup_views._proposal_view). Its fields and buttons belong to the hidden form "setup-proposal-actions", so the step's own Save is unaffected. #}
+<div class="setup-proposal" data-testid="setup-proposal" data-proposal-key="{{ p.obj.key }}">
+  <p class="setup-flags"><span class="status tone-info">From the governing documents</span>{% if p.same %} <span class="status tone-success">Matches what is recorded</span>{% endif %}{% if not p.obj.quote_verified %} <span class="status tone-warning">{% if p.obj.quote_check == "no_text" %}Check by hand{% else %}Quote not found{% endif %}</span>{% endif %}</p>
+  <p><strong>{{ p.label }}: {{ p.shown }}</strong><br><span class="small">From <a href="{{ p.url }}">{{ p.obj.citation }}</a> ({{ p.obj.document.title }}, version {{ p.obj.version.number }}{% if p.obj.page %}; the file opens at its start: go to page {{ p.obj.page }}{% endif %})</span></p>
+  {% if p.obj.quote %}<blockquote class="setup-quote small">&ldquo;{{ p.obj.quote }}&rdquo;</blockquote>{% endif %}
+  <p class="small muted">{{ p.obj.get_quote_check_display }} · the reader's confidence {{ p.obj.confidence }}%</p>
+  {% if p.error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ p.error }}</span></div>{% endif %}
+  <div class="setup-proposal-fields">
+    <div class="field"><label for="proposal-{{ p.obj.pk }}-value">Value to save{% if p.suffix %} (%){% endif %}</label>
+      {% if p.is_bool %}<select id="proposal-{{ p.obj.pk }}-value" name="proposal-{{ p.obj.pk }}-value" form="setup-proposal-actions"><option value="true"{% if p.bool_on %} selected{% endif %}>Yes</option><option value="false"{% if not p.bool_on %} selected{% endif %}>No</option></select>
+      {% else %}<input type="text" id="proposal-{{ p.obj.pk }}-value" name="proposal-{{ p.obj.pk }}-value" value="{{ p.typed }}" maxlength="200" form="setup-proposal-actions">{% endif %}</div>
+    <div class="field"><label for="proposal-{{ p.obj.pk }}-citation">Citation to save</label>
+      <input type="text" id="proposal-{{ p.obj.pk }}-citation" name="proposal-{{ p.obj.pk }}-citation" value="{{ p.obj.citation }}" maxlength="200" form="setup-proposal-actions"></div>
+  </div>
+  <div class="setup-proposal-actions">
+    <button type="submit" form="setup-proposal-actions" name="proposal_action" value="confirm:{{ p.obj.pk }}" class="small" aria-label="Confirm {{ p.label }}">Confirm</button>
+    <button type="submit" form="setup-proposal-actions" name="proposal_action" value="reject:{{ p.obj.pk }}" class="small secondary" aria-label="Reject the proposal for {{ p.label }}">Reject</button>
+  </div>
+  <p class="help">Nothing is saved until you confirm. To correct it, change the value or citation first, then confirm.</p>
+</div>

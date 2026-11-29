@@ -418,6 +418,10 @@ STEP_LAW: dict[str, list[LawNote]] = {
 # Steps whose choices no particular statute governs: said explicitly.
 NO_SPECIFIC_LAW: dict[str, str] = {
     "community": "No specific law governs these details; they print on letters and statements.",
+    "documents": "No specific law governs how the portal reads your documents. The documents "
+    "themselves are what the law points to: the Uniform Planned Community Act (68 Pa.C.S. "
+    "Chapter 52) says what a declaration contains and how it is amended, and each later step "
+    "notes the section behind its settings. Ask counsel which recorded amendments are in force.",
     "branding": "No specific law governs the sign-in picture.",
     "requests": "No specific law sets response times for owner questions; these are board "
     "service targets.",

@@ -137,7 +137,7 @@ def test_community_details_save_through_profile_and_letter_services(client, boar
             "letter_signature": "",
         },
     )
-    assert response.status_code == 302 and response["Location"] == step_url("branding")
+    assert response.status_code == 302 and response["Location"] == step_url("documents")
     profile = CommunityProfile.get()
     assert profile.legal_name == "Fictional Farms HOA"
     assert profile.remit_to == "PO Box 1, Nowhere PA"

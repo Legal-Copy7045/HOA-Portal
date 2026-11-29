@@ -10,6 +10,7 @@
   <div class="page-head"><div><h1>Setup: {{ title }}</h1><p class="subtitle">{{ intro }}</p></div></div>
 
   {% include "community/setup/_law.html" %}
+  {% if docs %}{% include "community/setup/_documents.html" %}{% endif %}
 
   <form method="post" class="setup-form" data-testid="setup-step-{{ step.key }}">{% csrf_token %}
     {% if profile_form %}{% include "partials/form_errors.html" with form=profile_form %}{% if profile_form.non_field_errors %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ profile_form.non_field_errors|join:" " }}</span></div>{% endif %}{% endif %}
@@ -54,6 +55,7 @@
             <dl class="kv small"><dt>PA law</dt><dd>{{ r.guide.law }}</dd><dt>Example</dt><dd>{{ r.guide.example }}</dd></dl>
           </details>{% endif %}
           {% include "community/setup/_field.html" with f=r.citation %}
+          {% if r.proposal %}{% include "community/setup/_proposal.html" with p=r.proposal %}{% endif %}
         </div>{% endfor %}
       </fieldset>
     {% endfor %}
@@ -165,6 +167,7 @@
       <button type="submit" name="action" value="skip" class="secondary" formnovalidate>Skip for now</button>
     </div>
   </form>
+  {% if docs.groups or has_proposals %}{# Confirm and Reject beside each proposal belong to this form (D103), so Enter in the step still saves. #}<form method="post" id="setup-proposal-actions" hidden>{% csrf_token %}</form>{% endif %}
   {% if step.key == "common_areas" and areas %}{# The Remove / Put back buttons belong to this form, so Enter in the step still saves. #}<form method="post" id="setup-area-actions" hidden>{% csrf_token %}</form>{% endif %}
   <p class="small muted setup-footer">{{ law.footer }}</p>
 {% endblock %}
