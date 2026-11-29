@@ -87,6 +87,7 @@ _TONES = {
         "success",
         "active",  # bank feed connection
         "succeeded",  # server task
+        "committed",  # statement import (D113)
     },
     "info": {"nominations"},
     "warning": {
@@ -104,6 +105,8 @@ _TONES = {
         "payment_plan",
         "awaiting_approval",
         "awaiting_code",
+        "mapping",  # statement import: columns to choose (D113)
+        "preview",  # statement import: waiting for a person to confirm
         "open",
         "pending",
         "queued",
@@ -142,6 +145,7 @@ _TONES = {
     },
     "neutral": {
         "void",
+        "discarded",  # statement import (D113)
         "withdrawn",
         "cancelled",
         "revoked",
