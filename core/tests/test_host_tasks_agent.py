@@ -102,6 +102,10 @@ def _run(
         "CLAIM": claim,
         "DATASET": dataset,
         "ATTACH": attach,
+        # The agent's own state lives under the test's folder, never /var/lib.
+        "HOA_TASK_WORK_ROOT": str(vm / "task-work"),
+        "HOA_REBOOT_MARKER": str(vm / "reboot-pending"),
+        "HOA_AGENT_KEY": str(vm / "agent-key.pem"),
     }
     if limit:
         env["HOST_TASK_LIMIT"] = limit
