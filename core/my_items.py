@@ -94,6 +94,7 @@ MY_ITEMS_PERMISSIONS = (
 
 AREA_NAV = {
     "Resolutions and policies": "resolutions",
+    "Board agenda": "board_agenda",
     "Invoices": "invoices",
     "Second approvals": "approvals",
     "Homes and owners": "lot_list",
@@ -120,6 +121,7 @@ AREA_NAV = {
 
 AREA_ICONS = {
     "Resolutions and policies": "pencil",
+    "Board agenda": "list",
     "My home": "home",
     "Owner requests": "mail",
     "Second approvals": "check-circle",
@@ -151,6 +153,7 @@ AREAS = [
     "Voting",
     "Owner requests",
     "Second approvals",
+    "Board agenda",
     "Resolutions and policies",
     "Invoices",
     "Homes and owners",
@@ -462,6 +465,36 @@ def items_for(user) -> list[Item]:
                     "Waiting for your written approval or decline",
                     reverse("consent_detail", args=[c.pk]),
                     "warning",
+                )
+            )
+    # D123: the board agenda (board members only; private items are the
+    # board's, so their titles may show here).
+    if can(user, "agenda.decide"):
+        from governance import agenda
+
+        for d in agenda.awaiting_signature(user):
+            out.append(
+                Item(
+                    "Board agenda",
+                    d.item.title,
+                    "Written consent: approve or object by "
+                    + short_date(timezone.localtime(d.closes_at).date()),
+                    reverse("agenda_item", args=[d.item_id]),
+                    "warning",
+                    timezone.localtime(d.closes_at).date(),
+                )
+            )
+        for item, why in agenda.offline_waiting(user):
+            out.append(
+                Item(
+                    "Board agenda",
+                    item.title,
+                    "A reply needs a second board member"
+                    if why == "reply"
+                    else "Discussed offline: add your comment",
+                    reverse("agenda_item", args=[item.pk]),
+                    "info",
+                    item.offline_until,
                 )
             )
     if can(user, "collections.manage"):

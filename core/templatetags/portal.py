@@ -87,6 +87,9 @@ _TONES = {
         "success",
         "active",  # bank feed connection
         "succeeded",  # server task
+        "recorded",  # board agenda item (D123)
+        "noted",  # board agenda item discussed, no decision
+        "answered",  # owner's topic request answered
     },
     "info": {"nominations"},
     "warning": {
@@ -122,6 +125,10 @@ _TONES = {
         "planned",  # capital project (D83)
         "reported",  # insurance claim (D85)
         "under_review",  # insurance claim (D85)
+        "proposed",  # board agenda item (D123)
+        "sent",  # board agenda item sent for approval
+        "considering",  # owner's topic request being considered
+        "lapsed",  # written consent without the approvals by its deadline
     },
     "danger": {
         "denied",

@@ -1,0 +1,26 @@
+# Board agenda, Send for board approval, private items, publishing, owners' topics, governance calendar (D123).
+- feature: "Board decision rules (D123): unanimous by default (15 Pa.C.S. § 5727), majority only with a Bylaws citation (settings, wizard), consent days 1-30, open-meeting items and executive session topics as choice rules on the governance step; the governing-documents reader sees them"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_board_agenda.py::test_(majority_needs|defaults_unanimous|the_rules_are_on|the_governing_documents)"]
+- feature: "Send for board approval: written consent with a fresh passkey or authenticator check (unanimous lapse to the next meeting, majority pass with an objection, deadline lapse) or a meeting vote recorded by a board member with quorum; budget adoption (owner notice) and the reserve plan applied through their own services; open-meeting items never by consent"
+  since: "0.48"
+  match: ["^unit:governance/tests/test_board_agenda.py::test_(budget|meeting_vote|reserve_plan|unanimous|missing_signature|a_signature|the_sign_page)"]
+- feature: "Board agenda own matters, append-only records, authorization and audit: own-home abstention excluded from the count, forced-private collection referrals, votes and results append-only, owners/committee/auditor 404, manager prepares but never sends, votes or publishes, audit and emails carry no private titles"
+  since: "0.48"
+  match: ["^unit:governance/tests/test_board_agenda.py::test_(own_home|votes_and_results|owners_and_committee|the_manager|audit_carries|board_emails)"]
+- feature: "Private items and publishing: owners see one generic executive session line (meeting page, packets, published minutes, archive, PDF, search, emails), gap-free public resolution numbers, published outcomes written by the board, board-only executive session PDF, publish only after the meeting; on-the-fly items and agenda order"
+  since: "0.48"
+  match: ["^unit:governance/tests/test_board_agenda.py::test_(private_items|the_board_sees|a_published_outcome|publish_only|owner_meeting_page|on_the_fly|packets_list|pages_load)"]
+- feature: "Owners' board meeting topics and offline discussion: request, limit of 3 per home, private tick, accept with the meeting date, decline with a reason, own requests only, board-only comments, reply agreed by a second board member"
+  since: "0.48"
+  match: ["^unit:governance/tests/test_board_agenda.py::test_(owner_topic|topic_limit|topic_requests|discuss_offline|offline_item)", "^manual:owner topic request to the meeting date email"]
+- feature: "Governance calendar: yearly governance topics added once per cycle ahead of their due dates, lead time per topic as a governing rule (0 = off), on the setup wizard"
+  since: "0.48"
+  match: ["^unit:governance/tests/test_board_agenda.py::test_(governance_calendar|every_governance_topic)", "^manual:board agenda written consent with a passkey on a phone", "^manual:published minutes reveal nothing private"]
+- feature: "Asynchronous first: written consent is the default for every kind outside board.open_meeting_items; a failed or lapsed consent moves to the next meeting with the reason; minutes list actions taken without a meeting (private ones only in the generic line); reminder two days before the deadline; propose() hook for other areas (year-end items)"
+  since: "0.48"
+  match: ["^unit:governance/tests/test_board_agenda.py::test_(written_consent_is|majority_that|majority_short|minutes_list|reminder_two|the_propose_hook)"]
+- feature: "One confirmation for several decisions (core/batch_decisions.py): explicit approve/object/skip per item, summary first, one fresh check with the most secure method (passkey, else authenticator app), one record and audit event per item, the window covers later decisions and asks again once it expires; recording meeting votes and publishing ask for it too"
+  since: "0.48"
+  match: ["^unit:governance/tests/test_board_agenda_batch.py"]

@@ -112,6 +112,9 @@ BOARD_ONLY_MARKERS = (
     b"Draft survey: special assessment",
     # Reserve plan (reserves): component notes are board only.
     b"Board note on reserve pond liner",
+    # Board agenda (D123): a private item and owner B's topic request.
+    b"Lot B agenda item",
+    b"Lot B agenda topic",
 )
 # Pages any member may open; tests check board-only content never shows to owners.
 MEMBER_PAGES = {
@@ -151,6 +154,11 @@ MEMBER_PAGES = {
     # The home picker's type-ahead (D96): homes and their owners are public
     # within the community (owner's decision); address and owners' names only.
     "home_suggest",
+    # D123: the published meeting archive and resolutions index (published
+    # text only), and the signed-in login's own board topic requests.
+    "meetings_archive",
+    "archive_resolutions",
+    "my_topic_requests",
 }
 
 # Governance streamlining (2026-11-26): old list pages that now redirect to
@@ -305,6 +313,16 @@ PROTECTED = {
     "document_archive": ("POST", "board_document"),
     "meeting_detail": ("GET", "executive_meeting"),
     "meeting_action": ("POST", "executive_meeting"),
+    # Board agenda (D123): board and manager only; owners get 404.
+    "board_agenda": ("GET", None),
+    "agenda_decisions": ("GET", None),
+    "agenda_item": ("GET", "agenda_item"),
+    "agenda_sign": ("POST", "agenda_item"),
+    "meeting_agenda": ("GET", "packet_meeting"),
+    # Not published yet: 404 for everyone.
+    "meetings_archive_meeting": ("GET", "packet_meeting"),
+    "topic_request_withdraw": ("POST", "agenda_topic_b"),
+    "topic_request_file": ("GET", "agenda_topic_b"),
     "records_request_detail": ("GET", "records_request_b"),
     "records_request_action": ("POST", "records_request_b"),
     "vote_detail": ("GET", "draft_vote"),
@@ -904,6 +922,16 @@ def world():
             body="Hello {owner_names}",
             everyone=True,
         )
+    from governance import agenda as gov_agenda
+
+    agenda_item = gov_agenda.add_item(
+        title="Executive session: Lot B agenda item",
+        private=True,
+        private_topic="collections",
+        meeting=packet_meeting,
+        actor=board,
+    )
+    agenda_topic_b = gov_agenda.request_topic(lot=lot_b, title="Lot B agenda topic", actor=owner_b)
     from community import services as community_services
     from ledger import disbursements
 
@@ -956,6 +984,8 @@ def world():
     )[0]
     targets = {
         "special_assessment": special.pk,
+        "agenda_item": agenda_item.pk,
+        "agenda_topic_b": agenda_topic_b.pk,
         "plan_b": plan_b.pk,
         "claim_b": claim_b.pk,
         "claim_b_file": claim_b_file.pk,
@@ -1174,6 +1204,8 @@ def _url(name, key, targets):
         kwargs["file_id"] = 1
     elif name == "vendor_onboarding_vendor_action":
         kwargs["action"] = "update"
+    elif name == "topic_request_file":
+        kwargs["file_id"] = 1
     elif name == "vendor_w9_disposal":
         kwargs = {"pk": 1, "step": "propose"}
     return reverse(name, kwargs=kwargs)

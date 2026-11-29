@@ -271,6 +271,7 @@ MEMBER_READS = {
     "survey.view",  # Surveys (M5); each survey's audience narrows it further
     "board_committees.view",  # Board and committees: names and offices only
     "help.view",  # Owner help pages (D73)
+    "meetings.archive",  # Published agendas and minutes (D123)
 }
 
 
@@ -281,6 +282,7 @@ MEMBER_READS = {
             "owner_a",
             MEMBER_READS
             | {
+                "agenda.request_topic",  # D123: ask for a board meeting topic
                 "lot.view_own",
                 "directory.view",
                 "records_request.submit",

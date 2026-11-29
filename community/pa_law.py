@@ -857,3 +857,120 @@ GUIDES["vendor.w9_retention_years"] = Guide(
 
 def guide(key: str) -> Guide | None:
     return GUIDES.get(key)
+
+
+# --- Board decisions (D123) ---------------------------------------------------------------
+NPCL = "15 Pa.C.S."
+GROUP_NOTES["Board decisions"] = (
+    f"How the board acts is set by the Bylaws and the Pennsylvania Nonprofit Corporation Law "
+    f"({NPCL}). At a meeting, the board acts by a majority of the directors present once a "
+    f"quorum is present; without a meeting, the board may act by written consent, which the "
+    f"law requires of every director in office unless the Bylaws provide otherwise "
+    f"({NPCL} § 5727). The Uniform Planned Community Act ({ACT} § 5302, § 5303) gives the "
+    f"executive board its powers; it has no open-meetings (Sunshine) law for private "
+    f"associations, so whether owners may attend board meetings and what may be discussed "
+    f"in executive session is for the Bylaws and the board's own policy. Check with counsel."
+)
+GUIDES["board.action_without_meeting"] = Guide(
+    BYLAWS,
+    f"Unless the Bylaws provide otherwise, action without a meeting needs the written consent "
+    f"of every director in office ({NPCL} § 5727). Choose majority only if the Bylaws allow "
+    f"less than unanimous consent, and cite the section. Check with counsel.",
+    "unanimous: 15 Pa.C.S. § 5727; or majority: Bylaws §3.9 (action without a meeting).",
+    fallback="unanimous",
+    fallback_citation=f"{NPCL} § 5727 (unanimous unless the Bylaws provide otherwise; check "
+    "with counsel)",
+)
+GUIDES["board.consent_days"] = Guide(
+    BOARD,
+    f"The law sets no period for collecting written consents ({NPCL} § 5727 asks only that "
+    "they be filed with the secretary). A deadline keeps an unanswered consent from staying "
+    "open: after it, the item goes to the next meeting.",
+    "7 days: Board resolution on electronic written consents.",
+)
+GUIDES["board.open_meeting_items"] = Guide(
+    BYLAWS,
+    f"The Act has the executive board adopt budgets and levy assessments ({ACT} § 5302(a)) "
+    "but does not say they must be decided at a meeting owners may attend. Many Bylaws and "
+    "board policies reserve the annual budget and special assessments for an open board "
+    "meeting. Check with counsel.",
+    "budget, special_assessment: Bylaws §4.3 (open board meetings).",
+)
+GUIDES["board.executive_session_topics"] = Guide(
+    BYLAWS,
+    "Pennsylvania's Sunshine Act covers public agencies, not private associations, and the "
+    f"Act ({ACT}) does not list executive session topics. Bylaws and board policies usually "
+    "allow personnel matters, a named owner's delinquency or violations, litigation and "
+    "counsel's advice, and contract negotiations. Check with counsel.",
+    "personnel, collections, legal, contracts, violations: Bylaws §4.4 (executive session).",
+)
+
+
+# Governance calendar (D123): where each yearly topic's due date comes from.
+GROUP_NOTES["Governance calendar"] = (
+    "Not set by the Act: the portal puts these recurring governance topics on the board "
+    "agenda ahead of their due dates, from your governing rules and the portal's own "
+    "deadlines. Change how far ahead, or switch a topic off with 0. Check due dates with "
+    "counsel and your tax preparer."
+)
+_GOVCAL_LAW = {
+    "budget_preparation": (
+        BOARD,
+        f"The board prepares and adopts the budget ({ACT} § 5302(a)(2)); "
+        "the Bylaws usually say when.",
+    ),
+    "budget_adoption": (
+        BYLAWS,
+        f"The board adopts the budget ({ACT} § 5302(a)(2)) and owners are "
+        f"told of it and of their assessments; meeting notice {ACT} § 5308.",
+    ),
+    "annual_meeting": (
+        BYLAWS,
+        f"At least one owners' meeting a year, noticed 10 to 60 days ahead ({ACT} § 5308).",
+    ),
+    "board_terms": (BYLAWS, "Board terms and elections follow the Bylaws."),
+    "officer_appointments": (
+        BYLAWS,
+        f"Officers are chosen by the board as the Bylaws say ({NPCL} § 5732).",
+    ),
+    "reserve_review": (
+        BOARD,
+        "The Act does not require a reserve study; a yearly review is good "
+        "practice and the resale certificate reports reserves (§ 5407).",
+    ),
+    "insurance_renewals": (
+        DECLARATION,
+        f"The association keeps the insurance the Act and the Declaration require ({ACT} § 5312).",
+    ),
+    "contract_renewals": (BOARD, "Contract terms and notice deadlines come from each contract."),
+    "financial_review": (
+        BYLAWS,
+        f"Financial records must be kept and available to owners ({ACT} "
+        "§ 5316); the Bylaws may require a yearly review or audit.",
+    ),
+    "tax_return": (
+        BOARD,
+        "Form 1120-H is due the 15th day of the 4th month after the fiscal year "
+        "(IRC § 6072(a)); confirm with your tax preparer.",
+    ),
+    "tax_1099": (BOARD, "Forms 1099-NEC and 1099-MISC are due January 31 (IRC § 6071(c))."),
+    "pa_annual_report": (
+        BOARD,
+        f"Pennsylvania nonprofit corporations file an annual report with the "
+        f"Department of State ({NPCL} § 146).",
+    ),
+    "conflict_of_interest": (
+        BOARD,
+        "A board policy, not the Act: directors acknowledge the "
+        "conflict-of-interest policy each year.",
+    ),
+    "records_retention": (
+        BOARD,
+        f"Records the Act requires are kept ({ACT} § 5316); the board "
+        "reviews what is past its retention period.",
+    ),
+}
+for _key, (_source, _law) in _GOVCAL_LAW.items():
+    GUIDES[f"govcal.{_key}_days"] = Guide(
+        _source, _law, "60 days ahead: Board resolution on the governance calendar."
+    )

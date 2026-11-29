@@ -1,5 +1,6 @@
 from django.urls import path, re_path
 
+from governance import agenda_views as av
 from governance import committee_views as cv
 from governance import election_views as ev
 from governance import packet_views as pv
@@ -8,6 +9,20 @@ from governance import views
 from governance import voting_views as vv
 
 urlpatterns = [
+    # Board agenda (D123)
+    path("board/agenda/", av.board_agenda, name="board_agenda"),
+    path("board/agenda/decisions/", av.decisions_waiting, name="agenda_decisions"),
+    path("board/agenda/<int:pk>/", av.agenda_item, name="agenda_item"),
+    path("board/agenda/<int:pk>/sign/", av.agenda_sign, name="agenda_sign"),
+    path("meetings/<int:pk>/agenda/", av.meeting_agenda, name="meeting_agenda"),
+    path("meetings/archive/", av.meetings_archive, name="meetings_archive"),
+    path(
+        "meetings/archive/<int:pk>/", av.meetings_archive_meeting, name="meetings_archive_meeting"
+    ),
+    path("meetings/archive/resolutions/", av.resolutions_index, name="archive_resolutions"),
+    path("topics/", av.my_topic_requests, name="my_topic_requests"),
+    path("topics/<int:pk>/withdraw/", av.topic_request_withdraw, name="topic_request_withdraw"),
+    path("topics/<int:pk>/files/<int:file_id>/", av.topic_request_file, name="topic_request_file"),
     path("committees/", cv.committee_list, name="committees"),
     path("committees/<int:pk>/", cv.committee_detail, name="committee_detail"),
     re_path(

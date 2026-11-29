@@ -45,6 +45,10 @@
     {% else %}{% include "partials/empty.html" with icon="inbox" title="No requests here" %}{% endif %}
   </section>
   </div>
+  {% if topics is not None %}<section class="card" id="board-topics" data-testid="my-board-topics"><h2>Board meeting topics</h2>
+    <p class="small muted">Ask the board to discuss something at a meeting.</p>
+    {% if topics %}<ul class="list">{% for t, status in topics %}<li><span class="grow">{{ t.title }}</span><span class="small">{{ status }}</span></li>{% endfor %}</ul>{% endif %}
+    <p><a class="btn secondary small" href="{% url 'my_topic_requests' %}" data-testid="ask-board-topic">{% icon "plus" %} Ask for a board meeting topic</a></p></section>{% endif %}
   {# D95: the owner's records requests (Pennsylvania law) are part of My requests. #}
   {% if records is not None %}<section class="card" id="records-requests" aria-labelledby="records-h" data-testid="my-records-requests"><h2 id="records-h">Records requests</h2>
     <p class="small muted">Pennsylvania law lets owners inspect the association's records. Ask with "Ask for records" and follow each request to its due date.</p>

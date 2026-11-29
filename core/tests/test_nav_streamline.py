@@ -225,6 +225,7 @@ def test_board_menu_has_every_section_and_no_retired_entries(client, board):
     sections = menu(client, board)
     assert sections["Association"] == [
         "Owner requests",
+        "Board agenda",
         "Architectural review",
         "Violations",
         "Records requests",

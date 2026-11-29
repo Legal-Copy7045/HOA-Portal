@@ -40,3 +40,16 @@ def vote_deadline_reminders(timestamp: int) -> int:
     from governance import window
 
     return window.send_reminders()
+
+
+@app.periodic(cron="*/15 * * * *")  # every fifteen minutes
+@app.task(queue="maintenance", queueing_lock="board_agenda")
+def board_agenda(timestamp: int) -> int:
+    """D123: close written consents past their deadline (a lapsed one moves
+    to the next board meeting) and feed the agenda from its approval sources
+    and the governance calendar."""
+    from governance import agenda
+
+    closed = agenda.close_due()
+    reminded = agenda.send_reminders()
+    return closed + reminded + agenda.sync_sources()
