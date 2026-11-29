@@ -342,6 +342,11 @@ def signature_sign(request, pk):
             "signed": SignedDocument.objects.filter(envelope=envelope).first(),
             "can_sign": policy.can(request.user, "esign.sign"),
             "today": timezone.localdate(),
+            # D142: the capacity this signature will record, shown before
+            # the signer confirms.
+            "signing_as": esign.signing_as(slot).line
+            if mine is not None and mine.status == esign.READY
+            else "",
         },
     )
 

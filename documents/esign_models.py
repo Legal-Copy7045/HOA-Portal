@@ -25,6 +25,7 @@ from django.utils import timezone
 from simple_history.models import HistoricalRecords
 
 from core.append_only import AppendOnlyModel
+from core.capacity import SigningCapacityFields
 
 
 class EnvelopeKind(models.TextChoices):
@@ -148,7 +149,11 @@ class SignMethod(models.TextChoices):
     AUTHENTICATOR = "authenticator", "Authenticator app"
 
 
-class SignatureEvent(AppendOnlyModel):
+class SignatureEvent(AppendOnlyModel, SigningCapacityFields):
+    """D142: a signature also keeps the capacity it was given in ("signing
+    as": the office held that day with the association's name, "Director",
+    or the committee), fixed at signing; blank on signatures made before."""
+
     envelope = models.ForeignKey(SignatureEnvelope, on_delete=models.PROTECT, related_name="events")
     slot = models.ForeignKey(
         SignerSlot, null=True, blank=True, on_delete=models.PROTECT, related_name="events"

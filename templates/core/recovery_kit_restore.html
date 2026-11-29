@@ -14,7 +14,7 @@
       {% for f in form %}<div class="field"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}</div>{% endfor %}
       <div class="inline-form"><button type="submit" class="danger">Restore the keys</button><a class="btn secondary" href="{% url 'server_tasks' %}">Cancel</a></div>
     </form>
-    <p class="small muted">Next: Keys and connections, Off-site backups (enter and test the bucket keys), then Server tasks, Restore from a backup.</p>
+    <p class="small muted">Next: Server tasks, Restore from a backup (the kit puts its off-site read-only key in place, so the off-site backups are listed). A kit made without one: first enter and test the bucket keys on Keys and connections, Off-site backups.</p>
   </section>
   <section class="card"><h2>Earlier</h2>{% include "core/partials/task_rows.html" with rows=history link=True empty="Not done here yet." %}</section>
 {% endblock %}

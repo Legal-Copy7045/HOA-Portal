@@ -663,6 +663,19 @@ REGISTRY: dict[str, RuleSpec] = {
             maximum=365,
             minimum=7,
         ),
+        # D137: the quarterly disaster recovery test (core/dr_test.py).
+        RuleSpec(
+            "monitoring.quarterly_dr_test",
+            "Run the disaster recovery test once a quarter",
+            BOOL,
+            "true",
+            "Server warnings",
+            "The first Sunday of January, April, July and October from 5:00 a.m. community "
+            "time, the server restores the newest off-site backup into a throwaway copy with "
+            "the read-only key, checks it and times it against the 2-hour target; the "
+            "sysadmins and the board get the result. A sysadmin can also run one from Server "
+            "tasks.",
+        ),
         # D73: how long a new login sees the getting-started checklist.
         RuleSpec(
             "help.welcome_days",

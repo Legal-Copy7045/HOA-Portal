@@ -13,6 +13,7 @@ from django.db import models
 from django.utils import timezone
 
 from core.append_only import AppendOnlyModel, ScopedAppendOnlyModel
+from core.capacity import SigningCapacityFields
 
 # --- Special assessments (D75) ----------------------------------------------------------
 
@@ -288,7 +289,9 @@ PLAN_ENDINGS = (
 )
 
 
-class PaymentPlanEvent(ScopedAppendOnlyModel):
+class PaymentPlanEvent(ScopedAppendOnlyModel, SigningCapacityFields):
+    # D142: the owner's agreement ("acknowledged") keeps the capacity it was
+    # given in ("Owner of 12 Example Lane"); blank on the board's events.
     scope_lot_path = "plan__lot"
 
     plan = models.ForeignKey(PaymentPlan, on_delete=models.PROTECT, related_name="events")

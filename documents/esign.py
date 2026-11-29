@@ -42,7 +42,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from audit.services import record_event
-from core import policy
+from core import capacity, policy
 from core.policy import SYSTEM
 from core.scoping import system_access
 from documents.models import (
@@ -595,6 +595,18 @@ def _office_at_signing(slot) -> str:
     return "Member"
 
 
+def signing_as(slot) -> capacity.Capacity:
+    """The capacity a slot's signer signs in today (D142): a committee
+    member for a committee slot; otherwise the office held that day (with
+    the association's name), else "Director" while on the board."""
+    if slot.committee_id:
+        return capacity.committee_member(slot.committee.name)
+    found = capacity.board_member(slot.person)
+    if found is not None:
+        return found
+    return capacity.Capacity(capacity.CapacityKind.SIGNER, _office_at_signing(slot))
+
+
 def sign(
     slot: SignerSlot,
     *,
@@ -649,6 +661,7 @@ def sign(
                 method=method,
                 office_label=_office_at_signing(slot),
                 original_sha256=envelope.original_sha256,
+                **signing_as(slot).fields(),
             )
         except IntegrityError as exc:
             raise EsignError("You have already signed this document.") from exc
@@ -959,6 +972,7 @@ def _certificate(envelope: SignatureEnvelope, st: EnvelopeState, seal_sha: str) 
         e = s.signature
         p += [
             ("normal", f"{n}. **{plain(s.slot.person.display_name)}** · {plain(e.office_label)}"),
+            ("small", f"Signing as: {plain(e.signing_as_display)}"),
             ("small", f"Signed {_when(e.at)} · typed name: {plain(e.typed_name)}"),
             (
                 "small",

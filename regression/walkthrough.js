@@ -355,6 +355,23 @@ async function modePass(views, role, add, inv) {
     }, TAP);
     add(`${role} ${width}: the mode switch has two segments, at least ${TAP} px tall`, seg.length === 2 && seg.every((x) => x.h >= TAP),
       JSON.stringify(seg));
+    if (width === 'phone') {
+      const bar = await page.evaluate((tap) => {
+        const b = document.querySelector('.topbar');
+        const box = (el) => { const r = el.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; };
+        const menuBtn = b.querySelector('[data-nav-toggle]');
+        const chip = b.querySelector('[data-testid="mode-chip"]');
+        return {
+          menuIcon: !!menuBtn && menuBtn.getAttribute('aria-label') === 'Menu' && !menuBtn.textContent.trim() && box(menuBtn).w >= tap && box(menuBtn).h >= tap,
+          noName: !b.querySelector('.brand span'),
+          noSearchHelp: !b.querySelector('a[href$="/search/"], .topbar-search, .topbar-help'),
+          chipOneLine: !chip || (box(chip).h >= tap && box(chip).h < 60),
+          overflow: document.documentElement.scrollWidth > window.innerWidth,
+        };
+      }, TAP);
+      add(`${role} phone: top bar is the Menu icon, the logo and the chip (no name, search or Help), one line, no overflow`,
+        bar.menuIcon && bar.noName && bar.noSearchHelp && bar.chipOneLine && !bar.overflow, JSON.stringify(bar));
+    }
     // Switch to Homeowner Mode with the pill.
     await page.locator('[data-mode-switch] .mode-seg-home').click();
     await page.waitForLoadState('load');

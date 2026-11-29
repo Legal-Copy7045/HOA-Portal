@@ -16,7 +16,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 
-from core import agent_seal, browser_ops, file_store, fresh_mfa, host_tasks, policy
+from core import agent_seal, browser_ops, file_store, fresh_mfa, host_tasks, offsite, policy
 from core import recovery_kit as kits
 from core.models import HostTask, HostTaskDecision
 from core.server_task_views import HistoryRow
@@ -249,6 +249,7 @@ def _recovery_kit(request):
             "seal_ready": agent_seal.available(),
             "next": "setup" if request.GET.get("next") == "setup" else "",
             "agent_warning": _agent_warning(),
+            "read_key": offsite.read_only_configured(),
         },
     )
 
@@ -515,3 +516,64 @@ def system_repair(request):
             ],
         },
     )
+
+
+# --- The disaster recovery test (D137) ----------------------------------------------
+
+
+@login_required
+def dr_test_page(request):
+    """Server tasks -> Disaster recovery test: the quarterly test's schedule
+    and results, and Run one now (sysadmins, a fresh second factor, TEST
+    typed). Owners, the manager, the auditor and the board get 403; the
+    board sees the results on Server tasks and in its email."""
+    policy.require(request.user, "system.run_task")
+    return _dr_test_page(request)
+
+
+@fresh_mfa.required
+def _dr_test_page(request):
+    from core import dr_test
+    from core.models import DrTest
+
+    spec = browser_ops.GUARDED[Kind.DR_TEST]
+    if request.method == "POST":
+        try:
+            dr_test.request_now(
+                request.user,
+                request=request,
+                confirmation=request.POST.get("confirm", "").strip(),
+            )
+        except host_tasks.HostTaskRefused as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(
+                request,
+                "Disaster recovery test requested: the server starts it within a minute and "
+                "this page shows the result when it is done (usually a few minutes). The "
+                "sysadmins and the board are emailed the result.",
+            )
+        return redirect("dr_test")
+    tests = list(DrTest.objects.all()[:12])
+    return render(
+        request,
+        "core/dr_test.html",
+        {
+            "spec": spec,
+            "ov": dr_test.overview(),
+            "tests": [{"dr": t, "lines": _dr_check_rows(t)} for t in tests],
+            "current": HistoryRow(host_tasks.current()) if host_tasks.current() else None,
+            "agent_warning": _agent_warning(),
+            "word": dr_test.CONFIRM_WORD,
+        },
+    )
+
+
+def _dr_check_rows(dr) -> list[dict]:
+    from core import dr_test
+
+    return [
+        {"label": label, "ok": dr.checks[name]["ok"], "detail": dr.checks[name]["detail"]}
+        for name, label in dr_test.CHECKS.items()
+        if name in dr.checks
+    ]

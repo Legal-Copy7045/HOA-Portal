@@ -11,7 +11,7 @@
     {% elif result.outcome == "tampered" %}<div class="alert danger" role="alert" data-testid="verify-tampered">{% icon "alert" %}<div><strong>Not the signed file.</strong> This copy names signing {{ result.envelope.ref }}{% if result.fingerprint_matches %} and carries the fingerprint of the document that was signed{% endif %}, but it differs from the signed file:<ul>{% for d in result.differences %}<li>{{ d }}</li>{% endfor %}</ul></div></div>
     {% elif result.outcome == "unreadable" %}<div class="alert warning" role="status" data-testid="verify-unreadable">{% icon "alert" %}<span>This is not a PDF the portal could read, so it is not a signed document from here.</span></div>
     {% else %}<div class="alert warning" role="status" data-testid="verify-unknown">{% icon "alert" %}<span>No match: this file is not a document signed in this portal (or it was changed so much that nothing identifies it).</span></div>{% endif %}
-    {% if details and result_state %}<section class="card"><h2>{{ result.envelope.title }}</h2><ul class="list">{% for s in result_state.slots %}{% if s.signature %}<li><div class="grow">{{ s.slot.person.display_name }} · {{ s.signature.office_label }}</div><span class="small muted">{{ s.signature.at|date:"M j, Y g:i A" }}</span></li>{% endif %}{% endfor %}</ul></section>{% endif %}
+    {% if details and result_state %}<section class="card"><h2>{{ result.envelope.title }}</h2><ul class="list">{% for s in result_state.slots %}{% if s.signature %}<li><div class="grow">{{ s.slot.person.display_name }} · {{ s.signature.office_label }}<div class="small muted" data-testid="signed-as">Signing as: {{ s.signature.signing_as_display }}</div></div><span class="small muted">{{ s.signature.at|date:"M j, Y g:i A" }}</span></li>{% endif %}{% endfor %}</ul></section>{% endif %}
   {% endif %}
 
   {% if looked_up %}
@@ -19,6 +19,7 @@
       <p class="small">{{ by_ref_state.words }}{% if by_ref_signed %}, {{ by_ref_signed.created_at|date:"M j, Y" }} · {{ by_ref_signed.pages }} pages · {% if by_ref_signed.sealed %}sealed{% else %}not sealed{% endif %}{% endif %}.</p>
       <p class="small">Original fingerprint: <code>{{ by_ref.original_sha256 }}</code></p>
       {% if by_ref_signed %}<p class="small">Signed file SHA-256: <code>{{ by_ref_signed.sha256 }}</code></p>{% endif %}
+      {% if details %}<ul class="list" data-testid="verify-signers">{% for s in by_ref_state.slots %}{% if s.signature %}<li><div class="grow">{{ s.slot.person.display_name }} · {{ s.signature.office_label }}<div class="small muted">Signing as: {{ s.signature.signing_as_display }}</div></div><span class="small muted">{{ s.signature.at|date:"M j, Y g:i A" }}</span></li>{% endif %}{% endfor %}</ul>{% endif %}
     </section>
     {% else %}<div class="alert warning" role="status" data-testid="verify-no-id">{% icon "alert" %}<span>No signing has that ID.</span></div>{% endif %}
   {% endif %}

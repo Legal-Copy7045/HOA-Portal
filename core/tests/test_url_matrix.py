@@ -166,6 +166,9 @@ MEMBER_PAGES = {
     "meetings_archive",
     "archive_resolutions",
     "my_topic_requests",
+    # Where our money stands (D130): association totals only, nothing per
+    # home (ledger/tests/test_finance_insights.py checks the rest).
+    "money_stands",
 }
 
 # Governance streamlining (2026-11-26): old list pages that now redirect to
@@ -281,6 +284,9 @@ PROTECTED = {
     "recovery_shorten_decide": ("POST", "recovery_b"),
     "sysadmin_activity": ("GET", None),
     "system_status": ("GET", None),
+    # D141: the release notes review before an install (sysadmins; 403 for
+    # everyone else, as System status).
+    "system_update_review": ("GET", None),
     "server_tasks": ("GET", None),
     # D91: Restart the portal (sysadmins; then a fresh sign-in check).
     "system_restart": ("POST", None),
@@ -306,6 +312,8 @@ PROTECTED = {
     "file_store": ("POST", None),
     "system_repair": ("POST", None),
     "server_reboot": ("POST", None),
+    # D137: the disaster recovery test (sysadmins; then a fresh second factor).
+    "dr_test": ("POST", None),
     # D74: the incident timeline (sysadmins); bounced email actions (board,
     # and board or manager for the paper copy).
     "ops_timeline": ("GET", None),
@@ -640,6 +648,17 @@ PROTECTED = {
     "presidents_letter_action": ("POST", None),
     "presidents_letter_sign": ("GET", None),
     "presidents_letter_pdf": ("GET", None),
+    # Historic data (D129) and Finance insights (D130): board, manager and
+    # auditor pages; owners get 403 (ledger/tests/test_historic_import.py).
+    "historic_import": ("GET", None),
+    "historic_howto": ("GET", None),
+    "historic_template": ("GET", None),
+    "historic_upload": ("GET", None),
+    "historic_upload_action": ("POST", None),
+    "historic_upload_file": ("GET", None),
+    "historic_correction_decide": ("POST", None),
+    "finance_insights": ("GET", None),
+    "finance_insights_flag": ("POST", None),
 }
 # Pages refused before their record is looked up: any id will do (D72).
 PK_ONE = {
@@ -658,6 +677,11 @@ PK_ONE = {
     "presidents_letter",
     "presidents_letter_sign",
     "presidents_letter_pdf",
+    # Historic data (D129): refused before the upload or correction is read.
+    "historic_upload",
+    "historic_upload_action",
+    "historic_upload_file",
+    "historic_correction_decide",
 }
 
 
@@ -1340,7 +1364,7 @@ def _url(name, key, targets):
         kwargs["file_id"] = targets["claim_b_file"]
     elif name == "vendor_check_action":
         kwargs["action"] = "void"
-    elif name == "register_template":
+    elif name in ("register_template", "historic_template"):
         kwargs["fmt"] = "xlsx"
     elif name == "presidents_letter_action":
         kwargs = {"pk": 1, "action": "draft"}
@@ -1437,6 +1461,7 @@ def test_owner_sees_own_lot_detail(client, world):
                 "board_home",
                 "people",
                 "system_status",
+                "system_update_review",
                 "server_tasks",
                 "system_restart",
                 "backup_restore",
@@ -1445,13 +1470,21 @@ def test_owner_sees_own_lot_detail(client, world):
                 "recovery_kit",
                 "file_store",
                 "system_repair",
+                "dr_test",
                 "invitations",
                 "approvals",
             ],
         ),
         (
             "sysadmin",
-            ["system_status", "server_tasks", "invitations", "keys_connections", "system_repair"],
+            [
+                "system_status",
+                "system_update_review",
+                "server_tasks",
+                "invitations",
+                "keys_connections",
+                "system_repair",
+            ],
             ["lot_list", "board_home", "people", "sysadmin_activity", "my_lot"],
         ),
         (
@@ -1462,6 +1495,7 @@ def test_owner_sees_own_lot_detail(client, world):
                 "board_home",
                 "people",
                 "system_status",
+                "system_update_review",
                 "server_tasks",
                 "system_restart",
                 "backup_restore",
@@ -1469,6 +1503,7 @@ def test_owner_sees_own_lot_detail(client, world):
                 "keys_connections",
                 "recovery_kit",
                 "system_repair",
+                "dr_test",
                 "my_lot",
             ],
         ),

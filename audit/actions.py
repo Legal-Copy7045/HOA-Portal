@@ -408,8 +408,24 @@ _SPECS = [
         "system.scan_waiting_queued", "Waiting files queued for a malware scan", "waiting", "queued"
     ),
     _spec("system.check_updates", "Checked for portal updates"),
-    _spec("system.install_update", "Portal update requested"),
-    _spec("system.schedule_update", "Portal update scheduled for tonight", "at"),
+    # D141: the release notes were shown first: which versions' notes
+    # ("versions", e.g. "0.49.0,0.50.0"; "" when the agent had none to show)
+    # and that the person ticked "I've read the release notes".
+    _spec(
+        "system.install_update",
+        "Portal update requested",
+        "versions",
+        "notes_available",
+        "notes_confirmed",
+    ),
+    _spec(
+        "system.schedule_update",
+        "Portal update scheduled for tonight",
+        "at",
+        "versions",
+        "notes_available",
+        "notes_confirmed",
+    ),
     _spec("system.cancel_schedule", "Scheduled portal update cancelled"),
     _spec("backup.files_exported", "File store exported (backup)", "count"),
     _spec("backup.files_imported", "File store imported (restore)", "count", "overwrite"),
@@ -1061,6 +1077,23 @@ _SPECS = [
     _spec("system.offsite_lock_set", "Off-site bucket object lock turned on", "ok"),
     _spec("system.recovery_kit_deferred", "Recovery kit left for later at the end of setup"),
     _spec("system.recovery_kit_downloaded", "Recovery kit downloaded (encrypted)"),
+    # D137: the disaster recovery test's result (outcome, step, times; never a value).
+    _spec(
+        "system.dr_test_recorded",
+        "Disaster recovery test recorded",
+        "outcome",
+        "trigger",
+        "restore_seconds",
+        "within_target",
+        "failed_step",
+        "torn_down",
+    ),
+    # D137: the read-only off-site key handed to the agent for a kit (names only).
+    _spec(
+        "system.recovery_read_key_handed",
+        "Off-site read-only key handed to the server for a recovery kit",
+        "included",
+    ),
     _spec(
         "system.task_finished",
         "Server task finished on the VM",

@@ -1129,6 +1129,11 @@ def tooling(argv: list[str]) -> int:
 
 
 def main() -> int:
+    if len(sys.argv) > 1 and sys.argv[1] == "gate":
+        # The builder's gate (regression/gate.py, docs/claude/development.md).
+        import gate
+
+        return gate.main(sys.argv[2:])
     if len(sys.argv) > 1 and sys.argv[1] in TOOLING:
         return tooling(sys.argv[1:])
     check = len(sys.argv) > 1 and sys.argv[1] == "check"

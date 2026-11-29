@@ -89,6 +89,13 @@ def task_finished(task) -> int:
     from core.host_tasks import BY_KIND
     from core.models import HostTask
 
+    if task.kind == HostTask.Kind.DR_TEST:
+        # D137: the sysadmins and the board, a failure urgent (core.dr_test).
+        from core import dr_test
+        from core.models import DrTest
+
+        dr = DrTest.objects.filter(task=task).first() or dr_test.record_missing(task)
+        return dr_test.notify(dr) if dr is not None else 0
     spec = BY_KIND.get(task.kind)
     label = spec.label if spec else "A server task"
     outcome = {

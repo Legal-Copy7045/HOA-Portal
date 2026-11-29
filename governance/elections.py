@@ -26,7 +26,7 @@ from audit.services import record_event
 from community.models import BoardSeat, Lot, Ownership, Person
 from community.rules import rule
 from community.services import _refuse_read_only
-from core import policy
+from core import capacity, policy
 from core.policy import can, require
 from core.scoping import system_access
 from core.text import single_line
@@ -636,8 +636,13 @@ def sign_consent(consent: ConsentRequest, *, approve: bool, actor, request=None)
             raise ElectionError("Only the board members asked can sign.")
         try:
             with transaction.atomic():
+                signed_as = capacity.board_member(me) or capacity.director()
                 ConsentSignature.objects.create(
-                    consent=locked, person=me, signed_by=actor, approve=approve
+                    consent=locked,
+                    person=me,
+                    signed_by=actor,
+                    approve=approve,
+                    **signed_as.fields(),
                 )
         except IntegrityError as exc:
             raise ElectionError("You have already signed.") from exc

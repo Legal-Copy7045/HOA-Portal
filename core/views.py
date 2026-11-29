@@ -130,10 +130,12 @@ def next_update_window(now=None):
     return at
 
 
-def _update_action(request, action):
+def _update_action(request, action, review=None):
     """Ask the VM's update agent to check GitHub, or to install the update.
     The web app never touches the server itself: it records the request and
-    the agent on the host acts within a minute (decision D25)."""
+    the agent on the host acts within a minute (decision D25). Installing or
+    scheduling needs ``review``: the release notes page the person confirmed
+    (``system_update_review``, D141); without it the request goes there."""
     from django.contrib import messages
     from django.db import transaction
     from django.shortcuts import redirect
@@ -143,7 +145,15 @@ def _update_action(request, action):
     from core.models import UpdateStatus
 
     demo_mode.refuse_switched(request)
+    if action in ("install_update", "schedule_update") and review is None:
+        return redirect("system_update_review")
     metadata: dict = {}
+    if review is not None:
+        metadata = {
+            "versions": ",".join(review.versions)[:190],
+            "notes_available": review.available,
+            "notes_confirmed": True,
+        }
     with transaction.atomic():
         UpdateStatus.get()
         status = UpdateStatus.objects.select_for_update().get(pk=1)
@@ -185,7 +195,7 @@ def _update_action(request, action):
                 f"The update will install at {when:%-I:%M %p} on {when:%b %-d} "
                 "(the newest version at that time). You can cancel it until then.",
             )
-            metadata = {"at": when.isoformat(timespec="minutes")}
+            metadata["at"] = when.isoformat(timespec="minutes")
         else:
             status.state = "requested"
             status.scheduled_for = None
@@ -208,6 +218,58 @@ def _update_action(request, action):
             )
     record_event(f"system.{action}", actor=request.user, request=request, metadata=metadata)
     return redirect("system_status")
+
+
+@login_required
+def system_update_review(request):
+    """Review the release notes, then install (D141). Same permission as
+    System status; the install itself is ``_update_action``, which this page
+    calls only when the box is ticked and the notes shown are still the
+    newest. A scheduled install shows the same page; cancelling needs none."""
+    from django.contrib import messages
+    from django.shortcuts import redirect
+
+    from core import update_notes
+    from core.models import UpdateStatus
+
+    policy.require(request.user, "system.view_status")
+    status = UpdateStatus.objects.filter(pk=1).first() or UpdateStatus()
+    if not status.behind:
+        if request.method == "POST":
+            messages.info(request, "The portal is already up to date.")
+            return redirect("system_status")
+        return render(request, "core/system_update_review.html", {"review": None})
+    rev = update_notes.review(status)
+    error = ""
+    if request.method == "POST":
+        from core import demo_mode
+
+        demo_mode.refuse_switched(request)
+        action = request.POST.get("action")
+        if action not in ("install_update", "schedule_update"):
+            return redirect("system_update_review")
+        if request.POST.get("confirm_notes") != "yes":
+            error = (
+                "Tick the box to say you have read the release notes, then choose when to install."
+            )
+        elif request.POST.get("latest_version", "") != rev.latest:
+            error = "A newer version was found while you were reading. Read the notes below again."
+        else:
+            return _update_action(request, action, review=rev)
+    return render(
+        request,
+        "core/system_update_review.html",
+        {
+            "review": rev,
+            "update": status,
+            "error": error,
+            "nightly_hour_label": f"{settings.UPDATE_NIGHTLY_HOUR % 12 or 12}:00 "
+            f"{'am' if settings.UPDATE_NIGHTLY_HOUR < 12 else 'pm'}",
+            "busy": status.state in ("requested", "running"),
+            "scheduled": status.state == "scheduled",
+        },
+        status=400 if error else 200,
+    )
 
 
 def _send_test_email(request):
@@ -384,6 +446,7 @@ def system_status(request):
         "schedule_update",
         "cancel_schedule",
     ):
+        # Install now / Install tonight open the release notes first (D141).
         return _update_action(request, request.POST["action"])
     executor = MigrationExecutor(connection)
     pending = executor.migration_plan(executor.loader.graph.leaf_nodes())
@@ -510,7 +573,7 @@ def provider_checks_history(request):
 def _browser_ops_context(request) -> dict:
     """D136: the channels to the server (a Repair link when one is missing),
     extra tunnel connectors, the recovery kit's state, open guarded requests."""
-    from core import browser_ops, credential_checks, host_tasks, recovery_kit
+    from core import browser_ops, credential_checks, dr_test, host_tasks, recovery_kit
 
     try:
         return {
@@ -521,6 +584,7 @@ def _browser_ops_context(request) -> dict:
             "test_alert": host_tasks.last_test_alert(),
             "agent_ok": host_tasks.agent_ok(),
             "livepatch": credential_checks.livepatch_state(),
+            "dr": dr_test.overview(),
         }
     except Exception as exc:  # a status read never breaks the page
         import logging

@@ -4,6 +4,7 @@
 {% block content %}
   <div class="page-head"><div><h1>Budget and reserves</h1>
     <p class="subtitle">{% if budget %}{{ budget }} · {% if budget.status == "adopted" %}Adopted by the board on {{ budget.adopted_on|date:"F j, Y" }}.{% else %}Proposed by the board: owners may comment before it is adopted.{% endif %}{% else %}What the association plans to spend this year, and what it saves for big replacements.{% endif %}</p></div></div>
+  {% if money_stands %}<section class="card"><p><strong>{% icon "chart" %} <a href="{% url 'money_stands' %}">Where our money stands</a></strong>: the association's money in charts and plain words, with the years before the portal.</p></section>{% endif %}
   {% if show_budget %}
   <section id="budget" aria-labelledby="budget-h">
     <h2 id="budget-h">Budget</h2>

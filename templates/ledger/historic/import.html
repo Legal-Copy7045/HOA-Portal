@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Historic data · {{ SITE_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs">{% hub_crumb "finance_overview" %}Historic data</div>
+  <div class="page-head"><div><h1>Historic data</h1>
+    <p class="subtitle">The association's figures from before the portal, from the management company's monthly reports, for trends and history. Kept apart from the books.</p></div>
+    <div class="actions"><a class="btn secondary" href="{% url 'historic_howto' %}">{% icon "help" %} How to fill it in</a></div>
+  </div>
+  <div class="alert warning">{% icon "alert" %}<span><strong>{{ unaudited }}.</strong> Historic figures are never entries in the portal's books; every page that shows them says so.{% if last_month %} The historic layer runs to {{ last_month|date:"F Y" }}.{% endif %}</span></div>
+
+  <section class="card">
+    <h2>{% icon "download" %} 1. Get the template</h2>
+    <p>The package is a .zip of CSV files and a manifest (format v2, with its basis; v1 packages are still accepted); the workbook has one sheet per file. Each file holds one example row, which must be deleted before importing.</p>
+    <p class="actions"><a class="btn secondary" href="{% url 'historic_template' 'zip' %}">{% icon "download" %} Package template (.zip)</a>
+      <a class="btn secondary" href="{% url 'historic_template' 'xlsx' %}">{% icon "download" %} Workbook template (.xlsx)</a></p>
+  </section>
+
+  {% if can_upload %}<section class="card">
+    <h2>{% icon "file" %} 2. Upload a package</h2>
+    {% if error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
+    <form method="post" enctype="multipart/form-data" data-busy="Checking the package…">{% csrf_token %}
+      <label for="historic-file">Package or workbook</label>
+      <input id="historic-file" type="file" name="file" accept=".zip,.xlsx,application/zip,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required aria-describedby="historic-file-help"{% if error %} aria-invalid="true"{% endif %}>
+      <p class="help" id="historic-file-help">The .zip package or an Excel .xlsx workbook, up to {{ max_mb }} MB. The manifest is checked (format, version, row counts and SHA-256) and the file scanned for malware; it is kept privately as the evidence of the import.</p>
+      <div class="form-actions"><button type="submit">Upload and preview</button></div>
+    </form>
+    <p class="small muted">Nothing is imported until a board member presses Import on the preview. Importing the same package again adds nothing; a later package that overlaps adds only its new rows.</p>
+  </section>{% endif %}
+
+  <section class="card" id="corrections"><h2>{% icon "pencil" %} Corrections to decide{% if corrections %} <span class="badge-count">{{ corrections|length }}</span>{% endif %}</h2>
+    {% if corrections %}<p class="small muted">A later package gave different figures for these rows. Nothing was overwritten: accept to keep the new figure as a new version (the earlier one stays on record), or reject.</p>
+    <ul class="list">{% for item in corrections %}{% with c=item.c %}<li><div class="grow"><div class="title"><code>{{ c.row_id }}</code> <span class="small muted">({{ c.get_file_display }}, from import #{{ c.batch_id }})</span></div>
+      <ul class="small">{% for name, old, new in item.changes %}<li>{{ name }}: {{ old }} → {{ new }}</li>{% endfor %}</ul>
+      {% if can_decide %}<form method="post" action="{% url 'historic_correction_decide' c.pk %}">{% csrf_token %}
+        <label for="reason-{{ c.pk }}" class="small">Reason (needed to accept)</label>
+        <input id="reason-{{ c.pk }}" name="reason" maxlength="2000">
+        <div class="form-actions"><button type="submit" name="decision" value="accept">{% for_board "Accept" %}</button>
+        <button type="submit" name="decision" value="reject" class="secondary">Reject</button></div></form>{% endif %}
+      </div></li>{% endwith %}{% endfor %}</ul>
+    {% else %}<p class="muted">No corrections waiting.</p>{% endif %}
+  </section>
+
+  <section class="card"><h2>{% icon "clock" %} Imports</h2>
+    {% if batches %}<div class="table-wrap"><table class="stack-sm"><thead><tr><th scope="col">When</th><th scope="col">Period</th><th scope="col" class="num">New</th><th scope="col" class="num">Already imported</th><th scope="col" class="num">Corrections</th><th scope="col" class="num">Not in this export</th><th scope="col">By</th></tr></thead>
+      <tbody>{% for b in batches %}<tr><td class="cell-title"><a href="{% url 'historic_upload' b.upload_id %}">{{ b.committed_at|short_date }}</a></td><td data-label="Period">{{ b.period_start }} to {{ b.period_end }}</td>
+        <td class="num" data-label="New">{{ b.counts.new|default:0 }}</td><td class="num" data-label="Already imported">{{ b.counts.skipped|default:0 }}</td><td class="num" data-label="Corrections">{{ b.counts.changed|default:0 }}</td><td class="num" data-label="Not in this export">{{ b.counts.not_in_export|default:0 }}</td><td data-label="By">{{ b.committed_by.email|default:"System" }}</td></tr>{% endfor %}</tbody></table></div>
+    {% else %}{% include "partials/empty.html" with icon="inbox" title="Nothing imported yet" %}{% endif %}
+  </section>
+
+  <section class="card"><h2>{% icon "file" %} Uploads</h2>
+    {% if uploads %}<ul class="list">{% for u in uploads %}<li><div class="grow"><div class="title"><a href="{% url 'historic_upload' u.pk %}">{{ u.get_kind_display }}, {{ u.period_start }} to {{ u.period_end }}</a></div>
+      <div class="small muted">Uploaded {{ u.uploaded_at|short_date }}{% if u.uploaded_by %} by {{ u.uploaded_by.email }}{% endif %} · {% if u.batch %}imported{% else %}not imported{% endif %} · SHA-256 <code>{{ u.sha256|truncatechars:13 }}</code></div></div></li>{% endfor %}</ul>
+    {% else %}{% include "partials/empty.html" with icon="inbox" title="Nothing uploaded yet" %}{% endif %}
+  </section>
+{% endblock %}

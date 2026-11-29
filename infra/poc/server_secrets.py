@@ -10,8 +10,9 @@ root-only file; never on a command line, never logged.
     pubkey <key file>        the public PEM on stdout
     open <key file>          stdin "v1:<base64>" (sealed in web) -> plaintext on stdout
     scram                    stdin password -> a SCRAM-SHA-256 verifier (Postgres)
-    kit-make <facts json> <backup key file> <env file> <out>
+    kit-make <facts json> <backup key file> <env file> <out> [<read key json>]
                              stdin passphrase; writes the encrypted recovery kit
+                             (with the off-site read-only key when given, D137)
     kit-open <kit file>      stdin passphrase; KEY=value lines on stdout
     passphrase-ok            stdin passphrase; exit 0 when strong enough
 
@@ -48,6 +49,23 @@ MAX_SEALED = 8192
 # backup_mac.py: the MAC key is derived from the backup key with this label.
 _MAC_LABEL = b"oak-creek-portal backup MAC key v2"
 SECRET_KEYS = ("BACKUP_ENCRYPTION_KEY", "CREDENTIALS_KEK")
+# D137: the off-site bucket's read-only access (all or none). Never the
+# write key the server backs up with. kit-open prints them under these .env
+# names, which restore-kit writes on a new server.
+READ_KEYS = {
+    "Off-site bucket": "BACKUP_S3_READ_BUCKET",
+    "Off-site endpoint": "BACKUP_S3_READ_ENDPOINT_URL",
+    "Off-site region": "BACKUP_S3_READ_REGION",
+    "BACKUP_S3_READ_ACCESS_KEY_ID": "BACKUP_S3_READ_ACCESS_KEY_ID",
+    "BACKUP_S3_READ_SECRET_ACCESS_KEY": "BACKUP_S3_READ_SECRET_ACCESS_KEY",  # nosec B105 - a name
+}
+READ_SHAPES = {
+    "BACKUP_S3_READ_BUCKET": r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]",
+    "BACKUP_S3_READ_ENDPOINT_URL": r"https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?",
+    "BACKUP_S3_READ_REGION": r"[a-z0-9-]{1,30}",
+    "BACKUP_S3_READ_ACCESS_KEY_ID": r"[A-Za-z0-9+/=_-]{8,128}",
+    "BACKUP_S3_READ_SECRET_ACCESS_KEY": r"[A-Za-z0-9+/=_-]{16,128}",  # nosec B105 - a pattern
+}
 
 
 class Refused(Exception):
@@ -207,9 +225,45 @@ def _clean_fact(value) -> str:
     return re.sub(r"[^A-Za-z0-9 .:,_()/+-]", "", str(value))[:120]
 
 
-def kit_note(facts: dict, backup_key: str, kek: str) -> str:
+def read_access(raw: dict | None) -> dict:
+    """The read-only access from ``recovery_read_key`` as .env names, every
+    value checked; {} when none was saved (or anything is malformed)."""
+    raw = raw or {}
+    values = {
+        "BACKUP_S3_READ_BUCKET": str(raw.get("bucket") or ""),
+        "BACKUP_S3_READ_ENDPOINT_URL": str(raw.get("endpoint") or "").rstrip("/"),
+        "BACKUP_S3_READ_REGION": str(raw.get("region") or "auto"),
+        "BACKUP_S3_READ_ACCESS_KEY_ID": str(raw.get("access_key_id") or ""),
+        "BACKUP_S3_READ_SECRET_ACCESS_KEY": str(raw.get("secret_access_key") or ""),
+    }
+    if not all(re.fullmatch(READ_SHAPES[k], v) for k, v in values.items()):
+        return {}
+    return values
+
+
+def _read_section(read: dict) -> list[str]:
+    if not read:
+        return [
+            "== Off-site backups: read-only access ==",
+            "Not in this kit: no read-only key was saved on Keys and connections when it was",
+            "made. Save one there (Off-site backups: read-only key), then make a new kit.",
+        ]
+    return [
+        "== Off-site backups: read-only access ==",
+        f"Off-site bucket: {read['BACKUP_S3_READ_BUCKET']}",
+        f"Off-site endpoint: {read['BACKUP_S3_READ_ENDPOINT_URL']}",
+        f"Off-site region: {read['BACKUP_S3_READ_REGION']}",
+        f"BACKUP_S3_READ_ACCESS_KEY_ID: {read['BACKUP_S3_READ_ACCESS_KEY_ID']}",
+        f"BACKUP_S3_READ_SECRET_ACCESS_KEY: {read['BACKUP_S3_READ_SECRET_ACCESS_KEY']}",
+        "  (this key can only list and read the bucket; the key the server writes",
+        "  backups with is not in this kit, on purpose)",
+    ]
+
+
+def kit_note(facts: dict, backup_key: str, kek: str, read: dict | None = None) -> str:
     mac = hmac.new(backup_key.encode(), _MAC_LABEL, hashlib.sha256).hexdigest()
     f = {k: _clean_fact(v) for k, v in facts.items()}
+    read = read or {}
     return "\n".join(
         [
             f"{f.get('site', 'HOA portal')} - recovery kit",
@@ -224,6 +278,8 @@ def kit_note(facts: dict, backup_key: str, kek: str) -> str:
             f"BACKUP_SIGNING_KEY: {mac}",
             "  (derived from the backup encryption key; listed for checking only)",
             f"CREDENTIALS_KEK: {kek}",
+            "",
+            *_read_section(read),
             "",
             "== What these keys open ==",
             "The backup encryption key opens every backup made since it was created, on the",
@@ -241,9 +297,11 @@ def kit_note(facts: dict, backup_key: str, kek: str) -> str:
             "   (the portal's install guide) with a tunnel token for the new server.",
             "2. Sign in, open Server tasks, then Restore from a recovery kit. Upload this kit",
             "   file and type its passphrase: the server puts these keys in place.",
-            "3. On Keys and connections, enter the off-site backup keys (from the",
-            "   password manager) and test them.",
-            "4. Server tasks, then Restore from a backup: pick the newest off-site backup.",
+            "   It puts the off-site read-only key above in place too, so the server can",
+            "   list and fetch the off-site backups.",
+            "3. Server tasks, then Restore from a backup: pick the newest off-site backup.",
+            "4. Check that Keys and connections shows the off-site keys again (they come",
+            "   back with the backup) and test them.",
             "",
             "Store this file (or the encrypted text) in the association's password manager",
             "as a secure note, with the passphrase kept separately.",
@@ -253,16 +311,29 @@ def kit_note(facts: dict, backup_key: str, kek: str) -> str:
 
 
 def kit_secrets(note: str) -> dict:
+    """The kit's keys: both server keys (required) and, when the kit holds
+    them, all five read-only access values (D137; older kits have none)."""
     out = {}
+    read = {}
     for line in note.splitlines():
         for key in SECRET_KEYS:
             if line.startswith(key + ": "):
                 out[key] = line.split(": ", 1)[1].strip()
+        for label, name in READ_KEYS.items():
+            if line.startswith(label + ": "):
+                read[name] = line.split(": ", 1)[1].strip()
     if set(out) != set(SECRET_KEYS):
         raise Refused("The kit does not hold the keys it should.")
     for key, value in out.items():
         if not re.fullmatch(r"[A-Za-z0-9+/=_-]{32,200}", value):
             raise Refused(f"The kit's {key} is not in the expected form.")
+    if read:
+        if set(read) != set(READ_KEYS.values()):
+            raise Refused("The kit's off-site read-only access is incomplete.")
+        for name, value in read.items():
+            if not re.fullmatch(READ_SHAPES[name], value):
+                raise Refused(f"The kit's {name} is not in the expected form.")
+        out.update(read)
     return out
 
 
@@ -287,13 +358,22 @@ def main(argv: list[str]) -> int:
             sys.stdout.write(scram(_stdin_secret()) + "\n")
         elif cmd == "passphrase-ok" and not args:
             return 0 if passphrase_ok(_stdin_secret()) else 1
-        elif cmd == "kit-make" and len(args) == 4:
+        elif cmd == "kit-make" and len(args) in (4, 5):
             facts = json.loads(Path(args[0]).read_text())
             backup_key = Path(args[1]).read_text().strip()
             kek = _env_value(args[2], "CREDENTIALS_KEK")
             if not backup_key or not kek:
                 raise Refused("The backup key or CREDENTIALS_KEK is missing on this server.")
-            note = kit_note(facts, backup_key, kek)
+            raw = {}
+            if len(args) == 5 and Path(args[4]).is_file():
+                try:
+                    raw = json.loads(Path(args[4]).read_text() or "{}")
+                except ValueError:
+                    raw = {}
+            read = read_access(raw if isinstance(raw, dict) else {})
+            if raw and not read:
+                raise Refused("The off-site read-only key saved in the portal is malformed.")
+            note = kit_note(facts, backup_key, kek, read)
             kit_secrets(note)  # the kit must hold what kit-open expects
             armored = encrypt_kit(note, _stdin_secret(), facts.get("made", ""))
             _write_private(Path(args[3]), armored.encode("ascii"))

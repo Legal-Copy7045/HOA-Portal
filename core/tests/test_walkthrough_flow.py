@@ -347,11 +347,12 @@ def test_staff_menu_opens_work_with_waiting_items(rf, w):
     assert work
 
 
-def test_phone_drawer_puts_sign_out_at_the_top():
+def test_phone_drawer_keeps_the_account_block_at_the_bottom():
     from pathlib import Path
 
     css = (Path(__file__).resolve().parents[2] / "static/css/site.css").read_text()
-    assert ".sidebar .sidebar-foot { order: -1;" in css
+    assert ".sidebar .sidebar-foot { order: -1;" not in css
+    assert "position: sticky" not in css.split(".sidebar-foot {", 1)[1].split("}", 1)[0]
 
 
 # --- Accounting setup (owner request 2026-11-26) -----------------------------------------------

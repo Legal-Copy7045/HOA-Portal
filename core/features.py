@@ -348,6 +348,33 @@ FEATURES: list[Feature] = [
         "funds below zero and more. The board reviews each finding.",
         {"anomalies", "anomaly_detail"},
     ),
+    # --- Historic data (D129) and finance insights (D130) ---
+    _f(
+        "historic_import",
+        "Historic data",
+        "Bring in the association's figures from before the portal (management company "
+        "reports) for trends and history: a template, a preview with checks, re-imports "
+        "that add only new rows, and corrections the board accepts or rejects. Kept apart "
+        "from the books and marked unaudited.",
+        {
+            "historic_import",
+            "historic_upload",
+            "historic_upload_action",
+            "historic_upload_file",
+            "historic_correction_decide",
+            "historic_template",
+            "historic_howto",
+        },
+    ),
+    _f(
+        "finance_insights",
+        "Finance insights",
+        "Where our money stands for owners (cash, reserve, money in and out, spending "
+        "against the budget, the reserve over time, in charts and plain words, association "
+        "totals only) and a board page of trends: seasonal budget tracking, collections, "
+        "the reserve path, year over year, cost per home and cash runway.",
+        {"money_stands", "finance_insights", "finance_insights_flag"},
+    ),
     # --- Finance gaps (D75-D78) ---
     _f(
         "special_assessments",

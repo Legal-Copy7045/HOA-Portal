@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Finance insights · {{ SITE_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs">{% hub_crumb "finance_overview" %}Finance insights</div>
+  <div class="page-head"><div><h1>Finance insights</h1>
+    <p class="subtitle">Trends for the board: the budget through the seasons, collections, the reserve path, year over year, cost per home and cash runway.</p></div>
+    <div class="actions"><a class="btn secondary" href="{% url 'money_stands' %}">What owners see</a></div></div>
+  {% if sources.historic %}<div class="alert warning">{% icon "alert" %}<span>Figures up to {{ sources.historic_end|date:"F Y" }} are <strong>{{ unaudited|lower }}</strong> (<a href="{% url 'historic_import' %}">Historic data</a>); from {% if sources.live_start %}{{ sources.live_start|date:"F Y" }}{% else %}go-live{% endif %} they are the portal's books.</span></div>{% endif %}
+  {% if basis_line %}<div class="alert {% if sources.mixed %}warning{% else %}info{% endif %}" id="basis-line">{% icon "info" %}<span>{{ basis_line }}</span></div>{% endif %}
+  {% if anomalies %}<div class="alert info">{% icon "info" %}<span>Findings to look at: {% for a in anomalies %}<a href="{{ a.url }}">{{ a.label }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.</span></div>{% endif %}
+
+  <div class="grid grid-4">
+    <div class="stat"><div class="label">Cash runway</div><div class="value">{% if runway.months is not None %}{{ runway.months }} months{% else %}–{% endif %}</div><div class="hint">{{ runway.cash|cents }} operating cash at {{ runway.avg_spending|cents }} a month (last 6 months)</div></div>
+    <div class="stat"><div class="label">Reserve at year end</div><div class="value">{% if reserve_forecast %}{{ reserve_forecast.year_end|cents }}{% else %}–{% endif %}</div><div class="hint">{% if reserve_forecast %}Forecast at {{ reserve_forecast.per_month|cents }} a month{% else %}Not enough months yet{% endif %}</div></div>
+    <div class="stat"><div class="label">Homes paid up</div><div class="value">{% if collections %}{{ collections.homes_paid }} of {{ collections.homes_total }}{% else %}–{% endif %}</div><div class="hint">At the last month end</div></div>
+    <div class="stat{% if surplus < 0 %} tone-warning{% endif %}"><div class="label">Operating {% if surplus < 0 %}deficit{% else %}surplus{% endif %}</div><div class="value">{{ surplus|cents }}</div><div class="hint">{{ fiscal_year }} through {{ through|date:"F" }}</div></div>
+  </div>
+
+  <section class="card" aria-labelledby="seasonal-h"><h2 id="seasonal-h">Budget through the year, {{ fiscal_year }}</h2>
+    <p class="small muted">Each category's spending month by month against its budget for that month{% if budget_source == "historic" %} (historic budget, unaudited){% elif not budget_source %} (no budget for this year){% endif %}.</p>
+    {% if seasonal_expense %}<div class="table-wrap"><table class="dense stack-sm"><thead><tr><th scope="col">Category</th><th scope="col" class="num">Spent so far</th><th scope="col" class="num">Budget so far</th><th scope="col" class="num">Year's budget</th><th scope="col">Compared</th></tr></thead>
+      <tbody>{% for r in seasonal_expense %}<tr><td class="cell-title">{{ r.label }}</td><td class="num" data-label="Spent so far">{{ r.actual|cents }}</td><td class="num" data-label="Budget so far">{{ r.budget_ytd|cents }}</td><td class="num" data-label="Year's budget">{{ r.annual|cents }}</td><td data-label="Compared"><span class="status {% if r.over %}tone-warning{% elif r.annual %}tone-success{% else %}tone-neutral{% endif %}">{{ r.status }}</span></td></tr>{% endfor %}</tbody></table></div>
+    <details><summary>Month by month, spent and budgeted</summary><div class="table-wrap"><table class="dense stack-sm"><thead><tr><th scope="col">Category</th>{% for l in fy_labels %}<th scope="col" class="num">{{ l }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for r in seasonal_expense %}<tr><td class="cell-title">{{ r.label }}</td>{% for v in r.months %}<td class="num" data-label="{{ forloop.counter }}">{{ v|cents }}</td>{% endfor %}</tr><tr><td class="small muted">Budget</td>{% for v in r.planned %}<td class="num small muted" data-label="Budget {{ forloop.counter }}">{{ v|cents }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div></details>
+    {% else %}<p class="muted">No spending or budget for this year yet.</p>{% endif %}
+    {% if seasonal_income %}<h3>Regular income</h3><div class="table-wrap"><table class="dense stack-sm"><thead><tr><th scope="col">Account</th><th scope="col" class="num">So far</th><th scope="col" class="num">Budget so far</th><th scope="col">Compared</th></tr></thead>
+      <tbody>{% for r in seasonal_income %}<tr><td class="cell-title">{{ r.label }}</td><td class="num" data-label="So far">{{ r.actual|cents }}</td><td class="num" data-label="Budget so far">{{ r.budget_ytd|cents }}</td><td data-label="Compared">{{ r.status }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+  </section>
+
+  <section class="card" aria-labelledby="coll-h"><h2 id="coll-h">Collections</h2>
+    {% if collection_rows %}{{ chart_collections }}
+      <details><summary>Show as a table</summary><div class="table-wrap"><table class="dense stack-sm"><thead><tr><th scope="col">Month</th><th scope="col" class="num">Homes paid up</th><th scope="col" class="num">Prepaid credit</th><th scope="col" class="num">Owed</th><th scope="col">Source</th></tr></thead>
+        <tbody>{% for r in collection_rows %}<tr><td class="cell-title">{{ r.month|date:"F Y" }}</td><td class="num" data-label="Homes paid up">{{ r.paid }} of {{ r.total }} ({{ r.percent }}%)</td><td class="num" data-label="Prepaid credit">{{ r.prepaid_total|cents }}{% if r.prepaid_homes is not None %} ({{ r.prepaid_homes }} home{{ r.prepaid_homes|pluralize }}){% endif %}</td><td class="num" data-label="Owed">{{ r.owed_total|cents }}</td><td data-label="Source">{% if r.source == "historic" %}Unaudited{% else %}Portal books{% endif %}, {{ r.basis|lower }}</td></tr>{% endfor %}</tbody></table></div></details>
+    {% else %}<p class="muted">No collection figures yet.</p>{% endif %}
+  </section>
+
+  <section class="card" aria-labelledby="path-h"><h2 id="path-h">Reserve path</h2>
+    {% if chart_reserve_path %}{{ chart_reserve_path }}{% endif %}
+    {% if reserve_forecast %}<p>At the last six months' pace ({{ reserve_forecast.per_month|cents }} a month), the reserve fund ends the year at about <strong>{{ reserve_forecast.year_end|cents }}</strong>{% if reserve_minimum is not None %}{% if reserve_forecast.below_minimum %}, <strong>below</strong> the minimum of {{ reserve_minimum|cents }}{% else %}, above the minimum of {{ reserve_minimum|cents }}{% endif %}{% endif %}.</p>{% endif %}
+    {% if reserve_minimum is None %}<p class="small muted">No reserve minimum is set, so none is drawn.</p>{% endif %}
+  </section>
+
+  <section class="card" aria-labelledby="yoy-h"><h2 id="yoy-h">Year over year</h2>
+    {% if year_list %}<div class="table-wrap"><table class="dense stack-sm"><thead><tr><th scope="col">Spending</th>{% for y in year_list %}<th scope="col" class="num">{{ y }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for r in yoy.expense %}<tr><td class="cell-title">{{ r.label }}</td>{% for v in r.values %}<td class="num" data-label="{{ forloop.counter }}">{{ v|cents }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
+      <div class="table-wrap"><table class="dense stack-sm"><thead><tr><th scope="col">Regular income</th>{% for y in year_list %}<th scope="col" class="num">{{ y }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for r in yoy.income %}<tr><td class="cell-title">{{ r.label }}</td>{% for v in r.values %}<td class="num" data-label="{{ forloop.counter }}">{{ v|cents }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
+      {% if yoy.one_off %}<div class="table-wrap"><table class="dense stack-sm"><thead><tr><th scope="col">One-off income</th>{% for y in year_list %}<th scope="col" class="num">{{ y }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for r in yoy.one_off %}<tr><td class="cell-title">{{ r.label }}</td>{% for v in r.values %}<td class="num" data-label="{{ forloop.counter }}">{{ v|cents }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>{% endif %}
+      <p class="small muted" id="yoy-basis">Basis by year: {% for y in years %}{{ y.fiscal_year }} {{ y.basis }}{% if y.mixed_basis %} (bases differ within the year){% endif %}{% if not forloop.last %}; {% endif %}{% endfor %}.</p>
+      <h3>Cost per home per month</h3>
+      <ul>{% for c in cost_per_home %}<li>{{ c.fiscal_year }}: {% if c.per_home_month is not None %}{{ c.per_home_month|cents }}{% else %}–{% endif %} ({{ c.months }} month{{ c.months|pluralize }}, {{ homes }} homes)</li>{% endfor %}</ul>
+    {% else %}<p class="muted">No figures yet.</p>{% endif %}
+  </section>
+
+  <section class="card" aria-labelledby="oneoff-h"><h2 id="oneoff-h">One-off income</h2>
+    <p class="small muted">Income that does not repeat (an initiation fee, an insurance payout) is shown apart, so the trends read true.</p>
+    {% if one_off %}<p>Shown as one-off: {{ one_off|join:", " }}.</p>{% endif %}
+    {% if can_flag and income_accounts %}<form method="post" action="{% url 'finance_insights_flag' %}" class="form-grid">{% csrf_token %}
+      <div class="field"><label for="flag-account">Income account</label><select id="flag-account" name="account">{% for a in income_accounts %}<option value="{{ a }}">{{ a }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="flag-kind">Show it as</label><select id="flag-kind" name="one_off"><option value="1">One-off</option><option value="0">Regular</option></select></div>
+      <div class="form-actions"><button type="submit" class="secondary">{% for_board "Save" %}</button></div></form>{% endif %}
+  </section>
+{% endblock %}

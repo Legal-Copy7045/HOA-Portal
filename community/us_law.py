@@ -437,6 +437,10 @@ NO_SPECIFIC_LAW: dict[str, str] = {
     "records detailed enough for resale certificates (68 Pa.C.S. § 5316).",
     "monitoring": "No specific law sets how early the server's disk warning comes; it is an "
     "operations choice.",
+    # D129: the association's own records of earlier years (the Act's records
+    # and annual-accounting duties are on the books and governance steps).
+    "history": "No specific law governs bringing in figures from before the portal; they are "
+    "kept as unaudited history, never as the association's books.",
 }
 
 

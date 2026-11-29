@@ -12,6 +12,9 @@ class LedgerConfig(AppConfig):
         from ledger.books.audit_actions import register_all
 
         register_all()  # books and close (D69-D71)
+        from ledger.historic.audit_actions import register_all as historic_actions
+
+        historic_actions()  # historic data and finance insights (D129, D130)
         from ledger.allocation import on_entry_saved
         from ledger.models import LedgerEntry
 

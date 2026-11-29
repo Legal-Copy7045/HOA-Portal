@@ -3,6 +3,7 @@ Backups health check."""
 
 import datetime
 import io
+import re
 from pathlib import Path
 
 import pytest
@@ -67,7 +68,7 @@ class FakeBucket:
 def bucket(settings, monkeypatch):
     settings.BACKUP_S3_BUCKET = "oak-creek-backups"
     fake = FakeBucket()
-    monkeypatch.setattr(offsite, "_client", lambda: fake)
+    monkeypatch.setattr(offsite, "_client", lambda read_only=False: fake)
     return fake
 
 
@@ -227,7 +228,7 @@ def test_scripts_record_backups_and_drill_from_offsite():
 
 def test_the_version_label_goes_off_site_and_is_shown_sanitised():
     backup = (POC / "backup.sh").read_text()
-    assert "HMAC-SHA256 APP_VERSION; do" in backup
+    assert re.search(r"for f in [^;]*HMAC-SHA256 APP_VERSION[^;]*; do", backup)
     drill = (POC / "restore-drill.sh").read_text()
     assert '--name "$REMOTE-APP_VERSION"' in drill and "|| rm -f" in drill
     assert "tr -cd 'a-z0-9.-'" in drill and "${VERSION:-unknown}" in drill

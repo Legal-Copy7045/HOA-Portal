@@ -123,6 +123,9 @@ class Service:
     # for the two email services; the method is chosen explicitly ("Use this
     # for sending", 0.48.0), never as a side effect of saving keys.
     method: str = ""
+    # The test must pass: no "save anyway" (the off-site read-only key, D137:
+    # a key that can write is refused, whatever the person ticks).
+    must_pass: bool = False
 
     def field(self, name: str) -> Field:
         return next(f for f in self.fields if f.name == name)
@@ -331,6 +334,34 @@ SERVICES: tuple[Service, ...] = (
         # board must see before it applies (D136).
         approval=True,
         endpoint=("BACKUP_S3_ENDPOINT_URL", "BACKUP_S3_BUCKET", "BACKUP_S3_ACCESS_KEY_ID"),
+    ),
+    # D137: the off-site bucket's read-only key, for the recovery kit and
+    # the quarterly disaster recovery test. Never the write key above.
+    Service(
+        "offsite_readonly",
+        "Off-site backups: read-only key",
+        "A second key for the off-site backup bucket that can only list and read it. The "
+        "recovery kit carries it (with the bucket's name and endpoint), so a new server can "
+        "fetch the newest backup, and the quarterly disaster recovery test restores with it. "
+        "The test proves it can read and cannot write; a key that can write is refused.",
+        (
+            Field(
+                "BACKUP_S3_READ_ACCESS_KEY_ID",
+                "Read-only access key ID",
+                TEXT,
+                "Cloudflare R2: Manage API tokens, Object Read only, for the backup bucket "
+                "alone. Not the key above.",
+                max_length=128,
+            ),
+            Field(
+                "BACKUP_S3_READ_SECRET_ACCESS_KEY",
+                "Read-only secret access key",
+                SECRET,
+                max_length=128,
+            ),
+        ),
+        must_pass=True,
+        endpoint=("BACKUP_S3_READ_ACCESS_KEY_ID",),
     ),
     Service(
         "file_store_r2",
@@ -1064,6 +1095,20 @@ def save(
             reason="rate_limited",
         )
         raise CredentialError("Too many changes in the last hour. Try again later.")
+    if service.must_pass and (test is None or not test.ok):
+        # No "save anyway" here (D137): e.g. a backup key that can write.
+        _audit(
+            "system.credential_refused",
+            actor,
+            request,
+            "denied",
+            service=service_key,
+            reason=(test.code if test is not None else "not_tested")[:40],
+        )
+        raise CredentialError(
+            "Nothing was saved: "
+            + (test.words if test is not None else "the key must pass its test first.")
+        )
     if test is not None and not test.ok and not saved_anyway:
         raise CredentialError("The test failed, so nothing was saved: " + test.words)
     clean = {k: v for k, v in values.items() if k in service.names and v not in (None, "")}

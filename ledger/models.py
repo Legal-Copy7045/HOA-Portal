@@ -1244,6 +1244,10 @@ from ledger.bankfeeds.models import *  # noqa: E402, F403
 # --- Books and close (D69-D71): ledger/books/models.py ---------------------------------
 from ledger.books.models import *  # noqa: E402, F403
 
+# Historic data (D129) and finance insights flags (D130): their own module, a
+# separate layer that is never part of the live books.
+from ledger.historic.models import *  # noqa: E402, F403
+
 # Release 0.49.0: financial anomaly checks (D106), budget versions and the
 # reserve minimum (D115).
 from ledger.models_anomalies import *  # noqa: E402, F403

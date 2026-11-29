@@ -450,6 +450,13 @@ def _reboot_required():
     return True, detail
 
 
+def _dr_test():
+    """The quarterly disaster recovery test (D137, core/dr_test.py)."""
+    from core import dr_test
+
+    return dr_test.health()
+
+
 CHECKS = [
     ("database", "Database", _database),
     ("worker", "Background worker", _worker),
@@ -463,6 +470,7 @@ CHECKS = [
     ("email_delivery", "Email delivery reports", _email_delivery),
     ("bounce_mailbox", "Bounce mailbox", _bounce_mailbox),
     ("backups", "Backups", _backups),
+    ("dr_test", "Disaster recovery test", _dr_test),
     ("memory", "Server memory", _memory),
     ("tunnel_network", "Tunnel network", _tunnel_network),
     ("egress_firewall", "Outbound firewall", _egress_firewall),

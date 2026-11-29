@@ -51,12 +51,10 @@
     <div class="main">
       {% if nav.mode == "board" %}<div class="mode-bar" aria-hidden="true" data-testid="mode-bar"></div>{% endif %}
       <header class="topbar">
-        <button type="button" class="menu-button" data-nav-toggle aria-controls="sidebar" aria-expanded="false">{% icon "menu" %}<span>Menu</span></button>
-        <a class="brand" href="{% url 'home' %}">{% site_logo_img 30 %}{% if not site_logo.includes_name %}<span>{{ SITE_NAME }}</span>{% endif %}</a>
+        <button type="button" class="menu-button" data-nav-toggle aria-controls="sidebar" aria-expanded="false" aria-label="Menu">{% icon "menu" %}</button>
+        <a class="brand" href="{% url 'home' %}" aria-label="{{ SITE_NAME }}">{% site_logo_img 30 %}</a>
         {# WP-002: the phone chip names where it goes ("Switch to Board" / "Switch to Homeowner"), in that side's colour, with that side's count of items that need you. #}
-        {% if nav.mode_info %}{% with m=nav.mode_info %}<form method="post" action="{% url 'ui_mode' %}" class="mode-chip-form">{% csrf_token %}<input type="hidden" name="next" value="{{ m.next }}"><button type="submit" name="mode" value="{{ m.other_side }}" class="mode-chip{% if m.other_side == 'home' %} mode-chip-home{% endif %}" data-testid="mode-chip" aria-label="Switch to {{ m.other_label }} Mode{% if m.other_count %}: {{ m.other_count }} need{{ m.other_count|pluralize:'s,' }} you there{% endif %}. Now in {% if nav.mode == 'board' %}{{ m.board_label }}{% else %}Homeowner{% endif %} Mode.">{% if m.other_side == 'home' %}{% icon "home" %}{% else %}{% icon "shield" %}{% endif %}<span class="mode-chip-text"><span class="mode-chip-verb">Switch to</span><span class="mode-chip-to">{{ m.other_label }}</span></span>{% if m.other_count %}<span class="mode-dot{% if m.other_urgent %} urgent{% endif %}" data-testid="mode-dot">{{ m.other_count }}</span>{% endif %}</button></form>{% endwith %}{% endif %}
-        <a class="topbar-search" href="{% url 'search' %}">{% icon "search" %}<span class="sr-only">Search</span></a>
-        {% feature_on "help" as help_on %}{% if help_on and user|can:"help.view" %}<a class="topbar-help" href="{% url 'help' %}">{% icon "help" %}<span class="sr-only">Help</span></a>{% endif %}
+        {% if nav.mode_info %}{% with m=nav.mode_info %}<form method="post" action="{% url 'ui_mode' %}" class="mode-chip-form">{% csrf_token %}<input type="hidden" name="next" value="{{ m.next }}"><button type="submit" name="mode" value="{{ m.other_side }}" class="mode-chip{% if m.other_side == 'home' %} mode-chip-home{% endif %}" data-testid="mode-chip" title="Switch to {{ m.other_label }} Mode" aria-label="Switch to {{ m.other_label }} Mode{% if m.other_count %}: {{ m.other_count }} need{{ m.other_count|pluralize:'s,' }} you there{% endif %}. Now in {% if nav.mode == 'board' %}{{ m.board_label }}{% else %}Homeowner{% endif %} Mode.">{% if m.other_side == 'home' %}{% icon "home" %}{% else %}{% icon "shield" %}{% endif %}<span class="mode-chip-to">{{ m.other_label }}</span>{% if m.other_count %}<span class="mode-dot{% if m.other_urgent %} urgent{% endif %}" data-testid="mode-dot">{{ m.other_count }}</span>{% endif %}</button></form>{% endwith %}{% endif %}
       </header>
       <main id="main" class="content{% if nav.board_page and not own_matter %} board-page{% endif %} {% block content_class %}{% endblock %}">
         {% if nav.board_page and not own_matter %}{# D64: a work-section page; derived from the menu (core.navigation.build), never per template. static/js/app.js moves the badge beside the page's heading. D65: a page about the viewer's own matter (views pass own_matter) is the homeowner's context, so no badge. WP-004: the notice of items needing you on the other side joins this line, so a board page has one banner above its title. #}
@@ -82,7 +80,7 @@
 {% if user.is_authenticated and nav %}
       </main>
     </div>
-    {% if nav.tabbar %}<nav class="tabbar" aria-label="Quick links">{% for t in nav.tabbar %}<a href="{{ t.url }}"{% if t.current or request.resolver_match.url_name == t.name %} aria-current="true"{% endif %}>{% icon t.icon %}<span>{{ t.label }}</span>{% if t.count %}<span class="badge-count">{{ t.count }}<span class="sr-only"> waiting on you</span></span>{% endif %}</a>{% endfor %}<button type="button" data-nav-toggle aria-controls="sidebar" aria-expanded="false">{% icon "menu" %}<span>Menu</span></button></nav>{% endif %}
+    <nav class="tabbar" aria-label="Quick links">{% for t in nav.tabbar %}<a href="{{ t.url }}"{% if t.current or request.resolver_match.url_name == t.name %} aria-current="true"{% endif %}>{% icon t.icon %}<span>{{ t.label }}</span>{% if t.count %}<span class="badge-count">{{ t.count }}<span class="sr-only"> waiting on you</span></span>{% endif %}</a>{% endfor %}<button type="button" data-nav-toggle aria-controls="sidebar" aria-expanded="false">{% icon "menu" %}<span>Menu</span></button></nav>
   </div>
 {% else %}
     </div>

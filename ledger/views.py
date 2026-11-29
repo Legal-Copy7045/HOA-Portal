@@ -1165,6 +1165,7 @@ def owner_budget(request):
             {
                 **owner_finance.context(request),
                 "kinds": [("income", "Money in"), ("expense", "Money out")],
+                "money_stands": _money_stands_link(request),
             },
         )
     show_budget = features.enabled("owner_budget", request)
@@ -1190,7 +1191,17 @@ def owner_budget(request):
             # The annual accounting of closed fiscal years (D71): the figures
             # the Declaration has owners receive; nothing per home.
             "annual_accounting": _owner_annual_accounting(request),
+            "money_stands": _money_stands_link(request),
         },
+    )
+
+
+def _money_stands_link(request) -> bool:
+    """Where our money stands (D130) opens from here (its menu home)."""
+    from core import features
+
+    return features.enabled("finance_insights", request) and policy.can(
+        request.user, "insights.view_owner"
     )
 
 

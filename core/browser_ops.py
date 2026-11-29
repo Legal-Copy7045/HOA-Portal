@@ -114,6 +114,10 @@ def offered_problem(kind: str) -> str:
         return file_store.move_problem("local")
     if kind == Kind.FILES_REMOVE_LOCAL:
         return file_store.move_problem("remove_local")
+    if kind == Kind.DR_TEST:
+        from core import dr_test
+
+        return dr_test.preflight_problem()
     return ""
 
 

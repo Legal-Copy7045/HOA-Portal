@@ -4,6 +4,7 @@
 {% block content %}
   <div class="page-head"><div><h1>Budget and reserves</h1>
     <p class="subtitle">The association's money in two views: what is in the operating and reserve funds, and how this year is going against the budget.</p></div></div>
+  {% if money_stands %}<section class="card"><p><strong>{% icon "chart" %} <a href="{% url 'money_stands' %}">Where our money stands</a></strong>: the association's money in charts and plain words, with the years before the portal.</p></section>{% endif %}
   <section id="funds" aria-labelledby="funds-h">
     <h2 id="funds-h">Operating and reserve</h2>
     <p class="muted small">{% if funds.closed %}At the end of {{ funds.as_of|date:"F Y" }} (books closed).{% else %}As of {{ funds.as_of|date:"F j, Y" }}: not a closed month, so figures may still change.{% endif %}</p>

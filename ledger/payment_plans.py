@@ -41,7 +41,7 @@ from django.utils import timezone
 import ledger.finance_gaps_audit  # noqa: F401  (registers the audit actions)
 from audit.services import record_event
 from community.rules import rule, rule_with_citation
-from core import conflicts
+from core import capacity, conflicts
 from core.money import format_cents
 from core.policy import SYSTEM, can, require, roles_for
 from core.scoping import internal, system_access
@@ -312,11 +312,15 @@ def prepare(
     return plan
 
 
-def _event(plan, kind, *, actor, note=""):
+def _event(plan, kind, *, actor, note="", signed_as=None):
     try:
         with transaction.atomic():
             return PaymentPlanEvent.objects.create(
-                plan=plan, kind=kind, by=_user(actor), note=(note or "")[:300]
+                plan=plan,
+                kind=kind,
+                by=_user(actor),
+                note=(note or "")[:300],
+                **(signed_as.fields() if signed_as else {}),
             )
     except IntegrityError as exc:
         raise PaymentPlanError("That was already recorded.") from exc
@@ -409,7 +413,10 @@ def acknowledge(plan: PaymentPlan, *, actor, request=None) -> PaymentPlanEvent:
     refuse_if_locked(actor, "agree to a payment plan", PaymentPlanError)
     if status(plan) not in ("proposed", "active"):
         raise PaymentPlanError("This plan has ended.")
-    event = _event(plan, PlanEventKind.ACKNOWLEDGED, actor=actor)
+    with system_access("payment plan home"):
+        lot = plan.lot
+    signed_as = capacity.for_home(capacity.person_of(actor), lot) or capacity.owner_of(lot.label)
+    event = _event(plan, PlanEventKind.ACKNOWLEDGED, actor=actor, signed_as=signed_as)
     record_event(
         "payment_plan.acknowledged",
         actor=actor,

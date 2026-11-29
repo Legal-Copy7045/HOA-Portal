@@ -797,6 +797,10 @@ def items_for(user) -> list[Item]:
         from ledger.special_assessments import board_items as sa_items
 
         out.extend(sa_items(user))
+    # Historic data (D129): corrections from a later package to decide.
+    from ledger.historic.services import board_items as historic_items
+
+    out.extend(historic_items(user))
     if _features.enabled("payment_plans") and can(user, "collections.manage"):
         from ledger.payment_plans import board_items as plan_items
 

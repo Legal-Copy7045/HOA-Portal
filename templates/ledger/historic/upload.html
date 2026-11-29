@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Historic data preview · {{ SITE_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs">{% hub_crumb "finance_overview" %}<a href="{% url 'historic_import' %}">Historic data</a> / Preview</div>
+  <div class="page-head"><div><h1>Historic data preview</h1>
+    <p class="subtitle">{{ record.get_kind_display }}, {{ record.period_start }} to {{ record.period_end }}{% if record.manifest.source %} · {{ record.manifest.source }}{% endif %} · format version {{ record.manifest.version|default:1 }}{% if view %}, {{ view.basis_label|lower }}{% endif %}. Uploaded {{ record.uploaded_at|short_date }}{% if record.uploaded_by %} by {{ record.uploaded_by.email }}{% endif %}.</p></div>
+    {% if scan_ok %}<div class="actions"><a class="btn secondary" href="{% url 'historic_upload_file' record.pk %}">{% icon "download" %} The file as uploaded</a></div>{% endif %}
+  </div>
+  <ol class="steps" aria-label="Importing historic data"><li>Upload</li><li{% if not view.batch %} class="current" aria-current="step"{% endif %}>Check and map</li><li{% if view.batch %} class="current" aria-current="step"{% endif %}>Import</li></ol>
+  <div class="alert warning">{% icon "alert" %}<span><strong>{{ unaudited }}.</strong> These figures go into the historic layer, never into the portal's books.</span></div>
+
+  {% if not scan_ok %}<section class="card"><h2>Malware check</h2>
+    <p>The file has not passed the malware check (result: {{ scan }}), so it cannot be previewed.</p>
+    {% if can_upload %}<form method="post" action="{% url 'historic_upload_action' record.pk %}">{% csrf_token %}<input type="hidden" name="do" value="rescan"><button type="submit" class="secondary">Check again</button></form>{% endif %}
+  </section>
+  {% elif read_error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ read_error }}</span></div>
+  {% else %}
+
+  {% if view.batch %}<div class="alert info">{% icon "check-circle" %}<span>Imported {{ view.batch.committed_at|short_date }}{% if view.batch.committed_by %} by {{ view.batch.committed_by.email }}{% endif %}: {{ view.batch.counts.new|default:0 }} new, {{ view.batch.counts.skipped|default:0 }} already imported, {{ view.batch.counts.changed|default:0 }} correction{{ view.batch.counts.changed|default:0|pluralize }}, {{ view.batch.counts.not_in_export|default:0 }} not in this export. The figures below are as the package gives them.</span></div>{% endif %}
+  <div class="alert {% if summary.after and summary.after != summary.noted %}warning{% else %}info{% endif %}" id="difference-summary">{% icon "info" %}<span><strong>{{ summary.text }}.</strong> {{ view.basis_label }}{% if view.basis == "not_stated" %} (a version 1 package: no reconciling items, so every difference is unexplained){% endif %}. Each fund's month is counted once; <a href="#bank-h">bank against books</a> below.</span></div>
+  {% if view.same_file_imported %}<div class="alert info">{% icon "info" %}<span>This exact file was imported before ({{ view.same_file_imported.committed_at|short_date }}). Importing it again adds nothing.</span></div>{% endif %}
+
+  <section class="card" aria-labelledby="outcomes-h"><h2 id="outcomes-h">What importing would do</h2>
+    <div class="grid grid-4">
+      <div class="stat tone-success"><div class="label">New</div><div class="value">{{ totals.new }}</div><div class="hint">rows added</div></div>
+      <div class="stat"><div class="label">Already imported</div><div class="value">{{ totals.skipped }}</div><div class="hint">same values, skipped</div></div>
+      <div class="stat{% if totals.changed %} tone-warning{% endif %}"><div class="label">Changed</div><div class="value">{{ totals.changed }}</div><div class="hint">corrections for the board{% if totals.pending %}; {{ totals.pending }} already waiting{% endif %}</div></div>
+      <div class="stat"><div class="label">Not in this export</div><div class="value">{{ totals.not_in_export }}</div><div class="hint">kept; nothing is deleted</div></div>
+    </div>
+    <div class="table-wrap"><table class="dense stack-sm"><thead><tr><th scope="col">File</th><th scope="col" class="num">New</th><th scope="col" class="num">Already imported</th><th scope="col" class="num">Changed</th><th scope="col" class="num">Not in this export</th></tr></thead>
+      <tbody>{% for name, o in view.outcomes.items %}<tr><td class="cell-title"><code>{{ name }}.csv</code></td><td class="num" data-label="New">{{ o.new }}</td><td class="num" data-label="Already imported">{{ o.skipped }}</td><td class="num" data-label="Changed">{{ o.changed }}</td><td class="num" data-label="Not in this export">{{ o.not_in_export }}</td></tr>{% endfor %}</tbody></table></div>
+  </section>
+
+  {% if problems %}<section class="card" aria-labelledby="problems-h"><h2 id="problems-h">{% icon "alert" %} {{ problem_count }} problem{{ problem_count|pluralize }} to fix</h2>
+    <p>Fix them in the source or the exporter and upload the package again; a package with problems cannot be imported.</p>
+    <ul class="small">{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul>
+    {% if problem_count > problems|length %}<p class="small muted">And {{ problem_count|add:"-200" }} more.</p>{% endif %}
+  </section>{% endif %}
+  {% for w in view.package.warnings %}<div class="alert warning">{% icon "alert" %}<span>{{ w }}</span></div>{% endfor %}
+  {% for n in view.notes %}<div class="alert info">{% icon "info" %}<span>{{ n }}</span></div>{% endfor %}
+
+  <section class="card" aria-labelledby="checks-h"><h2 id="checks-h">Checks</h2>
+    <ul class="list">{% for c in view.checks %}<li><div class="grow"><div class="title">{% if c.ok %}<span class="status tone-success">Passed</span>{% else %}<span class="status tone-warning">Look at this</span>{% endif %} {{ c.title }}</div>
+      <div class="small muted">{{ c.detail }}</div>
+      {% if c.items %}<ul class="small">{% for a, b, amount in c.items %}<li>{{ a }} · {{ b }}{% if amount is not None %}: {{ amount|cents }}{% endif %}</li>{% endfor %}</ul>{% endif %}</div></li>{% endfor %}
+      {% if view.go_live %}<li><div class="grow"><div class="title">{% if view.go_live.ok %}<span class="status tone-success">Passed</span>{% elif view.go_live.ok is None %}<span class="status tone-neutral">Not yet</span>{% else %}<span class="status tone-warning">Look at this</span>{% endif %} Opening balances at go-live</div>
+        <div class="small muted">{{ view.go_live.detail }}{% if view.go_live.books_start %} The books start on {{ view.go_live.books_start|date:"F j, Y" }}.{% endif %}</div>
+        {% if view.go_live.rows %}<ul class="small">{% for r in view.go_live.rows %}<li>{{ r.fund|capfirst }}: last historic month {{ r.historic|cents|default:"(none)" }}, books' opening {{ r.opening|cents }}{% if r.difference %}, difference {{ r.difference|cents }}{% endif %}</li>{% endfor %}</ul>{% endif %}
+        {% for n in view.go_live.notes %}<p class="small">{{ n }}</p>{% endfor %}</div></li>{% endif %}
+    </ul>
+  </section>
+
+  <section class="card" aria-labelledby="months-h"><h2 id="months-h">Month by month</h2>
+    <p class="small muted">Income, spending, transfers and closing bank balance per fund, as the package gives them. A difference is the closing balance against the opening plus the month's money in and out.</p>
+    <div class="table-wrap"><table class="dense stack-sm"><thead><tr><th scope="col">Month</th>{% for f in funds %}<th scope="col" class="num">{{ f|capfirst }} income</th><th scope="col" class="num">{{ f|capfirst }} spending</th><th scope="col" class="num">{{ f|capfirst }} transfers</th><th scope="col" class="num">{{ f|capfirst }} closing</th>{% endfor %}</tr></thead>
+      <tbody>{% for row in view.months %}<tr><td class="cell-title">{{ row.month|date:"M Y" }}</td>{% for f, cell, d in row.cells %}
+        <td class="num" data-label="{{ f|capfirst }} income">{{ cell.income|cents }}</td><td class="num" data-label="{{ f|capfirst }} spending">{{ cell.expense|cents }}</td>
+        <td class="num" data-label="{{ f|capfirst }} transfers">{% if cell.transfer_in %}+{{ cell.transfer_in|cents }}{% endif %}{% if cell.transfer_out %} −{{ cell.transfer_out|cents }}{% endif %}</td>
+        <td class="num{% if cell.closing is not None and cell.closing < 0 %} tone-danger{% endif %}" data-label="{{ f|capfirst }} closing">{{ cell.closing|cents }}{% if d and d.status != "reconciled" %} <span class="status {% if d.status == "noted" %}tone-neutral{% else %}tone-warning{% endif %}" title="Bank against books">{{ d.label }}{% if d.status == "noted" %} (noted){% endif %}</span>{% elif d and d.differs_before %} <span class="status tone-success" title="Bank against books">reconciled</span>{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
+  </section>
+
+  <section class="card" aria-labelledby="bank-h"><h2 id="bank-h">Bank against books</h2>
+    <p class="small muted">For each fund and month, with the opening the previous month's bank balance: books closing = opening + income + transfers in − spending − transfers out; the difference is the bank balance − books closing − that month's reconciling items (each the month's change). Within $0.01 it is reconciled; otherwise it is shown, never refused or plugged. A board member may note a difference with a reason: the note changes no figure.</p>
+    <p><strong>{{ summary.text }}.</strong></p>
+    {% if view.differences %}
+    {% if can_note and view.can_note %}<form method="post" action="{% url 'historic_upload_action' record.pk %}" id="note-form">{% csrf_token %}<input type="hidden" name="do" value="note">{% endif %}
+    <div class="table-wrap"><table class="dense stack-sm"><thead><tr>{% if can_note and view.can_note %}<th scope="col"><span class="sr-only">Choose</span></th>{% endif %}<th scope="col">Month</th><th scope="col">Fund</th><th scope="col" class="num">Before explanations</th><th scope="col" class="num">Reconciling items</th><th scope="col">Bank against books</th></tr></thead>
+      <tbody>{% for d in view.differences %}{% if d.differs_before or d.status != "reconciled" or d.items %}<tr>
+        {% if can_note and view.can_note %}<td>{% if d.status == "unexplained" %}<label class="sr-only" for="note-{{ d.key }}">Note {{ d.month|date:"F Y" }}, {{ d.fund }}</label><input type="checkbox" id="note-{{ d.key }}" name="month" value="{{ d.key }}">{% endif %}</td>{% endif %}
+        <td class="cell-title">{{ d.month|date:"M Y" }}</td><td data-label="Fund">{{ d.fund|capfirst }}</td>
+        <td class="num" data-label="Before explanations">{{ d.before|cents }}</td>
+        <td class="num" data-label="Reconciling items">{% if d.items %}{{ d.reconciling|cents }} ({{ d.items }} item{{ d.items|pluralize }}){% else %}–{% endif %}</td>
+        <td data-label="Bank against books">{% if d.status == "reconciled" %}<span class="status tone-success">reconciled</span>{% else %}<span class="status {% if d.status == "noted" %}tone-neutral{% else %}tone-warning{% endif %}">{{ d.label }}</span>{% if d.note %}<div class="small">Noted: {{ d.note.reason }} ({{ d.note.noted_at|short_date }}{% if d.note.noted_by %}, {{ d.note.noted_by.email }}{% endif %})</div>{% endif %}{% endif %}</td>
+      </tr>{% endif %}{% endfor %}</tbody></table></div>
+    {% if can_note and view.can_note %}
+      <div class="field"><label for="note-reason">Reason for the months chosen</label><input type="text" id="note-reason" name="reason" maxlength="500" placeholder="rounding: the reserve page reports interest in whole dollars"><p class="help">One note is kept for each month chosen, with who and when. Leave personal data out.</p></div>
+      <div class="form-actions"><button type="submit" class="secondary">{% for_board "Note the months chosen" %}</button></div>
+    </form>
+    {% if view.rounding %}<form method="post" action="{% url 'historic_upload_action' record.pk %}" data-confirm="Note {{ view.rounding|length }} difference{{ view.rounding|pluralize }} under $1 as rounding? One note is kept for each month; no figure changes.">{% csrf_token %}<input type="hidden" name="do" value="note_rounding">
+      <div class="form-actions"><button type="submit" class="secondary">{% for_board "Note all differences under $1 as rounding" %} ({{ view.rounding|length }})</button></div></form>{% endif %}
+    {% endif %}
+    {% else %}<p class="muted">No month has both an opening and a closing bank balance to compare.</p>{% endif %}
+  </section>
+
+  <section class="card" aria-labelledby="map-h"><h2 id="map-h">Categories and the chart of accounts</h2>
+    <p class="small muted">Each source category goes to one line of the chart of accounts. The mapping is remembered for every later package.{% if view.unmapped %} {{ view.unmapped|length }} still to map.{% endif %}</p>
+    {% if view.categories %}<form method="post" action="{% url 'historic_upload_action' record.pk %}">{% csrf_token %}<input type="hidden" name="do" value="map">
+      <div class="table-wrap"><table class="stack-sm"><thead><tr><th scope="col">Source category</th><th scope="col">Side</th><th scope="col">Chart of accounts line</th></tr></thead>
+        <tbody>{% for c in view.categories %}<tr><td class="cell-title"><code>{{ c.code }}</code> <span class="small muted">{{ c.names|join:", " }}</span></td><td data-label="Side">{{ c.side_label }}</td>
+          <td data-label="Chart of accounts line">{% if can_map %}<label class="sr-only" for="map-{{ c.side }}-{{ c.code }}">Chart line for {{ c.code }}</label><select id="map-{{ c.side }}-{{ c.code }}" name="map__{{ c.side }}__{{ c.code }}"><option value="">Choose…</option>{% for a in c.choices %}<option value="{{ a }}"{% if a == c.suggested %} selected{% endif %}>{{ a }}</option>{% endfor %}</select>{% if not c.account %} <span class="status tone-warning">Not saved yet</span>{% endif %}{% else %}{{ c.account|default:"Not mapped yet" }}{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+      {% if can_map %}<div class="form-actions"><button type="submit" class="secondary">Save the mapping</button></div>{% endif %}
+    </form>{% else %}<p class="muted">No income or spending categories in this package.</p>{% endif %}
+  </section>
+
+  {% if not view.batch %}<section class="card"><h2>Import</h2>
+    {% if can_commit %}
+      {% if view.can_commit %}<form method="post" action="{% url 'historic_upload_action' record.pk %}" data-confirm="Import these figures into the historic layer? New rows are added, changed ones become corrections for the board; nothing is overwritten or deleted.">{% csrf_token %}
+        <input type="hidden" name="do" value="commit"><input type="hidden" name="expect" value="{{ fingerprint }}">
+        <button type="submit">{% for_board "Import" %} {{ totals.new }} new row{{ totals.new|pluralize }}</button></form>
+      {% elif view.unmapped %}<p>Save the mapping of every category first.</p>
+      {% else %}<p>Fix the problems above and upload the package again.</p>{% endif %}
+    {% else %}<p class="muted">A board member imports the package; you can upload and preview it.</p>{% endif %}
+  </section>{% endif %}
+  {% endif %}
+{% endblock %}

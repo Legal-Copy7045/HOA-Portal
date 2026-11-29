@@ -65,9 +65,12 @@ TYPES: dict[str, FileType] = {
         contains=(b"ofxheader", b"<ofx>"),
         encodings=("utf-8", "cp1252"),
     ),
+    # A historic data package (D129, the historic import only): a zip of CSV
+    # files and a manifest; its members are checked by ledger.historic.package.
+    "zip": FileType("application/zip", (b"PK\x03\x04",)),
 }
 # Accepted only where a caller names them in ``allowed``.
-EXPLICIT_ONLY = frozenset({"ofx", "qfx"})
+EXPLICIT_ONLY = frozenset({"ofx", "qfx", "zip"})
 
 
 # Office parts that can run or fetch code when the file is opened.

@@ -430,6 +430,24 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "letter.manage": frozenset({BOARD}),
     "letter.approve": frozenset({BOARD}),
     "letter.sign": frozenset({BOARD}),
+    # --- Historic data (D129) and finance insights (D130) ---
+    # The manager may upload a package and see its preview (preparing); the
+    # import itself, the category mapping and corrections are the board's.
+    "historic.view": frozenset({BOARD, MANAGER, AUDITOR}),
+    "historic.upload": frozenset({BOARD, MANAGER}),
+    "historic.map": frozenset({BOARD}),
+    "historic.commit": frozenset({BOARD}),
+    "historic.decide": frozenset({BOARD}),
+    # Noting an unexplained month-end difference with a reason (D139): the
+    # same people who import.
+    "historic.note": frozenset({BOARD}),
+    # "Where our money stands": association totals only, nothing per home;
+    # the same readers as the owners' Budget and reserves (tenants do not
+    # see the association's finances).
+    "insights.view_owner": ACCOUNT_VIEWERS | {BOARD, MANAGER, AUDITOR},
+    "insights.view": frozenset({BOARD, MANAGER, AUDITOR}),
+    # Marking an income account one-off changes how trends read: board.
+    "insights.flag": frozenset({BOARD}),
 }
 
 # Role groups that require MFA... every account requires it (decision D5);

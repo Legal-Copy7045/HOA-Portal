@@ -167,6 +167,22 @@ STEPS: list[Step] = [
         features=("anomaly_checks",),
         links=(("Anomaly checks", "anomalies", "anomaly.view"),),
     ),
+    # Historic data (D129) and finance insights (D130): optional.
+    Step(
+        "history",
+        "Bring in history",
+        "Optional: the association's figures from before the portal, from the management "
+        "company's monthly reports, so owners and the board see trends from the start. "
+        "Download the template, upload the package, check the preview and map its "
+        "categories; importing again later adds only new rows. The figures stay apart from "
+        "the books, marked unaudited.",
+        features=("historic_import", "finance_insights"),
+        links=(
+            ("Historic data", "historic_import", "historic.view"),
+            ("How to fill it in", "historic_howto", "historic.view"),
+            ("Finance insights", "finance_insights", "insights.view"),
+        ),
+    ),
     Step(
         "vendors",
         "Vendors",
@@ -299,8 +315,9 @@ STEPS: list[Step] = [
     Step(
         "monitoring",
         "Server warnings",
-        "How early the sysadmins are warned that the server's disk is filling up (D74). "
-        "Everything else about the server is on the Server and email step.",
+        "How early the sysadmins are warned that the server's disk is filling up (D74), and "
+        "whether the disaster recovery test runs once a quarter (D137). Everything else "
+        "about the server is on the Server and email step.",
         groups=("Server warnings",),
     ),
     Step(
@@ -377,6 +394,8 @@ KEY_SERVICES: dict[str, tuple[str, ...]] = {
         "esign_seal",
         # Server set-up from the browser (D136).
         "offsite_backup",
+        # D137: the read-only key the recovery kit and the DR test use.
+        "offsite_readonly",
         "file_store_r2",
         "sms",
         "push",

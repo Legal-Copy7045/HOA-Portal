@@ -83,11 +83,36 @@ def stale_kinds() -> set[str]:
     return {k for k, g in GUARDED.items() if g.stales_kit}
 
 
+# Keys and connections services the kit carries (D137): the off-site bucket
+# (its name and endpoint) and its read-only key. A change that took effect
+# after the kit was downloaded makes it out of date.
+KIT_SERVICES = ("offsite_readonly", "offsite_backup")
+
+
+def key_changed_since(at):
+    """The label of a kit service whose saved keys changed after ``at``
+    (newest first), or "" (D137)."""
+    from core import credentials
+
+    newest = None
+    for cs in credentials.state().changes:
+        if (
+            cs.change.service in KIT_SERVICES
+            and cs.state == credentials.ACTIVE
+            and cs.active_at is not None
+            and cs.active_at > at
+            and (newest is None or cs.active_at > newest.active_at)
+        ):
+            newest = cs
+    return credentials.BY_KEY[newest.change.service].label if newest else ""
+
+
 def status() -> dict:
     """ "none" (never, no deferral), "deferred", "stale" or "current"."""
     kit = last_downloaded()
     deferral = RecoveryKitDeferral.objects.order_by("-at").first()
     changed = None
+    key_changed = ""
     if kit is not None:
         changed = (
             HostTask.objects.filter(
@@ -98,13 +123,20 @@ def status() -> dict:
             .order_by("-finished_at")
             .first()
         )
+        key_changed = key_changed_since(kit.downloaded_at)
     if kit is None:
         state = "deferred" if deferral else "none"
-    elif changed is not None:
+    elif changed is not None or key_changed:
         state = "stale"
     else:
         state = "current"
-    return {"state": state, "kit": kit, "deferral": deferral, "changed": changed}
+    return {
+        "state": state,
+        "kit": kit,
+        "deferral": deferral,
+        "changed": changed,
+        "key_changed": key_changed,
+    }
 
 
 def setup_may_end() -> tuple[bool, str]:
@@ -227,7 +259,13 @@ def board_items(user) -> list:
     if not policy.can(user, "system.run_task"):
         return []
     detail = (
-        "Setup finished without one" if st["state"] == "deferred" else "A server key changed since"
+        "Setup finished without one"
+        if st["state"] == "deferred"
+        else (
+            f"{st['key_changed']} changed since"
+            if st["key_changed"]
+            else "A server key changed since"
+        )
     )
     return [
         Item(

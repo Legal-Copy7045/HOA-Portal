@@ -764,3 +764,24 @@ def test_a_sellers_plan_never_stops_the_buyers_late_fees_or_interest(w, settings
     sa_service.post_due(today=TODAY + D(days=5))
     candidates = {r["lot"].pk: r["account_id"] for r in sa_service.late_fee_candidates(later)}
     assert candidates.get(lot.pk) == buyer
+
+
+def test_an_owners_agreement_to_a_plan_keeps_the_home_they_signed_for(client, w):
+    """D142: "Owner of 1 Alpha Way", fixed when they agree."""
+    case = _arrears(w)
+    plan = _plan(w, case)
+    payment_plans.approve(plan, actor=w["board"])
+    client.force_login(w["owners"][0])
+    client.post(reverse("payment_plan_acknowledge", args=[plan.pk]))
+    event = payment_plans.overview(plan)["acknowledged"]
+    assert (event.signing_kind, event.signing_as) == ("owner", "Owner of 1 Alpha Way")
+    assert event.signing_address == "1 Alpha Way"
+    page = client.get(reverse("my_account")).content.decode()
+    assert 'as <span data-testid="signed-as">Owner of 1 Alpha Way</span>' in page
+    # The approval by the board is not a signature: nothing stored.
+    with system_access("t"):
+        approved = PaymentPlanEvent.objects.get(plan=plan, kind="approved")
+    assert approved.signing_as == ""
+    assert "1 Alpha Way" not in str(
+        AuditEvent.objects.filter(action="payment_plan.acknowledged").latest("id").metadata
+    )

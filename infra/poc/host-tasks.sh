@@ -47,6 +47,8 @@ host_task_command() {
   TASK_PAYLOAD=0
   TASK_PASS_ID=0
   TASK_KIT=0
+  # D137: 1 = after a failure, remove a throwaway copy the task may have left.
+  TASK_TEARDOWN=0
   local secrets="$APP_DIR/infra/poc/server-secrets.sh" files="$APP_DIR/infra/poc/file-store-move.sh"
   case "$1" in
     backup)
@@ -112,6 +114,10 @@ host_task_command() {
     restore_kit)
       TASK_MINUTES=15; TASK_NEEDS_APPROVAL=1; TASK_SEALED=1; TASK_PAYLOAD=1
       TASK_CMD=(bash "$secrets" restore-kit) ;;
+    # D137: the disaster recovery test (quarterly, or on demand). Within the
+    # agent's 30-minute limit; the throwaway copy is removed whatever happens.
+    dr_test)
+      TASK_MINUTES=28; TASK_PASS_ID=1; TASK_TEARDOWN=1; TASK_CMD=(bash "$APP_DIR/infra/poc/dr-test.sh") ;;
     *)
       return 1 ;;
   esac
@@ -501,6 +507,10 @@ SQL
   HOA_TASK_WORK="$work" HOA_TASK_INPUT="$input" timeout --kill-after=30s "${HOST_TASK_LIMIT:-${TASK_MINUTES}m}" "${TASK_CMD[@]}" \
     <"$input" >"$out" 2>&1 || rc=$?
   cat "$out" >>"$HOST_TASK_LOG"
+  # D137: a test cut off (time limit) may have left its throwaway copy.
+  if [ "$TASK_TEARDOWN" -eq 1 ] && [ "$rc" -ne 0 ]; then
+    bash "$APP_DIR/infra/poc/dr-test.sh" --teardown >>"$HOST_TASK_LOG" 2>&1 || true
+  fi
   if [ "$rc" -eq 0 ]; then state=succeeded; else state=failed; fi
   summary="$(host_task_summary "$kind" "$rc" "$out")"
   tail="$(host_task_clean <"$out" | grep -v '^[[:space:]]*$' | tail -n 40 || true)"

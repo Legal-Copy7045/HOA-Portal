@@ -4,7 +4,7 @@
   {% if p.next %}<p><strong>Next installment: {{ p.next.installment.amount_cents|cents }}, due {{ p.next.installment.due_on|date:"F j, Y" }}.</strong></p>{% endif %}
   <ul class="list small">{% for r in p.schedule %}<li><span class="grow">{{ r.installment.due_on|short_date }} · {{ r.installment.amount_cents|cents }}</span><span>{% if r.status == "met" %}Paid{% elif r.status == "missed" %}Missed{% elif r.status == "due" %}Due{% else %}Upcoming{% endif %}</span></li>{% endfor %}</ul>
   <div class="actions"><a class="btn secondary" href="{% url 'payment_plan_letter' p.plan.pk %}">{% icon "download" %} Agreement letter</a>
-  {% if p.can_acknowledge %}<form method="post" action="{% url 'payment_plan_acknowledge' p.plan.pk %}" data-confirm="Record that you agree to this payment plan?">{% csrf_token %}<button type="submit">{% icon "check" %} I agree to this plan</button></form>{% elif p.acknowledged %}<span class="small muted">You agreed on {{ p.acknowledged.created_at|short_date }}.</span>{% endif %}</div>
+  {% if p.can_acknowledge %}<form method="post" action="{% url 'payment_plan_acknowledge' p.plan.pk %}" data-confirm="Record that you agree to this payment plan?">{% csrf_token %}<button type="submit">{% icon "check" %} I agree to this plan</button></form>{% elif p.acknowledged %}<span class="small muted">You agreed on {{ p.acknowledged.created_at|short_date }} as <span data-testid="signed-as">{{ p.acknowledged.signing_as_display }}</span>.</span>{% endif %}</div>
 </section>{% endfor %}
 {% for s in a.special_assessments %}<section class="card"><h2>Special assessment: {{ s.assessment.title }}</h2>
   <p class="small">{{ s.assessment.purpose|linebreaksbr }}</p>

@@ -168,6 +168,24 @@ update_target() {
   fi
 }
 
+# The release notes of every release between the running one and the newest
+# (D141): each tag's CHANGELOG.md section, read from the local repository only.
+# Written apart from check()'s own UPDATE and tolerant of a database that does
+# not have the columns yet (an update pulls the agent before it migrates).
+record_release_notes() {
+  local running_v out
+  running_v="$(g show HEAD:VERSION 2>/dev/null | head -1 | tr -cd '0-9.' | cut -c1-20)"
+  [ -n "$running_v" ] && [ -n "$1" ] || return 0
+  out="$(python3 "$APP_DIR/infra/poc/release_notes.py" --repo "$APP_DIR" --as-user "$REPO_OWNER" \
+    --running "$running_v" --latest "$1" 2>/dev/null)" || return 0
+  psql_run -v notes="$out" >/dev/null 2>&1 <<'SQL' || true
+UPDATE core_updatestatus
+   SET release_notes = (:'notes'::jsonb -> 'releases'),
+       releases_url = coalesce(:'notes'::jsonb ->> 'releases_url', '')
+ WHERE id = 1;
+SQL
+}
+
 check() {
   g fetch --quiet --tags origin "$BRANCH" || return 0
   local running latest behind changes version TARGET
@@ -187,6 +205,7 @@ UPDATE core_updatestatus
        behind = :'behind'::int, changes = :'changes', checked_at = now()
  WHERE id = 1;
 SQL
+  record_release_notes "$version"
 }
 
 UPDATED=0
