@@ -217,9 +217,48 @@ REGISTRY: dict[str, RuleSpec] = {
             "arc.signoff_respond_days",
             "Days neighbors are asked to respond within",
             DAYS,
-            None,
+            "14",
             "Architectural review",
-            "Shown to neighbors as 'Please respond by ...'. Empty: no date is shown.",
+            "Shown to neighbors as 'Please respond by ...'. Neighbors who have not answered are "
+            "reminded before it; at the deadline the request moves on as the next rule says.",
+            minimum=1,
+            maximum=90,
+        ),
+        # 0.48.0: reminders, and what happens at the deadline.
+        RuleSpec(
+            "arc.signoff_first_reminder_days",
+            "First reminder to neighbors who have not answered (days before the deadline)",
+            DAYS,
+            "7",
+            "Architectural review",
+            "By email to a neighbor with a portal login; for one without, a paper reminder "
+            "appears on My items for the committee to mail. 0: no first reminder.",
+            maximum=90,
+        ),
+        RuleSpec(
+            "arc.signoff_last_reminder_days",
+            "Last reminder to neighbors who have not answered (days before the deadline)",
+            DAYS,
+            "2",
+            "Architectural review",
+            "0: no last reminder.",
+            maximum=90,
+        ),
+        RuleSpec(
+            "arc.signoff_on_no_response",
+            "At the deadline, if some neighbors have not answered",
+            TEXT,
+            "proceed",
+            "Architectural review",
+            "proceed: the request goes to the committee and each neighbor who did not answer is "
+            "recorded as 'no response' (neither an approval nor an objection); a late answer is "
+            "still recorded and shown to the committee before it decides. wait: the request "
+            "waits for every answer (cite the governing document that requires it).",
+            choices=(
+                ("proceed", "Go to the committee without the missing answers"),
+                ("wait", "Wait for every neighbor's answer"),
+            ),
+            citation_required_for=("wait",),
         ),
         RuleSpec("violation.cure_days", "Days given to cure a violation", DAYS, None, "Violations"),
         RuleSpec(

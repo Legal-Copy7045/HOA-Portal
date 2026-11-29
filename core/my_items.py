@@ -398,6 +398,25 @@ def items_for(user) -> list[Item]:
 
         arc = ArcRequest.objects.for_user(user)
         if can(user, "arc.intake"):
+            # 0.48.0: paper reminders for neighbors without a portal login.
+            from arc.signoffs import paper_reminders
+
+            by_request: dict = {}
+            for reminder in paper_reminders():
+                by_request.setdefault(reminder.signoff.arc_request, []).append(reminder)
+            for r, due in by_request.items():
+                if is_recused(user, r):
+                    continue
+                out.append(
+                    Item(
+                        "Architectural review",
+                        f"Mail a paper reminder: request #{r.pk} · {r.title}",
+                        f"{len(due)} neighbor{'' if len(due) == 1 else 's'} without a portal "
+                        "login: print the acknowledgement form and mail it",
+                        reverse("arc_signoff_form", args=[r.pk]),
+                        "info",
+                    )
+                )
             for r in arc.filter(state="submitted"):
                 if is_recused(user, r):
                     continue

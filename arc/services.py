@@ -133,6 +133,13 @@ def _waiting_acknowledgements(req) -> int:
         return SignoffRequest.objects.filter(arc_request=req, state=SignoffState.PENDING).count()
 
 
+def _neighbor_deadline(req):
+    """The neighbors' respond-by date on the stage strip (0.48.0)."""
+    from arc.signoffs import deadline
+
+    return deadline(req)
+
+
 def _may_submit(obj, actor):
     """Straight to the board only when no neighbor acknowledgement is waiting."""
     problem = _lot_owner(obj, actor)
@@ -448,6 +455,8 @@ ARC = Workflow(
             if obj.state == ArcState.IN_REVIEW
             else obj.appeal_due_on
             if obj.state == ArcState.DENIED
+            else _neighbor_deadline(obj)
+            if obj.state == ArcState.NEIGHBORS
             else None
         ),
         labels=dict(ArcState.choices),

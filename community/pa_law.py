@@ -282,6 +282,23 @@ GUIDES: dict[str, Guide] = {
         "deadlines that bind the committee come from the Declaration.",
         "14 days to respond (Board resolution or ARC guidelines).",
     ),
+    "arc.signoff_first_reminder_days": Guide(
+        BOARD,
+        "Not covered by the Act; how neighbors are reminded is the board's practice.",
+        "7 days before the deadline (Board resolution or ARC guidelines).",
+    ),
+    "arc.signoff_last_reminder_days": Guide(
+        BOARD,
+        "Not covered by the Act; how neighbors are reminded is the board's practice.",
+        "2 days before the deadline (Board resolution or ARC guidelines).",
+    ),
+    "arc.signoff_on_no_response": Guide(
+        DECLARATION,
+        "Not covered by the Act. Neighbor acknowledgements inform the committee; unless the "
+        "Declaration or the ARC guidelines require every neighbor's answer, a silent neighbor "
+        "should not hold up the review deadlines.",
+        "proceed (Board resolution); wait only where the Declaration or ARC guidelines say so.",
+    ),
     "violation.cure_days": Guide(
         RULES,
         "Not set by the Act.",

@@ -283,7 +283,16 @@ _SPECS = [
     _spec("arc.signoff_added", "Sign-off added", "kind"),
     _spec("arc.signoff_withdrawn", "Sign-off withdrawn"),
     _spec("arc.signoffs_sent", "Sign-off requests sent", "portal", "link", "no_contact"),
-    _spec("arc.signoff_answered", "Neighbor sign-off answered", "position", "channel"),
+    _spec("arc.signoff_answered", "Neighbor sign-off answered", "position", "channel", "late"),
+    # 0.48.0: reminders, and the deadline passing without some answers.
+    _spec(
+        "arc.signoff_reminded",
+        "Neighbor reminded to acknowledge",
+        "signoff_id",
+        "number",
+        "channel",
+    ),
+    _spec("arc.signoffs_lapsed", "Acknowledgement deadline passed", "request_id", "no_response"),
     _spec("arc.scan_reading_requested", "Signed form sent for reading"),
     _spec("arc.scan_reading_done", "Signed form read", "proposals", "automatic"),
     _spec("election.created", "Election created", "seats"),

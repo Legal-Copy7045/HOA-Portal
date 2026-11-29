@@ -262,6 +262,9 @@ class SignoffState(models.TextChoices):
     APPROVED = "approved", "Acknowledged, no objection"
     OBJECTED = "objected", "Acknowledged, objects"
     WITHDRAWN = "withdrawn", "No longer asked"
+    # 0.48.0: the deadline passed without an answer; neither an approval nor
+    # an objection. A late answer is still recorded (and shown as late).
+    NO_RESPONSE = "no_response", "No response"
 
 
 # Request states in which a neighbor can still view and answer a waiting request.
@@ -422,3 +425,40 @@ class SignoffProposal(models.Model):
 
     def __str__(self) -> str:
         return f"proposal #{self.pk}"
+
+
+class SignoffReminder(AppendOnlyModel):
+    """A reminder to a neighbor who has not answered (0.48.0): by email to a
+    neighbor with a login, else a paper reminder for the staff to mail."""
+
+    signoff = models.ForeignKey(SignoffRequest, on_delete=models.PROTECT, related_name="reminders")
+    number = models.PositiveSmallIntegerField()  # 1: the first reminder, 2: the last
+    channel = models.CharField(max_length=8)  # email | paper
+    sent_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["sent_at", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["signoff", "number"], name="one_reminder_each"),
+        ]
+
+    def __str__(self) -> str:
+        return f"acknowledgement reminder #{self.pk}"
+
+
+class SignoffLapse(AppendOnlyModel):
+    """The deadline passed without an answer (0.48.0): recorded as "no
+    response after N reminders", neither an approval nor an objection."""
+
+    signoff = models.OneToOneField(SignoffRequest, on_delete=models.PROTECT, related_name="lapse")
+    reminders = models.PositiveSmallIntegerField()
+    deadline = models.DateField()
+    recorded_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self) -> str:
+        return f"acknowledgement lapse #{self.pk}"
+
+    @property
+    def words(self) -> str:
+        n = self.reminders
+        return f"No response after {n} reminder{'' if n == 1 else 's'}"
