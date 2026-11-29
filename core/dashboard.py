@@ -365,7 +365,12 @@ def _zones(data, user, roles, items, request) -> None:
     from core import dashboard_zones as zones
 
     if roles.groups & WORK_GROUPS:
-        data["week"] = zones.this_week(user, items)
+        from core import my_items
+
+        board_total = (
+            my_items.side_stats(request)[my_items.BOARD_SIDE]["n"] if request is not None else 0
+        )
+        data["week"] = zones.this_week(user, items, total=board_total)
         # The visit is remembered when the page itself is drawn, not for tests
         # or code that only builds the data.
         since = zones.touch_visit(user) if request is not None else None

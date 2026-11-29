@@ -167,7 +167,7 @@ def due_text(item, today: datetime.date) -> str:
     return f"Due {short_date(item.due, today)}"
 
 
-def this_week(user, items, *, today: datetime.date | None = None) -> Week:
+def this_week(user, items, *, today: datetime.date | None = None, total: int = 0) -> Week:
     """The things that need this person on the board side, most urgent first."""
     from core import batch_decisions
     from core.my_items import BOARD_SIDE
@@ -175,7 +175,9 @@ def this_week(user, items, *, today: datetime.date | None = None) -> Week:
     today = today or timezone.localdate()
     mine = [i for i in items if i.side == BOARD_SIDE]
     ranked = sorted(mine, key=lambda i: urgency(i, today))
-    week = Week(total=len(mine))
+    # "Waiting" is the side's count from my_items.side_stats when the page has one
+    # (the same number as the mode switch, the phone chip and My items, WD-003).
+    week = Week(total=max(len(mine), total))
     for item in ranked[:WEEK_LIMIT]:
         step = urgency(item, today)[0]
         week.rows.append(
