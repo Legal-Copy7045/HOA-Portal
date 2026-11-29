@@ -542,3 +542,7 @@
   check: "The role map opens from Board and committees for a board member, shows every action with its notes (not own home, 2nd approver at the current amount, fresh passkey) in a desktop table, and one role at a time with role chips on a phone; owners open the simplified Who can do what from Help and Board and committees and see no staff-only action (D113)."
   steps: "POC VM, fictional data: board member > Board and committees > Role map: filter to Board member and search 'invoice'; change the invoice two-approval rule in Community setup and reload; at 390 px width pick Manager, then Auditor; sign in as an owner > Help > Who can do what."
   last: ""
+- key: PDF reports read as reports (D122)
+  check: "Three PDF reports from Finance -> Reports look like reports: association name, title, parameters, who generated it and when, a summary of key totals, grouped and subtotalled tables with right-aligned money, repeated headers on every page, a prepared by / reviewed by block on the financial ones, and 'Page x of n' with the generated-from-the-portal footer; the totals equal the CSV's."
+  steps: "On the POC as a board member open Reports, run Unpaid balances by age, Open invoices and Budget lines (fiscal year with a budget), press 'PDF report' on each, open the files on a computer and a phone, and compare the totals with 'Download CSV'. Check that a wide report (budget vs actual by month) prints landscape without cut figures."
+  last: ""

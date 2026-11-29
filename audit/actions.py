@@ -457,6 +457,7 @@ _SPECS = [
     _spec("resale.disclosures_saved", "Resale disclosures saved"),
     _spec("report.viewed", "Report viewed", "report", "rows"),
     _spec("report.exported", "Report exported (CSV)", "report", "rows"),
+    _spec("report.pdf_exported", "Report downloaded as a PDF", "report", "rows"),
     _spec("list.exported", "List exported (CSV)", "list", "rows"),
     _spec("invite.link_issued", "Invitation link printed on the server (bootstrap)", "person_id"),
     _spec(
