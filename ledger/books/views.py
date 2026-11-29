@@ -721,7 +721,7 @@ def tax_download(request):
 
 @login_required
 def books_workbench(request, pk):
-    """Find the difference (D113): one account's bank lines and book items
+    """Find the difference (D123): one account's bank lines and book items
     for a month, side by side; the board matches and unmatches here."""
     from ledger.bankfeeds import matching
     from ledger.bankfeeds.base import BankFeedError

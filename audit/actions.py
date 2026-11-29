@@ -566,7 +566,7 @@ _SPECS = [
         "skipped",
         "duplicates",
     ),
-    # SimpleFIN and statement import (D113): ids, kinds and counts only.
+    # SimpleFIN and statement import (D123): ids, kinds and counts only.
     _spec("bank_feed.accounts_listed", "SimpleFIN account list read", "accounts", "bridge_errors"),
     _spec(
         "bank_feed.import_started",

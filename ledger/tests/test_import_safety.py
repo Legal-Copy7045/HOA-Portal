@@ -1,4 +1,4 @@
-"""Statement import safety (D113, owner 2026-11-29): "most of them will be $40
+"""Statement import safety (D123, owner 2026-11-29): "most of them will be $40
 a month from the 44 households. It's imperative we don't have them in the
 wrong months", and "someone uploads the wrong month statement ... there
 needs to be the ability to reverse it out and re-post a different file".

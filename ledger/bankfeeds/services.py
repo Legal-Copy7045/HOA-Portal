@@ -48,7 +48,7 @@ def feature_on(request=None) -> bool:
 
 def live_lines():
     """Bank lines in the books: every line not voided by an import reversal
-    (D113). Balances, matching, coding, duplicate checks and the close read
+    (D123). Balances, matching, coding, duplicate checks and the close read
     these only."""
     return BankTransaction.objects.filter(void__isnull=True)
 
@@ -113,7 +113,7 @@ def store_lines(conn, lines, *, source, actor, statement=None) -> tuple[int, int
         .values_list("bank_id", flat=True)
     )
     # A line re-imported after its first import was reversed gets its own id
-    # (the voided row keeps the original one, D113).
+    # (the voided row keeps the original one, D123).
     voided = set(
         BankTransaction.objects.filter(
             connection=conn, bank_id__in=list(by_id), void__isnull=False
@@ -302,7 +302,7 @@ def lines_through() -> datetime.date | None:
     return live_lines().aggregate(m=Max("posted_on"))["m"]
 
 
-# The SimpleFIN feed (D113) lives in feed.py; its entry points are offered here
+# The SimpleFIN feed (D123) lives in feed.py; its entry points are offered here
 # too, where callers have always found the bank feed's services.
 from ledger.bankfeeds.feed import (  # noqa: E402, F401
     disconnect,

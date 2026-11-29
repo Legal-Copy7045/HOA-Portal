@@ -217,7 +217,7 @@ _EXACT = re.compile(r"[+-]?\d{1,15}(\.\d{1,12})?")
 def exact_cents(raw) -> int:
     """'1,234.56', '-12.5', '(40.00)', '$7', '1.50000' -> cents, exactly:
     never through a float, and a value with a fraction of a cent ('1.005')
-    is refused rather than rounded (statement PDFs, D113). Raises
+    is refused rather than rounded (statement PDFs, D123). Raises
     BankFeedError."""
     if isinstance(raw, bool | float):
         raise BankFeedError("An amount is not an exact number of cents.")

@@ -1,4 +1,4 @@
-"""SimpleFIN Bridge feed (D113): the Setup Token and its single claim, the
+"""SimpleFIN Bridge feed (D123): the Setup Token and its single claim, the
 Access URL as a write-only secret on Keys and connections (approval, pinned
 bridge host), exact cents, the account mapping, the daily sync within the
 bridge's limits, dedupe, pending lines, errors on System status, and that the

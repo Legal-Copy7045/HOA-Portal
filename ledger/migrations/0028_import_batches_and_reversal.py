@@ -1,4 +1,4 @@
-"""Committed statement imports as batches, and their reversal (D113, owner's
+"""Committed statement imports as batches, and their reversal (D123, owner's
 addition): append-only batches, reversal requests, reversals and line voids;
 duplicate kinds and feed lines covered by files."""
 

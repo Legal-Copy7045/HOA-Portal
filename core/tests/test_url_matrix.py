@@ -403,7 +403,7 @@ PROTECTED = {
     "bank_connect": ("GET", None),
     "bank_account_add": ("POST", None),
     "bank_import": ("POST", None),
-    # Statement import (D113): the preview and the evidence file.
+    # Statement import (D123): the preview and the evidence file.
     "bank_import_review": ("GET", "statement_import"),
     "bank_import_file": ("GET", "statement_import"),
     "bank_match": ("POST", None),
@@ -489,9 +489,9 @@ PROTECTED = {
     "books_close": ("GET", None),
     "books_action": ("POST", None),
     "books_accounts": ("GET", None),
-    # An opening balance's evidence (D113): books readers only.
+    # An opening balance's evidence (D123): books readers only.
     "books_opening_evidence": ("GET", "opening_balance"),
-    # Find the difference (D113): board, manager and auditor read; the board matches.
+    # Find the difference (D123): board, manager and auditor read; the board matches.
     "books_workbench": ("GET", "bank_connection"),
     "books_coding": ("GET", None),
     "accounting_quickbooks": ("GET", None),

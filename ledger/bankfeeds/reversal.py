@@ -1,4 +1,4 @@
-"""Reversing a committed statement import (D113, owner, 2026-11-29: "someone
+"""Reversing a committed statement import (D123, owner, 2026-11-29: "someone
 uploads the wrong month statement's transactions, posts it, then realizes
 ... there needs to be the ability to reverse it out and re-post a different
 file ... properly accounted for").

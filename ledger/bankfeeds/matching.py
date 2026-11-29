@@ -4,7 +4,7 @@ Suggestions need the exact amount and a nearby date:
 - money in: a deposit batch dated within 5 days of the bank line whose
   reference the bank line carries (the deposit's bank reference, or the check
   number of a payment in it: owner money is never matched on the amount alone,
-  D113, since many homes pay the same amount; a deposit without a clear
+  D123, since many homes pay the same amount; a deposit without a clear
   reference stays unmatched for a person to assign), or a
   Stripe payout arriving within 3 days of it (payments.sync.PAYOUT_BANK_DAYS;
   online payments reach the bank only in payouts, D33-acctfix-6);
@@ -49,7 +49,7 @@ class Candidate:
     amount_cents: int
     label: str
     days_apart: int
-    # References the bank line must carry (owner money, D113).
+    # References the bank line must carry (owner money, D123).
     refs: tuple = ()
 
 
@@ -159,7 +159,7 @@ def _fits(line: BankTransaction, item: Candidate) -> int | None:
     if item.amount_cents != line.amount_cents:
         return None
     if item.kind in ("deposit", "returned") and not reference_in(line, item.refs):
-        return None  # owner money: never on the amount alone (D113)
+        return None  # owner money: never on the amount alone (D123)
     gap = (line.posted_on - item.on).days  # positive: the bank is later
     if item.kind == "deposit":
         ok = abs(gap) <= DEPOSIT_DAYS

@@ -388,7 +388,7 @@ SMS_AUTH_TOKEN = env("SMS_AUTH_TOKEN", default="")
 SMS_FROM = env("SMS_FROM", default="")
 SMS_API_BASE = env("SMS_API_BASE", default="https://api.twilio.com")
 
-# --- Bank feed (optional feature "bank_feeds", D32-bankfeeds, D113) -------------------
+# --- Bank feed (optional feature "bank_feeds", D32-bankfeeds, D123) -------------------
 # SimpleFIN Bridge: the Access URL is entered on Keys and connections (a Setup
 # Token, claimed once by the portal). SIMPLEFIN_ACCESS_URL here is only the
 # server fallback. SIMPLEFIN_HOSTS: the only hosts the feed ever calls.

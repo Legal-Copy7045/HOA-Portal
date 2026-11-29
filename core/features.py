@@ -249,7 +249,7 @@ FEATURES: list[Feature] = [
             "reserve_summary",
         },
     ),
-    # Bank feed (bankfeeds, D32-bankfeeds): SimpleFIN Bridge or statement files (D113).
+    # Bank feed (bankfeeds, D32-bankfeeds): SimpleFIN Bridge or statement files (D123).
     _f(
         "bank_feeds",
         "Bank feed",

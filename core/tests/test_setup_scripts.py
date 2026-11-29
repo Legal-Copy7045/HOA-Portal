@@ -1,6 +1,6 @@
 """Guided one-time set-up scripts for secrets typed on the server (Stripe and
 the others), their read-only checks, and the plain-button styling fix. The
-Teller script and check went with Teller (D113)."""
+Teller script and check went with Teller (D123)."""
 
 from pathlib import Path
 
@@ -56,7 +56,7 @@ def test_usps_password_reaches_only_the_worker():
 
 
 def test_teller_is_gone_from_the_server_scripts():
-    """D113: Teller shut down; its script and check were removed."""
+    """D123: Teller shut down; its script and check were removed."""
     assert not (POC / "set-teller.sh").exists()
     assert not Path("core/management/commands/check_teller.py").exists()
 

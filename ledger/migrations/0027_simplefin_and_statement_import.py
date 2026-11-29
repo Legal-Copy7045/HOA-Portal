@@ -1,5 +1,5 @@
 """SimpleFIN replaces Teller; statement import with a preview; opening
-balances with evidence and a lock (D113).
+balances with evidence and a lock (D123).
 
 Teller shut down its API. Its connections become statement-file accounts
 (provider "file") so each association account keeps its books set-up, its

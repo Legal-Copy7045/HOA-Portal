@@ -1,4 +1,4 @@
-"""The SimpleFIN feed (D113): mapping SimpleFIN accounts to the association's
+"""The SimpleFIN feed (D123): mapping SimpleFIN accounts to the association's
 bank accounts, the daily sync, and what System status shows.
 
 * One Access URL serves the association (Keys and connections,

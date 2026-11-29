@@ -1,4 +1,4 @@
-"""SimpleFIN Bridge client (https://www.simplefin.org/protocol.html), D113.
+"""SimpleFIN Bridge client (https://www.simplefin.org/protocol.html), D123.
 
 The protocol, in the three steps the portal uses:
 

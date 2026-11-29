@@ -63,7 +63,7 @@ class Item:
     accepted: bool = False
     explainable: bool = True  # may be explained with a note instead of fixed
     money: bool = False  # a note about it is a money difference (second board member)
-    show_amount: bool = True  # False when the title already says the amount (D113)
+    show_amount: bool = True  # False when the title already says the amount (D123)
     link: str = ""  # a page that helps fix it (the reconciliation workbench)
     link_label: str = ""
     hint: str = ""
@@ -863,7 +863,7 @@ def _reserve_check(start: datetime.date, end: datetime.date) -> Check:
 
 @internal("books: evaluate_month")
 def _reversal_check(start: datetime.date, end: datetime.date) -> Check:
-    """D113: a requested reversal of a statement import with lines in the
+    """D123: a requested reversal of a statement import with lines in the
     month is decided before the month closes."""
     from ledger.bankfeeds.reversal import open_requests
 

@@ -1,4 +1,4 @@
-"""Models of the SimpleFIN feed and of statement import (D113), imported by
+"""Models of the SimpleFIN feed and of statement import (D123), imported by
 ``ledger/models.py`` so they belong to the ledger app.
 
 Never stored: a full account or routing number (last four digits only), the
@@ -213,7 +213,7 @@ class StatementMapping(models.Model):
         return f"statement mapping #{self.pk}"
 
 
-# --- Committed imports and their reversal (D113, owner's addition) -----------------------
+# --- Committed imports and their reversal (D123, owner's addition) -----------------------
 
 
 class ImportBatch(AppendOnlyModel):

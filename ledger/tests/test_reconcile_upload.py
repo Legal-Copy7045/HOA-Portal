@@ -1,4 +1,4 @@
-"""Reconcile a bank statement with an uploaded statement (D113; owner: "Should
+"""Reconcile a bank statement with an uploaded statement (D123; owner: "Should
 this allow you to upload a bank statement?"): upload from the page, the
 preview, back on commit with the ending balance filled in and its source
 shown, matched items ticked, the statement kept as the recorded

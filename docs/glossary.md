@@ -157,7 +157,7 @@ name here, and make its menu label match its `<h1>` (a test checks this).
 | Volunteers | Jobs to sign up for at an event ("Bring a dessert"), each with a number of places. | `VolunteerSlot`, `VolunteerSignup` |
 | Events I'm going to | Dashboard list of coming events you said Going to or volunteer at. | `comms.rsvp.my_upcoming` |
 | Bank feed | Lines from the association's bank (through SimpleFIN Bridge, or imported statement files: CSV, Excel, OFX/QFX, PDF), matched to deposits and vendor payments for the monthly reconciliation. Board, manager and auditor only. | `ledger/bankfeeds`, `BankTransaction` |
-| SimpleFIN accounts | Choosing which SimpleFIN Bridge account feeds which association bank account, by name and last four digits (board only, after a fresh password or passkey check). Replaced Teller's Connect a bank (D113). | `bank_connect` |
+| SimpleFIN accounts | Choosing which SimpleFIN Bridge account feeds which association bank account, by name and last four digits (board only, after a fresh password or passkey check). Replaced Teller's Connect a bank (D123). | `bank_connect` |
 | Statement import | An uploaded statement checked in a preview (duplicates, months, warnings) before its lines go into the books as one batch; a board member can reverse a batch. | `bank_import_review`, `ImportBatch` |
 | Find the difference | The reconciliation workbench for one account and month on Month and year close. | `books_workbench` |
 | Match the columns | The step after uploading a CSV statement: which column is the date, description and amount. | `bank_import` (CSV mapping) |

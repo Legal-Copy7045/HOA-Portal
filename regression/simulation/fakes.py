@@ -3,7 +3,7 @@ refuses and records any outside lookup or connection while the fakes are in).
 
 * Stripe: ``payments/tests/fake_stripe.py`` (the suite's own fake), with the
   balance lines dated when they happen and weekly payouts to the fake bank.
-* The bank (SimpleFIN Bridge, D113): ``FakeBank`` is the association's bank.
+* The bank (SimpleFIN Bridge, D123): ``FakeBank`` is the association's bank.
   It holds an operating and a reserve account, posts lines for what really
   moves money (deposits the manager takes to the bank, Stripe payouts, vendor
   checks the payee cashes, transfers, fees and interest) a day after they

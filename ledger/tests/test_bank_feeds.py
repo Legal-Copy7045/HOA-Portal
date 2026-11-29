@@ -1,4 +1,4 @@
-"""Bank feed (bankfeeds, D32-bankfeeds, D113): statement parsers (OFX/QFX,
+"""Bank feed (bankfeeds, D32-bankfeeds, D123): statement parsers (OFX/QFX,
 CSV), file import through the pages, matching into the reconciliation and
 permissions. The SimpleFIN feed is tested in test_simplefin.py, the statement
 import preview in test_statement_import.py."""
@@ -258,7 +258,7 @@ def test_import_refuses_a_file_for_another_account(client, w):
     assert not BankTransaction.objects.exists()
 
 
-# One date format for the whole column (D113: a mixed column is refused).
+# One date format for the whole column (D123: a mixed column is refused).
 CSV_PAGE = CSV_SIGNED.replace("2026-11-10", "11/10/2026")
 
 

@@ -1,4 +1,4 @@
-"""Statement import with a preview (D113): CSV, Excel (XLSX), OFX/QFX and PDF
+"""Statement import with a preview (D123): CSV, Excel (XLSX), OFX/QFX and PDF
 statements for a chosen association bank account.
 
 1. Upload: the file goes through the upload checks (type by content, size
@@ -474,7 +474,7 @@ def parse_pdf_reading(result: dict) -> dict:
 
 
 def _store_preview(imp: StatementImport, lines: list[Parsed], skipped: int) -> None:
-    """Replace the draft lines and flag duplicates (D113, owner 2026-11-29).
+    """Replace the draft lines and flag duplicates (D123, owner 2026-11-29).
 
     A duplicate is the same bank id, or the same account, posted date,
     amount, description and check number, counted: two identical $40 lines

@@ -770,7 +770,7 @@ reconciliation is mostly ticking boxes (Finance -> Accounting -> Bank feed).
 It is read-only: nothing is paid or moved, and nothing posts to owner
 accounts. The portal keeps an account's name and last four digits only, never
 the full account or routing number. Teller, the feed used before, shut down
-its API; it was removed in D113 (its imported lines are kept, marked "Teller
+its API; it was removed in D123 (its imported lines are kept, marked "Teller
 (retired feed)", and its accounts became statement-file accounts).
 
 **1. SimpleFIN Bridge (the HOA's account, about $15 a year).** Sign up at

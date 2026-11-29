@@ -1,5 +1,5 @@
 """Opening balances of the association's bank accounts, with evidence and a
-lock (D113; owner, 2026-11-29: "once a bank feed is created, or a bank
+lock (D123; owner, 2026-11-29: "once a bank feed is created, or a bank
 statement uploaded, this should be locked").
 
 * Every association bank account in the books (operating and reserve) has

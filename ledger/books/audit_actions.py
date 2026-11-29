@@ -13,7 +13,7 @@ SPECS = [
         "primary",
         "opening_set",
     ),
-    # Opening balances with evidence and their corrections (D113).
+    # Opening balances with evidence and their corrections (D123).
     _spec(
         "books.opening_recorded",
         "Opening balance recorded",

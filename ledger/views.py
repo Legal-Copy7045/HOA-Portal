@@ -1363,7 +1363,7 @@ def _accounting_setup_page(request, form, status=200):
 
 
 def _opening_lock() -> str:
-    """D113: why the books' start and opening balance no longer change."""
+    """D123: why the books' start and opening balance no longer change."""
     from ledger.books.opening import books_start_lock_reason
     from ledger.models import AccountingSetup
 
@@ -1527,7 +1527,7 @@ def _bank_feed_for_statement(request, statement_date) -> dict:
 
 
 def _statement_import(value):
-    """A committed statement import named in the request (D113), or None."""
+    """A committed statement import named in the request (D123), or None."""
     from ledger.bankfeeds.models import ImportStatus, StatementImport
 
     value = (value or "").strip()

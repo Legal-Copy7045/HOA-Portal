@@ -235,7 +235,7 @@ def test_env_ensure_secret_adds_a_missing_or_empty_key_and_keeps_a_set_one(tmp_p
 def test_install_creates_the_kek_and_only_web_and_worker_get_it():
     start = (POC / "start-portal.sh").read_text()
     assert "env_ensure_secret .env CREDENTIALS_KEK 32" in start
-    assert "BANK_FEED_TOKEN_KEY" not in start  # Teller's token key went with it (D113)
+    assert "BANK_FEED_TOKEN_KEY" not in start  # Teller's token key went with it (D123)
     assert "CREDENTIALS_KEK=$(secret 32)" in (POC / "make-env.sh").read_text()
     compose = (POC.parent.parent / "docker-compose.yml").read_text()
     anchors = compose.split("x-app-env:", 1)[1].split("x-logging:", 1)[0]

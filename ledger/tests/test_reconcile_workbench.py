@@ -1,4 +1,4 @@
-"""Find the difference (D113; owner: "an option to go to a transactions list
+"""Find the difference (D123; owner: "an option to go to a transactions list
 to look for discrepancies"): the reconciliation workbench for one account
 and month, its totals adding up to the difference, its suggestions on the
 44 x $40 fixture, the board's match and unmatch from it, who may see it, and

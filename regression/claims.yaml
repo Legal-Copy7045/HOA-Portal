@@ -150,7 +150,7 @@
   where: [CLAUDE.md, docs/claude/finance.md, docs/decisions.md D79]
   code: ["operations/onboarding_views.py", "operations/vendor_onboarding.py", "operations/vendor_crypto.py", "operations/onboarding_models.py"]
 - id: CLM-038
-  claim: The bank feed's only secret, the SimpleFIN Access URL, is sealed on Keys and connections under CREDENTIALS_KEK, claimed once from a Setup Token and never shown or logged; the SimpleFIN client calls only SIMPLEFIN_HOSTS (SimpleFIN Bridge) over HTTPS without redirects; the bank pages load no outside script (Teller removed, D113).
+  claim: The bank feed's only secret, the SimpleFIN Access URL, is sealed on Keys and connections under CREDENTIALS_KEK, claimed once from a Setup Token and never shown or logged; the SimpleFIN client calls only SIMPLEFIN_HOSTS (SimpleFIN Bridge) over HTTPS without redirects; the bank pages load no outside script (Teller removed, D123).
   where: [docs/claude/finance.md, docs/decisions.md D32-bankfeeds]
   code: ["ledger/bankfeeds/*.py", "core/csp*.py", "core/settings/*.py"]
 - id: CLM-039

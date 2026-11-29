@@ -437,7 +437,7 @@ def cash_items(through: datetime.date) -> list[CashItem]:
                 g.transaction.posted_on,
             )
         )
-    # An agreed opening balance correction (D113) moves the book side only:
+    # An agreed opening balance correction (D123) moves the book side only:
     # it is never outstanding (the bank already shows the true balance).
     from ledger.books.opening import agreed
 

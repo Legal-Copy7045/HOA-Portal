@@ -234,7 +234,7 @@ def save_account(
         if changed_opening and opening_balance_cents is not None and books_start() is not None:
             from ledger.books.models import OpeningBalance
 
-            # The history of every opening figure (D113); the page's own
+            # The history of every opening figure (D123); the page's own
             # path (opening.record) also keeps the statement that shows it.
             OpeningBalance.objects.create(
                 connection=connection,

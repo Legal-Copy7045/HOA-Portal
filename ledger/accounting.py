@@ -213,7 +213,7 @@ def save_setup(*, gl_accounts: str, opening_cash_cents: int, opening_cash_on, ac
         int(opening_cash_cents) != setup.opening_cash_cents
         or opening_cash_on != setup.opening_cash_on
     ):
-        # D113: the books' start and its opening balance lock once bank lines
+        # D123: the books' start and its opening balance lock once bank lines
         # are in (feed or statements) or a month is closed.
         from ledger.books.opening import books_start_lock_reason
 
@@ -503,7 +503,7 @@ def journal_lines(start: datetime.date, end: datetime.date) -> list:
             dkind="asset",
             ckind=g.category.kind,
         )
-    # Corrections of locked opening balances (D113), once agreed: the bank
+    # Corrections of locked opening balances (D123), once agreed: the bank
     # account against the fund balance at the start.
     from ledger.books import funds as books_funds
     from ledger.books import opening as books_opening

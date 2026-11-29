@@ -71,7 +71,7 @@ urlpatterns = [
     path("resale/<int:pk>/certificate.pdf", views.resale_pdf, name="resale_pdf"),
 ]
 
-# Bank feed (bankfeeds, optional feature "bank_feeds"; SimpleFIN and statement import, D113).
+# Bank feed (bankfeeds, optional feature "bank_feeds"; SimpleFIN and statement import, D123).
 urlpatterns += [
     path("finance/accounting/bank/", bank_views.bank_feed, name="bank_feed"),
     path("finance/accounting/bank/connect/", bank_views.bank_connect, name="bank_connect"),

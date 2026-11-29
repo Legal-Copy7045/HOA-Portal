@@ -1,4 +1,4 @@
-"""Opening balances (D113; owner: "I can't set an opening balance on the
+"""Opening balances (D123; owner: "I can't set an opening balance on the
 reserve account ... this should be locked"): every account, operating and
 reserve, with an as-of date and evidence; locked once the account has bank
 lines (feed or statement) or a month is closed, the Accounting setup figure

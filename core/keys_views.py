@@ -302,7 +302,7 @@ def _test_and_maybe_save(request, svc, form, values, action):
         messages.error(request, "Nothing was saved: " + result.words)
         return result
     if svc.key in credential_checks.PREPARE_SAVE:
-        # A single-use value (a SimpleFIN Setup Token, D113) is exchanged
+        # A single-use value (a SimpleFIN Setup Token, D123) is exchanged
         # for what is stored, only now that the save is confirmed.
         try:
             values = credential_checks.prepare_save(svc.key, values)

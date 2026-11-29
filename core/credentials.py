@@ -198,7 +198,7 @@ SERVICES: tuple[Service, ...] = (
         script="set-stripe-key.sh",
         feature="online_payments",
     ),
-    # SimpleFIN Bridge (D113, replacing Teller): the sysadmin pastes a
+    # SimpleFIN Bridge (D123, replacing Teller): the sysadmin pastes a
     # Setup Token; the portal claims it once on save (credential_checks.
     # PREPARE_SAVE) and seals only the Access URL it gets back. The pin is
     # the bridge host, not the per-token user name (a new token always has a

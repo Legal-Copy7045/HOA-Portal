@@ -1,5 +1,5 @@
 """Gemini, used only to read scanned, signed ARC sign-off forms and bank
-statement PDFs (D113, ``read_bank_statement``).
+statement PDFs (D123, ``read_bank_statement``).
 
 Sends the scanned file and the list of expected neighbors (reference and
 address) and asks for JSON: which reference each signature is for, approve
@@ -140,7 +140,7 @@ def read_signed_form(data: bytes, content_type: str, expected: list[dict]) -> li
     return [i for i in items if isinstance(i, dict)][:200]
 
 
-# --- Bank statement PDFs (D113) ---------------------------------------------------------------
+# --- Bank statement PDFs (D123) ---------------------------------------------------------------
 # The same pattern: the PDF goes to Gemini (the page says so before upload),
 # the answer is only a proposal. Amounts come back as text and are parsed to
 # exact cents by the portal (ledger.bankfeeds.imports), never as numbers.

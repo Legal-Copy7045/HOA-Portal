@@ -226,7 +226,7 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "bank_feed.sync": frozenset({BOARD, MANAGER}),
     "bank_feed.import": frozenset({BOARD, MANAGER}),
     "bank_feed.match": frozenset({BOARD, MANAGER}),
-    # Reversing a committed statement import (D113): the board decides; the
+    # Reversing a committed statement import (D123): the board decides; the
     # manager may only ask for it.
     "bank_feed.reverse_import": frozenset({BOARD}),
     "bank_feed.request_reversal": frozenset({BOARD, MANAGER}),
@@ -299,7 +299,7 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "books.close": frozenset({BOARD}),
     "books.reopen_request": frozenset({BOARD}),
     "books.reopen_approve": frozenset({BOARD}),
-    # Matching and unmatching from the reconciliation workbench (D113).
+    # Matching and unmatching from the reconciliation workbench (D123).
     "books.reconcile_match": frozenset({BOARD}),
     "statements.view": frozenset({BOARD, MANAGER, AUDITOR}),
     "books.package": frozenset({BOARD, AUDITOR}),

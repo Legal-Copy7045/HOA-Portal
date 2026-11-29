@@ -228,7 +228,7 @@ def _backups():
 
 def _bank_feed():
     """Only shown once an account is fed by SimpleFIN (bank_feeds feature,
-    D113): set up, not refused, the last sync succeeded, synced lately."""
+    D123): set up, not refused, the last sync succeeded, synced lately."""
     from ledger.bankfeeds.feed import health as feed_health
 
     return feed_health()

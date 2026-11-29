@@ -323,7 +323,7 @@ def test_migration_redacts_stored_descriptions_and_nothing_else(w):
         assert cursor.fetchone()[0] == "O"
 
 
-# --- The SimpleFIN accounts page loads nothing from outside (D113) -----------------------------
+# --- The SimpleFIN accounts page loads nothing from outside (D123) -----------------------------
 
 
 def test_simplefin_accounts_page_adds_no_outside_script_or_csp_source(client, w):

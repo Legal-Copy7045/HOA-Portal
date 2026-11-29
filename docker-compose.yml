@@ -99,7 +99,7 @@ x-app-env: &app-env
   SMS_AUTH_TOKEN: ${SMS_AUTH_TOKEN:-}
   SMS_FROM: ${SMS_FROM:-}
   SMS_API_BASE: ${SMS_API_BASE:-https://api.twilio.com}
-  # Bank feed (optional feature "bank_feeds", D113): SimpleFIN's access is
+  # Bank feed (optional feature "bank_feeds", D123): SimpleFIN's access is
   # normally saved on Keys and connections; this is the server fallback.
   SIMPLEFIN_ACCESS_URL: ${SIMPLEFIN_ACCESS_URL:-}
   BOOKS_PACKAGE_KEY: ${BOOKS_PACKAGE_KEY:-}

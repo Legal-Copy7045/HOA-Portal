@@ -1,5 +1,5 @@
 """Find the difference: the reconciliation workbench for one bank account and
-one month (D113; owner, 2026-11-29: "an option to go to a transactions list
+one month (D123; owner, 2026-11-29: "an option to go to a transactions list
 to look for discrepancies").
 
 Bank lines (feed and imports, with their source and import batch) and the

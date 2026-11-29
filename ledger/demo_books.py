@@ -49,7 +49,7 @@ def seed(today: datetime.date | None = None) -> dict:
         if board_user is None:
             return {"skipped": True}
         # The operating account is fed by a fictional SimpleFIN Bridge account
-        # (D113); the reserve account by statement files.
+        # (D123); the reserve account by statement files.
         from ledger.bankfeeds.models import BankFeedFetch, SimpleFINAccount
 
         SimpleFINAccount.objects.get_or_create(

@@ -1,4 +1,4 @@
-"""Statement import with a preview (D113): CSV and Excel with a remembered
+"""Statement import with a preview (D123): CSV and Excel with a remembered
 column mapping, OFX, PDF read by Gemini (faked) with the server-side balance
 check, duplicates flagged against the feed and earlier imports, the evidence
 file kept behind the authorization check, the same reconciliation pipeline,

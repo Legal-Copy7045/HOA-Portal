@@ -472,7 +472,7 @@ class BankReconciliation(AppendOnlyModel):
     difference_cents = models.BigIntegerField()
     note = models.TextField(blank=True)
     # The account reconciled and the uploaded statement kept as its evidence
-    # (D113), when the statement was imported from this page.
+    # (D123), when the statement was imported from this page.
     connection = models.ForeignKey(
         "BankConnection", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
@@ -718,7 +718,7 @@ class ReserveStudySnapshot(AppendOnlyModel):
         return f"reserve plan adopted {self.adopted_on}"
 
 
-# --- Bank feed (optional feature "bank_feeds", D32-bankfeeds, D113) ---------------------
+# --- Bank feed (optional feature "bank_feeds", D32-bankfeeds, D123) ---------------------
 # Lines mirrored from the HOA's bank (SimpleFIN Bridge, or a statement file:
 # CSV, XLSX, OFX/QFX or a PDF read by Gemini). Never full account or routing
 # numbers: the last four digits only.
@@ -779,7 +779,7 @@ class BankConnection(models.Model):
 
 
 class BankTransactionSource(models.TextChoices):
-    # Lines imported through Teller before it shut down (kept, D113).
+    # Lines imported through Teller before it shut down (kept, D123).
     TELLER = "teller", "Teller (retired feed)"
     SIMPLEFIN = "simplefin", "SimpleFIN Bridge"
     OFX = "ofx", "OFX/QFX file"
@@ -807,7 +807,7 @@ class BankTransaction(AppendOnlyModel):
     imported_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
-    # The statement file it came from (the evidence), when imported (D113).
+    # The statement file it came from (the evidence), when imported (D123).
     statement_import = models.ForeignKey(
         "ledger.StatementImport", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
@@ -1200,7 +1200,7 @@ class CheckPrintSettings(models.Model):
         return obj
 
 
-# --- SimpleFIN and statement import (D113): ledger/bankfeeds/models.py ----------------
+# --- SimpleFIN and statement import (D123): ledger/bankfeeds/models.py ----------------
 from ledger.bankfeeds.models import *  # noqa: E402, F403
 
 # --- Books and close (D69-D71): ledger/books/models.py ---------------------------------

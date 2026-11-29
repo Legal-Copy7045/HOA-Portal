@@ -1,6 +1,6 @@
-# Bank feed (bankfeeds, D32-bankfeeds, D113): SimpleFIN Bridge and statement import
+# Bank feed (bankfeeds, D32-bankfeeds, D123): SimpleFIN Bridge and statement import
 # (CSV, Excel, OFX/QFX, PDF read by Gemini), batches and their reversal, the
-# reconciliation workbench and opening balances. Teller was removed (D113).
+# reconciliation workbench and opening balances. Teller was removed (D123).
 - feature: "SimpleFIN protocol: the Setup Token decodes to a claim URL on the bridge host only, claimed once on save; the Access URL checked (https, bridge host, credentials) and never shown; only SIMPLEFIN_HOSTS called, no redirects, errors by code and status only; at most 90 days per request"
   since: "0.48"
   match: ["^unit:ledger/tests/test_simplefin.py::test_(setup_token|access_url|claim|fetch_asks|only_the_bridge|errors_are)"]

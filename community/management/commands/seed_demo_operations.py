@@ -616,7 +616,7 @@ class Command(BaseCommand):
         packets.build_packet(november, variant="owner", actor=b1)
         # Bank feed (optional feature "bank_feeds", off until the board turns
         # it on): a statement-file account with one imported CSV statement
-        # (D113: uploaded, columns chosen, previewed and confirmed; the file is
+        # (D123: uploaded, columns chosen, previewed and confirmed; the file is
         # kept as evidence). The check line matches invoice PP-101's payment
         # and is offered as a match.
         from ledger.bankfeeds import imports as bank_imports

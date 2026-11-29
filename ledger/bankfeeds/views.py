@@ -6,7 +6,7 @@ every URL here (core/features.py).
 * SimpleFIN accounts (``bank_connect``, board, fresh sign-in check): which
   SimpleFIN account feeds which association account, by name and last four.
 * Statement import (``bank_import`` -> ``bank_import_review``): upload,
-  columns, preview with duplicates flagged, confirm (D113).
+  columns, preview with duplicates flagged, confirm (D123).
 """
 
 from __future__ import annotations
@@ -198,7 +198,7 @@ def bank_disconnect(request, pk):
     return redirect("bank_feed")
 
 
-# --- Statement import (D113) -----------------------------------------------------------------
+# --- Statement import (D123) -----------------------------------------------------------------
 
 
 @login_required
@@ -224,7 +224,7 @@ def bank_import(request):
         return redirect("bank_feed")
     back = _reconcile_date(request.POST.get("reconcile_date"))
     if back:
-        # Uploaded from Reconcile a bank statement (D113): go back there on commit.
+        # Uploaded from Reconcile a bank statement (D123): go back there on commit.
         returns = request.session.get(RETURN_KEY, {})
         returns[str(imp.pk)] = back
         request.session[RETURN_KEY] = returns

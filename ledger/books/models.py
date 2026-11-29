@@ -53,7 +53,7 @@ class BankAccountSetup(models.Model):
 
 class OpeningBalance(AppendOnlyModel):
     """A bank account's balance on the books' start date, as recorded with
-    its evidence (D113): the newest row is the one in force. Recorded only
+    its evidence (D123): the newest row is the one in force. Recorded only
     while the account is unlocked (no bank line from the feed or a file yet,
     and no closed month); afterwards a difference is an OpeningCorrection.
     ``BankAccountSetup.opening_balance_cents`` carries the figure in force."""
@@ -77,7 +77,7 @@ class OpeningBalance(AppendOnlyModel):
 
 
 class OpeningCorrection(AppendOnlyModel):
-    """A correction of a locked opening balance (D113): a journal entry in an
+    """A correction of a locked opening balance (D123): a journal entry in an
     open month between the bank account and the fund balance at the start
     (3000), with a reason. It counts once a different board member agrees;
     undoing one is a reversing correction (``reverses``)."""
