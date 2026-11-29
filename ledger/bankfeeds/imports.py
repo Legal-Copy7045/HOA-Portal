@@ -45,6 +45,7 @@ from ledger.bankfeeds.base import (
     BalanceInfo,
     BankFeedError,
     TransactionInfo,
+    clean_check_number,
     clean_description,
     clean_text,
     exact_cents,
@@ -370,8 +371,7 @@ def parse_rows(rows: list[list[str]], mapping: dict, prefix: str):
                 balance = exact_cents(cells[mapping["balance"]])
             except BankFeedError:
                 balance = None
-        check = clean_text(cells[mapping["check"]], 12) if "check" in mapping else ""
-        check = check if check.isdigit() else ""
+        check = clean_check_number(cells[mapping["check"]]) if "check" in mapping else ""
         description = clean_description(cells[mapping["description"]])
         out.append(
             Parsed(
@@ -419,7 +419,7 @@ def parse_ofx(imp: StatementImport, data: bytes) -> tuple[list[Parsed], int, Bal
             amount_cents=t.amount_cents,
             description=t.description,
             bank_id=t.bank_id,
-            check_number=t.check_number if t.check_number.isdigit() else "",
+            check_number=clean_check_number(t.check_number),
         )
         for i, t in enumerate(account.transactions)
     ]
@@ -462,8 +462,7 @@ def parse_pdf_reading(result: dict) -> dict:
             else None
         )
         description = clean_description(x.get("description"))
-        check = clean_text(x.get("check_number"), 12)
-        check = check if check.isdigit() else ""
+        check = clean_check_number(x.get("check_number"))
         try:
             balance = exact_cents(x.get("balance")) if x.get("balance") not in (None, "") else None
         except BankFeedError:

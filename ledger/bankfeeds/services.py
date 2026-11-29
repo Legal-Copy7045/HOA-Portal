@@ -24,6 +24,7 @@ from ledger.bankfeeds.base import (
     AccountInfo,
     BankFeedError,
     TransactionInfo,
+    clean_check_number,
     clean_description,
     clean_text,
 )
@@ -162,7 +163,7 @@ def store_lines(conn, lines, *, source, actor, statement=None) -> tuple[int, int
             source=source,
             imported_by=_user(actor),
             statement_import=statement,
-            check_number=clean_text(getattr(line, "check_number", ""), 12),
+            check_number=clean_check_number(getattr(line, "check_number", "")),
         )
         for bank_id, line in by_id.items()
         if bank_id not in existing

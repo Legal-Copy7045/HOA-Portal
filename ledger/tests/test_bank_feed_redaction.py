@@ -342,3 +342,85 @@ def test_simplefin_accounts_page_adds_no_outside_script_or_csp_source(client, w)
     csp = page.get("Content-Security-Policy", "")
     assert "simplefin" not in csp and "teller" not in csp
     assert b'<script src="https://' not in page.content
+
+
+# --- SEC-002: a check number is a check number, never an account number -------------------
+
+
+@pytest.mark.parametrize(
+    ("raw", "kept"),
+    [
+        ("1043", "1043"),
+        ("#1043", "1043"),
+        (" 0001043 ", "0001043"),
+        ("1234567890", "1234567890"),  # ten digits: the most a check number keeps
+        ("12345678901", ""),
+        (ACCOUNT, ""),  # twelve digits
+        ("4111111111111111", ""),  # never cut to the first digits
+        ("1043A", ""),
+        ("١٠٤٣", ""),  # non-ASCII digits
+        (None, ""),
+    ],
+)
+def test_check_numbers_keep_at_most_ten_digits(raw, kept):
+    from ledger.bankfeeds.base import clean_check_number
+
+    assert clean_check_number(raw) == kept
+
+
+def test_no_source_stores_a_long_number_as_a_check_number(w):
+    from ledger.bankfeeds import imports
+
+    # A CSV column mapped as the check number.
+    rows = [
+        ["Date", "Description", "Amount", "Check"],
+        ["2026-11-03", "CHECK", "-10.00", "1043"],
+        ["2026-11-04", "CHECK", "-11.00", ACCOUNT],
+    ]
+    lines, _skipped, _reading = imports.parse_rows(
+        rows, {"date": 0, "description": 1, "amount": 2, "check": 3}, "csv"
+    )
+    assert [x.check_number for x in lines] == ["1043", ""]
+    # OFX CHECKNUM.
+    data = OFX_WIRE.replace(b"<FITID>W2", f"<FITID>W2<CHECKNUM>{ACCOUNT}".encode())
+    data = data.replace(b"<FITID>W1", b"<FITID>W1<CHECKNUM>1001")
+    (account,) = ofx.parse(data).accounts
+    assert [t.check_number for t in account.transactions] == ["1001", ""]
+    # The PDF reading.
+    reading = imports.parse_pdf_reading(
+        {
+            "period_start": "2026-11-01",
+            "period_end": "2026-11-30",
+            "opening_balance": "0.00",
+            "closing_balance": "-21.00",
+            "lines": [
+                {
+                    "date": "2026-11-03",
+                    "description": "CHECK",
+                    "amount": "-10.00",
+                    "check_number": "1043",
+                },
+                {
+                    "date": "2026-11-04",
+                    "description": "CHECK",
+                    "amount": "-11.00",
+                    "check_number": ACCOUNT,
+                },
+            ],
+        }
+    )
+    assert [x.check_number for x in reading["lines"]] == ["1043", ""]
+    # Whatever a provider passes, storing keeps only a real check number.
+    conn = _file_account(w)
+    services.store_lines(
+        conn,
+        [
+            TransactionInfo("c-1", datetime.date(2026, 11, 3), -100, "CHECK", "", "1043"),
+            TransactionInfo("c-2", datetime.date(2026, 11, 3), -200, "CHECK", "", ACCOUNT),
+        ],
+        source="csv",
+        actor=w["board"],
+    )
+    stored = dict(BankTransaction.objects.values_list("bank_id", "check_number"))
+    assert stored == {"c-1": "1043", "c-2": ""}
+    assert not BankTransaction.objects.filter(check_number__contains="123456").exists()

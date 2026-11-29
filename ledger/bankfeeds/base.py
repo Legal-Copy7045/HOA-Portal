@@ -74,6 +74,22 @@ def clean_text(value, limit: int = DESCRIPTION_MAX) -> str:
     return _SPACES.sub(" ", text).strip()[:limit]
 
 
+CHECK_NUMBER_MAX = 10
+
+
+def clean_check_number(value) -> str:
+    """A check number as a bank line keeps it (SEC-002): only what a source
+    gives as a check number (a mapped Check column, OFX CHECKNUM, the PDF
+    reading's check_number), digits only (a leading "#" and spaces dropped),
+    at most :data:`CHECK_NUMBER_MAX` digits. Anything else, and anything
+    longer (it may be an account number), is not kept: "" (never cut to fit,
+    which would keep the first digits of a longer number)."""
+    text = clean_text(value, 64).lstrip("#").replace(" ", "")
+    if not text.isdigit() or not text.isascii() or len(text) > CHECK_NUMBER_MAX:
+        return ""
+    return text
+
+
 MASK = "\u2022\u2022\u2022\u2022"  # "••••"
 # A run of digit groups joined by single spaces, dashes, dots, slashes or
 # commas (account and routing numbers are written "0001 2345 6789",
