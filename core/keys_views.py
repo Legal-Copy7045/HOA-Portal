@@ -116,6 +116,16 @@ def _server_only_rows():
     return rows
 
 
+def _method_context() -> dict:
+    """Which email method sends now, for the email cards (0.48.0)."""
+    method = credentials.sending_method()
+    return {
+        "sending_method": method,
+        "sending_label": credentials.method_label(method),
+        "sending_ready": credentials.method_configured(method),
+    }
+
+
 def _can_view_change(user) -> bool:
     return policy.can(user, "system.manage_keys") or policy.can(user, "system.approve_keys")
 
@@ -137,6 +147,7 @@ def keys_connections(request):
             "reveal_url": fresh_mfa.prompt_url(request, reverse("keys_connections")),
             "has_passkey": fresh_mfa.has_passkey(request.user),
             "window_minutes": fresh_mfa.WINDOW_SECONDS // 60,
+            **_method_context(),
         },
     )
 
@@ -174,6 +185,14 @@ def _service_form(service: credentials.Service, data=None, files=None):
     fields["save_anyway"] = forms.BooleanField(
         label="Save even though the test fails (recorded and the board is told)", required=False
     )
+    if service.method:
+        in_use = credentials.sending_method()
+        fields["use_for_sending"] = forms.BooleanField(
+            label="Send the portal's email this way (the sending method)",
+            required=False,
+            initial=in_use == service.method or not credentials.method_configured(in_use),
+            help_text="Only the chosen method sends email; the other's keys are kept but unused.",
+        )
     if service.pinned:
         fields["pin_change"] = forms.BooleanField(
             label=f"Change the pinned {service.pinned.lower()} (two board members, "
@@ -220,6 +239,8 @@ def _keys_service(request, svc):
             raise PermissionDenied("keys form")
         if svc.generated:
             return _vendor_key_action(request, svc, action)
+        if action == "use" and svc.method:
+            return _use_for_sending(request, svc)
         if action == "clear":
             if request.POST.get("confirm") != "on":
                 messages.error(request, "Tick the confirmation to remove the saved keys.")
@@ -265,6 +286,7 @@ def _keys_service(request, svc):
             "approval_hours": credentials.APPROVAL_HOURS,
             "pin_wait": credentials.PIN_CHANGE_WAIT_HOURS,
             "needs_board": credentials.needs_board(svc, request.user),
+            **_method_context(),
         },
     )
 
@@ -315,6 +337,7 @@ def _test_and_maybe_save(request, svc, form, values, action):
             test=result,
             saved_anyway=anyway,
             pin_change=bool(form.cleaned_data.get("pin_change")),
+            use_for_sending=bool(form.cleaned_data.get("use_for_sending")),
             request=request,
         )
     except credentials.CredentialError as exc:
@@ -336,6 +359,54 @@ def _test_and_maybe_save(request, svc, form, values, action):
             request, f"{svc.label}: saved and in use now (no restart needed). The board was told."
         )
     return "saved"
+
+
+def _use_for_sending(request, svc):
+    """Choose this email service as the sending method (owner's report,
+    0.48.0): its saved settings are tested first, then the choice is saved
+    like any key change (fresh second factor, a second board member, the
+    board told)."""
+    if request.POST.get("confirm") != "on":
+        messages.error(request, "Tick the confirmation first. Nothing was changed.")
+        return redirect("keys_service", service=svc.key)
+    problem = credentials.method_problem(svc.method)
+    if problem:
+        messages.error(request, problem)
+        return redirect("keys_service", service=svc.key)
+    if not credentials.note_test(request.user):
+        messages.error(request, "Too many tests in the last hour. Try again later.")
+        return redirect("keys_service", service=svc.key)
+    result = credential_checks.run(svc.key, {})
+    from audit.services import record_event
+
+    record_event(
+        "system.credential_tested",
+        actor=request.user,
+        request=request,
+        outcome="success" if result.ok else "failure",
+        metadata={"service": svc.key, "ok": result.ok, "code": result.code},
+    )
+    if not result.ok:
+        messages.error(
+            request, "Not switched: the test of the saved settings failed. " + result.words
+        )
+        return redirect("keys_service", service=svc.key)
+    try:
+        change = credentials.save(
+            request.user, svc.key, {}, test=result, use_for_sending=True, request=request
+        )
+    except credentials.CredentialError as exc:
+        messages.error(request, str(exc))
+        return redirect("keys_service", service=svc.key)
+    if change.approvals_needed:
+        messages.success(
+            request,
+            f"Sending through {svc.label} waits for another board member's approval (within "
+            f"{credentials.APPROVAL_HOURS} hours). The board was told.",
+        )
+    else:
+        messages.success(request, f"Email is now sent through {svc.label}. The board was told.")
+    return redirect("keys_service", service=svc.key)
 
 
 def _vendor_key_action(request, svc, action):

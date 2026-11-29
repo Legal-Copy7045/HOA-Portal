@@ -1,0 +1,15 @@
+# Release 0.48 owner-reported fixes: the email sending method is an explicit
+# choice (D93), phone numbers validated and formatted, disbursements' split and
+# next steps (D99), Server tasks easy to reach (D100).
+- feature: "Email is sent through the one chosen method (SMTP relay or SMTP2Go API); saving either service's keys changes the method only with its tick or 'Use this for sending' (tested first, sysadmin, fresh second factor, a second board member); both can be set up at once"
+  since: "0.48"
+  docs: docs/claude/security.md
+  match: ["^unit:core/tests/test_email_method.py::test_(saving_keys_does_not_switch|with_both_set_up|the_api_backend_gets|choosing_|only_sysadmins_choose|use_this_for_sending|a_failed_test_does_not|the_save_form_offers)"]
+- feature: "Removing a service's email keys never removes the sending method; the keys of the method in use are removed only after the other is chosen (or the server's .env still sends that way), and mail keeps going out after the removal"
+  since: "0.48"
+  docs: docs/claude/security.md
+  match: ["^unit:core/tests/test_email_method.py::test_(the_keys_of_the_method_in_use|the_method_in_use_can_go|a_removal_made_before|the_page_refuses_removing)"]
+- feature: "With SMTP chosen, send_mail() signs in with the user name and password saved on Keys and connections, not the server's .env login"
+  since: "0.48"
+  docs: docs/claude/security.md
+  match: ["^unit:core/tests/test_email_method.py::test_send_mail_uses_the_smtp_login_saved"]

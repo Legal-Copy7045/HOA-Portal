@@ -5,6 +5,13 @@
   <div class="crumbs"><a href="{% url 'system_status' %}">System status</a> / <a href="{% url 'keys_connections' %}">Keys and connections</a> / {{ svc.label }}</div>
   <div class="page-head"><div><h1>{{ svc.label }}</h1>
     <p class="subtitle">{{ svc.summary }}</p></div></div>
+  {% if svc.method %}<section class="card" data-testid="sending-method"><h2>Sending method</h2>
+    <p>Email is sent through <strong>{{ sending_label }}</strong> now{% if svc.method == sending_method %}: this service{% else %}, not this service: its keys are kept but unused until it is chosen{% endif %}.{% if not sending_ready %} <strong>That method is not set up yet, so email cannot go out.</strong>{% endif %} Only the chosen method sends, so both can be set up at once. The keys of the method in use can be removed once the other method is chosen (or the server's own settings would still send that way).</p>
+    {% if svc.method != sending_method %}<form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="check" value="{{ check_value }}">
+      <label class="checkbox"><input type="checkbox" name="confirm" required> I am changing how the association's email is sent.</label>
+      <button type="submit" name="action" value="use">Use this for sending</button></form>
+    <p class="small muted">Tested first with the keys saved now (nothing is sent).{% if needs_board %} Waits for another board member's approval, within {{ approval_hours }} hours.{% endif %} The board is told.</p>{% endif %}
+  </section>{% endif %}
   {% if not kek %}<div class="alert danger" role="alert">{% icon "alert" %}<span>The server's key-encryption key (CREDENTIALS_KEK) is missing: nothing can be saved until start-portal.sh has added it.</span></div>{% endif %}
   {% if result %}<div class="alert {% if result.ok %}success{% else %}danger{% endif %}" role="status">{% icon "alert" %}<span><strong>Test {% if result.ok %}passed{% else %}failed{% endif %}:</strong> {{ result.words }}</span></div>{% endif %}
 

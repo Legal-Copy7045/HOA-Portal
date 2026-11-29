@@ -118,6 +118,10 @@ class Service:
     # changes, the service's secrets must be typed again, so a saved secret is
     # never sent to a new endpoint (review SEC-001, 0.44.0).
     endpoint: tuple[str, ...] = ()
+    # The email sending method this service provides (EMAIL_PROVIDER value),
+    # for the two email services; the method is chosen explicitly ("Use this
+    # for sending", 0.48.0), never as a side effect of saving keys.
+    method: str = ""
 
     def field(self, name: str) -> Field:
         return next(f for f in self.fields if f.name == name)
@@ -128,6 +132,8 @@ class Service:
 
 
 SECURITY_CHOICES = (("tls", "STARTTLS (port 587)"), ("ssl", "TLS from the start (port 465)"))
+METHOD_SMTP, METHOD_SMTP2GO = "smtp", "smtp2go"
+METHOD_CHOICES = ((METHOD_SMTP, "SMTP relay (an SMTP server)"), (METHOD_SMTP2GO, "SMTP2Go API"))
 
 SERVICES: tuple[Service, ...] = (
     Service(
@@ -158,15 +164,15 @@ SERVICES: tuple[Service, ...] = (
                 '<portal@example.org>".',
             ),
         ),
-        implied={"EMAIL_PROVIDER": "smtp2go"},
         approval=True,
         script="set-smtp2go.sh",
         endpoint=("SMTP2GO_REGION",),
+        method=METHOD_SMTP2GO,
     ),
     Service(
         "smtp",
         "Email through an SMTP server",
-        "Any mail server with a login (also SMTP2Go's SMTP). Saving switches email to it.",
+        "Any mail server with a login (also SMTP2Go's SMTP relay).",
         (
             Field("EMAIL_HOST", "Server", TEXT, "e.g. smtp.example.org", max_length=253),
             Field("EMAIL_PORT", "Port", INT, "587 with STARTTLS, 465 with TLS, or 2525; never 25."),
@@ -175,9 +181,9 @@ SERVICES: tuple[Service, ...] = (
             Field("EMAIL_SECURITY", "Encryption", CHOICE, choices=SECURITY_CHOICES),
             Field("DEFAULT_FROM_EMAIL", "Sender", TEXT, 'e.g. "Oak Creek Farms HOA <portal@...>"'),
         ),
-        implied={"EMAIL_PROVIDER": "smtp"},
         approval=True,
         endpoint=("EMAIL_HOST", "EMAIL_PORT", "EMAIL_HOST_USER"),
+        method=METHOD_SMTP,
     ),
     Service(
         "stripe",
@@ -289,6 +295,12 @@ for _service in SERVICES:
     for _f in _service.fields:
         FIELDS.setdefault(_f.name, _f)
 IMPLIED_NAMES = frozenset(n for s in SERVICES for n in s.implied)
+BY_METHOD: dict[str, Service] = {s.method: s for s in SERVICES if s.method}
+# The sending method is chosen explicitly on either email service ("Use this
+# for sending", 0.48.0) and recorded with that service's change; removing a
+# service's keys never removes the choice (it is not one of its names).
+FIELDS["EMAIL_PROVIDER"] = Field("EMAIL_PROVIDER", "Sending method", CHOICE, choices=METHOD_CHOICES)
+KEPT_ON_CLEAR = frozenset({"EMAIL_PROVIDER"})
 # EMAIL_SECURITY is the form's choice; the portal reads these two.
 DERIVED = {"EMAIL_USE_TLS": ("EMAIL_SECURITY", "tls"), "EMAIL_USE_SSL": ("EMAIL_SECURITY", "ssl")}
 NAMES = frozenset(FIELDS) | IMPLIED_NAMES | frozenset(DERIVED)
@@ -516,7 +528,7 @@ def _load(now=None) -> State:
                 # BUG-005, 0.44.0): the sender and provider are shared by the
                 # two email services.
                 held = state.values.get(v.name)
-                if held is not None and held.change.service == c.service:
+                if held is not None and _owned(v.name, held.change.service, c.service):
                     state.values.pop(v.name, None)
                 continue
             cur = Current(source="portal", change=c, last4=v.last4, shown=v.shown)
@@ -527,6 +539,13 @@ def _load(now=None) -> State:
                 logger.error("credentials.unreadable", extra={"setting": v.name})
             state.values[v.name] = cur
     return state
+
+
+def _owned(name: str, held_by: str, service_key: str) -> bool:
+    """Whether a removal by ``service_key`` takes away ``name`` that
+    ``held_by`` saved: only its own names, and never the sending method
+    (a removal made before 0.48.0 listed it too)."""
+    return name not in KEPT_ON_CLEAR and held_by == service_key
 
 
 def state() -> State:
@@ -626,7 +645,9 @@ def portal_names(service_key: str) -> list[str]:
     return [
         n
         for n in service.names
-        if n in st.values and getattr(st.values[n].change, "service", "") == service_key
+        if n in st.values
+        and n not in KEPT_ON_CLEAR
+        and getattr(st.values[n].change, "service", "") == service_key
     ]
 
 
@@ -695,6 +716,73 @@ def secrets_to_retype(service_key: str, values: dict) -> list[str]:
     ]
 
 
+# --- The email sending method (0.48.0) -----------------------------------------------------
+
+
+def sending_method() -> str:
+    """The method the portal sends email with: "smtp" or "smtp2go"."""
+    method = str(get("EMAIL_PROVIDER") or METHOD_SMTP).strip().lower()
+    return method if method in BY_METHOD else METHOD_SMTP
+
+
+def _smtp_host_set(host) -> bool:
+    return str(host or "").strip().lower() not in ("", "localhost")
+
+
+def method_configured(method: str, *, server: bool = False) -> bool:
+    """Whether ``method`` has what it needs to send: an API key for SMTP2Go,
+    a mail server for SMTP. ``server``: the server's .env only (what applies
+    once the portal's values are removed)."""
+    read = _server_value if server else get
+    if method == METHOD_SMTP2GO:
+        return bool(str(read("SMTP2GO_API_KEY") or "").strip())
+    if method == METHOD_SMTP:
+        return _smtp_host_set(read("EMAIL_HOST"))
+    return False
+
+
+def method_problem(method: str) -> str:
+    """Why ``method`` cannot be chosen yet ("" when it can)."""
+    if method not in BY_METHOD:
+        return "Choose SMTP relay or SMTP2Go API."
+    if not method_configured(method):
+        return (
+            f"{BY_METHOD[method].label} is not set up yet: enter its keys first (they can be "
+            "saved and chosen in one step)."
+        )
+    return ""
+
+
+def method_label(method: str) -> str:
+    return dict(METHOD_CHOICES).get(method, method)
+
+
+def _check_method_removal(service: Service, actor, request) -> None:
+    """Removing keys must not stop email (owner's report, 0.48.0): the keys of
+    the method in use go only when the server's own settings would still
+    send that way; otherwise the other method is chosen first."""
+    if service.method and sending_method() == service.method:
+        if method_configured(service.method, server=True):
+            return
+        other = next(m for m in BY_METHOD if m != service.method)
+        words = (
+            f"Email is sent through {service.label} now, so removing its keys would stop "
+            f'email. Set up {BY_METHOD[other].label} and choose "Use this for sending" '
+            "there first, then remove these. Nothing was removed."
+        )
+    else:
+        return
+    _audit(
+        "system.credential_refused",
+        actor,
+        request,
+        "denied",
+        service=service.key,
+        reason="method_in_use",
+    )
+    raise CredentialError(words)
+
+
 # --- Writing ------------------------------------------------------------------------------
 
 
@@ -747,11 +835,14 @@ def save(
     test=None,
     saved_anyway: bool = False,
     pin_change: bool = False,
+    use_for_sending: bool = False,
     request=None,
 ):
     """Record a change of ``service_key``'s settings. ``values``: name ->
     text (secrets left blank keep the saved one). ``test``: the TestResult
-    run on them just before. Returns the ``CredentialChange``."""
+    run on them just before. ``use_for_sending``: an email service's save also
+    chooses it as the sending method (an explicit tick, never implied).
+    Returns the ``CredentialChange``."""
     from core.models import CredentialChange, CredentialValue
 
     _require(actor, "system.manage_keys")
@@ -777,8 +868,12 @@ def save(
         raise CredentialError("The test failed, so nothing was saved: " + test.words)
     clean = {k: v for k, v in values.items() if k in service.names and v not in (None, "")}
     clean.update(service.implied)
+    if service.method and use_for_sending:
+        clean["EMAIL_PROVIDER"] = service.method
     if not any(k for k in clean if k not in service.implied):
         raise CredentialError("Nothing to save: enter at least one value.")
+    if set(clean) == {"EMAIL_PROVIDER"} and not method_configured(service.method):
+        raise CredentialError(method_problem(service.method))
     before = snapshot()  # the notice goes through the settings in effect now
     retype = secrets_to_retype(service_key, clean)
     if retype:
@@ -1001,6 +1096,8 @@ def clear(actor, service_key: str, *, request=None, from_server: bool = False):
     current_pin = pin(service_key)
     if service.pinned and current_pin and not from_server:
         _check_server_fallback(service, current_pin, actor, request)
+    if not from_server:
+        _check_method_removal(service, actor, request)
     needed, expires = 0, None
     if not from_server and needs_board(service, actor):
         needed = 1
@@ -1204,10 +1301,21 @@ def _tell_board(subject: str, body: str, change, *, before: State | None = None)
 
 def _tell_board_saved(change, service, actor, before: State | None = None) -> None:
     names = ", ".join(sorted(f.label for f in service.fields if _in_change(change, f.name)))
+    chosen = bool(service.method) and _in_change(change, "EMAIL_PROVIDER")
     subject = f"Key changed: {service.label}"
-    body = (
-        f"{service.label} ({names}) was changed by {_name(actor)} on {_when(change.requested_at)}."
-    )
+    if names:
+        body = (
+            f"{service.label} ({names}) was changed by {_name(actor)} on "
+            f"{_when(change.requested_at)}."
+        )
+        if chosen:
+            body += f" It was also chosen as the way the portal sends email ({service.label})."
+    else:
+        subject = f"Email sending method: {service.label}"
+        body = (
+            f"{_name(actor)} chose {service.label} as the way the portal sends email on "
+            f"{_when(change.requested_at)}. The other method's keys are kept but not used."
+        )
     if change.saved_anyway:
         body += " Its test failed and it was saved anyway."
     if change.kind == "pin_change":
