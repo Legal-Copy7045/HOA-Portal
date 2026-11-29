@@ -144,7 +144,8 @@ def test_approvals_page_shows_the_proposal(client, board):
     first, second = board
     _, nomination = _propose(first)
     client.force_login(second)
-    assert nomination.person.display_name.encode() in client.get(reverse("approvals")).content
+    page = client.get(reverse("approvals"), follow=True).content
+    assert nomination.person.display_name.encode() in page
     client.post(reverse("seat_nomination_decide", args=[nomination.pk, "approve"]))
     nomination.refresh_from_db()
     assert nomination.outcome == "approved"

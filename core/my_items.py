@@ -102,6 +102,7 @@ AREA_NAV = {
     "Resolutions and policies": "resolutions",
     "Board agenda": "board_agenda",
     "Invoices": "invoices",
+    # Decisions waiting for you (D134) is not in the sidebar: My items' total.
     "Second approvals": "approvals",
     "Homes and owners": "lot_list",
     "Common area bookings": "reservations",
@@ -190,6 +191,12 @@ AREAS = [
     "Setup",
     "Sign-in and security",
 ]
+
+
+def decisions_url(kind: str = "") -> str:
+    """Decisions waiting for you (D134), filtered to one kind or group."""
+    url = reverse("decisions")
+    return f"{url}?kind={kind}" if kind else url
 
 
 def own_matter_title(label: str, matter) -> str:
@@ -289,11 +296,12 @@ def items_for(user) -> list[Item]:
                 out.append(
                     Item(
                         "Second approvals",
-                        "Proposed board seat",
+                        f"Proposed board seat: {n.person.display_name}",
                         "Needs a second board member",
-                        reverse("approvals"),
+                        decisions_url("second"),
                         "warning",
                         nav="approvals",
+                        decision=("seat_nomination", n.pk),
                     )
                 )
     if can(user, "seat.manage"):
@@ -328,16 +336,17 @@ def items_for(user) -> list[Item]:
     if can(user, "role.sysadmin.approve"):
         from community.models import SysadminNomination
 
-        for n in SysadminNomination.objects.for_user(user):
-            if n.is_open and n.nominated_by_id != user.pk:
+        for n in SysadminNomination.objects.for_user(user).select_related("person"):
+            if n.is_open and n.nominated_by_id != user.pk and n.person.user_id != user.pk:
                 out.append(
                     Item(
                         "Second approvals",
-                        "Sysadmin nomination",
+                        f"Sysadmin nomination: {n.person.display_name}",
                         "Needs a second board member",
-                        reverse("approvals"),
+                        decisions_url("second"),
                         "warning",
                         nav="approvals",
+                        decision=("sysadmin_nomination", n.pk),
                     )
                 )
 
@@ -345,15 +354,20 @@ def items_for(user) -> list[Item]:
         from accounts.models import MfaReset
 
         for reset in MfaReset.objects.for_user(user):
-            if reset.status == "awaiting_approval" and reset.started_by_id != user.pk:
+            if (
+                reset.status == "awaiting_approval"
+                and reset.started_by_id != user.pk
+                and reset.subject_id != user.pk
+            ):
                 out.append(
                     Item(
                         "Second approvals",
                         "Sign-in reset",
-                        "Needs a second board member",
-                        reverse("approvals"),
+                        "Needs a second board member; approving it shows you a one-time code",
+                        decisions_url("second"),
                         "warning",
                         nav="approvals",
+                        decision=("mfa_reset", reset.pk),
                     )
                 )
     if can(user, "invoice.record_payment"):
@@ -513,6 +527,7 @@ def items_for(user) -> list[Item]:
                     "Waiting for your written approval or decline",
                     reverse("consent_detail", args=[c.pk]),
                     "warning",
+                    decision=("resolution_consent", c.pk),
                 )
             )
     # D124: the board agenda (board members only; private items are the
@@ -530,6 +545,7 @@ def items_for(user) -> list[Item]:
                     reverse("agenda_item", args=[d.item_id]),
                     "warning",
                     timezone.localtime(d.closes_at).date(),
+                    decision=("board_consent", d.pk),
                 )
             )
         for item, why in agenda.offline_waiting(user):
@@ -543,6 +559,7 @@ def items_for(user) -> list[Item]:
                     reverse("agenda_item", args=[item.pk]),
                     "info",
                     item.offline_until,
+                    decision=("agenda_reply", item.pk) if why == "reply" else (),
                 )
             )
     if can(user, "collections.manage"):
@@ -1362,6 +1379,7 @@ def _recovery_items(user) -> list[Item]:
                     icon="key",
                     action_label="Review",
                     action_url=decide,
+                    decision=("recovery_shorten", proposal.pk),
                 )
             )
         out.append(

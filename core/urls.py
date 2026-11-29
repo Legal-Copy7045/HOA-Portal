@@ -6,6 +6,7 @@ from accounts import mfa_views, password_reset, recovery_codes
 from audit.views import sysadmin_activity
 from community.profile_views import directory, my_profile
 from core import demo_mode, hub_views, preview
+from core.decisions_views import decisions_page
 from core.followups import set_follow_up
 from core.incident_views import incident_detail, incident_list
 from core.keys_views import keys_change, keys_connections, keys_service
@@ -95,6 +96,8 @@ urlpatterns = [
     path("homeowner-view/exit/", preview.stop, name="owner_preview_stop"),
     path("board/sysadmin-activity/", sysadmin_activity, name="sysadmin_activity"),
     path("my-items/", my_items_page, name="my_items"),
+    # D134: every decision waiting on a board member, one page.
+    path("board/decisions/", decisions_page, name="decisions"),
     path("search/", search_page, name="search"),
     path("board/features/", feature_settings, name="feature_settings"),
     path("board/setup/", hub_views.settings_hub, name="settings_hub"),

@@ -1078,6 +1078,7 @@ _SPECS = [
         "test_ok",
         "saved_anyway",
         "pin_change",
+        "stripe_step",
     ),
     _spec("system.credential_tested", "Service key tested", "service", "ok", "code"),
     _spec(
@@ -1094,6 +1095,7 @@ _SPECS = [
         "service",
         "change_id",
         "decision",
+        "in_person",
     ),
     _spec("system.credential_refused", "Service key change refused", "service", "reason"),
     _spec("system.vendor_key_made", "Vendor document key made or rotated", "change_id", "rotated"),

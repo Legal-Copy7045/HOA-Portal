@@ -361,7 +361,10 @@ PROTECTED = {
     "meeting_action": ("POST", "executive_meeting"),
     # Board agenda (D124): board and manager only; owners get 404.
     "board_agenda": ("GET", None),
+    # Redirects to Decisions waiting for you (D134) for the board only.
     "agenda_decisions": ("GET", None),
+    # D134: every decision waiting on a board member, one page; board only.
+    "decisions": ("GET", None),
     "agenda_item": ("GET", "agenda_item"),
     "agenda_sign": ("POST", "agenda_item"),
     "meeting_agenda": ("GET", "packet_meeting"),
@@ -1457,9 +1460,10 @@ def test_board_pages_load(client, world):
     signups = reverse("lot_list") + "?view=signups"
     assert client.get(reverse("invitations"))["Location"] == signups
     assert client.get(signups).status_code == 200
+    assert client.get(reverse("approvals"))["Location"] == reverse("decisions") + "?kind=second"
     for name in (
         "people",
-        "approvals",
+        "decisions",
         "lot_list",
         "sysadmin_activity",
         "server_tasks",

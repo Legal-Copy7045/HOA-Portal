@@ -954,8 +954,22 @@ def save(
                 "cannot be pinned. Run the test (it must pass) and save again."
             )
     now = timezone.now()
-    needed, wait, expires = board_terms(service, actor, pin_change=pin_change, now=now)
+    step = stripe_step(clean) if service.key == STRIPE and not pin_change else ""
+    needed, wait, expires = board_terms(
+        service, actor, pin_change=pin_change, now=now, values=clean
+    )
     alone = (needed > 0 or wait > 0) and setup_mode.may_act_alone(actor, request, sensitive=True)
+    # D135: a Stripe key change while no other board member has a second
+    # factor follows the one-person rule of D112 (recorded as approved alone).
+    sole = (
+        step == STRIPE_CHANGE
+        and needed > 0
+        and not alone
+        and not _other_approver_exists(actor)
+        and request is not None
+        and fresh_mfa_ok(request)
+    )
+    alone = alone or sole
     if alone:
         # Initial setup mode (D112): a sysadmin who is also on the board
         # completes it alone with a fresh second factor and a notice period
@@ -978,7 +992,9 @@ def save(
             saved_anyway=bool(saved_anyway and test is not None and not test.ok),
         )
         if alone:
-            setup_mode.record_alone(actor, request, "credentials.save", change)
+            setup_mode.record_alone(
+                actor, request, "credentials.save_sole_mfa" if sole else "credentials.save", change
+            )
         kid = key_id()
         for name, value in sorted(clean.items()):
             fld = FIELDS.get(name)
@@ -1006,9 +1022,12 @@ def save(
             test_ok=None if test is None else bool(test.ok),
             saved_anyway=change.saved_anyway,
             pin_change=pin_change,
+            stripe_step=step,
         )
         transaction.on_commit(forget)
-        transaction.on_commit(lambda: _tell_board_saved(change, service, actor, before))
+        transaction.on_commit(
+            lambda: _tell_board_saved(change, service, actor, before, step=step, sole=sole)
+        )
     forget()
     return change
 
@@ -1020,13 +1039,45 @@ def _retype_words(labels: list[str]) -> str:
     )
 
 
-def board_terms(service: Service, actor, *, pin_change: bool = False, now=None):
+# --- Stripe (D135, owner's decision) -------------------------------------------------------
+
+STRIPE = "stripe"
+STRIPE_FIRST, STRIPE_LIVE_ON, STRIPE_CHANGE = "first", "live_on", "change"
+LIVE_PREFIXES = ("sk_live_", "rk_live_")
+
+
+def stripe_step(values: dict | None = None) -> str:
+    """Which of the owner's Stripe rules a save of ``values`` follows (D135):
+
+    * ``first``: no Stripe key has been in use (none in the portal or the
+      server's ``.env``, no account pinned): one sysadmin, the board told;
+    * ``live_on``: the key in use is a test key (or none) and the new one is
+      live, so this switches live payments on: one sysadmin, the board told;
+    * ``change``: every other change of existing keys: one other board
+      member confirms it (in person, a tick and a fresh check), and it goes
+      live on that confirmation; the board is emailed at once.
+    Moving the pinned account is not a step here (two board members, 72 h)."""
+    current = str(get("STRIPE_SECRET_KEY") or "")
+    if not current and not pin(STRIPE):
+        return STRIPE_FIRST
+    new = str((values or {}).get("STRIPE_SECRET_KEY") or "")
+    if new.startswith(LIVE_PREFIXES) and not current.startswith(LIVE_PREFIXES):
+        return STRIPE_LIVE_ON
+    return STRIPE_CHANGE
+
+
+def board_terms(
+    service: Service, actor, *, pin_change: bool = False, now=None, values: dict | None = None
+):
     """(approvals needed, hours to wait, expiry) for a change (D93, D111).
     A pin move: two board members within 7 days, at the earliest 72 hours
-    after it was made, at every security level. Stripe and SimpleFIN: a board
-    member within 48 hours, at every level. Email and Gemini: a board
-    member within 48 hours at High; at Medium and Low they take effect after
-    24 hours' notice to the board, during which any board member may refuse."""
+    after it was made, at every security level. Stripe (D135): first keys
+    and switching live payments on, one sysadmin; a change of existing keys,
+    one other board member within 48 hours, live at once on confirmation.
+    SimpleFIN: a board member within 48 hours, at every level. Email and
+    Gemini: a board member within 48 hours at High; at Medium and Low they
+    take effect after 24 hours' notice to the board, during which any board
+    member may refuse."""
     from core import security_level
 
     now = now or timezone.now()
@@ -1036,6 +1087,8 @@ def board_terms(service: Service, actor, *, pin_change: bool = False, now=None):
             PIN_CHANGE_WAIT_HOURS,
             now + datetime.timedelta(days=PIN_CHANGE_EXPIRY_DAYS),
         )
+    if service.key == STRIPE and stripe_step(values) in (STRIPE_FIRST, STRIPE_LIVE_ON):
+        return 0, 0, None
     if not needs_board(service, actor):
         return 0, 0, None
     if service.pinned or security_level.credential_needs_second():
@@ -1045,7 +1098,8 @@ def board_terms(service: Service, actor, *, pin_change: bool = False, now=None):
 
 def needs_board(service: Service, actor) -> bool:
     """Whether a change waits for a board member who did not make it (D93).
-    Stripe and SimpleFIN always. Email and Gemini (review EXP-001, 0.44.0) too,
+    SimpleFIN always; Stripe for a change of existing keys (D135). Email and
+    Gemini (review EXP-001, 0.44.0) too,
     except while nobody else could approve: until another board member has
     signed up with a second factor, the first officer sets up email alone, as
     the install needs (invitations go by email), and the page says so."""
@@ -1054,6 +1108,12 @@ def needs_board(service: Service, actor) -> bool:
     if service.pinned:
         return True
     return _other_approver_exists(actor)
+
+
+def fresh_mfa_ok(request) -> bool:
+    from core import fresh_mfa
+
+    return fresh_mfa.is_fresh(request, sensitive=True)
 
 
 def _other_approver_exists(actor) -> bool:
@@ -1288,7 +1348,18 @@ def change_state(change) -> ChangeState:
     raise CredentialError("Unknown change.")
 
 
-def decide(actor, change, decision: str, *, request=None):
+IN_PERSON_WORDS = (
+    "Confirm a Stripe key change only after checking it in person with the sysadmin who made "
+    'it: tick "I confirmed this change in person", then confirm it\'s you.'
+)
+
+
+def needs_in_person(change) -> bool:
+    """A Stripe key change confirmed by a board member (D135)."""
+    return change.service == STRIPE and change.kind == "set" and change.approvals_needed > 0
+
+
+def decide(actor, change, decision: str, *, request=None, confirmed_in_person: bool = False):
     """A board member approves or refuses a waiting change, or its requester
     cancels it. Nobody approves their own change (D65). Until it takes effect
     a change can be refused (any board member who has not decided on it and
@@ -1336,6 +1407,15 @@ def decide(actor, change, decision: str, *, request=None):
         )
         if CredentialDecision.objects.filter(change=change, by=actor).exists():
             raise CredentialError("You have already decided on this change.")
+        if decision == "approve" and needs_in_person(change):
+            # D135: the tick, and a fresh passkey or app check on the page.
+            if not confirmed_in_person:
+                raise CredentialError(IN_PERSON_WORDS)
+            if request is not None and not fresh_mfa_ok(request):
+                raise CredentialError(
+                    "Confirm it's you with your passkey or authenticator app first (within 5 "
+                    "minutes), then confirm the change."
+                )
     else:
         raise CredentialError("Unknown decision.")
     from core import setup_mode
@@ -1352,6 +1432,7 @@ def decide(actor, change, decision: str, *, request=None):
             service=change.service,
             change_id=change.pk,
             decision=decision,
+            in_person=bool(confirmed_in_person and decision == "approve"),
         )
         transaction.on_commit(forget)
     forget()
@@ -1414,7 +1495,9 @@ def _tell_board(subject: str, body: str, change, *, before: State | None = None)
         logger.warning("credentials.board_not_told", extra={"exc_type": type(exc).__name__})
 
 
-def _tell_board_saved(change, service, actor, before: State | None = None) -> None:
+def _tell_board_saved(
+    change, service, actor, before: State | None = None, *, step: str = "", sole: bool = False
+) -> None:
     names = ", ".join(sorted(f.label for f in service.fields if _in_change(change, f.name)))
     chosen = bool(service.method) and _in_change(change, "EMAIL_PROVIDER")
     subject = f"Key changed: {service.label}"
@@ -1441,6 +1524,37 @@ def _tell_board_saved(change, service, actor, before: State | None = None) -> No
             f"(not the person who made it) within {PIN_CHANGE_EXPIRY_DAYS} days and then takes "
             f"effect {PIN_CHANGE_WAIT_HOURS} hours after it was made at the earliest. If you did "
             "not expect this, refuse it."
+        )
+    elif step == STRIPE_CHANGE and change.approvals_needed:
+        # D135: told at once, so a board member who did not expect it acts.
+        subject = f"Unusual activity: confirm in person: {service.label} key change"
+        body += (
+            f" Changing existing {service.label} keys needs one other board member (not "
+            f"{_name(actor)}) to confirm it in person with them: check with {_name(actor)} "
+            "face to face or by a call you place to them, then open the change, tick that you "
+            "confirmed it in person and confirm it's you with your passkey or authenticator app. "
+            f"It goes live at once on that confirmation; without one it lapses in "
+            f"{APPROVAL_HOURS} hours. If you did not expect this, refuse it."
+        )
+    elif step == STRIPE_LIVE_ON:
+        subject = f"Live payments switched on: {service.label}"
+        body += (
+            " This switches online payments from test mode to live payments: owners' payments "
+            f"now go to the pinned Stripe account (ending {change.account_ref[-4:]}). One "
+            "sysadmin may do this with a fresh passkey or app check; it took effect at once. If "
+            "you did not expect this, contact the sysadmin and the board."
+        )
+    elif step == STRIPE_FIRST:
+        body += (
+            " These are the association's first Stripe keys, so one sysadmin set them up and "
+            f"they are in use at once; the Stripe account ending {change.account_ref[-4:]} is "
+            "now pinned. Any later change of these keys needs another board member to confirm it."
+        )
+    elif sole:
+        body += (
+            " It took effect at once: no other board member has a second factor yet to confirm "
+            "it, so it was approved alone (as in initial setup mode) with a fresh passkey or app "
+            "check."
         )
     elif change.wait_hours and not change.approvals_needed:
         subject = f"Notice: {service.label} key changed"
@@ -1546,12 +1660,15 @@ def board_items(user) -> list:
             continue
         service = BY_KEY.get(c.service)
         label = service.label if service else c.service
+        decision = ()
         if cs.state == PENDING:
             title, detail, due = (
                 f"Key change: {label}",
                 "Needs a board member's approval",
                 timezone.localdate(c.expires_at) if c.expires_at else None,
             )
+            # Decisions waiting for you (D134): decided on its own page.
+            decision = ("key_change", c.pk)
         else:
             title, detail, due = (
                 f"Key change: {label}",
@@ -1568,6 +1685,7 @@ def board_items(user) -> list:
                 due,
                 nav="",
                 icon="key",
+                decision=decision,
             )
         )
     return items

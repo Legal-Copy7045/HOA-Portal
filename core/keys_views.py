@@ -282,7 +282,11 @@ def _keys_service(request, svc):
             "has_passkey": fresh_mfa.has_passkey(request.user),
             "approval_hours": credentials.APPROVAL_HOURS,
             "pin_wait": credentials.PIN_CHANGE_WAIT_HOURS,
-            "needs_board": credentials.needs_board(svc, request.user),
+            "needs_board": credentials.needs_board(svc, request.user)
+            and (
+                svc.key != credentials.STRIPE
+                or credentials.stripe_step() == credentials.STRIPE_CHANGE
+            ),
             **_method_context(),
             "seal": _seal_info() if svc.key == "esign_seal" else None,
         },
@@ -414,6 +418,9 @@ def _test_and_maybe_save(request, svc, form, values, action):
             + (
                 f"two board members approve and {change.wait_hours} hours have passed."
                 if change.kind == CredentialChange.Kind.PIN_CHANGE
+                else "another board member confirms it in person with you (within "
+                f"{credentials.APPROVAL_HOURS} hours); every board member was emailed now."
+                if credentials.needs_in_person(change)
                 else f"another board member approves it (within {credentials.APPROVAL_HOURS} "
                 "hours)."
             ),
@@ -554,6 +561,8 @@ def keys_change(request, pk):
             and change.requested_by_id == request.user.pk,
             "check_value": CONFIRM_VALUE,
             "pin": credentials.pin(change.service),
+            # D135: a Stripe key change is confirmed in person (a tick).
+            "in_person": credentials.needs_in_person(change),
         },
     )
 
@@ -566,7 +575,13 @@ def _decide(request, change):
     if decision in ("approve", "reject"):
         policy.require(request.user, "system.approve_keys")
     try:
-        credentials.decide(request.user, change, decision, request=request)
+        credentials.decide(
+            request.user,
+            change,
+            decision,
+            request=request,
+            confirmed_in_person=request.POST.get("in_person") == "on",
+        )
     except credentials.CredentialError as exc:
         messages.error(request, str(exc))
     else:

@@ -673,3 +673,12 @@
   check: "On a real phone the board dashboard shows This week first with its Start button, then Since you were last here, Coming up and the money line, in a compact layout with 44 px buttons, and More is closed (D133)."
   steps: "Sign in as a demo board member on a phone; read the first screen; tap Start; open More."
   last: ""
+- key: decisions waiting for you on a phone
+  check: "With a board seat proposal, a sysadmin nomination, a sign-in reset, a security level lowering and an invoice waiting, Decisions waiting for you (from the dashboard, My items and the board agenda) shows each under its kind with the same count as the dashboard; choosing approve or decline and confirming once with a passkey records the batch kinds, granting sysadmin asks for a new check when the last one is older than 5 minutes; the sign-in reset has its own Approve and show code button and the code shows once; the nominee and the person whose sign-in is reset see their item as Recused; the page reads well on a phone (D134)."
+  steps: "POC, fictional data, three board logins with passkeys; Dashboard -> Decisions waiting for you; repeat on a phone."
+  last: ""
+- key: stripe key change confirmed in person
+  check: "A sysadmin enters the first Stripe test key: in use at once, the board told; replacing it with another key of the same account emails every board member 'Unusual activity: confirm in person'; another board member opens the change, sees the warning, cannot confirm without the tick, confirms with the tick and a passkey and the new key is in use at once; the initiator sees 'another board member has to decide'; on the production VM only, the first live key after a test key emails 'Live payments switched on' (D135)."
+  steps: "POC, fictional Stripe test-mode account, a sysadmin and two board logins with passkeys; System status -> Keys and connections -> Online payments (Stripe); the board mailboxes."
+  last: ""
+

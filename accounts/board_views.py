@@ -201,4 +201,4 @@ def reset_decide(request, pk, decision):
         messages.success(request, "Reset cancelled. Nothing was changed.")
     except mfa_reset.MfaResetError as exc:
         messages.error(request, str(exc))
-    return redirect("approvals")
+    return redirect(reverse("decisions") + "?kind=second")

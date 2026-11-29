@@ -17,7 +17,9 @@
   {% if can_refuse %}<section class="card"><h2>Your decision</h2>
     <p class="small">{% if can_decide %}Approving or refusing{% else %}This change is approved and waits until {{ cs.active_at|date:"M j, Y g:i A" }}; until then any board member who has not decided on it can still refuse it. Refusing{% endif %} needs a fresh check with your passkey (or authenticator app if you have no passkey).</p>
     <form method="post">{% csrf_token %}<input type="hidden" name="check" value="{{ check_value }}">
-      <div class="inline-form">{% if can_decide %}<button type="submit" name="decision" value="approve">Approve</button>{% endif %}
+      {% if can_decide and in_person %}<div class="alert warning" role="note" data-testid="keys-in-person">{% icon "alert" %}<span><strong>Confirm in person.</strong> A change of existing Stripe keys goes live as soon as you confirm it. Check it first with {{ change.requested_by.email|default:"the sysadmin who made it" }} face to face, or by a call you place to them on a number you already know.</span></div>
+      <label class="choice"><input type="checkbox" name="in_person" value="on" data-testid="in-person-tick"> I confirmed this change in person with the sysadmin who made it</label>{% endif %}
+      <div class="inline-form">{% if can_decide %}<button type="submit" name="decision" value="approve">{% if in_person %}Confirm the change{% else %}Approve{% endif %}</button>{% endif %}
       <button type="submit" name="decision" value="reject" class="danger">Refuse</button></div></form></section>{% endif %}
   {% if can_cancel %}<form method="post">{% csrf_token %}<input type="hidden" name="check" value="{{ check_value }}"><button type="submit" name="decision" value="cancel" class="secondary">Cancel this change</button></form>{% endif %}
 {% endblock %}
