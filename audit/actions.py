@@ -502,7 +502,7 @@ _SPECS = [
         "skipped",
     ),
     # --- Surveys (M5) ---
-    _spec("survey.created", "Survey created", "audience", "anonymous"),
+    _spec("survey.created", "Survey created", "audience", "anonymous", "committee"),
     _spec("survey.edited", "Survey draft edited", "change"),
     _spec("survey.opened", "Survey opened", "questions", "emailed"),
     _spec("survey.closed", "Survey closed", "how"),

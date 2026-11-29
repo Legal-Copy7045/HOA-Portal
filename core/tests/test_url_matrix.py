@@ -211,6 +211,7 @@ PROTECTED = {
     "committees": ("GET", None),
     "committee_detail": ("GET", "committee_b"),
     "committee_action": ("POST", "committee_b"),
+    "committee_survey_create": ("POST", "committee_b"),
     "committee_task_close": ("POST", "committee_b"),
     "committee_topic_detail": ("GET", "topic_b"),
     "committee_member_end": ("POST", "membership_b"),

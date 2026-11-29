@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-5262
+# highest issued: UNIT-5286
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -5248,3 +5248,13 @@ UNIT-996: "governance/tests/test_elections.py::test_one_ballot_per_lot_and_choic
 UNIT-997: "governance/tests/test_elections.py::test_too_many_choices_are_refused"
 UNIT-998: "governance/tests/test_elections.py::test_proxy_holder_votes_for_the_lot_and_counts_for_quorum"
 UNIT-999: "governance/tests/test_elections.py::test_only_the_lot_owner_grants_a_proxy"
+UNIT-5276: "governance/tests/test_committee_surveys.py::test_member_runs_the_whole_survey"
+UNIT-5277: "governance/tests/test_committee_surveys.py::test_other_committee_members_owners_and_outsiders_cannot_create_or_run"
+UNIT-5278: "governance/tests/test_committee_surveys.py::test_a_retired_committee_cannot_start_a_survey"
+UNIT-5279: "governance/tests/test_committee_surveys.py::test_board_cannot_make_a_committee_survey_through_the_board_form"
+UNIT-5280: "governance/tests/test_committee_surveys.py::test_board_keeps_full_control"
+UNIT-5281: "governance/tests/test_committee_surveys.py::test_audience_and_notifications_are_the_committee_only"
+UNIT-5282: "governance/tests/test_committee_surveys.py::test_pages_cross_committee_is_404_and_results_are_scoped"
+UNIT-5283: "governance/tests/test_committee_surveys.py::test_committee_member_without_board_role_stays_on_the_homeowner_side"
+UNIT-5284: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[committee_survey_create]"
+UNIT-5286: "core/tests/test_url_matrix.py::test_anonymous_visitors_are_sent_to_sign_in[committee_survey_create]"

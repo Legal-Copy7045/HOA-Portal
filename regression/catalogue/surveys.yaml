@@ -8,3 +8,7 @@
 - feature: "Surveys: results (counts, percentages, rating averages, written answers board only and authorless when anonymous), owners see shared totals only after closing, audited anonymous-safe CSV export, My items until answered, opening email, pages, Voting hub, feature switch"
   since: M5
   match: ["^unit:governance/tests/test_surveys.py::test_(results_|export_is_audited|my_items_asks|opening_can_email|owner_answers_through|board_builds_a_draft|owner_cannot_see_drafts|tenant_reaches_surveys|surveys_feature_switch)"]
+- feature: "Committee surveys (D114): a committee's members draft, open, close and read the results of surveys for their own committee, audience limited to its members (named, never shared with owners, never a vote), audited, emailed to that committee only; another committee's members, owners and outsiders get 404 and see nothing; the board keeps control; all on the homeowner side with no board menu, badge or page"
+  since: "0.48"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_committee_surveys\\.py::", "^unit:core/tests/test_url_matrix\\.py::.*committee_survey_create"]

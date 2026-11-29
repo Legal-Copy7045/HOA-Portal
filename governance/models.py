@@ -754,6 +754,8 @@ from core.append_only import ScopedAppendOnlyModel  # noqa: E402
 class SurveyAudience(models.TextChoices):
     OWNERS = "owners", "Owners only"
     RESIDENTS = "residents", "Owners and account contacts, including tenants"
+    # A committee's own survey (D114): only that committee's active members.
+    COMMITTEE = "committee", "Committee members"
 
 
 class SurveyStatus(models.TextChoices):
@@ -784,6 +786,10 @@ class Survey(models.Model):
     opened_at = models.DateTimeField(null=True, blank=True)
     closed_at = models.DateTimeField(null=True, blank=True)
     closed_at_deadline = models.BooleanField(default=False, db_default=False)
+    # A committee's own survey (D114): set only with the "committee" audience.
+    committee = models.ForeignKey(
+        "Committee", null=True, blank=True, on_delete=models.PROTECT, related_name="surveys"
+    )
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
@@ -795,7 +801,14 @@ class Survey(models.Model):
             models.CheckConstraint(
                 condition=models.Q(closes_on__gte=models.F("opens_on")),
                 name="survey_closes_after_opening",
-            )
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(audience="committee", committee__isnull=False)
+                    | (~models.Q(audience="committee") & models.Q(committee__isnull=True))
+                ),
+                name="survey_committee_iff_committee_audience",
+            ),
         ]
 
     def __str__(self) -> str:

@@ -20,6 +20,7 @@ import datetime
 from collections import defaultdict
 
 from django.conf import settings
+from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.http import HttpResponse
 from django.urls import reverse
@@ -35,6 +36,7 @@ from core.scoping import system_access
 from core.text import single_line
 from governance.models import (
     TEXT_ANSWER_MAX,
+    CommitteeMembership,
     QuestionKind,
     Survey,
     SurveyAnswer,
@@ -58,10 +60,14 @@ class SurveyError(ValueError):
 
 
 def in_audience(survey: Survey, user) -> bool:
-    """Owners always; account contacts and tenants only on a residents survey."""
+    """Owners always; account contacts and tenants only on a residents survey;
+    a committee's survey only its active members (D114)."""
     if user is policy.SYSTEM or not getattr(user, "is_authenticated", False):
         return False
-    groups = policy.roles_for(user).groups
+    roles = policy.roles_for(user)
+    if survey.audience == SurveyAudience.COMMITTEE:
+        return survey.committee_id in roles.committee_ids
+    groups = roles.groups
     if survey.audience == SurveyAudience.OWNERS:
         return policy.OWNER in groups
     return bool(groups & policy.RESIDENTS)
@@ -70,6 +76,13 @@ def in_audience(survey: Survey, user) -> bool:
 def audience_people(survey: Survey) -> set[int]:
     """Person ids of everyone asked to answer the survey, today (view-only
     contacts may read a residents survey but are not asked to answer)."""
+    if survey.audience == SurveyAudience.COMMITTEE:
+        with system_access("survey audience"):
+            return set(
+                CommitteeMembership.objects.filter(committee_id=survey.committee_id)
+                .active()
+                .values_list("person_id", flat=True)
+            )
     with system_access("survey audience"):
         people = set(Ownership.objects.active().values_list("person_id", flat=True))
         if survey.audience == SurveyAudience.RESIDENTS:
@@ -82,12 +95,32 @@ def audience_people(survey: Survey) -> set[int]:
     return people
 
 
-def can_manage(user) -> bool:
-    return can(user, "survey.manage")
+def is_committee_manager(survey: Survey, user) -> bool:
+    """An active member of the survey's committee (D114): they run its
+    surveys, never anyone else's, and get no board or staff power by it."""
+    if user is policy.SYSTEM or not survey.committee_id:
+        return False
+    return can(user, "survey.committee_manage") and (
+        survey.committee_id in policy.roles_for(user).committee_ids
+    )
+
+
+def can_manage(user, survey: Survey | None = None) -> bool:
+    """The board for every survey; with ``survey``, also the members of its
+    committee for that committee's own survey."""
+    if can(user, "survey.manage"):
+        return True
+    return survey is not None and is_committee_manager(survey, user)
+
+
+def require_manage(actor, survey: Survey | None = None) -> None:
+    if actor is policy.SYSTEM or can_manage(actor, survey):
+        return
+    raise PermissionDenied("survey.manage")
 
 
 def can_view(survey: Survey, user) -> bool:
-    if can_manage(user):
+    if can_manage(user, survey):
         return True
     if survey.status == SurveyStatus.DRAFT or not can(user, "survey.view"):
         return False
@@ -97,12 +130,22 @@ def can_view(survey: Survey, user) -> bool:
 def visible_surveys(user):
     """Surveys this person may open: every one for the board; otherwise the
     non-draft surveys whose audience includes them."""
-    rows = Survey.objects.all()
+    rows = Survey.objects.select_related("committee")
     if can_manage(user):
         return list(rows)
     if not can(user, "survey.view"):
         return []
-    return [s for s in rows.exclude(status=SurveyStatus.DRAFT) if in_audience(s, user)]
+    return [s for s in rows if can_view(s, user)]
+
+
+def committee_surveys(committee, user) -> list[Survey]:
+    """A committee's surveys this person may open (its members and the
+    board), newest first: the "Committee surveys" part of its space."""
+    return [
+        s
+        for s in Survey.objects.filter(committee=committee).order_by("-created_at")
+        if can_view(s, user)
+    ]
 
 
 def _person_id(user) -> int | None:
@@ -179,6 +222,11 @@ def _require_draft(survey: Survey) -> Survey:
     return locked
 
 
+def _refuse_committee_audience(audience) -> None:
+    if audience == SurveyAudience.COMMITTEE:
+        raise SurveyError("A committee survey is made from the committee's page.")
+
+
 def create_survey(
     *,
     title: str,
@@ -192,6 +240,7 @@ def create_survey(
     request=None,
 ) -> Survey:
     require(actor, "survey.manage")
+    _refuse_committee_audience(audience)
     title, intro = _clean_settings(title, intro, audience, opens_on, closes_on)
     survey = Survey.objects.create(
         title=title,
@@ -213,6 +262,49 @@ def create_survey(
     return survey
 
 
+def create_committee_survey(
+    committee,
+    *,
+    title: str,
+    intro: str = "",
+    opens_on: datetime.date,
+    closes_on: datetime.date,
+    actor,
+    request=None,
+) -> Survey:
+    """A survey for one committee's own members (D114): an active member of
+    that committee (or the board) drafts it. Never anonymous (a handful of
+    members could not hide), never shared with owners, never a vote."""
+    if actor is not policy.SYSTEM:
+        require(actor, "survey.committee_manage")
+        if not (
+            can(actor, "survey.manage") or committee.pk in policy.roles_for(actor).committee_ids
+        ):
+            raise PermissionDenied("survey.committee_manage")
+    if not committee.active:
+        raise SurveyError("This committee is retired, so it cannot start a survey.")
+    title, intro = _clean_settings(title, intro, SurveyAudience.COMMITTEE, opens_on, closes_on)
+    survey = Survey.objects.create(
+        title=title,
+        intro=intro,
+        audience=SurveyAudience.COMMITTEE,
+        committee=committee,
+        opens_on=opens_on,
+        closes_on=closes_on,
+        anonymous=False,
+        share_results=False,
+        created_by=actor,
+    )
+    record_event(
+        "survey.created",
+        actor=actor,
+        request=request,
+        target=survey,
+        metadata={"audience": "committee", "committee": committee.pk, "anonymous": False},
+    )
+    return survey
+
+
 def update_survey(
     survey: Survey,
     *,
@@ -226,7 +318,11 @@ def update_survey(
     actor,
     request=None,
 ) -> Survey:
-    require(actor, "survey.manage")
+    require_manage(actor, survey)
+    if survey.committee_id:  # a committee survey stays the committee's own
+        audience, anonymous, share_results = SurveyAudience.COMMITTEE, False, False
+    else:
+        _refuse_committee_audience(audience)
     title, intro = _clean_settings(title, intro, audience, opens_on, closes_on)
     with transaction.atomic():
         _require_draft(survey)
@@ -282,7 +378,7 @@ def add_question(
     actor,
     request=None,
 ) -> SurveyQuestion:
-    require(actor, "survey.manage")
+    require_manage(actor, survey)
     prompt, labels, picks = _clean_question(kind, prompt, choices, max_picks)
     with transaction.atomic():
         locked = _require_draft(survey)
@@ -326,7 +422,7 @@ def edit_question(
     actor,
     request=None,
 ) -> SurveyQuestion:
-    require(actor, "survey.manage")
+    require_manage(actor, question.survey)
     prompt, labels, picks = _clean_question(kind, prompt, choices, max_picks)
     with transaction.atomic():
         _require_draft(question.survey)
@@ -348,7 +444,7 @@ def edit_question(
 
 
 def move_question(question: SurveyQuestion, *, up: bool, actor, request=None) -> None:
-    require(actor, "survey.manage")
+    require_manage(actor, question.survey)
     with transaction.atomic():
         locked = _require_draft(question.survey)
         order = list(SurveyQuestion.objects.filter(survey=locked).order_by("position", "id"))
@@ -370,8 +466,8 @@ def move_question(question: SurveyQuestion, *, up: bool, actor, request=None) ->
 
 
 def remove_question(question: SurveyQuestion, *, actor, request=None) -> None:
-    require(actor, "survey.manage")
     survey = question.survey
+    require_manage(actor, survey)
     with transaction.atomic():
         _require_draft(survey)
         SurveyChoice.objects.filter(question=question).delete()
@@ -390,7 +486,7 @@ def remove_question(question: SurveyQuestion, *, actor, request=None) -> None:
 
 def open_survey(survey: Survey, *, notify: bool = False, actor, request=None) -> Survey:
     """Fix the survey and open it (answers are taken from its opening date)."""
-    require(actor, "survey.manage")
+    require_manage(actor, survey)
     with transaction.atomic():
         locked = _require_draft(survey)
         questions = list(SurveyQuestion.objects.filter(survey=locked))
@@ -427,6 +523,7 @@ def _announce(survey: Survey) -> int:
     if not emails:
         return 0
     link = settings.PORTAL_BASE_URL + reverse("survey_detail", args=[survey.pk])
+    who = f"The {survey.committee.name} committee" if survey.committee_id else "The board"
     when = (
         f"from {survey.opens_on:%B} {survey.opens_on.day} "
         if survey.opens_on > timezone.localdate()
@@ -436,7 +533,7 @@ def _announce(survey: Survey) -> int:
         emails,
         subject=f"[{settings.SITE_NAME}] New survey: {survey.title}"[:200],
         body=(
-            f"The board would like your views. The survey is open {when}until "
+            f"{who} would like your views. The survey is open {when}until "
             f"{survey.closes_on:%B} {survey.closes_on.day}, {survey.closes_on.year}. "
             "It is informal and not a vote.\n\n"
             f"{link}\n\n-- \n{settings.SITE_NAME}"
@@ -450,7 +547,7 @@ def close_survey(survey: Survey, *, actor, at_deadline: bool = False, request=No
     """Close the survey: by the board at any time (it is informal), or by
     SYSTEM after its last day (the periodic task, D61)."""
     if actor is not policy.SYSTEM:
-        require(actor, "survey.manage")
+        require_manage(actor, survey)
         at_deadline = False
     with transaction.atomic():
         locked = Survey.objects.select_for_update().get(pk=survey.pk)
@@ -619,7 +716,7 @@ def results_visible(survey: Survey, user) -> bool:
     open, D61): the board always; others if the board chose to share them."""
     if survey.phase != "closed":
         return False
-    if can_manage(user):
+    if can_manage(user, survey):
         return True
     return can_view(survey, user) and survey.share_results
 

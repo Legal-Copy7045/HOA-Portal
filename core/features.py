@@ -109,6 +109,7 @@ FEATURES: list[Feature] = [
         {
             "surveys",
             "survey_detail",
+            "committee_survey_create",
             "survey_action",
             "survey_question_action",
             "survey_results",

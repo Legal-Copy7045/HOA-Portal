@@ -502,3 +502,7 @@
   check: "Actions -> simulation -> Run workflow with months 25 stops at once ('months must be from 1 to 24'); with months 1 the run starts the Postgres service from the pinned postgres:16.16-alpine@sha256 image, finishes, and its report shows 'no outbound network call' passed and no 'refusals:' check failed (D102 review fixes 0.47.0)."
   steps: "GitHub, the repository's Actions tab, workflow 'simulation': one run with months 25, one with months 1 (fictional data only)."
   last: ""
+- key: committee survey on a phone as a member who is not on the board
+  check: "A committee member who is not on the board opens their committee's page, starts a survey from 'New survey for this committee', adds a question, opens and closes it, all on a phone, with no Board strip or work menu anywhere; another committee's member cannot open it, and the committee's members each get one email (D114)."
+  steps: "POC VM, fictional data: sign in as a committee member (an owner, not a board member); committee page > New survey; add a question, open it with email on; sign in as a second member and answer; first member closes it and reads the Results; sign in as a member of another committee and open the survey link (page not found)."
+  last: ""

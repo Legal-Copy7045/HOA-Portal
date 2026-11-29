@@ -205,6 +205,10 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # cannot answer: "sees, cannot act" (regression R2-005).
     "survey.respond": frozenset({OWNER, AUTHORIZED, TENANT}),
     "survey.manage": frozenset({BOARD}),
+    # A committee's own surveys (D114): its active members draft, open, close
+    # and read them (checked per committee in governance.surveys); the board
+    # keeps survey.manage over every survey. Never binding, never board power.
+    "survey.committee_manage": frozenset({BOARD, COMMITTEE_MEMBER}),
     # --- Event RSVPs and volunteer sign-ups (rsvp) ---
     # Residents who can see an event answer it (view-only contacts and former
     # owners cannot); board or manager set it up; only the board sees names.
