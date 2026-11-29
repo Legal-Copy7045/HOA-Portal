@@ -14,9 +14,9 @@ While it is on:
   ``setup_mode.approved_alone``: pages say "approved alone in setup mode";
 * a delayed-with-notice action (``core/delayed.py``) takes effect at once;
 * so that no real money moves while one person holds every power, Keys and
-  connections refuses Stripe live keys (``sk_live_``/``rk_live_``) and a bank
-  feed environment other than Teller's sandbox, connecting a bank feed is
-  refused unless the environment is the sandbox, and automatic payment
+  connections refuses Stripe live keys (``sk_live_``/``rk_live_``) and a
+  SimpleFIN Setup Token or Access URL for any bridge but SimpleFIN's demo
+  bridge (checked before the token is claimed, D123), and automatic payment
   charges and disbursement checks that would move real money (a live Stripe
   key, or the production deployment) are refused (:func:`refuse_real_money`).
 
@@ -320,7 +320,7 @@ def _name(user) -> str:
 
 def refuse_live_keys(service_key: str, values: dict) -> None:
     """Keys and connections: in setup mode, no Stripe live key and no bank
-    feed environment other than the sandbox."""
+    feed but SimpleFIN's demo bridge."""
     from core.credentials import CredentialError
 
     if not on():
@@ -334,22 +334,30 @@ def refuse_live_keys(service_key: str, values: dict) -> None:
                 "approve everything until setup is complete. Use a test key (rk_test_...) now "
                 "and enter the live key after setup mode ends."
             )
-    if service_key == "teller":
-        env = str(values.get("TELLER_ENVIRONMENT") or "").strip().lower()
-        if env and env != "sandbox":
-            _audit("setup_mode.refused", what="teller_live")
-            raise CredentialError(
-                "Initial setup mode is on, so only Teller's sandbox can be connected: one "
-                "person can approve everything until setup is complete."
-            )
+    if service_key == "simplefin" and values.get("SIMPLEFIN_ACCESS_URL"):
+        refuse_live_simplefin(str(values["SIMPLEFIN_ACCESS_URL"]))
 
 
-def refuse_live_bank_feed(environment: str) -> None:
-    if on() and (environment or "sandbox").strip().lower() != "sandbox":
-        _audit("setup_mode.refused", what="bank_feed_live")
-        raise SetupModeError(
-            "Initial setup mode is on, so only Teller's sandbox can be connected until setup "
-            "is complete."
+# SimpleFIN's demo bridge: fictional accounts, no real bank behind them.
+SIMPLEFIN_DEMO_HOSTS = ("beta-bridge.simplefin.org",)
+
+
+def refuse_live_simplefin(value: str) -> None:
+    """In setup mode, a SimpleFIN Setup Token or Access URL must be for the
+    demo bridge. Called before a Setup Token is claimed (claiming uses it
+    up), and again on save. Raises CredentialError; nothing is logged of the
+    value."""
+    from core.credentials import CredentialError
+    from ledger.bankfeeds import simplefin
+
+    if not on():
+        return
+    if simplefin.host_of(value) not in SIMPLEFIN_DEMO_HOSTS:
+        _audit("setup_mode.refused", what="simplefin_live")
+        raise CredentialError(
+            "Initial setup mode is on, so only SimpleFIN's demo bridge "
+            "(beta-bridge.simplefin.org) can be connected: one person can approve everything "
+            "until setup is complete. Connect the real bank after setup mode ends."
         )
 
 

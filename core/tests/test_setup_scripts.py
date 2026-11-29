@@ -1,26 +1,13 @@
-"""Guided one-time set-up scripts for secrets typed on the server (Teller,
-Stripe), their read-only checks, and the plain-button styling fix."""
+"""Guided one-time set-up scripts for secrets typed on the server (Stripe and
+the others), their read-only checks, and the plain-button styling fix. The
+Teller script and check went with Teller (D123)."""
 
-import base64
 from pathlib import Path
 
 import pytest
 from django.core.management import CommandError, call_command
 
 POC = Path("infra/poc")
-
-
-def test_teller_script_checks_the_files_and_never_takes_secrets_on_the_command_line():
-    script = (POC / "set-teller.sh").read_text()
-    assert "openssl x509" in script and "openssl pkey" in script
-    assert "do not belong together" in script and "-checkend 0" in script
-    assert 'TELLER_CERTIFICATE_B64 "$(base64 -w0 "$CERT")"' in script
-    assert "BANK_FEED_TOKEN_KEY" in script and "openssl rand -hex 32" in script
-    assert 'BACKUP="$(env_backup .env teller)"' in script
-    # The check runs after the restart, and a failed check puts back only
-    # Teller's keys (never the whole old .env).
-    assert script.index("start-portal.sh") < script.index("manage.py check_teller")
-    assert 'env_restore_keys .env "$BACKUP"' in script.split("check_teller", 1)[1]
 
 
 def test_stripe_script_checks_the_key_after_saving_it():
@@ -33,7 +20,6 @@ def test_stripe_script_checks_the_key_after_saving_it():
     "name",
     [
         "set-stripe-key.sh",
-        "set-teller.sh",
         "set-usps.sh",
         "set-bounce-mailbox.sh",
         "set-smtp2go.sh",
@@ -69,37 +55,10 @@ def test_usps_password_reaches_only_the_worker():
     assert "exec -T worker python manage.py check_usps_iv" in (POC / "set-usps.sh").read_text()
 
 
-def test_check_teller_reports_what_is_missing(settings):
-    settings.TELLER_APPLICATION_ID = ""
-    settings.TELLER_ENVIRONMENT = "development"
-    settings.TELLER_CERTIFICATE_B64 = ""
-    settings.TELLER_PRIVATE_KEY_B64 = ""
-    settings.BANK_FEED_TOKEN_KEY = ""  # nosec B105  # empty: "not set"
-    with pytest.raises(CommandError) as err:
-        call_command("check_teller")
-    message = str(err.value)
-    assert "application ID is missing" in message and "BANK_FEED_TOKEN_KEY" in message
-    assert "certificate and key are missing" in message
-
-
-def test_check_teller_refuses_a_file_that_is_not_pem(settings):
-    settings.TELLER_APPLICATION_ID = "app_abcdef123"
-    settings.TELLER_ENVIRONMENT = "development"
-    settings.TELLER_CERTIFICATE_B64 = base64.b64encode(b"not a pem").decode()
-    settings.TELLER_PRIVATE_KEY_B64 = base64.b64encode(b"not a pem").decode()
-    settings.BANK_FEED_TOKEN_KEY = "k" * 64
-    with pytest.raises(CommandError, match="not a PEM file"):
-        call_command("check_teller")
-
-
-def test_check_teller_sandbox_needs_no_certificate(settings, capsys):
-    settings.TELLER_APPLICATION_ID = "app_abcdef123"
-    settings.TELLER_ENVIRONMENT = "sandbox"
-    settings.TELLER_CERTIFICATE_B64 = ""
-    settings.TELLER_PRIVATE_KEY_B64 = ""
-    settings.BANK_FEED_TOKEN_KEY = "k" * 64
-    call_command("check_teller")
-    assert "Teller set up (sandbox)" in capsys.readouterr().out
+def test_teller_is_gone_from_the_server_scripts():
+    """D123: Teller shut down; its script and check were removed."""
+    assert not (POC / "set-teller.sh").exists()
+    assert not Path("core/management/commands/check_teller.py").exists()
 
 
 def test_check_stripe_reports_mode_and_missing_rights(monkeypatch, capsys):

@@ -471,6 +471,14 @@ class BankReconciliation(AppendOnlyModel):
     outstanding_payments_cents = models.BigIntegerField()
     difference_cents = models.BigIntegerField()
     note = models.TextField(blank=True)
+    # The account reconciled and the uploaded statement kept as its evidence
+    # (D123), when the statement was imported from this page.
+    connection = models.ForeignKey(
+        "BankConnection", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    statement_import = models.ForeignKey(
+        "ledger.StatementImport", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     reconciled_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
@@ -710,14 +718,15 @@ class ReserveStudySnapshot(AppendOnlyModel):
         return f"reserve plan adopted {self.adopted_on}"
 
 
-# --- Bank feed (optional feature "bank_feeds", D32-bankfeeds) ---------------------------
-# Lines mirrored from the HOA's bank (Teller, or a statement file). Never full
-# account or routing numbers: the last four digits only.
+# --- Bank feed (optional feature "bank_feeds", D32-bankfeeds, D123) ---------------------
+# Lines mirrored from the HOA's bank (SimpleFIN Bridge, or a statement file:
+# CSV, XLSX, OFX/QFX or a PDF read by Gemini). Never full account or routing
+# numbers: the last four digits only.
 
 
 class BankProvider(models.TextChoices):
     FILE = "file", "Statement files"
-    TELLER = "teller", "Teller"
+    SIMPLEFIN = "simplefin", "SimpleFIN Bridge"
 
 
 class BankConnectionStatus(models.TextChoices):
@@ -727,18 +736,16 @@ class BankConnectionStatus(models.TextChoices):
 
 
 class BankConnection(models.Model):
-    """One bank account the portal reads. Disconnecting deletes the access
-    token and keeps the account's imported lines."""
+    """One association bank account the portal reads. A SimpleFIN account
+    is mapped onto it by SimpleFIN's own account id; statement files can be
+    imported into any account. Stopping the feed keeps every line."""
 
     provider = models.CharField(max_length=10, choices=BankProvider.choices)
     display_name = models.CharField(max_length=80)
     institution_name = models.CharField(max_length=80, blank=True)
     account_last_four = models.CharField(max_length=4, blank=True)
-    # Teller's own opaque ids ("acc_...", "enr_..."), not bank numbers.
-    external_account_id = models.CharField(max_length=64, blank=True)
-    enrollment_id = models.CharField(max_length=64, blank=True)
-    # Fernet token from BANK_FEED_TOKEN_KEY; empty once disconnected.
-    token_encrypted = models.TextField(blank=True)
+    # SimpleFIN's own opaque account id, not a bank number.
+    external_account_id = models.CharField(max_length=255, blank=True)
     status = models.CharField(
         max_length=14, choices=BankConnectionStatus.choices, default=BankConnectionStatus.ACTIVE
     )
@@ -772,9 +779,13 @@ class BankConnection(models.Model):
 
 
 class BankTransactionSource(models.TextChoices):
-    TELLER = "teller", "Teller"
+    # Lines imported through Teller before it shut down (kept, D123).
+    TELLER = "teller", "Teller (retired feed)"
+    SIMPLEFIN = "simplefin", "SimpleFIN Bridge"
     OFX = "ofx", "OFX/QFX file"
     CSV = "csv", "CSV file"
+    XLSX = "xlsx", "Excel file"
+    PDF = "pdf", "PDF statement"
     # A month-end statement balance typed by the treasurer (D70).
     ENTERED = "entered", "Entered from the statement"
 
@@ -791,11 +802,16 @@ class BankTransaction(AppendOnlyModel):
     amount_cents = models.BigIntegerField()
     description = models.CharField(max_length=200, blank=True)
     kind = models.CharField(max_length=40, blank=True)
-    source = models.CharField(max_length=8, choices=BankTransactionSource.choices)
+    source = models.CharField(max_length=10, choices=BankTransactionSource.choices)
     imported_at = models.DateTimeField(default=timezone.now)
     imported_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
+    # The statement file it came from (the evidence), when imported (D123).
+    statement_import = models.ForeignKey(
+        "ledger.StatementImport", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    check_number = models.CharField(max_length=12, blank=True)
 
     class Meta:
         ordering = ["-posted_on", "-id"]
@@ -816,7 +832,11 @@ class BankBalance(AppendOnlyModel):
     connection = models.ForeignKey(BankConnection, on_delete=models.PROTECT, related_name="+")
     as_of = models.DateField()
     balance_cents = models.BigIntegerField()
-    source = models.CharField(max_length=8, choices=BankTransactionSource.choices)
+    source = models.CharField(max_length=10, choices=BankTransactionSource.choices)
+    # The statement import it came from; ignored once that import is reversed.
+    statement_import = models.ForeignKey(
+        "ledger.StatementImport", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     recorded_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
@@ -1179,6 +1199,9 @@ class CheckPrintSettings(models.Model):
         obj, _ = cls.objects.get_or_create(pk=1)
         return obj
 
+
+# --- SimpleFIN and statement import (D123): ledger/bankfeeds/models.py ----------------
+from ledger.bankfeeds.models import *  # noqa: E402, F403
 
 # --- Books and close (D69-D71): ledger/books/models.py ---------------------------------
 from ledger.books.models import *  # noqa: E402, F403

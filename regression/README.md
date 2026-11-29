@@ -250,7 +250,7 @@ python3 regression/run.py --stage page --from-snapshot regression/out/simulation
   neighbours and recusal, violations, requests, reservations, RSVPs, home
   sales, vendor onboarding, insurance claim, capital project, renewals,
   probes). Everything through the services, as the right person.
-- **Fakes** (`fakes.py`): Stripe, the bank (Teller), SMTP2Go (with bounces),
+- **Fakes** (`fakes.py`): Stripe, the bank (SimpleFIN Bridge, at the HTTP level), SMTP2Go (with bounces),
   the malware scanner, the AI reader. No network.
 - **Invariants** (`invariants.py`): checked every simulated day and per event;
   a break stops the run (`--keep-going` records and goes on) and names the

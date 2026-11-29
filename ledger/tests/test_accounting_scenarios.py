@@ -473,8 +473,9 @@ def test_bounced_check_reopens_charges_and_reconciles_as_a_returned_item(w, book
     bank.store_lines(
         conn,
         [
-            TransactionInfo("dep", ago(9), 4500, "DEPOSIT"),
-            TransactionInfo("nsf", TODAY, -4500, "RETURNED ITEM"),
+            # Owner money is matched by its reference (D123): the check number.
+            TransactionInfo("dep", ago(9), 4500, "DEPOSIT CHECK 2001"),
+            TransactionInfo("nsf", TODAY, -4500, "RETURNED ITEM CHECK 2001"),
         ],
         source="csv",
         actor=w["board"],

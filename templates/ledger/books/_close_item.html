@@ -1,6 +1,8 @@
 {% load portal %}{# One exception on Month and year close with its fix (D100: shared by the first items and the folded rest; n keeps the field ids unique). #}
-<div class="panel" data-testid="exception-{{ c.key }}"><p><strong>{{ i.title }}</strong>{% if i.amount_cents %} · {{ i.amount_cents|cents }}{% endif %}{% if i.detail %}<br><span class="small muted">{{ i.detail }}</span>{% endif %}{% if i.accepted %} <span class="status tone-success">Explained</span>{% elif i.note %} <span class="status tone-warning">Waiting for a second board member</span>{% endif %}</p>
+<div class="panel" data-testid="exception-{{ c.key }}"><p><strong>{{ i.title }}</strong>{% if i.amount_cents and i.show_amount %} · {{ i.amount_cents|cents }}{% endif %}{% if i.detail %}<br><span class="small muted">{{ i.detail }}</span>{% endif %}{% if i.accepted %} <span class="status tone-success">Explained</span>{% elif i.note %} <span class="status tone-warning">Waiting for a second board member</span>{% endif %}</p>
             {% if i.note %}<p class="small">“{{ i.note.reason }}”</p>{% endif %}
+            {% if i.link %}<p><a class="btn small" href="{{ i.link }}">{{ i.link_label }}</a></p>{% endif %}
+            {% if i.hint %}<p class="small">{{ i.hint }} <a href="{{ i.hint_link }}">Opening balance</a> (locked: corrected by a journal entry another board member agrees to).</p>{% endif %}
             {% if not i.accepted and not ev.is_closed %}
               {% if c.key == "bank_lines" and can.code %}<form method="post" action="{% url 'books_action' %}" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="code"><input type="hidden" name="period" value="{{ ev.period }}"><input type="hidden" name="line" value="{{ i.obj.pk }}">
                 <div><label for="cat{{ i.obj.pk }}">Category</label><select id="cat{{ i.obj.pk }}" name="category">{% for k in categories %}<option value="{{ k.pk }}">{{ k.name }}</option>{% endfor %}</select></div>

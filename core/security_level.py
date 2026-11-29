@@ -25,7 +25,7 @@ the board records its own value on Community settings, which then shows
 
 Never relaxed at any level (code floors, :data:`ALWAYS_TWO`): granting
 sysadmin; seating a board member outside an election; an MFA reset of
-another person and any board-accelerated account recovery; Stripe and Teller
+another person and any board-accelerated account recovery; Stripe and SimpleFIN
 key changes and moving the pinned payment account (with its 72-hour wait);
 any payment, check, refund, disbursement or reimbursement that benefits a
 board member or their own home (D66 own matters); reopening a closed
@@ -130,7 +130,7 @@ ALWAYS_TWO: tuple[str, ...] = (
     "Seating a board member outside an election (community.services.propose_board_seat)",
     "Resetting another person's two-step sign-in (accounts.mfa_reset)",
     "Any board-accelerated account recovery (owner recoveries always wait, D58)",
-    "Stripe and Teller key changes, and moving the pinned payment account with its 72-hour "
+    "Stripe and SimpleFIN key changes, and moving the pinned payment account with its 72-hour "
     "wait (core.credentials)",
     "Any payment, check, refund, disbursement or reimbursement that benefits a board member or "
     "their own home (D66, core.conflicts)",
@@ -198,7 +198,7 @@ def close_note_needs_agreement(level: str | None = None) -> bool:
 
 def credential_needs_second(level: str | None = None) -> bool:
     """Email and Gemini changes: a second board member (High) or a 24-hour
-    notice any board member may refuse (Medium, Low). Stripe and Teller
+    notice any board member may refuse (Medium, Low). Stripe and SimpleFIN
     always need a second board member."""
     return is_high(level)
 

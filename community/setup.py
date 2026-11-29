@@ -332,7 +332,7 @@ BY_KEY = {s.key: s for s in STEPS}
 # (community/tests/test_setup_wizard_guard.py).
 KEY_SERVICES: dict[str, tuple[str, ...]] = {
     "documents": ("ai",),
-    "payments": ("stripe", "teller"),
+    "payments": ("stripe", "simplefin"),
     "arc": ("ai",),
     "vendors": ("vendor_key",),
     "notices": ("usps",),
@@ -343,7 +343,7 @@ KEY_SERVICES: dict[str, tuple[str, ...]] = {
         "smtp",
         "bounce",
         "stripe",
-        "teller",
+        "simplefin",
         "usps",
         "ai",
         "vendor_key",

@@ -1,28 +1,60 @@
-# Bank feed (bankfeeds, D32-bankfeeds): Teller free tier and statement files.
-- feature: "Teller client: api.teller.io only, mutual TLS from base64 env via a private temp file, pagination, errors by status code only, no redirects"
+# Bank feed (bankfeeds, D32-bankfeeds, D123): SimpleFIN Bridge and statement import
+# (CSV, Excel, OFX/QFX, PDF read by Gemini), batches and their reversal, the
+# reconciliation workbench and opening balances. Teller was removed (D123).
+- feature: "SimpleFIN protocol: the Setup Token decodes to a claim URL on the bridge host only, claimed once on save; the Access URL checked (https, bridge host, credentials) and never shown; only SIMPLEFIN_HOSTS called, no redirects, errors by code and status only; at most 90 days per request"
+  since: "0.48"
+  match: ["^unit:ledger/tests/test_simplefin.py::test_(setup_token|access_url|claim|fetch_asks|only_the_bridge|errors_are)"]
+- feature: "SimpleFIN amounts are exact integer cents from decimal strings (never a float; JSON numbers read as decimals; sub-cent, float, exponent and odd values refused)"
+  since: "0.48"
+  match: ["^unit:ledger/tests/test_simplefin.py::test_(amounts_are_exact|odd_amounts|json_numbers)"]
+- feature: "SimpleFIN accounts mapped to association accounts by name and last four only, board only after a fresh sign-in check; one sync fetches every mapped account in one request; dedupe by SimpleFIN id; pending lines not stored; balances stored; a feed line already imported from a file is not stored twice"
+  since: "0.48"
+  match: ["^unit:ledger/tests/test_simplefin.py::test_(mapping_is|sync_stores|a_feed_line_already|accounts_page|owner_cannot|stopping_the_feed)", "^manual:bank feed simplefin connect"]
+- feature: "SimpleFIN limits and errors: a few requests a day (tests and lists included), the daily task skips after a recent sync and with the feature off; a refused access marks reconnect; failures and bridge problems on System status (health row)"
+  since: "0.48"
+  match: ["^unit:ledger/tests/test_simplefin.py::test_(the_bridge_is_asked|daily_task|a_refused_access|bridge_problems)"]
+- feature: "SimpleFIN on Keys and connections: testing a Setup Token never claims it; saving claims it once and seals only the Access URL; a board member approves; the bridge host is pinned; a token for another host is refused before any request; the Access URL never in a page, log, audit row or email"
+  since: "0.48"
+  match: ["^unit:ledger/tests/test_simplefin.py::test_(testing_a_token|a_token_for_another|the_keys_test|audit_and_logs)", "^unit:core/tests/test_keys_connections.py::test_simplefin_pins", "^manual:keys and connections simplefin real account"]
+- feature: "Statement import with a preview: CSV and Excel columns chosen once and remembered per account, OFX straight to the preview with its closing balance, the file kept as evidence behind the authorization check, scanned, nothing stored until a person confirms, committed imports never change, audit without descriptions"
+  since: "0.48"
+  match: ["^unit:ledger/tests/test_statement_import.py::test_(csv_maps|a_committed|bad_mappings|excel_cells|ofx_reads|the_file_is_kept|an_infected|wrong_types|audit_carries|owners_and_auditors|preview_is_confirmed|imported_lines_are_matched)", "^unit:ledger/tests/test_bank_feeds.py::test_(csv_import_maps|ofx_import_is|import_refuses)"]
+- feature: "PDF statements read by Gemini (key from Keys and connections; the page says so; without a key it says how to add one and offers CSV): lines with page numbers, dates inside the statement period, exact cents, opening + lines = closing or blocked until a person records missing lines"
+  since: "0.48"
+  match: ["^unit:ledger/tests/test_statement_import.py::test_(pdf_|a_pdf_that)", "^manual:pdf statement read by gemini"]
+- feature: "Duplicates: the same bank id, or the same date, amount, text and check number, counted (identical lines on one day are separate); the same amount on another date never; same date and amount as a feed line only a possible duplicate; nothing dropped silently"
+  since: "0.48"
+  match: ["^unit:ledger/tests/test_statement_import.py::test_duplicates_are_flagged", "^unit:ledger/tests/test_import_safety.py::test_(twelve_months|the_same_month_again|an_overlapping|identical_lines|a_feed_line_with)"]
+- feature: "Dates: the bank's posted date only, read in one format for the whole column (an ambiguous day/month column shown with its reading and confirmed; mixed formats refused); per-month counts and totals; warnings to confirm for dates outside the chosen period, overlap, the same month twice and mostly duplicates; closed months refused"
+  since: "0.48"
+  match: ["^unit:ledger/tests/test_import_safety.py::test_(day_month|mixed_date|closed_months)"]
+- feature: "Reversing an import batch: board only (the manager may ask, owners never), with a reason; lines voided, matches undone and coding reversed in the same open month by new records; refused in a closed month; voided lines count nowhere; the right file then imports normally; a pending request holds the month close; records append-only in the database"
+  since: "0.48"
+  match: ["^unit:ledger/tests/test_import_safety.py::test_(a_wrong_month|reversal_records)", "^manual:statement import reversal end to end"]
+- feature: "Owner money is never matched on the amount alone: a deposit is suggested only when the bank line carries its reference; a match never moves a date"
+  since: "0.48"
+  match: ["^unit:ledger/tests/test_import_safety.py::test_a_forty_dollar", "^unit:ledger/tests/test_bank_feeds.py::test_(suggestions|confirmed_match|undo_returns|reconcile_page_fills)"]
+- feature: "Find the difference: one account's month with bank lines and book items side by side, totals that add up to the difference, filters, suggestions (a match by the rules, one line or two equal to the difference, lines twice, imports confirmed despite warnings, the opening balance), board match and unmatch; the close item says the amount once with its direction"
+  since: "0.48"
+  match: ["^unit:ledger/tests/test_reconcile_workbench.py::test_"]
+- feature: "Opening balances for every account (operating and reserve) on the books' start date with the statement as evidence; locked after a bank line or a closed month (the Accounting setup figure too); afterwards only an agreed, reversible correction entry"
+  since: "0.48"
+  match: ["^unit:ledger/tests/test_opening_balances.py::test_"]
+- feature: "Teller removed: its connections became statement-file accounts, its lines kept (source Teller, retired feed); no outside script or CSP source on the SimpleFIN page; no Teller script or check"
+  since: "0.48"
+  match: ["^unit:ledger/tests/test_bank_feed_redaction.py::test_simplefin_accounts_page_adds_no_outside", "^unit:core/tests/test_setup_scripts.py::test_teller_is_gone"]
+- feature: "Statement file parsers: defensive OFX/QFX parser (no DTD/entities, size caps), CSV column mapping, upload type checks, bank lines append-only"
   since: M5
-  match: ["^unit:ledger/tests/test_bank_feeds.py::test_(teller|mtls)"]
-- feature: "Bank access tokens encrypted (Fernet, BANK_FEED_TOKEN_KEY); connecting refused without the key; last four digits only"
+  match: ["^unit:ledger/tests/test_bank_feeds.py::test_(ofx|amount_and_text|csv|statement_types|bank_lines_are_append_only)", "^manual:bank feed statement file"]
+- feature: "Bank feed permissions (owners never; manager imports and matches, not connect/disconnect; auditor read-only), feature switch, audit without descriptions"
   since: M5
-  match: ["^unit:ledger/tests/test_bank_feeds.py::test_(token_encryption|connect_refuses|connect_stores|last_four)"]
-- feature: "Connect a bank: board only, fresh re-authentication, single-use nonce, token never in URL/page/logs; Teller CSP only on that page"
+  match: ["^unit:ledger/tests/test_bank_feeds.py::test_(owners_never|manager_imports|auditor_sees|pages_are_gone)", "^unit:core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data\\[bank_"]
+- feature: "Bank-line descriptions never keep account or routing numbers: long digit runs masked to the last four for SimpleFIN, OFX/QFX and CSV (also the CSV preview, account names and on storing); dates, amounts and check numbers kept; migration ledger.0016 masks stored lines (SEC-004, D34-fixinfra-1)"
   since: M5
-  match: ["^unit:ledger/tests/test_bank_feeds.py::test_(csp_allows|connect_page|enrollment_post)", "^manual:bank feed teller connect"]
-- feature: "Disconnect deletes the token and keeps history; daily sync and Sync now; needs-reconnecting status"
-  since: M5
-  match: ["^unit:ledger/tests/test_bank_feeds.py::test_(disconnect|sync_is|daily_task)"]
-- feature: "Statement file import: defensive OFX/QFX parser (no DTD/entities, size caps), CSV column mapping, idempotent re-import, upload type checks"
-  since: M5
-  match: ["^unit:ledger/tests/test_bank_feeds.py::test_(ofx|amount_and_text|csv|statement_types|import_refuses|bank_lines_are_append_only)", "^manual:bank feed statement file"]
-- feature: "Matching bank lines to deposits, vendor payments and returned items; confirmed matches pre-ticked on the reconciliation; balance filled from the feed"
-  since: M5
-  match: ["^unit:ledger/tests/test_bank_feeds.py::test_(suggestions|confirmed_match|undo_returns|reconcile_page_fills)"]
-- feature: "Bank feed permissions (owners never; manager imports and matches, not connect/disconnect; auditor read-only), feature switch, health check row, audit without descriptions"
-  since: M5
-  match: ["^unit:ledger/tests/test_bank_feeds.py::test_(owners_never|manager_imports|auditor_sees|pages_are_gone|health_row)", "^unit:core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data\\[bank_"]
-- feature: "Bank-line descriptions never keep account or routing numbers: long digit runs masked to the last four for Teller, OFX/QFX and CSV (also the CSV preview and on storing); dates, amounts and check numbers kept; migration ledger.0016 masks stored lines (SEC-004, D34-fixinfra-1)"
-  since: M5
-  match: ["^unit:ledger/tests/test_bank_feed_redaction.py::test_(redact|redaction|ofx_descriptions|csv_descriptions|teller_descriptions|storing_redacts|ofx_import_page|migration)"]
+  match: ["^unit:ledger/tests/test_bank_feed_redaction.py::test_(redact|redaction|ofx_descriptions|csv_descriptions|simplefin_descriptions|storing_redacts|ofx_import_page|migration)"]
 - feature: "OFX lines without FITID: identical same-day lines both import, re-importing the file adds nothing, first occurrence keeps its earlier id (SEC-006)"
   since: M5
   match: ["^unit:ledger/tests/test_bank_feed_redaction.py::test_(ofx_without_fitid|reimporting)"]
+- feature: "Reconcile a bank statement takes the statement: upload from the page, the preview, back on commit with the ending balance filled in from the file and its source named, matched items ticked, the statement kept as the reconciliation's evidence and linked from Accounting; the account named at the top; the date is the statement's closing date"
+  since: "0.48"
+  match: ["^unit:ledger/tests/test_reconcile_upload.py::test_"]

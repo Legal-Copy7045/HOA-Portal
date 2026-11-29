@@ -1,21 +1,20 @@
 {% extends "base.html" %}
-{% load portal static %}
-{% block title %}Connect a bank · {{ SITE_NAME }}{% endblock %}
+{% load portal %}
+{% block title %}SimpleFIN accounts · {{ SITE_NAME }}{% endblock %}
 {% block content %}
   {% include "ledger/finance_nav.html" %}
-  <div class="crumbs"><a href="{% url 'accounting' %}">Accounting</a> / <a href="{% url 'bank_feed' %}">Bank feed</a> / Connect a bank</div>
-  <div class="page-head"><div><h1>Connect a bank</h1><p class="subtitle">Teller opens a window where you choose the association's bank and sign in there. The portal never sees the bank password, and keeps only the account's last four digits and an encrypted, read-only access key.</p></div></div>
-  {% if problems %}<div class="alert warning" role="alert">{% icon "alert" %}<div><strong>Connecting is not available yet.</strong><ul>{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul><p class="small">A sysadmin sets this up once on the server with <code>sudo bash infra/poc/set-teller.sh</code>. Statement files can be imported meanwhile.</p></div></div>
-  {% else %}
-  <section class="card">
-    <p>Use the bank's online-banking sign-in for the association's account (not a personal one). If the bank is not in Teller's list, import statement files instead: every bank offers them.</p>
-    <div id="teller-connect" data-application-id="{{ application_id }}" data-environment="{{ environment }}">
-      <button type="button" id="teller-open">{% icon "key" %} Choose the bank</button>
-      <p class="small muted" id="teller-status" role="status" aria-live="polite"></p>
-    </div>
-    <form method="post" id="teller-enrollment" hidden>{% csrf_token %}<input type="hidden" name="nonce" value="{{ nonce }}"><input type="hidden" name="access_token" value=""></form>
+  <div class="crumbs"><a href="{% url 'accounting' %}">Accounting</a> / <a href="{% url 'bank_feed' %}">Bank feed</a> / SimpleFIN accounts</div>
+  <div class="page-head"><div><h1>SimpleFIN accounts</h1><p class="subtitle">Choose which account SimpleFIN Bridge reports feeds which association bank account. Accounts are shown by name and the last four digits only. The daily sync then reads every chosen account in one request.</p></div></div>
+  {% if not ready %}<div class="alert warning">{% icon "alert" %}<span>SimpleFIN is not set up: a sysadmin pastes a Setup Token from SimpleFIN Bridge on System status, Keys and connections (a board member approves it).</span></div>{% endif %}
+  <section class="card"><h2>Accounts at SimpleFIN</h2>
+    {% if rows %}<ul class="list">{% for r in rows %}<li><div class="grow"><strong>{{ r.sf.label }}</strong>{% if r.sf.balance_cents is not None %}<br><span class="small muted">Balance {{ r.sf.balance_cents|cents }}{% if r.sf.balance_on %} on {{ r.sf.balance_on|short_date }}{% endif %}</span>{% endif %}
+      {% if r.mapped %}<p class="small">Feeds <strong>{{ r.mapped.label }}</strong>. Stop it on the Bank feed page.</p>
+      {% else %}<form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="map"><input type="hidden" name="sf" value="{{ r.sf.pk }}">
+        <div><label for="t{{ r.sf.pk }}">Feeds</label><select id="t{{ r.sf.pk }}" name="target">{% for c in targets %}<option value="{{ c.pk }}">{{ c.label }}</option>{% endfor %}<option value="new">A new association account</option></select></div>
+        <div><label for="n{{ r.sf.pk }}">Name, if new</label><input id="n{{ r.sf.pk }}" name="display_name" maxlength="80" placeholder="{{ r.sf.name }}"></div>
+        <button type="submit" class="small">Use this account</button></form>{% endif %}</div></li>{% endfor %}</ul>
+    {% else %}<p class="small muted">No account listed yet. Read the list from SimpleFIN below.</p>{% endif %}
+    {% if ready %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="refresh"><div class="form-actions"><button type="submit" class="secondary">Read the account list from SimpleFIN</button></div></form>
+    <p class="small muted">{{ requests_left }} request{{ requests_left|pluralize }} left today. {% if last_fetch %}Last request {{ last_fetch.at|short_date }}: {% if last_fetch.ok %}succeeded{% else %}failed ({{ last_fetch.code }}){% endif %}.{% endif %}</p>{% endif %}
   </section>
-  <script src="{{ connect_script }}" referrerpolicy="no-referrer"></script>
-  <script src="{% static 'js/bank-connect.js' %}"></script>
-  {% endif %}
 {% endblock %}

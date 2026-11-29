@@ -389,20 +389,17 @@ SMS_AUTH_TOKEN = env("SMS_AUTH_TOKEN", default="")
 SMS_FROM = env("SMS_FROM", default="")
 SMS_API_BASE = env("SMS_API_BASE", default="https://api.twilio.com")
 
-# --- Bank feed (optional feature "bank_feeds", decision D32-bankfeeds) ----------------
-# Key that encrypts stored bank access tokens (any long random string; the
-# Fernet key is derived from it). Connecting a bank is refused while empty.
-BANK_FEED_TOKEN_KEY = env("BANK_FEED_TOKEN_KEY", default="")
+# --- Bank feed (optional feature "bank_feeds", D32-bankfeeds, D123) -------------------
+# SimpleFIN Bridge: the Access URL is entered on Keys and connections (a Setup
+# Token, claimed once by the portal). SIMPLEFIN_ACCESS_URL here is only the
+# server fallback. SIMPLEFIN_HOSTS: the only hosts the feed ever calls.
+SIMPLEFIN_ACCESS_URL = env("SIMPLEFIN_ACCESS_URL", default="")
+SIMPLEFIN_HOSTS = env.list(
+    "SIMPLEFIN_HOSTS", default=["beta-bridge.simplefin.org", "bridge.simplefin.org"]
+)
 # Year-end packages (D71): the manifest's HMAC key. Empty: a key derived from
 # the Django secret (verifiable on the server only).
 BOOKS_PACKAGE_KEY = env("BOOKS_PACKAGE_KEY", default="")
-# Teller (teller.io), free developer tier. sandbox | development | production.
-# Development is the free tier for real accounts. The certificate and private
-# key from the Teller dashboard, each base64 of the PEM file (base64 -w0).
-TELLER_APPLICATION_ID = env("TELLER_APPLICATION_ID", default="")
-TELLER_ENVIRONMENT = env("TELLER_ENVIRONMENT", default="sandbox")
-TELLER_CERTIFICATE_B64 = env("TELLER_CERTIFICATE_B64", default="")
-TELLER_PRIVATE_KEY_B64 = env("TELLER_PRIVATE_KEY_B64", default="")
 
 # --- Vendor onboarding (optional feature "vendor_onboarding", D79) -------------------
 # Key that encrypts vendors' uploaded documents (W-9s, insurance certificates)

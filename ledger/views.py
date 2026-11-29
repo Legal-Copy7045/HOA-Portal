@@ -1355,9 +1355,21 @@ def _accounting_setup_page(request, form, status=200):
             "form": form,
             "groups": acc.setup_groups(AccountingSetup.get(), typed),
             "summary": acc.setup_summary(AccountingSetup.get()),
+            "opening_lock": _opening_lock(),
+            "books_on": features.enabled("books", request),
         },
         status=status,
     )
+
+
+def _opening_lock() -> str:
+    """D123: why the books' start and opening balance no longer change."""
+    from ledger.books.opening import books_start_lock_reason
+    from ledger.models import AccountingSetup
+
+    if AccountingSetup.get().opening_cash_on is None:
+        return ""
+    return books_start_lock_reason()
 
 
 def _accounting_setup_save(request):
@@ -1431,8 +1443,11 @@ def reconcile(request):
     policy.require(request.user, "accounting.manage")
     statement_date = _date(request.GET.get("date") or request.POST.get("statement_date"))
     if request.method == "POST" and statement_date:
+        evidence = _statement_import(request.POST.get("statement_import"))
         try:
             rec = acc.reconcile(
+                connection=evidence.connection if evidence else None,
+                statement_import=evidence,
                 statement_date=statement_date,
                 statement_balance_cents=_money(request.POST.get("statement_balance") or ""),
                 cleared_deposit_ids=request.POST.getlist("deposits"),
@@ -1463,6 +1478,8 @@ def reconcile(request):
         "ledger/reconcile.html",
         {
             "statement_date": statement_date,
+            "month_start": statement_date.replace(day=1) if statement_date else None,
+            "can_import": policy.can(request.user, "bank_feed.import"),
             "open": acc.uncleared(statement_date) if statement_date else None,
             "book": acc.book_balance(statement_date) if statement_date else None,
             **feed,
@@ -1481,15 +1498,46 @@ def _bank_feed_for_statement(request, statement_date) -> dict:
     if not statement_date or not bank.feature_on(request):
         return empty
     accounts = list(bank.connections())
+    uploaded = _statement_import(request.GET.get("import"))
     chosen = next((a for a in accounts if str(a.pk) == request.GET.get("feed", "")), None)
+    if uploaded is not None:
+        chosen = uploaded.connection
     if chosen is None and len(accounts) == 1:
         chosen = accounts[0]
+    balance, source = (bank.feed_balance(chosen, statement_date) if chosen else None), ""
+    if chosen is not None and balance is not None:
+        source = f"the bank feed of {chosen.label}"
+    if uploaded is not None:
+        from ledger.bankfeeds.imports import evidence
+
+        row = bank.live_balances().filter(statement_import=uploaded).order_by("-as_of").first()
+        if row is not None:
+            balance = row.balance_cents
+            att = evidence(uploaded)
+            name = att.original_filename if att else "the uploaded statement"
+            source = f"the uploaded statement ({name}, {row.as_of:%b %-d, %Y})"
     return {
         "ticked": matching.matched_for_statement(statement_date),
         "feed_accounts": accounts,
         "feed_account": chosen,
-        "feed_balance": bank.feed_balance(chosen, statement_date) if chosen else None,
+        "feed_balance": balance,
+        "balance_source": source,
+        "uploaded": uploaded,
     }
+
+
+def _statement_import(value):
+    """A committed statement import named in the request (D123), or None."""
+    from ledger.bankfeeds.models import ImportStatus, StatementImport
+
+    value = (value or "").strip()
+    if not value.isdigit():
+        return None
+    return (
+        StatementImport.objects.filter(pk=int(value), status=ImportStatus.COMMITTED)
+        .select_related("connection")
+        .first()
+    )
 
 
 @login_required

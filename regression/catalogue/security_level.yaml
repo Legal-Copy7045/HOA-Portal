@@ -3,7 +3,7 @@
   since: "0.48"
   docs: docs/decisions.md
   match: ["^unit:core/tests/test_security_level\\.py::test_"]
-- feature: "Always two people at every security level (code floors): granting sysadmin, seating a board member outside an election, an MFA reset of another person, Stripe and Teller key changes and the pinned-account move with its 72-hour wait, own-matter payments (D66), reopening a closed period, lowering the level"
+- feature: "Always two people at every security level (code floors): granting sysadmin, seating a board member outside an election, an MFA reset of another person, Stripe and SimpleFIN key changes and the pinned-account move with its 72-hour wait, own-matter payments (D66), reopening a closed period, lowering the level"
   since: "0.48"
   docs: docs/decisions.md
   match: ["^unit:core/tests/test_security_level\\.py::test_(sysadmin_grant|a_seat_outside|an_mfa_reset|stripe_keys|lowering_always|the_manager_never)"]

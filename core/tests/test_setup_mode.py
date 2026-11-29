@@ -361,28 +361,48 @@ def test_live_keys_are_accepted_once_it_ends():
     assert change.pk
 
 
-@pytest.mark.parametrize("env", ["development", "production"])
-def test_a_live_bank_feed_environment_is_refused(on, env):
+LIVE_BRIDGE = "bridge.simplefin.org"
+DEMO_BRIDGE = "beta-bridge.simplefin.org"
+
+
+def _token(host):
+    import base64
+
+    return base64.b64encode(f"https://{host}/simplefin/claim/TESTONLYclaim".encode()).decode()
+
+
+def test_a_live_simplefin_access_url_is_refused(on):
     admin = make_member(roles=[Role.SYSADMIN])
-    with pytest.raises(credentials.CredentialError, match="sandbox"):
+    with pytest.raises(credentials.CredentialError, match="demo bridge"):
         credentials.save(
             admin,
-            "teller",
-            {"TELLER_APPLICATION_ID": "app_TESTONLY1", "TELLER_ENVIRONMENT": env},
-            test=Result(True, "ok", "ok", "app_TESTONLY1"),
+            "simplefin",
+            {"SIMPLEFIN_ACCESS_URL": f"https://TESTONLYuser:TESTONLYpass@{LIVE_BRIDGE}/simplefin"},
+            test=Result(True, "ok", "ok", LIVE_BRIDGE),
         )
-
-
-def test_connecting_a_live_bank_is_refused(on, b1, settings):
-    from ledger.bankfeeds import services as bankfeeds
-    from ledger.bankfeeds.base import BankFeedError
-
-    settings.TELLER_ENVIRONMENT = "development"
-    with pytest.raises(BankFeedError, match="sandbox"):
-        bankfeeds.connect_teller(access_token="token_TESTONLY", actor=b1)
     assert AuditEvent.objects.filter(
-        action="setup_mode.refused", metadata__what="bank_feed_live"
+        action="setup_mode.refused", metadata__what="simplefin_live"
     ).exists()
+
+
+def test_a_live_setup_token_is_refused_before_it_is_claimed(on, monkeypatch):
+    from core import credential_checks
+    from ledger.bankfeeds import simplefin
+
+    calls = []
+    monkeypatch.setattr(simplefin, "transport", lambda *a, **k: calls.append(a) or (200, b""))
+    with pytest.raises(credentials.CredentialError, match="demo bridge"):
+        credential_checks.prepare_save("simplefin", {"SIMPLEFIN_ACCESS_URL": _token(LIVE_BRIDGE)})
+    assert calls == []  # the token was not used up
+
+
+def test_the_demo_bridge_passes_the_setup_mode_check(on):
+    setup_mode.refuse_live_simplefin(_token(DEMO_BRIDGE))
+    setup_mode.refuse_live_simplefin(f"https://TESTONLYu:TESTONLYp@{DEMO_BRIDGE}/simplefin")
+
+
+def test_a_live_bridge_is_accepted_once_it_ends():
+    setup_mode.refuse_live_simplefin(_token(LIVE_BRIDGE))  # setup mode off: no refusal
 
 
 def test_real_money_is_refused_in_production_or_live(on, settings):

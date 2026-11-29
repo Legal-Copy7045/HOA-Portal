@@ -262,10 +262,12 @@ def categories(sc, actor):
 
 
 def books(sc, actor):
-    """Accounting setup, the bank connected through Teller (the fake), both
-    accounts in the books with their funds and opening balances."""
+    """Accounting setup, the bank fed by SimpleFIN (the fake bridge; the
+    Access URL is the server fallback in settings.py), both accounts mapped
+    and in the books with their funds and opening balances."""
     from ledger import accounting
-    from ledger.bankfeeds import services as bank
+    from ledger.bankfeeds import feed
+    from ledger.bankfeeds.models import SimpleFINAccount
     from ledger.books import funds
 
     opening_on = sc.o.start - datetime.timedelta(days=1)
@@ -275,7 +277,11 @@ def books(sc, actor):
         opening_cash_on=opening_on,
         actor=actor,
     )
-    conns = bank.connect_teller(access_token="sim-teller-token-0001", actor=actor)  # noqa: S106  # nosec B106
+    feed.refresh_accounts(actor=actor)
+    conns = [
+        feed.map_account(sf, actor=actor)
+        for sf in SimpleFINAccount.objects.filter(listed=True).order_by("external_id")
+    ]
     by_ext = {c.external_account_id: c for c in conns}
     funds.save_account(
         by_ext["acc_sim_operating"],

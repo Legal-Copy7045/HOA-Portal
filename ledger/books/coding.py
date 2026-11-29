@@ -69,7 +69,7 @@ def unhandled_lines(*, through=None, since=None, connection_ids=None):
     from ledger.models import BankTransaction
 
     ids = books_connection_ids() if connection_ids is None else set(connection_ids)
-    qs = BankTransaction.objects.filter(connection_id__in=list(ids)).exclude(
+    qs = BankTransaction.objects.filter(connection_id__in=list(ids), void__isnull=True).exclude(
         pk__in=list(handled_line_ids())
     )
     start = funds.books_start()

@@ -339,7 +339,7 @@ def _server_status():
     from audit.models import AuditEvent
     from core import health, host_tasks, offsite
     from core.models import HostTask
-    from ledger.bankfeeds import teller
+    from ledger.bankfeeds import feed as bank_feed
     from payments.providers import config
 
     try:
@@ -392,7 +392,7 @@ def _server_status():
         "offsite": offsite.configured(),
         "last_health": last_health,
         "stripe": stripe,
-        "teller": teller.configured(),
+        "simplefin": bank_feed.configured(),
         "push": push_ready,
         "usps": usps,
         "bounce": bounce,

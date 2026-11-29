@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Find the difference · {{ SITE_NAME }}{% endblock %}
+{% block content %}
+  {% include "ledger/finance_nav.html" %}
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ close_url }}">Month and year close</a> / Find the difference</nav>
+  <div class="page-head"><div><h1>Find the difference</h1>
+    <p class="subtitle">{{ bench.setup.connection.label }}, {{ bench.start|date:"F Y" }}: the bank's lines and the books' items side by side. Unmatched ones are marked on both sides.</p></div>
+    <div class="actions"><a class="btn secondary" href="{{ close_url }}">Back to the close checklist</a></div></div>
+
+  <section class="card"><h2>{% if bench.difference %}The {{ bench.words }}{% elif bench.difference is None %}No bank balance for {{ bench.end|date:"M j" }} yet{% else %}It reconciles{% endif %}</h2>
+    {% if bench.difference %}<ul>
+      <li>Bank lines not in the books (neither matched nor coded): <strong>{{ bench.unmatched_bank_total|cents }}</strong></li>
+      <li>Not explained by any line (the opening balance, a balance from the bank, or a line missing from the feed or files): <strong>{{ bench.unexplained|cents }}</strong></li>
+    </ul><p class="small muted">These two add up to the difference. Items in transit ({{ bench.in_transit|cents }}) are already counted in the reconciliation.</p>{% endif %}
+  </section>
+
+  {% if bench.suggestions %}<section class="card"><h2>Suggestions</h2><ul class="list">{% for s in bench.suggestions %}<li><span class="grow">{{ s.text }}</span>
+    {% if s.kind == "match" and can_match %}<form method="post">{% csrf_token %}<input type="hidden" name="period" value="{{ bench.period }}"><input type="hidden" name="action" value="match"><input type="hidden" name="line" value="{{ s.line.pk }}"><input type="hidden" name="kind" value="{{ s.candidate.kind }}"><input type="hidden" name="object_id" value="{{ s.candidate.object_id }}"><button type="submit" class="small">Match</button></form>{% endif %}
+    {% if s.import_id %}<a class="btn secondary small" href="{% url 'bank_import_review' s.import_id %}">Open the import</a>{% endif %}
+    {% if s.kind == "opening" %}<a class="btn secondary small" href="{% url 'books_accounts' %}">Opening balance</a>{% endif %}</li>{% endfor %}</ul></section>{% endif %}
+
+  <form method="get" class="card inline-form"><input type="hidden" name="period" value="{{ bench.period }}">
+    <label class="small"><input type="checkbox" name="unmatched" value="1"{% if filters.unmatched_only %} checked{% endif %}> Unmatched only</label>
+    <div><label for="fmin">Amount from ($)</label><input id="fmin" name="min" inputmode="decimal" size="7" value="{{ request.GET.min|default:'' }}"></div>
+    <div><label for="fmax">to</label><input id="fmax" name="max" inputmode="decimal" size="7" value="{{ request.GET.max|default:'' }}"></div>
+    <div><label for="fs">Dates from</label><input id="fs" type="date" name="since" value="{{ request.GET.since|default:'' }}"></div>
+    <div><label for="fu">to</label><input id="fu" type="date" name="until" value="{{ request.GET.until|default:'' }}"></div>
+    <div><label for="fsrc">Source</label><select id="fsrc" name="source"><option value="">Any</option>{% for s in bench.sources %}<option value="{{ s }}"{% if filters.source == s %} selected{% endif %}>{{ s }}</option>{% endfor %}</select></div>
+    <button type="submit" class="secondary small">Show</button></form>
+
+  <div class="split">
+    <section class="card"><h2>Bank lines</h2>
+      {% if bench.lines %}<div class="table-wrap"><table class="stack-sm"><thead><tr><th>Date</th><th>Description</th><th class="num">Amount</th><th>State</th></tr></thead><tbody>
+      {% for r in bench.lines %}<tr{% if not r.handled %} class="row-warning"{% endif %}><td class="cell-title">{{ r.line.posted_on|short_date }}{% if r.earlier %} <span class="small muted">(earlier month)</span>{% endif %}</td><td data-label="Description">{{ r.line.description|default:"(no description)" }}<br><span class="small muted">{{ r.line.get_source_display }}{% if r.batch_import %} · <a href="{% url 'bank_import_review' r.batch_import %}">import {{ r.batch_import }}</a>{% endif %}</span></td><td class="num" data-label="Amount">{{ r.line.amount_cents|cents }}</td>
+        <td data-label="State">{% if r.match %}Matched{% if can_match %}<form method="post">{% csrf_token %}<input type="hidden" name="period" value="{{ bench.period }}"><input type="hidden" name="action" value="unmatch"><input type="hidden" name="match" value="{{ r.match.2 }}"><button type="submit" class="secondary small">Unmatch</button></form>{% endif %}{% elif r.handled %}Coded{% else %}<span class="status tone-warning">Not in the books</span>{% endif %}</td></tr>{% endfor %}
+      </tbody></table></div>{% else %}<p class="small muted">No bank lines with these filters.</p>{% endif %}
+    </section>
+    <section class="card"><h2>Books</h2>
+      {% if bench.items %}<div class="table-wrap"><table class="stack-sm"><thead><tr><th>Date</th><th>Item</th><th class="num">Amount</th><th>State</th></tr></thead><tbody>
+      {% for r in bench.items %}<tr{% if r.outstanding %} class="row-warning"{% endif %}><td class="cell-title">{{ r.item.on|short_date }}</td><td data-label="Item">{{ r.label }} #{{ r.item.object_id }}</td><td class="num" data-label="Amount">{{ r.item.amount_cents|cents }}</td><td data-label="State">{% if r.outstanding %}<span class="status tone-warning">Not on the bank yet</span>{% else %}On the bank {{ r.item.bank_on|short_date }}{% endif %}</td></tr>{% endfor %}
+      </tbody></table></div>{% else %}<p class="small muted">No book items with these filters.</p>{% endif %}
+    </section>
+  </div>
+{% endblock %}

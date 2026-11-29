@@ -16,7 +16,9 @@ class Command(BaseCommand):
     help = "Remove the portal's saved values for a service (the server's .env applies again)."
 
     def add_arguments(self, parser):
-        parser.add_argument("service", help="e.g. smtp2go, smtp, stripe, teller, usps, bounce, ai")
+        parser.add_argument(
+            "service", help="e.g. smtp2go, smtp, stripe, simplefin, usps, bounce, ai"
+        )
 
     def handle(self, *args, **options):
         from core import credentials

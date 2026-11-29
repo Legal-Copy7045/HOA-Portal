@@ -12,9 +12,9 @@
 - feature: "Bank descriptions: dot/slash/comma-grouped numbers, 8+ digit runs without separators, long runs with cents and numbers at the length cap are masked (before the cut); real dates with separators and small amounts kept; migration ledger.0020 re-masks stored lines with a frozen copy that agrees with the importer (BUG-004, SEC-003, R2-004)"
   since: M5
   match: ["^unit:ledger/tests/test_bank_feed_redaction\\.py::test_(first_migration|second_migration|a_number_at_the_length_cap|a_text_cut_upstream)"]
-- feature: "Teller Connect CSP: scripts only from cdn.teller.io/connect/, frames and connections only Teller's two exact hosts (SEC-004, D34-fixinfra-2)"
+- feature: "The bank connection page loads no outside script and adds no CSP source (Teller Connect's exception, SEC-004 / D34-fixinfra-2, retired with Teller in D123)"
   since: M5
-  match: ["^unit:ledger/tests/test_bank_feed_redaction\\.py::test_connect_script_is_limited"]
+  match: ["^unit:ledger/tests/test_bank_feed_redaction\\.py::test_simplefin_accounts_page_adds_no_outside"]
 - feature: "Open checkouts past their time are polled hourly then daily; one Stripe cannot find is marked 'Not found at Stripe' at the board item and no longer polled (BUG-005, D34-fixmoney-3)"
   since: M5
   match: ["^unit:payments/tests/test_fixmoney_payments\\.py::test_(open_checkout_past_its_time|checkout_stripe_cannot_find)"]

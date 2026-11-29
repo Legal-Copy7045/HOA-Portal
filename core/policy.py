@@ -234,6 +234,10 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "bank_feed.sync": frozenset({BOARD, MANAGER}),
     "bank_feed.import": frozenset({BOARD, MANAGER}),
     "bank_feed.match": frozenset({BOARD, MANAGER}),
+    # Reversing a committed statement import (D123): the board decides; the
+    # manager may only ask for it.
+    "bank_feed.reverse_import": frozenset({BOARD}),
+    "bank_feed.request_reversal": frozenset({BOARD, MANAGER}),
     # --- Online payments (D32-payments) ---
     # Owners on the deed and authorized contacts pay their own account; never
     # view-only contacts, tenants, former owners or (as such) the manager.
@@ -261,7 +265,7 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "system.view_tasks": frozenset({BOARD, SYSADMIN}),
     # --- Keys and connections (D93) ---
     # Entering, testing and removing third-party service keys: sysadmins only
-    # (after a fresh passkey or authenticator check). Stripe and Teller
+    # (after a fresh passkey or authenticator check). Stripe and SimpleFIN
     # changes wait for a board member who did not enter them.
     "system.manage_keys": frozenset({SYSADMIN}),
     "system.approve_keys": frozenset({BOARD}),
@@ -320,6 +324,8 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "books.close": frozenset({BOARD}),
     "books.reopen_request": frozenset({BOARD}),
     "books.reopen_approve": frozenset({BOARD}),
+    # Matching and unmatching from the reconciliation workbench (D123).
+    "books.reconcile_match": frozenset({BOARD}),
     "statements.view": frozenset({BOARD, MANAGER, AUDITOR}),
     "books.package": frozenset({BOARD, AUDITOR}),
     # Tax worksheet, 1099 files and copies (D71-tax).

@@ -13,6 +13,27 @@ SPECS = [
         "primary",
         "opening_set",
     ),
+    # Opening balances with evidence and their corrections (D123).
+    _spec(
+        "books.opening_recorded",
+        "Opening balance recorded",
+        "connection_id",
+        "opening_id",
+        "evidence",
+    ),
+    _spec(
+        "books.opening_correction_proposed",
+        "Opening balance correction proposed",
+        "connection_id",
+        "correction_id",
+        "reverses_id",
+    ),
+    _spec(
+        "books.opening_correction_agreed",
+        "Opening balance correction agreed",
+        "connection_id",
+        "correction_id",
+    ),
     _spec("books.category_saved", "Books category saved", "category_id", "kind", "active"),
     _spec(
         "books.line_coded",

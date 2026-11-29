@@ -2,7 +2,7 @@
 browser. Sysadmins only, a fresh second factor, tested before saving,
 encrypted at rest under a dedicated key-encryption key, write-only, read
 through one accessor without a restart, audited by name, the board told, and
-Stripe and Teller changes approved by a second person with the provider
+Stripe and SimpleFIN changes approved by a second person with the provider
 account pinned."""
 
 from __future__ import annotations
@@ -74,10 +74,10 @@ def _fails():
 
 @pytest.fixture
 def fake_tests(monkeypatch):
-    """No network: every provider test passes (Stripe and Teller give an account)."""
+    """No network: every provider test passes (Stripe and SimpleFIN give a pin)."""
     fakes = {k: _passes() for k in credential_checks.TESTERS}
     fakes["stripe"] = _passes("acct_TESTONLYaaaa1111")
-    fakes["teller"] = _passes("app_TESTONLY1")
+    fakes["simplefin"] = _passes("beta-bridge.simplefin.org")
     monkeypatch.setattr(credential_checks, "TESTERS", fakes)
     return fakes
 
@@ -578,7 +578,7 @@ def test_the_bounce_poller_and_usps_read_through_the_accessor(admin):
     assert usps_iv.config().configured
 
 
-# --- Stripe and Teller: a second person and a pinned account ------------------------------
+# --- Stripe and SimpleFIN: a second person and a pinned account ------------------------------
 
 
 def test_a_stripe_key_waits_for_another_board_member(
@@ -701,18 +701,22 @@ def test_the_requester_does_not_count_towards_a_pin_move(board):
         credentials.decide(both, move, "approve")
 
 
-def test_teller_pins_its_application(admin, board):
-    test = Result(True, "ok", "ok", "app_TESTONLY1")
-    values = {"TELLER_APPLICATION_ID": "app_TESTONLY1", "TELLER_ENVIRONMENT": "sandbox"}
-    change = credentials.save(admin, "teller", values, test=test)
+ACCESS_A = "https://TESTONLYuser:TESTONLYpass@beta-bridge.simplefin.org/simplefin"  # fictional
+ACCESS_B = "https://TESTONLYuser2:TESTONLYpass2@bridge.simplefin.org/simplefin"  # fictional
+
+
+def test_simplefin_pins_its_bridge_host(admin, board, settings):
+    settings.SIMPLEFIN_ACCESS_URL = ""
+    test = Result(True, "ok", "ok", "beta-bridge.simplefin.org")
+    change = credentials.save(admin, "simplefin", {"SIMPLEFIN_ACCESS_URL": ACCESS_A}, test=test)
     assert change.approvals_needed == 1
     credentials.decide(board, change, "approve")
-    from ledger.bankfeeds import teller
+    from ledger.bankfeeds import feed
 
-    assert teller.application_id() == "app_TESTONLY1" and teller.configured()
-    other = Result(True, "ok", "ok", "app_TESTONLY2")
-    with pytest.raises(credentials.CredentialError, match="different teller application"):
-        credentials.save(admin, "teller", {"TELLER_APPLICATION_ID": "app_TESTONLY2"}, test=other)
+    assert feed.access_url() == ACCESS_A and feed.configured()
+    other = Result(True, "ok", "ok", "bridge.simplefin.org")
+    with pytest.raises(credentials.CredentialError, match="different simplefin bridge host"):
+        credentials.save(admin, "simplefin", {"SIMPLEFIN_ACCESS_URL": ACCESS_B}, test=other)
 
 
 # --- the vendor document key --------------------------------------------------------------
@@ -808,15 +812,6 @@ def test_the_smtp2go_test_uses_the_typed_key(monkeypatch):
     assert credentials.get("SMTP2GO_API_KEY") != SMTP2GO_KEY  # nothing kept
 
 
-def test_the_teller_test_needs_the_certificate_accepted(monkeypatch):
-    statuses = iter([401, 403])
-    monkeypatch.setattr(credential_checks, "teller_transport", lambda url, ctx: next(statuses))
-    values = {"TELLER_APPLICATION_ID": "app_TESTONLY1", "TELLER_ENVIRONMENT": "sandbox"}
-    first = credential_checks.run("teller", values)
-    assert first.ok and first.account_ref == "app_TESTONLY1"
-    assert credential_checks.run("teller", values).code == "certificate"
-
-
 def test_the_smtp_test_signs_in_without_sending(monkeypatch):
     opened = {}
 
@@ -859,13 +854,11 @@ def test_a_crashing_test_never_shows_its_message(monkeypatch):
 
 
 def test_the_page_lists_server_only_settings_and_what_to_do(client, admin, settings):
-    settings.BANK_FEED_TOKEN_KEY = ""  # nosec B105 - fictional test value
     _mfa(client, admin)
     page = client.get(reverse("keys_connections")).content.decode()
     assert "Set on the server at install" in page
     for label in ("Django&#x27;s secret key", "Cloudflare tunnel token", "Off-site backup bucket"):
         assert label in page
-    assert "Created on the server automatically by start-portal.sh" in page
 
 
 def test_the_page_warns_when_the_kek_is_missing(client, admin, settings):

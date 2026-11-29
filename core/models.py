@@ -418,7 +418,7 @@ class CredentialChange(AppendOnlyModel):
     approvals_needed = models.PositiveSmallIntegerField(default=0)
     wait_hours = models.PositiveSmallIntegerField(default=0)
     expires_at = models.DateTimeField(null=True, blank=True)
-    # The provider account the key belongs to (Stripe acct_..., Teller app_...),
+    # The provider account the key belongs to (Stripe acct_..., SimpleFIN Bridge host),
     # read by the test; not a secret. Pins the account (D93).
     account_ref = models.CharField(max_length=64, blank=True)
     # The test before saving: True passed, False failed (saved anyway), None not run.

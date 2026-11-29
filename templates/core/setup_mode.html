@@ -12,7 +12,7 @@
       <ul>
         <li>Anything that needs a second person can be completed by one board member with a fresh passkey or app check{% if not fresh %} (<a href="{{ fresh_url }}">confirm it's you</a>){% endif %}. The record says "approved alone in setup mode".</li>
         <li>Actions that would wait for a notice period take effect at once.</li>
-        <li><strong>No real money moves:</strong> Keys and connections refuses live Stripe keys (only test keys) and any Teller environment but the sandbox; connecting a live bank feed, automatic payment charges with a live key and disbursement checks in production are refused.</li>
+        <li><strong>No real money moves:</strong> Keys and connections refuses live Stripe keys (only test keys) and any SimpleFIN bridge but the demo bridge (beta-bridge.simplefin.org); automatic payment charges with a live key and disbursement checks in production are refused.</li>
         <li>Unchanged: nobody approves their own home's matter, the manager never decides, owner account recoveries wait, restoring a backup and the owners' vote on a special assessment.</li>
       </ul></div></div>
     {% if can_end %}<section class="card"><h2>End it now</h2><p class="small">Ends setup mode at once, for good (only a sysadmin on the test server can enter it again). From then on two-person rules apply.</p>

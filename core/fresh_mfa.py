@@ -1,7 +1,7 @@
 """A fresh second factor for the most sensitive steps (owner's decision,
 D93): saving or removing a key on Keys and connections, showing a key's last
 four characters, and a board member's approval or refusal of a Stripe or
-Teller change.
+SimpleFIN change.
 
 Fresh means allauth recorded a second-factor use in this session within the
 last :func:`window_seconds`: 5 minutes at the High security level

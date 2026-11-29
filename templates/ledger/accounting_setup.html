@@ -22,11 +22,14 @@
     {% endfor %}
     <section class="card" id="opening-balance">
       <h2>Opening balance</h2>
-      <p class="small muted">The bank balance on the day you started using the portal for the books, so reconciliation starts from the right number. Enter both the amount and its date.</p>
-      <div class="inline-form">
+      <p class="small muted">The bank balance on the day you started using the portal for the books, so reconciliation starts from the right number. Enter both the amount and its date.{% if books_on %} Each bank account's own opening balance (operating and reserve), with the statement that shows it, is on <a href="{% url 'books_accounts' %}">Bank accounts and funds</a>.{% endif %}</p>
+      {% if opening_lock %}<p class="small"><strong>Locked.</strong> {{ opening_lock }} A difference is corrected on Bank accounts and funds, with a reason another board member agrees to.</p>
+      <input type="hidden" name="opening_cash" value="{{ form.opening_cash.value|default_if_none:'' }}"><input type="hidden" name="opening_cash_on" value="{{ form.opening_cash_on.value|date:'Y-m-d'|default:form.opening_cash_on.value|default_if_none:'' }}">
+      <p>{{ summary.opening_cents|cents }}{% if summary.opening_on %} as of {{ summary.opening_on|short_date }}{% endif %}</p>
+      {% else %}<div class="inline-form">
         <div><label for="id_opening_cash">Opening bank balance<span class="required-mark" aria-hidden="true">*</span></label><div class="money-input"><span aria-hidden="true">$</span><input id="id_opening_cash" name="opening_cash" value="{{ form.opening_cash.value|default_if_none:'' }}" inputmode="decimal" aria-describedby="oc-err"{% if form.opening_cash.errors %} aria-invalid="true"{% endif %}></div>{% for e in form.opening_cash.errors %}<p class="help error" id="oc-err">{{ e }}</p>{% endfor %}</div>
         <div><label for="id_opening_cash_on">As of<span class="required-mark" aria-hidden="true">*</span></label><input id="id_opening_cash_on" type="date" name="opening_cash_on" value="{{ form.opening_cash_on.value|date:'Y-m-d'|default:form.opening_cash_on.value|default_if_none:'' }}" aria-describedby="od-err"{% if form.opening_cash_on.errors %} aria-invalid="true"{% endif %}>{% for e in form.opening_cash_on.errors %}<p class="help error" id="od-err">{{ e }}</p>{% endfor %}</div>
-      </div>
+      </div>{% endif %}
     </section>
     <div class="form-actions"><button type="submit">Save accounting setup</button><a class="btn secondary" href="{% url 'accounting' %}">Cancel</a></div>
   </form>

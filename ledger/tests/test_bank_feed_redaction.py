@@ -11,7 +11,6 @@ from types import SimpleNamespace
 
 import pytest
 from django.apps import apps as global_apps
-from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import DatabaseError, connection, transaction
 from django.urls import reverse
 from django.utils import timezone
@@ -19,17 +18,16 @@ from django.utils import timezone
 from community.models import Role
 from community.tests.factories import make_member
 from core.models import FeatureSetting
-from ledger.bankfeeds import csvfile, ofx, services, teller
+from ledger.bankfeeds import csvfile, ofx, services, simplefin
 from ledger.bankfeeds.base import MASK, TransactionInfo, clean_description, redact_numbers
 from ledger.models import BankTransaction
-from ledger.tests.test_bank_feeds import KEY, TOKEN, FakeOpener, _file_account
+from ledger.tests.test_bank_feeds import _file_account, _upload_and_commit
 
 pytestmark = pytest.mark.django_db
 
 
 @pytest.fixture
 def w(settings):
-    settings.BANK_FEED_TOKEN_KEY = KEY
     FeatureSetting.objects.create(key="bank_feeds", enabled=True)
     return {"board": make_member(board=True), "manager": make_member(roles=[Role.MANAGER])}
 
@@ -141,19 +139,36 @@ def test_csv_descriptions_and_preview_are_redacted():
     assert ACCOUNT not in json.dumps(sample)
 
 
-def test_teller_descriptions_are_redacted():
-    day = datetime.date(2026, 11, 3)
-    row = {
-        "id": "txn_w",
-        "date": day.isoformat(),
-        "amount": "450.00",
-        "description": f"WIRE FROM ACCT {ACCOUNT}",
-        "type": "wire",
-        "status": "posted",
-    }
-    opener = FakeOpener({"/accounts/acc_1/transactions": [row]})
-    (line,) = teller.TellerProvider(TOKEN, opener=opener).transactions("acc_1", day)
-    assert line.description == f"WIRE FROM ACCT {MASK}6789"
+def test_simplefin_descriptions_and_account_names_are_redacted():
+    body = json.dumps(
+        {
+            "errors": [f"Bank says account {ACCOUNT} needs attention"],
+            "accounts": [
+                {
+                    "id": "ACT-1",
+                    "name": f"Checking {ACCOUNT}",
+                    "currency": "USD",
+                    "balance": "10.00",
+                    "balance-date": 1793000000,
+                    "transactions": [
+                        {
+                            "id": "T1",
+                            "posted": 1793000000,
+                            "amount": "450.00",
+                            "description": f"WIRE FROM ACCT {ACCOUNT}",
+                            "payee": "",
+                            "memo": f"RTN {ROUTING}",
+                        }
+                    ],
+                }
+            ],
+        }
+    ).encode()
+    snap = simplefin.parse_accounts(body)
+    (account,) = snap.accounts
+    assert account.name == f"Checking {MASK}6789" and account.last_four == "6789"
+    assert account.lines[0].description == f"WIRE FROM ACCT {MASK}6789 - RTN {MASK}0021"
+    assert ACCOUNT not in snap.errors[0]
 
 
 def test_storing_redacts_whatever_the_provider_passed(w):
@@ -166,9 +181,7 @@ def test_storing_redacts_whatever_the_provider_passed(w):
 def test_ofx_import_page_stores_no_full_numbers(client, w):
     conn = _file_account(w)
     client.force_login(w["manager"])
-    client.post(
-        reverse("bank_import"), {"account": conn.pk, "file": SimpleUploadedFile("w.ofx", OFX_WIRE)}
-    )
+    _upload_and_commit(client, conn, "w.ofx", OFX_WIRE)
     stored = list(BankTransaction.objects.values_list("description", flat=True))
     assert len(stored) == 2
     assert not any(ACCOUNT in d or ROUTING in d for d in stored)
@@ -205,10 +218,7 @@ def test_reimporting_a_file_without_fitid_adds_nothing(client, w):
     conn = _file_account(w)
     client.force_login(w["manager"])
     for _ in range(2):
-        client.post(
-            reverse("bank_import"),
-            {"account": conn.pk, "file": SimpleUploadedFile("n.ofx", OFX_NO_FITID)},
-        )
+        _upload_and_commit(client, conn, "n.ofx", OFX_NO_FITID)
     assert BankTransaction.objects.filter(connection=conn).count() == 3
 
 
@@ -313,14 +323,13 @@ def test_migration_redacts_stored_descriptions_and_nothing_else(w):
         assert cursor.fetchone()[0] == "O"
 
 
-# --- SEC-005: Teller Connect script --------------------------------------------------------------
+# --- The SimpleFIN accounts page loads nothing from outside (D123) -----------------------------
 
 
-def test_connect_script_is_limited_to_tellers_connect_path_and_sends_no_referrer(
-    client, w, settings
-):
-    settings.TELLER_APPLICATION_ID = "app_test"
-    settings.TELLER_ENVIRONMENT = "sandbox"
+def test_simplefin_accounts_page_adds_no_outside_script_or_csp_source(client, w):
+    """Teller Connect needed a third-party script and CSP exception
+    (D34-fixinfra-2); SimpleFIN needs none: the bridge is called only from
+    the server."""
     client.force_login(w["board"])
     session = client.session
     session["account_authentication_methods_user"] = str(w["board"].pk)
@@ -330,14 +339,6 @@ def test_connect_script_is_limited_to_tellers_connect_path_and_sends_no_referrer
     session.save()
     page = client.get(reverse("bank_connect"))
     assert page.status_code == 200
-    directives = page["Content-Security-Policy"].split(";")
-    script_src = next(d for d in directives if d.strip().startswith("script-src")).split()
-    assert [s for s in script_src if "teller.io" in s] == ["https://cdn.teller.io/connect/"]
-    # fixres SEC-004: frames and connections only Teller's two exact hosts.
-    for name in ("frame-src", "connect-src"):
-        sources = next(d for d in directives if d.strip().startswith(name)).split()[1:]
-        teller_sources = sorted(s for s in sources if "teller" in s)
-        assert teller_sources == ["https://api.teller.io", "https://cdn.teller.io"]
-        assert not any("*" in s for s in sources)
-    tag = b'<script src="https://cdn.teller.io/connect/connect.js" referrerpolicy="no-referrer">'
-    assert tag in page.content
+    csp = page.get("Content-Security-Policy", "")
+    assert "simplefin" not in csp and "teller" not in csp
+    assert b'<script src="https://' not in page.content

@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Statement import · {{ SITE_NAME }}{% endblock %}
+{% block content %}
+  {% include "ledger/finance_nav.html" %}
+  <div class="crumbs"><a href="{% url 'accounting' %}">Accounting</a> / <a href="{% url 'bank_feed' %}">Bank feed</a> / Statement import</div>
+  <div class="page-head"><div><h1>Statement import</h1><p class="subtitle">{{ imp.get_kind_display }} for {{ imp.connection.label }}, uploaded {{ imp.uploaded_at|short_date }}. {{ imp.get_status_display }}.{% if evidence %} <a href="{% url 'bank_import_file' imp.pk %}">The file</a> is kept as evidence.{% endif %}</p></div></div>
+  {% if imp.kind == "pdf" %}<p class="small">This PDF was sent to Google Gemini to read its lines. Check every line against the statement before you import.</p>{% endif %}
+
+  {% if imp.status == "mapping" %}
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="map">
+      <section class="card"><h2>Which column is which</h2><div class="form-grid">
+        {% for f in fields %}<div class="field"><label for="col_{{ f.key }}">{{ f.label }}{% if f.required %}<span class="required-mark" aria-hidden="true">*</span><span class="sr-only"> (required)</span>{% endif %}</label>
+          <select id="col_{{ f.key }}" name="col_{{ f.key }}"{% if f.required %} required{% endif %}><option value="">{% if f.required %}Choose{% else %}(none){% endif %}</option>{% for i, h in headers %}<option value="{{ i }}"{% if f.selected == i %} selected{% endif %}>{{ h }}</option>{% endfor %}</select></div>{% endfor %}
+      </div>
+      <p class="small muted">Use Amount when one column has money in as positive and money out as negative. Otherwise choose both Debit (money out) and Credit (money in). The choice is remembered for this account.</p>
+      <div class="field"><label><input type="checkbox" name="flip" value="1"{% if flip %} checked{% endif %}> My bank shows money out as positive amounts in the Amount column</label></div>
+      <div class="field"><label for="dfmt">How the file writes its dates</label><select id="dfmt" name="date_format"><option value="">Work it out from the whole date column</option>{% for f, label in date_formats %}<option value="{{ f }}"{% if date_format == f %} selected{% endif %}>{{ label }}</option>{% endfor %}</select><p class="small muted">The bank's posted date decides the month: it is never guessed line by line or changed. A column that mixes formats is refused; one that reads two ways (03/04/2026) is shown with how it was read, for you to confirm.</p></div>
+      {% if can_import %}<div class="form-actions"><button type="submit">Preview</button></div>{% endif %}</section>
+    </form>
+    <section class="card"><h2>First lines of the file</h2><div class="table-wrap">{# data-wide: the first lines of the uploaded file, its own columns (WT-029) #}<table data-wide><thead><tr>{% for i, h in headers %}<th>{{ h }}</th>{% endfor %}</tr></thead><tbody>{% for row in sample %}<tr>{% for c in row %}<td>{{ c }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div></section>
+  {% elif imp.status == "preview" %}
+    {% if check.applies %}<section class="card"><h2>Does it add up?</h2>
+      <p>Opening balance {% if imp.opening_cents is not None %}{{ imp.opening_cents|cents }}{% else %}(not read){% endif %} + lines {{ check.total|cents }} {% if check.difference is not None %}= {{ check.expected|cents }}; the statement's closing balance is {{ imp.closing_cents|cents }}.{% endif %}</p>
+      {% if check.ok %}<p class="status tone-success">It balances.</p>{% elif check.difference is not None %}<p class="status tone-danger">Difference {{ check.difference|cents }}</p>{% endif %}
+      {% if imp.missing_marked_by %}<p class="small">Recorded as missing lines: {{ imp.missing_note }}</p>{% endif %}
+      {% if can_import %}<details class="panel"><summary>Correct the statement's figures (as printed on the PDF)</summary><div class="panel-body"><form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="figures">
+        <div><label for="ps">Period from</label><input id="ps" type="date" name="period_start" value="{{ imp.period_start|date:'Y-m-d' }}"></div>
+        <div><label for="pe">to</label><input id="pe" type="date" name="period_end" value="{{ imp.period_end|date:'Y-m-d' }}"></div>
+        <div><label for="ob">Opening balance ($)</label><input id="ob" name="opening" inputmode="decimal" value="{% if imp.opening_cents is not None %}{{ imp.opening_cents|cents|cut:'$'|cut:',' }}{% endif %}"></div>
+        <div><label for="cb">Closing balance ($)</label><input id="cb" name="closing" inputmode="decimal" value="{% if imp.closing_cents is not None %}{{ imp.closing_cents|cents|cut:'$'|cut:',' }}{% endif %}"></div>
+        <button type="submit" class="secondary small">Save figures</button></form></div></details>
+        {% if not check.ok and not imp.missing_marked_by %}<details class="panel"><summary>Lines are missing from the reading</summary><div class="panel-body"><form method="post">{% csrf_token %}<input type="hidden" name="action" value="missing">
+          <div class="field"><label for="mn">Which lines, and why the difference is right</label><input id="mn" name="note" maxlength="300" required></div>
+          <p class="small muted">Then import what was read and add the missing lines from a CSV or Excel file, or enter them by hand where they belong.</p>
+          <button type="submit" class="secondary small">Record</button></form></div></details>{% endif %}{% endif %}
+    </section>{% endif %}
+
+    <section class="card"><h2>Months in this file</h2>
+      <div class="table-wrap"><table class="stack-sm"><thead><tr><th>Month</th><th class="num">Lines in the file</th><th class="num">Total</th><th class="num">To import</th><th class="num">Already in the books</th></tr></thead><tbody>
+      {% for m in months %}<tr><td class="cell-title">{{ m.month|date:"M Y" }}</td><td class="num" data-label="Lines">{{ m.count }}</td><td class="num" data-label="Total">{{ m.total|cents }}</td><td class="num" data-label="To import">{{ m.in_count }} · {{ m.in_total|cents }}</td><td class="num" data-label="Already in the books">{{ m.held_count }} · {{ m.held_total|cents }}{% if m.same_as_held %} <span class="status tone-warning">same statement?</span>{% endif %}</td></tr>{% endfor %}
+      </tbody></table></div>
+      {% if imp.mapping.date_format %}<p class="small muted">Dates read as: {{ imp.mapping.date_example.0 }} is {{ imp.mapping.date_example.1 }}.</p>{% endif %}
+    </section>
+    <form method="post">{% csrf_token %}
+      {% if warnings %}<section class="card"><h2>Check before importing</h2><ul>{% for w in warnings %}<li>{{ w }}</li>{% endfor %}</ul>
+        <label><input type="checkbox" name="confirm_warnings" value="1"> I have checked these and this is the right file for this account and period</label></section>{% endif %}
+      <section class="card"><h2>Lines</h2>
+        <p class="small muted">Ticked lines are imported ({{ included_count }}, together {{ included_total|cents }}). Lines already in the books are unticked: tick one only if it really is a second, separate transaction.{% if imp.skipped %} {{ imp.skipped }} line{{ imp.skipped|pluralize }} without a readable date or amount {{ imp.skipped|pluralize:"was,were" }} skipped.{% endif %}</p>
+        <div class="table-wrap"><table class="stack-sm"><thead><tr><th>Import</th>{% if imp.kind == "pdf" %}<th>Page</th>{% endif %}<th>Date</th><th>Description</th><th class="num">Amount</th><th>Note</th></tr></thead><tbody>
+        {% for x in lines %}<tr><td><input type="checkbox" name="line" value="{{ x.pk }}" aria-label="Import line {{ x.row }}"{% if x.include %} checked{% endif %}{% if not can_import %} disabled{% endif %}></td>{% if imp.kind == "pdf" %}<td data-label="Page">{{ x.page|default:"" }}</td>{% endif %}<td class="cell-title">{{ x.posted_on|short_date }}</td><td data-label="Description">{{ x.description|default:"(no description)" }}{% if x.check_number %} · check {{ x.check_number }}{% endif %}</td><td class="num" data-label="Amount">{{ x.amount_cents|cents }}</td><td data-label="Note">{% if x.duplicate_of %}<span class="status tone-{% if x.duplicate_kind == 'possible' %}warning{% else %}neutral{% endif %}">{% if x.duplicate_kind == "possible" %}Possible duplicate: a feed line has the same date and amount{% else %}Already in the books{% endif %} ({{ x.duplicate_of.get_source_display }}, {{ x.duplicate_of.posted_on|short_date }})</span>{% endif %}{% if x.problem %}<span class="status tone-danger">{{ x.problem }}</span>{% endif %}</td></tr>{% endfor %}
+        </tbody></table></div>
+        {% if problems %}<ul class="small">{% for p in problems %}<li>{{ p }}</li>{% endfor %}</ul>{% endif %}
+        {% if can_import %}<div class="form-actions"><button type="submit" name="action" value="commit"{% if problems %} disabled{% endif %}>Import the ticked lines</button><button type="submit" name="action" value="include" class="secondary">Save ticks</button>{% if imp.kind == "csv" or imp.kind == "xlsx" %}<button type="submit" name="action" value="remap" class="secondary">Choose columns again</button>{% endif %}<button type="submit" name="action" value="discard" class="secondary" formnovalidate>Discard</button></div>{% endif %}
+      </section>
+    </form>
+  {% else %}
+    <section class="card"><p>{% if imp.status == "committed" %}Imported {{ imp.committed_at|short_date }}: {{ imp.new_lines }} new line{{ imp.new_lines|pluralize }}, {{ imp.duplicates }} duplicate{{ imp.duplicates|pluralize }} left out.{% else %}Discarded.{% endif %}</p>
+    {% if batch %}<p class="small muted">Batch {{ batch.pk }} · {{ batch.line_count }} line{{ batch.line_count|pluralize }} · in {{ batch.money_in_cents|cents }}, out {{ batch.money_out_cents|cents }}{% if batch.first_date %} · {{ batch.first_date|short_date }} to {{ batch.last_date|short_date }}{% endif %} · file fingerprint {{ batch.sha256|truncatechars:20 }}</p>{% endif %}</section>
+    {% if months %}<section class="card"><h2>Months in this file</h2><ul class="small">{% for m in months %}<li>{{ m.month|date:"M Y" }}: {{ m.count }} line{{ m.count|pluralize }}, {{ m.total|cents }}</li>{% endfor %}</ul></section>{% endif %}
+    {% if batch %}<section class="card"><h2>Reverse this import</h2>
+      {% if reversal %}<p><strong>Reversed</strong> {{ reversal.reversed_at|short_date }}: {{ reversal.reason }} ({{ reversal.lines_voided }} line{{ reversal.lines_voided|pluralize }} voided, {{ reversal.matches_undone }} match{{ reversal.matches_undone|pluralize:"es" }} undone, {{ reversal.entries_reversed }} coding entr{{ reversal.entries_reversed|pluralize:"y,ies" }} reversed). The file stays as evidence; the right statement can be imported as usual.</p>
+      {% else %}<p class="small muted">The wrong file was imported? Reversing voids every line of this import (nothing is deleted), undoes their matches and reverses their coding in the same months, which must still be open. Then import the right statement.</p>
+        {% for r in reversal_requests %}<p class="small">Requested {{ r.requested_at|short_date }}: {{ r.reason }}</p>{% endfor %}
+        {% if reverse_blockers %}<ul class="small">{% for b in reverse_blockers %}<li>{{ b }}</li>{% endfor %}</ul>{% endif %}
+        {% if can_reverse or can_request_reversal %}<form method="post">{% csrf_token %}<div class="field"><label for="rr">Reason</label><input id="rr" name="reason" maxlength="300" minlength="10" required placeholder="The October statement was imported instead of November"></div>
+          <div class="form-actions">{% if can_reverse %}<button type="submit" name="action" value="reverse" data-confirm="Reverse the whole import? Its lines are voided and their matches and coding reversed."{% if reverse_blockers %} disabled{% endif %}>Reverse this import</button>{% else %}<button type="submit" name="action" value="request_reversal" class="secondary">Ask the board to reverse it</button>{% endif %}</div></form>{% endif %}
+      {% endif %}</section>{% endif %}
+  {% endif %}
+{% endblock %}

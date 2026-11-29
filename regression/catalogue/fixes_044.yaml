@@ -18,7 +18,7 @@
 - feature: "A key change can be refused by a board member who has not decided on it, or cancelled by its requester, until it takes effect, including a pin move in its 72-hour wait (audited, the board told)"
   since: "0.44"
   match: ["^unit:core/tests/test_keys_review_044.py::test_a_waiting_pin_move_can_be_(refused|cancelled)"]
-- feature: "Removing the Stripe or Teller keys waits for a board member and is refused when the server's .env key belongs to another account than the pinned one"
+- feature: "Removing the Stripe or SimpleFIN keys waits for a board member and is refused when the server's .env key belongs to another account than the pinned one"
   since: "0.44"
   match: ["^unit:core/tests/test_keys_review_044.py::test_removing_the_stripe_key"]
 - feature: "A removal clears only the values its own service saved (removing SMTP keeps SMTP2Go's sender and provider)"

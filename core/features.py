@@ -250,17 +250,20 @@ FEATURES: list[Feature] = [
             "reserve_summary",
         },
     ),
-    # Bank feed (bankfeeds, D32-bankfeeds): Teller's free tier or statement files.
+    # Bank feed (bankfeeds, D32-bankfeeds): SimpleFIN Bridge or statement files (D123).
     _f(
         "bank_feeds",
         "Bank feed",
-        "Bank lines from Teller (free tier) or statement files, matched for reconciliation.",
+        "Bank lines from SimpleFIN Bridge or statement files (CSV, Excel, OFX, PDF), matched "
+        "for reconciliation.",
         {
             "bank_feed",
             "bank_connect",
             "bank_sync",
             "bank_disconnect",
             "bank_import",
+            "bank_import_review",
+            "bank_import_file",
             "bank_account_add",
             "bank_match",
         },
@@ -312,6 +315,8 @@ FEATURES: list[Feature] = [
             "books_close",
             "books_action",
             "books_accounts",
+            "books_opening_evidence",
+            "books_workbench",
             "books_coding",
             "accounting_quickbooks",
         },
