@@ -592,3 +592,15 @@
   check: "Finance -> Budgets on a 390 px phone and a desktop: Current year and Next year tiles stand apart (stacked on the phone) with their status, totals and assessment per home; Past budgets is folded; Start next year appears only in an empty next-year slot; Other year… holds the empty-budget box; Owner accounts and an owner's My account show $0.00, a credit as '$40.00 credit' and an amount owed, never 'Paid up' (D115)."
   steps: "Local demo; a board login, the manager, an owner with a zero balance and one with a credit."
   last: ""
+- key: provider tests on the vm
+  check: "On the POC VM with fictional data: System status -> Provider tests lists each configured provider passing within an hour; Test providers now updates them within a few minutes; after changing the SMTP2Go key to a revoked one on Keys and connections ('save anyway'), the next run fails 'Outgoing mail (provider test)', one health email reaches the sysadmins and the incident timeline shows the start, then the recovery once the key is put back; with PROVIDER_CANARY_EMAIL set, one 'Mail check' email a day arrives there (D107)."
+  steps: "POC VM; System status; Keys and connections; the sysadmin mailbox; the canary mailbox."
+  last: ""
+- key: incident exercise on the poc
+  check: "On the POC with fictional data, a board member declares a Severity 4 'Exercise' incident, a sysadmin adds a containment step after rotating a test key on Keys and connections, the severity is raised once and the incident is closed with its review; the board and sysadmins get the three emails (no typed words in them), the Incidents page and the incident's page read well on a phone, and System status shows the open incident until it is closed (D108)."
+  steps: "POC; Admin -> Incidents; Keys and connections; the board and sysadmin mailboxes; a phone."
+  last: ""
+- key: arc permit approval on a phone
+  check: "On the POC with fictional data: a reviewer approves a request pending a township permit; the owner, on a phone, reads the conditional letter, uploads a photo of a (fictional) permit and sends it; the reviewer returns it once with a reason, the owner uploads another, the reviewer confirms; both letters read well, the stage strip shows Township permit and Permit check, and the emails arrive (D119)."
+  steps: "POC; demo personas (owner, ARC reviewer) through demo mode; a phone."
+  last: ""

@@ -26,4 +26,5 @@
       {% elif can_add_fix_photo %}<form method="post" action="{% url 'violation_photo' obj.pk %}" enctype="multipart/form-data">{% csrf_token %}<label for="fix-photo">Show the fix</label><input id="fix-photo" type="file" name="file" accept="image/*,application/pdf" multiple required aria-describedby="fix-photo-help"><p class="help" id="fix-photo-help">A photo of the finished work helps the board close the notice.</p><div class="form-actions"><button type="submit" class="secondary small">Add photo</button></div></form>{% endif %}
     </section></aside>
   </div>
+  {% url "timeline_violation" obj.pk as history_url %}{% include "partials/timeline_link.html" with url=history_url what="notice" %}
 {% endblock %}

@@ -412,6 +412,12 @@ def _send(request, document, version):
     return response
 
 
+def send_version(request, document, version):
+    """Stream one stored version after the caller's own checks (a vote's
+    pinned document, D120): the same scan, disposal and audit rules."""
+    return _send(request, document, version)
+
+
 @login_required
 def download(request, pk):
     document = get_object_or_404(Document.objects.for_user(request.user), pk=pk)

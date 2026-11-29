@@ -93,6 +93,26 @@ class ProjectForm(forms.Form):
         return data
 
 
+class PermitDecisionForm(forms.Form):
+    """D119: the committee's check of the uploaded township permit."""
+
+    outcome = forms.ChoiceField(
+        choices=[
+            (ArcState.APPROVED, "Permit confirmed: give the full approval"),
+            ("returned", "Return: the permit does not match (the owner uploads another)"),
+            (ArcState.DENIED, "Deny"),
+        ]
+    )
+    reasons = forms.CharField(
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 3}),
+        help_text="Needed to return or deny: what does not match.",
+    )
+    citation = forms.CharField(
+        max_length=200, required=False, help_text="Governing section, e.g. Declaration §9.3"
+    )
+
+
 class NewRequestForm(ProjectForm):
     lot = _AddressChoice(queryset=Lot.objects.none(), label="Property", empty_label="Choose...")
 
@@ -114,6 +134,8 @@ class DecisionForm(forms.Form):
         choices=[
             (ArcState.APPROVED, "Approve"),
             (ArcState.APPROVED_WITH_CONDITIONS, "Approve with conditions"),
+            # D119: conditional on the township permit(s) named in conditions.
+            (ArcState.APPROVED_PENDING_PERMIT, "Approve pending township permit"),
             (ArcState.DENIED, "Deny"),
         ]
     )
@@ -291,6 +313,11 @@ def arc_detail(request, pk):
         and policy.can(user, "arc.decide")
         and not services.is_recused(user, req)
     )
+    can_decide_permit = (
+        req.state == ArcState.PERMIT_REVIEW
+        and policy.can(user, "arc.decide")
+        and not services.is_recused(user, req)
+    )
     can_decide_appeal = (
         req.state == ArcState.APPEAL
         and policy.can(user, "arc.appeal_decide")
@@ -339,6 +366,14 @@ def arc_detail(request, pk):
             "recused": services.is_recused(user, req) and policy.can(user, "arc.view_all"),
             "can_decide": can_decide,
             "can_decide_appeal": can_decide_appeal,
+            "can_decide_permit": can_decide_permit,
+            "permit_form": PermitDecisionForm(),
+            "can_upload_permit": req.state == ArcState.APPROVED_PENDING_PERMIT
+            and services.owns_lot(user, req)
+            and policy.can(user, "arc.submit"),
+            "permit_files": services.permit_files(req)
+            if req.state in services.PERMIT_STATES
+            else [],
             "decision_form": DecisionForm(),
             "positions": Position.choices,
             "can_set_affected": policy.can(user, "arc.intake")
@@ -415,6 +450,53 @@ def arc_decide(request, pk, kind):
         messages.error(request, str(exc))
     else:
         messages.success(request, "Decision recorded. The decision letter is ready.")
+    return redirect("arc_detail", pk=req.pk)
+
+
+@login_required
+@require_POST
+def arc_permit(request, pk):
+    """D119: the owner uploads the township permit(s) (scanned, private)."""
+    req = _get(request, pk)
+    uploads = request.FILES.getlist("file")
+    if not uploads:
+        messages.error(request, "Choose the permit file(s) to upload.")
+        return redirect("arc_detail", pk=req.pk)
+    try:
+        added = services.add_permit_files(req, uploads, actor=request.user, request=request)
+    except services.ArcError as exc:
+        messages.error(request, str(exc))
+    else:
+        if added:
+            messages.success(
+                request, "Permit uploaded. Send it to the committee when every permit is there."
+            )
+    return redirect("arc_detail", pk=req.pk)
+
+
+@login_required
+@require_POST
+def arc_permit_decide(request, pk):
+    """D119: the committee confirms the permit (full approval), returns it
+    or denies the request."""
+    req = _get(request, pk)
+    form = PermitDecisionForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Check the permit form.")
+        return redirect("arc_detail", pk=req.pk)
+    try:
+        decision = services.decide_permit(
+            req, actor=request.user, request=request, **form.cleaned_data
+        )
+    except (services.ArcError, WorkflowError) as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(
+            request,
+            "Permit returned to the owner with your reasons."
+            if decision is None
+            else "Decision recorded. The decision letter is ready.",
+        )
     return redirect("arc_detail", pk=req.pk)
 
 

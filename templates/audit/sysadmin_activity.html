@@ -3,7 +3,7 @@
 {% block title %}Sysadmin activity · {{ SITE_NAME }}{% endblock %}
 {% block content %}
   <div class="page-head"><div><h1>Sysadmin activity</h1><p class="subtitle">Everything done by anyone holding the sysadmin role, every change to who holds it, and every break-glass command run on the server. Most recent first.</p></div>
-    <div class="actions"><a class="btn secondary" href="{{ export_url }}">{% icon "download" %} Export CSV</a></div></div>
+    <div class="actions"><a class="btn secondary" href="{% url 'incidents' %}">{% icon "alert" %} Incidents</a><a class="btn secondary" href="{{ export_url }}">{% icon "download" %} Export CSV</a></div></div>
   <details class="list-filter"{% if who or action %} open{% endif %}><summary>Filter by person, action or dates</summary>
   <form method="get" class="inline-form filters-form" aria-label="Filter sysadmin activity">
     <div><label for="sa-who">Person</label><select id="sa-who" name="who"><option value="">Everyone</option>{% for pk, email in people %}<option value="{{ pk }}"{% if who == pk|stringformat:"s" %} selected{% endif %}>{{ email }}</option>{% endfor %}</select></div>

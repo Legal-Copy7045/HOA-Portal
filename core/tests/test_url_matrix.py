@@ -283,6 +283,32 @@ PROTECTED = {
     # D74: the incident timeline (sysadmins); bounced email actions (board,
     # and board or manager for the paper copy).
     "ops_timeline": ("GET", None),
+    # D107: provider test history (sysadmins).
+    "provider_checks": ("GET", None),
+    # D108: incidents (board and sysadmins; auditor reads).
+    "incidents": ("GET", None),
+    "incident_detail": ("GET", None),
+    # D110: one history per subject; owner A gets 404 for lot B's and 403
+    # for staff-only subjects.
+    "timeline_lot": ("GET", "lot"),
+    # D119: the township permit upload and check (lot B's request: 404).
+    "arc_permit": ("POST", "arc_b"),
+    "arc_permit_decide": ("POST", "arc_b"),
+    # D120: documents of a vote, election or survey: the board manages them
+    # (owners 403); the frozen files of a draft or one with none are 404.
+    "vote_documents": ("POST", "draft_vote"),
+    "election_documents": ("POST", "election"),
+    "survey_documents": ("POST", "draft_survey"),
+    "vote_document_file": ("GET", "draft_vote"),
+    "election_document_file": ("GET", "election"),
+    "survey_document_file": ("GET", "draft_survey"),
+    "timeline_account": ("GET", "account_b"),
+    "timeline_arc": ("GET", "arc_b"),
+    "timeline_violation": ("GET", "violation_b"),
+    "timeline_request": ("GET", "request_b"),
+    "timeline_vendor": ("GET", "vendor"),
+    "timeline_invoice": ("GET", "invoice"),
+    "timeline_election": ("GET", "election"),
     "person_email_bounce_clear": ("POST", "person"),
     "bounce_paper_done": ("POST", "lot"),
     "demo_data": ("POST", None),  # 404 unless demo data is allowed; sysadmins only (D53)
@@ -582,6 +608,7 @@ PK_ONE = {
     "signature_sign",
     "audit_export_download",
     "anomaly_detail",
+    "incident_detail",
 }
 
 
@@ -1264,6 +1291,8 @@ def _url(name, key, targets):
         kwargs["file_id"] = 1
     elif name == "vendor_onboarding_vendor_action":
         kwargs["action"] = "update"
+    elif name.endswith("_document_file"):
+        kwargs["item"] = 1
     elif name == "vendor_w9_disposal":
         kwargs = {"pk": 1, "step": "propose"}
     elif name == "delayed_action":

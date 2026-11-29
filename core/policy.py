@@ -400,6 +400,13 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "esign.send": frozenset({BOARD}),
     "esign.sign": frozenset({BOARD, COMMITTEE_MEMBER}),
     "esign.verify": COMMUNITY | {FORMER_OWNER, COMMITTEE_MEMBER, ARC_REVIEWER, AUDITOR, SYSADMIN},
+    # Incident response (D108): the board and sysadmins declare and work an
+    # incident; the auditor reads it. No owner data on these pages.
+    "incident.view": frozenset({BOARD, SYSADMIN, AUDITOR}),
+    "incident.manage": frozenset({BOARD, SYSADMIN}),
+    # Unified history of an election (D110): counts of ballots per day and
+    # its audit trail, never which home or how it voted.
+    "election.history": frozenset({BOARD, MANAGER, AUDITOR}),
 }
 
 # Role groups that require MFA... every account requires it (decision D5);

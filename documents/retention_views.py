@@ -13,6 +13,7 @@ from core import policy
 from documents import retention
 from documents.models import (
     Category,
+    DisposalCertificate,
     DisposalRequest,
     Document,
     DocumentDisposal,
@@ -49,6 +50,13 @@ def _page(request, *, errors=None, reason=""):
                 "version", "document", "proposed_by", "confirmed_by"
             )[:50],
             "last_scan": RetentionScan.objects.first(),
+            "certificates": [
+                (c, retention.verify(c))
+                for c in DisposalCertificate.objects.select_related("proposed_by", "confirmed_by")[
+                    :20
+                ]
+            ],
+            "other_kinds": retention.OTHER_KINDS,
             "categories": Category.choices,
             "errors": errors or [],
             "reason": reason,

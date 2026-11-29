@@ -64,6 +64,9 @@ def issue(target: Vote | Election) -> int:
     is_vote = isinstance(target, Vote)
     title = target.title
     sent = 0
+    from governance import vote_documents
+
+    documents_text = vote_documents.email_lines(target)  # D120: titles and the page link
     with system_access("ballot links"):
         owners = (
             Ownership.objects.active()
@@ -84,6 +87,7 @@ def issue(target: Vote | Election) -> int:
                 body=(
                     f"Voting is open: {title}.\n\n"
                     f"{_window_text(target)}"
+                    f"{documents_text}"
                     "This link is for you alone. Sign in to the portal to cast your ballot; "
                     "you will be asked to confirm it is you before it is recorded. "
                     "The link works once and cannot be used by anyone else, so please do "

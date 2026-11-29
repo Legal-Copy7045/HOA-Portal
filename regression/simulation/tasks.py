@@ -22,7 +22,12 @@ from regression.simulation.clock import Cron
 
 # Built-in housekeeping that needs a running worker (async, Procrastinate's own
 # job tables); the engine removes finished jobs itself.
-NOT_SIMULATED = {"core.tasks.remove_old_jobs": "Procrastinate housekeeping (async worker only)"}
+NOT_SIMULATED = {
+    "core.tasks.remove_old_jobs": "Procrastinate housekeeping (async worker only)",
+    # D107: the provider tests call the real providers, all outside the
+    # simulation (no network, D102); their logic is tested with fakes.
+    "core.tasks.provider_checks": "Provider tests (outside services; no network here)",
+}
 
 
 @dataclass

@@ -95,6 +95,7 @@ def _render_election(request, election, *, window_form=None, extend_form=None, s
                 if can_manage and election.state == ElectionState.NOMINATIONS
                 else None
             ),
+            "can_election_history": policy.can(user, "election.history"),
             "extend_form": extend_form or ExtendForm(),
             "extend_open": extend_form is not None,
             "who_voted_url": reverse("election_who_voted_csv", args=[election.pk]),

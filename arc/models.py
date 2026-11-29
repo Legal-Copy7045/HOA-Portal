@@ -15,6 +15,10 @@ class ArcState(models.TextChoices):
     IN_REVIEW = "in_review", "In review"
     APPROVED = "approved", "Approved"
     APPROVED_WITH_CONDITIONS = "approved_with_conditions", "Approved with conditions"
+    # D119: a conditional approval that waits for the township permit(s); the
+    # committee then confirms the permit and gives the full approval.
+    APPROVED_PENDING_PERMIT = "approved_pending_permit", "Approved pending township permit"
+    PERMIT_REVIEW = "permit_review", "Permit submitted (committee to confirm)"
     DENIED = "denied", "Denied"
     APPEAL = "appeal", "Under appeal"
     APPEAL_DECIDED = "appeal_decided", "Appeal decided"

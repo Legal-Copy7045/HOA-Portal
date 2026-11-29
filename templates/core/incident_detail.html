@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Incident #{{ incident.pk }} · {{ SITE_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'incidents' %}">Incidents</a> / #{{ incident.pk }}</div>
+  <div class="page-head"><div><h1>{{ incident.title }}</h1><p class="subtitle">{{ incident.get_kind_display }} · {{ severity }} · declared {{ incident.declared_at|date:"M j, Y, g:i A" }} · {% if closure %}closed {{ closure.closed_at|date:"M j, Y" }}{% else %}open{% endif %}</p></div></div>
+  <section class="card"><h2>What was noticed</h2><p>{{ incident.summary|linebreaksbr }}</p></section>
+  <section class="card" id="timeline"><h2>Timeline</h2>
+    {% if entries %}<ul class="list health-list timeline-list">{% for e in entries %}<li><div class="todo-icon tone-{% if e.kind == 'severity' %}warning{% elif e.kind == 'containment' or e.kind == 'action' %}success{% else %}neutral{% endif %}">{% icon "clock" %}</div><div class="grow"><div class="title">{{ e.get_kind_display }}{% if e.severity %}: {{ e.get_severity_display }}{% endif %}</div><div>{{ e.text|linebreaksbr }}</div><div class="small muted">{{ e.at|date:"M j, g:i A" }}</div></div></li>{% endfor %}</ul>
+    {% else %}<p class="muted">Nothing added yet. Record each action as it is taken: keys rotated, sessions ended, a provider switched off, a restore, notices.</p>{% endif %}
+    {% if can_manage and not closure %}<form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="step" value="entry">{% include "partials/form_errors.html" with form=entry_form %}{{ entry_form }}<div class="form-actions"><button type="submit">Add to the timeline</button></div></form>{% endif %}
+  </section>
+  {% if closure %}<section class="card" id="review"><h2>Post-incident review</h2>
+    <dl class="kv"><dt>Breach assessment</dt><dd>{{ closure.get_breach_assessment_display }}</dd><dt>Cause</dt><dd>{{ closure.cause|linebreaksbr }}</dd><dt>Review</dt><dd>{{ closure.review|linebreaksbr }}</dd>{% if closure.follow_ups %}<dt>Follow-ups</dt><dd>{{ closure.follow_ups|linebreaksbr }}</dd>{% endif %}<dt>Closed</dt><dd>{{ closure.closed_at|date:"M j, Y, g:i A" }}</dd></dl></section>
+  {% elif can_manage %}<section class="card" id="close"><h2>Close with the review</h2>
+    <p class="small muted">Close once the incident is contained and the service is back. A privacy incident needs the breach assessment made with counsel (procedure, section 7).</p>
+    <form method="post" class="form-grid" data-confirm="Close this incident? The review is kept for good and the board and sysadmins are told.">{% csrf_token %}<input type="hidden" name="step" value="close">{% include "partials/form_errors.html" with form=close_form %}{{ close_form }}<div class="form-actions"><button type="submit">Close the incident</button></div></form></section>{% endif %}
+{% endblock %}

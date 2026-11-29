@@ -88,4 +88,5 @@
       <form method="post" action="{% url 'survey_action' survey.pk survey.share_results|yesno:'unshare,share' %}">{% csrf_token %}<button type="submit" class="secondary">{% if survey.share_results %}Stop sharing results{% else %}Share totals with owners{% endif %}</button></form>
     </section></aside>{% endif %}
   </div>
+  {% include "governance/_documents.html" with target_pk=survey.pk %}
 {% endblock %}

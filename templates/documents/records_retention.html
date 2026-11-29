@@ -12,9 +12,17 @@
   <section class="card"><h2>Schedule</h2>
     <div class="table-wrap"><table class="stack-sm">
       <thead><tr><th>Category</th><th>Kept</th></tr></thead>
-      <tbody>{% for s in schedule %}<tr><td class="cell-title">{{ s.label }}</td><td data-label="Kept">{% if s.years %}{{ s.years }} year{{ s.years|pluralize }} {{ s.basis }}{% else %}Forever{% endif %}</td></tr>{% endfor %}</tbody>
+      <tbody>{% for s in schedule %}<tr><td class="cell-title">{{ s.label }}</td><td data-label="Kept">{% if s.permanent %}Forever, by law ({{ s.permanent }}); the setting cannot shorten it{% elif s.years %}{{ s.years }} year{{ s.years|pluralize }} {{ s.basis }}{% else %}Forever{% endif %}</td></tr>{% endfor %}</tbody>
     </table></div>
     {% if last_scan %}<p class="small muted">Last nightly check {{ last_scan.ran_at|date:"M j, Y g:i A" }}: {{ last_scan.due }} due, {{ last_scan.held }} under a legal hold.</p>{% endif %}
+  </section>
+
+  <section class="card" id="other-records"><h2>Other records</h2>
+    <div class="table-wrap"><table class="stack-sm">
+      <thead><tr><th>Records</th><th>Kept</th></tr></thead>
+      <tbody>{% for what, kept in other_kinds %}<tr><td class="cell-title">{{ what }}</td><td data-label="Kept">{{ kept }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    <p class="small muted">Only library documents are disposed of on this page. Financial, legal, vote, decision and audit records are append-only by the portal's rules and are never disposed of.</p>
   </section>
 
   {% for req in requests %}<section class="card" id="request-{{ req.pk }}"><h2>{% if req.notice %}Takes effect after the notice period{% else %}Waiting for a second board member{% endif %}</h2>{% if req.notice %}<p class="alert info" data-testid="disposal-notice">{% icon "clock" %}<span>Takes effect on {{ req.notice.effective_at|date:"M j, Y, g:i A" }} unless a board member cancels it (Decline). Another board member may confirm it sooner.</span></p>{% endif %}
@@ -53,6 +61,14 @@
         <label for="hold-reason">Reason</label><input id="hold-reason" name="reason" required maxlength="300" placeholder="e.g. Claim against the association, 2027">
         <div class="form-actions"><button type="submit">Place hold</button></div></form></div></details>
   </section>
+
+  {% if certificates %}<section class="card" id="certificates"><h2>Disposal records</h2>
+    <div class="table-wrap"><table class="stack-sm">
+      <thead><tr><th>Disposal</th><th>Files</th><th>Kept until</th><th>Proposed and confirmed by</th><th>Manifest</th></tr></thead>
+      <tbody>{% for c, ok in certificates %}<tr><td class="cell-title">#{{ c.request_id }} · {{ c.created_at|date:"M j, Y" }}</td><td data-label="Files">{{ c.files }} ({% for cat, n in c.by_category.items %}{{ cat }} {{ n }}{% if not forloop.last %}, {% endif %}{% endfor %})</td><td data-label="Kept until">{{ c.earliest_kept_until|date:"M j, Y" }}{% if c.latest_kept_until != c.earliest_kept_until %} to {{ c.latest_kept_until|date:"M j, Y" }}{% endif %}</td><td data-label="By">{% actor_label c.proposed_by %}, {% actor_label c.confirmed_by %}</td><td data-label="Manifest"><code title="SHA-256 of the manifest">{{ c.manifest_sha256|slice:":16" }}…</code> <span class="status tone-{% if ok %}success{% else %}danger{% endif %}">{% if ok %}Verified{% else %}Does not match{% endif %}</span></td></tr>{% endfor %}</tbody>
+    </table></div>
+    <p class="small muted">One record per confirmed disposal: the kinds and number of files, the dates they were kept until, who proposed and who confirmed, and a SHA-256 over the list of files (each version, its document, category, the file's checksum and its date), checked again each time this page opens.</p>
+  </section>{% endif %}
 
   <section class="card"><h2>Disposed of</h2>
     {% if disposals %}<div class="table-wrap"><table class="stack-sm">
