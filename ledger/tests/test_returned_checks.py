@@ -223,3 +223,27 @@ def test_only_the_rules_own_fee_posts_as_an_other_charge(w):
                 by_rule=key,
                 actor=w["manager"],
             )
+
+
+def test_a_former_owners_returned_check_states_their_own_balance(
+    w, django_capture_on_commit_callbacks
+):
+    # BUG-001 (0.55.0 full check): the email to the former owners of a sold home
+    # gave today's owners' balance; it is the balance of the payment's account.
+    from community.tests.factories import PersonFactory, days_ago
+
+    buyer = PersonFactory()
+    community.transfer_lot(w["lot_a"], new_owners=[buyer], transfer_date=days_ago(1), actor=SYSTEM)
+    services.post_charge(
+        lot=w["lot_a"],
+        kind=EntryKind.OTHER_CHARGE,
+        amount_cents=77700,
+        description="Buyer's charge (test)",
+        actor=SYSTEM,
+    )
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        rc.record(w["payment"], actor=w["manager"])
+    body = "\n".join(m.body for m in mail.outbox)
+    assert "Amount now due: $150.00" in body
+    assert "$777.00" not in body

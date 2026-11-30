@@ -1330,6 +1330,14 @@ def budget_detail(request, pk):
     return render(request, "ledger/budget_detail.html", _budget_detail_context(request, budget))
 
 
+def _increase_votes(budget) -> list:
+    from ledger import dues_cap
+
+    if budget.status != "adopted" or not dues_cap.check(1, 1).cap_bp:
+        return []
+    return dues_cap.vote_choices()
+
+
 def _budget_detail_context(request, budget, *, line_forms=None, form=None, restate=None) -> dict:
     """The budget page's context; ``line_forms`` re-shows typed line edits
     (a refused save keeps what was typed, never a redirect)."""
@@ -1374,6 +1382,8 @@ def _budget_049(request, budget, *, line_forms=None, restate=None) -> dict:
         # The restatement form (board), with what was typed after a refusal;
         # its "Add a line" rows (owner, 2026-11-30).
         "restate": restate or {},
+        # Over the assessment cap a restatement takes the owners' vote (owner 2026-11-30).
+        "increase_votes": _increase_votes(budget),
         "restate_amounts": [
             (x, (restate or {}).get("amounts", {}).get(str(x.pk), "")) for x in lines
         ],

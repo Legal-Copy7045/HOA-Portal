@@ -99,7 +99,7 @@ ERROR_CODES = (
 PIECE_ERROR_WORDS = {
     "insufficient_funds": "the DocuPost balance did not cover it: add funds in DocuPost",
     "account_suspended": "DocuPost suspended the account: contact DocuPost",
-    "invalid_api_token": "the DocuPost token was changed after it was queued",
+    "invalid_api_token": "the DocuPost token was changed after it was queued",  # nosec B105 - a message, not a secret
     "invalid_request": "DocuPost could not use it",
     "mailing_rejected": "DocuPost rejected it",
     "service_unavailable": "DocuPost could not submit it",

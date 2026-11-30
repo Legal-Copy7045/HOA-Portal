@@ -555,6 +555,92 @@ def test_the_budget_cap_compares_with_the_amount_scheduled_for_its_first_month(w
         effective_month=datetime.date(2027, 1, 1),
     )
     budget, _income, _line = _budget(w)
-    start = dues.budget_start(budget)
-    assert dues_cap.budget_check(budget).old_cents == dues.amount_for(start.year, start.month)
-    assert dues_cap.budget_check(budget).old_cents == 4700
+    # Measured from the lowest amount of the twelve months before its first
+    # month (BUG-002, 0.55.0 full check): $45.00, not the scheduled $47.00.
+    assert dues_cap.budget_check(budget).old_cents == 4500
+    # And against the amount adoption schedules, rounded to the step (BUG-003).
+    assert dues_cap.budget_check(budget).new_cents == dues.budget_amount(budget)
+
+
+def test_stacked_typed_increases_count_together_against_the_yearly_cap(w):
+    # BUG-002 (0.55.0 full check): 45 -> 49.50 -> 54.45 each passed a 10% cap.
+    from ledger.dues import DuesError
+
+    _cap("1000")
+    dues.schedule_from_rule(
+        amount_cents=4950,
+        citation=CITE,
+        effective_month=datetime.date(2027, 1, 1),
+        actor=w["board"],
+    )
+    with pytest.raises(DuesError, match="above the 10% a year"):
+        dues.schedule_from_rule(
+            amount_cents=5445,
+            citation=CITE,
+            effective_month=datetime.date(2027, 2, 1),
+            actor=w["board"],
+        )
+    with pytest.raises(DuesError, match="above the 10% a year"):
+        dues.schedule_from_rule(
+            amount_cents=5445,
+            citation=CITE,
+            effective_month=datetime.date(2027, 1, 1),
+            actor=w["board"],
+        )
+    # A year after the last change the next one is measured from it again.
+    dues.schedule_from_rule(
+        amount_cents=5445,
+        citation=CITE,
+        effective_month=datetime.date(2028, 1, 1),
+        actor=w["board"],
+    )
+
+
+def _approving_vote(w, title):
+    from governance.models import Ballot, Vote, VoteOption
+
+    vote = Vote.objects.create(
+        title=title,
+        status="closed",
+        created_by=w["board"],
+        kind="formal",
+        quorum_percent=50,
+        pass_percent=50,
+        eligible_lots=len(w["lots"]),
+    )
+    yes = VoteOption.objects.create(vote=vote, label="Yes", position=0)
+    VoteOption.objects.create(vote=vote, label="No", position=1)
+    for user, lot in zip(w["owners"], w["lots"], strict=True):
+        Ballot.objects.create(vote=vote, option=yes, person=user.person, lot=lot, cast_by=user)
+    return vote
+
+
+def test_a_restatement_above_the_cap_goes_ahead_with_the_owners_vote(june, w):
+    # Owner 2026-11-30: a restated budget over the cap may go to an owners'
+    # vote, as an adopted budget may.
+    import re
+
+    from ledger.models_controls import AssessmentIncreaseApproval
+
+    budget, income, line = _budget(w, year=2026)
+    ledger.adopt_budget(budget, actor=w["board"])
+    _cap("500")
+    kwargs = {
+        "annual": {line.pk: line.annual_cents + 72000, income.pk: income.annual_cents + 72000},
+        "resolution_ref": "Resolution 2026-07",
+        "effective_on": datetime.date(2026, 7, 15),
+        "reason": "New mowing contract",
+        "actor": w["board"],
+    }
+    with pytest.raises(bv.BudgetError) as refused:
+        bv.restate(budget, **kwargs)
+    new_amount = re.search(r"to (\$[\d,.]+)", str(refused.value)).group(1)
+    wrong = _approving_vote(w, "Raise the monthly assessment to $1.00")
+    with pytest.raises(bv.BudgetError, match="names the new monthly"):
+        bv.restate(budget, increase_vote=wrong, **kwargs)
+    vote = _approving_vote(w, f"Raise the monthly assessment to {new_amount}")
+    bv.restate(budget, increase_vote=vote, **kwargs)
+    assert AssessmentRate.objects.filter(source=RateSource.RESTATED).exists()
+    approval = AssessmentIncreaseApproval.objects.get(budget=budget, vote=vote)
+    assert approval.recorded_by == w["board"]
+    assert AuditEvent.objects.filter(action="budget.increase_vote_linked").exists()

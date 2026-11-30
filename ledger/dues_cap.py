@@ -111,7 +111,10 @@ def budget_check(budget: Budget) -> CapCheck:
     from ledger import dues
 
     start = dues.budget_start(budget)
-    return check(dues.amount_for(start.year, start.month), budget_monthly_cents(budget))
+    # The amount adoption actually schedules (rounded to the rounding step,
+    # BUG-003), measured from the lowest amount of the year before (BUG-002).
+    new = dues.budget_amount(budget) or budget_monthly_cents(budget)
+    return check(dues.cap_baseline(start), new)
 
 
 def approval_for(budget: Budget, cap: CapCheck | None = None):
@@ -204,6 +207,11 @@ def link_vote(budget: Budget, vote, *, actor, request=None) -> AssessmentIncreas
     problem = vote_problem(vote, cap)
     if problem:
         raise CapError(problem)
+    return record_approval(budget, vote, cap, actor=actor, request=request)
+
+
+def record_approval(budget: Budget, vote, cap: CapCheck, *, actor, request=None):
+    """Link the owners' approving vote for these amounts (append-only)."""
     approval = AssessmentIncreaseApproval.objects.create(
         budget=budget,
         vote=vote,

@@ -611,6 +611,9 @@ class WorkOrderSend(AppendOnlyModel):
     # a different address"); the address itself is not kept here (the email's
     # delivery record holds only its keyed hash).
     typed_address = models.BooleanField(default=False)
+    # The keyed hash of a typed address (EXP-002, 0.55.0 full check): where a
+    # work order went can be checked later without keeping the address.
+    address_hash = models.CharField(max_length=64, blank=True)
     saved_to_vendor = models.BooleanField(default=False)
     # The Message-ID the email went out with (matches its delivery record).
     message_id = models.CharField(max_length=200, blank=True)

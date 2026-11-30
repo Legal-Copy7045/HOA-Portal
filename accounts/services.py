@@ -413,9 +413,33 @@ def accept_invitation(
                 "person_id": invitation.person_id,
                 "setup_again": setup_again,
                 "channel": invitation.channel,
+                "printed_by": invitation.created_by_id if paper else None,
             },
         )
+        if paper:
+            _tell_board_paper_signup(invitation)
     return user
+
+
+def _tell_board_paper_signup(invitation: Invitation) -> None:
+    """A login made from a printed letter chose its own email address, so
+    the whole board is told at once (BUG-004, 0.55.0 full check): one board
+    member prints the letters, and anyone holding a letter could sign up as
+    that owner. No name or address in the email: a link to the person."""
+    from django.urls import reverse
+
+    from core.delayed import tell_board
+
+    when = invitation.created_at.strftime("%b %-d, %Y") if invitation.created_at else ""
+    tell_board(
+        "A login was set up from a printed invitation letter",
+        "An owner set up their login from a printed invitation letter"
+        + (f" printed on {when}" if when else "")
+        + ". The email address was chosen at sign-up, not taken from the owner's record. "
+        "Please check with the owner that it was them; if it wasn't, end the login on the "
+        "person's page.",
+        reverse("person_detail", args=[invitation.person_id]),
+    )
 
 
 def issue_invitation_link(invitation: Invitation) -> str:

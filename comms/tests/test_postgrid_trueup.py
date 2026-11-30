@@ -209,3 +209,33 @@ def test_no_permission_to_enter_journal_entries_is_said_plainly(w, settings, mon
     row = trueup.record(month=_this_month(), bill_cents=100, actor=w["board"])
     assert row.journal_entry is None
     assert row.journal_problem.startswith("You may not enter journal entries")
+
+
+def test_a_correction_waits_until_its_invoice_is_rejected_and_reentry_works(w, settings):  # noqa: F811
+    # BUG-006 (0.55.0 full check): correcting a month left its invoice in force
+    # and entering the month again with a higher bill crashed on the number.
+    from operations import services as ops
+
+    _sent(w, settings)
+    first = trueup.record(month=_this_month(), bill_cents=200, actor=w["board"])
+    with pytest.raises(trueup.TrueUpError, match="Reject or void its invoice"):
+        trueup.reverse(first, reason="Wrong total", actor=w["board"])
+    ops.reject(first.invoice, note="Wrong total", actor=w["board2"])
+    trueup.reverse(first, reason="Wrong total", actor=w["board"])
+    again = trueup.record(month=_this_month(), bill_cents=250, actor=w["board"])
+    assert again.invoice.number == f"PG-BILL-{_this_month():%Y-%m}-2"
+    assert again.invoice.amount_cents == 134
+
+
+def test_a_correction_waits_until_its_journal_entry_is_refused(w, settings):  # noqa: F811
+    from ledger.books import adjustments
+
+    _books(w)
+    _sent(w, settings)
+    first = trueup.record(month=_this_month(), bill_cents=100, actor=w["board"])
+    with pytest.raises(trueup.TrueUpError, match="Refuse its adjusting journal entry"):
+        trueup.reverse(first, reason="Wrong total", actor=w["board"])
+    adjustments.refuse(first.journal_entry, note="Wrong total", actor=w["board2"])
+    trueup.reverse(first, reason="Wrong total", actor=w["board"])
+    again = trueup.record(month=_this_month(), bill_cents=90, actor=w["board"])
+    assert again.journal_entry is not None and again.journal_entry != first.journal_entry

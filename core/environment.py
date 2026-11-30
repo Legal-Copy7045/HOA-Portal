@@ -100,6 +100,19 @@ def stripe_live_refused() -> bool:
     return is_test()
 
 
+# EXP-001 (0.55.0 full check): the print-and-mail services never mail a real
+# letter, or charge the real account, from the test box.
+LIVE_MAIL_REFUSED = "This is the test box: PostGrid live keys are refused here (test keys only)."
+DOCUPOST_REFUSED = (
+    "This is the test box: DocuPost sends nothing from here (its token cannot show "
+    "whether it is in Sandbox Mode before a letter is sent)."
+)
+
+
+def mail_live_refused() -> bool:
+    return is_test()
+
+
 def bank_environment_allowed(bridge_host: str) -> bool:
     """Only the SimpleFIN demo bridge on the test box (it holds no real
     account; D123). ``bridge_host`` is the host the feed would read from. Any

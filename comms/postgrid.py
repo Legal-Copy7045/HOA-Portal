@@ -143,6 +143,11 @@ def config() -> Config:
         return Config(False, "", False, FAILURE_WORDS["not_configured"], "not_configured")
     if not KEY_RE.match(key):
         return Config(False, "", False, FAILURE_WORDS["bad_key"], "bad_key")
+    if key.startswith("live_"):
+        from core import environment
+
+        if environment.mail_live_refused():
+            return Config(False, "", False, environment.LIVE_MAIL_REFUSED, "live_refused")
     return Config(True, key, key.startswith("live_"))
 
 

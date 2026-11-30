@@ -274,7 +274,11 @@ def test_letters_are_off_until_the_feature_is_on(client, board):
     assert client.get(reverse("invite_code")).status_code == 404
 
 
-def test_a_letter_holds_a_working_single_use_code(client, board, paper_on):
+def test_a_letter_holds_a_working_single_use_code(client, board, paper_on, monkeypatch):
+    from core import delayed
+
+    told = []
+    monkeypatch.setattr(delayed, "tell_board", lambda *a, **k: told.append((a, k)))
     paperless = _owner("Letter Owner (demo)", "")
     client.force_login(board)
     response = client.post(reverse("rollout_letters"), {"person": [paperless.pk]})
@@ -317,6 +321,14 @@ def test_a_letter_holds_a_working_single_use_code(client, board, paper_on):
         assert Person.objects.get(pk=paperless.pk).user_id == user.pk
         assert Person.objects.get(pk=paperless.pk).email == "new.owner@example.com"
     assert AuditEvent.objects.filter(action="person.email_set_at_signup").exists()
+    # BUG-004 (0.55.0 full check): the board is told of every sign-up from a
+    # letter, and the audit traces it to the letter and who printed it.
+    assert len(told) == 1 and "printed invitation letter" in told[0][0][0]
+    assert str(paperless.pk) in told[0][0][2]
+    printed = AuditEvent.objects.get(action="invite.letters_printed")
+    assert printed.metadata["person_ids"] == [paperless.pk]
+    accepted = AuditEvent.objects.get(action="invite.accepted", target_id=str(inv.pk))
+    assert accepted.metadata["printed_by"] == board.pk
     # Used once: the same code no longer works.
     client.logout()
     response = client.post(reverse("invite_code"), {"code": code})
@@ -475,3 +487,26 @@ def test_preview_then_send_from_the_page(defer, client, board, django_capture_on
         )
     assert response["Location"] == reverse("rollout")
     assert defer.call_count == 2
+
+
+def test_the_email_step_does_not_tell_whether_an_address_has_a_login(client, board, paper_on):
+    # SEC-003 (0.55.0 full check): same answer for a taken and a free address.
+    paperless = _owner("Letter Owner Two (demo)", "")
+    client.force_login(board)
+    code = _pdf_code(client.post(reverse("rollout_letters"), {"person": [paperless.pk]}).content)
+    client.logout()
+    client.post(reverse("invite_code"), {"code": code})
+    taken = board.email
+    page_taken = client.post(reverse("invite_accept"), {"step": "email", "email": taken})
+    notice = mail.outbox[-1]
+    assert notice.to == [taken] and "already belongs to a portal login" in notice.body
+    assert not re.search(r"\b\d{6}\b", notice.body)
+    page_free = client.post(
+        reverse("invite_accept"), {"step": "email", "email": "free.owner@example.com"}
+    )
+    assert page_taken.status_code == page_free.status_code
+    assert b"already belongs" not in page_taken.content
+    # The taken address can never be confirmed.
+    for guess in ("000000", "123456"):
+        client.post(reverse("invite_accept"), {"step": "code", "code": guess})
+    assert not User.objects.filter(email="free.owner@example.com").exists()

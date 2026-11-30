@@ -163,7 +163,10 @@ def notice_text(returned: ReturnedCheck) -> tuple[str, str]:
 
     payment = returned.payment
     lot = payment.lot
-    owed = max(balance(lot.pk, account=CURRENT), 0)
+    # The balance of the account the payment was on (BUG-001, 0.55.0 full
+    # check): a former owner's returned check never shows today's owners'
+    # balance.
+    owed = max(balance(lot.pk, account=payment.account_id or CURRENT), 0)
     base = settings.PORTAL_BASE_URL
     lines = [
         "Hello,",

@@ -162,6 +162,14 @@ STATE_WORDS = {
 }
 
 
+def _sellers_case(case) -> bool:
+    """Is this open case on an account other than today's owners' (a sale)?"""
+    from ledger.accounts import case_account_id, current_account_id
+
+    with system_access("collection timeline"):
+        return case_account_id(case) != current_account_id(case.lot_id)
+
+
 def timeline(lot: Lot, *, today: datetime.date | None = None, case=None, policy=None) -> Timeline:
     """The home's place in the collection policy today."""
     today = today or timezone.localdate()
@@ -176,6 +184,14 @@ def timeline(lot: Lot, *, today: datetime.date | None = None, case=None, policy=
         t.status = "No case"
     if case is not None and case.state == "referred":
         return t  # with counsel: the legal panel on the case page
+    if case is not None and owed > 0 and _sellers_case(case):
+        # BUG-005 (0.55.0 full check): the open case is the previous owners'
+        # (a sale left it with their account). Its letters never count toward
+        # the current owners' notices, and no step is offered until it closes.
+        t.status = (
+            "The open case is the previous owners': close it before notices to the current owners"
+        )
+        return t
     if case is not None and _plan_kept(lot.pk, case, today):
         t.status, t.paused = "Paused: payment plan in good standing", True
         return t

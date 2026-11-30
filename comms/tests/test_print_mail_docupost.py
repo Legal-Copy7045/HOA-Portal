@@ -484,3 +484,15 @@ def test_the_html_letter_uses_the_pdfs_font(d):
     html = print_mail.letter_html(mailing, print_mail.papermail._letters(mailing)[0])
     assert "font-family:Helvetica,Arial,sans-serif;font-size:11pt;" in html
     assert "Georgia" not in html and "#1d4e3a" not in html
+
+
+def test_the_test_box_sends_nothing_through_docupost(d, settings):
+    # EXP-001 (0.55.0 full check).
+    from core import environment
+
+    settings.ENVIRONMENT = "test"
+    _case, _letter, mailing = _case_copy(d)
+    with pytest.raises(print_mail.PrintMailError, match="test box"):
+        print_mail.send(mailing, actor=d["board"], category=d["postage"], quoted_cents=1)
+    assert not d["dp"].sent()
+    assert environment.DOCUPOST_REFUSED

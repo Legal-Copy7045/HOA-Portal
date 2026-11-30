@@ -210,20 +210,34 @@ def _paper_email_step(request, invitation):
             error = "Enter a valid email address."
         elif state.get("sends", 0) >= EMAIL_CODE_SENDS or _limited("email_ip", request):
             error = "Too many codes were sent. Wait an hour, or ask the board for help."
-        elif User.objects.filter(email=email).exists():
-            error = "That email address already belongs to a login. Use another one."
         else:
             code = f"{secrets.randbelow(10**6):06d}"
+            # SEC-003 (0.55.0 full check): the page answers the same whether
+            # or not the address already has a login (no account-existence
+            # signal before sign-in). An address with a login gets a notice
+            # instead of a code, so the step can never be completed with it.
+            taken = User.objects.filter(email=email).exists()
+            if taken:
+                subject = "Someone tried to use this address to sign up"
+                message = (
+                    "Someone signing up from a printed invitation letter entered this "
+                    "email address. It already belongs to a portal login, so no code was "
+                    "sent and it cannot be used for a new one. If it was you, sign in "
+                    "with your existing login instead; otherwise you can ignore this email."
+                )
+            else:
+                subject = "Your email check code"
+                message = (
+                    f"Your code to confirm this email address is {code}.\n\n"
+                    f"It works for {EMAIL_CODE_MINUTES} minutes. It is only for "
+                    "checking this address while you sign up; it is not a password "
+                    "and never a way to sign in. If you didn't ask for it, ignore "
+                    "this email."
+                )
             try:
                 send_mail(
-                    subject="Your email check code",
-                    message=(
-                        f"Your code to confirm this email address is {code}.\n\n"
-                        f"It works for {EMAIL_CODE_MINUTES} minutes. It is only for "
-                        "checking this address while you sign up; it is not a password "
-                        "and never a way to sign in. If you didn't ask for it, ignore "
-                        "this email."
-                    ),
+                    subject=subject,
+                    message=message,
                     from_email=None,
                     recipient_list=[email],
                 )
@@ -232,7 +246,8 @@ def _paper_email_step(request, invitation):
             else:
                 state.update(
                     email=email,
-                    code=_code_hash(code),
+                    # A taken address gets a code nobody was told: it never matches.
+                    code=_code_hash(code if not taken else secrets.token_hex(16)),
                     expires=now + EMAIL_CODE_MINUTES * 60,
                     tries=0,
                     sends=state.get("sends", 0) + 1,

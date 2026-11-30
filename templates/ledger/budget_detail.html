@@ -70,6 +70,7 @@
       <div class="field"><label for="rres">Board resolution</label><select id="rres" name="resolution"><option value="">Typed below</option>{% for r in resolutions %}<option value="{{ r.pk }}"{% if restate.resolution == r.pk|stringformat:"s" %} selected{% endif %}>{{ r.number }}: {{ r.title }}</option>{% endfor %}</select></div>
       <div class="field"><label for="rref">Or its reference</label><input id="rref" name="resolution_ref" value="{{ restate.ref|default:"" }}"></div>
       <div class="field"><label for="reff">Effective</label><input id="reff" name="effective_on" type="date" value="{{ restate.effective_on|default:"" }}" required></div>
+      {% if increase_votes %}<div class="field wide"><label for="rvote">Owners' vote approving an increase over the cap (only if needed)</label><select id="rvote" name="increase_vote"><option value="">None</option>{% for v in increase_votes %}<option value="{{ v.pk }}"{% if restate.increase_vote == v.pk|stringformat:"s" %} selected{% endif %}>{{ v.title }}</option>{% endfor %}</select><p class="small muted">A restatement that raises the monthly charge above the Declaration's yearly cap needs the owners' approving vote, as an adopted budget does.</p></div>{% endif %}
       <div class="field"><label for="rwhy">Reason</label><textarea id="rwhy" name="reason" rows="2" required>{{ restate.reason|default:"" }}</textarea></div>
       <div class="form-actions"><button type="submit">Restate budget</button></div></form></div></details>{% endif %}
   {% if can_draft and budget.status == "draft" %}

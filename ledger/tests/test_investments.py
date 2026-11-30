@@ -460,3 +460,26 @@ def test_audit_carries_no_institution_or_digits(w):
     for e in AuditEvent.objects.filter(action__startswith="investments."):
         text = str(e.metadata)
         assert "Example" not in text and "1234" not in text
+
+
+def test_a_reversed_rollover_can_be_recorded_again(w):
+    # BUG-007 (0.55.0 full check): after a mistaken rollover was reversed the
+    # holding could never be rolled over again.
+    holding = _buy(w)
+    inv.decide_purchase(holding, approve=True, actor=w["board2"])
+    day = BOUGHT + datetime.timedelta(days=10)
+    kwargs = {
+        "interest_cents": 10_000,
+        "rate_bp": 400,
+        "matures_on": TODAY + datetime.timedelta(days=400),
+        "actor": w["board"],
+    }
+    inv.record_rollover(holding, on=day, **kwargs)
+    event = InvestmentEvent.objects.filter(
+        investment=holding, kind=InvestmentEventKind.ROLLOVER
+    ).get()
+    inv.reverse_event(event, reason="Wrong rate", actor=w["board"])
+    second = inv.record_rollover(holding, on=day, **kwargs)
+    assert second.rolled_from_id == holding.pk
+    with pytest.raises(inv.InvestmentError, match="already rolled over"):
+        inv.record_rollover(holding, on=day, **kwargs)

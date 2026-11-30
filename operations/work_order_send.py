@@ -304,6 +304,9 @@ def send_to_vendor(
         services.save_vendor(
             vendor=vendor, actor=actor, request=request, name=vendor.name, email=typed
         )
+    from comms.bounces import address_hash
+
+    typed_hash = address_hash(typed) if typed else ""
     with transaction.atomic():
         sent = WorkOrderSend.objects.create(
             work_order=wo,
@@ -312,6 +315,7 @@ def send_to_vendor(
             sent_by_role=_role_label(actor),
             included_owner_contact=include_owner_contact,
             typed_address=bool(typed),
+            address_hash=typed_hash,
             saved_to_vendor=save_to_vendor,
             message_id=message_id[:200],
         )
@@ -326,6 +330,7 @@ def send_to_vendor(
                 "send_id": sent.pk,
                 "owner_contact_included": include_owner_contact,
                 "typed_address": bool(typed),
+                "address_hash": typed_hash,
                 "saved_to_vendor": save_to_vendor,
             },
         )

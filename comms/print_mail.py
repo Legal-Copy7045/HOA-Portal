@@ -691,6 +691,10 @@ def _send_docupost(
     cfg = docupost.config()
     if not cfg.configured:
         raise PrintMailError(f"DocuPost cannot be used: {cfg.problem}.")
+    from core import environment
+
+    if environment.mail_live_refused():
+        raise PrintMailError(environment.DOCUPOST_REFUSED)
     _refuse_own(mailing, actor, request)
     if papermail.closing_event(mailing) is not None:
         raise PrintMailError("This mailing is already marked as mailed or not sent.")

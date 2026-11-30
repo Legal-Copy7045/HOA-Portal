@@ -133,6 +133,23 @@ def current_with_citation(on: datetime.date | None = None) -> tuple[int | None, 
     return amount_with_citation(day.year, day.month)
 
 
+def cap_baseline(month: datetime.date) -> int | None:
+    """The amount the yearly increase cap is measured from for a change
+    starting in ``month`` (BUG-002, 0.55.0 full check): the lowest monthly
+    {term} in effect in the twelve months before it, so increases stacked
+    within a year (100 -> 110 -> 121) are counted together. With no amount
+    in those months, the amount in effect for the month itself."""
+    first = first_of(month)
+    amounts = [
+        a
+        for a in (
+            amount_for(d.year, d.month) for d in (add_months(first, -k) for k in range(1, 13))
+        )
+        if a
+    ]
+    return min(amounts) if amounts else amount_for(first.year, first.month)
+
+
 def amount_for_period(period: str) -> int:
     """``"YYYY-MM"`` -> the amount for that month (0 when not set)."""
     year, month = (int(x) for x in period.split("-"))
@@ -223,19 +240,34 @@ def _record(
 
 
 def refuse_over_cap(
-    *, amount_cents: int, month: datetime.date, source: str, actor, request=None
+    *,
+    amount_cents: int,
+    month: datetime.date,
+    source: str,
+    actor,
+    request=None,
+    budget=None,
+    vote=None,
 ) -> None:
     """The Declaration's cap on the yearly increase (``ledger.dues_cap``,
     financial controls, 0.55.0) for a change scheduled outside budget adoption:
-    a typed change on Community settings or a restated budget. Against the
-    amount in effect in that month; over the cap it is refused (audited).
-    Adoption checks its own budget (``dues_cap.refuse_over_cap``), where
-    the owners' approving vote is linked."""
+    a typed change on Community settings or a restated budget. Measured from
+    the lowest amount of the twelve months before (``cap_baseline``). Over the
+    cap a typed change is refused (audited); a restated budget goes ahead when
+    the owners' approving vote is given (owner 2026-11-30, as for an adopted
+    budget): it is checked like an adoption's and linked to the budget
+    (append-only ``AssessmentIncreaseApproval``)."""
     from ledger import dues_cap
 
-    cap = dues_cap.check(amount_for(month.year, month.month), amount_cents)
+    cap = dues_cap.check(cap_baseline(month), amount_cents)
     if not cap.over:
         return
+    if vote is not None and budget is not None and source == RateSource.RESTATED:
+        problem = dues_cap.vote_problem(vote, cap)
+        if not problem:
+            dues_cap.record_approval(budget, vote, cap, actor=actor, request=request)
+            return
+        raise DuesError(problem)
     user = None if actor is SYSTEM else actor
     record_event(
         "ledger.assessment_increase_over_cap_refused",
@@ -250,6 +282,11 @@ def refuse_over_cap(
             "cap_bp": cap.cap_bp,
         },
     )
+    if source == RateSource.RESTATED:
+        raise DuesError(
+            cap.message + " Choose the owners' vote approving this increase on the "
+            "restatement form, or restate within the cap."
+        )
     raise DuesError(
         cap.message + " An increase above the cap is adopted with a budget, once the owners' "
         "approving vote is linked on the budget page."
@@ -355,6 +392,7 @@ def schedule_from_restatement(
     effective_on: datetime.date,
     resolution=None,
     resolution_ref: str = "",
+    increase_vote=None,
     actor,
     request=None,
 ) -> AssessmentRate | None:
@@ -396,6 +434,8 @@ def schedule_from_restatement(
         source=RateSource.RESTATED,
         actor=actor,
         request=request,
+        budget=budget,
+        vote=increase_vote,
     )
     return _record(
         amount_cents=amount,

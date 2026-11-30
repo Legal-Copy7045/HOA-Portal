@@ -624,7 +624,13 @@ def print_letters(person_ids, *, actor, request=None) -> tuple[bytes, int]:
             "invite.letters_printed",
             actor=actor,
             request=request,
-            metadata={"count": len(letters), "skipped": len(wanted) - len(letters)},
+            # Which owners got a code (ids only, BUG-004): a sign-up from a
+            # letter can be traced to the letter and who printed it.
+            metadata={
+                "count": len(letters),
+                "skipped": len(wanted) - len(letters),
+                "person_ids": [x["entry"]["person"].pk for x in letters],
+            },
         )
     return data, len(letters)
 

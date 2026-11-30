@@ -226,6 +226,8 @@ def validate(service_key: str, values: dict, *, merged: dict) -> list[str]:
 
         if not POSTGRID_KEY_RE.match(postgrid_key):
             problems.append("That is not a PostGrid API key (test_sk_... or live_sk_...).")
+        elif postgrid_key.startswith("live_") and environment.mail_live_refused():
+            problems.append(environment.LIVE_MAIL_REFUSED)
     key = values.get("SMTP2GO_API_KEY")
     if key:
         from comms.smtp2go import KEY_RE
@@ -790,12 +792,16 @@ PROBE_BODY = b"connection test: no data\n"
 
 def _bucket_round_trip(client, bucket: str) -> TestResult | None:
     """List, then write, read and delete a probe outside backups/ (never
-    under the lock). None when it all worked."""
+    under the lock). None when it all worked. On the test box, inside
+    test-copies/, the only folder its key may reach (EXP-003)."""
     import uuid
 
-    key = f"connection-test/probe-{uuid.uuid4().hex}.txt"
+    from core import environment
+
+    folder = "test-copies/" if environment.is_test() else ""
+    key = f"{folder}connection-test/probe-{uuid.uuid4().hex}.txt"
     try:
-        client.list_objects_v2(Bucket=bucket, MaxKeys=1)
+        client.list_objects_v2(Bucket=bucket, MaxKeys=1, **({"Prefix": folder} if folder else {}))
     except Exception as exc:
         return failed("list", f"Listing the bucket failed ({s3_code(exc)}).")
     try:
@@ -841,9 +847,36 @@ def offsite_client():
     )
 
 
+TEST_BOX_REACH_WORDS = (
+    "This is the test box, and this key can read production's backups/ folder. Make a key "
+    "in the provider's dashboard limited to the test-copies/ folder of this bucket, and "
+    "enter that one here: the test box must never reach production's backups."
+)
+
+
+def test_box_reach_problem(client, bucket: str) -> TestResult | None:
+    """On the test box the bucket key must not reach production's backups
+    (EXP-003, 0.55.0 full check): listing backups/ has to be refused. None
+    when it is (or off the test box)."""
+    from core import environment, offsite
+
+    if not environment.is_test():
+        return None
+    try:
+        client.list_objects_v2(Bucket=bucket, Prefix=offsite.PREFIX, MaxKeys=1)
+    except Exception as exc:
+        if s3_code(exc) in _DENIED:
+            return None
+        return failed("reach", f"Could not check what the key reaches ({s3_code(exc)}).")
+    return failed("reach", TEST_BOX_REACH_WORDS)
+
+
 def _offsite_backup() -> TestResult:
     client = offsite_client()
     bucket = credentials.get("BACKUP_S3_BUCKET")
+    problem = test_box_reach_problem(client, bucket)
+    if problem:
+        return problem
     problem = _bucket_round_trip(client, bucket)
     if problem:
         return problem

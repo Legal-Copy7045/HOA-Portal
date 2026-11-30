@@ -480,3 +480,19 @@ def test_proposing_through_the_page(client, w):
     assert wo.total_cents == 3000
     response = client.post(url, {"reason": "small", "citation": "", "lien": "none"})
     assert response.status_code == 400
+
+
+def test_a_recovery_dated_before_the_write_off_is_refused(w):
+    # BUG-008 (0.55.0 full check).
+    import datetime
+
+    wo = _propose(w)
+    writeoffs.approve(wo, actor=w["board2"])
+    with pytest.raises(writeoffs.WriteOffError, match="before the write-off was posted"):
+        writeoffs.recover(
+            wo,
+            amount_cents=1000,
+            received_on=TODAY - datetime.timedelta(days=3),
+            reference="2009",
+            actor=w["manager"],
+        )

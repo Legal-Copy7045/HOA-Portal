@@ -361,3 +361,22 @@ def test_no_collection_costs_are_charged(w, client):
     before = LedgerEntry.objects.unscoped("t").filter(lot=w["lot_a"]).count()
     cp.take_step(w["lot_a"], cp.FIRST, actor=w["board"], paper=False)
     assert LedgerEntry.objects.unscoped("t").filter(lot=w["lot_a"]).count() == before
+
+
+def test_a_sellers_open_case_never_counts_toward_the_buyers_notices(w):
+    # BUG-005 (0.55.0 full check): the seller's case letters were taken as the
+    # buyer's, so the buyer could get a final notice without the first.
+    from community.tests.factories import PersonFactory
+
+    _policy(w["board"])
+    _owe(w, w["lot_a"], 120)
+    case = services.open_case(lot=w["lot_a"], actor=w["board"])
+    _letter(case, LetterKind.FIRST, 80, w["board"])
+    _letter(case, LetterKind.SECOND, 60, w["board"])
+    community.transfer_lot(
+        w["lot_a"], new_owners=[PersonFactory()], transfer_date=ago(50), actor=SYSTEM
+    )
+    _owe(w, w["lot_a"], 40)  # the buyer's own charge, past due
+    t = cp.timeline(w["lot_a"])
+    assert t.next_key is None or t.next_key == ""
+    assert "previous owners" in t.status

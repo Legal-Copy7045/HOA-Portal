@@ -2028,6 +2028,8 @@ Addendum (owner, 2026-11-30, after 0.54.0): no separate **Pay and account** grou
 
 **Why.** Each year the treasurer had to remember to retype the amount between December's posting and the 1st; a miss charged 44 homes the wrong amount and reversals followed, and owners saw the old amount for January after the new budget was adopted.
 
+
+Addendum (owner, 2026-11-30, 0.55.0 full check): a restated budget whose monthly amount would rise above the Declaration's yearly cap may go to the owners' vote the same way an adopted budget can, instead of being refused outright: the restatement names the closed formal vote whose question names the new amount, and it is recorded as the increase's approval. The cap is measured over a rolling year (from the lowest amount of the twelve months before), so several smaller increases within a year are counted together.
 ## D150. Spending checks before an invoice is approved; the work order with its approved estimate is the purchase order (2026-11-30)
 
 **Decision (owner's finance review, item M4/P5, 0.55).**

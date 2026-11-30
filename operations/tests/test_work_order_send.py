@@ -112,6 +112,15 @@ def test_no_email_shows_and_a_typed_address_sends_without_saving(client, w):
     assert mail.outbox[-1].to == ["roof@roofing.example"]
     sent = WorkOrderSend.objects.get()
     assert sent.typed_address and not sent.saved_to_vendor
+    # EXP-002 (0.55.0 full check): where it went can be checked later, by the
+    # address's keyed hash, never the address itself.
+    from audit.models import AuditEvent
+    from comms.bounces import address_hash
+
+    assert sent.address_hash == address_hash("roof@roofing.example")
+    event = AuditEvent.objects.get(action="work_order.sent_to_vendor")
+    assert event.metadata["address_hash"] == sent.address_hash
+    assert "roof@roofing" not in str(event.metadata)
     w["bare"].refresh_from_db()
     assert w["bare"].email == ""
 

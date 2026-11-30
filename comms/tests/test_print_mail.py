@@ -470,3 +470,19 @@ def test_feature_off_hides_the_section_and_404s_the_actions(w, client):
     page = client.get(reverse("paper_mail_detail", args=[mailing.pk])).content.decode()
     assert "print-mail-service" not in page
     assert client.post(reverse("paper_mail_send", args=[mailing.pk])).status_code == 404
+
+
+def test_the_test_box_refuses_live_mail(w, settings):
+    # EXP-001 (0.55.0 full check): the test box never mails a real letter.
+    from comms import postgrid
+    from core import credential_checks, environment
+
+    settings.ENVIRONMENT = "test"
+    settings.POSTGRID_API_KEY = LIVE_KEY
+    cfg = postgrid.config()
+    assert not cfg.configured and cfg.problem == environment.LIVE_MAIL_REFUSED
+    values = {"POSTGRID_API_KEY": LIVE_KEY}
+    problems = credential_checks.validate("postgrid", values, merged=values)
+    assert environment.LIVE_MAIL_REFUSED in problems
+    settings.POSTGRID_API_KEY = TEST_KEY
+    assert postgrid.config().configured

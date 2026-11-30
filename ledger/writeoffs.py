@@ -692,6 +692,13 @@ def recover(
             postings = list(
                 WriteOffPosting.objects.filter(write_off=wo).select_related("entry", "charge")
             )
+        posted = max((p.entry.posted_on for p in postings), default=None)
+        if posted is not None and on < posted:
+            # BUG-008 (0.55.0 full check): a recovery never comes before the
+            # write-off it recovers (nor lands in an earlier fiscal year).
+            raise WriteOffError(
+                f"The date received is before the write-off was posted ({posted:%B %-d, %Y})."
+            )
         plan, todo = [], amount_cents
         for p in postings:
             part = min(todo, p.amount_cents - recovered_cents(p))

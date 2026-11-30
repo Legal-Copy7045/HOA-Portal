@@ -126,19 +126,26 @@ def record(*, month, bill_cents: int, bill_file=None, actor, request=None) -> Po
                     "Choose the postage expense line on Paper mail settings first, so the "
                     "difference can be entered as PostGrid's invoice."
                 )
-            invoice = ops.create_invoice(
-                vendor=print_mail._vendor(actor=actor, request=request),
-                number=f"PG-BILL-{month:%Y-%m}",
-                invoice_date=timezone.localdate(),
-                amount_cents=difference,
-                category=category,
-                description=(
-                    f"PostGrid's bill for {month:%B %Y} was ${bill_cents / 100:,.2f}; the portal's "
-                    f"estimates came to ${estimate / 100:,.2f}. This is the difference."
-                ),
-                actor=actor,
-                request=request,
-            )
+            # A month entered again after a correction gets its own number.
+            earlier = PostGridTrueUp.objects.filter(month=month, reverses__isnull=True).count()
+            number = f"PG-BILL-{month:%Y-%m}" + (f"-{earlier + 1}" if earlier else "")
+            try:
+                invoice = ops.create_invoice(
+                    vendor=print_mail._vendor(actor=actor, request=request),
+                    number=number,
+                    invoice_date=timezone.localdate(),
+                    amount_cents=difference,
+                    category=category,
+                    description=(
+                        f"PostGrid's bill for {month:%B %Y} was ${bill_cents / 100:,.2f}; "
+                        f"the portal's estimates came to ${estimate / 100:,.2f}. "
+                        "This is the difference."
+                    ),
+                    actor=actor,
+                    request=request,
+                )
+            except ops.OperationsError as exc:
+                raise TrueUpError(str(exc)) from exc
         journal, problem = None, ""
         if difference < 0:
             journal, problem = _prepare_journal(
@@ -252,8 +259,9 @@ def _prepare_journal(month, cents: int, *, has_file: bool, actor, request):
 
 def reverse(row: PostGridTrueUp, *, reason: str, actor, request=None) -> PostGridTrueUp:
     """Put a mistaken entry right with a new row; the month may then be
-    entered again. An invoice it entered is not touched here: reject it in
-    invoice approval if it is not yet approved (the page says so)."""
+    entered again. What it posted is undone first, through its own approval
+    path (BUG-006): its invoice rejected or voided, its adjusting journal
+    entry refused; until then the correction is refused with what to do."""
     require(actor, "mail.print")
     require(actor, "invoice.enter")
     if not reason.strip():
@@ -262,6 +270,21 @@ def reverse(row: PostGridTrueUp, *, reason: str, actor, request=None) -> PostGri
         locks.lock(PostGridTrueUp, row.month.year * 100 + row.month.month)
         if row.reverses_id is not None or _standing(row.month) != row:
             raise TrueUpError("Only the month's entry in force can be corrected.")
+        # BUG-006 (0.55.0 full check): what the entry posted must be undone
+        # first, or a re-entered month would count it twice.
+        if row.invoice_id and row.invoice.state not in ("rejected", "void"):
+            raise TrueUpError(
+                f"Reject or void its invoice {row.invoice.number} in invoice approval first, "
+                "then correct this entry."
+            )
+        if row.journal_entry_id:
+            from ledger.books import adjustments
+
+            if adjustments.status(row.journal_entry) not in ("refused", "withdrawn"):
+                raise TrueUpError(
+                    "Refuse its adjusting journal entry first (or reverse it if it was "
+                    "approved), then correct this entry."
+                )
         reversal = PostGridTrueUp.objects.create(
             month=row.month,
             bill_cents=-row.bill_cents,

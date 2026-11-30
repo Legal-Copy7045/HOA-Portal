@@ -737,7 +737,12 @@ def record_rollover(
     last_four = inv.last_four if last_four in (None, "") else _clean_last_four(last_four)
     with transaction.atomic():
         locks.lock(Investment, inv.pk)
-        if Investment.objects.filter(rolled_from=inv).exists():
+        # A reversed rollover leaves its new holding (append-only) but no
+        # standing rollover event: the real rollover may then be recorded
+        # (BUG-007, 0.55.0 full check).
+        if standing(
+            InvestmentEvent.objects.filter(investment=inv, kind=InvestmentEventKind.ROLLOVER)
+        ).exists():
             raise InvestmentError("This holding was already rolled over.")
         held = principal_now(inv)
         new_principal = held + interest_cents
@@ -816,7 +821,7 @@ def reversible(event: InvestmentEvent) -> bool:
     elif later.filter(Q(posted_on__gt=event.posted_on) | Q(pk__gt=event.pk)).exists():
         return False
     if event.kind == InvestmentEventKind.ROLLOVER:
-        new = Investment.objects.filter(rolled_from_id=event.investment_id).first()
+        new = Investment.objects.filter(rolled_from_id=event.investment_id).order_by("-id").first()
         if new is not None and (
             standing(new.events.all()).exclude(kind=InvestmentEventKind.ROLLED_IN).exists()
             or Investment.objects.filter(rolled_from=new).exists()
@@ -862,7 +867,11 @@ def reverse_event(event: InvestmentEvent, *, reason: str, actor, request=None) -
         on = periods.open_date(event.posted_on)
         rev = _reversal(event, on, reason, actor)
         if event.kind == InvestmentEventKind.ROLLOVER:
-            new = Investment.objects.filter(rolled_from_id=event.investment_id).first()
+            new = (
+                Investment.objects.filter(rolled_from_id=event.investment_id)
+                .order_by("-id")
+                .first()
+            )
             if new is not None:
                 for e in standing(new.events.all()):
                     _reversal(e, on, reason, actor)

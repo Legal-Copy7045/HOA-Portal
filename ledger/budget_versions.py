@@ -506,6 +506,7 @@ def restate(
     resolution_ref: str = "",
     effective_on: datetime.date,
     reason: str,
+    increase_vote=None,
     actor,
     request=None,
 ) -> BudgetVersion:
@@ -609,6 +610,7 @@ def restate(
             effective_on=effective_on,
             resolution=resolution,
             resolution_ref=ref,
+            increase_vote=increase_vote,
             actor=actor,
             request=request,
         )
