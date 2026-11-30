@@ -30,7 +30,7 @@
         {% if not nav.work_first %}{% for section in nav.own_sections %}{% include "partials/nav_section.html" %}{% endfor %}{% endif %}
         {% if nav.work_sections %}
         {# The work sections under one heading in the accent colour (D64). #}
-        <div class="nav-work" role="group" aria-labelledby="nav-work-h">
+        <div class="nav-work{% if nav.mode == 'board' %} nav-work-only{% endif %}" role="group" aria-labelledby="nav-work-h">
           <div class="nav-work-heading" id="nav-work-h">{{ nav.work_label }}</div>
           {% for section in nav.work_sections %}{% include "partials/nav_section.html" %}{% endfor %}
         </div>

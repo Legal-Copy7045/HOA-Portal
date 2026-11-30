@@ -89,14 +89,13 @@ def test_the_current_pages_section_is_the_one_open(rf, w):
     ]
     nav = _nav(rf, w["board"], reverse("my_account"), mode="home")
     opened = [s["title"] for s in nav["sections"] if s["title"] and s["open"]]
-    assert "Pay and account" in opened  # Homeowner Mode draws and opens what an owner sees
+    assert "My home" in opened  # Homeowner Mode draws and opens what an owner sees
 
 
 def test_owner_sections_are_unchanged(rf, w):
     nav = _nav(rf, w["owner"])
     # The owner's groups (D144): every one open but More.
     assert {s["title"]: s["open"] for s in nav["sections"] if s["title"]} == {
-        "Pay and account": True,
         "My home": True,
         "Votes and meetings": True,
         "Documents": True,

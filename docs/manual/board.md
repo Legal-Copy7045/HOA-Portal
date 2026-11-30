@@ -25,7 +25,7 @@ Three rules apply to everything on this page:
 
 - approvals that need the board (a draft budget, reserve plan changes, contracts needing two approvals, collection cases at the final notice, year-end resolutions, budget restatements, the reserve minimum);
 - board members and the manager (Add an item, also during a meeting: "added at the meeting");
-- owners' topics (Pay and account → My requests → Ask for a board meeting topic);
+- owners' topics (My home → My requests → Ask for a board meeting topic);
 - the **governance calendar**: yearly topics (budget preparation and adoption, annual meeting, board terms, officer appointments, reserve review, renewals, financial review, tax filings, PA annual report) put on the agenda a set number of days ahead (wizard: Meetings, voting, records and resale).
 
 **Deciding an item.** **Send for board approval** (board only, never on your own matter). The meeting list offers only meetings that start later than now, of a kind the item may go on. If none is upcoming it says "No upcoming board meeting: the meeting must start later than now" with **Schedule one**, and a scheduled meeting it leaves out is named with why ("it has already started", "it is an executive session ..."). The choices:

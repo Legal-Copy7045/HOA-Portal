@@ -806,11 +806,19 @@ for _hub in SECTION_HUBS:
 # former owners keep My history. An entry not listed here (a new one) goes
 # under More, so nothing is ever dropped.
 OWNER_GROUPS = (
-    # WD-004 (0.54.0): My requests sits with the other "My ..." entries.
-    ("Pay and account", ("my_account",)),
+    # WD-004 (0.54.0): My requests sits with the other "My ..." entries. Owner
+    # 2026-11-30: My account sits under My home too (no separate "Pay and
+    # account" group for owners).
     (
         "My home",
-        ("my_lot", "arc_list?mine=1", "violations?mine=1", "requests?mine=1", "my_history"),
+        (
+            "my_lot",
+            "my_account",
+            "arc_list?mine=1",
+            "violations?mine=1",
+            "requests?mine=1",
+            "my_history",
+        ),
     ),
     ("Votes and meetings", ("voting", "calendar", "meetings", "announcements")),
     ("Documents", ("documents", "resolutions", "owner_budget")),

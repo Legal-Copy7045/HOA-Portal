@@ -17,8 +17,7 @@ Owners, authorized contacts and view-only contacts see the menu grouped by what 
 | Group | Entries |
 |---|---|
 | (top) | Dashboard, My items, Help |
-| Pay and account | My account, My requests |
-| My home | My home, My ARC requests, My violations, My history |
+| My home | My home, My account, My ARC requests, My violations, My requests, My history |
 | Vote and meetings | Voting, Calendar, Meetings, Announcements |
 | Documents | Documents, Resolutions and policies, Budget and money |
 | More (collapsed) | About the community, Community projects, Common area bookings, Vendor reviews |
@@ -40,7 +39,7 @@ You see only the entries that apply to you and that the board has switched on. T
 
 ## My account and paying
 
-**Where:** Pay and account → **My account**.
+**Where:** My home → **My account**.
 
 - **Balance**, **Charges**, **Payments**, **Upcoming charges** and the **Statement** (PDF). A monthly statement email comes once a month (untick it on My profile). **Statement for…** gives a PDF for a whole year (calendar or the association's fiscal year) or the dates you choose, with what was charged, paid and credited in that time, for taxes, escrow or a refinance; it covers only your own time as owner. If you never sign in, or chose post for official notices and do not get the statement email, the association mails your statement; to get a paper statement as well as the email, tick **Also mail me a paper statement** on My profile. Online payments read "Online payment (credit card)", "(debit card)" or "(bank account)"; checks read their check number.
 - **How to pay**: by check, payable and mailed to the address shown (write your address on the check), or online.
@@ -58,7 +57,7 @@ You see only the entries that apply to you and that the board has switched on. T
 
 ## Requests
 
-**Where:** Pay and account → **My requests** (tenants: My home → My requests). Owners, authorized contacts and tenants ask; view-only contacts read.
+**Where:** My home → **My requests** (tenants: My home → My requests). Owners, authorized contacts and tenants ask; view-only contacts read.
 
 - A question or a problem for the board or the manager. You can reply on the request's thread and attach photos. Stages: Submitted → In progress → Closed.
 - **Ask for records**: to inspect association records (owners).

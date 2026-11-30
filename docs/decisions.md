@@ -1962,6 +1962,8 @@ Owner confirmed (2026-11-29): one acknowledgement per home (option a); the first
 
 **Why.** The board answered both kinds of requests from two entries side by side; owners looked for pages by what they came to do, not by "My home" versus "Community".
 
+
+Addendum (owner, 2026-11-30, after 0.54.0): no separate **Pay and account** group; **My account** sits under **My home**, second after My home itself.
 ## D145. The board's sidebar by section, each with its overview; the phone bar by role (2026-11-30)
 
 **Decision (owner, 2026-11-30, from the 0.53.0 walkthrough).**

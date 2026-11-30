@@ -453,3 +453,20 @@ def test_acting_confirm_wording():
 
     assert workflow.acting_confirm("Approve?") == "Approve? You're acting for the association."
     assert workflow.acting_confirm() == workflow.ACTING
+
+
+def test_board_mode_draws_no_accent_line_beside_the_work_sections(client, board):
+    # Owner 2026-11-30: in Board Mode the menu is only the board's side, so the
+    # purple line that sets the work sections apart from one's own home goes.
+    client.force_login(board)
+    client.post(reverse("ui_mode"), {"mode": "board", "next": "/"})
+    assert 'class="nav-work nav-work-only"' in client.get(reverse("home")).content.decode()
+    client.post(reverse("ui_mode"), {"mode": "home", "next": "/"})
+    assert "nav-work-only" not in client.get(reverse("home")).content.decode()
+
+
+def test_the_work_only_rule_removes_the_line():
+    from pathlib import Path
+
+    css = (Path(__file__).resolve().parents[2] / "static/css/site.css").read_text()
+    assert ".nav-work.nav-work-only { border-left: 0;" in css

@@ -87,8 +87,7 @@ def test_owners_see_no_tabs_and_keep_their_own_requests(client):
 
 OWNER = {
     "": ["Dashboard", "Help"],
-    "Pay and account": ["My account"],
-    "My home": ["My home", "My ARC requests", "My violations", "My requests"],
+    "My home": ["My home", "My account", "My ARC requests", "My violations", "My requests"],
     "Votes and meetings": ["Voting", "Calendar", "Announcements"],
     "Documents": ["Documents", "Resolutions and policies", "Budget and money"],
     "More": ["About the community"],
@@ -111,7 +110,6 @@ def test_more_is_collapsed_and_the_others_open(client):
     sections = client.get(reverse("home")).context["nav"]["sections"]
     opened = {s["title"]: s["open"] for s in sections if s["title"]}
     assert opened == {
-        "Pay and account": True,
         "My home": True,
         "Votes and meetings": True,
         "Documents": True,
@@ -136,8 +134,8 @@ def test_contacts_see_only_what_they_saw_and_tenants_keep_the_flat_menu(client):
     board = make_member(board=True, lots=[LotFactory()])
     users = role_users(board)
     view_only = menu(client, users["view_only"])
-    assert view_only["Pay and account"] == ["My account"]
-    assert view_only["My home"] == ["My home", "My violations", "My requests"]
+    assert "Pay and account" not in view_only
+    assert view_only["My home"] == ["My home", "My account", "My violations", "My requests"]
     tenant = menu(client, users["tenant"])
     assert list(tenant) == ["", "Community"]
     assert tenant[""] == ["Dashboard", "My requests", "Help"]

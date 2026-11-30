@@ -124,12 +124,14 @@ CONTACT_HOME = ["My home", "My account", "My violations", "My requests"]
 
 def _owner_menu(home: list[str]) -> dict[str, list[str]]:
     """The owner's grouped menu (WP-010, owner 2026-11-30) from the entries
-    the login has: Pay and account, My home, Votes and meetings, Documents,
+    the login has: My home (with My account), Votes and meetings, Documents,
     More (collapsed)."""
-    pay = [i for i in ("My account",) if i in home]
-    mine = [i for i in ("My home", "My ARC requests", "My violations", "My requests") if i in home]
+    mine = [
+        i
+        for i in ("My home", "My account", "My ARC requests", "My violations", "My requests")
+        if i in home
+    ]
     return {
-        "Pay and account": pay,
         "My home": mine,
         "Votes and meetings": ["Voting", "Calendar", "Announcements"],
         "Documents": ["Documents", "Resolutions and policies", "Budget and money"],
@@ -249,7 +251,6 @@ def test_sections_are_renamed(client, board):
     sections = menu(client, board)
     assert list(sections) == [
         "",
-        "Pay and account",
         "My home",
         "Votes and meetings",
         "Documents",

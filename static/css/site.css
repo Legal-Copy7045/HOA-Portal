@@ -913,6 +913,8 @@ details.row-more > p { margin: .4rem 0 .2rem; }
 .board-badge-head { margin: 0 0 .3rem; }
 .board-badge-moved .board-strip .board-badge { display: none; }
 .nav-work { margin-top: 1.1rem; padding: .35rem 0 .2rem .4rem; border-left: 3px solid var(--board-line); border-radius: 2px; }
+/* Board Mode draws only the work side: no line is needed to set it apart. */
+.nav-work.nav-work-only { border-left: 0; padding-left: 0; }
 .nav-work-heading { font-size: .74rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--board-nav); padding: 0 .55rem .1rem; }
 .nav-work details.nav-group:not(.panel) { margin-top: .5rem; }
 .board-note { border-left: 4px solid var(--board); background: var(--board-bg); color: var(--board-ink); padding: .4rem .7rem; border-radius: var(--radius-sm); font-size: .87rem; }

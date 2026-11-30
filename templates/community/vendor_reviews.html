@@ -13,12 +13,9 @@
 
   <section class="card">
     <form method="get" class="form-grid" aria-label="Find a business" action="{% url 'vendor_reviews' %}">
-      <label for="id_q">Search by name or trade</label>
-      <input type="search" name="q" id="id_q" value="{{ form.cleaned_data.q|default:'' }}" maxlength="80" autocomplete="off" data-vendor-suggest data-suggest-url="{% url 'vendor_review_suggest' %}">
-      <label for="id_trade">Trade</label>
-      <select name="trade" id="id_trade"><option value="">All trades</option>{% for t in trades %}<option value="{{ t.pk }}"{% if form.cleaned_data.trade.pk == t.pk %} selected{% endif %}>{{ t.name }}</option>{% endfor %}</select>
-      <label for="id_rating">Average rating</label>
-      <select name="rating" id="id_rating">{% for value, label in form.fields.rating.choices %}<option value="{{ value }}"{% if form.cleaned_data.rating|default:"" == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      <div class="field wide"><label for="id_q">Search by name or trade</label><input type="search" name="q" id="id_q" value="{{ form.cleaned_data.q|default:'' }}" maxlength="80" autocomplete="off" data-vendor-suggest data-suggest-url="{% url 'vendor_review_suggest' %}"></div>
+      <div class="field"><label for="id_trade">Trade</label><select name="trade" id="id_trade"><option value="">All trades</option>{% for t in trades %}<option value="{{ t.pk }}"{% if form.cleaned_data.trade.pk == t.pk %} selected{% endif %}>{{ t.name }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="id_rating">Average rating</label><select name="rating" id="id_rating">{% for value, label in form.fields.rating.choices %}<option value="{{ value }}"{% if form.cleaned_data.rating|default:"" == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
       <div class="form-actions"><button type="submit">{% icon "search" %} Search</button>{% if filtered %} <a class="btn secondary" href="{% url 'vendor_reviews' %}">Clear</a>{% endif %}</div>
     </form>
   </section>

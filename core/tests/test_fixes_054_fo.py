@@ -381,7 +381,7 @@ def test_my_requests_is_in_my_home_and_votes_and_meetings_is_plural(client):
         for s in client.get(reverse("home")).context["nav"]["sections"]
     }
     assert "My requests" in sections["My home"]
-    assert "My requests" not in sections.get("Pay and account", [])
+    assert "Pay and account" not in sections  # owner 2026-11-30: My account is under My home
     assert "Votes and meetings" in sections and "Vote and meetings" not in sections
     doc = (ROOT / "docs/claude/ui-navigation.md").read_text()
     assert "Votes and meetings" in doc and "Vote and meetings" not in doc
