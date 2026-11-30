@@ -333,6 +333,15 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "books.journal_approve": "Approve an adjusting journal entry",
             "chargeback.propose": "Propose charging a cost to a home's account",
             "chargeback.approve": "Approve charging a cost to a home's account",
+            "interfund.view": "See loans between funds",
+            "interfund.propose": "Propose a loan between funds",
+            "interfund.approve": "Approve a loan between funds",
+            "interfund.record": "Record a loan's transfers between the bank accounts",
+            "petty_cash.view": "See petty cash",
+            "petty_cash.manage": "Set up and replenish petty cash",
+            "petty_cash.record": "Record petty cash receipts and counts",
+            "payment_slips.print": "Print payment slips for every home",
+            "reserves.import": "Upload a reserve study for preview",
             "books.package": "Open the year-end package",
             "tax.view": "See the tax worksheet and 1099 files",
             "budget.manage": "Prepare and adopt the budget",
@@ -468,6 +477,7 @@ PREVIOUS_STEP = {
     "books.reopen_approve": "not the board member who asked",
     "books.journal_approve": "not the person who entered it",
     "chargeback.approve": "not the board member who proposed it",
+    "interfund.approve": "not the board member who proposed it",
     "system.approve_keys": "not the person who entered the change",
     "capital_project.approve": "not the person who entered it",
     "account_recovery.shorten_approve": "not the board member who proposed it",
@@ -481,6 +491,7 @@ ALWAYS_SECOND = {
     "books.start_from_history": "a second board member confirms starting the books from history",
     "books.journal_approve": "a second board member approves an adjusting journal entry",
     "chargeback.approve": "a second board member approves a charge-back to a home's account",
+    "interfund.approve": "a second board member approves a loan between funds",
 }
 
 # Two-person thresholds, read from the governing rules as they stand today:

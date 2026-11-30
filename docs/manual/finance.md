@@ -158,7 +158,33 @@ Owners see the adopted budget at **Budget and money** (Homeowner Mode → Docume
 - **Reserve minimum** (D115): a board resolution; the reserve's balance comes from the books' reserve fund.
 - **Year-end reserve review** (three board resolutions on the agenda): the coming year's minimum; the sweep of operating cash above `finance.operating_cash_floor_cents` to the reserve; and an owner credit of the reserve above the minimum plus `reserve.excess_margin_pct` (10%), only when no planned spending would take it below the minimum.
 
+- **Import a reserve study** (0.55): Reserve plan → Import a reserve study. Download the CSV template, copy the study's component list into it (name, category, quantity, replacement cost, useful life, years left or year last replaced, notes) and upload it with the study's name. The preview lists the components to add, those whose figures change (matched by name, old → new), those unchanged and the plan's components the study does not list (left alone: archive them by hand if the study dropped them). The manager may upload and preview; a board member applies it (each change is a normal component change with its history) or discards it. Only the parsed list is kept, never the file. Adopt the plan afterwards as usual.
+
 Owners see the reserve summary on Budget and money.
+
+## Loans between funds (0.55)
+
+**Where:** Finance → Accounting → **Loans between funds** (board, manager and auditor read; board proposes and approves).
+
+- A board member proposes a loan: lent by (usually the reserve) and to (usually operating), the amount, what it is for, the board resolution, the first repayment date and the number of equal monthly repayments.
+- A **different board member approves** it (always two; alone in initial setup mode with a fresh check). The proposer may withdraw it; a refusal needs a reason. Nothing is edited or deleted.
+- Make the transfer at the bank, import or sync both accounts, then on the loan choose **the line in each account** (the advance: out of the reserve account, into operating). Both lines are coded to the loan: 1950 Loans to other funds in the reserve, 2950 Loans from other funds in operating, so neither fund balance changes and the balance sheet shows what is owed. Repayments are the reverse transfer, recorded the same way. Undoing either coding on the close takes that transfer out of the loan.
+- The financial statements (page, PDF and CSV) say "The reserve fund is owed $X by the operating fund (loan L1, resolution; next repayment ...)". Each repayment is a My item 14 days before it is due and while overdue.
+
+## Petty cash (0.55, feature Petty cash, off)
+
+**Where:** Finance → Accounting → **Petty cash**.
+
+- A board member sets it up: the custodian (a board member or the manager) and the float (at most $2,000). Cash the float by a check and code its bank line to the **Petty cash** category (1060).
+- The custodian (or a board member) records each receipt: date, amount, who was paid, what for and the expense account. It is in the books at once (expense against 1060 Petty cash). A wrong receipt is reversed with a reason.
+- A board member records the **replenishment** check for the receipts since the last one; code its bank line to Petty cash when it clears.
+- Each month someone **other than the custodian** counts the box against what it should hold; a difference needs a note. My items remind the board to count and to replenish once receipts pass half the float.
+
+## Payment slips (0.55)
+
+**Where:** Finance → Accounting → **Payment slips** (board and manager: one home or every home in one PDF); owners: My account → **Payment slips for paying by check**.
+
+- Twelve slips for the year (this year or next): account number, home, due date, the amount due that month (the monthly assessment and any special assessment installment) and where to mail the check. Print a new set if the dues change.
 
 ## Month and year close (D70, D71)
 
@@ -177,6 +203,7 @@ Owners see the reserve summary on Budget and money.
 - **Year-end package** (board and auditor): statements, journal, reconciliations and more, with a signed manifest (`BOOKS_PACKAGE_KEY` on the server).
 - **Audit export** (D105, board and auditor): any fiscal year or dates up to three years, built in the background, every download audited.
 - **Tax worksheet** (board and auditor): Form 1120-H with the 60% and 90% tests, the 1099 IRIS CSV and recipient copies (no TINs ever stored). Nothing is filed by the portal.
+- **Form 1120 or Form 1120-H?** (0.55, on the tax worksheet, PDF and CSV): the year's federal tax estimated three ways, each with its assumptions: Form 1120-H (the worksheet), Form 1120 with the Rev. Rul. 70-604 election (only non-member income at 21%, no $100 deduction, IRC § 277) and Form 1120 without it (the member surplus taxed too). Insurance claim proceeds are left out of gross income and shown apart. Estimates only: **ask your accountant**.
 - **Reports** (Finance → Reports; board, auditor, manager): each with CSV and **PDF report**.
 
 ## Historic data and "start the books where the history ends"
@@ -211,7 +238,7 @@ Owners see the reserve summary on Budget and money.
 | Vendor onboarding (off) | Maintenance → Vendors → Vendor onboarding | Board or manager invite; the vendor fills a form (W-9, insurance, licences, conflicts); approval by two board members at High, one at Medium (never the inviter or a conflicted person); documents encrypted. W-9s open only for board members. |
 | Cash-flow forecast (off) | Finance overview → Cash-flow forecast | 12 months with what-ifs (never saved). |
 | Capital projects (off) | Maintenance → Capital projects | Approvals and change orders two at `capital.second_approval_cents`; owners see a summary. |
-| Insurance claims (off) | Maintenance → Insurance claims | Board and manager record; board accepts settlements (two at the preset). |
+| Insurance claims (off) | Maintenance → Insurance claims | Board and manager record; board accepts settlements (two at the preset). **Payment received into the bank** (0.55): choose the bank deposit and the fund that pays the repair; the deposit is coded to 4850 Insurance claim proceeds (income, shown beside the repair's expense) and linked to the claim, which marks a received row not linked to a deposit, or whose coding was undone. |
 | Owners' finance summary (off) | Community → Budget and money | Owners see operating vs reserve and budget vs actual only. |
 | Resale certificates (on) | Finance overview → Resale certificates | Fee and deadline from the rules; manager prepares and issues. |
 | Letters and certificates | Settings → Letters and certificates (board) | Collection letter and resale certificate wording, where to send checks. |

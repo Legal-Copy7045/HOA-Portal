@@ -366,6 +366,9 @@ MEMBER_READS = {
                 "historic.view",
                 "insights.view",
                 "insights.view_owner",
+                # 0.55: loans between funds and petty cash, read only.
+                "interfund.view",
+                "petty_cash.view",
             },
         ),
         ("arc", MEMBER_READS | {"arc.view_all", "arc.intake", "arc.decide"}),

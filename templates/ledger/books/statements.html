@@ -17,7 +17,8 @@
       {% for a, c in f.assets_rows %}<tr><td class="cell-title">{{ a }}</td><td class="num" data-label="Amount">{{ c|cents }}</td></tr>{% endfor %}
       {% for a, c in f.liabilities_rows %}<tr><td class="cell-title">Less {{ a }}</td><td class="num" data-label="Amount">{{ c|cents }}</td></tr>{% endfor %}
       <tr><th>Fund balance</th><th class="num">{{ f.fund_balance|cents }}</th></tr></tbody></table></div></div>{% endfor %}</div>
-    <p><strong>All funds: {{ s.balance_sheet.total_fund_balance|cents }}</strong></p></section>
+    <p><strong>All funds: {{ s.balance_sheet.total_fund_balance|cents }}</strong></p>
+    {% if s.loans %}<div data-testid="interfund-disclosure"><h3>Loans between funds</h3><ul class="small">{% for t in s.loans %}<li>{{ t }}</li>{% endfor %}</ul></div>{% endif %}</section>
   {% if s.reconciling %}<section class="card" data-testid="accrual-to-bank"><h2>From the accrual balance sheet to the bank</h2>
     <p class="small muted">Reconciliation to the bank stays on cash (Month and year close). These lines explain the difference between each fund's accrual balance and its bank balances.</p>
     <div class="split">{% for fund, f in s.reconciling.funds.items %}<div><h3>{{ f.label }}</h3><div class="table-wrap"><table class="stack-sm"><tbody>

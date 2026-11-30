@@ -455,6 +455,7 @@ def statement_set(period: dict, basis: str | None = None) -> dict:
         "official_basis": official,
         "supplementary": basis != official,
         "balance_sheet": balance_sheet(end, basis),
+        "loans": _loans(end),
         "income": income_statement(period["start"], end, basis=basis),
         "income_by_fund": {f: income_statement(period["start"], end, f, basis) for f in FUNDS},
         "year_to_date": income_statement(fy_start, end, basis=basis),
@@ -465,6 +466,14 @@ def statement_set(period: dict, basis: str | None = None) -> dict:
         "annual": annual_accounting(fy, basis) if year else None,
         "tax": tax_worksheet(fy, basis) if year else None,
     }
+
+
+def _loans(as_of: datetime.date) -> list[str]:
+    """The disclosure of loans between funds (0.55): "The reserve fund is
+    owed $X by the operating fund (...)", one line per loan with a balance."""
+    from ledger import interfund
+
+    return [d["text"] for d in interfund.disclosure(as_of)]
 
 
 # --- From the accrual balance sheet to the bank ---------------------------------------------------
@@ -547,6 +556,8 @@ def csv_rows(s: dict) -> list[list[str]]:
             for account, cents in f[key]:
                 rows.append([heading, account, f["label"], _cents(cents)])
         rows.append(["Fund balance", "", f["label"], _cents(f["fund_balance"])])
+    for text in s.get("loans") or []:
+        rows.append(["Loan between funds", safe_cell(text)])
     if s.get("reconciling"):
         rows += [[], ["From the accrual balance sheet to the bank", f"at {p['end']:%Y-%m-%d}"]]
         for f in s["reconciling"]["funds"].values():
@@ -679,6 +690,8 @@ def pdf_paragraphs(
         out.append(("row", _row("  Fund balance", format_cents(f["fund_balance"]))))
     bs = s["balance_sheet"]
     out.append(("rowhead", _row("All funds", format_cents(bs["total_fund_balance"]))))
+    for text in s.get("loans") or []:
+        out.append(("small", f"Loan between funds: {text}"))
     if s.get("reconciling"):
         out += [("normal", ""), ("subheading", "From the accrual balance sheet to the bank")]
         for f in s["reconciling"]["funds"].values():

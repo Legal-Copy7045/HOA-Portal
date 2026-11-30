@@ -9,6 +9,7 @@
       <p class="subtitle">What the association will need to replace, when, and whether the reserve fund keeps up. A simple in-house reserve study: the board keeps the list current and records the plan as adopted, usually with the budget.</p></div>
     <div class="actions">
       <a class="btn secondary" href="{% url 'reserve_export' %}">{% icon "download" %} Download CSV</a>
+      {% if user|can:"reserves.import" %}<a class="btn secondary" href="{% url 'reserve_import' %}" data-testid="reserve-import-link">{% icon "plus" %} Import a reserve study</a>{% endif %}
       {% if can_manage %}<form method="post" action="{% url 'reserve_adopt' %}" data-confirm="Record this plan as adopted by the board today? Its figures are kept exactly as they are now and owners see its summary; later changes need a new adoption.">{% csrf_token %}<button type="submit">{% icon "check" %} Record as adopted</button></form>{% endif %}
     </div>
   </div>

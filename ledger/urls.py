@@ -7,6 +7,7 @@ from ledger import (
     disbursement_views,
     reserve_views,
     views,
+    views_finextras,
 )
 from ledger.bankfeeds import views as bank_views
 
@@ -109,6 +110,33 @@ urlpatterns = [
         name="reserve_component_action",
     ),
     path("finance/reserves/adopt/", reserve_views.reserve_adopt, name="reserve_adopt"),
+    # Finance extras (0.55).
+    path("finance/reserves/import/", views_finextras.reserve_import_page, name="reserve_import"),
+    path(
+        "finance/reserves/import/template.csv",
+        views_finextras.reserve_import_template,
+        name="reserve_import_template",
+    ),
+    path(
+        "finance/reserves/import/<int:pk>/",
+        views_finextras.reserve_import_detail,
+        name="reserve_import_detail",
+    ),
+    path("finance/accounting/loans/", views_finextras.interfund_loans, name="interfund_loans"),
+    path(
+        "finance/accounting/loans/<int:pk>/", views_finextras.interfund_loan, name="interfund_loan"
+    ),
+    path("finance/accounting/petty-cash/", views_finextras.petty_cash_page, name="petty_cash"),
+    path(
+        "finance/accounting/payment-slips/",
+        views_finextras.payment_slips_page,
+        name="payment_slips",
+    ),
+    path(
+        "my-account/<int:lot_id>/payment-slips.pdf",
+        views_finextras.my_payment_slips,
+        name="my_payment_slips",
+    ),
     path("finance/reserves/projection.csv", reserve_views.reserve_export, name="reserve_export"),
     path("reserves/", reserve_views.reserve_summary, name="reserve_summary"),
     path("resale/", views.resales, name="resales"),

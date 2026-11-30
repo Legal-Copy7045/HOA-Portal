@@ -135,7 +135,7 @@ def books_close(request):
             "years": _year_list(),
             "history": periods.history(key, kind),
             "reopen": reopen,
-            "categories": funds.active_categories(),
+            "categories": funds.codable_categories(),
             "pending": [n for n in bclose.pending_agreements() if n.period == key],
             "auto_close": rule_with_citation("books.auto_close"),
             "close_day": rule_with_citation("books.close_day"),
@@ -525,6 +525,7 @@ def books_coding(request):
         "ledger/books/coding.html",
         {
             "categories": GLCategory.objects.all(),
+            "codable": funds.codable_categories(),
             "kinds": CategoryKind.choices,
             "funds": Fund.choices,
             "signs": LineSign.choices,

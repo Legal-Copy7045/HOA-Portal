@@ -372,6 +372,24 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # approves; never on one's own home (core.conflicts).
     "chargeback.propose": frozenset({BOARD}),
     "chargeback.approve": frozenset({BOARD}),
+    # Finance extras (0.55). Loans between funds: a board member proposes one
+    # under a resolution with its repayment schedule, a different board member
+    # approves (always two); recording the transfers is coding bank lines.
+    "interfund.view": frozenset({BOARD, MANAGER, AUDITOR}),
+    "interfund.propose": frozenset({BOARD}),
+    "interfund.approve": frozenset({BOARD}),
+    "interfund.record": frozenset({BOARD, MANAGER}),
+    # Petty cash (optional feature "petty_cash"): the board sets the fund up
+    # and records replenishment checks; the custodian (or a board member)
+    # records receipts; someone other than the custodian counts the box.
+    "petty_cash.view": frozenset({BOARD, MANAGER, AUDITOR}),
+    "petty_cash.manage": frozenset({BOARD}),
+    "petty_cash.record": frozenset({BOARD, MANAGER}),
+    # Annual payment slips for every home (owners print their own home's).
+    "payment_slips.print": frozenset({BOARD, MANAGER}),
+    # Reserve study import: the manager or a board member uploads and
+    # previews; applying it to the plan is the board's (reserves.manage).
+    "reserves.import": frozenset({BOARD, MANAGER}),
     "statements.view": frozenset({BOARD, MANAGER, AUDITOR}),
     "books.package": frozenset({BOARD, AUDITOR}),
     # The on-demand audit export (D105): board and auditor, like the package.

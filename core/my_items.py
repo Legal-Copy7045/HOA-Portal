@@ -840,6 +840,20 @@ def items_for(user) -> list[Item]:
         from ledger.chargebacks import board_items as chargeback_items
 
         out.extend(chargeback_items(user))
+    # Finance extras (0.55): a loan between funds to approve or a repayment
+    # due, the petty cash count and replenishment, a reserve study to apply.
+    if can(user, "interfund.approve") or can(user, "interfund.record"):
+        from ledger.interfund import board_items as loan_items
+
+        out.extend(loan_items(user))
+    if can(user, "petty_cash.manage"):
+        from ledger.petty_cash import board_items as petty_items
+
+        out.extend(petty_items(user))
+    if can(user, "reserves.manage"):
+        from ledger.reserve_import import board_items as study_items
+
+        out.extend(study_items(user))
     # Starting the books where the history ends: a request waiting for a second board member.
     if can(user, "books.start_from_history"):
         from ledger.books.start_history import board_items as start_items

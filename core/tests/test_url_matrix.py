@@ -534,6 +534,16 @@ PROTECTED = {
     "reserve_component_action": ("POST", "reserve_component"),
     "reserve_adopt": ("POST", None),
     "reserve_export": ("GET", None),
+    # Finance extras (0.55): board, manager and auditor pages; an owner's
+    # payment slips are their own home's only (lot B's is 404 for owner A).
+    "reserve_import": ("GET", None),
+    "reserve_import_template": ("GET", None),
+    "reserve_import_detail": ("GET", None),
+    "interfund_loans": ("GET", None),
+    "interfund_loan": ("GET", None),
+    "petty_cash": ("GET", None),
+    "payment_slips": ("GET", None),
+    "my_payment_slips": ("GET", "lot_id_b"),
     # Bank feed (bankfeeds; the feature is switched on in world()).
     "bank_feed": ("GET", None),
     "bank_connect": ("GET", None),
@@ -808,6 +818,7 @@ def world():
             "capital_projects",
             "owner_finance_dashboard",
             "insurance_claims",
+            "petty_cash",
             "vendor_onboarding",
             "vendor_reviews",  # D140
         ):
@@ -1455,13 +1466,20 @@ def _url(name, key, targets):
         kwargs["file_id"] = targets["invoice_file"]
     elif name == "work_order_file":
         kwargs["file_id"] = targets["work_order_quote"]
-    elif name == "my_statement_pdf" or name in (
-        "pay_online",
-        "pay_checkout",
-        "autopay",
-        "autopay_start",
-        "autopay_cancel",
-        "autopay_schedule",
+    elif name in ("interfund_loan", "reserve_import_detail"):
+        kwargs = {"pk": 1}
+    elif (
+        name == "my_payment_slips"
+        or name == "my_statement_pdf"
+        or name
+        in (
+            "pay_online",
+            "pay_checkout",
+            "autopay",
+            "autopay_start",
+            "autopay_cancel",
+            "autopay_schedule",
+        )
     ):
         kwargs = {"lot_id": targets["lot_id_b"]}
     elif name == "lot_ledger_action":

@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Loan {{ loan.number }} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "finance_overview" %}<a href="{% url 'accounting' %}">Accounting</a> / <a href="{% url 'interfund_loans' %}">Loans between funds</a> / {{ loan.number }}</nav>
+  <div class="page-head"><div><h1>Loan {{ loan.number }}: {{ loan.principal_cents|cents }} from the {{ loan.get_lender_fund_display|lower }} fund</h1>
+    <p class="subtitle">{{ loan.purpose }} · {{ loan.resolution }} · proposed by {{ loan.proposed_by }} on {{ loan.proposed_at|date:"M j, Y" }}</p></div></div>
+  <div class="stats"><div class="stat"><div class="label">Advanced</div><div class="value">{{ balance.advanced|cents }}</div></div><div class="stat"><div class="label">Repaid</div><div class="value">{{ balance.repaid|cents }}</div></div><div class="stat"><div class="label">Owed to the {{ loan.get_lender_fund_display|lower }} fund</div><div class="value" data-testid="loan-outstanding">{{ balance.outstanding|cents }}</div></div></div>
+  {% if status == "waiting" %}<section class="card"><h2>Waiting for a second board member</h2>
+    {% if can_decide %}<form method="post" class="form-grid">{% csrf_token %}<div class="field full"><label for="ln-note">Note (required to refuse)</label><textarea id="ln-note" name="note" rows="2" maxlength="500"></textarea></div><div class="wf-actions"><button type="submit" name="do" value="approve" data-confirm="Approve lending {{ loan.principal_cents|cents }} from the {{ loan.get_lender_fund_display|lower }} fund?">Approve the loan</button><button type="submit" name="do" value="refuse" class="danger">Refuse</button></div></form>
+    {% elif can_withdraw %}<form method="post">{% csrf_token %}<input type="hidden" name="note" value=""><button type="submit" name="do" value="refuse" class="secondary">Withdraw the proposal</button></form><p class="small muted">A different board member approves it.</p>
+    {% else %}<p class="muted">A board member other than the one who proposed it approves it.</p>{% endif %}</section>
+  {% elif decision %}<p class="small" data-testid="loan-decision">{{ decision.get_outcome_display }} by {{ decision.decided_by }} on {{ decision.decided_at|date:"M j, Y" }}{% if decision.alone %} (alone, in initial setup mode){% endif %}{% if decision.note %}: {{ decision.note }}{% endif %}</p>{% endif %}
+  <div class="split"><div>
+    <section class="card"><h2>Repayment schedule</h2><div class="table-wrap"><table class="stack-sm"><thead><tr><th>Due</th><th class="num">Amount</th><th>Status</th></tr></thead><tbody>{% for i, st in schedule %}<tr><td class="cell-title">{{ i.due_on|date:"M j, Y" }}</td><td class="num" data-label="Amount">{{ i.amount_cents|cents }}</td><td data-label="Status">{% if st == "paid" %}<span class="status tone-success">Repaid</span>{% elif st == "due" %}<span class="status tone-warning">Due</span>{% else %}-{% endif %}</td></tr>{% endfor %}</tbody></table></div></section>
+    <section class="card"><h2>Transfers</h2>{% if movements %}<ul class="list">{% for m in movements %}<li><span class="muted nowrap">{{ m.on|date:"M j, Y" }}</span><span class="grow">{{ m.get_kind_display }} · bank lines coded to the loan by {{ m.recorded_by }}</span><span class="num">{{ m.amount_cents|cents }}</span></li>{% endfor %}</ul>{% else %}<p class="muted">No money has moved under this loan yet.</p>{% endif %}</section>
+  </div><aside>
+    {% if can_move %}<section class="card" data-testid="loan-move"><h2>Record a transfer</h2>
+      <p class="small"><a href="?kind=advance">The advance</a> · <a href="?kind=repayment">A repayment</a></p>
+      <form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="do" value="move"><input type="hidden" name="kind" value="{{ kind }}">
+        <p class="small">{% if kind == "advance" %}The advance: money out of the {{ loan.get_lender_fund_display|lower }} account and into the {{ loan.get_borrower_fund_display|lower }} account.{% else %}A repayment: money out of the {{ loan.get_borrower_fund_display|lower }} account and back into the {{ loan.get_lender_fund_display|lower }} account.{% endif %}</p>
+        {% if lines.lender and lines.borrower %}
+        <div class="field full"><label for="mv-l">{{ loan.get_lender_fund_display }} account line</label><select id="mv-l" name="lender_line">{% for x in lines.lender %}<option value="{{ x.pk }}">{{ x.posted_on|date:"M j" }} · {{ x.amount_cents|cents }} · {{ x.description|truncatechars:30 }}</option>{% endfor %}</select></div>
+        <div class="field full"><label for="mv-b">{{ loan.get_borrower_fund_display }} account line</label><select id="mv-b" name="borrower_line">{% for x in lines.borrower %}<option value="{{ x.pk }}">{{ x.posted_on|date:"M j" }} · {{ x.amount_cents|cents }} · {{ x.description|truncatechars:30 }}</option>{% endfor %}</select></div>
+        <div class="form-actions"><button type="submit">Record the transfer</button></div>
+        {% else %}<p class="small muted">No matching bank lines are waiting in the books. Make the transfer at the bank, import or sync both accounts, then come back.</p>{% endif %}</form>
+      <p class="small muted">Both lines are coded to the loan: 1950 Loans to other funds in the lending fund, 2950 Loans from other funds in the borrowing fund. Neither fund balance changes.</p></section>{% endif %}
+  </aside></div>
+{% endblock %}

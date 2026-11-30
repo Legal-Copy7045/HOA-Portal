@@ -1,0 +1,25 @@
+# Finance extras (0.55): insurance proceeds in the books, loans between funds, petty cash, payment slips, the reserve study import and the Form 1120 comparison. `match` runs over "<stage>:<check>".
+- feature: "Insurance claim proceeds in the books: a claim's payment received is chosen from the bank deposits not yet in the books and coded to 4850 Insurance claim proceeds in the fund that pays the repair, linked to the claim (marks an approved claim paid); a typed receipt without a deposit and an undone coding show on the claim; board and manager, never owners or the auditor; the loan accounts are never offered for coding by hand or by a rule"
+  since: "0.55"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_finextras\\.py::test_(a_claim_payment|proceeds_refuse|typed_receipts|loan_categories)"]
+- feature: "Loans between funds: proposed by a board member under a resolution with equal monthly repayments, approved by a different board member (always two; the manager never decides); the transfer's two bank lines coded to 1950/2950 so neither fund balance moves; repayments reduce what is owed; a repayment due is a My item; the statements (page, PDF, CSV) disclose what each fund is owed; append-only"
+  since: "0.55"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_finextras\\.py::test_(even_schedule|a_loan_needs|withdrawn_and_refused|the_advance|repayments_reduce|the_statements_page|loan_pages|loan_records)"]
+- feature: "Petty cash (optional feature): a board member sets the custodian and float; receipts charged to expense accounts post to the books against 1060 Petty cash; reversal never edit; replenishment check by the board; a monthly count by someone other than the custodian with a note for any difference; My items to count and replenish; owners refused"
+  since: "0.55"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_finextras\\.py::test_(petty_cash|receipts_post|a_wrong_receipt|the_count_is)"]
+- feature: "Annual payment slips: twelve slips per home with the account number, due date and the month's amount from the one monthly-assessment function; owners print only their own home's (another home 404); board and manager print one or every home"
+  since: "0.55"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_finextras\\.py::test_(slips_take|owners_print|the_board_and_manager_print)"]
+- feature: "Reserve study import: CSV template, every bad row named, a preview of components to add, change (old to new), unchanged and not in the study; the manager uploads, a board member applies (component history kept) or discards; owners and the auditor refused"
+  since: "0.55"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_finextras\\.py::test_(the_template_parses|the_preview_shows|reserve_import_pages)"]
+- feature: "Form 1120 against Form 1120-H on the tax worksheet: three federal estimates with their assumptions (1120-H, 1120 with and without the Rev. Rul. 70-604 election), insurance proceeds left out of gross income, ask your accountant"
+  since: "0.55"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_finextras\\.py::test_the_tax_worksheet"]

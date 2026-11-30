@@ -2731,3 +2731,50 @@ def chart_claim(
     except chart.ChartError as exc:
         return str(exc)
     return ""
+
+
+# --- Insurance claim proceeds (0.55) ------------------------------------------------------
+
+
+def insurance_deposit_lines(limit: int = 60) -> list:
+    """Bank deposits in the books neither matched nor coded, newest first:
+    the lines a claim's payment received can be."""
+    from ledger.books import coding
+
+    lines = [x for x in coding.unhandled_lines() if x.amount_cents > 0]
+    return sorted(lines, key=lambda x: (x.posted_on, x.pk), reverse=True)[:limit]
+
+
+def code_insurance_proceeds(line_id: int, *, fund: str, memo: str, actor, request=None):
+    """Code one bank deposit to Insurance claim proceeds (4850) in ``fund``,
+    the fund that pays the repair (the journal adds the due to / due from
+    lines when the money lands in the other fund's account). Returns the GL
+    entry; raises ``LedgerError`` with a message to show."""
+    from ledger.books import coding
+    from ledger.books.funds import BooksError
+    from ledger.books.models import GLCategory
+    from ledger.models import BankTransaction
+
+    line = BankTransaction.objects.filter(pk=line_id).first()
+    if line is None:
+        raise LedgerError("Choose the bank deposit.")
+    if line.amount_cents <= 0:
+        raise LedgerError("Choose a deposit (money in), not a payment out.")
+    category = GLCategory.objects.filter(key="insurance_proceeds").first()
+    if category is None:
+        raise LedgerError("The Insurance claim proceeds category is missing from the books.")
+    try:
+        return coding.code_line(line, category, actor=actor, memo=memo, fund=fund, request=request)
+    except BooksError as exc:
+        raise LedgerError(str(exc)) from exc
+
+
+# --- The monthly assessment (0.55) --------------------------------------------------------
+
+
+def monthly_assessment_cents(month: datetime.date) -> int:
+    """The monthly assessment per home for the month of ``month``: one
+    function for every page that shows a future month's amount (payment
+    slips first), so a dues schedule by effective date plugs in here. Today
+    the dues rule (``dues.monthly_cents``)."""
+    return int(rule("dues.monthly_cents") or 0)

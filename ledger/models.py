@@ -1339,6 +1339,9 @@ from ledger.models_controls import *  # noqa: E402, F403
 # models merge cleanly with other ledger work.
 from ledger.models_finance_gaps import *  # noqa: E402, F403
 
+# Finance extras (0.55): loans between funds, petty cash, the reserve study import.
+from ledger.models_finextras import *  # noqa: E402, F403
+
 # Finance options (D80-D85): collections legal records live in their own
 # module; imported here so Django registers them with the ledger app.
 from ledger.models_options import LegalEvent  # noqa: E402, F401

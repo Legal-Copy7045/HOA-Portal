@@ -651,6 +651,24 @@ def journal_lines(start: datetime.date, end: datetime.date, basis: str = "modifi
             dkind=dkind,
             ckind=ckind,
         )
+    # Petty cash receipts (0.55): each is spent out of the petty cash asset,
+    # charged to its expense account, operating fund.
+    from ledger import petty_cash
+
+    for day, ref, account, kind, cents, memo in petty_cash.journal_items(start, end):
+        pair(
+            day,
+            "Petty cash",
+            ref,
+            account,
+            books_funds.PETTY_CASH_ACCOUNT,
+            cents,
+            memo,
+            dfund="operating",
+            cfund="operating",
+            dkind=kind or "expense",
+            ckind="asset",
+        )
     # The chart of accounts (0.54.0): a renamed or renumbered account's earlier
     # records (coded bank lines, accruals) carry its old label; the journal
     # shows every line under the account's label now, so history follows it.

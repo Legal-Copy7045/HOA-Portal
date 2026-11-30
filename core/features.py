@@ -535,6 +535,15 @@ FEATURES: list[Feature] = [
         default=False,
     ),
     _f(
+        "petty_cash",
+        "Petty cash",
+        "A petty cash box with a custodian and a fixed float: receipts charged to expense "
+        "accounts, replenishment checks and a monthly count by someone other than the custodian "
+        "(board and manager).",
+        {"petty_cash"},
+        default=False,
+    ),
+    _f(
         "vendor_onboarding",
         "Vendor onboarding",
         "New vendors fill in an emailed form (W-9, insurance, licences, conflicts) and two board "

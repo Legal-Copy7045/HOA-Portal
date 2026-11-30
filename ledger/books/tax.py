@@ -72,7 +72,13 @@ def form_1120h(fiscal_year: int) -> dict:
         )
     )
     interest = sum(c for a, c in t["other_income_rows"] if a in interest_accounts)
-    other = t["other_income_cents"] - interest
+    # Insurance claim proceeds (0.55) repay the cost of a repair: kept out of
+    # gross income here and shown apart for the preparer to confirm.
+    proceeds_accounts = set(
+        GLCategory.objects.filter(key="insurance_proceeds").values_list("account", flat=True)
+    )
+    proceeds = sum(c for a, c in t["other_income_rows"] if a in proceeds_accounts)
+    other = t["other_income_cents"] - interest - proceeds
     gross = interest + other  # lines 1-7: income other than exempt-function income
     deductions = 0  # line 15: expenses directly connected with that income
     before = gross - deductions
@@ -104,9 +110,10 @@ def form_1120h(fiscal_year: int) -> dict:
         ("19", "Taxable income", taxable),
         ("20", f"Tax ({rate_bp / 100:g}% of line 19)", tax),
     ]
-    return {
+    result = {
         "fiscal_year": fiscal_year,
         "closed": periods.is_closed_period(periods.year_key(fiscal_year), "year"),
+        "insurance_proceeds_cents": proceeds,
         "exempt_function_cents": t["exempt_function_cents"],
         "lines": lines,
         "gross_income_cents": gross,
@@ -133,6 +140,131 @@ def form_1120h(fiscal_year: int) -> dict:
         "caveat": CAVEAT,
         "due": filing_due(fiscal_year),
     }
+    result["comparison"] = compare_forms(
+        result,
+        expense_total=stmt["expense_total"],
+        interest_cents=interest,
+        other_cents=other,
+        deductions_cents=deductions,
+    )
+    return result
+
+
+# --- Form 1120 against Form 1120-H (0.55) ---------------------------------------------------------
+
+CORPORATE_RATE_BP = 2100  # IRC § 11(b): 21% flat
+CORPORATE_RATE_CITE = "IRC § 11(b)"
+ASK_ACCOUNTANT = (
+    "Estimates only, to talk through with your accountant: the choice between Form 1120-H and "
+    "Form 1120 is made each year, and Form 1120 depends on elections and facts the books do not "
+    "hold. The portal chooses and files nothing."
+)
+
+
+def _tax(taxable: int, rate_bp: int) -> int:
+    return (max(taxable, 0) * rate_bp + 5000) // 10000
+
+
+def compare_forms(
+    w: dict, *, expense_total: int, interest_cents: int, other_cents: int, deductions_cents: int
+) -> dict:
+    """The year's federal tax estimated under Form 1120-H and under Form
+    1120, with the assumptions each rests on.
+
+    Form 1120-H (IRC § 528): the worksheet above, the rate rule on its
+    non-exempt income after the $100 specific deduction.
+
+    Form 1120, two cases. With the Rev. Rul. 70-604 election (the members
+    vote to apply the year's excess membership income to next year's
+    assessments, or it is refunded), only non-member income is taxed, at
+    the 21% corporate rate, less the expenses directly connected with it;
+    there is no $100 deduction, and IRC § 277 lets membership expenses be
+    deducted only against membership income. Without the election, the
+    year's membership surplus (exempt-function income less the year's
+    expenses, when positive) is taxed too."""
+    non_member = interest_cents + other_cents
+    taxable_1120 = max(non_member - deductions_cents, 0)
+    surplus = max(w["exempt_function_cents"] - expense_total, 0)
+    rows = [
+        {
+            "form": "Form 1120-H",
+            "taxable_cents": w["taxable_cents"],
+            "rate_bp": w["rate_bp"],
+            "tax_cents": w["tax_cents"],
+            "assumptions": [
+                "The association qualifies (the 60% and 90% tests above)"
+                + ("" if w["qualifies"] else ": a test fails this year"),
+                "Only non-exempt income is taxed (bank interest and other income), less the "
+                "$100 specific deduction",
+                f"Rate {w['rate_bp'] / 100:g}%"
+                + (f" ({w['rate_citation']})" if w["rate_citation"] else " (IRC § 528(b))"),
+                "Simple to file; no election, no carryover of losses",
+            ],
+            "available": w["qualifies"],
+        },
+        {
+            "form": "Form 1120, with the Rev. Rul. 70-604 election",
+            "taxable_cents": taxable_1120,
+            "rate_bp": CORPORATE_RATE_BP,
+            "tax_cents": _tax(taxable_1120, CORPORATE_RATE_BP),
+            "assumptions": [
+                "The members adopt the Rev. Rul. 70-604 resolution: the year's excess "
+                "membership income is applied to next year's assessments (or refunded), so "
+                "it is not taxed",
+                "Non-member income (bank interest and other income) is taxed, less expenses "
+                "directly connected with it; no $100 specific deduction",
+                "Membership expenses are deducted only against membership income (IRC § 277)",
+                f"Rate {CORPORATE_RATE_BP / 100:g}% ({CORPORATE_RATE_CITE})",
+            ],
+            "available": True,
+        },
+        {
+            "form": "Form 1120, without the election",
+            "taxable_cents": taxable_1120 + surplus,
+            "rate_bp": CORPORATE_RATE_BP,
+            "tax_cents": _tax(taxable_1120 + surplus, CORPORATE_RATE_BP),
+            "assumptions": [
+                "As above, and the year's membership surplus is taxed too: exempt-function "
+                f"income less the year's expenses ({format_cents(surplus)} this year)",
+                "Reserve contributions held for capital replacement may be treated as capital "
+                "contributions and left out: the accountant decides",
+            ],
+            "available": True,
+        },
+    ]
+    offered = [r for r in rows if r["available"]]
+    lowest = min(offered, key=lambda r: r["tax_cents"]) if offered else None
+    return {
+        "rows": rows,
+        "lowest": lowest["form"] if lowest else "",
+        "insurance_proceeds_cents": w["insurance_proceeds_cents"],
+        "notes": [
+            "Federal tax only; state tax is not estimated.",
+            "Insurance claim proceeds that repay a repair are left out of gross income in "
+            "every column (ask the accountant to confirm)."
+            if w["insurance_proceeds_cents"]
+            else "",
+        ],
+        "ask": ASK_ACCOUNTANT,
+    }
+
+
+def comparison_rows(w: dict) -> list[list[str]]:
+    c = w["comparison"]
+    out = [["Form 1120 against Form 1120-H (estimates; ask your accountant)"]]
+    out.append(["Form", "Taxable income", "Rate", "Estimated tax", "Assumptions"])
+    for r in c["rows"]:
+        out.append(
+            [
+                r["form"],
+                _c(r["taxable_cents"]),
+                f"{r['rate_bp'] / 100:g}%",
+                _c(r["tax_cents"]),
+                safe_cell("; ".join(r["assumptions"])),
+            ]
+        )
+    out.append([c["ask"]])
+    return out
 
 
 def filing_due(fiscal_year: int) -> datetime.date:
@@ -178,6 +310,16 @@ def worksheet_rows(w: dict) -> list[list[str]]:
     ]
     if not w["qualifies"]:
         rows.append(["A test fails: Form 1120 may be needed instead of Form 1120-H."])
+    if w["insurance_proceeds_cents"]:
+        rows.append(
+            [
+                "Insurance claim proceeds left out of gross income (a repair repaid)",
+                _c(w["insurance_proceeds_cents"]),
+                "ask the tax preparer",
+            ]
+        )
+    if w.get("comparison"):
+        rows += [[], *comparison_rows(w)]
     return rows
 
 
@@ -229,6 +371,21 @@ def worksheet_paragraphs(w: dict) -> list[tuple[str, str]]:
     ]
     if not w["qualifies"]:
         out.append(("normal", "A test fails: Form 1120 may be needed instead of Form 1120-H."))
+    c = w.get("comparison")
+    if c:
+        out += [("normal", ""), ("subheading", "Form 1120 against Form 1120-H (estimates)")]
+        for r in c["rows"]:
+            out.append(("row", row(r["form"], format_cents(r["tax_cents"]))))
+            out.append(
+                (
+                    "small",
+                    f"Taxable {format_cents(r['taxable_cents'])} at {r['rate_bp'] / 100:g}%. "
+                    + "; ".join(r["assumptions"])
+                    + ".",
+                )
+            )
+        out += [("small", n) for n in c["notes"] if n]
+        out.append(("normal", c["ask"]))
     return out
 
 
