@@ -24,3 +24,6 @@
 - feature: "One confirmation for several decisions (core/batch_decisions.py): explicit approve/object/skip per item, summary first, one fresh check with the most secure method (passkey, else authenticator app), one record and audit event per item, the window covers later decisions and asks again once it expires; recording meeting votes and publishing ask for it too"
   since: "0.48"
   match: ["^unit:governance/tests/test_board_agenda_batch.py"]
+- feature: "Schedule a board meeting from the Board agenda with the ticked waiting items in one step (meeting through create_meeting, each item as Send to a meeting, all or nothing, owners' notice as a tick), and add several waiting items to a scheduled meeting; executive sessions take private items only; board only, own matters refused (owner 2026-11-30)"
+  since: "0.55"
+  match: ["^unit:governance/tests/test_agenda_schedule_meeting.py"]

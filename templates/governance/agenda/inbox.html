@@ -14,6 +14,18 @@
         <td data-label="When" class="nowrap">{% if i.meeting %}<a href="{% url 'meeting_agenda' i.meeting_id %}">{{ i.meeting.starts_at|date:"M j, Y" }}</a>{% elif i.due_on %}Due by {{ i.due_on|short_date }}{% endif %}</td></tr>{% endfor %}</tbody></table></div>
     {% else %}<p class="muted">Nothing {% if show == "open" %}is waiting for the board{% else %}decided yet{% endif %}.</p>{% endif %}
   </section>
+  {% if schedule_form and show == "open" %}<details class="panel" id="schedule" data-testid="schedule-meeting"{% if schedule_form.errors %} open{% endif %}><summary>Schedule a board meeting</summary><div class="panel-body">
+    <p class="help">Schedule the meeting and choose which waiting items go on its agenda, in one step. It goes on the calendar like any meeting (executive sessions never do).</p>
+    <form method="post" action="{% url 'board_agenda' %}#schedule">{% csrf_token %}<input type="hidden" name="action" value="schedule">
+      {% include "partials/form_errors.html" with form=schedule_form %}
+      <div class="form-grid">{{ schedule_form.as_div }}</div>
+      <fieldset class="field" data-testid="schedule-items"><legend>Items for this meeting</legend>
+        {% if schedule_items %}<ul class="list check-list">{% for r in schedule_items %}<li><label><input type="checkbox" name="items" value="{{ r.item.pk }}"{% if r.ticked %} checked{% endif %}> <strong>{{ r.item.title }}</strong> <span class="small muted">{{ r.kind }}{% if r.item.private %} · Private: executive session{% endif %}{% if r.item.due_on %} · due by {{ r.item.due_on|short_date }}{% endif %}</span>{% if not r.executive_ok %} <span class="small muted" data-testid="board-meeting-only">· Board meeting only: {{ r.why_not_executive|lower }}</span>{% endif %}</label></li>{% endfor %}</ul>
+        {% else %}<p class="small muted">No item is waiting for a meeting. You can still schedule the meeting and add items later.</p>{% endif %}
+      </fieldset>
+      <div class="form-actions"><button type="submit">{% icon "calendar" %} Schedule the meeting</button></div>
+    </form>
+  </div></details>{% endif %}
   {% if can_prepare and show == "open" %}<details class="panel" id="add"{% if form.errors %} open{% endif %}><summary>Add an item</summary><div class="panel-body">
     <form method="post" class="form-grid" enctype="multipart/form-data">{% csrf_token %}
       {% include "partials/form_errors.html" with form=form %}

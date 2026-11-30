@@ -106,6 +106,73 @@ class ItemForm(forms.Form):
         self.fields["private_topic"].choices = [("", "(choose)"), *agenda.allowed_topics()]
 
 
+def _schedule_form_class():
+    from governance.views import MeetingForm
+
+    class ScheduleForm(MeetingForm):
+        """Schedule a board meeting from the Board agenda (owner 2026-11-30):
+        the Calendar's meeting form, board meetings and executive sessions
+        only, and the owners' notice as a tick."""
+
+        send_notice = forms.BooleanField(
+            required=False,
+            label="Send the owners' notice now (board meetings; executive sessions are never "
+            "noticed)",
+        )
+
+        def __init__(self, *args, **kwargs):
+            kwargs["auto_id"] = "sched_%s"
+            super().__init__(*args, **kwargs)
+            self.fields["kind"].choices = [
+                (MeetingKind.BOARD, MeetingKind.BOARD.label),
+                (MeetingKind.EXECUTIVE, MeetingKind.EXECUTIVE.label),
+            ]
+            self.fields["title"].initial = "Board meeting"
+            del self.fields["agenda"]
+
+    return ScheduleForm
+
+
+def _schedule(request):
+    """POST from the Board agenda: the meeting and the ticked items, in one go."""
+    policy.require(request.user, "agenda.send")
+    policy.require(request.user, "meeting.manage")
+    form = _schedule_form_class()(request.POST)
+    if not form.is_valid():
+        return form, None
+    data = dict(form.cleaned_data)
+    notice = data.pop("send_notice", False)
+    try:
+        meeting, items, sent = agenda.schedule_with_items(
+            meeting_data=data,
+            item_ids=_ids(request.POST.getlist("items")),
+            send_notice=notice,
+            actor=request.user,
+            request=request,
+        )
+    except agenda.AgendaError as exc:
+        form.add_error(None, str(exc))
+        return form, None
+    n = len(items)
+    words = f"Meeting scheduled with {n} item{'s' if n != 1 else ''} on its agenda."
+    if meeting.kind == MeetingKind.EXECUTIVE:
+        words += " Executive sessions are not noticed to owners."
+    elif sent is not None:
+        words += f" Notice emailed to {sent['emailed']} owner(s)"
+        words += f"; {len(sent['paper'])} need paper (Paper mail)." if sent["paper"] else "."
+        if sent["short_days"]:
+            words += f" This is {sent['short_days']} day(s) short of the notice the rules require."
+    else:
+        from governance import services as gov
+
+        short = gov.notice_shortfall_days(meeting)
+        words += " Send the owners' notice from the meeting page."
+        if short:
+            words += f" Today is already {short} day(s) short of the notice the rules require."
+    messages.success(request, words)
+    return form, meeting
+
+
 def _documents_choices(user):
     from documents.models import Document
 
@@ -117,8 +184,13 @@ def board_agenda(request):
     """The agenda inbox: items awaiting the board, newest sources first fed
     in. POST adds an item (board or manager)."""
     _board(request.user)
-    form = ItemForm(request.POST or None)
-    if request.method == "POST":
+    schedule_form = None
+    if request.method == "POST" and request.POST.get("action") == "schedule":
+        schedule_form, meeting = _schedule(request)
+        if meeting is not None:
+            return redirect("meeting_agenda", pk=meeting.pk)
+    form = ItemForm(request.POST if request.method == "POST" and schedule_form is None else None)
+    if request.method == "POST" and schedule_form is None:
         policy.require(request.user, "agenda.prepare")
         if form.is_valid():
             data = form.cleaned_data
@@ -153,6 +225,12 @@ def board_agenda(request):
         agenda.sync_sources()
     show = "done" if request.GET.get("show") == "done" else "open"
     items = agenda.inbox(request.user, show=show)
+    can_schedule = policy.can(request.user, "agenda.send") and policy.can(
+        request.user, "meeting.manage"
+    )
+    if can_schedule and schedule_form is None:
+        schedule_form = _schedule_form_class()()
+    ticked = set(_ids(request.POST.getlist("items"))) if schedule_form is not None else set()
     return render(
         request,
         "governance/agenda/inbox.html",
@@ -165,8 +243,37 @@ def board_agenda(request):
             "next_meeting": agenda.next_board_meeting(),
             "kind_labels": {i.pk: agenda.kind_label(i.kind) for i in items},
             "waiting": len(agenda.awaiting_signature(request.user)),
+            "can_schedule": can_schedule,
+            "schedule_form": schedule_form if can_schedule else None,
+            "schedule_items": _waiting_rows(request.user, ticked) if can_schedule else [],
         },
+        status=400 if schedule_form is not None and schedule_form.errors else 200,
     )
+
+
+def _waiting_rows(user, ticked=frozenset()) -> list[dict]:
+    """The items that can go on a meeting now, for the tick list: whether
+    an executive session may take each, and why not."""
+    rows = []
+    for item in agenda.waiting_for_a_meeting(user):
+        exec_ok = agenda.executive_allowed(item)
+        why = ""
+        if not exec_ok:
+            why = (
+                "Decided only at a meeting owners may attend"
+                if item.kind in agenda.open_meeting_kinds()
+                else "Public item: not for an executive session"
+            )
+        rows.append(
+            {
+                "item": item,
+                "kind": agenda.kind_label(item.kind),
+                "executive_ok": exec_ok,
+                "why_not_executive": why,
+                "ticked": item.pk in ticked,
+            }
+        )
+    return rows
 
 
 def _item_or_404(user, pk) -> AgendaItem:
@@ -557,6 +664,18 @@ def meeting_agenda(request, pk):
                 ),
                 "Minutes notes saved.",
             )
+        elif action == "add_items":
+            n = len(_ids(request.POST.getlist("items")))
+            _ok(
+                request,
+                lambda: (
+                    agenda.send_many_to_meeting(
+                        _ids(request.POST.getlist("items")), meeting, actor=user, request=request
+                    )
+                    and None
+                ),
+                f"Put {n} item{'s' if n != 1 else ''} on this meeting's agenda.",
+            )
         elif action == "publish":
             if not fresh_mfa.is_fresh(request):
                 return _ask_to_confirm(request, reverse("meeting_agenda", args=[meeting.pk]))
@@ -592,6 +711,14 @@ def meeting_agenda(request, pk):
             ),
             "documents": _documents_choices(user),
             "topic_labels": agenda.TOPIC_LABELS,
+            # Add several waiting items at once (owner 2026-11-30), while the
+            # meeting is still ahead; the item page adds one during it.
+            "add_rows": _waiting_rows(user)
+            if policy.can(user, "agenda.send")
+            and meeting.status == MeetingStatus.SCHEDULED
+            and timezone.now() < meeting.starts_at
+            and meeting.kind in (MeetingKind.BOARD, MeetingKind.EXECUTIVE)
+            else [],
         },
     )
 

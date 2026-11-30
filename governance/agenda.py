@@ -1003,6 +1003,112 @@ def _send_to_meeting(item, text, meeting, actor, request):
     return meeting
 
 
+SENDABLE_STATES = (AgendaState.PROPOSED, AgendaState.FAILED, AgendaState.LAPSED)
+
+
+def waiting_for_a_meeting(user) -> list:
+    """Items the board can put on a meeting now (owner 2026-11-30, Board
+    agenda: schedule a meeting and pick its items): open, not on a meeting,
+    not sent for written consent or decided."""
+    if not can(user, "agenda.view"):
+        return []
+    return list(
+        AgendaItem.objects.for_user(user)
+        .filter(state__in=SENDABLE_STATES, meeting__isnull=True)
+        .order_by("due_on", "pk")
+    )
+
+
+def executive_allowed(item) -> bool:
+    """Whether the item may go on an executive session (a private item whose
+    kind the governing rule does not keep for an open meeting)."""
+    return MeetingKind.EXECUTIVE in meeting_kinds_for(item)
+
+
+def _check_for_meeting(item, meeting, actor, request) -> None:
+    """Every refusal ``send`` to a meeting would give, before anything is
+    saved or anyone emailed, so a batch is all or nothing."""
+    if item.state not in SENDABLE_STATES:
+        raise AgendaError(f"\u201c{item.title}\u201d has already been sent or decided.")
+    _refuse_own(actor, item, "send", request)
+    try:
+        refuse_public_on_executive(item.private, meeting)
+        refuse_closed_meeting(item.kind, meeting)
+    except AgendaError as exc:
+        raise AgendaError(f"\u201c{item.title}\u201d: {exc}") from exc
+    source = agenda_sources.source_for(item)
+    obj = agenda_sources.source_object(item)
+    if source is not None and obj is not None:
+        reason = source.blocked(obj)
+        if reason:
+            raise AgendaError(f"\u201c{item.title}\u201d: {reason}")
+
+
+def send_many_to_meeting(item_ids, meeting, *, actor, request=None) -> list:
+    """Put several waiting items on one meeting, each exactly as ``send``
+    does one (same checks, same audit events); every item is checked first,
+    so one refusal puts none of them on. Board only."""
+    require(actor, "agenda.send")
+    if meeting.kind not in (MeetingKind.BOARD, MeetingKind.EXECUTIVE):
+        raise AgendaError("Choose a board meeting.")
+    _check_meeting_open(meeting)
+    if timezone.now() >= meeting.starts_at:
+        raise AgendaError("This meeting has already started: add items to it one at a time.")
+    ids = sorted({int(i) for i in item_ids})
+    if not ids:
+        raise AgendaError("Tick at least one item to put on the meeting.")
+    items = list(AgendaItem.objects.for_user(actor).filter(pk__in=ids).order_by("due_on", "pk"))
+    if len(items) != len(ids):
+        raise AgendaError("One of the ticked items is not on the board agenda.")
+    for item in items:
+        _check_for_meeting(item, meeting, actor, request)
+    with transaction.atomic():
+        for item in items:
+            send(item, path=DecisionPath.MEETING, meeting=meeting, actor=actor, request=request)
+    return items
+
+
+def schedule_with_items(
+    *, meeting_data: dict, item_ids, send_notice: bool = False, actor, request=None
+):
+    """Schedule a board meeting from the Board agenda and put the chosen
+    waiting items on it, in one go (owner 2026-11-30). The meeting is made by
+    ``governance.services.create_meeting`` (calendar, audit) and each item put
+    on it by ``send``; all or nothing. With ``send_notice`` the owners'
+    notice goes out once everything is saved (``services.send_notice``).
+    Returns (meeting, items, notice result or None)."""
+    from governance import services as gov
+
+    require(actor, "agenda.send")
+    require(actor, "meeting.manage")
+    kind = meeting_data.get("kind")
+    if kind not in (MeetingKind.BOARD, MeetingKind.EXECUTIVE):
+        raise AgendaError("Choose a board meeting or an executive session.")
+    starts_at = meeting_data.get("starts_at")
+    if starts_at is None or starts_at <= timezone.now():
+        raise AgendaError("Choose a date and time still ahead.")
+    ids = sorted({int(i) for i in item_ids})
+    items = list(AgendaItem.objects.for_user(actor).filter(pk__in=ids))
+    if len(items) != len(ids):
+        raise AgendaError("One of the ticked items is not on the board agenda.")
+    # Check every item against the meeting as it will be, before anything is
+    # saved or any owner emailed.
+    probe = Meeting(kind=kind, starts_at=starts_at, status=MeetingStatus.SCHEDULED)
+    for item in items:
+        _check_for_meeting(item, probe, actor, request)
+    with transaction.atomic():
+        try:
+            meeting = gov.create_meeting(actor=actor, request=request, **meeting_data)
+        except gov.GovernanceError as exc:
+            raise AgendaError(str(exc)) from exc
+        for item in items:
+            send(item, path=DecisionPath.MEETING, meeting=meeting, actor=actor, request=request)
+    notice = None
+    if send_notice and kind == MeetingKind.BOARD:
+        notice = gov.send_notice(meeting, actor=actor, request=request)
+    return meeting, items, notice
+
+
 def remove_from_meeting(item, *, actor, request=None):
     """Take an item off a meeting's agenda before its vote is recorded."""
     require(actor, "agenda.send")

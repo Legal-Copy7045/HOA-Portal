@@ -1474,3 +1474,6 @@ table.budget-compare th, table.budget-compare td { padding-left: .55rem; padding
 abbr.role-tag { text-decoration: none; cursor: help; font-size: .72rem; padding: 0 .35rem; margin-left: .2rem; vertical-align: middle; }
 /* Settings: a gap between the "Change one thing" tiles and the Community setup card (owner 2026-11-30). */
 .setup-card { margin-top: 1.75rem; }
+/* Tick lists of agenda items (Board agenda: schedule a meeting; a meeting: add waiting items). */
+.check-list li label { display: flex; gap: .5rem; align-items: baseline; flex-wrap: wrap; min-height: 44px; cursor: pointer; }
+.check-list li label input { flex: none; }

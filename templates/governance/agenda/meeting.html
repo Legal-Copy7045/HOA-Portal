@@ -12,6 +12,13 @@
     {% else %}<p class="muted">No items on this meeting's agenda yet.</p>{% endif %}
     {% if started %}<p class="small muted">The meeting has started: the order is fixed; items added now are marked "added at the meeting".</p>{% endif %}
   </section>
+  {% if add_rows %}<details class="panel" id="add-waiting" data-testid="add-waiting-items"><summary>Add waiting items ({{ add_rows|length }})</summary><div class="panel-body">
+    <p class="help">Items on the Board agenda that are not on a meeting yet. Each goes on this meeting exactly as from its own page.</p>
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="add_items">
+      <ul class="list check-list">{% for r in add_rows %}<li><label><input type="checkbox" name="items" value="{{ r.item.pk }}"{% if m.kind == "executive" and not r.executive_ok %} disabled{% endif %}> <strong>{{ r.item.title }}</strong> <span class="small muted">{{ r.kind }}{% if r.item.private %} · Private: executive session{% endif %}</span>{% if m.kind == "executive" and not r.executive_ok %} <span class="small muted" data-testid="not-for-executive">· {{ r.why_not_executive }}</span>{% endif %}</label></li>{% endfor %}</ul>
+      <div class="form-actions"><button type="submit">Put the ticked items on this meeting</button></div>
+    </form>
+  </div></details>{% endif %}
   {% if can_prepare and m.status == "scheduled" %}<details class="panel" id="add-on-the-fly"><summary>Add an item to this meeting{% if started %} (at the meeting){% endif %}</summary><div class="panel-body">
     <form method="post" action="{% url 'board_agenda' %}" class="form-grid">{% csrf_token %}<input type="hidden" name="meeting" value="{{ m.pk }}">
       {% if m.kind == "executive" %}<p class="help" data-testid="executive-private-only">An executive session takes private items only: a public item goes on an open board meeting.</p>{% endif %}
