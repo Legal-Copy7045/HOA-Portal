@@ -268,10 +268,10 @@ def test_a_service_mailing_cannot_be_marked_by_hand(d):
 
     _case, _letter, mailing = _case_copy(d)
     print_mail.send(mailing, actor=d["board"], category=d["postage"], quoted_cents=_quoted(mailing))
-    from datetime import date
+    from django.utils import timezone
 
     with pytest.raises(papermail.PaperMailError, match="print-and-mail service"):
-        papermail.record_mailed(mailing, actor=d["board"], mailed_on=date.today())
+        papermail.record_mailed(mailing, actor=d["board"], mailed_on=timezone.localdate())
 
 
 # --- Polling and settling ------------------------------------------------------------------
