@@ -525,11 +525,23 @@ def hub_crumb(context, hub):
 # --- Who is acting (D64): decision buttons and confirmations ------------------------------
 
 
+def _acting_on_page(context) -> bool:
+    """The page already says who is acting: a work-section page draws the
+    Board strip ("You're acting for the association on this page.", D64)
+    unless it is about the viewer's own matter (D65)."""
+    nav = context.get("nav") or {}
+    return bool(nav.get("board_page")) and not context.get("own_matter")
+
+
 @register.simple_tag(takes_context=True)
 def for_board(context, label):
-    """{% for_board "Approve" %}: "Approve for the board" for a board member."""
+    """{% for_board "Approve" %}: "Approve for the board" for a board member,
+    plain "Approve" on a board-only page whose strip already says so
+    (finance review U7)."""
     from core import workflow
 
+    if _acting_on_page(context):
+        return label.removesuffix(" (board)")
     return workflow.for_board(label, context.get("user"))
 
 
@@ -565,6 +577,8 @@ def step_button(context, t):
     from core import workflow
 
     if workflow.is_decision(t.action):
+        if _acting_on_page(context):
+            return t.label.removesuffix(" (board)")
         return workflow.for_board(t.label, context.get("user"))
     return t.label
 

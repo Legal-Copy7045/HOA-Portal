@@ -139,8 +139,10 @@ def test_invoice_approval_is_for_the_board(client, board):
     inv = _invoice(make_member(roles=[Role.MANAGER]))
     client.force_login(board)
     page = client.get(reverse("invoice_detail", args=[inv.pk])).content.decode()
-    assert "Approve for the board</button>" in page
-    assert "Reject for the board</button>" in page
+    # A board page already says who is acting (the strip): plain verbs (U7).
+    assert "Approve</button>" in page and "Reject</button>" in page
+    assert "Approve for the board" not in page
+    assert "You're acting for the association on this page." in page
     assert (
         'data-confirm="Approve this invoice for payment? You&#x27;re acting for the association."'
         in page
@@ -160,7 +162,7 @@ def test_arc_decision_is_for_the_board(client, board):
     reviewer = make_member(board=True, roles=[Role.ARC_REVIEWER])
     client.force_login(reviewer)
     page = client.get(reverse("arc_detail", args=[req.pk])).content.decode()
-    assert "Record decision for the board</button>" in page
+    assert "Record decision</button>" in page and "Record decision for the board" not in page
     assert "You&#x27;re acting for the association." in page
     client.force_login(make_member(roles=[Role.ARC_REVIEWER]))
     page = client.get(reverse("arc_detail", args=[req.pk])).content.decode()
@@ -176,7 +178,7 @@ def test_workflow_decisions_use_the_same_words(client, board):
     compliance.VIOLATION.apply(v, "send_notice", actor=board)
     client.force_login(board)
     page = client.get(reverse("violation_detail", args=[v.pk])).content.decode()
-    assert "Mark cured for the board</button>" in page
+    assert "Mark cured</button>" in page and "Mark cured for the board" not in page
     confirms = re.findall(r'data-confirm="([^"]*)"', page)
     assert any(c.endswith("You&#x27;re acting for the association.") for c in confirms)
     # A step that is not a decision keeps its plain label.
@@ -203,7 +205,7 @@ def test_account_change_about_ones_own_request_says_so_first(client, board):
         community.decide_account_change(change, approve=True, actor=board)
     client.force_login(other)
     page = client.get(reverse("lot_detail", args=[lot.pk])).content.decode()
-    assert "Approve for the board</button>" in page and 'data-testid="own-home-note"' not in page
+    assert "Approve</button>" in page and 'data-testid="own-home-note"' not in page
 
 
 def test_disbursement_refund_to_oneself_says_so_first(client, board):
@@ -225,7 +227,7 @@ def test_disbursement_refund_to_oneself_says_so_first(client, board):
     assert reverse("disbursement_action", args=[batch.pk, "approve"]) not in page
     client.force_login(make_member(board=True))
     page = client.get(reverse("disbursement_detail", args=[batch.pk])).content.decode()
-    assert "Approve for the board" in page and "You&#x27;re acting for the association." in page
+    assert "Approve" in page and "You&#x27;re acting for the association." in page
 
 
 # --- 4. The dashboard in two parts ----------------------------------------------------------
