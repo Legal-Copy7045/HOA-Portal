@@ -1440,6 +1440,14 @@ table.budget-compare th, table.budget-compare td { padding-left: .55rem; padding
 .chart-depth-2 { padding-left: 2.5rem; }
 .chart-depth-3 { padding-left: 3.75rem; }
 .chart-depth-4 { padding-left: 5rem; }
+/* Each type is a section of the table; the buttons of an account's Change
+   panel sit in one row under its fields, normal height, wrapping on a phone. */
+.chart-section th { background: var(--line-2); font-size: .85rem; text-transform: uppercase; letter-spacing: .04em; padding: .4rem .6rem; }
+.chart-actions button { align-self: auto; }
+.chart-needs { flex-wrap: wrap; }
+.chart-needs > .grow { flex: 1 1 14rem; }
+.chart-needs .inline-form { margin: .25rem 0; }
+.chart-needs .inline-form > .form-actions { margin-top: 0; }
 
 /* Getting started, one step per screen (owner, 2026-11-30): big buttons, phone-first. */
 .flow-step h2 { font-size: 1.3rem; }

@@ -4,23 +4,21 @@ standard categories, the standard owner-account lines (AccountingSetup) and
 the standard expense lines (the demo and simulation ExpenseCategory sets and
 the demo history's mapping) agree: every code has one name."""
 
-import re
 from collections import defaultdict
-from pathlib import Path
 
 import pytest
 
+from community.management.commands.seed_demo_operations import DEMO_EXPENSE_LINES
 from ledger.books import funds
+from ledger.chart import HEADINGS
 from ledger.demo_historic import MAPPING
 from ledger.models import DEFAULT_GL
 from regression.simulation.scenario.setup import CATEGORIES as SIM_CATEGORIES
 
 
 def _seed_categories() -> list[tuple[str, str]]:
-    """The expense categories the demo seed makes (an inline list there)."""
-    text = Path("community/management/commands/seed_demo_operations.py").read_text()
-    block = text.split("cats = {}", 1)[1].split("):", 1)[0]
-    return re.findall(r'\("(\d{4})", "([^"]+)"\)', block)
+    """The expense categories the demo seed makes."""
+    return list(DEMO_EXPENSE_LINES)
 
 
 def _lines() -> list[tuple[str, str, str]]:
@@ -41,6 +39,8 @@ def _lines() -> list[tuple[str, str, str]]:
     for account in MAPPING.values():
         code, _sp, name = account.partition(" ")
         out.append((code, name, "demo history mapping"))
+    for code, name, _low, _high in HEADINGS:
+        out.append((code, name, "standard heading"))
     return out
 
 

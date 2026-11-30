@@ -35,6 +35,19 @@ def _login_for(person: Person) -> User:
     return login_for(person)
 
 
+# The demo's expense lines: numbered to match the books' own categories
+# (5300 Insurance, 5600 Utilities), so the demo chart has no account
+# needing a number; under 5000 Operating expenses.
+DEMO_EXPENSE_LINES = (
+    ("5100", "Pond and stormwater"),
+    ("5200", "Landscaping"),
+    ("5300", "Insurance"),
+    ("5400", "Legal and professional"),
+    ("5500", "Management"),
+    ("5600", "Utilities"),
+)
+
+
 class Command(BaseCommand):
     help = "Create fictional demo data for documents, governance, ARC, finance, reports."
 
@@ -128,14 +141,7 @@ class Command(BaseCommand):
         pond = CommonArea.objects.get(name="North detention pond")
 
         cats = {}
-        for code, name in (
-            ("5100", "Pond and stormwater"),
-            ("5200", "Landscaping"),
-            ("5300", "Insurance"),
-            ("5400", "Legal and professional"),
-            ("5500", "Management"),
-            ("5600", "Utilities"),
-        ):
+        for code, name in DEMO_EXPENSE_LINES:
             cats[code] = ExpenseCategory.objects.get_or_create(code=code, name=name)[0]
 
         pond_pros = ops.save_vendor(

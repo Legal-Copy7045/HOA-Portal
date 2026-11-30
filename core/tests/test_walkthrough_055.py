@@ -45,7 +45,7 @@ def test_the_chart_of_accounts_is_folded_by_type_with_add_at_the_top(client):
     board = make_member(board=True)
     client.force_login(board)
     page = client.get(reverse("chart_of_accounts")).content.decode()
-    groups = page.count('data-testid="chart-group"')
+    groups = page.count('data-testid="chart-type-group"')
     assert groups >= 4  # assets, liabilities, fund balance, income, expenses
     assert page.index('data-testid="chart-add-panel"') < page.index('data-testid="chart-accounts"')
     kinds = ("Asset", "Liability", "Fund balance", "Income", "Expense")

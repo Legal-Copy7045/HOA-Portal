@@ -167,7 +167,15 @@ def _index() -> dict[str, ChartAccount]:
             by_label[a.found_as] = a.pk
     for a in accounts.values():
         by_label[a.label] = a.pk
-    return {label: accounts[pk] for label, pk in by_label.items() if pk in accounts}
+    # A merged account's labels find the account it was merged into.
+    final: dict[int, int] = {}
+    for pk in accounts:
+        seen, at = {pk}, pk
+        while accounts[at].merged_into_id in accounts and accounts[at].merged_into_id not in seen:
+            at = accounts[at].merged_into_id
+            seen.add(at)
+        final[pk] = at
+    return {label: accounts[final[pk]] for label, pk in by_label.items() if pk in accounts}
 
 
 def renames() -> dict[str, str]:
@@ -196,6 +204,9 @@ def sync() -> None:
         index = _index()
         if all(label in index for label, _k, _f, _u in sources):
             return
+        # A new install's chart is grouped under the standard headings; an
+        # existing chart only when the board asks (``group``).
+        fresh = not ChartAccount.objects.exists()
         taken = set(
             ChartAccount.objects.exclude(number__isnull=True).values_list("number", flat=True)
         )
@@ -219,6 +230,11 @@ def sync() -> None:
                 )
                 taken.add(number)
             else:
+                # The same name and type already in the chart under its own
+                # number (the books' "5300 Insurance" when the board's chart
+                # has 5400 Insurance): matched to it, never a second account
+                # needing a number (D-CHARTMERGE).
+                match = None if fixed else _name_match(name, kind, fund)
                 account = ChartAccount.objects.create(
                     number=None,
                     name=name[:80],
@@ -226,9 +242,13 @@ def sync() -> None:
                     fund=fund,
                     found_as=label,
                     fixed=fixed,
-                    active=label in live,
+                    active=label in live and match is None,
+                    merged_into=match,
                 )
+                account = match or account
             index[label] = account
+        if fresh:
+            _group()
 
 
 # --- Reading ------------------------------------------------------------------------------
@@ -353,12 +373,27 @@ def expense_category_of(account: ChartAccount):
     return None
 
 
+def _name_match(name: str, kind: str, fund: str) -> ChartAccount | None:
+    """An active numbered account with this name and type (and a fund that
+    fits), if exactly one."""
+    found = [
+        a
+        for a in ChartAccount.objects.filter(
+            name__iexact=name.strip(), kind=kind, active=True, number__isnull=False
+        )
+        if a.merged_into_id is None and (not a.fund or not fund or a.fund == fund)
+    ]
+    return found[0] if len(found) == 1 else None
+
+
 def needs_number() -> list[dict]:
     """Accounts without a number, each with the account holding the number
     it was found with (the owner's case: two different accounts both "5300")."""
     numbered = {a.number: a for a in ChartAccount.objects.exclude(number__isnull=True)}
     out = []
-    for a in ChartAccount.objects.filter(number__isnull=True).order_by("found_as", "id"):
+    for a in ChartAccount.objects.filter(number__isnull=True, merged_into__isnull=True).order_by(
+        "found_as", "id"
+    ):
         wanted, _name = parse(a.found_as or a.name)
         out.append({"account": a, "wanted": wanted, "holder": numbered.get(wanted)})
     return out
@@ -596,7 +631,7 @@ def _used_elsewhere(account: ChartAccount) -> bool:
     return bool(uses().get(account.pk))
 
 
-def _write_through(old: str, new: str, *, actor, request=None) -> None:
+def _write_through(old: str, new: str, *, actor, request=None, expense: bool = True) -> None:
     """Every place holding ``old`` as an account now holds ``new``."""
     from ledger.books.models import BankAccountSetup, GLCategory
     from ledger.models import AccountingSetup
@@ -625,6 +660,8 @@ def _write_through(old: str, new: str, *, actor, request=None) -> None:
     for s in BankAccountSetup.objects.filter(gl_account=old):
         s.gl_account, s.updated_by, s.updated_at = new, _user(actor), now
         s.save()
+    if not expense:
+        return
     number, name = parse(new)
     for c in ExpenseCategory.objects.all():
         if norm(f"{c.code} {c.name}") == old:
@@ -675,6 +712,191 @@ def retire(account: ChartAccount, *, actor, request=None) -> ChartAccount:
     return account
 
 
+def merge(source: ChartAccount, target: ChartAccount, *, actor, request=None) -> ChartAccount:
+    """Fold ``source`` into ``target`` (D-CHARTMERGE): every place that names
+    ``source`` (owner-account lines, bank categories, bank accounts, its
+    expense line) names ``target`` instead, the accounts under it move under
+    ``target``, and every label ``source`` ever had finds ``target``, so its
+    earlier records (journal lines, historic mappings) report under
+    ``target``. No record is edited; ``source`` is retired, never deleted."""
+    require(actor, "books.manage")
+    from ledger.books.models import BankAccountSetup
+    from operations import services as ops
+    from operations.models import ExpenseCategory
+
+    with transaction.atomic():
+        locks.lock(ChartAccount, 0)
+        source = ChartAccount.objects.select_for_update().get(pk=source.pk)
+        target = ChartAccount.objects.select_for_update().get(pk=target.pk)
+        if source.pk == target.pk:
+            raise ChartError("Choose another account to merge it into.")
+        if source.merged_into_id:
+            raise ChartError(f"{source.label} is already merged into another account.")
+        if source.fixed:
+            raise ChartError(
+                "This is one of the books' own accounts: the statements read it by its number "
+                "and name, so it cannot be merged into another."
+            )
+        if not target.active or target.merged_into_id:
+            raise ChartError("Merge into an account in use: bring it back first.")
+        if source.kind != target.kind:
+            raise ChartError(
+                f"{source.label} is {source.get_kind_display().lower()} and {target.label} is "
+                f"{target.get_kind_display().lower()}: an account merges only into one of the "
+                "same type."
+            )
+        if source.fund and target.fund and source.fund != target.fund:
+            raise ChartError(
+                f"{source.label} is kept in the {FUND_LABELS[source.fund].lower()} fund and "
+                f"{target.label} in the {FUND_LABELS[target.fund].lower()} fund: they cannot "
+                "be merged."
+            )
+        index = _index()
+        source_labels = sorted(a for a, acc in index.items() if acc.pk == source.pk)
+        target_labels = {a for a, acc in index.items() if acc.pk == target.pk}
+        banks = BankAccountSetup.objects.all()
+        if any(b.gl_account in source_labels for b in banks) and any(
+            b.gl_account in target_labels for b in banks
+        ):
+            raise ChartError(
+                "Both accounts are bank accounts in the books; each bank account keeps its own."
+            )
+        target_line = expense_category_of(target)
+        source_lines = [
+            c
+            for c in ExpenseCategory.objects.order_by("-active", "id")
+            if norm(f"{c.code} {c.name}") in source_labels
+        ]
+        for c in source_lines:
+            if target_line is None and c.active:
+                # The source's expense line becomes the target's: its
+                # invoices and budget lines come with it.
+                number, name = parse(target.label)
+                try:
+                    target_line = ops.apply_chart_change(
+                        c, code=number, name=name, active=None, actor=actor, request=request
+                    )
+                except ops.OperationsError as exc:
+                    raise ChartError(str(exc)) from exc
+            elif c.active:
+                # Both have one: the source's is switched off; its invoices keep
+                # it and report under the target through its label.
+                ops.apply_chart_change(
+                    c, code=None, name=None, active=False, actor=actor, request=request
+                )
+        for label in source_labels:
+            _write_through(label, target.label, actor=actor, request=request, expense=False)
+        if target.parent_id == source.pk:
+            target.parent = source.parent if source.parent_id != target.pk else None
+            target.updated_by, target.updated_at = _user(actor), timezone.now()
+            target.save()
+        for child in ChartAccount.objects.filter(parent=source).exclude(pk=target.pk):
+            child.parent = target
+            child.updated_by, child.updated_at = _user(actor), timezone.now()
+            child.save()
+        source.merged_into = target
+        source.active = False
+        source.updated_by, source.updated_at = _user(actor), timezone.now()
+        source.save()
+        _audit(
+            "chart.account_merged",
+            source,
+            actor,
+            request,
+            into_id=target.pk,
+            into_number=target.number or "",
+            into_name=target.name[:80],
+        )
+    return target
+
+
+def merge_choices(account: ChartAccount) -> list[ChartAccount]:
+    """The accounts ``account`` may be merged into: active, same type, a fund
+    that fits."""
+    return [
+        a
+        for a in choices(account.kind)
+        if a.pk != account.pk
+        and a.merged_into_id is None
+        and (not a.fund or not account.fund or a.fund == account.fund)
+    ]
+
+
+# --- The standard headings -----------------------------------------------------------------
+
+# Expense headings by number range (D-CHARTMERGE). The numbers below them are
+# the ones the books, the demo and the simulation already use (5100-5900
+# operating lines, 6100-6950 the books' fees, taxes and adjustments), so no
+# installed account is renumbered. Assets, liabilities, fund balance and
+# income are grouped by type on the page: their round numbers (1000 Operating
+# cash, 3000 the opening fund balance, 4000 Assessment income) are accounts
+# already.
+HEADINGS = (
+    ("5000", "Operating expenses", 5000, 5999),
+    ("6000", "Fees, taxes and adjustments", 6000, 6999),
+    ("7000", "Reserve expenditures", 7000, 7999),
+    ("8000", "Other expenses", 8000, 9999),
+)
+
+
+def _whole(number: str | None) -> int | None:
+    head = re.split(r"[.-]", number or "")[0]
+    return int(head) if head.isdigit() else None
+
+
+def _group(actor=SYSTEM, request=None) -> tuple[int, int]:
+    """Add each missing heading that has an account in its range and put every
+    account there without a parent under it. Never renumbers, never changes
+    a parent already set. Returns (headings added, accounts placed)."""
+    added = placed = 0
+    accounts = list(ChartAccount.objects.filter(kind=AccountKind.EXPENSE))
+    by_number = {a.number: a for a in ChartAccount.objects.exclude(number__isnull=True)}
+    for number, name, low, high in HEADINGS:
+        members = [
+            a
+            for a in accounts
+            if a.active
+            and a.merged_into_id is None
+            and a.parent_id is None
+            and a.number != number
+            and (n := _whole(a.number)) is not None
+            and low <= n <= high
+        ]
+        heading = by_number.get(number)
+        if heading is None:
+            if not members or _index().get(f"{number} {name}") is not None:
+                continue
+            heading = ChartAccount.objects.create(
+                number=number, name=name, kind=AccountKind.EXPENSE, updated_by=_user(actor)
+            )
+            by_number[number] = heading
+            added += 1
+        if heading.kind != AccountKind.EXPENSE or not heading.active or heading.parent_id:
+            continue
+        for a in members:
+            a.parent = heading
+            a.updated_by, a.updated_at = _user(actor), timezone.now()
+            a.save()
+            placed += 1
+    return added, placed
+
+
+def group(*, actor, request=None) -> tuple[int, int]:
+    """The board's "Group under the standard headings"."""
+    require(actor, "books.manage")
+    sync()
+    with transaction.atomic():
+        locks.lock(ChartAccount, 0)
+        added, placed = _group(actor, request)
+        record_event(
+            "chart.grouped",
+            actor=_user(actor),
+            request=request,
+            metadata={"headings": added, "accounts": placed},
+        )
+    return added, placed
+
+
 def reactivate(account: ChartAccount, *, actor, request=None) -> ChartAccount:
     require(actor, "books.manage")
     from ledger.books.models import GLCategory
@@ -683,6 +905,8 @@ def reactivate(account: ChartAccount, *, actor, request=None) -> ChartAccount:
         account = ChartAccount.objects.select_for_update().get(pk=account.pk)
         if account.active:
             return account
+        if account.merged_into_id:
+            raise ChartError(f"{account.label} was merged into {account.merged_into.label}.")
         if account.parent_id and not account.parent.active:
             raise ChartError("Bring back the account it sits under first.")
         account.active = True
