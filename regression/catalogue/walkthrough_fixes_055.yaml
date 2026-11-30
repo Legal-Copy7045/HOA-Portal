@@ -1,0 +1,17 @@
+# 0.54.0 walkthrough findings fixed in 0.55.0 (WT-001, WT-008, WT-011, WT-020, WT-024, WT-025)
+# and the assessment cap on every scheduled change of the monthly amount.
+- feature: "Who can do what: the staff page (every role) has the same heading as the residents' page and is part of Help"
+  since: "0.55"
+  match: ["^unit:core/tests/test_walkthrough_055.py::test_the_role_map_is_headed"]
+- feature: "Setup steps link Keys and connections only for those who may open it (the sysadmin); others are told whose page it is"
+  since: "0.55"
+  match: ["^unit:core/tests/test_walkthrough_055.py::test_the_setup_step_links_keys"]
+- feature: "The dashboard says what each waiting count counts (decisions needing your vote or approval; association items; items for your home)"
+  since: "0.55"
+  match: ["^unit:core/tests/test_walkthrough_055.py::test_the_dashboard_says"]
+- feature: "Chart of accounts: one folded group per type in type order, Add an account at the top"
+  since: "0.55"
+  match: ["^unit:core/tests/test_walkthrough_055.py::test_the_chart_of_accounts_is_folded"]
+- feature: "The Declaration's cap on yearly increases applies to a typed change of the monthly amount and to a restated budget (refused and audited above it); a budget compares with the amount scheduled for its first month"
+  since: "0.55"
+  match: ["^unit:ledger/tests/test_dues_schedule.py::test_(a_typed_change_above_the_cap|a_refused_typed_increase|a_restatement_above_the_cap|the_budget_cap_compares)"]
