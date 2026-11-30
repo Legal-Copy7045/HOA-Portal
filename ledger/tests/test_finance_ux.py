@@ -476,7 +476,8 @@ def test_dues_form_uses_a_month_picker_and_previews_the_charge(client, w):
     # Months in words, not the browser's month grid (D48).
     assert 'type="month"' not in page and '<select id="dperiod" name="period"' in page
     nxt = (TODAY.replace(day=1) + datetime.timedelta(days=32)).replace(day=1)
-    assert f'value="{nxt:%Y-%m}" selected>{nxt:%B %Y}</option>' in page
+    # Each month names the amount in effect for it (D146).
+    assert f'value="{nxt:%Y-%m}" selected>{nxt:%B %Y} ($75.00 each)</option>' in page
     assert "Will charge <strong>2 homes $75.00 each</strong>" in page
 
 

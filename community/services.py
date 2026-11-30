@@ -1516,7 +1516,8 @@ def set_rule(
         row.value, row.citation, row.notes = value, citation.strip()[:200], notes.strip()
         row.updated_by = _user(actor)
         row.save()
-        if key == "dues.monthly_cents" and value and int(value) > 0:
+        if key == "dues.monthly_cents":
+            # Blank or 0 records "no amount" from that month (posting stops).
             from django.utils import timezone
 
             from ledger.dues import DuesError
@@ -1524,7 +1525,7 @@ def set_rule(
 
             try:
                 dues_schedule_from_rule(
-                    amount_cents=int(value),
+                    amount_cents=max(int(value or 0), 0),
                     citation=row.citation,
                     effective_month=effective_month or timezone.localdate().replace(day=1),
                     actor=actor,

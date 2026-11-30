@@ -103,7 +103,8 @@ def amount_with_citation(year: int, month: int) -> tuple[int | None, str]:
     """(the monthly {term} per home in effect for the month, its citation)."""
     row = rate_for(year, month)
     if row is not None:
-        return row.amount_cents, row.citation
+        # 0 is "no amount" (the board cleared it on Community settings).
+        return (row.amount_cents or None), row.citation
     value, citation = rule_with_citation(DUES_RULE)
     return (int(value) if value else None), citation
 
@@ -184,8 +185,8 @@ def _record(
     resolution=None,
     request=None,
 ) -> AssessmentRate:
-    if not isinstance(amount_cents, int) or not 0 < amount_cents <= MAX_AMOUNT_CENTS:
-        raise DuesError("The monthly amount must be more than $0 and at most $100,000.")
+    if not isinstance(amount_cents, int) or not 0 <= amount_cents <= MAX_AMOUNT_CENTS:
+        raise DuesError("The monthly amount must be $0 to $100,000.")
     user = None if actor is SYSTEM else actor
     row = AssessmentRate.objects.create(
         amount_cents=amount_cents,
