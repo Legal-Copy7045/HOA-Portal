@@ -41,6 +41,19 @@ New
 - Masked copy of production for the test box; the test box keeps its own keys and only the SimpleFIN
   demo bridge.
 - A pack for an outside penetration tester.
+- Print and mail: PostGrid or DocuPost can print and post letters for you (off by default; the board
+  compares and chooses). Mailing costs go into the books; a collection notice's mailing cost goes on
+  the owner's account only where the collection policy allows it; PostGrid's monthly bill is compared
+  with the estimates, and a lower bill prepares an adjusting journal entry for approval (D155).
+- Collection notices: a copy is also emailed to owners who accepted email notice; the mailed letter
+  stays the official notice (D153).
+- Chart of accounts: merge one account into another, and add the standard expense headings (D152).
+- Work orders: Send Work Order to Vendor, a PDF by email, with every send kept.
+- Board agenda: schedule a board meeting with the ticked items in one step.
+- View as a person: on a test system, the board and manager see one person's side of the portal,
+  read-only (D154). Preview as owner on production is unchanged.
+- Elections: nominate named owners with their home, one row per co-owner.
+- New mailing: Preview makes a PDF of the letters to check before printing.
 
 Changed
 - Finance usability: one "Post all late fees" button at month close, unticked deposits with a running
@@ -52,6 +65,12 @@ Changed
   accounts folds by type on a phone with Add an account at the top.
 - Reconcile a bank statement opens the books' reconciliation for each bank account (the one the
   month close uses); the older single-total reconciliation page is gone.
+- Finance overview: one band per section with equal figure rows; In the bank shows every bank account,
+  newest figure first.
+- Menus and pages: My account under My home; BM and ARC tags beside owners on Homes and owners; month
+  and time boxes look like the other fields; a lighter keyboard focus ring; a slim Board / Owner
+  switch; Preview as owner says where the owner's payment panel would be; spacing on Settings.
+- Setup mode on a test system: written consents count only board members who have logins.
 
 ## 0.54.0 — 2026-11-30
 
