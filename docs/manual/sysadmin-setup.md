@@ -319,7 +319,7 @@ Reads a Stripe financial account (Stripe's money management, a storage account h
    - **Financial addresses** (the account's bank details; the portal keeps only the bank's name and the last four digits),
    - **Transactions** (money management; v2 Transactions),
    - **Account** (to read which Stripe account the key belongs to: the pin).
-   Leave every other right at **None**, above all outbound payments, outbound transfers, payouts, transfers and payment methods: never **Write** anywhere. (Stripe's labels move from time to time; if one is named differently, grant read on the financial accounts, their addresses and their transactions only.)
+   Leave every other right at **None**, above all outbound payments, outbound transfers, payouts, transfers and payment methods: never **Write** anywhere. Stripe's restricted-key guide says only that a `GET` needs **Read** on its resource; it does not list the money management labels, so if one is named differently, grant read on the financial accounts, their addresses and their transactions only. If a read is missing, the key's **View request logs** in the Dashboard (and the portal's test) shows which: Stripe answers that call with a permission error naming the right to add.
 2. On the connection's key page paste the key: `rk_test_...` on the test server (also in setup mode), `rk_live_...` only in production and never in setup mode. A full secret key (`sk_...`) is refused.
 3. **Test** reads the account id (the pin) and lists the financial accounts with their balances; nothing is moved, created or changed.
 4. Another board member approves it. A key for another Stripe account is refused; moving the pin needs two board members and 72 hours.

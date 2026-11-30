@@ -115,17 +115,38 @@ class TwoBridges:
         return 403, b""
 
 
-def _fa(fa_id, name, cents, *, livemode=False, insurance="eligible", currency="usd"):
-    """A v2 FinancialAccount as Stripe's docs show it (fictional values)."""
+# Stripe's documented example of a storage account's deposit insurance
+# (docs.stripe.com/api/v2/money-management/financial-accounts/object:
+# ``storage.deposit_insurance_eligibility`` is an array of ``{bank_name,
+# currencies, type}``, ``bank_name`` e.g. ``fifth_third``, ``type`` ``fdic`` or
+# ``fdic_passthrough``; present only with ``include[0]=storage.deposit_insurance_eligibility``).
+PASSTHROUGH = [{"bank_name": "fifth_third", "currencies": ["usd"], "type": "fdic_passthrough"}]
+
+
+def _fa(
+    fa_id, name, cents, *, livemode=False, insurance=PASSTHROUGH, currency="usd", status="open"
+):
+    """A v2 FinancialAccount in the shape of Stripe's documented example:
+
+        {"id": "fa_65NvTFNd...", "object": "v2.money_management.financial_account",
+         "balance": {"available": {"usd": {"value": 0, "currency": "usd"}},
+                     "inbound_pending": {...}, "outbound_pending": {...}},
+         "country": "US", "created": "2023-02-24T22:48:56.363Z",
+         "display_name": "Sample FinancialAccount", "livemode": true,
+         "metadata": null, "status": "open",
+         "storage": {"holds_currencies": ["usd"]}, "type": "storage"}
+
+    (fictional values)."""
     return {
         "id": fa_id,
         "object": "v2.money_management.financial_account",
         "display_name": name,
         "type": "storage",
-        "status": "open",
+        "status": status,
         "livemode": livemode,
+        "metadata": None,
         "created": "2026-01-05T12:00:00.000Z",
-        "country": "us",
+        "country": "US",
         "storage": {
             "holds_currencies": [currency],
             "deposit_insurance_eligibility": insurance,
@@ -138,18 +159,31 @@ def _fa(fa_id, name, cents, *, livemode=False, insurance="eligible", currency="u
     }
 
 
-def _txn(txn_id, cents, day, *, status="posted", pending=0, livemode=False):
+def _txn(txn_id, cents, day, *, status="posted", pending=0, livemode=False, currency="usd"):
+    """A v2 Transaction in the shape of Stripe's documented example:
+
+        {"id": "trxn_65NygiBH...", "object": "v2.money_management.transaction",
+         "amount": {"value": -1000, "currency": "usd"},
+         "balance_impact": {"available": {"value": -1000, "currency": "usd"},
+                            "inbound_pending": {"value": 0, "currency": "usd"},
+                            "outbound_pending": {"value": 0, "currency": "usd"}},
+         "category": "outbound_transfer", "created": "2023-03-24T22:06:37.343Z",
+         "financial_account": "fa_65Nvnn...", "flow": {..., "type": "outbound_transfer"},
+         "livemode": true, "status": "posted",
+         "status_transitions": {"posted_at": "2023-03-24T22:06:35.409Z", "void_at": null}}
+
+    (fictional values; money out is negative, money in positive)."""
     at = timezone.make_aware(datetime.datetime.combine(day, datetime.time(15)))
     stamp = at.astimezone(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%S.000Z")
     impact = {
-        "available": {"value": cents if status == "posted" else 0, "currency": "usd"},
-        "inbound_pending": {"value": pending if pending > 0 else 0, "currency": "usd"},
-        "outbound_pending": {"value": pending if pending < 0 else 0, "currency": "usd"},
+        "available": {"value": cents if status == "posted" else 0, "currency": currency},
+        "inbound_pending": {"value": pending if pending > 0 else 0, "currency": currency},
+        "outbound_pending": {"value": pending if pending < 0 else 0, "currency": currency},
     }
     return {
         "id": txn_id,
         "object": "v2.money_management.transaction",
-        "amount": {"value": cents if status == "posted" else pending, "currency": "usd"},
+        "amount": {"value": cents if status == "posted" else pending, "currency": currency},
         "balance_impact": impact,
         "category": "received_credit" if cents > 0 else "outbound_payment",
         "description": "Assessment deposit" if cents > 0 else "Landscaping vendor",
@@ -157,7 +191,11 @@ def _txn(txn_id, cents, day, *, status="posted", pending=0, livemode=False):
         "livemode": livemode,
         "status": status,
         "created": stamp,
-        "status_transitions": {"posted_at": stamp if status == "posted" else None},
+        "flow": None,
+        "status_transitions": {
+            "posted_at": stamp if status == "posted" else None,
+            "void_at": stamp if status == "void" else None,
+        },
     }
 
 
@@ -171,8 +209,9 @@ class FakeStripe:
         self.live = False
         self.accounts = [
             _fa("fa_TESTONLYoperating", "Operating", 1_234_567),
-            _fa("fa_TESTONLYreserve", "Reserve", 9_900_00, insurance="not_eligible"),
+            _fa("fa_TESTONLYreserve", "Reserve", 9_900_00, insurance=[]),
         ]
+        self.addresses = {}  # financial account -> FinancialAddress rows (default: one)
         self.txns = {
             "fa_TESTONLYoperating": [
                 _txn("trxn_TESTONLY001", 45_000, today - datetime.timedelta(days=3)),
@@ -184,14 +223,46 @@ class FakeStripe:
             "fa_TESTONLYreserve": [],
         }
 
-    def _page(self, rows, path, query, size=2):
+    def _page(self, rows, path, query, size=2, absolute=False):
+        """A v2 list page: ``data``, ``next_page_url`` (null on the last
+        page) and ``previous_page_url``; the page token is ``page``."""
         start = int(query.get("page", ["0"])[0])
         body = {"data": rows[start : start + size], "next_page_url": None}
+        body["previous_page_url"] = None
         if start + size < len(rows):
             rest = {k: v[0] for k, v in query.items() if k != "page"}
             rest["page"] = str(start + size)
-            body["next_page_url"] = f"{path}?{urllib.parse.urlencode(rest)}"
+            nxt = f"{path}?{urllib.parse.urlencode(rest)}"
+            body["next_page_url"] = f"https://api.stripe.com{nxt}" if absolute else nxt
         return body
+
+    def _address(self, fa):
+        """A FinancialAddress in the shape of Stripe's documented list
+        example (``bank_account.aba`` with ``account_number``,
+        ``routing_number``, ``bank_name`` and ``last4``), fictional values."""
+        four = "4321" if fa.endswith("operating") else "8765"
+        return {
+            "id": "finaddr_TESTONLY" + four,
+            "object": "v2.money_management.financial_address",
+            "type": "bank_account",
+            "bank_account": {
+                "type": "aba",
+                "currency": "usd",
+                "country": "us",
+                "aba": {
+                    "account_number": ACCOUNT_NUMBER[:-4] + four,
+                    "routing_number": ROUTING,
+                    "bank_name": "Example Partner Bank (fictional)",
+                    "last4": four,
+                    "account_holder_name": "Oak Creek Farms HOA (fictional)",
+                },
+            },
+            "financial_account": fa,
+            "status": "active",
+            "created": "2026-01-05T12:00:00.000Z",
+            "settlement_currency": "usd",
+            "livemode": self.live,
+        }
 
     def __call__(self, url, headers):
         parts = urllib.parse.urlsplit(url)
@@ -206,34 +277,26 @@ class FakeStripe:
             self.rate_limit_once = False
             return 429, b"", {"Retry-After": "1"}
         query = urllib.parse.parse_qs(parts.query)
+        # Every v2 call names the documented version; v1 keeps the payments one.
+        if parts.path.startswith("/v2/"):
+            assert headers.get("Stripe-Version") == "2026-11-18.endive"
+            assert 1 <= int(query.get("limit", ["10"])[0]) <= 20
+        else:
+            assert headers.get("Stripe-Version") == stripe_fa.V1_API_VERSION
         if parts.path == "/v1/account":
             body = {"id": ACCT, "object": "account"}
         elif parts.path == "/v2/money_management/financial_accounts":
+            assert query["include[0]"] == ["storage.deposit_insurance_eligibility"]
             rows = [dict(a, livemode=self.live) for a in self.accounts]
-            body = self._page(rows, parts.path, query, size=1)
+            # Without ``statuses`` closed accounts are not returned (the docs).
+            rows = [a for a in rows if a["status"] != "closed"]
+            body = self._page(rows, parts.path, query, size=1, absolute=True)
         elif parts.path == "/v2/money_management/financial_addresses":
             fa = query["financial_account"][0]
-            four = "4321" if fa.endswith("operating") else "8765"
-            body = {
-                "data": [
-                    {
-                        "id": "finaddr_TESTONLY",
-                        "financial_account": fa,
-                        "livemode": self.live,
-                        "credentials": {
-                            "type": "us_bank_account",
-                            "us_bank_account": {
-                                "bank_name": "Example Partner Bank (fictional)",
-                                "routing_number": ROUTING,
-                                "account_number": ACCOUNT_NUMBER[:-4] + four,
-                                "last4": four,
-                            },
-                        },
-                    }
-                ],
-                "next_page_url": None,
-            }
+            rows = self.addresses.get(fa, [self._address(fa)])
+            body = {"data": rows, "next_page_url": None, "previous_page_url": None}
         elif parts.path == "/v2/money_management/transactions":
+            assert "created_gte" not in query and query["created[gte]"][0].endswith("Z")
             rows = [dict(t, livemode=self.live) for t in self.txns[query["financial_account"][0]]]
             body = self._page(rows, parts.path, query)
         else:
@@ -439,7 +502,7 @@ def test_stripe_accounts_balances_last_four_and_insurance_note(stripe):
         "USD",
         1_234_567,
     )
-    assert op.note == "Deposit insurance: eligible (as Stripe reports it)"
+    assert op.note == ("Deposit insurance: FDIC pass-through at Fifth Third (as Stripe reports it)")
     assert by_id["fa_TESTONLYreserve"].note.startswith("Deposit insurance: not eligible")
     # Two pages of accounts were read (pagination by next_page_url).
     pages = [p for p, _ in stripe.calls if p.endswith("/financial_accounts")]
@@ -491,6 +554,70 @@ def test_stripe_pages_are_followed_on_the_same_path_only(stripe, monkeypatch):
     monkeypatch.setattr(stripe_fa, "transport", evil)
     with pytest.raises(StripeFAError):
         stripe_fa.fetch(STRIPE_KEY, balances_only=True)
+
+
+def test_stripe_next_page_url_to_another_path_is_refused(stripe, monkeypatch):
+    def sideways(url, headers):
+        body = {"data": [], "next_page_url": "/v2/money_management/financial_addresses?page=x"}
+        return 200, json.dumps(body).encode(), {}
+
+    monkeypatch.setattr(stripe_fa, "transport", sideways)
+    with pytest.raises(StripeFAError):
+        stripe_fa.fetch(STRIPE_KEY, balances_only=True)
+
+
+def test_stripe_only_open_us_dollar_accounts_are_listed(stripe):
+    stripe.accounts += [
+        _fa("fa_TESTONLYopening", "Opening", 0, status="pending"),
+        _fa("fa_TESTONLYeuros", "Euros", 500, currency="eur"),
+        _fa("fa_TESTONLYclosed", "Closed", 0, status="closed"),
+    ]
+    snap = stripe_fa.fetch(STRIPE_KEY, balances_only=True)
+    assert {a.external_id for a in snap.accounts} == {
+        "fa_TESTONLYoperating",
+        "fa_TESTONLYreserve",
+    }
+
+
+def test_stripe_insurance_note_needs_the_included_field(stripe):
+    stripe.accounts[0]["storage"]["deposit_insurance_eligibility"] = None
+    stripe.accounts[1]["storage"]["deposit_insurance_eligibility"] = [
+        {"bank_name": "fifth_third", "currencies": ["usd"], "type": "fdic"},
+        {"bank_name": "fifth_third", "currencies": ["eur"], "type": "fdic_passthrough"},
+    ]
+    by_id = {a.external_id: a for a in stripe_fa.fetch(STRIPE_KEY, balances_only=True).accounts}
+    assert by_id["fa_TESTONLYoperating"].note == ""
+    assert by_id["fa_TESTONLYreserve"].note == (
+        "Deposit insurance: FDIC (deposit account) at Fifth Third (as Stripe reports it)"
+    )
+
+
+def test_stripe_address_last_four_from_the_active_aba_address(stripe):
+    archived = stripe._address("fa_TESTONLYoperating")
+    archived.update(status="archived")
+    archived["bank_account"]["aba"]["last4"] = "1111"
+    active = stripe._address("fa_TESTONLYoperating")
+    del active["bank_account"]["aba"]["last4"]  # the object reference does not list it
+    active["bank_account"]["aba"]["account_number"] = "000555502468"
+    stripe.addresses["fa_TESTONLYoperating"] = [archived, active]
+    by_id = {a.external_id: a for a in stripe_fa.fetch(STRIPE_KEY, balances_only=True).accounts}
+    assert by_id["fa_TESTONLYoperating"].last_four == "2468"
+    assert by_id["fa_TESTONLYoperating"].org_name == "Example Partner Bank (fictional)"
+
+
+def test_stripe_lines_skip_other_currencies_accounts_and_ids(stripe):
+    today = timezone.localdate()
+    other_fa = _txn("trxn_TESTONLY006", 700, today)
+    other_fa["financial_account"] = "fa_TESTONLYreserve"
+    stripe.txns["fa_TESTONLYoperating"] = [
+        _txn("trxn_TESTONLY001", 45_000, today),
+        _txn("trxn_TESTONLY007", 300, today, currency="eur"),
+        _txn("notatrxn_TESTONLY", 200, today),
+        other_fa,
+    ]
+    (account,) = stripe_fa.fetch(STRIPE_KEY, account_ids=("fa_TESTONLYoperating",)).accounts
+    assert [x.bank_id for x in account.lines] == ["stripe:trxn_TESTONLY001"]
+    assert account.skipped == 3
 
 
 def test_stripe_test_and_live_mode_rules(settings, stripe):
@@ -695,6 +822,6 @@ def test_the_bank_connections_page_lists_each_connection(client, w):
     page = client.get(reverse("bank_connect")).content.decode()
     for name in ("SimpleFIN", "Second bank", "Stripe treasury"):
         assert name in page
-    assert "Deposit insurance: eligible" in page and "··4321" in page
+    assert "Deposit insurance: FDIC pass-through" in page and "··4321" in page
     feed_page = client.get(reverse("bank_feed")).content.decode()
     assert "Stripe treasury" in feed_page

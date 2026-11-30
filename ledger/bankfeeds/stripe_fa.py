@@ -1,29 +1,40 @@
 """Stripe financial accounts as a bank connection (D146): read-only.
 
-A Stripe financial account (Stripe's money management / Treasury: a
-``storage`` financial account that holds the association's money, eligible
-for pass-through deposit insurance where Stripe says so) is read like a bank
+A Stripe financial account (Stripe's money management: a ``storage``
+financial account that holds the association's money) is read like a bank
 account: its accounts, their balances, and their posted transactions. The
-calls, all ``GET`` on ``https://api.stripe.com`` (the v2 money management
-API, a preview version pinned in ``API_VERSION``):
+calls, all ``GET`` on ``https://api.stripe.com`` with the ``Stripe-Version``
+header every v2 request must carry (``API_VERSION``). Checked against
+Stripe's API reference (docs.stripe.com/api/v2/money-management, read
+2026-11-30):
 
-* ``/v2/money_management/financial_accounts``: the accounts (id ``fa_...``,
-  ``display_name``, ``status``, ``type``, ``storage.holds_currencies``,
-  ``balance.available`` keyed by currency as ``{"value", "currency"}`` in
-  minor units, and the deposit-insurance eligibility when Stripe gives it);
+* ``/v2/money_management/financial_accounts?include[0]=storage.deposit_insurance_eligibility``:
+  the accounts (``id`` ``fa_...``, ``display_name``, ``status`` one of
+  ``open``/``pending``/``closed`` (closed ones are not listed unless asked),
+  ``type`` ``storage``/``other``, ``storage.holds_currencies``,
+  ``balance.available`` keyed by lowercase currency as ``{"value",
+  "currency"}`` in minor units; ``storage.deposit_insurance_eligibility`` is
+  an array of ``{bank_name, currencies, type}`` with ``type`` ``fdic`` or
+  ``fdic_passthrough``, given only when included). ``limit`` is 1-20;
 * ``/v2/money_management/financial_addresses?financial_account=fa_...``:
-  the account's bank address, of which only the bank's name and the LAST
-  FOUR digits of the ABA account number are kept (never the full account or
-  routing number);
-* ``/v2/money_management/transactions?financial_account=fa_...``: posted
-  transactions since a date. A transaction is posted when only
-  ``balance_impact.available`` moved; that signed amount (minor units) is
-  the line's amount, positive for money in. Stripe's id (``trxn_...``) is
-  the bank id, so a line is stored once;
+  the account's bank address (``finaddr_...``, ``status`` ``active`` /
+  ``pending`` / ``archived`` / ``failed``); of
+  ``bank_account.aba`` only ``bank_name`` and the LAST FOUR digits
+  (``last4``, else the end of ``account_number``) are kept, never the full
+  account or routing number;
+* ``/v2/money_management/transactions?financial_account=fa_...&created[gte]=...``:
+  transactions (``trxn_...``). ``status`` is ``pending`` (an inbound or
+  outbound pending impact), ``posted`` (only ``balance_impact.available``
+  moved) or ``void``. A posted line's amount is the signed
+  ``balance_impact.available.value`` in minor units (Stripe's examples:
+  ``-1000`` for an outbound transfer, ``1000`` for a received credit), dated
+  ``status_transitions.posted_at``. Stripe's id is the bank id, so a line is
+  stored once;
 * ``/v1/account``: which Stripe account the key belongs to (the pin).
 
-v2 lists page with ``next_page_url`` (followed on the same path only, at most
-``MAX_PAGES``); a 429 is retried a few times after a short pause.
+v2 lists page with ``next_page_url`` (null on the last page; followed on the
+same host and path only, at most ``MAX_PAGES``); a 429 is retried a few
+times after a short pause.
 
 Never: a POST, a payment, a transfer, a payout or anything else that moves
 money. This module has no function that sends anything but a GET (a test
@@ -68,13 +79,14 @@ logger = logging.getLogger(__name__)
 
 API_HOST = "api.stripe.com"
 API_BASE = f"https://{API_HOST}"
-# The v2 money management API is versioned by preview releases.
-API_VERSION = "2026-10-28.preview"
+# Every v2 request names its version (Stripe's v2 overview); the money
+# management reference shows the current release, not a preview.
+API_VERSION = "2026-11-18.endive"
 V1_API_VERSION = "2026-08-26.dahlia"  # the payments client's version, for /v1/account
 TIMEOUT_SECONDS = 15
 MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 MAX_PAGES = 50
-PAGE_SIZE = 100
+PAGE_SIZE = 20  # the financial accounts list allows 1-20; the others name no range
 MAX_ACCOUNTS = 50
 RETRIES_429 = 2
 RETRY_PAUSE_MAX = 5.0
@@ -82,6 +94,8 @@ WINDOW_DAYS = 90
 CURRENCY = "usd"
 KEY_RE = re.compile(r"^rk_(test|live)_[A-Za-z0-9]{10,247}$")
 _ID = re.compile(r"^fa_[A-Za-z0-9_]{4,250}$")
+_TXN_ID = re.compile(r"^trxn_[A-Za-z0-9_]{4,250}$")
+INCLUDE_INSURANCE = "storage.deposit_insurance_eligibility"
 _PATHS = (
     "/v1/account",
     "/v2/money_management/financial_accounts",
@@ -253,6 +267,21 @@ def _get(key: str, url: str) -> dict:
     return data
 
 
+def _next_url(nxt: str, path: str) -> str:
+    """The next page: Stripe's ``next_page_url``, relative or absolute (the
+    docs show neither), on api.stripe.com and the same path only."""
+    parts = urllib.parse.urlsplit(nxt)
+    if parts.scheme or parts.netloc:
+        url = nxt
+    elif nxt.startswith("/"):
+        url = f"{API_BASE}{nxt}"
+    else:
+        raise StripeFAError("bad_response")
+    if not _url_ok(url) or urllib.parse.urlsplit(url).path != path:
+        raise StripeFAError("bad_response")  # never followed to another place
+    return url
+
+
 def _check_mode(obj: dict, live: bool) -> None:
     mode = obj.get("livemode")
     if isinstance(mode, bool) and mode != live:
@@ -277,10 +306,7 @@ def _list(key: str, path: str, params: dict) -> list[dict]:
         nxt = data.get("next_page_url")
         if not nxt or not isinstance(nxt, str):
             return rows
-        nxt_parts = urllib.parse.urlsplit(nxt)
-        if nxt_parts.scheme or nxt_parts.netloc or nxt_parts.path != path:
-            raise StripeFAError("bad_response")  # never followed to another place
-        url = f"{API_BASE}{nxt}"
+        url = _next_url(nxt, path)
     return rows  # a cap: the rest is read on the next sync
 
 
@@ -343,18 +369,40 @@ def _rfc3339(day: datetime.date) -> str:
     return local.astimezone(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+_SCHEMES = {
+    "fdic": "FDIC (deposit account)",
+    "fdic_passthrough": "FDIC pass-through",
+}
+
+
 def _insurance(row: dict) -> str:
-    """Deposit-insurance eligibility, as a short note for the board."""
-    raw = row.get("deposit_insurance_eligibility")
+    """Deposit-insurance eligibility, as a short note for the board:
+    ``storage.deposit_insurance_eligibility``, an array of ``{bank_name,
+    currencies, type}`` (only the US-dollar entries count)."""
     storage = row.get("storage") if isinstance(row.get("storage"), dict) else {}
-    if raw is None:
-        raw = storage.get("deposit_insurance_eligibility")
-    if isinstance(raw, dict):
-        raw = raw.get("status") or raw.get("eligibility") or raw.get("type")
-    word = clean_text(raw, 40).replace("_", " ").lower()
-    if not word or not re.fullmatch(r"[a-z ]{1,40}", word):
+    entries = storage.get("deposit_insurance_eligibility")
+    if not isinstance(entries, list):
         return ""
-    return f"Deposit insurance: {word} (as Stripe reports it)"
+    found = []
+    for entry in entries[:10]:
+        if not isinstance(entry, dict):
+            continue
+        currencies = entry.get("currencies")
+        if not isinstance(currencies, list) or CURRENCY not in [
+            str(c).lower() for c in currencies if isinstance(c, str)
+        ]:
+            continue
+        scheme = _SCHEMES.get(str(entry.get("type") or ""))
+        if not scheme:
+            continue
+        bank = clean_text(entry.get("bank_name"), 40).replace("_", " ").lower()
+        if bank and re.fullmatch(r"[a-z0-9 ]{1,40}", bank):
+            scheme = f"{scheme} at {bank.title()}"
+        if scheme not in found:
+            found.append(scheme)
+    if not found:
+        return "Deposit insurance: not eligible (as Stripe reports it)"
+    return f"Deposit insurance: {', '.join(found)} (as Stripe reports it)"
 
 
 def _currencies(row: dict) -> list[str]:
@@ -373,23 +421,28 @@ class Address:
     last_four: str
 
 
-def _address(row: dict) -> Address | None:
-    creds = row.get("credentials") if isinstance(row.get("credentials"), dict) else {}
-    us = creds.get("us_bank_account") if isinstance(creds.get("us_bank_account"), dict) else {}
-    four = last_four(us.get("last4") or us.get("account_number_last4") or "")
-    if not us:
+def _address(row: dict, fa: str) -> Address | None:
+    """``bank_account.aba`` of an active FinancialAddress of ``fa``."""
+    if row.get("financial_account") not in (None, fa):
         return None
-    # Only the last four and the bank's name: the routing and account numbers
-    # in the answer are never kept.
-    return Address(clean_description(us.get("bank_name"), 80), four)
+    if str(row.get("status") or "active").lower() != "active":
+        return None
+    bank = row.get("bank_account") if isinstance(row.get("bank_account"), dict) else {}
+    aba = bank.get("aba") if isinstance(bank.get("aba"), dict) else {}
+    if not aba:
+        return None
+    # Only the last four and the bank's name: the routing and full account
+    # numbers in the answer are never kept.
+    four = last_four(aba.get("last4") or aba.get("account_number") or "")
+    return Address(clean_description(aba.get("bank_name"), 80), four)
 
 
 def _account(row: dict, address: Address | None) -> Account | None:
     external = clean_text(row.get("id"), 255)
     if not _ID.match(external):
         return None
-    if str(row.get("status") or "open").lower() == "closed":
-        return None
+    if str(row.get("status") or "").lower() != "open":
+        return None  # pending (being opened) or closed
     if CURRENCY not in _currencies(row):
         return None  # the association books in US dollars
     balance = row.get("balance") if isinstance(row.get("balance"), dict) else {}
@@ -397,7 +450,7 @@ def _account(row: dict, address: Address | None) -> Account | None:
         cents = _amount(balance.get("available"))
     except StripeFAError:
         cents = None
-    name = clean_description(row.get("display_name") or row.get("description"), 80)
+    name = clean_description(row.get("display_name"), 80)
     return Account(
         external_id=external,
         name=name or "Stripe financial account",
@@ -409,36 +462,35 @@ def _account(row: dict, address: Address | None) -> Account | None:
     )
 
 
-def _line(row: dict) -> tuple[str, TransactionInfo | None]:
-    """("posted", line), ("pending", None) or ("skipped", None)."""
+def _line(row: dict, fa: str = "") -> tuple[str, TransactionInfo | None]:
+    """("posted", line), ("pending", None) or ("skipped", None).
+
+    Stripe: ``pending`` while an inbound or outbound pending impact is
+    non-zero, ``posted`` once only ``balance_impact.available`` moved (the
+    signed amount), ``void`` when nothing moved."""
     status = str(row.get("status") or "").lower()
-    if status in ("pending", "") and not row.get("balance_impact"):
+    if status == "pending":
         return "pending", None
-    if status == "void":
+    if status != "posted":
+        return "skipped", None  # void, or a status Stripe may add later
+    if fa and row.get("financial_account") not in (None, fa):
+        return "skipped", None
+    bank_id = clean_text(row.get("id"), BANK_ID_MAX - 7)
+    if not _TXN_ID.match(bank_id):
         return "skipped", None
     impact = row.get("balance_impact") if isinstance(row.get("balance_impact"), dict) else {}
     try:
-        pending = (_amount(impact.get("inbound_pending")) or 0) or (
-            _amount(impact.get("outbound_pending")) or 0
-        )
         posted = _amount(impact.get("available"))
-        if posted is None and status == "posted":
-            posted = _amount(row.get("amount"))
     except StripeFAError:
         return "skipped", None
-    if status == "pending" or (pending and not posted):
-        return "pending", None
-    if posted is None or status not in ("posted", ""):
-        return "skipped", None
+    if not posted:
+        return "skipped", None  # another currency, or nothing moved
     transitions = row.get("status_transitions")
     at = _moment(transitions.get("posted_at")) if isinstance(transitions, dict) else None
     at = at or _moment(row.get("created"))
-    bank_id = clean_text(row.get("id"), BANK_ID_MAX - 7)
-    if at is None or not bank_id:
+    if at is None:
         return "skipped", None
     words = [row.get("description"), row.get("category")]
-    flow = row.get("flow") if isinstance(row.get("flow"), dict) else {}
-    words.append(flow.get("type"))
     text = " - ".join(clean_text(str(w).replace("_", " "), 200) for w in words if w)
     line = TransactionInfo(
         f"stripe:{bank_id}",
@@ -481,7 +533,11 @@ def fetch(
     if problem:
         raise StripeFAError(problem)
     snap = Snapshot()
-    rows = _list(key, "/v2/money_management/financial_accounts", {"limit": PAGE_SIZE})
+    rows = _list(
+        key,
+        "/v2/money_management/financial_accounts",
+        {"include[0]": INCLUDE_INSURANCE, "limit": PAGE_SIZE},
+    )
     wanted = set(account_ids)
     for row in rows[:MAX_ACCOUNTS]:
         fa = clean_text(row.get("id"), 255)
@@ -492,9 +548,9 @@ def fetch(
         addresses = _list(
             key,
             "/v2/money_management/financial_addresses",
-            {"financial_account": fa, "limit": 10},
+            {"financial_account": fa, "limit": PAGE_SIZE},
         )
-        address = next((a for a in map(_address, addresses) if a and a.last_four), None)
+        address = next((a for a in (_address(r, fa) for r in addresses) if a and a.last_four), None)
         account = _account(row, address)
         if account is None:
             continue
@@ -508,9 +564,9 @@ def fetch(
         for txn in _list(
             key,
             "/v2/money_management/transactions",
-            {"financial_account": fa, "created_gte": _rfc3339(since), "limit": PAGE_SIZE},
+            {"financial_account": fa, "created[gte]": _rfc3339(since), "limit": PAGE_SIZE},
         ):
-            what, line = _line(txn)
+            what, line = _line(txn, fa)
             if what == "pending":
                 account.pending += 1
             elif what == "skipped" or line is None:
