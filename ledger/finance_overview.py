@@ -797,12 +797,23 @@ def _in_bank_summary(bank, fund, reserve_tile, request) -> dict:
     the fund strip and the reserve against its minimum; one sentence."""
     from core.templatetags.portal import cents
 
+    rows = (bank or {}).get("accounts") or []
+    known = [a for a in rows if a["bank"]]
+    every_from_bank = bool(known) and all(a["from_bank"] for a in known)
     if bank and bank.get("total"):
-        sentence = f"The bank reports {cents(bank['total']['cents'])} across our accounts."
-    elif bank and bank.get("accounts"):
-        known = [a for a in bank["accounts"] if a["bank"]]
-        if known:
+        total = cents(bank["total"]["cents"])
+        sentence = (
+            f"The bank reports {total} across our accounts."
+            if every_from_bank
+            else f"{total} across our accounts, each from its newest figure."
+        )
+    elif rows:
+        if known and every_from_bank:
             sentence = f"The bank reports {cents(known[0]['bank'].cents)} in {known[0]['name']}."
+        elif known:
+            sentence = (
+                f"{cents(known[0]['bank'].cents)} in {known[0]['name']}: {known[0]['bank_label']}."
+            )
         else:
             sentence = "No balance from the bank yet: connect the feed or import a statement."
     elif policy.can(request.user, "books.view") and features.enabled("books", request):
