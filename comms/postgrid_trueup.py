@@ -127,7 +127,8 @@ def record(*, month, bill_cents: int, bill_file=None, actor, request=None) -> Po
                     "difference can be entered as PostGrid's invoice."
                 )
             # A month entered again after a correction gets its own number.
-            earlier = PostGridTrueUp.objects.filter(month=month, reverses__isnull=True).count()
+            with system_access("postgrid true-up"):
+                earlier = PostGridTrueUp.objects.filter(month=month, reverses__isnull=True).count()
             number = f"PG-BILL-{month:%Y-%m}" + (f"-{earlier + 1}" if earlier else "")
             try:
                 invoice = ops.create_invoice(
@@ -272,15 +273,21 @@ def reverse(row: PostGridTrueUp, *, reason: str, actor, request=None) -> PostGri
             raise TrueUpError("Only the month's entry in force can be corrected.")
         # BUG-006 (0.55.0 full check): what the entry posted must be undone
         # first, or a re-entered month would count it twice.
-        if row.invoice_id and row.invoice.state not in ("rejected", "void"):
-            raise TrueUpError(
-                f"Reject or void its invoice {row.invoice.number} in invoice approval first, "
-                "then correct this entry."
-            )
+        if row.invoice_id:
+            from operations.models import Invoice
+
+            invoice = Invoice.objects.get(pk=row.invoice_id)  # its state now
+            if invoice.state not in ("rejected", "void"):
+                raise TrueUpError(
+                    f"Reject or void its invoice {invoice.number} in invoice approval first, "
+                    "then correct this entry."
+                )
         if row.journal_entry_id:
             from ledger.books import adjustments
+            from ledger.models_adjustments import JournalEntry
 
-            if adjustments.status(row.journal_entry) not in ("refused", "withdrawn"):
+            entry = JournalEntry.objects.get(pk=row.journal_entry_id)  # its decision now
+            if adjustments.status(entry) not in ("refused", "withdrawn"):
                 raise TrueUpError(
                     "Refuse its adjusting journal entry first (or reverse it if it was "
                     "approved), then correct this entry."

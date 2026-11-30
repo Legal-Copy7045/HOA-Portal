@@ -174,7 +174,14 @@ _SPECS = [
     _spec("invite.resent", "Invitation re-sent", "person_id", "reminder"),
     _spec("invite.revoked", "Invitation revoked", "person_id"),
     _spec("invite.sent", "Invitation email sent", "person_id", "send_count", "reminder"),
-    _spec("invite.accepted", "Invitation accepted", "person_id", "setup_again", "channel"),
+    _spec(
+        "invite.accepted",
+        "Invitation accepted",
+        "person_id",
+        "setup_again",
+        "channel",
+        "printed_by",
+    ),
     # Roll-out (0.55): ids and counts only, never a name, address or code.
     _spec("invite.opened", "Invitation link or code first opened", "person_id", "channel"),
     _spec(
@@ -185,7 +192,13 @@ _SPECS = [
         "capped",
         "reminder",
     ),
-    _spec("invite.letters_printed", "Printed invitation letters made", "count", "skipped"),
+    _spec(
+        "invite.letters_printed",
+        "Printed invitation letters made",
+        "count",
+        "skipped",
+        "person_ids",
+    ),
     _spec("invite.letters_mailed", "Printed invitation letters recorded as mailed", "count"),
     _spec(
         "invite.code_refused",
@@ -653,6 +666,7 @@ _SPECS = [
         "send_id",
         "owner_contact_included",
         "typed_address",
+        "address_hash",
         "saved_to_vendor",
     ),
     _spec("invoice.entered", "Invoice entered", "amount_cents"),

@@ -220,7 +220,7 @@ def test_a_correction_waits_until_its_invoice_is_rejected_and_reentry_works(w, s
     first = trueup.record(month=_this_month(), bill_cents=200, actor=w["board"])
     with pytest.raises(trueup.TrueUpError, match="Reject or void its invoice"):
         trueup.reverse(first, reason="Wrong total", actor=w["board"])
-    ops.reject(first.invoice, note="Wrong total", actor=w["board2"])
+    ops.INVOICE.apply(first.invoice, "void", actor=w["board2"], note="Wrong total")
     trueup.reverse(first, reason="Wrong total", actor=w["board"])
     again = trueup.record(month=_this_month(), bill_cents=250, actor=w["board"])
     assert again.invoice.number == f"PG-BILL-{_this_month():%Y-%m}-2"

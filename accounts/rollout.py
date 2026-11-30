@@ -629,7 +629,7 @@ def print_letters(person_ids, *, actor, request=None) -> tuple[bytes, int]:
             metadata={
                 "count": len(letters),
                 "skipped": len(wanted) - len(letters),
-                "person_ids": [x["entry"]["person"].pk for x in letters],
+                "person_ids": ",".join(str(x["entry"]["person"].pk) for x in letters),
             },
         )
     return data, len(letters)

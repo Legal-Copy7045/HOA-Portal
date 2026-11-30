@@ -371,6 +371,12 @@ def test_a_sellers_open_case_never_counts_toward_the_buyers_notices(w):
     _policy(w["board"])
     _owe(w, w["lot_a"], 120)
     case = services.open_case(lot=w["lot_a"], actor=w["board"])
+    # Opened while the seller owned the home (before the sale below).
+    from django.utils import timezone as tz
+
+    CollectionCase.objects.unscoped("t").filter(pk=case.pk).update(
+        opened_at=tz.now() - datetime.timedelta(days=90)
+    )
     _letter(case, LetterKind.FIRST, 80, w["board"])
     _letter(case, LetterKind.SECOND, 60, w["board"])
     community.transfer_lot(

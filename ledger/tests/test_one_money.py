@@ -222,11 +222,15 @@ def test_reconcile_with_one_account_goes_to_its_page(client, w):  # noqa: F811
     )
 
 
-def test_reconcile_is_for_accounting_managers_only(client, w):  # noqa: F811
+def test_reconcile_is_read_by_the_books_readers_and_changed_by_no_auditor(client, w):  # noqa: F811
+    # 0.55.0 full check (PAGE-2098): the auditor reads it, like the books'
+    # per-account pages it links to; owners never.
     features.set_feature("books", True, actor=SYSTEM)
-    for user in (w["owner"], w["auditor"]):
-        client.force_login(user)
-        assert client.get(reverse("reconcile")).status_code in (403, 404)
+    client.force_login(w["owner"])
+    assert client.get(reverse("reconcile")).status_code in (403, 404)
+    client.force_login(w["auditor"])
+    assert client.get(reverse("reconcile")).status_code == 200
+    assert client.post(reverse("reconcile"), {"statement_date": "2026-10-31"}).status_code == 403
 
 
 def test_past_reconciliations_stay_readable_on_accounting(client, w):  # noqa: F811

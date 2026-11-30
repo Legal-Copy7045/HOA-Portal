@@ -326,7 +326,7 @@ def test_a_letter_holds_a_working_single_use_code(client, board, paper_on, monke
     assert len(told) == 1 and "printed invitation letter" in told[0][0][0]
     assert str(paperless.pk) in told[0][0][2]
     printed = AuditEvent.objects.get(action="invite.letters_printed")
-    assert printed.metadata["person_ids"] == [paperless.pk]
+    assert printed.metadata["person_ids"] == str(paperless.pk)
     accepted = AuditEvent.objects.get(action="invite.accepted", target_id=str(inv.pk))
     assert accepted.metadata["printed_by"] == board.pk
     # Used once: the same code no longer works.

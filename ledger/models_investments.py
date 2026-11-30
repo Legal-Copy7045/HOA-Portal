@@ -57,8 +57,10 @@ class Investment(AppendOnlyModel):
     transaction = models.ForeignKey(
         "ledger.BankTransaction", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
-    # A rollover: the holding this one replaced at its maturity.
-    rolled_from = models.OneToOneField(
+    # A rollover: the holding this one replaced at its maturity. Not unique
+    # (BUG-007, 0.55.0 full check): a reversed rollover's holding is kept
+    # (append-only) and the real rollover then makes another.
+    rolled_from = models.ForeignKey(
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="rolled_into"
     )
     note = models.CharField(max_length=200, blank=True)

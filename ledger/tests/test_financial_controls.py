@@ -399,10 +399,12 @@ def test_adoption_over_the_cap_needs_the_owners_vote(b):
 def test_a_linked_vote_holds_only_for_the_amounts_it_named(b):
     budget = b["budget"]
     dues_cap.link_vote(budget, _vote(b, yes=3, no=1), actor=b["board"])
-    line = budget.lines.get(income_source="assessments")
+    # The amount adoption schedules follows the need (BUG-003, 0.55.0 full
+    # check): a larger expense raises it to $210.00.
     from ledger import budget_versions
 
-    budget_versions.save_line(line, annual_cents=1260000, actor=b["board"])  # $210.00
+    for line in budget.lines.all():
+        budget_versions.save_line(line, annual_cents=1260000, actor=b["board"])
     assert dues_cap.approval_for(Budget.objects.get(pk=budget.pk)) is None
     assert "Link the owners' vote" in dues_cap.adoption_problem(budget)
 

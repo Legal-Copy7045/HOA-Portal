@@ -279,7 +279,7 @@ def investment_detail(request, pk):
             "interest": inv_mod.interest_earned(inv),
             "rows": rows,
             "decision": decision,
-            "rolled_into": Investment.objects.filter(rolled_from=inv).first(),
+            "rolled_into": Investment.objects.filter(rolled_from=inv).order_by("-id").first(),
             "can_manage": can_manage,
             "can_decide": st == inv_mod.AWAITING and policy.can(user, "investments.approve"),
             "own_record": inv.recorded_by_id == user.pk,
