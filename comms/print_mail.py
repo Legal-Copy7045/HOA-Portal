@@ -540,7 +540,7 @@ def _logo_html(budget: int) -> str:
     info = branding.logo("lockup")
     try:
         data = branding.logo_bytes()
-    except Exception:  # noqa: BLE001 - a missing file means no logo, not no letter
+    except OSError:  # a missing logo file means no logo, not no letter
         return ""
     if info.content_type == "image/svg+xml":
         svg = data.decode("utf-8", "replace")
