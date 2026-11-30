@@ -403,6 +403,7 @@ PROTECTED = {
     "register_import_remove": ("POST", None),
     "register_import_file": ("GET", None),
     "community_rule_save": ("POST", None),
+    "dues_schedule_cancel": ("POST", "dues_rate"),
     "community_profile_save": ("POST", None),
     "common_area_save": ("POST", None),
     "announcement_detail": ("GET", "board_announcement"),
@@ -1301,6 +1302,7 @@ def world():
         "packet_meeting": packet_meeting.pk,
         "board_packet": board_packet.pk,
         "records_request_b": records_request_b.pk,
+        "dues_rate": _dues_rate().pk,
         "draft_vote": draft_vote.pk,
         "draft_survey": draft_survey.pk,
         "draft_survey_question": draft_survey_question.pk,
@@ -1344,6 +1346,18 @@ def _recovery_for(user):
         lock_hours=48,
         ready_at=now + timedelta(hours=48),
         expires_at=now + timedelta(days=9),
+    )
+
+
+def _dues_rate():
+    """A monthly assessment scheduled for next year (D146)."""
+    import datetime
+
+    from ledger.models import AssessmentRate
+
+    year = timezone.localdate().year + 1
+    return AssessmentRate.objects.create(
+        amount_cents=5000, effective_month=datetime.date(year, 1, 1), source="rule"
     )
 
 

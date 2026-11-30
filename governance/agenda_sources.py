@@ -124,7 +124,13 @@ def _budget_motion(budget) -> str:
 def _adopt_budget(budget, resolution, actor, request, fingerprint="") -> str:
     from ledger import services as ledger
 
-    ledger.adopt_budget(budget, actor=actor, request=request, expected_fingerprint=fingerprint)
+    ledger.adopt_budget(
+        budget,
+        actor=actor,
+        request=request,
+        expected_fingerprint=fingerprint,
+        resolution=resolution,
+    )
     budget.refresh_from_db()
     sent = ledger.send_budget_notice(budget, stage="adopted", actor=actor, request=request)
     number = f", Resolution {resolution.number}" if resolution else ""

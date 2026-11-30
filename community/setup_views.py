@@ -1108,6 +1108,12 @@ def _profile_form(data):
     return CommunityDetailsForm(initial=initial)
 
 
+def _dues_default():
+    from ledger.services import dues_default_effective
+
+    return dues_default_effective()
+
+
 def _save(request, s, profile_form, rule_form, area_form, feature_keys, run, states, since):
     from community.models import CommunityProfile
     from community.views import _big_dues_change
@@ -1200,6 +1206,9 @@ def _save(request, s, profile_form, rule_form, area_form, feature_keys, run, sta
                     notes=row.notes if row else "",
                     actor=request.user,
                     request=request,
+                    # D146: a new monthly {term} starts next month (this
+                    # month while none is in effect).
+                    effective_month=_dues_default() if key == "dues.monthly_cents" else None,
                 )
             if adding_area:
                 services.save_common_area(

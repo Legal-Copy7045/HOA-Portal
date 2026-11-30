@@ -227,7 +227,10 @@ def render_my_account(request, *, lot_id=None, option="", **state):
                 # Charge-backs on the statement, with their rule (0.54.0).
                 "chargebacks": _chargebacks_on(request.user, statement),
                 "due": services.amount_due(lot.pk),
-                "upcoming": services.upcoming_charges(statement.balance, lot_id=lot.pk),
+                # Dues at each month's amount, and installments due (D146).
+                "upcoming": services.upcoming_charges(
+                    statement.balance, lot_id=lot.pk, installments=True
+                ),
                 "pay_options": payment_options(statement.balance) if online else [],
                 "can_pay_online": lot.pk in payable,
                 # Resale certificates are asked for by an owner on the deed
@@ -380,7 +383,6 @@ def ledger_home(request):
     lots = sorted(Lot.objects.for_user(request.user), key=lambda lot: lot.sort_key)
     today = timezone.localdate()
     next_month = (today.replace(day=1) + datetime.timedelta(days=32)).replace(day=1)
-    dues = rule("dues.monthly_cents") or 0
     with_balance = request.GET.get("balance") == "1"
     # With automatic posting on, the card shows its status instead of the
     # picker, and the button only when this month's run looks missed (D48).
@@ -400,6 +402,11 @@ def ledger_home(request):
     if default_period not in open_months:
         later = [v for v in open_months if v > default_period]
         default_period = later[0] if later else (open_months[-1] if open_months else "")
+    # The amount in effect for the month shown (D146): each option names its own.
+    shown = auto["period"] if auto is not None else default_period
+    dues = services.dues_amount_for_period(shown) if shown else 0
+    if not dues:
+        dues = max((m["amount_cents"] for m in month_options), default=0)
     return render(
         request,
         "ledger/home.html",
@@ -1263,6 +1270,27 @@ def _budget_049(request, budget, *, line_forms=None, restate=None) -> dict:
         "restate_rows": budget_line_form.new_line_rows((restate or {}).get("rows")),
         "version_count": budget.versions.count(),
         "month_numbers": list(range(1, 13)),
+        **_budget_dues(budget),
+        "can_change_dues": policy.can(request.user, "community.manage_rules"),
+    }
+
+
+def _budget_dues(budget) -> dict:
+    """D146: what adopting the draft schedules, or what this budget scheduled
+    (cancelled or not), for the budget page."""
+    from ledger import dues
+    from ledger.models import AssessmentRate
+
+    if budget.status == "draft":
+        return {"dues_preview": dues.preview_for_budget(budget), "dues_rates": []}
+    rates = list(
+        AssessmentRate.objects.filter(budget=budget)
+        .select_related("cancellation")
+        .order_by("effective_month", "created_at")
+    )
+    return {
+        "dues_preview": None,
+        "dues_rates": [{"rate": r, "cancelled": hasattr(r, "cancellation")} for r in rates],
     }
 
 
@@ -1503,7 +1531,9 @@ def owner_budget(request):
             "summary": services.budget_summary(budget) if budget else historic_summary,
             "historic_summary": historic_summary,
             "progress": progress,
-            "dues": rule_with_citation("dues.monthly_cents"),
+            # The amount in effect today and a change scheduled (D146).
+            "dues": services.dues_current_with_citation(),
+            "dues_change": services.dues_next_change(),
             "snapshot": snapshot,
             "reserve_now": reserve_now,
             # The annual accounting of closed fiscal years (D71): the figures

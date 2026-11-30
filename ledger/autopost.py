@@ -49,7 +49,10 @@ def missed(now=None) -> dict | None:
     if not (status["missed"] or failed):
         return None
     reason = row.reason if row else PostingFailure.NOT_RUN
-    if reason == PostingFailure.NOT_RUN and not rule("dues.monthly_cents"):
+    from ledger.dues import amount_for
+
+    month = status["month"]
+    if reason == PostingFailure.NOT_RUN and not amount_for(month.year, month.month):
         reason = PostingFailure.NO_AMOUNT
     term = charge_term()
     return {

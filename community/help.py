@@ -216,13 +216,22 @@ NOT_SET = "The board has not recorded this yet; ask the board if you need it."
 
 def _paying(request=None) -> list[Section]:
     out = []
-    amount, amount_cite = _rule("dues.monthly_cents")
+    from ledger.services import dues_current_with_citation, dues_next_change
+
+    amount, amount_cite = dues_current_with_citation()  # in effect today (D146)
+    amount_cite = _cite(amount_cite)
+    change = dues_next_change()
     due_day, due_cite = _rule("dues.due_day")
     first = Section(term_text("Your {term}"))
     if amount:
         first.paras.append(
             term_text("The {term} is ") + f"{_money(amount)} a month for every home{amount_cite}."
         )
+        if change:
+            first.paras.append(
+                f"From {change['month']:%B %Y} it is {_money(change['amount_cents'])} a month"
+                f"{_cite(change['citation'])}."
+            )
     else:
         first.paras.append(term_text("The monthly {term}: ") + NOT_SET)
     if due_day:

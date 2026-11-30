@@ -301,17 +301,18 @@ def collection_rate_bp(today: datetime.date) -> tuple[int, str]:
     return min(round_half_up(Fraction(paid * 10000, billed)), 10000), "last 12 months"
 
 
-def _billed_per_month() -> int:
+def _billed_per_month(months: list[datetime.date]) -> list[int]:
+    """Each month's assessments billed: the amount in effect that month
+    (D146) times the homes with an owner."""
     from community.models import Account
-    from community.rules import rule
     from core.scoping import system_access
+    from ledger.dues import amount_for
 
-    monthly = rule("dues.monthly_cents") or 0
     with system_access("cash-flow homes billed"):
         with_owner = (
             Account.objects.filter(closed_on__isnull=True).values("lot_id").distinct().count()
         )
-    return monthly * with_owner
+    return [(amount_for(m.year, m.month) or 0) * with_owner for m in months]
 
 
 def _interest_income(today: datetime.date) -> int:
@@ -394,13 +395,13 @@ def build(today: datetime.date | None = None, scenario: Scenario | None = None) 
     opening = opening_balances(today)
     rate, rate_source = collection_rate_bp(today)
     transfer, reserve_interest, reserve_out, targets = _reserve_plan_parts(months)
-    billed = _billed_per_month()
+    billed = _billed_per_month(months)
     interest = _interest_income(today)
     inputs = Inputs(
         start=start,
         opening_operating=opening.operating,
         opening_reserve=opening.reserve,
-        billed=tuple([billed] * MONTHS),
+        billed=tuple(billed),
         collection_rate_bp=rate,
         special=tuple(special_installments(months, "reserve")),
         special_operating=tuple(special_installments(months, "operating")),

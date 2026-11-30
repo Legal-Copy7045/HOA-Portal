@@ -24,7 +24,10 @@ def monthly_assessments(timestamp: int) -> int:
         return post_monthly_assessments(year=today.year, month=today.month, actor=SYSTEM)
     except LedgerError:
         # Say why without personal data, for the board's alert (D48).
-        reason = PostingFailure.ERROR if rule("dues.monthly_cents") else PostingFailure.NO_AMOUNT
+        from ledger.dues import amount_for
+
+        amount = amount_for(today.year, today.month)
+        reason = PostingFailure.ERROR if amount else PostingFailure.NO_AMOUNT
         autopost.record_failure(period, reason)
         return 0
     except Exception:

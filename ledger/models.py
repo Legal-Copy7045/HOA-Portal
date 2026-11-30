@@ -1327,6 +1327,9 @@ from ledger.models_budget import *  # noqa: E402, F403
 # in place (ledger/chart.py).
 from ledger.models_chart import *  # noqa: E402, F403
 
+# The monthly assessment per home, effective-dated (D146).
+from ledger.models_dues import *  # noqa: E402, F403
+
 # Special assessments (D75) and payment plans (D76): their own module, so the
 # models merge cleanly with other ledger work.
 from ledger.models_finance_gaps import *  # noqa: E402, F403

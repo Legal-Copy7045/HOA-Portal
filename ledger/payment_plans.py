@@ -641,6 +641,22 @@ def for_owner(user, lot_id: int) -> list[dict]:
     return out
 
 
+@internal("payment plans on the account")
+def active_on_current_account(lot_id: int) -> list[PaymentPlan]:
+    """The home's active plans on today's ownership account (Upcoming
+    charges, D146)."""
+    from ledger.accounts import current_account_id
+
+    account_id = current_account_id(lot_id)
+    return [
+        plan
+        for plan in PaymentPlan.objects.filter(lot_id=lot_id, account_id=account_id).order_by(
+            "created_at"
+        )
+        if status(plan) == "active"
+    ]
+
+
 def owner_items(user) -> list:
     """Owners on the deed: a plan to agree to; the next installment due soon."""
     from core.my_items import Item

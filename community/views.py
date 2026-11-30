@@ -7,10 +7,13 @@ community.services, which re-checks permission and writes the audit event.
 
 from __future__ import annotations
 
+import datetime
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from community import forms, services, site_time
@@ -604,6 +607,8 @@ def community_settings(request):
                 "needs_attention": spec.key in needing,
                 "unit": MONEY_UNITS.get(spec.key, ""),
                 "preset_note": preset_note(spec.key, row.value if row else None),
+                # D146: the amount in effect and the changes scheduled.
+                "dues": _dues_panel() if spec.key == "dues.monthly_cents" else None,
                 # D124: choice rules show a list or tick boxes.
                 "choices": [
                     {"key": k, "label": label, "on": k in chosen}
@@ -707,22 +712,37 @@ def community_rule_save(request):
     back = reverse("community_settings")
     if not form.is_valid():
         return _invalid(request, form, back)
+    starts = None
+    if form.cleaned_data.get("key") == "dues.monthly_cents":
+        # D146: the new amount starts next month unless the board picks this
+        # month (or none is in effect yet).
+        starts = _dues_starts(request.POST.get("starts", ""))
     big = _big_dues_change(form.cleaned_data)
     if big and request.POST.get("confirm") != "yes":
         # Dues changing by more than a quarter is asked about first (UX review).
         return render(
             request,
             "community/settings_confirm.html",
-            {"change": big, "post": form.cleaned_data, "typed": request.POST.get("value", "")},
+            {
+                "change": big,
+                "post": form.cleaned_data,
+                "typed": request.POST.get("value", ""),
+                "starts": starts,
+                "starts_value": request.POST.get("starts", ""),
+            },
         )
     try:
-        services.set_rule(actor=request.user, request=request, **form.cleaned_data)
+        services.set_rule(
+            actor=request.user, request=request, effective_month=starts, **form.cleaned_data
+        )
     except CommunityError as exc:
         return _failed(request, exc, back)
     saved = "Rule saved."
     if spec is not None and spec.kind == "cents" and form.cleaned_data["value"]:
         unit = f" {MONEY_UNITS[spec.key]}" if spec.key in MONEY_UNITS else ""
         saved = f"Saved: {spec.shown_label} = {_money(form.cleaned_data['value'])}{unit}."
+        if starts is not None:
+            saved = saved[:-1] + f", from {starts:%B %Y}."
     return _done(request, saved, back + f"#rule-{spec.key}" if spec else back)
 
 
@@ -730,6 +750,59 @@ def community_rule_save(request):
 MONEY_UNITS = {"dues.monthly_cents": "per month"}
 # Ask before dues change by more than this share of the current amount.
 DUES_CONFIRM_RATIO = 0.25
+
+
+def _dues_starts(choice: str):
+    """The month a typed monthly {term} starts (D146): "this" or "next";
+    blank is the default (next month, or this month when none is in effect)."""
+    from ledger.services import dues_default_effective
+
+    today = timezone.localdate().replace(day=1)
+    if choice == "this":
+        return today
+    if choice == "next":
+        return (today + datetime.timedelta(days=32)).replace(day=1)
+    return dues_default_effective()
+
+
+def _dues_panel() -> dict:
+    """Community settings, monthly {term} row (D146): the amount in effect
+    and the changes scheduled, each with Cancel."""
+    from ledger.dues import scheduled
+    from ledger.services import dues_current_with_citation, dues_default_effective
+
+    amount, citation = dues_current_with_citation()
+    today = timezone.localdate().replace(day=1)
+    return {
+        "current": amount,
+        "citation": citation,
+        "scheduled": [r for r in scheduled() if r["applies"]],
+        "this_month": today,
+        "next_month": (today + datetime.timedelta(days=32)).replace(day=1),
+        "default_next": dues_default_effective() > today,
+    }
+
+
+@login_required
+@require_POST
+def dues_schedule_cancel(request, pk):
+    """Cancel a scheduled monthly {term} amount before it starts (D146): one
+    board member with the rule-change permission, with a reason."""
+    from ledger.dues import DuesError, cancel
+    from ledger.models import AssessmentRate
+
+    policy.require(request.user, "community.manage_rules")
+    rate = get_object_or_404(AssessmentRate, pk=pk)
+    back = reverse("community_settings") + "#rule-dues.monthly_cents"
+    try:
+        cancel(rate, reason=request.POST.get("reason", ""), actor=request.user, request=request)
+    except DuesError as exc:
+        messages.error(request, str(exc))
+        return redirect(back)
+    messages.success(
+        request, f"Cancelled: {_money(str(rate.amount_cents))} from {rate.effective_month:%B %Y}."
+    )
+    return redirect(back)
 
 
 def _money(cents_text: str) -> str:
@@ -740,7 +813,6 @@ def _money(cents_text: str) -> str:
 
 def _big_dues_change(cleaned: dict) -> dict | None:
     """Old and new dues when the change is more than DUES_CONFIRM_RATIO."""
-    from community.rules import rule
 
     if cleaned.get("key") != "dues.monthly_cents" or not (cleaned.get("value") or "").strip():
         return None
@@ -748,7 +820,9 @@ def _big_dues_change(cleaned: dict) -> dict | None:
         new = int(cleaned["value"])
     except ValueError:
         return None
-    old = int(rule("dues.monthly_cents") or 0)
+    from ledger.services import dues_current_amount
+
+    old = int(dues_current_amount() or 0)  # the amount in effect today (D146)
     if old <= 0 or abs(new - old) <= old * DUES_CONFIRM_RATIO:
         return None
     return {

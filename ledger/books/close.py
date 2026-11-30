@@ -573,7 +573,10 @@ def _assessment_check(key: str) -> Check:
         True,
         term_text("Every home has the month's {term}."),
     )
-    if not rule("dues.monthly_cents"):
+    from ledger.dues import amount_for
+
+    year, month = (int(x) for x in key.split("-")[:2])
+    if not amount_for(year, month):
         check.skipped = term_text("No monthly {term} amount is set.")
         return check
     start, _ = periods.month_bounds(key)

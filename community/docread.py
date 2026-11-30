@@ -80,6 +80,12 @@ class DocReadError(ValueError):
     """A refusal people can read."""
 
 
+def _dues_default():
+    from ledger.services import dues_default_effective
+
+    return dues_default_effective()
+
+
 def _models():
     from community import models
 
@@ -858,6 +864,9 @@ def confirm(
                 notes=row.notes if row else "",
                 actor=actor,
                 request=request,
+                # D146: a monthly {term} read from the documents starts next
+                # month (this month while none is in effect).
+                effective_month=_dues_default() if spec.key == "dues.monthly_cents" else None,
             )
             record_event(
                 "setup.rule_proposal_confirmed",

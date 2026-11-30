@@ -1492,7 +1492,12 @@ def set_rule(
     notes: str = "",
     actor,
     request: HttpRequest | None = None,
+    effective_month=None,
 ):
+    """Record a rule's value and citation. The monthly {term} amount
+    (``dues.monthly_cents``) is also scheduled (D146): from
+    ``effective_month`` (the 1st of a month, this month or later; this month
+    when not given), read by ``ledger.services.dues_amount_for``."""
     from community.models import GoverningRule
     from community.rules import REGISTRY, citation_problem, validate_value
 
@@ -1511,6 +1516,22 @@ def set_rule(
         row.value, row.citation, row.notes = value, citation.strip()[:200], notes.strip()
         row.updated_by = _user(actor)
         row.save()
+        if key == "dues.monthly_cents" and value and int(value) > 0:
+            from django.utils import timezone
+
+            from ledger.dues import DuesError
+            from ledger.services import dues_schedule_from_rule
+
+            try:
+                dues_schedule_from_rule(
+                    amount_cents=int(value),
+                    citation=row.citation,
+                    effective_month=effective_month or timezone.localdate().replace(day=1),
+                    actor=actor,
+                    request=request,
+                )
+            except DuesError as exc:
+                raise CommunityError(str(exc)) from exc
         _audit(
             "community.rule_changed",
             actor=actor,

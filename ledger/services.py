@@ -25,6 +25,14 @@ from core.site_name import short_name
 from core.workflow import Stages, Transition, Workflow, outcome, stage
 from ledger import accounts
 from ledger.accounts import ALL, CURRENT, MOVED_AWAY, account_q
+from ledger.dues import amount_for as dues_amount_for
+from ledger.dues import amount_for_period as dues_amount_for_period  # noqa: F401  (other apps)
+from ledger.dues import amount_with_citation as dues_amount_with_citation
+from ledger.dues import current_amount as dues_current_amount  # noqa: F401  (other apps)
+from ledger.dues import current_with_citation as dues_current_with_citation
+from ledger.dues import default_effective as dues_default_effective  # noqa: F401  (other apps)
+from ledger.dues import next_change as dues_next_change  # noqa: F401  (other apps)
+from ledger.dues import schedule_from_rule as dues_schedule_from_rule  # noqa: F401  (other apps)
 from ledger.models import (
     CHARGE_KINDS,
     Budget,
@@ -209,21 +217,33 @@ class UpcomingCharge:
     description: str
     amount_cents: int
     covered_by_credit: bool
+    # "dues", "special" (a special assessment installment not posted yet) or
+    # "plan" (a payment plan installment: it pays charges already on the
+    # account, so it adds nothing to the balance).
+    kind: str = "dues"
 
 
 @internal("ledger service")
 def upcoming_charges(
-    balance_cents: int, *, lot_id: int | None = None, months: int = 3, on=None
+    balance_cents: int,
+    *,
+    lot_id: int | None = None,
+    months: int = 3,
+    on=None,
+    installments: bool = False,
 ) -> list[UpcomingCharge]:
-    """The next monthly dues, from the dues rule. A credit on the account is
-    shown being used up month by month (nothing here posts anything).
+    """The next monthly dues, each at the amount in effect for its month
+    (D146). A credit on the account is shown being used up month by month
+    (nothing here posts anything).
 
     A month whose assessment is already posted (posted ahead of time) is in
     the balance already, so it is not listed again (review BUG-005). Prepaid
-    credit is drawn down only as each month posts (owner ruling 2026-11-26)."""
-    amount = rule("dues.monthly_cents") or 0
-    if not amount:
-        return []
+    credit is drawn down only as each month posts (owner ruling 2026-11-26).
+
+    With ``installments`` (the owner's My account), special assessment
+    installments not posted yet and payment plan installments not yet met,
+    due before the end of the last month listed, are included too, in date
+    order (finance review P8)."""
     on = on or timezone.localdate()
     day = min(rule("dues.due_day") or 1, 28)
     credit = -balance_cents if balance_cents < 0 else 0
@@ -232,6 +252,7 @@ def upcoming_charges(
         month += 1
     if month > 12:
         year, month = year + 1, 1
+    first_year, first_month = year, month
     posted: set[str] = set()
     if lot_id is not None:
         posted = set(
@@ -243,22 +264,87 @@ def upcoming_charges(
             ).values_list("period", flat=True)
         )
     term = charge_term()
-    out = []
-    while len(out) < months:
+    dues: list[UpcomingCharge] = []
+    # The next ``months`` months not posted yet (a month with no amount set
+    # is skipped; the bound stops the search when none is set at all).
+    for _ in range(months + 24):
+        if len(dues) >= months:
+            break
         if month > 12:
             year, month = year + 1, 1
-        if _period(year, month) not in posted:
-            covered = credit >= amount
-            credit = max(credit - amount, 0)
-            out.append(
+        amount = dues_amount_for(year, month) or 0
+        if amount and _period(year, month) not in posted:
+            dues.append(
                 UpcomingCharge(
                     datetime.date(year, month, day),
                     term.monthly_title(datetime.date(year, month, 1)),
                     amount,
-                    covered,
+                    False,
                 )
             )
         month += 1
+    extra: list[UpcomingCharge] = []
+    if installments and lot_id is not None:
+        # Up to the end of the last month listed (three months without dues).
+        last = dues[-1].due_on if dues else None
+        index = (
+            (last.year * 12 + last.month) if last else (first_year * 12 + first_month - 1 + months)
+        )
+        horizon = datetime.date(index // 12, index % 12 + 1, 1)
+        extra = _upcoming_installments(lot_id, on, horizon)
+    out = sorted(dues + extra, key=lambda c: (c.due_on, c.kind != "dues"))
+    for c in out:
+        if c.kind == "plan":
+            continue
+        c.covered_by_credit = credit >= c.amount_cents
+        credit = max(credit - c.amount_cents, 0)
+    return out
+
+
+def _upcoming_installments(
+    lot_id: int, on: datetime.date, horizon: datetime.date
+) -> list[UpcomingCharge]:
+    """Special assessment installments not posted yet and payment plan
+    installments not met, due from ``on`` to before ``horizon``, on today's
+    ownership account (features on or off: a levy or a plan that exists is
+    owed either way)."""
+    from ledger import payment_plans, special_assessments
+
+    out: list[UpcomingCharge] = []
+    for sa in special_assessments.for_lot(lot_id):
+        for row in sa["installments"]:
+            if row["status"] == "upcoming" and on <= row["due_on"] < horizon:
+                out.append(
+                    UpcomingCharge(
+                        row["due_on"],
+                        special_assessments.describe(sa["assessment"], row["number"]),
+                        row["amount_cents"],
+                        False,
+                        "special",
+                    )
+                )
+    for plan in payment_plans.active_on_current_account(lot_id):
+        paid = payment_plans.paid_cents(plan, on)
+        rows = payment_plans.schedule(plan, on)
+        previous = 0
+        count = len(rows)
+        for row in rows:
+            inst = row["installment"]
+            left = row["cumulative_cents"] - max(paid, previous)
+            previous = row["cumulative_cents"]
+            if row["status"] == "met" or left <= 0 or inst.due_on >= horizon:
+                continue
+            if row["status"] == "missed":
+                continue  # past due: in the amount due already
+            out.append(
+                UpcomingCharge(
+                    inst.due_on,
+                    f"Payment plan installment {inst.number} of {count}",
+                    min(left, inst.amount_cents),
+                    False,
+                    "plan",
+                )
+            )
     return out
 
 
@@ -293,6 +379,8 @@ def assessment_months(today: datetime.date, *, back: int = 3, ahead: int = 3) ->
             {
                 "value": period,
                 "label": f"{month:%B %Y}",
+                # The amount in effect that month (D146).
+                "amount_cents": dues_amount_for(month.year, month.month) or 0,
                 "posted": bool(lot_count) and n >= lot_count,
                 "partly": 0 < n < lot_count,
             }
@@ -333,7 +421,7 @@ def auto_post_status(now: datetime.datetime | None = None) -> dict:
 @internal("ledger service")
 def post_monthly_assessments(*, year: int, month: int, actor, request=None) -> int:
     _authorize(actor, "ledger.manage")
-    amount = rule("dues.monthly_cents")
+    amount = dues_amount_for(year, month)  # the amount in effect that month (D146)
     term = charge_term()
     if not amount:
         raise LedgerError(
@@ -1614,7 +1702,9 @@ def add_line(
     return line
 
 
-def adopt_budget(budget: Budget, *, actor, request=None, expected_fingerprint: str = "") -> Budget:
+def adopt_budget(
+    budget: Budget, *, actor, request=None, expected_fingerprint: str = "", resolution=None
+) -> Budget:
     """Adopt a draft (board only, D115): its figures are kept as version 1
     (append-only) and the reserve contribution line becomes the reserve
     plan's annual contribution. Refused unless it balances to zero (0.48.0)
@@ -1639,6 +1729,12 @@ def adopt_budget(budget: Budget, *, actor, request=None, expected_fingerprint: s
         )
         budget.refresh_from_db()
         budget_versions.record_adopted(budget, actor=actor, request=request)
+        # The new monthly amount per home from the budget's first month,
+        # citing the adoption resolution (D146); the board may cancel it
+        # before it starts.
+        from ledger import dues
+
+        dues.schedule_from_budget(budget, resolution=resolution, actor=actor, request=request)
     record_event(
         "budget.adopted",
         actor=actor,
@@ -1846,7 +1942,11 @@ def resale_certificate(obj: ResaleRequest) -> bytes:
             .exclude(state__in=["closed", "dismissed", "cured"])
             .exclude(noticed_at__isnull=True)
         )
-    dues, dues_cite = rule_with_citation("dues.monthly_cents")
+    # The amount in effect today, and a change already scheduled (D146).
+    from ledger import dues as dues_schedule
+
+    dues, dues_cite = dues_current_with_citation()
+    change = dues_schedule.next_change()
     due_day = min(rule("dues.due_day") or 1, 28)
     # The selling owners' account only (D33-acctfix-1): what a buyer takes on.
     bal = balance(lot.pk, as_of=timezone.localdate(), account=CURRENT)
@@ -1910,7 +2010,16 @@ def resale_certificate(obj: ResaleRequest) -> bytes:
             "2. The regular monthly common expense assessment of the Unit is "
             + (b(format_cents(dues)) if dues else b("not set"))
             + f", payable in {b('monthly')} installments, due on or before day {b(due_day)} of "
-            "each month" + (f" ({b(dues_cite)})" if dues_cite else "") + ".",
+            "each month"
+            + (f" ({b(dues_cite)})" if dues_cite else "")
+            + (
+                f"; from {b(change['month'].strftime('%B %Y'))} it is "
+                f"{b(format_cents(change['amount_cents']))}"
+                + (f" ({b(change['citation'])})" if change["citation"] else "")
+                if change
+                else ""
+            )
+            + ".",
         ),
         ("normal", ""),
         (
@@ -2339,7 +2448,7 @@ def send_budget_notice(budget: Budget, *, stage: str, actor, request=None) -> di
         raise LedgerError("Unknown notice.")
     summary = budget_summary(budget)
     link = settings.PORTAL_BASE_URL + reverse("owner_budget")
-    dues, cite = rule_with_citation("dues.monthly_cents")
+    dues, cite, start = _budget_dues(budget)
     if stage == "proposed":
         subject = f"[{short_name()}] Proposed budget for {budget}"
         body = (
@@ -2352,7 +2461,7 @@ def send_budget_notice(budget: Budget, *, stage: str, actor, request=None) -> di
         body = (
             f"The board adopted the {budget} on {budget.adopted_on:%B %-d, %Y}.\n"
             + (
-                f"Monthly {term['term']}: {format_cents(dues)}"
+                f"Monthly {term['term']}: {format_cents(dues)} from {start:%B %Y}"
                 + (f" ({cite})" if cite else "")
                 + "\n"
                 if dues
@@ -2379,6 +2488,20 @@ def send_budget_notice(budget: Budget, *, stage: str, actor, request=None) -> di
     return {"emailed": len(emails), "paper": paper}
 
 
+def _budget_dues(budget: Budget) -> tuple[int | None, str, datetime.date]:
+    """The monthly {term} in effect from the budget's first month (or, for a
+    budget whose year has begun, next month), with its citation (D146)."""
+    from ledger import dues
+
+    start = dues.budget_start(budget)
+    if budget.status == BudgetStatus.DRAFT:
+        preview = dues.preview_for_budget(budget)
+        if preview is not None:
+            return preview["amount_cents"], "proposed", start
+    amount, cite = dues_amount_with_citation(start.year, start.month)
+    return amount, cite, start
+
+
 def budget_notice_values(budget: Budget, stage: str) -> dict:
     """The budget notice's facts and default wording for a paper copy (D55),
     the same figures as the notice email. The caller checks ``mail.print``."""
@@ -2387,13 +2510,17 @@ def budget_notice_values(budget: Budget, stage: str) -> dict:
     if stage == "adopted" and budget.status != BudgetStatus.ADOPTED:
         raise LedgerError("Adopt the budget first.")
     summary = budget_summary(budget)
-    dues, cite = rule_with_citation("dues.monthly_cents")
+    dues, cite, start = _budget_dues(budget)
     term = charge_term().variants()
     values = {
         "budget": str(budget),
         "budget_income": format_cents(summary["income"]),
         "budget_expense": format_cents(summary["expense"]),
-        "monthly_amount": (format_cents(dues) + (f" ({cite})" if cite else "")) if dues else "",
+        "monthly_amount": (
+            (format_cents(dues) + f" from {start:%B %Y}" + (f" ({cite})" if cite else ""))
+            if dues
+            else ""
+        ),
         "budget_link": settings.PORTAL_BASE_URL + reverse("owner_budget"),
         "adopted_on": (
             f"{budget.adopted_on:%B} {budget.adopted_on.day}, {budget.adopted_on.year}"

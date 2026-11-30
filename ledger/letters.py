@@ -264,7 +264,9 @@ def statement_paragraphs(lot: Lot, *, since=None, as_of=None) -> tuple[list, int
     overdue = [c.due_on for c in open_rows if c.due_on < as_of]
     past_due_since = min(overdue) if balance > 0 and overdue else None
     pay_by = min((c.due_on for c in due_rows), default=as_of)
-    dues_cents = rule("dues.monthly_cents") or 0
+    from ledger.services import dues_current_amount
+
+    dues_cents = dues_current_amount(as_of) or 0  # the amount in effect (D146)
     due_day = min(rule("dues.due_day") or 1, 28)
 
     paras: list = [*_statement_letterhead(profile), ("gap", "")]
@@ -309,7 +311,13 @@ def statement_paragraphs(lot: Lot, *, since=None, as_of=None) -> tuple[list, int
         text = term_text(
             f"The monthly {{term}} of {format_cents(dues_cents)} is due on the {_ordinal(due_day)}"
         )
-        text += f" of each month; the next is due {_long(nxt[0].due_on)}." if nxt else "."
+        if nxt and nxt[0].amount_cents != dues_cents:
+            text += (
+                f" of each month; the next, {format_cents(nxt[0].amount_cents)} from "
+                f"{nxt[0].due_on:%B %Y}, is due {_long(nxt[0].due_on)}."
+            )
+        else:
+            text += f" of each month; the next is due {_long(nxt[0].due_on)}." if nxt else "."
         paras.append(("note", text))
     past_due_amount = _past_due(lot, as_of)
     if past_due_amount > 0:

@@ -1,0 +1,25 @@
+# The monthly assessment follows the adopted budget, effective-dated (D146). `match` runs over "<stage>:<check>".
+- feature: "Adopting a budget schedules its monthly assessment per home from the budget's first month (next month when adopted late), citing the adoption resolution from the board agenda; the same amount schedules nothing; the draft's budget page says what adoption will schedule and the adopted page what it scheduled; the adopted-budget notice names the amount and its month"
+  since: "0.55"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_dues_schedule\\.py::test_(adoption|a_budget_adopted|adopting_a_budget|budget_page|the_adopted_notice)"]
+- feature: "Every month is charged the amount in effect for it: December posts the old amount and January the new; Upcoming charges, automatic payments (monthly, annual, the authorization text) and owner help use each month's amount; upgrading carries today's single amount over unchanged"
+  since: "0.55"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_dues_schedule\\.py::test_(december_posts|upcoming_charges_use|autopay_amounts|owner_help|the_migration_carries|without_any_amount)"]
+- feature: "The board sees each scheduled change on Community settings and cancels it before it starts (one board member, a reason, a new append-only record, audited); a change that has started cannot be cancelled; owners and the manager are refused, an unknown change is 404"
+  since: "0.55"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_dues_schedule\\.py::test_(board_cancels|a_change_that_has_started|cancel_from_community|owners_and_the_manager)"]
+- feature: "A typed monthly amount on Community settings starts next month unless the board picks this month; a month gone by and the manager are refused"
+  since: "0.55"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_dues_schedule\\.py::test_(a_typed_change|the_board_may_pick|a_month_gone_by)"]
+- feature: "A budget restatement that changes what owners must pay schedules the new monthly amount from its effective month (the change spread over the homes and the months left); one that only moves money between lines schedules nothing"
+  since: "0.55"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_dues_schedule\\.py::test_a_restatement_"]
+- feature: "Owners' Upcoming charges include special assessment installments not posted yet and payment plan installments still to pay, in date order with credit used in that order, only on their own home; statements keep the monthly charge only"
+  since: "0.55"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_dues_schedule\\.py::test_(upcoming_charges_include|credit_covers)"]
