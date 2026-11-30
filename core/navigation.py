@@ -278,7 +278,14 @@ SUBPAGES = {
     "voting_manage": ["votes", "elections", "surveys", "consents"],
     # Help pages (D73): the topics, Getting started and Welcome mark Help;
     # so do the FAQ and Who can do what, Help's first tiles (owner, 2026-11-30).
-    "help": ["welcome", "getting_started", "getting_started_step", "faq", "who_can_do_what"],
+    "help": [
+        "welcome",
+        "getting_started",
+        "getting_started_step",
+        "faq",
+        "who_can_do_what",
+        "role_map",
+    ],
     # The chart of accounts and the general ledger (0.54.0) open from Accounting.
     "accounting": ["chart_of_accounts", "general_ledger"],
     # Finance components without their own menu entry open from the Finance

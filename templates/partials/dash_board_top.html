@@ -3,7 +3,7 @@
 <section class="card dash-week" id="this-week" aria-labelledby="this-week-h" data-testid="this-week">
   <div class="card-head"><h2 id="this-week-h">This week</h2>{% if w.rows %}<span class="small muted" data-testid="week-summary">{{ w.rows|length }} thing{{ w.rows|length|pluralize }} need{{ w.rows|length|pluralize:"s," }} you · {{ w.minutes_text }}</span>{% endif %}</div>
   {# WP-013 / WD-001: always in sight for a board member who decides, never folded under More. #}
-  {% if dash.decisions is not None %}<p data-testid="dash-decisions-top"><a class="btn secondary small" href="{% url 'decisions' %}">{% icon "check" %} Decisions waiting for you ({{ dash.decisions }})</a></p>{% endif %}
+  {% if dash.decisions is not None %}<p data-testid="dash-decisions-top"><a class="btn secondary small" href="{% url 'decisions' %}">{% icon "check" %} Decisions waiting for you ({{ dash.decisions }})</a> <span class="small muted" data-testid="decisions-explained">(each needs your vote or approval)</span></p>{% endif %}
   {% if w.rows %}
     <ol class="week-list">{% for r in w.rows %}
       <li class="week-item tone-{{ r.tone }}" data-testid="week-item">

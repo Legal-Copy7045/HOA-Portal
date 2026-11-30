@@ -602,15 +602,18 @@ def restate(
     )
     _to_reserve_plan(budget, version, actor=actor, request=request)
     # A changed need changes the monthly {term} from the effective month (D149).
-    dues.schedule_from_restatement(
-        budget,
-        need_before=need_before,
-        effective_on=effective_on,
-        resolution=resolution,
-        resolution_ref=ref,
-        actor=actor,
-        request=request,
-    )
+    try:
+        dues.schedule_from_restatement(
+            budget,
+            need_before=need_before,
+            effective_on=effective_on,
+            resolution=resolution,
+            resolution_ref=ref,
+            actor=actor,
+            request=request,
+        )
+    except dues.DuesError as exc:  # over the assessment cap: nothing is restated
+        raise BudgetError(str(exc)) from exc
     return version
 
 

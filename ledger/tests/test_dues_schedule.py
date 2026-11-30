@@ -371,7 +371,7 @@ def test_upcoming_charges_include_special_and_plan_installments(client, w):
         amount_cents=30000,
         description="Arrears",
         posted_on=today - D(days=90),
-        actor=w["board"],
+        actor=SYSTEM,  # free-form charges only by the system or a charge-back (D146)
     )
     case = ledger.open_case(lot=lot, actor=w["board"])
     plan = payment_plans.prepare(
@@ -470,3 +470,91 @@ def test_the_migration_carries_todays_amount(clock):
 def test_without_any_amount_the_first_typed_one_starts_this_month(clock):
     assert dues.default_effective() == datetime.date(2026, 11, 1)
     assert dues.current_amount() is None
+
+
+# --- The Declaration's cap on the yearly increase (financial controls, 0.55.0) ----------
+
+
+def _cap(bp: str):
+    community.set_rule(
+        key="assessment.max_increase_bp", value=bp, citation="Declaration §8.4 (test)", actor=SYSTEM
+    )
+
+
+def test_a_typed_change_above_the_cap_is_refused_and_audited(w):
+    from community.services import CommunityError
+
+    _cap("1000")  # 10% a year
+    month = datetime.date(2027, 1, 1)
+    with pytest.raises(CommunityError, match="above the 10% a year"):
+        community.set_rule(
+            key="dues.monthly_cents",
+            value="5000",  # $45.00 -> $50.00 is 11%
+            citation=CITE,
+            actor=w["board"],
+            effective_month=month,
+        )
+    assert dues.amount_for(2027, 1) == 4500
+    assert GoverningRule.objects.get(key="dues.monthly_cents").value == "4500"
+    assert not AssessmentRate.objects.filter(source=RateSource.RULE, amount_cents=5000).exists()
+    # Within the cap it is scheduled as before.
+    community.set_rule(
+        key="dues.monthly_cents",
+        value="4950",
+        citation=CITE,
+        actor=w["board"],
+        effective_month=month,
+    )
+    assert dues.amount_for(2027, 1) == 4950
+
+
+def test_a_refused_typed_increase_names_the_cap_in_the_audit(w):
+    from ledger.dues import DuesError
+
+    _cap("500")
+    with pytest.raises(DuesError):
+        dues.schedule_from_rule(
+            amount_cents=6000,
+            citation=CITE,
+            effective_month=datetime.date(2027, 1, 1),
+            actor=w["board"],
+        )
+    event = AuditEvent.objects.filter(action="ledger.assessment_increase_over_cap_refused").get()
+    assert event.outcome == "denied"
+    assert event.metadata["old_cents"] == 4500 and event.metadata["amount_cents"] == 6000
+    assert event.metadata["cap_bp"] == 500 and event.metadata["source"] == RateSource.RULE
+
+
+def test_a_restatement_above_the_cap_restates_nothing(june, w):
+    budget, income, line = _budget(w, year=2026)
+    ledger.adopt_budget(budget, actor=w["board"])
+    _cap("500")  # 5%: the $40 rise below is more
+    versions_before = budget.versions.count() if hasattr(budget, "versions") else None
+    with pytest.raises(bv.BudgetError, match="above the 5% a year"):
+        bv.restate(
+            budget,
+            annual={line.pk: line.annual_cents + 72000, income.pk: income.annual_cents + 72000},
+            resolution_ref="Resolution 2026-07",
+            effective_on=datetime.date(2026, 7, 15),
+            reason="New mowing contract",
+            actor=w["board"],
+        )
+    assert not AssessmentRate.objects.filter(source=RateSource.RESTATED).exists()
+    if versions_before is not None:
+        assert budget.versions.count() == versions_before
+
+
+def test_the_budget_cap_compares_with_the_amount_scheduled_for_its_first_month(w):
+    from ledger import dues_cap
+
+    community.set_rule(
+        key="dues.monthly_cents",
+        value="4700",
+        citation=CITE,
+        actor=w["board"],
+        effective_month=datetime.date(2027, 1, 1),
+    )
+    budget, _income, _line = _budget(w)
+    start = dues.budget_start(budget)
+    assert dues_cap.budget_check(budget).old_cents == dues.amount_for(start.year, start.month)
+    assert dues_cap.budget_check(budget).old_cents == 4700

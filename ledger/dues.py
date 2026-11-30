@@ -60,6 +60,15 @@ _spec(
     "budget_id",
 )
 _spec(
+    "ledger.assessment_increase_over_cap_refused",
+    "Monthly assessment increase above the cap refused",
+    "amount_cents",
+    "old_cents",
+    "effective_month",
+    "source",
+    "cap_bp",
+)
+_spec(
     "ledger.assessment_schedule_cancelled",
     "Scheduled monthly assessment amount cancelled",
     "rate_id",
@@ -213,6 +222,40 @@ def _record(
     return row
 
 
+def refuse_over_cap(
+    *, amount_cents: int, month: datetime.date, source: str, actor, request=None
+) -> None:
+    """The Declaration's cap on the yearly increase (``ledger.dues_cap``,
+    financial controls, 0.55.0) for a change scheduled outside budget adoption:
+    a typed change on Community settings or a restated budget. Against the
+    amount in effect in that month; over the cap it is refused (audited).
+    Adoption checks its own budget (``dues_cap.refuse_over_cap``), where
+    the owners' approving vote is linked."""
+    from ledger import dues_cap
+
+    cap = dues_cap.check(amount_for(month.year, month.month), amount_cents)
+    if not cap.over:
+        return
+    user = None if actor is SYSTEM else actor
+    record_event(
+        "ledger.assessment_increase_over_cap_refused",
+        actor=user if getattr(user, "pk", None) else None,
+        request=request,
+        outcome="denied",
+        metadata={
+            "amount_cents": amount_cents,
+            "old_cents": cap.old_cents,
+            "effective_month": first_of(month).isoformat(),
+            "source": source,
+            "cap_bp": cap.cap_bp,
+        },
+    )
+    raise DuesError(
+        cap.message + " An increase above the cap is adopted with a budget, once the owners' "
+        "approving vote is linked on the budget page."
+    )
+
+
 def schedule_from_rule(
     *,
     amount_cents: int,
@@ -227,6 +270,13 @@ def schedule_from_rule(
     month = first_of(effective_month) if effective_month else default_effective()
     if month < start:
         raise DuesError("A new amount starts this month or later, never in a month gone by.")
+    refuse_over_cap(
+        amount_cents=amount_cents,
+        month=month,
+        source=RateSource.RULE,
+        actor=actor,
+        request=request,
+    )
     return _record(
         amount_cents=amount_cents,
         effective_month=month,
@@ -340,6 +390,13 @@ def schedule_from_restatement(
     amount = base + extra
     if amount <= 0 or amount == base:
         return None
+    refuse_over_cap(
+        amount_cents=amount,
+        month=start,
+        source=RateSource.RESTATED,
+        actor=actor,
+        request=request,
+    )
     return _record(
         amount_cents=amount,
         effective_month=start,

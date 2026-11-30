@@ -2801,8 +2801,10 @@ def monthly_assessment_cents(month: datetime.date) -> int:
     """The monthly assessment per home for the month of ``month``: one
     function for every page that shows a future month's amount (payment
     slips first), so a dues schedule by effective date plugs in here. Today
-    the dues rule (``dues.monthly_cents``)."""
-    return int(rule("dues.monthly_cents") or 0)
+    the dues schedule (``ledger.dues``, D149)."""
+    from ledger import dues
+
+    return int(dues.amount_for(month.year, month.month) or 0)
 
 
 # --- Capital contribution on a sale (0.55.0) -------------------------------------------
@@ -2878,7 +2880,9 @@ def month_charge_posted(year: int, month: int) -> bool:
     """Whether the monthly charge for the month is posted on any home (a
     paper statement batch waits for it, so the statement shows it), or
     there is no monthly charge to post."""
-    if not rule("dues.monthly_cents"):
+    from ledger import dues
+
+    if not dues.amount_for(year, month):
         return True
     with system_access("month charge posted"):
         return LedgerEntry.objects.filter(

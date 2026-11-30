@@ -25,7 +25,7 @@ from dataclasses import dataclass
 
 import ledger.controls_audit  # noqa: F401  (registers the audit actions)
 from audit.services import record_event
-from community.rules import rule, rule_with_citation
+from community.rules import rule_with_citation
 from community.terms import term_text
 from core.money import format_cents
 from core.policy import require
@@ -106,7 +106,12 @@ def budget_monthly_cents(budget: Budget) -> int | None:
 
 
 def budget_check(budget: Budget) -> CapCheck:
-    return check(rule("dues.monthly_cents"), budget_monthly_cents(budget))
+    """Against the amount in effect in the budget's first month (the dues
+    schedule, D149), not the rule's value alone."""
+    from ledger import dues
+
+    start = dues.budget_start(budget)
+    return check(dues.amount_for(start.year, start.month), budget_monthly_cents(budget))
 
 
 def approval_for(budget: Budget, cap: CapCheck | None = None):

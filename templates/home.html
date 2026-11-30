@@ -51,12 +51,12 @@
   {% else %}
   <section class="card" id="todos">
     <div class="card-head"><h2>Needs your attention</h2>{% if dash.todos_more %}<span class="small muted">{{ dash.todos|length|add:dash.todos_more }} waiting</span>{% endif %}</div>
-    {% if dash.decisions is not None %}<p class="small" data-testid="dash-decisions"><a href="{% url 'decisions' %}">{% icon "check" %} Decisions waiting for you ({{ dash.decisions }})</a></p>{% endif %}
+    {% if dash.decisions is not None %}<p class="small" data-testid="dash-decisions"><a href="{% url 'decisions' %}">{% icon "check" %} Decisions waiting for you ({{ dash.decisions }})</a> <span class="small muted" data-testid="decisions-explained">(each needs your vote or approval)</span></p>{% endif %}
     {# D100: a summary of My items (counts per group, the top few), not a copy of it. #}
     {% if dash.todo_groups|length > 1 %}<nav class="dash-groups" aria-label="Waiting by group" data-testid="todo-groups"><ul class="group-tiles">{% for g in dash.todo_groups %}<li><a href="{{ g.url }}"><span>{{ g.area }}</span> <strong>{{ g.count }}</strong>{% if g.overdue %} <span class="status tone-danger">{{ g.overdue }} overdue</span>{% endif %}</a></li>{% endfor %}</ul></nav>{% endif %}
     {% if dash.todos %}
       <ul class="list">{% for t in dash.todos %}{% include "partials/todo.html" %}{% endfor %}</ul>
-      {% if dash.todos_more %}<a class="btn secondary see-all" href="{% url 'my_items' %}">Showing {{ dash.todos|length }} of {{ dash.todos|length|add:dash.todos_more }} · See all in My items</a>{% endif %}
+      {% if dash.todos_more %}<a class="btn secondary see-all" href="{% url 'my_items' %}">Showing {{ dash.todos|length }} of {{ dash.todos|length|add:dash.todos_more }} items waiting · See all in My items</a>{% endif %}
     {% else %}
       {% include "partials/empty.html" with icon="check-circle" title="You're all caught up" text="Nothing needs you right now." %}
     {% endif %}

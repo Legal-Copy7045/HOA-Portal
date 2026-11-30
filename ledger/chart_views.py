@@ -22,6 +22,11 @@ from ledger.books.models import Fund
 from ledger.models_chart import ChartAccount
 
 
+def _kind_rank(kind: str) -> int:
+    order = list(chart.KIND_ORDER)
+    return order.index(kind) if kind in order else len(order)
+
+
 def _suggest(number: str | None) -> str:
     """A free number near the one wanted: the next hundred, then the next ten,
     then the next one (5300 taken -> 5400)."""
@@ -135,7 +140,11 @@ def chart_of_accounts(request):
         request,
         "ledger/chart_of_accounts.html",
         {
-            "active_rows": [r for r in rows if r["a"].active],
+            # WT-020: grouped by type on the page (one folded group each), in
+            # the type order and, within a type, the chart's own tree order.
+            "active_rows": sorted(
+                (r for r in rows if r["a"].active), key=lambda r: _kind_rank(r["a"].kind)
+            ),
             "retired_rows": [r for r in rows if not r["a"].active],
             "needs": needs,
             "kind_pairs": [(k, chart.KINDS[k]) for k in chart.KIND_ORDER],
