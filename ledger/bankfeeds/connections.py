@@ -199,7 +199,7 @@ def remove(conn: FeedConnection, *, actor, request=None) -> FeedConnection:
 
     require(actor, "bank_feed.manage_connections")
     with transaction.atomic():
-        conn = live().select_for_update().get(pk=conn.pk)
+        conn = FeedConnection.objects.select_for_update().get(pk=conn.pk, removed_at__isnull=True)
         if connections().filter(feed=conn).exists():
             raise BankFeedError(
                 "This connection still feeds a bank account: stop that feed on the Bank feed "

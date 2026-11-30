@@ -46,8 +46,14 @@ def w():
     setup.opening_cash_on = START
     setup.opening_cash_cents = 600000
     setup.save()
+    from ledger.bankfeeds.models import FeedConnection
+
+    source = FeedConnection.objects.create(
+        name="SimpleFIN", provider="simplefin", credential="simplefin"
+    )
     op = BankConnection.objects.create(
         provider="simplefin",
+        feed=source,
         display_name="Operating checking",
         account_last_four="0101",
         external_account_id=EXTERNAL_ID,
@@ -65,7 +71,10 @@ def w():
 
 
 def _feed(cents, day=FEED_DAY):
+    from ledger.bankfeeds.models import FeedConnection
+
     SimpleFINAccount.objects.update_or_create(
+        feed=FeedConnection.objects.get(credential="simplefin"),
         external_id=EXTERNAL_ID,
         defaults={
             "name": "Checking",
