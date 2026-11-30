@@ -1,4 +1,4 @@
-"""The monthly assessment per home, effective-dated (D146).
+"""The monthly assessment per home, effective-dated (D149).
 
 Imported by ledger/models.py so Django registers these models in the ledger
 app. Both tables are append-only (model, trigger, runtime role): a scheduled

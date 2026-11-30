@@ -18,7 +18,7 @@ the adopted reserve plan (ledger/reserve_plan.py). What this adds:
   other income) divided by the homes (equal per lot, the Declaration's
   allocation, 68 Pa.C.S. § 5314) and by twelve, rounded up to a multiple of
   rule ``budget.assessment_rounding_cents`` (with its citation), and the
-  change from today's monthly {term} (``ledger.dues.current_amount``, D146).
+  change from today's monthly {term} (``ledger.dues.current_amount``, D149).
 * ``comparison``: this year's budget, this year's actuals and next year's
   draft side by side, by line.
 
@@ -137,7 +137,7 @@ def per_home(budget: Budget, *, lines=None) -> dict:
     step = max(int(step or 1), 1)
     exact = -(-need // (count * 12)) if count else 0  # ceiling, whole cents
     monthly = -(-exact // step) * step
-    # Today's amount, the one in effect this month (D146).
+    # Today's amount, the one in effect this month (D149).
     from ledger.dues import current_amount
 
     current = current_amount()

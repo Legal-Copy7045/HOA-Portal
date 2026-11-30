@@ -112,7 +112,7 @@ def test_every_service_key_is_on_a_step_with_its_state(client, board):
     from core import credentials
 
     mapped = {k for keys in setup.KEY_SERVICES.values() for k in keys}
-    # A bank connection's own key entry (D146) shows in its connection's
+    # A bank connection's own key entry (D148) shows in its connection's
     # "Bank connections" row on the Banking (payments) and server steps.
     bank = set(setup.bank_connection_entries())
     assert bank and not (bank & mapped)

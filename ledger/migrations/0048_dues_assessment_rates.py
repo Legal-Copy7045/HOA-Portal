@@ -1,4 +1,4 @@
-"""The monthly assessment per home, effective-dated (D146): two append-only
+"""The monthly assessment per home, effective-dated (D149): two append-only
 tables, and today's amount (rule ``dues.monthly_cents``) carried over as the
 first row so nothing changes on upgrade."""
 
@@ -33,7 +33,7 @@ class Migration(migrations.Migration):
     dependencies = [
         ("community", "0031_short_name"),
         ("governance", "0026_signing_capacity"),
-        ("ledger", "0041_journal_entries_and_chargebacks"),
+        ("ledger", "0047_writeoff"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

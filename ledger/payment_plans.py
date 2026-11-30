@@ -644,7 +644,7 @@ def for_owner(user, lot_id: int) -> list[dict]:
 @internal("payment plans on the account")
 def active_on_current_account(lot_id: int) -> list[PaymentPlan]:
     """The home's active plans on today's ownership account (Upcoming
-    charges, D146)."""
+    charges, D149)."""
     from ledger.accounts import current_account_id
 
     account_id = current_account_id(lot_id)

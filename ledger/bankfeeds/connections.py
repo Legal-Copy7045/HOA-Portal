@@ -1,4 +1,4 @@
-"""Bank connections (D146): several at once, each named, each with its own
+"""Bank connections (D148): several at once, each named, each with its own
 credential entry on Keys and connections.
 
 A connection (``FeedConnection``) is one provider login: a SimpleFIN Bridge

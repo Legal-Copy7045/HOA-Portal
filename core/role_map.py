@@ -323,7 +323,6 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "signers.manage": "Record bank signers added or removed by resolution",
             "controls.view": "See who holds which money duty (segregation of duties)",
             "books.setup": "Set up the books",
-            "books.manage": "Change the chart of accounts",
             "books.code": "Code bank lines to accounts",
             "books.rules": "Set the bank-line coding rules",
             "books.balance": "Enter statement balances",

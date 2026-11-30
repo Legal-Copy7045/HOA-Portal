@@ -291,7 +291,7 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # (after a fresh passkey or authenticator check). Stripe and SimpleFIN
     # changes wait for a board member who did not enter them.
     "system.manage_keys": frozenset({SYSADMIN}),
-    # Bank connections (D146): naming, adding and removing a connection is the
+    # Bank connections (D148): naming, adding and removing a connection is the
     # sysadmin's, next to its key; its key follows the SimpleFIN rules above.
     "bank_feed.manage_connections": frozenset({SYSADMIN}),
     "system.approve_keys": frozenset({BOARD}),

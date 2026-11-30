@@ -1,4 +1,4 @@
-# Several bank connections at once and Stripe financial accounts (D146, 0.55). `match` runs over "<stage>:<check>".
+# Several bank connections at once and Stripe financial accounts (D148, 0.55). `match` runs over "<stage>:<check>".
 - feature: "Several named bank connections at once (two SimpleFIN logins and a Stripe financial account), each with its own credential entry on Keys and connections under the SimpleFIN rules (second board member approves, pinned login or Stripe account, a pin move two board members and 72 h); each association bank account linked to one connection's account or statement files only (database check); an existing SimpleFIN setup migrates to one connection with no key typed again; sync, daily task, bank tiles and health per connection; adding and removing connections is the sysadmin's, the board told; Keys and connections lists each connection with its key state and health; wizard Banking and server steps show a Bank connections row"
   since: "0.55"
   docs: docs/claude/finance.md

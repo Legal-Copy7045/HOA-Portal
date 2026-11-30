@@ -1,4 +1,4 @@
-"""Several bank connections at once (D146, 0.55): a named ``FeedConnection``
+"""Several bank connections at once (D148, 0.55): a named ``FeedConnection``
 per provider login, each with its own entry on Keys and connections; every
 association bank account linked to one connection's account or to statement
 import only. An install with the single SimpleFIN feed becomes one connection
@@ -40,7 +40,7 @@ def existing_simplefin_to_connection(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("ledger", "0041_journal_entries_and_chargebacks"),
+        ("ledger", "0051_finextras_models"),
         ("core", "0015_service_credentials"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]

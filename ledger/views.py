@@ -228,7 +228,7 @@ def render_my_account(request, *, lot_id=None, option="", **state):
                 # Charge-backs on the statement, with their rule (0.54.0).
                 "chargebacks": _chargebacks_on(request.user, statement),
                 "due": services.amount_due(lot.pk),
-                # Dues at each month's amount, and installments due (D146).
+                # Dues at each month's amount, and installments due (D149).
                 "upcoming": services.upcoming_charges(
                     statement.balance, lot_id=lot.pk, installments=True
                 ),
@@ -440,7 +440,7 @@ def ledger_home(request):
     if default_period not in open_months:
         later = [v for v in open_months if v > default_period]
         default_period = later[0] if later else (open_months[-1] if open_months else "")
-    # The amount in effect for the month shown (D146): each option names its own.
+    # The amount in effect for the month shown (D149): each option names its own.
     shown = auto["period"] if auto is not None else default_period
     dues = services.dues_amount_for_period(shown) if shown else 0
     if not dues:
@@ -1377,7 +1377,7 @@ def _budget_049(request, budget, *, line_forms=None, restate=None) -> dict:
 
 
 def _budget_dues(budget) -> dict:
-    """D146: what adopting the draft schedules, or what this budget scheduled
+    """D149: what adopting the draft schedules, or what this budget scheduled
     (cancelled or not), for the budget page."""
     from ledger import dues
     from ledger.models import AssessmentRate
@@ -1644,7 +1644,7 @@ def owner_budget(request):
 
         snapshot = reserve_plan.latest_snapshot()
         if snapshot is not None and not past:
-            # D146: today's reserve and percent funded from the one money
+            # D147: today's reserve and percent funded from the one money
             # source; the plan's own figures are labelled "at adoption".
             reserve_now = owner_finance.fund_balances()
     ctx.update(
@@ -1655,7 +1655,7 @@ def owner_budget(request):
             "summary": services.budget_summary(budget) if budget else historic_summary,
             "historic_summary": historic_summary,
             "progress": progress,
-            # The amount in effect today and a change scheduled (D146).
+            # The amount in effect today and a change scheduled (D149).
             "dues": services.dues_current_with_citation(),
             "dues_change": services.dues_next_change(),
             "snapshot": snapshot,
@@ -1905,7 +1905,7 @@ def accounting(request):
             "batches": DepositBatch.objects.all()[:20],
             "reconciliations": BankReconciliation.objects.all()[:12],
             "setup_summary": acc.setup_summary(AccountingSetup.get()),
-            # D146: the one money source, its source named.
+            # D147: the one money source, its source named.
             "money": _money_position(),
             "year": year,
             "vendors_1099": [] if tax_on else acc.vendor_1099_totals(year),
@@ -2035,7 +2035,7 @@ def accounting_1099(request, year):
 
 @login_required
 def reconcile(request):
-    """Accounting's "Reconcile a bank statement" (D146): one reconciliation
+    """Accounting's "Reconcile a bank statement" (D147): one reconciliation
     engine, the books' per-account reconciliation the month close uses
     (``ledger.books.journal.reconcile_account``). With one bank account in
     the books this goes straight to its page (Find the difference); with

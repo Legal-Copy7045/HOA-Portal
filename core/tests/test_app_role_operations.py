@@ -185,6 +185,8 @@ def test_a_journal_entry_and_a_charge_back_approved_and_reversed_as_the_app_role
         chargebacks.approve(cb, actor=board2)
         chargebacks.reverse(cb, reason="Waived", actor=board2)
     assert adjustments.status(rev) == "approved"
+
+
 def test_an_investment_approved_rolled_over_and_reversed_as_the_app_role():
     """Investments (0.54.0): the decision, the events and a reversal take
     advisory locks only (append-only rows)."""

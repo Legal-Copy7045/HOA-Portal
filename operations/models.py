@@ -325,7 +325,7 @@ class WorkOrderEstimate(AppendOnlyModel):
     is a new estimate, and the newest one is the work order's estimate. Once
     a board member other than the person who entered it approves it, the work
     order with its approved estimate is the association's spending
-    authorization (no separate purchase orders, D146); invoices for the work
+    authorization (no separate purchase orders, D150); invoices for the work
     order are compared with it."""
 
     work_order = models.ForeignKey(WorkOrder, on_delete=models.PROTECT, related_name="estimates")

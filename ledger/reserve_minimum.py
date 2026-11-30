@@ -84,7 +84,7 @@ def adopt(
 
 def balance(as_of: datetime.date | None = None) -> tuple[int, str, datetime.date | None]:
     """(reserve balance, where it comes from, as of): the one money source
-    (``ledger.money.position``, D146), "books" or "typed"."""
+    (``ledger.money.position``, D147), "books" or "typed"."""
     from ledger import money
 
     pos = money.position(as_of)

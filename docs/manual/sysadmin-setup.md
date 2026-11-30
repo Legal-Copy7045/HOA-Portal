@@ -288,7 +288,7 @@ Only a restricted key (`rk_test_...` or `rk_live_...`) is accepted; a full secre
 
 Costs (confirm on Stripe's pricing page): cards about 2.9% + 30 cents; ACH 0.8% capped at $5; disputes $15; failed ACH $4. The association pays all of them except the credit card surcharge.
 
-### 5.4 Add a bank connection (D123, D146)
+### 5.4 Add a bank connection (D123, D148)
 
 Read-only: nothing is paid or moved. The portal keeps an account's name and last four digits only. Several bank connections can be set up at once, for example two SimpleFIN Bridge logins (two banks) and a Stripe financial account. Each is a named **connection** with its own key, and each follows the same rules: **another board member approves** every change of its key within 48 hours (always, at every level; alone only in setup mode), its bank login or Stripe account is **pinned**, and moving the pin needs two board members and a 72-hour wait.
 

@@ -12,7 +12,7 @@ Two variants, built on a meeting page by the board or the manager:
   owner-visible "Meeting packets" folder, which publishes it.
 
 Money figures come from the one money source (``ledger.money.position``,
-D146) with their source named, and both variants end with the last closed
+D147) with their source named, and both variants end with the last closed
 month's financial statements from the books (balance sheet, income and
 expenses against the budget; totals only, no unpaid balances by age).
 
@@ -171,7 +171,7 @@ def financial_summary(as_of: datetime.date, *, board: bool) -> dict:
     from ledger import services as ledger
     from ledger.models import Budget, BudgetStatus
 
-    # D146: the one money source (the books, else the typed figures so
+    # D147: the one money source (the books, else the typed figures so
     # labelled), the same figure as the Finance overview and the forecast.
     pos = money.position(as_of)
     statements = money.latest_closed_statements(as_of)
@@ -436,7 +436,7 @@ def render_packet(
     else:
         p.append(("normal", "No attachments."))
     if finance.get("statements"):
-        # D146: the last closed month's statements from the books, generated
+        # D147: the last closed month's statements from the books, generated
         # here (totals only: no unpaid balances by age).
         p += [("pagebreak", ""), ("heading", f"{section + 1}. Financial statements")]
         p += finance["statements"]

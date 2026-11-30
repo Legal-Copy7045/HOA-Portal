@@ -139,7 +139,7 @@ def test_reconciliation_with_outstanding_items_balances(w):
     from core import features
     from core.policy import SYSTEM
 
-    # The cash-book engine before the books (D146: refused once they are in use).
+    # The cash-book engine before the books (D147: refused once they are in use).
     features.set_feature("books", False, actor=SYSTEM)
     acc.save_setup(
         gl_accounts="",
@@ -187,7 +187,7 @@ def test_reconciliation_with_outstanding_items_balances(w):
 def test_reconcile_page(client, w):
     client.force_login(w["manager"])
     page = client.get(reverse("reconcile") + f"?date={TODAY}")
-    assert page.status_code == 200  # D146: the books' reconciliation, or how to start them
+    assert page.status_code == 200  # D147: the books' reconciliation, or how to start them
     client.force_login(w["owner"])
     assert client.get(reverse("reconcile")).status_code == 403
 

@@ -338,7 +338,7 @@ PROTECTED = {
     "keys_connections": ("GET", None),
     "keys_service": ("POST", None),
     "keys_change": ("POST", None),
-    # D146: bank connections (sysadmins; then a fresh passkey or authenticator check).
+    # D148: bank connections (sysadmins; then a fresh passkey or authenticator check).
     "keys_bank_connections": ("POST", None),
     # D136: server set-up from the browser (sysadmins; then a fresh passkey or
     # authenticator check; a request's page also the board, who decide on it).
@@ -1444,7 +1444,7 @@ def _recovery_for(user):
 
 
 def _dues_rate():
-    """A monthly assessment scheduled for next year (D146)."""
+    """A monthly assessment scheduled for next year (D149)."""
     import datetime
 
     from ledger.models import AssessmentRate

@@ -1,4 +1,4 @@
-"""Stripe financial accounts as a bank connection (D146): read-only.
+"""Stripe financial accounts as a bank connection (D148): read-only.
 
 A Stripe financial account (Stripe's money management: a ``storage``
 financial account that holds the association's money) is read like a bank

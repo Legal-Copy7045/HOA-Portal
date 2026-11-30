@@ -191,7 +191,7 @@ def owner_summaries() -> list[dict]:
 def proposed_spending() -> list[dict]:
     """Capital expenditures the association has approved and not finished
     (approved or in progress): title, status and what is left of the budget,
-    for the resale certificate (68 Pa.C.S. § 5407(a)(4), D146). Totals only."""
+    for the resale certificate (68 Pa.C.S. § 5407(a)(4), D147). Totals only."""
     out = []
     for project in CapitalProject.objects.filter(
         state__in=[ProjectState.APPROVED, ProjectState.IN_PROGRESS]

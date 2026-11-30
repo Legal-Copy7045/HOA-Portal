@@ -38,7 +38,7 @@ FREEZE_SQL_OLD = FREEZE_SQL.replace(
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("operations", "0015_invoice_accrual_details"),
+        ("operations", "0016_vendortax_tin"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

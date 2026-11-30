@@ -468,7 +468,7 @@ KEY_SERVICES: dict[str, tuple[str, ...]] = {
         "test_box",
     ),
 }
-# Bank connections (D146): every connection's own key entry beyond the first
+# Bank connections (D148): every connection's own key entry beyond the first
 # SimpleFIN one is shown on these steps as one "Bank connections" row listing
 # each connection (the entries exist only once a connection holds them).
 BANK_CONNECTION_STEPS = ("payments", "server")

@@ -12,7 +12,7 @@ from core.append_only import append_only_trigger_operations
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("ledger", "0041_journal_entries_and_chargebacks"),
+        ("ledger", "0048_dues_assessment_rates"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

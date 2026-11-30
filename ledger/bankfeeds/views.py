@@ -6,7 +6,7 @@ every URL here (core/features.py).
   matching.
 * Bank connections (``bank_connect``, board, fresh sign-in check): which
   account of which connection (SimpleFIN or a Stripe financial account,
-  D146) feeds which association account, by name and last four. An
+  D148) feeds which association account, by name and last four. An
   association account has one source: one connection's account, or
   statement files only.
 * Statement import (``bank_import`` -> ``bank_import_review``): upload,
@@ -206,7 +206,7 @@ def bank_sync(request, pk):
     policy.require(request.user, "bank_feed.sync")
     conn = _connection(request, pk)
     try:
-        # The account's own connection (D146): one request to its provider.
+        # The account's own connection (D148): one request to its provider.
         result = services.sync(conn, actor=request.user, request=request)
     except BankFeedError as exc:
         messages.error(request, str(exc))

@@ -6,7 +6,7 @@ opening and the reserve plan's starting balance all come from the books as
 of today (the opening balances plus everything posted since), not closed
 yet; a closed month keeps its closed positions. Without the books the
 reserve plan's estimate runs only from the typed balance's own date, and the
-money pages show the typed balance itself (D146)."""
+money pages show the typed balance itself (D147)."""
 
 from __future__ import annotations
 
@@ -157,7 +157,7 @@ def test_no_books_a_late_balance_adds_only_the_months_after_its_date(w):  # noqa
     assert (first.year, first.first_month, first.begin_cents) == (2026, 12, 1250000)
     assert first.contribution_cents == 88000
     assert result.rows[1].contribution_cents == 1056000
-    # D146: the money pages read the typed figure itself, never the plan's
+    # D147: the money pages read the typed figure itself, never the plan's
     # projection from it (labelled "typed, before the books started").
     assert cashflow.opening_balances(TODAY).reserve == 1250000
     assert owner_finance.fund_balances(TODAY).reserve == 1250000
@@ -169,7 +169,7 @@ def test_no_books_balance_on_the_first_counts_that_month(w):  # noqa: F811
     _plan(w["board"], as_of=datetime.date(2026, 1, 1))
     result, _balance = reserve_plan.current_projection()
     assert result.rows[0].first_month == 1 and result.rows[0].contribution_cents == 1056000
-    # D146: the typed figure, not the plan's path to today.
+    # D147: the typed figure, not the plan's path to today.
     assert cashflow.opening_balances(TODAY).reserve == 1250000
 
 

@@ -389,7 +389,7 @@ def work_order_detail(request, pk):
 
 def _estimate_context(request, wo) -> dict:
     """The work order's estimate and quote (0.55): the approved estimate is
-    the spending authorization (no purchase orders, D146)."""
+    the spending authorization (no purchase orders, D150)."""
     from documents.attachments import attachments_for
 
     view = spending.estimate_view(wo)

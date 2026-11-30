@@ -136,7 +136,7 @@ def _reserve_plan(ctx) -> str:
     snap = ReserveStudySnapshot.objects.order_by("-adopted_on", "-id").first()
     if snap is None:
         return "No plan adopted yet."
-    # D146: the plan's figure at adoption, named so; today's is on the plan.
+    # D147: the plan's figure at adoption, named so; today's is on the plan.
     funded = "" if snap.percent_funded is None else f", {snap.percent_funded}% funded at adoption"
     return f"Adopted {snap.adopted_on:%b %-d, %Y}{funded}."
 
@@ -618,7 +618,7 @@ CARDS: tuple[Card, ...] = (
     # Investments (0.54.0): the association's CDs, Treasuries, money market
     # and brokerage holdings, each in a fund.
     Card(
-        PLANNING,
+        PLANS,
         "Investments",
         "investments",
         "chart",
@@ -1046,7 +1046,7 @@ def _reserve_minimum_tile(request) -> list[dict]:
 
 def _fund_strip(request) -> dict:
     """Each fund's money from the one money source (``ledger.money.position``,
-    D146): the same figures the forecast and the owners' summary read, with
+    D147): the same figures the forecast and the owners' summary read, with
     the source named under each ("From the books, end of October 2026
     (closed)", or "Typed, before the books started")."""
     if not policy.can(request.user, "finance.view"):

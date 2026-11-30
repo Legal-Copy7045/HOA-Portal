@@ -1552,7 +1552,7 @@ def set_rule(
     effective_month=None,
 ):
     """Record a rule's value and citation. The monthly {term} amount
-    (``dues.monthly_cents``) is also scheduled (D146): from
+    (``dues.monthly_cents``) is also scheduled (D149): from
     ``effective_month`` (the 1st of a month, this month or later; this month
     when not given), read by ``ledger.services.dues_amount_for``."""
     from community.models import GoverningRule

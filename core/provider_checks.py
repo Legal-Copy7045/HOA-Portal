@@ -13,7 +13,7 @@ now, plus a few of their own:
   the bounce mailbox's IMAP sign-in;
 * Stripe: the key (account and balance read) and the age of the last daily
   reconciliation; the portal is pull-only (D74), it has no webhook endpoint;
-* the bank feed: every bank connection (D146), a Stripe financial account's
+* the bank feed: every bank connection (D148), a Stripe financial account's
   key tried with GET requests only, a SimpleFIN login by its syncs, and each
   linked account's last sync and reconnect state;
 * the file store: write, read back and delete a probe object under
@@ -118,7 +118,7 @@ def _stripe_on() -> bool:
 
 
 def _bank_feed_on() -> bool:
-    """Any bank connection set up (D146), or an account fed by one."""
+    """Any bank connection set up (D148), or an account fed by one."""
     from ledger.bankfeeds import feed
     from ledger.bankfeeds.services import connections, feature_on
     from ledger.models import BankProvider
@@ -236,7 +236,7 @@ def _stripe() -> Outcome:
 
 
 def bank_connection_outcome(conn) -> Outcome:
-    """One bank connection (D146): a Stripe financial account's key is tried
+    """One bank connection (D148): a Stripe financial account's key is tried
     (GET requests only: the account and the financial accounts' balances);
     a SimpleFIN connection is judged by its syncs (the bridge allows only a
     few requests a day, kept for the sync). Then its accounts' sync state."""
@@ -257,7 +257,7 @@ def bank_connection_outcome(conn) -> Outcome:
 
 
 def _bank_feed() -> Outcome:
-    """Every bank connection (D146), each by ``bank_connection_outcome``;
+    """Every bank connection (D148), each by ``bank_connection_outcome``;
     the first problem is the result, naming its connection."""
     from ledger.bankfeeds import connections
     from ledger.bankfeeds.services import connections as accounts

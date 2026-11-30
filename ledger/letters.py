@@ -272,7 +272,7 @@ def statement_paragraphs(
     pay_by = min((c.due_on for c in due_rows), default=as_of)
     from ledger.services import dues_current_amount
 
-    dues_cents = dues_current_amount(as_of) or 0  # the amount in effect (D146)
+    dues_cents = dues_current_amount(as_of) or 0  # the amount in effect (D149)
     due_day = min(rule("dues.due_day") or 1, 28)
 
     paras: list = [*_statement_letterhead(profile), ("gap", "")]

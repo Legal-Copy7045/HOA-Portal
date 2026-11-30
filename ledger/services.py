@@ -233,7 +233,7 @@ def upcoming_charges(
     installments: bool = False,
 ) -> list[UpcomingCharge]:
     """The next monthly dues, each at the amount in effect for its month
-    (D146). A credit on the account is shown being used up month by month
+    (D149). A credit on the account is shown being used up month by month
     (nothing here posts anything).
 
     A month whose assessment is already posted (posted ahead of time) is in
@@ -379,7 +379,7 @@ def assessment_months(today: datetime.date, *, back: int = 3, ahead: int = 3) ->
             {
                 "value": period,
                 "label": f"{month:%B %Y}",
-                # The amount in effect that month (D146).
+                # The amount in effect that month (D149).
                 "amount_cents": dues_amount_for(month.year, month.month) or 0,
                 "posted": bool(lot_count) and n >= lot_count,
                 "partly": 0 < n < lot_count,
@@ -421,7 +421,7 @@ def auto_post_status(now: datetime.datetime | None = None) -> dict:
 @internal("ledger service")
 def post_monthly_assessments(*, year: int, month: int, actor, request=None) -> int:
     _authorize(actor, "ledger.manage")
-    amount = dues_amount_for(year, month)  # the amount in effect that month (D146)
+    amount = dues_amount_for(year, month)  # the amount in effect that month (D149)
     term = charge_term()
     if not amount:
         raise LedgerError(
@@ -1749,7 +1749,7 @@ def adopt_budget(
         budget.refresh_from_db()
         budget_versions.record_adopted(budget, actor=actor, request=request)
         # The new monthly amount per home from the budget's first month,
-        # citing the adoption resolution (D146); the board may cancel it
+        # citing the adoption resolution (D149); the board may cancel it
         # before it starts.
         from ledger import dues
 
@@ -2026,7 +2026,7 @@ def resale_certificate(obj: ResaleRequest) -> bytes:
             .exclude(state__in=["closed", "dismissed", "cured"])
             .exclude(noticed_at__isnull=True)
         )
-    # The amount in effect today, and a change already scheduled (D146).
+    # The amount in effect today, and a change already scheduled (D149).
     from ledger import dues as dues_schedule
 
     dues, dues_cite = dues_current_with_citation()
@@ -2055,7 +2055,7 @@ def resale_certificate(obj: ResaleRequest) -> bytes:
         violations_text = (violations_text + "; " if violations_text else "") + (
             obj.other_disclosures.strip()
         )
-    # D146: reserves from the one money source (the books, else the typed
+    # D147: reserves from the one money source (the books, else the typed
     # figure, so labelled); capital expenditures from capital projects and
     # the reserve plan, with anything the board typed.
     from ledger import money
@@ -2152,7 +2152,7 @@ def resale_certificate(obj: ResaleRequest) -> bytes:
     ]
     for amount, project in designations:
         body.append(("normal", f"     Amount {b(amount)}     Project: {b(project)}"))
-    # D146: the current fiscal year's adopted budget, chosen by date (the
+    # D147: the current fiscal year's adopted budget, chosen by date (the
     # newest adopted may already be next year's).
     budget = money.current_budget(today)
     statements = money.latest_closed_statements(today)
@@ -2247,7 +2247,7 @@ def resale_certificate(obj: ResaleRequest) -> bytes:
 
     body += [("pagebreak", ""), ("heading", f"Account of {lot.legal_label}")]
     body += open_charges_paragraphs(lot)
-    # Items 6 and 7, attached (D146): the books' statements of the last closed
+    # Items 6 and 7, attached (D147): the books' statements of the last closed
     # month (totals only), else the typed figures so labelled; the current
     # fiscal year's adopted budget.
     body += [("pagebreak", ""), ("heading", "Attachment: balance sheet and income statement")]
@@ -2575,7 +2575,7 @@ def send_budget_notice(budget: Budget, *, stage: str, actor, request=None) -> di
 
 def _budget_dues(budget: Budget) -> tuple[int | None, str, datetime.date]:
     """The monthly {term} in effect from the budget's first month (or, for a
-    budget whose year has begun, next month), with its citation (D146)."""
+    budget whose year has begun, next month), with its citation (D149)."""
     from ledger import dues
 
     start = dues.budget_start(budget)
@@ -2803,6 +2803,8 @@ def monthly_assessment_cents(month: datetime.date) -> int:
     slips first), so a dues schedule by effective date plugs in here. Today
     the dues rule (``dues.monthly_cents``)."""
     return int(rule("dues.monthly_cents") or 0)
+
+
 # --- Capital contribution on a sale (0.55.0) -------------------------------------------
 
 
@@ -2835,6 +2837,8 @@ def capital_contribution_problem(method: str, check_reference: str = "") -> str:
         except capital_contribution.ContributionError as exc:
             return str(exc)
     return ""
+
+
 # --- Paper statements (0.55) -------------------------------------------------------------
 
 

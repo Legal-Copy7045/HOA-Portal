@@ -1,7 +1,7 @@
-"""The bank feed (D123, D146): linking a bank connection's accounts to the
+"""The bank feed (D123, D148): linking a bank connection's accounts to the
 association's bank accounts, the daily sync, and what System status shows.
 
-* Several bank connections at once (``FeedConnection``, D146): SimpleFIN
+* Several bank connections at once (``FeedConnection``, D148): SimpleFIN
   Bridge logins and Stripe financial accounts, each with its own credential
   on Keys and connections (read with ``credentials.get``). Each association
   bank account (``BankConnection``) is linked to one account of one

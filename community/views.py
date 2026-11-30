@@ -635,7 +635,7 @@ def community_settings(request):
                 "needs_attention": spec.key in needing,
                 "unit": MONEY_UNITS.get(spec.key, ""),
                 "preset_note": preset_note(spec.key, row.value if row else None),
-                # D146: the amount in effect and the changes scheduled.
+                # D149: the amount in effect and the changes scheduled.
                 "dues": _dues_panel() if spec.key == "dues.monthly_cents" else None,
                 # D124: choice rules show a list or tick boxes.
                 "choices": [
@@ -742,7 +742,7 @@ def community_rule_save(request):
         return _invalid(request, form, back)
     starts = None
     if form.cleaned_data.get("key") == "dues.monthly_cents":
-        # D146: the new amount starts next month unless the board picks this
+        # D149: the new amount starts next month unless the board picks this
         # month (or none is in effect yet).
         starts = _dues_starts(request.POST.get("starts", ""))
     big = _big_dues_change(form.cleaned_data)
@@ -781,7 +781,7 @@ DUES_CONFIRM_RATIO = 0.25
 
 
 def _dues_starts(choice: str):
-    """The month a typed monthly {term} starts (D146): "this" or "next";
+    """The month a typed monthly {term} starts (D149): "this" or "next";
     blank is the default (next month, or this month when none is in effect)."""
     from ledger.services import dues_default_effective
 
@@ -794,7 +794,7 @@ def _dues_starts(choice: str):
 
 
 def _dues_panel() -> dict:
-    """Community settings, monthly {term} row (D146): the amount in effect
+    """Community settings, monthly {term} row (D149): the amount in effect
     and the changes scheduled, each with Cancel."""
     from ledger.dues import scheduled
     from ledger.services import dues_current_with_citation, dues_default_effective
@@ -814,7 +814,7 @@ def _dues_panel() -> dict:
 @login_required
 @require_POST
 def dues_schedule_cancel(request, pk):
-    """Cancel a scheduled monthly {term} amount before it starts (D146): one
+    """Cancel a scheduled monthly {term} amount before it starts (D149): one
     board member with the rule-change permission, with a reason."""
     from ledger.dues import DuesError, cancel
     from ledger.models import AssessmentRate
@@ -850,7 +850,7 @@ def _big_dues_change(cleaned: dict) -> dict | None:
         return None
     from ledger.services import dues_current_amount
 
-    old = int(dues_current_amount() or 0)  # the amount in effect today (D146)
+    old = int(dues_current_amount() or 0)  # the amount in effect today (D149)
     if old <= 0 or abs(new - old) <= old * DUES_CONFIRM_RATIO:
         return None
     return {

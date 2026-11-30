@@ -358,7 +358,7 @@ def money_line(user) -> dict | None:
         from ledger import money
         from ledger.books import close
 
-        # D146: the one money source (the books' last closed month, else today);
+        # D147: the one money source (the books' last closed month, else today);
         # this line shows the books' figures only.
         if close.books_in_use():
             pos = money.position()

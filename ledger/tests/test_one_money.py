@@ -1,4 +1,4 @@
-"""One money source (D146): the books are the answer to "how much money we
+"""One money source (D147): the books are the answer to "how much money we
 have" on every page, the same figure as the month close and the forecast;
 typed figures only before the books start, so labelled. One reconciliation
 engine; the meeting packet and the resale certificate (68 Pa.C.S. § 5407)

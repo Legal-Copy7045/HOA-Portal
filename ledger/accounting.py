@@ -1079,7 +1079,7 @@ def reconcile(
     ``cleared_check_ids``: the owner checks ticked (D52). Left out (None),
     checks recorded as cleared on or before the statement date clear.
 
-    D146: no page records these any more (one reconciliation engine, the
+    D147: no page records these any more (one reconciliation engine, the
     books' per-account ``journal.reconcile_account``); the records made
     earlier stay readable on Accounting. Once the books are in use this is
     refused outright."""

@@ -12,7 +12,7 @@ class Migration(migrations.Migration):
     dependencies = [
         ("community", "0031_short_name"),
         ("governance", "0026_signing_capacity"),
-        ("ledger", "0041_journal_entries_and_chargebacks"),
+        ("ledger", "0049_collect_returned_checks"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

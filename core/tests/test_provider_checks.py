@@ -243,7 +243,7 @@ def test_test_providers_now_is_queued_audited_and_rate_limited(client):
 
 
 def test_bank_feed_checks_each_connection(frozen_providers, settings, monkeypatch):
-    """D146: every bank connection is checked; a stale linked account fails
+    """D148: every bank connection is checked; a stale linked account fails
     with its connection's name, and a Stripe financial account's key is
     tried (GET requests only) and named when refused."""
     from ledger.bankfeeds import connections, stripe_fa

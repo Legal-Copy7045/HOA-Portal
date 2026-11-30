@@ -1,4 +1,4 @@
-"""How much money the association has: one answer for every page (D146).
+"""How much money the association has: one answer for every page (D147).
 
 Owner decision (2026-11-30): the books (D69-D71) are the single source for
 "how much money we have", everywhere: each fund's cash in its bank accounts

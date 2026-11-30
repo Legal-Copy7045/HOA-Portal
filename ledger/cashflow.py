@@ -5,7 +5,7 @@ pure integer-cents arithmetic on ``Inputs`` (unit tested); ``build`` gathers
 the inputs from what the portal holds through small adapters:
 
 * opening cash: ``opening_balances``, the one money source
-  (``ledger.money.position``, D146): each fund's cash in the books at the
+  (``ledger.money.position``, D147): each fund's cash in the books at the
   end of the last closed month (D70), the books today while no month is
   closed, and before the books start the typed figures, so labelled;
 * assessments expected: the monthly {term} x homes billed, times the
@@ -228,7 +228,7 @@ class Opening:
 
 def opening_balances(today: datetime.date) -> Opening:
     """Each fund's money from the one money source (``ledger.money.position``,
-    D146): the books at the end of the last closed month (``closed=True``);
+    D147): the books at the end of the last closed month (``closed=True``);
     while no month is closed, the books today, not closed; before the books
     start, the typed figures (the cash book for operating, the reserve plan's
     typed balance for reserve), labelled "typed, before the books started"."""
@@ -303,7 +303,7 @@ def collection_rate_bp(today: datetime.date) -> tuple[int, str]:
 
 def _billed_per_month(months: list[datetime.date]) -> list[int]:
     """Each month's assessments billed: the amount in effect that month
-    (D146) times the homes with an owner."""
+    (D149) times the homes with an owner."""
     from community.models import Account
     from core.scoping import system_access
     from ledger.dues import amount_for

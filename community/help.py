@@ -218,7 +218,7 @@ def _paying(request=None) -> list[Section]:
     out = []
     from ledger.services import dues_current_with_citation, dues_next_change
 
-    amount, amount_cite = dues_current_with_citation()  # in effect today (D146)
+    amount, amount_cite = dues_current_with_citation()  # in effect today (D149)
     amount_cite = _cite(amount_cite)
     change = dues_next_change()
     due_day, due_cite = _rule("dues.due_day")
@@ -281,7 +281,7 @@ def _paying(request=None) -> list[Section]:
             ("collections.final_notice_days", "a final notice"),
             ("collections.refer_days", "the board may refer the account to its attorney"),
         ):
-            days, _cite = _rule(key)
+            days, _step_cite = _rule(key)
             if days is not None:
                 steps.append(f"{words} at {_days(days)} past due")
         late.paras.append(

@@ -606,7 +606,7 @@ def _key_services(step_key: str) -> list[dict]:
 
 
 def _bank_connections() -> list[dict]:
-    """The bank connections (D146): names, kinds and states only."""
+    """The bank connections (D148): names, kinds and states only."""
     from ledger.bankfeeds import services as bank_services
 
     try:
@@ -1210,7 +1210,7 @@ def _save(request, s, profile_form, rule_form, area_form, feature_keys, run, sta
                     notes=row.notes if row else "",
                     actor=request.user,
                     request=request,
-                    # D146: a new monthly {term} starts next month (this
+                    # D149: a new monthly {term} starts next month (this
                     # month while none is in effect).
                     effective_month=_dues_default() if key == "dues.monthly_cents" else None,
                 )

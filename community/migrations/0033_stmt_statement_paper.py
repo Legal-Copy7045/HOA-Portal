@@ -5,7 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("community", "0031_short_name"),
+        ("community", "0032_onemoney_resale_items"),
     ]
 
     operations = [

@@ -1,4 +1,4 @@
-"""The monthly assessment per home, effective-dated (D146; owner decision
+"""The monthly assessment per home, effective-dated (D149; owner decision
 2026-11-30, finance review M1 and P8).
 
 Adopting a budget schedules its per-home amount from the budget's first
@@ -449,7 +449,7 @@ def test_owner_help_names_the_scheduled_change(w):
 
 def test_the_migration_carries_todays_amount(clock):
     GoverningRule.objects.create(key="dues.monthly_cents", value="4500", citation=CITE)
-    migration = importlib.import_module("ledger.migrations.0094_dues_assessment_rates")
+    migration = importlib.import_module("ledger.migrations.0048_dues_assessment_rates")
     migration.carry_today(apps, None)
     rate = AssessmentRate.objects.get()
     assert (rate.amount_cents, rate.source, rate.citation) == (4500, "carried", CITE)

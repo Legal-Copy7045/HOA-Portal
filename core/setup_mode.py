@@ -352,7 +352,7 @@ def refuse_live_keys(service_key: str, values: dict) -> None:
         refuse_live_simplefin(str(values[name]))
     key = str(values.get(name) or "").strip() if provider == "stripe_fa" else ""
     if key.startswith(LIVE_STRIPE_PREFIXES):
-        # A Stripe financial account (D146): test-mode keys only, as payments.
+        # A Stripe financial account (D148): test-mode keys only, as payments.
         _audit("setup_mode.refused", what="stripe_fa_live_key")
         raise CredentialError(
             "Initial setup mode is on, so live Stripe keys are refused: one person can "

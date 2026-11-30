@@ -23,7 +23,7 @@ Work order estimates: the manager or a board member records the vendor's
 quote (amount and quote file); a board member other than the person who
 entered it approves it, never one the vendor's conflict disclosure names.
 The work order with its approved estimate is the association's spending
-authorization; there are no separate purchase orders (D146).
+authorization; there are no separate purchase orders (D150).
 
 Contracts: a recurring contract whose next invoice is overdue by the
 contract's interval plus ``contract.missing_invoice_grace_days`` (a monthly

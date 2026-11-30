@@ -5,7 +5,7 @@ shows just two things: operating vs reserve money (with the reserve against
 the adopted plan's fully funded figure) and the budget against what actually
 came in and went out this fiscal year, by budget line. Association totals
 only: never an owner, a home, an account, a delinquency or a collection.
-The funds come from the one money source (``ledger.money.position``, D146):
+The funds come from the one money source (``ledger.money.position``, D147):
 the books for closed months, the books today while nothing is closed, and
 before the books start the typed figures, so labelled. The funds are cash
 throughout, as the cash-flow forecast's opening (``cashflow.opening_balances``).
@@ -30,7 +30,7 @@ class Funds:
     reserve_target: int | None  # the adopted plan's fully funded balance
     percent_funded: int | None
     plan_adopted_on: datetime.date | None
-    # D146: where the figures come from (``ledger.money.Position.label``).
+    # D147: where the figures come from (``ledger.money.Position.label``).
     source_label: str = ""
     from_books: bool = False
     plan_percent_at_adoption: int | None = None
@@ -42,7 +42,7 @@ class Funds:
 
 def fund_balances(today: datetime.date | None = None) -> Funds:
     """Operating and reserve fund money from the one money source
-    (``ledger.money.position``, D146), the cash-flow forecast's opening:
+    (``ledger.money.position``, D147), the cash-flow forecast's opening:
     the books at the end of the last closed month (``closed=True``), the
     books today while none is closed, else the typed figures (labelled
     "typed, before the books started"). Percent funded is today's reserve

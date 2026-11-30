@@ -6,8 +6,8 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("ledger", "0100_finextras_models"),
-        ("operations", "0015_invoice_accrual_details"),
+        ("ledger", "0051_finextras_models"),
+        ("operations", "0017_invoiceux_spend_controls"),
     ]
 
     operations = [

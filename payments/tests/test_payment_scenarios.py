@@ -506,7 +506,7 @@ def test_bank_reconciliation_counts_stripe_payouts(client, w, books):
     from core import features as _features
     from core.policy import SYSTEM as _SYSTEM
 
-    # The cash-book engine before the books (D146: refused once they are in use).
+    # The cash-book engine before the books (D147: refused once they are in use).
     _features.set_feature("books", False, actor=_SYSTEM)
     acc.save_setup(
         gl_accounts="",

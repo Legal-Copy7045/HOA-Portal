@@ -5,7 +5,7 @@ here." One tile per bank account in the books (``BankAccountSetup``), read
 only (nothing is written):
 
 * In the bank: the newest balance the bank itself reported, either the
-  bank feed's balance for the linked account (SimpleFIN or Stripe, D146) or the closing balance of
+  bank feed's balance for the linked account (SimpleFIN or Stripe, D148) or the closing balance of
   the newest committed statement import (a reversed import does not count).
 * In the books: the account's balance in the books today, from the same
   function the month close and the reconciliation workbench use
@@ -46,7 +46,7 @@ class BankFigure:
 
 def feed_figure(connection) -> BankFigure | None:
     """The feed's balance for the account it is linked to: its bank
-    connection's account (SimpleFIN or a Stripe financial account, D146)."""
+    connection's account (SimpleFIN or a Stripe financial account, D148)."""
     from ledger.bankfeeds.models import FeedAccount
     from ledger.models import FEED_PROVIDERS
 

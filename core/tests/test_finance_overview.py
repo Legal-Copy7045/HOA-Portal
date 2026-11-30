@@ -262,7 +262,7 @@ def test_fund_strip_when_the_books_have_a_closed_month(client, board, monkeypatc
     html = client.get(reverse("finance_overview")).content.decode()
     assert 'data-testid="fund-strip"' in html and "$12,345.00" in html
     assert "From the books, end of October 2026 (closed)" in html
-    # D146: before the books start the strip shows the typed figures, so labelled.
+    # D147: before the books start the strip shows the typed figures, so labelled.
     monkeypatch.setattr(close, "books_in_use", lambda: False)
     monkeypatch.setattr(close, "closed_fund_positions", lambda: None)
     html = client.get(reverse("finance_overview")).content.decode()

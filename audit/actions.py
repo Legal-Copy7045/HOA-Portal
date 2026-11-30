@@ -560,7 +560,7 @@ _SPECS = [
     _spec("category.created", "Expense category created"),
     _spec("work_order.created", "Work order created", "priority"),
     _spec("work_order.vendor_set", "Work order vendor set"),
-    # 0.55 (D146): the vendor's quote and its approval; ids and amounts only.
+    # 0.55 (D150): the vendor's quote and its approval; ids and amounts only.
     _spec(
         "work_order.estimate_recorded",
         "Work order estimate recorded",
@@ -845,7 +845,7 @@ _SPECS = [
     _spec("reserves.exported", "Reserve plan projection exported (CSV)", "rows", "start_year"),
     # --- Bank feed (bankfeeds): ids and counts only, never descriptions ---
     _spec("bank_feed.connected", "Bank account connected", "connection_id", "provider", "feed_id"),
-    # Bank connections (D146): ids, provider and credential entry only, never a key.
+    # Bank connections (D148): ids, provider and credential entry only, never a key.
     _spec(
         "bank_feed.connection_added",
         "Bank connection added",

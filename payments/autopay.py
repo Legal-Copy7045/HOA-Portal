@@ -296,7 +296,7 @@ def _customer(account, livemode: bool) -> str:
 
 def _monthly_cents(period: str = "") -> int:
     """The monthly assessment in effect for ``period`` ("YYYY-MM"; this
-    month when blank), from the effective-dated schedule (D146)."""
+    month when blank), from the effective-dated schedule (D149)."""
     from ledger.services import dues_amount_for_period
 
     return dues_amount_for_period(period or _period(_today()))
@@ -341,7 +341,7 @@ def authorization_text(schedule: str, annual_month: int | None, method_type: str
             f"{format_cents(amount)} each month on the {_day_text(_due_day())}, for "
             "that month's {term}, less any credit on the account"
         )
-        # A change the board already scheduled is named with its month (D146).
+        # A change the board already scheduled is named with its month (D149).
         from ledger.services import dues_next_change
 
         change = dues_next_change()
@@ -1868,7 +1868,7 @@ def prepaid_through(account) -> datetime.date | None:
     else:
         year, month = (int(x) for x in latest.split("-"))
     credit = allocation.unapplied_credit(account.lot_id, account=account.pk)
-    # Whole months of credit, each at the amount in effect for it (D146).
+    # Whole months of credit, each at the amount in effect for it (D149).
     for _ in range(120):
         nxt = _shift(year, month, 1)
         monthly = _monthly_cents("{:04d}-{:02d}".format(*nxt))

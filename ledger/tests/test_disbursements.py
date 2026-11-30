@@ -567,7 +567,7 @@ def test_issued_checks_are_outstanding_until_reconciled(w):
     from core import features as _features
     from core.policy import SYSTEM as _SYSTEM
 
-    # The cash-book engine before the books (D146: refused once they are in use).
+    # The cash-book engine before the books (D147: refused once they are in use).
     _features.set_feature("books", False, actor=_SYSTEM)
     from ledger.models import AccountingSetup
 

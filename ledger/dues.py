@@ -1,4 +1,4 @@
-"""The monthly assessment per home, effective-dated (D146).
+"""The monthly assessment per home, effective-dated (D149).
 
 One question, one function: what is the monthly {term} per home for a
 month? ``amount_for(year, month)``. Posting, Upcoming charges, autopay, the

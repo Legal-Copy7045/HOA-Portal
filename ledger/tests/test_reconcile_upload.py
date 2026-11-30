@@ -1,11 +1,10 @@
 """Reconcile a bank statement with an uploaded statement (D123): the upload
-comes back to the reconcile page, which since D146 is the books'
+comes back to the reconcile page, which since D147 is the books'
 per-account reconciliation."""
 
 from __future__ import annotations
 
 import datetime
-import re
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -52,7 +51,7 @@ def w():
 
 
 def test_an_upload_with_a_reconcile_date_returns_to_reconcile(client, w):
-    """D146: the upload still comes back to Reconcile a statement, which now
+    """D147: the upload still comes back to Reconcile a statement, which now
     uses the books' per-account reconciliation (here the books have not
     started, so it says so) and records nothing itself."""
     client.force_login(w["manager"])

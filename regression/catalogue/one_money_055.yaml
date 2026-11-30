@@ -1,4 +1,4 @@
-# D146 (owner 2026-11-30): the books are the single source for "how much
+# D147 (owner 2026-11-30): the books are the single source for "how much
 # money we have"; one reconciliation engine; the meeting packet and the
 # resale certificate read the same figures. `match` runs over "<stage>:<check>".
 - feature: "One money source: the Finance overview, owners' Budget and money, the forecast's opening, the reserve plan, the reserve minimum and the dashboard read ledger.money.position (the books' last closed month, else today; typed figures only before the books start, labelled), each tile naming its source; percent funded labelled today and at adoption; investments hook"

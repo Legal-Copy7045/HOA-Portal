@@ -1,4 +1,4 @@
-# The monthly assessment follows the adopted budget, effective-dated (D146). `match` runs over "<stage>:<check>".
+# The monthly assessment follows the adopted budget, effective-dated (D149). `match` runs over "<stage>:<check>".
 - feature: "Adopting a budget schedules its monthly assessment per home from the budget's first month (next month when adopted late), citing the adoption resolution from the board agenda; the same amount schedules nothing; the draft's budget page says what adoption will schedule and the adopted page what it scheduled; the adopted-budget notice names the amount and its month"
   since: "0.55"
   docs: docs/claude/finance.md

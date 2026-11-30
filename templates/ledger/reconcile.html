@@ -4,7 +4,7 @@
 {% block content %}
   {% include "ledger/finance_nav.html" %}
   <div class="crumbs"><a href="{% url 'accounting' %}">Accounting</a> / Reconcile</div>
-  {# D146: one reconciliation engine, the books' per-account reconciliation the month close uses. #}
+  {# D147: one reconciliation engine, the books' per-account reconciliation the month close uses. #}
   <div class="page-head"><div><h1>Reconcile a bank statement</h1><p class="subtitle">Each bank account is reconciled on its own page in the books, against the same figure the month close checks.</p></div></div>
   {% if not in_use %}
     <section class="card" data-testid="books-not-started">

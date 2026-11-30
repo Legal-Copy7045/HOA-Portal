@@ -11,7 +11,7 @@ from core.append_only import append_only_trigger_operations
 class Migration(migrations.Migration):
     dependencies = [
         ("community", "0031_short_name"),
-        ("ledger", "0040_chart_of_accounts"),
+        ("ledger", "0046_investments_holdings"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

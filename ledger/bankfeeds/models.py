@@ -16,7 +16,7 @@ from core.append_only import AppendOnlyError, AppendOnlyModel
 
 
 class FeedProvider(models.TextChoices):
-    """The kinds of bank connection (D146): each reads bank lines, never
+    """The kinds of bank connection (D148): each reads bank lines, never
     moves money."""
 
     SIMPLEFIN = "simplefin", "SimpleFIN Bridge"
@@ -24,7 +24,7 @@ class FeedProvider(models.TextChoices):
 
 
 class FeedConnection(models.Model):
-    """A named bank connection (D146): one provider login (a SimpleFIN Setup
+    """A named bank connection (D148): one provider login (a SimpleFIN Setup
     Token's bank login, or a Stripe account's read-only key) whose credential
     is its own entry on Keys and connections (``credential``: the service
     key, e.g. ``simplefin`` or ``stripe_fa_1``). Several may be set up at
@@ -64,7 +64,7 @@ class FeedConnection(models.Model):
 
 class SimpleFINAccount(models.Model):
     """An account a bank connection reports (SimpleFIN Bridge, or a Stripe
-    financial account since D146), as last seen: what the board chooses from
+    financial account since D148), as last seen: what the board chooses from
     when linking it to an association bank account. A mirror of the
     provider (refreshed on every fetch), never money."""
 
@@ -108,7 +108,7 @@ class SimpleFINAccount(models.Model):
         return f"{self.name}{tail}{org}"
 
 
-# The account a connection reports, whatever its provider (D146).
+# The account a connection reports, whatever its provider (D148).
 FeedAccount = SimpleFINAccount
 
 
@@ -144,7 +144,7 @@ class BankFeedFetch(AppendOnlyModel):
     by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
-    # The connection asked (D146); empty on rows from before 0.55, which were
+    # The connection asked (D148); empty on rows from before 0.55, which were
     # all the first SimpleFIN connection's.
     feed = models.ForeignKey(
         FeedConnection, null=True, blank=True, on_delete=models.PROTECT, related_name="+"

@@ -1,4 +1,4 @@
-# Spending checks before an invoice is approved, contract totals, missing contract invoices, work order estimates (0.55, D146). `match` runs over "<stage>:<check>".
+# Spending checks before an invoice is approved, contract totals, missing contract invoices, work order estimates (0.55, D150). `match` runs over "<stage>:<check>".
 - feature: "An invoice is approved only with its file attached and past the malware scan (page shows no Approve until then; the service refuses on every path; batch decisions leave such invoices out)"
   since: "0.55"
   docs: docs/claude/finance.md

@@ -1,4 +1,4 @@
-"""The one-source rule of D146, once 0101 has moved the data: an
+"""The one-source rule of D148, once 0052 has moved the data: an
 association bank account is fed by one connection's account or by statement
 files only, a connection's account feeds one association account, and a
 connection lists each of its accounts once."""
@@ -8,7 +8,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("ledger", "0101_bankfeeds_connections"),
+        ("ledger", "0052_bankfeeds_connections"),
     ]
 
     operations = [

@@ -864,7 +864,7 @@ def confirm(
                 notes=row.notes if row else "",
                 actor=actor,
                 request=request,
-                # D146: a monthly {term} read from the documents starts next
+                # D149: a monthly {term} read from the documents starts next
                 # month (this month while none is in effect).
                 effective_month=_dues_default() if spec.key == "dues.monthly_cents" else None,
             )

@@ -25,7 +25,7 @@
     {% if snapshot %}
       <p>From the <strong>reserve plan adopted {{ snapshot.adopted_on|date:"F j, Y" }}</strong> by the board.</p>
       <div class="grid grid-3">
-        {% if reserve_now %}{# D146: today's figures from the one money source; the plan's own at adoption below each. #}
+        {% if reserve_now %}{# D147: today's figures from the one money source; the plan's own at adoption below each. #}
         <div class="stat"><div class="label">Percent funded today</div><div class="value">{% if reserve_now.percent_funded is None %}-{% else %}{{ reserve_now.percent_funded }}%{% endif %}</div><div class="hint">The reserve balance compared with the share of future replacements already worn out{% if snapshot.percent_funded is not None %}; {{ snapshot.percent_funded }}% at adoption on {{ snapshot.adopted_on|date:"F j, Y" }}{% endif %}</div></div>
         <div class="stat"><div class="label">Reserve balance</div><div class="value">{{ reserve_now.reserve|cents }}</div><div class="hint small" data-testid="money-source">{{ reserve_now.source_label }}</div></div>
         {% else %}

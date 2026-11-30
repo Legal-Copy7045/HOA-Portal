@@ -339,7 +339,7 @@ class Account:
     lines: list[Line] = field(default_factory=list)
     pending: int = 0
     skipped: int = 0
-    note: str = ""  # e.g. a Stripe financial account's deposit insurance (D146)
+    note: str = ""  # e.g. a Stripe financial account's deposit insurance (D148)
 
 
 @dataclass

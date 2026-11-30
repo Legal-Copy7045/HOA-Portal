@@ -120,7 +120,7 @@ def _can_view_change(user) -> bool:
 
 
 def _bank_connections() -> list[dict]:
-    """Each bank connection (D146) with its key's state and health."""
+    """Each bank connection (D148) with its key's state and health."""
     from ledger.bankfeeds import services as bank_services
 
     try:
@@ -135,7 +135,7 @@ def _bank_connections() -> list[dict]:
 @login_required
 def keys_connections(request):
     """The overview: every service, Set / Not set, who and when, pending
-    changes, the bank connections (D146), and the server-only settings with
+    changes, the bank connections (D148), and the server-only settings with
     what to do."""
     policy.require(request.user, "system.manage_keys")
     fresh = fresh_mfa.is_fresh(request, sensitive=True)
@@ -145,7 +145,7 @@ def keys_connections(request):
         request,
         "core/keys.html",
         {
-            # A bank connection's key is shown with its connection (D146).
+            # A bank connection's key is shown with its connection (D148).
             "services": [
                 credentials.overview(s)
                 for s in credentials.SERVICES
@@ -242,7 +242,7 @@ def keys_service(request, service):
     if svc is None:
         raise Http404
     if _bank_entry_unheld(svc.key):
-        raise Http404  # offered only for a bank connection that holds it (D146)
+        raise Http404  # offered only for a bank connection that holds it (D148)
     return _keys_service(request, svc)
 
 
@@ -267,7 +267,7 @@ def _bank_connection_of(key: str):
 @sensitive_post_parameters()
 @login_required
 def keys_bank_connections(request):
-    """Add, rename or remove a bank connection (D146): sysadmins, after a
+    """Add, rename or remove a bank connection (D148): sysadmins, after a
     fresh passkey or authenticator check. Its key is entered on its own card."""
     policy.require(request.user, "bank_feed.manage_connections")
     return _keys_bank_connections(request)

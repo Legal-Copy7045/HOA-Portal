@@ -601,7 +601,7 @@ def restate(
         },
     )
     _to_reserve_plan(budget, version, actor=actor, request=request)
-    # A changed need changes the monthly {term} from the effective month (D146).
+    # A changed need changes the monthly {term} from the effective month (D149).
     dues.schedule_from_restatement(
         budget,
         need_before=need_before,

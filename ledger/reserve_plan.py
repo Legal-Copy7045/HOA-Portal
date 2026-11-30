@@ -69,7 +69,7 @@ def starting_balance(plan: ReservePlanSettings | None = None) -> Balance:
 
 def plan_balance(plan: ReservePlanSettings | None = None) -> Balance:
     """The balance the projection starts from (the plan's current balance,
-    percent funded): the one money source (``ledger.money.position``, D146).
+    percent funded): the one money source (``ledger.money.position``, D147).
     While the books are in use, the books' reserve (``source="books"``) at
     the end of the last closed month, else today; otherwise
     ``starting_balance`` (the typed figure)."""

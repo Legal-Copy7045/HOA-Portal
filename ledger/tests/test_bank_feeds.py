@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import datetime
 import json
-import re
 from unittest import mock
 
 import pytest
@@ -377,7 +376,7 @@ def test_confirmed_match_is_ticked_and_cleared_by_the_reconciliation(client, w, 
             books["lines"]["fee"], kind="payment", object_id=books["payment"].pk, actor=w["board"]
         )
     today = _today()
-    # D146: no page ticks these any more; the matches still mark what cleared.
+    # D147: no page ticks these any more; the matches still mark what cleared.
     ticked = matching.matched_for_statement(today)
     assert books["deposit"].pk in ticked["deposit"]
     assert books["payment"].pk not in ticked["payment"]

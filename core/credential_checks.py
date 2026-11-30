@@ -295,7 +295,7 @@ def _simplefin_format(value: str) -> list[str]:
 
 @sensitive_variables("value")
 def _stripe_fa_format(value: str) -> list[str]:
-    """A Stripe financial account key (D146): a restricted key, in the mode
+    """A Stripe financial account key (D148): a restricted key, in the mode
     this server allows (test keys off production, live keys in production
     and never in setup mode)."""
     from ledger.bankfeeds import stripe_fa
@@ -429,7 +429,7 @@ def _usps() -> TestResult:
 
 
 def _bank_feed_source(service_key: str):
-    """The bank connection holding ``service_key`` (D146), if any."""
+    """The bank connection holding ``service_key`` (D148), if any."""
     from ledger.bankfeeds import connections
 
     # Never made here: a test runs on typed values (``credentials.candidate``).
@@ -486,7 +486,7 @@ def _simplefin(service_key: str = "simplefin") -> TestResult:
 
 @sensitive_variables("value")
 def _stripe_fa(service_key: str) -> TestResult:
-    """A Stripe financial account key (D146): which Stripe account it is
+    """A Stripe financial account key (D148): which Stripe account it is
     (the pin) and the financial accounts it can read, balances only. Only
     GET requests: nothing is moved, created or changed."""
     from ledger.bankfeeds import feed, stripe_fa
@@ -551,7 +551,7 @@ def _simplefin_claim(values: dict, service_key: str = "simplefin") -> dict:
 
 # Services whose typed value is exchanged for the one that is stored, on save
 # only (after the confirmation): a SimpleFIN Setup Token for its Access URL,
-# for every SimpleFIN connection (D146).
+# for every SimpleFIN connection (D148).
 PREPARE_SAVE = {
     key: functools.partial(_simplefin_claim, service_key=key)
     for key, (provider, _name) in credentials.BANK_FEED_CREDENTIALS.items()
@@ -1043,7 +1043,7 @@ TESTERS = {
     "esign_seal": _esign_seal,
     "test_box": _test_box,
 }
-# Every bank connection's entry (D146): its provider's test, for that entry.
+# Every bank connection's entry (D148): its provider's test, for that entry.
 for _key, (_provider, _name) in credentials.BANK_FEED_CREDENTIALS.items():
     if _key not in TESTERS:
         TESTERS[_key] = functools.partial(

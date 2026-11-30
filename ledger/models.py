@@ -823,11 +823,11 @@ class ReserveStudySnapshot(AppendOnlyModel):
 class BankProvider(models.TextChoices):
     FILE = "file", "Statement files"
     SIMPLEFIN = "simplefin", "SimpleFIN Bridge"
-    # A Stripe financial account, read-only (D146).
+    # A Stripe financial account, read-only (D148).
     STRIPE_FA = "stripe_fa", "Stripe financial account"
 
 
-# The providers that feed an account from a bank connection (D146).
+# The providers that feed an account from a bank connection (D148).
 FEED_PROVIDERS = ("simplefin", "stripe_fa")
 
 
@@ -839,7 +839,7 @@ class BankConnectionStatus(models.TextChoices):
 
 class BankConnection(models.Model):
     """One association bank account the portal reads. It has exactly one
-    source (D146): a bank connection's account (``feed`` and the provider's
+    source (D148): a bank connection's account (``feed`` and the provider's
     own account id), or statement import only (``feed`` empty). Statement
     files can be imported into any account. Stopping the feed keeps every
     line."""
@@ -851,7 +851,7 @@ class BankConnection(models.Model):
     # The provider's own opaque account id (SimpleFIN's, or Stripe's fa_...),
     # never a bank number.
     external_account_id = models.CharField(max_length=255, blank=True)
-    # The bank connection feeding it (D146); empty for statement import only.
+    # The bank connection feeding it (D148); empty for statement import only.
     feed = models.ForeignKey(
         "ledger.FeedConnection",
         null=True,
@@ -880,7 +880,7 @@ class BankConnection(models.Model):
                 condition=models.Q(account_last_four__regex=r"^[0-9]{0,4}$"),
                 name="bank_connection_last_four_only",
             ),
-            # Exactly one source (D146): a connection's account, or files only.
+            # Exactly one source (D148): a connection's account, or files only.
             models.CheckConstraint(
                 condition=(
                     models.Q(provider="file", feed__isnull=True)
@@ -1356,13 +1356,15 @@ from ledger.models_capital import *  # noqa: E402, F403
 # in place (ledger/chart.py).
 from ledger.models_chart import *  # noqa: E402, F403
 
-# The monthly assessment per home, effective-dated (D146).
-from ledger.models_dues import *  # noqa: E402, F403
 # Release 0.55.0: returned (bounced) checks as one action (ledger/returned_checks.py).
 from ledger.models_collect import ReturnedCheck  # noqa: E402, F401
+
 # Financial controls (0.55.0): bank signers, check signatures and owners'
 # approval of an assessment increase above the cap (append-only).
 from ledger.models_controls import *  # noqa: E402, F403
+
+# The monthly assessment per home, effective-dated (D149).
+from ledger.models_dues import *  # noqa: E402, F403
 
 # Special assessments (D75) and payment plans (D76): their own module, so the
 # models merge cleanly with other ledger work.
@@ -1370,6 +1372,7 @@ from ledger.models_finance_gaps import *  # noqa: E402, F403
 
 # Finance extras (0.55): loans between funds, petty cash, the reserve study import.
 from ledger.models_finextras import *  # noqa: E402, F403
+
 # Reserve and operating investments (0.54.0): holdings and their append-only
 # history (ledger/investments.py).
 from ledger.models_investments import *  # noqa: E402, F403
@@ -1380,6 +1383,7 @@ from ledger.models_options import LegalEvent  # noqa: E402, F401
 
 # Reversing an owner's charge needs a board member's approval (D146).
 from ledger.models_reversals import *  # noqa: E402, F403
+
 # Bad-debt write-offs (0.55.0): ledger/writeoffs.py.
 from ledger.models_writeoff import *  # noqa: E402, F403
 

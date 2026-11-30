@@ -461,7 +461,7 @@ def test_bounced_check_reopens_charges_and_reconciles_as_a_returned_item(w, book
     from core import features as _features
     from core.policy import SYSTEM as _SYSTEM
 
-    # The cash-book engine before the books (D146: refused once they are in use).
+    # The cash-book engine before the books (D147: refused once they are in use).
     _features.set_feature("books", False, actor=_SYSTEM)
     FeatureSetting.objects.create(key="bank_feeds", enabled=True)
     acc.save_setup(

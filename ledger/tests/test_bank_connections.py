@@ -1,5 +1,5 @@
 """Several bank connections at once and the Stripe financial account
-provider (D146, 0.55): named connections, each with its own credential entry
+provider (D148, 0.55): named connections, each with its own credential entry
 on Keys and connections and the SimpleFIN approval rules; every association
 bank account linked to one connection's account or to statement files only;
 an existing single SimpleFIN setup becomes one connection with nothing typed
@@ -455,7 +455,7 @@ def test_migration_moves_an_existing_simplefin_setup_to_one_connection(settings,
 
     from django.apps import apps
 
-    module = importlib.import_module("ledger.migrations.0101_bankfeeds_connections")
+    module = importlib.import_module("ledger.migrations.0052_bankfeeds_connections")
     settings.SIMPLEFIN_ACCESS_URL = ""
     credentials.forget()
     sf = SimpleFINAccount.objects.create(external_id="ACT-old", name="Old checking")
@@ -472,7 +472,7 @@ def test_migration_leaves_an_install_without_simplefin_alone():
 
     from django.apps import apps
 
-    module = importlib.import_module("ledger.migrations.0101_bankfeeds_connections")
+    module = importlib.import_module("ledger.migrations.0052_bankfeeds_connections")
     module.existing_simplefin_to_connection(apps, None)
     assert not FeedConnection.objects.exists()
 

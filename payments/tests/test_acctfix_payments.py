@@ -42,7 +42,7 @@ pytestmark = pytest.mark.django_db
 
 
 def _setup_cash(w):
-    # The cash-book reconciliation records made before the books (D146: the
+    # The cash-book reconciliation records made before the books (D147: the
     # service is refused once the books are in use).
     from core import features
     from core.policy import SYSTEM
@@ -120,7 +120,7 @@ def test_payout_far_from_the_bank_line_date_is_not_suggested(client, w, books):
 
 
 def test_reconciliation_records_the_board_ticked_payout(client, w, books):
-    """D146: no page records the old reconciliation; the records it made
+    """D147: no page records the old reconciliation; the records it made
     (and the service, before the books start) still count each payout once."""
     _setup_cash(w)
     row = _paid_and_paid_out(client, w)

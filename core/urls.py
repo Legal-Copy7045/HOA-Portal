@@ -57,7 +57,7 @@ urlpatterns = [
     # Keys and connections (D93): sysadmins; Stripe and SimpleFIN changes also the board.
     path("ops/status/keys/", keys_connections, name="keys_connections"),
     path("ops/status/keys/change/<int:pk>/", keys_change, name="keys_change"),
-    # Bank connections (D146): before the service pattern below.
+    # Bank connections (D148): before the service pattern below.
     path(
         "ops/status/keys/bank-connections/",
         keys_bank_connections,

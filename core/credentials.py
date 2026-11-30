@@ -23,7 +23,7 @@ entered in the browser, stored encrypted, read through one accessor.
   value, and the page says why.
 * Changes take effect without a restart: each process keeps what it read for
   ``CREDENTIALS_CACHE_SECONDS`` (15 s) and forgets it at once on its own saves.
-* Stripe and SimpleFIN changes (every bank connection's, D146) wait for a
+* Stripe and SimpleFIN changes (every bank connection's, D148) wait for a
   board member other than the person who entered them (48 hours), and their
   provider account is pinned: a key for a
   different account is refused, and moving the pin needs two board members
@@ -503,7 +503,7 @@ SERVICES: tuple[Service, ...] = (
 )
 
 
-# --- Bank connections (D146): one credential entry per connection ------------------------
+# --- Bank connections (D148): one credential entry per connection ------------------------
 # Several bank connections may be set up at once (two SimpleFIN logins and a
 # Stripe financial account, say). Each connection
 # (``ledger.bankfeeds.models.FeedConnection``) holds one of these entries:
