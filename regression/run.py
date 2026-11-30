@@ -181,7 +181,9 @@ class Stage:
         return data
 
 
-def run(cmd, *, log: str, env=None, timeout: int | None = 1800, cwd=ROOT) -> tuple[int, str]:
+def run(cmd, *, log: str, env=None, timeout: int | None = None, cwd=ROOT) -> tuple[int, str]:
+    # No time limits on any stage (owner 2026-11-30): limits stopped full checks whose
+    # tests were passing. Only network calls keep a timeout (a dead host must not hang).
     LOGS.mkdir(parents=True, exist_ok=True)
     try:
         proc = subprocess.run(  # nosec B603 - fixed command lists
@@ -265,7 +267,6 @@ def stage_ci(st: Stage) -> None:
             "requirements/dev.txt",
         ],
         log="ci-pip-audit.log",
-        timeout=600,
     )
     offline = "ConnectionError" in text or "Max retries" in text or "Name or service" in text
     st.add(
@@ -471,7 +472,7 @@ def _demo_site(st: Stage, *, db: str, port: int, log: str, sessions: list[str]):
             ("migrate", [PY, "manage.py", "migrate", "--noinput"]),
         ]
     for name, cmd in steps:
-        code, text = run(cmd, env=env, log=f"{log}-{name.replace(' ', '-')}.log", timeout=900)
+        code, text = run(cmd, env=env, log=f"{log}-{name.replace(' ', '-')}.log")
         if code != 0:
             st.add(
                 f"setup: {name}",
@@ -522,7 +523,6 @@ def stage_page(st: Stage) -> None:
                 str(OUT / "pages.json"),
             ],
             log="page-crawl.log",
-            timeout=1200,
         )
         if not (OUT / "pages.json").exists():
             st.add("crawl ran", "fail", tail(text), "regression/out/logs/page-crawl.log")
@@ -546,7 +546,6 @@ def stage_page(st: Stage) -> None:
             ],
             env=env,
             log="page-passkey.log",
-            timeout=300,
         )
         lines = [ln for ln in text.splitlines() if ln.startswith("{")]
         for line in lines:
@@ -614,7 +613,6 @@ def stage_walkthrough(st: Stage) -> None:
             ],
             log="walk-crawl.log",
             env=node_env,
-            timeout=5400,
         )
         crawl = OUT / "walkthrough-crawl.json"
         if not crawl.exists():
@@ -695,7 +693,7 @@ def stage_simulation(st: Stage) -> None:
         cmd.append("--keep-going")
     results = OUT / "simulation.json"
     results.unlink(missing_ok=True)
-    _code, text = run(cmd, log="simulation.log", timeout=6 * 3600)
+    _code, text = run(cmd, log="simulation.log")
     if not results.exists():
         st.add("simulation ran", "fail", tail(text), "regression/out/logs/simulation.log")
         return
@@ -1075,7 +1073,6 @@ def report_tz() -> str:
             cwd=ROOT,
             capture_output=True,
             text=True,
-            timeout=60,
             check=False,
         ).stdout
     except (OSError, subprocess.SubprocessError):

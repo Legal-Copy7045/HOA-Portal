@@ -225,7 +225,6 @@ def test_a_one_month_smoke_run_keeps_every_invariant(tmp_path):
         env=env,
         capture_output=True,
         text=True,
-        timeout=1800,  # the adversarial pack adds a few minutes
         check=False,
     )
     assert out.exists(), proc.stdout[-2000:] + proc.stderr[-2000:]
@@ -599,7 +598,7 @@ def test_the_stage_reports_each_pack_and_its_month_end_checks():
 def test_the_simulation_stage_passes_the_scenario_to_sim(monkeypatch, tmp_path):
     seen = {}
 
-    def fake_run(cmd, log, timeout):
+    def fake_run(cmd, log, timeout=None):
         seen["cmd"] = cmd
         return 1, "no results"
 
