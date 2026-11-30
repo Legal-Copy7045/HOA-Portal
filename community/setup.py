@@ -221,12 +221,17 @@ STEPS: list[Step] = [
         "Vendors",
         "How vendors are onboarded (D79): the emailed form's link life, the insurance the "
         "board expects, how long W-9s are kept, which documents each kind of vendor provides "
-        "and the association's vendor terms. Two board members approve every new vendor.",
+        "and the association's vendor terms. Two board members approve every new vendor. "
+        "Vendor tax forms: the W-9 comes with the form (or the board records one received by "
+        "mail), with only the last 4 digits of the vendor's number; a vendor without one gets "
+        "a \"Request W-9\" item, and in January the 1099 list (threshold on the Dues step, "
+        "card payments and corporations left out) is on the Tax worksheet.",
         groups=("Vendors",),
         features=("vendor_onboarding",),
         links=(
             ("Vendor requirements and terms", "vendor_requirements", "vendor.onboarding_configure"),
             ("W-9 retention", "vendor_w9_retention", "vendor.w9_dispose"),
+            ("Year-end 1099 list", "tax_worksheet", "tax.view"),
         ),
     ),
     # Finance gaps (D75-D78).

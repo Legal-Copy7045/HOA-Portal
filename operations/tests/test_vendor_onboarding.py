@@ -35,6 +35,8 @@ from operations.tests.vendor_helpers import (
     KEY,
     enable,
     fill_and_submit,
+    fresh_request,
+    make_fresh,
     pdf,
     send_open_link,
 )
@@ -184,13 +186,13 @@ def test_key_rotation_with_fallbacks_and_reencrypt(w, settings):
     settings.VENDOR_DOCUMENT_KEY_FALLBACKS = [KEY]
     with vf.file.open("rb") as fh:
         assert vendor_crypto.key_index(fh.read(), vf.storage_name) == 1
-    assert vo.open_file(vf, actor=w["b1"]) == FAKE_W9
+    assert vo.open_file(vf, actor=w["b1"], request=fresh_request(w["b1"])) == FAKE_W9
     assert vo.reencrypt_all() == 1
     settings.VENDOR_DOCUMENT_KEY_FALLBACKS = []
     vf = VendorFile.objects.get(pk=vf.pk)
     with vf.file.open("rb") as fh:
         assert vendor_crypto.key_index(fh.read(), vf.storage_name) == 0
-    assert vo.open_file(vf, actor=w["b1"]) == FAKE_W9
+    assert vo.open_file(vf, actor=w["b1"], request=fresh_request(w["b1"])) == FAKE_W9
 
 
 def test_check_vendor_key_command(w, settings):
@@ -244,7 +246,7 @@ def test_files_waiting_for_a_scan_cannot_be_opened(w, settings):
     settings.DOCUMENT_REQUIRE_CLEAN_SCAN = True
     with mock.patch("documents.scanning.scan", return_value=ScanOutcome(ScanResult.CLEAN, "clamd")):
         assert vo.rescan(vf.pk) == ScanResult.CLEAN
-    assert vo.open_file(vf, actor=w["b1"]) == FAKE_W9
+    assert vo.open_file(vf, actor=w["b1"], request=fresh_request(w["b1"])) == FAKE_W9
 
 
 def test_vendor_files_are_append_only(w):
@@ -561,6 +563,11 @@ def test_w9_view_is_board_only_and_audited_with_ids(w, client):
     response = client.get(reverse("vendor_onboarding_file", args=[rnd.pk, coi.pk]))
     assert response.status_code == 200  # the manager reads certificates
     client.force_login(w["b1"])
+    # Without a fresh passkey or authenticator check: asked for one first.
+    response = client.get(url)
+    assert response.status_code == 302 and "reauthenticate" in response["Location"]
+    assert not AuditEvent.objects.filter(action="vendor.w9_viewed").exists()
+    make_fresh(client)
     response = client.get(url)
     assert response.status_code == 200
     assert response.content == FAKE_W9
@@ -677,7 +684,12 @@ def test_reencrypt_keeps_a_copy_until_the_new_blob_is_written_and_skips_unreadab
     assert saved[0] == f"{good.file.name}.before-reencrypt"  # the copy is written first
     assert not storage.exists(f"{good.file.name}.before-reencrypt")  # then removed
     settings.VENDOR_DOCUMENT_KEY_FALLBACKS = []
-    assert vo.open_file(VendorFile.objects.get(pk=good.pk), actor=w["b1"]) == FAKE_W9
+    assert (
+        vo.open_file(
+            VendorFile.objects.get(pk=good.pk), actor=w["b1"], request=fresh_request(w["b1"])
+        )
+        == FAKE_W9
+    )
     event = AuditEvent.objects.filter(action="vendor.files_reencrypted").latest("id")
     assert event.metadata == {"count": 1, "skipped": 1}
 

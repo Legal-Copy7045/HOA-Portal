@@ -14,6 +14,7 @@
         <dt>W-9 on file</dt><dd>{% if w9_on_file %}Yes{% if w9_received_on %}, received {{ w9_received_on|date:"M j, Y" }}{% if profile.w9_revision %} ({{ profile.w9_revision }}){% endif %}{% endif %}{% else %}No{% endif %}</dd>
         <dt>Insurance certificate</dt><dd>{% if coi_expires_on %}{% if coi_current %}Current{% else %}Expired{% endif %}, expires {{ coi_expires_on|date:"M j, Y" }}{% else %}None on file{% endif %}</dd>
         <dt>Form 1099</dt><dd>{% if eligible_1099 is None %}Not known yet{% elif eligible_1099 %}Likely reportable{% else %}Generally not reportable{% endif %}</dd>
+        {% if tin_masked %}<dt>Taxpayer number (W-9)</dt><dd data-testid="tin-masked">{{ tin_masked }} <span class="small muted">(last 4 only; open the W-9 for the whole number)</span></dd>{% endif %}
         {% if profile %}<dt>Kind of work</dt><dd>{{ profile.get_vendor_type_display }}</dd>
         <dt>Taxed as</dt><dd>{{ profile.get_entity_type_display|default:"—" }}</dd>
         <dt>Remit-to address</dt><dd>{{ profile.remit_address|default:"—"|linebreaksbr }}</dd>
@@ -27,7 +28,16 @@
       {% if history %}<h2>Document access history</h2>
       <ul class="small">{% for e in history %}<li>{{ e.occurred_at|date:"M j, Y H:i" }}: {% if e.action == "vendor.w9_viewed" %}W-9{% else %}document{% endif %} opened by {{ e.actor.person.display_name|default:e.actor }}</li>{% endfor %}</ul>{% endif %}
     </div>
-    <aside>{% if can_invite and not open_round and key_ready %}
+    <aside>{% if needs_w9 or w9_on_file %}<section class="card" id="w9" aria-labelledby="w9-h"><h3 id="w9-h">W-9 for the 1099s</h3>
+      {% if w9_on_file %}<p class="small">On file{% if w9_received_on %}, received {{ w9_received_on|date:"M j, Y" }}{% endif %}.</p>{% else %}<p class="small">No W-9 on file. The association needs one before it prepares the year-end Form 1099.</p>{% endif %}
+      {% if w9_requested %}<p class="small">Requested {{ w9_requested.created_at|date:"M j, Y" }}: <a href="{% url 'vendor_onboarding_review' w9_requested.pk %}">see the request</a>.</p>
+      {% elif can_invite and key_ready and may_record_w9 %}
+        <form method="post" action="{% url 'vendor_onboarding_vendor_action' vendor.pk 'request_w9' %}" id="request-w9">{% csrf_token %}<p class="small muted">Emails {{ vendor.email|default:"(no email on file)" }} a link to the form asking for the W-9 only.</p><div class="form-actions"><button type="submit"{% if not vendor.email %} disabled{% endif %}>Request W-9</button></div></form>
+        <details{% if w9_form.errors %} open{% endif %}><summary class="small">Received a W-9 by mail or email? Record it</summary>
+          <form method="post" action="{% url 'vendor_onboarding_w9' vendor.pk %}" enctype="multipart/form-data" class="form-grid" id="record-w9">{% csrf_token %}{% include "partials/form_errors.html" with form=w9_form %}{{ w9_form }}<p class="small muted">Checked, scanned and stored encrypted. Type only the last 4 digits of the number; a board member other than you approves it.</p><div class="form-actions"><button type="submit" class="secondary">Record the W-9</button></div></form>
+        </details>
+      {% endif %}</section>{% endif %}
+    {% if can_invite and not open_round and key_ready %}
       {% if grandfathered %}<section class="card"><h3>Complete onboarding</h3>
         <form method="post" action="{% url 'vendor_onboarding_vendor_action' vendor.pk 'complete' %}">{% csrf_token %}<label for="vt">Kind of work</label><select id="vt" name="vendor_type">{% for v, l in vendor_types %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select><p class="small muted">Emails {{ vendor.email|default:"(no email on file)" }} the full form. The vendor stays active meanwhile.</p><div class="form-actions"><button type="submit">Send the form</button></div></form></section>{% endif %}
       {% if profile.approved_at or grandfathered %}<section class="card"><h3>Ask for updated documents</h3>

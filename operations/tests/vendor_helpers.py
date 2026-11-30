@@ -56,6 +56,8 @@ FULL_ANSWERS = {
     "terms_accepted": True,
     "terms_version": 0,
     "w9_revision_confirmed": True,
+    "tin_type": "ein",
+    "tin_last4": "0001",
     "coi_gl_carrier": "Demo Mutual",
     "coi_gl_amount_cents": 100000000,
     "coi_gl_expires": "2030-01-31",
@@ -75,3 +77,29 @@ def fill_and_submit(rnd, answers=None):
             vo.upload_file(rnd, item.file_kind, pdf(f"{item.file_kind}.pdf"))
     rnd.refresh_from_db()
     return vo.submit(rnd)
+
+
+def fresh_request(user):
+    """A request whose passkey or authenticator check is fresh (core/fresh_mfa.py):
+    what opening a W-9 needs (vendor tax forms, 0.55)."""
+    import time
+
+    from django.test import RequestFactory
+
+    request = RequestFactory().get("/")
+    request.user = user
+    request.session = {
+        "account_authentication_methods": [{"method": "mfa", "type": "totp", "at": time.time()}]
+    }
+    return request
+
+
+def make_fresh(client):
+    """Mark the test client's session as freshly second-factor checked."""
+    import time
+
+    session = client.session
+    session["account_authentication_methods"] = [
+        {"method": "mfa", "type": "totp", "at": time.time()}
+    ]
+    session.save()

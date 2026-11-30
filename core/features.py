@@ -564,6 +564,7 @@ FEATURES: list[Feature] = [
             "vendor_onboarding_file",
             "vendor_onboarding_vendor",
             "vendor_onboarding_vendor_action",
+            "vendor_onboarding_w9",
             "vendor_file_summary",
             "vendor_requirements",
             "vendor_w9_retention",

@@ -675,6 +675,12 @@ def items_for(user) -> list[Item]:
     from operations.vendor_onboarding import my_items as vendor_onboarding_items
 
     out.extend(vendor_onboarding_items(user))
+    # Vendor tax forms (0.55): W-9s to request, and in January the 1099s.
+    from ledger.books.tax import my_items as tax_items
+    from operations.vendor_onboarding import w9_my_items
+
+    out.extend(w9_my_items(user, today))
+    out.extend(tax_items(user, today))
     # Recurring deadlines (Board tasks tab): hidden with the "compliance" feature.
     from core.features import enabled as feature_on
 

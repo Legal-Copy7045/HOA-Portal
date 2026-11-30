@@ -4,11 +4,14 @@ deadlines on Recurring deadlines.
 
 Nothing is filed with any agency, and the IRS form itself is not filled in:
 these are worksheets the tax preparer or a board member copies from. The
-portal never stores taxpayer identification numbers (the association's EIN
-or a vendor's TIN): every TIN column is left empty for the person completing
-the filing in IRIS. Every figure comes from the books (``statements``); the
-rate, the threshold and what does not count towards the 90% test are rules
-with citations. Have the tax preparer confirm the form and every figure.
+portal never stores full taxpayer identification numbers (the association's
+EIN or a vendor's TIN): every TIN column is left empty for the person
+completing the filing in IRIS (vendor tax forms, 0.55: only the TIN type and,
+for board readers, the last four digits from the W-9 round, to match it).
+Card payments are left out (the processor files Form 1099-K). Every figure
+comes from the books (``statements``); the rate, the threshold and what does
+not count towards the 90% test are rules with citations. Have the tax
+preparer confirm the form and every figure.
 """
 
 from __future__ import annotations
@@ -16,6 +19,7 @@ from __future__ import annotations
 import csv
 import datetime
 import io
+import re
 
 from django.utils import timezone
 
@@ -440,35 +444,50 @@ def vendor_1099s(year: int) -> list[dict]:
     from django.db.models import Sum
 
     from ledger.accounting import vendor_1099_totals
-    from operations.models import InvoicePayment
+    from operations import vendor_onboarding
+    from operations.models import InvoicePayment, PaymentMethod
 
     misc_codes = set(_prefixes(rule("tax.1099_misc_categories") or ""))
     out = []
     for row in vendor_1099_totals(year):
-        if not row["over"] or not needs_1099(row["vendor"]):
+        if not row["listed"]:
             continue
         misc = (
             InvoicePayment.objects.filter(
                 paid_on__year=year,
                 invoice__vendor=row["vendor"],
                 invoice__category__code__in=list(misc_codes),
-            ).aggregate(s=Sum("amount_cents"))["s"]
+                invoice__reimbursement__isnull=True,
+            )
+            .exclude(method=PaymentMethod.CARD)
+            .aggregate(s=Sum("amount_cents"))["s"]
             or 0
         )
+        profile = vendor_onboarding.profile_of(row["vendor"])
         out.append(
             {
                 "vendor": row["vendor"],
                 "total_cents": row["total_cents"],
+                "card_cents": row["card_cents"],
                 "nec_cents": row["total_cents"] - misc,
                 "misc_cents": misc,
-                "w9": w9_on_file(row["vendor"]),
+                "w9": row["w9"],
+                "w9_received_on": vendor_onboarding.w9_received_on(row["vendor"]),
+                "entity_known": vendor_onboarding.eligible_for_1099(row["vendor"]) is not None,
+                # From the approved W-9 (vendor onboarding), else the vendor record.
+                "name": (profile.legal_name if profile else "") or row["vendor"].name,
+                "business": profile.dba if profile else "",
+                "entity": profile.get_entity_type_display() if profile else "",
+                "tin_type": profile.tin_type if profile else "",
+                "tin_last4": profile.tin_last4 if profile else "",
             }
         )
     return out
 
 
 # IRS IRIS (Information Returns Intake System) CSV bulk upload: one row per
-# recipient. The TIN columns are left empty: the portal stores no TINs.
+# recipient. The TIN columns are left empty (the TIN type comes from the W-9
+# round): the portal stores no full TINs.
 IRIS_HEADER = [
     "Form Type",
     "Tax Year",
@@ -488,6 +507,184 @@ def _address(vendor) -> str:
     return " ".join((vendor.address or "").split())[:120]
 
 
+_CITY_LINE = re.compile(
+    r"^(?P<city>.+?),?\s+(?P<state>[A-Za-z]{2})\.?\s+(?P<zip>\d{5}(?:-\d{4})?)$"
+)
+
+
+def split_address(text: str) -> tuple[str, str, str, str]:
+    """(street, city, state, ZIP) from a typed address whose last line reads
+    "City, ST 12345" (filing services take them apart). Anything else stays
+    whole in the street column for the preparer to complete."""
+    lines = [" ".join(line.split()) for line in (text or "").splitlines() if line.strip()]
+    if len(lines) == 1 and "," in lines[0]:
+        # One line: "1 Demo Lane, Nowhere, PA 19000".
+        head, _sep, tail = lines[0].partition(",")
+        lines = [head.strip(), tail.strip()]
+    if len(lines) >= 2:
+        m = _CITY_LINE.match(lines[-1])
+        if m:
+            return (", ".join(lines[:-1])[:120], m["city"][:60], m["state"].upper(), m["zip"])
+    return (" ".join(lines)[:120], "", "", "")
+
+
+# The 1099 list for an accountant or a filing service: one row per vendor,
+# both forms' amounts, the W-9's name and classification. The TIN column has
+# the last four digits only (to match the W-9; board readers only): the full
+# number is completed from the W-9 by whoever files.
+FILING_HEADER = [
+    "Tax Year",
+    "Recipient Name",
+    "Recipient Business Name",
+    "Tax Classification",
+    "TIN Type",
+    "TIN Last 4 (match to the W-9)",
+    "Address",
+    "City",
+    "State",
+    "ZIP",
+    "1099-NEC Box 1 Nonemployee Compensation",
+    "1099-MISC Box 3 Other Income",
+    "Account Number",
+    "W-9 On File",
+    "W-9 Received",
+    "Paid By Card (left out)",
+]
+TIN_LABELS = {"ssn": "SSN", "ein": "EIN"}
+
+
+def filing_rows(year: int, *, show_last4: bool) -> list[list[str]]:
+    out = []
+    for r in vendor_1099s(year):
+        v = r["vendor"]
+        street, city, state, zip_code = split_address(v.address or "")
+        out.append(
+            [
+                str(year),
+                r["name"],
+                r["business"],
+                r["entity"],
+                TIN_LABELS.get(r["tin_type"], ""),
+                r["tin_last4"] if show_last4 else "",
+                street,
+                city,
+                state,
+                zip_code,
+                _c(r["nec_cents"]) if r["nec_cents"] else "",
+                _c(r["misc_cents"]) if r["misc_cents"] else "",
+                f"V{v.pk}",
+                "yes" if r["w9"] else "no",
+                r["w9_received_on"].isoformat() if r["w9_received_on"] else "",
+                _c(r["card_cents"]) if r["card_cents"] else "",
+            ]
+        )
+    return out
+
+
+def filing_csv(year: int, *, actor, request=None) -> bytes:
+    """The 1099 list as a CSV for the accountant or a filing service. Audited
+    as ``tax.exported`` (format ``1099_csv``, the count; never names)."""
+    from core import policy
+
+    require(actor, "tax.view")
+    rows = filing_rows(year, show_last4=policy.can(actor, "vendor.w9_view"))
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(FILING_HEADER)
+    money = {10, 11, 15}
+    for row in rows:
+        w.writerow([c if i in money else safe_cell(c) for i, c in enumerate(row)])
+    _audit("1099_csv", year, len(rows), actor, request)
+    return buf.getvalue().encode()
+
+
+def checklist_1099(year: int, *, today: datetime.date | None = None) -> list[dict]:
+    """The January steps for the year's 1099s (due January 31 of the next
+    year, IRC § 6071(c)): ``done`` True, False, or None when only a person
+    can tell."""
+    from audit.models import AuditEvent
+
+    today = today or timezone.localdate()
+    rows = vendor_1099s(year)
+    missing = [r["name"] for r in rows if not r["w9"]]
+    unknown = [r["name"] for r in rows if not r["entity_known"]]
+    from ledger.accounting import vendor_1099_totals
+
+    card = sum(r["card_cents"] for r in vendor_1099_totals(year))
+    exported = AuditEvent.objects.filter(
+        action="tax.exported",
+        metadata__year=year,
+        metadata__format__in=["1099_csv", "iris_csv"],
+    ).exists()
+    due = datetime.date(year + 1, 1, 31)
+    return [
+        {
+            "label": "A W-9 on file for every vendor on the list",
+            "done": not missing,
+            "detail": ("Missing: " + ", ".join(missing)) if missing else f"{len(rows)} vendor(s)",
+        },
+        {
+            "label": "Tax classification known for every vendor on the list",
+            "done": not unknown,
+            "detail": ("Not known yet (counted as reportable): " + ", ".join(unknown))
+            if unknown
+            else "From each vendor's W-9",
+        },
+        {
+            "label": "Card payments left out (the card processor reports them on Form 1099-K)",
+            "done": True,
+            "detail": f"{format_cents(card)} paid by card" if card else "No card payments",
+        },
+        {
+            "label": "Filing CSV or IRIS file downloaded for the preparer or filing service",
+            "done": exported,
+            "detail": "Downloaded" if exported else "Use the buttons below",
+        },
+        {
+            "label": f"Recipient copies sent and the forms filed with the IRS by {due:%B %-d, %Y}",
+            "done": None,
+            "detail": "Overdue" if today > due else "Confirm with your tax preparer",
+        },
+    ]
+
+
+def my_items(user, today: datetime.date | None = None) -> list:
+    """In January, the board's "Forms 1099" checklist item for the year
+    just ended (due January 31; the deadline also sits on Recurring
+    deadlines and the governance calendar)."""
+    from django.urls import reverse
+
+    from core import policy
+    from core.features import enabled
+    from core.my_items import Item
+
+    today = today or timezone.localdate()
+    if today.month != 1 or not enabled("financial_statements"):
+        return []
+    if not (policy.can(user, "tax.view") and policy.can(user, "books.manage")):
+        return []
+    year = today.year - 1
+    steps = checklist_1099(year, today=today)
+    open_steps = [s for s in steps if s["done"] is not True]
+    rows = vendor_1099s(year)
+    missing = sum(1 for r in rows if not r["w9"])
+    detail = f"{len(rows)} vendor{'s' if len(rows) != 1 else ''} on the list"
+    if missing:
+        detail += f" · {missing} without a W-9"
+    detail += f" · {len(open_steps)} step{'s' if len(open_steps) != 1 else ''} open"
+    fiscal = periods.fiscal_year_of(datetime.date(year, 12, 31))
+    return [
+        Item(
+            "Recurring deadlines",
+            f"Forms 1099 for {year}: due January 31",
+            detail,
+            reverse("tax_worksheet") + f"?year={fiscal}#form-1099",
+            "warning" if missing else "info",
+            datetime.date(year + 1, 1, 31),
+        )
+    ]
+
+
 @internal("books: iris_rows")
 def iris_rows(year: int) -> list[list[str]]:
     from community.models import CommunityProfile
@@ -504,9 +701,9 @@ def iris_rows(year: int) -> list[list[str]]:
                         str(year),
                         payer,
                         "",
+                        TIN_LABELS.get(r["tin_type"], ""),
                         "",
-                        "",
-                        v.name,
+                        r["name"],
                         _address(v),
                         f"V{v.pk}",
                         _c(cents),
@@ -552,7 +749,7 @@ def recipient_paragraphs(year: int) -> list[tuple[str, str]]:
                 ("normal", ""),
                 ("normal", pdf.plain(f"Payer: {profile.legal_name}")),
                 ("normal", "Payer's TIN: (completed by the preparer)"),
-                ("normal", pdf.plain(f"Recipient: {v.name}")),
+                ("normal", pdf.plain(f"Recipient: {r['name']}")),
                 ("normal", pdf.plain(f"Recipient's address: {_address(v) or '(none on file)'}")),
                 ("normal", "Recipient's TIN: (from the W-9; not kept by the portal)"),
                 ("normal", f"Account number: V{v.pk}"),

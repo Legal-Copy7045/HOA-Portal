@@ -24,6 +24,8 @@
         <dt>Conflict of interest</dt><dd>{% if answers.conflict == "yes" %}Yes: {{ answers.conflict_details }}{% elif answers.conflict == "no" %}No{% else %}—{% endif %}</dd>
         <dt>Vendor terms accepted</dt><dd>{% if answers.terms_accepted %}Yes (version {{ answers.terms_version }}){% else %}No{% endif %}</dd>
         {% endif %}
+        {% if rnd.mode != "full" and answers.legal_name %}<dt>Name on the W-9</dt><dd>{{ answers.legal_name }}{% if answers.dba %} ({{ answers.dba }}){% endif %}</dd><dt>Taxed as</dt><dd>{{ entity_label|default:"—" }}{% if answers.entity_other %} ({{ answers.entity_other }}){% endif %}</dd>{% endif %}
+        {% if tin_masked %}<dt>Taxpayer number (W-9)</dt><dd data-testid="tin-masked">{{ tin_masked }} <span class="small muted">(last 4 digits only; the whole number is only on the W-9)</span></dd>{% endif %}
         {% if answers.coi_gl_carrier or answers.coi_gl_expires %}<dt>General liability</dt><dd>{{ answers.coi_gl_carrier }} · {{ answers.coi_gl_amount_cents|cents }} · expires {{ answers.coi_gl_expires }}</dd>{% endif %}
         {% if answers.coi_auto_carrier or answers.coi_auto_expires %}<dt>Auto liability</dt><dd>{{ answers.coi_auto_carrier }} · {{ answers.coi_auto_amount_cents|cents }} · expires {{ answers.coi_auto_expires }}</dd>{% endif %}
         {% if answers.workers_comp_mode %}<dt>Workers' compensation</dt><dd>{% if answers.workers_comp_mode == "exempt" %}Exempt (statement uploaded){% else %}{{ answers.workers_comp_carrier }} · expires {{ answers.workers_comp_expires }}{% endif %}</dd>{% endif %}

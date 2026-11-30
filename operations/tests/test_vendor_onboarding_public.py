@@ -151,6 +151,8 @@ def test_full_flow_through_the_pages(w):
         "conflict": "no",
         "terms_accepted": "on",
         "w9_revision_confirmed": "on",
+        "tin_type": "ein",
+        "tin_last4": "0001",
         "coi_gl_carrier": "Demo Mutual",
         "coi_gl_amount_cents": "1,000,000",
         "coi_gl_expires": "2030-01-31",

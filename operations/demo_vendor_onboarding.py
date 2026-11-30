@@ -58,6 +58,9 @@ def _answers(name: str, entity: str, coi_expires: datetime.date, **extra) -> dic
         "terms_accepted": True,
         "terms_version": vo.current_terms()[0],
         "w9_revision_confirmed": True,
+        # Fictional: the kind of number and a made-up last four (never a TIN).
+        "tin_type": "ein",
+        "tin_last4": "0000",
         "coi_gl_carrier": "Demo Mutual Insurance (fictional)",
         "coi_gl_amount_cents": 100000000,
         "coi_gl_expires": coi_expires.isoformat(),

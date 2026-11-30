@@ -696,6 +696,7 @@ PROTECTED = {
     "vendor_onboarding_file": ("GET", "vendor_round"),
     "vendor_onboarding_vendor": ("GET", "vendor"),
     "vendor_onboarding_vendor_action": ("POST", "vendor"),
+    "vendor_onboarding_w9": ("POST", "vendor"),
     "vendor_file_summary": ("GET", "vendor"),
     "vendor_requirements": ("GET", None),
     "vendor_w9_retention": ("GET", None),

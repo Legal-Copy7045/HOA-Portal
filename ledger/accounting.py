@@ -1182,29 +1182,47 @@ def reconcile(
 
 
 def vendor_1099_totals(year: int) -> list[dict]:
-    """Payments to each vendor in a calendar year, flagged at the threshold
-    (a rule, since the IRS changes it). Corporations are generally exempt:
-    the treasurer decides; this is a worksheet, not a filing."""
-    from operations.models import InvoicePayment, Vendor
+    """Payments to each vendor in a calendar year (by paid date), flagged at
+    the threshold (a rule, since the IRS changes it). Left out: expense
+    reimbursements (D77) and card payments (the card processor reports them
+    on Form 1099-K; IRS Instructions for Forms 1099-MISC and 1099-NEC).
+    ``reportable`` is vendor onboarding's answer for the entity type
+    (corporations generally not, attorneys always; unknown counts as yes);
+    ``listed`` = over the threshold and reportable. The treasurer decides;
+    this is a worksheet, not a filing."""
+    from ledger.books import tax
+    from operations.models import InvoicePayment, PaymentMethod, Vendor
 
     threshold = rule("accounting.1099_threshold_cents") or 0
-    totals = dict(
+    paid = (
         InvoicePayment.objects.filter(paid_on__year=year)
         # Expense reimbursements (D77) repay a volunteer, not a vendor: not 1099.
         .filter(invoice__reimbursement__isnull=True)
-        .values("invoice__vendor_id")
-        .annotate(t=Sum("amount_cents"))
-        .values_list("invoice__vendor_id", "t")
     )
+
+    def by_vendor(qs) -> dict:
+        return dict(
+            qs.values("invoice__vendor_id")
+            .annotate(t=Sum("amount_cents"))
+            .values_list("invoice__vendor_id", "t")
+        )
+
+    totals = by_vendor(paid.exclude(method=PaymentMethod.CARD))
+    card = by_vendor(paid.filter(method=PaymentMethod.CARD))
     out = []
-    for vendor in Vendor.objects.filter(pk__in=totals).order_by("name"):
-        total = totals[vendor.pk] or 0
+    for vendor in Vendor.objects.filter(pk__in=set(totals) | set(card)).order_by("name"):
+        total = totals.get(vendor.pk) or 0
+        over = bool(threshold) and total >= threshold
+        reportable = tax.needs_1099(vendor)
         out.append(
             {
                 "vendor": vendor,
                 "total_cents": total,
-                "over": bool(threshold) and total >= threshold,
-                "w9": vendor.w9_on_file,
+                "card_cents": card.get(vendor.pk) or 0,
+                "over": over,
+                "reportable": reportable,
+                "listed": over and reportable,
+                "w9": tax.w9_on_file(vendor),
             }
         )
     return out
@@ -1214,7 +1232,17 @@ def vendor_1099_csv(year: int, *, actor, request=None) -> bytes:
     require(actor, "finance.view")
     buf = io.StringIO()
     writer = csv.writer(buf)
-    writer.writerow(["Vendor", "Paid in year", "At or over threshold", "W-9 on file"])
+    writer.writerow(
+        [
+            "Vendor",
+            "Paid in year",
+            "At or over threshold",
+            "W-9 on file",
+            "Paid by card (left out: reported by the card processor)",
+            "Reportable entity type",
+            "On the 1099 list",
+        ]
+    )
     for row in vendor_1099_totals(year):
         name = safe_cell(row["vendor"].name)
         writer.writerow(
@@ -1223,6 +1251,9 @@ def vendor_1099_csv(year: int, *, actor, request=None) -> bytes:
                 _cents(row["total_cents"]),
                 "yes" if row["over"] else "",
                 "yes" if row["w9"] else "no",
+                _cents(row["card_cents"]) if row["card_cents"] else "",
+                "yes" if row["reportable"] else "no",
+                "yes" if row["listed"] else "",
             ]
         )
     record_event(

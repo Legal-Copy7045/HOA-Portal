@@ -48,10 +48,11 @@ urlpatterns = [
     ),
     path("finance/vendors/<int:pk>/onboarding/", ov.vendor_page, name="vendor_onboarding_vendor"),
     re_path(
-        r"^finance/vendors/(?P<pk>[0-9]+)/onboarding/(?P<action>update|complete)/$",
+        r"^finance/vendors/(?P<pk>[0-9]+)/onboarding/(?P<action>update|complete|request_w9)/$",
         ov.vendor_action,
         name="vendor_onboarding_vendor_action",
     ),
+    path("finance/vendors/<int:pk>/onboarding/w9/", ov.record_w9, name="vendor_onboarding_w9"),
     path("finance/vendors/<int:pk>/file.pdf", ov.vendor_file_summary, name="vendor_file_summary"),
     path("finance/vendors/requirements/", ov.requirements, name="vendor_requirements"),
     path("finance/vendors/w9-retention/", ov.w9_retention, name="vendor_w9_retention"),

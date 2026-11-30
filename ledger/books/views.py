@@ -17,7 +17,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from community.rules import REGISTRY, rule_with_citation
-from core import policy
+from core import features, policy
 from core.money import parse_cents
 from ledger.books import close as bclose
 from ledger.books import coding, funds, package, periods, statements
@@ -871,6 +871,11 @@ def tax_worksheet(request):
             "calendar_year": end.year,
             "w": tax.form_1120h(year) if ready else None,
             "vendors": tax.vendor_1099s(end.year),
+            "checklist": tax.checklist_1099(end.year),
+            "due": datetime.date(end.year + 1, 1, 31),
+            "show_last4": policy.can(request.user, "vendor.w9_view"),
+            "can_request": policy.can(request.user, "vendor.onboarding_invite")
+            and features.enabled("vendor_onboarding", request),
             "threshold": rule_with_citation("accounting.1099_threshold_cents"),
             "deadlines": [[*row, tax.filing_links(row[0])] for row in tax.deadline_rows()],
             "years": list(range(periods.fiscal_year_of(timezone.localdate()), year - 5, -1)),
@@ -896,6 +901,9 @@ def tax_download(request):
     if fmt == "worksheet_csv":
         data = tax.worksheet_csv(year, actor=request.user, request=request)
         name = f"form-1120-h-worksheet-{year}.csv"
+    elif fmt == "1099_csv":
+        data = tax.filing_csv(year, actor=request.user, request=request)
+        name = f"1099-list-{year}.csv"
     elif fmt == "iris":
         data = tax.iris_csv(year, actor=request.user, request=request)
         name = f"1099-iris-upload-{year}.csv"

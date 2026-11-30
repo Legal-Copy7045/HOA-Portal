@@ -12,6 +12,7 @@
     <div class="amount-big">{{ obj.amount_cents|cents }}</div>
   </div>
   {% workflow_stages obj %}
+  {% if w9_warning %}<div class="alert warning" role="status" data-testid="invoice-w9-warning">{% icon "alert" %}<div>{{ w9_warning }} {% if user|can:"vendor.onboarding_invite" %}{% feature_on "vendor_onboarding_vendor" as vo_on %}{% if vo_on %}<a href="{% url 'vendor_onboarding_vendor' obj.vendor_id %}#w9">Request W-9</a>{% else %}<a href="{% url 'vendor_detail' obj.vendor_id %}">Vendor record</a>{% endif %}{% endif %}</div></div>{% endif %}
   <div class="split">
     <div>
       {% if obj.description %}<section class="card prose">{{ obj.description|linebreaks }}</section>{% endif %}

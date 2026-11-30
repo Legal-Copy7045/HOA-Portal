@@ -277,6 +277,7 @@ def _onboarding_card(request, vendor) -> dict:
             "may_send": open_round is None and not (profile and profile.approved_at),
             "vendor_types": VendorType.choices,
             "current_type": profile.vendor_type if profile else "",
+            "needs_w9": vo.needs_w9(vendor),
         }
     }
 
@@ -542,6 +543,7 @@ def invoice_detail(request, pk):
             "accrual": _accrual_view(inv),
             # 0.55: budget line, contract and work order estimate before approval.
             "check": spending.approval_view(inv),
+            "w9_warning": vo.invoice_w9_warning(inv),
             "fund_hint": _fund_hint(inv) if inv.state in ("draft", "pending_approval") else "",
             "can_books": policy.can(user, "invoice.enter")
             and inv.state in ("draft", "pending_approval")
