@@ -137,8 +137,7 @@ def test_a_claim_payment_is_coded_to_proceeds_in_the_repair_fund_and_linked(w):
     assert row.amount_cents == 480000 and row.on == deposit.posted_on
     claim.refresh_from_db()
     assert claim.state == "paid"
-    totals = ic.money_totals(claim)
-    assert totals["received"] == totals["in_books"] == 480000
+    assert ic.money_totals(claim)["received"] == ic.books_totals(claim)["in_books"] == 480000
     assert ic.books_status(row) == "in_books"
     event = _events("insurance.proceeds_recorded")[0]
     assert event.metadata["fund"] == "reserve" and event.metadata["line_id"] == deposit.pk
@@ -148,7 +147,7 @@ def test_a_claim_payment_is_coded_to_proceeds_in_the_repair_fund_and_linked(w):
     # Undoing the coding in the books shows on the claim.
     coding.uncode(entry, reason="Wrong deposit", actor=w["board"])
     assert ic.books_status(row) == "undone"
-    assert ic.money_totals(claim)["not_in_books"] == 480000
+    assert ic.books_totals(claim)["not_in_books"] == 480000
 
 
 def test_proceeds_refuse_money_out_unknown_funds_and_people_without_the_permission(w):

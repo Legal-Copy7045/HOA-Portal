@@ -118,18 +118,19 @@ def money_totals(claim: InsuranceClaim) -> dict[str, int]:
     rows = dict(
         claim.money.values_list("kind").annotate(s=Sum("amount_cents")).values_list("kind", "s")
     )
-    received = rows.get("received", 0) or 0
+    return {"expected": rows.get("expected", 0) or 0, "received": rows.get("received", 0) or 0}
+
+
+def books_totals(claim: InsuranceClaim) -> dict[str, int]:
+    """Money received in the books (its deposit coded to insurance claim
+    proceeds and not undone) against money received but not linked."""
+    received = money_totals(claim)["received"]
     in_books = sum(
         m.amount_cents
         for m in claim.money.filter(kind=InsuranceMoney.RECEIVED, gl_entry__isnull=False)
         if books_status(m) == "in_books"
     )
-    return {
-        "expected": rows.get("expected", 0) or 0,
-        "received": received,
-        "in_books": in_books,
-        "not_in_books": received - in_books,
-    }
+    return {"in_books": in_books, "not_in_books": received - in_books}
 
 
 def books_status(m: InsuranceMoney) -> str:

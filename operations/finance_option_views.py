@@ -438,6 +438,7 @@ def insurance_claim_detail(request, pk):
                 for m in claim.money.select_related("recorded_by", "gl_entry")
             ],
             "can_proceeds": can_proceeds,
+            "books": ic.books_totals(claim),
             "deposits": ic.deposit_choices() if can_proceeds else [],
             "funds": [("operating", "Operating"), ("reserve", "Reserve")],
             "offers": offers,
