@@ -109,6 +109,23 @@ def test_recording_a_refund_as_the_app_role():
         assert LedgerEntry.objects.filter(kind=EntryKind.REFUND).count() == 1
 
 
+def test_bank_signers_added_and_removed_as_the_app_role():
+    """0.55.0: the register serialises with core.locks.lock (append-only)."""
+    from ledger import signers
+    from ledger.models import BankConnection
+    from ledger.models_controls import BankSignerEvent
+
+    board = make_member(board=True)
+    board2 = make_member(board=True)
+    conn = BankConnection.objects.create(provider="file", display_name="Ops", created_by=board)
+    with system_access("t"):
+        pid = Person.objects.get(user=board2).pk
+    with as_app_role():
+        signers.add(conn, person_id=pid, on=TODAY, resolution_ref="R-1", actor=board)
+        signers.remove(conn, person_id=pid, on=TODAY, resolution_ref="R-2", actor=board)
+    assert BankSignerEvent.objects.count() == 2
+
+
 def test_closing_a_month_and_reopening_it_as_the_app_role():
     from ledger.books import periods
     from ledger.books.models import CloseHow, PeriodKind, PeriodReopenDecision
