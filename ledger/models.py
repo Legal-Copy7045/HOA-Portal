@@ -624,8 +624,9 @@ class StatementEmail(ScopedAppendOnlyModel):
 
 
 class CollectionLetter(ScopedAppendOnlyModel):
-    """A delinquency notice generated for a collection case (printed and
-    mailed by the board; nothing is sent from the portal)."""
+    """A delinquency notice generated for a collection case, printed and
+    mailed by the board; a copy is emailed to the owners who accepted email
+    notice (``emailed_to`` addresses, D-NOTICEEMAIL)."""
 
     scope_lot_path = "case__lot"
 
@@ -636,6 +637,7 @@ class CollectionLetter(ScopedAppendOnlyModel):
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
     generated_on = models.DateField(default=timezone.localdate)
+    emailed_to = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:

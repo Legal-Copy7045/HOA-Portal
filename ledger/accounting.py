@@ -1314,8 +1314,9 @@ def letter_due_on(case: CollectionCase) -> datetime.date | None:
 
 def generate_case_letter(case: CollectionCase, *, actor, request=None) -> tuple[bytes, str]:
     """The next notice in the sequence, as a PDF to print and mail; logged,
-    and the case moves to the matching step."""
-    from ledger import letters
+    and the case moves to the matching step. A copy is emailed to the owners
+    who accepted email notice (D-NOTICEEMAIL)."""
+    from ledger import letters, notice_email
     from ledger.services import COLLECTION, past_due
 
     require(actor, "collections.manage")
@@ -1342,13 +1343,18 @@ def generate_case_letter(case: CollectionCase, *, actor, request=None) -> tuple[
         if owed <= 0:
             raise AccountingError("This account is not past due.")
         data = letters.notice_pdf(case.lot, kind)
+        # A copy by email to the owners who accepted email notice
+        # (D-NOTICEEMAIL); the mailed letter stays the official notice.
+        to = notice_email.recipients(case.lot_id)
         CollectionLetter.objects.create(
             case=case,
             kind=kind,
             amount_cents=owed,
             generated_by=actor,
             generated_on=timezone.localdate(),
+            emailed_to=len(to),
         )
+        notice_email.send_after_commit(kind=kind, owed_cents=owed, pdf=data, to=to)
         action = _TRANSITION_FOR[kind]
         if action in [t.action for t in COLLECTION.available(case, actor)]:
             COLLECTION.apply(case, action, actor=actor, request=request)
@@ -1357,7 +1363,7 @@ def generate_case_letter(case: CollectionCase, *, actor, request=None) -> tuple[
         actor=actor,
         request=request,
         target=case.lot,
-        metadata={"kind": kind, "lot_id": case.lot_id},
+        metadata={"kind": kind, "lot_id": case.lot_id, "emailed": len(to)},
     )
     return data, kind
 

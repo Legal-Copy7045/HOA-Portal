@@ -41,13 +41,15 @@ def collection_step(request, pk):
     if result.kind == "reminder":
         messages.success(request, f"Reminder emailed to {result.emailed} owner(s).")
         return redirect("collections")
+    emailed = notice_emailed_message(result.case, result.letter_kind)
     if result.mailing is not None:
         messages.success(
             request,
-            "Notice logged on the case and a paper copy prepared. Print it below and mark it "
-            "mailed.",
+            "Notice logged on the case and a paper copy prepared. "
+            f"{emailed} Print it below and mark it mailed.",
         )
         return redirect("paper_mail_detail", pk=result.mailing.pk)
+    messages.success(request, emailed)
     return pdf_response(result.pdf, f"{result.letter_kind}-notice-lot-{lot.number}.pdf")
 
 
@@ -129,3 +131,21 @@ def returned_check(request, pk):
             "can_match": can_match,
         },
     )
+
+
+def notice_emailed_message(case, kind) -> str:
+    """What happened to the emailed copy (D-NOTICEEMAIL)."""
+    from ledger.models import CollectionLetter
+
+    letter = (
+        CollectionLetter.objects.unscoped("notice emailed count")
+        .filter(case=case, kind=kind)
+        .first()
+    )
+    count = letter.emailed_to if letter else 0
+    if count:
+        return (
+            f"Emailed to {count} owner address(es) that accepted email notice; print and mail "
+            "the paper copy, which is the official notice."
+        )
+    return "No owner of this home accepted email notice: the paper copy is the only one."

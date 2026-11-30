@@ -7,3 +7,7 @@
   since: "0.55"
   docs: docs/claude/finance.md
   match: ["^unit:ledger/tests/test_returned_checks\\.py::test_"]
+- feature: "Collection notices emailed to consenting owners (D-NOTICEEMAIL): each first, second and final notice, from the case page or the one-click step, also emails a copy with the PDF attached to the current owners who accepted email notice (and their extra notice addresses); never tenants, authorized or view-only contacts, former owners or owners who chose paper; the letter records how many were emailed and the page says so (or that paper is the only copy); audit carries the count, never an address; own homes and owners refused"
+  since: "0.55"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_notice_email\\.py::test_"]

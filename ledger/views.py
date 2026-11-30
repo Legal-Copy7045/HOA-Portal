@@ -2135,6 +2135,9 @@ def collection_letter(request, pk):
     except acc.AccountingError as exc:
         messages.error(request, str(exc))
         return redirect("collection_detail", pk=case.pk)
+    from ledger.collect_views import notice_emailed_message
+
+    messages.success(request, notice_emailed_message(case, kind))
     return pdf_response(data, f"{kind}-notice-lot-{case.lot.number}.pdf")
 
 

@@ -1,0 +1,120 @@
+"""An emailed copy of each collection notice (D-NOTICEEMAIL, owner 2026-11-30).
+
+When a delinquency notice (first, second or final) is generated for a
+collection case, a copy is emailed, the notice PDF attached, to the owners on
+the home's deed today who accepted official notices by email (their sign-in or
+contact email and any extra address they asked notices to go to). Tenants,
+contacts (authorized or view-only) and former owners never get it, and nobody
+who has not accepted email notice does. The posted paper letter stays the
+official notice; the email says so.
+
+The number of addresses is stored on the append-only ``CollectionLetter``
+(``emailed_to``) when the letter is logged; the messages go out after the
+transaction commits. Audit and logs carry ids and counts only.
+"""
+
+from __future__ import annotations
+
+import logging
+
+from django.conf import settings
+from django.core.mail import EmailMessage, get_connection
+from django.db import transaction
+from django.urls import reverse
+
+from core.email import KIND_HEADER, NOTICE
+from core.money import format_cents
+from core.scoping import system_access
+from core.site_name import short_name
+
+logger = logging.getLogger(__name__)
+
+TITLES = {
+    "first": "First notice about your past-due account",
+    "second": "Second notice about your past-due account",
+    "final": "Final notice about your past-due account",
+}
+
+
+def recipients(lot_id: int) -> list[str]:
+    """Consented notice addresses of the current owners on the deed."""
+    from community.models import ContactProfile, Ownership, Person
+    from community.services import notice_emails
+
+    with system_access("collection notice email recipients"):
+        people = list(
+            Person.objects.filter(
+                pk__in=Ownership.objects.active().filter(lot_id=lot_id).values("person_id")
+            ).select_related("user")
+        )
+        consent = set(
+            ContactProfile.objects.filter(
+                person__in=people, electronic_notice_consent=True
+            ).values_list("person_id", flat=True)
+        )
+    out: set[str] = set()
+    for person in people:
+        if person.pk not in consent:
+            continue
+        address = person.user.email if person.user_id else person.email
+        if address:
+            out.add(address.strip().lower())
+        out |= {e.strip().lower() for e in notice_emails(person) if e}
+    return sorted(out)
+
+
+def body(kind: str, owed_cents: int) -> str:
+    base = settings.PORTAL_BASE_URL
+    return "\n".join(
+        [
+            f"{TITLES.get(kind, 'Notice about your account')}.",
+            "",
+            "A copy of the notice is attached (PDF). The same notice is being mailed to you "
+            "by first-class mail; the mailed letter is the official notice.",
+            "",
+            f"Amount past due: {format_cents(owed_cents)}.",
+            "",
+            "See your account and pay online (sign in first):",
+            base + reverse("my_account"),
+            "",
+            "If you have already paid, thank you. If you have a question or want to arrange "
+            "a payment plan, reply through the portal's Contact the board page or write to "
+            "the association at the address on the notice.",
+            "",
+            "You get this copy because you chose to receive official notices by email on My "
+            "profile.",
+            "",
+            f"-- \n{settings.SITE_NAME}",
+        ]
+    )
+
+
+def send_after_commit(*, kind: str, owed_cents: int, pdf: bytes, to: list[str]) -> None:
+    """Email the copy once the letter is saved. No account or lot number in
+    the subject or the file name."""
+    if not to:
+        return
+    subject = f"[{short_name()}] {TITLES.get(kind, 'Notice about your account')}"
+    text = body(kind, owed_cents)
+
+    def go():
+        connection = get_connection(fail_silently=False)
+        failed = 0
+        for address in to:
+            message = EmailMessage(
+                subject,
+                text,
+                None,
+                [address],
+                connection=connection,
+                headers={KIND_HEADER: NOTICE},  # a bounce is a notice bounce (D74)
+            )
+            message.attach(f"{kind}-notice.pdf", pdf, "application/pdf")
+            try:
+                message.send()
+            except Exception:
+                failed += 1
+        if failed:
+            logger.warning("ledger.notice_email_failed", extra={"failed": failed})
+
+    transaction.on_commit(go)

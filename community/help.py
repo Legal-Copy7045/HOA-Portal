@@ -286,7 +286,9 @@ def _paying(request=None) -> list[Section]:
                 steps.append(f"{words} at {_days(days)} past due")
         late.paras.append(
             "The association follows the same collection policy for every home"
-            f"{first_cite}: " + "; ".join(steps) + ". A payment plan kept up to date pauses it."
+            f"{first_cite}: " + "; ".join(steps) + ". A payment plan kept up to date pauses it. "
+            "Notices are mailed; if you chose official notices by email on My profile, you also "
+            "get a copy by email the same day."
         )
     returned_fee, returned_cite = _rule("collections.returned_check_fee_cents")
     if returned_fee:

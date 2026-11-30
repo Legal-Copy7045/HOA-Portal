@@ -473,7 +473,7 @@ _SPECS = [
     _spec("feature.switched", "Feature switched on or off", "feature", "enabled"),
     _spec("community.letters_changed", "Letter and certificate settings changed"),
     _spec("ledger.letter_template_saved", "Letter wording saved", "kind"),
-    _spec("ledger.notice_generated", "Statement or notice generated", "kind", "lot_id"),
+    _spec("ledger.notice_generated", "Statement or notice generated", "kind", "lot_id", "emailed"),
     _spec("committee.created", "Committee created"),
     _spec("committee.retired", "Committee retired"),
     _spec("committee.reactivated", "Committee reactivated"),
