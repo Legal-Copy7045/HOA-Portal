@@ -88,13 +88,13 @@ def test_owner_status_is_derived_from_login_invitation_and_bounces():
     earlier = now - datetime.timedelta(days=1)
 
     def inv(**kw):
-        base = dict(
-            channel=InvitationChannel.EMAIL,
-            revoked_at=None,
-            accepted_at=None,
-            expires_at=later,
-            opened_at=None,
-        )
+        base = {
+            "channel": InvitationChannel.EMAIL,
+            "revoked_at": None,
+            "accepted_at": None,
+            "expires_at": later,
+            "opened_at": None,
+        }
         base.update(kw)
         return Invitation(**base)
 

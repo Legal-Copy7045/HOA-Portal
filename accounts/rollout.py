@@ -712,7 +712,7 @@ def letters_to_mail() -> list[Invitation]:
         return list(
             Invitation.objects.pending()
             .filter(channel=InvitationChannel.PAPER, mailed_at__isnull=True)
-            .exclude(token_hash="")
+            .exclude(token_hash="")  # nosec B106 - an empty hash, not a password
             .order_by("created_at")
         )
 

@@ -39,6 +39,8 @@ OFF_BY_DEFAULT = {
     "capital_projects",
     "owner_finance_dashboard",
     "insurance_claims",
+    # Roll-out (0.55): printed invitation letters, pending the owner.
+    "paper_invitations",
 }
 
 

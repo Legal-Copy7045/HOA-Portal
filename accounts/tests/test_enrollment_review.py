@@ -290,7 +290,7 @@ def test_board_sends_a_new_setup_link_and_it_finishes_the_setup(stuck, board):
     old_session.force_login(stuck.user)
     invitation, token = _invite(stuck, board)
     created = AuditEvent.objects.filter(action="invite.created").latest("id")
-    assert created.metadata == {"person_id": stuck.pk, "setup_again": True}
+    assert created.metadata == {"person_id": stuck.pk, "setup_again": True, "channel": "email"}
     assert invitation.email == stuck.email  # only the address on record
     browser = Client()
     assert _accept(browser, token, NEW_PASSWORD)["Location"] == reverse("mfa_index")
@@ -298,7 +298,7 @@ def test_board_sends_a_new_setup_link_and_it_finishes_the_setup(stuck, board):
     assert user.check_password(NEW_PASSWORD)
     assert browser.session.get(enrollment.SESSION_KEY)
     accepted = AuditEvent.objects.filter(action="invite.accepted").latest("id")
-    assert accepted.metadata == {"person_id": stuck.pk, "setup_again": True}
+    assert accepted.metadata == {"person_id": stuck.pk, "setup_again": True, "channel": "email"}
     # Any other session of the login ended.
     assert old_session.get(reverse("mfa_index"))["Location"].startswith(reverse("account_login"))
     # Same Person, same login: nothing new granted.
