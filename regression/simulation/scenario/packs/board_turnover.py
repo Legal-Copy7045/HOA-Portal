@@ -22,6 +22,7 @@ import datetime
 from django.utils import timezone
 
 from core.scoping import system_access
+from operations.demo_files import attach_sample_invoice
 from regression.simulation.scenario.money import SKIP, _lot, _vendor
 from regression.simulation.scenario.packs import day_of
 
@@ -117,6 +118,7 @@ def _invoice(which):
                 description=f"Pond aerator ({which}, simulation)",
                 actor=sc.world.manager,
             )
+            attach_sample_invoice(inv, sc.world.manager)
             ops.INVOICE.apply(inv, "submit", actor=sc.world.manager)
             # The base scenario's approval rounds leave these to the pack.
             sc.notes.setdefault("held_invoices", set()).add(inv.pk)

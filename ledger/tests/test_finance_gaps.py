@@ -29,6 +29,7 @@ from ledger.models import (
     SpecialAssessment,
     SpecialAssessmentCharge,
 )
+from operations.demo_files import attach_sample_invoice
 
 pytestmark = pytest.mark.django_db
 TODAY = timezone.localdate()
@@ -641,6 +642,7 @@ def test_prepare_next_year_from_budget_and_actuals(w):
         category=landscaping,
         actor=w["manager"],
     )
+    attach_sample_invoice(inv, w["manager"])
     ops.INVOICE.apply(inv, "submit", actor=w["manager"])
     ops.approve(inv, actor=w["board"])
     ops.approve(inv, actor=w["board2"])

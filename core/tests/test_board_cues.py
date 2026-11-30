@@ -17,6 +17,7 @@ from core import navigation
 from core.policy import SYSTEM
 from core.scoping import system_access
 from core.tests.test_nav_streamline import role_users
+from operations.demo_files import attach_sample_invoice
 
 pytestmark = pytest.mark.django_db
 
@@ -131,6 +132,7 @@ def _invoice(manager):
         category=ExpenseCategory.objects.create(code="1", name="c"),
         actor=manager,
     )
+    attach_sample_invoice(inv, manager)
     ops.INVOICE.apply(inv, "submit", actor=manager)
     return inv
 

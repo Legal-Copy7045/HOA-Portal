@@ -11,6 +11,7 @@ from django.utils import timezone
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core import my_items, navigation
+from operations.demo_files import attach_sample_invoice
 
 pytestmark = pytest.mark.django_db
 
@@ -41,6 +42,7 @@ def _invoice(manager, number="PP-102", vendor="Pond Pros"):
         category=ExpenseCategory.objects.create(code="1", name="c"),
         actor=manager,
     )
+    attach_sample_invoice(inv, manager)
     ops.INVOICE.apply(inv, "submit", actor=manager)
     return inv
 

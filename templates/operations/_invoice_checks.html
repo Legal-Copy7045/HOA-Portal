@@ -1,0 +1,35 @@
+{% load portal %}{# 0.55: what an approver sees before approving: budget line, contract, work order estimate. #}
+<section class="card" id="invoice-checks" data-testid="invoice-checks" aria-labelledby="invoice-checks-h">
+  <h2 id="invoice-checks-h">Before you approve</h2>
+  {% for w in check.warnings %}<p class="alert danger small" role="alert" data-testid="approval-warning">{% icon "alert" %}<span>{{ w }}{% if can_approve %} You can still approve it with a note saying why.{% endif %}</span></p>{% endfor %}
+  <h3 class="small">In the budget</h3>
+  {% if check.budget.found %}
+    <dl class="kv small" data-testid="budget-panel">
+      <dt>Budget line</dt><dd>{{ check.budget.lines|join:", " }} (FY{{ check.budget.fiscal_year }})</dd>
+      <dt>Budget for the year</dt><dd class="num">{{ check.budget.budget_cents|cents }}</dd>
+      <dt>Spent so far</dt><dd class="num">{{ check.budget.spent_cents|cents }} <span class="muted">(approved invoices, paid or not)</span></dd>
+      <dt>This invoice</dt><dd class="num">{{ check.budget.this_cents|cents }}</dd>
+      <dt>Left after this</dt><dd class="num">{% if check.budget.over %}<span class="badge tone-danger">Over budget by {{ check.budget.over_by_cents|cents }}</span>{% else %}{{ check.budget.left_cents|cents }}{% endif %}</dd>
+    </dl>
+  {% elif check.budget.fiscal_year and not check.budget.adopted %}<p class="small muted" data-testid="budget-panel">No adopted budget for FY{{ check.budget.fiscal_year }} yet.</p>
+  {% else %}<p class="small muted" data-testid="budget-panel">No budget line is coded to {{ obj.category.name }}{% if check.budget.fiscal_year %} in the FY{{ check.budget.fiscal_year }} budget{% endif %}.</p>{% endif %}
+  {% if check.contract %}{% with c=check.contract %}
+    <h3 class="small">Contract</h3>
+    <dl class="kv small" data-testid="contract-panel">
+      <dt>Contract</dt><dd><a href="{% url 'contract_detail' c.contract.pk %}">{{ c.contract.title }}</a> ({{ c.contract.starts_on|date:"M j, Y" }} – {{ c.contract.ends_on|date:"M j, Y"|default:"open-ended" }})</dd>
+      <dt>Total, not to exceed</dt><dd class="num">{% if c.has_total %}{{ c.total_cents|cents }}{% else %}<span class="muted">none set</span>{% endif %}</dd>
+      <dt>Spent so far</dt><dd class="num">{{ c.spent_cents|cents }}</dd>
+      {% if c.has_total %}<dt>After this invoice</dt><dd class="num">{{ c.after_cents|cents }} <span class="badge{% if c.level == "over" or c.level == "reached" %} tone-danger{% elif c.level == "near" %} tone-warning{% endif %}">{{ c.percent }}%</span></dd>{% endif %}
+    </dl>
+    {% if c.level == "near" %}<p class="small" data-testid="contract-near">{% icon "alert" %} 80% or more of the contract's total is spent.</p>{% elif c.level == "reached" %}<p class="small" data-testid="contract-near">{% icon "alert" %} This invoice uses up the contract's total.</p>{% endif %}
+  {% endwith %}{% endif %}
+  {% if check.estimate %}{% with e=check.estimate %}
+    <h3 class="small">Work order estimate</h3>
+    <dl class="kv small" data-testid="estimate-panel">
+      <dt>Work order</dt><dd><a href="{% url 'work_order_detail' e.work_order.pk %}">#{{ e.work_order.pk }} {{ e.work_order.title }}</a></dd>
+      <dt>Approved estimate</dt><dd class="num">{% if e.estimate %}{{ e.estimate.amount_cents|cents }}{% else %}<span class="muted">none approved</span>{% endif %}</dd>
+      <dt>Invoiced, with this one</dt><dd class="num">{{ e.invoiced_cents|cents }}{% if e.estimate and e.over_percent %} <span class="badge{% if e.flagged %} tone-danger{% else %} tone-warning{% endif %}">{{ e.over_percent }}% over</span>{% endif %}</dd>
+    </dl>
+    {% if e.pending %}<p class="small muted">A newer estimate of {{ e.pending.amount_cents|cents }} is waiting for a board member's approval.</p>{% endif %}
+  {% endwith %}{% endif %}
+</section>

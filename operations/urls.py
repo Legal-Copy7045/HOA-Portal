@@ -82,6 +82,11 @@ urlpatterns = [
         name="invoice_action",
     ),
     path("finance/invoices/<int:pk>/files/<int:file_id>/", fv.invoice_file, name="invoice_file"),
+    path(
+        "finance/work-orders/<int:pk>/files/<int:file_id>/",
+        fv.work_order_file,
+        name="work_order_file",
+    ),
 ]
 
 # Finance options (D83 capital projects, D85 insurance claims), each an

@@ -1,0 +1,477 @@
+"""Spending controls before an invoice is approved (0.55, invoice UX).
+
+What the board sees on an invoice before approving it, and what approval
+checks:
+
+- the invoice file: Approve is refused until a file is attached that passes
+  the upload rules and the malware scan (``has_clean_file``);
+- the budget line it is coded to (``ledger.services.budget_position``): the
+  budget for the year, spent so far (approved and paid invoices, so
+  approved-but-unpaid count), this invoice and what is left after it;
+- the contract it is under, if any: the contract's total (not to exceed),
+  spent so far against it, warnings at 80% and 100%;
+- the work order it is for, if any: its approved estimate, invoiced so far
+  and whether this invoice takes it more than the rule
+  ``workorder.estimate_over_percent`` over.
+
+Over budget, over the contract's total or over the estimate by more than the
+rule, approval stays possible but needs a note saying why
+(``approval_problem``). Who approves and how many approvals an invoice needs
+are unchanged (``operations.services``).
+
+Work order estimates: the manager or a board member records the vendor's
+quote (amount and quote file); a board member other than the person who
+entered it approves it, never one the vendor's conflict disclosure names.
+The work order with its approved estimate is the association's spending
+authorization; there are no separate purchase orders (D146).
+
+Contracts: a recurring contract whose next invoice is overdue by the
+contract's interval plus ``contract.missing_invoice_grace_days`` (a monthly
+contract with no invoice for 45 days), and contracts at 80% or more of their
+total, are My items for the board and manager.
+"""
+
+from __future__ import annotations
+
+import datetime
+
+from django.db import transaction
+from django.db.models import Max, Q, Sum
+from django.utils import timezone
+
+from audit.services import record_event
+from community.rules import rule
+from core import conflicts
+from core.money import format_cents
+from core.policy import require
+
+SPENT_STATES = ("approved", "paid")
+LIVE_STATES_EXCLUDED = ("void", "rejected")
+NEAR_PERCENT = 80
+QUOTE_LABEL = "Quote"
+INTERVAL_DAYS = {"monthly": 30, "quarterly": 91, "annual": 365}
+
+
+class SpendingError(ValueError):
+    pass
+
+
+# --- The invoice file -------------------------------------------------------------------
+
+
+def has_clean_file(invoice) -> bool:
+    """At least one file on the invoice passes the scan rule (the same rule
+    as every stored file: documents.services.scan_allows_download)."""
+    from documents.attachments import attachments_for, current_scan
+    from documents.services import scan_allows_download
+
+    return any(scan_allows_download(current_scan(a)) for a in attachments_for(invoice))
+
+
+# --- The budget line --------------------------------------------------------------------
+
+
+def budget_view(invoice) -> dict:
+    """The invoice's budget line for the year of its date, with this invoice
+    and what is left after it."""
+    from ledger import services as ledger_services
+
+    pos = ledger_services.budget_position(
+        invoice.category_id, invoice.invoice_date, exclude_invoice_id=invoice.pk
+    )
+    if pos is None:
+        return {"found": False, "fiscal_year": None, "adopted": False}
+    if not pos["lines"]:
+        return {"found": False, "fiscal_year": pos["fiscal_year"], "adopted": pos["adopted"]}
+    left = pos["budget_cents"] - pos["spent_cents"] - invoice.amount_cents
+    return {
+        **pos,
+        "found": True,
+        "this_cents": invoice.amount_cents,
+        "left_cents": left,
+        "over": left < 0,
+        "over_by_cents": -left if left < 0 else 0,
+    }
+
+
+# --- Contracts --------------------------------------------------------------------------
+
+
+def contract_spent_cents(contract, *, exclude_invoice_id=None) -> int:
+    """Approved and paid invoices under the contract (approved-unpaid count)."""
+    from operations.models import Invoice
+
+    rows = Invoice.objects.filter(contract=contract, state__in=SPENT_STATES)
+    if exclude_invoice_id:
+        rows = rows.exclude(pk=exclude_invoice_id)
+    return rows.aggregate(s=Sum("amount_cents"))["s"] or 0
+
+
+def _level(percent: int) -> str:
+    if percent > 100:
+        return "over"
+    if percent == 100:
+        return "reached"
+    if percent >= NEAR_PERCENT:
+        return "near"
+    return ""
+
+
+def contract_view(contract, invoice=None) -> dict:
+    """Spend against the contract's total (not to exceed). With ``invoice``:
+    what it would be after that invoice (left out of spent so far)."""
+    total = contract.total_cap_cents
+    spent = contract_spent_cents(contract, exclude_invoice_id=invoice.pk if invoice else None)
+    this = invoice.amount_cents if invoice is not None else 0
+    after = spent + this
+    out = {
+        "contract": contract,
+        "total_cents": total,
+        "spent_cents": spent,
+        "this_cents": this,
+        "after_cents": after,
+        "has_total": total is not None,
+    }
+    if total:
+        percent = after * 100 // total
+        out.update(
+            percent=percent,
+            bar_percent=min(100, percent),
+            level=_level(percent if after <= total else 101),
+            left_cents=total - after,
+            over=after > total,
+        )
+    else:
+        out.update(percent=None, bar_percent=0, level="", left_cents=None, over=False)
+    return out
+
+
+# --- Work order estimates -------------------------------------------------------------
+
+
+def latest_estimate(work_order):
+    from operations.models import WorkOrderEstimate
+
+    return WorkOrderEstimate.objects.filter(work_order=work_order).first()
+
+
+def approved_estimate(work_order):
+    """The newest estimate a board member approved, or None."""
+    from operations.models import WorkOrderEstimate
+
+    return (
+        WorkOrderEstimate.objects.filter(work_order=work_order, approvals__isnull=False)
+        .distinct()
+        .first()
+    )
+
+
+def work_order_invoiced_cents(work_order, *, exclude_invoice_id=None) -> int:
+    from operations.models import Invoice
+
+    rows = Invoice.objects.filter(work_order=work_order).exclude(state__in=LIVE_STATES_EXCLUDED)
+    if exclude_invoice_id:
+        rows = rows.exclude(pk=exclude_invoice_id)
+    return rows.aggregate(s=Sum("amount_cents"))["s"] or 0
+
+
+def estimate_view(work_order, invoice=None) -> dict:
+    """The work order's approved estimate against what is invoiced on it
+    (every invoice not void or rejected; with ``invoice``, including it)."""
+    estimate = approved_estimate(work_order)
+    latest = latest_estimate(work_order)
+    invoiced = work_order_invoiced_cents(
+        work_order, exclude_invoice_id=invoice.pk if invoice else None
+    )
+    if invoice is not None and invoice.state not in LIVE_STATES_EXCLUDED:
+        invoiced += invoice.amount_cents
+    limit = rule("workorder.estimate_over_percent")
+    limit = 10 if limit is None else int(limit)
+    out = {
+        "work_order": work_order,
+        "estimate": estimate,
+        "pending": latest if latest is not None and latest != estimate else None,
+        "invoiced_cents": invoiced,
+        "limit_percent": limit,
+        "flagged": False,
+        "over_percent": 0,
+    }
+    if estimate is not None:
+        over = invoiced - estimate.amount_cents
+        over_percent = over * 100 // estimate.amount_cents if over > 0 else 0
+        out.update(
+            over_cents=max(0, over),
+            over_percent=over_percent,
+            # Over by more than the rule's percent (in cents, no rounding).
+            flagged=over > 0 and over * 100 > estimate.amount_cents * limit,
+        )
+    return out
+
+
+def _quote_files(work_order):
+    from documents.attachments import attachments_for
+
+    return attachments_for(work_order).filter(label=QUOTE_LABEL)
+
+
+def has_clean_quote(work_order) -> bool:
+    from documents.attachments import current_scan
+    from documents.services import scan_allows_download
+
+    return any(scan_allows_download(current_scan(a)) for a in _quote_files(work_order))
+
+
+def record_estimate(work_order, *, amount_cents: int, quote, note: str = "", actor, request=None):
+    """The vendor's quote for a work order: its amount and the quote file
+    (checked and scanned like every upload). A revised quote is a new
+    estimate that needs its own approval."""
+    from documents.attachments import attach
+    from documents.services import DocumentError
+    from operations.models import WorkOrderEstimate
+
+    require(actor, "workorder.manage")
+    if work_order.state in ("closed", "cancelled"):
+        raise SpendingError("This work order is closed: no new estimate.")
+    if not isinstance(amount_cents, int) or amount_cents <= 0:
+        raise SpendingError("Enter the quoted amount.")
+    if quote is None:
+        raise SpendingError("Attach the vendor's quote (a PDF or a photo).")
+    try:
+        attach(work_order, quote, actor=actor, label=QUOTE_LABEL, request=request)
+    except DocumentError as exc:
+        raise SpendingError(f"The quote was not accepted: {exc}") from exc
+    estimate = WorkOrderEstimate.objects.create(
+        work_order=work_order,
+        amount_cents=amount_cents,
+        note=" ".join((note or "").split())[:500],
+        entered_by=actor,
+    )
+    record_event(
+        "work_order.estimate_recorded",
+        actor=actor,
+        request=request,
+        target=work_order,
+        metadata={"estimate_id": estimate.pk, "amount_cents": amount_cents},
+    )
+    return estimate
+
+
+def estimate_block_reason(estimate, actor) -> str | None:
+    """Why ``actor`` may not approve this estimate now, or None (for the
+    page; the service checks again)."""
+    from core import policy
+
+    if not policy.can(actor, "invoice.approve"):
+        return "Board members approve estimates."
+    if estimate.approvals.filter(approver=actor).exists():
+        return "You approved this estimate."
+    if conflicts.own_matter(actor, estimate):
+        return conflicts.note_for(estimate, actor)
+    from core import setup_mode
+
+    if estimate.entered_by_id == actor.pk and not setup_mode.on():
+        return "You entered this estimate; another board member approves it."
+    return None
+
+
+def approve_estimate(estimate, *, note: str = "", actor, request=None):
+    """A board member approves the work order's newest estimate: never the
+    manager, never the person who entered it (unless initial setup mode lets
+    one board member act alone, D112), never one the vendor's conflict
+    disclosure names (D65), and only with a clean quote file attached. It
+    authorizes the work; each invoice is still approved as usual."""
+    from core import setup_mode
+    from core.locks import lock
+    from operations.models import WorkOrder, WorkOrderEstimate, WorkOrderEstimateApproval
+
+    require(actor, "invoice.approve")
+    conflicts.refuse(
+        actor, estimate, area="work_order", action="approve_estimate", request=request,
+        error=SpendingError,
+    )  # fmt: skip
+    with transaction.atomic():
+        lock(WorkOrder, estimate.work_order_id)
+        estimate = WorkOrderEstimate.objects.select_related("work_order").get(pk=estimate.pk)
+        wo = estimate.work_order
+        if wo.state in ("closed", "cancelled"):
+            raise SpendingError("This work order is closed.")
+        if latest_estimate(wo).pk != estimate.pk:
+            raise SpendingError("A newer estimate replaced this one: approve that one instead.")
+        if not has_clean_quote(wo):
+            raise SpendingError(
+                "No quote file has passed the malware scan yet: approve once one has."
+            )
+        if WorkOrderEstimateApproval.objects.filter(estimate=estimate, approver=actor).exists():
+            raise SpendingError("You have already approved this estimate.")
+        alone = False
+        if estimate.entered_by_id == actor.pk:
+            alone = setup_mode.may_act_alone(actor, request)
+            if not alone:
+                raise SpendingError(
+                    setup_mode.refusal(
+                        "You entered this estimate; another board member must approve it."
+                    )
+                )
+        if alone:
+            setup_mode.record_alone(actor, request, "workorder.estimate_approve", estimate)
+        approval = WorkOrderEstimateApproval.objects.create(
+            estimate=estimate,
+            approver=actor,
+            amount_cents=estimate.amount_cents,
+            note=" ".join((note or "").split())[:500],
+        )
+        record_event(
+            "work_order.estimate_approved",
+            actor=actor,
+            request=request,
+            target=wo,
+            metadata={"estimate_id": estimate.pk, "amount_cents": estimate.amount_cents},
+        )
+    return approval
+
+
+# --- Before approval ----------------------------------------------------------------------
+
+
+def approval_view(invoice) -> dict:
+    """Everything the invoice page shows before approval, and the warnings
+    that make a note required."""
+    budget = budget_view(invoice)
+    contract = contract_view(invoice.contract, invoice) if invoice.contract_id else None
+    estimate = estimate_view(invoice.work_order, invoice) if invoice.work_order_id else None
+    warnings = []
+    if budget["found"] and budget["over"]:
+        warnings.append(
+            (
+                "over_budget",
+                f"Over budget: this invoice takes {', '.join(budget['lines'])} "
+                f"{format_cents(budget['over_by_cents'])} over its FY{budget['fiscal_year']} "
+                "budget.",
+            )
+        )
+    if contract and contract["over"]:
+        warnings.append(
+            (
+                "over_contract",
+                f"Over the contract's total: {format_cents(contract['after_cents'])} against "
+                f"{format_cents(contract['total_cents'])} not to exceed.",
+            )
+        )
+    if estimate and estimate["flagged"]:
+        warnings.append(
+            (
+                "over_estimate",
+                f"Over the approved estimate by {estimate['over_percent']}% "
+                f"({format_cents(estimate['over_cents'])}; the rule flags more than "
+                f"{estimate['limit_percent']}%).",
+            )
+        )
+    return {
+        "budget": budget,
+        "contract": contract,
+        "estimate": estimate,
+        "has_file": has_clean_file(invoice),
+        "warnings": [text for _key, text in warnings],
+        "warning_keys": [key for key, _text in warnings],
+    }
+
+
+def warning_keys(invoice) -> list[str]:
+    return approval_view(invoice)["warning_keys"]
+
+
+def approval_problem(invoice, note: str) -> str | None:
+    """Why the invoice cannot be approved with this note, or None."""
+    if not has_clean_file(invoice):
+        return (
+            "Attach the invoice file before approving: no file on this invoice has passed "
+            "the upload checks and the malware scan yet."
+        )
+    view = approval_view(invoice)
+    if view["warnings"] and not (note or "").strip():
+        return f"{view['warnings'][0]} Add a note saying why you approve it anyway."
+    return None
+
+
+# --- My items -----------------------------------------------------------------------------
+
+
+def _interval_days(contract) -> int:
+    grace = rule("contract.missing_invoice_grace_days")
+    return INTERVAL_DAYS.get(contract.schedule, 30) + (15 if grace is None else int(grace))
+
+
+def missing_invoices(today: datetime.date | None = None) -> list[tuple]:
+    """(contract, last invoice or start date, days since) for each active
+    contract covering today whose next invoice has not arrived within its
+    interval plus the grace rule."""
+    from operations.models import Contract
+
+    today = today or timezone.localdate()
+    out = []
+    for contract in (
+        Contract.objects.filter(state="active")
+        .select_related("vendor")
+        .annotate(
+            last_invoice=Max(
+                "invoices__invoice_date", filter=~Q(invoices__state__in=LIVE_STATES_EXCLUDED)
+            )
+        )
+    ):
+        if not contract.covers(today):
+            continue
+        since = max(contract.last_invoice or contract.starts_on, contract.starts_on)
+        days = (today - since).days
+        if days >= _interval_days(contract):
+            out.append((contract, since, days))
+    return out
+
+
+def my_items(user, today: datetime.date | None = None) -> list:
+    """Missing contract invoices, and contracts at 80% or more of their
+    total, for whoever enters invoices (board, manager)."""
+    from django.urls import reverse
+
+    from core.dates import short_date
+    from core.my_items import Item
+    from core.policy import can
+    from operations.models import Contract
+
+    if not can(user, "invoice.enter"):
+        return []
+    today = today or timezone.localdate()
+    out = []
+    for contract, since, days in missing_invoices(today):
+        out.append(
+            Item(
+                "Invoices",
+                f"No invoice from {contract.vendor.name} for {contract.title} in {days} days",
+                f"{contract.get_schedule_display()} contract; last "
+                f"{'invoice' if since != contract.starts_on else 'start'} "
+                f"{short_date(since)}. Ask the vendor, or check the mail.",
+                reverse("contract_detail", args=[contract.pk]),
+                "warning",
+                nav="contracts",
+                icon="receipt",
+            )
+        )
+    for contract in Contract.objects.filter(
+        state="active", total_cap_cents__isnull=False
+    ).select_related("vendor"):
+        view = contract_view(contract)
+        if view["level"]:
+            out.append(
+                Item(
+                    "Invoices",
+                    f"{contract.title}: {view['percent']}% of its total spent",
+                    f"{format_cents(view['spent_cents'])} of "
+                    f"{format_cents(view['total_cents'])} not to exceed"
+                    + (": the next invoices need the usual approvals." if view["percent"] >= 100
+                       else "."),
+                    reverse("contract_detail", args=[contract.pk]),
+                    "danger" if view["percent"] >= 100 else "warning",
+                    nav="contracts",
+                    icon="receipt",
+                )
+            )  # fmt: skip
+    return out

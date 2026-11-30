@@ -24,6 +24,7 @@ from core import credentials, delayed, fresh_mfa, security_level, setup_mode
 from core.credential_checks import TestResult as Result
 from core.models import SetupModeEvent, SoloApproval
 from core.scoping import system_access
+from operations.demo_files import attach_sample_invoice
 
 pytestmark = pytest.mark.django_db
 STRIPE_TEST = "rk_" + "test_TESTONLYfictional000111222"
@@ -232,6 +233,7 @@ def test_an_invoice_alone(on, b1):
         category=ExpenseCategory.objects.create(code="5100", name="Pond"),
         actor=b1,
     )
+    attach_sample_invoice(inv, b1)
     inv = ops.INVOICE.apply(inv, "submit", actor=b1)
     with pytest.raises(ops.OperationsError, match="you can complete this alone"):
         ops.approve(inv, actor=b1, request=stale(b1))
@@ -252,6 +254,7 @@ def test_two_people_again_after_setup_mode(b1):
         category=ExpenseCategory.objects.create(code="5100", name="Pond"),
         actor=b1,
     )
+    attach_sample_invoice(inv, b1)
     inv = ops.INVOICE.apply(inv, "submit", actor=b1)
     with pytest.raises(ops.OperationsError, match="other board members"):
         ops.approve(inv, actor=b1, request=fresh(b1))

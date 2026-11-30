@@ -463,6 +463,7 @@ PROTECTED = {
     "work_orders": ("GET", None),
     "work_order_detail": ("GET", "work_order"),
     "work_order_action": ("POST", "work_order"),
+    "work_order_file": ("GET", "work_order"),
     "invoices": ("GET", None),
     "invoice_detail": ("GET", "invoice"),
     "invoice_action": ("POST", "invoice"),
@@ -911,6 +912,7 @@ def world():
 
         vendor = operations.save_vendor(name="Pond Pros (demo)", actor=board)
         work_order = operations.create_work_order(title="Fix pond pump", actor=board)
+        work_order_quote = attach(work_order, pdf("quote.pdf"), actor=board, label="Quote")
         contract = operations.create_contract(
             vendor=vendor,
             title="Pond contract",
@@ -1316,6 +1318,7 @@ def world():
         "review_vendor": review_b.vendor_id,
         "vendor_round": OnboardingRound.objects.create(vendor=vendor, created_by=board).pk,
         "work_order": work_order.pk,
+        "work_order_quote": work_order_quote.pk,
         "invoice": invoice.pk,
         "invoice_file": invoice_file.pk,
         "lot_id_b": lot_b.pk,
@@ -1440,6 +1443,8 @@ def _url(name, key, targets):
         kwargs["action"] = "submit"
     elif name == "invoice_file":
         kwargs["file_id"] = targets["invoice_file"]
+    elif name == "work_order_file":
+        kwargs["file_id"] = targets["work_order_quote"]
     elif name == "my_statement_pdf" or name in (
         "pay_online",
         "pay_checkout",

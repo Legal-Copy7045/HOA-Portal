@@ -285,17 +285,31 @@ def items_for(user) -> list[Item]:
             .exclude(pk__in=done)
             .select_related("vendor")
         ):
+            # 0.55: an invoice without its file, or over budget, contract or
+            # estimate, is approved from its page (with a note), not in a batch.
+            from operations import spending
+
+            check = spending.approval_view(inv)
+            detail = (
+                "Needs your approval"
+                if check["has_file"] and not check["warnings"]
+                else "Needs your approval: no invoice file yet"
+                if not check["has_file"]
+                else "Needs your approval: " + check["warnings"][0]
+            )
             out.append(
                 Item(
                     "Invoices",
                     # The vendor's own invoice number, not a portal record number (WT-005).
                     f"Invoice {inv.number} · {inv.vendor}",
-                    "Needs your approval",
+                    detail,
                     reverse("invoice_detail", args=[inv.pk]),
                     "warning",
                     inv.due_date,
                     nav="invoices",
-                    decision=("invoice", inv.pk),
+                    decision=("invoice", inv.pk)
+                    if check["has_file"] and not check["warnings"]
+                    else (),
                 )
             )
     if can(user, "seat.manage"):
@@ -397,6 +411,10 @@ def items_for(user) -> list[Item]:
                     nav="invoices",
                 )
             )
+    # 0.55: a contract's expected invoice missing, a contract near its total.
+    from operations import spending
+
+    out.extend(spending.my_items(user, today))
 
     if can(user, "account.approve_change"):
         from community.models import AccountChangeRequest

@@ -39,6 +39,7 @@ from django.utils import timezone
 
 from core.policy import SYSTEM
 from core.scoping import system_access
+from operations.demo_files import attach_sample_invoice
 
 KIND = "adversarial.battery"
 REFUSED, RECORDED, DETECTED = "refused", "recorded", "detected"
@@ -274,6 +275,7 @@ class Context:
             description="Adversarial simulation",
             actor=by,
         )
+        attach_sample_invoice(inv, by)
         if submit:
             inv = ops.INVOICE.apply(inv, "submit", actor=by)
         inv.refresh_from_db()

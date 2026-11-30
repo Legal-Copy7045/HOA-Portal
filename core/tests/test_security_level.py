@@ -22,6 +22,7 @@ from community.tests.factories import PersonFactory, make_member
 from core import delayed, fresh_mfa, security_level
 from core.models import DelayedActionEvent, SecurityLevelChange
 from core.policy import SYSTEM
+from operations.demo_files import attach_sample_invoice
 
 pytestmark = pytest.mark.django_db
 LEVELS = security_level.LEVELS
@@ -193,6 +194,7 @@ def test_invoice_approvals_follow_the_preset():
             category=cat,
             actor=manager,
         )
+        attach_sample_invoice(inv, manager)
         return ops.INVOICE.apply(inv, "submit", actor=manager)
 
     # Medium: $1,000 needs one approval; $2,500 needs two.

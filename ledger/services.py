@@ -1824,6 +1824,50 @@ def budget_vs_actual(budget: Budget) -> dict:
     return {"months": months, "rows": rows}
 
 
+def budget_position(category_id: int | None, on: datetime.date, *, exclude_invoice_id=None):
+    """The budget for an expense category in the fiscal year of ``on``
+    (0.55, invoice UX): the adopted budget's lines coded to it (their names
+    and annual total) and what is spent so far that year by the same measure
+    as Budget vs actual (approved and paid invoices dated in the year, so
+    approved-but-unpaid count), leaving out ``exclude_invoice_id`` (the
+    invoice being looked at). None when the category has no line in an
+    adopted budget for that year."""
+    from operations.models import Invoice
+
+    if not category_id:
+        return None
+    first_year, first_month = fiscal_months(on.year)[0]
+    fiscal_year = on.year if (on.year, on.month) >= (first_year, first_month) else on.year - 1
+    budget = Budget.objects.filter(fiscal_year=fiscal_year, status=BudgetStatus.ADOPTED).first()
+    if budget is None:
+        return {"fiscal_year": fiscal_year, "adopted": False, "lines": [], "budget_cents": 0}
+    lines = list(budget.lines.filter(kind=LineKind.EXPENSE, category_id=category_id))
+    if not lines:
+        return {"fiscal_year": fiscal_year, "adopted": True, "lines": [], "budget_cents": 0}
+    months = fiscal_months(fiscal_year)
+    start = datetime.date(*months[0], 1)
+    last_year, last_month = months[-1]
+    end = datetime.date(
+        last_year + (last_month == 12), last_month % 12 + 1, 1
+    ) - datetime.timedelta(days=1)
+    spent = Invoice.objects.filter(
+        category_id=category_id,
+        state__in=["approved", "paid"],
+        invoice_date__gte=start,
+        invoice_date__lte=end,
+    )
+    if exclude_invoice_id:
+        spent = spent.exclude(pk=exclude_invoice_id)
+    return {
+        "fiscal_year": fiscal_year,
+        "adopted": True,
+        "budget_id": budget.pk,
+        "lines": [line.name for line in lines],
+        "budget_cents": sum(line.annual_cents for line in lines),
+        "spent_cents": spent.aggregate(s=Sum("amount_cents"))["s"] or 0,
+    }
+
+
 # --- Resale certificates ----------------------------------------------------------------------
 
 

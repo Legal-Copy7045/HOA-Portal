@@ -20,6 +20,18 @@
         {% if obj.vendor %}<p><a href="{% url 'vendor_detail' obj.vendor_id %}">{{ obj.vendor }}</a></p>{% else %}<p class="muted small">Not assigned yet.</p>{% endif %}
         {% if can_manage and obj.state == "open" %}<form method="post">{% csrf_token %}<label for="v">Assign vendor</label><select id="v" name="vendor">{% for v in vendors %}<option value="{{ v.pk }}">{{ v.name }}</option>{% endfor %}</select><div class="form-actions"><button type="submit" class="secondary small">Set vendor</button></div></form>{% endif %}
       </section>
+      <section class="card" data-testid="estimate-card" aria-labelledby="estimate-h"><h3 id="estimate-h">Estimate</h3>
+        {% if estimate.estimate %}<p class="small">Approved estimate: <strong>{{ estimate.estimate.amount_cents|cents }}</strong> ({{ estimate.estimate.created_at|date:"M j, Y" }}).</p>
+          <p class="small">Invoiced so far: {{ estimate.invoiced_cents|cents }}{% if estimate.over_percent %} <span class="badge{% if estimate.flagged %} tone-danger{% else %} tone-warning{% endif %}">{{ estimate.over_percent }}% over</span>{% endif %}</p>
+        {% elif not estimate_pending %}<p class="muted small">No estimate yet. Record the vendor's quote; a board member approves it before the work starts.</p>{% endif %}
+        {% if estimate_pending %}<p class="small">Waiting for approval: <strong>{{ estimate_pending.amount_cents|cents }}</strong>{% if estimate_pending.note %} · {{ estimate_pending.note }}{% endif %}</p>
+          {% if can_approve_estimate %}<form method="post" action="{% url 'work_order_action' obj.pk 'approve_estimate' %}" data-confirm="Approve this estimate of {{ estimate_pending.amount_cents|cents }}? Each invoice is still approved as usual.">{% csrf_token %}<input type="hidden" name="estimate" value="{{ estimate_pending.pk }}"><label for="estimate-approve-note">Note <span class="muted">(optional)</span></label><input id="estimate-approve-note" name="note" maxlength="500"><div class="form-actions"><button type="submit" class="small">{% icon "check" %} Approve the estimate</button></div></form>
+          {% elif estimate_block %}<p class="small muted">{{ estimate_block }}</p>{% endif %}{% endif %}
+        {% if quotes %}<ul class="list small">{% for f in quotes %}<li>{% icon "file" %}<a class="grow" href="{% url 'work_order_file' obj.pk f.pk %}">{{ f.original_filename }}</a></li>{% endfor %}</ul>{% endif %}
+        {% if can_estimate %}<details><summary class="small">{% if estimate.estimate or estimate_pending %}Record a revised quote{% else %}Record the quote{% endif %}</summary>
+          <form method="post" action="{% url 'work_order_action' obj.pk 'estimate' %}" enctype="multipart/form-data" class="form-grid">{% csrf_token %}{{ estimate_form }}<div class="form-actions"><button type="submit" class="secondary small">Save the estimate</button></div></form></details>{% endif %}
+        <p class="small muted">The work order with its approved estimate is the spending authorization: no separate purchase order. Invoices more than {{ estimate.limit_percent }}% over it are flagged for the approvers.</p>
+      </section>
       <section class="card"><h3>Invoices</h3>
         {% if invoices %}<ul class="list">{% for i in invoices %}<li><a class="grow" href="{% url 'invoice_detail' i.pk %}">{{ i.number }}</a><span class="num">{{ i.amount_cents|cents }}</span>{% status i.state i.get_state_display %}</li>{% endfor %}</ul>{% else %}<p class="muted small">None yet.</p>{% endif %}
       </section>

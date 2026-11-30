@@ -59,13 +59,25 @@ Opening balances are locked once the account has a bank line or a month is close
 **Where:** Finance → **Invoices**. Stages: Entered → Waiting for approval → Approved → Paid.
 
 1. Board or manager enter the invoice (vendor, amount, category, fund; the form hints "Reserve fund" when a reserve category or the vendor's usual fund suggests it). For a prepaid cost, set the months it covers (1 to 60) while it is a draft or waiting. The fund and period are fixed as soon as a board member records an approval: to change them, reject the invoice and enter it again.
-2. **Submit** for approval.
-3. **Approve** (board only, never the person with a conflict or who entered it as their own claim). At or above `invoice.dual_approval_cents` (Medium preset $2,500) two board members approve. Contracts can pre-approve invoices.
+2. **Attach the invoice file** (PDF or photo) and **Submit** for approval. Approve stays closed until a file is attached and has passed the malware scan.
+3. **Approve** (board only, never the person with a conflict or who entered it as their own claim). At or above `invoice.dual_approval_cents` (Medium preset $2,500) two board members approve. Contracts can pre-approve invoices. **Before you approve** shows:
+   - **In the budget**: the budget line the invoice's category is coded to, its budget for the year, spent so far (approved invoices, paid or not), this invoice and what is left after it;
+   - **Contract**: the contract's total (not to exceed), spent so far and the share after this invoice (warnings at 80% and 100%);
+   - **Work order estimate**: the approved estimate and what is invoiced on the work order with this one.
+   Over budget, over the contract's total, or more than `workorder.estimate_over_percent` (10%) over the estimate, you can still approve, but you must say why in the note. These invoices are approved from their own page, not in "Decisions waiting for you".
 4. On approval the invoice is an expense owed to the vendor (accounts payable in its fund, D138).
 5. **Record the payment** (board or manager) or print a check (Checks feature).
 6. **Void** an approved, unpaid invoice: one board member with a note, never their own matter; the board is emailed.
 
 Invoices of a vendor that is not approved or inactive (vendor onboarding) cannot be approved or paid.
+
+### Contracts and their totals
+
+**Where:** Property and vendors → **Contracts**. Enter the most per invoice and, optionally, the **contract total, not to exceed** for the whole term; both are fixed once the board approves the contract. The list and the contract page show spent against the total (approved invoices, paid or not), with a warning at 80% and at 100%. An invoice that would take the contract past its total is not pre-approved: it goes to the board with a warning and needs a note. When a recurring contract's invoice has not arrived within its month, quarter or year plus `contract.missing_invoice_grace_days` (15: a monthly contract after 45 days), the board and manager get a My item ("No invoice from … in 45 days").
+
+### Work orders, quotes and estimates (no purchase orders)
+
+**Where:** Property and vendors → **Work orders** → a work order → **Estimate**. The manager or a board member records the vendor's quote: the amount and the quote file. A board member other than the one who entered it approves the estimate (never the manager, never a board member named in the vendor's conflict disclosure). A revised quote is a new estimate that needs its own approval. The association does **not** use purchase orders: the work order with its approved estimate is the authorization to spend. When the vendor's invoice comes in for the work order, its page compares it with the estimate and flags it when it is more than `workorder.estimate_over_percent` (10%) over; the invoice is still approved as usual.
 
 ## Checks
 

@@ -1,0 +1,21 @@
+# Spending checks before an invoice is approved, contract totals, missing contract invoices, work order estimates (0.55, D146). `match` runs over "<stage>:<check>".
+- feature: "An invoice is approved only with its file attached and past the malware scan (page shows no Approve until then; the service refuses on every path; batch decisions leave such invoices out)"
+  since: "0.55"
+  docs: docs/claude/finance.md
+  match: ["^unit:operations/tests/test_invoice_spending\\.py::test_(approve_is_refused|a_file_that|batch_decisions)"]
+- feature: "Invoice approval page: the budget line coded to it with budget for the year, spent so far (approved, paid or not), this invoice and left after it; over budget allowed only with a note, audited by warning key"
+  since: "0.55"
+  docs: docs/claude/finance.md
+  match: ["^unit:operations/tests/test_invoice_spending\\.py::test_(budget_panel|over_budget|budget_follows|no_budget_line)"]
+- feature: "Contracts carry a total (not to exceed) fixed on approval; spend tracked against it with 80% and 100% warnings on the list, the contract and the invoice; never pre-approved past it; over it needs a note; a My item at 80%"
+  since: "0.55"
+  docs: docs/claude/finance.md
+  match: ["^unit:operations/tests/test_invoice_spending\\.py::test_(contract_total|contract_spend|contracts_without|the_contract_form)"]
+- feature: "A recurring contract's missing invoice (interval plus contract.missing_invoice_grace_days, 45 days for monthly) is a My item for the board and manager, never owners"
+  since: "0.55"
+  docs: docs/claude/finance.md
+  match: ["^unit:operations/tests/test_invoice_spending\\.py::test_missing_contract_invoice"]
+- feature: "Work order estimates: the quote's amount and file (append-only; a revised quote is a new estimate), approved by a board member other than its entrant, never the manager or a conflicted member; the approved estimate is the spending authorization (no purchase orders); invoices over it by more than workorder.estimate_over_percent are flagged and need a note; two approvals unchanged; quotes only for board, manager, auditor"
+  since: "0.55"
+  docs: docs/claude/finance.md
+  match: ["^unit:operations/tests/test_invoice_spending\\.py::test_(estimate_is|the_board_member_who|a_conflicted|a_revised|invoice_over_the_estimate|the_estimate_through)"]

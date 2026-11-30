@@ -13,6 +13,7 @@ from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core.workflow import WorkflowError
 from operations import services
+from operations.demo_files import attach_sample_invoice
 from operations.models import Contract, ExpenseCategory, Invoice, Vendor
 
 pytestmark = pytest.mark.django_db
@@ -63,6 +64,7 @@ def _invoice(w, cents, day, number, contract=True):
         contract=w["contract"] if contract else None,
         actor=w["manager"],
     )
+    attach_sample_invoice(inv, w["manager"])
     services.INVOICE.apply(inv, "submit", actor=w["manager"])
     inv.refresh_from_db()
     return inv

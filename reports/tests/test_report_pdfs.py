@@ -16,6 +16,7 @@ from core import report_pdf
 from core.policy import SYSTEM
 from ledger import services as ledger
 from operations import services as ops
+from operations.demo_files import attach_sample_invoice
 from operations.models import ExpenseCategory, Vendor
 from reports.registry import REPORTS, cents
 
@@ -56,6 +57,7 @@ def data():
         category=category,
         actor=manager,
     )
+    attach_sample_invoice(inv, manager)
     inv = ops.INVOICE.apply(inv, "submit", actor=manager)
     inv = ops.approve(inv, actor=board)
     ops.record_payment(

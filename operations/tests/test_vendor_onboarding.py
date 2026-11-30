@@ -18,6 +18,7 @@ from community.tests.factories import LotFactory, make_member
 from core.append_only import AppendOnlyError
 from operations import services, vendor_crypto
 from operations import vendor_onboarding as vo
+from operations.demo_files import attach_sample_invoice
 from operations.models import (
     ExpenseCategory,
     InvoicePayment,
@@ -402,6 +403,7 @@ def test_a_conflicted_board_member_cannot_approve_the_vendor_or_its_invoices(w):
         category=cat,
         actor=w["manager"],
     )
+    attach_sample_invoice(inv, w["manager"])
     inv = services.INVOICE.apply(inv, "submit", actor=w["manager"])
     with pytest.raises(services.OperationsError, match="conflict"):
         services.approve(inv, actor=w["b1"])
@@ -463,6 +465,7 @@ def _invoice(w, vendor, number="1", cents=10000):
         category=cat,
         actor=w["manager"],
     )
+    attach_sample_invoice(inv, w["manager"])
     return services.INVOICE.apply(inv, "submit", actor=w["manager"])
 
 

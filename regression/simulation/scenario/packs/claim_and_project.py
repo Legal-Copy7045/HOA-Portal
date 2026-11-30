@@ -25,6 +25,7 @@ import datetime
 from django.utils import timezone
 
 from core.scoping import system_access
+from operations.demo_files import attach_sample_invoice
 from regression.simulation.scenario.money import SKIP, _vendor
 from regression.simulation.scenario.packs import day_of, ensure_owner_on_board
 
@@ -246,6 +247,7 @@ def _invoice(sc, st):
             description="Storm repairs, common area (simulation)",
             actor=sc.world.manager,
         )
+        attach_sample_invoice(inv, sc.world.manager)
         ops.INVOICE.apply(inv, "submit", actor=sc.world.manager)
         p = _get("operations.CapitalProject", st.notes["project"])
         cp.link(p, kind="invoice", object_id=inv.pk, committed_cents=0, actor=sc.world.manager)

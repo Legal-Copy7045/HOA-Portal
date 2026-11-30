@@ -178,6 +178,25 @@ REGISTRY: dict[str, RuleSpec] = {
             "Two approvals at the security level's amount (Medium: $2,500) unless the board "
             "sets its own.",
         ),
+        # 0.55 (invoice UX): spending against approved estimates and contracts.
+        RuleSpec(
+            "workorder.estimate_over_percent",
+            "Flag an invoice this far over its work order's approved estimate (%)",
+            PERCENT,
+            "10",
+            "Invoices",
+            "The invoice page warns, and approving it needs a note saying why. The work "
+            "order with its approved estimate stands in for a purchase order.",
+        ),
+        RuleSpec(
+            "contract.missing_invoice_grace_days",
+            "Days past a contract's usual invoice interval before a missing invoice is flagged",
+            DAYS,
+            "15",
+            "Invoices",
+            "Added to the contract's month, quarter or year: 15 flags a monthly contract "
+            "with no invoice for 45 days on My items.",
+        ),
         RuleSpec(
             "arc.completeness_days",
             "Days to check an ARC request is complete",

@@ -264,7 +264,9 @@ _SPECS = [
     _spec("register.file_rescanned", "Register file checked again", "scan"),
     _spec("register.file_downloaded", "Register file downloaded", "kind"),
     _spec("register.file_removed", "Register file removed", "reason"),
-    _spec("contract.entered", "Contract entered", "amount_cap_cents", "schedule"),
+    _spec(
+        "contract.entered", "Contract entered", "amount_cap_cents", "total_cap_cents", "schedule"
+    ),
     _spec("contract.ended", "Contract end date set", "ends_on"),
     _spec(
         "invoice.contract_preapproved",
@@ -520,8 +522,21 @@ _SPECS = [
     _spec("category.created", "Expense category created"),
     _spec("work_order.created", "Work order created", "priority"),
     _spec("work_order.vendor_set", "Work order vendor set"),
+    # 0.55 (D146): the vendor's quote and its approval; ids and amounts only.
+    _spec(
+        "work_order.estimate_recorded",
+        "Work order estimate recorded",
+        "estimate_id",
+        "amount_cents",
+    ),
+    _spec(
+        "work_order.estimate_approved",
+        "Work order estimate approved",
+        "estimate_id",
+        "amount_cents",
+    ),
     _spec("invoice.entered", "Invoice entered", "amount_cents"),
-    _spec("invoice.approval_given", "Invoice approval given", "have", "need"),
+    _spec("invoice.approval_given", "Invoice approval given", "have", "need", "warnings"),
     _spec("invoice.payment_recorded", "Invoice payment recorded", "amount_cents", "method"),
     _spec(
         "ledger.assessments_posted", "Monthly assessments posted", "period", "lots", "amount_cents"

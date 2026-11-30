@@ -339,6 +339,14 @@ def _contract_period(invoice) -> str:
     # pre-approving only invoices below the two-approver threshold.
     if len(contract_approvers(contract)) < _approvals_by_rule(invoice):
         return ""
+    # Never past the contract's total (not to exceed): such an invoice needs
+    # the usual approvals, with the warning on its page (0.55).
+    if contract.total_cap_cents is not None:
+        from operations.spending import contract_spent_cents
+
+        spent = contract_spent_cents(contract, exclude_invoice_id=invoice.pk)
+        if spent + invoice.amount_cents > contract.total_cap_cents:
+            return ""
     period = contract.period_for(invoice.invoice_date)
     taken = (
         Invoice.objects.filter(contract=contract, contract_period=period)
@@ -717,8 +725,16 @@ def payment_block_reason(invoice: Invoice) -> str | None:
 
 
 def approve(invoice: Invoice, *, note: str = "", actor, request=None) -> Invoice:
+    from operations import spending
+
     require(actor, "invoice.approve")
     _vendor_may_be_paid(invoice, actor, request)
+    # 0.55 (invoice UX): the invoice file is checked before approval, and an
+    # approval over budget, over the contract's total or over the work
+    # order's approved estimate says why in its note.
+    problem = spending.approval_problem(invoice, note)
+    if problem:
+        raise OperationsError(problem)
     with transaction.atomic():
         from core import setup_mode
 
@@ -752,7 +768,12 @@ def approve(invoice: Invoice, *, note: str = "", actor, request=None) -> Invoice
             actor=actor,
             request=request,
             target=invoice,
-            metadata={"have": len(approvers(invoice)), "need": approvals_required(invoice)},
+            metadata={
+                "have": len(approvers(invoice)),
+                "need": approvals_required(invoice),
+                # 0.55: over_budget, over_contract, over_estimate (keys only).
+                "warnings": ",".join(spending.warning_keys(invoice)),
+            },
         )
         if _enough_approvals(invoice, actor) is None:
             invoice = INVOICE.apply(
@@ -1260,6 +1281,7 @@ def approve_contract(contract: Contract, *, note: str, actor, request=None) -> C
             contract=contract,
             approver=actor,
             amount_cap_cents=contract.amount_cap_cents,
+            total_cap_cents=contract.total_cap_cents,
             note=note.strip()[:4000],
         )
         record_event(
@@ -1287,6 +1309,7 @@ def create_contract(
     starts_on,
     citation: str,
     ends_on=None,
+    total_cap_cents: int | None = None,
     actor,
     request=None,
 ) -> Contract:
@@ -1301,12 +1324,17 @@ def create_contract(
         raise OperationsError("Set the most one invoice may be.")
     if ends_on and ends_on < starts_on:
         raise OperationsError("A contract cannot end before it starts.")
+    if total_cap_cents is not None and total_cap_cents < amount_cap_cents:
+        raise OperationsError(
+            "The contract's total cannot be less than the most one invoice may be."
+        )
     contract = Contract.objects.create(
         vendor=vendor,
         title=title,
         category=category,
         schedule=schedule,
         amount_cap_cents=amount_cap_cents,
+        total_cap_cents=total_cap_cents,
         starts_on=starts_on,
         ends_on=ends_on,
         citation=citation,
@@ -1319,7 +1347,11 @@ def create_contract(
         actor=actor,
         request=request,
         target=contract,
-        metadata={"amount_cap_cents": amount_cap_cents, "schedule": schedule},
+        metadata={
+            "amount_cap_cents": amount_cap_cents,
+            "total_cap_cents": total_cap_cents,
+            "schedule": schedule,
+        },
     )
     return contract
 

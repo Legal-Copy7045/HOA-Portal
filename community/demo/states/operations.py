@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import datetime
 
+from operations.demo_files import attach_sample_invoice
+
 # Invoice number -> state after seeding (PP-101/GL-55/PP-102/GL-56 come from
 # the first part: paid, approved, waiting for its first approval, draft).
 INVOICES = {
@@ -116,6 +118,7 @@ def seed(c) -> None:
             actor=manager,
             **kw,
         )
+        attach_sample_invoice(inv, manager)
         ops.INVOICE.apply(inv, "submit", actor=manager)
         inv.refresh_from_db()
         return inv
@@ -133,9 +136,10 @@ def seed(c) -> None:
         category=cats["5200"],
         actor=manager,
     )
+    attach_sample_invoice(inv, manager)
     ops.INVOICE.apply(inv, "void", actor=manager, note="Entered twice (demo).")
     inv = invoice(pond, "PP-104", 30000, "5100")
-    inv = ops.approve(inv, actor=pres)
+    inv = ops.approve(inv, note="Approved (demo)", actor=pres)
     ops.record_payment(
         inv, paid_on=c.t, method="check", amount_cents=10000, reference="1002", actor=manager
     )
