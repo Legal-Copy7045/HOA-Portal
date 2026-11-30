@@ -21,7 +21,7 @@
     <p class="small muted">{{ h.letter.signature }} · {{ h.letter.signed_on|short_date }}</p>
     {% if h.letter.excerpt %}<p>{{ h.letter.excerpt }}</p>{% endif %}
   </div>{% endif %}
-  {% if h.happening %}<ul class="list compact">{% for e in h.happening %}<li><a class="title" href="{{ e.url }}">{% icon e.icon %} <span class="muted">{{ e.label }}:</span> {{ e.text }}</a></li>{% endfor %}</ul>{% endif %}
+  {% if h.happening %}<ul class="list compact">{% for e in h.happening %}<li><a class="title dash-pair" href="{{ e.url }}"><span class="dash-label"><span class="dash-icon">{% icon e.icon %}</span> <span class="muted">{{ e.label }}:</span></span> <span class="dash-value">{{ e.text }}</span></a></li>{% endfor %}</ul>{% endif %}
 </section>
 {% endif %}
 {% endwith %}

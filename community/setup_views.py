@@ -608,10 +608,18 @@ def setup_front() -> dict:
     done = setup.finished(run)
     states = setup.step_states(run) if run and not done else {}
     resume = next((k for k in setup.WORK_STEPS if states.get(k) != "completed"), "review")
+    steps = _step_list(states)
+    # WD-019: the one step to show unfolded: the next to do in an open run,
+    # else the first (a run not started, or a finished one is run again).
+    wanted = resume if run and not done else None
+    next_step = next((s for s in steps if s["step"].key == wanted), None) if wanted else None
+    if next_step is None and not done:
+        next_step = steps[0] if steps else None
     return {
         "run": run,
         "finished": done,
-        "steps": _step_list(states),
+        "steps": steps,
+        "next_step": next_step,
         "left": setup.steps_left(run) if run and not done else len(setup.WORK_STEPS),
         "resume_url": reverse("setup_step", args=[resume]),
         "last": setup.last_finished(),

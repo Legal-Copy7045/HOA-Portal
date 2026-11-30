@@ -61,7 +61,7 @@ def w():
 def test_owner_menu_merges_voting_and_community_info(client, w):
     client.force_login(w["owner"])
     found = labels(client.get(reverse("home")))
-    for label in ("Voting", "Community info", "My requests", "My violations"):
+    for label in ("Voting", "About the community", "My requests", "My violations"):
         assert label in found
     for label in (
         "Votes and polls",
@@ -139,13 +139,15 @@ def test_hub_entry_is_current_on_its_pages_and_its_group_opens(client, w):
     work = [s for s in nav(response) if s["work"]]
     assert not [s for s in work if s["open"]]
     assert not admin["open"]
-    # Homeowner Mode draws what an owner sees, My home and Community open (D116).
+    # Homeowner Mode draws what an owner sees, the owner's groups open but
+    # More (D116, D144).
     client.post(reverse("ui_mode"), {"mode": "home", "next": "/"})
     mine = client.get(reverse("home"))
-    assert section(mine, "My home")["open"] and section(mine, "Community")["open"]
+    assert section(mine, "My home")["open"] and section(mine, "Documents")["open"]
+    assert not section(mine, "More")["open"]
     client.force_login(w["owner"])
     owner = client.get(reverse("home"))
-    assert section(owner, "My home")["open"] and section(owner, "Community")["open"]
+    assert section(owner, "My home")["open"] and section(owner, "Vote and meetings")["open"]
     client.force_login(w["board"])
     html = response.content.decode()
     assert '<details class="nav-section nav-group" data-nav-group="association"' in html
@@ -186,7 +188,7 @@ def test_feature_switches_still_gate_hubs_and_voting(client, w):
     # Board and committees has no switch (every resident sees who serves), so
     # Community info keeps one page and the menu links straight to it.
     menu = labels(client.get(reverse("home")))
-    assert "Community info" not in menu and "Board and committees" in menu
+    assert "About the community" not in menu and "Board and committees" in menu
     assert (
         "Owner directory" not in client.get(reverse("community_info"), follow=True).content.decode()
     )

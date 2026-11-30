@@ -479,7 +479,8 @@ def invoice_detail(request, pk):
             "accrual": _accrual_view(inv),
             "fund_hint": _fund_hint(inv) if inv.state in ("draft", "pending_approval") else "",
             "can_books": policy.can(user, "invoice.enter")
-            and inv.state in ("draft", "pending_approval"),
+            and inv.state in ("draft", "pending_approval")
+            and not inv.approvals.exists(),  # BUG-002
             "books_form": BooksDetailsForm(
                 initial={
                     "fund": inv.fund,

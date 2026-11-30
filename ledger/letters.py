@@ -174,12 +174,16 @@ def _one_line(text: str) -> str:
     return " ".join((text or "").split())
 
 
-def _activity_text(entry) -> str:
+def _activity_text(entry, online: dict[int, str] | None = None) -> str:
     """What a line of the account is, in the words owners use: "Assessment -
     November 2026" rather than the posting's full description; a payment
-    with its check number or reference."""
+    with its check number; an online payment as "Online payment (credit
+    card)" from ``online`` (ledger.services.owner_entry_text), never with
+    Stripe's code."""
     from ledger.allocation import charge_title
 
+    if online and entry.pk in online:
+        return _one_line(online[entry.pk])
     if entry.kind in ("assessment", "late_fee", "resale_fee"):
         text = charge_title(entry)
     else:
@@ -224,7 +228,7 @@ def statement_paragraphs(lot: Lot, *, since=None, as_of=None) -> tuple[list, int
     account's; only the wording and layout are the statement's own."""
     from ledger import allocation
     from ledger.accounts import MOVED_AWAY, account_q, current_account_id
-    from ledger.services import moved_notes, upcoming_charges
+    from ledger.services import moved_notes, owner_entry_text, upcoming_charges
 
     profile = CommunityProfile.get()
     as_of = as_of or timezone.localdate()
@@ -461,6 +465,7 @@ def statement_paragraphs(lot: Lot, *, since=None, as_of=None) -> tuple[list, int
     )
     running = forward
     notes = moved_notes(entries)
+    online = owner_entry_text(entries)
     for e in entries:
         running += e.amount_cents
         charge = format_cents(e.amount_cents) if e.amount_cents > 0 else ""
@@ -470,7 +475,7 @@ def statement_paragraphs(lot: Lot, *, since=None, as_of=None) -> tuple[list, int
                 "row",
                 _ACTIVITY.format(
                     _short(e.posted_on),
-                    _activity_text(e)[:40],
+                    _activity_text(e, online)[:40],
                     charge,
                     payment,
                     format_cents(running),
@@ -638,6 +643,9 @@ def former_statement_pdf(*, name: str, lot: Lot, account_number: str, start, end
             ),
         ),
     ]
+    from ledger.services import owner_entry_text
+
+    online = owner_entry_text(statement.entries)
     running = statement.brought_forward
     for e in statement.entries:
         running += e.amount_cents
@@ -646,7 +654,7 @@ def former_statement_pdf(*, name: str, lot: Lot, account_number: str, start, end
                 "row",
                 _ACTIVITY.format(
                     _short(e.posted_on),
-                    _activity_text(e)[:40],
+                    _activity_text(e, online)[:40],
                     format_cents(e.amount_cents) if e.amount_cents > 0 else "",
                     format_cents(-e.amount_cents) if e.amount_cents < 0 else "",
                     format_cents(running),

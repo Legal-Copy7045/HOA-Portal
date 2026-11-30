@@ -3,22 +3,25 @@
 {% block title %}Budget and reserves · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="page-head"><div><h1>Budget and reserves</h1>
-    <p class="subtitle">{% if budget %}{{ budget }} · {% if budget.status == "adopted" %}Adopted by the board on {{ budget.adopted_on|date:"F j, Y" }}.{% else %}Proposed by the board: owners may comment before it is adopted.{% endif %}{% else %}What the association plans to spend this year, and what it saves for big replacements.{% endif %}</p></div></div>
-  {% if money_stands %}<section class="card"><p><strong>{% icon "chart" %} <a href="{% url 'money_stands' %}">Where our money stands</a></strong>: the association's money in charts and plain words, with the years before the portal.</p></section>{% endif %}
+    <p class="subtitle">{% if historic_summary %}FY{{ fiscal_year }} budget from the imported history: {{ unaudited|lower }}.{% elif budget %}{{ budget }} · {% if budget.status == "adopted" %}Adopted by the board on {{ budget.adopted_on|date:"F j, Y" }}.{% else %}Proposed by the board: owners may comment before it is adopted.{% endif %}{% else %}What the association plans to spend this year, and what it saves for big replacements.{% endif %}</p></div></div>
+  {% if money_stands %}<section class="card"><p>{% icon "chart" %} The association's money in charts and plain words, with the years before the portal.</p><p><a class="btn secondary" href="{% url 'money_stands' %}" data-testid="money-stands-link">Where our money stands</a></p></section>{% endif %}
+  {% include "ledger/insights/_year_select.html" %}
   {% if show_budget %}
   <section id="budget" aria-labelledby="budget-h">
     <h2 id="budget-h">Budget</h2>
-    {% if budget %}
+    {% if budget or historic_summary %}
       <div class="grid grid-3">
         <div class="stat"><div class="label">Income</div><div class="value">{{ summary.income|cents }}</div></div>
         <div class="stat"><div class="label">Expenses</div><div class="value">{{ summary.expense|cents }}</div></div>
-        <div class="stat"><div class="label">Monthly {% term "term" %} per home</div><div class="value">{% if dues.0 %}{{ dues.0|cents }}{% else %}-{% endif %}</div>{% if dues.1 %}<div class="hint">{{ dues.1 }}</div>{% endif %}</div>
+        {% if not past %}<div class="stat"><div class="label">Monthly {% term "term" %} per home</div><div class="value">{% if dues.0 %}{{ dues.0|cents }}{% else %}-{% endif %}</div>{% if dues.1 %}<div class="hint">{{ dues.1 }}</div>{% endif %}</div>{% endif %}
       </div>
-      <div class="table-card"><div class="table-wrap"><table class="stack-sm">
-        <thead><tr><th>Line</th><th>Kind</th><th class="num">For the year</th></tr></thead>
-        <tbody>{% for l in summary.lines %}<tr><td class="cell-title">{{ l.name }}</td><td data-label="Kind">{{ l.get_kind_display }}</td><td class="num" data-label="For the year">{{ l.annual_cents|cents }}</td></tr>{% endfor %}</tbody>
-      </table></div></div>
-      {% if budget.status != "adopted" and user|can:"request.submit" %}<p><a href="{% url 'requests' %}?mine=1">Comment or ask a question about the budget</a></p>{% endif %}
+      {% if progress %}{% include "ledger/_owner_budget_progress.html" with p=progress %}{% endif %}
+      {% if not progress or progress.fiscal_year != budget.fiscal_year %}{% if not historic_summary %}<div class="table-card"><div class="table-wrap"><table class="stack-sm">
+        <thead><tr><th>Line</th><th>Type</th><th class="num">For the year</th></tr></thead>
+        <tbody>{% for l in summary.lines %}<tr><td class="cell-title">{{ l.name }}</td><td data-label="Type">{{ l.get_kind_display }}</td><td class="num" data-label="For the year">{{ l.annual_cents|cents }}</td></tr>{% endfor %}</tbody>
+      </table></div></div>{% endif %}{% endif %}
+      {% if budget and budget.status != "adopted" and user|can:"request.submit" %}<p><a href="{% url 'requests' %}?mine=1">Comment or ask a question about the budget</a></p>{% endif %}
+    {% elif progress %}{% include "ledger/_owner_budget_progress.html" with p=progress %}
     {% else %}<section class="card">{% include "partials/empty.html" with icon="chart" title="No budget published yet" %}</section>{% endif %}
   </section>
   {% endif %}

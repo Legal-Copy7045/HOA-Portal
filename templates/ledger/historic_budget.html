@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Historic budget FY{{ fiscal_year }} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  {% include "ledger/finance_nav.html" %}
+  <div class="crumbs"><a href="{% url 'budgets' %}">Budgets</a> / Historic budget FY{{ fiscal_year }}</div>
+  <div class="page-head">
+    <div><h1>Historic budget FY{{ fiscal_year }}</h1><div class="meta"><span class="status tone-warning" data-testid="historic-label">From imported history, unaudited</span><span>Planned from the imported budget rows, actual from the imported lines (credits and reversals net their own category), each mapped to the chart on <a href="{% url 'historic_import' %}">Historic data</a>.</span></div></div>
+  </div>
+  <div class="alert warning" data-testid="historic-readonly">{% icon "info" %}<span>{{ unaudited }}. This budget is read-only: it cannot be edited, adopted or versioned, and it always shows the newest imported figures.{% if portal_budget %} The portal's <a href="{% url 'budget_detail' portal_budget.pk %}">FY{{ fiscal_year }} budget</a> is the one that counts for this year.{% endif %}</span></div>
+  {% include "ledger/_budget_lines_grid.html" %}
+  <section class="card" data-testid="budget-balance"><h2>Operating budget</h2>
+    {% include "ledger/_budget_balance_grid.html" %}
+  </section>
+{% endblock %}

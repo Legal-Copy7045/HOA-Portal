@@ -27,7 +27,6 @@ old audit records), so it stays fixed (D136).
 from __future__ import annotations
 
 import datetime
-import importlib
 import logging
 import re
 
@@ -55,25 +54,11 @@ from core.guarded_tasks import GUARDED, OWN_PAGE, Guarded, page_for  # noqa: E40
 
 
 def setup_mode() -> bool:
-    """Whether the portal is in setup mode. Setup mode comes from another
-    branch (``core.security_level`` / ``core.setup_mode``); until it is
-    merged, never. MERGE POINT: point this at its one function."""
-    for module, names in (
-        ("core.setup_mode", ("active", "is_active", "in_setup_mode")),
-        ("core.security_level", ("setup_mode", "in_setup_mode", "is_setup_mode")),
-    ):
-        try:
-            mod = importlib.import_module(module)
-        except ImportError:
-            continue
-        for name in names:
-            fn = getattr(mod, name, None)
-            if callable(fn):
-                try:
-                    return bool(fn())
-                except Exception:  # never let a status read break a page
-                    return False
-    return False
+    """Whether the portal is in initial setup mode (D112): ``core.setup_mode.on()``,
+    read directly. A failure to read it is an error, never a silent "no"."""
+    from core import setup_mode as mode
+
+    return mode.on()
 
 
 # --- Requests -------------------------------------------------------------------------
@@ -85,10 +70,19 @@ def _other_approver_exists(actor) -> bool:
     return other(actor)
 
 
-def approves_alone(actor) -> bool:
-    """Taken without a second person: in setup mode, or while no other board
-    member has signed up with a second factor (the D93 rule for email)."""
-    return setup_mode() or not _other_approver_exists(actor)
+def alone_in_setup_mode(actor, request) -> bool:
+    """Setup mode lets this person complete a guarded task alone (D112): a
+    current board member with a fresh second factor (5 minutes at most)."""
+    from core import setup_mode as mode
+
+    return mode.may_act_alone(actor, request, sensitive=True)
+
+
+def approves_alone(actor, request=None) -> bool:
+    """Taken without a second person: in setup mode by a board member with a
+    fresh second factor (D112), or while no other board member has signed up
+    with a second factor (the D93 rule for email)."""
+    return alone_in_setup_mode(actor, request) or not _other_approver_exists(actor)
 
 
 def _check_person(actor, request, spec: Guarded) -> None:
@@ -122,6 +116,11 @@ def offered_problem(kind: str) -> str:
         from core import backup_now
 
         return backup_now.preflight_problem()
+    if kind == Kind.RESTORE_KIT:
+        # EXP-002: never on a server that is already set up (the agent checks too).
+        from core import recovery_kit
+
+        return recovery_kit.restore_problem()
     return ""
 
 
@@ -160,7 +159,8 @@ def request(
         raise HostTaskRefused(problem)
     if pending(kind).exists():
         raise HostTaskRefused("This is already waiting for a decision. Open it below.")
-    needs_board = spec.approval and not approves_alone(actor)
+    in_setup_mode = spec.approval and alone_in_setup_mode(actor, request)
+    needs_board = spec.approval and not (in_setup_mode or not _other_approver_exists(actor))
     if needs_board:
         state = State.APPROVAL
     elif spec.input:
@@ -188,6 +188,10 @@ def request(
                 HostTaskDecision.objects.create(
                     task=task, decision=HostTaskDecision.Decision.APPROVE, by=actor, alone=True
                 )
+                if in_setup_mode:
+                    from core import setup_mode as mode
+
+                    mode.record_alone(actor, request, "server_task", task)
     except IntegrityError as exc:
         raise HostTaskRefused(
             "Another server task is already waiting or running. Try again once it has finished."
@@ -210,7 +214,7 @@ def request(
                 else "It went ahead without a second board member because "
                 + (
                     "the portal is in setup mode."
-                    if setup_mode()
+                    if in_setup_mode
                     else "nobody else could approve it yet."
                 )
             ),
@@ -339,6 +343,12 @@ def decide(actor, task, decision: str, *, request=None) -> HostTask:
             raise HostTaskRefused("This is not waiting for a decision.")
         if HostTaskDecision.objects.filter(task=task, by=actor).exists():
             raise HostTaskRefused("You have already decided on this.")
+        if decision == "approve" and task.kind == Kind.RESTORE_KIT:
+            from core import recovery_kit
+
+            problem = recovery_kit.restore_problem()
+            if problem:
+                raise HostTaskRefused(problem)
     else:
         raise HostTaskRefused("Unknown decision.")
     try:
@@ -465,7 +475,9 @@ def _tell_board(task, subject: str, body: str) -> None:
 
     link = settings.PORTAL_BASE_URL + reverse("host_task_detail", args=[task.pk])
     try:
-        mail_board(board_emails(), subject=subject, body=f"{body}\n\nSee it: {link}")
+        # Never held in a digest (BUG-003): approval requests lapse after
+        # APPROVAL_HOURS, and a task taken alone is a security notice.
+        mail_board(board_emails(), subject=subject, body=f"{body}\n\nSee it: {link}", urgent=True)
     except Exception as exc:  # the request stands; only the notice failed
         logger.warning("browser_ops.board_not_told", extra={"exc_type": type(exc).__name__})
 

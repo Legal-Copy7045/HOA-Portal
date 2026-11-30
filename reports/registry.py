@@ -565,12 +565,12 @@ def _budget(fiscal_year):
 def budget_report(fiscal_year):
     budget = _budget(fiscal_year)
     if budget is None:
-        return ["Line", "Kind", "Annual"], []
+        return ["Line", "Type", "Annual"], []
     rows = [
         [line.name, line.get_kind_display(), money(line.annual_cents)]
         for line in budget.lines.all()
     ]
-    return ["Line", "Kind", "Annual budget"], rows
+    return ["Line", "Type", "Annual budget"], rows
 
 
 @report(

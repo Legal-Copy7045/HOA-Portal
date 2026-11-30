@@ -5,9 +5,10 @@ shows just two things: operating vs reserve money (with the reserve against
 the adopted plan's fully funded figure) and the budget against what actually
 came in and went out this fiscal year, by budget line. Association totals
 only: never an owner, a home, an account, a delinquency or a collection.
-Both figures come from the books (D69-D71) for closed months; while the
-books are not in use or nothing is closed yet, from today's figures,
-marked not closed.
+Both figures come from the books (D69-D71) for closed months; while nothing
+is closed yet, the fund balances are still the books' (today's, marked not
+closed) whenever the books are in use, and only without the books today's
+cash book and the reserve plan's estimate.
 """
 
 from __future__ import annotations
@@ -34,8 +35,10 @@ class Funds:
 def fund_balances(today: datetime.date | None = None) -> Funds:
     """Operating and reserve fund balances in the books at the end of the last
     closed month (``closed=True``, ``ledger.books.close.closed_fund_positions``).
-    While the books are not in use or no month is closed: today's cash book
-    (operating) and the reserve plan's balance, marked not closed."""
+    Otherwise ``ledger.cashflow.opening_balances(today)``, marked not closed:
+    the books' cash today while the books are in use, else today's cash book
+    (operating) and the reserve plan's estimate from its balance's own date,
+    so the owners' page and the board's cash-flow forecast agree."""
     from ledger import cashflow, reserve_plan
     from ledger.books import close
 

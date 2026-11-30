@@ -232,7 +232,7 @@ def test_my_account_hides_pay_online_and_fees_when_payments_are_off(client, w):
     )
     client.force_login(w["owner"])
     page = client.get(reverse("my_account")).content.decode()
-    assert "Pay online" not in page and "Make a Payment" not in page
+    assert "Pay online" not in page and "Make a payment" not in page
     assert "surcharge" not in page
 
 

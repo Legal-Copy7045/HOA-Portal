@@ -290,7 +290,32 @@ def people(request):
         )
     # No sign-up filters here: Homes and owners' Sign-ups view is the one
     # place that answers who has not signed up (WT-001, D88).
-    context = {"people": people_, "form": form, "q": q, "total": total}
+    # Homes and roles of every person, and the role filter (?role=), in a
+    # fixed number of scoped queries whatever the number of people.
+    from community import people_list
+
+    by_person = people_list.summaries(request.user)
+    found = list(people_)
+    role = request.GET.get("role", "")
+    if role not in people_list.FILTER_KEYS:
+        role = ""
+    counts = people_list.counts(found, by_person)
+    empty = people_list.Summary()
+    rows = [
+        {"person": p, "summary": by_person.get(p.pk, empty)}
+        for p in found
+        if not role or role in by_person.get(p.pk, empty).groups
+    ]
+    filters = [{"key": k, "label": label, "count": counts[k]} for k, label in people_list.FILTERS]
+    context = {
+        "rows": rows,
+        "people": [r["person"] for r in rows],
+        "filters": filters,
+        "role": role,
+        "form": form,
+        "q": q,
+        "total": total,
+    }
     if policy.can(request.user, "access_review.record"):
         # The quarterly access review lives here, not in Settings (streamlining).
         from accounts import access_review
@@ -328,6 +353,7 @@ def person_detail(request, pk):
             "is_me": person.user_id == user.pk,
             "has_mfa": has_mfa,
             "setup_again": setup_again,
+            "summary": _person_summary(user, person),
             "ownerships": Ownership.objects.for_user(user)
             .filter(person=person)
             .select_related("lot"),
@@ -346,6 +372,13 @@ def person_detail(request, pk):
             "bouncing": _bouncing(person),
         },
     )
+
+
+def _person_summary(user, person):
+    """The homes and roles a person holds now, labelled as on People."""
+    from community import people_list
+
+    return people_list.summaries(user, person_ids=[person.pk]).get(person.pk, people_list.Summary())
 
 
 def _bouncing(person) -> list[dict]:

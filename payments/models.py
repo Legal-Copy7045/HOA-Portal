@@ -119,6 +119,12 @@ class StripePayment(ScopedAppendOnlyModel):
     def total_cents(self) -> int:
         return self.base_cents + self.surcharge_cents
 
+    @property
+    def receipt_number(self) -> str:
+        """The short number owners see on a receipt ("OP-00012"), in place
+        of Stripe's long PaymentIntent id (which stays on board pages)."""
+        return f"OP-{self.pk:05d}"
+
 
 class EventKind(models.TextChoices):
     REFUND_SEEN = "refund", "Refund seen at Stripe"

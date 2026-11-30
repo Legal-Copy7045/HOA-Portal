@@ -107,12 +107,26 @@ def year_ahead_cents() -> int:
     return autopay.yearly_cents()
 
 
+def credit_cents(lot_id: int) -> int:
+    """Credit already on today's owners' account (a negative balance)."""
+    from ledger.services import balance
+
+    return max(-balance(lot_id, account=CURRENT), 0)
+
+
 def typed_limit_cents(lot_id: int) -> int:
     """The most a typed one-time payment may be (owner, 2026-11-29: pay up to a
-    year ahead): the balance due or a year of dues, whichever is more. What
-    is not needed for open charges stays as credit and pays future
-    assessments as they are charged (the prepayment drawdown, D30)."""
-    return max(payable_cents(lot_id), year_ahead_cents())
+    year ahead): the balance due, or a year of dues less the credit already
+    on the account, whichever is more (BUG-005: prepaying cannot repeat
+    without end). What is not needed for open charges stays as credit and
+    pays future assessments as they are charged (the prepayment drawdown,
+    D30). 0 or less: nothing more can be paid online."""
+    return max(payable_cents(lot_id), year_ahead_cents() - credit_cents(lot_id))
+
+
+FULL_CREDIT_WORDS = (
+    "Your account already has a year of credit; ask the board if you want to pay more."
+)
 
 
 def quote(user, lot, *, charge_ids=None, amount_cents=None) -> Quote:
@@ -125,8 +139,11 @@ def quote(user, lot, *, charge_ids=None, amount_cents=None) -> Quote:
     due = payable_cents(lot.pk)
     if amount_cents:
         year = year_ahead_cents()
-        limit = max(due, year)
+        credit = credit_cents(lot.pk)
+        limit = max(due, year - credit)
         if limit <= 0:
+            if credit > 0:
+                raise PaymentError(FULL_CREDIT_WORDS)
             raise PaymentError("Nothing is due on this account.")
         if amount_cents < MIN_CENTS:
             raise PaymentError(f"The smallest online payment is {format_cents(MIN_CENTS)}.")
@@ -313,6 +330,14 @@ def start(user, lot, *, method: str, charge_ids=None, amount_cents=None, request
         raise PaymentError("Online payments are not available right now.")
     if method not in Method.values:
         raise PaymentError("Choose how to pay.")
+    from core import setup_mode
+
+    try:
+        # Initial setup mode (D112): no real money moves while one person can
+        # approve everything (as automatic payments, SEC-001).
+        setup_mode.refuse_real_money("one_time_checkout", livemode=cfg.livemode)
+    except setup_mode.SetupModeError as exc:
+        raise PaymentError(str(exc)) from exc
     q = quote(user, lot, charge_ids=charge_ids, amount_cents=amount_cents)
     refuse_if_too_many(
         PendingCheckout.objects.unscoped("rate limit").filter(user=user),
@@ -545,13 +570,26 @@ def _from_payment_intent(checkout: PendingCheckout, pi: dict) -> str:
             _set_state(checkout, CheckoutState.PROCESSING)
         return checkout.state
     if status in ("requires_payment_method", "canceled"):
-        _set_state(checkout, CheckoutState.FAILED)
-        record_event(
-            "payments.failed",
-            actor=None,
-            target=checkout,
-            metadata={"checkout_id": checkout.pk, "code": str(status)},
+        # Only the first move to failed counts (a re-poll or the payer's
+        # return page racing the poller changes nothing): it is audited once
+        # and the payer of a bank payment is emailed once (owner, 2026-11-30).
+        first = (
+            PendingCheckout.objects.unscoped("checkout state")
+            .filter(pk=checkout.pk)
+            .exclude(state=CheckoutState.FAILED)
+            .update(state=CheckoutState.FAILED, state_changed_at=timezone.now())
         )
+        checkout.state = CheckoutState.FAILED
+        if first:
+            record_event(
+                "payments.failed",
+                actor=None,
+                target=checkout,
+                metadata={"checkout_id": checkout.pk, "code": str(status)},
+            )
+            from payments.bank_status import email_failed
+
+            email_failed(checkout)
         return checkout.state
     try:
         charge = _verify_paid(checkout, pi)

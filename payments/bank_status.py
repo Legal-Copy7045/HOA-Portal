@@ -1,0 +1,159 @@
+"""Bank (ACH) payments, as the people of the account see them (owner,
+2026-11-30: "owners must see what is happening with their bank payments").
+
+A bank payment is on its way for a few business days before Stripe says it
+cleared. While it is, My account shows it to everyone who may see the
+account's balance (owners on the deed, authorized and view-only contacts;
+the existing scoping: never another owner, a tenant or a former owner), and
+the one-time payment form warns that a payment is already on its way, so
+nobody pays twice by mistake (paying is never blocked).
+
+When a bank payment fails before it clears, or a cleared one is returned by
+the bank, the person who paid is emailed once (the failure: the checkout's
+first move to "failed", ``checkout._from_payment_intent``; the return: the
+"returned" ``StripeEvent`` recorded once, ``sync._returned``). Automatic
+payments already tell their payers (``autopay._email_failure``) and are left
+to it. These are account emails about a payment the person made, sent like
+the receipt (``comms.notify.send_now``): no notices consent applies (that is
+for official notices, D44). Nothing here logs or audits personal data.
+"""
+
+from __future__ import annotations
+
+from django.conf import settings
+
+from core.money import format_cents
+from core.scoping import internal
+from core.site_name import short_name
+from payments.models import AutopayAttempt, CheckoutState, PendingCheckout
+
+
+def processing(user, lot_id: int, since=None) -> list[dict]:
+    """Bank payments still processing on this home's current account, for a
+    person who sees the account (the caller checks that, as My account does:
+    ``roles.account_lot_ids``). Only payments started on today's ownership
+    account, in the viewer's own time, like the receipts beside them
+    (SEC-001): a buyer never sees the seller's payment, nor the seller the
+    buyer's. Automatic bank payments are included."""
+    from ledger.accounts import current_account_id
+
+    account_id = current_account_id(lot_id)
+    rows = PendingCheckout.objects.for_user(user).filter(
+        lot_id=lot_id, state=CheckoutState.PROCESSING
+    )
+    rows = rows.filter(account_id=account_id) if account_id else rows.filter(account__isnull=True)
+    if since:
+        rows = rows.filter(created_at__date__gte=since)
+    rows = list(rows.order_by("created_at", "id")[:12])
+    automatic = set(
+        AutopayAttempt.objects.for_user(user)
+        .filter(checkout_id__in=[r.pk for r in rows])
+        .values_list("checkout_id", flat=True)
+    )
+    return [
+        {
+            "amount_cents": r.total_cents,
+            "started": r.created_at,
+            "automatic": r.pk in automatic,
+        }
+        for r in rows
+    ]
+
+
+def _pay_url(lot_id: int) -> str:
+    from payments import hub
+
+    return settings.PORTAL_BASE_URL + hub.option_url(lot_id, hub.PAY, all=1)
+
+
+def _date_text(moment) -> str:
+    from django.utils import timezone
+
+    day = timezone.localdate(moment)
+    return f"{day:%B} {day.day}, {day.year}"
+
+
+def _payer(checkout: PendingCheckout):
+    user = checkout.user
+    return user if user is not None and user.is_active and user.email else None
+
+
+@internal("bank payment emails")
+def email_failed(checkout: PendingCheckout) -> bool:
+    """The bank payment did not go through (before it cleared): nothing was
+    taken. Called once, on the checkout's first move to failed. One-time
+    payments only. Returns whether an email was queued."""
+    if checkout.method != "bank":
+        return False
+    if AutopayAttempt.objects.filter(checkout_id=checkout.pk).exists():
+        return False  # automatic payments email their payers themselves
+    user = _payer(checkout)
+    if user is None:
+        return False
+    from comms.notify import send_now
+
+    lot = checkout.lot
+    body = "\n".join(
+        [
+            f"Your bank payment of {format_cents(checkout.total_cents)} for {lot.label}, "
+            f"started {_date_text(checkout.created_at)}, didn't go through.",
+            "",
+            "Your bank did not send the money, so nothing was taken and nothing changed on "
+            "your account. What you meant to pay is still due.",
+            "",
+            "Please pay another way: by card, from another bank account, or by check. "
+            "Make a payment:",
+            _pay_url(lot.pk),
+            "",
+            f"-- \n{settings.SITE_NAME}",
+        ]
+    )
+    send_now(
+        [user.email],
+        subject=f"[{short_name()}] Your bank payment didn't go through",
+        body=body,
+    )
+    return True
+
+
+@internal("bank payment emails")
+def email_returned(payment, *, reversed_: bool) -> bool:
+    """A cleared bank payment came back from the bank. Called once, with the
+    "returned" event recorded in the same transaction (the email goes after
+    it commits). One-time payments only. Returns whether an email was
+    queued."""
+    checkout = payment.checkout
+    if AutopayAttempt.objects.filter(checkout_id=checkout.pk).exists():
+        return False  # autopay._returned_payments tells its payers
+    user = _payer(checkout)
+    if user is None:
+        return False
+    from comms.notify import send_now
+
+    lot = payment.lot
+    what = (
+        "The payment was reversed on your account, so the amount it paid is due again."
+        if reversed_
+        else "The board will correct your account and let you know what is due."
+    )
+    body = "\n".join(
+        [
+            f"Your bank returned your payment of {format_cents(payment.base_cents)} for "
+            f"{lot.label}, made {_date_text(checkout.created_at)}. The money went back to "
+            "your bank account.",
+            "",
+            what,
+            "",
+            "Please pay another way: by card, from another bank account, or by check. "
+            "Make a payment:",
+            _pay_url(lot.pk),
+            "",
+            f"-- \n{settings.SITE_NAME}",
+        ]
+    )
+    send_now(
+        [user.email],
+        subject=f"[{short_name()}] Your bank payment was returned",
+        body=body,
+    )
+    return True

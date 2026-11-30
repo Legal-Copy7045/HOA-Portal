@@ -9,11 +9,14 @@
   {% if not seal_ready %}<div class="alert warning" role="alert">{% icon "alert" %}<span>The server's agent has not published its key yet, so the passphrase cannot be handed to it. Wait a minute after the install, then try again.</span></div>{% endif %}
   <section class="card"><h2>What happens</h2>
     <div class="alert warning" role="note">{% icon "alert" %}<span>{{ spec.effect }}</span></div>
+    {% if restore_problem %}<div class="alert warning" role="alert" data-testid="restore-not-new">{% icon "alert" %}<span>{{ restore_problem }}</span></div>
+    {% else %}
     {% include "partials/form_errors.html" %}
     <form method="post" enctype="multipart/form-data" autocomplete="off">{% csrf_token %}
       {% for f in form %}<div class="field"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}</div>{% endfor %}
       <div class="inline-form"><button type="submit" class="danger">Restore the keys</button><a class="btn secondary" href="{% url 'server_tasks' %}">Cancel</a></div>
     </form>
+    {% endif %}
     <p class="small muted">Next: Server tasks, Restore from a backup (the kit puts its off-site read-only key in place, so the off-site backups are listed). A kit made without one: first enter and test the bucket keys on Keys and connections, Off-site backups.</p>
   </section>
   <section class="card"><h2>Earlier</h2>{% include "core/partials/task_rows.html" with rows=history link=True empty="Not done here yet." %}</section>

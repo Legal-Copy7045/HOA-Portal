@@ -693,6 +693,11 @@ PROTECTED = {
     "historic_upload_action": ("POST", None),
     "historic_upload_file": ("GET", None),
     "historic_correction_decide": ("POST", None),
+    # Historic budgets and the imported lines behind Finance insights' figures
+    # (owner, 2026-11-30): finance readers only; owners get 403
+    # (ledger/tests/test_historic_budgets.py).
+    "historic_budget": ("GET", None),
+    "historic_lines": ("GET", None),
     "finance_insights": ("GET", None),
     "finance_insights_flag": ("POST", None),
 }
@@ -1471,6 +1476,8 @@ def _url(name, key, targets):
         kwargs["action"] = "withdraw"
     elif name == "delayed_action":
         kwargs = {"pk": 1, "decision": "cancel"}
+    elif name == "historic_budget":
+        kwargs = {"fiscal_year": 2025}
     return reverse(name, kwargs=kwargs)
 
 

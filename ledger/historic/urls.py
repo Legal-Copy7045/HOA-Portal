@@ -24,6 +24,7 @@ urlpatterns = [
         views.historic_correction_decide,
         name="historic_correction_decide",
     ),
+    path("finance/historic/lines/", views.historic_lines, name="historic_lines"),
     # Finance insights (D130).
     path("community/money/", insights_views.money_stands, name="money_stands"),
     path("finance/insights/", insights_views.finance_insights, name="finance_insights"),

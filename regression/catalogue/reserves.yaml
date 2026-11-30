@@ -23,3 +23,6 @@
 - feature: "Reserve component removed only when entered by mistake (never in an adopted plan, no capital project spending linked), with a confirmation; history keeps a deletion row naming who, audit has ids only; otherwise only Archive, with the reason; one board member as with editing (reserves.manage), never the manager, owner, auditor or a member"
   since: "0.52.0"
   match: ["^unit:ledger/tests/test_reserve_archive\\.py::test_(remove_|an_archived_mistake|a_component_out_of_the_plan|a_component_without_history|the_model_still_refuses|only_the_board_archives|one_board_member_decides|an_unknown_action)", "^unit:core/tests/test_url_matrix.py::test_"]
+- feature: "Fund balances before any month is closed: while the books are in use the owners' Where our money stands and Budget and reserves, the cash-flow forecast's opening and the reserve plan's starting balance all read the books as of today (opening balances plus posted activity, marked not closed); a closed month keeps its closed positions; without the books the reserve plan's estimate adds only the months after the typed balance's date (that month too for a balance on the 1st), never from January; owners still never reach the plan or forecast"
+  since: "0.53.0"
+  match: ["^unit:ledger/tests/test_fund_balances_open_books\\.py::test_"]

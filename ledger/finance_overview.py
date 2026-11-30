@@ -660,8 +660,12 @@ def build(request) -> dict:
             },
         ]
     tiles += _reserve_minimum_tile(request)
+    from ledger import bank_position
+
     return {
         **_fund_strip(request),
+        # The owner: "show the amount in the bank accounts here" (0.53).
+        "bank": bank_position.accounts(request),
         "groups": [
             {"title": g, "cards": [r for r in rows if r["group"] == g]}
             for g in GROUPS

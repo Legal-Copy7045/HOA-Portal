@@ -38,6 +38,6 @@ tasks:
     phone: {clicks: 5, loads: 4, seconds: 15}
   - id: reply_request
     title: Reply to an owner request
-    from: Menu, Owner requests, the request, type the reply, Send
+    from: Menu, Requests, the request, type the reply, Send
     desktop: {clicks: 5, loads: 4, seconds: 14}
     phone: {clicks: 6, loads: 4, seconds: 17}

@@ -1,6 +1,6 @@
 """Receipts for online payments: an email to the person who paid, and a PDF
 they can download (core.pdf). Both list the charges paid, the surcharge if
-any, and the Stripe reference."""
+any, and a short receipt number (OP-00012), never Stripe's code."""
 
 from __future__ import annotations
 
@@ -58,7 +58,7 @@ def receipt_pdf(payment) -> bytes:
         ("normal", lot.label),
         ("normal", f"Paid on {timezone.localtime(payment.recorded_at):%B %-d, %Y}"),
         ("normal", f"Paid by: {_method_text(payment)} (online, through Stripe)"),
-        ("normal", f"Stripe reference: {payment.payment_intent_id}"),
+        ("normal", f"Receipt number: {payment.receipt_number}"),
         ("normal", ""),
         ("mono", f"{'PAID':<60}{'AMOUNT':>16}"),
     ]
@@ -79,7 +79,7 @@ def receipt_pdf(payment) -> bytes:
             "account balance.",
         ),
     ]
-    return pdf.render(paras, title=f"Receipt {payment.payment_intent_id}")
+    return pdf.render(paras, title=f"Receipt {payment.receipt_number}")
 
 
 @internal("receipt")
@@ -97,7 +97,7 @@ def email_receipt(payment) -> None:
     body += [
         f"  Total charged: {format_cents(payment.total_cents)}",
         "",
-        f"Stripe reference: {payment.payment_intent_id}",
+        f"Receipt number: {payment.receipt_number}",
         "",
         "Your receipt and account:",
         settings.PORTAL_BASE_URL + reverse("my_account"),

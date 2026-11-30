@@ -32,6 +32,7 @@ psql_run() {
     *"RETURNING id, kind"*) printf '%s\n' "$CLAIM" ;;
     *"SELECT dataset, attach_requester FROM core_hosttask"*)
       printf '%s|%s\n' "${DATASET:-}" "${ATTACH:-f}" ;;
+    *"FROM core_setupmodeevent"*) printf '%s\n' "${SETUP_MODE:-}" ;;
   esac
   return 0
 }
@@ -583,3 +584,32 @@ def test_the_backup_case_entry_runs_the_nightly_script_with_the_idle_check():
     backup = (POC / "backup.sh").read_text()
     assert "ExecStart=/usr/bin/bash $APP_DIR/infra/poc/backup.sh" in backup
     assert "Copying off-site" in backup and "backup_manifest" in backup
+
+
+@needs_bash
+@pytest.mark.parametrize("mode", ["", "completed", "ended_early"])
+def test_restore_kit_is_refused_by_the_agent_on_a_server_already_set_up(vm, mode):
+    """EXP-002: the agent refuses Restore from a recovery kit unless the server
+    is still in initial setup mode (a new server), before it checks the
+    approval or takes anything from the row."""
+    result, psql = _run(vm, "31|restore_kit", extra={"SETUP_MODE": mode})
+    assert result.returncode == 0, result.stderr
+    assert "already set up" in _finish(psql) and "[state=refused]" in _finish(psql)
+    assert "core_hosttaskdecision" not in psql and "RETURNING old." not in psql
+    assert _read(vm, "ran.log") == ""
+
+
+@needs_bash
+@pytest.mark.parametrize("mode", ["started", "reentered"])
+def test_restore_kit_passes_the_new_server_check_in_setup_mode(vm, mode):
+    _, psql = _run(vm, "32|restore_kit", extra={"SETUP_MODE": mode})
+    assert "already set up" not in psql
+    assert "no board member's approval is on record" in _finish(psql)  # the next guard
+
+
+def test_the_new_server_check_reads_the_newest_setup_mode_record():
+    check = TASKS.split("host_task_server_is_new() {", 1)[1].split("\n}\n", 1)[0]
+    assert "SELECT kind FROM core_setupmodeevent ORDER BY at DESC, id DESC LIMIT 1;" in check
+    assert '[ "$mode" = started ] || [ "$mode" = reentered ]' in check
+    entry = TASKS.split("    restore_kit)", 1)[1].split(";;", 1)[0]
+    assert "TASK_NEW_SERVER=1" in entry

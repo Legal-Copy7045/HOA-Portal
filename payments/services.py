@@ -108,6 +108,48 @@ def statement_pay_url(lot) -> str:
     return f"{base}{reverse('pay_start')}?home={int(lot.pk)}"
 
 
+# --- Owner-facing words for online payments (statements, My account) ---------------------
+
+OWNER_METHOD_WORDS = {CREDIT: "credit card", DEBIT: "debit card", BANK: "bank account"}
+
+
+def owner_payment_text(entries) -> dict[int, str]:
+    """Plain words for the online (Stripe) payments among ledger ``entries``,
+    by entry id: "Online payment (credit card)", "(debit card)" or "(bank
+    account)", never Stripe's code. A refund of one reads "Refund of online
+    payment (credit card)". One query. A payment moved to another account
+    (a copy carrying the same reference) is matched by its reference.
+    Presentation only: the stored description and reference are unchanged."""
+    from django.db.models import Q
+
+    from payments.models import StripePayment
+
+    entries = [e for e in entries if e.kind in ("payment", "refund")]
+    if not entries:
+        return {}
+    ids = [e.pk for e in entries if e.kind == "payment"]
+    refs = {e.reference for e in entries if e.reference}
+    rows = StripePayment.objects.unscoped("owner payment words").filter(
+        Q(entry_id__in=ids) | Q(payment_intent_id__in=refs)
+    )
+    by_entry, by_ref = {}, {}
+    for entry_id, ref, method in rows.values_list("entry_id", "payment_intent_id", "method"):
+        words = OWNER_METHOD_WORDS.get(method, "")
+        by_entry[entry_id] = by_ref[ref] = words
+    out = {}
+    for e in entries:
+        if e.kind == "payment":
+            words = by_entry.get(e.pk, by_ref.get(e.reference))
+            if words is not None:
+                out[e.pk] = f"Online payment ({words})" if words else "Online payment"
+        elif e.reference in by_ref:
+            words = by_ref[e.reference]
+            out[e.pk] = (
+                f"Refund of online payment ({words})" if words else "Refund of online payment"
+            )
+    return out
+
+
 # --- For the accounting export and deposits (ledger.accounting) ----------------------------
 
 

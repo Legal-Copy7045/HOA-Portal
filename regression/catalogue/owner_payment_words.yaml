@@ -1,0 +1,5 @@
+# Online payments in plain words for owners (owner's request, 2026-11-30). `match` runs over "<stage>:<check>".
+- feature: "Owners never see Stripe's code: an online payment reads Online payment (credit card), (debit card) or (bank account) from the Stripe payment's method on the statement PDF, the former-owner statement, My account's activity and the payments applied to open charges; a refund of one reads Refund of online payment (...); a check payment keeps #<check number>; receipts (PDF, email, payment status page, file name) show Receipt number OP-00012 from the payment's number; board pages (lot ledger, online payments) keep the Stripe reference; presentation only, stored descriptions and references unchanged; another owner never sees the lot's payments"
+  since: "0.53"
+  docs: docs/claude/finance.md
+  match: ["^unit:payments/tests/test_owner_payment_words\\.py::test_"]

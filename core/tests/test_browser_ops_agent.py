@@ -50,6 +50,8 @@ psql_run() {
     *"core_hosttaskdecision"*) printf '%s\n' "${APPROVALS:-0}" ;;
     *"RETURNING old.sealed_input"*) printf '%s\n' "${SEALED:-}" ;;
     *"RETURNING old.payload"*) printf '%s\n' "${PAYLOAD:-}" ;;
+    *"FROM core_setupmodeevent"*) printf '%s\n' "${SETUP_MODE:-}" ;;
+    *"WHERE sealed_input <> ''"*) printf '%s\n' "${WAITING:-0}" ;;
   esac
   return 0
 }
@@ -114,6 +116,7 @@ def _run(vm, claim, **extra):
         "HOA_AGENT_KEY": str(key),
         "HOA_TASK_WORK_ROOT": str(root / "work"),
         "HOA_HOST_PYTHON": sys.executable,
+        "HOA_BACKUP_KEY": str(root / "backup.key"),
         **extra,
     }
     result = subprocess.run(  # noqa: S603  # nosec B603
@@ -148,7 +151,7 @@ def _read(root: Path, name: str) -> str:
 )
 def test_guarded_kinds_need_an_approval_on_record(vm, kind):
     root, _, _ = vm
-    result, psql = _run(vm, f"7|{kind}", APPROVALS="0")
+    result, psql = _run(vm, f"7|{kind}", APPROVALS="0", SETUP_MODE="started")
     assert result.returncode == 0, result.stderr
     assert "[state=refused]" in psql and "approval" in psql
     assert _read(root, "ran.log") == ""
@@ -218,8 +221,12 @@ def test_a_recovery_kit_goes_back_as_ciphertext(vm):
     _, _, pem = vm
     result, psql = _run(vm, "14|recovery_kit", APPROVALS="1", SEALED=_seal(pem, "a b c d e f"))
     assert result.returncode == 0, result.stderr
-    assert "UPDATE core_hosttask SET payload = :'kit'" in psql
-    assert "[kit=OAK-CREEK-RECOVERY-KIT v1" in psql
+    # EXP-003: the kit goes to psql on stdin (COPY), never as a -v value.
+    assert "COPY kit_in (t) FROM STDIN;\nOAK-CREEK-RECOVERY-KIT v1\n" in psql
+    assert "SET payload = (SELECT string_agg(t, E'\\n' ORDER BY n) FROM kit_in)" in psql
+    assert "[kit=" not in psql
+    args = "\n".join(line for line in psql.splitlines() if line.startswith("ARGS:"))
+    assert "OAK-CREEK" not in args and "QUJD" not in args
     assert "a b c d e f" not in psql and "[state=succeeded]" in psql
 
 
@@ -232,6 +239,7 @@ def test_restore_kit_gets_the_payload_in_its_work_folder(vm):
         APPROVALS="1",
         SEALED=_seal(pem, "a b c d e f"),
         PAYLOAD="OAK-CREEK-RECOVERY-KIT v1",
+        SETUP_MODE="started",
     )
     assert result.returncode == 0, result.stderr
     assert "SET payload = ''" in psql
@@ -299,3 +307,122 @@ def test_harden_host_installs_the_crypto_library():
 def test_no_move_files_script_remains():
     assert not (POC / "move-files-to-r2.sh").exists()
     assert os.path.exists(POC / "file-store-move.sh")
+
+
+@needs_bash
+@pytest.mark.parametrize("mode", ["", "completed", "ended_early"])
+def test_restore_kit_is_refused_on_a_server_already_set_up(vm, mode):
+    """EXP-002, the agent's own guard: only while the newest setup-mode
+    record started it (or entered it again); nothing runs, nothing is taken."""
+    root, _, pem = vm
+    result, psql = _run(
+        vm,
+        "16|restore_kit",
+        APPROVALS="1",
+        SEALED=_seal(pem, "a b c d e f"),
+        PAYLOAD="OAK-CREEK-RECOVERY-KIT v1",
+        SETUP_MODE=mode,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "[state=refused]" in psql and "already set up" in psql
+    assert _read(root, "ran.log") == ""
+    assert "RETURNING old.sealed_input" not in psql and "RETURNING old.payload" not in psql
+
+
+@needs_bash
+def test_restore_kit_runs_when_setup_mode_was_entered_again(vm):
+    root, _, pem = vm
+    _, psql = _run(
+        vm,
+        "17|restore_kit",
+        APPROVALS="1",
+        SEALED=_seal(pem, "a b c d e f"),
+        PAYLOAD="OAK-CREEK-RECOVERY-KIT v1",
+        SETUP_MODE="reentered",
+    )
+    assert "[state=succeeded]" in psql and "restore-kit" in _read(root, "ran.log")
+
+
+@needs_bash
+def test_the_sealing_key_is_replaced_after_a_sealed_task(vm):
+    """EXP-004: after a task that opened sealed input, a new key pair, its
+    public half published; input sealed to the old key no longer opens."""
+    root, key, pem = vm
+    result, psql = _run(vm, "18|replace_tunnel_token", APPROVALS="1", SEALED=_seal(pem, TOKEN))
+    assert result.returncode == 0, result.stderr
+    new_pem = ss.pubkey(str(key))
+    assert new_pem != pem and not (root / "agent-key.pem.rotate").exists()
+    assert "UPDATE core_updatestatus SET agent_public_key = :'pem'" in psql
+    assert f"[pem={new_pem.strip()}" in psql or f"[pem={new_pem}" in psql
+    with pytest.raises(Exception):  # noqa: B017 (any refusal: the old key is gone)
+        ss.open_sealed(str(key), _seal(pem, TOKEN))
+
+
+@needs_bash
+def test_the_key_is_kept_while_another_request_holds_sealed_input(vm):
+    """Not replaced while a waiting request still holds input sealed to it:
+    marked, and replaced on a later minute once nothing waits."""
+    root, key, pem = vm
+    _run(vm, "19|replace_tunnel_token", APPROVALS="1", SEALED=_seal(pem, TOKEN), WAITING="1")
+    assert ss.pubkey(str(key)) == pem and (root / "agent-key.pem.rotate").exists()
+    # The agent's next minute (publish_agent_key), with nothing waiting:
+    subprocess.run(  # noqa: S603  # nosec B603
+        [
+            BASH,
+            "-c",
+            HARNESS.replace("process_host_task", "publish_agent_key"),
+            "agent",
+            str(root),
+            str(POC / "host-tasks.sh"),
+        ],
+        env={
+            "PATH": f"{root}/bin:/usr/bin:/bin",
+            "CLAIM": "",
+            "HOA_AGENT_KEY": str(key),
+            "HOA_HOST_PYTHON": sys.executable,
+            "WAITING": "0",
+            "HOA_BACKUP_KEY": str(root / "backup.key"),
+        },
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=True,
+    )
+    assert ss.pubkey(str(key)) != pem and not (root / "agent-key.pem.rotate").exists()
+
+
+def test_host_backups_never_cover_the_agent_key():
+    """EXP-004: backup.sh copies the database and the uploaded files only."""
+    backup = (POC / "backup.sh").read_text()
+    assert "/var/lib/hoa-portal" not in backup and "agent-key" not in backup
+
+
+@needs_bash
+def test_the_backup_key_id_is_published_never_the_key(vm):
+    """EXP-002: the approver's "now" id for the backup key comes from the agent."""
+    root, key, _ = vm
+    (root / "backup.key").write_text("TESTONLYbackupkey" * 4 + "\n")
+    result = subprocess.run(  # noqa: S603  # nosec B603
+        [
+            BASH,
+            "-c",
+            HARNESS.replace("process_host_task", "publish_agent_key"),
+            "agent",
+            str(root),
+            str(POC / "host-tasks.sh"),
+        ],
+        env={
+            "PATH": f"{root}/bin:/usr/bin:/bin",
+            "CLAIM": "",
+            "HOA_AGENT_KEY": str(key),
+            "HOA_HOST_PYTHON": sys.executable,
+            "HOA_BACKUP_KEY": str(root / "backup.key"),
+        },
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert result.returncode == 0, result.stderr
+    psql = _read(root, "psql.log")
+    assert f"[bid={ss.key_id('TESTONLYbackupkey' * 4)}]" in psql
+    assert "TESTONLYbackupkey" not in psql

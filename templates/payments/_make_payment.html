@@ -1,6 +1,6 @@
 {% load portal %}{# Make a Payment (owner, 2026-11-29): three options, each opened in place by ?option= (no scripts needed). mp = payments.hub.panel #}
 <div class="make-payment" id="{{ mp.anchor }}" data-testid="make-payment">
-  <h3>Make a Payment</h3>
+  <h3>Make a payment</h3>
   <nav class="make-payment-options" aria-label="Ways to pay">
     {% for b in mp.buttons %}<a class="btn{% if b.option != mp.option %} secondary{% endif %}" href="{{ b.url }}" data-testid="option-{{ b.option }}"{% if b.option == mp.option %} aria-current="true"{% endif %}>{% icon "wallet" %} {{ b.label }}</a>{% endfor %}
   </nav>
@@ -8,12 +8,13 @@
   <section class="make-payment-form" data-testid="one-time" aria-labelledby="{{ mp.anchor }}-pay">
     <h4 id="{{ mp.anchor }}-pay">One-time payment</h4>
     {% if mp.error %}<div class="alert danger" role="alert">{% icon "alert" %}<div>{{ mp.error }}</div></div>{% endif %}
+    {% for b in mp.processing %}<p class="alert warning bank-processing-note" role="note" data-testid="pay-processing-note">{% icon "alert" %}<span>A bank payment of <strong>{{ b.amount_cents|cents }}</strong> for this home is already on its way (started {{ b.started|date:"M j" }}). The amount due does not include it yet, so check before paying again: you don't need to pay it twice.</span></p>{% endfor %}
     {% if mp.monthly_cents %}<p data-testid="dues-line">{% term "Terms" %} are {{ mp.monthly_cents|cents }} a month, or {{ mp.yearly_cents|cents }} a year.</p>{% endif %}
-    {% if not mp.quote and mp.limit_cents <= 0 %}<p data-testid="nothing-due">Nothing is due on this account.</p>
+    {% if not mp.quote and mp.limit_cents <= 0 %}<p data-testid="nothing-due">{% if mp.credit_cents > 0 %}{{ mp.full_credit_words }}{% else %}Nothing is due on this account.{% endif %}</p>
     {% elif not mp.quote %}
     <form method="post" action="{% url 'pay_online' mp.lot.pk %}">{% csrf_token %}
       <p><label for="{{ mp.anchor }}-amount">Amount ($)</label><br><input id="{{ mp.anchor }}-amount" name="amount" inputmode="decimal" value="{{ mp.amount }}" aria-describedby="{{ mp.anchor }}-amount-help"></p>
-      <p class="small" id="{{ mp.anchor }}-amount-help" data-testid="pay-limit">You can pay any amount up to {{ mp.limit_cents|cents }}{% if mp.due_cents > 0 %} (balance due {{ mp.due_cents|cents }}){% endif %}. It pays any open charges first, oldest first; the rest is a credit on your account that pays future {% term "terms" %} as they are charged.</p>
+      <p class="small" id="{{ mp.anchor }}-amount-help" data-testid="pay-limit">You can pay any amount up to {{ mp.limit_cents|cents }}{% if mp.due_cents > 0 %} (balance due {{ mp.due_cents|cents }}){% elif mp.credit_cents > 0 %} (a year of {% term "terms" %} less the {{ mp.credit_cents|cents }} credit already on your account){% endif %}. It pays any open charges first, oldest first; the rest is a credit on your account that pays future {% term "terms" %} as they are charged.</p>
       <p class="small muted">{% if mp.surcharge_bp %}Bank account and debit card: no fee. Credit cards add the {{ mp.surcharge_text }} surcharge; you see the exact total before you continue to Stripe.{% else %}No fee by bank account or card.{% endif %}</p>
       <div class="form-actions"><button type="submit">Continue</button></div>
     </form>

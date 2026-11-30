@@ -88,7 +88,7 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Resolutions and policies | Community → Resolutions and policies | core | community read; board records | [board](board.md#resolutions-and-policies) |
 | Budget and reserves, Where our money stands | Community → Budget and reserves | Budget for owners / Reserve plan / Owners' finance summary / Finance insights | owners and contacts | [owners](owners.md#community-pages) |
 | Community projects | Community → Community projects | Capital projects | residents | [finance](finance.md#other-finance-features) |
-| FAQ, Board and committees, Owner directory | Community → Community info | FAQ / core / Owner directory | community (directory: owners, board, manager) | [owners](owners.md#community-pages) |
+| FAQ, Board and committees, Owner directory | More → About the community | FAQ / core / Owner directory | community (directory: owners, board, manager) | [owners](owners.md#community-pages) |
 | Common area bookings | Community → Common area bookings | Common area reservations | owners, contacts, tenants book; board, manager manage | [owners](owners.md#community-pages) |
 | Vendor reviews | Community → Vendor reviews; BM → Board tools → Review moderation | Vendor reviews | residents write; board moderates; manager reads queue | [owners](owners.md#vendor-reviews-d140) |
 | Owner requests | BM → Association → Owner requests | core | board, manager | [board](board.md#owner-requests-violations-and-tasks) |

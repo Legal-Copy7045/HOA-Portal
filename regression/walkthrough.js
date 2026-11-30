@@ -43,6 +43,11 @@ const SKIP = [/logout/, /\/help\/ask\//, /\/ops\/status\/keys\/.+/, /\/ops\/stat
 // Downloads checked as downloads (expect a file, not a page): the meeting
 // packet .zip (WT-003, WT-042).
 const DOWNLOADS = [{ re: /\/meetings\/\d+\/packets\/\d+\/zip\/?$/, type: 'application/zip' }];
+// Pages that ask for a fresh second factor before they open (server tasks,
+// Keys and connections, the recovery kit): their expected landing is
+// /accounts/2fa/reauthenticate/ (WD-010), so it is not counted as a redirect.
+const REAUTH_EXPECTED = [/^\/ops\/tasks\//, /^\/ops\/status\/keys\//, /^\/ops\/status\/repair\//];
+const REAUTH_LANDING = /\/accounts\/2fa\/reauthenticate(\/webauthn)?\//;
 const MAX_PAGES = Number(process.env.WALK_MAX_PAGES || 200);
 const CONCURRENCY = Number(process.env.WALK_CONCURRENCY || 3);
 const TAP = 40;
@@ -363,14 +368,15 @@ async function modePass(views, role, add, inv) {
         const chip = b.querySelector('[data-testid="mode-chip"]');
         return {
           menuIcon: !!menuBtn && menuBtn.getAttribute('aria-label') === 'Menu' && !menuBtn.textContent.trim() && box(menuBtn).w >= tap && box(menuBtn).h >= tap,
-          noName: !b.querySelector('.brand span'),
+          // Owner, 2026-11-30: the community's short name beside the logo, shown in full.
+          nameFits: (() => { const n = b.querySelector('.topbar-name'); return !n || n.scrollWidth <= n.clientWidth + 1; })(),
           noSearchHelp: !b.querySelector('a[href$="/search/"], .topbar-search, .topbar-help'),
           chipOneLine: !chip || (box(chip).h >= tap && box(chip).h < 60),
           overflow: document.documentElement.scrollWidth > window.innerWidth,
         };
       }, TAP);
-      add(`${role} phone: top bar is the Menu icon, the logo and the chip (no name, search or Help), one line, no overflow`,
-        bar.menuIcon && bar.noName && bar.noSearchHelp && bar.chipOneLine && !bar.overflow, JSON.stringify(bar));
+      add(`${role} phone: top bar is the Menu icon, the logo with the name in full and the chip (no search or Help), one line, no overflow`,
+        bar.menuIcon && bar.nameFits && bar.noSearchHelp && bar.chipOneLine && !bar.overflow, JSON.stringify(bar));
     }
     // Switch to Homeowner Mode with the pill.
     await page.locator('[data-mode-switch] .mode-seg-home').click();
@@ -458,7 +464,11 @@ async function walkRole(browser, role) {
       }
     }
     const d = pages[key].desktop;
-    const redirected = p !== '/' && pattern(d.final) !== key;
+    // A sensitive server-task page first asks to confirm it's you (a fresh
+    // passkey or authenticator check, D136): landing on the re-authentication
+    // step is the expected result there, not a dead end (WD-010).
+    const reauth = REAUTH_EXPECTED.some((re) => re.test(key)) && REAUTH_LANDING.test(d.final || '');
+    const redirected = p !== '/' && pattern(d.final) !== key && !reauth;
     add(`${role}: ${key} opens a page (HTTP 200, not only a redirect)`, d.status === 200 && !redirected,
       `HTTP ${d.status}${redirected ? ` -> ${pattern(d.final)}` : ''}`, d.screenshot);
     for (const href of d.hrefs || []) push(href, 'link', key);

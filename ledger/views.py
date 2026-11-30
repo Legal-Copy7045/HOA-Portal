@@ -7,7 +7,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from audit.services import record_event
 from community.account_views import my_account_people
@@ -34,7 +34,6 @@ from ledger.models import (
     LineKind,
     ResaleRequest,
 )
-from operations.models import ExpenseCategory
 from payments.checkout import payable_lot_ids
 from payments.providers import config as payments_config
 from payments.services import disclosure, online_payments_enabled, payment_options
@@ -197,6 +196,7 @@ def render_my_account(request, *, lot_id=None, option="", **state):
     from payments import hub
     from payments.autopay import for_payer as autopay_for_payer
     from payments.autopay import status_line as autopay_status_line
+    from payments.bank_status import processing as bank_processing
 
     policy.require(request.user, "ledger.view_own")
     if lot_id is None:
@@ -213,7 +213,9 @@ def render_my_account(request, *, lot_id=None, option="", **state):
             {
                 "lot": lot,
                 # Today's ownership account only (D33-acctfix-1).
-                "open_charges": allocation.open_charges(lot.pk, since=since, account=CURRENT),
+                "open_charges": services.owner_open_charges(
+                    allocation.open_charges(lot.pk, since=since, account=CURRENT)
+                ),
                 "open_before": (
                     allocation.open_before(lot.pk, since, account=CURRENT) if since else 0
                 ),
@@ -236,6 +238,9 @@ def render_my_account(request, *, lot_id=None, option="", **state):
             }
         )
         a = accounts[-1]
+        # Bank payments on their way (owner, 2026-11-30): everyone who sees
+        # the account, the current account and the viewer's own time only.
+        a["bank_processing"] = bank_processing(request.user, lot.pk, since) if online else []
         # Automatic payments (D46): payers only, feature on.
         a["autopay"] = autopay_for_payer(request.user, lot) if online else None
         # The one-line status, for everyone who sees the account (2026-11-29).
@@ -255,6 +260,9 @@ def render_my_account(request, *, lot_id=None, option="", **state):
             if a["can_pay_online"]
             else None
         )
+        if a["make_payment"] is not None:
+            # A payment already on its way: say so beside the form, never block.
+            a["make_payment"]["processing"] = a["bank_processing"]
     profile = CommunityProfile.get()
     return render(
         request,
@@ -267,6 +275,8 @@ def render_my_account(request, *, lot_id=None, option="", **state):
             "test_mode": online and not payments_config().livemode,
             "disclosure": disclosure() if online else "",
             "payable_to": profile.legal_name,
+            # No mailing address yet: those who may set it get a link to it.
+            "can_set_remit": policy.can(request.user, "community.manage_rules"),
             "remit_lines": [line for line in profile.remit_to.splitlines() if line.strip()],
         },
     )
@@ -850,17 +860,41 @@ def collection_action(request, pk, action):
 
 
 class LineForm(forms.Form):
-    kind = forms.ChoiceField(choices=LineKind.choices)
+    """Add a line (owner, 2026-11-30): Type first, then ONE Category whose
+    list follows the Type (``budget_line_form``; static/js/budget-line.js
+    keeps only the chosen Type's list, without script both lists show under
+    their own headings). The model field stays ``kind``."""
+
+    kind = forms.ChoiceField(label="Type", choices=LineKind.choices, initial=LineKind.EXPENSE)
     name = forms.CharField(max_length=120)
     annual_cents = MoneyField(label="Annual amount ($)")
-    category = forms.ModelChoiceField(
-        queryset=ExpenseCategory.objects.filter(active=True),
-        required=False,
-        help_text="Expense lines",
-    )
-    income_source = forms.ChoiceField(
-        choices=[("", "-"), *IncomeSource.choices], required=False, help_text="Income lines"
-    )
+    # A CharField with a select: ``resolve`` alone checks the value, so a
+    # value from the other list gets the type's own message.
+    category = forms.CharField(label="Category", required=False, widget=forms.Select)
+
+    def __init__(self, *args, **kwargs):
+        from ledger import budget_line_form
+
+        super().__init__(*args, **kwargs)
+        kind = (self.data.get("kind") if self.is_bound else None) or LineKind.EXPENSE
+        field = self.fields["category"]
+        field.widget.choices = [("", "Choose…"), *budget_line_form.category_groups(kind)]
+        field.widget.attrs["data-budget-category"] = "kind"
+        self.fields["kind"].widget.attrs["data-budget-type"] = ""
+
+    def clean(self):
+        from ledger import budget_line_form
+
+        data = super().clean()
+        kind = data.get("kind")
+        if kind:
+            try:
+                data["category"], data["income_source"] = budget_line_form.resolve(
+                    kind, data.get("category", "")
+                )
+            except services.LedgerError as exc:
+                self.add_error("category", str(exc))
+        return data
 
 
 @login_required
@@ -910,6 +944,7 @@ def _budget_tiles(request) -> dict:
 
     current = fiscal_year_of(timezone.localdate())
     count = homes()
+    historic_years = set(_historic_budget_years(request))
 
     def tile(budget, label, year=None):
         if budget is None:
@@ -926,9 +961,22 @@ def _budget_tiles(request) -> dict:
             "s": s,
             "per_home_month": -(-assessments // (count * 12)) if count and assessments else 0,
             "versions": budget.versions.count(),
+            # The portal budget wins; the imported history's figures for the
+            # same year stay one link away.
+            "historic_also": budget.fiscal_year in historic_years,
         }
 
     by_year = {b.fiscal_year: b for b in Budget.objects.all()}
+    historic = []
+    if historic_years:
+        from ledger.historic import budgets as historic_budgets
+
+        for y in sorted(historic_years - set(by_year), reverse=True):
+            report = historic_budgets.report(y)
+            if report is not None:
+                historic.append(
+                    {"label": f"Historic budget FY{y}", "year": y, "s": report["summary"]}
+                )
     return {
         "current_year": current,
         "current": tile(by_year.get(current), f"Current year \u2013 FY{current}", current),
@@ -947,10 +995,56 @@ def _budget_tiles(request) -> dict:
         "prepare_current": _with_lines(by_year.get(current - 1))
         if current not in by_year
         else None,
+        "historic": historic,
         "can_manage": policy.can(request.user, "budget.manage"),
         "can_draft": policy.can(request.user, "budget.draft"),
         "can_adopt": policy.can(request.user, "budget.adopt"),
     }
+
+
+def _historic_budget_years(request) -> list[int]:
+    """Fiscal years with imported budget rows, for finance readers while the
+    Historic data feature is on (D129); empty otherwise."""
+    from ledger.historic import budgets as historic_budgets
+
+    if not features.enabled("historic_import", request) or not policy.can(
+        request.user, "historic.view"
+    ):
+        return []
+    return historic_budgets.years()
+
+
+@login_required
+@require_GET
+def historic_budget(request, fiscal_year):
+    """A historic budget (owner, 2026-11-30): read-only, read from the
+    imported history every time (the newest values), never a portal Budget.
+    The same grid as an adopted budget: planned from the budget rows mapped to
+    the chart, actual from the imported lines (signed, D139)."""
+    from ledger import budget_grid
+    from ledger.historic import budgets as historic_budgets
+    from ledger.historic.models import UNAUDITED
+
+    _finance(request)
+    policy.require(request.user, "historic.view")
+    if fiscal_year not in _historic_budget_years(request):
+        raise Http404
+    report = historic_budgets.report(fiscal_year)
+    if report is None:
+        raise Http404
+    return render(
+        request,
+        "ledger/historic_budget.html",
+        {
+            "fiscal_year": fiscal_year,
+            "report": report,
+            "grid": budget_grid.lines(report, timezone.localdate()),
+            "balgrid": budget_grid.balance(report["summary"], report["months"]),
+            "bal": report["summary"],
+            "portal_budget": Budget.objects.filter(fiscal_year=fiscal_year).first(),
+            "unaudited": UNAUDITED,
+        },
+    )
 
 
 def _with_lines(budget):
@@ -1006,32 +1100,42 @@ def budget_detail(request, pk):
         else:
             form = LineForm(request.POST)
             if form.is_valid():
-                _flash(
-                    request,
-                    lambda: services.add_line(
+                try:
+                    services.add_line(
                         budget, actor=request.user, request=request, **form.cleaned_data
-                    ),
-                    "Line added.",
-                )
-            else:
-                messages.error(request, "Check the line.")
+                    )
+                except services.LedgerError as exc:
+                    on_category = str(exc).startswith(("Expense lines", "Income lines"))
+                    form.add_error("category" if on_category else None, str(exc))
+                else:
+                    messages.success(request, "Line added.")
+                    return redirect("budget_detail", pk=budget.pk)
+            # A refused line comes back with what was typed (forms rule).
+            messages.error(request, "Check the line.")
+            return render(
+                request,
+                "ledger/budget_detail.html",
+                _budget_detail_context(request, budget, form=form),
+            )
         return redirect("budget_detail", pk=budget.pk)
     return render(request, "ledger/budget_detail.html", _budget_detail_context(request, budget))
 
 
-def _budget_detail_context(request, budget, *, line_forms=None) -> dict:
+def _budget_detail_context(request, budget, *, line_forms=None, form=None, restate=None) -> dict:
     """The budget page's context; ``line_forms`` re-shows typed line edits
     (a refused save keeps what was typed, never a redirect)."""
     from ledger import budget_grid
 
     report = services.budget_vs_actual(budget)
-    extra = _budget_049(request, budget, line_forms=line_forms)
+    extra = _budget_049(request, budget, line_forms=line_forms, restate=restate)
     return {
         "budget": budget,
         "report": report,
+        "historic_also": budget.fiscal_year in _historic_budget_years(request),
         "grid": budget_grid.lines(report, timezone.localdate()),
         "balgrid": budget_grid.balance(extra["bal"], report["months"]),
-        "form": LineForm(),
+        "form": form or LineForm(),
+        "form_open": form is not None,
         "can_manage": policy.can(request.user, "budget.manage"),
         **extra,
         "reserve": _reserve_suggestion(request),
@@ -1042,7 +1146,7 @@ def _budget_detail_context(request, budget, *, line_forms=None) -> dict:
     }
 
 
-def _budget_049(request, budget, *, line_forms=None) -> dict:
+def _budget_049(request, budget, *, line_forms=None, restate=None) -> dict:
     """D115: the operating budget's balance, line editing and restatement."""
     from ledger import budget_line_form, budget_versions
     from ledger.views_049 import _resolutions
@@ -1058,6 +1162,13 @@ def _budget_049(request, budget, *, line_forms=None) -> dict:
         "can_draft": policy.can(request.user, "budget.draft"),
         "can_adopt": policy.can(request.user, "budget.adopt"),
         "resolutions": _resolutions() if budget.status != "draft" else [],
+        # The restatement form (board), with what was typed after a refusal;
+        # its "Add a line" rows (owner, 2026-11-30).
+        "restate": restate or {},
+        "restate_amounts": [
+            (x, (restate or {}).get("amounts", {}).get(str(x.pk), "")) for x in lines
+        ],
+        "restate_rows": budget_line_form.new_line_rows((restate or {}).get("rows")),
         "version_count": budget.versions.count(),
         "month_numbers": list(range(1, 13)),
     }
@@ -1204,21 +1315,45 @@ def resale_pdf(request, pk):
 @login_required
 def owner_budget(request):
     """Budget and reserves: the association's budget as owners see it
-    (summary lines only) and the adopted reserve plan's summary (no board
-    notes). Each part shows while its feature is on (core.features.ANY_OF)."""
+    (summary lines only, each with its actual so far and a plain status) and
+    the adopted reserve plan's summary (no board notes). Each part shows
+    while its feature is on (core.features.ANY_OF). ``?fy=`` shows another
+    year with figures (checked by ``insights.choose_year``): its budget, the
+    full year's actuals and, on the finance summary, the balances at its
+    end. Association totals only, never a home."""
     from core import features
+    from ledger import insights
 
     policy.require(request.user, "budget.view_owner")
+    current = insights.current_year()
+    fy = insights.choose_year(request.GET.get("fy"))
+    past = fy < current
+    year_ctx = {
+        "year_choices": insights.year_choices(fy),
+        "fiscal_year": fy,
+        "past": past,
+        "unaudited": _unaudited(),
+    }
     if features.enabled("owner_finance_dashboard", request):
         # Owners' finance summary (D84): just operating vs reserve and the
         # budget against actual (ledger/owner_finance.py).
         from ledger import owner_finance
 
+        ctx = owner_finance.context(request) if not past else {}
+        if past:
+            year = insights.owner_view(fiscal_year=fy)
+            ctx = {
+                "funds": year["funds"],
+                "funds_source": year["funds_source"],
+                "year_source": year["year_source"],
+                "progress": insights.budget_progress(fy),
+            }
         return render(
             request,
             "ledger/owner_finance.html",
             {
-                **owner_finance.context(request),
+                **ctx,
+                **year_ctx,
                 "kinds": [("income", "Money in"), ("expense", "Money out")],
                 "money_stands": _money_stands_link(request),
             },
@@ -1227,7 +1362,25 @@ def owner_budget(request):
     show_reserves = features.enabled("reserves", request) and policy.can(
         request.user, "reserves.view_summary"
     )
-    budget = services.owner_visible_budget() if show_budget else None
+    budget = historic_summary = progress = None
+    if show_budget:
+        if past:
+            budget = Budget.objects.filter(fiscal_year=fy, status=BudgetStatus.ADOPTED).first()
+            if budget is None:
+                from ledger.historic import budgets as historic_budgets
+
+                historic_summary = historic_budgets.owner_summary(fy)
+            progress = insights.budget_progress(fy)
+        else:
+            budget = services.owner_visible_budget()
+            year = (
+                budget.fiscal_year
+                if budget is not None and budget.status == BudgetStatus.ADOPTED
+                else current
+            )
+            progress = insights.budget_progress(year)
+        if progress is not None and progress["source"] is None:
+            progress = None
     snapshot = None
     if show_reserves:
         from ledger import reserve_plan
@@ -1237,10 +1390,13 @@ def owner_budget(request):
         request,
         "ledger/owner_budget.html",
         {
+            **year_ctx,
             "show_budget": show_budget,
             "show_reserves": show_reserves,
             "budget": budget,
-            "summary": services.budget_summary(budget) if budget else None,
+            "summary": services.budget_summary(budget) if budget else historic_summary,
+            "historic_summary": historic_summary,
+            "progress": progress,
             "dues": rule_with_citation("dues.monthly_cents"),
             "snapshot": snapshot,
             # The annual accounting of closed fiscal years (D71): the figures
@@ -1249,6 +1405,12 @@ def owner_budget(request):
             "money_stands": _money_stands_link(request),
         },
     )
+
+
+def _unaudited() -> str:
+    from ledger.historic.models import UNAUDITED
+
+    return UNAUDITED
 
 
 def _money_stands_link(request) -> bool:

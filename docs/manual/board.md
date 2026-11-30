@@ -129,7 +129,7 @@ PDFs are made on demand and never stored; the audit log keeps counts only.
 - **Account contacts**: authorized, view-only or tenant, added by the board or manager.
 - **Owner requests to change an account** (add a contact or owner, remove an owner, change the ownership type): approved by a board member other than the requester; deed changes need the deed date and the recorded deed (D41).
 - **Ownership transfers** (a sale): on the home's page in Homes and owners.
-- **Committees** (D114): Community info → Board and committees → a committee; members are homeowners or board members.
+- **Committees** (D114): About the community → Board and committees → a committee; members are homeowners or board members.
 
 ## Owner requests, violations and tasks
 

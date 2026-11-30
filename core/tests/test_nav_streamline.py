@@ -116,9 +116,26 @@ COMMUNITY = [
     "Documents",
     "Resolutions and policies",
     "Budget and reserves",
-    "Community info",
+    "About the community",
 ]
 CONTACT_HOME = ["My home", "My account", "My violations", "My requests"]
+
+
+def _owner_menu(home: list[str]) -> dict[str, list[str]]:
+    """The owner's grouped menu (WP-010, owner 2026-11-30) from the entries
+    the login has: Pay and account, My home, Vote and meetings, Documents,
+    More (collapsed)."""
+    pay = [i for i in ("My account", "My requests") if i in home]
+    mine = [i for i in ("My home", "My ARC requests", "My violations") if i in home]
+    return {
+        "Pay and account": pay,
+        "My home": mine,
+        "Vote and meetings": ["Voting", "Calendar", "Announcements"],
+        "Documents": ["Documents", "Resolutions and policies", "Budget and reserves"],
+        "More": ["About the community"],
+    }
+
+
 NOT_BUDGET = [c for c in COMMUNITY if c != "Budget and reserves"]
 # Budgets, Month and year close, Financial statements and the old More
 # finance pages open from the Finance overview (D89).
@@ -138,15 +155,15 @@ MAINTENANCE = ["Work orders", "Vendors", "Contracts", "Renewals"]  # Renewals: D
 # Every role's sidebar with the default features (reservations, online
 # payments and texts are off by default).
 # Help (D73) is in the first section for everyone who sees the community
-# pages; not for former owners or sysadmins.
+# pages and for sysadmins (WD-010); not for former owners.
 MENUS = {
-    "owner": {"": ["Dashboard", "Help"], "My home": MY_HOME, "Community": COMMUNITY},
-    "authorized": {"": ["Dashboard", "Help"], "My home": CONTACT_HOME, "Community": COMMUNITY},
-    "view_only": {"": ["Dashboard", "Help"], "My home": CONTACT_HOME, "Community": COMMUNITY},
+    "owner": {"": ["Dashboard", "Help"], **_owner_menu(MY_HOME)},
+    "authorized": {"": ["Dashboard", "Help"], **_owner_menu(CONTACT_HOME)},
+    "view_only": {"": ["Dashboard", "Help"], **_owner_menu(CONTACT_HOME)},
     # A tenant can only answer surveys, so Voting is named Surveys (WT-018).
+    # WD-011: the one-entry My home section is folded into the lead section.
     "tenant": {
-        "": ["Dashboard", "Help"],
-        "My home": ["My requests"],
+        "": ["Dashboard", "My requests", "Help"],
         "Community": ["Surveys" if c == "Voting" else c for c in NOT_BUDGET],
     },
     # WT-014: the former owner's one section is titled after its one page.
@@ -155,13 +172,12 @@ MENUS = {
     "board": {
         "": ["Dashboard", "My items", "Help"],
         # My reimbursements opens from the Finance overview (D95).
-        "My home": MY_HOME,
-        "Community": COMMUNITY,
+        **_owner_menu(MY_HOME),
+        # WD-007: one Requests entry; Records requests is its second tab.
         "Association": [
-            "Owner requests",
+            "Requests",
             "Architectural review",
             "Violations",
-            "Records requests",
             "Tasks and deadlines",
             "People",
             "Homes and owners",
@@ -180,10 +196,9 @@ MENUS = {
         # Calendar and Documents are drawn once, as their Board tools entries.
         "Community": [c for c in COMMUNITY if c not in ("Announcements", "Calendar", "Documents")],
         "Association": [
-            "Owner requests",
+            "Requests",
             "Architectural review",
             "Violations",
-            "Records requests",
             "Tasks and deadlines",
             "Homes and owners",
             "Paper mail",
@@ -207,8 +222,9 @@ MENUS = {
         "Finance": FINANCE,
         "Admin": ["Sysadmin activity", "Community settings"],
     },
+    # WD-010: Help for the sysadmin too.
     "sysadmin": {
-        "": ["Dashboard"],
+        "": ["Dashboard", "Help"],
         "Admin": ["System status", "Server tasks", "Invitations", "Branding"],
     },
 }
@@ -219,7 +235,7 @@ def _same_community_info(sections):
     + directory and committees by role). Where only the FAQ is open the entry
     is the FAQ itself (one-page rule); count it as Community info here."""
     return {
-        title: ["Community info" if i == "Frequently asked questions" else i for i in items]
+        title: ["About the community" if i == "Frequently asked questions" else i for i in items]
         for title, items in sections.items()
     }
 
@@ -228,8 +244,11 @@ def test_sections_are_renamed(client, board):
     sections = menu(client, board)
     assert list(sections) == [
         "",
+        "Pay and account",
         "My home",
-        "Community",
+        "Vote and meetings",
+        "Documents",
+        "More",
         "Association",
         "Maintenance",
         "Finance",
@@ -250,10 +269,9 @@ def test_sidebar_for_every_role(client, board):
 def test_board_menu_has_every_section_and_no_retired_entries(client, board):
     sections = menu(client, board)
     assert sections["Association"] == [
-        "Owner requests",
+        "Requests",
         "Architectural review",
         "Violations",
-        "Records requests",
         "Tasks and deadlines",
         "People",
         "Homes and owners",
@@ -278,9 +296,10 @@ def test_board_menu_has_every_section_and_no_retired_entries(client, board):
         "Budget",
     ):
         assert gone not in everything, gone
-    # Records requests appears once for the board; the owner side is a
-    # section of My requests (D95), and My reimbursements left the menu.
-    assert everything.count("Records requests") == 1
+    # Records requests is the second tab of Requests for the board (WD-007);
+    # the owner side is a section of My requests (D95), and My
+    # reimbursements left the menu.
+    assert everything.count("Records requests") == 0
     for gone in ("My records requests", "My reimbursements", "Notices about my home"):
         assert gone not in everything, gone
     assert len(everything) == len(set(everything)), "duplicate menu labels"
@@ -306,7 +325,8 @@ def test_former_owner_has_history_not_my_requests(client, board):
     sections = menu(client, users["former_owner"])
     assert sections == {"": ["Dashboard", "My history"]} and "My home" not in sections
     for role in ("view_only", "tenant", "authorized"):
-        assert "My requests" in menu(client, users[role])["My home"], role
+        labels = [label for items in menu(client, users[role]).values() for label in items]
+        assert "My requests" in labels, role
 
 
 # --- One visible page: link straight to it --------------------------------------------------

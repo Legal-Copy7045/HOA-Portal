@@ -215,8 +215,23 @@ def budget_action(request, pk):
                     months = budget_versions.parse_months(request.POST, "m")
                     if months is None and annual is None:
                         raise ValueError("Enter an amount.")
+                typed = {}
+                if "kind" in request.POST and not line.role:
+                    # One Category, from the list matching the Type (owner,
+                    # 2026-11-30); a value from the other list is refused.
+                    from ledger import budget_line_form
+
+                    kind = request.POST.get("kind", "")
+                    try:
+                        cat, source = budget_line_form.resolve(
+                            kind, request.POST.get("category", ""), keep=line.category
+                        )
+                    except budget_line_form.LedgerError as exc:
+                        raise budget_versions.BudgetError(str(exc)) from exc
+                    typed = {"kind": kind, "category": cat, "income_source": source}
                 budget_versions.save_line(
                     line,
+                    **typed,
                     name=request.POST.get("name"),
                     annual_cents=annual,
                     month_cents=months,
@@ -242,17 +257,28 @@ def budget_action(request, pk):
                 request, f"Balanced: {r['line'].name} changed by ${r['amount_cents'] / 100:,.2f}."
             )
         elif action == "restate":
+            policy.require(request.user, "budget.adopt")
+            from ledger import budget_line_form
+
             annual = {}
             for line in budget.lines.all():
                 raw = (request.POST.get(f"annual_{line.pk}") or "").strip()
                 if raw:
                     annual[line.pk] = parse_cents(raw)
+            line = None  # the restatement's own refusal below, not a line edit's
+            # Owner, 2026-11-30: a restatement can add lines (Type, one
+            # Category from the Type's list, Name, Annual amount); blank rows
+            # are ignored, a refused row keeps what was typed.
+            new_lines, _typed, refused = budget_line_form.parse_new_lines(request.POST)
+            if refused:
+                raise budget_versions.BudgetError("Check the new lines: nothing has been restated.")
             effective = _date(request.POST.get("effective_on"))
             if effective is None:
                 raise budget_versions.BudgetError("Enter the date the restatement takes effect.")
             budget_versions.restate(
                 budget,
                 annual=annual,
+                new_lines=new_lines,
                 resolution=_resolution(request),
                 resolution_ref=request.POST.get("resolution_ref", ""),
                 effective_on=effective,
@@ -260,7 +286,12 @@ def budget_action(request, pk):
                 actor=request.user,
                 request=request,
             )
-            messages.success(request, "Budget restated: a new version is recorded.")
+            added = ", ".join(x["name"] for x in new_lines)
+            messages.success(
+                request,
+                "Budget restated: a new version is recorded."
+                + (f" Lines added: {added}." if added else ""),
+            )
         else:
             raise Http404
     except (budget_versions.BudgetError, ValueError) as exc:
@@ -276,6 +307,30 @@ def budget_action(request, pk):
                 request,
                 "ledger/budget_detail.html",
                 _budget_detail_context(request, budget, line_forms={line.pk: typed}),
+            )
+        if action == "restate" and budget.status == "adopted":
+            # A refused restatement comes back with what was typed (forms
+            # rule); nothing was restated.
+            from ledger import budget_line_form
+            from ledger.views import _budget_detail_context
+
+            restate = {
+                "amounts": {
+                    k[len("annual_") :]: (v or "").strip()
+                    for k, v in request.POST.items()
+                    if k.startswith("annual_")
+                },
+                "resolution": request.POST.get("resolution", ""),
+                "ref": request.POST.get("resolution_ref", ""),
+                "effective_on": request.POST.get("effective_on", ""),
+                "reason": request.POST.get("reason", ""),
+                "rows": budget_line_form.parse_new_lines(request.POST)[1],
+                "error": str(exc) or "Check the amounts.",
+            }
+            return render(
+                request,
+                "ledger/budget_detail.html",
+                _budget_detail_context(request, budget, restate=restate),
             )
         messages.error(request, str(exc) or "Check the amounts.")
     return redirect("budget_detail", pk=budget.pk)

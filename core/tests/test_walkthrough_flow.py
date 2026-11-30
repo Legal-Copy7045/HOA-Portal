@@ -341,7 +341,9 @@ def test_staff_menu_opens_work_with_waiting_items(rf, w):
         labels = [i["label"] for i in board["Community"]["items"]]
         assert "Announcements" not in labels and "Documents" not in labels
     owner = sections(w["owner"])
-    assert owner["My home"]["open"] and owner["Community"]["open"]
+    # The owner's groups (D144): open, but More.
+    assert owner["My home"]["open"] and owner["Vote and meetings"]["open"]
+    assert not owner["More"]["open"]
     sysadmin = sections(w["sysadmin"])
     assert sysadmin["Admin"]["open"]  # their only work section
     assert work

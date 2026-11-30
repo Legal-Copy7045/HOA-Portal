@@ -6,7 +6,7 @@
   {% include "payments/_test_banner.html" %}
   {% interest_notice %}{# D80: the interest policy, only with the feature on #}
   {% for a in accounts %}
-    <section class="card">
+    <section class="card account-card">
       <div class="card-head"><div>{% home_title a.lot "h2" %}</div>
         <div class="balance {% if a.statement.balance > 0 %}is-due{% else %}is-clear{% endif %}">
           <div class="small muted">{% if a.statement.balance > 0 %}Amount due{% elif a.statement.balance < 0 %}Credit on account{% else %}Balance{% endif %}</div>
@@ -18,6 +18,7 @@
         <a class="btn secondary" href="{% url 'my_statement_pdf' a.lot.pk %}">{% icon "download" %} Download statement (PDF)</a>
       </div>
       {% if a.autopay_line %}<p class="autopay-line" data-testid="autopay-line"><span class="status tone-{{ a.autopay_line.tone }}">{{ a.autopay_line.chip }}</span> Automatic payments: {{ a.autopay_line.text }}{% if a.autopay_line.fix_url %} <a href="{{ a.autopay_line.fix_url }}">Fix it</a>{% endif %}</p>{% endif %}
+      {% if a.bank_processing %}<div class="bank-processing" data-testid="bank-processing">{% for b in a.bank_processing %}<p class="alert info" role="status">{% icon "info" %}<span>{% if b.automatic %}Automatic bank payment{% else %}Bank payment{% endif %} of <strong>{{ b.amount_cents|cents }}</strong> processing, started {{ b.started|date:"M j" }}. Banks usually take 3–5 business days. It shows on your account once your bank sends it.</span></p>{% endfor %}</div>{% endif %}
       {% if a.make_payment %}{% include "payments/_make_payment.html" with mp=a.make_payment %}{% endif %}
       {% include "ledger/_open_charges.html" with open_charges=a.open_charges open_before=a.open_before unapplied=a.unapplied %}
       <h3>Statement</h3>
@@ -34,14 +35,14 @@
         <tbody>{% for c in a.upcoming %}<tr><td class="nowrap muted-sm" data-label="Due">{{ c.due_on|date:"M j, Y" }}</td><td class="cell-title">{{ c.description }}{% if c.covered_by_credit %} <span class="badge tone-success">covered by credit</span>{% endif %}</td><td class="num" data-label="Amount">{{ c.amount_cents|cents }}</td></tr>{% endfor %}</tbody>
       </table></div>{% endif %}
       {% if a.online_receipts %}<h3>Online payments</h3>
-      <ul class="list small">{% for p in a.online_receipts %}<li><div class="grow">{{ p.recorded_at|date:"M j, Y" }} &middot; {{ p.total_cents|cents }} &middot; {{ p.get_method_display }}</div><a href="{% url 'payment_receipt' p.pk %}">{% icon "download" %} Receipt (PDF)</a></li>{% endfor %}</ul>{% endif %}
+      <ul class="list small online-receipts" data-testid="online-receipts">{% for p in a.online_receipts %}<li><div class="grow"><div class="receipt-when">{{ p.recorded_at|date:"M j, Y" }} &middot; {{ p.get_method_display }}</div><div class="receipt-amount" data-testid="receipt-amount"><strong>{{ p.base_cents|cents }}</strong>{% if p.surcharge_cents %} + {{ p.surcharge_cents|cents }} card surcharge{% endif %}</div></div><a class="receipt-link" href="{% url 'payment_receipt' p.pk %}">{% icon "download" %} Receipt (PDF)</a></li>{% endfor %}</ul>{% endif %}
       {% include "ledger/_checks_to_you.html" with checks=a.checks_to_you %}
       {% include "ledger/_my_plans.html" %}
       <h3>How to pay</h3>
       {% if online and a.statement.balance > 0 and a.can_pay_online %}<div class="small pay-options" data-testid="pay-options">{% for p in a.pay_options %}<div>{{ p.label }}: {% if p.fee_cents %}{{ a.statement.balance|cents }} + {{ p.fee_cents|cents }} surcharge = <strong>{{ p.total_cents|cents }}</strong>{% else %}<strong>{{ p.total_cents|cents }}</strong>{% endif %}</div>{% endfor %}<p class="muted">{{ disclosure }}</p></div>{% endif %}
       <div class="pay-by-check" data-testid="pay-by-check">
         <p>{% if online %}Or pay by check. {% endif %}Make checks payable to <strong>{{ payable_to }}</strong>{% if remit_lines %} and mail them to:{% else %}.{% endif %}</p>
-        {% if remit_lines %}<address>{% for line in remit_lines %}{{ line }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</address>{% else %}<p class="small muted">Ask the board where to send checks.</p>{% endif %}
+        {% if remit_lines %}<address>{% for line in remit_lines %}{{ line }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</address>{% else %}<p class="small muted">Ask the board where to send checks.{% if can_set_remit %} <a class="remit-setting" href="{% url 'setup_step' 'community' %}" data-testid="remit-setting-link">Set where owners mail checks</a>{% endif %}</p>{% endif %}
         <p class="small muted">Write your address on the check so the payment reaches the right account.</p>
       </div>
       {% if a.account %}<p class="small muted" data-testid="account-people-link">Account number {{ a.account.number }} · <a href="{% url 'my_lot' %}#people-{{ a.lot.pk }}">People on this account</a></p>{% endif %}

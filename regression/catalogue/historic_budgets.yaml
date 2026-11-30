@@ -1,0 +1,21 @@
+# Historic budgets on the Budgets page, the owners' year selector, actual so far on the
+# owners' Budget page, the operating tile's working and category tables by fund
+# (owner, 2026-11-30). `match` runs over "<stage>:<check>".
+- feature: "Historic budgets: every fiscal year with imported budget rows and no portal budget has a read-only 'Historic budget FYxxxx' tile marked from imported history, unaudited; it opens the budget page's grid (months, quarters, phone cards) with planned from the budget rows mapped to the chart and actual from the imported lines, signed per D139"
+  since: "0.53"
+  match: ["^unit:ledger/tests/test_historic_budgets.py::test_(historic_budget_planned_and_actual|budgets_page_shows_historic_tiles)", "^unit:ledger/tests/test_budget_grid.py::test_grids_stack_on_phones"]
+- feature: "Historic budgets: never written as a portal Budget and cannot be edited, adopted or versioned; a portal budget for the same year wins, with 'Historic figures for this year are also available' linking to the historic view; a re-imported correction shows once accepted"
+  since: "0.53"
+  match: ["^unit:ledger/tests/test_historic_budgets.py::test_(a_historic_budget_cannot_be_edited|the_portal_budget_wins|reimporting_a_corrected_package)"]
+- feature: "Historic budgets and the imported lines behind Finance insights' figures: finance readers only (owners refused), the Historic data feature switched off hides them; filters checked against known values"
+  since: "0.53"
+  match: ["^unit:ledger/tests/test_historic_budgets.py::test_(who_sees_historic_budgets|the_historic_feature_switched_off|the_working_for_owners_is_totals_only)", "^unit:core/tests/test_url_matrix.py::test_.*(historic_budget|historic_lines)"]
+- feature: "Year selector (?fy=, no script) on Where our money stands, the owners' Budget page and Finance insights: every year with figures (history, the portal's books, adopted budgets, the current year), the current year by default, anything else falls back; a past year shows its income and expenses, the full year against its budget and the reserve at its end, history marked unaudited; owners see association totals only and never how many homes are paid up"
+  since: "0.53"
+  match: ["^unit:ledger/tests/test_historic_budgets.py::test_(the_years_listed|a_past_year_shows|money_stands_with_the_selector|the_board_page_has_the_selector|who_sees_the_owner_pages|owner_finance_summary_for_a_past_year)"]
+- feature: "Owners' Budget page: each line's budget for the year, actual so far through the last complete month and the plain status of the insights' category rows, with income and expense totals; actuals from the books after go-live and the imported history before it (marked unaudited); a past year shows the full year"
+  since: "0.53"
+  match: ["^unit:ledger/tests/test_historic_budgets.py::test_(progress_from_the_books|progress_status_words|progress_for_a_past_year|owner_budget_page_shows_actual)"]
+- feature: "The operating tile shows its working (operating income, less operating expenses, less moved to or plus moved from the reserve, equals the surplus or deficit), each figure linked to its source for the board and totals only for owners; the category tables are grouped by fund with subtotals, the Operating group matching the tile"
+  since: "0.53"
+  match: ["^unit:ledger/tests/test_historic_budgets.py::test_(the_working_adds_up|transfers_in_both_directions|the_category_table_reconciles|rows_land_in_their_fund_group|one_off_income_stays|owners_see_spending_grouped)"]

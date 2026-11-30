@@ -13,7 +13,7 @@
     </div>
   </div>
 
-  {% if snapshots %}{% with s=snapshots.0 %}<div class="alert info">{% icon "info" %}<span>Latest adopted plan: <strong>reserve plan adopted {{ s.adopted_on|date:"F j, Y" }}</strong>. Owners see its summary under Community info.</span></div>{% endwith %}
+  {% if snapshots %}{% with s=snapshots.0 %}<div class="alert info">{% icon "info" %}<span>Latest adopted plan: <strong>reserve plan adopted {{ s.adopted_on|date:"F j, Y" }}</strong>. Owners see its summary under Budget and reserves.</span></div>{% endwith %}
   {% else %}<div class="alert warning">{% icon "alert" %}<span>No reserve plan has been adopted yet. Owners see nothing until the board records one as adopted.</span></div>{% endif %}
   {% if result.first_negative_year %}<div class="alert danger">{% icon "alert" %}<span>At the current contribution the reserve fund drops below zero in <strong>{{ result.first_negative_year }}</strong> (lowest {{ result.lowest_end_cents|cents }} in {{ result.lowest_year }}).</span></div>{% endif %}
 
@@ -46,7 +46,7 @@
   {% if not in_plan_count %}<p class="muted" data-testid="reserve-nothing-in-plan">No components are in the plan, so there is nothing to fund yet: add one or put one in the plan.</p>{% endif %}
   <div class="grid grid-4">
     <div class="stat"><div class="label">Percent funded today</div><div class="value">{% if result.percent_funded is None %}-{% else %}{{ result.percent_funded }}%{% endif %}</div><div class="hint">Balance compared with the fully funded balance of {{ result.fully_funded_cents|cents }}</div></div>
-    <div class="stat"><div class="label">Reserve balance</div><div class="value">{{ balance.cents|cents }}</div><div class="hint">{% if balance.source == "typed" %}Typed by the board{% elif balance.source == "letters" %}From Letters and certificates (resale certificate){% else %}Not entered yet{% endif %}{% if balance.as_of %}, as of {{ balance.as_of|short_date }}{% endif %}</div></div>
+    <div class="stat"><div class="label">Reserve balance</div><div class="value">{{ balance.cents|cents }}</div><div class="hint">{% if balance.source == "books" %}From the books (the reserve fund's cash today){% elif balance.source == "typed" %}Typed by the board{% elif balance.source == "letters" %}From Letters and certificates (resale certificate){% else %}Not entered yet{% endif %}{% if balance.as_of %}, as of {{ balance.as_of|short_date }}{% endif %}</div></div>
     <div class="stat"><div class="label">Contribution per year</div><div class="value">{{ plan.annual_contribution_cents|cents }}</div><div class="hint">Current plan setting</div></div>
     <div class="stat"><div class="label">Needed per year</div><div class="value">{{ result.needed_contribution_cents|cents }}</div><div class="hint">Smallest level amount that never goes below zero{% if lots %}; about {{ needed_per_lot_month|cents }} per home per month ({{ lots }} homes){% endif %}</div></div>
   </div>
@@ -73,13 +73,13 @@
     </div></details>
     <details class="panel"{% if open_settings %} open{% endif %}><summary>Plan settings</summary><div class="panel-body">
       {% include "partials/form_errors.html" with form=settings_form %}
-      <p class="muted small">The portal's ledger holds owner accounts only, so type the reserve fund's balance from the bank statement. Rates are percents per year, e.g. 3 or 2.5.</p>
+      <p class="muted small">{% if balance.source == "books" %}The plan starts from the books' reserve fund today; the balance typed here is used only while the books are not in use.{% else %}Type the reserve fund's balance from the bank statement and its date: the plan adds only the months after that date.{% endif %} Rates are percents per year, e.g. 3 or 2.5.</p>
       <form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="section" value="settings">{{ settings_form }}<div class="form-actions"><button type="submit">Save settings</button></div></form>
     </div></details>
   {% endif %}
 
   <h2>Year by year</h2>
-  <p class="muted small">From {{ result.inputs.start_year }} for {{ plan.horizon_years }} years, with {{ inflation|default:"0" }}% inflation and {{ interest|default:"0" }}% interest a year. Costs are today's costs raised by inflation for each year and rounded to the cent. Interest is earned on the balance at the start of each year (a balance below zero earns nothing) and rounded to the cent. Each component comes due when its years left run out, then again every useful life.</p>
+  <p class="muted small">From {{ result.inputs.start_year }} for {{ plan.horizon_years }} years{% if result.rows.0.first_month > 1 %} (the first year counts only its months after the balance's date){% endif %}, with {{ inflation|default:"0" }}% inflation and {{ interest|default:"0" }}% interest a year. Costs are today's costs raised by inflation for each year and rounded to the cent. Interest is earned on the balance at the start of each year (a balance below zero earns nothing) and rounded to the cent. Each component comes due when its years left run out, then again every useful life.</p>
   {# Components and Plan settings come first; the table shows the years that matter, the rest one tap away (WT-036). The below-zero warning stays at the top. #}
   {% if key_years %}{% include "ledger/_reserve_years.html" with rows=result.rows only_key=True table_id="key-years" %}
   {% else %}<p class="muted small" id="key-years">No replacement falls due and the balance stays above zero in every year.</p>{% endif %}

@@ -51,6 +51,12 @@ urlpatterns = [
     ),
     path("finance/budgets/", views.budgets, name="budgets"),
     path("finance/budgets/<int:pk>/", views.budget_detail, name="budget_detail"),
+    # Historic budgets (owner, 2026-11-30): read-only, from the imported history.
+    path(
+        "finance/budgets/historic/<int:fiscal_year>/",
+        views.historic_budget,
+        name="historic_budget",
+    ),
     # Reserve plan (reserves)
     path("finance/reserves/", reserve_views.reserve_plan_page, name="reserve_plan"),
     path(

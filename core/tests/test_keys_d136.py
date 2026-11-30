@@ -268,7 +268,9 @@ def test_one_sysadmin_turns_live_payments_on_and_the_board_is_told(
     assert any(other.email in (m.to + m.bcc) for m in told)
 
 
-def test_live_payments_are_refused_in_setup_mode_and_off_production(settings, monkeypatch):
+def test_live_payments_are_refused_in_setup_mode_and_off_production(settings):
+    """Real setup mode (SetupModeEvent), never a patched reader (BUG-001)."""
+    from core import setup_mode
     from payments.providers import live_allowed
 
     settings.DEPLOYMENT_STAGE = "poc"
@@ -276,13 +278,36 @@ def test_live_payments_are_refused_in_setup_mode_and_off_production(settings, mo
         "payments_live", {"PAYMENTS_LIVE_ALLOWED": "true"}, merged={}
     )
     assert any("production" in p for p in problems)
-    monkeypatch.setattr(browser_ops, "setup_mode", lambda: True)
+    assert not any("setup mode" in p for p in problems)
+    settings.DEPLOYMENT_STAGE = "production"
+    settings.PAYMENTS_LIVE_ALLOWED_ENV = "true"
+    assert live_allowed() is True
+    assert setup_mode.start() is not None and setup_mode.on()
+    assert browser_ops.setup_mode() is True
     problems = credential_checks.validate(
         "payments_live", {"PAYMENTS_LIVE_ALLOWED": "true"}, merged={}
     )
     assert any("setup mode" in p for p in problems)
-    settings.PAYMENTS_LIVE_ALLOWED_ENV = "true"
-    assert live_allowed() is False  # setup mode wins over everything
+    assert live_allowed() is False  # setup mode wins over everything, the .env too
+
+
+def test_saving_allow_live_payments_is_refused_in_setup_mode(client, admin, settings, fake_tests):
+    """The page refuses the payments_live save while setup mode is on, even for
+    a sysadmin board member with a fresh second factor (EXP-001)."""
+    from core import setup_mode
+
+    settings.DEPLOYMENT_STAGE = "production"
+    settings.PAYMENTS_LIVE_ALLOWED = False
+    settings.PAYMENTS_LIVE_ALLOWED_ENV = ""
+    setup_mode.start()
+    _mfa(client, admin)
+    data = {**CHECK, "action": "save", "PAYMENTS_LIVE_ALLOWED": "true", "confirm": "on"}
+    response = client.post(reverse("keys_service", args=["payments_live"]), data, follow=True)
+    assert "setup mode" in response.content.decode()
+    assert not CredentialChange.objects.filter(service="payments_live").exists()
+    with pytest.raises(credentials.CredentialError, match="setup mode"):
+        credentials.save(admin, "payments_live", {"PAYMENTS_LIVE_ALLOWED": "true"})
+    assert not CredentialChange.objects.filter(service="payments_live").exists()
 
 
 def test_the_env_setting_is_a_hard_override_only_when_set(settings, monkeypatch):

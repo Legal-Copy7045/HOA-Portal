@@ -334,6 +334,31 @@ def _check_meeting_open(meeting) -> None:
         raise AgendaError("Items can be added only to a meeting that is still scheduled.")
 
 
+OPEN_MEETING_WORDS = (
+    "{kind} is decided only at a meeting owners may attend (governing rule): put it on a "
+    "board meeting, not an executive session."
+)
+
+
+def meeting_kinds_for(item=None, *, kind: str | None = None) -> list[str]:
+    """The meeting kinds an item may go on: a board meeting; a private item
+    also an executive session, unless its kind is one the governing rule
+    keeps for a meeting owners may attend (``open_meeting_kinds``). A board
+    meeting with a board-only executive part is still an open meeting."""
+    kind = kind if kind is not None else getattr(item, "kind", "")
+    kinds = [MeetingKind.BOARD]
+    if item is not None and item.private and kind not in open_meeting_kinds():
+        kinds.append(MeetingKind.EXECUTIVE)
+    return kinds
+
+
+def refuse_closed_meeting(kind: str, meeting) -> None:
+    """An open-meeting kind never goes on an executive session."""
+    executive = meeting is not None and meeting.kind == MeetingKind.EXECUTIVE
+    if executive and kind in open_meeting_kinds():
+        raise AgendaError(OPEN_MEETING_WORDS.format(kind=kind_label(kind)))
+
+
 def add_item(
     *,
     title: str,
@@ -362,6 +387,7 @@ def add_item(
         raise AgendaError("Choose what kind of item it is.")
     if meeting is not None:
         _check_meeting_open(meeting)
+        refuse_closed_meeting(kind, meeting)
     locked = subject_lot is not None
     if locked and not private:
         private, private_topic = True, private_topic or "personnel"
@@ -785,9 +811,7 @@ def draft_motion(item) -> str:
 
 
 def next_board_meeting(item=None):
-    kinds = [MeetingKind.BOARD]
-    if item is not None and item.private:
-        kinds.append(MeetingKind.EXECUTIVE)
+    kinds = meeting_kinds_for(item)
     return (
         Meeting.objects.filter(
             kind__in=kinds, status=MeetingStatus.SCHEDULED, starts_at__gt=timezone.now()
@@ -941,6 +965,7 @@ def _send_to_meeting(item, text, meeting, actor, request):
         raise AgendaError("Choose a board meeting.")
     if meeting.kind == MeetingKind.EXECUTIVE and not item.private:
         raise AgendaError("A public item goes on an open board meeting, not an executive session.")
+    refuse_closed_meeting(item.kind, meeting)
     _check_meeting_open(meeting)
     with transaction.atomic():
         _items().filter(pk=item.pk).update(

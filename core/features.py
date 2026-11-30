@@ -367,6 +367,8 @@ FEATURES: list[Feature] = [
             "historic_correction_decide",
             "historic_template",
             "historic_howto",
+            "historic_budget",
+            "historic_lines",
         },
     ),
     _f(

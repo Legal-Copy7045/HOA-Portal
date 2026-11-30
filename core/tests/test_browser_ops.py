@@ -242,12 +242,77 @@ def test_alone_when_nobody_else_could_approve_and_recorded(client, admin):
     assert decision.alone and decision.by == admin and decision.decision == "approve"
 
 
-def test_setup_mode_lets_one_board_member_approve_alone(client, admin, board2, monkeypatch):
-    monkeypatch.setattr(browser_ops, "setup_mode", lambda: True)
+def test_setup_mode_reads_the_real_setup_mode():
+    """BUG-001: browser_ops.setup_mode() is core.setup_mode.on(), nothing else."""
+    from core import setup_mode
+
+    assert browser_ops.setup_mode() is False
+    setup_mode.start()
+    assert setup_mode.on() and browser_ops.setup_mode() is True
+
+
+def test_setup_mode_lets_one_board_member_approve_alone(client, admin, board2):
+    """Real setup mode (D112): a board member with a fresh second factor
+    completes a guarded server task alone, recorded as approved alone, and the
+    board is told why."""
+    from django.core import mail
+
+    from core import setup_mode
+
+    setup_mode.start()
     _mfa(client, admin)
+    mail.outbox.clear()
     client.post(reverse("server_secret", args=["rotate_kek"]), {"confirm": "ROTATE"})
     task = HostTask.objects.get()
     assert task.state == State.REQUESTED and HostTaskDecision.objects.get(task=task).alone
+    assert setup_mode.approved_alone(task, "server_task")
+    assert AuditEvent.objects.filter(action="setup_mode.approved_alone").exists()
+    told = [m for m in mail.outbox if "Server task: Rotate the key-encryption key" in m.subject]
+    assert told and "the portal is in setup mode" in told[0].body
+
+
+def test_setup_mode_alone_needs_a_fresh_factor(admin, board2, rf):
+    """In setup mode a factor older than 5 minutes (D112 sensitive) does not
+    let one person complete it alone: it waits for a second board member."""
+    from core import setup_mode
+
+    setup_mode.start()
+    stale = _fresh_request(rf, admin)
+    stale.session["account_authentication_methods"][0]["at"] = time.time() - 6 * 60
+    assert not browser_ops.approves_alone(admin, stale)
+    assert browser_ops.approves_alone(admin, _fresh_request(rf, admin))
+    assert not browser_ops.approves_alone(admin)  # no request, no fresh factor
+
+
+def test_setup_mode_alone_is_for_board_members_only(rf, board2):
+    """A sysadmin who is not on the board waits for a board member, even in
+    setup mode with a fresh factor."""
+    from core import setup_mode
+
+    setup_mode.start()
+    sysadmin = _with_mfa(make_member(roles=[Role.SYSADMIN]))
+    assert not browser_ops.alone_in_setup_mode(sysadmin, _fresh_request(rf, sysadmin))
+    assert not browser_ops.approves_alone(sysadmin, _fresh_request(rf, sysadmin))
+
+
+def test_outside_setup_mode_a_second_board_member_is_needed(admin, board2, rf):
+    task = browser_ops.request(
+        admin, Kind.ROTATE_KEK, request=_fresh_request(rf, admin), confirmation="ROTATE"
+    )
+    assert task.state == State.APPROVAL
+    assert not HostTaskDecision.objects.filter(task=task).exists()
+
+
+def test_board_notices_are_never_held_in_a_digest(admin, board2, rf, monkeypatch):
+    """BUG-003: approval requests and 'went ahead alone' notices are urgent."""
+    from comms import notify
+
+    calls = []
+    monkeypatch.setattr(notify, "mail_board", lambda *a, **k: calls.append(k) or 1)
+    browser_ops.request(
+        admin, Kind.ROTATE_KEK, request=_fresh_request(rf, admin), confirmation="ROTATE"
+    )
+    assert calls and all(k.get("urgent") is True for k in calls)
 
 
 def test_an_unapproved_request_lapses(admin, board2, rf):
@@ -519,6 +584,9 @@ def test_kit_needs_a_second_board_member_outside_setup_mode(client, admin, board
 
 
 def test_restore_from_a_kit_end_to_end_with_a_fake_agent(client, admin, rf, agent_key):
+    from core import setup_mode
+
+    setup_mode.start()  # a new server (EXP-002)
     note = ss.kit_note({"made": "2026-11-29T10:00Z"}, "TESTONLYbackupkey" * 4, "TESTONLYkek" * 4)
     armored = ss.encrypt_kit(note, PASSPHRASE, "2026-11-29T10:00Z")
     _mfa(client, admin)
@@ -545,6 +613,9 @@ def test_restore_from_a_kit_end_to_end_with_a_fake_agent(client, admin, rf, agen
 def test_restore_refuses_a_file_that_is_not_a_kit(client, admin, agent_key):
     from django.core.files.uploadedfile import SimpleUploadedFile
 
+    from core import setup_mode
+
+    setup_mode.start()
     _mfa(client, admin)
     client.post(
         reverse("recovery_kit_restore"),
@@ -555,6 +626,144 @@ def test_restore_refuses_a_file_that_is_not_a_kit(client, admin, agent_key):
         },
     )
     assert not HostTask.objects.exists()
+
+
+BACKUP_KEY = "TESTONLYbackupkey" * 4  # nosec B105 - fictional
+KIT_KEK = "TESTONLYkitkek00" * 4  # nosec B105 - fictional
+READ = {
+    "BACKUP_S3_READ_BUCKET": "oak-backups",
+    "BACKUP_S3_READ_ENDPOINT_URL": "https://kit-endpoint.example.com",
+    "BACKUP_S3_READ_REGION": "auto",
+    "BACKUP_S3_READ_ACCESS_KEY_ID": "TESTONLYreadkey1",
+    "BACKUP_S3_READ_SECRET_ACCESS_KEY": "TESTONLYreadsecret000",  # nosec B105 - fictional
+}
+
+
+def _kit(ids=True):
+    note = ss.kit_note({"made": "2026-11-29T10:00Z"}, BACKUP_KEY, KIT_KEK, READ)
+    stated = ss.kit_ids(BACKUP_KEY, KIT_KEK, READ) if ids else ""
+    return ss.encrypt_kit(note, PASSPHRASE, "2026-11-29T10:00Z", stated)
+
+
+def _upload(client, armored):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    return client.post(
+        reverse("recovery_kit_restore"),
+        {
+            "kit": SimpleUploadedFile("kit.txt", armored.encode()),
+            "passphrase": PASSPHRASE,
+            "confirm": "RESTORE",
+        },
+        follow=True,
+    )
+
+
+def test_restore_from_a_kit_is_refused_on_a_server_already_set_up(client, admin, rf, agent_key):
+    """EXP-002: no setup mode (an upgraded server) or setup complete: the page
+    offers no form, a post asks for nothing, and the service refuses."""
+    from core import recovery_kit, setup_mode
+
+    _mfa(client, admin)
+    page = client.get(reverse("recovery_kit_restore")).content.decode()
+    assert 'data-testid="restore-not-new"' in page and 'name="passphrase"' not in page
+    response = _upload(client, _kit())
+    assert "only for a new server" in response.content.decode()
+    assert not HostTask.objects.exists()
+    with pytest.raises(host_tasks.HostTaskRefused, match="only for a new server"):
+        browser_ops.request(
+            admin,
+            Kind.RESTORE_KIT,
+            request=_fresh_request(rf, admin),
+            confirmation="RESTORE",
+            sealed_input="v1:x",
+            payload=_kit(),
+        )
+    setup_mode.start()
+    setup_mode.mark_complete_for_demo()  # setup complete: never new again
+    assert not recovery_kit.server_is_new()
+    assert recovery_kit.restore_problem() == recovery_kit.NOT_NEW_WORDS
+
+
+def test_kit_restore_approval_is_refused_once_the_server_is_set_up(
+    client, admin, board2, agent_key, settings
+):
+    """Asked for on a new server (waiting for board2: admin is no board member
+    with a fresh check here, so not alone), then setup ended: approval refused."""
+    from core import setup_mode
+    from core.models import SetupModeEvent
+
+    setup_mode.start()
+    sysadmin = _with_mfa(make_member(roles=[Role.SYSADMIN]))
+    _mfa(client, sysadmin)
+    _upload(client, _kit())
+    task = HostTask.objects.get()
+    assert task.state == State.APPROVAL
+    SetupModeEvent.objects.create(kind=SetupModeEvent.Kind.ENDED_EARLY, reason="test")
+    _mfa(client, board2)
+    page = client.get(reverse("host_task_detail", args=[task.pk])).content.decode()
+    assert "only for a new server" in page
+    client.post(reverse("host_task_detail", args=[task.pk]), {"action": "approve"})
+    task.refresh_from_db()
+    assert task.state == State.APPROVAL
+    assert not HostTaskDecision.objects.filter(task=task, decision="approve").exists()
+
+
+def test_the_approver_sees_what_a_kit_restore_would_replace(
+    client, admin, board2, agent_key, settings
+):
+    """EXP-002: the backup key and KEK ids, now and from the kit, and the
+    off-site endpoint host; never a key."""
+    from core import recovery_kit, setup_mode
+
+    settings.CREDENTIALS_KEK = "TESTONLYserverkek" * 3
+    UpdateStatus.objects.filter(pk=1).update(host_security={"backup_key_id": "0123456789abcdef"})
+    setup_mode.start()
+    sysadmin = _with_mfa(make_member(roles=[Role.SYSADMIN]))
+    _mfa(client, sysadmin)
+    _upload(client, _kit())
+    task = HostTask.objects.get()
+    _mfa(client, board2)
+    page = client.get(reverse("host_task_detail", args=[task.pk])).content.decode()
+    assert 'data-testid="kit-replaces"' in page
+    assert "0123456789abcdef" in page and ss.key_id(BACKUP_KEY) in page
+    assert recovery_kit.key_id(settings.CREDENTIALS_KEK) in page and ss.key_id(KIT_KEK) in page
+    assert "kit-endpoint.example.com" in page
+    assert BACKUP_KEY not in page and KIT_KEK not in page and settings.CREDENTIALS_KEK not in page
+    # An older kit states no ids: the page says so.
+    HostTask.objects.filter(pk=task.pk).update(payload=_kit(ids=False))
+    page = client.get(reverse("host_task_detail", args=[task.pk])).content.decode()
+    assert "not stated (a kit made before 0.52.1)" in page
+
+
+def test_web_and_agent_key_ids_agree():
+    from core import recovery_kit
+
+    for value in (BACKUP_KEY, KIT_KEK, " padded\n"):
+        assert recovery_kit.key_id(value) == ss.key_id(value)
+    assert recovery_kit.kit_ids(_kit()) == {
+        "backup": ss.key_id(BACKUP_KEY),
+        "kek": ss.key_id(KIT_KEK),
+        "endpoint": "kit-endpoint.example.com",
+    }
+    assert recovery_kit.kit_ids(_kit(ids=False)) is None
+
+
+def test_the_agent_refuses_a_kit_whose_stated_ids_are_not_its_keys():
+    """A kit's ids are authenticated (associated data) and kit-open checks
+    them against the keys inside, so the approver's view cannot be faked."""
+    note = ss.kit_note({"made": "2026-11-29T10:00Z"}, BACKUP_KEY, KIT_KEK, READ)
+    lying = ss.kit_ids("TESTONLYotherbackup" * 3, KIT_KEK, READ)
+    armored = ss.encrypt_kit(note, PASSPHRASE, "2026-11-29T10:00Z", lying)
+    note2, ids = ss.open_kit(armored, PASSPHRASE)
+    with pytest.raises(ss.Refused, match="do not match"):
+        ss.check_ids(ids, ss.kit_secrets(note2))
+    # A header line changed after the fact fails the authentication.
+    tampered = _kit().replace("endpoint=kit-endpoint.example.com", "endpoint=none")
+    with pytest.raises(ss.Refused, match="changed"):
+        ss.open_kit(tampered, PASSPHRASE)
+    good_note, good_ids = ss.open_kit(_kit(), PASSPHRASE)
+    ss.check_ids(good_ids, ss.kit_secrets(good_note))  # the true ids pass
 
 
 # --- The setup wizard's last step ---------------------------------------------------

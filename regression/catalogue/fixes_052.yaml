@@ -1,0 +1,44 @@
+# Fixes from the 0.52.0 full check (bugs, claims, exposure and both walkthroughs).
+# `match` runs over "<stage>:<check>".
+- feature: "Setup mode is read from core.setup_mode.on() everywhere (BUG-001, SEC-001, EXP-001): with real setup mode on, live payments are never allowed (the .env override too), saving Allow live payments is refused on the page and in the service, a one-time checkout with a live key or in production is refused with nothing recorded, and a guarded server task completes alone only for a board member with a fresh second factor (5 minutes), recorded as approved alone"
+  since: "0.53"
+  match: ["^unit:core/tests/test_browser_ops\\.py::test_setup_mode_", "^unit:core/tests/test_browser_ops\\.py::test_outside_setup_mode_a_second_board_member_is_needed", "^unit:core/tests/test_keys_d136\\.py::test_live_payments_are_refused_in_setup_mode_and_off_production", "^unit:core/tests/test_keys_d136\\.py::test_saving_allow_live_payments_is_refused_in_setup_mode", "^unit:payments/tests/test_make_payment\\.py::test_one_time_checkout_refuses_real_money_in_setup_mode"]
+- feature: "Server-task approval requests and 'went ahead alone' notices are urgent board mail, never held in a digest (BUG-003)"
+  since: "0.53"
+  match: ["^unit:core/tests/test_browser_ops\\.py::test_board_notices_are_never_held_in_a_digest"]
+- feature: "An invoice's fund and period covered cannot change once a board member has approved it, even while it awaits another approval; the invoice page stops offering the form (BUG-002)"
+  since: "0.53"
+  match: ["^unit:ledger/tests/test_accrual_basis\\.py::test_fund_and_period_cannot_change_once_a_first_approval_is_recorded"]
+- feature: "Unticking Show my name and street on a review edit hides the name at once from residents, before the board decides and after a decline; the board still sees who (BUG-004)"
+  since: "0.53"
+  match: ["^unit:community/tests/test_vendor_reviews\\.py::test_unticking_show_my_name_hides_it_at_once"]
+- feature: "A typed one-time payment is limited to the balance due or a year of dues less the credit already on the account; a full year of credit is refused in plain words, on the form and at checkout (BUG-005)"
+  since: "0.53"
+  match: ["^unit:payments/tests/test_make_payment\\.py::test_the_year_ahead_limit_subtracts_credit", "^unit:payments/tests/test_make_payment\\.py::test_a_full_year_of_credit_refuses_more"]
+- feature: "Restore from a recovery kit only on a new server (EXP-002): refused in the portal (no form, the request and the approval refused) and by the agent unless the server is still in initial setup mode; the approval page shows the backup key and CREDENTIALS_KEK ids and the off-site endpoint host, now and from the kit, never a key; a kit's stated ids are authenticated and must match its keys"
+  since: "0.53"
+  match: ["^unit:core/tests/test_browser_ops\\.py::test_restore_from_a_kit_is_refused_on_a_server_already_set_up", "^unit:core/tests/test_browser_ops\\.py::test_kit_restore_approval_is_refused_once_the_server_is_set_up", "^unit:core/tests/test_browser_ops\\.py::test_the_approver_sees_what_a_kit_restore_would_replace", "^unit:core/tests/test_browser_ops\\.py::test_web_and_agent_key_ids_agree", "^unit:core/tests/test_browser_ops\\.py::test_the_agent_refuses_a_kit_whose_stated_ids_are_not_its_keys", "^unit:core/tests/test_browser_ops_agent\\.py::test_restore_kit_is_refused_on_a_server_already_set_up", "^unit:core/tests/test_browser_ops_agent\\.py::test_restore_kit_runs_when_setup_mode_was_entered_again", "^unit:core/tests/test_browser_ops_agent\\.py::test_the_backup_key_id_is_published_never_the_key", "^unit:core/tests/test_host_tasks_agent\\.py::test_restore_kit_is_refused_by_the_agent", "^unit:core/tests/test_host_tasks_agent\\.py::test_restore_kit_passes_the_new_server_check", "^unit:core/tests/test_host_tasks_agent\\.py::test_the_new_server_check_reads"]
+- feature: "The encrypted recovery kit goes back to the database on psql's stdin (COPY), never as a command-line value (EXP-003)"
+  since: "0.53"
+  match: ["^unit:core/tests/test_browser_ops_agent\\.py::test_a_recovery_kit_goes_back_as_ciphertext"]
+- feature: "The agent's sealing key is replaced after each task that opened sealed input, once no other request holds input sealed to it, and its new public half published; host backups never cover it (EXP-004)"
+  since: "0.53"
+  match: ["^unit:core/tests/test_browser_ops_agent\\.py::test_the_sealing_key_is_replaced_after_a_sealed_task", "^unit:core/tests/test_browser_ops_agent\\.py::test_the_key_is_kept_while_another_request_holds_sealed_input", "^unit:core/tests/test_browser_ops_agent\\.py::test_host_backups_never_cover_the_agent_key"]
+- feature: "The Dockerfile's base image is pinned tag@sha256 (the multi-platform index digest), like the compose images (SEC-002)"
+  since: "0.53"
+  match: ["^unit:core/tests/test_image_pins\\.py::test_the_app_image_base_is_pinned_by_digest"]
+- feature: "Phone layout (0.52.0 walkthrough): a review's full-size photo opens on a page that fits it to the screen (WP-001); code and long tokens in cards wrap (WP-002); dashboard titles are 40px tap targets and Where our money stands is a button (WP-003); the dashboard's label and value pairs stack below 480px (WP-006)"
+  since: "0.53"
+  match: ["^unit:community/tests/test_vendor_review_photos\\.py::test_the_full_size_photo_opens_on_a_page_that_fits_the_screen", "^unit:community/tests/test_vendor_review_photos\\.py::test_thumbnails_with_alt_text_and_a_link_to_the_full_size", "^unit:core/tests/test_walkthrough_052_layout\\.py::"]
+- feature: "Navigation (0.52.0 walkthrough): the board dashboard shows Decisions waiting for you (n) in sight and the effort task clicks it (WP-013, WD-001); staff sections with own counts start open on desktop only (WD-006); Settings has its tiles first and the steps folded (WD-019); the Finance overview has no tab strip (WD-002); a home's page and its account page have distinct headings and link to each other (WD-008); Incidents links back to System status and has a tile there, the sysadmin has Help, and the walkthrough expects re-authentication on sensitive server pages (WD-010); the tenant's menu is flat (WD-011); Board tools say Manage announcements, Manage calendar and Manage documents, headings to match (WD-003)"
+  since: "0.53"
+  match: ["^unit:core/tests/test_walkthrough_052_nav\\.py::", "^unit:core/tests/test_nav_streamline\\.py::test_sidebar_for_every_role", "^unit:community/tests/test_setup_wizard\\.py::test_settings_hub_offers_community_setup_to_the_board"]
+- feature: "D144 (owner 2026-11-30): the board's and manager's Requests is one entry with two tabs, Questions and problems and Records requests, one combined count, each list keeping its own rules and address (WD-007); the owner's menu is grouped Pay and account, My home, Vote and meetings, Documents and More (collapsed), with Community info named About the community, built from the same entries so contacts see what they saw and nothing is dropped; tenants keep the flat menu, former owners My history (WP-010)"
+  since: "0.53"
+  match: ["^unit:core/tests/test_owner_decisions_d144\\.py::", "^unit:core/tests/test_nav_streamline\\.py::test_sidebar_for_every_role", "^unit:core/tests/test_nav_streamline\\.py::test_sections_are_renamed"]
+- feature: "Send for board approval offers only meetings that start later than now, names a scheduled meeting it left out with why (already started, or an executive session), and never offers or accepts an executive session for an item the governing rule keeps for a meeting owners may attend (owner's report 2026-11-30)"
+  since: "0.53"
+  match: ["^unit:governance/tests/test_agenda_meeting_picker\\.py::"]
+- feature: "The default chart names each account number once across the owner-account lines, the books' categories and the standard expense lines (Insurance is 5300 everywhere; owner's report 2026-11-30)"
+  since: "0.53"
+  match: ["^unit:ledger/tests/test_chart_codes\\.py::"]

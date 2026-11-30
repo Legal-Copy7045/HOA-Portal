@@ -9,6 +9,7 @@
     {% for t, prepare in tile_pairs %}{% include "ledger/_budget_tile.html" with t=t prepare=prepare %}{% endfor %}
   </div>
   {% if later %}<section class="card"><h2>Later years</h2><div class="grid grid-2">{% for t in later %}{% include "ledger/_budget_tile.html" with t=t %}{% endfor %}</div></section>{% endif %}
+  {% if historic %}<section class="card" data-testid="historic-budgets"><h2>Historic budgets</h2><p class="small muted">From imported history (management company reports), unaudited and read-only: they cannot be edited, adopted or versioned. A year with a portal budget shows the portal one.</p><div class="grid grid-2">{% for t in historic %}{% include "ledger/_historic_budget_tile.html" with t=t %}{% endfor %}</div></section>{% endif %}
   {% if past %}<details class="panel" data-testid="past-budgets"><summary>Past budgets ({{ past|length }})</summary><div class="panel-body grid grid-2">{% for t in past %}{% include "ledger/_budget_tile.html" with t=t %}{% endfor %}</div></details>{% endif %}
   {% if can_draft %}<details class="panel" data-testid="other-year"><summary>Other year…</summary><div class="panel-body"><p class="small muted">For an unusual year only (a short first year, a missing past year). Next year's budget is started from its tile above.</p><form method="post" class="inline-form">{% csrf_token %}<div><label for="fy">Empty budget for fiscal year</label><input id="fy" name="fiscal_year" inputmode="numeric" size="6"></div><button type="submit" class="secondary">Create</button></form></div></details>{% endif %}
 {% endblock %}

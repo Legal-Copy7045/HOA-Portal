@@ -1,0 +1,15 @@
+# Board -> People shows what each person owns and the roles they hold
+# (owner request, 2026-11-30): Homes and Roles columns, a role filter with
+# counts, the same card on the person page, scoped and in fixed queries.
+- feature: "People list Homes and Roles: homes owned now linked by address, contact, view-only, tenant and former-owner homes labelled; role chips with the existing names (Owner muted; board member with office, committee member with committee, manager, auditor, sysadmin in the board purple; contacts, tenants and former owners neutral) for an owner, co-owner, officer, committee member, manager, contacts, tenant and former owner; the person page shows the same near the top"
+  since: "0.53"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:community/tests/test_people_homes_roles.py::test_(homes_and_roles_render|subtitle_names|person_page_shows)"]
+- feature: "People role filter (?role=): All, Other roles, Owners, Board, Committees, Managers and staff, Contacts and tenants, Former owners, each with its count, combined with the name, email or address search, inside the swap region"
+  since: "0.53"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:community/tests/test_people_homes_roles.py::test_role_filter"]
+- feature: "People homes and roles in a fixed number of scoped queries (no query per person, about 20 more people add none); the page stays board only (owners, tenants, committee members, the manager, auditor and sysadmin refused) and summaries never reach outside the viewer's scope"
+  since: "0.53"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:community/tests/test_people_homes_roles.py::test_(query_count|homes_and_roles_take|people_stays_board_only|summaries_are_scoped)"]

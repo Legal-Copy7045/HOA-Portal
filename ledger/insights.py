@@ -47,6 +47,28 @@ class Month:
     expense: dict = field(default_factory=lambda: defaultdict(int))
     income_fund: dict = field(default_factory=lambda: dict.fromkeys(FUNDS, 0))
     expense_fund: dict = field(default_factory=lambda: dict.fromkeys(FUNDS, 0))
+    # Income and expenses by fund and account (owner, 2026-11-30): the
+    # category tables group their rows by fund, so the Operating group adds
+    # up to the operating tile and reserve income is never read as operating.
+    income_by: dict = field(default_factory=lambda: {f: defaultdict(int) for f in FUNDS})
+    expense_by: dict = field(default_factory=lambda: {f: defaultdict(int) for f in FUNDS})
+
+    @property
+    def income_op(self) -> dict:
+        return self.income_by["operating"]
+
+    @property
+    def income_res(self) -> dict:
+        return self.income_by["reserve"]
+
+    @property
+    def expense_op(self) -> dict:
+        return self.expense_by["operating"]
+
+    @property
+    def expense_res(self) -> dict:
+        return self.expense_by["reserve"]
+
     to_reserve: int = 0  # net transfers into the reserve fund
     closing: dict = field(default_factory=lambda: dict.fromkeys(FUNDS))
     collections: dict | None = None
@@ -113,11 +135,17 @@ def historic_months() -> dict[datetime.date, Month]:
         m = at(day)
         amount, fund, kind = v["amount"], v.get("fund"), v.get("kind")
         if kind == "income":
-            m.income[services.account_for(v, maps)] += amount
+            account = services.account_for(v, maps)
+            m.income[account] += amount
             m.income_fund[fund] += amount
+            if fund in FUNDS:
+                m.income_by[fund][account] += amount
         elif kind == "expense":
-            m.expense[services.account_for(v, maps)] += amount
+            account = services.account_for(v, maps)
+            m.expense[account] += amount
             m.expense_fund[fund] += amount
+            if fund in FUNDS:
+                m.expense_by[fund][account] += amount
         elif fund == "reserve":
             m.to_reserve += amount if kind == "transfer_in" else -amount
     for v in services.current_values("balances"):
@@ -214,10 +242,12 @@ def live_months(first: datetime.date, last: datetime.date) -> dict[datetime.date
                 m.income[account] += -net
                 if fund in m.income_fund:
                     m.income_fund[fund] += -net
+                    m.income_by[fund][account] += -net
             elif kind == EXPENSE:
                 m.expense[account] += net
                 if fund in m.expense_fund:
                     m.expense_fund[fund] += net
+                    m.expense_by[fund][account] += net
             elif kind == EQUITY and account == TRANSFER_ACCOUNT and fund == "reserve":
                 m.to_reserve += -net
             if account in cash and fund in running:
@@ -263,13 +293,6 @@ def first_month_with_data() -> datetime.date | None:
 # --- Budgets ---------------------------------------------------------------------------------
 
 
-def _spread(annual: int) -> list[int]:
-    base = annual // 12
-    out = [base] * 12
-    out[-1] += annual - base * 12
-    return out
-
-
 def budget(fiscal_year: int) -> dict:
     """The year's budget by account and fiscal month: the portal's adopted
     budget, else the historic layer's budget rows. ``{"source", "income":
@@ -279,9 +302,7 @@ def budget(fiscal_year: int) -> dict:
     monthly figures come from ``BudgetLine.monthly_cents()``, where the
     monthly phasing lands; when budgets gain versions, read the adopted
     version here."""
-    from ledger.books import periods
     from ledger.books.statements import _budget_account
-    from ledger.historic import services
     from ledger.models import AccountingSetup, Budget, BudgetStatus
 
     out = {
@@ -300,20 +321,16 @@ def budget(fiscal_year: int) -> dict:
                 row[i] += v
         out["source"] = LIVE
         return out
-    keys = periods.year_months(fiscal_year)
-    index = {int(k[5:7]): i for i, k in enumerate(keys)}
-    maps = services.mapping()
+    from ledger.historic import budgets as historic_budgets
+
     found = False
-    for v in services.current_values("budgets"):
-        if v.get("fiscal_year") != fiscal_year or v.get("kind") not in ("income", "expense"):
+    for (kind, account), values in historic_budgets.planned(fiscal_year).items():
+        if kind not in ("income", "expense"):
             continue
         found = True
-        row = out[v["kind"]][services.account_for(v, maps)]
-        if v.get("month"):
-            row[index[v["month"]]] += v["amount"]
-        else:
-            for i, x in enumerate(_spread(v["amount"])):
-                row[i] += x
+        row = out[kind][account]
+        for i, v in enumerate(values):
+            row[i] += v
     out["source"] = HISTORIC if found else None
     return out
 
@@ -372,6 +389,105 @@ def _fiscal(today: datetime.date):
     keys = periods.year_months(fy)
     done = [pk.parse_month(k) for k in keys if pk.parse_month(k) <= last]
     return fy, done
+
+
+# --- Which year is shown (owner, 2026-11-30: "Homeowners should be able to change which
+# year they're looking at") ---------------------------------------------------------------------
+
+
+def current_year(today: datetime.date | None = None) -> int:
+    """The year the pages show by default: the fiscal year of the last
+    complete month (as ``_fiscal``)."""
+    return _fiscal(today or timezone.localdate())[0]
+
+
+def available_years(today: datetime.date | None = None) -> list[int]:
+    """Every fiscal year with figures, newest first: the historic layer's
+    months and budgets, the portal's books from go-live, adopted portal
+    budgets, and the current year. Never a year after the current one."""
+    from ledger.books import periods
+    from ledger.historic import budgets as historic_budgets
+    from ledger.historic.models import HistoricRecord
+    from ledger.models import Budget, BudgetStatus
+
+    today = today or timezone.localdate()
+    current = current_year(today)
+    found = {current, *historic_budgets.years()}
+    for month in (
+        HistoricRecord.objects.filter(month__isnull=False)
+        .values_list("month", flat=True)
+        .distinct()
+    ):
+        found.add(periods.fiscal_year_of(month))
+    start = go_live()
+    if start is not None:
+        found.update(range(periods.fiscal_year_of(start), current + 1))
+    found.update(
+        Budget.objects.filter(status=BudgetStatus.ADOPTED).values_list("fiscal_year", flat=True)
+    )
+    return sorted((y for y in found if y <= current), reverse=True)
+
+
+def choose_year(value, today: datetime.date | None = None) -> int:
+    """``?fy=`` checked against the years with figures; anything else (empty,
+    not a number, a year without figures, a later year) is the current year."""
+    current = current_year(today)
+    try:
+        year = int(str(value or "").strip())
+    except ValueError:
+        return current
+    return year if year in available_years(today) else current
+
+
+def year_choices(selected: int, today: datetime.date | None = None) -> list[dict]:
+    """The selector's options: each year, whether it is shown, and a label
+    that says when its figures are unaudited history."""
+    from ledger.books import periods
+
+    current = current_year(today)
+    start = go_live()
+    live_from = periods.fiscal_year_of(start) if start else None
+    out = []
+    for year in available_years(today):
+        note = ""
+        if year == current:
+            note = "this year"
+        elif live_from is None or year < live_from:
+            note = "unaudited history"
+        out.append(
+            {
+                "year": year,
+                "selected": year == selected,
+                "label": f"FY{year}" + (f" ({note})" if note else ""),
+            }
+        )
+    return out
+
+
+def _year_end_funds(done: list[datetime.date], by_day: dict):
+    """The operating and reserve balances at the end of a past year: the
+    last month of the year with balances (historic or the books)."""
+    from ledger import owner_finance
+
+    month = next(
+        (
+            by_day[d]
+            for d in reversed(done)
+            if d in by_day and any(v is not None for v in by_day[d].closing.values())
+        ),
+        None,
+    )
+    as_of = pk.next_month(month.month if month else done[-1]) - datetime.timedelta(days=1)
+    funds = owner_finance.Funds(
+        operating=(month.closing["operating"] or 0) if month else 0,
+        reserve=(month.closing["reserve"] or 0) if month else 0,
+        as_of=as_of,
+        closed=True,
+        reserve_target=None,
+        percent_funded=None,
+        plan_adopted_on=None,
+    )
+    return funds, (month.source if month else None)
 
 
 def _reserve_minimum() -> int | None:
@@ -488,11 +604,37 @@ def _years(series: list[Month]) -> list[dict]:
     return out
 
 
-def _category_rows(fy_months: list[Month], plan: dict, done: int, kind: str) -> list[dict]:
+def status_for(kind: str, actual: int, ytd: int, annual: int) -> str:
+    """The plain status of a category against its budget for the time of
+    year: spending more than 5% above, or income more than 5% below."""
+    if not annual:
+        return "Not in the budget"
+    if kind == "expense":
+        return (
+            "On track for the time of year"
+            if actual <= ytd + ytd // 20
+            else "Above the budget for the time of year"
+        )
+    return (
+        "On track for the time of year"
+        if actual + ytd // 20 >= ytd
+        else "Below the budget for the time of year"
+    )
+
+
+def is_over(kind: str, actual: int, ytd: int, annual: int) -> bool:
+    return bool(kind == "expense" and annual and actual > ytd + ytd // 20)
+
+
+def _category_rows(
+    fy_months: list[Month], plan: dict, done: int, kind: str, attr: str | None = None
+) -> list[dict]:
+    """Each account against its budget; ``attr`` names the Month figures
+    counted (default ``kind``; ``expense_op`` for the operating fund's)."""
     actual: dict[str, int] = defaultdict(int)
     by_month: dict[str, list[int]] = defaultdict(lambda: [0] * 12)
     for i, m in enumerate(fy_months):
-        for account, v in getattr(m, kind).items():
+        for account, v in getattr(m, attr or kind).items():
             actual[account] += v
             by_month[account][i] += v
     rows = []
@@ -503,20 +645,6 @@ def _category_rows(fy_months: list[Month], plan: dict, done: int, kind: str) -> 
         a = actual.get(account, 0)
         if not annual and not a:
             continue
-        if not annual:
-            status = "Not in the budget"
-        elif kind == "expense":
-            status = (
-                "On track for the time of year"
-                if a <= ytd + ytd // 20
-                else "Above the budget for the time of year"
-            )
-        else:
-            status = (
-                "On track for the time of year"
-                if a + ytd // 20 >= ytd
-                else "Below the budget for the time of year"
-            )
         rows.append(
             {
                 "label": account,
@@ -525,12 +653,50 @@ def _category_rows(fy_months: list[Month], plan: dict, done: int, kind: str) -> 
                 "annual": annual,
                 "planned": planned,
                 "months": by_month[account],
-                "status": status,
-                "over": kind == "expense" and annual and a > ytd + ytd // 20,
+                "status": status_for(kind, a, ytd, annual),
+                "over": is_over(kind, a, ytd, annual),
             }
         )
     rows.sort(key=lambda r: -max(r["actual"], r["annual"]))
     return rows
+
+
+FUND_LABELS = {"operating": "Operating fund", "reserve": "Reserve fund"}
+
+
+def fund_groups(
+    fy_months: list[Month], plan: dict, done: int, kind: str, *, one_off=frozenset()
+) -> list[dict]:
+    """The category rows of ``kind`` grouped by fund, Operating first, each
+    with its subtotal (``actual`` counts one-off income too, shown apart as
+    ``one_off_rows``, so the Operating group's income is the tile's). The
+    budget is the operating budget: reserve rows are compared with nothing
+    ("Not in the budget") rather than with an operating line of the same
+    name. A fund with no rows is left out."""
+    empty = {"income": {}, "expense": {}}
+    out = []
+    for fund in FUNDS:
+        attr = f"{kind}_{'op' if fund == 'operating' else 'res'}"
+        rows = _category_rows(fy_months, plan if fund == "operating" else empty, done, kind, attr)
+        apart = [r for r in rows if r["label"] in one_off]
+        regular = [r for r in rows if r["label"] not in one_off]
+        if not rows:
+            continue
+        out.append(
+            {
+                "fund": fund,
+                "label": FUND_LABELS[fund],
+                "rows": regular,
+                "one_off_rows": apart,
+                "one_off": sum(r["actual"] for r in apart),
+                "subtotal": {
+                    "actual": sum(r["actual"] for r in rows),
+                    "budget_ytd": sum(r["budget_ytd"] for r in regular),
+                    "annual": sum(r["annual"] for r in regular),
+                },
+            }
+        )
+    return out
 
 
 def _money(cents: int) -> str:
@@ -542,43 +708,98 @@ def _money(cents: int) -> str:
 # --- Owners: "Where our money stands" ---------------------------------------------------------
 
 
-def owner_view(today: datetime.date | None = None, *, board: bool = False) -> dict:
+def surplus_working(fy_months: list[Month], with_data: list[Month] | None = None) -> dict:
+    """The working behind the operating surplus or deficit tile (owner,
+    2026-11-30: "The owner can't tell why"): operating income, less operating
+    expenses, less the net moved to the reserve fund (or plus the net moved
+    back from it), equals the result. Association totals only."""
+    income = sum(m.income_fund["operating"] for m in fy_months)
+    expense = sum(m.expense_fund["operating"] for m in fy_months)
+    to_reserve = sum(m.to_reserve for m in fy_months)
+    result = income - expense - to_reserve
+    sources = {m.source for m in (fy_months if with_data is None else with_data)}
+    return {
+        "income": income,
+        "expense": expense,
+        "to_reserve": to_reserve,
+        "to_reserve_abs": abs(to_reserve),
+        "from_reserve": to_reserve < 0,
+        "result": result,
+        "word": "Deficit" if result < 0 else "Surplus",
+        "label": "Operating after transfers to the reserve" if to_reserve else "Operating",
+        "historic": HISTORIC in sources,
+        "live": LIVE in sources,
+    }
+
+
+def owner_view(
+    today: datetime.date | None = None, *, board: bool = False, fiscal_year: int | None = None
+) -> dict:
     """The owners' page. How many homes are paid up is the board's to know,
     never on the owners' page or in its notes (owner, 2026-11-29); the
-    board's view passes ``board=True``."""
+    board's view passes ``board=True``. ``fiscal_year`` (checked by the view
+    with ``choose_year``) shows a past year: its twelve months, the full
+    year against its budget and the balances at its end."""
     from ledger import charts, owner_finance
+    from ledger.books import periods
 
     today = today or timezone.localdate()
-    last = last_complete_month(today)
-    first_data = first_month_with_data()
     fy, done = _fiscal(today)
+    past = fiscal_year is not None and fiscal_year < fy
+    if past:
+        fy = fiscal_year
+        done = [pk.parse_month(k) for k in periods.year_months(fy)]
+        last = done[-1]
+    else:
+        last = last_complete_month(today)
+    first_data = first_month_with_data()
     all_months = months(first_data, last) if first_data else []
     by_day = {m.month: m for m in all_months}
     fy_months = [by_day.get(d) or Month(d, LIVE) for d in done]
-    funds = owner_finance.fund_balances(today)
+    shown = [by_day[d] for d in done if d in by_day]
+    funds_source = None
+    if past:
+        funds, funds_source = _year_end_funds(done, by_day)
+        last = shown[-1].month if shown else last
+    else:
+        funds = owner_finance.fund_balances(today)
     surplus = sum(
         m.income_fund["operating"] - m.expense_fund["operating"] - m.to_reserve for m in fy_months
     )
+    working = surplus_working(fy_months, shown)
     latest_collections = (
         next((m.collections for m in reversed(all_months) if m.collections), None)
         if board
         else None
     )
-    recent = all_months[-12:]
+    recent = shown if past else all_months[-12:]
     plan = budget(fy)
-    spend = _category_rows(fy_months, plan, len(done), "expense")
+    spend_groups = fund_groups(fy_months, plan, len(done), "expense")
+    spend = next((g["rows"] for g in spend_groups if g["fund"] == "operating"), [])
     reserve_points = [m.closing["reserve"] for m in all_months]
     years = _years(all_months)
+    year_sources = {m.source for m in shown}
     ctx = {
         "today": today,
         "through": last,
         "fiscal_year": fy,
+        "current_year": current_year(today),
+        "past": past,
         "months_done": len(done),
         "funds": funds,
+        "funds_source": funds_source,
+        # The shown year's own source: unaudited history, the portal's
+        # books, or both (a year that straddles go-live).
+        "year_source": ("both" if len(year_sources) > 1 else next(iter(year_sources)))
+        if year_sources
+        else None,
+        "year_choices": year_choices(fy, today),
         "surplus": surplus,
+        "working": working,
         "collections": latest_collections,
         "recent": recent,
         "spend": spend,
+        "spend_groups": spend_groups,
         "budget_source": plan["source"],
         "years": years,
         "reserve_months": all_months,
@@ -593,16 +814,25 @@ def owner_view(today: datetime.date | None = None, *, board: bool = False) -> di
                 ("Money in", "c-in", [m.total_income for m in recent]),
                 ("Money out", "c-out", [m.total_expense for m in recent]),
             ],
-            title="Money in and money out, last 12 months",
+            title=f"Money in and money out, FY{fy}"
+            if past
+            else "Money in and money out, last 12 months",
             desc="Bars for each month; the table below gives the same figures. "
             + basis_line(source_note(recent)),
         )
     if spend:
         ctx["chart_spend"] = charts.budget_bars(
             spend[:10],
-            title=f"Spending by category, {fy} so far, against the budget",
-            desc="Each bar is spending so far this year; the mark is the budget for the "
-            "time of year. The table below gives the same figures.",
+            title=f"Spending by category, {fy}, against the year's budget"
+            if past
+            else f"Spending by category, {fy} so far, against the budget",
+            desc=(
+                f"Each bar is the spending of {fy}; the mark is the year's budget. "
+                if past
+                else "Each bar is spending so far this year; the mark is the budget for the "
+                "time of year. "
+            )
+            + "The table below gives the same figures.",
         )
     if any(v is not None for v in reserve_points):
         ctx["chart_reserve"] = charts.line_chart(
@@ -621,37 +851,47 @@ def owner_view(today: datetime.date | None = None, *, board: bool = False) -> di
 
 def owner_notes(ctx: dict) -> list[str]:
     """Plain-English notes made from the figures (no AI): each sentence names
-    a total the page shows."""
+    a total the page shows. A past year is described as a whole year."""
     notes = []
+    past = ctx.get("past", False)
+    fy = ctx["fiscal_year"]
     spend = ctx["spend"]
     total_ytd = sum(r["budget_ytd"] for r in spend)
     total_actual = sum(r["actual"] for r in spend)
     if total_ytd:
         pct = total_actual * 100 // total_ytd
-        if pct <= 105:
-            notes.append(
-                f"Spending so far in {ctx['fiscal_year']} is {pct}% of the budget for the time of "
-                "year: on track."
-            )
+        verdict = "on track" if pct <= 105 else "above plan"
+        if past:
+            notes.append(f"Spending in {fy} was {pct}% of the year's budget: {verdict}.")
         else:
             notes.append(
-                f"Spending so far in {ctx['fiscal_year']} is {pct}% of the budget for the time of "
-                "year: above plan."
+                f"Spending so far in {fy} is {pct}% of the budget for the time of year: {verdict}."
             )
         over = [r for r in spend if r["over"]]
         if over:
             biggest = max(over, key=lambda r: r["actual"] - r["budget_ytd"])
             notes.append(
-                f"{biggest['label']} is the category furthest above its budget so far "
-                f"({_money(biggest['actual'] - biggest['budget_ytd'])} over)."
+                f"{biggest['label']} "
+                + (
+                    "was the category furthest above its budget"
+                    if past
+                    else "is the category furthest above its budget so far"
+                )
+                + f" ({_money(biggest['actual'] - biggest['budget_ytd'])} over)."
             )
     if spend:
         top = max(spend, key=lambda r: r["actual"])
         if top["actual"] and total_actual:
-            notes.append(
-                f"The largest spending so far this year is {top['label']} "
-                f"({top['actual'] * 100 // total_actual}% of spending)."
-            )
+            share = top["actual"] * 100 // total_actual
+            if past:
+                notes.append(
+                    f"The largest spending in {fy} was {top['label']} ({share}% of spending)."
+                )
+            else:
+                notes.append(
+                    f"The largest spending so far this year is {top['label']} "
+                    f"({share}% of spending)."
+                )
     series = ctx["reserve_months"]
     points = [(m.month, m.closing["reserve"]) for m in series if m.closing["reserve"] is not None]
     if len(points) >= 13:
@@ -663,14 +903,11 @@ def owner_notes(ctx: dict) -> list[str]:
     c = ctx["collections"]
     if c and c.get("homes_total"):
         notes.append(f"{c['homes_paid']} of {c['homes_total']} homes are paid up.")
+    when = f"In {fy}" if past else "So far this year"
     if ctx["surplus"] >= 0:
-        notes.append(
-            f"So far this year the operating fund has a surplus of {_money(ctx['surplus'])}."
-        )
+        notes.append(f"{when} the operating fund has a surplus of {_money(ctx['surplus'])}.")
     else:
-        notes.append(
-            f"So far this year the operating fund has a deficit of {_money(-ctx['surplus'])}."
-        )
+        notes.append(f"{when} the operating fund has a deficit of {_money(-ctx['surplus'])}.")
     if ctx["sources"]["historic"]:
         end = ctx["sources"]["historic_end"]
         notes.append(
@@ -680,13 +917,135 @@ def owner_notes(ctx: dict) -> list[str]:
     return notes
 
 
+# --- Owners' Budget page: actual so far beside each line --------------------------------------
+
+
+def budget_progress(fiscal_year: int, today: datetime.date | None = None) -> dict:
+    """Each budget line of ``fiscal_year`` with its budget for the year, its
+    budget and actual for the months that have ended (the last complete
+    month; a past year: all twelve), and the plain status of
+    ``_category_rows`` (``status_for``). The plan is the year's adopted
+    portal budget (lines by their chart account, as ``budget``), else the
+    historic budget; the actuals are the series of ``months``: the portal's
+    books from go-live, the imported history before it (unaudited). Totals
+    by category only: never a home."""
+    from ledger.books import periods
+    from ledger.books.statements import _budget_account
+    from ledger.historic import budgets as historic_budgets
+    from ledger.models import AccountingSetup, Budget, BudgetStatus, LineRole
+
+    today = today or timezone.localdate()
+    keys = periods.year_months(fiscal_year)
+    year_months_ = [pk.parse_month(k) for k in keys]
+    last = last_complete_month(today)
+    done = [d for d in year_months_ if d <= last]
+    series = months(year_months_[0], done[-1]) if done else []
+    by_day = {m.month: m for m in series}
+    # (kind, account) -> (names, twelve planned months)
+    plan: dict[tuple[str, str], list] = {}
+    source = None
+    live = Budget.objects.filter(fiscal_year=fiscal_year, status=BudgetStatus.ADOPTED).first()
+    if live is not None:
+        source = LIVE
+        gl = AccountingSetup.get().accounts()
+        for line in live.lines.select_related("category").order_by("kind", "name"):
+            if line.role == LineRole.RESERVE_CONTRIBUTION:
+                key = ("reserve", "reserve")
+            else:
+                key = (line.kind, _budget_account(line, gl) or line.name)
+            names, values = plan.setdefault(key, ([], [0] * 12))
+            names.append(line.name)
+            for i, v in enumerate(list(line.monthly_cents())[:12]):
+                values[i] += v
+    else:
+        hist = historic_budgets.planned(fiscal_year)
+        if hist:
+            source = HISTORIC
+            for (kind, account), values in hist.items():
+                key = ("reserve", "reserve") if kind == "reserve" else (kind, account)
+                plan[key] = ([account], list(values))
+    actual: dict[tuple[str, str], int] = defaultdict(int)
+    for d in done:
+        m = by_day.get(d)
+        if m is None:
+            continue
+        # The operating fund's income and expenses, as the operating tile and
+        # the operating budget; the reserve fund's own are on Where our money
+        # stands, grouped by fund.
+        for account, v in m.income_op.items():
+            actual[("income", account)] += v
+        for account, v in m.expense_op.items():
+            actual[("expense", account)] += v
+        actual[("reserve", "reserve")] += m.to_reserve
+    n = len(done)
+    groups: dict[str, list[dict]] = {"income": [], "expense": [], "reserve": []}
+    for key in set(plan) | {k for k, v in actual.items() if v}:
+        kind, account = key
+        names, values = plan.get(key, ([account], [0] * 12))
+        annual, ytd, a = sum(values), sum(values[:n]), actual.get(key, 0)
+        if not annual and not a:
+            continue
+        status_kind = "income" if kind == "reserve" else kind
+        groups[kind].append(
+            {
+                "label": "Set aside for reserves"
+                if kind == "reserve"
+                else ", ".join(dict.fromkeys(names)),
+                "kind": kind,
+                "annual": annual,
+                "budget_ytd": ytd,
+                "actual": a,
+                "status": status_for(status_kind, a, ytd, annual),
+                "over": is_over(status_kind, a, ytd, annual),
+                "in_budget": key in plan,
+            }
+        )
+    for rows in groups.values():
+        rows.sort(key=lambda r: (not r["in_budget"], -max(r["annual"], r["actual"]), r["label"]))
+    totals = {
+        kind: {
+            "annual": sum(r["annual"] for r in rows),
+            "budget_ytd": sum(r["budget_ytd"] for r in rows),
+            "actual": sum(r["actual"] for r in rows),
+        }
+        for kind, rows in groups.items()
+    }
+    shown = [by_day[d] for d in done if d in by_day]
+    note = source_note(shown)
+    return {
+        "fiscal_year": fiscal_year,
+        "source": source,
+        "through": done[-1] if done else None,
+        "months_done": n,
+        "full_year": n == 12,
+        "income": groups["income"],
+        "expense": groups["expense"],
+        "reserve": groups["reserve"],
+        "totals": totals,
+        # For the template: each group with its title and total (the reserve
+        # contribution apart, with no total row of its own).
+        "groups": [
+            {"key": key, "title": title, "rows": groups[key], "total": totals[key]}
+            for key, title in (
+                ("income", "Money in"),
+                ("expense", "Money out"),
+                ("reserve", "Set aside for reserves"),
+            )
+            if groups[key]
+        ],
+        "sources": note,
+        "basis_line": basis_line(note),
+        "unaudited": UNAUDITED,
+    }
+
+
 # --- The board's insights page -----------------------------------------------------------------
 
 
-def board_view(today: datetime.date | None = None) -> dict:
-    from ledger import charts, owner_finance
+def board_view(today: datetime.date | None = None, *, fiscal_year: int | None = None) -> dict:
+    from ledger import charts
 
-    ctx = owner_view(today, board=True)
+    ctx = owner_view(today, board=True, fiscal_year=fiscal_year)
     today = ctx["today"]
     all_months = ctx["reserve_months"]
     fy, done = ctx["fiscal_year"], ctx["months_done"]
@@ -700,10 +1059,18 @@ def board_view(today: datetime.date | None = None) -> dict:
     plan = budget(fy)
     one_off = one_off_accounts()
     ctx["fy_labels"] = [f"{pk.parse_month(k):%b}" for k in keys]
-    ctx["seasonal_expense"] = _category_rows(fy_months, plan, done, "expense")
-    ctx["seasonal_income"] = [
-        r for r in _category_rows(fy_months, plan, done, "income") if r["label"] not in one_off
-    ]
+    # Grouped by fund, Operating first (owner, 2026-11-30: reserve income
+    # read as operating income); each group with its subtotal.
+    ctx["expense_groups"] = fund_groups(fy_months, plan, done, "expense")
+    ctx["income_groups"] = fund_groups(fy_months, plan, done, "income", one_off=one_off)
+    ctx["seasonal_expense"] = [r for g in ctx["expense_groups"] for r in g["rows"]]
+    ctx["seasonal_income"] = [r for g in ctx["income_groups"] for r in g["rows"]]
+    # The tile's operating expenses and the Operating group reconcile:
+    # anything the group does not hold is its own row (none while every
+    # operating account is a row; kept so a filter can never hide spending).
+    op = next((g for g in ctx["expense_groups"] if g["fund"] == "operating"), None)
+    in_table = op["subtotal"]["actual"] if op else 0
+    ctx["other_operating_expense"] = ctx["working"]["expense"] - in_table
     # Collections over time.
     coll = [
         (m, m.collections) for m in all_months if m.collections and m.collections.get("homes_total")
@@ -740,7 +1107,7 @@ def board_view(today: datetime.date | None = None) -> dict:
         (m.month, m.closing["reserve"]) for m in all_months if m.closing["reserve"] is not None
     ]
     forecast = None
-    if len(known) >= 2:
+    if len(known) >= 2 and not ctx["past"]:
         recent = known[-7:]
         per_month = (recent[-1][1] - recent[0][1]) // max(1, len(recent) - 1)
         _s, fy_end = periods.year_bounds(fy)
@@ -805,7 +1172,7 @@ def board_view(today: datetime.date | None = None) -> dict:
     # of the last six months.
     last6 = all_months[-6:]
     avg_op = sum(m.expense_fund["operating"] for m in last6) // len(last6) if last6 else 0
-    funds = owner_finance.fund_balances(today)
+    funds = ctx["funds"]  # today's, or the shown past year's end
     ctx["runway"] = {
         "cash": funds.operating,
         "avg_spending": avg_op,

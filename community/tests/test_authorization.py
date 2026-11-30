@@ -394,6 +394,8 @@ MEMBER_READS = {
                 # Incident response (D108)
                 "incident.view",
                 "incident.manage",
+                # Help (WD-010): the help pages, like every other signed-in role.
+                "help.view",
             },
         ),
         # Former owners read their old requests inside My history.

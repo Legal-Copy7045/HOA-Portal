@@ -228,13 +228,14 @@ class Opening:
 def opening_balances(today: datetime.date) -> Opening:
     """The operating and reserve funds' cash in the books at the end of the
     last closed month (``ledger.books.close.closed_fund_positions``,
-    ``closed=True``). While the books are not in use or no month is closed,
-    today's open figures: for operating, the cash book
+    ``closed=True``). While the books are in use and no month is closed yet,
+    the books' cash today (``close.fund_positions(today)``: the opening
+    balances plus everything posted since the books' start, not closed).
+    Without the books, today's open figures: for operating, the cash book
     (ledger.accounting.book_balance) plus owner payments received and not yet
-    deposited; for reserve, the reserve plan's own path (its starting balance
-    moved by the plan's contribution, interest and replacements month by month
-    to the end of this month), or its starting balance when the plan is not in
-    use."""
+    deposited; for reserve, the reserve plan's own path from its starting
+    balance's own date (the months after it only, never from January) to the
+    end of this month, or its starting balance when the plan is not in use."""
     from ledger import accounting, reserve_plan
     from ledger.books import close
 
@@ -247,6 +248,15 @@ def opening_balances(today: datetime.date) -> Opening:
             as_of,
             True,
             "books (last closed month)",
+        )
+    if close.books_in_use():
+        positions = close.fund_positions(today)
+        return Opening(
+            positions["operating"]["cash"],
+            positions["reserve"]["cash"],
+            today,
+            False,
+            "books (not closed yet)",
         )
 
     undeposited = -sum(e.amount_cents for e in accounting.undeposited_payments())
@@ -274,11 +284,18 @@ def _plan_rows() -> dict:
 
 
 def _plan_parts(row) -> tuple[list[int], list[int], list[int]]:
-    """One plan year by month: contribution, interest, minus replacements."""
+    """One plan year by month: contribution, interest, minus replacements.
+    The plan's first year covers only its months from ``row.first_month``
+    (after the starting balance's date): earlier months are zero."""
+    first = min(getattr(row, "first_month", 1), 12)
+
+    def by_month(total: int) -> list[int]:
+        return [0] * (first - 1) + spread(total, 13 - first)
+
     return (
-        spread(row.contribution_cents, 12),
-        spread(row.interest_cents, 12),
-        [-v for v in spread(row.expense_cents, 12)],
+        by_month(row.contribution_cents),
+        by_month(row.interest_cents),
+        [-v for v in by_month(row.expense_cents)],
     )
 
 
@@ -429,7 +446,7 @@ def build(today: datetime.date | None = None, scenario: Scenario | None = None) 
         inputs = apply_scenario(inputs, scenario)
     notes = (
         f"Opening cash from the {opening.source} on {opening.as_of:%B} {opening.as_of.day}, "
-        f"{opening.as_of.year} (not a closed month).",
+        f"{opening.as_of.year}" + ("." if opening.closed else " (not a closed month)."),
         f"Collection rate {inputs.collection_rate_bp / 100:g}% ({rate_source}).",
     )
     return Forecast(inputs, tuple(project(inputs)), notes)

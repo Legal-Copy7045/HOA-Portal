@@ -8,6 +8,8 @@ table per run; the older entries below it keep their own format.
 
 | Date (UTC) | Commit | Version | Audit | Pass | Fail | Skip | Manual due | Failing IDs | Findings | Report |
 |---|---|---|---|---|---|---|---|---|---|---|
+| 2026-11-30 06:04 | `86e2b43` | 0.53.0 | full (full check) | 5764 | 4 | 3772 | 205 | CI-014, UNIT-3611, UNIT-4556, UNIT-5265 | 1 medium, 5 low, 2 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) · [walkthrough](https://claude.ai/artifact/X7G3o44JDZ6mmM2XSRzsQ8) |
+| 2026-11-30 03:01 | `671e63a` | 0.52.0 | full (full check) | 8842 | 0 | 596 | 205 | none | 4 medium, 6 low, 1 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) · [walkthrough](https://claude.ai/artifact/X7G3o44JDZ6mmM2XSRzsQ8) |
 | 2026-11-29 09:28 | `a7d40a7` | 0.48.0 | full (full check) | 7703 | 2 | 518 | 169 | CI-014, UNIT-4556 | 9 medium, 13 low, 4 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) · [walkthrough](https://claude.ai/artifact/X7G3o44JDZ6mmM2XSRzsQ8) |
 | 2026-11-29 04:02 | `4a27ec4` | 0.47.1 | full (full check) | 6482 | 2 | 423 | 128 | CI-014, UNIT-4556 | 2 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) · [walkthrough](https://claude.ai/artifact/X7G3o44JDZ6mmM2XSRzsQ8) |
 | 2026-11-28 11:40 | `19ca5af` | 0.47.0 | full (full check) | 6446 | 2 | 419 | 127 | CI-014, UNIT-4556 | 8 low, 5 info | [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) · [walkthrough](https://claude.ai/artifact/X7G3o44JDZ6mmM2XSRzsQ8) |

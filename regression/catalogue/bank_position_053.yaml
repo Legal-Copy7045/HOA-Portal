@@ -1,0 +1,5 @@
+# Bank balances on the Finance overview (owner's request, 0.53). `match` runs over "<stage>:<check>".
+- feature: "Finance overview shows one tile per bank account in the books: name, fund and last four only; the bank's newest balance (SimpleFIN feed or the newest committed statement import's closing balance) with its date and source, or No balance from the bank yet with connect or import links by permission; the books' balance today from journal.reconcile_account; a difference against the books on the bank's date links to the account's reconciliation; a total by fund; read only; finance.view as before (auditor without action links); tiles stack on phones with 44px links"
+  since: "0.53"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_bank_position\\.py::test_"]

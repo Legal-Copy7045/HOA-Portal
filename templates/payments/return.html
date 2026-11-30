@@ -9,7 +9,7 @@
     {% if checkout.state == "paid" %}
       <h2>Thank you, your payment was received</h2>
       <p>{{ payment.base_cents|cents }} was paid for {{ checkout.lot.label }}{% if payment.surcharge_cents %}, plus a {{ payment.surcharge_cents|cents }} credit card surcharge{% endif %}. A receipt is on its way by email.</p>
-      <p class="small muted">Stripe reference {{ payment.payment_intent_id }}</p>
+      <p class="small muted">Receipt number {{ payment.receipt_number }}</p>
       <a class="btn secondary" href="{% url 'payment_receipt' payment.pk %}">{% icon "download" %} Download receipt (PDF)</a>
     {% elif checkout.state == "processing" %}
       <h2>Your bank payment is processing</h2>

@@ -64,7 +64,7 @@ After the first sign-in, owners on the deed choose once how to get **official no
 | Resolutions and policies | The board's resolutions; **Board meetings**: published agendas and minutes. |
 | Budget and reserves | The adopted budget and the reserve summary; **Where our money stands**: the association's money in charts (totals only). |
 | Community projects | Capital projects the board shares. |
-| Community info | FAQ, **Board and committees** (names and offices), **Owner directory** (opt-in). |
+| About the community | FAQ, **Board and committees** (names and offices), **Owner directory** (opt-in). |
 | Common area bookings | Book common areas (when switched on); other homes show only as "Booked". |
 | Vendor reviews | See below. |
 

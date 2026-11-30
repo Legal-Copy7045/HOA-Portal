@@ -1,0 +1,10 @@
+# Owners follow their bank (ACH) payments (owner's request, 2026-11-30). `match` runs over "<stage>:<check>".
+- feature: "My account shows each bank payment still processing on the home's current account (one-time and automatic: amount, start date, banks usually take 3-5 business days) to the people who see the account (owners on the deed, authorized and view-only contacts; never another owner, a tenant, a buyer for the seller's payment or a former owner); the one-time payment form warns that a payment is already on its way without blocking payment; the payer is emailed once when a one-time bank payment fails before clearing (nothing was taken, link to pay) and once when a cleared one is returned (reversed on the account, link to pay), automatic payments keep their own email; processing one-time bank payments are checked every 15 minutes (no longer daily) and the 14-day board item is made once; notes wrap on phones with 44px links"
+  since: "0.53"
+  docs: docs/claude/finance.md
+  match: ["^unit:payments/tests/test_bank_status\\.py::test_"]
+# My account on a phone (owner's 390 px screenshot, 2026-11-30).
+- feature: "My account reads as sections on a phone: section headings (Make a payment in sentence case, Open charges, Statement, Upcoming charges, Online payments, How to pay) the same size with a light divider; the balance label aligned with its amount; stacked statement rows flush with the card; each online payment a stacked row (date and method, then the amount with any card surcharge apart, then the receipt link); How to pay as body text; with no check-mailing address, a link to Community setup for those who may change it; the automatic payments chip on the text's baseline; links 44px tall"
+  since: "0.53"
+  docs: docs/claude/finance.md
+  match: ["^unit:payments/tests/test_my_account_layout\\.py::test_"]

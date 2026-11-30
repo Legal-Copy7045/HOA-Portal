@@ -18,7 +18,7 @@
         {% if fed %}<p class="small muted">SimpleFIN: {% if last_sync %}last request {{ last_sync.at|short_date }}, {% if last_sync.ok %}succeeded ({{ last_sync.new_lines }} new line{{ last_sync.new_lines|pluralize }}{% if last_sync.pending_lines %}, {{ last_sync.pending_lines }} pending{% endif %}){% else %}failed ({{ last_sync.code }}){% endif %}{% if last_sync.message %}. The bridge says: {{ last_sync.message }}{% endif %}.{% else %}no sync yet.{% endif %} {{ requests_left }} of {{ requests_per_day }} requests left today (the bridge allows only a few; the daily sync uses one).</p>{% endif %}
       </section>
 
-      {% if can_import %}<section class="card"><h2>Import a statement</h2>
+      {% if can_import %}<section class="card" id="import-statement"><h2>Import a statement</h2>
         {% if accounts %}<form method="post" action="{% url 'bank_import' %}" enctype="multipart/form-data">{% csrf_token %}
           <div class="field"><label for="ia">Account <span class="required-mark" aria-hidden="true">*</span><span class="sr-only"> (required)</span></label><select id="ia" name="account" required>{% for a in accounts %}<option value="{{ a.pk }}">{{ a.label }}</option>{% endfor %}</select></div>
           <div class="field"><label for="if">Statement file (CSV, Excel .xlsx, OFX, QFX{% if ai_ready %} or PDF{% endif %}) <span class="required-mark" aria-hidden="true">*</span><span class="sr-only"> (required)</span></label><input id="if" type="file" name="file" accept=".csv,.xlsx,.ofx,.qfx{% if ai_ready %},.pdf{% endif %}" required></div>

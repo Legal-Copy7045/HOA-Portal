@@ -13,18 +13,26 @@ root-only file; never on a command line, never logged.
     kit-make <facts json> <backup key file> <env file> <out> [<read key json>]
                              stdin passphrase; writes the encrypted recovery kit
                              (with the off-site read-only key when given, D137)
-    kit-open <kit file>      stdin passphrase; KEY=value lines on stdout
+    kit-open <kit file>      stdin passphrase; KEY=value lines on stdout (the kit's
+                             stated key ids, when it has them, must match its keys)
+    key-id <file>            the id of the key in <file> (16 hex characters) on stdout
     passphrase-ok            stdin passphrase; exit 0 when strong enough
 
 Sealed input (web -> agent): RSA-OAEP with SHA-256 to the agent's public key,
-published in the database each minute; only root here holds the private key,
-which is replaced after each use.
+published in the database each minute; only root here holds the private key.
+The agent replaces it after each task that used it, as soon as no other
+request still holds input sealed to it (host-tasks.sh rotate_agent_key), so
+one key protects only what was typed while it was current.
 
 Recovery kit: a text "secure note" (1Password friendly) encrypted with
 AES-256-GCM under a key from scrypt (n=2^17, r=8, p=1, 16-byte salt) of a
 passphrase the sysadmin typed (16+ characters or 5+ words); the header lines
-are the associated data. The same format is opened by ``kit-open`` and by
-``core.recovery_kit`` tests.
+are the associated data. Kits made from 0.52.1 add an "ids:" header line:
+the ids of the backup key and CREDENTIALS_KEK (``key_id``, a one-way
+fingerprint) and the off-site read endpoint's host, so the approver of a
+restore sees what it would replace before the kit is opened; kit-open
+refuses a kit whose stated ids do not match its keys. The same format is
+opened by ``kit-open`` and by ``core.recovery_kit`` tests.
 """
 
 from __future__ import annotations
@@ -158,19 +166,45 @@ def _kdf(passphrase: str, salt: bytes) -> bytes:
     )
 
 
-def _header(made: str) -> str:
-    return f"{KIT_MAGIC}\n{KIT_KDF}\nmade: {made}\n"
+KEY_ID_LABEL = b"oak-creek-portal key id v1\0"
+IDS_RE = (
+    r"backup=[0-9a-f]{16} kek=[0-9a-f]{16} "
+    r"endpoint=(?:none|[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?)"
+)
 
 
-def encrypt_kit(note: str, passphrase: str, made: str) -> str:
+def key_id(value: str) -> str:
+    """A key's public id: 16 hex characters of a labelled SHA-256 (never the
+    key, and the same in web: ``core.recovery_kit.key_id``)."""
+    return hashlib.sha256(KEY_ID_LABEL + value.strip().encode("utf-8")).hexdigest()[:16]
+
+
+def _endpoint_host(url: str) -> str:
+    match = re.fullmatch(r"https://([a-z0-9.-]{1,253})/?", url or "")
+    return match.group(1) if match else "none"
+
+
+def kit_ids(backup_key: str, kek: str, read: dict | None = None) -> str:
+    read = read or {}
+    host = _endpoint_host(read.get("BACKUP_S3_READ_ENDPOINT_URL", ""))
+    return f"backup={key_id(backup_key)} kek={key_id(kek)} endpoint={host}"
+
+
+def _header(made: str, ids: str = "") -> str:
+    return f"{KIT_MAGIC}\n{KIT_KDF}\nmade: {made}\n" + (f"ids: {ids}\n" if ids else "")
+
+
+def encrypt_kit(note: str, passphrase: str, made: str, ids: str = "") -> str:
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
     if not passphrase_ok(passphrase):
         raise Refused("passphrase too short")
     if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}Z", made):
         raise Refused("bad date")
+    if ids and not re.fullmatch(IDS_RE, ids):
+        raise Refused("bad ids")
     salt, nonce = os.urandom(16), os.urandom(12)
-    header = _header(made)
+    header = _header(made, ids)
     blob = (
         salt
         + nonce
@@ -184,6 +218,11 @@ def encrypt_kit(note: str, passphrase: str, made: str) -> str:
 
 
 def decrypt_kit(armored: str, passphrase: str) -> str:
+    return open_kit(armored, passphrase)[0]
+
+
+def open_kit(armored: str, passphrase: str) -> tuple[str, str]:
+    """The kit's note and its stated ids ("" for a kit made before 0.52.1)."""
     from cryptography.exceptions import InvalidTag
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
@@ -193,6 +232,9 @@ def decrypt_kit(armored: str, passphrase: str) -> str:
         + r"\n"
         + re.escape(KIT_KDF)
         + r"\nmade: ([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}Z)\n"
+        + r"(?:ids: ("
+        + IDS_RE
+        + r")\n)?"
         + re.escape(KIT_BEGIN)
         + r"\n([A-Za-z0-9+/=\n]{40,20000})"
         + re.escape(KIT_END)
@@ -201,17 +243,27 @@ def decrypt_kit(armored: str, passphrase: str) -> str:
     )
     if not match:
         raise Refused("This is not a recovery kit file.")
-    blob = base64.b64decode(match.group(2).replace("\n", ""), validate=True)
+    ids = match.group(2) or ""
+    blob = base64.b64decode(match.group(3).replace("\n", ""), validate=True)
     if len(blob) < 16 + 12 + 16:
         raise Refused("This is not a recovery kit file.")
     salt, nonce, ct = blob[:16], blob[16:28], blob[28:]
     try:
         plain = AESGCM(_kdf(passphrase, salt)).decrypt(
-            nonce, ct, _header(match.group(1)).encode("ascii")
+            nonce, ct, _header(match.group(1), ids).encode("ascii")
         )
     except InvalidTag as exc:
         raise Refused("Wrong passphrase, or the file was changed.") from exc
-    return plain.decode("utf-8")
+    return plain.decode("utf-8"), ids
+
+
+def check_ids(ids: str, secrets: dict) -> None:
+    """A kit's stated ids (what the approver was shown) must be its keys'."""
+    if not ids:
+        return
+    read = {k: v for k, v in secrets.items() if k.startswith("BACKUP_S3_READ_")}
+    if ids != kit_ids(secrets["BACKUP_ENCRYPTION_KEY"], secrets["CREDENTIALS_KEK"], read):
+        raise Refused("The kit's stated key ids do not match the keys inside it.")
 
 
 def _env_value(env_file: str, key: str) -> str:
@@ -356,6 +408,11 @@ def main(argv: list[str]) -> int:
             sys.stdout.buffer.write(open_sealed(args[0], sys.stdin.read(MAX_SEALED + 10)))
         elif cmd == "scram" and not args:
             sys.stdout.write(scram(_stdin_secret()) + "\n")
+        elif cmd == "key-id" and len(args) == 1:
+            value = Path(args[0]).read_text().strip()
+            if not value:
+                raise Refused("no key")
+            sys.stdout.write(key_id(value) + "\n")
         elif cmd == "passphrase-ok" and not args:
             return 0 if passphrase_ok(_stdin_secret()) else 1
         elif cmd == "kit-make" and len(args) in (4, 5):
@@ -375,11 +432,15 @@ def main(argv: list[str]) -> int:
                 raise Refused("The off-site read-only key saved in the portal is malformed.")
             note = kit_note(facts, backup_key, kek, read)
             kit_secrets(note)  # the kit must hold what kit-open expects
-            armored = encrypt_kit(note, _stdin_secret(), facts.get("made", ""))
+            armored = encrypt_kit(
+                note, _stdin_secret(), facts.get("made", ""), kit_ids(backup_key, kek, read)
+            )
             _write_private(Path(args[3]), armored.encode("ascii"))
         elif cmd == "kit-open" and len(args) == 1:
-            note = decrypt_kit(Path(args[0]).read_text(), _stdin_secret())
-            for key, value in kit_secrets(note).items():
+            note, ids = open_kit(Path(args[0]).read_text(), _stdin_secret())
+            secrets = kit_secrets(note)
+            check_ids(ids, secrets)
+            for key, value in secrets.items():
                 sys.stdout.write(f"{key}={value}\n")
         else:
             print(__doc__, file=sys.stderr)
