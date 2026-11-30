@@ -1,0 +1,13 @@
+# Capital contribution on a sale and the seller's credit after it (0.55.0, owner-approved). `match` runs over "<stage>:<check>".
+- feature: "Capital contribution on a sale: governing rules with citation (fixed amount or months of the monthly charge, the fund, reserve by default, the transfers the board may exempt) in the setup wizard; the resale certificate and resale page state it; recording the transfer charges the buyer's new account (never the seller) or records it collected at closing with the title company's check number (never a bank account number); posted to 4600 Capital contributions in the chosen fund, the books balance per fund; a household carrying on pays nothing"
+  since: "0.55"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_capital_contribution\\.py::test_(no_rule|months_of|the_fund_defaults|the_certificate|no_contribution|the_buyer_is_charged|collected_at_closing|closing_needs|a_household|the_books|the_account_is|the_transfer_form|person_factory|one_contribution)"]
+- feature: "Capital contribution exemption: the kind from the Declaration's list and a reason; nothing charged until a board member other than the one who recorded the transfer approves (setup mode: alone with a fresh second factor); a decline charges the buyer; manager never decides; nobody decides on their own sale as buyer or seller; My items for the other board member; append-only records; owners reach no contribution page"
+  since: "0.55"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_capital_contribution\\.py::test_(an_exemption|a_declined|setup_mode|nobody_decides|a_selling|my_items|the_decision_page|owners_reach|the_records_are)"]
+- feature: "After a sale the home's page shows each seller's account left with a credit (\"Seller has $X credit — Refund it\") linking to the existing owner refund disbursement for that account; nothing without a credit; owners never see it"
+  since: "0.55"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_capital_contribution\\.py::test_(the_home_page_shows|seller_credit_link)"]

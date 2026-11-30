@@ -43,6 +43,10 @@ class EntryKind(models.TextChoices):
     # The journal credits special assessment income in the levy's fund
     # (SpecialAssessment.fund, operating or reserve).
     SPECIAL_ASSESSMENT = "special_assess", "Special assessment"
+    # The buyer's capital contribution on a sale (0.55.0,
+    # ledger/capital_contribution.py): income of the fund the governing rule
+    # names (CapitalContribution.fund), owed in operating receivables.
+    CAPITAL_CONTRIBUTION = "capital_contrib", "Capital contribution"
 
 
 CHARGE_KINDS = {
@@ -54,6 +58,7 @@ CHARGE_KINDS = {
     EntryKind.INTEREST,  # D80
     EntryKind.LEGAL_COST,  # D82
     EntryKind.SPECIAL_ASSESSMENT,  # D75
+    EntryKind.CAPITAL_CONTRIBUTION,  # 0.55.0
 }
 
 
@@ -413,6 +418,9 @@ DISBURSEMENT_GL = {"surplus_fund": "3100 Reserve and surplus fund"}
 # Special assessments (D75): their income account, in the fund of
 # SpecialAssessment.fund (ledger.accounting.journal_lines).
 SPECIAL_ASSESSMENT_GL = {"special_assess": "4400 Special assessment income"}
+# Capital contribution on a sale (0.55.0): its income account, in the fund
+# recorded on CapitalContribution.fund (ledger.accounting.journal_lines).
+CAPITAL_GL = {"capital_contrib": "4600 Capital contributions"}
 # Finance options (D80, D82): interest charged on overdue balances and
 # collection costs recovered from owners, operating fund, member income.
 OWNER_FINANCE_GL = {
@@ -460,6 +468,7 @@ class AccountingSetup(models.Model):
             **DISBURSEMENT_GL,
             **SPECIAL_ASSESSMENT_GL,
             **OWNER_FINANCE_GL,
+            **CAPITAL_GL,
             **out,
         }
 
@@ -1322,6 +1331,9 @@ from ledger.models_adjustments import *  # noqa: E402, F403
 # reserve minimum (D115).
 from ledger.models_anomalies import *  # noqa: E402, F403
 from ledger.models_budget import *  # noqa: E402, F403
+
+# Capital contribution on a sale (0.55.0).
+from ledger.models_capital import *  # noqa: E402, F403
 
 # The chart of accounts (0.54.0): one row per account, renamed or renumbered
 # in place (ledger/chart.py).

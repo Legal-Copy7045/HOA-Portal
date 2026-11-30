@@ -1986,6 +1986,27 @@ def request_resale(
     return obj
 
 
+def _capital_contribution_paragraph(b) -> list[tuple[str, str]]:
+    """The capital contribution the buyer pays on the transfer (0.55.0), as
+    the governing rules set it today; nothing when they set none."""
+    from ledger import capital_contribution
+
+    t = capital_contribution.terms()
+    if t is None:
+        return []
+    exempt = ", ".join(label.lower() for _k, label in t.exemptions)
+    return [
+        (
+            "normal",
+            "Capital contribution: on the transfer of title the buyer pays the Association a "
+            f"capital contribution of {b(format_cents(t.amount_cents))} ({t.basis}) to the "
+            f"{b(t.fund_words)}" + (f" ({b(t.citation)})" if t.citation else "") + ". It is "
+            "not an advance payment of assessments."
+            + (f" Transfers the board may exempt: {exempt}." if exempt else ""),
+        )
+    ]
+
+
 @internal("ledger service")
 def resale_certificate(obj: ResaleRequest) -> bytes:
     """The resale certificate under 68 Pa.C.S. § 5407, in the layout of the
@@ -2103,6 +2124,7 @@ def resale_certificate(obj: ResaleRequest) -> bytes:
             "3. No other fees are presently due to the Association by the Unit owner(s) except as "
             f"otherwise stated here: {stated(profile.resale_other_fees)}",
         ),
+        *_capital_contribution_paragraph(b),
         ("normal", ""),
         (
             "normal",
@@ -2778,3 +2800,35 @@ def monthly_assessment_cents(month: datetime.date) -> int:
     slips first), so a dues schedule by effective date plugs in here. Today
     the dues rule (``dues.monthly_cents``)."""
     return int(rule("dues.monthly_cents") or 0)
+# --- Capital contribution on a sale (0.55.0) -------------------------------------------
+
+
+@internal("ledger service")
+def record_capital_contribution(**kwargs):
+    """The sale's capital contribution, kept with the transfer (called by
+    community.services.transfer_lot). See ledger/capital_contribution.py."""
+    from ledger import capital_contribution
+
+    try:
+        return capital_contribution.record_on_transfer(**kwargs)
+    except capital_contribution.ContributionError as exc:
+        raise LedgerError(str(exc)) from exc
+
+
+def capital_contribution_terms():
+    """What a sale's capital contribution is today, or None."""
+    from ledger import capital_contribution
+
+    return capital_contribution.terms()
+
+
+def capital_contribution_problem(method: str, check_reference: str = "") -> str:
+    """A check of the transfer form's contribution fields, or ""."""
+    from ledger import capital_contribution
+
+    if method == "closing":
+        try:
+            capital_contribution.clean_reference(check_reference)
+        except capital_contribution.ContributionError as exc:
+            return str(exc)
+    return ""

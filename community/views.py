@@ -198,8 +198,35 @@ def lot_detail(request, pk):
             "can_manage": can_manage,
             "can_change": can_manage and not own["own_matter"],
             "transfer_form": forms.TransferForm(user=request.user) if can_manage else None,
+            **_sale_money(request.user, lot),
         },
     )
+
+
+def _sale_money(user, lot) -> dict:
+    """Money around a sale on the home's page (0.55.0): the capital
+    contributions recorded with its transfers, and each dormant (sellers')
+    account left with a credit, with a link to refund it through the owner
+    refund disbursement (D52)."""
+    from core import features
+
+    out: dict = {"contributions": [], "seller_credits": []}
+    if policy.can(user, "capital_contribution.view"):
+        from ledger.capital_contribution import for_lot
+
+        out["contributions"] = for_lot(lot.pk)
+    if policy.can(user, "disbursement.propose") and features.enabled("disbursements"):
+        from community.models import Account
+        from core.scoping import system_access
+        from ledger.disbursements import account_credit, reserved_cents
+
+        with system_access("sellers' credits on the home page"):
+            dormant = list(Account.objects.filter(lot=lot, closed_on__isnull=False))
+            for account in dormant:
+                available = account_credit(account) - reserved_cents(account.pk)
+                if available > 0:
+                    out["seller_credits"].append({"account": account, "cents": available})
+    return out
 
 
 @login_required
@@ -217,6 +244,7 @@ def lot_transfer(request, pk):
             new_owners=list(form.cleaned_data["new_owners"]),
             transfer_date=form.cleaned_data["transfer_date"],
             ownership_type=form.cleaned_data["ownership_type"] or None,
+            contribution=form.contribution(),
             actor=request.user,
             request=request,
         )

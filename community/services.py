@@ -289,6 +289,7 @@ def transfer_lot(
     new_owners: Sequence[Person],
     transfer_date: datetime.date | None = None,
     ownership_type: str | None = None,
+    contribution: dict | None = None,
     actor,
     request: HttpRequest | None = None,
 ) -> list[Ownership]:
@@ -296,6 +297,12 @@ def transfer_lot(
 
     Previous owners lose access from ``transfer_date`` (today by default, so
     immediately). History stays on the lot.
+
+    A sale (the buyers get a new ownership account) keeps the capital
+    contribution the governing rules set (0.55.0): ``contribution`` says how
+    it is settled (``method``: charge, closing or exempt, with
+    ``check_reference``, ``exemption`` and ``exemption_reason``), in the same
+    transaction (``ledger.services.record_capital_contribution``).
     """
     _authorize(actor, "ownership.manage")
     _refuse_own_account(actor, lot, "transfer", request)
@@ -306,6 +313,33 @@ def transfer_lot(
         raise CommunityError("Each new owner may be listed only once.")
     if ownership_type is None:
         ownership_type = OwnershipType.SOLE if len(new_owners) == 1 else OwnershipType.JOINT
+    with transaction.atomic():
+        created, current, continuing = _transfer(
+            lot, new_owners, transfer_date, ownership_type, actor=actor, request=request
+        )
+        if not continuing and created:
+            from ledger.services import LedgerError, record_capital_contribution
+
+            try:
+                record_capital_contribution(
+                    lot=lot,
+                    account=created[0].account,
+                    seller_account=Account.objects.unscoped("transfer: seller account")
+                    .filter(pk=current[0].account_id)
+                    .first()
+                    if current
+                    else None,
+                    transfer_date=transfer_date,
+                    **(contribution or {}),
+                    actor=actor,
+                    request=request,
+                )
+            except LedgerError as exc:
+                raise CommunityError(str(exc)) from exc
+    return created
+
+
+def _transfer(lot, new_owners, transfer_date, ownership_type, *, actor, request):
     with (
         transaction.atomic(),
         system_access("transfer_lot"),
@@ -343,7 +377,7 @@ def transfer_lot(
                 "new_owner_count": len(created),
             },
         )
-    return created
+    return created, current, continuing
 
 
 # --- Accounts (Milestone 3) -------------------------------------------------------

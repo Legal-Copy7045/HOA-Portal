@@ -439,6 +439,32 @@ GUIDES["retention.former_owner_contact_days"] = Guide(
     "730 days (two years after leaving): Board privacy policy, resolution 2027-11.",
 )
 
+GUIDES["resale.capital_contribution_cents"] = Guide(
+    DECLARATION,
+    f"The Act does not require a capital contribution; an association may collect one only "
+    f"if the Declaration provides for it. The resale certificate states the fees due on the "
+    f"sale ({ACT} § 5407).",
+    "$500.00: Declaration §8.12 (capital contribution on each transfer, paid by the buyer).",
+)
+GUIDES["resale.capital_contribution_months"] = Guide(
+    DECLARATION,
+    "As for the fixed amount: only where the Declaration provides for it. Many Declarations "
+    "set it as a number of months of the regular assessment.",
+    "2 months: Declaration §8.12 (two months of the regular assessment).",
+)
+GUIDES["resale.capital_contribution_fund"] = Guide(
+    DECLARATION,
+    "The Declaration usually says where the contribution goes; most put it in the reserves "
+    "and say it is not an advance payment of assessments.",
+    "Reserve fund: Declaration §8.12.",
+)
+GUIDES["resale.capital_contribution_exemptions"] = Guide(
+    DECLARATION,
+    "Exemptions come from the Declaration: commonly transfers between spouses, to the "
+    "owner's own trust, and to heirs or an estate.",
+    "Spouse, trust, estate: Declaration §8.12(b).",
+)
+
 GUIDES["disbursement.surplus_by_share_paid"] = Guide(
     DECLARATION,
     f"Unless the Declaration provides otherwise, surplus funds are paid to the owners in "

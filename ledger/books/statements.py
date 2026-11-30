@@ -365,6 +365,7 @@ def tax_worksheet(fiscal_year: int, basis: str | None = None) -> dict:
             # assessments, interest on their overdue balances and collection
             # costs recovered. Bank interest (a bank category) is not.
             "special_assess",
+            "capital_contrib",  # the buyer's capital contribution (0.55.0)
             "interest",
             "legal_cost",
         )

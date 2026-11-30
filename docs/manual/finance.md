@@ -100,6 +100,8 @@ Invoices of a vendor that is not approved or inactive (vendor onboarding) cannot
 3. **Write the checks**: download the check register (CSV or PDF) or **Print on check stock**, then **Mark as issued** with the first check number and date. A refund posts on the account then.
 4. **Mark cleared** when the bank shows it, or **Void** (board) to put the credit back.
 
+A seller's credit is also offered from the home's page after a sale ("Seller has $X credit — Refund it", 0.55.0), which opens the owner refund for that account.
+
 The detail page always says "Your next step" or "What happens next". Uncashed checks over 90 days become a My item; Pennsylvania's unclaimed property rules apply (the treasurer confirms with counsel).
 
 ## Payments and automatic payments
@@ -241,4 +243,6 @@ Owners see the reserve summary on Budget and money.
 | Insurance claims (off) | Maintenance → Insurance claims | Board and manager record; board accepts settlements (two at the preset). **Payment received into the bank** (0.55): choose the bank deposit and the fund that pays the repair; the deposit is coded to 4850 Insurance claim proceeds (income, shown beside the repair's expense) and linked to the claim, which marks a received row not linked to a deposit, or whose coding was undone. |
 | Owners' finance summary (off) | Community → Budget and money | Owners see operating vs reserve and budget vs actual only. |
 | Resale certificates (on) | Finance overview → Resale certificates | Fee and deadline from the rules; manager prepares and issues. |
+| Owners' finance summary (off) | Community → Budget and reserves | Owners see operating vs reserve and budget vs actual only. |
+| Capital contribution on a sale | Homes and owners → the home → Transfer this home | Rules `resale.capital_contribution_*` (wizard: Resale); charged to the buyer's account or collected at closing, posted to 4600 Capital contributions in the reserve fund by default; an exemption needs a second board member. |
 | Letters and certificates | Settings → Letters and certificates (board) | Collection letter and resale certificate wording, where to send checks. |

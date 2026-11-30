@@ -1,6 +1,7 @@
 from django.urls import path, re_path
 
 from ledger import (
+    capital_contribution_views,
     chargeback_views,
     collect_views,
     controls_views,
@@ -314,6 +315,20 @@ urlpatterns += [
         "finance/budgets/prepare-from-history/<int:fiscal_year>/",
         chart_views.budget_prepare_historic,
         name="budget_prepare_historic",
+    ),
+]
+
+# Capital contribution on a sale (0.55.0).
+urlpatterns += [
+    path(
+        "finance/capital-contributions/<int:pk>/",
+        capital_contribution_views.capital_contribution_detail,
+        name="capital_contribution_detail",
+    ),
+    path(
+        "finance/capital-contributions/<int:pk>/decide/",
+        capital_contribution_views.capital_contribution_decide,
+        name="capital_contribution_decide",
     ),
 ]
 

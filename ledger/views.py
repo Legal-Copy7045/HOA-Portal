@@ -1442,8 +1442,16 @@ def resale_detail(request, pk):
             "actions": services.RESALE.available(obj, request.user),
             "history": services.RESALE.history(obj),
             "action_url_name": "resale_action",
+            # 0.55.0: what the certificate states the buyer pays on the transfer.
+            "capital_contribution": _capital_contribution_text(),
         },
     )
+
+
+def _capital_contribution_text() -> str:
+    from ledger.capital_contribution import certificate_text
+
+    return certificate_text()
 
 
 @login_required

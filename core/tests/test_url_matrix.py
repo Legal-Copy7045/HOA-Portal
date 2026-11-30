@@ -591,6 +591,9 @@ PROTECTED = {
     "special_assessment_action": ("POST", "special_assessment"),
     "payment_plans": ("GET", None),
     "payment_plan_new": ("GET", "collection"),
+    # Capital contribution on a sale (0.55.0): board, manager and auditor.
+    "capital_contribution_detail": ("GET", "contribution_b"),
+    "capital_contribution_decide": ("POST", "contribution_b"),
     "payment_plan_detail": ("GET", "plan_b"),
     "payment_plan_action": ("POST", "plan_b"),
     "payment_plan_letter": ("GET", "plan_b"),
@@ -1266,7 +1269,23 @@ def world():
         review=review_b,
         uploaded=SimpleUploadedFile("p.jpg", jpeg.getvalue(), content_type="image/jpeg"),
     )
+    # Capital contribution on lot B's sale (0.55.0): an exemption waiting.
+    from ledger.models import CapitalContribution
+
+    contribution_b = CapitalContribution.objects.create(
+        lot=lot_b,
+        account=Account.objects.unscoped("test").get(lot=lot_b, closed_on__isnull=True),
+        transfer_date=timezone.localdate(),
+        amount_cents=50000,
+        fund="reserve",
+        basis="fixed amount",
+        method="exempt",
+        exemption="spouse",
+        exemption_reason="Lot B transfer to spouse",
+        recorded_by=board,
+    )
     targets = {
+        "contribution_b": contribution_b.pk,
         "special_assessment": special.pk,
         "agenda_item": agenda_item.pk,
         "agenda_topic_b": agenda_topic_b.pk,

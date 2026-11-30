@@ -1,0 +1,434 @@
+"""Capital contribution on a sale (0.55.0, owner-approved).
+
+Many Declarations have the buyer of a home pay the association a capital
+contribution when title transfers (also called a working-capital or
+initiation fee; the association's own history books it as "Initiation
+Funds" in the reserve). The amount, the fund and the exemptions are
+governing rules with their citation (``community/rules.py``, group Resale):
+
+* ``resale.capital_contribution_cents``: a fixed amount; when empty,
+* ``resale.capital_contribution_months``: that many months of the monthly
+  charge (``dues.monthly_cents``); neither set (or 0): no contribution;
+* ``resale.capital_contribution_fund``: ``reserve`` (default) or
+  ``operating``, the fund whose income it is;
+* ``resale.capital_contribution_exemptions``: the kinds of transfer the
+  board may exempt (spouse, own trust, estate by default).
+
+The buyer pays, never the seller. The resale certificate states the
+contribution due (``certificate_text``). When the board records the
+transfer (``community.services.transfer_lot``) it says how the contribution
+is settled, and ``record_on_transfer`` keeps that with the sale
+(append-only ``CapitalContribution``):
+
+* **charge**: a ``capital_contrib`` charge on the buyers' new ownership
+  account, dated the transfer date, described with the fund and citation
+  (what owners see on their account);
+* **closing**: collected at closing by the title company: the same charge,
+  and a payment with the title company's check number (never a bank
+  account number) that settles it;
+* **exempt**: nothing is posted; a board member other than the one who
+  recorded the transfer approves the exemption, or declines it and the
+  charge is posted then (``decide``). Initial setup mode lets one board
+  member with a fresh second factor decide alone (D112). Nobody decides on a
+  sale they are a party to, as buyer or seller (D65).
+
+In the books (``ledger.accounting.journal_lines``) the charge debits owner
+receivables (operating) and credits the ``capital_contrib`` account of the
+Accounting setup (standard "4600 Capital contributions", in the chart of
+accounts) in the contribution's fund; the two funds balance through the
+interfund account.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+from django.db import IntegrityError, transaction
+from django.urls import reverse
+from django.utils import timezone
+
+from audit import actions as audit_actions
+from audit.services import record_event
+from community.rules import REGISTRY, choice_values, rule, rule_with_citation
+from core import conflicts, locks
+from core.money import format_cents
+from core.policy import SYSTEM, can, require
+from core.scoping import internal, system_access
+from ledger.models import (
+    CapitalContribution,
+    CapitalContributionDecision,
+    CapitalContributionEntry,
+    ContributionMethod,
+    EntryKind,
+    LedgerEntry,
+)
+
+AMOUNT_RULE = "resale.capital_contribution_cents"
+MONTHS_RULE = "resale.capital_contribution_months"
+FUND_RULE = "resale.capital_contribution_fund"
+EXEMPTIONS_RULE = "resale.capital_contribution_exemptions"
+FUND_WORDS = {"reserve": "reserve fund", "operating": "operating fund"}
+# A check number or short reference; long digit runs look like bank account
+# numbers and are refused (never stored).
+_REFERENCE = re.compile(r"^[A-Za-z0-9 #./-]{1,40}$")
+_LONG_DIGITS = re.compile(r"[0-9]{9,}")
+
+
+def _spec(name: str, description: str, *fields: str) -> None:
+    audit_actions.register(audit_actions.ActionSpec(name, description, frozenset(fields)))
+
+
+_spec(
+    "capital_contribution.recorded",
+    "Capital contribution recorded with a sale",
+    "lot_id",
+    "method",
+    "amount_cents",
+    "fund",
+)
+_spec(
+    "capital_contribution.exemption_decided",
+    "Capital contribution exemption decided",
+    "lot_id",
+    "approved",
+    "alone",
+)
+
+
+class ContributionError(ValueError):
+    """A refusal with a message safe to show."""
+
+
+def _user(actor):
+    return None if actor is SYSTEM else actor
+
+
+@dataclass(frozen=True)
+class Terms:
+    amount_cents: int
+    fund: str
+    basis: str
+    citation: str
+    exemptions: tuple[tuple[str, str], ...]
+
+    @property
+    def fund_words(self) -> str:
+        return FUND_WORDS.get(self.fund, self.fund)
+
+
+def exemption_choices() -> tuple[tuple[str, str], ...]:
+    spec = REGISTRY[EXEMPTIONS_RULE]
+    raw = rule(EXEMPTIONS_RULE) or ""
+    chosen = choice_values(spec, raw)
+    labels = dict(spec.choices)
+    return tuple((k, labels[k]) for k in chosen)
+
+
+def terms() -> Terms | None:
+    """The contribution a sale carries today, or None when the governing
+    rules set none."""
+    fixed, fixed_cite = rule_with_citation(AMOUNT_RULE)
+    if fixed:
+        amount, basis, citation = fixed, "fixed amount", fixed_cite
+    else:
+        months, months_cite = rule_with_citation(MONTHS_RULE)
+        dues, _dues_cite = rule_with_citation("dues.monthly_cents")
+        if not months or not dues:
+            return None
+        from community.terms import charge_term
+
+        term = charge_term().variants()["term"]
+        amount = months * dues
+        basis = f"{months} month{'s' if months != 1 else ''} of the {format_cents(dues)} {term}"
+        citation = months_cite
+    fund = rule(FUND_RULE) or "reserve"
+    if fund not in FUND_WORDS:
+        fund = "reserve"
+    return Terms(int(amount), fund, basis[:120], (citation or "")[:200], exemption_choices())
+
+
+def certificate_text() -> str:
+    """The resale certificate's sentence (plain; the certificate bolds the
+    figures), or "" when there is no contribution."""
+    t = terms()
+    if t is None:
+        return ""
+    cite = f" ({t.citation})" if t.citation else ""
+    exempt = ", ".join(label.lower() for _k, label in t.exemptions)
+    return (
+        f"On the transfer of title the buyer pays the Association a capital contribution of "
+        f"{format_cents(t.amount_cents)} ({t.basis}) to the {t.fund_words}{cite}. It is not an "
+        f"advance payment of assessments."
+        + (f" Transfers the board may exempt: {exempt}." if exempt else "")
+    )
+
+
+def charge_description(c: CapitalContribution) -> str:
+    cite = f" ({c.citation})" if c.citation else ""
+    return f"Capital contribution to the {FUND_WORDS.get(c.fund, c.fund)}{cite}"[:200]
+
+
+# --- Recording with a transfer ---------------------------------------------------------
+
+
+def _posting_date(day):
+    """The transfer date, or today when that month is closed (D70: nothing
+    posts into a closed month)."""
+    from ledger.books.periods import is_closed
+
+    return timezone.localdate() if is_closed(day) else day
+
+
+def _post(c: CapitalContribution, *, actor, collected: bool) -> list[LedgerEntry]:
+    on = _posting_date(c.transfer_date)
+    charge = LedgerEntry.objects.create(
+        lot_id=c.lot_id,
+        account_id=c.account_id,
+        posted_on=on,
+        kind=EntryKind.CAPITAL_CONTRIBUTION,
+        amount_cents=c.amount_cents,
+        description=charge_description(c),
+        posted_by=_user(actor),
+    )
+    CapitalContributionEntry.objects.create(contribution=c, entry=charge, role="charge")
+    out = [charge]
+    if collected:
+        payment = LedgerEntry(
+            lot_id=c.lot_id,
+            account_id=c.account_id,
+            posted_on=on,
+            kind=EntryKind.PAYMENT,
+            amount_cents=-c.amount_cents,
+            description="Capital contribution paid at closing (title company)",
+            reference=c.check_reference[:40],
+            posted_by=_user(actor),
+        )
+        payment._apply_to = [charge.pk]  # read by ledger.allocation
+        payment.save()
+        CapitalContributionEntry.objects.create(contribution=c, entry=payment, role="payment")
+        out.append(payment)
+    return out
+
+
+def clean_reference(value: str) -> str:
+    value = " ".join((value or "").split())
+    if not value:
+        raise ContributionError("Enter the title company's check number or reference.")
+    if not _REFERENCE.match(value) or _LONG_DIGITS.search(value.replace(" ", "")):
+        raise ContributionError(
+            "Enter a check number or short reference, never a bank account number."
+        )
+    return value
+
+
+@internal("ledger service")
+def record_on_transfer(
+    *,
+    lot,
+    account,
+    seller_account=None,
+    transfer_date,
+    method: str = ContributionMethod.CHARGE,
+    check_reference: str = "",
+    exemption: str = "",
+    exemption_reason: str = "",
+    actor,
+    request=None,
+) -> CapitalContribution | None:
+    """Keep the sale's capital contribution (called by the transfer, in its
+    transaction). None when the rules set no contribution."""
+    if actor is not SYSTEM:
+        require(actor, "ownership.manage")
+    t = terms()
+    if t is None:
+        return None
+    method = method or ContributionMethod.CHARGE
+    if method not in ContributionMethod.values:
+        raise ContributionError("Choose how the capital contribution is settled.")
+    reference = clean_reference(check_reference) if method == ContributionMethod.CLOSING else ""
+    reason = " ".join((exemption_reason or "").split())[:300]
+    if method == ContributionMethod.EXEMPT:
+        if exemption not in dict(t.exemptions):
+            raise ContributionError(
+                "Choose the kind of transfer the exemption is for, from the Declaration's list."
+            )
+        if not reason:
+            raise ContributionError("Give the reason for the exemption.")
+    else:
+        exemption, reason = "", ""
+    try:
+        with transaction.atomic():
+            c = CapitalContribution.objects.create(
+                lot=lot,
+                account=account,
+                seller_account=seller_account,
+                transfer_date=transfer_date,
+                amount_cents=t.amount_cents,
+                fund=t.fund,
+                basis=t.basis,
+                citation=t.citation,
+                method=method,
+                check_reference=reference,
+                exemption=exemption,
+                exemption_reason=reason,
+                recorded_by=actor,
+            )
+            if method != ContributionMethod.EXEMPT:
+                _post(c, actor=actor, collected=method == ContributionMethod.CLOSING)
+    except IntegrityError as exc:
+        raise ContributionError("This sale's capital contribution is already recorded.") from exc
+    record_event(
+        "capital_contribution.recorded",
+        actor=_user(actor),
+        request=request,
+        target=c,
+        metadata={
+            "lot_id": lot.pk,
+            "method": method,
+            "amount_cents": t.amount_cents,
+            "fund": t.fund,
+        },
+    )
+    return c
+
+
+# --- The exemption decision -------------------------------------------------------------
+
+
+def status(c: CapitalContribution) -> str:
+    """charged, paid_at_closing, awaiting, exempt or charged_after_decline."""
+    if c.method == ContributionMethod.CHARGE:
+        return "charged"
+    if c.method == ContributionMethod.CLOSING:
+        return "paid_at_closing"
+    decision = CapitalContributionDecision.objects.filter(contribution=c).first()
+    if decision is None:
+        return "awaiting"
+    return "exempt" if decision.approve else "charged_after_decline"
+
+
+STATUS_WORDS = {
+    "charged": "Charged to the buyers' account",
+    "paid_at_closing": "Paid at closing by the title company",
+    "awaiting": "Exemption waiting for a second board member",
+    "exempt": "Exempt (approved)",
+    "charged_after_decline": "Exemption declined; charged to the buyers' account",
+}
+
+
+def _refuse_own(actor, c: CapitalContribution, action: str, request=None) -> None:
+    """Buyer or seller: nobody decides on their own sale (D65)."""
+    from community.models import Account
+
+    conflicts.refuse(
+        actor,
+        c,
+        area="capital_contribution",
+        action=action,
+        request=request,
+        error=ContributionError,
+    )
+    if c.seller_account_id:
+        with system_access("capital contribution: seller account"):
+            seller = Account.objects.get(pk=c.seller_account_id)
+        conflicts.refuse(
+            actor,
+            seller,
+            area="capital_contribution",
+            action=action,
+            request=request,
+            error=ContributionError,
+        )
+
+
+def decide(
+    c: CapitalContribution, *, approve: bool, note: str = "", actor, request=None
+) -> CapitalContributionDecision:
+    """A board member other than the one who recorded the transfer approves
+    the exemption (nothing is charged) or declines it (the charge posts)."""
+    from core import setup_mode
+
+    require(actor, "capital_contribution.decide")
+    _refuse_own(actor, c, "decide", request)
+    note = " ".join((note or "").split())[:300]
+    if not approve and not note:
+        raise ContributionError("Say why the exemption is declined.")
+    alone = c.recorded_by_id == actor.pk
+    if alone and not setup_mode.may_act_alone(actor, request):
+        raise ContributionError(
+            setup_mode.refusal(
+                "You recorded this transfer; another board member decides the exemption "
+                "(two people)."
+            )
+        )
+    with transaction.atomic():
+        locks.lock(CapitalContribution, c.pk)
+        if c.method != ContributionMethod.EXEMPT or status(c) != "awaiting":
+            raise ContributionError("Only an exemption waiting for a decision can be decided.")
+        if alone:
+            setup_mode.record_alone(actor, request, "capital_contribution.decide", c)
+        decision = CapitalContributionDecision.objects.create(
+            contribution=c, approve=bool(approve), note=note, decided_by=actor
+        )
+        if not approve:
+            _post(c, actor=actor, collected=False)
+        record_event(
+            "capital_contribution.exemption_decided",
+            actor=actor,
+            request=request,
+            target=c,
+            metadata={"lot_id": c.lot_id, "approved": bool(approve), "alone": alone},
+        )
+    return decision
+
+
+# --- Reading --------------------------------------------------------------------------
+
+
+def for_lot(lot_id: int) -> list[dict]:
+    """The lot's contributions with their status, newest first (board pages)."""
+    with system_access("capital contributions of a home"):
+        rows = list(
+            CapitalContribution.objects.filter(lot_id=lot_id).select_related("account")[:20]
+        )
+    return [{"c": c, "status": status(c), "words": STATUS_WORDS[status(c)]} for c in rows]
+
+
+def fund_of_entries(end) -> dict[int, str]:
+    """entry id -> the fund of the contribution it charged (the journal)."""
+    with system_access("accounting export: capital contribution funds"):
+        return dict(
+            CapitalContributionEntry.objects.filter(
+                role="charge", entry__posted_on__lte=end
+            ).values_list("entry_id", "contribution__fund")
+        )
+
+
+def board_items(user) -> list:
+    """My items: exemptions waiting for this board member's decision."""
+    from core.my_items import Item
+
+    if not can(user, "capital_contribution.decide"):
+        return []
+    out = []
+    with system_access("capital contribution items"):
+        waiting = list(
+            CapitalContribution.objects.filter(
+                method=ContributionMethod.EXEMPT, decision__isnull=True
+            ).select_related("lot")[:50]
+        )
+    for c in waiting:
+        if c.recorded_by_id == user.pk or conflicts.own_matter(user, c):
+            continue
+        out.append(
+            Item(
+                "Second approvals",
+                f"Capital contribution exemption: {c.lot.label}",
+                f"{format_cents(c.amount_cents)} to the {FUND_WORDS.get(c.fund, c.fund)}; "
+                "approve or decline the exemption",
+                reverse("capital_contribution_detail", args=[c.pk]),
+                "warning",
+            )
+        )
+    return out

@@ -263,6 +263,8 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "disbursement.approve": "Approve a disbursement",
             "disbursement.issue": "Print and record disbursement checks",
             "disbursement.void": "Void a disbursement",
+            "capital_contribution.view": "See capital contributions on sales",
+            "capital_contribution.decide": "Decide a capital contribution exemption",
             "vendor_check.view": "See vendor checks",
             "vendor_check.issue": "Print and record vendor checks",
             "vendor_check.void": "Void a vendor check",
@@ -455,6 +457,7 @@ OWN_MATTER_ACTIONS = frozenset(
         "disbursement.approve",
         "disbursement.issue",
         "disbursement.void",
+        "capital_contribution.decide",
         "special_assessment.levy",
         "vendor_review.moderate",
     }
@@ -480,6 +483,7 @@ PREVIOUS_STEP = {
     "interfund.approve": "not the board member who proposed it",
     "system.approve_keys": "not the person who entered the change",
     "capital_project.approve": "not the person who entered it",
+    "capital_contribution.decide": "not the board member who recorded the transfer",
     "account_recovery.shorten_approve": "not the board member who proposed it",
 }
 

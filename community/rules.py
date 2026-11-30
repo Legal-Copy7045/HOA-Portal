@@ -332,6 +332,55 @@ REGISTRY: dict[str, RuleSpec] = {
         RuleSpec(
             "resale.deadline_days", "Days to provide a resale certificate", DAYS, None, "Resale"
         ),
+        # Capital contribution on a sale (0.55.0, ledger/capital_contribution.py):
+        # often called a working-capital or initiation fee; the buyer pays it.
+        RuleSpec(
+            "resale.capital_contribution_cents",
+            "Capital contribution a buyer pays on a sale (fixed amount)",
+            CENTS,
+            None,
+            "Resale",
+            "A fixed amount the buyer of a home pays to the association when the sale is "
+            "recorded (often called a working-capital or initiation fee). Leave empty to use "
+            "a number of months of the monthly {term} instead, or for none.",
+        ),
+        RuleSpec(
+            "resale.capital_contribution_months",
+            "Capital contribution a buyer pays on a sale (months of the {term})",
+            INT,
+            None,
+            "Resale",
+            "Used only when no fixed amount is set: the buyer pays this many months of the "
+            "monthly {term}. Empty or 0: no capital contribution.",
+            maximum=24,
+        ),
+        RuleSpec(
+            "resale.capital_contribution_fund",
+            "Fund the capital contribution goes to",
+            TEXT,
+            "reserve",
+            "Resale",
+            "reserve: it is income of the reserve fund (the usual case). operating: income of "
+            "the operating fund.",
+            choices=(("reserve", "Reserve fund"), ("operating", "Operating fund")),
+        ),
+        RuleSpec(
+            "resale.capital_contribution_exemptions",
+            "Transfers the board may exempt from the capital contribution",
+            TEXT,
+            "spouse,trust,estate",
+            "Resale",
+            "The kinds of transfer the Declaration exempts. For each sale the board may tick "
+            "one with a reason; a second board member approves the exemption.",
+            choices=(
+                ("spouse", "To a spouse or former spouse"),
+                ("trust", "To the owner's own trust"),
+                ("estate", "To heirs or the estate of a deceased owner"),
+                ("family", "To a child, parent or other close relative"),
+                ("lender", "To a lender by foreclosure or deed in lieu"),
+            ),
+            multiple=True,
+        ),
         RuleSpec(
             "vote.quorum_percent", "Quorum for formal votes (% of homes)", PERCENT, None, "Voting"
         ),

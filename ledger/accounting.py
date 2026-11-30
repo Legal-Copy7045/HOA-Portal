@@ -80,6 +80,8 @@ GL_LABELS = {
     "surplus_fund": "Surplus distributions paid from (reserve or surplus fund)",
     # Special assessments (D75)
     "special_assess": "Special assessment income",
+    # Capital contribution on a sale (0.55.0)
+    "capital_contrib": "Capital contributions from buyers",
     # Finance options (D80, D82)
     "interest": "Interest charged on overdue balances",
     "legal_cost": "Collection costs and attorney fees recovered",
@@ -105,6 +107,11 @@ GL_GROUPS = [
             ("resale_fee", "Fees for resale certificates when a home is sold."),
             ("other_charge", "Any other charge posted to an owner's account."),
             ("special_assess", "Special assessment installments (D75)."),
+            (
+                "capital_contrib",
+                "The capital contribution a buyer pays on a sale, in the fund the governing "
+                "rule names (reserve by default).",
+            ),
             ("interest", "Interest posted on overdue balances (D80)."),
             ("legal_cost", "Collection costs and attorney fees charged to owners (D82)."),
             ("card_surcharge", "The surcharge owners pay when they pay by credit card."),
@@ -140,6 +147,7 @@ GL_GROUPS = [
 def standard_accounts() -> dict[str, str]:
     """The account each key uses when its box is left empty."""
     from ledger.models import (
+        CAPITAL_GL,
         DEFAULT_GL,
         DISBURSEMENT_GL,
         ONLINE_GL,
@@ -151,7 +159,14 @@ def standard_accounts() -> dict[str, str]:
         k.strip(): v.strip()
         for k, _, v in (line.partition("=") for line in DEFAULT_GL.splitlines())
     }
-    return {**defaults, **ONLINE_GL, **DISBURSEMENT_GL, **SPECIAL_ASSESSMENT_GL, **OWNER_FINANCE_GL}
+    return {
+        **defaults,
+        **ONLINE_GL,
+        **DISBURSEMENT_GL,
+        **SPECIAL_ASSESSMENT_GL,
+        **OWNER_FINANCE_GL,
+        **CAPITAL_GL,
+    }
 
 
 def setup_groups(setup: AccountingSetup, values: dict[str, str] | None = None) -> list[dict]:
@@ -372,6 +387,9 @@ def journal_lines(start: datetime.date, end: datetime.date, basis: str = "modifi
                 "entry_id", "installment__assessment__fund"
             )
         )
+    from ledger import capital_contribution
+
+    capital_funds = capital_contribution.fund_of_entries(end)
     from payments.services import journal_items, online_entry_ids
 
     online = online_entry_ids()
@@ -467,6 +485,8 @@ def journal_lines(start: datetime.date, end: datetime.date, basis: str = "modifi
                 e.lot,
                 cfund=special_funds.get(e.reverses_id or e.pk, OP)
                 if kind == EntryKind.SPECIAL_ASSESSMENT
+                else capital_funds.get(e.reverses_id or e.pk, OP)
+                if kind == EntryKind.CAPITAL_CONTRIBUTION
                 else OP,
             )
     stripe = journal_items(start, end)

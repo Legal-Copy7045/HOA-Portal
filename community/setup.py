@@ -303,7 +303,8 @@ STEPS: list[Step] = [
         "meeting (unanimous, or a majority where the Bylaws allow it), how long a written "
         "consent stays open, which items need a meeting owners may attend and which topics "
         "may be private (executive session); which yearly governance topics the portal puts on "
-        "the board agenda and how far ahead; records requests and resale certificates.",
+        "the board agenda and how far ahead; records requests and resale certificates, and the "
+        "capital contribution a buyer pays on a sale (amount, fund, exemptions).",
         groups=(
             "Meetings",
             "Voting",

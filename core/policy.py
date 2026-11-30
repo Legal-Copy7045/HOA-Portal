@@ -306,6 +306,11 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "disbursement.approve": frozenset({BOARD}),
     "disbursement.issue": frozenset({BOARD, MANAGER}),
     "disbursement.void": frozenset({BOARD}),
+    # --- Capital contribution on a sale (0.55.0) ---
+    # Recorded with the transfer (ownership.manage); an exemption is a board
+    # decision by a second board member; board, manager and auditor read them.
+    "capital_contribution.view": frozenset({BOARD, MANAGER, AUDITOR}),
+    "capital_contribution.decide": frozenset({BOARD}),
     # --- Renewals and records retention (D72) ---
     # Renewals: board, manager and auditor see them; recording a policy, a
     # vendor certificate or a contract's renewal terms is data entry (manager

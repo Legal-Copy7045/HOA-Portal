@@ -813,6 +813,11 @@ def items_for(user) -> list[Item]:
         from ledger.charge_reversals import board_items as reversal_items
 
         out.extend(reversal_items(user))
+    # Capital contribution exemptions waiting for a second board member (0.55.0).
+    if can(user, "capital_contribution.decide"):
+        from ledger.capital_contribution import board_items as contribution_items
+
+        out.extend(contribution_items(user))
     # Books and close (D70): exceptions, second agreements and reopens.
     if can(user, "anomaly.decide"):
         from ledger.anomalies import board_items as anomaly_items
