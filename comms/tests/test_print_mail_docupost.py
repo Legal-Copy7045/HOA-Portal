@@ -450,3 +450,29 @@ def test_the_comparison_data_is_complete():
         assert all(v in print_mail_providers.COST_WORDS for v in c.costs.values())
     assert print_mail_providers.SELECTABLE == ("self", "postgrid", "docupost")
     assert print_mail_providers.LAST_REVIEWED == "2026-11-30"
+
+
+# --- The HTML letterhead (owner 2026-11-30) -------------------------------------------------
+
+
+def test_letters_carry_an_html_letterhead_with_the_logo_and_name(d):
+    _case, _letter, mailing = _case_copy(d)
+    letters = print_mail.papermail._letters(mailing)
+    html = print_mail.letter_html(mailing, letters[0])
+    head = html.split("<hr", 1)[0]
+    assert "<table" in head and "<svg" in head  # the default logo, inline
+    assert "font-weight:bold" in head  # the association's name beside it
+    assert "<?xml" not in html and "<script" not in html.lower()
+    assert len(html) <= docupost.MAX_HTML
+
+
+def test_a_logo_too_large_for_the_letter_is_left_out_and_the_name_stays(d, monkeypatch):
+    from community import branding
+
+    monkeypatch.setattr(branding, "logo_bytes", lambda: b"<svg>" + b"x" * 20000 + b"</svg>")
+    _case, _letter, mailing = _case_copy(d)
+    letters = print_mail.papermail._letters(mailing)
+    html = print_mail.letter_html(mailing, letters[0])
+    head = html.split("<hr", 1)[0]
+    assert "<svg" not in head and "font-weight:bold" in head
+    assert len(html) <= docupost.MAX_HTML

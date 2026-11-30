@@ -523,25 +523,87 @@ def _paragraphs(text: str) -> str:
     )
 
 
+LOGO_HEIGHT_PX = 44
+
+
+def _logo_html(budget: int) -> str:
+    """The association's logo for an HTML letter (owner 2026-11-30): the
+    sanitised SVG inline (community.branding keeps only safe elements), else
+    the PNG as a data URI, sized to the letterhead; "" when there is none or
+    it would not fit in ``budget`` characters (the letter then has the name
+    only, never refused for its logo)."""
+    import base64
+    import re
+
+    from community import branding
+
+    info = branding.logo("lockup")
+    try:
+        data = branding.logo_bytes()
+    except Exception:  # noqa: BLE001 - a missing file means no logo, not no letter
+        return ""
+    if info.content_type == "image/svg+xml":
+        svg = data.decode("utf-8", "replace")
+        svg = re.sub(r"<\?xml[^>]*\?>", "", svg).strip()
+        svg = re.sub(r"\s(width|height)=\"[^\"]*\"", "", svg, count=2)
+        svg = svg.replace("<svg", f'<svg height="{LOGO_HEIGHT_PX}"', 1)
+        html = svg
+    else:
+        png = branding.logo_png()
+        if not png:
+            return ""
+        uri = "data:image/png;base64," + base64.b64encode(png).decode()
+        html = f'<img src="{uri}" height="{LOGO_HEIGHT_PX}" alt="">'
+    return html if len(html) <= budget else ""
+
+
 def letter_html(mailing: Mailing, letter: dict) -> str:
     """One letter as DocuPost prints it: the portal's own words, escaped, as
     HTML (DocuPost's upload links are for a person in a browser and a PDF link
-    would have to be public, D79). DocuPost addresses the envelope itself."""
+    would have to be public, D79), under an HTML letterhead like the PDFs'
+    (owner 2026-11-30): the logo at the left, the association's name and return
+    address beside it, a rule beneath. DocuPost addresses the envelope itself."""
     from django.utils.html import escape
+
+    from community import branding
 
     name, lines = papermail.return_lines()
     text = papermail.rendered_text(mailing, letter)
-    head = "<br>".join(escape(line) for line in [name, *lines[1:]] if line)
+    address = "<br>".join(escape(line) for line in lines[1:] if line)
     signature = "<br>".join(escape(line) for line in text["signature"])
-    return (
-        '<div style="font-family:Georgia,serif;font-size:11.5pt;line-height:1.4">'
-        f'<p style="font-size:10pt">{head}</p>'
+    show_name = branding.logo("lockup").show_name
+    name_html = f'<div style="font-size:14pt;font-weight:bold;color:#1d4e3a">{escape(name)}</div>'
+    body = (
         f"<p>{escape(text['date'])}</p>"
         f"<p><strong>RE: {escape(text['subject'])}</strong></p>"
         f"<p>Dear {escape(text['salutation'])}:</p>"
         f"{_paragraphs(text['body'])}"
         f"<p>{signature}</p></div>"
     )
+
+    def page(logo: str) -> str:
+        # The name is printed unless the logo shown already contains it.
+        title = name_html if (show_name or not logo) else ""
+        logo_cell = (
+            f'<td style="vertical-align:middle;padding:0 12px 0 0;width:1%">{logo}</td>'
+            if logo
+            else ""
+        )
+        return (
+            '<div style="font-family:Georgia,serif;font-size:11.5pt;line-height:1.4;'
+            'margin:0 0.25in">'
+            '<table style="border-collapse:collapse;width:100%;margin:0 0 6px"><tr>'
+            f"{logo_cell}"
+            f'<td style="vertical-align:middle">{title}'
+            f'<div style="font-size:9.5pt;color:#444">{address}</div></td>'
+            "</tr></table>"
+            '<hr style="border:0;border-top:1.5px solid #1d4e3a;margin:0 0 14px">'
+            f"{body}"
+        )
+
+    plain = page("")
+    budget = docupost.MAX_HTML - len(plain) - 200  # the logo cell's own markup
+    return page(_logo_html(budget)) if budget > 0 else plain
 
 
 def _extra_service(copy: str, mailing_class: str) -> str:
