@@ -47,13 +47,6 @@ HUBS = {
     ],
     "community_info": [
         (
-            "Frequently asked questions",
-            "faq",
-            "info",
-            "announcement.view",
-            "Quick answers about living here.",
-        ),
-        (
             "Board and committees",
             "board_and_committees",
             "users",
@@ -86,7 +79,7 @@ HUBS = {
             "community_settings",
             "sliders",
             "lot.view_all",
-            "{Terms}, deadlines and voting rules from the Declaration, each with its citation.",
+            "Every rule in one list: {terms}, deadlines and voting rules, each with its citation.",
         ),
         (
             "ARC request types",
@@ -128,7 +121,7 @@ HUBS = {
             "branding_settings",
             "sliders",
             "branding.manage",
-            "The sign-in page picture.",
+            "Logo and sign-in page picture.",
         ),
         (
             "Features",
@@ -212,7 +205,27 @@ def _finance_overview_count(request, groups, counts) -> int:
     )
 
 
+def _finance_overview_keys(request, groups) -> set[str]:
+    from ledger import finance_overview
+
+    return {k for c in finance_overview.open_cards(groups, request) for k in c.counts}
+
+
 AGGREGATES = {"finance_overview": _finance_overview_count}
+# The My items keys behind each overview's bubble (section_total).
+AGGREGATE_KEYS = {"finance_overview": _finance_overview_keys}
+
+
+def section_total(items: list[dict]) -> int:
+    """A section heading's count (WD-014): every My items key its entries
+    stand for, each once. With no overlap it is the sum of the entries'
+    bubbles; an overview whose cards repeat other entries (the Finance
+    overview) is counted once, so the heading equals what its entries show."""
+    keys: dict[str, int] = {}
+    for item in items:
+        keys.update(item.get("keys") or {item["name"]: item["count"]})
+    return sum(keys.values())
+
 
 # Pages that are breadcrumb parents without being hubs ({% hub_crumb %}):
 # url name -> (label, permission). The More finance hub became the Finance
@@ -237,6 +250,8 @@ SUBPAGES = {
     "requests?mine=1": ["records_requests?mine=1", "my_topic_requests"],
     # D124: a meeting's board agenda opens from the Board agenda.
     "board_agenda": ["agenda_item", "meeting_agenda"],
+    # The President's letter (D128): a year's letter and its sign-off page.
+    "presidents_letters": ["presidents_letter", "presidents_letter_sign"],
     # D134: Decisions waiting for you opens from My items, the dashboard and
     # the board agenda; My items counts the same list.
     "my_items": ["decisions"],
@@ -261,15 +276,16 @@ SUBPAGES = {
     "server_tasks": ["backup_restore", "backup_schedule", "backup_now"],
     # Board Mode's voting tools (D116): the lists and detail pages of each kind.
     "voting_manage": ["votes", "elections", "surveys", "consents"],
-    # Where our money stands (D130) opens from Budget and reserves, which is
-    # current on it: the owner's menu stays at its length (D100).
-    # INTEGRATION HOOK (0.48.0 Homeowner Mode dashboard zones): a tile there.
-    "owner_budget": ["money_stands"],
-    # Help pages (D73): the topics, Getting started and Welcome mark Help.
-    "help": ["welcome"],
+    # Help pages (D73): the topics, Getting started and Welcome mark Help;
+    # so do the FAQ and Who can do what, Help's first tiles (owner, 2026-11-30).
+    "help": ["welcome", "getting_started", "getting_started_step", "faq", "who_can_do_what"],
+    # The chart of accounts and the general ledger (0.54.0) open from Accounting.
+    "accounting": ["chart_of_accounts", "general_ledger"],
     # Finance components without their own menu entry open from the Finance
     # overview (D89), which is current on them.
     "finance_overview": [
+        # 0.54.0: next year's budget from a historic budget (from Budgets).
+        "budget_prepare_historic",
         "budgets",
         "reserve_plan",
         "online_payments",
@@ -296,10 +312,6 @@ SUBPAGES = {
         "audit_exports",
         "anomalies",
         "accounting_lines",
-        # The President's letter (D128).
-        "presidents_letters",
-        "presidents_letter",
-        "presidents_letter_sign",
         # Historic data (D129) and the board's Finance insights (D130).
         "historic_import",
         "finance_insights",
@@ -316,6 +328,234 @@ SHOWN_WHILE_OFF = {"meetings": "calendar"}
 # The owner side ("My home") and the board side ("Association" onwards) stay
 # separate sections: ending a board seat removes only the board side.
 HUB = "hub"
+# D145: a work section's overview. Its entry shows while the person may open
+# two or more of its pages, or any page that is only on the overview.
+SECTION_HUB = "section_hub"
+# url name -> (section, heading's subtitle, [(label, url name, icon,
+# permission, description, in the sidebar)]). The pages not in the sidebar
+# are reached only from here (and mark the overview current, SUBPAGES).
+SECTION_HUBS = {
+    "association_hub": (
+        "Association",
+        "The board's work on owners' requests, reviews, notices and homes, page by page,"
+        " with what waits on you in each.",
+        [
+            (
+                "Requests",
+                "requests",
+                "mail",
+                "request.manage",
+                "Owners' questions and problems, and records requests.",
+                True,
+            ),
+            (
+                "ARC review queue",
+                "arc_list",
+                "pencil",
+                "arc.view_all",
+                "Home improvement requests and the committee's decisions.",
+                True,
+            ),
+            (
+                "Violations",
+                "violations",
+                "flag",
+                "violation.view_all",
+                "Covenant and rule violations, their notices and hearings.",
+                True,
+            ),
+            (
+                "Tasks and deadlines",
+                "tasks",
+                "list",
+                "task.manage",
+                "The board's tasks and the recurring legal deadlines.",
+                True,
+            ),
+            (
+                "Homes and owners",
+                "lot_list",
+                "map",
+                "lot.view_all",
+                "Every home, its owners and contacts, and sign-ups.",
+                True,
+            ),
+            (
+                "People",
+                "people",
+                "users",
+                "person.manage",
+                "Board seats, offices and roles, and the access review.",
+                False,
+            ),
+            # Records requests is the second tab of Requests (WD-007); its own
+            # tile is for someone who has that list alone.
+            (
+                "Records requests",
+                "records_requests",
+                "archive",
+                "records_request.manage",
+                "Owners' requests to inspect the association's records.",
+                False,
+            ),
+            # Letters, envelopes and labels for owners who get paper (D55).
+            (
+                "Paper mail",
+                "paper_mail",
+                "printer",
+                "mail.print",
+                "Letters, envelopes and labels for owners who get paper.",
+                False,
+            ),
+            # Documents to sign (D121): envelopes, standing acknowledgements.
+            (
+                "Signatures",
+                "signatures",
+                "signature",
+                "esign.view",
+                "Documents to sign and standing acknowledgements.",
+                False,
+            ),
+        ],
+    ),
+    "publish_hub": (
+        "Publish and decide",
+        "What the board publishes to owners and decides, with what waits on you in each.",
+        [
+            (
+                "Board agenda",
+                "board_agenda",
+                "clipboard",
+                "agenda.view",
+                "Items awaiting the board, and sending one for board approval.",
+                True,
+            ),
+            (
+                "Votes and elections",
+                "voting_manage",
+                "vote",
+                "vote.manage",
+                "Formal, binding votes of the owners and board elections.",
+                True,
+            ),
+            # Informal surveys stay apart from binding votes (D145).
+            (
+                "Surveys",
+                "voting_manage?type=surveys",
+                "list",
+                "survey.manage",
+                "Informal surveys and polls to hear owners' views.",
+                False,
+            ),
+            (
+                "Announcements",
+                "announcements?manage=1",
+                "megaphone",
+                "announcement.publish",
+                "News to owners, by email and on the portal.",
+                True,
+            ),
+            (
+                "Calendar",
+                "calendar?manage=1",
+                "calendar",
+                "meeting.manage",
+                "Meetings, community events and maintenance dates.",
+                True,
+            ),
+            (
+                "Documents",
+                "documents?manage=1",
+                "folder",
+                "document.manage",
+                "Governing documents, minutes, financials and forms.",
+                True,
+            ),
+            # The President's letter (D128): once a year, so not in the menu.
+            (
+                "President's letter",
+                "presidents_letters",
+                "feather",
+                "letter.manage",
+                "The yearly letter to owners after the year-end close.",
+                False,
+            ),
+            # D140: the board checks each vendor review before it shows; the
+            # manager reads the queue, never decides.
+            (
+                "Review moderation",
+                "vendor_review_moderation",
+                "eye",
+                "vendor_review.queue",
+                "Vendor reviews waiting to be checked before they show.",
+                False,
+            ),
+        ],
+    ),
+    "property_hub": (
+        "Property and vendors",
+        "The common property, the vendors who look after it and their contracts.",
+        [
+            (
+                "Work orders",
+                "work_orders",
+                "wrench",
+                "finance.view",
+                "Jobs for vendors, from request to invoice.",
+                True,
+            ),
+            (
+                "Vendors",
+                "vendors",
+                "truck",
+                "finance.view",
+                "The association's vendors and their documents.",
+                True,
+            ),
+            (
+                "Contracts",
+                "contracts",
+                "briefcase",
+                "finance.view",
+                "Vendor contracts and their terms.",
+                True,
+            ),
+            # Insurance, vendor certificates and contract deadlines (D72).
+            (
+                "Renewals",
+                "renewals",
+                "refresh",
+                "renewals.view",
+                "Insurance, vendor certificates and contract deadlines.",
+                False,
+            ),
+            # Finance options (D83, D85): optional features, off by default.
+            (
+                "Capital projects",
+                "capital_projects",
+                "layers",
+                "capital_project.view",
+                "Larger projects for the common property, planned and under way.",
+                False,
+            ),
+            (
+                "Insurance claims",
+                "insurance_claims",
+                "shield",
+                "insurance.view",
+                "Claims on the association's insurance.",
+                False,
+            ),
+        ],
+    ),
+}
+
+
+def hub_only_pages(hub: str) -> list[str]:
+    """A section overview's pages that are not in the sidebar."""
+    return [row[1] for row in SECTION_HUBS[hub][2] if not row[5]]
+
+
 SECTIONS = [
     (
         "",
@@ -355,68 +595,63 @@ SECTIONS = [
             ("Voting", "voting", "vote", HUB),
             ("Documents", "documents", "folder", "document.view_owner"),
             ("Resolutions and policies", "resolutions", "file", "resolution.view"),
-            ("Budget and reserves", "owner_budget", "chart", "budget.view_owner"),
+            # Budget and money (owner, 2026-11-30): once Budget and reserves and
+            # Where our money stands (/community/money/ forwards here).
+            ("Budget and money", "owner_budget", "pie", "budget.view_owner"),
             # Capital projects the board shares with owners (D83).
-            ("Community projects", "community_projects", "wrench", "capital_project.view_summary"),
+            ("Community projects", "community_projects", "grid", "capital_project.view_summary"),
             # Named "About the community" from 2026-11-30 (owner's menu regroup).
             ("About the community", "community_info", "info", HUB),
-            ("Common area bookings", "reservations", "calendar", "reservation.view"),
+            ("Common area bookings", "reservations", "bookmark", "reservation.view"),
             # Residents' reviews of businesses they hired (D140, optional feature).
-            ("Vendor reviews", "vendor_reviews", "wrench", "vendor_review.view"),
+            ("Vendor reviews", "vendor_reviews", "star", "vendor_review.view"),
         ],
     ),
     (
+        # D145 (owner 2026-11-30): each work section starts with its overview
+        # (a hub page listing every page of the section as a tile with its
+        # count, like the Finance overview); the sidebar keeps only the most
+        # common pages, the rare ones live on the overview (SECTION_HUBS).
         "Association",
         [
+            ("Association overview", "association_hub", "building", SECTION_HUB),
             # WD-007 (owner's decision 2026-11-30): one Requests entry with two
             # tabs, Questions and problems (owner requests) and Records
-            # requests (SUBPAGES), one count for both. Records requests keeps
-            # its own entry below only for someone who has that list alone.
+            # requests (SUBPAGES), one count for both.
             ("Requests", "requests", "mail", "request.manage"),
-            ("Architectural review", "arc_list", "pencil", "arc.view_all"),
+            ("ARC review queue", "arc_list", "pencil", "arc.view_all"),
             ("Violations", "violations", "flag", "violation.view_all"),
-            ("Records requests", "records_requests", "inbox", "records_request.manage"),
             ("Tasks and deadlines", "tasks", "list", "task.manage"),
-            ("People", "people", "users", "person.manage"),
             # Sign-ups are a tab of it for the board (WT-002).
             ("Homes and owners", "lot_list", "map", "lot.view_all"),
-            # Letters, envelopes and labels for owners who get paper (D55).
-            ("Paper mail", "paper_mail", "mail", "mail.print"),
-            # Documents to sign (D121): envelopes, standing acknowledgements.
-            ("Signatures", "signatures", "pencil", "esign.view"),
         ],
     ),
     (
-        # D116: the create-and-manage side of what owners see in Community.
-        # "?manage=1" gives each entry its own name where the page is shared
-        # with Homeowner Mode (the page itself ignores it); a deep link with it
-        # switches to Board Mode.
-        "Board tools",
+        # D116, D145: the create-and-manage side of what owners see in
+        # Community, and the board's decisions. "?manage=1" gives each entry
+        # its own key where the page is shared with Homeowner Mode (the page
+        # itself ignores it); a deep link with it switches to Board Mode.
+        "Publish and decide",
         [
+            ("Publish and decide overview", "publish_hub", "gavel", SECTION_HUB),
             # D124: items awaiting the board, Send for board approval; its
             # Decisions waiting for you page is a subpage (SUBPAGES).
-            ("Board agenda", "board_agenda", "list", "agenda.view"),
-            ("Manage voting", "voting_manage", "vote", ("vote.manage", "survey.manage")),
-            # WD-003: "Manage ..." like Manage voting; the page heading matches.
-            ("Manage announcements", "announcements?manage=1", "megaphone", "announcement.publish"),
-            ("Manage calendar", "calendar?manage=1", "calendar", "meeting.manage"),
-            ("Manage documents", "documents?manage=1", "folder", "document.manage"),
-            # D140: the board checks each vendor review before it shows; Merge
-            # vendors opens from it (SUBPAGES). The manager sees, never decides.
-            ("Review moderation", "vendor_review_moderation", "flag", "vendor_review.queue"),
+            ("Board agenda", "board_agenda", "clipboard", "agenda.view"),
+            # Binding votes and elections; surveys keep their own tile on the
+            # overview (the same list, filtered), never mixed in the label.
+            ("Votes and elections", "voting_manage", "vote", "vote.manage"),
+            ("Announcements", "announcements?manage=1", "megaphone", "announcement.publish"),
+            ("Calendar", "calendar?manage=1", "calendar", "meeting.manage"),
+            ("Documents", "documents?manage=1", "folder", "document.manage"),
         ],
     ),
     (
-        "Maintenance",
+        "Property and vendors",
         [
+            ("Property and vendors overview", "property_hub", "toolbox", SECTION_HUB),
             ("Work orders", "work_orders", "wrench", "finance.view"),
-            ("Vendors", "vendors", "users", "finance.view"),
-            ("Contracts", "contracts", "file", "finance.view"),
-            # Insurance, vendor certificates and contract deadlines (D72).
-            ("Renewals", "renewals", "shield", "renewals.view"),
-            # Finance options (D83, D85): optional features, off by default.
-            ("Capital projects", "capital_projects", "wrench", "capital_project.view"),
-            ("Insurance claims", "insurance_claims", "shield", "insurance.view"),
+            ("Vendors", "vendors", "truck", "finance.view"),
+            ("Contracts", "contracts", "briefcase", "finance.view"),
         ],
     ),
     (
@@ -431,8 +666,8 @@ SECTIONS = [
             ("Finance overview", "finance_overview", "dollar", "finance.view"),
             ("Owner accounts", "ledger_home", "wallet", "finance.view"),
             ("Invoices", "invoices", "receipt", "finance.view"),
-            ("Collections", "collections", "dollar", "finance.view"),
-            ("Accounting", "accounting", "receipt", "finance.view"),
+            ("Collections", "collections", "coins", "finance.view"),
+            ("Accounting", "accounting", "calculator", "finance.view"),
             ("Reports", "reports", "chart", "reports.view"),
         ],
     ),
@@ -444,17 +679,112 @@ SECTIONS = [
             # System status for whoever runs them (sysadmins), also when they
             # sit on the board and see Sysadmin activity (owner's report,
             # 0.48.0: "server tasks page is really hard to find").
-            ("Server tasks", "server_tasks", "clock", "system.run_task"),
+            ("Server tasks", "server_tasks", "server", "system.run_task"),
             # For a board member who is not a sysadmin it holds the task
             # history (SUBPAGES), so Server tasks is not a second entry (WT-007).
-            ("Sysadmin activity", "sysadmin_activity", "shield", "audit.view_sysadmin_activity"),
+            ("Sysadmin activity", "sysadmin_activity", "terminal", "audit.view_sysadmin_activity"),
             # Sysadmins re-send and revoke (D9); the board has them on the
             # Sign-ups tab of Homes and owners, its SUBPAGE (WT-002, WT-018).
-            ("Invitations", "invitations", "mail", "invite.resend"),
+            ("Invitations", "invitations", "send", "invite.resend"),
             ("Settings", "settings_hub", "sliders", HUB),
         ],
     ),
 ]
+PUBLISH_SECTION = "Publish and decide"
+# D145: an overview's own pages that are not in the sidebar (and the pages
+# reached from them) mark it current and count towards it.
+# A tile that only filters a sidebar page (Surveys: Votes and elections'
+# list) stays that entry's, so the entry, not the overview, is current there.
+# A page already reached from a sidebar entry (Records requests, the second
+# tab of Requests) stays that entry's too.
+for _hub in SECTION_HUBS:
+    _menu_rows = [r[1] for r in SECTION_HUBS[_hub][2] if r[5]]
+    _in_menu = {n.partition("?")[0] for n in _menu_rows}
+    _in_menu |= {n for m in _menu_rows for n in SUBPAGES.get(m, [])}
+    SUBPAGES[_hub] = [
+        n
+        for page in hub_only_pages(_hub)
+        if page.partition("?")[0] not in _in_menu
+        for n in [page, *SUBPAGES.get(page, [])]
+    ]
+
+
+def _section_pages(request, hub: str, groups: frozenset[str]) -> list[tuple]:
+    """The rows of a section overview this person may open, features on."""
+    out = []
+    for row in SECTION_HUBS[hub][2]:
+        name, permission = row[1], row[3]
+        if not allowed(groups, permission):
+            continue
+        if not features.url_name_enabled(name.partition("?")[0], request):
+            continue
+        if name in ONLY_WHEN and not ONLY_WHEN[name]():
+            continue
+        out.append(row)
+    # A page that is a tab of another open page (Records requests under
+    # Requests, WD-007) is that page's tile, never a second one.
+    reached = {n for row in out for n in SUBPAGES.get(row[1], [])}
+    return [row for row in out if row[1] not in reached]
+
+
+def page_count(name: str, counts: dict[str, int]) -> int:
+    """A page's waiting items with those of the pages reached from it."""
+    return counts.get(name, 0) + sum(counts.get(s, 0) for s in SUBPAGES.get(name, []))
+
+
+def section_hub_links(request, hub: str, groups=None, counts=None) -> list[dict]:
+    """A section overview's tiles (D145): every page of the section this
+    person may open, each with its own waiting count; the overview's menu
+    bubble is their sum, like the Finance overview's (D89)."""
+    if groups is None:
+        groups = policy.roles_for(request.user).groups
+    if counts is None:
+        counts = waiting_counts(request)
+    out = []
+    for label, name, icon, _permission, text, in_menu in _section_pages(request, hub, groups):
+        url = _url(name)
+        if url:
+            out.append(
+                {
+                    "label": label,
+                    "name": name,
+                    "url": url,
+                    "icon": icon,
+                    "text": term_text(text),
+                    "count": page_count(name, counts),
+                    "in_menu": in_menu,
+                }
+            )
+    return out
+
+
+def section_hub_shown(request, hub: str, groups: frozenset[str]) -> bool:
+    """The overview's entry shows while the person may open two or more of
+    the section's pages, or any page that is only on the overview."""
+    rows = _section_pages(request, hub, groups)
+    return len(rows) >= 2 or any(not row[5] for row in rows)
+
+
+def _section_hub_count(hub):
+    def count(request, groups, counts) -> int:
+        return sum(page_count(r[1], counts) for r in _section_pages(request, hub, groups))
+
+    return count
+
+
+def _section_hub_keys(hub):
+    def keys(request, groups) -> set[str]:
+        rows = _section_pages(request, hub, groups)
+        return {n for r in rows for n in [r[1], *SUBPAGES.get(r[1], [])]}
+
+    return keys
+
+
+for _hub in SECTION_HUBS:
+    AGGREGATES[_hub] = _section_hub_count(_hub)
+    AGGREGATE_KEYS[_hub] = _section_hub_keys(_hub)
+
+
 # The owner's menu (WP-010, the owner's decision of 2026-11-30): for owners,
 # authorized contacts and view-only contacts the personal entries are grouped
 # by what people come to do. Built from the same entries (SECTIONS keeps
@@ -463,9 +793,13 @@ SECTIONS = [
 # former owners keep My history. An entry not listed here (a new one) goes
 # under More, so nothing is ever dropped.
 OWNER_GROUPS = (
-    ("Pay and account", ("my_account", "requests?mine=1")),
-    ("My home", ("my_lot", "arc_list?mine=1", "violations?mine=1", "my_history")),
-    ("Vote and meetings", ("voting", "calendar", "meetings", "announcements")),
+    # WD-004 (0.54.0): My requests sits with the other "My ..." entries.
+    ("Pay and account", ("my_account",)),
+    (
+        "My home",
+        ("my_lot", "arc_list?mine=1", "violations?mine=1", "requests?mine=1", "my_history"),
+    ),
+    ("Votes and meetings", ("voting", "calendar", "meetings", "announcements")),
     ("Documents", ("documents", "resolutions", "owner_budget")),
     ("More", ("community_info", "community_projects", "reservations", "vendor_reviews")),
 )
@@ -488,7 +822,7 @@ PERSONAL_SECTIONS = {"My home", "Community"}
 # colour (D64): a page inside them is a board page (the "Board" badge and
 # strip, base.html). Owners never see these sections, so their pages never
 # carry the cue.
-WORK_SECTIONS = ("Association", "Board tools", "Maintenance", "Finance", "Admin")
+WORK_SECTIONS = ("Association", "Publish and decide", "Property and vendors", "Finance", "Admin")
 
 
 # Roles that make someone association staff (management company, auditor,
@@ -570,7 +904,7 @@ def shortcuts(request, names: list[str], groups: frozenset[str]) -> list[dict]:
     out = []
     for name in names:
         label, icon, permission = known[name]
-        if permission == HUB or not allowed(groups, permission):
+        if permission in (HUB, SECTION_HUB) or not allowed(groups, permission):
             continue
         if not features.url_name_enabled(name.partition("?")[0], request):
             continue
@@ -651,6 +985,10 @@ def _item(request, groups, label, name, icon, permission, counts) -> tuple[dict,
             # Pages reached from the hub's pages (Committees from Board and
             # committees) mark it current too.
             children += [{"name": n, "url": u} for n in SUBPAGES.get(name, []) if (u := _url(n))]
+    elif permission == SECTION_HUB:
+        if not section_hub_shown(request, name, groups):
+            return None
+        children = [{"name": n, "url": u} for n in SUBPAGES.get(name, []) if (u := _url(n))]
     else:
         if not allowed(groups, permission):
             return None
@@ -682,8 +1020,17 @@ def _item(request, groups, label, name, icon, permission, counts) -> tuple[dict,
     # What this entry adds to its section's total; an overview's bubble also
     # counts cards that have their own entry, so only its subpages add here.
     section_count = count
+    # WD-014 (0.54.0): the My items keys this entry stands for, with their
+    # counts. A section's heading counts each key once over its entries
+    # (section_total), so it never reads less than an entry's own bubble.
+    keys = {name: counts.get(name, 0)}
+    for c in children:
+        keys[c["name"]] = counts.get(c["name"], 0)
+        for sub in TILE_SUBPAGES.get(c["name"], []):
+            keys[sub] = counts.get(sub, 0)
     if name in AGGREGATES:
         count = AGGREGATES[name](request, groups, counts)
+        keys.update({k: counts.get(k, 0) for k in AGGREGATE_KEYS[name](request, groups)})
     item = {
         "label": label,
         "url": url,
@@ -691,6 +1038,7 @@ def _item(request, groups, label, name, icon, permission, counts) -> tuple[dict,
         "current": False,
         "count": count,
         "section_count": section_count,
+        "keys": keys,
         "name": name,
     }
     return item, children
@@ -992,6 +1340,7 @@ def _build_side(request, groups, counts, side: str, staff: bool):
                 if c["name"] in seen and c["name"] != name and "label" not in c:
                     item["count"] -= counts.get(c["name"], 0)
                     item["section_count"] -= counts.get(c["name"], 0)
+                    item["keys"].pop(c["name"], None)
             children = [c for c in children if c["name"] not in seen or "label" in c]
             seen.update(c["name"] for c in children)
             for candidate in [item["url"]] + [c["url"] for c in children]:
@@ -1000,7 +1349,7 @@ def _build_side(request, groups, counts, side: str, staff: bool):
                     best = (base, item, len(sections))
             visible.append(item)
         if visible:
-            count = sum(i["section_count"] for i in visible)
+            count = section_total(visible)
             shown_title = title
             if title == "My home" and not groups & policy.RESIDENTS:
                 shown_title = "My history"
@@ -1103,11 +1452,12 @@ def build(request) -> dict:
         "work_first": staff and bool(work),
         "work_sections": work,
         "work_label": work_label(roles.groups),
-        "work_count": sum(s["count"] for s in work),
+        # Each waiting item once, though an overview repeats other entries (WD-014).
+        "work_count": section_total([i for s in work for i in s["items"]]),
         # The page is one of the work sections' pages: base.html shows the
         # "Board" (or "Staff") badge and the accent strip (D64).
         "board_page": board_page,
-        "tabbar": tabbar(sections, roles.groups, mode),
+        "tabbar": tabbar(sections, roles.groups, mode, request),
         "roles": role_labels(roles),
         "person_id": roles.person_id,
         "mode": mode,
@@ -1121,7 +1471,7 @@ def _drop_board_tool_twins(sections: list[dict]) -> None:
     """Leave out a Community entry whose Board tools entry is in the same menu
     (Announcements and Announcements?manage=1 are one page; Voting is drawn
     as Manage voting), so a menu drawing both sides lists each page once."""
-    names = {i["name"] for s in sections if s["title"] == "Board tools" for i in s["items"]}
+    names = {i["name"] for s in sections if s["title"] == PUBLISH_SECTION for i in s["items"]}
     twins = {n.partition("?")[0] for n in names if n.endswith("?manage=1")}
     if "voting_manage" in names:
         twins.add("voting")
@@ -1130,7 +1480,8 @@ def _drop_board_tool_twins(sections: list[dict]) -> None:
             continue
         dropped = [i for i in s["items"] if i["name"] in twins]
         s["items"] = [i for i in s["items"] if i["name"] not in twins]
-        s["count"] -= sum(i["section_count"] for i in dropped)
+        if dropped:
+            s["count"] = section_total(s["items"])
     sections[:] = [s for s in sections if s["items"]]
 
 
@@ -1166,7 +1517,7 @@ def _owner_groups(sections: list[dict], groups: frozenset[str], staff: bool) -> 
         placed.update(i["name"] for i in chosen)
         if not chosen:
             continue
-        count = sum(i["section_count"] for i in chosen)
+        count = section_total(chosen)
         new.append(
             {
                 "title": title,
@@ -1216,9 +1567,43 @@ TABBAR_OWNER = ("home", "my_account", "voting")
 TABBAR_FALLBACK = ("my_items", "search")
 
 
-def tabbar(sections: list[dict], groups: frozenset[str], mode: str = "") -> list[dict]:
+# D145 (owner 2026-11-30): the phone bar by role. Owners and authorized
+# contacts: Dashboard, Pay (My account's Make a payment), Voting; view-only
+# contacts My account in place of Pay; board members and officers in Board
+# Mode: Dashboard, My items, Finance; ARC reviewers: Dashboard, My items,
+# ARC. Everyone else keeps the bar above.
+TABBAR_BOARD = ("home", "my_items", "finance_overview")
+TABBAR_ARC = ("home", "my_items", "arc_list")
+TAB_LABELS = {"finance_overview": "Finance", "arc_list": "ARC"}
+PAYERS = frozenset({policy.OWNER, policy.AUTHORIZED})
+
+
+def _pay_tab(entry: dict, request) -> dict:
+    """My account's entry as the "Pay" tab: straight to the Make a payment
+    panel of the one home this person can pay online, else My account."""
+    url = entry["url"]
+    user = getattr(request, "user", None) if request is not None else None
+    if user is not None and user.is_authenticated:
+        from core.my_items import _payable_online
+        from payments import hub
+
+        lots = sorted(_payable_online(user))
+        if len(lots) == 1:
+            url = hub.option_url(lots[0], hub.PAY)
+    return {**entry, "label": "Pay", "url": url, "name": "my_account"}
+
+
+def tabbar(
+    sections: list[dict], groups: frozenset[str], mode: str = "", request=None
+) -> list[dict]:
     """Up to three tabs (the template adds Menu): each a menu entry, or Search."""
     entries = {i["name"]: i for s in sections for i in s["items"]}
+    owner_side = mode == HOME_MODE or not (groups & STAFF_GROUPS)
+    if owner_side and groups & PAYERS and "my_account" in entries:
+        entries["my_account"] = _pay_tab(entries["my_account"], request)
+    for name, label in TAB_LABELS.items():
+        if name in entries:
+            entries[name] = {**entries[name], "label": label}
     search = {
         "label": "Search",
         "url": reverse("search"),
@@ -1229,6 +1614,10 @@ def tabbar(sections: list[dict], groups: frozenset[str], mode: str = "") -> list
     }
     if mode == HOME_MODE:
         wanted = TABBAR_OWNER  # Homeowner Mode: the tabs an owner has (D116)
+    elif policy.BOARD in groups:
+        wanted = TABBAR_BOARD
+    elif policy.ARC_REVIEWER in groups and not groups & {policy.MANAGER}:
+        wanted = TABBAR_ARC
     elif groups & TABBAR_STAFF_GROUPS:
         wanted = TABBAR_STAFF
     elif policy.AUDITOR in groups:

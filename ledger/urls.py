@@ -1,6 +1,6 @@
 from django.urls import path, re_path
 
-from ledger import disbursement_views, reserve_views, views
+from ledger import chargeback_views, disbursement_views, reserve_views, views
 from ledger.bankfeeds import views as bank_views
 
 urlpatterns = [
@@ -11,6 +11,22 @@ urlpatterns = [
     path("finance/ledger/", views.ledger_home, name="ledger_home"),
     path("finance/ledger/lot/<int:pk>/", views.lot_ledger, name="lot_ledger"),
     path("finance/ledger/record-payments/", views.record_payments, name="record_payments"),
+    # Charge-backs (0.54.0): Owner accounts → a home's account → Charge back a cost.
+    path(
+        "finance/ledger/lot/<int:pk>/charge-back/",
+        chargeback_views.lot_chargeback,
+        name="lot_chargeback",
+    ),
+    path(
+        "finance/ledger/charge-backs/<int:pk>/",
+        chargeback_views.chargeback_detail,
+        name="chargeback_detail",
+    ),
+    path(
+        "finance/ledger/charge-backs/<int:pk>/file/<int:file_id>/",
+        chargeback_views.chargeback_file,
+        name="chargeback_file",
+    ),
     re_path(
         r"^finance/ledger/lot/(?P<pk>[0-9]+)/do/(?P<action>[a-z]+)/$",
         views.lot_ledger_action,
@@ -213,7 +229,7 @@ urlpatterns += [
 
 # Release 0.49.0: audit export (D105), anomaly checks (D106), budgets and the
 # reserve minimum (D115).
-from ledger import views_049  # noqa: E402
+from ledger import chart_views, views_049  # noqa: E402
 
 urlpatterns += [
     path("finance/statements/audit-export/", views_049.audit_exports, name="audit_exports"),
@@ -232,6 +248,19 @@ urlpatterns += [
         "finance/reserves/minimum/", views_049.reserve_minimum_action, name="reserve_minimum_action"
     ),
     path("finance/accounting/lines/", views_049.accounting_lines, name="accounting_lines"),
+    # The chart of accounts and the general ledger (0.54.0).
+    path("finance/accounting/chart/", chart_views.chart_of_accounts, name="chart_of_accounts"),
+    path("finance/accounting/ledger/", chart_views.general_ledger, name="general_ledger"),
+    path(
+        "finance/accounting/ledger.csv",
+        chart_views.general_ledger_csv,
+        name="general_ledger_csv",
+    ),
+    path(
+        "finance/budgets/prepare-from-history/<int:fiscal_year>/",
+        chart_views.budget_prepare_historic,
+        name="budget_prepare_historic",
+    ),
 ]
 
 # Historic data import (D129) and finance insights (D130).

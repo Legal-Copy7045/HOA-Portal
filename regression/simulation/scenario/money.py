@@ -328,11 +328,24 @@ def _stripe_payout(sc):
     def run():
         settle_ach(sc)
         po, net = sc.fakes.stripe.payout_pending()
-        if po is None or net <= 0:
+        if po is None or net == 0:
             return SKIP
+        # A negative balance (a dispute, a returned payment) is a negative
+        # payout: Stripe debits the bank account, as it does in real life.
         bank = sc.fakes.bank
-        bank.post(bank.operating, timezone.localdate(), net, "STRIPE TRANSFER", "transfer")
-        return f"payout {net}"
+        short = sc.notes.pop("payout_short", 0)  # the bank-noise pack: a deposit short
+        line = bank.post(
+            bank.operating, timezone.localdate(), net - short, "STRIPE TRANSFER", "transfer"
+        )
+        if short:
+            sc.notes["short_payout"] = {
+                "payout": po,
+                "net": net,
+                "short": short,
+                "line": line.bank_id,
+                "on": timezone.localdate().isoformat(),
+            }
+        return f"payout {net}" + (f", {short} short at the bank" if short else "")
 
     return run
 
@@ -512,7 +525,11 @@ def _approve_invoices(sc):
         from operations.models import Invoice
 
         with system_access("simulation lookup"):
-            waiting = list(Invoice.objects.filter(state="pending").order_by("pk"))
+            waiting = list(
+                Invoice.objects.filter(state="pending_approval")
+                .exclude(pk__in=list(sc.notes.get("held_invoices", ())))
+                .order_by("pk")
+            )
         if not waiting:
             return SKIP
         done = 0
@@ -526,7 +543,7 @@ def _approve_invoices(sc):
                     break
                 inv = ops.approve(inv, note="Approved (simulation)", actor=actor)
                 used.add(actor)
-                if inv.state != "pending":
+                if inv.state != "pending_approval":
                     break
             done += 1
         return f"{done} invoice(s) approved"

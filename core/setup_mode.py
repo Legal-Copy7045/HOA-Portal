@@ -63,9 +63,11 @@ def latest():
 
 
 def on() -> bool:
+    from core import request_cache
     from core.models import SetupModeEvent
 
-    row = latest()
+    # Read once per page (core.request_cache; a form sent always reads it).
+    row = request_cache.remember("setup_mode.latest", latest)
     return row is not None and row.kind in (
         SetupModeEvent.Kind.STARTED,
         SetupModeEvent.Kind.REENTERED,

@@ -75,7 +75,7 @@ BUDGET_PLACEHOLDERS = {
     "budget_expense": "Total expenses",
     "monthly_amount": "The monthly charge and its citation",
     "adopted_on": "The date the board adopted it",
-    "budget_link": "Budget and reserves on the portal",
+    "budget_link": "Budget and money on the portal",
 }
 TEMPLATE_PLACEHOLDERS = {
     "amount": "The amount past due on this home's current account",

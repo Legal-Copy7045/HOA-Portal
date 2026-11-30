@@ -74,12 +74,13 @@ def _draw(client, user, url=None):
 
 def menu(client, user, url=None) -> dict[str, list[str]]:
     """The sidebar as the login's modes draw it together (Homeowner Mode's
-    sections, then Board Mode's work sections), without Board tools, which
-    repeat Community pages for creating (their own test below)."""
+    sections, then Board Mode's work sections), without Publish and decide
+    (D145, was Board tools), which repeats Community pages for creating
+    (their own test below)."""
     merged: dict[str, list[str]] = {}
     for _mode, response in _draw(client, user, url):
         for s in response.context["nav"]["sections"]:
-            if s["title"] != "Board tools":
+            if s["title"] != "Publish and decide":
                 merged.setdefault(s["title"], [i["label"] for i in s["items"]])
     return merged
 
@@ -115,7 +116,7 @@ COMMUNITY = [
     "Voting",
     "Documents",
     "Resolutions and policies",
-    "Budget and reserves",
+    "Budget and money",
     "About the community",
 ]
 CONTACT_HOME = ["My home", "My account", "My violations", "My requests"]
@@ -123,20 +124,24 @@ CONTACT_HOME = ["My home", "My account", "My violations", "My requests"]
 
 def _owner_menu(home: list[str]) -> dict[str, list[str]]:
     """The owner's grouped menu (WP-010, owner 2026-11-30) from the entries
-    the login has: Pay and account, My home, Vote and meetings, Documents,
+    the login has: Pay and account, My home, Votes and meetings, Documents,
     More (collapsed)."""
-    pay = [i for i in ("My account", "My requests") if i in home]
-    mine = [i for i in ("My home", "My ARC requests", "My violations") if i in home]
+    pay = [i for i in ("My account",) if i in home]
+    mine = [i for i in ("My home", "My ARC requests", "My violations", "My requests") if i in home]
     return {
         "Pay and account": pay,
         "My home": mine,
-        "Vote and meetings": ["Voting", "Calendar", "Announcements"],
-        "Documents": ["Documents", "Resolutions and policies", "Budget and reserves"],
+        "Votes and meetings": ["Voting", "Calendar", "Announcements"],
+        "Documents": ["Documents", "Resolutions and policies", "Budget and money"],
         "More": ["About the community"],
     }
 
 
-NOT_BUDGET = [c for c in COMMUNITY if c != "Budget and reserves"]
+NOT_BUDGET = [c for c in COMMUNITY if c != "Budget and money"]
+# WD-007: someone who reads votes and results but never votes (manager,
+# auditor, an ARC reviewer with no home) sees Voting as "Votes and results".
+READ_ONLY = ["Votes and results" if c == "Voting" else c for c in COMMUNITY]
+READ_ONLY_NOT_BUDGET = [c for c in READ_ONLY if c != "Budget and money"]
 # Budgets, Month and year close, Financial statements and the old More
 # finance pages open from the Finance overview (D89).
 
@@ -151,7 +156,18 @@ FINANCE = [
     "Accounting",
     "Reports",
 ]
-MAINTENANCE = ["Work orders", "Vendors", "Contracts", "Renewals"]  # Renewals: D72
+# D145: Renewals (D72) is on the Property and vendors overview.
+MAINTENANCE = ["Property and vendors overview", "Work orders", "Vendors", "Contracts"]
+# D145: People, Paper mail, Signatures and Records requests are on the
+# Association overview.
+ASSOCIATION = [
+    "Association overview",
+    "Requests",
+    "ARC review queue",
+    "Violations",
+    "Tasks and deadlines",
+    "Homes and owners",
+]
 # Every role's sidebar with the default features (reservations, online
 # payments and texts are off by default).
 # Help (D73) is in the first section for everyone who sees the community
@@ -174,18 +190,8 @@ MENUS = {
         # My reimbursements opens from the Finance overview (D95).
         **_owner_menu(MY_HOME),
         # WD-007: one Requests entry; Records requests is its second tab.
-        "Association": [
-            "Requests",
-            "Architectural review",
-            "Violations",
-            "Tasks and deadlines",
-            "People",
-            "Homes and owners",
-            "Paper mail",
-            # Documents to sign (D121).
-            "Signatures",
-        ],
-        "Maintenance": MAINTENANCE,
+        "Association": ASSOCIATION,
+        "Property and vendors": MAINTENANCE,
         "Finance": FINANCE,
         # Server tasks history is on Sysadmin activity for the board (WT-007).
         "Admin": ["Sysadmin activity", "Settings"],
@@ -194,16 +200,9 @@ MENUS = {
         "": ["Dashboard", "My items", "Help"],
         # A manager with no home has no Homeowner Mode (WP-008): Announcements,
         # Calendar and Documents are drawn once, as their Board tools entries.
-        "Community": [c for c in COMMUNITY if c not in ("Announcements", "Calendar", "Documents")],
-        "Association": [
-            "Requests",
-            "Architectural review",
-            "Violations",
-            "Tasks and deadlines",
-            "Homes and owners",
-            "Paper mail",
-        ],
-        "Maintenance": MAINTENANCE,
+        "Community": [c for c in READ_ONLY if c not in ("Announcements", "Calendar", "Documents")],
+        "Association": ASSOCIATION,
+        "Property and vendors": MAINTENANCE,
         "Finance": FINANCE,
         # Paper mail settings opens from Paper mail, so Settings has one page
         # and the menu links straight to it (WT-009).
@@ -211,14 +210,19 @@ MENUS = {
     },
     "arc_reviewer": {
         "": ["Dashboard", "My items", "Help"],
-        "Community": NOT_BUDGET,
-        "Association": ["Architectural review"],
+        "Community": READ_ONLY_NOT_BUDGET,
+        "Association": ["ARC review queue"],
     },
     "auditor": {
         "": ["Dashboard", "Help"],
-        "Community": COMMUNITY,
-        "Association": ["Architectural review", "Violations", "Homes and owners"],
-        "Maintenance": MAINTENANCE,
+        "Community": READ_ONLY,
+        "Association": [
+            "Association overview",
+            "ARC review queue",
+            "Violations",
+            "Homes and owners",
+        ],
+        "Property and vendors": MAINTENANCE,
         "Finance": FINANCE,
         "Admin": ["Sysadmin activity", "Community settings"],
     },
@@ -231,11 +235,12 @@ MENUS = {
 
 
 def _same_community_info(sections):
-    """Community info holds FAQ (+ Board and committees once that page exists,
-    + directory and committees by role). Where only the FAQ is open the entry
-    is the FAQ itself (one-page rule); count it as Community info here."""
+    """About the community holds Board and committees and, by role, the
+    directory (the FAQ is a tile on Help from 2026-11-30). Where only Board
+    and committees is open the entry is that page itself (one-page rule);
+    count it as About the community here."""
     return {
-        title: ["About the community" if i == "Frequently asked questions" else i for i in items]
+        title: ["About the community" if i == "Board and committees" else i for i in items]
         for title, items in sections.items()
     }
 
@@ -246,11 +251,11 @@ def test_sections_are_renamed(client, board):
         "",
         "Pay and account",
         "My home",
-        "Vote and meetings",
+        "Votes and meetings",
         "Documents",
         "More",
         "Association",
-        "Maintenance",
+        "Property and vendors",
         "Finance",
         "Admin",
     ]
@@ -268,17 +273,8 @@ def test_sidebar_for_every_role(client, board):
 
 def test_board_menu_has_every_section_and_no_retired_entries(client, board):
     sections = menu(client, board)
-    assert sections["Association"] == [
-        "Requests",
-        "Architectural review",
-        "Violations",
-        "Tasks and deadlines",
-        "People",
-        "Homes and owners",
-        "Paper mail",
-        "Signatures",
-    ]
-    assert sections["Maintenance"] == MAINTENANCE
+    assert sections["Association"] == ASSOCIATION
+    assert sections["Property and vendors"] == MAINTENANCE
     assert sections["Finance"] == FINANCE
     assert sections["Admin"] == ["Sysadmin activity", "Settings"]
     everything = [label for labels in sections.values() for label in labels]
@@ -359,10 +355,10 @@ def test_sysadmin_settings_goes_straight_to_branding(client):
 
 def test_a_hub_with_one_page_uses_that_pages_name(client, board):
     tenant = role_users(board)["tenant"]
-    one = [navigation.HUBS["community_info"][0]]  # only the FAQ
-    with mock.patch.dict(navigation.HUBS, {"community_info": one}):
-        item = entry(client, tenant, "Frequently asked questions")
-    assert item["url"] == reverse("faq")
+    # Board and committees is the one page of About the community a tenant
+    # may open (no directory; the FAQ is a tile on Help, 2026-11-30).
+    item = entry(client, tenant, "Board and committees")
+    assert item["url"] == reverse("board_and_committees")
 
 
 def test_hub_with_several_pages_links_to_the_hub(client, board):
@@ -372,7 +368,7 @@ def test_hub_with_several_pages_links_to_the_hub(client, board):
 
 def test_subpages_mark_their_entry_current(client, board):
     cases = [
-        ("access_review", "People"),
+        ("access_review", "Association overview"),  # People is on the overview (D145)
         ("tasks", "Tasks and deadlines"),
         ("signoffs_mine", "My ARC requests"),
     ]
@@ -502,7 +498,7 @@ def _charge(lot, actor):
         amount_cents=4200,
         description="Key fob",
         posted_on=days_ago(3),
-        actor=actor,
+        actor=SYSTEM,
     )
 
 

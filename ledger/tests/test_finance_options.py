@@ -602,7 +602,7 @@ def test_owner_budget_page_shows_only_the_two_sections_when_on(client, w):
     assert 'id="budget-h"' in before and "Operating and reserve" not in before
     _on("owner_finance_dashboard")
     page = client.get(reverse("owner_budget")).content.decode()
-    assert "<h1>Budget and reserves</h1>" in page
+    assert "<h1>Budget and money</h1>" in page
     assert "Operating and reserve" in page and "Budget and actual" in page
     assert "not a closed month" in page
     assert "Assessments" in page
@@ -613,6 +613,8 @@ def test_owner_budget_page_shows_only_the_two_sections_when_on(client, w):
     features.set_feature("reserves", False, actor=SYSTEM)
     assert client.get(reverse("owner_budget")).status_code == 200
     features.set_feature("owner_finance_dashboard", False, actor=SYSTEM)
+    assert client.get(reverse("owner_budget")).status_code == 200  # Finance insights on
+    features.set_feature("finance_insights", False, actor=SYSTEM)
     assert client.get(reverse("owner_budget")).status_code == 404
 
 

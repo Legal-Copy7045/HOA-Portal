@@ -31,7 +31,7 @@ The Architectural Review Committee (ARC) decides owners' requests to change the 
 
 1. **ARC request types**: the kinds of project and what each must include (required submittals).
 2. **Home neighbors**: record each home's neighbors once, from the development plan. They are pre-selected on every request.
-3. Optional: the Gemini key on Keys and connections, so scanned acknowledgement forms are read automatically ([sysadmin-setup.md](sysadmin-setup.md#76-gemini-the-key-and-the-ai-model)). Use a key on no-training terms before real signed forms are sent.
+3. Optional: the Gemini key on Keys and connections, so scanned acknowledgement forms are read automatically ([sysadmin-setup.md](sysadmin-setup.md#56-gemini-the-key-and-the-ai-model)). Use a key on no-training terms before real signed forms are sent.
 4. The paper alteration form's return address and conditions: wizard step 1, Community details.
 
 ## The stages

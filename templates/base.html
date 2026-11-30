@@ -74,6 +74,7 @@
       <a class="auth-brand" href="{% url 'home' %}">{% site_logo_img 40 %}{% if not site_logo.includes_name %}<span>{{ SITE_NAME }}</span>{% endif %}</a>
 {% endif %}
         {% include "partials/messages.html" %}
+        {% if user.is_authenticated and request.session.getting_started_return %}{% include "partials/flow_return.html" %}{% endif %}
         {% block body %}{% block content %}{% endblock %}{% endblock %}
 {% if user.is_authenticated and nav %}
       </main>

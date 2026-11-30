@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Journal entries · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  {% include "ledger/finance_nav.html" %}
+  <div class="page-head"><div><h1>Journal entries</h1>
+    <p class="subtitle">Adjusting entries in the books: each one balances, gives its reason and is a proposal until a board member other than the one who entered it approves it. Approved entries are in the journal, the statements, the trial balance and the month close; a correction is a reversing entry, approved the same way.</p></div></div>
+  <nav class="subnav" aria-label="Accounting"><a href="{% url 'accounting' %}">Overview</a><a href="{% url 'journal_entries' %}" aria-current="page">Journal entries</a>{% if can_setup %}<a href="{% url 'accounting' %}?tab=setup">Setup</a>{% endif %}<a href="{% url 'chart_of_accounts' %}">Chart of accounts</a><a href="{% url 'general_ledger' %}">General ledger</a></nav>
+  {% if can_enter %}<section class="card" data-testid="journal-new"><h2>Enter a journal entry</h2>
+    <form method="post" enctype="multipart/form-data" novalidate>{% csrf_token %}
+      <input type="hidden" name="rows" value="{{ row_count }}">
+      <div class="form-grid">
+        <div><label for="je-date">Date <span class="required-mark" aria-hidden="true">*</span><span class="sr-only"> (required)</span></label><input id="je-date" type="date" name="entry_on" max="{{ today|date:'Y-m-d' }}" value="{{ typed.entry_on|default:'' }}" required><p class="help">In an open month, after the books' start.</p></div>
+        <div><label for="je-basis">Applies to</label><select id="je-basis" name="basis">{% for value, label in bases %}<option value="{{ value }}"{% if typed.basis == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+        <div class="full"><label for="je-reason">Reason <span class="required-mark" aria-hidden="true">*</span><span class="sr-only"> (required)</span></label><textarea id="je-reason" name="reason" rows="2" maxlength="2000" required>{{ typed.reason|default:'' }}</textarea></div>
+      </div>
+      <div class="table-card"><div class="table-wrap"><table class="batch-table stack-sm">
+        <thead><tr><th scope="col">#</th><th scope="col">Account</th><th scope="col">Fund</th><th scope="col">Debit ($)</th><th scope="col">Credit ($)</th><th scope="col">Memo</th></tr></thead>
+        <tbody data-batch-rows data-max="{{ max_rows }}">
+        {% for row in rows %}{% with i=row.i %}<tr data-batch-row>
+          <td class="muted cell-title">Line {{ forloop.counter }}</td>
+          <td data-label="Account"><label class="sr-only" for="account_{{ i }}">Account, row {{ forloop.counter }}</label><select id="account_{{ i }}" name="account_{{ i }}"><option value="">Choose…</option>{% for group, items in groups.items %}<optgroup label="{{ group }}">{% for c in items %}<option value="{{ c.account }}"{% if row.account == c.account %} selected{% endif %}>{{ c.account }}</option>{% endfor %}</optgroup>{% endfor %}</select></td>
+          <td data-label="Fund"><label class="sr-only" for="fund_{{ i }}">Fund, row {{ forloop.counter }}</label><select id="fund_{{ i }}" name="fund_{{ i }}">{% for value, label in funds %}<option value="{{ value }}"{% if row.fund == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></td>
+          <td data-label="Debit"><label class="sr-only" for="debit_{{ i }}">Debit in dollars, row {{ forloop.counter }}</label><input id="debit_{{ i }}" name="debit_{{ i }}" inputmode="decimal" placeholder="0.00" value="{{ row.debit }}"></td>
+          <td data-label="Credit"><label class="sr-only" for="credit_{{ i }}">Credit in dollars, row {{ forloop.counter }}</label><input id="credit_{{ i }}" name="credit_{{ i }}" inputmode="decimal" placeholder="0.00" value="{{ row.credit }}"></td>
+          <td data-label="Memo"><label class="sr-only" for="memo_{{ i }}">Memo, row {{ forloop.counter }}</label><input id="memo_{{ i }}" name="memo_{{ i }}" maxlength="200" value="{{ row.memo }}"></td>
+        </tr>{% endwith %}{% endfor %}
+        </tbody></table></div></div>
+      <p class="small muted">Debits must equal credits. Bank accounts, owner receivables and Stripe clearing are not offered: bank lines, owner accounts and online payments keep them. Lines in different funds get the books' due-to and due-from lines.</p>
+      <div class="field"><label for="je-doc">Supporting document (PDF or picture)</label><input id="je-doc" type="file" name="document" accept=".pdf,.png,.jpg,.jpeg"></div>
+      <div class="save-bar"><button type="submit">Save the entry</button>{% if row_count < max_rows %}<button type="submit" name="more" value="1" class="secondary" formnovalidate data-add-row>{% icon "plus" %} Add another line</button>{% endif %}</div>
+    </form></section>{% endif %}
+  <section class="card" data-testid="journal-list"><h2>Entries</h2>
+    {% if entries %}<div class="table-wrap"><table class="stack-sm"><thead><tr><th>Entry</th><th>Date</th><th class="num">Amount</th><th>Status</th></tr></thead><tbody>
+      {% for e in entries %}<tr><td class="cell-title"><a href="{% url 'journal_entry' e.pk %}">{{ e.number }}</a>{% if e.reverses_id %} <span class="small muted">reverses {{ e.reverses.number }}</span>{% endif %} <span class="small muted">{{ e.reason|truncatechars:60 }}</span></td><td data-label="Date">{{ e.entry_on|date:"M j, Y" }}</td><td class="num" data-label="Amount">{{ e.total_cents|cents }}</td><td data-label="Status">{% include "ledger/books/_journal_status.html" %}</td></tr>{% endfor %}
+    </tbody></table></div>{% else %}<p class="muted small">No journal entries yet.</p>{% endif %}
+  </section>
+{% endblock %}

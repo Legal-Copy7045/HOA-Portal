@@ -10,6 +10,21 @@ After the first sign-in, owners on the deed choose once how to get **official no
 
 **Can't sign in?** Use the link on the sign-in page. It asks what is wrong and leads you to the right step (forgotten password, lost phone, expired setup link, no access to email, locked out).
 
+## The menu
+
+Owners, authorized contacts and view-only contacts see the menu grouped by what people come to do (D144):
+
+| Group | Entries |
+|---|---|
+| (top) | Dashboard, My items, Help |
+| Pay and account | My account, My requests |
+| My home | My home, My ARC requests, My violations, My history |
+| Vote and meetings | Voting, Calendar, Meetings, Announcements |
+| Documents | Documents, Resolutions and policies, Budget and money |
+| More (collapsed) | About the community, Community projects, Common area bookings, Vendor reviews |
+
+You see only the entries that apply to you and that the board has switched on. Tenants keep two plain sections, My home and Community. Former owners see My history. On a phone, the top bar shows the menu button, the community's logo and short name (both lead to the dashboard) and, for board members, the mode chip.
+
 ## The dashboard
 
 **What you owe** (amount, due date, **Pay**), **What needs you** (your to-dos) and **What's happening** (the next meeting, open votes, the latest announcement), each only when it has something. New owners, contacts and tenants also see **Getting started** for the first 90 days (D73).
@@ -25,23 +40,25 @@ After the first sign-in, owners on the deed choose once how to get **official no
 
 ## My account and paying
 
-**Where:** My home → **My account**.
+**Where:** Pay and account → **My account**.
 
-- **Balance**, **Charges**, **Payments**, **Upcoming charges** and the **Statement** (PDF). A monthly statement email comes once a month (untick it on My profile).
-- **How to pay**: by check to the address shown (write your address on the check), or online.
-- **Pay online** (when the board has switched online payments on): choose what to pay (all open charges, **Pay only some charges**, or type an amount), then the method:
-  - bank account: no fee (takes a few business days);
+- **Balance**, **Charges**, **Payments**, **Upcoming charges** and the **Statement** (PDF). A monthly statement email comes once a month (untick it on My profile). Online payments read "Online payment (credit card)", "(debit card)" or "(bank account)"; checks read their check number.
+- **How to pay**: by check, payable and mailed to the address shown (write your address on the check), or online.
+- **Make a payment** (when the board has switched online payments on) has up to three buttons: **Make a one-time payment**, and, when automatic payments are on, **Set up monthly auto-pay** and **Set up annual auto-pay** (once set up, the button says whether it is on or paused).
+- **Make a one-time payment**: type an amount (up to what is due, or up to a year of assessments ahead less any credit you already have; the extra is credit for future charges), or open **Pay only some charges** and tick them; **Continue**; then choose the method:
+  - bank account: no fee (takes a few business days to clear);
   - debit card: no fee;
   - credit card: plus the surcharge shown before you pay (at most 3%).
-  You pay on Stripe's secure page; the portal never sees your card or bank number. Afterwards **Payment status** shows the result and a receipt comes by email (**Receipt (PDF)** on My account).
-- **Pay assessments automatically** (when switched on): each monthly assessment on its due day, or twelve months once a year in a month you choose, from a bank account (no fee) or a card. Only the assessment is charged, never late fees. A charge above the board's review amount waits for a board member's approval. Turning it off stops future charges.
+  You pay on Stripe's secure page; the portal never sees your card or bank number. Afterwards **Payment status** shows the result and a receipt comes by email, numbered like "OP-00012" (**Receipt (PDF)** on My account).
+- **A bank payment on its way**: while a bank payment clears (usually 3 to 5 business days), My account shows "Bank payment of $X processing", and the payment form warns you before you pay the same thing twice. If your bank refuses the payment, or returns it later, you get an email saying so; pay again by another way.
+- **Monthly auto-pay** or **Annual auto-pay** (when switched on): each monthly assessment on its due day, or twelve months once a year in a month you choose, from a bank account (no fee) or a card. Setting it up asks you to confirm it's you first. Only the assessment is charged, never late fees. A charge above the board's review amount waits for a board member's approval. **Turn off automatic payments** stops future charges.
 - **Payment plan**: if the board prepared one, agree to it here.
 - **Selling your home?** **Request a resale certificate** (owners on the deed only).
 - **Former owners** keep a read-only **My history** with their own records from their ownership period.
 
 ## Requests
 
-**Where:** My home → **My requests**. Owners, authorized contacts and tenants ask; view-only contacts read.
+**Where:** Pay and account → **My requests** (tenants: My home → My requests). Owners, authorized contacts and tenants ask; view-only contacts read.
 
 - A question or a problem for the board or the manager. You can reply on the request's thread and attach photos. Stages: Submitted → In progress → Closed.
 - **Ask for records**: to inspect association records (owners).
@@ -55,6 +72,8 @@ After the first sign-in, owners on the deed choose once how to get **official no
 
 ## Community pages
 
+These are under Vote and meetings, Documents and More in the owners' menu (Community for tenants).
+
 | Page | What it is |
 |---|---|
 | Announcements | Board news. |
@@ -62,7 +81,7 @@ After the first sign-in, owners on the deed choose once how to get **official no
 | Voting | Formal votes, elections (with proxies) and surveys. Voting links in emails are personal and single-use; casting asks you to confirm it's you. Owners see only whether their home has voted until voting closes (unless the board shows turnout). |
 | Documents | Governing documents, minutes, forms, annual letters. |
 | Resolutions and policies | The board's resolutions; **Board meetings**: published agendas and minutes. |
-| Budget and reserves | The adopted budget and the reserve summary; **Where our money stands**: the association's money in charts (totals only). |
+| Budget and money | Pick the year; the budget with what was actually spent so far on each line, the reserves (balance, plan, percent funded), the annual accounting, and **Where our money stands**: the association's money in charts and plain words (totals only). |
 | Community projects | Capital projects the board shares. |
 | About the community | FAQ, **Board and committees** (names and offices), **Owner directory** (opt-in). |
 | Common area bookings | Book common areas (when switched on); other homes show only as "Booked". |
@@ -70,17 +89,17 @@ After the first sign-in, owners on the deed choose once how to get **official no
 
 ## Vendor reviews (D140)
 
-**Where:** Community → **Vendor reviews** (when the board switched it on). Owners, authorized contacts and tenants write; everyone with community pages reads.
+**Where:** More → **Vendor reviews** (when the board switched it on). Owners, authorized contacts and tenants write; everyone with community pages reads.
 
 - Search by name, trade and rating. **Write a review** of a business you hired for your own home, with up to four photos (location and camera data are removed). **My reviews** lists yours.
-- The board checks every review, photo, new business and edit before it shows; an edit keeps the approved version shown until the new one is approved.
+- The board checks every review, photo, new business and edit before it shows; an edit keeps the approved version shown until the new one is approved. One exception: if you edit a review to stop showing your name, your name is hidden at once.
 - **Report** a review you think breaks the guidelines; it stays visible until the board keeps or hides it.
 - Reviews are residents' own opinions, not the association's (the notice on every page).
 - At most 3 new reviews a day per person (board setting).
 
 ## Help
 
-**Where:** **Help** (top of the menu). Plain-language **How it works** pages built from today's rules, with citations: How paying works, How architectural review works, How violation notices work, How voting and meetings work, How requests work. Also **Getting started**, **Who can do what**, search, and **Ask the board**.
+**Where:** **Help** (top of the menu). Plain-language **How it works** pages built from today's rules, with citations: How paying works, How architectural review works, How violation notices work, How voting and meetings work, How requests work. Help is the one place for guidance: its first tiles are **Getting started** (one step per screen, "Step 2 of 6", Back / Skip for now / Continue; it opens once after your first sign-in and you can pick it up again from here or the dashboard's **Finish setting up** card), **Welcome**, **Frequently asked questions** and **Who can do what**. Then search and **Ask the board**.
 
 ## My profile and notices
 

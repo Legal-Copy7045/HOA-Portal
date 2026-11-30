@@ -329,7 +329,7 @@ def test_refund_credit_is_checked_again_at_approval(w):
         amount_cents=100,
         description="Final water bill",
         account_id=old.pk,
-        actor=w["board"],
+        actor=SYSTEM,
     )
     with pytest.raises(disb.DisbursementError, match="only"):
         disb.approve(batch, actor=w["board"])
@@ -368,7 +368,7 @@ def test_issue_checks_rechecks_the_credit(w):
         amount_cents=5,
         description="Fee",
         account_id=old.pk,
-        actor=w["board"],
+        actor=SYSTEM,
     )
     with pytest.raises(disb.DisbursementError, match="less than this check"):
         disb.issue_checks(batch, first_number="1042", issued_on=TODAY, actor=w["manager"])
@@ -683,6 +683,23 @@ def test_approved_checks_to_write_and_stale_checks_are_items(w):
     later = TODAY + datetime.timedelta(days=disb.STALE_DAYS + 1)
     assert disb.stale_checks(TODAY) == []
     assert [c.number for c in disb.stale_checks(later)] == ["1042"]
+
+
+def test_my_items_check_count_matches_the_lines_each_person_may_write(w):
+    """0.54.0: My items counts the checks to write for every approved batch
+    at once; the count is exactly lines_for_actor's, for each person."""
+    _old, batch = _approved_refund(w)
+
+    def same():
+        for who in (w["manager"], w["board"], *w["owners"]):
+            expected = len(disb.lines_for_actor(who, batch)[0])
+            assert disb._checks_to_write(who, [batch]).get(batch.pk, 0) == expected
+
+    same()
+    assert disb._checks_to_write(w["manager"], [batch]) == {batch.pk: 1}
+    disb.issue_checks(batch, first_number="1042", issued_on=TODAY, actor=w["manager"])
+    same()
+    assert disb._checks_to_write(w["manager"], [batch]) == {}
 
 
 def _reserves_above_target(w, balance=150000, target=100000):

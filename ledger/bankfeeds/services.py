@@ -293,18 +293,34 @@ def feed_balance(conn: BankConnection, on: datetime.date) -> int | None:
 # --- For the online-payments reconciliation (payments.sync) --------------------------------
 
 
-def deposits_between(
-    start: datetime.date, end: datetime.date
-) -> list[tuple[int, datetime.date, int]]:
-    """Money in (id, posted date, cents) on every connected account between
-    ``start`` and ``end``, for matching Stripe payouts to the bank."""
+def lines_between(start: datetime.date, end: datetime.date) -> list[tuple[int, datetime.date, int]]:
+    """Money in and out (id, posted date, signed cents) on every connected
+    account between ``start`` and ``end``, for matching Stripe payouts to the
+    bank: a payout is a deposit, a negative payout (refunds and disputes
+    exceed the payments) is Stripe's withdrawal of that amount."""
 
     return list(
         live_lines()
-        .filter(posted_on__gte=start, posted_on__lte=end, amount_cents__gt=0)
+        .filter(posted_on__gte=start, posted_on__lte=end)
+        .exclude(amount_cents=0)
         .order_by("posted_on", "id")
         .values_list("id", "posted_on", "amount_cents")
     )
+
+
+def matched_payouts() -> dict[int, int]:
+    """Stripe payouts a person matched to a bank line (payout pk -> bank line
+    id), from the confirmed, not undone, bank matches."""
+    from ledger.bankfeeds.matching import active_matches
+
+    return dict(active_matches().filter(kind="payout").values_list("object_id", "transaction_id"))
+
+
+def matched_line_ids() -> set[int]:
+    """Bank lines a person matched to any cash-book item."""
+    from ledger.bankfeeds.matching import active_matches
+
+    return set(active_matches().values_list("transaction_id", flat=True))
 
 
 def lines_through() -> datetime.date | None:

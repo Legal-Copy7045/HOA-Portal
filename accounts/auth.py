@@ -14,8 +14,16 @@ def has_strong_authenticator(user) -> bool:
     """TOTP or passkey enrolled (recovery codes alone do not count)."""
     from allauth.mfa.models import Authenticator
 
+    from core import request_cache
+
     if not getattr(user, "is_authenticated", False):
         return False
-    return Authenticator.objects.filter(
-        user=user, type__in=[Authenticator.Type.TOTP, Authenticator.Type.WEBAUTHN]
-    ).exists()
+    # Asked several times per page (the MFA gate, the sign-in setup, the
+    # checklist): read once per page for this login (core.request_cache; any
+    # write, e.g. an authenticator removed, reads it again).
+    return request_cache.remember(
+        f"strong_authenticator.{user.pk}",
+        lambda: Authenticator.objects.filter(
+            user=user, type__in=[Authenticator.Type.TOTP, Authenticator.Type.WEBAUTHN]
+        ).exists(),
+    )

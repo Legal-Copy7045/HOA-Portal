@@ -2,7 +2,7 @@
 {% load portal %}
 {% block title %}{{ survey.title }} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="crumbs">{% if survey.committee_id %}<a href="{% url 'committee_detail' survey.committee_id %}">{{ survey.committee.name }}</a>{% else %}<a href="{% url 'voting' %}?type=surveys">Voting</a>{% endif %} / {{ survey.title|truncatechars:40 }}</div>
+  <div class="crumbs">{% if survey.committee_id %}<a href="{% url 'committee_detail' survey.committee_id %}">{{ survey.committee.name }}</a>{% else %}<a href="{% url 'voting' %}?type=surveys">{{ user|voting_label }}</a>{% endif %} / {{ survey.title|truncatechars:40 }}</div>
   <div class="page-head"><div><h1>{{ survey.title }}</h1>
     <div class="meta">{% status survey.phase survey.phase_label %}<span>{% icon "calendar" %}{{ survey.opens_on|date:"M j, Y" }} to {{ survey.closes_on|date:"M j, Y" }}</span><span>{% icon "users" %}{% if survey.committee_id %}{{ survey.committee.name }} committee members{% else %}{{ survey.get_audience_display }}{% endif %}</span>{% if survey.anonymous %}<span>{% icon "lock" %}Anonymous</span>{% endif %}</div></div>
     {% if can_manage %}<div class="actions">

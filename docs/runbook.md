@@ -28,8 +28,12 @@ alias dc='docker compose -f docker-compose.yml -f docker-compose.tunnel.yml'
   System status -> Keys and connections (D93). Sysadmins only, after a fresh
   passkey check; each key is tested with its provider first, stored
   encrypted, never shown again, and the board is emailed about every change.
-  Stripe and SimpleFIN changes wait for another board member's approval, and
-  their account is pinned. The set-*.sh scripts below still work as an
+  SimpleFIN changes wait for another board member's approval; Stripe's first
+  keys and switching live payments on are one sysadmin's step, and a change
+  of the Stripe keys in use waits for another board member to confirm it in
+  person (D135); both accounts are pinned. Email, Gemini and the other keys
+  need a second board member at High and give the board 24 hours' notice at
+  Medium and Low. The set-*.sh scripts below still work as an
   optional fallback; a value saved in the portal wins over `.env`.
 - Since D136 the server's own secrets are changed in the portal, never in a
   console: Server tasks -> Rotate the Django secret key, Rotate the database
@@ -482,11 +486,14 @@ board members can sign in to each, with MFA):
 
 **Backups**:
 
-- [ ] Off-site backups to a locked bucket (`setup-offsite-backups.sh`, lock
-      proved with `check_offsite_lock`). In production the Backups health
+- [ ] Off-site backups to a locked bucket (Keys and connections → Off-site
+      backups (bucket with object lock); lock proved with Server tasks →
+      Check the off-site lock). In production the Backups health
       check fails without an off-site copy less than 36 hours old.
 - [ ] A restore drill passed (Admin → Server tasks → Restore drill, and once
-      from the off-site copy) and written up. In production the health check
+      from the off-site copy), the first disaster recovery test passed
+      (Server tasks → Disaster recovery test) and a recovery kit downloaded
+      (Server tasks → Recovery kit), all written up. In production the health check
       fails when the last passed drill is more than 90 days old.
 - [ ] Proxmox/VPS backups that contain `.env` are encrypted.
 
@@ -543,7 +550,7 @@ example Cloudflare R2), and the nightly run uploads the already-encrypted
 files (see "Off-site backups that cannot be deleted" below).
 
 To take a backup at any other time, use the portal: **Admin → Server tasks →
-Take a backup now** (sysadmins; also on System status next to the Backups
+Back up now** (sysadmins; also on System status next to the Backups
 check). The server's agent runs it within a minute and the page shows the
 result, for example "Backup 2026-11-26T1830Z, 5.3M, copied off-site" (D36).
 If the portal is down, run `sudo bash /opt/hoa-portal/infra/poc/backup.sh`.
@@ -610,7 +617,12 @@ In the Cloudflare dashboard, under R2:
 3. **Bucket → Settings → Object lifecycle rules:** delete objects under `backups/` after **365 days**.
 4. **Manage R2 API tokens → Create API token:** permission "Object Read & Write", applied to this bucket only. Note the Access Key ID, the Secret Access Key and the Account ID.
 
-Then, on the VM:
+Then a sysadmin enters the four values on **System status → Keys and
+connections → Off-site backups (bucket with object lock)** (fresh passkey or
+authenticator check; the page tests them before saving, with a probe outside
+`backups/`, and stores them encrypted; D136). Then prove the lock with
+**Admin → Server tasks → Check the off-site lock** (Cloudflare R2 does not
+report bucket lock rules to the key test). Fallback when the portal is down, on the VM:
 
 ```bash
 sudo bash /opt/hoa-portal/infra/poc/setup-offsite-backups.sh
@@ -712,8 +724,8 @@ The checks added with it:
 - **Payment processing** (once Stripe is set up): payments that did not match
   Stripe's record, automatic payments that failed for a technical reason,
   Stripe not answering or refusing the key (`sudo docker compose exec web
-  python manage.py check_stripe`; re-run `set-stripe-key.sh` if the key was
-  revoked), or an unusual number of declines in a day. One decline is normal:
+  python manage.py check_stripe`; enter a new key on System status → Keys and
+  connections → Online payments (Stripe) if the key was revoked), or an unusual number of declines in a day. One decline is normal:
   the payer was emailed, and a failed automatic payment is on the board's My
   items until it is resolved.
 - **Database connections**: above 80% of Postgres's `max_connections` new pages
@@ -899,10 +911,15 @@ items.
    debit card by mistake becomes a board My item "Refund $X surcharge to lot
    N (debit card)"; refund it in the Stripe dashboard and the portal closes
    the item when it sees the refund.)
-3. On the VM, put the key in `.env` (hidden prompt; never paste a key into a
-   chat, ticket or the repository). Only a restricted key (`rk_...`) is
-   accepted: the script and the portal refuse a full secret key (`sk_...`)
-   everywhere (D87), and `check_stripe` says so:
+3. A sysadmin enters the key on **System status → Keys and connections →
+   Online payments (Stripe)** (fresh passkey or authenticator check; tested
+   before it is saved, stored encrypted, never shown again; D93, D135). Never
+   paste a key into a chat, ticket or the repository. Only a restricted key
+   (`rk_...`) is accepted: the page, the script and the portal refuse a full
+   secret key (`sk_...`) everywhere (D87), and `check_stripe` says so. The
+   first keys are one sysadmin's step (the board is told); a later change of
+   the keys in use waits for another board member to confirm it in person
+   (D135). Fallback when the portal is down, on the VM:
 
    ```bash
    sudo bash /opt/hoa-portal/infra/poc/set-stripe-key.sh
@@ -1115,10 +1132,12 @@ the line with the real error, not the restart that followed it.
 
 If the page says tasks will not run, the agent has not been seen for five
 minutes: check `systemctl status hoa-portal-agent.timer` and
-`journalctl -u hoa-portal-agent.service` on the VM. Steps that need a secret
-typed by a person (`setup-offsite-backups.sh`, `set-stripe-key.sh`,
-`move-files-to-r2.sh`) and one-time setup (`provision-vm.sh`, the first
-`harden-host.sh`) stay in the terminal.
+`journalctl -u hoa-portal-agent.service` on the VM. Keys typed by a person are
+entered on System status → Keys and connections (off-site backups, Stripe,
+Cloudflare R2, and the rest; D93, D136) and the file store move is Server
+tasks → File store: move files to Cloudflare R2; their server scripts remain
+only as a fallback for when the portal is down. One-time setup
+(`provision-vm.sh`, the first `harden-host.sh`) stays in the terminal.
 
 ## Reseed the POC with demo data (D53)
 
@@ -1182,13 +1201,7 @@ With USPS tracking on, the portal reads USPS scans of barcoded paper mail itself
 
 1. **USPS accounts.** The association needs a USPS Business Customer Gateway (BCG) account (it also gives the Mailer ID for the barcode, see "Printing paper notices"). The account's Business Service Administrator (BSA), or a BSA Delegate, gives the user the portal will sign in as access to the **Informed Visibility Mail Tracking & Reporting (IV-MTR)** service. Use a dedicated user for the portal, with a long password kept in the HOA's password manager.
 2. **Test first (CAT).** USPS has a test environment, CAT. Ask InformedVisibility@usps.gov for a CAT test account for IV-MTR. USPS is changing its sign-in in 2026 and it is not confirmed whether the API's sign-in changes with it, so always prove the connection in CAT before production.
-3. **Enter the login on the server** (never on the portal's pages, by email or in a chat):
-
-   ```
-   sudo bash /opt/hoa-portal/infra/poc/set-usps.sh
-   ```
-
-   Choose `cat` (the default) or `production`, type the BCG user name and the password (hidden). The script saves them in `.env` (the old file is kept as `.env.before-usps`, mode 600, until the check passes, then removed, D87), restarts the portal and signs in once with `manage.py check_usps_iv` in the worker container, the only one given the password (no mail is looked up). It prints `OK: signed in to ...` or what failed; a failed check says how to put the old file back. To change the login, run it again. When CAT works, run it again with `production`.
+3. **Enter the login on Keys and connections** (a sysadmin: System status → Keys and connections → USPS tracking; never by email or in a chat). Choose the USPS test environment (CAT, the default) or Production, type the BCG user name and the password; the page signs in once before it saves them (no mail is looked up), stores them encrypted and never shows the password again. To change the login, enter it again there. When CAT works, enter it again with Production. Fallback when the portal is down: `sudo bash /opt/hoa-portal/infra/poc/set-usps.sh` on the VM (it checks with `manage.py check_usps_iv` in the same way).
 4. **Switch it on:** Settings → Features (board) → USPS tracking. Settings → Paper mail settings then shows "Connected to the USPS test environment (CAT)" (or "Connected to USPS Informed Visibility") and when it last checked. The tracking barcode must be on for the mailing: only letters printed with it can be followed.
 
 **What the statuses mean** (mailing page, USPS tracking card):
@@ -1203,7 +1216,7 @@ With USPS tracking on, the portal reads USPS scans of barcoded paper mail itself
 | Gave up after 30 days | USPS keeps scans for 30 days; the portal stops asking. |
 | USPS would not show it | USPS answered "not yours": the barcode's Mailer ID is not on this BCG account. |
 
-**Problems.** System status → "USPS tracking" fails when USPS refuses the sign-in (the sysadmins also get one email a day: re-run `set-usps.sh`, check the password has not expired and the user still has IV-MTR access), when USPS refuses every letter (check that the Mailer ID on Paper mail settings belongs to this account), or when no check has worked for a day (the worker, or USPS, is down). The portal keeps under 400 requests a minute (USPS allows 500).
+**Problems.** System status → "USPS tracking" fails when USPS refuses the sign-in (the sysadmins also get one email a day: enter the login again on Keys and connections → USPS tracking, check the password has not expired and the user still has IV-MTR access), when USPS refuses every letter (check that the Mailer ID on Paper mail settings belongs to this account), or when no check has worked for a day (the worker, or USPS, is down). The portal keeps under 400 requests a minute (USPS allows 500).
 
 ## Bounced email (D74)
 
@@ -1222,13 +1235,16 @@ that bounced, until a mailing for that home is prepared or someone presses
    manager.
 2. **Make bounces reach it.** Either set the portal's sender address
    (`DEFAULT_FROM_EMAIL`) to an address whose bounces land in that mailbox, or
-   give the mailbox's own address when the script asks for the envelope sender
-   (`BOUNCE_RETURN_PATH`): outgoing mail is then sent with the envelope sender
+   give the mailbox's own address as the envelope sender
+   (`BOUNCE_RETURN_PATH`, set only with the server script below): outgoing mail is then sent with the envelope sender
    `bounces+<token>@<domain>` (the From line people see does not change), so the
    provider must deliver plus-addresses to the mailbox (most do). Check that SPF
    still passes for that domain (see "Email deliverability").
-3. **Enter the login on the server** (never on the portal's pages, by email or
-   in a chat):
+3. **Enter the login on Keys and connections** (a sysadmin: System status →
+   Keys and connections → Bounce mailbox (IMAP): server, port, user name,
+   password or app password, folder; tested before it is saved; never by
+   email or in a chat). Only for the optional envelope sender, or when the
+   portal is down, use the server script on the VM:
 
    ```
    sudo bash /opt/hoa-portal/infra/poc/set-bounce-mailbox.sh
@@ -1243,7 +1259,7 @@ that bounced, until a mailing for that home is prepared or someone presses
    password; no message is read) and sends a test email. A failed check puts
    back only the BOUNCE_ settings; if the test email fails with the envelope
    sender, that one setting is switched off again (many SMTP relays refuse it).
-   With SMTP2Go (`set-smtp2go.sh`) no bounce mailbox is needed: SMTP2Go reports
+   With SMTP2Go (Keys and connections → Email through SMTP2Go) no bounce mailbox is needed: SMTP2Go reports
    bounces. To change the mailbox, run it again.
 4. **Switch it on:** Settings → Features (board) → Bounced email. System status then has a
    "Bounce mailbox" check (last read, hard bounces in the last 7 days), and the
@@ -1296,9 +1312,9 @@ whatever their email choice) and mark the mailing as mailed as usual.
 
 ## Vendor onboarding (D79)
 
-**Key set-up (sysadmin, once, on the VM).** `sudo bash infra/poc/set-vendor-key.sh` makes the vendor document key on the server (nothing to type), saves it in `.env`, restarts the portal and runs `manage.py check_vendor_key`. Then copy the key into the HOA's password manager (`sudo grep -E '^VENDOR_DOCUMENT_KEY' /opt/hoa-portal/.env`) (the script removes its `.env.before-vendor-key` copy itself, EXP-004). Keep that copy apart from the backups: the backups hold the encrypted documents only. The setup wizard's server step shows "Vendor document key: Set up".
+**Key set-up (sysadmin, once).** System status → Keys and connections → Vendor document key → **Make the key**: the portal makes it from the server's random source (nothing to type or shown) and stores it encrypted under `CREDENTIALS_KEK`. Fallback when the portal is down: `sudo bash infra/poc/set-vendor-key.sh` on the VM makes it in `.env` and runs `manage.py check_vendor_key` (the script removes its `.env.before-vendor-key` copy itself, EXP-004); copy a key made that way into the HOA's password manager. Keep that copy apart from the backups: the backups hold the encrypted documents only. The setup wizard's server step shows "Vendor document key: Set up".
 
-**Rotating the key.** `sudo bash infra/poc/set-vendor-key.sh --rotate` keeps the old key in `VENDOR_DOCUMENT_KEY_FALLBACKS`, makes a new one and re-encrypts every stored document; `check_vendor_key` then reports "0 under an old key". Remove the fallback only after that, and store the new key in the password manager. A restore needs the key that was current when the backup was taken (or the fallbacks).
+**Rotating the key.** Keys and connections → Vendor document key → **Rotate the key** (or, with the portal down, `sudo bash infra/poc/set-vendor-key.sh --rotate`) keeps the old key in `VENDOR_DOCUMENT_KEY_FALLBACKS`, makes a new one and re-encrypts every stored document; `check_vendor_key` then reports "0 under an old key". Remove the fallback only after that, and store the new key in the password manager. A restore needs the key that was current when the backup was taken (or the fallbacks).
 
 **Switching it on.** Settings → Features (board) → Vendor onboarding (or the Vendors step of Community setup, where the link life, insurance minimums and W-9 retention are set with citations). Finance → Vendors → Vendor requirements and terms: the board ticks what each kind of vendor provides (with a citation) and edits the terms.
 

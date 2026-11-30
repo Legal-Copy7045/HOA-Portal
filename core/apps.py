@@ -35,6 +35,13 @@ class CoreConfig(AppConfig):
             post_delete.connect(invalidate_roles, sender=model, dispatch_uid=f"roles.del.{label}")
         m2m_changed.connect(invalidate_roles, dispatch_uid="roles.m2m")
 
+        # What a page remembered (core.request_cache) is dropped on any
+        # write in that request, so it never shows a value older than its own change.
+        from core import request_cache
+
+        for signal in (post_save, post_delete, m2m_changed):
+            signal.connect(request_cache.forget_all, dispatch_uid=f"request_cache.{signal!r}")
+
         # Server error signatures (D45): also exceptions raised in middleware.
         from django.core.signals import got_request_exception
 

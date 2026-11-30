@@ -108,7 +108,7 @@ def test_my_profile_has_one_name(client):
     assert f'<a href="{reverse("my_profile")}">My profile</a>' in html
     assert "Update my contact details" not in html
     started = _page(client, owner, reverse("getting_started"))
-    assert ">Contact details</a>" in started and ">Statement email</a>" in started
+    assert ">Contact details</a>" in started and ">Email choices</a>" in started
 
 
 # --- WT-015 / WT-040: a role, never an email, under the name ------------------------------

@@ -388,6 +388,13 @@ def money_line(user) -> dict | None:
 # --- Your home -----------------------------------------------------------------
 
 
+def _pay_now(owe) -> str:
+    urls = [i.pay_url for i in owe if i.pay_url]
+    if not urls:
+        return ""
+    return urls[0] if len(urls) == 1 else reverse("my_account")
+
+
 def home_zone(user, roles, items, news, next_meeting=None, letter=None) -> dict:
     """What you owe, what needs you and what is happening: only the parts
     that have something in them. ``letter``: the published President's letter
@@ -450,6 +457,10 @@ def home_zone(user, roles, items, news, next_meeting=None, letter=None) -> dict:
             }
             for i in owe
         ],
+        # WP-014: one primary "Pay now" on the card, straight to My account's
+        # Make a payment panel (one home payable online: that home's panel;
+        # several: My account, which has a panel per home).
+        "pay_now": _pay_now(owe),
         "needs": needs[:3],
         "needs_more": max(0, len(needs) - 3),
         "needs_total": len(needs),

@@ -426,3 +426,108 @@ def test_the_backup_key_id_is_published_never_the_key(vm):
     psql = _read(root, "psql.log")
     assert f"[bid={ss.key_id('TESTONLYbackupkey' * 4)}]" in psql
     assert "TESTONLYbackupkey" not in psql
+
+
+def _agent_sql(after: str) -> str:
+    """The SQL heredoc that follows ``after`` in host-tasks.sh, with psql's
+    :'name' variables as query parameters (run against the real schema)."""
+    text = (POC / "host-tasks.sh").read_text()
+    start = text.index("<<'SQL'", text.index(after)) + len("<<'SQL'")
+    start = text.index("\n", start) + 1
+    if text[start:].lstrip().startswith("||"):  # the heredoc line's "\ || echo ..."
+        start = text.index("\n", start) + 1
+    end = text.index("\nSQL\n", start)
+    sql = text[start:end].rstrip().rstrip(";")
+    import re
+
+    return re.sub(r":'([a-z]+)'", r"%(\1)s", sql)
+
+
+@needs_bash
+def test_a_refused_restore_kit_is_cleared_by_the_agent(vm):
+    """0.53.0 full check: every refusal records the row with its sealed
+    passphrase and uploaded kit cleared, not left in the database."""
+    _, _, pem = vm
+    _, psql = _run(
+        vm,
+        "21|restore_kit",
+        APPROVALS="1",
+        SEALED=_seal(pem, "a b c d e f"),
+        PAYLOAD="OAK-CREEK-RECOVERY-KIT v1",
+        SETUP_MODE="completed",
+    )
+    finish = [s for s in psql.split("ARGS:") if "[state=refused]" in s]
+    assert finish and "sealed_input = ''" in finish[0]
+    assert "THEN payload ELSE '' END" in finish[0]
+
+
+@pytest.mark.django_db
+def test_a_refused_row_is_cleared_and_never_blocks_key_rotation():
+    """The agent's own SQL on the real table: the refusal clears the sealed
+    input and the kit; a finished row that still held sealed input (from an
+    older agent) is not counted; an open request still is; a made kit keeps
+    its payload until it is downloaded."""
+    from django.db import connection
+
+    from core.models import HostTask
+
+    finish = _agent_sql("host_task_finish() {")
+    waiting = _agent_sql("rotate_agent_key() {")
+    task = HostTask.objects.create(
+        kind="restore_kit",
+        state="running",
+        sealed_input="v1:TESTONLYsealed",
+        payload="OAK-CREEK-RECOVERY-KIT v1",
+    )
+    with connection.cursor() as cur:
+        cur.execute(finish, {"id": task.pk, "state": "refused", "summary": "Refused.", "tail": ""})
+    task.refresh_from_db()
+    assert (task.state, task.sealed_input, task.payload) == ("refused", "", "")
+
+    HostTask.objects.create(kind="restore_kit", state="refused", sealed_input="v1:TESTONLYold")
+    with connection.cursor() as cur:
+        cur.execute(waiting)
+        assert cur.fetchone()[0] == 0
+    HostTask.objects.create(kind="replace_tunnel_token", state="approval", sealed_input="v1:x")
+    with connection.cursor() as cur:
+        cur.execute(waiting)
+        assert cur.fetchone()[0] == 1
+
+    kit = HostTask.objects.create(kind="recovery_kit", state="running", payload="KIT")
+    with connection.cursor() as cur:
+        cur.execute(finish, {"id": kit.pk, "state": "succeeded", "summary": "Done.", "tail": ""})
+    kit.refresh_from_db()
+    assert kit.payload == "KIT"
+
+
+@needs_bash
+def test_the_key_is_replaced_when_only_a_refused_row_held_sealed_input(vm):
+    """The rotation query counts open requests only, so with a refused row
+    left over the next minute still replaces the key."""
+    root, key, pem = vm
+    (root / "agent-key.pem.rotate").write_text("")
+    text = (POC / "host-tasks.sh").read_text()
+    assert "WHERE sealed_input <> ''\n   AND state IN ('approval', 'scheduled', 'input'," in text
+    subprocess.run(  # noqa: S603  # nosec B603
+        [
+            BASH,
+            "-c",
+            HARNESS.replace("process_host_task", "publish_agent_key"),
+            "agent",
+            str(root),
+            str(POC / "host-tasks.sh"),
+        ],
+        env={
+            "PATH": f"{root}/bin:/usr/bin:/bin",
+            "CLAIM": "",
+            "HOA_AGENT_KEY": str(key),
+            "HOA_HOST_PYTHON": sys.executable,
+            "WAITING": "0",
+            "HOA_BACKUP_KEY": str(root / "backup.key"),
+        },
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=True,
+    )
+    assert ss.pubkey(str(key)) != pem and not (root / "agent-key.pem.rotate").exists()

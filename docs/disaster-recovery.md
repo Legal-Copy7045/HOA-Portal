@@ -93,7 +93,7 @@ run this whole procedure on the test box, with the kit.
 As A, with these changes:
 
 1. Announce a short maintenance window to the board and owners.
-2. On the old server, just before the move: Server tasks → **Take a backup now**
+2. On the old server, just before the move: Server tasks → Backups → **Back up now**
    and wait until the off-site copy shows it. Nothing is lost.
 3. Steps A2–A7 on the new server, using that backup.
 4. In Cloudflare, delete the old server's tunnel connector once the new one is

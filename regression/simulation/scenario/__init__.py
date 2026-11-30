@@ -15,7 +15,10 @@ seed gives the same history. Each area is a module with ``plan(sc, day, rng)``:
   board turnover), votes, surveys, announcements, ARC requests with neighbour
   acknowledgements and recusal, violations, owner and records requests,
   reservations, RSVPs, home sales with resale certificates, vendor
-  onboarding, insurance claim, capital project, renewals, probes.
+  onboarding, insurance claim, capital project, renewals, probes;
+* ``adversarial``: fraud and control bypasses as every role, at the
+  application and the database level, each refused, recorded or detected
+  (rolled back, so the rest of the run never sees them).
 
 ``fast`` thins the optional, repetitive events (fewer requests, fewer
 reservations), never the money or the closes.
@@ -48,6 +51,13 @@ class Scenario:
         # (invoice id, the day it was entered).
         self.injected_duplicate: tuple[int, datetime.date] | None = None
         self.notes: dict = {}
+        # The adversarial finance pack's attempts and their outcomes (adversarial.py).
+        self.adversarial: list[dict] = []
+        # Scenario packs (packs/): harder situations on top of this scenario.
+        from regression.simulation.scenario.packs import Packs
+
+        self.packs = Packs(self, getattr(options, "packs", ()))
+        self.money_watch = None
 
     # --- helpers for the area modules ----------------------------------------------------------
 
@@ -61,6 +71,11 @@ class Scenario:
             audit=audit,
             expect_refusal=probe,
         )
+
+    def today(self) -> datetime.date:
+        from django.utils import timezone
+
+        return timezone.localdate()
 
     def month_index(self, day: datetime.date) -> int:
         return (day.year - self.o.start.year) * 12 + day.month - self.o.start.month
@@ -90,18 +105,51 @@ class Scenario:
             for p in h.people
             if p.email
         }
+        from regression.simulation import invariants
+
+        self.money_watch = invariants.MoneyAuditWatch()
+        self.money_watch.start()
         self.log(
             f"cast: {len(self.world.homes)} homes, {len(self.world.board)} board, "
             f"{len(self.fakes.smtp2go.bouncing)} bouncing address(es)"
         )
 
     def events_for(self, day: datetime.date, rng) -> list[Event]:
-        from regression.simulation.scenario import money, people, setup
+        from regression.simulation.scenario import adversarial, money, people, setup
 
         self.world.refresh()
         out: list[Event] = []
-        for area in (setup, money, people):
+        for area in (setup, money, people, adversarial):
             out.extend(area.plan(self, day, rng))
+        if day != self.o.start:
+            out.extend(self.packs.events_for(day, rng))
+        return out
+
+    # --- every month and at the end (D102 scenario packs) ------------------------------------
+
+    def monthly_results(self, day: datetime.date, *, final: bool = False):
+        """The month-end checks: money audited, a cross-owner sample, and each
+        pack's own checks (``final`` at the end of the run)."""
+        from regression.simulation import invariants
+
+        out = invariants.run_monthly(day, self.money_watch, self.cross_owner_sample(day))
+        out.extend(self.packs.checks(day, final=final))
+        return out
+
+    def cross_owner_sample(self, day: datetime.date) -> list:
+        """Three owners (a different three each month), each against a home
+        that is not theirs."""
+        staff = set(self.world.board) | {self.world.manager, self.world.auditor}
+        homes = [h for h in self.world.owner_homes() if h.owners and not staff & set(h.owners)]
+        if len(homes) < 2:
+            return []
+        k = self.month_index(day)
+        out = []
+        for i in range(3):
+            a = homes[(k * 7 + i * 13) % len(homes)]
+            b = homes[(k * 7 + i * 13 + 5) % len(homes)]
+            if a.lot_id != b.lot_id and not set(a.owners) & set(b.owners):
+                out.append((a.owners[0], a.lot_id, b.lot_id))
         return out
 
     def end_of_day(self, day: datetime.date) -> None:

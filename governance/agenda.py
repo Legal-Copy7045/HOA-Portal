@@ -359,6 +359,17 @@ def refuse_closed_meeting(kind: str, meeting) -> None:
         raise AgendaError(OPEN_MEETING_WORDS.format(kind=kind_label(kind)))
 
 
+PUBLIC_ON_EXECUTIVE_WORDS = "A public item goes on an open board meeting, not an executive session."
+
+
+def refuse_public_on_executive(private: bool, meeting) -> None:
+    """An executive session takes private items only: one check for every
+    path that puts an item on a meeting or makes an item on one public
+    (add_item, update_item, accept_topic, sending to a meeting)."""
+    if meeting is not None and meeting.kind == MeetingKind.EXECUTIVE and not private:
+        raise AgendaError(PUBLIC_ON_EXECUTIVE_WORDS)
+
+
 def add_item(
     *,
     title: str,
@@ -392,6 +403,7 @@ def add_item(
     if locked and not private:
         private, private_topic = True, private_topic or "personnel"
     private, private_topic, private_reason = _clean_private(private, private_topic, private_reason)
+    refuse_public_on_executive(private, meeting)
     with transaction.atomic():
         item = AgendaItem.objects.create(
             kind=kind,
@@ -487,6 +499,7 @@ def update_item(
     private, private_topic, private_reason = _clean_private(
         private, private_topic, private_reason, locked=item.private_locked
     )
+    refuse_public_on_executive(private, item.meeting)
     with transaction.atomic():
         _items().filter(pk=item.pk).update(
             title=title,
@@ -963,8 +976,7 @@ def _send_to_meeting(item, text, meeting, actor, request):
         )
     if meeting.kind not in (MeetingKind.BOARD, MeetingKind.EXECUTIVE):
         raise AgendaError("Choose a board meeting.")
-    if meeting.kind == MeetingKind.EXECUTIVE and not item.private:
-        raise AgendaError("A public item goes on an open board meeting, not an executive session.")
+    refuse_public_on_executive(item.private, meeting)
     refuse_closed_meeting(item.kind, meeting)
     _check_meeting_open(meeting)
     with transaction.atomic():
@@ -2111,6 +2123,9 @@ def accept_topic(
     private, topic, _reason = _clean_private(
         private, private_topic or item.private_topic or "personnel", ""
     )
+    # Checked before anything is saved or the owner is emailed.
+    refuse_public_on_executive(private, meeting)
+    refuse_closed_meeting(item.kind, meeting)
     with transaction.atomic():
         _items().filter(pk=item.pk).update(
             meeting=meeting,

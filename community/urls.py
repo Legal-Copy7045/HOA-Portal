@@ -185,6 +185,20 @@ urlpatterns = [
     path("help/", help_views.help_index, name="help"),
     path("help/ask/", help_views.ask_board, name="ask_board"),
     path("help/getting-started/", help_views.getting_started, name="getting_started"),
+    # One step per screen (owner, 2026-11-30).
+    path(
+        "help/getting-started/steps/", help_views.getting_started_flow, name="getting_started_flow"
+    ),
+    path(
+        "help/getting-started/steps/<slug:key>/",
+        help_views.getting_started_step,
+        name="getting_started_step",
+    ),
+    path(
+        "help/getting-started/steps/<slug:key>/go/",
+        help_views.getting_started_go,
+        name="getting_started_go",
+    ),
     path("help/<slug:slug>/", help_views.help_topic, name="help_topic"),
     path("help/<slug:slug>/text/", help_views.help_text_save, name="help_text_save"),
     path("welcome/", help_views.welcome, name="welcome"),

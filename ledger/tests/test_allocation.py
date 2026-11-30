@@ -45,7 +45,7 @@ def _charge(w, cents=1000, desc="Pool key", on=None):
         amount_cents=cents,
         description=desc,
         posted_on=on,
-        actor=w["board"],
+        actor=SYSTEM,
     )
 
 
@@ -110,7 +110,7 @@ def test_a_payment_can_be_directed_to_chosen_charges(w):
 def test_directing_to_another_homes_charge_is_refused(w):
     other = LotFactory()
     theirs = services.post_charge(
-        lot=other, kind="other_charge", amount_cents=100, description="x", actor=w["board"]
+        lot=other, kind="other_charge", amount_cents=100, description="x", actor=SYSTEM
     )
     with pytest.raises(services.LedgerError, match="open charges"):
         _pay(w, 100, apply_to=[theirs.pk])
@@ -284,7 +284,7 @@ def test_rebuild_after_a_move_to_another_account_gives_the_same_balances(w):
         with allocation.suspended() if suspend else contextlib.nullcontext():
             services.post_charge(
                 lot=lot, kind="other_charge", amount_cents=4500, description="Repair",
-                posted_on=D(2026, 3, 1), actor=w["board"],
+                posted_on=D(2026, 3, 1), actor=SYSTEM,
             )  # fmt: skip
             pay = services.record_payment(
                 lot=lot, amount_cents=3000, received_on=D(2026, 4, 20), reference="9",
@@ -297,7 +297,7 @@ def test_rebuild_after_a_move_to_another_account_gives_the_same_balances(w):
             )
             services.post_charge(
                 lot=lot, kind="other_charge", amount_cents=1000, description="Key",
-                posted_on=D(2026, 5, 1), actor=w["board"],
+                posted_on=D(2026, 5, 1), actor=SYSTEM,
             )  # fmt: skip
             with system_access("t"):
                 seller, buyer_account = Account.objects.filter(lot=lot).order_by("opened_on")

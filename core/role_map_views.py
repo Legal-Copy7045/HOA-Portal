@@ -38,23 +38,40 @@ def _render(request, *, resident_only: bool):
     )
     allowed = tuple(c.key for c in data["columns"])
     phone_role = role or _own_role(request.user, allowed)
-    phone = (
-        data
-        if role
-        else role_map.build(
-            role=phone_role,
-            area=area,
-            query=query,
-            resident_only=resident_only,
-            thresholds=thresholds,
+    # WT-024 (0.54.0): on a phone, one folded section per role (the chosen
+    # role, else the viewer's own, starts open), each listing what it can do
+    # by area; a role filter keeps just that role.
+    per_role = []
+    for column in data["columns"]:
+        if role and column.key != role:
+            continue
+        built = (
+            data
+            if role
+            else role_map.build(
+                role=column.key,
+                area=area,
+                query=query,
+                resident_only=resident_only,
+                thresholds=thresholds,
+            )
         )
-    )
+        per_role.append(
+            {
+                "key": column.key,
+                "label": column.label,
+                "blurb": column.blurb,
+                "areas": built["areas"],
+                "count": built["row_count"],
+                "open": column.key == phone_role,
+            }
+        )
     return render(
         request,
         "core/role_map.html",
         {
             "map": data,
-            "phone": phone,
+            "per_role": per_role,
             "phone_role": phone_role,
             "area_names": role_map.AREA_NAMES if not resident_only else [],
             "rules": None if resident_only else role_map.extra_rules(thresholds),

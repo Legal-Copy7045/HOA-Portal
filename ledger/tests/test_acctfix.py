@@ -39,7 +39,7 @@ def _charge(w, cents, on, desc="Fine", lot=None):
         amount_cents=cents,
         description=desc,
         posted_on=on,
-        actor=w["board"],
+        actor=SYSTEM,
     )
 
 
@@ -261,6 +261,9 @@ def test_after_a_sale_each_account_keeps_its_own_money(client, w):
 def test_board_refunds_the_former_owners_credit_on_the_old_account(client, w):
     _buyer, old, new = _seller_with_credit(w)
     client.force_login(w["board"])
+    # The Home account page no longer posts a free-form charge (owner
+    # decision 2026-11-30): a refund check is recorded on the old account
+    # (here as the system, as Disbursements records it).
     url = reverse("lot_ledger_action", args=[w["lot"].pk, "charge"])
     client.post(
         url,
@@ -270,6 +273,15 @@ def test_board_refunds_the_former_owners_credit_on_the_old_account(client, w):
             "description": "Credit refunded, check 1201",
             "account_id": str(old.pk),
         },
+    )
+    assert services.balance(w["lot"].pk, account=old.pk) == -9000
+    services.post_charge(
+        lot=w["lot"],
+        kind="other_charge",
+        amount_cents=9000,
+        description="Credit refunded, check 1201",
+        account_id=old.pk,
+        actor=SYSTEM,
     )
     assert services.balance(w["lot"].pk, account=old.pk) == 0
     assert services.balance(w["lot"].pk, account=new.pk) == 0

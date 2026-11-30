@@ -15,6 +15,10 @@
   since: M5
   docs: docs/decisions.md
   match: ["^unit:payments/tests/test_payout_bank_match\\.py::test_"]
+- feature: "Negative Stripe payouts (Stripe debits the bank when refunds and disputes exceed the payments) are found as the bank's withdrawal of the same amount, never as a deposit; a payout a person matched to a bank line is never reported missing, so the daily check stays quiet; an unmatched one raises one alert a day"
+  since: "0.54"
+  docs: docs/claude/finance.md
+  match: ["^unit:payments/tests/test_payout_bank_match\\.py::test_(a_negative_payout|a_payout_matched|a_bank_line_matched|daily_check_is_quiet|an_unmatched_negative)"]
 - feature: "Stripe client refuses HTTP redirects so the key is never sent to another host (SEC-007)"
   since: M5
   match: ["^unit:payments/tests/test_stripe_redirects\\.py::test_"]

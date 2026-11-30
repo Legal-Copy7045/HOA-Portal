@@ -1,14 +1,15 @@
 """Owners' finance summary (D84, optional feature "owner_finance_dashboard").
 
-With the feature on, the owners' Budget and reserves page (owner_budget)
+With the feature on, the owners' Budget and money page (owner_budget)
 shows just two things: operating vs reserve money (with the reserve against
 the adopted plan's fully funded figure) and the budget against what actually
 came in and went out this fiscal year, by budget line. Association totals
 only: never an owner, a home, an account, a delinquency or a collection.
 Both figures come from the books (D69-D71) for closed months; while nothing
-is closed yet, the fund balances are still the books' (today's, marked not
-closed) whenever the books are in use, and only without the books today's
-cash book and the reserve plan's estimate.
+is closed yet, the funds are still the books' (today's, marked not closed)
+whenever the books are in use, and only without the books today's cash book
+and the reserve plan's estimate. The funds are cash throughout, as the
+cash-flow forecast's opening (``cashflow.opening_balances``).
 """
 
 from __future__ import annotations
@@ -33,30 +34,24 @@ class Funds:
 
 
 def fund_balances(today: datetime.date | None = None) -> Funds:
-    """Operating and reserve fund balances in the books at the end of the last
-    closed month (``closed=True``, ``ledger.books.close.closed_fund_positions``).
-    Otherwise ``ledger.cashflow.opening_balances(today)``, marked not closed:
-    the books' cash today while the books are in use, else today's cash book
-    (operating) and the reserve plan's estimate from its balance's own date,
-    so the owners' page and the board's cash-flow forecast agree."""
+    """Operating and reserve fund cash: ``ledger.cashflow.opening_balances``,
+    the one measure of the board's cash-flow forecast, before and after the
+    first month close alike (0.53.0 full check: the figure no longer jumps on
+    close day from cash to the fund balance, which also counts bills owed and
+    money owed to the association). At the end of the last closed month
+    (``closed=True``); before one, the books' cash today while the books are
+    in use, else today's cash book (operating) and the reserve plan's
+    estimate from its balance's own date, marked not closed."""
     from ledger import cashflow, reserve_plan
-    from ledger.books import close
 
     today = today or timezone.localdate()
-    closed = close.closed_fund_positions()
-    if closed is not None:
-        as_of, positions = closed
-        operating = positions["operating"]["balance"]
-        reserve = positions["reserve"]["balance"]
-        is_closed = True
-    else:
-        opening = cashflow.opening_balances(today)
-        operating, reserve, as_of, is_closed = (
-            opening.operating,
-            opening.reserve,
-            opening.as_of,
-            opening.closed,
-        )
+    opening = cashflow.opening_balances(today)
+    operating, reserve, as_of, is_closed = (
+        opening.operating,
+        opening.reserve,
+        opening.as_of,
+        opening.closed,
+    )
     snapshot = reserve_plan.latest_snapshot()
     target = snapshot.fully_funded_cents if snapshot else None
     percent = None
@@ -80,6 +75,9 @@ class Line:
     budget_ytd: int
     actual_ytd: int
     annual: int
+    # The budget line's role (D115): "reserve" for the reserve contribution
+    # (the Finance overview's "set aside for the reserves"), "" otherwise.
+    role: str = ""
 
     @property
     def percent(self) -> int:
@@ -134,6 +132,7 @@ def budget_vs_actual_ytd(today: datetime.date | None = None) -> BudgetVsActual:
                 budget_ytd=sum(row["planned"][i] for i in done),
                 actual_ytd=sum(row["actual"][i] for i in done),
                 annual=row["planned_total"],
+                role=line.role,
             )
         )
     through = None
@@ -171,6 +170,7 @@ def _books_budget_vs_actual(budget) -> BudgetVsActual | None:
             budget_ytd=sum(row["planned"][:n]),
             actual_ytd=sum(row["actual"][:n]),
             annual=line.annual_cents,
+            role=line.role,
         )
         for row, line in zip(data["rows"], budget_lines, strict=True)
     )

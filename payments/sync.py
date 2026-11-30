@@ -429,22 +429,26 @@ PAYOUT_BANK_DAYS = 3  # a payout lands within this many days of its arrival date
 
 
 def check_payouts_against_bank(payouts: list[StripePayout]) -> list[dict]:
-    """Check (c) of the reconciliation: every paid-out payout must appear as a
-    deposit of exactly its net amount in the bank feed, within
-    PAYOUT_BANK_DAYS of its arrival date. Only dates the bank feed already
-    covers are judged (no feed, or not imported that far yet: nothing to
-    say). Each bank line matches one payout at most. Returns problems as
-    {"code", "id"}."""
+    """Check (c) of the reconciliation: every paid-out payout must appear in
+    the bank feed. A payout a person matched to a bank line (Bank matching)
+    is found. Otherwise it needs a bank line of exactly its net amount, sign
+    included (a negative payout is Stripe's withdrawal from the bank), within
+    PAYOUT_BANK_DAYS of its arrival date, not already matched to something
+    else. Only dates the bank feed already covers are judged (no feed, or not
+    imported that far yet: nothing to say). Each bank line matches one payout
+    at most. Returns problems as {"code", "id"}."""
     from ledger.bankfeeds import services as bank
 
     through = bank.lines_through()
     if through is None:
         return []
+    matched = bank.matched_payouts()
     due = sorted(
         (
             p
             for p in payouts
             if p.status == "paid"
+            and p.pk not in matched
             and p.arrival_date + datetime.timedelta(days=PAYOUT_BANK_DAYS) <= through
         ),
         key=lambda p: (p.arrival_date, p.id),
@@ -452,14 +456,14 @@ def check_payouts_against_bank(payouts: list[StripePayout]) -> list[dict]:
     if not due:
         return []
     window = datetime.timedelta(days=PAYOUT_BANK_DAYS)
-    deposits = bank.deposits_between(due[0].arrival_date - window, due[-1].arrival_date + window)
-    used: set[int] = set()
+    lines = bank.lines_between(due[0].arrival_date - window, due[-1].arrival_date + window)
+    used: set[int] = bank.matched_line_ids()
     problems = []
     for p in due:
         match = next(
             (
                 line_id
-                for line_id, posted_on, cents in deposits
+                for line_id, posted_on, cents in lines
                 if line_id not in used
                 and cents == p.amount_cents
                 and abs((posted_on - p.arrival_date).days) <= PAYOUT_BANK_DAYS

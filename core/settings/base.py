@@ -133,6 +133,8 @@ if ADMIN_ENABLED:
 
 MIDDLEWARE = [
     "core.middleware.RequestIDMiddleware",
+    # One memo per request for community-wide settings (core.request_cache).
+    "core.request_cache.RequestCacheMiddleware",
     "core.net.TrustedProxyMiddleware",
     "core.middleware.CommunityTimeZoneMiddleware",
     "core.uploads.RequestSizeLimitMiddleware",

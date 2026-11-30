@@ -1,0 +1,20 @@
+# Shorter long pages on a phone (0.54.0, walkthrough 0.53.0 WT-021 to WT-024, WT-027).
+# `match` runs over "<stage>:<check>".
+- feature: "Anomaly checks are grouped by kind with a count each; a group with open findings starts open, the rest fold; each group shows its first 10 with 'Show all N' (the kind filter); a filter at the top picks open, decided or all and a kind; server-rendered, nothing dropped, access unchanged"
+  since: "0.54"
+  match: ["^unit:ledger/tests/test_anomalies\\.py::test_page_groups_by_kind", "^unit:ledger/tests/test_anomalies\\.py::test_kind_filter_shows_every_finding", "^unit:ledger/tests/test_anomalies\\.py::test_nothing_previously_listed_disappears", "^unit:ledger/tests/test_anomalies\\.py::test_grouped_page_access_is_unchanged"]
+- feature: "The Community setup review lists what is unfinished or needs attention first, each with a link to its step; finished steps fold into a closed 'Done (N)'; a plain default is not a problem by itself; every setting is still listed"
+  since: "0.54"
+  match: ["^unit:core/tests/test_long_pages_054\\.py::test_setup_review"]
+- feature: "Long setup steps show each settings group as one summary line (name, current values, Change) that opens on tap; a group needing a value or citation, with a proposal waiting or with an error starts open; the Features step folds into Switched on / Switched off; every field stays in the form; Save and continue stays in the sticky bar"
+  since: "0.54"
+  match: ["^unit:core/tests/test_long_pages_054\\.py::test_long_setup_steps", "^unit:core/tests/test_long_pages_054\\.py::test_a_group_needing_a_value_starts_open", "^unit:core/tests/test_long_pages_054\\.py::test_features_step_folds", "^unit:core/tests/test_long_pages_054\\.py::test_setup_pages_access_unchanged"]
+- feature: "People pages 25 at a time after the server-side search and role chips; the search box stays at the top, sticky under the phone top bar; the pager keeps the search and role"
+  since: "0.54"
+  match: ["^unit:core/tests/test_long_pages_054\\.py::test_people_"]
+- feature: "My items groups items by kind (Decisions, Approvals, Requests, Renewals, Votes, Other) with folding headers and counts, most urgent first within each; Overdue is a small chip; the dashboard's area links still land in the right group; which items appear for whom is unchanged"
+  since: "0.54"
+  match: ["^unit:core/tests/test_long_pages_054\\.py::test_my_items_", "^unit:core/tests/test_layout_046\\.py::test_my_items_"]
+- feature: "Interest, the Reserve plan and the Role map: every table stacks on a phone or opts out with data-wide; second and later tables fold with their total in the summary line; the role map is one folded section per role on a phone (yours, or the chosen role, open) and its extra rules fold"
+  since: "0.54"
+  match: ["^unit:core/tests/test_long_pages_054\\.py::test_interest_and_reserves", "^unit:core/tests/test_long_pages_054\\.py::test_reserve_later_tables", "^unit:core/tests/test_long_pages_054\\.py::test_role_map_", "^unit:core/tests/test_long_pages_054\\.py::test_role_map_and_finance_pages_access_unchanged", "^unit:core/tests/test_layout_046\\.py::test_interest_"]

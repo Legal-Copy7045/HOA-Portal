@@ -225,7 +225,7 @@ def test_one_off_income_is_shown_apart(w):
 
 def test_owner_page_shows_totals_only(client, w):
     client.force_login(w["owner"])
-    response = client.get(reverse("money_stands"))
+    response = client.get(reverse("owner_budget"))
     assert response.status_code == 200
     page = response.content.decode()
     assert "Where our money stands" in page
@@ -240,7 +240,7 @@ def test_owner_page_shows_totals_only(client, w):
 
 def test_charts_are_inline_svg_with_no_outside_request(client, w):
     client.force_login(w["board"])
-    for name in ("money_stands", "finance_insights"):
+    for name in ("owner_budget", "finance_insights"):
         page = client.get(reverse(name)).content.decode()
         svgs = re.findall(r"<svg class=\"chart\".*?</svg>", page, flags=re.S)
         assert svgs, name
@@ -268,7 +268,7 @@ def test_portal_months_use_the_official_basis_so_accrual_history_matches(client,
     year = ctx["years"][-1]
     assert not year["mixed_basis"] and year["basis"] == "accrual basis"
     client.force_login(w["board"])
-    for name in ("money_stands", "finance_insights"):
+    for name in ("owner_budget", "finance_insights"):
         page = client.get(reverse(name)).content.decode()
         assert escape(ctx["basis_line"]) in page, name
         assert "bases differ" not in page, name
@@ -297,7 +297,7 @@ def test_every_month_carries_its_basis_and_the_pages_show_each_side(client, w, m
         "Modified cash basis",
     }
     client.force_login(w["board"])
-    for name in ("money_stands", "finance_insights"):
+    for name in ("owner_budget", "finance_insights"):
         page = client.get(reverse(name)).content.decode()
         assert escape(ctx["basis_line"]) in page, name
         assert "bases differ" in page, name
@@ -362,7 +362,7 @@ def test_who_sees_which_page(client, w):
     board_page.update(board=200, manager=200, auditor=200)
     for who, user in people.items():
         client.force_login(user)
-        assert client.get(reverse("money_stands")).status_code == owner_page[who], who
+        assert client.get(reverse("owner_budget")).status_code == owner_page[who], who
         assert client.get(reverse("finance_insights")).status_code == board_page[who], who
     client.force_login(people["manager"])
     response = client.post(
@@ -381,19 +381,21 @@ def test_the_board_flags_an_income_account_on_the_page(client, w):
     assert insights.one_off_accounts() == {"4500 Interest income"}
 
 
-def test_the_feature_switched_off_hides_both_pages(client, w):
+def test_the_feature_switched_off_hides_the_money_part_and_the_board_page(client, w):
     from core.models import FeatureSetting
 
     FeatureSetting.objects.create(key="finance_insights", enabled=False)
     client.force_login(w["board"])
-    assert client.get(reverse("money_stands")).status_code == 404
+    # Budget and money stays (its budget part is on); the money part goes.
+    page = client.get(reverse("owner_budget")).content.decode()
+    assert 'data-testid="money-part"' not in page and "<h1>Budget and money</h1>" in page
     assert client.get(reverse("finance_insights")).status_code == 404
 
 
 def test_without_any_data_the_pages_still_open(client, db):
     board = make_member(board=True)
     client.force_login(board)
-    assert client.get(reverse("money_stands")).status_code == 200
+    assert client.get(reverse("owner_budget")).status_code == 200
     assert client.get(reverse("finance_insights")).status_code == 200
 
 
@@ -466,7 +468,7 @@ def test_insights_render_with_a_negative_net(client, w):
     assert 'class="zero"' in str(ctx["chart_spend"])
     assert escape(charts.short_money(-205000)) in str(ctx["chart_spend"])
     client.force_login(w["board"])
-    for name in ("money_stands", "finance_insights"):
+    for name in ("owner_budget", "finance_insights"):
         response = client.get(reverse(name))
         assert response.status_code == 200, name
         assert "-$2,050.00" in response.content.decode(), name

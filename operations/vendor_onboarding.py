@@ -441,8 +441,25 @@ def coi_expires_on(vendor) -> datetime.date | None:
     """The certificate of insurance expiry: the later of the approved
     onboarding's and the vendor record's (a certificate recorded on
     Renewals after onboarding moves ``insurance_expires_on`` only)."""
-    vendor = _vendor(vendor)
-    profile = profile_of(vendor)
+    from core import request_cache
+
+    if request_cache.active():
+        # A page listing many vendors (Renewals, My items): every vendor row
+        # and profile read once for the page, not two queries per vendor
+        # (core.request_cache; a form sent, or any write, reads them again).
+        pk = vendor if isinstance(vendor, int) else vendor.pk
+        rows = request_cache.remember(
+            "vendor_onboarding.vendors", lambda: {v.pk: v for v in Vendor.objects.all()}
+        )
+        profiles = request_cache.remember(
+            "vendor_onboarding.profiles",
+            lambda: {p.vendor_id: p for p in VendorProfile.objects.all()},
+        )
+        vendor = rows.get(pk) or _vendor(pk)
+        profile = profiles.get(pk)
+    else:
+        vendor = _vendor(vendor)
+        profile = profile_of(vendor)
     dates = [d for d in (profile and profile.coi_expires_on, vendor.insurance_expires_on) if d]
     return max(dates) if dates else None
 

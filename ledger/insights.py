@@ -962,6 +962,11 @@ def budget_progress(fiscal_year: int, today: datetime.date | None = None) -> dic
         if hist:
             source = HISTORIC
             for (kind, account), values in hist.items():
+                # The operating comparison: the reserve fund's own budget rows
+                # (reserve interest, a reserve project) are not operating, as
+                # the actuals below (``income_op``, ``expense_op``) are not.
+                if kind in historic_budgets.RESERVE_FUND_KINDS:
+                    continue
                 key = ("reserve", "reserve") if kind == "reserve" else (kind, account)
                 plan[key] = ([account], list(values))
     actual: dict[tuple[str, str], int] = defaultdict(int)

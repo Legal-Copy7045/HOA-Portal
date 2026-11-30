@@ -23,6 +23,11 @@ EXTRA = (
     ("Restore from a backup", "backup_restore", "system.run_task"),
     ("Restart the portal", "system_restart", "system.run_task"),
     ("Incident timeline", "ops_timeline", "system.view_status"),
+    # The first tiles of Help, no longer menu entries (owner, 2026-11-30).
+    ("Getting started", "getting_started", "help.checklist"),
+    ("Welcome", "welcome", "help.view"),
+    ("Frequently asked questions", "faq", "announcement.view"),
+    ("Who can do what", "who_can_do_what", "rolemap.view_simple"),
 )
 # Other words people use for a page.
 KEYWORDS = {
@@ -33,6 +38,12 @@ KEYWORDS = {
     "system_status": "health checks status monitoring email server",
     "backup_restore": "backup restore",
     "system_restart": "restart reboot",
+    "owner_budget": "budget reserves reserve money where our money stands finances charts "
+    "spending percent funded",
+    "getting_started": "setup set up checklist first steps new start finish setting up",
+    "welcome": "welcome new start",
+    "faq": "faq questions answers",
+    "who_can_do_what": "roles permissions access who can",
 }
 
 
@@ -41,9 +52,15 @@ def _pages(user):
     seen: set[str] = set()
     for _title, items in navigation.SECTIONS:
         for label, name, _icon, permission in items:
-            if permission == navigation.HUB or name in seen:
+            if permission in (navigation.HUB, navigation.SECTION_HUB) or name in seen:
                 continue
             if navigation.allowed(groups, permission):
+                seen.add(name)
+                yield label, name
+    # D145: the pages that live only on a section's overview.
+    for _section, _text, rows in navigation.SECTION_HUBS.values():
+        for label, name, _icon, permission, _desc, _in_menu in rows:
+            if name not in seen and navigation.allowed(groups, permission):
                 seen.add(name)
                 yield label, name
     for label, name, permission in EXTRA:

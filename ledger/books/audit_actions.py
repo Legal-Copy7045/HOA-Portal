@@ -190,6 +190,49 @@ SPECS = [
         "basis",
         "how",
     ),
+    # Adjusting journal entries and charge-backs (0.54.0): ids, amounts, dates only.
+    _spec(
+        "books.journal_entered",
+        "Adjusting journal entry entered",
+        "entry_id",
+        "reverses_id",
+        "lines",
+        "total_cents",
+        "entry_on",
+    ),
+    _spec(
+        "books.journal_decided",
+        "Adjusting journal entry approved, refused or withdrawn",
+        "entry_id",
+        "outcome",
+        "how",
+        "posted_on",
+    ),
+    _spec(
+        "chargeback.proposed",
+        "Charge-back to a home's account proposed",
+        "chargeback_id",
+        "lot_id",
+        "amount_cents",
+        "invoice_id",
+    ),
+    _spec(
+        "chargeback.decided",
+        "Charge-back approved, refused or withdrawn",
+        "chargeback_id",
+        "lot_id",
+        "outcome",
+        "how",
+        "entry_id",
+    ),
+    # No one on a (former owner's) charged account has an email: the board
+    # is told instead (0.54.0 BUG-006). Ids and counts only.
+    _spec(
+        "chargeback.notice_unsent",
+        "Charge-back notice could not be emailed; the board was told",
+        "chargeback_id",
+        "lot_id",
+    ),
     _spec("invoice.books_details_set", "Invoice fund and period set", "fund", "months"),
     _spec(
         "books.package_built",

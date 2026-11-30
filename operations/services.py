@@ -109,8 +109,19 @@ def save_category(*, code: str, name: str, actor, request=None) -> ExpenseCatego
     require(actor, "budget.manage")
     if not code.strip() or not name.strip():
         raise OperationsError("A category needs a code and a name.")
+    code, name = code.strip()[:20], name.strip()[:120]
+    from ledger import services as ledger_services
+
+    # One chart of accounts (0.54.0): a code another account already has is
+    # refused here, so no path makes two accounts with one number.
+    problem = ledger_services.chart_claim(
+        f"{code} {name}", kind="expense", actor=actor, request=request
+    )
+    if problem:
+        raise OperationsError(problem)
     try:
-        category = ExpenseCategory.objects.create(code=code.strip()[:20], name=name.strip()[:120])
+        with transaction.atomic():
+            category = ExpenseCategory.objects.create(code=code, name=name)
     except IntegrityError as exc:
         raise OperationsError("That code is already used.") from exc
     record_event("category.created", actor=actor, request=request, target=category)
@@ -119,11 +130,54 @@ def save_category(*, code: str, name: str, actor, request=None) -> ExpenseCatego
 
 def update_category(category: ExpenseCategory, *, name: str, active: bool, actor, request=None):
     """Rename or deactivate an expense line of the chart (D115): the one list
-    the budget, invoices and the accounting setup all use."""
+    the budget, invoices and the accounting setup all use. A new name renames
+    its account in the chart of accounts too (0.54.0), wherever it is used."""
     require(actor, "budget.manage")
     if not (name or "").strip():
         raise OperationsError("A category needs a name.")
-    category.name, category.active = name.strip()[:120], bool(active)
+    from ledger import services as ledger_services
+
+    old = f"{category.code} {category.name}"
+    new_name = name.strip()[:120]
+    if new_name != category.name:
+        problem = ledger_services.chart_claim(
+            f"{category.code} {new_name}",
+            kind="expense",
+            previous=old,
+            actor=actor,
+            request=request,
+        )
+        if problem:
+            raise OperationsError(problem)
+        category.refresh_from_db()
+    category.name, category.active = new_name, bool(active)
+    category.save()
+    record_event(
+        "category.saved",
+        actor=actor,
+        request=request,
+        target=category,
+        metadata={"active": category.active},
+    )
+    return category
+
+
+def apply_chart_change(
+    category: ExpenseCategory, *, code=None, name=None, active=None, actor, request=None
+) -> ExpenseCategory:
+    """The chart of accounts renumbered, renamed, retired or brought back the
+    account this expense line is (ledger.chart, books.manage): the line
+    follows, and so do the invoices and budget lines that use it."""
+    require(actor, "books.manage")
+    if code is not None:
+        code = code.strip()[:20]
+        if ExpenseCategory.objects.filter(code=code).exclude(pk=category.pk).exists():
+            raise OperationsError(f"Another expense line already has the code {code}.")
+        category.code = code
+    if name is not None:
+        category.name = name.strip()[:120]
+    if active is not None:
+        category.active = bool(active)
     category.save()
     record_event(
         "category.saved",

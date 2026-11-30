@@ -61,11 +61,14 @@ def render(data: dict) -> str:
     t = data["timings"]
     fails, errs, refusals = data["failures"], data["errors"], data["refusals"]
     jobs, probes = data["job_failures"], data["probes"]
-    status = "bad" if fails or errs else "ok"
+    tried = data.get("adversarial") or []
+    holes = [r for r in tried if r["status"] == "fail"]
+    status = "bad" if fails or errs or holes else "ok"
     verdict = (
-        "Every invariant held and no event crashed."
+        "Every invariant held, no event crashed and every adversarial attempt was stopped."
         if status == "ok"
-        else f"{len(fails)} invariant break(s) and {len(errs)} event error(s)."
+        else f"{len(fails)} invariant break(s), {len(errs)} event error(s) and "
+        f"{len(holes)} adversarial attempt(s) that went through."
     )
     parts = [
         "<!doctype html><html lang=en><head><meta charset=utf-8>",
@@ -88,6 +91,7 @@ def render(data: dict) -> str:
         ("Refusals", len(refusals)),
         ("Failed jobs", len(jobs)),
         ("Probes refused", sum(1 for p in probes if p["status"] == "pass")),
+        ("Attempts stopped", f"{sum(1 for r in tried if r['status'] == 'pass')} of {len(tried)}"),
         ("Minutes", round(t.get("total_seconds", 0) / 60, 1)),
         ("Seconds a day", t.get("mean_day_seconds", "")),
     ):
@@ -167,6 +171,31 @@ def render(data: dict) -> str:
                         _e(p["detail"][:300]),
                     ]
                     for p in probes
+                ],
+            )
+        )
+
+    if tried:
+        parts.append(
+            "<h2>Adversarial finance attempts</h2><p class=muted>Each must be refused, "
+            "recorded or detected (regression/simulation/scenario/adversarial.py); all are "
+            "rolled back.</p>"
+        )
+        order = {"fail": 0, "skip": 1, "pass": 2}  # nosec B105 - sort order of results, not a password
+        parts.append(
+            _table(
+                ["Simulated date", "Attempt", "As", "Expected", "Result", "Detail"],
+                [
+                    [
+                        _e(r["date"]),
+                        _e(r["attempt"]),
+                        _e(r["role"]),
+                        _e(r["expect"]),
+                        f'<span class="{"bad" if r["status"] == "fail" else "ok"}">'
+                        f"{_e(r['status'])}</span>",
+                        _e(r["detail"][:300]),
+                    ]
+                    for r in sorted(tried, key=lambda r: (order.get(r["status"], 3), r["attempt"]))
                 ],
             )
         )

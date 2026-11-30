@@ -112,7 +112,7 @@ def _payment_plans(lots, staff_for) -> int:
             amount_cents=36000,
             description="Unpaid landscaping charge (demo)",
             posted_on=t - datetime.timedelta(days=120),
-            actor=staff_for(lot),
+            actor=SYSTEM,
         )
         case = CollectionCase.objects.filter(lot=lot).exclude(state="closed").first()
         if case is None:

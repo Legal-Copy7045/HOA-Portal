@@ -175,7 +175,8 @@ REGISTRY: dict[str, RuleSpec] = {
             CENTS,
             "50000",
             "Invoices",
-            "Board decision: two approvals at $500 and over.",
+            "Two approvals at the security level's amount (Medium: $2,500) unless the board "
+            "sets its own.",
         ),
         RuleSpec(
             "arc.completeness_days",
@@ -1044,6 +1045,16 @@ _A = [
         0,
     ),
     (
+        "anomaly.split_window_days",
+        "Days over which smaller credits, or invoices under the two-approval limit, are added up",
+        "days",
+        "7",
+        "Owner credits and refunds below the credit threshold that one person posts on one home, "
+        "or one vendor's invoices each under the two-approval limit, are flagged when together "
+        "they reach that threshold or limit within this many days: one amount split into parts.",
+        1,
+    ),
+    (
         "anomaly.business_hours_start",
         "Business hours start (hour, 0 to 23)",
         "int",
@@ -1404,9 +1415,17 @@ def _resolve(key: str) -> tuple[str | None, str, str]:
     "pa_law" (a statutory fallback, community/pa_law.py) or "unset"."""
     from community.models import GoverningRule
     from community.pa_law import guide
+    from core import request_cache
 
     spec = REGISTRY[key]
-    row = GoverningRule.objects.filter(key=key).first()
+    if request_cache.active():
+        # Every rule row in one query, once per request (core.request_cache).
+        rows = request_cache.remember(
+            "rules", lambda: {r.key: r for r in GoverningRule.objects.all()}
+        )
+        row = rows.get(key)
+    else:
+        row = GoverningRule.objects.filter(key=key).first()
     citation = row.citation if row else ""
     if row and row.value != "":
         return row.value, citation, "recorded"

@@ -6,6 +6,47 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.54.0 — 2026-11-30
+
+Action needed: after installing, (1) open Finance → Accounting → Chart of accounts and give any account
+listed under "Needs a number" its number (for example Insurance 5400, Administration 5300); (2) the
+board's menu is now grouped by section, each with an overview page; rare tasks (President's letter,
+Paper mail, Signatures, Renewals) are on the overview pages.
+
+New
+- Chart of accounts: one editable chart, accounts nested under parents, no two accounts with the same
+  number; renumber, rename or retire with history following. General ledger page with filters,
+  running balances and CSV. Next year's budget can start from an imported (historic) budget.
+- Adjusting journal entries: one person enters a balanced entry with a reason, another board member
+  approves; corrections are reversing entries.
+- Charge-backs: charge a cost to one owner's account, citing the rule; a second board member approves;
+  the owner is emailed with the citation and how to dispute it.
+- Finance overview in plain words: In the bank, What owners owe us, What we owe, How the year is going.
+- Board menu by section (Association; Publish and decide; Property and vendors; Finance; Admin), each
+  with an overview page; the phone's bottom bar depends on the role (D145).
+- Owners: one "Budget and money" page; Help is the one place for guidance, with a guided Getting
+  started for new users.
+- Reversing an owner's charge: the manager proposes, a board member approves; the manager may still
+  correct their own entry the same day (D146).
+- Anomaly checks add up credits and invoices split under a threshold.
+- Fraud and control simulation (full check) and seven new simulation scenarios (weekly).
+
+Changed
+- Pages make about 30% fewer database queries. Long phone pages fold or page (anomaly checks, setup
+  review, People, My items, interest, reserves, role map).
+- Sysadmins see no links to community pages they can't open; server tasks name the task when asking
+  you to confirm it's you; "Site settings", "ARC review queue", "Votes and results" (staff non-voters).
+- Wording: keys are entered on Keys and connections; live payments per D135; current page names.
+- CI prints the failing tests at the end of the log and on the run summary.
+
+Fixes
+- Negative Stripe payouts (Stripe taking money from the bank) are matched to the bank withdrawal; no
+  more daily false alert.
+- From the 0.53.0 full check: refused server tasks no longer keep sealed input or block the agent's key
+  rotation; kits without key ids are flagged; public agenda items can't go on an executive session;
+  imported budgets keep reserve lines apart; paying ahead counts bank payments still processing; the
+  owners' fund figures don't jump at the first close.
+
 ## 0.53.0 — 2026-11-30
 
 Action needed: after installing, (1) fill in "Where owners mail checks" in Community setup,

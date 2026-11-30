@@ -130,6 +130,11 @@ def test_steps_are_done_only_by_what_is_recorded(client, w):
     assert _step(owner, "ask").done
     client.post(reverse("getting_started"), {"action": "docs_read"})
     assert _step(owner, "documents").done
+    # My home's details and the tour of where things are (owner, 2026-11-30).
+    client.post(reverse("getting_started"), {"action": "confirm_home"})
+    assert _step(owner, "home").done
+    client.post(reverse("getting_started"), {"action": "seen_tour"})
+    assert _step(owner, "tour").done
     assert checklist.for_user(owner).complete
     assert checklist.for_dashboard(owner) is None  # complete: off the dashboard
 
@@ -241,7 +246,11 @@ def test_setup_ends_on_the_welcome_page_once(client, w):
     tenant = w["tenant"]  # no notices step: straight to the end of setup
     client.force_login(tenant)
     response = client.post(reverse("account_setup_done"))
-    assert response["Location"] == reverse("welcome")
+    # Getting started one step per screen, once (owner, 2026-11-30).
+    assert response["Location"] == reverse("getting_started_flow")
+    assert client.get(reverse("getting_started_flow"))["Location"].startswith(
+        reverse("getting_started_flow")
+    )
     page = client.get(reverse("welcome")).content.decode()
     assert "<h1>Welcome</h1>" in page and "Ask the board" in page
     assert 'id="getting-started"' in page
@@ -258,7 +267,7 @@ def test_old_logins_and_switched_off_help_go_home(client, w):
     from core.models import FeatureSetting
 
     fresh = w["authorized"]
-    assert helpdocs.after_setup_url(fresh) == reverse("welcome")
+    assert helpdocs.after_setup_url(fresh) == reverse("getting_started_flow")
     FeatureSetting.objects.create(key="owner_help", enabled=False)
     assert helpdocs.after_setup_url(fresh) == reverse("home")
 
@@ -266,7 +275,7 @@ def test_old_logins_and_switched_off_help_go_home(client, w):
 def test_the_notices_step_leads_to_the_welcome_page(client, w):
     client.force_login(w["owner"])
     response = client.post(reverse("notice_choice"), {"choice": "email"})
-    assert response["Location"] == reverse("welcome")
+    assert response["Location"] == reverse("getting_started_flow")
 
 
 def test_welcome_needs_sign_in_and_an_authenticator(client, w):

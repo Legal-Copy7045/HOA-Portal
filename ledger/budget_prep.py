@@ -29,6 +29,7 @@ from __future__ import annotations
 
 from django.db import transaction
 
+import ledger.chart_audit
 import ledger.finance_gaps_audit  # noqa: F401  (registers the audit actions)
 from audit.services import record_event
 from community.models import Lot
@@ -363,3 +364,239 @@ def comparison(budget: Budget) -> dict:
         "reserve_cents": reserve_cents,
         "snapshot": snapshot,
     }
+
+
+# --- From a historic budget (0.54.0) ------------------------------------------------------
+
+
+NEW_LINE = "new"  # the board's choice: make the account an expense line
+
+
+def _income_source(account: str, setup_accounts: dict[str, str]) -> str:
+    if account == setup_accounts.get("assessment"):
+        return IncomeSource.ASSESSMENTS
+    if account == setup_accounts.get("resale_fee"):
+        return IncomeSource.RESALE_FEES
+    return IncomeSource.OTHER
+
+
+def historic_plan(fiscal_year: int) -> dict:
+    """What "Prepare next year's budget" takes from the historic budget of
+    ``fiscal_year`` (``ledger.historic.budgets.planned``, the budget rows
+    mapped to the chart): the operating income and expense rows by account,
+    each expense row with the expense line its account is (through the chart
+    of accounts), ``needs`` the expense accounts without one (the board
+    chooses one before preparing), the planned reserve transfer, and the
+    reserve fund's own rows (left out: an operating budget)."""
+    from ledger import chart
+    from ledger.historic import budgets as hb
+    from ledger.models import AccountingSetup
+
+    planned = hb.planned(fiscal_year)
+    setup_accounts = AccountingSetup.get().accounts()
+    expense, income, needs, reserve_fund = [], [], [], 0
+    reserve = 0
+    for (kind, account), months in sorted(planned.items()):
+        cents = sum(months)
+        if kind == hb.EXPENSE:
+            found = chart.resolve(account)
+            category = chart.expense_category_of(found) if found is not None else None
+            if category is not None and not category.active:
+                category = None
+            row = {
+                "account": account,
+                "chart": found,
+                "category": category,
+                "annual_cents": cents,
+                # The board may make the account itself an expense line.
+                "can_make": found is not None
+                and bool(found.number)
+                and found.active
+                and found.kind == "expense",
+            }
+            expense.append(row)
+            if category is None:
+                needs.append(row)
+        elif kind == hb.INCOME:
+            income.append(
+                {
+                    "account": account,
+                    "income_source": _income_source(account, setup_accounts),
+                    "annual_cents": cents,
+                }
+            )
+        elif kind == hb.RESERVE:
+            reserve += cents
+        else:
+            reserve_fund += cents
+    return {
+        "fiscal_year": fiscal_year,
+        "expense": expense,
+        "income": income,
+        "needs": needs,
+        "reserve_cents": reserve,
+        "reserve_fund_rows": reserve_fund,
+    }
+
+
+def prepare_from_historic(
+    fiscal_year: int,
+    *,
+    chosen: dict[str, str] | None = None,
+    increase_bp: int = 0,
+    include_reserve: bool = True,
+    actor,
+    request=None,
+) -> Budget:
+    """A draft budget for ``fiscal_year + 1`` from the historic budget of
+    ``fiscal_year`` (no portal budget that year). Each expense row goes to
+    the expense line of its chart account; ``chosen`` maps an account
+    without one to an expense line id, or ``NEW_LINE`` to make the account
+    itself an expense line. Rows sharing a line are added together. The
+    {term} income line is computed as in ``prepare_next``."""
+    from ledger import chart
+    from operations import services as ops
+    from operations.models import ExpenseCategory
+
+    require(actor, "budget.manage")
+    chosen = chosen or {}
+    if not isinstance(increase_bp, int) or not 0 <= increase_bp <= MAX_INCREASE_BP:
+        raise BudgetPrepError("The increase is 0 to 50%.")
+    year = fiscal_year + 1
+    if Budget.objects.filter(fiscal_year=year).exists():
+        raise BudgetPrepError(f"FY{year} already has a budget.")
+    data = historic_plan(fiscal_year)
+    if not data["expense"] and not data["income"]:
+        raise BudgetPrepError(f"No historic budget for FY{fiscal_year}.")
+    missing = []
+    with transaction.atomic():
+        by_category: dict[int, dict] = {}
+        for row in data["expense"]:
+            category = row["category"]
+            if category is None:
+                choice = (chosen.get(row["account"]) or "").strip()
+                if choice == NEW_LINE and row["can_make"]:
+                    try:
+                        category = chart.use_for_expenses(
+                            row["chart"], actor=actor, request=request
+                        )
+                    except (chart.ChartError, ops.OperationsError) as exc:
+                        raise BudgetPrepError(str(exc)) from exc
+                elif choice.isdigit():
+                    category = ExpenseCategory.objects.filter(pk=int(choice), active=True).first()
+            if category is None:
+                missing.append(row["account"])
+                continue
+            entry = by_category.setdefault(
+                category.pk, {"category": category, "annual_cents": 0, "name": category.name}
+            )
+            entry["annual_cents"] += row["annual_cents"]
+        if missing:
+            raise BudgetPrepError(
+                "Choose an expense line for: " + "; ".join(missing[:10]) + ". Then prepare again."
+            )
+        plan: list[dict] = [
+            {
+                "kind": LineKind.EXPENSE,
+                "name": e["name"],
+                "category": e["category"],
+                "annual_cents": grow(e["annual_cents"], increase_bp),
+            }
+            for e in sorted(by_category.values(), key=lambda e: e["category"].code)
+        ]
+        others: dict[str, int] = {}
+        for row in data["income"]:
+            if row["income_source"] != IncomeSource.ASSESSMENTS:
+                others[row["income_source"]] = (
+                    others.get(row["income_source"], 0) + row["annual_cents"]
+                )
+        labels = dict(IncomeSource.choices)
+        for source, cents in others.items():
+            plan.append(
+                {
+                    "kind": LineKind.INCOME,
+                    "name": labels[source],
+                    "income_source": source,
+                    "annual_cents": cents,
+                }
+            )
+        reserve_cents, _snapshot = reserve_contribution() if include_reserve else (None, None)
+        if reserve_cents is not None:
+            reserve_cat = ExpenseCategory.objects.filter(code=RESERVE_CODE).first()
+            if reserve_cat is None:
+                reserve_cat = ops.save_category(
+                    code=RESERVE_CODE, name=RESERVE_NAME, actor=actor, request=request
+                )
+            plan.append(
+                {
+                    "kind": LineKind.EXPENSE,
+                    "name": RESERVE_NAME,
+                    "category": reserve_cat,
+                    "annual_cents": reserve_cents,
+                    "role": "reserve",
+                }
+            )
+        elif data["reserve_cents"] > 0:
+            # The historic budget's planned transfer to the reserve fund, as
+            # the Balance-to-Zero reserve contribution (no category, D115).
+            plan.append(
+                {
+                    "kind": LineKind.EXPENSE,
+                    "name": RESERVE_NAME,
+                    "category": None,
+                    "annual_cents": data["reserve_cents"],
+                    "role": "reserve",
+                }
+            )
+        fake = [
+            BudgetLine(
+                kind=p["kind"],
+                name=p["name"],
+                annual_cents=p["annual_cents"],
+                income_source=p.get("income_source", ""),
+            )
+            for p in plan
+        ]
+        figures = per_home(None, lines=fake)
+        plan.append(
+            {
+                "kind": LineKind.INCOME,
+                "name": term_text("{Terms}"),
+                "income_source": IncomeSource.ASSESSMENTS,
+                "annual_cents": figures["annual_total_cents"],
+            }
+        )
+        budget = services.create_budget(fiscal_year=year, actor=actor, request=request)
+        for p in plan:
+            if p["annual_cents"] <= 0:
+                continue
+            services.add_line(
+                budget,
+                kind=p["kind"],
+                name=p["name"],
+                annual_cents=p["annual_cents"],
+                category=p.get("category"),
+                income_source=p.get("income_source", ""),
+                role=p.get("role", ""),
+                actor=actor,
+                request=request,
+            )
+        increase = f", plus {increase_bp / 100:g}%" if increase_bp else ""
+        Budget.objects.filter(pk=budget.pk).update(
+            notes=f"Prepared from the historic FY{fiscal_year} budget (imported, unaudited)"
+            f"{increase}."
+        )
+    record_event(
+        "budget.prepared_from_historic",
+        actor=actor,
+        request=request,
+        target=budget,
+        metadata={
+            "fiscal_year": year,
+            "source_year": fiscal_year,
+            "lines": len(plan),
+            "chosen": len(chosen),
+        },
+    )
+    budget.refresh_from_db()
+    return budget

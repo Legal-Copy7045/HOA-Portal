@@ -16,6 +16,7 @@ from community import branding
 from community.models import BrandLogo, Role
 from community.tests.factories import LotFactory, make_member
 from core import pdf
+from core.policy import SYSTEM
 
 pytestmark = pytest.mark.django_db
 
@@ -331,7 +332,7 @@ def test_letters_statements_and_reports_carry_the_letterhead(board):
         amount_cents=12345,
         description="Gate repair share",
         posted_on=timezone.localdate() - datetime.timedelta(days=40),
-        actor=board,
+        actor=SYSTEM,
     )
     paras, _balance = letters.statement_paragraphs(lot)
     assert paras[0][0] == "letterhead"

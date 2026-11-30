@@ -215,6 +215,12 @@ def gl_text(setup: AccountingSetup, values: dict[str, str]) -> str:
     return "\n".join(lines)
 
 
+def books_account_kind(label: str) -> str:
+    from ledger.books.funds import account_kind
+
+    return account_kind(label)
+
+
 def save_setup(*, gl_accounts: str, opening_cash_cents: int, opening_cash_on, actor, request=None):
     require(actor, "accounting.manage")
     setup = AccountingSetup.get()
@@ -243,6 +249,29 @@ def save_setup(*, gl_accounts: str, opening_cash_cents: int, opening_cash_on, ac
             # stored by name (an install from before 0.52.0 keeps its 4900,
             # a new one its 4910), so a later change of the standard never moves it.
             text = (text + f"\n{key} = {in_effect[key]}").strip()
+    from ledger import chart
+
+    # One chart of accounts (0.54.0): each account named here is in the chart;
+    # a number another account already has is refused, and the same number
+    # with a new name renames that account wherever it is used.
+    out = []
+    for line in text.splitlines():
+        key, sep, value = line.partition("=")
+        if sep and key.strip() and value.strip():
+            try:
+                value = chart.claim(
+                    value.strip()[:80],
+                    kind=books_account_kind(value.strip()),
+                    previous=in_effect.get(key.strip(), ""),
+                    actor=actor,
+                    request=request,
+                ).label
+            except chart.ChartError as exc:
+                raise AccountingError(str(exc)) from exc
+            line = f"{key.strip()} = {value}"
+        out.append(line)
+    text = "\n".join(out)
+    setup = AccountingSetup.get()
     setup.gl_accounts = text
     setup.opening_cash_cents = int(opening_cash_cents)
     setup.opening_cash_on = opening_cash_on
@@ -593,6 +622,48 @@ def journal_lines(start: datetime.date, end: datetime.date, basis: str = "modifi
             dkind="asset",
             ckind="equity",
         )
+    # Adjusting journal entries once approved (0.54.0), each as balanced pairs.
+    from ledger.books import adjustments
+
+    for (
+        day,
+        jname,
+        ref,
+        debit,
+        credit,
+        cents,
+        memo,
+        dfund,
+        cfund,
+        dkind,
+        ckind,
+    ) in adjustments.journal_items(start, end, basis):
+        pair(
+            day,
+            jname,
+            ref,
+            debit,
+            credit,
+            cents,
+            memo,
+            dfund=dfund,
+            cfund=cfund,
+            dkind=dkind,
+            ckind=ckind,
+        )
+    # The chart of accounts (0.54.0): a renamed or renumbered account's earlier
+    # records (coded bank lines, accruals) carry its old label; the journal
+    # shows every line under the account's label now, so history follows it.
+    from ledger import chart
+
+    renamed = chart.renames()
+    if renamed:
+        import dataclasses
+
+        lines = [
+            dataclasses.replace(x, account=renamed[x.account]) if x.account in renamed else x
+            for x in lines
+        ]
     return lines
 
 

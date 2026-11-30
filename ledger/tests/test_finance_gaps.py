@@ -333,7 +333,7 @@ def _arrears(w, lot=None, cents=30000):
         amount_cents=cents,
         description="Arrears",
         posted_on=TODAY - D(days=90),
-        actor=w["board"],
+        actor=SYSTEM,
     )
     return services.open_case(lot=lot, actor=w["board"])
 
@@ -516,7 +516,7 @@ def test_plan_on_a_case_opened_before_a_sale_never_covers_the_buyer(w):
         amount_cents=700,
         description="Buyer's own charge",
         posted_on=TODAY,
-        actor=w["board"],
+        actor=SYSTEM,
     )
     charges, total, account_id = payment_plans.covered_charges(case)
     assert account_id == seller_account and total == 30000

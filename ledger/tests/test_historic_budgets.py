@@ -311,23 +311,23 @@ def test_a_past_year_shows_that_years_figures(w):
     assert not now["past"] and now["fiscal_year"] == 2026 and now["months_done"] == 10
 
 
-def test_money_stands_with_the_selector(client, w):
+def test_the_money_part_with_the_selector(client, w):
     client.force_login(w["owner"])
-    page = client.get(reverse("money_stands")).content.decode()
+    page = client.get(reverse("owner_budget")).content.decode()
     assert 'data-testid="year-select"' in page and 'name="fy"' in page
     assert '<option value="2026" selected>FY2026 (this year)</option>' in page
-    page = client.get(reverse("money_stands") + "?fy=2025").content.decode()
+    page = client.get(reverse("owner_budget") + "?fy=2025").content.decode()
     assert '<option value="2025" selected>' in page
     assert "Showing FY2025, the whole year" in page
     assert 'data-testid="year-unaudited"' in page and "Unaudited" in page
     assert "Spending by category, 2025, the whole year" in page
     assert "End of FY2025 (December 2025), unaudited" in page
     # An unknown year falls back to the current one.
-    page = client.get(reverse("money_stands") + "?fy=1999").content.decode()
+    page = client.get(reverse("owner_budget") + "?fy=1999").content.decode()
     assert '<option value="2026" selected>' in page and "Showing FY" not in page
     # Totals only: no other home, and never how many homes are paid up.
     for fy in ("", "2025"):
-        page = client.get(reverse("money_stands") + f"?fy={fy}").content.decode()
+        page = client.get(reverse("owner_budget") + f"?fy={fy}").content.decode()
         assert "2 Bravo Way" not in page
         other = Person.objects.unscoped("t").get(user=w["owner_b"])
         assert other.display_name not in page
@@ -355,9 +355,11 @@ def test_who_sees_the_owner_pages_is_unchanged(client, w):
     expect = {"owner": 200, "authorized": 200, "view_only": 200, "tenant": 403, "board": 200}
     for who, user in people.items():
         client.force_login(user)
-        for name in ("money_stands", "owner_budget"):
-            response = client.get(reverse(name) + "?fy=2025")
-            assert response.status_code == expect[who], (who, name)
+        response = client.get(reverse("owner_budget") + "?fy=2025")
+        assert response.status_code == expect[who], who
+        # The old address forwards (Budget and money, owner 2026-11-30).
+        old = client.get(reverse("money_stands") + "?fy=2025")
+        assert old.status_code == (301 if expect[who] == 200 else 403), who
         assert client.get(reverse("finance_insights") + "?fy=2025").status_code == (
             200 if who == "board" else 403
         ), who
@@ -513,7 +515,7 @@ def test_the_category_table_reconciles_to_the_expenses_line(client, w):
 
 def test_the_working_for_owners_is_totals_only(client, w):
     client.force_login(w["owner"])
-    page = client.get(reverse("money_stands")).content.decode()
+    page = client.get(reverse("owner_budget")).content.decode()
     assert 'data-testid="surplus-working"' in page
     assert "Operating income" in page and "less operating expenses" in page
     assert "less moved to the reserve" in page and "equals surplus" in page
@@ -575,7 +577,7 @@ def test_owners_see_spending_grouped_by_fund_as_totals(client, w):
     assert groups["operating"]["subtotal"]["actual"] == ctx["working"]["expense"]
     assert groups["reserve"]["subtotal"]["actual"] == 90000
     client.force_login(w["owner"])
-    page = client.get(reverse("money_stands")).content.decode()
+    page = client.get(reverse("owner_budget")).content.decode()
     assert 'data-testid="spend-group-operating"' in page
     assert 'data-testid="spend-group-reserve"' in page
     assert "paid up" not in page.lower() and reverse("historic_lines") not in page

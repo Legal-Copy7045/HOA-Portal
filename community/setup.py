@@ -154,8 +154,9 @@ STEPS: list[Step] = [
             ("Month and year close", "books_close", "books.view"),
             # D138: the official reporting basis by fiscal year (two board members).
             ("Reporting basis", "books_basis", "statements.view"),
-            # D115: expense and income lines of the chart, the same list the budget uses.
-            ("Expense and income lines", "accounting_lines", "budget.manage"),
+            # 0.54.0: the one chart of accounts (numbers, names, types, funds,
+            # parents), the same list the budget, invoices and categories use.
+            ("Chart of accounts", "chart_of_accounts", "books.view"),
             # 0.52.0: the accounts owners' charges post to (Accounting, Setup).
             ("Accounts for owner charges", "accounting", "accounting.manage"),
             ("Audit export", "audit_exports", "books.audit_export"),
@@ -226,7 +227,7 @@ STEPS: list[Step] = [
         "Whether owners can pay online (Stripe's hosted page) and set up automatic "
         "payments, the credit card surcharge, and the amount above which an automatic "
         "payment waits for the board's review. Keys are never typed here: a sysadmin "
-        "puts them on the server.",
+        "enters them on System status, Keys and connections.",
         groups=("Online payments",),
         features=("online_payments", "autopay", "bank_feeds"),
     ),
@@ -383,8 +384,8 @@ STEPS: list[Step] = [
         "Outgoing email and its provider (SMTP server or SMTP2Go), the bounce mailbox, "
         "backups, the off-site copy, the payment and bank keys, the vendor document key "
         "and the USPS tracking login. A sysadmin enters the keys on System status, Keys "
-        "and connections (backups and the off-site copy stay on the server); this step "
-        "shows where things stand.",
+        "and connections, the off-site copy's keys included; backups themselves run on "
+        "the server (System status, Server tasks). This step shows where things stand.",
         kind=SERVER,
     ),
     Step(
@@ -496,6 +497,12 @@ def _records():
 
 def current_run() -> int | None:
     """The newest run's number, or None before setup was ever started."""
+    from core import request_cache
+
+    return request_cache.remember("setup.current_run", _read_current_run)
+
+
+def _read_current_run() -> int | None:
     from community.models import SetupStepRecord
 
     row = (

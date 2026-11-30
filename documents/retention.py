@@ -210,19 +210,20 @@ def _contract_ends(today) -> dict[int, datetime.date]:
     """document id -> the day its contract ended (contracts that are over and
     did not renew by themselves). Documents of contracts still running are
     absent (and so never due)."""
+    from documents.models import RenewalDecision
     from documents.renewals import contract_term
 
     out: dict[int, datetime.date | None] = {}
-    for terms in ContractTerms.objects.filter(document__isnull=False).select_related("contract"):
+    rows = list(ContractTerms.objects.filter(document__isnull=False).select_related("contract"))
+    # Every contract's decisions in one query (keyed by contract and term end).
+    decisions = {
+        (d.contract_id, d.term_ends_on): d
+        for d in RenewalDecision.objects.filter(contract_id__in=[t.contract_id for t in rows])
+    }
+    for terms in rows:
         contract = terms.contract
         end = None
         if contract.ends_on is not None and contract.state == "active":
-            from documents.models import RenewalDecision
-
-            decisions = {
-                (d.contract_id, d.term_ends_on): d
-                for d in RenewalDecision.objects.filter(contract=contract)
-            }
             term_end, _deadline, decision = contract_term(contract, terms, today, decisions)
             auto = terms.renewal == RenewalType.AUTO and decision is None
             if term_end < today and not auto:
@@ -257,21 +258,27 @@ def due(today: datetime.date | None = None) -> list[DueVersion]:
 
         disposed |= protected_version_ids()
         contract_ends, linked = None, set()
-        for category, _label, basis, _d in RECORDS_SCHEDULE:
+        kept = {}
+        for category, _label, _basis, _d in RECORDS_SCHEDULE:
             years = keep_years(category)
+            if years > 0:
+                kept[category] = years
+        # Every version ever stored (disposed ones too) decides which are
+        # superseded and when; only those not disposed of can be due. One
+        # query for every category (0.54.0), grouped below.
+        documents = Document.objects.unscoped("retention").filter(category__in=list(kept))
+        by_category: dict[str, dict[int, list[DocumentVersion]]] = {}
+        for v in (
+            DocumentVersion.objects.filter(document__in=documents)
+            .select_related("document")
+            .order_by("document_id", "number")
+        ):
+            by_category.setdefault(v.document.category, {}).setdefault(v.document_id, []).append(v)
+        for category, _label, basis, _d in RECORDS_SCHEDULE:
+            years = kept.get(category, 0)
             if years <= 0:
                 continue
-            documents = Document.objects.unscoped("retention").filter(category=category)
-            # Every version ever stored (disposed ones too) decides which are
-            # superseded and when; only those not disposed of can be due.
-            versions = (
-                DocumentVersion.objects.filter(document__in=documents)
-                .select_related("document")
-                .order_by("document_id", "number")
-            )
-            by_doc: dict[int, list[DocumentVersion]] = {}
-            for v in versions:
-                by_doc.setdefault(v.document_id, []).append(v)
+            by_doc = by_category.get(category, {})
             if basis == AFTER_CONTRACT_END and contract_ends is None:
                 contract_ends = _contract_ends(today)
                 linked = set(

@@ -56,7 +56,7 @@ def test_a_sellers_dormant_account_stays_their_own_matter(w):
         amount_cents=500,
         description="Fine",
         account_id=w["old"].pk,
-        actor=w["board2"],
+        actor=SYSTEM,
     )
     assert conflicts.own_matter(w["seller"], entry)  # its account is theirs
 
@@ -136,7 +136,7 @@ def test_seller_cannot_reverse_an_entry_on_their_dormant_account(w):
         amount_cents=2500,
         description="Late fee for their last month",
         account_id=w["old"].pk,
-        actor=w["board2"],
+        actor=SYSTEM,
     )
     with pytest.raises(services.LedgerError, match="your own"):
         services.reverse_entry(late_fee, reason="waive", actor=w["seller"])

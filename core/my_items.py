@@ -46,6 +46,9 @@ class Item:
     # "owe": a balance due on the person's own account (the dashboard's
     # "What you owe" card, D133).
     kind: str = ""
+    # WP-014 (0.54.0): for "owe", My account's Make a payment panel for that
+    # home ("" when this person cannot pay it online).
+    pay_url: str = ""
 
     def __post_init__(self):
         if not self.nav:
@@ -101,6 +104,7 @@ MY_ITEMS_PERMISSIONS = (
 AREA_NAV = {
     "Resolutions and policies": "resolutions",
     "Board agenda": "board_agenda",
+    "President's letter": "presidents_letters",
     "Invoices": "invoices",
     # Decisions waiting for you (D134) is not in the sidebar: My items' total.
     "Second approvals": "approvals",
@@ -134,6 +138,7 @@ AREA_NAV = {
 AREA_ICONS = {
     "Resolutions and policies": "pencil",
     "Board agenda": "list",
+    "President's letter": "feather",
     "My home": "home",
     "Owner requests": "mail",
     "Second approvals": "check-circle",
@@ -172,6 +177,7 @@ AREAS = [
     "Second approvals",
     "Board agenda",
     "Resolutions and policies",
+    "President's letter",
     "Invoices",
     "Homes and owners",
     "Common area bookings",
@@ -779,6 +785,11 @@ def items_for(user) -> list[Item]:
         from ledger.disbursements import board_items
 
         out.extend(board_items(user))
+    # Reversing an owner's charge proposed by the manager (D146).
+    if can(user, "ledger.reverse_charge"):
+        from ledger.charge_reversals import board_items as reversal_items
+
+        out.extend(reversal_items(user))
     # Books and close (D70): exceptions, second agreements and reopens.
     if can(user, "anomaly.decide"):
         from ledger.anomalies import board_items as anomaly_items
@@ -797,6 +808,15 @@ def items_for(user) -> list[Item]:
         from ledger.books.basis import board_items as basis_items
 
         out.extend(basis_items(user))
+    # Adjusting journal entries and charge-backs waiting for a second board member (0.54.0).
+    if can(user, "books.journal_approve"):
+        from ledger.books.adjustments import board_items as journal_items
+
+        out.extend(journal_items(user))
+    if can(user, "chargeback.approve"):
+        from ledger.chargebacks import board_items as chargeback_items
+
+        out.extend(chargeback_items(user))
     # Starting the books where the history ends: a request waiting for a second board member.
     if can(user, "books.start_from_history"):
         from ledger.books.start_history import board_items as start_items
@@ -1563,9 +1583,18 @@ def _balance_items(user, roles) -> list[Item]:
                 action_label=label,
                 action_url=url,
                 kind="owe",
+                pay_url=_pay_panel_url(lot) if lot.pk in payable else "",
             )
         )
     return out
+
+
+def _pay_panel_url(lot) -> str:
+    """My account with the Make a payment panel open on this home's one-time
+    payment (WP-014): the dashboard's "Pay now"."""
+    from payments import hub
+
+    return hub.option_url(lot.pk, hub.PAY)
 
 
 def _pay_shortcut(user, lot) -> tuple[str, str]:

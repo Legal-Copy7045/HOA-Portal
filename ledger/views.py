@@ -115,12 +115,11 @@ def _signed(cents: int) -> str:
 
 
 class ChargeForm(forms.Form):
-    kind = forms.ChoiceField(
-        choices=[
-            (EntryKind.OTHER_CHARGE, "Other charge"),
-            (EntryKind.LATE_FEE, "Late fee (disabled pending review)"),
-        ]
-    )
+    # A free-form "Other charge" is a charge-back now (owner decision
+    # 2026-11-30, D146 addendum): Charge back a cost, with its rule, a second
+    # board member and the owners' notice. Fees priced by rule (resale
+    # certificates) post from their own pages.
+    kind = forms.ChoiceField(choices=[(EntryKind.LATE_FEE, "Late fee (disabled pending review)")])
     amount_cents = MoneyField(label="Amount ($)")
     description = forms.CharField(max_length=200)
 
@@ -222,6 +221,8 @@ def render_my_account(request, *, lot_id=None, option="", **state):
                 "unapplied": allocation.unapplied_credit(lot.pk, account=CURRENT),
                 "statement": statement,
                 "rows": services.statement_rows(statement),
+                # Charge-backs on the statement, with their rule (0.54.0).
+                "chargebacks": _chargebacks_on(request.user, statement),
                 "due": services.amount_due(lot.pk),
                 "upcoming": services.upcoming_charges(statement.balance, lot_id=lot.pk),
                 "pay_options": payment_options(statement.balance) if online else [],
@@ -454,11 +455,25 @@ def lot_ledger(request, pk):
     # Own matters (D65): one's own home's account is read here like any
     # other, but entries on it are another board member's to make.
     own = conflicts.own_matter(request.user, lot)
+    # Reversing an owner's charge (D146): the board reverses; the manager
+    # proposes, except an entry they posted today.
+    from ledger import charge_reversals
+
+    waiting_reversals = charge_reversals.waiting_for_lot(request.user, lot.pk)
+    for req in waiting_reversals:
+        req.can_decide = charge_reversals.may_approve(request.user, req)
+        req.can_withdraw = req.proposed_by_id == request.user.pk
     return render(
         request,
         "ledger/lot.html",
         {
             "lot": lot,
+            "waiting_reversals": waiting_reversals,
+            "waiting_reversal_entry_ids": {r.entry_id for r in waiting_reversals},
+            "credit_is_proposal": not policy.can(request.user, "ledger.credit_owner"),
+            "propose_only_ids": {
+                e.pk for e in page if not services.reverses_alone(request.user, e)
+            },
             "own_matter": own,
             "own_note": conflicts.note_for(lot, request.user),
             "entries": page,
@@ -519,13 +534,32 @@ def lot_ledger_action(request, pk, action):
     elif action == "credit":
         form = CreditForm(request.POST, accounts=lot_accounts)
         if form.is_valid():
-            _flash(
-                request,
-                lambda: services.post_credit(
-                    lot=lot, actor=actor, request=request, **form.cleaned_data
-                ),
-                "Credit posted.",
-            )
+            if policy.can(actor, "ledger.credit_owner"):
+                _flash(
+                    request,
+                    lambda: services.post_credit(
+                        lot=lot, actor=actor, request=request, **form.cleaned_data
+                    ),
+                    "Credit posted.",
+                )
+            else:
+                # The manager's credit is a proposal a board member approves
+                # (owner decision 2026-11-30, D146 addendum B).
+                from ledger import charge_reversals
+
+                data = form.cleaned_data
+                _flash(
+                    request,
+                    lambda: charge_reversals.propose_credit(
+                        lot=lot,
+                        amount_cents=data["amount_cents"],
+                        reason=data["description"],
+                        account_id=data.get("account_id"),
+                        actor=actor,
+                        request=request,
+                    ),
+                    "Credit proposed. A board member approves it before it posts.",
+                )
     elif action == "reverse":
         entry = get_object_or_404(
             LedgerEntry.objects.for_user(actor), pk=request.POST.get("entry"), lot=lot
@@ -537,6 +571,42 @@ def lot_ledger_action(request, pk, action):
             ),
             "Reversal posted.",
         )
+    elif action == "proposereversal":
+        from ledger import charge_reversals
+
+        entry = get_object_or_404(
+            LedgerEntry.objects.for_user(actor), pk=request.POST.get("entry"), lot=lot
+        )
+        _flash(
+            request,
+            lambda: charge_reversals.propose(
+                entry, reason=request.POST.get("reason", ""), actor=actor, request=request
+            ),
+            "Reversal proposed. A board member approves it before it posts.",
+        )
+    elif action in ("approvereversal", "refusereversal"):
+        from ledger import charge_reversals
+        from ledger.models import ChargeReversalRequest
+
+        req = get_object_or_404(
+            ChargeReversalRequest.objects.for_user(actor), pk=request.POST.get("proposal"), lot=lot
+        )
+        if action == "approvereversal":
+            _flash(
+                request,
+                lambda: charge_reversals.approve(
+                    req, note=request.POST.get("note", ""), actor=actor, request=request
+                ),
+                "Approved and posted.",
+            )
+        else:
+            _flash(
+                request,
+                lambda: charge_reversals.refuse(
+                    req, note=request.POST.get("note", ""), actor=actor, request=request
+                ),
+                "Withdrawn." if req.proposed_by_id == actor.pk else "Refused.",
+            )
     elif action == "reassign":
         entry = get_object_or_404(
             LedgerEntry.objects.for_user(actor), pk=request.POST.get("entry"), lot=lot
@@ -967,6 +1037,14 @@ def _budget_tiles(request) -> dict:
         }
 
     by_year = {b.fiscal_year: b for b in Budget.objects.all()}
+
+    def from_history(year):
+        # 0.54.0: an empty slot whose year before has only a historic budget
+        # starts from it (mapped through the chart of accounts).
+        if year in by_year or by_year.get(year - 1) is not None:
+            return None
+        return year - 1 if year - 1 in historic_years else None
+
     historic = []
     if historic_years:
         from ledger.historic import budgets as historic_budgets
@@ -977,10 +1055,14 @@ def _budget_tiles(request) -> dict:
                 historic.append(
                     {"label": f"Historic budget FY{y}", "year": y, "s": report["summary"]}
                 )
+    current_tile = tile(by_year.get(current), f"Current year \u2013 FY{current}", current)
+    current_tile["from_history"] = from_history(current)
+    next_tile = tile(by_year.get(current + 1), f"Next year \u2013 FY{current + 1}", current + 1)
+    next_tile["from_history"] = from_history(current + 1)
     return {
         "current_year": current,
-        "current": tile(by_year.get(current), f"Current year \u2013 FY{current}", current),
-        "next": tile(by_year.get(current + 1), f"Next year \u2013 FY{current + 1}", current + 1),
+        "current": current_tile,
+        "next": next_tile,
         "past": [
             tile(b, f"FY{b.fiscal_year}")
             for y, b in sorted(by_year.items(), reverse=True)
@@ -1043,6 +1125,9 @@ def historic_budget(request, fiscal_year):
             "bal": report["summary"],
             "portal_budget": Budget.objects.filter(fiscal_year=fiscal_year).first(),
             "unaudited": UNAUDITED,
+            # 0.54.0: the next year's draft can start from this budget.
+            "can_prepare": policy.can(request.user, "budget.manage")
+            and not Budget.objects.filter(fiscal_year=fiscal_year + 1).exists(),
         },
     )
 
@@ -1314,13 +1399,18 @@ def resale_pdf(request, pk):
 
 @login_required
 def owner_budget(request):
-    """Budget and reserves: the association's budget as owners see it
-    (summary lines only, each with its actual so far and a plain status) and
-    the adopted reserve plan's summary (no board notes). Each part shows
-    while its feature is on (core.features.ANY_OF). ``?fy=`` shows another
-    year with figures (checked by ``insights.choose_year``): its budget, the
-    full year's actuals and, on the finance summary, the balances at its
-    end. Association totals only, never a home."""
+    """Budget and money (owner, 2026-11-30): one owners' page for what were
+    Budget and reserves and Where our money stands. The association's budget
+    as owners see it (summary lines only, each with its actual so far and a
+    plain status), the adopted reserve plan's summary (no board notes), the
+    annual accounting of closed years, and the money part (D130: cash,
+    reserve, the operating result with its working, charts, spending by
+    category, the reserve over time, year by year). Each part shows while
+    its feature is on (core.features.ANY_OF); with the owners' finance
+    summary on (D84) the budget part is operating vs reserve and the budget
+    against actual instead. ``?fy=`` shows another year with figures
+    (checked by ``insights.choose_year``). Association totals only, never a
+    home, and never how many homes are paid up (the board's to know)."""
     from core import features
     from ledger import insights
 
@@ -1328,36 +1418,44 @@ def owner_budget(request):
     current = insights.current_year()
     fy = insights.choose_year(request.GET.get("fy"))
     past = fy < current
-    year_ctx = {
-        "year_choices": insights.year_choices(fy),
-        "fiscal_year": fy,
-        "past": past,
-        "unaudited": _unaudited(),
-    }
+    money_stands = _money_stands_link(request)
+    ctx = {}
+    if money_stands:
+        # The owners' view only (board=False): no collections figures.
+        ctx.update(insights.owner_view(fiscal_year=fy))
+    ctx.update(
+        {
+            "year_choices": insights.year_choices(fy),
+            "fiscal_year": fy,
+            "past": past,
+            "unaudited": _unaudited(),
+            "money_stands": money_stands,
+        }
+    )
     if features.enabled("owner_finance_dashboard", request):
         # Owners' finance summary (D84): just operating vs reserve and the
         # budget against actual (ledger/owner_finance.py).
         from ledger import owner_finance
 
-        ctx = owner_finance.context(request) if not past else {}
         if past:
-            year = insights.owner_view(fiscal_year=fy)
-            ctx = {
-                "funds": year["funds"],
-                "funds_source": year["funds_source"],
-                "year_source": year["year_source"],
-                "progress": insights.budget_progress(fy),
-            }
-        return render(
-            request,
-            "ledger/owner_finance.html",
+            year = ctx if money_stands else insights.owner_view(fiscal_year=fy)
+            ctx.update(
+                {
+                    "funds": year["funds"],
+                    "funds_source": year["funds_source"],
+                    "year_source": year["year_source"],
+                    "progress": insights.budget_progress(fy),
+                }
+            )
+        else:
+            ctx.update(owner_finance.context(request))
+        ctx.update(
             {
-                **ctx,
-                **year_ctx,
+                "finance_summary": True,
                 "kinds": [("income", "Money in"), ("expense", "Money out")],
-                "money_stands": _money_stands_link(request),
-            },
+            }
         )
+        return render(request, "ledger/budget_and_money.html", ctx)
     show_budget = features.enabled("owner_budget", request)
     show_reserves = features.enabled("reserves", request) and policy.can(
         request.user, "reserves.view_summary"
@@ -1386,11 +1484,8 @@ def owner_budget(request):
         from ledger import reserve_plan
 
         snapshot = reserve_plan.latest_snapshot()
-    return render(
-        request,
-        "ledger/owner_budget.html",
+    ctx.update(
         {
-            **year_ctx,
             "show_budget": show_budget,
             "show_reserves": show_reserves,
             "budget": budget,
@@ -1402,9 +1497,9 @@ def owner_budget(request):
             # The annual accounting of closed fiscal years (D71): the figures
             # the Declaration has owners receive; nothing per home.
             "annual_accounting": _owner_annual_accounting(request),
-            "money_stands": _money_stands_link(request),
-        },
+        }
     )
+    return render(request, "ledger/budget_and_money.html", ctx)
 
 
 def _unaudited() -> str:
@@ -1414,7 +1509,7 @@ def _unaudited() -> str:
 
 
 def _money_stands_link(request) -> bool:
-    """Where our money stands (D130) opens from here (its menu home)."""
+    """The money part of Budget and money (D130, once Where our money stands)."""
     from core import features
 
     return features.enabled("finance_insights", request) and policy.can(
@@ -1530,6 +1625,12 @@ def collection_notice_pdf(request, pk, kind):
 # --- Money tools (Milestone 4 part 3) ------------------------------------------------------
 
 
+def _chargebacks_on(user, statement) -> list:
+    from ledger import chargebacks
+
+    return chargebacks.on_entries(user, [e.pk for e in statement.entries])
+
+
 def _date(value, default=None):
     import datetime
 
@@ -1622,6 +1723,11 @@ def accounting(request):
         {
             "can_manage": can_manage,
             "books_on": features.enabled("books", request),
+            # 0.54.0: the chart of accounts and the general ledger.
+            "books_view": policy.can(request.user, "books.view"),
+            # Journal entries (0.54.0): books readers, while the books are on.
+            "journal_on": features.enabled("books", request)
+            and policy.can(request.user, "books.view"),
             "bank_feed_on": features.enabled("bank_feeds", request)
             and policy.can(request.user, "bank_feed.view"),
             "undeposited": undeposited,

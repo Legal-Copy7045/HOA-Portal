@@ -274,7 +274,7 @@ class Command(BaseCommand):
             kind="other_charge",
             amount_cents=6000,
             description="Gate remote replacement (demo)",
-            actor=staff_for(lots[3]),
+            actor=SYSTEM,
         )
         ledger.record_payment(
             lot=lots[3],

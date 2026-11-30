@@ -396,6 +396,8 @@ MEMBER_READS = {
                 "incident.manage",
                 # Help (WD-010): the help pages, like every other signed-in role.
                 "help.view",
+                # Getting started: the sysadmin setup checklist (2026-11-30).
+                "help.checklist",
             },
         ),
         # Former owners read their old requests inside My history.

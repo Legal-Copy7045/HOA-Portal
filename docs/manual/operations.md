@@ -31,7 +31,7 @@ The full procedure, roles, severities and the Pennsylvania breach notification d
 |---|---|---|
 | Nightly backup (database and files, encrypted, copied off-site) | Server tasks → Backup schedule | Daily at 02:30 community time by default |
 | Clean-up of old backups | automatic after each backup | Keeps 7 daily, 4 weekly, 12 monthly by default (never fewer than 7 / 4 / 3) |
-| A backup now | Server tasks → Back up now… | Before a planned change or a move |
+| A backup now | Server tasks → Back up now… (fresh check, type BACKUP) | Before a planned change or a move |
 | Restore drill (local) | Server tasks → Restore drill | Monthly is a good habit; production needs one every 90 days |
 | Restore drill from the off-site copy | Server tasks | Quarterly |
 | Off-site lock check | Server tasks → Check the off-site lock | After setting up the bucket, then yearly |
@@ -41,7 +41,7 @@ The full procedure, roles, severities and the Pennsylvania breach notification d
 
 **Restoring the live portal** (Server tasks → Restore from a backup…, D98): choose a backup point, type RESTORE, confirm with your passkey or app. A safety backup is taken first; everything entered after the chosen backup is no longer in the portal; logins and keys are the ones in the backup; the board is told before and after.
 
-**Losing the server**: install on a new server with the one command, sign in with the printed link, **Restore from a recovery kit**, then **Restore from a backup** with the newest off-site backup, then test every service on Keys and connections. Targets: about 2 hours; data loss at most since the last off-site backup.
+**Losing the server**: install on a new server with the one command, sign in with the printed link, **Restore from a recovery kit** (only possible while the new server is still in initial setup mode; a set-up portal refuses it), then **Restore from a backup** with the newest off-site backup, then test every service on Keys and connections. Targets: about 2 hours; data loss at most since the last off-site backup.
 
 ## Updates
 

@@ -2,7 +2,7 @@
 {% load portal %}
 {% block title %}{{ vote.title }} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="crumbs"><a href="{% url 'voting' %}">Voting</a> / {{ vote.title|truncatechars:40 }}</div>
+  <div class="crumbs"><a href="{% url 'voting' %}">{{ user|voting_label }}</a> / {{ vote.title|truncatechars:40 }}</div>
   <div class="page-head"><div><h1>{{ vote.title }}</h1>
     <div class="meta">{% status vote.status vote.get_status_display %}<span>{{ vote.get_kind_display }}</span>{% if vote.closes_at %}<span>{% icon "clock" %}{% if vote.status == "closed" %}Closed {{ vote.closed_at|date:"M j, Y g:i A" }}{% else %}Vote by {{ vote.closes_at|date:"M j, Y g:i A" }}{% endif %}</span>{% endif %}{% if window_not_started %}<span>{% icon "calendar" %}Opens {{ vote.opens_at|date:"M j, Y g:i A" }}</span>{% endif %}{% if vote.secret %}<span>{% icon "lock" %}Secret ballot</span>{% endif %}{% if vote.meeting_id %}<span>{% icon "calendar" %}<a href="{% url 'meeting_detail' vote.meeting_id %}">{{ vote.meeting.title }}</a></span>{% endif %}</div>
     {% if vote.kind == "informal" %}<p class="small muted">An informal poll from before polls became surveys. Kept as it was.</p>{% endif %}</div>

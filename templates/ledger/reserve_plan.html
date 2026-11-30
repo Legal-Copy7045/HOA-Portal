@@ -13,7 +13,7 @@
     </div>
   </div>
 
-  {% if snapshots %}{% with s=snapshots.0 %}<div class="alert info">{% icon "info" %}<span>Latest adopted plan: <strong>reserve plan adopted {{ s.adopted_on|date:"F j, Y" }}</strong>. Owners see its summary under Budget and reserves.</span></div>{% endwith %}
+  {% if snapshots %}{% with s=snapshots.0 %}<div class="alert info">{% icon "info" %}<span>Latest adopted plan: <strong>reserve plan adopted {{ s.adopted_on|date:"F j, Y" }}</strong>. Owners see its summary under Budget and money.</span></div>{% endwith %}
   {% else %}<div class="alert warning">{% icon "alert" %}<span>No reserve plan has been adopted yet. Owners see nothing until the board records one as adopted.</span></div>{% endif %}
   {% if result.first_negative_year %}<div class="alert danger">{% icon "alert" %}<span>At the current contribution the reserve fund drops below zero in <strong>{{ result.first_negative_year }}</strong> (lowest {{ result.lowest_end_cents|cents }} in {{ result.lowest_year }}).</span></div>{% endif %}
 
@@ -81,16 +81,17 @@
   <h2>Year by year</h2>
   <p class="muted small">From {{ result.inputs.start_year }} for {{ plan.horizon_years }} years{% if result.rows.0.first_month > 1 %} (the first year counts only its months after the balance's date){% endif %}, with {{ inflation|default:"0" }}% inflation and {{ interest|default:"0" }}% interest a year. Costs are today's costs raised by inflation for each year and rounded to the cent. Interest is earned on the balance at the start of each year (a balance below zero earns nothing) and rounded to the cent. Each component comes due when its years left run out, then again every useful life.</p>
   {# Components and Plan settings come first; the table shows the years that matter, the rest one tap away (WT-036). The below-zero warning stays at the top. #}
-  {% if key_years %}{% include "ledger/_reserve_years.html" with rows=result.rows only_key=True table_id="key-years" %}
+  {# WT-024 (0.54.0): the second and later tables fold, their total in the summary line. #}
+  {% if key_years %}<details class="panel" id="key-years-panel" data-testid="reserve-key-years"><summary>Years that matter ({{ key_years|length }}) · {{ replacements_cents|cents }} in replacements{% if result.first_negative_year %} · below zero from {{ result.first_negative_year }}{% endif %}</summary><div class="panel-body">{% include "ledger/_reserve_years.html" with rows=result.rows only_key=True table_id="key-years" %}</div></details>
   {% else %}<p class="muted small" id="key-years">No replacement falls due and the balance stays above zero in every year.</p>{% endif %}
-  <details class="panel" id="all-years"><summary>Show all {{ result.rows|length }} years</summary><div class="panel-body">
+  <details class="panel" id="all-years"><summary>Show all {{ result.rows|length }} years · {{ replacements_cents|cents }} in replacements</summary><div class="panel-body">
     {% include "ledger/_reserve_years.html" with rows=result.rows only_key=False table_id="" %}
   </div></details>
 
   <h2>Adopted plans</h2>
-  {% if snapshots %}<div class="table-card"><div class="table-wrap"><table class="stack-sm">
+  {% if snapshots %}<details class="panel" id="adopted-plans" data-testid="reserve-adopted"><summary>{{ snapshots|length }} adopted plan{{ snapshots|length|pluralize }} · latest {{ snapshots.0.adopted_on|short_date }}, {{ snapshots.0.starting_balance_cents|cents }} balance</summary><div class="panel-body"><div class="table-card"><div class="table-wrap"><table class="stack-sm">
     <thead><tr><th scope="col">Adopted</th><th scope="col" class="num">Balance</th><th scope="col" class="num">Percent funded</th><th scope="col" class="num">Contribution</th><th scope="col" class="num">Needed</th><th scope="col">Below zero from</th></tr></thead>
     <tbody>{% for s in snapshots %}<tr><td class="cell-title">{{ s.adopted_on|short_date }}</td><td class="num" data-label="Balance">{{ s.starting_balance_cents|cents }}</td><td class="num" data-label="Percent funded">{% if s.percent_funded is None %}-{% else %}{{ s.percent_funded }}%{% endif %}</td><td class="num" data-label="Contribution">{{ s.annual_contribution_cents|cents }}</td><td class="num" data-label="Needed">{{ s.needed_contribution_cents|cents }}</td><td data-label="Below zero from">{{ s.first_negative_year|default:"Never" }}</td></tr>{% endfor %}</tbody>
-  </table></div></div>
+  </table></div></div></div></details>
   {% else %}<p class="muted">None yet.</p>{% endif %}
 {% endblock %}

@@ -204,6 +204,49 @@ def test_a_full_year_of_credit_refuses_more(client, aw):
     assert not _checkouts()
 
 
+def test_a_year_ahead_by_bank_still_processing_limits_the_next(client, aw):
+    """0.53.0 full check: a one-time bank payment still processing is money
+    on its way: the year-ahead limit counts it like credit, so a second year
+    ahead cannot be paid while the first clears."""
+    from payments.models import CheckoutState
+
+    _pay_off(aw)
+    assert flow.typed_limit_cents(aw["lot"].pk) == YEAR
+    first = flow.start(aw["owner"], aw["lot"], method="bank", amount_cents=YEAR - 40_000)
+    checkout = _checkouts()[-1]
+    assert first and checkout.base_cents == YEAR - 40_000
+    # Started, not yet on its way: no change.
+    assert flow.typed_limit_cents(aw["lot"].pk) == YEAR
+    PendingCheckout.objects.unscoped("t").filter(pk=checkout.pk).update(
+        state=CheckoutState.PROCESSING
+    )
+    assert flow.processing_cents(aw["lot"].pk) == YEAR - 40_000
+    assert flow.typed_limit_cents(aw["lot"].pk) == 40_000
+    client.force_login(aw["owner"])
+    page = html.unescape(_hub(client, aw["lot"], "pay").content.decode())
+    assert "You can pay any amount up to $400.00" in page
+    assert "$2,000.00 in bank payments still on their way" in page
+    url = reverse("pay_online", args=[aw["lot"].pk])
+    page = client.post(url, {"amount": "400.01"}).content.decode()
+    assert "You can pay up to $400.00 online" in page and "Choose how to pay" not in page
+    # The rest of the year, too: then nothing more.
+    PendingCheckout.objects.unscoped("t").filter(pk=checkout.pk).update(
+        base_cents=YEAR, total_cents=YEAR + checkout.surcharge_cents
+    )
+    assert flow.typed_limit_cents(aw["lot"].pk) == 0
+    with pytest.raises(flow.PaymentError, match="already on its way"):
+        flow.quote(aw["owner"], aw["lot"], amount_cents=10_000)
+    count = len(_checkouts())
+    response = client.post(
+        reverse("pay_checkout", args=[aw["lot"].pk]), {"method": "bank", "amount": "100.00"}
+    )
+    assert flow.ON_ITS_WAY_WORDS in html.unescape(response.content.decode())
+    assert len(_checkouts()) == count
+    # Once it clears (or fails) the limit no longer counts it.
+    PendingCheckout.objects.unscoped("t").filter(pk=checkout.pk).update(state=CheckoutState.FAILED)
+    assert flow.typed_limit_cents(aw["lot"].pk) == YEAR
+
+
 def test_one_time_checkout_refuses_real_money_in_setup_mode(client, aw, monkeypatch):
     """SEC-001: real setup mode (not a patched reader); a live key's checkout
     is refused and nothing is recorded; a test-mode checkout still runs."""

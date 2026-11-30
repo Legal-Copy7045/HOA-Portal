@@ -224,6 +224,7 @@ _TONES = {
         "hidden",  # a vendor review the board hid (D140)
         "kept",  # a reported vendor review the board kept visible (D140)
         "removed",  # a review photo its writer took off (D140)
+        "direct",  # a reversal proposal closed: reversed directly (0.54.0 BUG-007)
     },
 }
 _LABELS = {
@@ -246,6 +247,7 @@ _LABELS = {
     "neighbors": "Awaiting neighbor acknowledgements",
     "hidden": "Hidden by the board",
     "removed": "Removed by the writer",
+    "direct": "Reversed directly",
 }
 
 
@@ -494,6 +496,13 @@ def hub_crumb(context, hub):
     request = context.get("request")
     if request is None:
         return ""
+    if hub in navigation.SECTION_HUBS:
+        # A work section's overview (D145), when its entry shows for this person.
+        groups = policy.roles_for(request.user).groups
+        if not navigation.section_hub_shown(request, hub, groups):
+            return ""
+        section = navigation.SECTION_HUBS[hub][0]
+        return format_html('<a href="{}">{} overview</a> / ', reverse(hub), section)
     if hub in navigation.CRUMB_PAGES:
         # A parent page that is not a hub (the Finance overview, D89).
         label, permission = navigation.CRUMB_PAGES[hub]
@@ -505,7 +514,12 @@ def hub_crumb(context, hub):
         hub == "settings_hub" and policy.can(request.user, "community.manage_rules")
     ):
         return ""
-    return format_html('<a href="{}">{}</a> / ', reverse(hub), PAGES[hub][0])
+    label = PAGES[hub][0]
+    if hub == "settings_hub":
+        from core import nav_labels
+
+        label = nav_labels.settings_label(request.user)  # "Site settings" (WD-002)
+    return format_html('<a href="{}">{}</a> / ', reverse(hub), label)
 
 
 # --- Who is acting (D64): decision buttons and confirmations ------------------------------
@@ -577,3 +591,58 @@ def workflow_stages(context, obj):
     from core import workflow
 
     return {"strip": workflow.strip(obj, context.get("user")) if obj is not None else None}
+
+
+@register.simple_tag(takes_context=True)
+def reauth_purpose(context):
+    """The task a fresh second-factor check is for (WD-017): from the
+    page's ``next`` address, matched against core.reauth_purpose's table."""
+    from core import reauth_purpose as purposes
+
+    request = context.get("request")
+    if request is None:
+        return None
+    return purposes.for_next(request.GET.get("next") or request.POST.get("next"))
+
+
+_ROLE_WORDS = (
+    ("owner", "owners"),
+    ("authorized_contact", "account contacts"),
+    ("view_only_contact", "view-only contacts"),
+    ("tenant", "tenants"),
+    ("former_owner", "former owners"),
+    ("board", "board members"),
+    ("manager", "the manager"),
+    ("arc_reviewer", "ARC reviewers"),
+    ("auditor", "the auditor"),
+    ("sysadmin", "system administrators"),
+    ("committee_member", "committee members"),
+)
+
+
+@register.simple_tag
+def who_can(action) -> str:
+    """Plain words for who may open a page refused with this action
+    (WD-003): "owners, board members and the manager"; "" for an unknown
+    action (the 403 page then says nothing about who)."""
+    from core import policy
+
+    groups = policy.PERMISSIONS.get(str(action or ""))
+    if not groups:
+        return ""
+    words = [w for g, w in _ROLE_WORDS if g in groups]
+    if not words:
+        return ""
+    if len(words) == 1:
+        return words[0]
+    return ", ".join(words[:-1]) + " and " + words[-1]
+
+
+@register.filter
+def voting_label(user):
+    """{{ user|voting_label }}: the Voting list's name for this reader, as
+    their menu shows it: "Surveys" for someone with only surveys (a tenant,
+    WD-006), "Votes and results" for a non-voter (WD-007), else "Voting"."""
+    from core import nav_labels
+
+    return nav_labels.voting_label(user)

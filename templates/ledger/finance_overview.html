@@ -3,37 +3,42 @@
 {% block title %}Finance overview · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {# WD-002: no tab strip here: the cards below open the same pages. #}
-  <div class="page-head"><div><h1>Finance overview</h1><p class="subtitle">Every part of the association's money in one place: where each stands, and what waits on you there.{% if waiting %} <strong>{{ waiting }} waiting on you</strong> in all.{% endif %}</p></div>
+  <div class="page-head"><div><h1>Finance overview</h1><p class="subtitle">The association's money in plain words: what is in the bank, what owners owe us, what we owe, and how the year is going. Every figure opens its detail page.{% if waiting %} <strong>{{ waiting }} waiting on you</strong> in all.{% endif %}</p></div>
     {# Your own expense claims (D77, D95): no menu entry of their own. #}
     {% feature_on "reimbursements" as claims_on %}{% if claims_on and user|can:"reimbursement.menu" %}<div class="actions"><a class="btn secondary" href="{% url 'reimbursements' %}?mine=1" data-testid="my-reimbursements-link">{% icon "receipt" %} My reimbursements</a></div>{% endif %}</div>
-  {% if funds %}<section aria-labelledby="funds-h" data-testid="fund-strip"><h2 id="funds-h" class="sr-only">Funds</h2><div class="grid grid-3">{% for f in funds %}<a class="stat" href="{% url 'financial_statements' %}"><div class="label">{{ f.label }} fund cash</div><div class="value">{{ f.cash|cents }}</div><div class="hint">At the end of {{ funds_as_of|date:"F Y" }}, the last closed month</div></a>{% endfor %}</div></section>{% endif %}
-  {# The owner: "show the amount in the bank accounts here" (0.53): one tile per bank account in the books; the headline is what the bank last reported. Read only. #}
-  {% if bank.accounts %}<section aria-labelledby="bank-h" data-testid="bank-tiles"><h2 id="bank-h" class="sr-only">Bank accounts</h2><div class="grid grid-3 bank-tiles">
-    {% for a in bank.accounts %}<div class="stat bank-tile" data-testid="bank-tile">
-      <div class="label">{{ a.name }}{% if a.last_four %} ··{{ a.last_four }}{% endif %}</div>
-      <div class="hint">{{ a.fund_label }}</div>
-      {% if a.bank %}<div class="value" data-testid="bank-value">{{ a.bank.cents|cents }}</div>
-        <div class="hint" data-testid="bank-source">In the bank: {{ a.bank_label }}</div>
-      {% else %}<div class="value small-value" data-testid="no-bank-balance">No balance from the bank yet</div>
-        {% if a.connect_url %}<p class="link-row small"><a href="{{ a.connect_url }}">Connect the bank feed</a></p>{% endif %}
-        {% if a.import_url %}<p class="link-row small"><a href="{{ a.import_url }}">Import a statement</a></p>{% endif %}
-      {% endif %}
-      {% if a.books is not None %}<div class="hint" data-testid="books-value">In the books today: {{ a.books|cents }}</div>{% endif %}
-      {% if a.difference %}<p class="link-row small"><a href="{{ a.reconcile_url }}" data-testid="bank-difference">Differs from the books by {{ a.difference_abs|cents }}: reconcile</a></p>
-      {% elif a.in_transit and a.difference == 0 %}<div class="hint" data-testid="bank-in-transit">Agrees with the books, with {{ a.in_transit|cents }} in transit</div>{% endif %}
-    </div>{% endfor %}
-    {% if bank.total %}<div class="stat bank-tile" data-testid="bank-total"><div class="label">In the bank, all accounts</div><div class="value">{{ bank.total.cents|cents }}</div>
-      {% for f in bank.total.by_fund %}<div class="hint">{{ f.label }}: {{ f.cents|cents }}</div>{% endfor %}
-      {% if bank.total.missing %}<div class="hint">{{ bank.total.missing }} account{{ bank.total.missing|pluralize }} with no balance from the bank yet</div>{% endif %}
-    </div>{% endif %}
-  </div></section>{% endif %}
-  {% if tiles %}<div class="grid grid-3">{% for t in tiles %}<a class="stat" href="{{ t.url }}"><div class="label">{{ t.label }}</div><div class="value">{{ t.value }}</div>{% if t.hint %}<div class="hint" data-testid="tile-hint">{{ t.hint }}</div>{% endif %}</a>{% endfor %}</div>{% endif %}
-  {# D89: one card per component, grouped; the number on a card is its own My items count, and the menu bubble is their sum. #}
+  {# 0.54.0: four plain questions first (In the bank, What owners owe us, What we owe, How the year is going), then the other finance pages; each card is a component with its own My items count, and the menu bubble is their sum (D89). #}
   {% for g in groups %}
-    <section class="finance-group" aria-labelledby="fg-{{ forloop.counter }}"><h2 id="fg-{{ forloop.counter }}">{{ g.title }}</h2>
-      <ul class="tiles finance-cards">
+    <section class="finance-group" id="fo-{{ g.key }}" aria-labelledby="fg-{{ forloop.counter }}" data-testid="finance-section">
+      <h2 id="fg-{{ forloop.counter }}">{{ g.title }}</h2>
+      <p class="small muted finance-intro">{{ g.intro }}{% if g.sentence %} <span class="finance-sentence" data-testid="finance-sentence">{{ g.sentence }}</span>{% endif %}</p>
+      {% if g.is_bank %}
+        {% if funds %}<div class="grid grid-3" data-testid="fund-strip">{% for f in funds %}<a class="stat" href="{% url 'financial_statements' %}"><div class="label">{{ f.label }} fund cash</div><div class="value">{{ f.cash|cents }}</div><div class="hint">At the end of {{ funds_as_of|date:"F Y" }}, the last closed month</div></a>{% endfor %}</div>{% endif %}
+        {# The owner: "show the amount in the bank accounts here" (0.53): one tile per bank account in the books; the headline is what the bank last reported. Read only. #}
+        {% if bank.accounts %}<div class="grid grid-3 bank-tiles" data-testid="bank-tiles">
+          {% for a in bank.accounts %}<div class="stat bank-tile" data-testid="bank-tile">
+            <div class="label">{{ a.name }}{% if a.last_four %} ··{{ a.last_four }}{% endif %}</div>
+            <div class="hint">{{ a.fund_label }}</div>
+            {% if a.bank %}<div class="value" data-testid="bank-value">{{ a.bank.cents|cents }}</div>
+              <div class="hint" data-testid="bank-source">In the bank: {{ a.bank_label }}</div>
+            {% else %}<div class="value small-value" data-testid="no-bank-balance">No balance from the bank yet</div>
+              {% if a.connect_url %}<p class="link-row small"><a href="{{ a.connect_url }}">Connect the bank feed</a></p>{% endif %}
+              {% if a.import_url %}<p class="link-row small"><a href="{{ a.import_url }}">Import a statement</a></p>{% endif %}
+            {% endif %}
+            {% if a.books is not None %}<div class="hint" data-testid="books-value">In the books today: {{ a.books|cents }}</div>{% endif %}
+            {% if a.difference %}<p class="link-row small"><a href="{{ a.reconcile_url }}" data-testid="bank-difference">Differs from the books by {{ a.difference_abs|cents }}: reconcile</a></p>
+            {% elif a.in_transit and a.difference == 0 %}<div class="hint" data-testid="bank-in-transit">Agrees with the books, with {{ a.in_transit|cents }} in transit</div>{% endif %}
+          </div>{% endfor %}
+          {% if bank.total %}<div class="stat bank-tile" data-testid="bank-total"><div class="label">In the bank, all accounts</div><div class="value">{{ bank.total.cents|cents }}</div>
+            {% for f in bank.total.by_fund %}<div class="hint">{{ f.label }}: {{ f.cents|cents }}</div>{% endfor %}
+            {% if bank.total.missing %}<div class="hint">{{ bank.total.missing }} account{{ bank.total.missing|pluralize }} with no balance from the bank yet</div>{% endif %}
+          </div>{% endif %}
+        </div>{% endif %}
+      {% endif %}
+      {% if g.tiles %}<div class="grid grid-3" data-testid="finance-figures">{% for t in g.tiles %}<a class="stat" href="{{ t.url }}" data-testid="finance-figure"><div class="label">{{ t.label }}</div><div class="value">{{ t.value }}</div>{% if t.hint %}<div class="hint" data-testid="tile-hint">{{ t.hint }}</div>{% endif %}</a>{% endfor %}</div>{% endif %}
+      {% if g.working %}{% with w=g.working %}<p class="finance-working" data-testid="finance-working"><a href="{{ w.url }}"><strong>What's left so far: {{ w.result|cents }}</strong></a> = money in {{ w.income|cents }} − spending {{ w.spend|cents }} − set aside for the reserves {{ w.reserve|cents }}. The budget for the same months: {{ w.budget_result|cents }}.</p>{% endwith %}{% endif %}
+      {% if g.cards %}<ul class="tiles finance-cards">
         {% for c in g.cards %}<li><a class="finance-card" href="{{ c.url }}" data-testid="finance-card">{% icon c.icon %}<div><strong>{{ c.label }}{% if c.count %} <span class="badge-count" data-testid="card-count">{{ c.count }}<span class="sr-only"> waiting on you</span></span>{% endif %}</strong><span>{{ c.status }}</span></div></a></li>{% endfor %}
-      </ul>
+      </ul>{% endif %}
     </section>
   {% empty %}{% include "partials/empty.html" with icon="wallet" title="No finance pages are open to you" %}{% endfor %}
 {% endblock %}

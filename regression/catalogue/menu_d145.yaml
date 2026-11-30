@@ -1,0 +1,12 @@
+# D145 (owner 2026-11-30): the board's sidebar by section with an overview
+# per section, the most common pages only in the sidebar, and the phone bar
+# by role. `match` runs over "<stage>:<check>".
+- feature: "Board sidebar: Association, Publish and decide, Property and vendors, Finance, Admin, each starting with its overview listing every page of the section as tiles with counts (the bubble their sum); rare pages only on the overview, which is current on them; no Manage prefix, headings match; surveys apart from votes and elections; manager and auditor the same groups minus what they cannot use, the manager without decide entries"
+  since: "0.54"
+  match: ["^unit:core/tests/test_menu_d145\\.py::test_the_board_sidebar_groups", "^unit:core/tests/test_menu_d145\\.py::test_overviews_", "^unit:core/tests/test_menu_d145\\.py::test_rare_pages_mark", "^unit:core/tests/test_menu_d145\\.py::test_headings_match", "^unit:core/tests/test_menu_d145\\.py::test_the_manager_follows", "^unit:core/tests/test_menu_d145\\.py::test_an_arc_reviewer"]
+- feature: "Every page that was in a role's 0.53.0 menu is reachable from that role's sidebar or an overview it can open"
+  since: "0.54"
+  match: ["^unit:core/tests/test_menu_d145\\.py::test_every_page_once_in_a_menu_is_still_reachable"]
+- feature: "Phone bar by role: owners and authorized contacts Dashboard, Pay (the Make a payment panel), Voting; view-only contacts My account; the board in Board Mode Dashboard, My items, Finance; ARC reviewers Dashboard, My items, ARC; others unchanged; 44px or larger tap targets"
+  since: "0.54"
+  match: ["^unit:core/tests/test_menu_d145\\.py::test_phone_bar_per_role", "^unit:core/tests/test_menu_d145\\.py::test_pay_opens", "^unit:core/tests/test_menu_d145\\.py::test_tabs_are_44px"]

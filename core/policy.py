@@ -163,6 +163,17 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # Moving a payment or credit to another ownership account of the lot
     # decides whose money it is: a board decision, not data entry.
     "ledger.reassign": frozenset({BOARD}),
+    # Reversing an owner's charge (dues, assessments, fees, other charges,
+    # interest, collection costs) is a board decision (D146): the board
+    # reverses or approves a proposal; the manager proposes, and reverses
+    # alone only an entry they themselves posted the same day.
+    "ledger.reverse_charge": frozenset({BOARD}),
+    "ledger.propose_reversal": frozenset({BOARD, MANAGER}),
+    # A credit on an owner's account forgives money owed just as a reversal
+    # does (owner decision 2026-11-30, D146 addendum B): board members post
+    # it; the manager proposes it and a board member approves.
+    "ledger.credit_owner": frozenset({BOARD}),
+    "ledger.propose_credit": frozenset({BOARD, MANAGER}),
     # Charging a late fee is a board decision (the manager prepares the list).
     "late_fee.post": frozenset({BOARD}),
     # Letter wording, letterhead and resale certificate facts: the board.
@@ -312,7 +323,8 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # A sysadmin reads them too (WD-010: Help in their menu).
     "help.view": COMMUNITY | {SYSADMIN},
     "help.edit": frozenset({BOARD}),
-    "help.checklist": RESIDENTS,
+    # Residents; sysadmins get their own setup checklist (owner, 2026-11-30).
+    "help.checklist": RESIDENTS | {SYSADMIN},
     # --- Books and close (D69-D71, features "books", "financial_statements") ---
     # The manager codes bank lines, enters statement balances and notes
     # differences (preparing); rules, money differences, waivers, closing
@@ -320,6 +332,9 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # needs a second board member.
     "books.view": frozenset({BOARD, MANAGER, AUDITOR}),
     "books.setup": frozenset({BOARD}),
+    # The chart of accounts (0.54.0): the board adds, renames, renumbers and
+    # retires accounts; the manager and auditor read it (books.view).
+    "books.manage": frozenset({BOARD}),
     "books.code": frozenset({BOARD, MANAGER}),
     "books.rules": frozenset({BOARD}),
     "books.balance": frozenset({BOARD, MANAGER}),
@@ -338,6 +353,16 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "books.start_from_history": frozenset({BOARD}),
     # Matching and unmatching from the reconciliation workbench (D123).
     "books.reconcile_match": frozenset({BOARD}),
+    # Adjusting journal entries (0.54.0): the manager and board members enter
+    # (prepare) a balanced entry; a different board member approves it (alone
+    # in initial setup mode), never the person who entered it.
+    "books.journal_enter": frozenset({BOARD, MANAGER}),
+    "books.journal_approve": frozenset({BOARD}),
+    # Charge-backs (0.54.0): a board member proposes charging an association
+    # cost to one home's account under a cited rule; a different board member
+    # approves; never on one's own home (core.conflicts).
+    "chargeback.propose": frozenset({BOARD}),
+    "chargeback.approve": frozenset({BOARD}),
     "statements.view": frozenset({BOARD, MANAGER, AUDITOR}),
     "books.package": frozenset({BOARD, AUDITOR}),
     # The on-demand audit export (D105): board and auditor, like the package.
@@ -450,7 +475,7 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # same people who import.
     "historic.note": frozenset({BOARD}),
     # "Where our money stands": association totals only, nothing per home;
-    # the same readers as the owners' Budget and reserves (tenants do not
+    # the same readers as the owners' Budget and money (tenants do not
     # see the association's finances).
     "insights.view_owner": ACCOUNT_VIEWERS | {BOARD, MANAGER, AUDITOR},
     "insights.view": frozenset({BOARD, MANAGER, AUDITOR}),
@@ -754,7 +779,15 @@ def is_sysadmin(user) -> bool:
 
 
 def _people_by_group() -> dict[str, set[int]]:
-    """Everyone holding each group, in three queries (optimization A2)."""
+    """Everyone holding each group, in three queries (optimization A2), read
+    once per page (core.request_cache: a form sent always reads them)."""
+    from core import request_cache
+
+    found = request_cache.remember("policy.people_by_group", _read_people_by_group)
+    return {group: set(people) for group, people in found.items()}
+
+
+def _read_people_by_group() -> dict[str, set[int]]:
     from community.models import BoardSeat, Ownership, RoleAssignment
     from core.scoping import system_access
 

@@ -1219,7 +1219,7 @@ def _probe_manager(sc):
         from operations.models import Invoice
 
         with system_access("simulation lookup"):
-            inv = Invoice.objects.filter(state="pending").first()
+            inv = Invoice.objects.filter(state="pending_approval").first()
         if inv is None:
             inv = ops.create_invoice(
                 vendor=_get("operations.Vendor", next(iter(sc.notes["vendors"].values()))[0]),
@@ -1246,7 +1246,7 @@ def _probe_own_home(sc):
                 if u in h.owners:
                     ledger.post_charge(
                         lot=_lot(h),
-                        kind="other_charge",
+                        kind="resale_fee",
                         amount_cents=100,
                         description="Own home (probe)",
                         actor=u,
@@ -1256,7 +1256,7 @@ def _probe_own_home(sc):
         h = next(h for h in sc.world.owner_homes() if h.owners)
         ledger.post_charge(
             lot=_lot(h),
-            kind="other_charge",
+            kind="resale_fee",
             amount_cents=100,
             description="Probe",
             actor=h.owners[0],

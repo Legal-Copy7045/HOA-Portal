@@ -60,7 +60,16 @@ FEATURES: list[Feature] = [
         "Help and getting started",
         "Plain-language help pages that read today's rules, a welcome page after the first "
         "sign-in and a getting-started checklist for new owners, contacts and tenants.",
-        {"help", "help_topic", "help_text_save", "welcome", "getting_started"},
+        {
+            "help",
+            "help_topic",
+            "help_text_save",
+            "welcome",
+            "getting_started",
+            "getting_started_flow",
+            "getting_started_step",
+            "getting_started_go",
+        },
     ),
     _f(
         "directory",
@@ -128,8 +137,9 @@ FEATURES: list[Feature] = [
         "Owners' requests to inspect association records.",
         {"records_requests", "records_request_detail", "records_request_action"},
     ),
-    # The Budget and reserves page ("owner_budget") is in ANY_OF below: it is
-    # on while this or the reserve plan is on, and shows only the parts on.
+    # The Budget and money page ("owner_budget") is in ANY_OF below: it is
+    # on while this, the reserve plan, the finance summary or Finance
+    # insights is on, and shows only the parts on.
     _f("owner_budget", "Budget for owners", "The adopted budget shown to owners.", set()),
     _f(
         "violations",
@@ -270,12 +280,12 @@ FEATURES: list[Feature] = [
         },
         default=False,
     ),
-    # Online payments (D32-payments): also needs Stripe keys on the server.
+    # Online payments (D32-payments): also needs Stripe keys on Keys and connections.
     _f(
         "online_payments",
         "Online payments",
         "Owners pay by bank account, debit card or credit card on Stripe's hosted page "
-        "(needs Stripe keys on the server).",
+        "(needs Stripe keys on Keys and connections).",
         {
             "pay_start",
             "pay_online",
@@ -374,9 +384,10 @@ FEATURES: list[Feature] = [
     _f(
         "finance_insights",
         "Finance insights",
-        "Where our money stands for owners (cash, reserve, money in and out, spending "
-        "against the budget, the reserve over time, in charts and plain words, association "
-        "totals only) and a board page of trends: seasonal budget tracking, collections, "
+        "Where our money stands on the owners' Budget and money page (cash, reserve, money "
+        "in and out, spending against the budget, the reserve over time, in charts and plain "
+        "words, association totals only) and a board page of trends: seasonal budget "
+        "tracking, collections, "
         "the reserve path, year over year, cost per home and cash runway.",
         {"money_stands", "finance_insights", "finance_insights_flag"},
     ),
@@ -429,7 +440,7 @@ FEATURES: list[Feature] = [
         {"vendor_checks", "vendor_checks_pdf", "vendor_check_action"},
     ),
     # Automatic payments of the monthly assessment (D46): also needs
-    # "online_payments" on and Stripe keys on the server.
+    # "online_payments" on and Stripe keys on Keys and connections.
     _f(
         "autopay",
         "Automatic payments",
@@ -445,25 +456,25 @@ FEATURES: list[Feature] = [
         },
         default=False,
     ),
-    # USPS tracking of paper mail (D60): also needs the USPS login on the
-    # server (infra/poc/set-usps.sh) and the tracking barcode on.
+    # USPS tracking of paper mail (D60): also needs the USPS login on Keys
+    # and connections and the tracking barcode on.
     _f(
         "usps_tracking",
         "USPS tracking",
         "Reads USPS scans of barcoded paper mail a few times a day and flags letters with no "
-        "scan after 5 days (needs a USPS login on the server).",
+        "scan after 5 days (needs a USPS login on Keys and connections).",
         {"paper_mail_piece_checked"},
         default=False,
     ),
-    # Bounced email (D74): also needs the bounce mailbox's login on the server
-    # (infra/poc/set-bounce-mailbox.sh).
+    # Bounced email (D74): also needs the bounce mailbox's login on Keys and
+    # connections.
     _f(
         "bounce_tracking",
         "Bounced email",
         "Marks addresses that do not accept mail and asks for a paper copy when an official "
         "notice bounces. The bounces come from SMTP2Go's delivery reports when email goes "
         "through SMTP2Go, otherwise from the association's bounce mailbox every 20 minutes "
-        "(needs the mailbox's login on the server).",
+        "(needs the mailbox's login on Keys and connections).",
         {"person_email_bounce_clear", "bounce_paper_done"},
         default=False,
     ),
@@ -505,13 +516,13 @@ FEATURES: list[Feature] = [
         },
         default=False,
     ),
-    # Budget and reserves (owner_budget, in ANY_OF): with this on, owners see
+    # Budget and money (owner_budget, in ANY_OF): with this on, owners see
     # only operating vs reserve and budget vs actual there (D84).
     _f(
         "owner_finance_dashboard",
         "Owners' finance summary",
-        "Budget and reserves shows owners just two things: operating vs reserve money, and "
-        "the budget against what was actually spent this year.",
+        "Budget and money shows owners just two things in its budget part: operating vs "
+        "reserve money, and the budget against what was actually spent this year.",
         set(),
         default=False,
     ),
@@ -528,7 +539,7 @@ FEATURES: list[Feature] = [
         "Vendor onboarding",
         "New vendors fill in an emailed form (W-9, insurance, licences, conflicts) and two board "
         "members approve them before they can be paid; documents are encrypted in the portal "
-        "(needs the vendor document key on the server).",
+        "(needs the vendor document key on Keys and connections).",
         {
             # The public form (D79): the only pages besides sign-in without sign-in.
             "vendor_onboarding_start",
@@ -616,11 +627,17 @@ SHARED_BY_KIND = {
 BY_URL = {name: f.key for f in FEATURES for name in f.url_names}
 # Pages that show several features' records: on while any of them is on
 # (the page itself leaves out the parts that are off).
+BUDGET_AND_MONEY = frozenset(
+    {"owner_budget", "reserves", "owner_finance_dashboard", "finance_insights"}
+)
 ANY_OF = {
     "voting": frozenset({"votes", "elections", "surveys"}),
     "voting_manage": frozenset({"votes", "elections", "surveys"}),
-    # Budget and reserves (streamlining): the budget and the reserve summary.
-    "owner_budget": frozenset({"owner_budget", "reserves", "owner_finance_dashboard"}),
+    # Budget and money (owner, 2026-11-30): the budget, the reserve summary
+    # and the money part (once Where our money stands, whose old address
+    # forwards there): on while any part is on, each part hidden while off.
+    "owner_budget": BUDGET_AND_MONEY,
+    "money_stands": BUDGET_AND_MONEY,
 }
 
 
@@ -632,13 +649,16 @@ def _load() -> dict[str, bool]:
 
 
 def states(request=None) -> dict[str, bool]:
-    """Every feature's on/off; read once per request."""
+    """Every feature's on/off; read once per request (also when the caller
+    has no ``request`` at hand: core.request_cache, never across requests)."""
+    from core import request_cache
+
     if request is not None:
         cached = getattr(request, "_feature_states", None)
         if cached is None:
-            cached = request._feature_states = _load()
+            cached = request._feature_states = request_cache.remember("features", _load)
         return cached
-    return _load()
+    return request_cache.remember("features", _load)
 
 
 def enabled(key: str, request=None) -> bool:
@@ -708,3 +728,6 @@ def set_feature(key: str, enabled_: bool, *, actor, request=None) -> None:
     )
     if request is not None and hasattr(request, "_feature_states"):
         del request._feature_states
+    from core import request_cache
+
+    request_cache.forget("features")

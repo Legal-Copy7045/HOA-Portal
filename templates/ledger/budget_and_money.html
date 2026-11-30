@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% load portal %}{# Budget and money (owner, 2026-11-30): one owners' page for what were Budget and reserves and Where our money stands (/community/money/ forwards here keeping ?fy=). Each part shows while its feature is on; association totals only. #}
+{% block title %}Budget and money · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="page-head"><div><h1>Budget and money</h1>
+    <p class="subtitle">{% if finance_summary %}The association's money: what is in the operating and reserve funds, and how {% if past %}FY{{ fiscal_year }} went{% else %}this year is going{% endif %} against the budget.{% elif historic_summary %}FY{{ fiscal_year }} budget from the imported history: {{ unaudited|lower }}.{% elif budget %}{{ budget }} · {% if budget.status == "adopted" %}Adopted by the board on {{ budget.adopted_on|date:"F j, Y" }}.{% else %}Proposed by the board: owners may comment before it is adopted.{% endif %}{% else %}What the association plans to spend, what it saves for big replacements, and where its money stands.{% endif %}</p></div></div>
+  {% include "ledger/insights/_year_select.html" %}
+  {% if finance_summary %}{% include "ledger/_owner_finance_body.html" %}{% else %}{% include "ledger/_owner_budget_body.html" %}{% endif %}
+  {% if money_stands %}{% include "ledger/insights/_money_stands_body.html" %}{% endif %}
+  {% if user|can:"request.submit" %}<p class="link-row"><a href="{% url 'requests' %}?mine=1">Ask the board a question about the association's money</a></p>{% endif %}
+{% endblock %}

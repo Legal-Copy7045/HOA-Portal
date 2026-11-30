@@ -1,6 +1,6 @@
-"""Finance insights pages (D130): "Where our money stands" for owners and
-authorized contacts (association totals only) and the board's Finance
-insights. Both URLs are in the feature ``finance_insights``."""
+"""Finance insights pages (D130): the board's Finance insights, and the old
+"Where our money stands" address, which forwards to the owners' Budget and
+money page (owner, 2026-11-30)."""
 
 from __future__ import annotations
 
@@ -16,11 +16,19 @@ from ledger import insights
 @login_required
 @require_GET
 def money_stands(request):
-    policy.require(request.user, "insights.view_owner")
-    # ?fy= picks the year (checked against the years with figures; anything
-    # else is the current year). Association totals only, as before.
-    fy = insights.choose_year(request.GET.get("fy"))
-    return render(request, "ledger/insights/money_stands.html", insights.owner_view(fiscal_year=fy))
+    """The old "Where our money stands" address: a permanent redirect to
+    Budget and money (owner, 2026-11-30), keeping the year asked for
+    (``?fy=``, checked again there by ``insights.choose_year``)."""
+    from django.http import HttpResponsePermanentRedirect
+    from django.urls import reverse
+    from django.utils.http import urlencode
+
+    policy.require(request.user, "budget.view_owner")
+    target = reverse("owner_budget")
+    fy = request.GET.get("fy")
+    if fy:
+        target += "?" + urlencode({"fy": fy})
+    return HttpResponsePermanentRedirect(target + "#money")
 
 
 @login_required

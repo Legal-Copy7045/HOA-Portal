@@ -81,7 +81,7 @@ def test_simultaneous_payments_for_one_lot_never_over_apply(app_role_connection)
             amount_cents=3000,
             description=f"Fee {i}",
             posted_on=D(2026, 3, 1 + i),
-            actor=board,
+            actor=SYSTEM,
         )
         for i in range(2)
     ]

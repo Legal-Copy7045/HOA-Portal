@@ -92,13 +92,16 @@ DELIBERATE = {errors.HEALTHZ_DB_DOWN, errors.EMAIL_UNAVAILABLE}
 
 def _menu_labels() -> dict[str, str]:
     """URL name -> the menu label people know (the page's <h1>)."""
-    from core.navigation import HUBS, SECTIONS
+    from core.navigation import HUBS, SECTION_HUBS, SECTIONS
 
     out = {}
     for _, items in SECTIONS:
         for label, name, *_ in items:
             out.setdefault(name.split("?")[0], label)
     for pages in HUBS.values():
+        for label, name, *_ in pages:
+            out.setdefault(name.split("?")[0], label)
+    for _section, _text, pages in SECTION_HUBS.values():  # D145
         for label, name, *_ in pages:
             out.setdefault(name.split("?")[0], label)
     return out

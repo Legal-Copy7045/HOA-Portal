@@ -234,7 +234,9 @@ def test_query_count_does_not_grow_with_people(client, community):
     with CaptureQueriesContext(connection) as large:
         response = client.get(url + "?role=owners")
     assert response.status_code == 200
-    assert len(_names(response.content.decode())) >= 26
+    # 25 a page since 0.54.0 (WT-023); the filter still matched everyone.
+    assert len(_names(response.content.decode())) == 25
+    assert response.context["matched"] >= 26
     assert len(large) <= small_count
 
 

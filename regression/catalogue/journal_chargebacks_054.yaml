@@ -1,0 +1,9 @@
+# Adjusting journal entries and charge-backs (0.54.0). `match` runs over "<stage>:<check>".
+- feature: "Finance → Accounting → Journal entries: the board or the manager enters a balanced adjusting entry (date after the books' start in an open month, two or more lines with account, fund, debit or credit, memo; a reason; both bases or accrual only; an optional scanned private document); a different board member approves (never who entered it, never the manager, at every security level; alone in initial setup mode with a fresh second factor); refused and withdrawn proposals are kept; approved entries are in the journal export, statements, trial balance and month close (a waiting entry holds its month); Reverse creates a reversing proposal needing a second approver; append-only; My item; audit ids only; owners refused"
+  since: "0.54"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_journal_entries\\.py::test_"]
+- feature: "Owner accounts → a home's account → Charge back a cost: a board member proposes charging a cost to one home's account with a required rule citation (Declaration, bylaws or board policy), description, amount, optional invoice and document; a different board member approves (alone in setup mode); never on a board member's own home; on approval an other charge posts (4910), the owners are emailed with the citation and how to dispute it (Requests, Billing question), it shows on the statement and My account with the citation; reversal by a board member only; cross-owner access refused; audit ids only"
+  since: "0.54"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_chargebacks\\.py::test_"]

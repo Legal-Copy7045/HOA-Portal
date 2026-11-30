@@ -49,10 +49,12 @@ def test_defaults_reservations_alerts_off_everything_else_on():
 
 def test_switched_off_feature_leaves_menu_and_pages_404(client, w):
     client.force_login(w["owner"])
-    assert b'href="/faq/"' in client.get(reverse("community_info")).content
+    # The FAQ is a Help tile since 0.54.0 (owner, 2026-11-30: Help is the one
+    # guidance entry), no longer on About the community.
+    assert b'href="/faq/"' in client.get(reverse("help")).content
     features.set_feature("faq", False, actor=w["board"])
     assert client.get(reverse("faq")).status_code == 404
-    assert b'href="/faq/"' not in client.get(reverse("community_info")).content
+    assert b'href="/faq/"' not in client.get(reverse("help")).content
     features.set_feature("faq", True, actor=w["board"])
     assert client.get(reverse("faq")).status_code == 200
 

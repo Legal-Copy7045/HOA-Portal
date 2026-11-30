@@ -4,7 +4,7 @@ The portal is a private website for a 44-home Pennsylvania planned community, ru
 
 Everyone is invited by the board; there is no open sign-up. Everyone signs in with a passkey, or a password plus an authenticator app or passkey. Everything a person does is recorded in an audit log, and money, decisions and votes are never edited or deleted, only corrected by new records.
 
-This manual matches the code of release 0.52.0. All names, addresses and emails in it are fictional.
+This manual matches release 0.53.0. All names, addresses and emails in it are fictional.
 
 ## How to use this manual
 
@@ -48,36 +48,10 @@ The full permission table is always on **Help → Who can do what** and the **Ro
 
 Board members and staff who also own a home see a switch at the top of the menu: **Homeowner** and **Board** (or **Staff**), each with its own count of waiting items (D116).
 
-- **Homeowner Mode** shows what an owner sees: My home, Community, Voting (to see and cast), Help, and the dashboard's "Your home".
-- **Board Mode** shows the work sections (Association, Board tools, Maintenance, Finance, Admin) under a "Board" heading in the accent colour, with "Board · " before the page title and a Board chip on the phone's top bar. **Board tools** holds the create-and-manage side of community pages: Board agenda, Manage voting, Announcements, Calendar, Documents, Review moderation.
+- **Homeowner Mode** shows what an owner sees, grouped by task (D144): **Pay and account** (My account, My requests), **My home** (My home, My ARC requests, My violations, My history), **Vote and meetings** (Voting, Calendar, Meetings, Announcements), **Documents** (Documents, Resolutions and policies, Budget and money) and **More**, collapsed (About the community, Community projects, Common area bookings, Vendor reviews), with Dashboard, My items and Help on top. Tenants keep the plain My home and Community sections; former owners see My history.
+- **Board Mode** shows the work sections (Association, Board tools, Maintenance, Finance, Admin) under a "Board" heading in the accent colour, with "Board · " before the page title and a Board chip on the phone's top bar. **Board tools** holds the create-and-manage side of community pages: Board agenda, Manage voting, Manage announcements, Manage calendar, Manage documents, Review moderation.
 - The portal remembers your mode. Opening a page that belongs to one side switches to it; your own matter opens in Homeowner Mode, someone else's in Board Mode.
 - The two counts add up to My items.
 - Staff with no home (for example a manager or sysadmin who does not live there) have no switch: they are always in Board (Staff) Mode.
 
 **The mode is presentation only, never a permission.** What you may do is decided by your roles, whichever mode you are in.
-
-## Notes for the maintainer
-
-Where the code and the documentation disagree, this manual follows the code. Disagreements found while writing it:
-
-1. **Wizard step texts about server keys** (`community/setup.py`): the Server and email step says "backups and the off-site copy stay on the server", but since D136 the off-site bucket and its read-only key are on Keys and connections (`offsite_backup`, `offsite_readonly`). The Online payments step says "Keys are never typed here: a sysadmin puts them on the server"; keys are entered on Keys and connections.
-2. **Feature descriptions** (`core/features.py`): Online payments ("needs Stripe keys on the server"), USPS tracking ("needs a USPS login on the server"), Bounced email ("needs the mailbox's login on the server") and Vendor onboarding ("needs the vendor document key on the server") predate Keys and connections.
-3. **Allow live payments** (`payments/providers.py`, `Config` problem text and `live_allowed()` docstring): says "a sysadmin proposes, another board member approves", but `core/credentials.py` gives `payments_live` no approval and D135 makes switching live payments on one sysadmin's, the board told.
-4. **Wizard Keys card** (`templates/community/setup/step.html`): "a board member approves each change" is not true for every service (Stripe's first keys and the switch to live, the vendor document key, push keys, USPS, the bounce mailbox and the off-site read-only key need no board approval).
-5. **Invoice two-approval rule help** (`community/rules.py`, `invoice.dual_approval_cents`): the help says "two approvals at $500 and over", but the value in force without a recorded one is the security level's preset (`rules.default_of`; Medium $2,500).
-6. **Settings hub tile for Branding** (`core/navigation.py`): "The sign-in page picture." Branding also holds the logo (D126).
-7. **`docs/runbook.md`**: "First-time setup" step 6 lists the old wizard steps; "Granting sysadmin" and "Lost authenticator" send the approver to "Board -> Approvals" (now Decisions waiting for you, D134); "Lost sign-in" names "Community settings, Sign-in and security" (the wizard step is "Account recovery rules"); the Server tasks table lists "Take a backup" (now Back up now, 0.52.0) and says `setup-offsite-backups.sh`, `set-stripe-key.sh` and `move-files-to-r2.sh` stay in the terminal (off-site and Stripe are on Keys and connections; the R2 move script was removed, D136); "ARC neighbor sign-off and Gemini" puts the Gemini key in `.env`; the go-live checklist sets up off-site backups by script; "Bank feed" gives the path Finance -> Accounting -> Bank feed (now from the Finance overview); "Email (Hostinger)" uses a real-looking domain in its example.
-8. **`docs/disaster-recovery.md`** B2: "Server tasks → Take a backup now" (now Back up now).
-9. **`docs/incident-response.md`** §5: server-only secrets are changed "through the guided scripts ... never in the web app", and key approvals mention "Teller/SimpleFIN"; since D136 they are rotated from Server tasks, and Teller was retired (D123). "A new TUNNEL_TOKEN is install.sh --new-token" is now also Server tasks → Replace the Cloudflare tunnel token.
-10. **`infra/poc/README.md`**: step 3 sets up off-site backups by script (now Keys and connections, the script a fallback); "Updating" says the Install update button works only on `main` while the agent installs release tags (D90).
-11. **Version labels**: `docs/claude/security.md` and `docs/claude/finance.md` describe the AI model setting and the 4910 Other owner charges account as "0.52.0", but this code is the coming 0.52.0 (`VERSION` still reads 0.51.0 and `CHANGELOG.md` has no 0.52.0 section yet).
-12. **`docs/claude/finance.md`** (Board reports): "Not drawn: a logo (the portal has none)", but D126 added the logo and every report PDF now starts with the letterhead.
-
-## Marked "to confirm"
-
-These could not be confirmed from the code and are marked "(to confirm)" in the manual:
-
-- Stripe: where in the Stripe Dashboard to switch off Stripe's own emailed receipts for successful payments (the portal sends its own, `payments/receipts.py`), and whether Stripe's bank debit authorization emails for automatic payments stay on.
-- Gemini: restricting the API key to the Generative Language API in Google's console.
-- Twilio: whether the association's number needs the A2P 10DLC programme (the runbook says "A2P registration").
-- Budgets: a "seasonal remaining amount" figure; the code has monthly phasing ("Year, spread evenly" or each month) and Finance insights' "Budget through the year" (spent so far against budget so far), but no figure by that name was found.

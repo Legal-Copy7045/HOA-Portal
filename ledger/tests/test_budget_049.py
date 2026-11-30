@@ -428,7 +428,9 @@ def test_accounting_setup_creates_and_edits_expense_lines(client, w):
     )
     page = client.get(reverse("budget_detail", args=[w["budget"].pk])).content.decode()
     assert "Pond care" in page  # the budget's line form lists it
-    assert reverse("accounting_lines") in client.get(reverse("budgets")).content.decode()
+    # 0.54.0: the one Chart of accounts replaces the read-only list.
+    assert reverse("chart_of_accounts") in client.get(reverse("budgets")).content.decode()
+    assert client.get(reverse("accounting_lines"))["Location"] == reverse("chart_of_accounts")
     client.force_login(w["manager"])
     assert (
         client.post(reverse("accounting_lines"), {"code": "5500", "name": "x"}).status_code == 403

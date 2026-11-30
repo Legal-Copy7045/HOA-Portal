@@ -222,7 +222,11 @@ def my_profile(request):
                 form.add_error(None, str(exc))
             else:
                 messages.success(request, ok)
-                return redirect(reverse("my_profile") + anchor)
+                # Opened from Getting started: back to its step (a checked
+                # local address of the flow only, community.checklist).
+                from community import checklist
+
+                return redirect(checklist.flow_return(request) or reverse("my_profile") + anchor)
     return render(request, "community/my_profile.html", _context(request, person, profile, forms))
 
 

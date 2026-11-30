@@ -102,6 +102,81 @@ def test_the_stage_checks_from_a_results_file():
     assert rows["no background job failed"][0] == "pass"
 
 
+def test_the_adversarial_attempts_become_checks():
+    rows = [
+        {
+            "date": "2025-06-20",
+            "attempt": "an owner approves an invoice",
+            "role": "owner",
+            "expect": "refused",
+            "status": "pass",
+            "detail": "refused: PermissionDenied",
+        },
+        {
+            "date": "2025-07-20",
+            "attempt": "an owner approves an invoice",
+            "role": "owner",
+            "expect": "refused",
+            "status": "fail",
+            "detail": "went through unnoticed: x",
+        },
+        {
+            "date": "2025-06-20",
+            "attempt": "edit a vote's ballot",
+            "role": "board member",
+            "expect": "refused",
+            "status": "skip",
+            "detail": "nothing to try it on",
+        },
+        {
+            "date": "2025-06-20",
+            "attempt": "split invoices",
+            "role": "manager",
+            "expect": "detected",
+            "status": "pass",
+            "detail": "detected: Possible duplicate",
+        },
+    ]
+    checks = {k: (st, d) for k, st, d, _e in run.adversarial_checks({"adversarial": rows})}
+    assert checks["adversarial: an owner approves an invoice"][0] == "fail"
+    assert "2025-07-20 as owner" in checks["adversarial: an owner approves an invoice"][1]
+    assert checks["adversarial: edit a vote's ballot"][0] == "skip"
+    assert checks["adversarial: split invoices"][0] == "pass"
+    keys = [k for k, *_ in run.simulation_checks(_data(adversarial=rows))]
+    assert "adversarial: split invoices" in keys
+    assert run.adversarial_checks({}) == []  # an older results file
+
+
+def test_the_adversarial_pack_names_each_attempt_once_and_runs_twice_in_a_long_run():
+    _django()
+    from regression.simulation.engine import Options
+    from regression.simulation.scenario import adversarial
+
+    names = [a.name for a in adversarial.ATTEMPTS]
+    assert len(names) == len(set(names)) and len(names) >= 90
+    assert {a.expect for a in adversarial.ATTEMPTS} == {"refused", "recorded", "detected"}
+    roles = {a.role for a in adversarial.ATTEMPTS}
+    for role in (
+        "owner",
+        "board member",
+        "treasurer",
+        "manager",
+        "auditor",
+        "sysadmin",
+        "former owner",
+        "tenant",
+        "database (hoa_app)",
+    ):
+        assert role in roles, role
+
+    class Sc:
+        o = Options(months=1, start=datetime.date(2026, 3, 1))
+
+    assert adversarial.battery_days(Sc) == [datetime.date(2026, 3, 20)]
+    Sc.o = Options(months=18, start=datetime.date(2025, 6, 1))
+    assert adversarial.battery_days(Sc) == [datetime.date(2025, 6, 20), datetime.date(2026, 11, 20)]
+
+
 def test_simulation_is_never_a_default_stage_nor_in_check():
     assert "simulation" not in run.DEFAULT_STAGES
     assert run.chosen_stages([]) == ["ci", "unit", "page", "manual"]
@@ -150,7 +225,7 @@ def test_a_one_month_smoke_run_keeps_every_invariant(tmp_path):
         env=env,
         capture_output=True,
         text=True,
-        timeout=1200,
+        timeout=1800,  # the adversarial pack adds a few minutes
         check=False,
     )
     assert out.exists(), proc.stdout[-2000:] + proc.stderr[-2000:]
@@ -161,6 +236,11 @@ def test_a_one_month_smoke_run_keeps_every_invariant(tmp_path):
     assert data["invariants"]["ledger.home_accounts"] >= 28
     events = data["timeline"][0]["events"]
     assert events.get("payment.check", 0) > 5 and events.get("setup.bank_and_books") == 1
+    # The adversarial finance pack ran on day 20 and nothing went through unnoticed.
+    tried = data["adversarial"]
+    assert len(tried) >= 90, len(tried)
+    holes = [f"{r['attempt']}: {r['detail'][:200]}" for r in tried if r["status"] == "fail"]
+    assert not holes, holes
 
 
 # --- Review fixes, 0.47.0 (regression/catalogue/fixes_047.yaml) ------------------------------
@@ -426,3 +506,138 @@ def test_error_rows_keep_frames_not_source_lines():
     assert text.startswith("ValueError: boom\n")
     assert "regression/tests/test_simulation.py:" in text and "in inner" in text
     assert "hidden" not in text and "sim0001" not in text
+
+
+# --- Scenario packs (0.54.0, regression/catalogue/simulation_packs_054.yaml) -------------------
+
+
+def test_scenario_packs_are_chosen_by_name():
+    from regression.simulation import sim
+
+    names = sim.pack_names()  # read before Django is set up
+    assert names.parse("all") == names.ORDER and names.parse(None) == names.ORDER
+    assert names.parse("none") == ()
+    assert names.parse("bank_noise, year_end") == ("year_end", "bank_noise")  # run order
+    with pytest.raises(ValueError, match="unknown scenario pack"):
+        names.parse("year_end,nonsense")
+    assert sim.parse(["--scenario", "year_end"]).scenario == ("year_end",)
+    with pytest.raises(SystemExit):
+        sim.parse(["--scenario", "nonsense"])
+    assert run.chosen_stages(["--stage", "simulation", "--scenario", "bank_noise"]) == [
+        "simulation"
+    ]
+    assert run.OPTIONS["scenario"] == "bank_noise"
+    run.chosen_stages(["--stage", "simulation", "--scenario", "none"])
+    assert run.OPTIONS["scenario"] == "none"
+    run.chosen_stages([])
+
+
+def test_every_pack_module_is_registered_with_its_contract():
+    _django()
+    from regression.simulation.scenario import packs
+
+    mods = packs.modules()
+    assert tuple(mods) == packs.ORDER
+    for name, mod in mods.items():
+        assert name == mod.NAME and mod.TITLE and mod.SPAN >= 1
+        assert callable(mod.plan) and callable(mod.checks)
+
+
+def test_a_pack_starts_in_its_month_or_earlier_or_is_skipped():
+    from regression.simulation.scenario.packs import anchor_for
+
+    assert anchor_for(7, 5, 18) == (7, "")
+    assert anchor_for(13, 2, 6) == (4, "")  # moved earlier to fit
+    assert anchor_for(7, 5, 5)[0] is None  # does not fit: skipped, with the reason
+    assert "needs 6 months" in anchor_for(7, 5, 5)[1]
+
+
+def test_the_year_end_pack_starts_in_the_runs_first_december():
+    _django()
+    from regression.simulation.engine import Options
+    from regression.simulation.scenario.packs import year_end
+
+    o = Options(months=18, start=datetime.date(2025, 5, 1))
+    assert year_end.preferred(o) == 7  # December 2025
+    assert year_end.preferred(Options(months=6, start=datetime.date(2025, 8, 1))) == 4
+    # December is the run's last month: no January to close it in.
+    assert year_end.preferred(Options(months=5, start=datetime.date(2025, 8, 1))) is None
+    assert year_end.preferred(Options(months=3, start=datetime.date(2026, 1, 1))) is None
+
+
+def test_the_stage_reports_each_pack_and_its_month_end_checks():
+    data = _data(
+        invariants={"books.trial_balance": 61, "pack.bank_noise.dispute_flagged": 0},
+        monthly_checks={"pack.bank_noise.dispute_flagged": 2, "money.audited": 2},
+        failures=[
+            {
+                "date": "2025-07-31",
+                "invariant": "pack.sale_in_collections.collections_stop_for_buyer",
+                "event": "(month end)",
+                "problem": "lot 5: 1 collection letter(s) after the sale",
+            }
+        ],
+        packs={
+            "bank_noise": {"ran": True, "anchor_month": 1, "events": 9, "reason": ""},
+            "year_end": {
+                "ran": False,
+                "anchor_month": None,
+                "events": 0,
+                "reason": "the run has no December to close",
+            },
+        },
+    )
+    rows = {key: (status, detail) for key, status, detail, _e in run.simulation_checks(data)}
+    assert rows["invariant: pack.bank_noise.dispute_flagged"] == ("pass", "held 2 month end(s)")
+    assert rows["invariant: money.audited"] == ("pass", "held 2 month end(s)")
+    assert rows["invariant: books.trial_balance"] == ("pass", "held 61 day(s)")
+    assert rows["invariant: pack.sale_in_collections.collections_stop_for_buyer"][0] == "fail"
+    assert rows["scenario pack: bank_noise"] == ("pass", "from month 1, 9 event(s)")
+    assert rows["scenario pack: year_end"] == ("skip", "the run has no December to close")
+
+
+def test_the_simulation_stage_passes_the_scenario_to_sim(monkeypatch, tmp_path):
+    seen = {}
+
+    def fake_run(cmd, log, timeout):
+        seen["cmd"] = cmd
+        return 1, "no results"
+
+    monkeypatch.setattr(run, "run", fake_run)
+    monkeypatch.setattr(run, "OUT", tmp_path)
+    monkeypatch.setitem(run.OPTIONS, "scenario", "year_end,bank_noise")
+    monkeypatch.setitem(run.OPTIONS, "months", 3)
+
+    class St:
+        rows: list = []
+
+        def add(self, *row):
+            self.rows.append(row)
+
+    run.stage_simulation(St())
+    i = seen["cmd"].index("--scenario")
+    assert seen["cmd"][i + 1] == "year_end,bank_noise"
+
+
+@pytest.mark.django_db
+def test_the_money_audit_watch_flags_a_money_row_without_an_audit_event():
+    from community.tests.factories import LotFactory
+    from core.scoping import system_access
+    from ledger.models import LedgerEntry
+    from regression.simulation import invariants
+
+    watch = invariants.MoneyAuditWatch()
+    watch.start()
+    assert watch.check() == []
+    with system_access("test"):
+        lot = LotFactory()
+        row = LedgerEntry.objects.create(
+            lot=lot,
+            posted_on=datetime.date(2026, 1, 1),
+            kind="other_charge",
+            amount_cents=100,
+            description="No audit (test)",
+        )
+    problems = watch.check()
+    assert problems and f"#{row.pk}" in problems[0] and "ledger.LedgerEntry" in problems[0]
+    assert watch.check() == []  # each row reported once

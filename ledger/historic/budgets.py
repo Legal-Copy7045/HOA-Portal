@@ -25,8 +25,29 @@ from ledger.historic import package as pk
 from ledger.historic import services
 
 INCOME, EXPENSE, RESERVE = "income", "expense", "reserve"
-KIND_LABELS = {INCOME: "Income", EXPENSE: "Expense", RESERVE: "Reserve contribution"}
+# The reserve fund's own income and spending (budgets.csv and lines.csv
+# ``fund`` reserve: reserve interest, a reserve project): their own group,
+# never in the operating figures (0.53.0 full check).
+RESERVE_INCOME, RESERVE_EXPENSE = "reserve_income", "reserve_expense"
+KIND_LABELS = {
+    INCOME: "Income",
+    EXPENSE: "Expense",
+    RESERVE: "Reserve contribution",
+    RESERVE_INCOME: "Reserve fund income",
+    RESERVE_EXPENSE: "Reserve fund expense",
+}
+OPERATING_KINDS = (INCOME, EXPENSE)
+RESERVE_FUND_KINDS = (RESERVE_INCOME, RESERVE_EXPENSE)
 RESERVE_NAME = "Transfer to the reserve fund"
+
+
+def _line_kind(v: dict) -> str:
+    """A row's kind keyed by fund: an operating (or unstated) fund's income
+    and expense as they are, the reserve fund's as its own kinds."""
+    kind = v.get("kind")
+    if v.get("fund") == "reserve" and kind in OPERATING_KINDS:
+        return RESERVE_INCOME if kind == INCOME else RESERVE_EXPENSE
+    return kind
 
 
 @dataclass(frozen=True)
@@ -78,7 +99,9 @@ def _reserve_flow(rows: list[tuple[str, str, int]]) -> int:
 
 def planned(fiscal_year: int) -> dict[tuple[str, str], list[int]]:
     """(kind, account) -> twelve fiscal months of the year's historic budget;
-    kind income, expense or reserve (the planned transfer to the reserve)."""
+    kind income or expense (the operating fund), reserve (the planned
+    transfer to the reserve), or reserve_income / reserve_expense (the
+    reserve fund's own, by the row's ``fund``)."""
     index = {m: i for (_y, m), i in _fiscal_index(fiscal_year).items()}
     maps = services.mapping()
     out: dict[tuple[str, str], list[int]] = defaultdict(lambda: [0] * 12)
@@ -86,8 +109,8 @@ def planned(fiscal_year: int) -> dict[tuple[str, str], list[int]]:
     for v in services.current_values("budgets"):
         if v.get("fiscal_year") != fiscal_year or v.get("amount") is None:
             continue
-        kind = v.get("kind")
-        if kind in (INCOME, EXPENSE):
+        kind = _line_kind(v)
+        if kind in OPERATING_KINDS + RESERVE_FUND_KINDS:
             row = out[(kind, services.account_for(v, maps))]
             if v.get("month"):
                 row[index[v["month"]]] += v["amount"]
@@ -110,7 +133,8 @@ def planned(fiscal_year: int) -> dict[tuple[str, str], list[int]]:
 
 def actual(fiscal_year: int) -> dict[tuple[str, str], list[int]]:
     """(kind, account) -> twelve fiscal months of the imported lines of the
-    year (income and expense signed per D139; transfers into the reserve)."""
+    year (income and expense signed per D139, keyed by fund as ``planned``;
+    transfers into the reserve)."""
     index = _fiscal_index(fiscal_year)
     maps = services.mapping()
     out: dict[tuple[str, str], list[int]] = defaultdict(lambda: [0] * 12)
@@ -122,8 +146,8 @@ def actual(fiscal_year: int) -> dict[tuple[str, str], list[int]]:
         i = index.get((day.year, day.month))
         if i is None:
             continue
-        kind = v.get("kind")
-        if kind in (INCOME, EXPENSE):
+        kind = _line_kind(v)
+        if kind in OPERATING_KINDS + RESERVE_FUND_KINDS:
             out[(kind, services.account_for(v, maps))][i] += v["amount"]
         elif kind in ("transfer_in", "transfer_out"):
             transfers[i].append((v.get("fund"), kind, v["amount"]))
@@ -132,7 +156,7 @@ def actual(fiscal_year: int) -> dict[tuple[str, str], list[int]]:
     return dict(out)
 
 
-_ORDER = {INCOME: 0, EXPENSE: 1, RESERVE: 2}
+_ORDER = {INCOME: 0, EXPENSE: 1, RESERVE: 2, RESERVE_INCOME: 3, RESERVE_EXPENSE: 4}
 
 
 def report(fiscal_year: int) -> dict | None:
@@ -169,9 +193,15 @@ def report(fiscal_year: int) -> dict | None:
 
 def summary(plan: dict[tuple[str, str], list[int]]) -> dict:
     """Operating income, expenses, the reserve transfer and what is left, per
-    month and for the year (the keys of ``budget_versions.summary``)."""
+    month and for the year (the keys of ``budget_versions.summary``). The
+    reserve fund's own income and expense are not operating: they are
+    totalled apart (``reserve_fund_income_total``, ``..._expense_total``)."""
     income, expense, reserve = [0] * 12, [0] * 12, [0] * 12
+    reserve_fund = {RESERVE_INCOME: 0, RESERVE_EXPENSE: 0}
     for (kind, _account), values in plan.items():
+        if kind in RESERVE_FUND_KINDS:
+            reserve_fund[kind] += sum(values)
+            continue
         target = {INCOME: income, EXPENSE: expense, RESERVE: reserve}[kind]
         for i, c in enumerate(values):
             target[i] += c
@@ -187,6 +217,8 @@ def summary(plan: dict[tuple[str, str], list[int]]) -> dict:
         "net_total": sum(net),
         "balanced": sum(net) == 0,
         "month_totals": [income[i] + expense[i] + reserve[i] for i in range(12)],
+        "reserve_fund_income_total": reserve_fund[RESERVE_INCOME],
+        "reserve_fund_expense_total": reserve_fund[RESERVE_EXPENSE],
     }
 
 
@@ -201,6 +233,7 @@ def owner_summary(fiscal_year: int) -> dict | None:
         for (kind, account), values in sorted(
             plan.items(), key=lambda kv: (_ORDER[kv[0][0]], kv[0][1])
         )
+        if kind not in RESERVE_FUND_KINDS  # the operating budget and the transfer only
     ]
     s = summary(plan)
     return {

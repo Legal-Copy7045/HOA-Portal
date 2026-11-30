@@ -26,7 +26,7 @@ def test_label_and_value_pairs_stack_below_480px():
     assert '<a class="title dash-pair"' in template and 'class="dash-value"' in template
 
 
-def test_where_our_money_stands_is_a_button_on_the_budget_page():
-    for path in ("templates/ledger/owner_budget.html", "templates/ledger/owner_finance.html"):
-        text = Path(path).read_text()
-        assert '<a class="btn secondary" href="{% url \'money_stands\' %}"' in text
+def test_where_our_money_stands_is_part_of_the_budget_page():
+    # Owner, 2026-11-30: one page "Budget and money" holds both parts.
+    text = Path("templates/ledger/budget_and_money.html").read_text()
+    assert '{% include "ledger/insights/_money_stands_body.html" %}' in text

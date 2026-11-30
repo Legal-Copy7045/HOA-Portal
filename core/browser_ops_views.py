@@ -141,6 +141,7 @@ def host_task_detail(request, pk):
             # EXP-002: what a kit restore would replace, for the approver.
             "replaces": kits.replacement_rows(task) if task.kind == Kind.RESTORE_KIT else [],
             "restore_problem": kits.restore_problem() if task.kind == Kind.RESTORE_KIT else "",
+            "kit_no_ids": kits.no_ids_warning(task) if task.kind == Kind.RESTORE_KIT else "",
         },
     )
 

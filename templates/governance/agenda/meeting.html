@@ -14,6 +14,7 @@
   </section>
   {% if can_prepare and m.status == "scheduled" %}<details class="panel" id="add-on-the-fly"><summary>Add an item to this meeting{% if started %} (at the meeting){% endif %}</summary><div class="panel-body">
     <form method="post" action="{% url 'board_agenda' %}" class="form-grid">{% csrf_token %}<input type="hidden" name="meeting" value="{{ m.pk }}">
+      {% if m.kind == "executive" %}<p class="help" data-testid="executive-private-only">An executive session takes private items only: a public item goes on an open board meeting.</p>{% endif %}
       {{ form.as_div }}
       {% if documents %}<div class="field"><label for="mt-docs">Documents from the library (optional)</label><select id="mt-docs" name="documents" multiple size="5">{% for d in documents %}<option value="{{ d.pk }}">{{ d.title }}</option>{% endfor %}</select></div>{% endif %}
       <div class="form-actions"><button type="submit">Add to this meeting</button></div></form></div></details>{% endif %}

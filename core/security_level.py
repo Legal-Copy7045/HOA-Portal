@@ -144,6 +144,10 @@ ALWAYS_TWO: tuple[str, ...] = (
     "ledger.books.basis)",
     "Starting the books where the historic import ends: the start and opening balances past "
     "their lock (owner, 2026-11-29, ledger.books.start_history)",
+    "Adjusting journal entries in the books and their reversals, approved by a board member "
+    "other than the one who entered them (ledger.books.adjustments)",
+    "Charging an association cost to an owner's account (a charge-back), approved by a second "
+    "board member (ledger.chargebacks)",
     "Lowering the security level itself",
     "Keeping fewer backups than the defaults (7 daily, 4 weekly, 12 monthly), then a 48-hour "
     "notice; never below 7 daily, 4 weekly and 3 monthly (core.backup_schedule)",
@@ -163,6 +167,12 @@ class SecurityLevelError(Exception):
 
 
 def current() -> str:
+    from core import request_cache
+
+    return request_cache.remember("security_level", _read_current)
+
+
+def _read_current() -> str:
     from core.models import SecurityLevelChange
 
     row = SecurityLevelChange.objects.order_by("-at", "-id").values_list("level", flat=True).first()

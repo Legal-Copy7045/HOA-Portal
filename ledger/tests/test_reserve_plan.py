@@ -428,13 +428,13 @@ def test_summary_is_on_budget_and_reserves(client, w):
     client.force_login(w["owner"])
     # Streamlining 2026-11-26: the summary is part of "Budget and reserves"
     # (owner_budget), no longer a Community info tile.
-    assert "Budget and reserves" in client.get(reverse("home")).content.decode()
+    assert "Budget and money" in client.get(reverse("home")).content.decode()
     page = client.get(reverse("community_info"), follow=True).content.decode()
     assert reverse("reserve_summary") not in page
     response = client.get(reverse("reserve_summary"))
     assert response.status_code == 302 and response["Location"] == reverse("owner_budget")
     page = client.get(reverse("owner_budget")).content.decode()
-    assert "<h1>Budget and reserves</h1>" in page and 'id="reserves"' in page
+    assert "<h1>Budget and money</h1>" in page and 'id="reserves"' in page
 
 
 def test_budget_and_reserves_shows_only_the_parts_switched_on(client, w):
@@ -443,7 +443,8 @@ def test_budget_and_reserves_shows_only_the_parts_switched_on(client, w):
     page = client.get(reverse("owner_budget")).content.decode()
     assert 'id="budget"' in page and 'id="reserves"' not in page
     features.set_feature("owner_budget", False, actor=w["board"])
-    assert client.get(reverse("owner_budget")).status_code == 404  # both off
+    features.set_feature("finance_insights", False, actor=w["board"])
+    assert client.get(reverse("owner_budget")).status_code == 404  # every part off
     features.set_feature("reserves", True, actor=w["board"])
     page = client.get(reverse("owner_budget")).content.decode()
     assert 'id="budget"' not in page and 'id="reserves"' in page

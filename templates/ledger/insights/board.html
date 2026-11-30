@@ -5,7 +5,7 @@
   <div class="crumbs">{% hub_crumb "finance_overview" %}Finance insights</div>
   <div class="page-head"><div><h1>Finance insights</h1>
     <p class="subtitle">Trends for the board: the budget through the seasons, collections, the reserve path, year over year, cost per home and cash runway.</p></div>
-    <div class="actions"><a class="btn secondary" href="{% url 'money_stands' %}{% if past %}?fy={{ fiscal_year }}{% endif %}">What owners see</a></div></div>
+    <div class="actions"><a class="btn secondary" href="{% url 'owner_budget' %}{% if past %}?fy={{ fiscal_year }}{% endif %}#money">What owners see</a></div></div>
   {% include "ledger/insights/_year_select.html" %}
   {% if sources.historic %}<div class="alert warning">{% icon "alert" %}<span>Figures up to {{ sources.historic_end|date:"F Y" }} are <strong>{{ unaudited|lower }}</strong> (<a href="{% url 'historic_import' %}">Historic data</a>); from {% if sources.live_start %}{{ sources.live_start|date:"F Y" }}{% else %}go-live{% endif %} they are the portal's books.</span></div>{% endif %}
   {% if basis_line %}<div class="alert {% if sources.mixed %}warning{% else %}info{% endif %}" id="basis-line">{% icon "info" %}<span>{{ basis_line }}</span></div>{% endif %}

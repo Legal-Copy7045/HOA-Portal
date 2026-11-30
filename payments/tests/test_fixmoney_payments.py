@@ -16,6 +16,7 @@ from community import services as community
 from community.models import Account, Person
 from community.tests.factories import make_member
 from core import my_items
+from core.policy import SYSTEM
 from core.scoping import system_access
 from ledger import allocation
 from ledger import services as ledger
@@ -244,7 +245,7 @@ def _charge(w, cents, on, desc):
         amount_cents=cents,
         description=desc,
         posted_on=on,
-        actor=w["board"],
+        actor=SYSTEM,
     )
 
 

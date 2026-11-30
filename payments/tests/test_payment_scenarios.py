@@ -17,6 +17,7 @@ from audit.models import AuditEvent
 from community import services as community
 from community.tests.factories import LotFactory, make_member
 from core.models import FeatureSetting
+from core.policy import SYSTEM
 from core.scoping import system_access
 from ledger import accounting as acc
 from ledger import allocation
@@ -72,7 +73,7 @@ def w(fake):
 
     def charge(cents, desc, on_lot=lot):
         return ledger.post_charge(
-            lot=on_lot, kind="other_charge", amount_cents=cents, description=desc, actor=board
+            lot=on_lot, kind="other_charge", amount_cents=cents, description=desc, actor=SYSTEM
         )
 
     c1, c2 = charge(10_000, "Pond fee"), charge(5_000, "Gate key")

@@ -1,0 +1,39 @@
+# Scenario packs for the accelerated simulation (release 0.54.0, D102): harder real-life
+# situations played on top of the base scenario, each with checks at every month end and at
+# the end of the run, picked with --scenario (sim.py, run.py). `match` runs over "<stage>:<check>".
+- feature: "Simulation scenario packs: chosen with --scenario (all by default, none, or names), each starting in its own month of an 18-month run, moved earlier in a shorter run or reported skipped; their checks recorded as pack.<name>.<check> at every month end and at the end"
+  since: "0.54"
+  docs: regression/README.md
+  match: ["^simulation:scenario pack: ", "^unit:regression/tests/test_simulation\\.py::test_(scenario_packs_are_chosen_by_name|every_pack_module_is_registered|a_pack_starts_in_its_month|the_year_end_pack_starts|the_stage_reports_each_pack|the_simulation_stage_passes_the_scenario)"]
+- feature: "Simulation month-end checks in every run: every money record audited at the moment it was written, and a cross-owner sample (another home's pages 403/404, its rows absent from scoped querysets, its account numbers absent from My account)"
+  since: "0.54"
+  docs: regression/README.md
+  match: ["^simulation:invariant: (money|scoping)\\.", "^unit:regression/tests/test_simulation\\.py::test_the_money_audit_watch_flags"]
+- feature: "Pack sale_in_collections: an owner in collections sells; the resale certificate states the balance, the seller's account closes and the buyer's starts clean, collections stop for the buyer, nothing of the seller's on the buyer's pages; a plan or letter from the seller's case after the sale is refused"
+  since: "0.54"
+  docs: regression/README.md
+  match: ["^simulation:invariant: pack\\.sale_in_collections\\.", "^simulation:probe refused: pack\\.sale_in_collections\\."]
+- feature: "Pack contested_election: nominations and a withdrawal, meeting-specific proxies (revoked, re-given, another meeting's), secret ballots never readable by name, certification by a non-candidate, a recount equal to the certified count, the elected seated; improper ballots and a candidate certifying refused"
+  since: "0.54"
+  docs: regression/README.md
+  match: ["^simulation:invariant: pack\\.contested_election\\.", "^simulation:probe refused: pack\\.contested_election\\."]
+- feature: "Pack special_assessment_plans: an owners' vote naming the assessment, a levy with vote, resolution and the rule's citation, every installment billed once per home, payment plans prepared and approved by two people, no late fee while a plan is kept, two plans completed and one defaulted"
+  since: "0.54"
+  docs: regression/README.md
+  match: ["^simulation:invariant: pack\\.special_assessment_plans\\."]
+- feature: "Pack claim_and_project: a storm claim, bids decided at a board meeting with the member whose home it touches recused, the settlement offer, a capital project from reserves, an invoice approved by two different members, the reserve transfer coded on both sides, the insurer's payment, project and claim closed; the recused member recording votes and an approver approving twice refused"
+  since: "0.54"
+  docs: regression/README.md
+  match: ["^simulation:invariant: pack\\.claim_and_project\\.", "^simulation:probe refused: pack\\.claim_and_project\\."]
+- feature: "Pack year_end: next year's budget adopted at an open board meeting before the year starts, December and the fiscal year closed in January, the reserve sweep proposed (or the reason why not), the owners' finance summary for the year, the 1120-H worksheet and the 60% test"
+  since: "0.54"
+  docs: regression/README.md
+  match: ["^simulation:invariant: pack\\.year_end\\."]
+- feature: "Pack board_turnover: a member's term ends mid-month; the seat ends the day after and the office with it, no board permission afterwards, the approval given while serving stays valid; a staff step on their own home and an approval after the term refused"
+  since: "0.54"
+  docs: regression/README.md
+  match: ["^simulation:invariant: pack\\.board_turnover\\.", "^simulation:probe refused: pack\\.board_turnover\\."]
+- feature: "Pack bank_noise: a duplicate bank row, a returned bank payment, a disputed card payment and a payout short at the bank are each flagged within days (never matched or rule-coded, reversed with a board item, a board item, the Stripe reconciliation), then corrected and every line handled"
+  since: "0.54"
+  docs: regression/README.md
+  match: ["^simulation:invariant: pack\\.bank_noise\\."]

@@ -12,7 +12,11 @@ SHORT_NAME_MAX = 24
 def short_name() -> str:
     try:
         from community.models import CommunityProfile
+        from core import request_cache
 
-        return (CommunityProfile.get().short_name or "").strip() or settings.SITE_NAME
+        return request_cache.remember(
+            "short_name",
+            lambda: (CommunityProfile.get().short_name or "").strip() or settings.SITE_NAME,
+        )
     except Exception:  # a subject line or a page never fails for its branding
         return settings.SITE_NAME

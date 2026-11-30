@@ -79,7 +79,7 @@ TOPICS: list[Topic] = [
         "deadlines.",
         ("arc.submit", "lot.view_own", "arc.view_all"),
         ("My ARC requests", "arc_list?mine=1"),
-        ("Architectural review", "arc_list"),
+        ("ARC review queue", "arc_list"),
     ),
     Topic(
         "violations",
@@ -165,7 +165,9 @@ def section_link(user, topic: Topic, request=None) -> tuple[str, str] | None:
         if not features.url_name_enabled(name.partition("?")[0], request):
             continue
         perm = menu_perms.get(name)
-        if perm not in (None, navigation.HUB) and not navigation.allowed(groups, perm):
+        if perm not in (None, navigation.HUB, navigation.SECTION_HUB) and not navigation.allowed(
+            groups, perm
+        ):
             continue
         url = _url(name)
         if url:
@@ -680,14 +682,20 @@ def render_text(body: str) -> str:
 
 
 def after_setup_url(user, request=None) -> str:
-    """Where the guided first sign-in ends: the welcome page once (when help
-    is on and this login may see it), else the dashboard. Never a blocking
-    step: the welcome page is an ordinary signed-in page with links."""
+    """Where the guided first sign-in ends: Getting started one step per
+    screen once (owner, 2026-11-30) for someone with a checklist, the welcome
+    page once for anyone else who may see help, else the dashboard. Never a
+    blocking step: every screen is an ordinary signed-in page with links.
+    A step opened from the flow (the notices choice) goes back to it."""
     import datetime
 
     from django.utils import timezone
 
     from community import checklist
+
+    back = checklist.flow_return(request)
+    if back:
+        return back
 
     joined = getattr(user, "date_joined", None)
     # Only for a login made recently (the checklist's window, at least 30
@@ -701,6 +709,8 @@ def after_setup_url(user, request=None) -> str:
         and policy.can(user, "help.view")
         and not checklist.welcome_seen(user)
     ):
+        if checklist.for_user(user, request) is not None:
+            return reverse("getting_started_flow")
         return reverse("welcome")
     return reverse("home")
 
@@ -714,7 +724,8 @@ SECTION_DESCRIPTIONS = {
     "My history": "Your own records from when you owned a home here.",
     "Community": "News, the calendar, voting, documents and the budget, for everyone here.",
     "Association": "The board's work on owners' requests, reviews, notices and homes.",
-    "Maintenance": "Work orders, vendors and contracts.",
+    "Publish and decide": "The board agenda, votes and elections, and what the board publishes.",
+    "Property and vendors": "Work orders, vendors and contracts.",
     "Finance": "Owner accounts, invoices, collections, budgets and reports.",
     "Admin": "The portal itself: status, server tasks and settings.",
 }
@@ -723,7 +734,8 @@ SECTION_DESCRIPTIONS = {
 PAGE_DESCRIPTIONS = {
     "home": "To-dos first, then your balance, news and what's coming up.",
     "my_items": "Everything waiting on you, grouped by area.",
-    "help": "How the portal works, and how to ask the board.",
+    "help": "Getting started, the welcome page, frequently asked questions, who can do "
+    "what, how the portal works, and how to ask the board.",
     "my_lot": "Your home and the people on your account.",
     "my_account": "Your statement, balance, charges and payments.",
     "arc_list?mine=1": "Asking to change the outside of your home, and neighbors' projects.",
@@ -737,8 +749,9 @@ PAGE_DESCRIPTIONS = {
     "voting": "Formal votes, board elections and surveys.",
     "documents": "The Declaration, bylaws, rules, minutes and forms.",
     "resolutions": "Board resolutions and the policies in force.",
-    "owner_budget": "This year's budget and the reserve plan's summary.",
-    "community_info": "Frequently asked questions, the board and committees, the directory.",
+    "owner_budget": "The budget with what was spent so far, the reserves, and where the "
+    "association's money stands, in charts.",
+    "community_info": "The board and committees, and the owner directory.",
     "reservations": "Booking the community's common areas.",
     "vendor_reviews": "Neighbors' reviews of businesses they hired for their own homes.",
     "vendor_review_moderation": "New reviews, edits and reports waiting for a board member.",
@@ -751,6 +764,10 @@ PAGE_DESCRIPTIONS = {
     "lot_list": "Every home and its owners; sign-ups.",
     "paper_mail": "Official notices by post for owners who get paper.",
     "work_orders": "Maintenance jobs for vendors.",
+    # D145: the work sections' overviews.
+    "association_hub": "Every Association page, with what waits on you in each.",
+    "publish_hub": "Every page for publishing and deciding, the yearly ones too.",
+    "property_hub": "Every page for the property and its vendors.",
     "vendors": "The association's suppliers.",
     "contracts": "Vendor contracts and renewal dates.",
     "ledger_home": "Every home's account and balance.",
@@ -773,9 +790,10 @@ def menu_guide(request) -> list[dict]:
     line: the "What's where" part of the Help page."""
     nav = getattr(request, "_help_nav", None)
     if nav is None:
-        from core import navigation
+        from core import nav_labels, navigation, policy
 
         nav = navigation.build(request)
+        nav_labels.apply(nav, policy.roles_for(request.user).groups)
     out = []
     for section in nav["sections"]:
         out.append(

@@ -2,8 +2,8 @@
 {% load portal %}
 {% block title %}Settings · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  {# The board's Settings: the editors its steps do not contain as tiles first (WD-019), then Community setup with the next step and every step folded (WT-004). #}
-  <div class="page-head"><div><h1>Settings</h1><p class="subtitle">Community setup walks the board through every decision the portal needs, one step at a time: the community's details, the monthly {% term "term" %}, late fees, payments, notices, reviews, features, people and the server. Each step shows today's values, so it can be run again at any time, and any step opens on its own.</p></div></div>
+  {# The board's Settings: the editors its steps do not contain and Community settings (every rule, WD-001 of 0.53.0) as tiles first (WD-019), then Community setup with the next step and every step folded (WT-004). #}
+  <div class="page-head"><div><h1>Settings</h1><p class="subtitle">Change one thing on its own page, or read every rule with its citation in Community settings. Community setup walks the board through every decision the portal needs, one step at a time: the community's details, the monthly {% term "term" %}, late fees, payments, notices, reviews, features, people and the server. Each step shows today's values, so it can be run again at any time, and any step opens on its own.</p></div></div>
 
   {% if links %}
   <section aria-labelledby="change-one-h"><h2 id="change-one-h">Change one thing</h2>
@@ -33,8 +33,6 @@
       {% if s.state == "completed" %}<span class="status tone-success">Done</span>{% elif s.state == "skipped" %}<span class="status tone-warning">Skipped</span>{% elif run and not finished %}<span class="status tone-neutral">Not yet</span>{% endif %}
     </li>{% endfor %}</ol>
     </details>
-    {# The same rules as the steps, on one page (not a second tile, WT-002). #}
-    <p class="small muted" id="all-rules">Every rule from these steps is also listed on one page, with its citation: <a href="{% url 'community_settings' %}">Community settings</a>.</p>
   </section>
 
 {% endblock %}

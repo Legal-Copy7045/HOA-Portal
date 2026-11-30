@@ -50,8 +50,8 @@ def test_board_badge_only_on_work_section_pages_for_every_role(client, board):
                 if page.status_code != 200:
                     continue
                 has = BADGE in page.content.decode()
-                # Board tools repeat shared pages: the page itself is the same page.
-                if has != section["work"] and section["title"] != "Board tools":
+                # Publish and decide repeats shared pages: the page itself is the same page.
+                if has != section["work"] and section["title"] != "Publish and decide":
                     wrong.append((role, item["label"], has))
     assert not wrong, wrong
 
@@ -87,8 +87,8 @@ def test_work_sections_sit_under_one_board_heading(client, board):
     nav = response.context["nav"]
     assert [s["title"] for s in nav["work_sections"]] == [
         "Association",
-        "Board tools",
-        "Maintenance",
+        "Publish and decide",
+        "Property and vendors",
         "Finance",
         "Admin",
     ]
@@ -98,7 +98,7 @@ def test_work_sections_sit_under_one_board_heading(client, board):
     heading = '<div class="nav-work-heading" id="nav-work-h">Board</div>'
     assert heading in html
     work = html.split(heading)[1]
-    for title in ("Association", "Board tools", "Maintenance", "Finance", "Admin"):
+    for title in ("Association", "Publish and decide", "Property and vendors", "Finance", "Admin"):
         assert f"<span>{title}</span>" in work
     assert "<span>My home</span>" not in html.split('id="sidebar"')[1].split("</aside>")[0]
     client.force_login(make_member(roles=[Role.AUDITOR]))
@@ -345,7 +345,7 @@ def test_manager_reaches_paper_mail_settings_from_paper_mail(client):
     client.force_login(manager)
     response = client.get(reverse("paper_mail_settings"))
     current = [i["label"] for _s, i in _entries(response) if i["current"]]
-    assert current == ["Paper mail"]
+    assert current == ["Association overview"]  # Paper mail is on the overview (D145)
     item = next(i for _s, i in _entries(response) if i["label"] == "Community settings")
     assert item["url"] == reverse("community_settings")
 

@@ -158,16 +158,45 @@ jobs:
       - run: pip install --require-hashes -r requirements/base.txt -r requirements/dev.txt
       - name: Create database roles
         run: bash docker/postgres/init-roles.sh
-      - name: Throwaway database, so skip durability
+      # The service container's log is printed when the job ends; the suite's
+      # expected refusals (append-only triggers, runtime-role grants) would fill
+      # it with ERROR lines and push pytest's summary out of sight (0.54.0), so
+      # the server logs FATAL and worse only.
+      - name: Throwaway database, so skip durability and quiet the server log
         run: |
           psql -U postgres -c "ALTER SYSTEM SET fsync = off" \
             -c "ALTER SYSTEM SET synchronous_commit = off" \
-            -c "ALTER SYSTEM SET full_page_writes = off" -c "SELECT pg_reload_conf()"
+            -c "ALTER SYSTEM SET full_page_writes = off" \
+            -c "ALTER SYSTEM SET log_min_messages = fatal" \
+            -c "ALTER SYSTEM SET log_min_error_statement = fatal" -c "SELECT pg_reload_conf()"
       - name: Missing migrations
         if: matrix.shard == 0
         run: python manage.py makemigrations --check --dry-run --settings=core.settings.test
+      # -rfE: the short summary lists only failures and errors; the next step
+      # repeats it (and the final counts) at the end of the log and in the
+      # run summary, so a failing test is readable without scrolling.
       - name: pytest
-        run: pytest -p no:cacheprovider --shard ${{ matrix.shard }}/2
+        shell: bash
+        run: |
+          set -o pipefail
+          pytest -p no:cacheprovider -rfE --shard ${{ matrix.shard }}/2 2>&1 | tee pytest-output.txt
+      - name: Test summary
+        if: always()
+        shell: bash
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          [ -f pytest-output.txt ] || exit 0
+          {
+            echo "### Test shard $SHARD"
+            echo '```'
+            if grep -q "short test summary info" pytest-output.txt; then
+              sed -n '/short test summary info/,$p' pytest-output.txt | tail -n 300
+            else
+              tail -n 1 pytest-output.txt
+            fi
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
   # One "test" line for people reading the run, green only when every shard is
   # (ci-result is the required check; this one is kept for its familiar name).

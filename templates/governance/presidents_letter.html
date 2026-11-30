@@ -2,7 +2,7 @@
 {% load portal %}
 {% block title %}President's letter {{ letter.fiscal_year }} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="crumbs">{% hub_crumb "finance_overview" %}<a href="{% url 'presidents_letters' %}">President's letter</a> / {{ letter.fiscal_year }}</div>
+  <div class="crumbs">{% hub_crumb "publish_hub" %}<a href="{% url 'presidents_letters' %}">President's letter</a> / {{ letter.fiscal_year }}</div>
   <div class="page-head"><div><h1>President's letter</h1>
     <p class="subtitle">Fiscal year {{ letter.fiscal_year }} in review · <span class="status">{{ letter.get_state_display }}</span>{% if not year_closed %} · <span class="status tone-warning">year not closed in the books</span>{% endif %}</p></div>
     {% if letter.body %}<div class="actions"><a class="btn secondary" href="{% url 'presidents_letter_pdf' letter.pk %}">{% icon "download" %} {% if published %}PDF{% else %}Print preview (PDF){% endif %}</a></div>{% endif %}

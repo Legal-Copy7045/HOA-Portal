@@ -28,6 +28,28 @@ from core.site_name import short_name
 from payments.models import AutopayAttempt, CheckoutState, PendingCheckout
 
 
+def _on_current_account(rows, lot_id: int):
+    """Bank payments still processing on this home's current account (the
+    one selection for My account and the year-ahead limit)."""
+    from ledger.accounts import current_account_id
+
+    account_id = current_account_id(lot_id)
+    rows = rows.filter(lot_id=lot_id, state=CheckoutState.PROCESSING)
+    return rows.filter(account_id=account_id) if account_id else rows.filter(account__isnull=True)
+
+
+def one_time_processing_cents(lot_id: int) -> int:
+    """What the account's one-time bank payments still processing will pay
+    (their base, never the fee): money already on its way, which the
+    year-ahead limit counts like credit (0.53.0 full check). Automatic
+    payments are left out. A sum for the limit only, never shown per payer."""
+    rows = _on_current_account(PendingCheckout.objects.unscoped("year-ahead limit"), lot_id)
+    automatic = AutopayAttempt.objects.filter(checkout_id__in=rows.values("pk")).values(
+        "checkout_id"
+    )
+    return sum(rows.exclude(pk__in=automatic).values_list("base_cents", flat=True))
+
+
 def processing(user, lot_id: int, since=None) -> list[dict]:
     """Bank payments still processing on this home's current account, for a
     person who sees the account (the caller checks that, as My account does:
@@ -35,13 +57,7 @@ def processing(user, lot_id: int, since=None) -> list[dict]:
     account, in the viewer's own time, like the receipts beside them
     (SEC-001): a buyer never sees the seller's payment, nor the seller the
     buyer's. Automatic bank payments are included."""
-    from ledger.accounts import current_account_id
-
-    account_id = current_account_id(lot_id)
-    rows = PendingCheckout.objects.for_user(user).filter(
-        lot_id=lot_id, state=CheckoutState.PROCESSING
-    )
-    rows = rows.filter(account_id=account_id) if account_id else rows.filter(account__isnull=True)
+    rows = _on_current_account(PendingCheckout.objects.for_user(user), lot_id)
     if since:
         rows = rows.filter(created_at__date__gte=since)
     rows = list(rows.order_by("created_at", "id")[:12])

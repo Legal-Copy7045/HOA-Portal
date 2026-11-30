@@ -222,7 +222,7 @@ def test_board_viewer_gets_no_checklist(client, w):
     client.force_login(w["reviewer"])
     page = client.get(reverse("arc_detail", args=[w["req"].pk])).content.decode()
     assert "Get your request ready" not in page
-    assert "Architectural review</a> / Request #" in page
+    assert "ARC review queue</a> / Request #" in page
 
 
 def test_blocked_step_is_shown_with_its_reason(client, w):

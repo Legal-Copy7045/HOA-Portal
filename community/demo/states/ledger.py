@@ -43,7 +43,11 @@ def seed(c) -> None:
     manager, pres, treas = (c.u(k) for k in ("manager", "president", "treasurer"))
     lots = c.lots
 
-    # Arrears for the collection cases: a repair charge from 75 days ago.
+    # Arrears for the collection cases: a repair charged back 75 days ago
+    # (posted as the system here; on the site a charge-back is two board
+    # members' decision, ledger.chargebacks).
+    from core.policy import SYSTEM
+
     for n in CASES:
         if n == 15:
             continue  # already behind on assessments
@@ -53,7 +57,7 @@ def seed(c) -> None:
             amount_cents=32500,
             description="Curb and driveway apron repair (demo)",
             posted_on=c.days(-75),
-            actor=manager,
+            actor=SYSTEM,
         )
     # Late fees for last month's unpaid assessments (lots 15 and 27).
     last = c.t.replace(day=1) - datetime.timedelta(days=1)
@@ -61,17 +65,23 @@ def seed(c) -> None:
         ledger.post_late_fees(year=last.year, month=last.month, actor=treas)
 
     # A goodwill credit, and a charge posted by mistake then reversed.
-    ledger.post_credit(
+    # The manager's credit is a proposal a board member approves (D146 addendum B).
+    from core import conflicts
+    from ledger import charge_reversals
+
+    goodwill = charge_reversals.propose_credit(
         lot=lots[33],
         amount_cents=1500,
-        description="Missed trash pickup credit (demo)",
+        reason="Missed trash pickup credit (demo)",
         actor=manager,
     )
+    approver = pres if conflicts.own_matter(treas, lots[33]) else treas
+    charge_reversals.approve(goodwill, actor=approver)
     wrong = ledger.post_charge(
         lot=lots[34],
-        kind="other_charge",
+        kind="resale_fee",
         amount_cents=4500,
-        description="Gate remote (posted to the wrong home) (demo)",
+        description="Resale certificate fee (posted to the wrong home) (demo)",
         actor=manager,
     )
     ledger.reverse_entry(wrong, reason="Wrong home (demo).", actor=manager)

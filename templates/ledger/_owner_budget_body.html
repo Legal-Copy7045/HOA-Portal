@@ -1,11 +1,4 @@
-{% extends "base.html" %}
-{% load portal %}
-{% block title %}Budget and reserves · {{ SHORT_NAME }}{% endblock %}
-{% block content %}
-  <div class="page-head"><div><h1>Budget and reserves</h1>
-    <p class="subtitle">{% if historic_summary %}FY{{ fiscal_year }} budget from the imported history: {{ unaudited|lower }}.{% elif budget %}{{ budget }} · {% if budget.status == "adopted" %}Adopted by the board on {{ budget.adopted_on|date:"F j, Y" }}.{% else %}Proposed by the board: owners may comment before it is adopted.{% endif %}{% else %}What the association plans to spend this year, and what it saves for big replacements.{% endif %}</p></div></div>
-  {% if money_stands %}<section class="card"><p>{% icon "chart" %} The association's money in charts and plain words, with the years before the portal.</p><p><a class="btn secondary" href="{% url 'money_stands' %}" data-testid="money-stands-link">Where our money stands</a></p></section>{% endif %}
-  {% include "ledger/insights/_year_select.html" %}
+{% load portal %}{# Budget and money (owner, 2026-11-30): the budget, the reserve plan's summary and the annual accounting, each while its feature is on. #}
   {% if show_budget %}
   <section id="budget" aria-labelledby="budget-h">
     <h2 id="budget-h">Budget</h2>
@@ -51,4 +44,3 @@
     <div class="table-wrap"><table class="stack-sm"><thead><tr><th>Fiscal year</th><th class="num">Income</th><th class="num">Expenditures</th><th class="num">Reserves</th><th class="num">Excess (deficit)</th></tr></thead><tbody>
     {% for a in annual_accounting %}<tr><td class="cell-title">{{ a.fiscal_year }}</td><td class="num" data-label="Income">{{ a.income_cents|cents }}</td><td class="num" data-label="Expenditures">{{ a.expenditures_cents|cents }}</td><td class="num" data-label="Reserves">{{ a.reserves_cents|cents }}</td><td class="num" data-label="Excess (deficit)">{{ a.net_cents|cents }}</td></tr>{% endfor %}
     </tbody></table></div></section>{% endif %}
-{% endblock %}

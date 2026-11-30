@@ -93,6 +93,10 @@ OWN_ACCOUNT = {
     # The statement's "Pay online" QR code (D43): opens the signed-in login's
     # own home only; a hint for another home is ignored.
     "pay_start",
+    # Getting started one step per screen (owner, 2026-11-30): the signed-in
+    # login's own steps; the key names a step, never a record.
+    "getting_started_step",
+    "getting_started_go",
 }
 # Text from board-only or other-lot fixtures that must never reach owner A.
 BOARD_ONLY_MARKERS = (
@@ -146,13 +150,14 @@ MEMBER_PAGES = {
     # a signing unless the copy or its ID matches.
     "signature_verify",
     # Reserve plan (reserves): the adopted plan's summary (now a redirect to
-    # Budget and reserves, streamlining).
+    # Budget and money, streamlining).
     "reserve_summary",
     # Owner help (D73): Help, Welcome, Getting started (the signed-in login's
     # own steps only) and Ask the board (opens the login's own new request).
     "help",
     "welcome",
     "getting_started",
+    "getting_started_flow",
     "ask_board",
     # Capital projects shared with owners (D83): title, status, budget and
     # spent only (ledger/tests/test_finance_options.py checks the rest).
@@ -167,8 +172,9 @@ MEMBER_PAGES = {
     "meetings_archive",
     "archive_resolutions",
     "my_topic_requests",
-    # Where our money stands (D130): association totals only, nothing per
-    # home (ledger/tests/test_finance_insights.py checks the rest).
+    # Where our money stands (D130): now a permanent redirect to Budget and
+    # money (owner_budget, owner 2026-11-30), association totals only
+    # (ledger/tests/test_budget_and_money.py checks the rest).
     "money_stands",
     # Community vendor reviews (D140): approved reviews are community-wide; a
     # resident's own list holds only their own (tests/test_vendor_reviews.py).
@@ -217,6 +223,10 @@ PROTECTED = {
     "lot_transfer": ("POST", "lot"),
     "my_items": ("GET", None),
     "settings_hub": ("GET", None),
+    # D145: the work sections' overviews (board and staff only).
+    "association_hub": ("GET", None),
+    "publish_hub": ("GET", None),
+    "property_hub": ("GET", None),
     "finance_more": ("GET", None),
     "finance_overview": ("GET", None),
     "proxy_grant": ("POST", "executive_meeting"),
@@ -459,6 +469,10 @@ PROTECTED = {
     "record_payments": ("GET", None),
     "lot_ledger": ("GET", "lot"),
     "lot_ledger_action": ("POST", "lot"),
+    # Charge-backs (0.54.0): board pages; owners are refused before any lookup.
+    "lot_chargeback": ("GET", "lot"),
+    "chargeback_detail": ("GET", None),
+    "chargeback_file": ("GET", None),
     "lot_statement_pdf": ("GET", "lot"),
     "lot_notice_pdf": ("GET", "lot"),
     "letters_settings": ("GET", None),
@@ -620,6 +634,10 @@ PROTECTED = {
     "year_end_package": ("GET", None),
     # The official reporting basis (D138): statement readers see it, the board changes it.
     "books_basis": ("GET", None),
+    # Adjusting journal entries (0.54.0): books readers only.
+    "journal_entries": ("GET", None),
+    "journal_entry": ("GET", None),
+    "journal_entry_file": ("GET", None),
     "tax_worksheet": ("GET", None),
     "tax_download": ("GET", None),
     # Finance options (D80-D85): board, manager and auditor pages only (each
@@ -677,6 +695,13 @@ PROTECTED = {
     "budget_versions": ("GET", "budget"),
     "reserve_minimum_action": ("POST", None),
     "accounting_lines": ("POST", None),
+    # The chart of accounts and the general ledger (0.54.0): board, manager and
+    # auditor read; the board changes the chart. Owners get 403
+    # (ledger/tests/test_chart_of_accounts.py).
+    "chart_of_accounts": ("POST", None),
+    "general_ledger": ("GET", None),
+    "general_ledger_csv": ("GET", None),
+    "budget_prepare_historic": ("POST", None),
     # The President's letter (D128): board pages only; owners read the
     # published letter in Documents and on their dashboard.
     "presidents_letters": ("GET", None),
@@ -905,7 +930,11 @@ def world():
         from ledger import services as ledger
 
         ledger.post_charge(
-            lot=lot_b, kind="other_charge", amount_cents=5000, description="Lot B fine", actor=board
+            lot=lot_b,
+            kind="other_charge",
+            amount_cents=5000,
+            description="Lot B fine",
+            actor=SYSTEM,
         )
         collection = ledger.open_case(lot=lot_b, actor=board)
         budget = ledger.create_budget(fiscal_year=2027, actor=board)
@@ -1155,7 +1184,7 @@ def world():
         actor=board,
     )
     ledger.post_charge(
-        lot=lot_b, kind="other_charge", amount_cents=5000, description="Lot B fee", actor=board
+        lot=lot_b, kind="other_charge", amount_cents=5000, description="Lot B fee", actor=SYSTEM
     )
     plan_total = payment_plans.covered_charges(collection)[1]
     plan_b = payment_plans.prepare(
@@ -1410,6 +1439,10 @@ def _url(name, key, targets):
         kwargs["kind"] = "statement"
     elif name == "lot_notice_pdf" or name == "collection_notice_pdf":
         kwargs["kind"] = "first"
+    elif name in ("chargeback_detail", "journal_entry"):
+        kwargs = {"pk": 1}
+    elif name in ("chargeback_file", "journal_entry_file"):
+        kwargs = {"pk": 1, "file_id": 1}
     elif name == "accounting_1099":
         kwargs = {"year": 2026}
     elif name == "my_history_statement_pdf":
@@ -1476,7 +1509,7 @@ def _url(name, key, targets):
         kwargs["action"] = "withdraw"
     elif name == "delayed_action":
         kwargs = {"pk": 1, "decision": "cancel"}
-    elif name == "historic_budget":
+    elif name in ("historic_budget", "budget_prepare_historic"):
         kwargs = {"fiscal_year": 2025}
     return reverse(name, kwargs=kwargs)
 

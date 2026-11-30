@@ -263,7 +263,7 @@ host_task_store_kit() {
 # rotate_agent_key: a new key for sealed input (EXP-004), once a sealed task
 # has run (the marker) and no other request still holds input sealed to the
 # old key (a request waiting for its approval or its token keeps it until it
-# is decided). Made beside the old key and moved over it; publish_agent_key
+# is decided; only open requests count, never a finished or refused row). Made beside the old key and moved over it; publish_agent_key
 # publishes the new public half. Input sealed in the moment between the
 # check and the move cannot be opened and is refused ("ask again"): it fails
 # closed. The key file is never in a host backup (backup.sh copies only the
@@ -272,7 +272,8 @@ rotate_agent_key() {
   local waiting
   [ -f "$HOST_AGENT_KEY.rotate" ] || return 0
   waiting="$(psql_run 2>/dev/null <<'SQL'
-SELECT count(*) FROM core_hosttask WHERE sealed_input <> '';
+SELECT count(*) FROM core_hosttask WHERE sealed_input <> ''
+   AND state IN ('approval', 'scheduled', 'input', 'requested', 'running');
 SQL
 )" || return 0
   [ "$waiting" = 0 ] || return 0
@@ -455,12 +456,18 @@ host_task_error_line() {
 
 # host_task_finish <id> <state> <summary> <tail>: record the outcome. A
 # reseed that failed half-way may have left no table to write to; the full
-# output is in $HOST_TASK_LOG either way.
+# output is in $HOST_TASK_LOG either way. A finished task holds no sealed
+# input, and only a kit that was made (succeeded) keeps its payload until it
+# is downloaded: a refused or failed task's typed passphrase and uploaded kit
+# never stay in the database or its backups (0.53.0 full check), and a
+# refused row never holds up replacing the sealing key (rotate_agent_key).
 host_task_finish() {
   psql_run -v id="$1" -v state="$2" -v summary="$3" -v tail="$4" >/dev/null <<'SQL' \
     || echo "Could not record the result of server task #$1 (see $HOST_TASK_LOG)." >&2
 UPDATE core_hosttask
-   SET state = :'state', finished_at = now(), summary = :'summary', output_tail = :'tail'
+   SET state = :'state', finished_at = now(), summary = :'summary', output_tail = :'tail',
+       sealed_input = '',
+       payload = CASE WHEN :'state' = 'succeeded' THEN payload ELSE '' END
  WHERE id = :'id'::bigint AND state = 'running';
 SQL
 }
@@ -514,7 +521,7 @@ SQL
   # (the agent was stopped or the VM restarted).
   psql_run >/dev/null <<'SQL'
 UPDATE core_hosttask
-   SET state = 'failed', finished_at = now(),
+   SET state = 'failed', finished_at = now(), sealed_input = '', payload = '',
        summary = 'Interrupted: the server agent stopped before the task finished.'
  WHERE state = 'running';
 SQL

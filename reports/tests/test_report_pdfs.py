@@ -13,6 +13,7 @@ from audit.models import AuditEvent
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core import report_pdf
+from core.policy import SYSTEM
 from ledger import services as ledger
 from operations import services as ops
 from operations.models import ExpenseCategory, Vendor
@@ -41,7 +42,7 @@ def data():
     lot = LotFactory()
     make_member(lots=[lot])
     ledger.post_charge(
-        lot=lot, kind="other_charge", amount_cents=2500, description="Gate", actor=board
+        lot=lot, kind="other_charge", amount_cents=2500, description="Gate", actor=SYSTEM
     )
     manager = make_member(roles=[Role.MANAGER])
     vendor = Vendor.objects.create(name="Pond Pros (demo)")
@@ -207,7 +208,7 @@ def test_wide_reports_are_landscape(client, data):
 def test_text_that_could_break_a_pdf_is_escaped(client, data):
     lot = LotFactory(street_address=") Tj (evil) Tj \\")
     ledger.post_charge(
-        lot=lot, kind="other_charge", amount_cents=100, description="x", actor=data["board"]
+        lot=lot, kind="other_charge", amount_cents=100, description="x", actor=SYSTEM
     )
     body = get_pdf(client, "ar_aging", data["board"]).content
     assert body.startswith(b"%PDF")

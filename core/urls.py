@@ -129,6 +129,15 @@ urlpatterns = [
     path("demo/switch/", demo_mode.switch, name="demo_switch"),
     path("demo/switch-back/", demo_mode.switch_back, name="demo_switch_back"),
     path("community-info/", hub_views.community_info, name="community_info"),
+    # D145: the work sections' overviews.
+    path(
+        "board/association/",
+        hub_views.section_hub,
+        {"hub": "association_hub"},
+        name="association_hub",
+    ),
+    path("board/publish/", hub_views.section_hub, {"hub": "publish_hub"}, name="publish_hub"),
+    path("board/property/", hub_views.section_hub, {"hub": "property_hub"}, name="property_hub"),
     path("finance/more/", hub_views.finance_more, name="finance_more"),
     re_path(
         r"^follow-up/(?P<kind>violation|collection|work_order)/(?P<pk>[0-9]+)/$",

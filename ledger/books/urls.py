@@ -1,6 +1,6 @@
 from django.urls import path
 
-from ledger.books import views
+from ledger.books import views, views_journal
 
 urlpatterns = [
     path("finance/close/", views.books_close, name="books_close"),
@@ -22,6 +22,14 @@ urlpatterns = [
         name="books_start_from_history",
     ),
     path("finance/accounting/books/categories/", views.books_coding, name="books_coding"),
+    # Adjusting journal entries (0.54.0): Finance → Accounting → Journal entries.
+    path("finance/accounting/journal/", views_journal.journal_entries, name="journal_entries"),
+    path("finance/accounting/journal/<int:pk>/", views_journal.journal_entry, name="journal_entry"),
+    path(
+        "finance/accounting/journal/<int:pk>/file/<int:file_id>/",
+        views_journal.journal_entry_file,
+        name="journal_entry_file",
+    ),
     path(
         "finance/accounting/quickbooks.csv",
         views.accounting_quickbooks,

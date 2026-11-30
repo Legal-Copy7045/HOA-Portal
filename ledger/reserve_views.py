@@ -168,6 +168,7 @@ def _render_plan(request, *, settings_form=None, component_form=None):
             "result": result,
             # The years that matter (WT-036): a replacement due or below zero.
             "key_years": [r for r in result.rows if r.expense_cents or r.negative],
+            "replacements_cents": sum(r.expense_cents or 0 for r in result.rows),
             "balance": balance,
             "inflation": _percent_text(plan.inflation_bp),
             "interest": _percent_text(plan.interest_bp),
@@ -316,7 +317,7 @@ def reserve_export(request):
 
 @login_required
 def reserve_summary(request):
-    """The old Reserve plan summary page: now part of Budget and reserves."""
+    """The old Reserve plan summary page: now part of Budget and money."""
     policy.require(request.user, "reserves.view_summary")
     return redirect("owner_budget")
 

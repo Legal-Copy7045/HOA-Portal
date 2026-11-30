@@ -178,9 +178,8 @@ def test_cashflow_and_owner_finance_use_the_books_once_a_month_is_closed(w):  # 
     assert (opening.operating, opening.reserve) == (48500, 550125)
     funds = owner_finance.fund_balances(today)
     assert funds.closed is True and funds.as_of == OCT_END
-    bs = statements.balance_sheet(OCT_END)["funds"]
-    assert funds.operating == bs["operating"]["fund_balance"]
-    assert funds.reserve == bs["reserve"]["fund_balance"]
+    # Cash, the forecast's measure, on both sides of the close (0.53.0 full check).
+    assert (funds.operating, funds.reserve) == (opening.operating, opening.reserve)
 
 
 def test_books_off_keeps_the_interim_figures(w):  # noqa: F811

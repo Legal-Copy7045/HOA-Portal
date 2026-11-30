@@ -1,0 +1,27 @@
+# 0.54.0 (part 3): the Finance overview in plain words, the President's letter
+# under the board's publishing tools, the 0.53.0 walkthrough fixes and the CI
+# log's test summary. `match` runs over "<stage>:<check>".
+- feature: "Finance overview in plain words: In the bank, What owners owe us, What we owe and How the year is going first, each with a short sentence and figures linking to their detail pages (approved bills not yet paid, bills waiting for approval, pay-backs; money in, spending and the reserve contribution against the budget so far, and what is left with its working); every former card is still on the page"
+  since: "0.54"
+  match: ["^unit:core/tests/test_fixes_054_fo\\.py::test_overview_reads_as_four_questions_first", "^unit:core/tests/test_fixes_054_fo\\.py::test_every_former_card_target_is_still_on_the_overview", "^unit:core/tests/test_fixes_054_fo\\.py::test_each_figure_links_to_its_detail_page", "^unit:core/tests/test_fixes_054_fo\\.py::test_we_owe_counts_approved_unpaid_bills", "^unit:core/tests/test_fixes_054_fo\\.py::test_year_so_far_shows_its_working", "^unit:core/tests/test_fixes_054_fo\\.py::test_owners_and_arc_reviewers_still_cannot_open_the_overview", "^unit:core/tests/test_fixes_054_fo\\.py::test_the_auditor_sees_figures"]
+- feature: "The President's letter left Finance: its own menu or overview place with the board's publishing tools, breadcrumbs without the Finance overview, its My items under its own name"
+  since: "0.54"
+  match: ["^unit:core/tests/test_fixes_054_fo\\.py::test_presidents_letter_"]
+- feature: "No link to a page the role cannot open (a sysadmin with no home: no FAQ or Announcements links); the 403 page says who may open the page and offers Back to the dashboard (WD-003, WP-011)"
+  since: "0.54"
+  match: ["^unit:core/tests/test_fixes_054_fo\\.py::test_sysadmin_is_not_offered_community_pages", "^unit:core/tests/test_fixes_054_fo\\.py::test_the_403_page_says_who", "^unit:core/tests/test_fixes_054_fo\\.py::test_who_can_words"]
+- feature: "The fresh second-factor check for a server task names the task (Confirm it's you to restart the server) with Cancel back to Server tasks; the words come only from a fixed table (WD-017)"
+  since: "0.54"
+  match: ["^unit:core/tests/test_fixes_054_fo\\.py::test_reauth_"]
+- feature: "Phone header: the full site name fits at 390 px beside the Homeowner or Board chip, never an ellipsis (WP-012)"
+  since: "0.54"
+  match: ["^unit:core/tests/test_fixes_054_fo\\.py::test_phone_header_fits"]
+- feature: "Owner menu: My requests in My home, Votes and meetings (WD-004); What you owe has a primary Pay now to My account's Make a payment panel (WP-014)"
+  since: "0.54"
+  match: ["^unit:core/tests/test_fixes_054_fo\\.py::test_my_requests_is_in_my_home", "^unit:core/tests/test_fixes_054_fo\\.py::test_what_you_owe_has_a_pay_now", "^unit:core/tests/test_fixes_054_fo\\.py::test_pay_now_needs"]
+- feature: "No two entries of one role's menu share an icon (WD-015); a section heading counts each waiting item once and never reads less than an entry's bubble, the Finance overview's included (WD-014)"
+  since: "0.54"
+  match: ["^unit:core/tests/test_fixes_054_fo\\.py::test_no_two_entries_in_one_menu_share_an_icon", "^unit:core/tests/test_fixes_054_fo\\.py::test_finance_heading_never_reads_less", "^unit:core/tests/test_fixes_054_fo\\.py::test_section_total_is_the_sum"]
+- feature: "CI test shards print pytest's short summary (failures and errors) and the final counts at the end of the log and in the run summary; the Postgres service logs FATAL only"
+  since: "0.54"
+  match: ["^unit:core/tests/test_fixes_054_fo\\.py::test_ci_prints_the_short_summary"]

@@ -38,7 +38,9 @@ const WIDTHS = {
 };
 // Downloads (with or without a query string) are not pages; same list as pages.js.
 // /help/ask/ is the "Ask the board" shortcut: it forwards to a new owner request by design (D73).
-const SKIP = [/logout/, /\/help\/ask\//, /\/ops\/status\/keys\/.+/, /\/ops\/status\/restart\//, /\/ops\/tasks\/restore\//, /\/receipts\//, /\.(pdf|ics|csv|xlsx|zip)(\?|$)/, /\/zip\/?$/, /format=(csv|pdf)/, /\/disbursements\/\d+\/register\//, /download/, /\/files?\//, /\/letters?\//, /statement/,
+// Getting started (0.54.0): the steps index opens the first step, and each step's
+// "go" link forwards to the real page with ?next= back to the flow, by design.
+const SKIP = [/logout/, /\/help\/ask\//, /\/help\/getting-started\/steps\/$/, /\/help\/getting-started\/steps\/[a-z_-]+\/go\//, /\/ops\/status\/keys\/.+/, /\/ops\/status\/restart\//, /\/ops\/tasks\/restore\//, /\/receipts\//, /\.(pdf|ics|csv|xlsx|zip)(\?|$)/, /\/zip\/?$/, /format=(csv|pdf)/, /\/disbursements\/\d+\/register\//, /download/, /\/files?\//, /\/letters?\//, /statement/,
   /export/, /\/static\//, /\/2fa\/.+/, /reauthenticate/, /\/password\//, /\/email\//, /#/];
 // Downloads checked as downloads (expect a file, not a page): the meeting
 // packet .zip (WT-003, WT-042).
@@ -74,8 +76,9 @@ function readMenu() {
     const b = el && el.querySelector('.badge-count');
     return b && b.firstChild ? Number(b.firstChild.textContent.trim()) || 0 : 0;
   };
-  // The work sections sit inside one Board group (D64): .nav > .nav-work > .nav-section.
-  const sections = [...document.querySelectorAll('#sidebar .nav > .nav-section, #sidebar .nav > .nav-work > .nav-section')].map((sec) => {
+  // Every section, open or collapsed (WD-007): the work sections sit inside one Board group
+  // (D64, .nav-work) and a staff member's own home and Community after them (.nav-own, D100).
+  const sections = [...document.querySelectorAll('#sidebar .nav .nav-section')].map((sec) => {
     const summary = sec.querySelector(':scope > summary');
     return {
       key: sec.getAttribute('data-nav-group') || '',
@@ -285,7 +288,9 @@ async function menuFor(view, role, width, add) {
   try {
     await page.evaluate(() => {
       const s = document.querySelector('#sidebar');
-      if (s) Object.assign(s.style, { position: 'absolute', top: '0', left: '0', bottom: 'auto', height: 'auto', maxHeight: 'none', overflow: 'visible', transform: 'none', transition: 'none' });
+      // Drawn above the page (WD-008): the unrolled menu is taller than the screen, so page
+      // content beside it must never paint over its entries in the capture.
+      if (s) Object.assign(s.style, { position: 'absolute', top: '0', left: '0', bottom: 'auto', height: 'auto', maxHeight: 'none', overflow: 'visible', transform: 'none', transition: 'none', zIndex: '1000' });
     });
     await page.locator('#sidebar').screenshot({ path: shot });
     menu.screenshot = path.relative(process.cwd(), shot);

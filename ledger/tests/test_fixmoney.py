@@ -84,7 +84,7 @@ def _charge(w, cents, on, desc="Fine", **kw):
         amount_cents=cents,
         description=desc,
         posted_on=on,
-        actor=w["board"],
+        actor=SYSTEM,
         **kw,
     )
 
@@ -310,7 +310,7 @@ def test_former_owner_with_two_periods_sees_each_periods_own_account(client, w, 
         amount_cents=1111,
         description="First era fee",
         posted_on=D(2016, 5, 1),
-        actor=w["board"],
+        actor=SYSTEM,
     )
     community.transfer_lot(lot, new_owners=[me], transfer_date=D(2021, 1, 1), actor=w["board"])
     services.post_charge(
@@ -319,7 +319,7 @@ def test_former_owner_with_two_periods_sees_each_periods_own_account(client, w, 
         amount_cents=2222,
         description="Second era fee",
         posted_on=D(2022, 5, 1),
-        actor=w["board"],
+        actor=SYSTEM,
     )
     _sell(w, D(2025, 1, 1), lot=lot)
     first, _x, second, _y = _accounts(lot)

@@ -68,7 +68,7 @@ def test_aging_bucket_boundaries(w, age, bucket):
         amount_cents=1000,
         description="x",
         posted_on=TODAY - datetime.timedelta(days=age),
-        actor=w["board"],
+        actor=SYSTEM,
     )
     a = services.aging(w["lot"].pk)
     assert a[bucket] == 1000 and sum(a[b] for b in services.BUCKETS) == 1000
@@ -81,7 +81,7 @@ def test_lot_page_and_collections_show_the_same_buckets(client, w):
         amount_cents=1000,
         description="x",
         posted_on=TODAY - datetime.timedelta(days=45),
-        actor=w["board"],
+        actor=SYSTEM,
     )
     client.force_login(w["board"])
     for url in (reverse("lot_ledger", args=[w["lot"].pk]), reverse("collections")):
@@ -99,7 +99,7 @@ def _owing(w):
         amount_cents=9000,
         description="Gate share",
         posted_on=TODAY - datetime.timedelta(days=45),
-        actor=w["board"],
+        actor=SYSTEM,
     )
 
 
@@ -190,7 +190,7 @@ def test_my_account_statement_has_charges_payments_and_running_balance(client, w
         amount_cents=30000,
         description="Pool key",
         posted_on=TODAY - datetime.timedelta(days=3),
-        actor=w["board"],
+        actor=SYSTEM,
     )
     services.record_payment(lot=w["lot"], amount_cents=10000, received_on=TODAY, actor=w["manager"])
     client.force_login(w["owner"])
@@ -208,7 +208,7 @@ def test_statement_rows_keep_a_running_balance(w):
         amount_cents=5000,
         description="a",
         posted_on=D(2026, 1, 5),
-        actor=w["board"],
+        actor=SYSTEM,
     )
     services.record_payment(
         lot=w["lot"], amount_cents=8000, received_on=D(2026, 1, 9), actor=w["manager"]
@@ -228,7 +228,7 @@ def test_my_account_hides_pay_online_and_fees_when_payments_are_off(client, w):
         actor=SYSTEM,
     )
     services.post_charge(
-        lot=w["lot"], kind="other_charge", amount_cents=10000, description="x", actor=w["board"]
+        lot=w["lot"], kind="other_charge", amount_cents=10000, description="x", actor=SYSTEM
     )
     client.force_login(w["owner"])
     page = client.get(reverse("my_account")).content.decode()
@@ -244,7 +244,7 @@ def test_my_account_shows_pay_online_and_fees_when_payments_work(client, w):
         actor=SYSTEM,
     )
     services.post_charge(
-        lot=w["lot"], kind="other_charge", amount_cents=10000, description="x", actor=w["board"]
+        lot=w["lot"], kind="other_charge", amount_cents=10000, description="x", actor=SYSTEM
     )
     client.force_login(w["owner"])
     with (
@@ -283,7 +283,7 @@ def test_amount_due_names_the_due_date(client, w):
         amount_cents=7500,
         description="Dues",
         posted_on=due,
-        actor=w["board"],
+        actor=SYSTEM,
     )
     info = services.amount_due(w["lot"].pk)
     assert info.amount_cents == 7500 and info.due_on == due and not info.past_due
@@ -301,7 +301,7 @@ def test_amount_due_reports_past_due_and_paid_up(w):
         amount_cents=7500,
         description="Dues",
         posted_on=old,
-        actor=w["board"],
+        actor=SYSTEM,
     )
     info = services.amount_due(w["lot"].pk)
     assert info.past_due and info.due_on == old
@@ -460,7 +460,7 @@ def test_record_payments_then_add_them_to_a_deposit(client, w):
 
 def test_recorded_list_is_scoped_to_payments(client, w):
     charge = services.post_charge(
-        lot=w["lot"], kind="other_charge", amount_cents=999, description="x", actor=w["board"]
+        lot=w["lot"], kind="other_charge", amount_cents=999, description="x", actor=SYSTEM
     )
     client.force_login(w["manager"])
     page = client.get(reverse("record_payments") + f"?recorded={charge.pk}").content
@@ -607,7 +607,7 @@ def test_collection_case_has_one_shared_note_for_every_step(client, w):
         amount_cents=5000,
         description="x",
         posted_on=TODAY - datetime.timedelta(days=60),
-        actor=w["board"],
+        actor=SYSTEM,
     )
     case = services.open_case(lot=w["lot"], actor=w["board"])
     client.force_login(w["board"])

@@ -98,7 +98,7 @@ def test_owner_sections_are_unchanged(rf, w):
     assert {s["title"]: s["open"] for s in nav["sections"] if s["title"]} == {
         "Pay and account": True,
         "My home": True,
-        "Vote and meetings": True,
+        "Votes and meetings": True,
         "Documents": True,
         "More": False,
     }
@@ -152,7 +152,7 @@ def test_phone_tab_bar_per_role(rf, w):
     def tabs(user):
         return [t["name"] for t in _nav(rf, user)["tabbar"]]
 
-    assert tabs(w["board"]) == ["home", "my_items", "requests"]
+    assert tabs(w["board"]) == ["home", "my_items", "finance_overview"]  # D145
     assert tabs(w["manager"]) == ["home", "my_items", "requests"]
     assert tabs(w["auditor"]) == ["home", "reports", "accounting"]
     assert tabs(w["owner"])[:2] == ["home", "my_account"]
@@ -287,9 +287,11 @@ def test_my_items_groups_fold_and_show_more(client, w, monkeypatch):
     # Every item is still on the page; past the first few they sit behind "Show N more".
     assert len(set(re.findall(r"Board item \d+", html))) == 10
     assert f"Show {10 - GROUP_SHOWN} more" in html
-    assert 'data-testid="more-area-all-invoices"' in html
-    # Each group's heading is a 44px summary with its count.
-    assert re.search(r'<details class="card fold-group" id="area-all-invoices" open>', html)
+    # By kind since 0.54.0 (WT-027): Invoices are Approvals; the old area
+    # anchor still lands in the group.
+    assert 'data-testid="more-kind-all-approvals"' in html
+    assert 'id="area-all-invoices"' in html
+    assert re.search(r'<details class="card fold-group" id="kind-all-approvals"[^>]*>', html)
     assert "Overdue (2)" in html and "All (12)" in html
 
 
@@ -302,14 +304,15 @@ def test_my_items_later_groups_start_closed_unless_overdue(w):
         Item("Invoices", "b", "x", "/b/"),
         Item("Work orders", "c", "x", "/c/"),
         Item("Renewals", "d", "x", "/d/", due=late),
+        Item("Tasks", "e", "x", "/e/"),
     ]
     part = {"key": "all", "items": items, "counts": my_items.counts(items)}
-    opened = {g["area"]: g["open"] for g in _groups(part)}
+    opened = {g["kind"]: g["open"] for g in _groups(part)}
     assert opened == {
-        "Owner requests": True,
-        "Invoices": True,
-        "Work orders": False,
+        "Approvals": True,
+        "Requests": False,
         "Renewals": True,
+        "Other": False,
     }
 
 
@@ -357,14 +360,14 @@ def test_interest_pages_this_months_homes_and_folds_posted_months(client, w):
     # The Post button charges every home whichever page is shown.
     if "Post this month" in page1:
         assert f"on {total} accounts" in page2
-    # Posted charges: by month, the newest open, each with its Reverse.
+    # Posted charges: by month, all folded (WT-024), each with its Reverse.
     from ledger.cashflow import add_months
 
     m = add_months(today.replace(day=1), -1)
     interest.post_interest(year=m.year, month=m.month, actor=SYSTEM)
     html = _html(client, w["board"], url)
     first = interest.recent_postings()[0]
-    assert f'id="posted-{first.posted_on:%Y-%m}" open' in html
+    assert f'id="posted-{first.posted_on:%Y-%m}">' in html
     assert html.count('name="do" value="reverse"') == len(interest.recent_postings())
 
 
@@ -380,7 +383,7 @@ def test_interest_months_unit():
         ]
     )
     assert [(m["key"], len(m["entries"]), m["total"], m["open"]) for m in months] == [
-        ("2026-11", 2, 150, True),
+        ("2026-11", 2, 150, False),
         ("2026-10", 1, 7, False),
     ]
 

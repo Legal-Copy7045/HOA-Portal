@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Chart of accounts · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "finance_overview" %}<a href="{% url 'accounting' %}">Accounting</a> / Chart of accounts</nav>
+  <div class="page-head"><div><h1>Chart of accounts</h1><p class="subtitle">Every account the books post to, with its number, name, type and fund. Owner accounts, invoices and budget lines, bank categories and the historic mapping all use this one list: renaming or renumbering an account here moves its postings, categories, expense line, budget lines and mapping with it.</p></div>
+    <div class="actions"><a class="btn secondary" href="{% url 'general_ledger' %}">{% icon "receipt" %} General ledger</a></div></div>
+  {% if needs %}<section class="card" data-testid="chart-needs-number"><h2>Needs a number ({{ needs|length }})</h2>
+    <p class="small">Each account has its own number. These were found in the books with a number another account already has, or with none{% if not can_manage %}; a board member gives each one its number{% endif %}.</p>
+    <ul class="list">{% for n in needs %}<li data-testid="needs-{{ n.account.pk }}"><span class="grow"><strong>{{ n.account.label }}</strong>{% if n.holder %} <span class="small muted">· {{ n.wanted }} is already {{ n.holder.name }}</span>{% endif %}</span>
+      {% if can_manage %}<form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="update"><input type="hidden" name="account" value="{{ n.account.pk }}"><input type="hidden" name="kind" value="{{ n.account.kind }}"><input type="hidden" name="fund" value="{{ n.account.fund }}">{% if n.account.parent_id %}<input type="hidden" name="parent" value="{{ n.account.parent_id }}">{% endif %}
+        <div><label for="nn{{ n.account.pk }}">Number</label><input id="nn{{ n.account.pk }}" name="number" value="{{ n.suggest }}" size="7" inputmode="numeric" required></div>
+        <div><label for="nm{{ n.account.pk }}">Name</label><input id="nm{{ n.account.pk }}" name="name" value="{{ n.account.name }}" required></div>
+        <button type="submit">{% for_board "Give it this number" %}</button></form>{% endif %}</li>{% endfor %}</ul></section>{% endif %}
+  <section class="card"><h2>Accounts</h2>
+    <p class="small muted">Numbers start with 1 for assets, 2 for liabilities, 3 for fund balance, 4 for income and 5 to 9 for expenses. An account under another (5310 Postage under 5300 Administration) is totalled with it on the General ledger.</p>
+    <div class="table-wrap"><table class="stack-sm" data-testid="chart-accounts"><thead><tr><th>Number</th><th>Name</th><th>Type</th><th>Fund</th><th>Used by</th>{% if can_manage %}<th><span class="sr-only">Change</span></th>{% endif %}</tr></thead><tbody>
+    {% for r in active_rows %}{% with a=r.a %}<tr data-testid="account-{{ a.pk }}"><td data-label="Number" class="nowrap">{{ a.number|default:"—" }}</td>
+      <td class="cell-title chart-depth-{{ r.depth_class }}">{% if r.depth %}<span class="muted" aria-hidden="true">↳ </span>{% endif %}{{ a.name }}{% if a.fixed %} <span class="status">The books' own</span>{% endif %}</td>
+      <td data-label="Type">{{ a.get_kind_display }}</td><td data-label="Fund">{% if a.fund %}{{ a.get_fund_display }}{% else %}<span class="muted">Any</span>{% endif %}</td>
+      <td data-label="Used by" class="small">{% for u in r.uses %}{{ u }}{% if not forloop.last %}<br>{% endif %}{% empty %}<span class="muted">Chart only</span>{% endfor %}</td>
+      {% if can_manage %}<td><details><summary>Change</summary>
+        <form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="action" value="update"><input type="hidden" name="account" value="{{ a.pk }}">
+          <div class="field"><label for="n{{ a.pk }}">Number</label><input id="n{{ a.pk }}" name="number" value="{{ a.number|default:'' }}" size="7" inputmode="numeric" required{% if a.fixed %} readonly{% endif %}></div>
+          <div class="field"><label for="m{{ a.pk }}">Name</label><input id="m{{ a.pk }}" name="name" value="{{ a.name }}" required{% if a.fixed %} readonly{% endif %}></div>
+          <div class="field"><label for="k{{ a.pk }}">Type</label><select id="k{{ a.pk }}" name="kind">{% for k, kl in kind_pairs %}<option value="{{ k }}"{% if k == a.kind %} selected{% endif %}>{{ kl }}</option>{% endfor %}</select></div>
+          <div class="field"><label for="f{{ a.pk }}">Fund</label><select id="f{{ a.pk }}" name="fund"><option value="">Any fund</option>{% for v, l in funds %}<option value="{{ v }}"{% if v == a.fund %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+          <div class="field"><label for="p{{ a.pk }}">Under</label><select id="p{{ a.pk }}" name="parent"><option value="">No parent</option>{% for p in parents %}{% if p.pk != a.pk and p.kind == a.kind %}<option value="{{ p.pk }}"{% if p.pk == a.parent_id %} selected{% endif %}>{{ p.label }}</option>{% endif %}{% endfor %}</select></div>
+          <button type="submit">{% for_board "Save" %}</button></form>
+        {% if a.kind == "expense" and a.number and not r.expense_line %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="expense_line"><input type="hidden" name="account" value="{{ a.pk }}"><button type="submit" class="secondary small">{% for_board "Use for invoices and budget lines" %}</button></form>{% endif %}
+        {% if not a.fixed %}<form method="post" data-confirm="Retire {{ a.label }}? It is no longer offered for new entries; its postings stay.">{% csrf_token %}<input type="hidden" name="action" value="retire"><input type="hidden" name="account" value="{{ a.pk }}"><button type="submit" class="secondary small">{% for_board "Retire" %}</button></form>{% endif %}
+      </details></td>{% endif %}</tr>{% endwith %}{% endfor %}
+    </tbody></table></div></section>
+  {% if can_manage %}<section class="card"><h2>Add an account</h2>
+    <form method="post" class="form-grid" data-testid="chart-add">{% csrf_token %}<input type="hidden" name="action" value="add">
+      <div class="field"><label for="an">Number</label><input id="an" name="number" size="7" inputmode="numeric" placeholder="5310" required></div>
+      <div class="field"><label for="am">Name</label><input id="am" name="name" placeholder="Postage" required></div>
+      <div class="field"><label for="ak">Type</label><select id="ak" name="kind">{% for k, kl in kind_pairs %}<option value="{{ k }}"{% if k == "expense" %} selected{% endif %}>{{ kl }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="af">Fund</label><select id="af" name="fund"><option value="">Any fund</option>{% for v, l in funds %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="ap">Under</label><select id="ap" name="parent"><option value="">No parent</option>{% for p in parents %}<option value="{{ p.pk }}">{{ p.label }}</option>{% endfor %}</select></div>
+      <div class="field"><label><input type="checkbox" name="for_expenses" value="1" checked> An expense account invoices and budget lines can use</label></div>
+      <button type="submit">{% for_board "Add account" %}</button></form></section>{% endif %}
+  {% if retired_rows %}<details class="card"><summary>Retired accounts ({{ retired_rows|length }})</summary>
+    <ul class="list" data-testid="chart-retired">{% for r in retired_rows %}<li><span class="grow">{{ r.a.label }} <span class="small muted">{{ r.a.get_kind_display }}</span></span>{% if can_manage %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="reactivate"><input type="hidden" name="account" value="{{ r.a.pk }}"><button type="submit" class="secondary small">{% for_board "Bring back" %}</button></form>{% endif %}</li>{% endfor %}</ul></details>{% endif %}
+{% endblock %}

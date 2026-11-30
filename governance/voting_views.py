@@ -21,7 +21,7 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
 
-from core import features, policy
+from core import features, nav_labels, policy
 from core.dates import short_date
 from governance import elections as election_services
 from governance import services, surveys, window
@@ -405,9 +405,16 @@ def render_voting(
         "rows": rows,
         # Someone who can only answer surveys (a tenant) sees "Surveys", as
         # their menu does (WT-018).
-        "heading": "Manage voting"
+        # D145: the board's list is "Votes and elections"; filtered to
+        # surveys it is "Surveys" (informal polls never share the label).
+        "heading": ("Surveys" if kind == "surveys" else "Votes and elections")
         if manage
-        else ("Surveys" if [k for k, v in shown.items() if v] == ["surveys"] else "Voting"),
+        else (
+            "Surveys"
+            if [k for k, v in shown.items() if v] == ["surveys"]
+            else nav_labels.voting_label(user)
+        ),
+        "read_only_voting": not manage and nav_labels.read_only_voting(user),
         "manage": manage,
         # A board member in Homeowner Mode is pointed to Board Mode for creating.
         "manage_hint": owner_view and (policy.can(user, "vote.manage") or surveys.can_manage(user)),

@@ -11,6 +11,7 @@ project's own code; everything after them goes through regression/standard.py
     python3 regression/run.py --stage walkthrough      # the walkthrough only
     python3 regression/run.py --with-walkthrough       # regression + walkthrough together
     python3 regression/run.py --stage simulation [--months 18] [--seed 47] [--fast]
+                                              [--scenario all|none|<pack>,...]
                                               # the accelerated simulation (D102), never by default
     python3 regression/run.py --stage page --from-snapshot regression/out/simulation/month-12.dump
     LIVE_HOST=portal-dev.example.org python3 regression/run.py --stage live
@@ -644,6 +645,22 @@ def sim_months(value) -> int:
     return int(text)
 
 
+def sim_scenario(value) -> str:
+    """The scenario packs (``all``, ``none`` or names separated by commas),
+    checked against scenario/packs/names.py."""
+    import importlib.util
+
+    path = HERE / "simulation" / "scenario" / "packs" / "names.py"
+    spec = importlib.util.spec_from_file_location("run_pack_names", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    try:
+        names = mod.parse(str(value))
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+    return ",".join(names) if names else "none"
+
+
 def stage_simulation(st: Stage) -> None:
     """The accelerated simulation: months of community life on a moved clock,
     with the invariants checked every simulated day (regression/simulation/)."""
@@ -666,6 +683,8 @@ def stage_simulation(st: Stage) -> None:
     ]
     if OPTIONS.get("fast"):
         cmd.append("--fast")
+    scenario = OPTIONS.get("scenario") or os.environ.get("SIM_SCENARIO", "all")
+    cmd += ["--scenario", scenario]
     if OPTIONS.get("keep_going"):
         cmd.append("--keep-going")
     results = OUT / "simulation.json"
@@ -693,7 +712,8 @@ def simulation_checks(data: dict) -> list[tuple[str, str, str, str]]:
     breaks: dict[str, list] = {}
     for f in data["failures"]:
         breaks.setdefault(f["invariant"], []).append(f)
-    for key in sorted(set(data["invariants"]) | set(breaks)):
+    monthly = set(data.get("monthly_checks") or {})
+    for key in sorted(set(data["invariants"]) | monthly | set(breaks)):
         first = (breaks.get(key) or [None])[0]
         out.append(
             (
@@ -701,7 +721,7 @@ def simulation_checks(data: dict) -> list[tuple[str, str, str, str]]:
                 "fail" if first else "pass",
                 f"{first['date']} after {first['event']}: {first['problem']}"
                 if first
-                else f"held {data['invariants'].get(key, 0)} day(s)",
+                else _held(data, key),
                 evidence,
             )
         )
@@ -743,6 +763,7 @@ def simulation_checks(data: dict) -> list[tuple[str, str, str, str]]:
     out.extend(refusal_checks(data))
     for p in data["probes"]:
         out.append((f"probe refused: {p['event']}", p["status"], p["detail"][:300], evidence))
+    out.extend(adversarial_checks(data))
     for snap in data["snapshots"]:
         out.append(
             (
@@ -750,6 +771,17 @@ def simulation_checks(data: dict) -> list[tuple[str, str, str, str]]:
                 "pass" if snap["ok"] else "fail",
                 snap["detail"],
                 snap["path"],
+            )
+        )
+    for name, p in sorted((data.get("packs") or {}).items()):
+        out.append(
+            (
+                f"scenario pack: {name}",
+                "pass" if p["ran"] else "skip",
+                f"from month {p['anchor_month']}, {p['events']} event(s)"
+                if p["ran"]
+                else p["reason"],
+                evidence,
             )
         )
     first_year = int(data["options"]["start"][:4])
@@ -763,6 +795,40 @@ def simulation_checks(data: dict) -> list[tuple[str, str, str, str]]:
             )
         )
     return out
+
+
+def adversarial_checks(data: dict) -> list[tuple[str, str, str, str]]:
+    """One check per attempt of the adversarial finance pack (owner, 2026-11-29;
+    regression/simulation/scenario/adversarial.py): fail when any run of it went
+    through unnoticed, skip when no run had anything to try it on."""
+    evidence = "regression/out/simulation.html"
+    by: dict[str, list] = {}
+    for r in data.get("adversarial") or []:
+        by.setdefault(r["attempt"], []).append(r)
+    out = []
+    for name in sorted(by):
+        rows = by[name]
+        bad = [r for r in rows if r["status"] == "fail"]
+        ran = [r for r in rows if r["status"] == "pass"]
+        first = (bad or ran or rows)[0]
+        status = "fail" if bad else ("pass" if ran else "skip")
+        out.append(
+            (
+                f"adversarial: {name}",
+                status,
+                f"{first['date']} as {first['role']} (expected {first['expect']}): "
+                f"{first['detail']}"[:400],
+                evidence,
+            )
+        )
+    return out
+
+
+def _held(data: dict, key: str) -> str:
+    monthly = data.get("monthly_checks") or {}
+    if key in monthly:
+        return f"held {monthly[key]} month end(s)"
+    return f"held {data['invariants'].get(key, 0)} day(s)"
 
 
 def refusal_checks(data: dict) -> list[tuple[str, str, str, str]]:
@@ -945,6 +1011,12 @@ def chosen_stages(argv: list[str] | None = None) -> list[str]:
     sim.add_argument("--fast", action="store_true", help="fewer optional events")
     sim.add_argument("--keep-going", action="store_true", help="do not stop at the first break")
     sim.add_argument(
+        "--scenario",
+        type=sim_scenario,
+        help="scenario packs: all (default), none, or names separated by commas "
+        "(regression/simulation/scenario/packs/)",
+    )
+    sim.add_argument(
         "--from-snapshot",
         help="page or walkthrough stage: crawl a simulation snapshot instead of the demo seed",
     )
@@ -955,6 +1027,7 @@ def chosen_stages(argv: list[str] | None = None) -> list[str]:
         dataset=args.dataset,
         fast=args.fast,
         keep_going=args.keep_going,
+        scenario=args.scenario,
         from_snapshot=str(Path(args.from_snapshot).resolve()) if args.from_snapshot else "",
     )
     chosen = set(args.stage or DEFAULT_STAGES)

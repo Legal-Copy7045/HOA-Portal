@@ -2,7 +2,7 @@
 {% with h=dash.home %}
 {% if h.owe %}
 <section class="card dash-owe" id="what-you-owe" aria-labelledby="owe-h" data-testid="what-you-owe">
-  <h2 id="owe-h">What you owe</h2>
+  <div class="card-head"><h2 id="owe-h">What you owe</h2>{% if h.pay_now %}<a class="btn" href="{{ h.pay_now }}" data-testid="pay-now">{% icon "wallet" %} Pay now</a>{% endif %}</div>
   <ul class="list">{% for o in h.owe %}<li class="todo"><a class="todo-link" href="{{ o.item.url }}"><span class="todo-icon tone-{{ o.item.tone }}">{% icon "wallet" %}</span><span class="grow"><span class="title">{{ o.amount }} for {{ o.home }}</span><span class="small muted todo-detail">{{ o.when|default:o.item.detail }}</span></span></a>{% if o.item.action_url %}<a class="btn small todo-action" href="{{ o.item.action_url }}">{{ o.item.action_label }}</a>{% endif %}</li>{% endfor %}</ul>
 </section>
 {% endif %}

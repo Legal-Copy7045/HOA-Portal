@@ -268,9 +268,35 @@ def _rule_items(form, since, proposal_errors=None):
                 "needs_attention": spec.key in needing,
                 "changed": bool(since and row and row.updated_at > since),
                 "proposal": _proposal_view(proposals.get(spec.key), spec, row, proposal_errors),
+                "current": _shown(spec, row.value)
+                if row and row.value != ""
+                else (_default_text(spec) or "Not set"),
             }
         )
-    return list(groups.values())
+    out = list(groups.values())
+    for group in out:
+        _fold_group(form, group)
+    return out
+
+
+# Walkthrough 0.53.0 (WT-022): a settings group is one summary line (name,
+# current values, Change) that opens on tap; a group with a problem (a value
+# or citation needed, a proposal from the documents waiting, an error on the
+# form) starts open. Every field stays in the form, open or folded.
+SUMMARY_VALUES = 3
+
+
+def _fold_group(form, group) -> None:
+    rules = group["rules"]
+    errors = (
+        any(r["value"].errors or r["citation"].errors for r in rules) if form.is_bound else False
+    )
+    group["attention"] = sum(1 for r in rules if r["needs_attention"] or r["proposal"])
+    group["open"] = bool(errors or group["attention"])
+    shown = [f"{r['spec'].shown_label}: {r['current']}" for r in rules[:SUMMARY_VALUES]]
+    if len(rules) > SUMMARY_VALUES:
+        shown.append(f"{len(rules) - SUMMARY_VALUES} more")
+    group["summary"] = "; ".join(shown)
 
 
 def _proposal_view(proposal, spec, row, errors=None) -> dict | None:
@@ -328,6 +354,37 @@ def _feature_rows(request, keys, since, data=None):
             }
         )
     return rows
+
+
+def _feature_groups(step, rows) -> list[dict]:
+    """WT-022: the switches as folded groups, each one summary line. The
+    Features step splits them into those on and those off; a step's own
+    switches are one group. Every switch stays in the form."""
+    if not rows:
+        return []
+    if step.kind == setup.FEATURES:
+        parts = [
+            ("Switched on", [r for r in rows if r["on"]]),
+            ("Switched off", [r for r in rows if not r["on"]]),
+        ]
+    else:
+        parts = [("Switches", rows)]
+    out = []
+    for title, part in parts:
+        if not part:
+            continue
+        names = [r["feature"].label for r in part[:SUMMARY_VALUES]]
+        if len(part) > SUMMARY_VALUES:
+            names.append(f"{len(part) - SUMMARY_VALUES} more")
+        out.append(
+            {
+                "title": title,
+                "rows": part,
+                "on": sum(1 for r in part if r["on"]),
+                "summary": ", ".join(names),
+            }
+        )
+    return out
 
 
 def _feature_changes(request, keys) -> dict[str, bool]:
@@ -859,6 +916,7 @@ def _render_step(
         "feature_rows": _feature_rows(request, _feature_keys(s), since, data),
         "since": since,
     }
+    extra["feature_groups"] = _feature_groups(s, extra["feature_rows"])
     if s.kind == setup.PROFILE:
         profile = CommunityProfile.get()
         extra["profile_changed"] = bool(since and profile.updated_at > since)
@@ -1248,6 +1306,16 @@ def _feature_line(key, states_, stored):
     }
 
 
+# Flags that only say a value is the default or the PA law fallback: worth a
+# look, shown with the step's settings, but not a reason to list the step as
+# unfinished (WT-022).
+SOFT_FLAGS = frozenset({"Default", "PA law fallback"})
+
+
+def _is_problem(flag: str) -> bool:
+    return bool(flag) and flag not in SOFT_FLAGS
+
+
 def _review(request, s, run, states):
     from core import policy as core_policy
     from core import recovery_kit
@@ -1276,6 +1344,13 @@ def _review(request, s, run, states):
         # the step was skipped, so the review is a short list of steps.
         section["flags"] = sum(1 for line in section["lines"] if line["flag"])
         section["open"] = bool(section["flags"]) or section["state"] == "skipped"
+        # WT-022 (0.54.0): what needs attention comes first, each with its
+        # step's link; a finished step with nothing to fix folds into "Done
+        # (N)". A plain default is not a problem by itself (it is still
+        # shown, flagged, under the step's other settings).
+        section["problems"] = [ln for ln in section["lines"] if _is_problem(ln["flag"])]
+        section["others"] = [ln for ln in section["lines"] if not _is_problem(ln["flag"])]
+        section["attention"] = bool(section["problems"]) or section["state"] != "completed"
     flagged = sum(1 for sec in sections for line in sec["lines"] if line["flag"])
     return render(
         request,
@@ -1286,6 +1361,8 @@ def _review(request, s, run, states):
             run,
             states,
             sections=sections,
+            attention=[sec for sec in sections if sec["attention"]],
+            done=[sec for sec in sections if not sec["attention"]],
             flagged=flagged,
             finished=setup.finished(run),
             not_done=[sec for sec in sections if sec["state"] != "completed"],

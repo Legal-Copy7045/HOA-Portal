@@ -15,6 +15,7 @@
     <div class="table-wrap"><table class="stack-sm"><thead><tr><th scope="col">On this server</th><th scope="col">Now</th><th scope="col">From the kit</th></tr></thead><tbody>
       {% for r in replaces %}<tr><th scope="row">{{ r.label }}</th><td data-label="Now"><code>{{ r.now }}</code></td><td data-label="From the kit"><code>{{ r.kit }}</code>{% if r.changes %} <span class="status tone-warning">changes</span>{% endif %}</td></tr>{% endfor %}
     </tbody></table></div>
+    {% if kit_no_ids %}<div class="alert warning" role="alert" data-testid="kit-no-ids">{% icon "alert" %}<span>{{ kit_no_ids }}</span></div>{% endif %}
     {% if restore_problem %}<div class="alert warning" role="alert">{% icon "alert" %}<span>{{ restore_problem }}</span></div>{% endif %}
   </section>{% endif %}
   <section class="card"><h2>Decisions</h2>

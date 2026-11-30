@@ -128,8 +128,12 @@ def test_missed_month_emails_once_and_shows_everywhere(w, django_capture_on_comm
     assert not _missed_items(w["owner"])
     assert _missed_items(w["board"])[0].action_label == "Post it now"
     assert _check().ok is False
-    # The next day: no second email, the item stays.
-    tomorrow = timezone.now() + datetime.timedelta(days=1)
+    # The next day: no second email, the item stays. On a month's last day
+    # "tomorrow" is a new month (another missed month), so stay in this one.
+    now = timezone.now()
+    tomorrow = now + datetime.timedelta(days=1)
+    if timezone.localdate(tomorrow).month != timezone.localdate(now).month:
+        tomorrow = now + datetime.timedelta(minutes=1)
     with django_capture_on_commit_callbacks(execute=True):
         assert autopost.check_and_alert(now=tomorrow) is False
     assert len(mail.outbox) == 2

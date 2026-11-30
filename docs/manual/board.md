@@ -14,7 +14,7 @@ Three rules apply to everything on this page:
 |---|---|---|
 | **Dashboard** | top of the menu | "This week": the five things that need you, with a one-line reason and an estimate; "Since you were last here"; "Coming up" (30 days); "Money in one line" (D133). |
 | **My items** | top of the menu | Every piece of work waiting on you, grouped by area, with set-up warnings (for example two-person coverage) on top. |
-| **Decisions waiting for you** | My items, the dashboard, the Board agenda | Every decision waiting on a board member, grouped by kind (D134). Batch kinds (written consents, board seats, sysadmin nominations, delayed changes, invoices, disbursements, reimbursements, payment plans, vendor activations, capital projects) take one fresh passkey or authenticator check for many: choose approve, object or skip per item, read the summary, confirm once; each is recorded separately. Some kinds keep their own page (sign-in resets: "Approve and show code"; key changes; shorter recovery waits; owners' topic replies). Items you are recused from show as "Recused". Board only. |
+| **Decisions waiting for you** | My items, the dashboard (shown first on a phone), the Board agenda | Every decision waiting on a board member, grouped by kind (D134). Batch kinds (written consents, board seats, sysadmin nominations, delayed changes, invoices, disbursements, reimbursements, payment plans, vendor activations, capital projects) take one fresh passkey or authenticator check for many: choose approve, object or skip per item, read the summary, confirm once; each is recorded separately. Some kinds keep their own page (sign-in resets: "Approve and show code"; key changes; shorter recovery waits; owners' topic replies). Items you are recused from show as "Recused". Board only. |
 | **Board digest** | My profile → Email updates → Board emails | Immediately (default), Daily digest (07:05) or Weekly digest (Monday 07:10). Urgent and security emails are never held. |
 
 ## Board agenda and decisions (D124)
@@ -25,13 +25,13 @@ Three rules apply to everything on this page:
 
 - approvals that need the board (a draft budget, reserve plan changes, contracts needing two approvals, collection cases at the final notice, year-end resolutions, budget restatements, the reserve minimum);
 - board members and the manager (Add an item, also during a meeting: "added at the meeting");
-- owners' topics (My requests → Ask for a board meeting topic);
+- owners' topics (Pay and account → My requests → Ask for a board meeting topic);
 - the **governance calendar**: yearly topics (budget preparation and adoption, annual meeting, board terms, officer appointments, reserve review, renewals, financial review, tax filings, PA annual report) put on the agenda a set number of days ahead (wizard: Meetings, voting, records and resale).
 
-**Deciding an item.** **Send for board approval** (board only, never on your own matter):
+**Deciding an item.** **Send for board approval** (board only, never on your own matter). The meeting list offers only meetings that start later than now, of a kind the item may go on. If none is upcoming it says "No upcoming board meeting: the meeting must start later than now" with **Schedule one**, and a scheduled meeting it leaves out is named with why ("it has already started", "it is an executive session ..."). The choices:
 
 - **Written consent (default).** Every serving board member signs on the item's page after a fresh passkey or authenticator check. Unanimous by default (15 Pa.C.S. § 5727); majority only where the Bylaws allow it, saved with that citation. Open for `board.consent_days` (7). An objection or a missing signature at the deadline lapses it, and it moves to the next scheduled board meeting with the reason. A reminder goes out two days before it closes.
-- **At a meeting.** Items in `board.open_meeting_items` (budget and special assessment by default) are decided only at a meeting owners may attend. Once the meeting has started, **Record meeting votes**: every serving member approve, object, abstain or absent; quorum is a majority of members who may vote; adopted by a majority of those present.
+- **At a meeting.** Items in `board.open_meeting_items` (budget and special assessment by default) are decided only at a meeting owners may attend: written consent is not offered for them, and they are offered board meetings only, never an executive session. Once the meeting has started, **Record meeting votes**: every serving member approve, object, abstain or absent; quorum is a majority of members who may vote; adopted by a majority of those present.
 - **Discuss offline**: board-only comments until a date, then consent, a meeting or (for an owner's topic) a reply proposed by one board member and agreed by a second.
 
 A member whose own home or matter it is abstains and is named on the record. An adopted public item becomes a **Resolution**; the source area's own service then applies it (if it refuses, the item stays Adopted with the reason and **Apply again**).
@@ -40,7 +40,7 @@ A member whose own home or matter it is abstains and is named on the record. An 
 
 ## Meetings
 
-**Where:** Board Mode → Board tools → **Calendar** (meetings live on the Calendar, D49). Owners: Community → Calendar. With the Calendar feature off, Community → Meetings returns.
+**Where:** Board Mode → Board tools → **Manage calendar** (meetings live on the Calendar, D49). Owners: Vote and meetings → Calendar. With the Calendar feature off, Community → Meetings returns.
 
 1. **New meeting**: a place and/or an https join link (never put in emails), date and time, type. An executive session never appears on owners' calendar.
 2. **Notice**: the meeting page's notice step emails owners who chose email and prepares paper notices for the rest (**Prepare paper notices**, see Paper mail). Delivered / bounced / pending counts show to the board. Rule: `meeting.owner_notice_days`.
@@ -49,11 +49,11 @@ A member whose own home or matter it is abstains and is named on the record. An 
 5. **Minutes**: upload on the meeting page; **approve** them as a board decision (separate from attaching them). Minutes notes have a public part and a board-only part.
 6. **Publish** (board; meeting held, never an executive session): preview first; a PDF lands in the owners' "Board meeting agendas and minutes" folder with its fingerprint; republishing makes a new version. Published minutes list "Actions taken without a meeting since the last meeting".
 
-Owners read the archive at Community → **Board meetings** (search over published text, year and topic filters).
+Owners read the archive at Documents → Resolutions and policies → **Board meetings** (search over published text, year and topic filters).
 
 ## Votes, elections and surveys
 
-**Where:** Board Mode → Board tools → **Manage voting** (create, draft, tally). Owners vote at Community → **Voting**. Features: Votes, Elections and proxies, Surveys.
+**Where:** Board Mode → Board tools → **Manage voting** (create, draft, tally). Owners vote at Vote and meetings → **Voting**. Features: Votes, Elections and proxies, Surveys.
 
 **Formal votes** (binding, D21):
 
@@ -72,15 +72,15 @@ Owners read the archive at Community → **Board meetings** (search over publish
 
 ## Resolutions and policies
 
-**Where:** Community → **Resolutions and policies** (everyone reads; board records, `resolution.record`). Adopted agenda items become resolutions automatically. Written consents proposed from here go through the Board agenda. The resolutions index and the meeting archive open from this page.
+**Where:** Documents → **Resolutions and policies** in the owners' menu, Community → Resolutions and policies for others (everyone reads; board records, `resolution.record`). Adopted agenda items become resolutions automatically. Written consents proposed from here go through the Board agenda. The resolutions index and the meeting archive open from this page.
 
 ## Records requests
 
-Owners ask to inspect association records (My requests → Ask for records). **Where:** Board Mode → Association → **Records requests** (board and manager). Stages: Submitted → In progress → Fulfilled ("The board: acknowledge the request", then "provide the records"). Deadline: `records.response_days`. Feature: Records requests.
+Owners ask to inspect association records (My requests → Ask for records). **Where:** Board Mode → Association → **Requests** → the **Records requests** tab (board and manager; D144). Someone who may see only records requests has its own Records requests entry. Stages: Submitted → In progress → Fulfilled ("The board: acknowledge the request", then "provide the records"). Deadline: `records.response_days`. Feature: Records requests.
 
 ## Communications
 
-- **Announcements**: Board tools → Announcements (board and manager publish). Owners read Community → Announcements.
+- **Announcements**: Board tools → **Manage announcements** (board and manager publish). Owners read Vote and meetings → Announcements.
 - **Urgent texts** (feature Urgent text messages, needs Twilio): from the announcement form; board only (`sms.send_urgent`). Only owners who opted in with a texted code receive them.
 - **Push notifications** (feature, needs the push keys): owners turn them on per device.
 - **Official notices** go by email only to owners who agreed (D44); everyone else gets paper. A bounced official notice puts "Send a paper copy to <address>" on My items.
@@ -104,7 +104,7 @@ Owners ask to inspect association records (My requests → Ask for records). **W
 1. **Once: alignment.** Settings → **Paper mail settings** (board): single- or double-window #10 envelopes; print the test letter at actual size (100%, no "fit to page"), fold, check the window, adjust; the same for the test envelope and Avery 5160 labels.
 2. **A mailing**: from a meeting page (Prepare paper notices), the budget page after its notice, or Paper mail → **New mailing** (blank, meeting, budget, or a Letters and certificates wording). Preview, then Prepare mailing; print letters, envelopes or labels.
 3. **Mark as mailed** with the date (or "Not sending this"). Until then it stays on My items.
-4. **Tracking barcode** (optional): the USPS Mailer ID on Paper mail settings and "Print the tracking barcode". With **USPS tracking** on (needs the USPS login, [sysadmin-setup.md](sysadmin-setup.md#78-usps-tracking)), statuses show per letter: Mailed, Processed, Sorted for delivery on <date>, Delivered, No scans after 5 days (My items: check the address, then **Address checked**), Gave up after 30 days.
+4. **Tracking barcode** (optional): the USPS Mailer ID on Paper mail settings and "Print the tracking barcode". With **USPS tracking** on (needs the USPS login, [sysadmin-setup.md](sysadmin-setup.md#58-usps-tracking)), statuses show per letter: Mailed, Processed, Sorted for delivery on <date>, Delivered, No scans after 5 days (My items: check the address, then **Address checked**), Gave up after 30 days.
 
 PDFs are made on demand and never stored; the audit log keeps counts only.
 
@@ -115,7 +115,7 @@ PDFs are made on demand and never stored; the audit log keeps counts only.
 1. **Send for signature**: a library PDF or an upload; signer lines by name (board members), office (today's holder), all board members or a committee's members. Warnings (an empty office, one person in two slots, no login) show before sending; "Send anyway" goes on. Any order or sequential; due date, message, and "share the signed copy with owners".
 2. **Signing**: only the login on that slot can open the signing page. The signer agrees to the consent text (ESIGN and PA UETA), types their full name as on file, confirms with a passkey or authenticator app, and checks the fingerprint. Or declines with a reason.
 3. The board replaces a signer, resends (once an hour; automatic reminders every 3 days, at most 5), cancels with a reason, or sends a changed document as a new envelope (everyone signs again).
-4. **Completion**: the original pages unchanged plus a certificate of completion, each page footed with the signing ID and fingerprint, **sealed** when the document seal certificate is set ([sysadmin-setup.md](sysadmin-setup.md#711-document-seal-certificate-d121)), filed next to the original. Each signature records the capacity signed in (for example "Treasurer, <association>", D142).
+4. **Completion**: the original pages unchanged plus a certificate of completion, each page footed with the signing ID and fingerprint, **sealed** when the document seal certificate is set ([sysadmin-setup.md](sysadmin-setup.md#511-document-seal-certificate-d121)), filed next to the original. Each signature records the capacity signed in (for example "Treasurer, <association>", D142).
 5. **Verify a signed document** (anyone signed in): says whether a copy is genuine, the unsigned original, or what differs.
 
 **Standing acknowledgements**: library PDFs every newly seated board member is sent when the seat starts, due in 30 days (for example a conflict-of-interest disclosure).
@@ -123,6 +123,8 @@ PDFs are made on demand and never stored; the audit log keeps counts only.
 ## People, seats and roles
 
 **Where:** Board Mode → Association → **People** and **Homes and owners**. Board only.
+
+**People** lists each person with their **homes** (owned, "Contact (authorized)", "Contact (view only)", "Tenant", "Former owner") and a chip for every role held today: Owner in a quiet grey, board, committee and staff roles in the board purple. A **role filter** with counts (All, Other roles, Owners, Board, Committees, Managers and staff, Contacts and tenants, Former owners) works together with the search. A person's page shows the same homes and roles at the top.
 
 - **Board seats** (declarant appointed or owner elected, with dates) and **offices** (president, vice president, treasurer, secretary; offices grant nothing extra). A seat needs a second board member except the one-time start-up exemption and certified election winners (D66). A board member selling their home resigns first.
 - **Roles**: ARC reviewer (records who appointed them), auditor, manager, sysadmin (two board members to grant, one to revoke, D4).
@@ -133,7 +135,7 @@ PDFs are made on demand and never stored; the audit log keeps counts only.
 
 ## Owner requests, violations and tasks
 
-- **Owner requests**: Board Mode → Association → **Owner requests** (board and manager). Stages Submitted → In progress → Closed; first-response targets per kind (wizard: Owner requests). A request can become a work order.
+- **Owner requests**: Board Mode → Association → **Requests** → the **Questions and problems** tab (board and manager; one count for both tabs, D144). Stages Submitted → In progress → Closed; first-response targets per kind (wizard: Owner requests). A request can become a work order.
 - **Violations**: Association → **Violations**. Reported → Notice sent → Owner responded → Hearing → Decided (cured or upheld) → Closed. The manager records; **only the board decides** ("Mark cured" too). Rules: `violation.cure_days`, `violation.hearing_notice_days`.
 - **Tasks and deadlines**: Association → **Tasks and deadlines**, with Recurring deadlines (filing and renewal reminders).
 - **Resale certificates**: Finance overview → Resale certificates (board and manager): Requested → Being prepared → Issued.
