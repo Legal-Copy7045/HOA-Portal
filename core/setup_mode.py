@@ -105,6 +105,11 @@ def _tell_board(subject: str, body: str) -> None:
     transaction.on_commit(go)
 
 
+def tell_board(subject: str, body: str) -> None:
+    """Email the board about something done in setup mode (after commit)."""
+    _tell_board(subject, body)
+
+
 def start(*, reason: str = "fresh install"):
     """Turn setup mode on for a fresh install (no setup-mode record yet).
     Returns the record, or None when the database has had setup mode before

@@ -27,3 +27,7 @@
 - feature: "Schedule a board meeting from the Board agenda with the ticked waiting items in one step (meeting through create_meeting, each item as Send to a meeting, all or nothing, owners' notice as a tick), and add several waiting items to a scheduled meeting; executive sessions take private items only; board only, own matters refused (owner 2026-11-30)"
   since: "0.55"
   match: ["^unit:governance/tests/test_agenda_schedule_meeting.py"]
+- feature: "Setup-mode written consents on a test system (D112 addendum, owner 2026-11-30): only board members with a login and second factor when sent sign (n of m seated, fixed on the consent); one such member decides alone; production setup mode unchanged; open-meeting items still need a meeting; citation, audit counts and board email"
+  since: "0.55"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_setup_mode_consents.py::test_"]

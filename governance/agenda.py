@@ -54,7 +54,7 @@ from community.rules import (
     rule,
     rule_with_citation,
 )
-from core import conflicts, pdf
+from core import conflicts, pdf, setup_mode
 from core.policy import SYSTEM, can, require, roles_for
 from core.scoping import system_access
 from core.text import single_line
@@ -787,6 +787,25 @@ def _refuse_own(actor, item, action, request):
         )
 
 
+def has_login(person) -> bool:
+    """A portal login that can sign: active, with a passkey or authenticator
+    app (setup mode's written consents, owner 2026-11-30)."""
+    from accounts.auth import has_strong_authenticator
+
+    user = person.user if person.user_id else None
+    return bool(user is not None and user.is_active and has_strong_authenticator(user))
+
+
+def setup_note(decision) -> str:
+    """The setup-mode note on a consent's citation and minutes, or ""."""
+    if not decision.setup_seated:
+        return ""
+    return (
+        "in initial setup mode on a test system by the board members with portal logins "
+        f"({len(decision.eligible)} of {decision.setup_seated} seated)"
+    )
+
+
 def voters(item) -> tuple[list[Person], list[Person]]:
     """(eligible, excluded): serving board members, and those whose own
     matter it is (they abstain and are left out of the count)."""
@@ -917,6 +936,21 @@ def _send_consent(item, text, actor, request):
     eligible, excluded = voters(item)
     if not eligible:
         raise AgendaError("No serving board member can vote on this item.")
+    setup_seated = 0
+    if setup_mode.on() and setup_mode.reentry_allowed():
+        # Initial setup mode on a test system only (owner, 2026-11-30: "just
+        # for testing purposes"; the same test as re-entering setup mode:
+        # demo data allowed, never production): only the board members who
+        # have a portal login with a second factor sign; the list is fixed
+        # now, so someone signing up later or setup mode ending changes
+        # nothing for this consent. On production every seated member signs.
+        setup_seated = len(eligible) + len(excluded)
+        eligible = [p for p in eligible if has_login(p)]
+        if not eligible:
+            raise AgendaError(
+                "No board member who may vote on this has a portal login yet: invite one, "
+                "or put it on a meeting's agenda."
+            )
     days = int(rule("board.consent_days") or 7)
     with transaction.atomic():
         AgendaItem.objects.unscoped("lock").select_for_update().filter(pk=item.pk).first()
@@ -931,6 +965,7 @@ def _send_consent(item, text, actor, request):
             closes_at=timezone.now() + datetime.timedelta(days=days),
             eligible=[p.pk for p in eligible],
             excluded=[p.pk for p in excluded],
+            setup_seated=setup_seated,
             documents=_doc_hashes(item),
             sent_by=actor,
         )
@@ -943,7 +978,16 @@ def _send_consent(item, text, actor, request):
             actor=actor,
             request=request,
             target=item,
-            metadata={"item_id": item.pk, "path": "consent", "rule": mode},
+            metadata={
+                "item_id": item.pk,
+                "path": "consent",
+                "rule": mode,
+                **(
+                    {"setup_mode": True, "signers": len(eligible), "seated": setup_seated}
+                    if setup_seated
+                    else {}
+                ),
+            },
         )
         from comms.notify import send_now
 
@@ -1186,6 +1230,7 @@ def tally(decision) -> dict:
         "absent": count["absent"],
         "excluded": len(decision.excluded),
         "eligible": len(decision.eligible),
+        "setup_note": setup_note(decision),
     }
 
 
@@ -1398,8 +1443,28 @@ def _close(decision, outcome, how, actor, request) -> None:
         actor=_user(actor),
         request=request,
         target=item,
-        metadata={"decision_id": decision.pk, "outcome": outcome, "how": how},
+        metadata={
+            "decision_id": decision.pk,
+            "outcome": outcome,
+            "how": how,
+            **(
+                {
+                    "setup_mode": True,
+                    "signers": len(decision.eligible),
+                    "seated": decision.setup_seated,
+                }
+                if decision.setup_seated
+                else {}
+            ),
+        },
     )
+    if decision.setup_seated and outcome == DecisionOutcome.ADOPTED:
+        # Told to the whole board, as setup mode tells it of approvals alone.
+        setup_mode.tell_board(
+            "A board decision was made in initial setup mode",
+            f"A written consent was adopted {setup_note(decision)}. Board members without "
+            "a portal login were not asked.",
+        )
     if outcome == DecisionOutcome.ADOPTED:
         label = f"Resolution {resolution.number}" if resolution else executive_number
         _set_state(item, AgendaState.ADOPTED, f"Adopted, {label}", resolution=resolution)
@@ -1429,6 +1494,9 @@ def _close(decision, outcome, how, actor, request) -> None:
 def _citation(decision) -> str:
     if decision.path == DecisionPath.CONSENT:
         word = "Majority" if decision.rule == MAJORITY else "Unanimous"
+        note = setup_note(decision)
+        if note:
+            return f"{word} written consent of the board {note} ({decision.rule_citation})"[:200]
         return f"{word} written consent of the board ({decision.rule_citation})"[:200]
     when = timezone.localtime(decision.meeting.starts_at)
     return f"Board meeting of {when:%B} {when.day}, {when.year}"

@@ -1,6 +1,7 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
 # highest issued: UNIT-7919
+# highest issued: UNIT-7867
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -7913,3 +7914,11 @@ UNIT-7852: "ledger/tests/test_chart_of_accounts.py::test_the_chart_matches_a_boo
 UNIT-7853: "ledger/tests/test_chart_of_accounts.py::test_a_new_chart_has_the_standard_headings"
 UNIT-7854: "ledger/tests/test_chart_of_accounts.py::test_grouping_adds_headings_keeps_the_boards_parents_and_is_idempotent"
 UNIT-7855: "ledger/tests/test_chart_of_accounts.py::test_the_demo_and_simulation_expense_lines_need_no_number"
+UNIT-7860: "governance/tests/test_setup_mode_consents.py::test_the_only_member_with_a_login_sets_the_reserve_minimum_alone"
+UNIT-7861: "governance/tests/test_setup_mode_consents.py::test_two_members_with_logins_both_sign_and_the_third_is_not_asked"
+UNIT-7862: "governance/tests/test_setup_mode_consents.py::test_the_list_is_fixed_when_the_consent_is_sent"
+UNIT-7863: "governance/tests/test_setup_mode_consents.py::test_production_setup_mode_still_needs_every_seated_member"
+UNIT-7864: "governance/tests/test_setup_mode_consents.py::test_outside_setup_mode_every_seated_member_signs"
+UNIT-7865: "governance/tests/test_setup_mode_consents.py::test_nobody_with_a_login_who_may_vote_refuses_to_send"
+UNIT-7866: "governance/tests/test_setup_mode_consents.py::test_open_meeting_kinds_still_need_a_meeting"
+UNIT-7867: "governance/tests/test_setup_mode_consents.py::test_the_consent_page_names_who_signs"

@@ -315,6 +315,14 @@ def agenda_item(request, pk):
         and not any(v.person_id == me.pk for v in tally["votes"])
     )
     eligible, excluded = agenda.voters(item)
+    # Setup mode on a test system (owner 2026-11-30): name who signs.
+    setup_signers = []
+    if open_consent is not None and open_consent.setup_seated:
+        setup_signers = [
+            "you" if me is not None and p.pk == me.pk else p.display_name
+            for p in eligible
+            if p.pk in open_consent.eligible
+        ]
     topic = agenda.topic_request_for_item(item)
     label, url = _source_link(item)
     if url.startswith(reverse("people")) and not policy.can(user, "person.manage"):
@@ -368,6 +376,7 @@ def agenda_item(request, pk):
         "governance/agenda/item.html",
         {
             "item": item,
+            "setup_signers": setup_signers,
             "kind_label": agenda.kind_label(item.kind),
             "topic_label": agenda.TOPIC_LABELS.get(item.private_topic, ""),
             "source_label": label,
