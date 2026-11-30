@@ -306,7 +306,9 @@ def test_month_to_charge_is_a_list_of_months_in_words(client, w):
     today = timezone.localdate().replace(day=1)
     nxt = (today + datetime.timedelta(days=32)).replace(day=1)
     chosen = [m for m in months if "selected" in m[1]]
-    assert chosen == [(f"{nxt:%Y-%m}", " selected", f"{nxt:%B %Y}")]
+    # The month in words, then the amount scheduled for it (D149).
+    assert len(chosen) == 1 and chosen[0][:2] == (f"{nxt:%Y-%m}", " selected")
+    assert chosen[0][2].startswith(f"{nxt:%B %Y}")
 
 
 def test_posted_months_are_marked_and_the_default_moves_on(client, w):

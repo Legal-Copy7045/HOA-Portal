@@ -12,6 +12,7 @@ from community.tests.factories import LotFactory, make_member
 from ledger import payables
 from ledger.services import _bucket
 from operations import services as ops
+from operations.demo_files import attach_sample_invoice
 from operations.models import ExpenseCategory, Vendor
 
 pytestmark = pytest.mark.django_db
@@ -44,6 +45,7 @@ def w():
         if state in ("pending_approval", "approved"):
             ops.INVOICE.apply(inv, "submit", actor=manager)
         if state == "approved":
+            attach_sample_invoice(inv, manager)  # a clean file before approval (D150)
             ops.approve(inv, actor=board)
         inv.refresh_from_db()
         return inv

@@ -20,6 +20,7 @@ from community import services as community
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core.my_items import items_for
+from core.policy import SYSTEM
 from ledger import collection_policy as cp
 from ledger import services
 from ledger.models import (
@@ -84,7 +85,7 @@ def _owe(w, lot, days, cents=15000):
         amount_cents=cents,
         description="Assessment share (test)",
         posted_on=ago(days),
-        actor=w["board2"],
+        actor=SYSTEM,  # free-form charges: the system or a charge-back (D146)
     )
 
 

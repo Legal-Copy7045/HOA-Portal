@@ -118,6 +118,7 @@ def icon(name: str, extra_class: str = ""):
 _TONES = {
     "success": {
         "approved",
+        "applied",  # a reserve study import applied (0.55)
         "confirmed",
         "approved_with_conditions",
         "paid",

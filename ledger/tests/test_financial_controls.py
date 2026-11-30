@@ -30,6 +30,7 @@ from ledger.tests.test_disbursements import (
 )
 from operations import services as ops
 from operations import vendor_checks as vc
+from operations.demo_files import attach_sample_invoice
 from operations.models import ExpenseCategory, Vendor
 
 pytestmark = pytest.mark.django_db
@@ -204,6 +205,7 @@ def _invoice(c, amount, number="INV-1"):
         actor=c["manager"],
     )
     ops.INVOICE.apply(inv, "submit", actor=c["manager"])
+    attach_sample_invoice(inv, c["manager"])  # a clean file before approval (D150)
     ops.approve(inv, actor=c["board2"])
     inv.refresh_from_db()
     return inv

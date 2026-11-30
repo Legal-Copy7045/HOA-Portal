@@ -1011,3 +1011,85 @@ FIELDS: dict[str, dict[str, str]] = {
 
 # simple_history's own columns on every historical table.
 HISTORY_FIELDS = {"history_change_reason": TEXT, "history_type": KEEP}
+
+
+# --- 0.54.0 and 0.55.0 finance records (classified at the 0.55.0 integration) ---------------
+_LATER: dict[str, dict[str, str]] = {
+    "accounts.Invitation": {"channel": K},
+    "comms.Mailing": {"statement_period": K},
+    "community.CommunityProfile": {"resale_code_notices": TEXT, "resale_leaseholds": TEXT},
+    "ledger.AssessmentIncreaseApproval": {"rule_citation": K},
+    "ledger.AssessmentRate": {"citation": K, "source": K},
+    "ledger.AssessmentRateCancel": {"reason": TEXT},
+    "ledger.BankSignerEvent": {"capacity": K, "change": K, "resolution_ref": K},
+    "ledger.CapitalContribution": {
+        "basis": K,
+        "check_reference": REF,
+        "citation": K,
+        "exemption": K,
+        "exemption_reason": TEXT,
+        "fund": K,
+        "method": K,
+    },
+    "ledger.CapitalContributionDecision": {"note": TEXT},
+    "ledger.CapitalContributionEntry": {"role": K},
+    "ledger.ChargeBack": {"citation": K, "citation_kind": K, "description": TEXT},
+    "ledger.ChargeBackDecision": {"note": TEXT, "outcome": K},
+    "ledger.ChargeReversalDecision": {"note": TEXT, "outcome": K},
+    "ledger.ChargeReversalRequest": {"kind": K, "reason": TEXT},
+    "ledger.CheckSignature": {"check_kind": K, "check_number": K, "rule_citation": K},
+    "ledger.FeedConnection": {"credential": K, "name": TEXT, "provider": K},
+    "ledger.InterfundLoan": {
+        "borrower_fund": K,
+        "lender_fund": K,
+        "purpose": TEXT,
+        "resolution": K,
+    },
+    "ledger.InterfundLoanDecision": {"note": TEXT, "outcome": K},
+    "ledger.InterfundLoanMovement": {"kind": K},
+    "ledger.Investment": {
+        "fund": K,
+        "institution": ORG,
+        "interest_paid": K,
+        "kind": K,
+        "last_four": LAST4,
+        "note": TEXT,
+    },
+    "ledger.InvestmentDecision": {"note": TEXT},
+    "ledger.InvestmentEvent": {
+        "asset_account": K,
+        "cash_account": K,
+        "cash_fund": K,
+        "fund": K,
+        "income_account": K,
+        "kind": K,
+        "memo": TEXT,
+    },
+    "ledger.JournalDecision": {"note": TEXT, "outcome": K},
+    "ledger.JournalEntry": {"basis": K, "reason": TEXT},
+    "ledger.JournalLine": {"account": K, "account_kind": K, "fund": K, "memo": TEXT},
+    "ledger.PettyCashCount": {"note": TEXT},
+    "ledger.PettyCashReceipt": {
+        "account": K,
+        "account_kind": K,
+        "description": TEXT,
+        "paid_to": ORG,
+    },
+    "ledger.PettyCashReplenishment": {"check_number": K},
+    "ledger.PettyCashSetup": {"note": TEXT},
+    "ledger.ReserveStudyImport": {"rows": JSON_TEXT, "study_name": TEXT},
+    "ledger.ReserveStudyImportDecision": {"outcome": K},
+    "ledger.ReturnedCheck": {"fee_citation": K},
+    "ledger.SimpleFINAccount": {"note": TEXT},
+    "ledger.WriteOff": {"citation": K, "lien": K, "note": TEXT, "reason": K},
+    "ledger.WriteOffCharge": {"fund": K},
+    "ledger.WriteOffDecision": {"kind": K, "note": TEXT},
+    "ledger.WriteOffPosting": {"fund": K},
+    "ledger.WriteOffRecovery": {"fund": K, "method": K},
+    "operations.VendorProfile": {"tin_last4": LAST4, "tin_type": K},
+    "operations.WorkOrderEstimate": {"note": TEXT},
+    "operations.WorkOrderEstimateApproval": {"note": TEXT},
+}
+for _model, _fields in _LATER.items():
+    FIELDS.setdefault(_model, {}).update(_fields)
+del _LATER

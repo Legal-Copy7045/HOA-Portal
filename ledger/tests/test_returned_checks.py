@@ -20,6 +20,7 @@ from community import services as community
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core.append_only import AppendOnlyError
+from core.policy import SYSTEM
 from ledger import returned_checks as rc
 from ledger import services
 from ledger.models import EntryKind, LedgerEntry
@@ -43,7 +44,7 @@ def w():
         amount_cents=15000,
         description="Assessment share (test)",
         posted_on=timezone.localdate() - datetime.timedelta(days=20),
-        actor=board,
+        actor=SYSTEM,  # free-form charges: the system or a charge-back (D146)
     )
     payment = services.record_payment(
         lot=lot_a,
@@ -196,3 +197,29 @@ def test_bank_line_is_offered_and_matched(w, monkeypatch):
     monkeypatch.setattr(ledger_models.BankTransaction, "objects", _QS())
     rc.match(record, 1, actor=w["board"])
     assert calls == [(line, "returned", record.reversal_id)]
+
+
+def test_only_the_rules_own_fee_posts_as_an_other_charge(w):
+    """D146 addendum A: a free-form other charge is a charge-back; the
+    returned-check fee is the rule's amount with its citation, nothing else."""
+    community.set_rule(
+        key="collections.returned_check_fee_cents",
+        value="3500",
+        citation="Collection policy §4 (test)",
+        actor=SYSTEM,
+    )
+    lot = w["payment"].lot
+    for key, cents in (
+        ("collections.returned_check_fee_cents", 9900),  # not the rule's amount
+        ("late_fee.cents", 3500),  # not a rule-priced other charge
+        ("", 3500),
+    ):
+        with pytest.raises(services.LedgerError, match="charge-back"):
+            services.post_charge(
+                lot=lot,
+                kind=EntryKind.OTHER_CHARGE,
+                amount_cents=cents,
+                description="Fee",
+                by_rule=key,
+                actor=w["manager"],
+            )

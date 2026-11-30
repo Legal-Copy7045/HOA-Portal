@@ -18,7 +18,7 @@
     <dl class="kv">
       <dt>This portal is</dt><dd>{% if environment.test %}<span class="status tone-danger">{{ environment.label }}</span> (ENVIRONMENT=test, a masked copy of production){% else %}{{ environment.label }} (the live portal){% endif %}</dd>
       {% if environment.test %}
-      <dt>Email</dt><dd>{% if environment.email_inbox %}Every email goes to the test inbox {{ environment.email_inbox }}{% else %}<span class="status tone-danger">Nothing is sent</span> TEST_EMAIL_INBOX is not set in the server's .env{% endif %}</dd>
+      <dt>Email</dt><dd>{% if environment.email_inbox %}Every email goes to the test inbox {{ environment.email_inbox }}{% else %}<span class="status tone-danger">Nothing is sent</span> the test inbox is not set in the server's settings{% endif %}</dd>
       <dt>Text messages</dt><dd>{% if environment.sms_number %}Every text goes to the test number {{ environment.sms_number }}{% else %}None are sent (TEST_SMS_NUMBER is not set){% endif %}</dd>
       <dt>Push notifications</dt><dd>Off</dd>
       <dt>Payments and bank feeds</dt><dd>Stripe test keys only; bank feeds: the SimpleFIN demo bridge only</dd>

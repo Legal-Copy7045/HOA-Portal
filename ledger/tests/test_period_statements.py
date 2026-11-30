@@ -34,7 +34,7 @@ def _charge(lot, cents, text, on, board):
         amount_cents=cents,
         description=text,
         posted_on=on,
-        actor=board,
+        actor=SYSTEM,
     )
 
 

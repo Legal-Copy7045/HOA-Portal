@@ -22,6 +22,7 @@ def w():
 
 
 OFF_BY_DEFAULT = {
+    "petty_cash",  # finance extras (0.55): off until the board keeps a petty cash box
     "reservations",
     "vendor_reviews",
     "push",

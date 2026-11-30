@@ -10,5 +10,5 @@
       <div class="field"><label for="ps-year">Year</label><select id="ps-year" name="year">{% for y in years %}<option value="{{ y }}">{{ y }}</option>{% endfor %}</select></div>
       <div class="field"><label for="ps-home">Homes</label><select id="ps-home" name="lot"><option value="all">Every home (one file, each home from a new page)</option>{% for lot in homes %}<option value="{{ lot.pk }}">{{ lot.label }}</option>{% endfor %}</select></div>
       <div class="form-actions"><button type="submit">{% icon "printer" %} Download PDF</button></div></form>
-    <p class="small muted">Amounts are those scheduled today. If the board changes the dues during the year, print a new set.</p></section>
+    <p class="small muted">Amounts are those scheduled today. If the board changes the monthly {% term "term" %} during the year, print a new set.</p></section>
 {% endblock %}

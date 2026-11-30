@@ -714,6 +714,19 @@ def _approved_chargeback(chargeback, actor) -> bool:
     return not ChargeBackDecision.objects.filter(chargeback_id=chargeback.pk).exists()
 
 
+# Fees priced by a governing rule with its citation that post as other charges
+# (a fee the rule sets is not a free-form charge, D146 addendum A).
+RULE_PRICED_FEES = frozenset({"collections.returned_check_fee_cents"})
+
+
+def _priced_by_rule(key: str, amount_cents: int) -> bool:
+    """True when ``amount_cents`` is exactly the fee a cited rule sets."""
+    if key not in RULE_PRICED_FEES:
+        return False
+    value, citation = rule_with_citation(key)
+    return bool(citation) and value is not None and int(value) == amount_cents
+
+
 @internal("ledger service")
 def post_charge(
     *,
@@ -726,6 +739,7 @@ def post_charge(
     actor,
     request=None,
     chargeback=None,
+    by_rule: str = "",
 ) -> LedgerEntry:
     """A charge typed on one home's account: a late fee (the board) or a
     fee priced by rule (a resale certificate fee). A free-form other charge
@@ -754,6 +768,7 @@ def post_charge(
         kind == EntryKind.OTHER_CHARGE
         and actor is not SYSTEM
         and not _approved_chargeback(chargeback, actor)
+        and not _priced_by_rule(by_rule, amount_cents)
     ):
         raise LedgerError(
             "Another cost charged to a home is a charge-back: use Charge back a cost, with the "

@@ -204,7 +204,14 @@ def test_proposed_then_adopted_notices(client, board, budget):
     ledger.adopt_budget(budget, actor=board)
     budget.refresh_from_db()
     ledger.send_budget_notice(budget, stage="adopted", actor=board)
-    assert "$45.00" in mail.outbox[-1].body
+    # D149: the notice names the amount the adopted budget schedules.
+    from core.money import format_cents
+    from ledger import dues
+
+    start = dues.budget_start(budget)
+    assert f"Monthly assessment: {format_cents(dues.amount_for(start.year, start.month))}" in (
+        mail.outbox[-1].body
+    )
 
 
 def test_only_the_board_sends_budget_notices(budget):

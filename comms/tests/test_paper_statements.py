@@ -49,7 +49,7 @@ def _charge(lot, cents, board, on=None):
         amount_cents=cents,
         description="Gate fob",
         posted_on=on or TODAY,
-        actor=board,
+        actor=SYSTEM,
     )
 
 

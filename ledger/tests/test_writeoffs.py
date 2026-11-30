@@ -48,7 +48,7 @@ def w():
         amount_cents=12000,
         description="Pond fine",
         posted_on=TODAY - datetime.timedelta(days=200),
-        actor=board,
+        actor=SYSTEM,
     )
     fee2 = services.post_charge(
         lot=lot,
@@ -56,7 +56,7 @@ def w():
         amount_cents=3000,
         description="Gate fee",
         posted_on=TODAY - datetime.timedelta(days=150),
-        actor=board,
+        actor=SYSTEM,
     )
     return {
         "lot": lot,
@@ -134,7 +134,7 @@ def test_two_people_and_the_manager_never_approves(w):
                 kind="other_charge",
                 amount_cents=500,
                 description="Small fee",
-                actor=w["board"],
+                actor=SYSTEM,
             ).pk
         ],
         reason="small",

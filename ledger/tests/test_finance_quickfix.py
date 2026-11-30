@@ -235,7 +235,7 @@ def test_my_account_says_what_the_amount_due_is(client, money):
         kind=EntryKind.OTHER_CHARGE,
         amount_cents=1000,
         description="Key",
-        actor=money["board"],
+        actor=SYSTEM,
     )
     client.force_login(money["owner"])
     page = client.get(reverse("my_account")).content.decode()

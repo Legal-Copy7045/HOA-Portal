@@ -112,6 +112,7 @@ def record(payment: LedgerEntry, *, actor, request=None) -> ReturnedCheck:
                     amount_cents=amount,
                     description=fee_description(citation),
                     account_id=payment.account_id,
+                    by_rule=FEE_RULE,  # the rule's fee, not a free-form charge (D146)
                     actor=actor,
                     request=request,
                 )

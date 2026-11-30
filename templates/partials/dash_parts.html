@@ -19,7 +19,7 @@
     {% if p.todos %}
       <ul class="list">{% for t in p.todos %}{% include "partials/todo.html" %}{% endfor %}</ul>
       {# WT-023: say when this is only part of the queue. #}
-      {% if p.more %}<a class="btn secondary see-all" href="{% url 'my_items' %}" data-testid="part-{{ p.key }}-more">Showing {{ p.todos|length }} of {{ p.total }} {% if p.key == "board" %}association items{% else %}items for your home{% endif %} · See all in My items</a>{% endif %}
+      {% if p.more %}<a class="btn secondary see-all" href="{% url 'my_items' %}" data-testid="part-{{ p.key }}-more">Showing {{ p.todos|length }} of {{ p.total }} · See all in My items</a> <span class="small muted" data-testid="part-{{ p.key }}-counts">({% if p.key == "board" %}the association's items; My items also lists your home's{% else %}your home's items{% endif %})</span>{% endif %}
     {% elif p.key == "board" and nav.work_label != "Board" %}
       {% include "partials/empty.html" with icon="check-circle" title="No work waiting" text="Requests and follow-ups for you will appear here." %}
     {% elif p.key == "board" %}

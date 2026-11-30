@@ -61,7 +61,7 @@ def send_ready() -> str:
     if not testcopy.configured_box_key():
         return "Paste the test box's public key on Keys and connections first."
     if not settings.MASKCOPY_SIGNING_SEED:
-        return "The server's copy-signing key is missing (start-portal.sh makes it)."
+        return "The server's copy-signing key is missing (made when the portal starts)."
     return ""
 
 
@@ -73,9 +73,9 @@ def refresh_ready() -> str:
     if not _bucket():
         return "No backup bucket is set up (the copy travels through it)."
     if not settings.TEST_COPY_SEED:
-        return "This test box's key is missing (start-portal.sh makes it)."
+        return "This test box's key is missing (made when the portal starts)."
     if not testcopy.configured_production_key():
-        return "Set production's copy-signing key first (Keys and connections or .env)."
+        return "Set production's copy-signing key first (on Keys and connections)."
     if not (settings.TEST_EMAIL_INBOX or "").strip():
         return "Set TEST_EMAIL_INBOX first: the operator's sign-in link is emailed there."
     return ""

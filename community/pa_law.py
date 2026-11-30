@@ -41,6 +41,14 @@ class Guide:
 
 
 GROUP_NOTES: dict[str, str] = {
+    "Invitations": (
+        "Not covered by the Act: how the portal invites owners to sign up. Invitations go to the "
+        "email on the owner's record (a printed letter, when switched on, to the postal address "
+        "on the record); nobody is required to use the portal."
+    ),
+    "Releases": (
+        "Not covered by the Act: how the portal's own updates are installed on the server."
+    ),
     "Dues": (
         f"The board adopts budgets and collects assessments ({ACT} § 5302(a)), allocated among "
         "lots as the Declaration says (§ 5207, § 5314). Unpaid assessments, late charges, fines "
@@ -1215,4 +1223,46 @@ GUIDES["collections.returned_check_fee_cents"] = Guide(
     "the amount.",
     "$35.00 per returned check: Declaration §6.5 and the collection policy, Board resolution "
     "2027-02.",
+)
+
+
+# --- 0.55.0: paper statements, the roll-out and the test box -------------------------------
+
+GUIDES["statements.paper_frequency"] = Guide(
+    BOARD,
+    f"The Act does not require periodic statements; it requires the association to keep "
+    f"financial records ({ACT} § 5316) and to give a statement of unpaid assessments on "
+    f"request. A paper statement keeps owners without the portal informed the same way.",
+    "Quarterly: Board resolution on owner statements, 2027-02.",
+)
+GUIDES["statements.paper_only_due_or_activity"] = Guide(
+    BOARD,
+    "Not covered by the Act. A board choice of postage against completeness.",
+    "Yes (only homes with an amount due or activity): Board resolution 2027-02.",
+)
+GUIDES["invitations.daily_cap"] = Guide(
+    BOARD,
+    "Not covered by the Act. A safeguard of the portal's email sending reputation.",
+    "40 a day: Board roll-out plan, November 2026.",
+)
+GUIDES["invitations.reminder_days"] = Guide(
+    BOARD,
+    "Not covered by the Act.",
+    "7 days: Board roll-out plan, November 2026.",
+)
+GUIDES["invitations.board_nudge_days"] = Guide(
+    BOARD,
+    "Not covered by the Act.",
+    "14 days: Board roll-out plan, November 2026.",
+)
+GUIDES["invitations.letter_days"] = Guide(
+    BOARD,
+    "Not covered by the Act. A letter goes to the postal address on the owner's record, the "
+    "address official notices use.",
+    "30 days: Board roll-out plan, November 2026.",
+)
+GUIDES["releases.require_test_soak_hours"] = Guide(
+    BOARD,
+    "Not covered by the Act. How long an update runs on the test box before production.",
+    "24 hours: Board policy on portal updates.",
 )

@@ -88,7 +88,7 @@ def _unb64(text: str) -> bytes:
 def _seed_bytes(seed: str) -> bytes:
     raw = (seed or "").strip()
     if not re.fullmatch(r"[0-9a-fA-F]{64,}", raw):
-        raise CopyError("The server's key seed is missing or not hex (start-portal.sh makes it).")
+        raise CopyError("The server's key seed is missing or not hex (made at start-up).")
     return bytes.fromhex(raw)
 
 
