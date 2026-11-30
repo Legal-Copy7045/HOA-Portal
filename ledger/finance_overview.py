@@ -136,8 +136,8 @@ def _reserve_plan(ctx) -> str:
     snap = ReserveStudySnapshot.objects.order_by("-adopted_on", "-id").first()
     if snap is None:
         return "No plan adopted yet."
-    # U14: the snapshot at adoption, not today's figure (owners see "today").
-    funded = "" if snap.percent_funded is None else f", {snap.percent_funded}% funded then"
+    # D146: the plan's figure at adoption, named so; today's is on the plan.
+    funded = "" if snap.percent_funded is None else f", {snap.percent_funded}% funded at adoption"
     return f"Adopted {snap.adopted_on:%b %-d, %Y}{funded}."
 
 
@@ -959,27 +959,37 @@ def _reserve_minimum_tile(request) -> list[dict]:
                 else f"{cents(st['above_cents'])} above the minimum of "
             )
             + cents(st["minimum"].amount_cents),
+            "source": st["label"],
             "url": reverse("reserve_plan") + "#minimum",
         }
     ]
 
 
 def _fund_strip(request) -> dict:
-    """Each fund's cash at the end of the last closed month, when the books
-    are set up (D69-D71): the same figures the forecast and the owners'
-    summary read (``closed_fund_positions``)."""
-    if not features.enabled("books", request) or not policy.can(request.user, "books.view"):
-        return {"funds": [], "funds_as_of": None}
-    from ledger.books import close, funds
+    """Each fund's money from the one money source (``ledger.money.position``,
+    D146): the same figures the forecast and the owners' summary read, with
+    the source named under each ("From the books, end of October 2026
+    (closed)", or "Typed, before the books started")."""
+    if not policy.can(request.user, "finance.view"):
+        return {"funds": [], "funds_as_of": None, "funds_label": ""}
+    from ledger import money
+    from ledger.books import funds
 
-    found = close.closed_fund_positions()
-    if found is None:
-        return {"funds": [], "funds_as_of": None}
-    end, positions = found
+    pos = money.position()
+    if pos.from_books and features.url_name_enabled("financial_statements", request):
+        url = reverse("financial_statements")
+    else:
+        url = reverse("accounting")
     return {
         "funds": [
-            {"label": funds.FUND_LABELS.get(fund, fund), "cash": pos["cash"]}
-            for fund, pos in positions.items()
+            {
+                "label": funds.FUND_LABELS.get(f.fund, f.fund),
+                "cash": f.total,
+                "url": url,
+            }
+            for f in pos.funds.values()
         ],
-        "funds_as_of": end,
+        "funds_as_of": pos.as_of,
+        "funds_label": pos.label,
+        "funds_from_books": pos.from_books,
     }

@@ -25,8 +25,13 @@
     {% if snapshot %}
       <p>From the <strong>reserve plan adopted {{ snapshot.adopted_on|date:"F j, Y" }}</strong> by the board.</p>
       <div class="grid grid-3">
-        <div class="stat"><div class="label">Percent funded at adoption</div><div class="value">{% if snapshot.percent_funded is None %}-{% else %}{{ snapshot.percent_funded }}%{% endif %}</div><div class="hint">On {{ snapshot.adopted_on|date:"M j, Y" }}: the reserve balance compared with the share of future replacements already worn out</div></div>
-        <div class="stat"><div class="label">Reserve balance</div><div class="value">{{ snapshot.starting_balance_cents|cents }}</div>{% if snapshot.balance_as_of %}<div class="hint">As of {{ snapshot.balance_as_of|date:"F j, Y" }}</div>{% endif %}</div>
+        {% if reserve_now %}{# D146: today's figures from the one money source; the plan's own at adoption below each. #}
+        <div class="stat"><div class="label">Percent funded today</div><div class="value">{% if reserve_now.percent_funded is None %}-{% else %}{{ reserve_now.percent_funded }}%{% endif %}</div><div class="hint">The reserve balance compared with the share of future replacements already worn out{% if snapshot.percent_funded is not None %}; {{ snapshot.percent_funded }}% at adoption on {{ snapshot.adopted_on|date:"F j, Y" }}{% endif %}</div></div>
+        <div class="stat"><div class="label">Reserve balance</div><div class="value">{{ reserve_now.reserve|cents }}</div><div class="hint small" data-testid="money-source">{{ reserve_now.source_label }}</div></div>
+        {% else %}
+        <div class="stat"><div class="label">Percent funded at adoption</div><div class="value">{% if snapshot.percent_funded is None %}-{% else %}{{ snapshot.percent_funded }}%{% endif %}</div><div class="hint">The reserve balance compared with the share of future replacements already worn out, when the plan was adopted on {{ snapshot.adopted_on|date:"F j, Y" }}</div></div>
+        <div class="stat"><div class="label">Reserve balance at adoption</div><div class="value">{{ snapshot.starting_balance_cents|cents }}</div>{% if snapshot.balance_as_of %}<div class="hint">As of {{ snapshot.balance_as_of|date:"F j, Y" }}</div>{% endif %}</div>
+        {% endif %}
         <div class="stat"><div class="label">Saved per year</div><div class="value">{{ snapshot.annual_contribution_cents|cents }}</div><div class="hint">The plan's yearly contribution to reserves</div></div>
       </div>
       <section class="card">

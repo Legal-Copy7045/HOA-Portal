@@ -23,6 +23,9 @@
         <p><label>Unsatisfied judgments and pending suits <textarea name="resale_judgments" rows="2">{{ profile.resale_judgments }}</textarea></label></p>
         <p><label>Insurance coverage (dollars) <input type="text" name="resale_insurance_cents" value="{% if profile.resale_insurance_cents is not None %}{{ profile.resale_insurance_cents|cents_plain }}{% endif %}" inputmode="decimal"></label></p>
         <p><label>Insurance company <input type="text" name="resale_insurance_company" value="{{ profile.resale_insurance_company }}" maxlength="300"></label></p>
+        <p><label>Government notices of code violations not yet corrected (environmental, health or building) <textarea name="resale_code_notices" rows="2">{{ profile.resale_code_notices }}</textarea></label></p>
+        <p><label>Leasehold estates affecting the community (remaining term, renewal) <textarea name="resale_leaseholds" rows="2">{{ profile.resale_leaseholds }}</textarea></label></p>
+        <p class="small muted">The certificate's reserve figure, capital expenditures, balance sheet, income statement and budget come from the books, the reserve plan, capital projects and the adopted budget (D146); the typed figures above are used only before the books start.</p>
         <div class="form-actions"><button type="submit">Save letterhead and facts</button><span class="small status tone-warning" data-unsaved-note hidden>Unsaved changes</span></div>
       </form></section>
     <div>

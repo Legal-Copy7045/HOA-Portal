@@ -974,8 +974,19 @@ def reconcile(
     board's ticks.
 
     ``cleared_check_ids``: the owner checks ticked (D52). Left out (None),
-    checks recorded as cleared on or before the statement date clear."""
+    checks recorded as cleared on or before the statement date clear.
+
+    D146: no page records these any more (one reconciliation engine, the
+    books' per-account ``journal.reconcile_account``); the records made
+    earlier stay readable on Accounting. Once the books are in use this is
+    refused outright."""
     require(actor, "accounting.manage")
+    from ledger.books import close as books_close
+
+    if books_close.books_in_use():
+        raise AccountingError(
+            "The books are in use: reconcile each bank account on its own page in the books."
+        )
     with transaction.atomic():
         AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
         open_items = uncleared(statement_date)

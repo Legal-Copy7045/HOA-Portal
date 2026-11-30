@@ -12,7 +12,7 @@
       <h2 id="fg-{{ forloop.counter }}">{{ g.title }}</h2>
       <p class="small muted finance-intro">{{ g.intro }}{% if g.sentence %} <span class="finance-sentence" data-testid="finance-sentence">{{ g.sentence }}</span>{% endif %}</p>
       {% if g.is_bank %}
-        {% if funds %}<div class="grid grid-3" data-testid="fund-strip">{% for f in funds %}<a class="stat" href="{% url 'financial_statements' %}"><div class="label">{{ f.label }} fund cash</div><div class="value">{{ f.cash|cents }}</div><div class="hint">At the end of {{ funds_as_of|date:"F Y" }}, the last closed month</div></a>{% endfor %}</div>{% endif %}
+        {% if funds %}<div class="grid grid-3" data-testid="fund-strip">{% for f in funds %}<a class="stat" href="{{ f.url }}"><div class="label">{{ f.label }} fund cash</div><div class="value">{{ f.cash|cents }}</div><div class="hint small" data-testid="money-source">{{ funds_label }}</div></a>{% endfor %}</div>{% endif %}
         {# The owner: "show the amount in the bank accounts here" (0.53): one tile per bank account in the books; the headline is what the bank last reported. Read only. #}
         {% if bank.accounts %}<div class="grid grid-3 bank-tiles" data-testid="bank-tiles">
           {% for a in bank.accounts %}<div class="stat bank-tile" data-testid="bank-tile">
@@ -34,7 +34,7 @@
           </div>{% endif %}
         </div>{% endif %}
       {% endif %}
-      {% if g.tiles %}<div class="grid grid-3" data-testid="finance-figures">{% for t in g.tiles %}<a class="stat" href="{{ t.url }}" data-testid="finance-figure"><div class="label">{{ t.label }}</div><div class="value">{{ t.value }}</div>{% if t.hint %}<div class="hint" data-testid="tile-hint">{{ t.hint }}</div>{% endif %}</a>{% endfor %}</div>{% endif %}
+      {% if g.tiles %}<div class="grid grid-3" data-testid="finance-figures">{% for t in g.tiles %}<a class="stat" href="{{ t.url }}" data-testid="finance-figure"><div class="label">{{ t.label }}</div><div class="value">{{ t.value }}</div>{% if t.hint %}<div class="hint" data-testid="tile-hint">{{ t.hint }}</div>{% endif %}{% if t.source %}<div class="hint small" data-testid="money-source">{{ t.source }}</div>{% endif %}</a>{% endfor %}</div>{% endif %}
       {% if g.working %}{% with w=g.working %}<p class="finance-working" data-testid="finance-working"><a href="{{ w.url }}"><strong>What's left so far: {{ w.result|cents }}</strong></a> = money in {{ w.income|cents }} − spending {{ w.spend|cents }} − set aside for the reserves {{ w.reserve|cents }}. The budget for the same months: {{ w.budget_result|cents }}.</p>{% endwith %}{% endif %}
       {% if g.cards %}<ul class="tiles finance-cards">
         {% for c in g.cards %}<li><a class="finance-card" href="{{ c.url }}" data-testid="finance-card">{% icon c.icon %}<div><strong>{{ c.label }}{% if c.count %} <span class="badge-count" data-testid="card-count">{{ c.count }}<span class="sr-only"> waiting on you</span></span>{% endif %}</strong><span>{{ c.status }}</span></div></a></li>{% endfor %}

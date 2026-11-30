@@ -1871,6 +1871,18 @@ def resale_certificate(obj: ResaleRequest) -> bytes:
         violations_text = (violations_text + "; " if violations_text else "") + (
             obj.other_disclosures.strip()
         )
+    # D146: reserves from the one money source (the books, else the typed
+    # figure, so labelled); capital expenditures from capital projects and
+    # the reserve plan, with anything the board typed.
+    from ledger import money
+
+    pos = money.position(today)
+    reserves_text = _resale_reserves_text(pos, b)
+    capital = resale_capital_expenditures(today)
+    capital_parts = [f"{label}: {format_cents(cents)}" for label, cents in capital]
+    if (profile.resale_capital_expenditures or "").strip():
+        capital_parts.append(" ".join(profile.resale_capital_expenditures.split()))
+    capital_text = b("; ".join(capital_parts)) if capital_parts else b("None")
     designations = []
     for line in (profile.resale_reserve_designations or "").splitlines():
         amount, _, project = line.partition("|")
@@ -1933,16 +1945,12 @@ def resale_certificate(obj: ResaleRequest) -> bytes:
             "normal",
             "4. As of the date of this certificate no capital expenditures are proposed by the "
             "Association for the current or the two next succeeding fiscal years unless otherwise "
-            f"stated here: {stated(profile.resale_capital_expenditures)}",
+            f"stated here: {capital_text}",
         ),
         (
             "normal",
             "5. The Association has "
-            + (
-                b(format_cents(profile.resale_reserves_cents))
-                if profile.resale_reserves_cents is not None
-                else b("not stated")
-            )
+            + reserves_text
             + " reserved for capital expenditures. Those reserves have not been specifically "
             "designated by the Association for specified projects unless otherwise stated here:"
             + ("" if designations else f" {b('None')}"),
@@ -1950,7 +1958,10 @@ def resale_certificate(obj: ResaleRequest) -> bytes:
     ]
     for amount, project in designations:
         body.append(("normal", f"     Amount {b(amount)}     Project: {b(project)}"))
-    budget = Budget.objects.filter(status=BudgetStatus.ADOPTED).first()
+    # D146: the current fiscal year's adopted budget, chosen by date (the
+    # newest adopted may already be next year's).
+    budget = money.current_budget(today)
+    statements = money.latest_closed_statements(today)
     # D72: the current general liability policy (Renewals) when one is
     # recorded, else the amounts typed on Letters and certificates.
     from documents.renewals import resale_insurance
@@ -1960,14 +1971,22 @@ def resale_certificate(obj: ResaleRequest) -> bytes:
         (
             "normal",
             "6. The most recent regularly prepared balance sheet and income and expense "
-            "statement, if any, of the Association is attached hereto and incorporated herein "
-            "by reference.",
+            "statement, if any, of the Association"
+            + (
+                f" ({b(statements['period']['label'])}, from the books)"
+                if statements
+                else f" ({b('the books have not started: typed figures attached')})"
+            )
+            + " is attached hereto and incorporated herein by reference.",
         ),
         (
             "normal",
             "7. The current operating budget of the Association"
-            + (f" ({b(budget)})" if budget else "")
-            + " is attached hereto and incorporated herein by reference.",
+            + (
+                f" ({b(budget)}) is attached hereto and incorporated herein by reference."
+                if budget
+                else f": {b('not applicable: no budget is adopted for the current fiscal year')}."
+            ),
         ),
         (
             "normal",
@@ -1992,6 +2011,30 @@ def resale_certificate(obj: ResaleRequest) -> bytes:
             "thereto that are in violation of any provision of the Declaration unless otherwise "
             f"stated here: {stated(violations_text)}",
         ),
+        (
+            "normal",
+            "11. The Executive Board has received no notice from a governmental agency of any "
+            "violation of environmental, health or building codes with respect to the Unit, the "
+            "limited common facilities assigned thereto or any other portion of the planned "
+            "community which has not been corrected unless otherwise stated here: "
+            f"{stated(profile.resale_code_notices)}",
+        ),
+        (
+            "normal",
+            "12. No leasehold estate affects the planned community unless otherwise stated here "
+            "(with its remaining term and the provisions governing any extension or renewal): "
+            + (
+                stated(profile.resale_leaseholds)
+                if (profile.resale_leaseholds or "").strip()
+                else b("None (not applicable)")
+            ),
+        ),
+        (
+            "normal",
+            "13. A copy of the Declaration (other than the plats and plans), the Bylaws and the "
+            "Rules and Regulations of the Association is furnished with this certificate: "
+            + stated(_governing_titles()),
+        ),
         ("normal", ""),
         ("normal", f"Requested by: {b(obj.requester_name)}"),
         ("normal", ""),
@@ -2010,7 +2053,107 @@ def resale_certificate(obj: ResaleRequest) -> bytes:
 
     body += [("pagebreak", ""), ("heading", f"Account of {lot.legal_label}")]
     body += open_charges_paragraphs(lot)
+    # Items 6 and 7, attached (D146): the books' statements of the last closed
+    # month (totals only), else the typed figures so labelled; the current
+    # fiscal year's adopted budget.
+    body += [("pagebreak", ""), ("heading", "Attachment: balance sheet and income statement")]
+    if statements:
+        body += money.statement_paragraphs(statements)
+    else:
+        body += _typed_statement_paragraphs(pos, budget)
+    if budget is not None:
+        body += [("pagebreak", ""), ("heading", "Attachment: current operating budget")]
+        body += money.budget_paragraphs(budget)
     return pdf.render(body, title=f"Resale certificate {obj.pk}")
+
+
+def _resale_reserves_text(pos, b) -> str:
+    """Item 5's figure: the books' reserve, or the typed one so labelled."""
+    from ledger import reserve_plan
+
+    if pos.from_books:
+        return b(format_cents(pos.reserve)) + f" ({pos.label.lower()})"
+    if reserve_plan.starting_balance().source == "none":
+        return b("not stated")
+    return b(format_cents(pos.reserve)) + f" ({pos.label.lower()})"
+
+
+@internal("resale capital expenditures")
+def resale_capital_expenditures(today: datetime.date) -> list[tuple[str, int]]:
+    """§ 5407(a)(4): capital expenditures proposed for the current and the two
+    next succeeding fiscal years: approved and in-progress capital projects
+    (what is left of each budget) and the reserve plan's replacements due in
+    those years (each while its feature is on). Totals and titles only."""
+    from core import features
+    from ledger.books import periods
+
+    out: list[tuple[str, int]] = []
+    if features.enabled("capital_projects"):
+        from operations import capital_projects
+
+        for row in capital_projects.proposed_spending():
+            out.append((f"{row['title']} (capital project, {row['status']})", row["left"]))
+    if features.enabled("reserves"):
+        from ledger import reserve_plan
+
+        fy = periods.fiscal_year_of(today)
+        projection, _balance = reserve_plan.current_projection()
+        for row in projection.rows:
+            if fy <= row.year <= fy + 2:
+                for name, cents in row.items:
+                    out.append((f"{name} (reserve plan, {row.year})", cents))
+    return out
+
+
+def _governing_titles() -> str:
+    """The owners' governing documents and rules on file, by title."""
+    from documents.models import Category, Document, Visibility
+
+    with system_access("resale: governing documents"):
+        titles = list(
+            Document.objects.filter(
+                category__in=[Category.GOVERNING, Category.POLICIES],
+                visibility=Visibility.OWNERS,
+            )
+            .order_by("title")
+            .values_list("title", flat=True)[:20]
+        )
+    return "; ".join(titles)
+
+
+def _typed_statement_paragraphs(pos, budget) -> list[tuple[str, str]]:
+    """Before the books start: the typed figures, so labelled, and the
+    budget against actual from the cash book."""
+    from ledger.books.statements import _row
+
+    out: list[tuple[str, str]] = [
+        ("small", f"{pos.label}. The books have not started in the portal."),
+        ("subheading", "Cash by fund"),
+        ("row", _row("Operating fund", format_cents(pos.operating))),
+        ("row", _row("Reserve fund", format_cents(pos.reserve))),
+        ("rowhead", _row("Total", format_cents(pos.total))),
+    ]
+    if budget is not None:
+        data = budget_vs_actual(budget)
+        out += [
+            ("normal", ""),
+            ("subheading", f"Income and expenses against the budget, {budget}"),
+            ("rowhead", _row("", "Budget", "Actual")),
+        ]
+        for row in data["rows"]:
+            out.append(
+                (
+                    "row",
+                    _row(
+                        row["line"].name,
+                        format_cents(row["planned_total"]),
+                        format_cents(sum(row["actual"])),
+                    ),
+                )
+            )
+    else:
+        out.append(("small", "No budget is adopted for the current fiscal year."))
+    return out
 
 
 def issued_certificate(obj: ResaleRequest):

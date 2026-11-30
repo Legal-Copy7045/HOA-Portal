@@ -564,6 +564,11 @@ def test_a_surplus_credit_moved_by_a_backdated_sale_keeps_its_journal_lines(w):
 
 
 def test_issued_checks_are_outstanding_until_reconciled(w):
+    from core import features as _features
+    from core.policy import SYSTEM as _SYSTEM
+
+    # The cash-book engine before the books (D146: refused once they are in use).
+    _features.set_feature("books", False, actor=_SYSTEM)
     from ledger.models import AccountingSetup
 
     setup = AccountingSetup.get()

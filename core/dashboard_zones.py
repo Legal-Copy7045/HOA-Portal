@@ -355,14 +355,12 @@ def money_line(user) -> dict | None:
     parts: list[str] = []
     operating = reserve = None
     if features.enabled("books") and policy.can(user, "books.view"):
-        from core.scoping import system_access
-        from ledger.books import close
+        from ledger import money
 
-        if close.books_in_use():
-            with system_access("dashboard money line"):
-                pos = close.fund_positions(timezone.localdate())
-            operating = pos.get("operating", {}).get("cash")
-            reserve = pos.get("reserve", {}).get("cash")
+        # D146: the one money source (the books' last closed month, else today).
+        pos = money.position()
+        if pos.from_books:
+            operating, reserve = pos.operating, pos.reserve
     if operating is not None:
         parts.append(f"Operating {format_cents(operating)}")
     status = None

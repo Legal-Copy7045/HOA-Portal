@@ -2,6 +2,10 @@
 
 For the treasurer, the board and the manager. Finance pages are in Board Mode → **Finance**. The **Finance overview** comes first: one card per finance component with its status, its own waiting count and a link, grouped Money in / Money out / Books / Planning / Year end and tax, with the fund balances on top (D89). Pages without their own menu entry open from it.
 
+**How much money we have** (0.55, D146). Every page that states the association's money (the Finance overview, the owners' Budget and money page, Finance insights, the reserve plan, the reserve minimum, the dashboard, Accounting, meeting packets, resale certificates and the cash-flow forecast) shows the same figure and names where it comes from in small text under it: **From the books, end of October 2026 (closed)** once a month is closed, **From the books, <date> (no month closed yet)** before that, and **Typed, before the books started** while the books have not started (the opening cash typed on Accounting and the reserve balance typed on the reserve plan). Percent funded appears twice and says which: **today** (today's reserve against the adopted plan's target) and **at adoption** (the plan's own figure when the board adopted it).
+
+**Meeting packets and resale certificates** (0.55). Both variants of the meeting packet end with the last closed month's financial statements (balance sheet, income and expenses against the budget; totals only). The resale certificate states the reserve from the books, the capital expenditures from approved capital projects and the reserve plan for this and the next two fiscal years, attaches the balance sheet, the income statement and this fiscal year's adopted budget, and covers every item of 68 Pa.C.S. § 5407 (government code notices and leaseholds are typed on Letters and certificates; blank means "None"). Confirm it with counsel before relying on it.
+
 **Bank balance tiles** (0.53.0). Under the fund balances, one read-only tile per bank account in the books (name and last four digits, its fund):
 
 - the bank's newest balance, with where it came from ("In the bank: ..." from the SimpleFIN feed or the closing balance of the newest imported statement) and its date; without one, "No balance from the bank yet" with **Connect the bank feed** or **Import a statement**;
@@ -47,7 +51,7 @@ Opening balances are locked once the account has a bank line or a month is close
 - **Reverse this import** (board, with a reason; the manager can only request it, which holds the month close): voids the lines, undoes matches and reverses coding as new records. Refused in a closed month, when a matched item is on a recorded reconciliation, or when a line cleared an owner check.
 - **Matching**: suggestions per bank line; owner deposits only when the line carries the deposit's reference or a check number, never on the amount alone. Board or manager confirm. A money-in line naming an owner's surname or street suggests that account; a board member confirms.
 - **Find the difference** (Month and year close): bank lines and book items side by side, with suggestions.
-- **Reconcile a bank statement**: Upload the statement to fill the ending balance from the file and keep it with the reconciliation.
+- **Reconcile a bank statement** (Accounting): one place per bank account, the same check the month close makes. With one bank account it opens that account's **Find the difference** page for the statement's month; with several it lists each account with the books' figure, the bank's and the difference, and a **Reconcile this account** link. Before the books start it says so and links to starting them (the opening balance and its date). Statements recorded on the old page before 0.55 stay listed under Accounting → Bank reconciliations, unchanged.
 
 ## Invoices and approvals
 

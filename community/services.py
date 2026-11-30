@@ -2558,6 +2558,8 @@ RESALE_TEXT_FIELDS = (
     "resale_reserve_designations",
     "resale_judgments",
     "resale_insurance_company",
+    "resale_code_notices",
+    "resale_leaseholds",
 )
 RESALE_MONEY_FIELDS = ("resale_reserves_cents", "resale_insurance_cents")
 

@@ -5,11 +5,10 @@ shows just two things: operating vs reserve money (with the reserve against
 the adopted plan's fully funded figure) and the budget against what actually
 came in and went out this fiscal year, by budget line. Association totals
 only: never an owner, a home, an account, a delinquency or a collection.
-Both figures come from the books (D69-D71) for closed months; while nothing
-is closed yet, the funds are still the books' (today's, marked not closed)
-whenever the books are in use, and only without the books today's cash book
-and the reserve plan's estimate. The funds are cash throughout, as the
-cash-flow forecast's opening (``cashflow.opening_balances``).
+The funds come from the one money source (``ledger.money.position``, D146):
+the books for closed months, the books today while nothing is closed, and
+before the books start the typed figures, so labelled. The funds are cash
+throughout, as the cash-flow forecast's opening (``cashflow.opening_balances``).
 """
 
 from __future__ import annotations
@@ -31,40 +30,37 @@ class Funds:
     reserve_target: int | None  # the adopted plan's fully funded balance
     percent_funded: int | None
     plan_adopted_on: datetime.date | None
+    # D146: where the figures come from (``ledger.money.Position.label``).
+    source_label: str = ""
+    from_books: bool = False
+    plan_percent_at_adoption: int | None = None
 
 
 def fund_balances(today: datetime.date | None = None) -> Funds:
-    """Operating and reserve fund cash: ``ledger.cashflow.opening_balances``,
-    the one measure of the board's cash-flow forecast, before and after the
-    first month close alike (0.53.0 full check: the figure no longer jumps on
-    close day from cash to the fund balance, which also counts bills owed and
-    money owed to the association). At the end of the last closed month
-    (``closed=True``); before one, the books' cash today while the books are
-    in use, else today's cash book (operating) and the reserve plan's
-    estimate from its balance's own date, marked not closed."""
-    from ledger import cashflow, reserve_plan
+    """Operating and reserve fund money from the one money source
+    (``ledger.money.position``, D146), the cash-flow forecast's opening:
+    the books at the end of the last closed month (``closed=True``), the
+    books today while none is closed, else the typed figures (labelled
+    "typed, before the books started"). Percent funded is today's reserve
+    against the adopted plan's fully funded balance (the plan's own figure
+    at adoption is ``plan_percent_at_adoption``)."""
+    from ledger import money, reserve_plan
 
     today = today or timezone.localdate()
-    opening = cashflow.opening_balances(today)
-    operating, reserve, as_of, is_closed = (
-        opening.operating,
-        opening.reserve,
-        opening.as_of,
-        opening.closed,
-    )
+    pos = money.position(today)
     snapshot = reserve_plan.latest_snapshot()
     target = snapshot.fully_funded_cents if snapshot else None
-    percent = None
-    if target:
-        percent = max(0, reserve) * 100 // target
     return Funds(
-        operating=operating,
-        reserve=reserve,
-        as_of=as_of,
-        closed=is_closed,
+        operating=pos.operating,
+        reserve=pos.reserve,
+        as_of=pos.as_of,
+        closed=pos.closed,
         reserve_target=target,
-        percent_funded=percent,
+        percent_funded=pos.percent_funded(target),
         plan_adopted_on=snapshot.adopted_on if snapshot else None,
+        source_label=pos.label,
+        from_books=pos.from_books,
+        plan_percent_at_adoption=snapshot.percent_funded if snapshot else None,
     )
 
 

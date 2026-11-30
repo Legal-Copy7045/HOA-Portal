@@ -4,34 +4,31 @@
 {% block content %}
   {% include "ledger/finance_nav.html" %}
   <div class="crumbs"><a href="{% url 'accounting' %}">Accounting</a> / Reconcile</div>
-  <div class="page-head"><div><h1>Reconcile a bank statement</h1><p class="subtitle">Tick what appears on the statement. Unticked items stay outstanding for next month.</p></div></div>
-  {% if feed_account %}<p><strong>Account: {{ feed_account.label }}</strong>{% if feed_account.institution_name %} · {{ feed_account.institution_name }}{% endif %}</p>{% endif %}
-  <section class="card"><form method="get" class="inline-form"><div><label for="sd">Statement closing date</label><input id="sd" type="date" name="date" value="{{ statement_date|date:'Y-m-d' }}" required aria-describedby="sd-help"><p class="small muted" id="sd-help">The last day the statement covers (its closing date).</p></div>{% if feed_account %}<input type="hidden" name="feed" value="{{ feed_account.pk }}">{% endif %}<button type="submit" class="secondary">Show open items</button></form></section>
-  {% if statement_date and feed_accounts and can_import %}<section class="card"><h2>Upload the statement</h2>
-    {% if uploaded %}<p class="small">Imported from {{ uploaded.get_kind_display }} for {{ uploaded.connection.label }}: <a href="{% url 'bank_import_review' uploaded.pk %}">the import</a>, kept as this reconciliation's evidence.</p>{% endif %}
-    <form method="post" action="{% url 'bank_import' %}" enctype="multipart/form-data">{% csrf_token %}<input type="hidden" name="reconcile_date" value="{{ statement_date|date:'Y-m-d' }}">
-      <div class="inline-form"><div><label for="ua">Account</label><select id="ua" name="account">{% for a in feed_accounts %}<option value="{{ a.pk }}"{% if a == feed_account %} selected{% endif %}>{{ a.label }}</option>{% endfor %}</select></div>
-        <div><label for="ups">Period from</label><input id="ups" type="date" name="period_start" value="{{ month_start|date:'Y-m-d' }}"></div>
-        <div><label for="upe">to</label><input id="upe" type="date" name="period_end" value="{{ statement_date|date:'Y-m-d' }}"></div>
-        <div><label for="uf">Statement (PDF, CSV, XLSX, OFX or QFX)</label><input id="uf" type="file" name="file" accept=".pdf,.csv,.xlsx,.ofx,.qfx" required></div></div>
-      <p class="small muted">You check the preview first; then you come back here with the statement's lines in the books and its ending balance filled in. A PDF is sent to Google Gemini to read it.</p>
-      <div class="form-actions"><button type="submit" class="secondary">Upload and preview</button></div></form></section>{% endif %}
-  {% if statement_date and feed_accounts %}<section class="card"><h2>From the bank feed</h2>
-    <p class="small muted">Items matched to bank lines on the <a href="{% url 'bank_feed' %}">Bank feed</a> are ticked below.{% if feed_account %} {% if feed_balance is not None %}The ending balance is filled in from {{ feed_account.label }}: check it against the statement.{% else %}{{ feed_account.label }} has no balance for this date yet.{% endif %}{% endif %}</p>
-    {% if feed_accounts|length > 1 %}<form method="get" class="inline-form"><input type="hidden" name="date" value="{{ statement_date|date:'Y-m-d' }}"><div><label for="fa">Fill the balance from</label><select id="fa" name="feed">{% for a in feed_accounts %}<option value="{{ a.pk }}"{% if a == feed_account %} selected{% endif %}>{{ a.label }}</option>{% endfor %}</select></div><button type="submit" class="secondary">Fill in</button></form>{% endif %}</section>{% endif %}
-  {% if statement_date %}<form method="post" data-reconcile data-book="{{ book }}">{% csrf_token %}<input type="hidden" name="statement_date" value="{{ statement_date|date:'Y-m-d' }}">{% if uploaded %}<input type="hidden" name="statement_import" value="{{ uploaded.pk }}">{% endif %}
-    <div class="split">
-      <section class="card"><h2>Deposits</h2>{% if open.deposits %}<ul class="list">{% for d in open.deposits %}<li><label class="grow"><input type="checkbox" name="deposits" value="{{ d.pk }}" data-cents="{{ d.total_cents }}" data-side="in"{% if d.pk in ticked.deposit %} checked{% endif %}> {{ d.deposited_on|date:"M j" }}{% if d.bank_reference %} · {{ d.bank_reference }}{% endif %}</label><span>{{ d.total_cents|cents }}</span></li>{% endfor %}</ul>{% else %}<p class="muted small">None open.</p>{% endif %}</section>
-      {% if open.payouts %}<section class="card"><h2>Stripe payouts</h2><p class="small muted">Online payments reach the bank in these deposits from Stripe. Ticked when Stripe reports the payout arrived or it is matched to a bank line.</p><ul class="list">{% for p in open.payouts %}<li><label class="grow"><input type="checkbox" name="payouts" value="{{ p.pk }}" data-cents="{{ p.amount_cents }}" data-side="in"{% if p.pk in ticked.payout or not posted and p.stripe_says_arrived %} checked{% endif %}> {{ p.arrival_date|date:"M j" }} · {{ p.payout_id }}</label><span>{{ p.amount_cents|cents }}</span></li>{% endfor %}</ul></section>{% endif %}
-      {% if open.returned %}<section class="card"><h2>Returned (bounced) payments</h2><ul class="list">{% for e in open.returned %}<li><label class="grow"><input type="checkbox" name="returned" value="{{ e.pk }}" data-cents="{{ e.amount_cents }}" data-side="out"{% if e.pk in ticked.returned %} checked{% endif %}> {{ e.posted_on|date:"M j" }} · {{ e.lot.label }}</label><span>{{ e.amount_cents|cents }}</span></li>{% endfor %}</ul></section>{% endif %}
-      {% if open.checks %}<section class="card"><h2>Checks to owners</h2><p class="small muted">Disbursement checks (refunds and surplus distributions). Ticked when recorded as cleared or matched to a bank line.</p><ul class="list">{% for c in open.checks %}<li><label class="grow"><input type="checkbox" name="checks" value="{{ c.pk }}" data-cents="{{ c.amount_cents }}" data-side="out"{% if c.pk in ticked.check or not posted and c.cleared_on and c.cleared_on <= statement_date %} checked{% endif %}> {{ c.issued_on|date:"M j" }} · check #{{ c.number }} · {{ c.lot_label }}</label><span>{{ c.amount_cents|cents }}</span></li>{% endfor %}</ul></section>{% endif %}
-      <section class="card"><h2>Vendor payments</h2>{% if open.payments %}<ul class="list">{% for p in open.payments %}<li><label class="grow"><input type="checkbox" name="payments" value="{{ p.pk }}" data-cents="{{ p.amount_cents }}" data-side="out"{% if p.pk in ticked.payment %} checked{% endif %}> {{ p.paid_on|date:"M j" }} · {{ p.invoice.vendor.name }}{% if p.reference %} · {{ p.reference }}{% endif %}</label><span>{{ p.amount_cents|cents }}</span></li>{% endfor %}</ul>{% else %}<p class="muted small">None open.</p>{% endif %}</section>
-    </div>
-    <section class="card"><p>Book cash balance on {{ statement_date|date:"M j, Y" }}: <strong>{{ book|cents }}</strong></p>
-      <div class="inline-form"><div><label for="sb">Statement ending balance</label><input id="sb" name="statement_balance" inputmode="decimal" required data-statement-balance{% if typed_balance %} value="{{ typed_balance }}"{% elif feed_balance is not None %} value="{{ feed_balance|cents_plain }}"{% endif %} aria-describedby="sb-src">{% if balance_source %}<p class="small muted" id="sb-src">Filled in from {{ balance_source }}: check it against the statement.</p>{% endif %}</div><div class="grow"><label for="nt">Note</label><input id="nt" name="note" maxlength="2000"></div></div>
-      {# U5: the difference as items are ticked (static/js/app.js data-reconcile); without script, "Check the difference" works it out and records nothing. #}
-      <p data-testid="reconcile-difference" aria-live="polite">Difference: <strong data-difference>{% if preview is not None %}{{ preview|cents }}{% else %}enter the ending balance{% endif %}</strong> <span class="small muted" data-difference-note>{% if preview is not None %}{% if preview %}does not balance yet{% else %}it balances{% endif %}{% endif %}</span></p>
-      <div class="form-actions"><button type="submit">Record reconciliation</button><button type="submit" name="check" value="1" class="secondary" formnovalidate data-difference-check>Check the difference</button></div>
-      <p class="small muted">Recorded as entered; a redo is a new reconciliation.</p></section>
-  </form>{% endif %}
+  {# D146: one reconciliation engine, the books' per-account reconciliation the month close uses. #}
+  <div class="page-head"><div><h1>Reconcile a bank statement</h1><p class="subtitle">Each bank account is reconciled on its own page in the books, against the same figure the month close checks.</p></div></div>
+  {% if not in_use %}
+    <section class="card" data-testid="books-not-started">
+      <h2>The books have not started yet</h2>
+      <p>A bank statement is reconciled against the books' figure for each bank account. Until the books start there is no such figure, so there is nothing to reconcile here.</p>
+      <p class="link-row">{% if books_on %}<a href="{% url 'accounting' %}?tab=setup">Start the books: the opening balance and its date</a>{% elif can_setup_books %}<a href="{% url 'setup_step' 'books' %}">Start the books in Community setup (Books and close)</a>{% else %}<span class="muted">A board member starts the books in Community setup (Books and close).</span>{% endif %}</p>
+    </section>
+  {% elif not rows %}
+    <section class="card"><p>The books have started, but no bank account is set up in them yet.</p>
+      {% if can_view_books %}<p class="link-row"><a href="{% url 'books_accounts' %}">Set up the bank accounts</a></p>{% endif %}</section>
+  {% else %}
+    <section class="card">
+      <form method="get" class="inline-form"><div><label for="sd">Statement closing date</label><input id="sd" type="date" name="date" value="{{ as_of|date:'Y-m-d' }}" required></div><button type="submit" class="secondary">Show</button></form>
+    </section>
+    <div class="table-card"><div class="table-wrap"><table class="stack-sm" data-testid="reconcile-accounts">
+      <thead><tr><th scope="col">Bank account</th><th scope="col" class="num">Books</th><th scope="col" class="num">Bank</th><th scope="col" class="num">Difference</th><th scope="col"><span class="visually-hidden">Open</span></th></tr></thead>
+      <tbody>{% for r in rows %}<tr>
+        <td class="cell-title">{{ r.setup.connection.label }}</td>
+        <td class="num" data-label="Books">{{ r.rec.book_cents|cents }}</td>
+        <td class="num" data-label="Bank">{% if r.rec.bank_cents is None %}<span class="muted">No balance yet</span>{% else %}{{ r.rec.bank_cents|cents }}{% endif %}</td>
+        <td class="num" data-label="Difference">{% if r.rec.difference is None %}-{% elif r.rec.difference %}<span class="status tone-warning">{{ r.rec.difference|cents }}</span>{% else %}<span class="status tone-success">Balances</span>{% endif %}</td>
+        <td data-label="Open">{% if can_view_books %}<a href="{{ r.url }}">Reconcile this account</a>{% endif %}</td>
+      </tr>{% endfor %}</tbody>
+    </table></div></div>
+    <p class="small muted">At the end of {{ as_of|date:"F j, Y" }}. Books: the account's opening balance plus everything recorded since; bank: the feed or the uploaded statement.</p>
+  {% endif %}
 {% endblock %}

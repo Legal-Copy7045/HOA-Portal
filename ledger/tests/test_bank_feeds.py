@@ -377,9 +377,10 @@ def test_confirmed_match_is_ticked_and_cleared_by_the_reconciliation(client, w, 
             books["lines"]["fee"], kind="payment", object_id=books["payment"].pk, actor=w["board"]
         )
     today = _today()
-    page = client.get(reverse("reconcile") + f"?date={today.isoformat()}").content.decode()
-    assert re.search(rf'name="deposits" value="{books["deposit"].pk}"[^>]* checked', page)
-    assert not re.search(rf'name="payments" value="{books["payment"].pk}"[^>]* checked', page)
+    # D146: no page ticks these any more; the matches still mark what cleared.
+    ticked = matching.matched_for_statement(today)
+    assert books["deposit"].pk in ticked["deposit"]
+    assert books["payment"].pk not in ticked["payment"]
     acc.reconcile(
         statement_date=today,
         statement_balance_cents=45000,
@@ -405,12 +406,10 @@ def test_undo_returns_the_line_to_the_lists(w, books):
         matching.undo(match, actor=w["board"])
 
 
-def test_reconcile_page_fills_the_balance_from_the_feed(client, w):
+def test_the_feed_balance_on_a_statement_date(client, w):
     conn = _file_account(w)
     services.import_ofx(conn, OFX_SGML, actor=w["board"])
-    client.force_login(w["board"])
-    page = client.get(reverse("reconcile") + "?date=2026-11-20").content.decode()
-    assert 'value="12000.00"' in page
+    assert services.feed_balance(conn, datetime.date(2026, 11, 20)) == 1200000
     # Ten days earlier: the balance less the lines posted after.
     assert services.feed_balance(conn, datetime.date(2026, 11, 5)) == 1200000 + 250000
 

@@ -526,6 +526,16 @@ class CommunityProfile(models.Model):
     resale_judgments = models.TextField(blank=True)
     resale_insurance_cents = models.BigIntegerField(null=True, blank=True)
     resale_insurance_company = models.CharField(max_length=200, blank=True)
+    # D146: § 5407(a)(11) and (12). Empty means "none" on the certificate.
+    resale_code_notices = models.TextField(
+        blank=True,
+        help_text="Uncorrected notices from a government agency of environmental, health or "
+        "building code violations.",
+    )
+    resale_leaseholds = models.TextField(
+        blank=True,
+        help_text="Any leasehold estate affecting the community: remaining term and renewal.",
+    )
     updated_at = models.DateTimeField(auto_now=True)
     history = HistoricalRecords()
 

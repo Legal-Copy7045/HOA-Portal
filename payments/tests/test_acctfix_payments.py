@@ -42,6 +42,12 @@ pytestmark = pytest.mark.django_db
 
 
 def _setup_cash(w):
+    # The cash-book reconciliation records made before the books (D146: the
+    # service is refused once the books are in use).
+    from core import features
+    from core.policy import SYSTEM
+
+    features.set_feature("books", False, actor=SYSTEM)
     acc.save_setup(
         gl_accounts="",
         opening_cash_cents=100_000,
@@ -113,21 +119,19 @@ def test_payout_far_from_the_bank_line_date_is_not_suggested(client, w, books):
     assert suggested["candidates"] == []
 
 
-def test_reconcile_page_lists_the_payout_ticked_and_records_the_board_ticks(client, w, books):
+def test_reconciliation_records_the_board_ticked_payout(client, w, books):
+    """D146: no page records the old reconciliation; the records it made
+    (and the service, before the books start) still count each payout once."""
     _setup_cash(w)
     row = _paid_and_paid_out(client, w)
     payout = StripePayout.objects.get()
-    client.force_login(w["board"])
-    page = client.get(reverse("reconcile"), {"date": TODAY.isoformat()}).content.decode()
-    assert "Stripe payouts" in page and payout.payout_id in page
-    assert f'name="payouts" value="{payout.pk}" checked' in page
-    client.post(
-        reverse("reconcile"),
-        {
-            "statement_date": TODAY.isoformat(),
-            "statement_balance": f"{(100_000 + row['amount_cents']) / 100:.2f}",
-            "payouts": [str(payout.pk)],
-        },
+    acc.reconcile(
+        statement_date=TODAY,
+        statement_balance_cents=100_000 + row["amount_cents"],
+        cleared_deposit_ids=[],
+        cleared_payment_ids=[],
+        cleared_payout_ids=[payout.pk],
+        actor=w["board"],
     )
     rec = acc.BankReconciliation.objects.get()
     assert rec.difference_cents == 0 and rec.book_balance_cents == 100_000 + row["amount_cents"]

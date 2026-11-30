@@ -1,0 +1,15 @@
+# D146 (owner 2026-11-30): the books are the single source for "how much
+# money we have"; one reconciliation engine; the meeting packet and the
+# resale certificate read the same figures. `match` runs over "<stage>:<check>".
+- feature: "One money source: the Finance overview, owners' Budget and money, the forecast's opening, the reserve plan, the reserve minimum and the dashboard read ledger.money.position (the books' last closed month, else today; typed figures only before the books start, labelled), each tile naming its source; percent funded labelled today and at adoption; investments hook"
+  since: "0.55"
+  match: ["^unit:ledger/tests/test_one_money\\.py::test_before_the_books", "^unit:ledger/tests/test_one_money\\.py::test_the_investments_hook", "^unit:ledger/tests/test_one_money\\.py::test_with_the_books", "^unit:ledger/tests/test_one_money\\.py::test_board_and_owner_pages", "^unit:ledger/tests/test_one_money\\.py::test_the_overview_plan_card"]
+- feature: "One reconciliation engine: Reconcile a statement uses the books' per-account reconciliation (one account goes to its page, several are listed with the books' figure), says plainly when the books have not started and links to starting them, records nothing; the legacy engine refuses with the books in use; earlier reconciliations stay readable; accounting managers only"
+  since: "0.55"
+  match: ["^unit:ledger/tests/test_one_money\\.py::test_reconcile_", "^unit:ledger/tests/test_one_money\\.py::test_past_reconciliations"]
+- feature: "Meeting packet: money from the one source with its label; both variants attach the last closed month's balance sheet and income against the budget, totals only; before the books the typed figures are named"
+  since: "0.55"
+  match: ["^unit:ledger/tests/test_one_money\\.py::test_packet"]
+- feature: "Resale certificate (68 Pa.C.S. 5407): reserves from the one source, capital expenditures from capital projects and the reserve plan, the books' statements and the current fiscal year's adopted budget (by date) attached, items 1-13 stated or not applicable; typed figures labelled before the books start"
+  since: "0.55"
+  match: ["^unit:ledger/tests/test_one_money\\.py::test_resale_"]

@@ -647,12 +647,19 @@ def _row(label: str, *values: str, width: int = 44) -> str:
     return pdf.plain(label)[:width].ljust(width) + "".join(v.rjust(14) for v in values)
 
 
-def pdf_paragraphs(s: dict) -> list[tuple[str, str]]:
+def pdf_paragraphs(
+    s: dict, *, letterhead: bool = True, totals_only: bool = False
+) -> list[tuple[str, str]]:
+    """The statement set as PDF paragraphs. ``letterhead=False`` for a set
+    appended to another document (the meeting packet, the resale
+    certificate: ``ledger.money.statement_paragraphs``); ``totals_only``
+    leaves out the unpaid balances by age (homes owing), for owners and
+    buyers."""
     from community.models import CommunityProfile
 
     p = s["period"]
     out: list[tuple[str, str]] = [
-        *pdf.letterhead(CommunityProfile.get().legal_name),
+        *(pdf.letterhead(CommunityProfile.get().legal_name) if letterhead else []),
         ("heading", f"Financial statements: {p['label']}"),
         ("normal", "Closed" if p["closed"] else "NOT CLOSED: figures may still change."),
         (
@@ -750,10 +757,13 @@ def pdf_paragraphs(s: dict) -> list[tuple[str, str]]:
     ):
         out.append(("row", _row(label, format_cents(rs[key]))))
     ag = s["aging"]
-    out += [("normal", ""), ("subheading", "Unpaid balances by age")]
-    for label, cents in ag["rows"]:
-        out.append(("row", _row(label, format_cents(cents))))
-    out.append(("row", _row(f"Homes with a balance due: {ag['homes']}", format_cents(ag["total"]))))
+    if not totals_only:
+        out += [("normal", ""), ("subheading", "Unpaid balances by age")]
+        for label, cents in ag["rows"]:
+            out.append(("row", _row(label, format_cents(cents))))
+        out.append(
+            ("row", _row(f"Homes with a balance due: {ag['homes']}", format_cents(ag["total"])))
+        )
     if s["annual"]:
         a = s["annual"]
         out += [

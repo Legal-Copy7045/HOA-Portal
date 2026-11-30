@@ -65,16 +65,16 @@ def starting_balance(plan: ReservePlanSettings | None = None) -> Balance:
 
 
 def plan_balance(plan: ReservePlanSettings | None = None) -> Balance:
-    """The balance the projection starts from: while the books are in use,
-    the books' reserve fund cash today (``source="books"``, as of today, closed
-    month or not); otherwise ``starting_balance`` (the typed figure)."""
-    from ledger.books import close
+    """The balance the projection starts from (the plan's current balance,
+    percent funded): the one money source (``ledger.money.position``, D146).
+    While the books are in use, the books' reserve (``source="books"``) at
+    the end of the last closed month, else today; otherwise
+    ``starting_balance`` (the typed figure)."""
+    from ledger import money
 
-    if close.books_in_use():
-        today = timezone.localdate()
-        pos = close.fund_positions(today).get("reserve")
-        if pos is not None:
-            return Balance(pos["cash"], today, "books")
+    pos = money.position()
+    if pos.from_books:
+        return Balance(pos.reserve, pos.as_of, "books")
     return starting_balance(plan)
 
 

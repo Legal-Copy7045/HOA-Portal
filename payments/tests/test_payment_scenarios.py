@@ -503,6 +503,11 @@ def test_payout_missing_from_the_bank_or_not_adding_up_fails_reconciliation(clie
 
 
 def test_bank_reconciliation_counts_stripe_payouts(client, w, books):
+    from core import features as _features
+    from core.policy import SYSTEM as _SYSTEM
+
+    # The cash-book engine before the books (D146: refused once they are in use).
+    _features.set_feature("books", False, actor=_SYSTEM)
     acc.save_setup(
         gl_accounts="",
         opening_cash_cents=100_000,

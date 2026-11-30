@@ -3,11 +3,11 @@
     <h2 id="funds-h">Operating and reserve</h2>
     <p class="muted small">{% if past %}At the end of FY{{ fiscal_year }} ({{ funds.as_of|date:"F Y" }}){% if funds_source == "historic" %}: {{ unaudited|lower }}{% endif %}.{% elif funds.closed %}At the end of {{ funds.as_of|date:"F Y" }} (books closed).{% else %}As of {{ funds.as_of|date:"F j, Y" }}: not a closed month, so figures may still change.{% endif %}{% if not past %} <span data-testid="funds-measure">Cash in each fund's bank accounts, the same measure as the board's cash-flow forecast before and after a month is closed: bills not yet paid and money owed to the association are not counted.</span>{% endif %}</p>
     {% if not money_stands %}<div class="grid grid-2">
-      <div class="stat"><div class="label">Operating fund</div><div class="value">{{ funds.operating|cents }}</div><div class="hint">Pays the year's running costs</div></div>
-      <div class="stat"><div class="label">Reserve fund</div><div class="value">{{ funds.reserve|cents }}</div><div class="hint">Saved for big replacements</div></div>
+      <div class="stat"><div class="label">Operating fund</div><div class="value">{{ funds.operating|cents }}</div><div class="hint">Pays the year's running costs</div>{% if funds.source_label %}<div class="hint small" data-testid="money-source">{{ funds.source_label }}</div>{% endif %}</div>
+      <div class="stat"><div class="label">Reserve fund</div><div class="value">{{ funds.reserve|cents }}</div><div class="hint">Saved for big replacements</div>{% if funds.source_label %}<div class="hint small" data-testid="money-source">{{ funds.source_label }}</div>{% endif %}</div>
     </div>{% endif %}
     {% if past %}{% elif funds.reserve_target %}<div class="card">
-      <p><strong>Reserve compared with the plan:</strong> {{ funds.percent_funded }}% funded today ({{ funds.reserve|cents }} of {{ funds.reserve_target|cents }}, the fully funded balance in the reserve plan adopted {{ funds.plan_adopted_on|date:"F j, Y" }}).</p>
+      <p><strong>Reserve compared with the plan:</strong> {{ funds.percent_funded }}% funded today ({{ funds.reserve|cents }} of {{ funds.reserve_target|cents }}, the fully funded balance in the reserve plan adopted {{ funds.plan_adopted_on|date:"F j, Y" }}{% if funds.plan_percent_at_adoption is not None %}; {{ funds.plan_percent_at_adoption }}% at adoption{% endif %}).</p>
       <meter class="bar" min="0" max="100" low="30" high="70" optimum="100" value="{{ funds.percent_funded }}" aria-label="Reserve {{ funds.percent_funded }}% funded">{{ funds.percent_funded }}%</meter>
     </div>{% else %}<p class="muted">No reserve plan has been adopted yet, so there is no target to compare with.</p>{% endif %}
   </section>

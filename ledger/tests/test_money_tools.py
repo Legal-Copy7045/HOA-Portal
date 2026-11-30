@@ -136,6 +136,11 @@ def test_owner_cannot_record_deposits(w):
 
 
 def test_reconciliation_with_outstanding_items_balances(w):
+    from core import features
+    from core.policy import SYSTEM
+
+    # The cash-book engine before the books (D146: refused once they are in use).
+    features.set_feature("books", False, actor=SYSTEM)
     acc.save_setup(
         gl_accounts="",
         opening_cash_cents=1_000_000,
@@ -181,7 +186,8 @@ def test_reconciliation_with_outstanding_items_balances(w):
 
 def test_reconcile_page(client, w):
     client.force_login(w["manager"])
-    assert client.get(reverse("reconcile") + f"?date={TODAY}").status_code == 200
+    page = client.get(reverse("reconcile") + f"?date={TODAY}")
+    assert page.status_code == 200  # D146: the books' reconciliation, or how to start them
     client.force_login(w["owner"])
     assert client.get(reverse("reconcile")).status_code == 403
 

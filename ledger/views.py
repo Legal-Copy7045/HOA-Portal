@@ -1486,11 +1486,15 @@ def owner_budget(request):
             progress = insights.budget_progress(year)
         if progress is not None and progress["source"] is None:
             progress = None
-    snapshot = None
+    snapshot = reserve_now = None
     if show_reserves:
-        from ledger import reserve_plan
+        from ledger import owner_finance, reserve_plan
 
         snapshot = reserve_plan.latest_snapshot()
+        if snapshot is not None and not past:
+            # D146: today's reserve and percent funded from the one money
+            # source; the plan's own figures are labelled "at adoption".
+            reserve_now = owner_finance.fund_balances()
     ctx.update(
         {
             "show_budget": show_budget,
@@ -1501,6 +1505,7 @@ def owner_budget(request):
             "progress": progress,
             "dues": rule_with_citation("dues.monthly_cents"),
             "snapshot": snapshot,
+            "reserve_now": reserve_now,
             # The annual accounting of closed fiscal years (D71): the figures
             # the Declaration has owners receive; nothing per home.
             "annual_accounting": _owner_annual_accounting(request),
@@ -1746,7 +1751,8 @@ def accounting(request):
             "batches": DepositBatch.objects.all()[:20],
             "reconciliations": BankReconciliation.objects.all()[:12],
             "setup_summary": acc.setup_summary(AccountingSetup.get()),
-            "book_balance": acc.book_balance(today),
+            # D146: the one money source, its source named.
+            "money": _money_position(),
             "year": year,
             "vendors_1099": [] if tax_on else acc.vendor_1099_totals(year),
             "tax_worksheet_on": tax_on,
@@ -1755,6 +1761,12 @@ def accounting(request):
             "today": today,
         },
     )
+
+
+def _money_position():
+    from ledger import money
+
+    return money.position()
 
 
 def _setup_initial() -> dict:
@@ -1869,138 +1881,60 @@ def accounting_1099(request, year):
 
 @login_required
 def reconcile(request):
-    from ledger import accounting as acc
+    """Accounting's "Reconcile a bank statement" (D146): one reconciliation
+    engine, the books' per-account reconciliation the month close uses
+    (``ledger.books.journal.reconcile_account``). With one bank account in
+    the books this goes straight to its page (Find the difference); with
+    several it lists each with the books' figure and links to its page.
+    Before the books start it says so and links to starting them. Nothing is
+    recorded here any more; earlier reconciliations stay readable on
+    Accounting."""
+    import datetime
+
+    from ledger.books import close as books_close
+    from ledger.books import funds as books_funds
+    from ledger.books import journal, periods
 
     policy.require(request.user, "accounting.manage")
-    statement_date = _date(request.GET.get("date") or request.POST.get("statement_date"))
-    if statement_date is None and request.method == "GET":
-        # U5: the last full month's statement unless another date is asked for.
-        statement_date = timezone.localdate().replace(day=1) - datetime.timedelta(days=1)
-    preview = None
-    if request.method == "POST" and statement_date and request.POST.get("check"):
-        # U5 without script: work the difference out, record nothing.
-        try:
-            preview = acc.preview_difference(
-                statement_date=statement_date,
-                statement_balance_cents=_money(request.POST.get("statement_balance") or ""),
-                cleared_deposit_ids=request.POST.getlist("deposits"),
-                cleared_payment_ids=request.POST.getlist("payments"),
-                cleared_returned_ids=request.POST.getlist("returned"),
-                cleared_payout_ids=request.POST.getlist("payouts"),
-                cleared_check_ids=request.POST.getlist("checks"),
-            )
-        except ValueError:
-            messages.error(request, "Enter the statement's ending balance, e.g. 12500.00.")
-    elif request.method == "POST" and statement_date:
-        evidence = _statement_import(request.POST.get("statement_import"))
-        try:
-            rec = acc.reconcile(
-                connection=evidence.connection if evidence else None,
-                statement_import=evidence,
-                statement_date=statement_date,
-                statement_balance_cents=_money(request.POST.get("statement_balance") or ""),
-                cleared_deposit_ids=request.POST.getlist("deposits"),
-                cleared_payment_ids=request.POST.getlist("payments"),
-                cleared_returned_ids=request.POST.getlist("returned"),
-                cleared_payout_ids=request.POST.getlist("payouts"),
-                cleared_check_ids=request.POST.getlist("checks"),
-                note=request.POST.get("note", ""),
-                actor=request.user,
-                request=request,
-            )
-        except acc.AccountingError as exc:
-            messages.error(request, str(exc))
-        except ValueError:
-            messages.error(request, "Enter the statement's ending balance, e.g. 12500.00.")
-        else:
-            if rec.difference_cents:
-                messages.warning(
-                    request, "Recorded, but it does not balance: see the difference below."
-                )
-            else:
-                messages.success(request, "Reconciled: the statement balances.")
-            return redirect("accounting")
-        return redirect(f"{request.path}?date={statement_date.isoformat()}")
-    feed = _bank_feed_for_statement(request, statement_date)
-    if preview is not None or request.method == "POST":
-        # Keep what was typed and ticked when the page comes back.
-        feed["ticked"] = {
-            kind: {int(i) for i in request.POST.getlist(name) if i.isdigit()}
-            for kind, name in (
-                ("deposit", "deposits"),
-                ("payment", "payments"),
-                ("returned", "returned"),
-                ("payout", "payouts"),
-                ("check", "checks"),
-            )
-        }
-        feed["posted"] = True
+    if request.method == "POST":
+        messages.error(
+            request,
+            "Bank statements are reconciled for each bank account on its own page in the books.",
+        )
+        return redirect("reconcile")
+    statement_date = _date(request.GET.get("date"))
+    today = timezone.localdate()
+    as_of = statement_date or (today.replace(day=1) - datetime.timedelta(days=1))
+    as_of = min(as_of, today)
+    in_use = books_close.books_in_use()
+    accounts = books_funds.accounts() if in_use else []
+    period = periods.month_key(as_of)
+    can_view_books = policy.can(request.user, "books.view")
+    if in_use and len(accounts) == 1 and can_view_books:
+        return redirect(
+            reverse("books_workbench", args=[accounts[0].connection_id]) + f"?period={period}"
+        )
+    rows = []
+    for setup in accounts:
+        rec = journal.reconcile_account(setup, as_of)
+        rows.append(
+            {
+                "setup": setup,
+                "rec": rec,
+                "url": reverse("books_workbench", args=[setup.connection_id]) + f"?period={period}",
+            }
+        )
     return render(
         request,
         "ledger/reconcile.html",
         {
-            "statement_date": statement_date,
-            "preview": preview,
-            "typed_balance": request.POST.get("statement_balance", "")[:20],
-            "month_start": statement_date.replace(day=1) if statement_date else None,
-            "can_import": policy.can(request.user, "bank_feed.import"),
-            "open": acc.uncleared(statement_date) if statement_date else None,
-            "book": acc.book_balance(statement_date) if statement_date else None,
-            **feed,
+            "in_use": in_use,
+            "books_on": features.enabled("books", request),
+            "can_view_books": can_view_books,
+            "can_setup_books": policy.can(request.user, "books.setup"),
+            "as_of": as_of,
+            "rows": rows,
         },
-    )
-
-
-def _bank_feed_for_statement(request, statement_date) -> dict:
-    """Bank feed help on the reconcile page (feature "bank_feeds"): items
-    matched to bank lines are ticked in advance, and the statement balance
-    can be filled in from a connected account."""
-    from ledger.bankfeeds import matching
-    from ledger.bankfeeds import services as bank
-
-    empty = {"ticked": {k: set() for k in ("deposit", "payment", "returned", "payout", "check")}}
-    if not statement_date or not bank.feature_on(request):
-        return empty
-    accounts = list(bank.connections())
-    uploaded = _statement_import(request.GET.get("import"))
-    chosen = next((a for a in accounts if str(a.pk) == request.GET.get("feed", "")), None)
-    if uploaded is not None:
-        chosen = uploaded.connection
-    if chosen is None and len(accounts) == 1:
-        chosen = accounts[0]
-    balance, source = (bank.feed_balance(chosen, statement_date) if chosen else None), ""
-    if chosen is not None and balance is not None:
-        source = f"the bank feed of {chosen.label}"
-    if uploaded is not None:
-        from ledger.bankfeeds.imports import evidence
-
-        row = bank.live_balances().filter(statement_import=uploaded).order_by("-as_of").first()
-        if row is not None:
-            balance = row.balance_cents
-            att = evidence(uploaded)
-            name = att.original_filename if att else "the uploaded statement"
-            source = f"the uploaded statement ({name}, {row.as_of:%b %-d, %Y})"
-    return {
-        "ticked": matching.matched_for_statement(statement_date),
-        "feed_accounts": accounts,
-        "feed_account": chosen,
-        "feed_balance": balance,
-        "balance_source": source,
-        "uploaded": uploaded,
-    }
-
-
-def _statement_import(value):
-    """A committed statement import named in the request (D123), or None."""
-    from ledger.bankfeeds.models import ImportStatus, StatementImport
-
-    value = (value or "").strip()
-    if not value.isdigit():
-        return None
-    return (
-        StatementImport.objects.filter(pk=int(value), status=ImportStatus.COMMITTED)
-        .select_related("connection")
-        .first()
     )
 
 

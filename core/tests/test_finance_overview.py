@@ -246,6 +246,7 @@ def test_fund_strip_when_the_books_have_a_closed_month(client, board, monkeypatc
     from ledger.books import close
 
     features.set_feature("books", True, actor=board)
+    monkeypatch.setattr(close, "books_in_use", lambda: True)
     monkeypatch.setattr(
         close,
         "closed_fund_positions",
@@ -260,10 +261,13 @@ def test_fund_strip_when_the_books_have_a_closed_month(client, board, monkeypatc
     client.force_login(board)
     html = client.get(reverse("finance_overview")).content.decode()
     assert 'data-testid="fund-strip"' in html and "$12,345.00" in html
-    assert "October 2026" in html
+    assert "From the books, end of October 2026 (closed)" in html
+    # D146: before the books start the strip shows the typed figures, so labelled.
+    monkeypatch.setattr(close, "books_in_use", lambda: False)
     monkeypatch.setattr(close, "closed_fund_positions", lambda: None)
     html = client.get(reverse("finance_overview")).content.decode()
-    assert 'data-testid="fund-strip"' not in html
+    assert 'data-testid="fund-strip"' in html and "$12,345.00" not in html
+    assert "Typed, before the books started" in html
 
 
 def test_overview_queries_are_bounded(client, board):
