@@ -1450,3 +1450,13 @@ table.budget-compare th, table.budget-compare td { padding-left: .55rem; padding
 }
 .flow-return { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
 .flow-return .btn { min-height: 44px; }
+
+/* System status → Provider tests: one line of small marks per provider, oldest
+   first (owner request 2026-11-30); phones show the newest 12. */
+.history-line { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .6rem; margin-top: .25rem; }
+.history-strip { display: inline-flex; gap: 2px; align-items: center; }
+.history-strip .hs { display: inline-block; width: 8px; height: 8px; border-radius: 2px; }
+.history-strip .hs-ok { background: var(--success); }
+.history-strip .hs-fail { background: var(--danger); }
+.history-summary.is-failing { color: var(--danger); }
+@media (max-width: 480px) { .history-strip .hs-old { display: none; } }

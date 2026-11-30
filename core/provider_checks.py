@@ -63,6 +63,7 @@ STALE_HOURS = 3
 STRIPE_SYNC_STALE_HOURS = 36
 CANARY_EVERY_HOURS = 24
 HISTORY_SHOWN = 24
+HISTORY_SHOWN_PHONE = 12  # the older ones are hidden under 480px (site.css .hs-old)
 HEALTH_PREFIX = "provider_"
 
 
@@ -426,9 +427,33 @@ def overview(*, now=None) -> list[dict]:
                 "stale": row is None or now - row.at > datetime.timedelta(hours=STALE_HOURS),
                 "configured": _configured(provider),
                 "history": history,
+                "summary": history_summary(history),
             }
         )
     return out
+
+
+def history_summary(history: list) -> dict:
+    """The compact history strip's words (owner request 2026-11-30): the
+    screen-reader label, the short text beside the marks and which marks
+    phones hide (all but the newest ``HISTORY_SHOWN_PHONE``; ``history`` is
+    oldest first)."""
+    total = len(history)
+    failed = [h for h in history if not h.ok]
+    passed = total - len(failed)
+    label = f"Last {total} test{'s' if total != 1 else ''}: {passed} passed"
+    if failed:
+        label += f", {len(failed)} failed"
+    if not failed:
+        text = f"All {total} passed" if total > 1 else "Passed"
+    else:
+        last = timezone.localtime(failed[-1].at)
+        text = f"{len(failed)} of the last {total} failed — last failure {last:%b} {last.day}"
+    return {
+        "label": label,
+        "text": text,
+        "hide_before": max(0, total - HISTORY_SHOWN_PHONE),
+    }
 
 
 def health_results(*, now=None) -> list:

@@ -258,3 +258,48 @@ def test_bank_feed_reads_sync_state_and_a_simplefin_check_if_present(frozen_prov
     with mock.patch.object(provider_checks, "_simplefin", return_value=client):
         (row,) = provider_checks.run_all()
     assert not row.ok and row.code == "access"
+
+
+# --- The compact history strip (owner request 2026-11-30) ------------------------------------
+
+
+def _history(n, failed_at=()):
+    import datetime as dt
+
+    from django.utils import timezone
+
+    start = timezone.make_aware(dt.datetime(2026, 11, 29, 6, 41))
+    for i in range(n):
+        ProviderCheck.objects.create(
+            provider="storage",
+            at=start + dt.timedelta(hours=i),
+            ok=i not in failed_at,
+            code="ok" if i not in failed_at else "write_failed",
+            words="t",
+        )
+
+
+def test_history_summary_words():
+    _history(24)
+    p = next(p for p in provider_checks.overview() if p["key"] == "storage")
+    assert p["summary"]["label"] == "Last 24 tests: 24 passed"
+    assert p["summary"]["text"] == "All 24 passed" and p["summary"]["hide_before"] == 12
+    ProviderCheck.objects.all().delete()
+    _history(24, failed_at=(2, 5))
+    p = next(p for p in provider_checks.overview() if p["key"] == "storage")
+    assert p["summary"]["label"] == "Last 24 tests: 22 passed, 2 failed"
+    assert p["summary"]["text"] == "2 of the last 24 failed — last failure Nov 29"
+
+
+def test_system_status_draws_one_line_of_marks(client):
+    _history(24, failed_at=(23,))
+    client.force_login(make_member(roles=[Role.SYSADMIN]))
+    page = client.get(reverse("system_status")).content.decode()
+    strip = page.split('data-testid="history-storage"')[1].split("</div>")[0]
+    assert 'role="group" aria-label="Last 24 tests: 23 passed, 1 failed"' in strip
+    assert strip.count('class="hs hs-ok') == 23 and strip.count('class="hs hs-fail') == 1
+    assert strip.count(" hs-old") == 12  # phones show the newest 12
+    assert 'aria-label="Nov 29, 6:41 AM: ok"' in strip and 'title="Nov 29, 6:41 AM: ok"' in strip
+    assert ">ok</span>" not in strip and ">fail</span>" not in strip  # marks, no text
+    assert "1 of the last 24 failed — last failure Nov 30" in strip
+    assert 'href="' + reverse("provider_checks") + '">History</a>' in page
