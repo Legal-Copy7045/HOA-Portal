@@ -39,6 +39,9 @@ code { font-family: var(--mono); font-size: .88em; background: var(--line-2); pa
 hr { border: 0; border-top: 1px solid var(--line); margin: 1.5rem 0; }
 img, svg { max-width: 100%; }
 :focus-visible { outline: 3px solid var(--green-700); outline-offset: 2px; border-radius: 4px; }
+/* A folded card's heading (Finish setting up, panels): a light ring only for the keyboard, none after a click (owner 2026-11-30: "this is heavy"). */
+summary:focus:not(:focus-visible) { outline: none; }
+details.card > summary:focus-visible, details.panel > summary:focus-visible { outline: 2px solid var(--green-600); outline-offset: -2px; border-radius: var(--radius); }
 .skip-link { position: absolute; left: -9999px; top: .5rem; background: var(--surface); padding: .5rem .75rem; z-index: 100; border-radius: var(--radius-sm); }
 .skip-link:focus { left: .5rem; }
 .muted { color: var(--muted); }
@@ -1081,42 +1084,32 @@ details.more-items > summary { display: inline-flex; align-items: center; min-he
 /* Homeowner Mode / Board Mode switch (D116). A two-segment radio group at the top
    of the menu; the active segment is filled (green for Homeowner, the board
    purple for Board / Staff). 44px tap targets, visible focus. */
-/* WD-001: two equal columns that may shrink (minmax(0, 1fr)); each segment
-   stacks its label over its count, so "Homeowner" and its count stay inside
-   the 248px sidebar and the phone's slide-out menu. */
-.mode-switch { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2px; margin: 0 .9rem .8rem; padding: 3px; border-radius: 12px; background: rgba(255, 255, 255, .1); }
-.mode-seg { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1rem; min-width: 0; min-height: 44px; padding: .25rem .25rem; border: 0; border-radius: 9px; background: transparent; color: #dbe9e1; font: inherit; font-weight: 700; font-size: .84rem; line-height: 1.2; cursor: pointer; width: auto; margin: 0; }
-.mode-seg-label { display: block; max-width: 100%; white-space: nowrap; }
-.mode-seg-meta { display: inline-flex; align-items: center; gap: .3rem; }
-.mode-seg svg { width: .95rem; height: .95rem; flex: none; }
+/* D116, owner 2026-11-30: the Board / Owner switch is a slim one-line pill: segments as wide
+   as their words, the side you are on filled, each count beside its word. The same pill sits in
+   the sidebar (desktop) and, compact, in the phone's top bar; the sidebar copy is hidden on a
+   phone so each screen has one switch. Segments stay 40 px tall (the walkthrough's tap check). */
+.mode-switch { display: flex; gap: 2px; width: max-content; max-width: calc(100% - 1.8rem); margin: 0 .9rem .8rem; padding: 3px; border-radius: 99px; background: rgba(255, 255, 255, .1); }
+.mode-seg { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; min-width: 40px; min-height: 40px; padding: 0 .75rem; border: 0; border-radius: 99px; background: transparent; color: #dbe9e1; font: inherit; font-weight: 700; font-size: .82rem; line-height: 1.2; white-space: nowrap; cursor: pointer; width: auto; margin: 0; }
 .mode-seg:focus-visible { outline: 3px solid #f2c14e; outline-offset: 1px; }
 .mode-seg.active.mode-seg-home { background: var(--green-600); color: #fff; }
 .mode-seg.active.mode-seg-board { background: var(--board); color: #fff; }
 .mode-seg .badge-count { margin: 0; background: #f2c14e; color: #3a2a00; font-size: .7rem; font-weight: 700; padding: 0 .38rem; border-radius: 99px; line-height: 1.5; }
+.mode-switch-compact { display: none; flex: none; margin: 0 0 0 auto; max-width: none; }
+.mode-switch-compact .mode-seg { padding: 0 .55rem; font-size: .78rem; gap: .25rem; }
+@media (max-width: 820px) {
+  .sidebar .mode-switch { display: none; }
+  .mode-switch-compact { display: flex; }
+}
 .mode-bar { height: 4px; background: var(--board); }
-.mode-chip-form { display: none; margin: 0; }
-.mode-chip { display: inline-flex; align-items: center; gap: .3rem; min-height: 44px; padding: .2rem .7rem; border: 0; border-radius: 99px; background: var(--board); color: #fff; font: inherit; font-weight: 700; font-size: .85rem; cursor: pointer; width: auto; }
-.mode-chip svg { width: 1rem; height: 1rem; flex: none; }
-/* The chip is one line: the side it switches to and its count; "Switch to ..." is its title and aria-label. */
-.mode-chip { white-space: nowrap; flex: none; }
-.mode-chip-to { font-size: .85rem; }
-
-/* The top bar fits a 390px phone with the chip (WP-002): tighter gaps, no icon on the chip
-   (its colour and words say where it goes). */
+/* The top bar fits a 390px phone with the compact pill: tighter gaps. */
 @media (max-width: 480px) {
   .topbar { gap: .4rem; padding-left: .75rem; padding-right: .75rem; }
-  .mode-chip { padding: .2rem .5rem; gap: .25rem; }
-  .mode-chip > svg { display: none; }
 }
-.mode-chip:focus-visible { outline: 3px solid #f2c14e; outline-offset: 2px; }
-@media (max-width: 820px) { .mode-chip-form { display: block; margin-left: auto; } }
 /* Homeowner Mode shows an owner's pages: a board member's create-and-manage panels are Board Mode's. */
 body[data-ui-mode="home"] .board-panel, body[data-ui-mode="home"] [data-board-only] { display: none; }
 
-/* The other side has waiting items (D116): an urgent badge, a dot on the phone chip and a slim notice. */
-.mode-seg .badge-count.urgent, .mode-dot.urgent { background: #b3261e; color: #fff; }
-.mode-dot { display: inline-block; min-width: 1.15rem; padding: 0 .3rem; border-radius: 99px; background: #f2c14e; color: #3a2a00; font-size: .7rem; font-weight: 700; line-height: 1.4; text-align: center; }
-.mode-chip-home { background: var(--green-600); }
+/* The other side has waiting items (D116): an urgent badge on its count and a slim notice. */
+.mode-seg .badge-count.urgent { background: #b3261e; color: #fff; }
 .cross-notice { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .9rem; margin: 0 0 1rem; padding: .45rem .8rem; border-left: 4px solid #b3261e; background: #fdecea; color: #5c1410; border-radius: var(--radius-sm); font-size: .9rem; }
 .cross-notice form { margin: 0; display: inline; }
 /* WP-004: on a board page the notice is part of the board strip, one line above the title. */
@@ -1404,21 +1397,20 @@ table.budget-compare th, table.budget-compare td { padding-left: .55rem; padding
 .badge.role-board { background: var(--board-bg); color: var(--board-ink); border: 1px solid var(--board-line); }
 .badge.role-neutral { background: var(--line-2); color: var(--ink-2); border: 1px solid var(--line); }
 
-/* WP-012 (0.54.0): the full site name ("Oak Creek Farms HOA") fits beside the widest chip
-   ("Homeowner 10", "Board 12") at 390 px, never an ellipsis there: below 420 px a smaller name,
-   tighter gaps and a slimmer chip; below 380 px the chip is its icon and count only (its words
-   stay in its title and aria-label). */
+/* WP-012 (0.54.0), pill 2026-11-30: the full site name ("Oak Creek Farms HOA") fits beside the
+   compact Board / Owner pill with two-digit counts at 390 px, never an ellipsis there: below
+   420 px a smaller name, tighter gaps and a slimmer pill; below 380 px slimmer still (the
+   words stay). */
 @media (max-width: 420px) {
   .topbar { gap: .3rem; padding-left: .6rem; padding-right: .6rem; }
   .topbar .brand { gap: .35rem; }
   .topbar .topbar-name { font-size: .9rem; letter-spacing: -.01em; }
-  .mode-chip { padding: .2rem .45rem; gap: .2rem; font-size: .8rem; }
-  .mode-chip-to { font-size: .8rem; }
+  .mode-switch-compact .mode-seg { padding: 0 .45rem; font-size: .74rem; }
+  .mode-switch-compact .badge-count { font-size: .65rem; padding: 0 .3rem; }
 }
 @media (max-width: 380px) {
   .topbar .topbar-name { font-size: .88rem; }
-  .mode-chip-to { display: none; }
-  .mode-chip > svg { display: inline-block; }
+  .mode-switch-compact .mode-seg { padding: 0 .38rem; }
 }
 
 

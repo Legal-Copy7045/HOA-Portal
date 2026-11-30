@@ -67,3 +67,15 @@ def test_month_and_time_boxes_look_like_the_other_boxes():
     css = (Path(__file__).resolve().parents[2] / "static/css/site.css").read_text()
     base = css.split("select, textarea {", 1)[0].rsplit("\n\n", 1)[-1]
     assert "input[type=month]" in base and "input[type=time]" in base
+
+
+def test_a_folded_cards_heading_has_a_light_focus_ring():
+    # Owner 2026-11-30: the focus ring around "Finish setting up" looked heavy.
+    from pathlib import Path
+
+    css = (Path(__file__).resolve().parents[2] / "static/css/site.css").read_text()
+    assert "summary:focus:not(:focus-visible) { outline: none; }" in css
+    assert (
+        "details.card > summary:focus-visible, details.panel > summary:focus-visible { outline: 2px"
+        in css
+    )

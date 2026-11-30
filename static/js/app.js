@@ -8,10 +8,10 @@
   if (goNow && /^https:\/\/checkout\.stripe\.com\//.test(goNow.href)) {
     window.location.assign(goNow.href);
   }
-  // Homeowner / Board Mode switch (D116): a radio group; the arrow keys move
-  // the choice (the form then submits, which reloads in the new mode).
-  var modeSwitch = document.querySelector("[data-mode-switch]");
-  if (modeSwitch) {
+  // Board / Owner switch (D116): a radio group; the arrow keys move the
+  // choice (the form then submits, which reloads in the new mode). The
+  // sidebar and the phone's top bar each have one (only one is shown).
+  Array.prototype.forEach.call(document.querySelectorAll("[data-mode-switch]"), function (modeSwitch) {
     modeSwitch.addEventListener("keydown", function (event) {
       var keys = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
       if (!(event.key in keys)) { return; }
@@ -21,7 +21,7 @@
       event.preventDefault();
       radios[(at + keys[event.key] + radios.length) % radios.length].click();
     });
-  }
+  });
   var shell = document.querySelector(".shell");
   var sidebar = document.getElementById("sidebar");
   var button = document.querySelector("[data-nav-toggle]");

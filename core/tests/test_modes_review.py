@@ -132,17 +132,25 @@ def test_board_only_announcements_are_not_in_homeowner_news(client, board):
 # --- WP-002: the phone chip names its destination --------------------------------------------
 
 
-def test_the_phone_chip_says_where_it_goes(client, board):
+def test_the_phone_pill_is_the_same_board_owner_pill(client, board):
+    # Owner 2026-11-30: the phone's top bar has the same slim pill as the sidebar,
+    # Board first, then Owner; the side you are on is the checked radio.
     switch(client, "board")
     html = client.get(reverse("my_items")).content.decode()
-    chip = html.split('data-testid="mode-chip"', 1)[1].split("</button>", 1)[0]
-    assert "Switch to</span>" not in chip and ">Homeowner</span>" in chip
-    assert 'title="Switch to Homeowner Mode' in html
-    assert 'value="home"' in html.split('data-testid="mode-chip"', 1)[0].rsplit("<button", 1)[1]
+    top = html.split('<header class="topbar">', 1)[1].split("</header>", 1)[0]
+    pill = top.split('data-testid="mode-chip"', 1)[1].split("</form>", 1)[0]
+    assert "mode-switch-compact" in top and 'role="radiogroup"' in top
+    assert pill.index('value="board"') < pill.index('value="home"')
+    assert '<span class="mode-seg-label">Board</span>' in pill
+    assert '<span class="mode-seg-label">Owner</span>' in pill
+    board_btn = pill.split('value="board"', 1)[1].split("</button>", 1)[0]
+    assert 'aria-checked="true"' in board_btn
+    assert 'title="Homeowner Mode' in pill  # the full name stays in the title
     switch(client, "home")
     html = client.get(reverse("my_items")).content.decode()
-    chip = html.split('data-testid="mode-chip"', 1)[1].split("</button>", 1)[0]
-    assert ">Board</span>" in chip and "Home<" not in chip
+    pill = html.split('data-testid="mode-chip"', 1)[1].split("</form>", 1)[0]
+    home_btn = pill.split('value="home"', 1)[1].split("</button>", 1)[0]
+    assert 'aria-checked="true"' in home_btn
 
 
 # --- WP-004: one banner above a board page's title ---------------------------------------------
@@ -205,10 +213,16 @@ def test_a_manager_without_a_home_sees_each_page_once_in_the_menu(client):
 
 
 def test_the_switch_fits_the_sidebar():
+    # Owner 2026-11-30: one line, segments as wide as their words, 40 px tall.
     css = Path("static/css/site.css").read_text()
-    assert "grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)" in css
+    pill = css.split(".mode-switch {", 1)[1].split("}", 1)[0]
+    assert "display: flex" in pill and "width: max-content" in pill and "max-width:" in pill
+    assert "grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)" not in css
     rule = css.split(".mode-seg {", 1)[1].split("}", 1)[0]
-    assert "flex-direction: column" in rule and "min-height: 44px" in rule and "nowrap" not in rule
+    assert "flex-direction: column" not in rule and "nowrap" in rule
+    assert "min-height: 40px" in rule and "min-width: 40px" in rule
+    phone = css.split(".mode-switch-compact { display: none;", 1)[1].split("\n}\n", 1)[0]
+    assert ".sidebar .mode-switch { display: none; }" in phone  # one switch per screen
 
 
 def test_agenda_tabs_are_separate_tabs_and_add_has_one_plus(client, board):
