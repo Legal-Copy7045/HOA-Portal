@@ -50,7 +50,7 @@
   where: [CLAUDE.md, docs/claude/authorization.md]
   code: ["core/policy.py", "*/services.py", "core/workflow.py"]
 - id: CLM-013
-  claim: No self-grants; granting sysadmin needs a nominator and a different approving board member (the one exception: the test box's 'Test operator' sysadmin made by its masked-copy refresh, D132, owner-approved 2026-11-29, never on production); board seats after start-up need a second board member (D66); while initial setup mode is on, one board member with a fresh second factor completes a sysadmin grant or a board seat alone, recorded and audited as approved alone (D112).
+  claim: "No self-grants; granting sysadmin needs a nominator and a different approving board member (the one exception: the test box's 'Test operator' sysadmin made by its masked-copy refresh, D132, owner-approved 2026-11-29, never on production); board seats after start-up need a second board member (D66); while initial setup mode is on, one board member with a fresh second factor completes a sysadmin grant or a board seat alone, recorded and audited as approved alone (D112)."
   where: [docs/claude/authorization.md, docs/decisions.md D66 D112]
   code: ["community/services.py", "accounts/services.py", "core/policy.py", "core/setup_mode.py"]
 - id: CLM-014

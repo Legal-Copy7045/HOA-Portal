@@ -413,7 +413,8 @@ def accept_invitation(
                 "person_id": invitation.person_id,
                 "setup_again": setup_again,
                 "channel": invitation.channel,
-                "printed_by": invitation.created_by_id if paper else None,
+                # Who printed the letter, for a sign-up from a printed letter (BUG-004).
+                **({"printed_by": invitation.created_by_id} if paper else {}),
             },
         )
         if paper:

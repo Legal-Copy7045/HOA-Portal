@@ -1102,7 +1102,7 @@ _LATER: dict[str, dict[str, str]] = {
     "comms.ProviderPieceEvent": {"field": K, "tracking_number": REF, "value": TEXT},
     "comms.ProviderSettlement": {"charge_problem": K},
     "ledger.CollectionMailingCost": {"citation": K, "how": K},
-    "operations.WorkOrderSend": {"message_id": REF, "sent_by_role": K},
+    "operations.WorkOrderSend": {"message_id": REF, "sent_by_role": K, "address_hash": HASH},
 }
 for _model, _fields in _LATER.items():
     FIELDS.setdefault(_model, {}).update(_fields)
