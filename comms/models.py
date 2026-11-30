@@ -906,7 +906,7 @@ class EmailProviderState(models.Model):
         raise PermissionError("The email provider status is kept.")
 
 
-# --- Print and mail service: PostGrid (D-POSTGRID) ---------------------------------
+# --- Print and mail service: PostGrid (D155) ---------------------------------
 
 
 class ProviderMailing(ScopedAppendOnlyModel):

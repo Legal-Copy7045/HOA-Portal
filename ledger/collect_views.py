@@ -134,7 +134,7 @@ def returned_check(request, pk):
 
 
 def notice_emailed_message(case, kind) -> str:
-    """What happened to the emailed copy (D-NOTICEEMAIL)."""
+    """What happened to the emailed copy (D153)."""
     from ledger.models import CollectionLetter
 
     letter = (

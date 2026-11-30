@@ -273,7 +273,7 @@ def paper_statements_for_lot(lot_id: int) -> list[dict]:
 
 
 def case_letter_sent_by_service(letter) -> bool:
-    """Collections hook (D-POSTGRID): was a paper copy of this case letter sent
+    """Collections hook (D155): was a paper copy of this case letter sent
     through the print-and-mail service (its cost is then charged from there)?"""
     from comms.models import CaseLetterCopy, ProviderMailing
     from core.scoping import system_access

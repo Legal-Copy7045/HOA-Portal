@@ -1,5 +1,5 @@
 """An emailed copy of each collection notice to the owners who accepted
-email notice (D-NOTICEEMAIL, owner 2026-11-30)."""
+email notice (D153, owner 2026-11-30)."""
 
 from __future__ import annotations
 

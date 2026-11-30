@@ -254,7 +254,7 @@ SERVICES: tuple[Service, ...] = (
         feature="usps_tracking",
         endpoint=("USPS_IV_ENVIRONMENT", "USPS_IV_USERNAME"),
     ),
-    # The print-and-mail service (D-POSTGRID): mails paper letters for the
+    # The print-and-mail service (D155): mails paper letters for the
     # association. A test key (test_sk_...) mails nothing. A board member who
     # did not make the change approves it, as for email: the service receives
     # owners' names and postal addresses.

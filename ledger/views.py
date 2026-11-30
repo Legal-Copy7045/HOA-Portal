@@ -2103,7 +2103,7 @@ def reconcile(request):
 
 
 def _mailing_costs(request, case, own_matter: bool) -> dict:
-    """D-POSTGRID: each letter's mailing cost on the owner's account, and
+    """D155: each letter's mailing cost on the owner's account, and
     whether this person may enter the postage for a notice mailed by hand."""
     from ledger import collection_costs
     from ledger.models_collect import CollectionMailingCost
@@ -2126,7 +2126,7 @@ def _mailing_costs(request, case, own_matter: bool) -> dict:
 @login_required
 @require_POST
 def collection_mailing_cost(request, pk):
-    """D-POSTGRID: charge the postage paid for a notice the board mailed itself
+    """D155: charge the postage paid for a notice the board mailed itself
     to the owner's account (only with the board's cited rule)."""
     from ledger import collection_costs
 

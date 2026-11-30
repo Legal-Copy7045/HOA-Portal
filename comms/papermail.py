@@ -424,7 +424,7 @@ def prepare_case_copy(letter, *, actor, request=None) -> Mailing:
             lot_id=case.lot_id,
             request=request,
         )
-        # Which case letter this copy carries (D-POSTGRID: its mailing cost
+        # Which case letter this copy carries (D155: its mailing cost
         # can then follow the case).
         CaseLetterCopy.objects.create(letter=letter, mailing=mailing)
     return mailing

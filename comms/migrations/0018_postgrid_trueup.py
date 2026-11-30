@@ -10,7 +10,7 @@ from core.append_only import append_only_trigger_operations
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("comms", "0016_docupost"),
+        ("comms", "0017_docupost"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

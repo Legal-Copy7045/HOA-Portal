@@ -7,11 +7,11 @@
   since: "0.55"
   docs: docs/claude/finance.md
   match: ["^unit:ledger/tests/test_returned_checks\\.py::test_"]
-- feature: "Collection notices emailed to consenting owners (D-NOTICEEMAIL): each first, second and final notice, from the case page or the one-click step, also emails a copy with the PDF attached to the current owners who accepted email notice (and their extra notice addresses); never tenants, authorized or view-only contacts, former owners or owners who chose paper; the letter records how many were emailed and the page says so (or that paper is the only copy); audit carries the count, never an address; own homes and owners refused"
+- feature: "Collection notices emailed to consenting owners (D153): each first, second and final notice, from the case page or the one-click step, also emails a copy with the PDF attached to the current owners who accepted email notice (and their extra notice addresses); never tenants, authorized or view-only contacts, former owners or owners who chose paper; the letter records how many were emailed and the page says so (or that paper is the only copy); audit carries the count, never an address; own homes and owners refused"
   since: "0.55"
   docs: docs/claude/finance.md
   match: ["^unit:ledger/tests/test_notice_email\\.py::test_"]
-# The print-and-mail service (D-POSTGRID, owner 2026-11-30).
+# The print-and-mail service (D155, owner 2026-11-30).
 - feature: "Paper mail → a mailing → Send through PostGrid (optional feature print_mail_service, key on Keys and connections): each letter printed and mailed by PostGrid (certified and First-Class for certified wording, electronic return receipt by default); test key mails nothing (no invoice, no charge, mailing closed as not sent); live send enters PostGrid's invoice for the estimated cost on the chosen expense line (normal approval); a failure cancels accepted letters and records nothing; once per mailing, never also marked mailed by hand; status read by polling and stored once; a returned letter is a My item until the address is checked; no key, name or address in logs; owners, auditor and sysadmin refused"
   since: "0.55"
   docs: docs/claude/comms.md

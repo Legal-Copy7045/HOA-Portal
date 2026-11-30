@@ -49,7 +49,7 @@ class ChartAccount(models.Model):
     fixed = models.BooleanField(default=False)
     # Merged into another account by the board (or matched to one by name when
     # the chart was built): retired, and every label it had now finds the
-    # account it was merged into, so its earlier records follow (D-CHARTMERGE).
+    # account it was merged into, so its earlier records follow (D152).
     merged_into = models.ForeignKey(
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="merged"
     )

@@ -480,7 +480,7 @@ def paper_mail_test(request):
     )
 
 
-# --- The print-and-mail service (D-POSTGRID) ---------------------------------------------
+# --- The print-and-mail service (D155) ---------------------------------------------
 
 
 def _service_context(request, mailing, closing) -> dict | None:

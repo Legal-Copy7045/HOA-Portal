@@ -1315,7 +1315,7 @@ def letter_due_on(case: CollectionCase) -> datetime.date | None:
 def generate_case_letter(case: CollectionCase, *, actor, request=None) -> tuple[bytes, str]:
     """The next notice in the sequence, as a PDF to print and mail; logged,
     and the case moves to the matching step. A copy is emailed to the owners
-    who accepted email notice (D-NOTICEEMAIL)."""
+    who accepted email notice (D153)."""
     from ledger import letters, notice_email
     from ledger.services import COLLECTION, past_due
 
@@ -1344,7 +1344,7 @@ def generate_case_letter(case: CollectionCase, *, actor, request=None) -> tuple[
             raise AccountingError("This account is not past due.")
         data = letters.notice_pdf(case.lot, kind)
         # A copy by email to the owners who accepted email notice
-        # (D-NOTICEEMAIL); the mailed letter stays the official notice.
+        # (D153); the mailed letter stays the official notice.
         to = notice_email.recipients(case.lot_id)
         CollectionLetter.objects.create(
             case=case,

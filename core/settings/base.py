@@ -536,7 +536,7 @@ EMAIL_PROVIDER = env("EMAIL_PROVIDER", default="smtp").strip().lower()
 SMTP2GO_API_KEY = env("SMTP2GO_API_KEY", default="")
 SMTP2GO_REGION = env("SMTP2GO_REGION", default="global").strip().lower()
 SMTP2GO_TIMEOUT = env.int("SMTP2GO_TIMEOUT", default=15)
-# The print-and-mail service (D-POSTGRID, comms/postgrid.py). The key is
+# The print-and-mail service (D155, comms/postgrid.py). The key is
 # entered on Keys and connections; this is only the fallback, empty by default.
 POSTGRID_API_KEY = env("POSTGRID_API_KEY", default="")
 POSTGRID_TIMEOUT = env.int("POSTGRID_TIMEOUT", default=30)

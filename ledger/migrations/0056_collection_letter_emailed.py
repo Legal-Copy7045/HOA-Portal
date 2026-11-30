@@ -5,7 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("ledger", "0096_collect_returned_checks"),
+        ("ledger", "0055_chart_account_merged_into"),
     ]
 
     operations = [

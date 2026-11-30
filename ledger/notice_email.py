@@ -1,4 +1,4 @@
-"""An emailed copy of each collection notice (D-NOTICEEMAIL, owner 2026-11-30).
+"""An emailed copy of each collection notice (D153, owner 2026-11-30).
 
 When a delinquency notice (first, second or final) is generated for a
 collection case, a copy is emailed, the notice PDF attached, to the owners on

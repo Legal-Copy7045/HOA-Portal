@@ -1425,7 +1425,7 @@ def _paper_mail_items() -> list[Item]:
 
 
 def _print_mail_returned_items() -> list[Item]:
-    """The print-and-mail service (D-POSTGRID): a letter USPS returned to the
+    """The print-and-mail service (D155): a letter USPS returned to the
     association, until someone records that the address was checked."""
     from comms import print_mail
 

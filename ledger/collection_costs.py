@@ -1,4 +1,4 @@
-"""Charging a collection notice's mailing cost to the owner (D-POSTGRID).
+"""Charging a collection notice's mailing cost to the owner (D155).
 
 The owner asked (2026-11-30) that the cost of mailing collection notices be
 added to the owner's account. The Uniform Planned Community Act lets the

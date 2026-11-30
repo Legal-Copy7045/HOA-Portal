@@ -435,7 +435,7 @@ _SPECS = [
         "fee_id",
         "emailed",
     ),
-    # D-POSTGRID: a collection notice's mailing cost charged to the owner.
+    # D155: a collection notice's mailing cost charged to the owner.
     _spec(
         "collections.mailing_cost_charged",
         "Collection notice mailing cost charged",
@@ -556,7 +556,7 @@ _SPECS = [
     _spec("mailing.printed", "Paper mailing printed", "format", "letters", "pages", "barcode"),
     _spec("mailing.mailed", "Paper mailing marked mailed", "kind", "letters", "homes"),
     _spec("mailing.settings_changed", "Paper mail settings changed", "window", "barcode"),
-    # D-POSTGRID: sent through the print-and-mail service; counts only.
+    # D155: sent through the print-and-mail service; counts only.
     _spec(
         "mailing.service_sent",
         "Paper mailing sent through the print-and-mail service",

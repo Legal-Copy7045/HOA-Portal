@@ -466,7 +466,7 @@ FEATURES: list[Feature] = [
         {"paper_mail_piece_checked"},
         default=False,
     ),
-    # The print-and-mail service (D-POSTGRID): PostGrid mails paper letters;
+    # The print-and-mail service (D155): PostGrid mails paper letters;
     # needs its key on Keys and connections (a test key mails nothing).
     _f(
         "print_mail_service",

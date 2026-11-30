@@ -1,4 +1,4 @@
-"""Paper mail through the print-and-mail service (D-POSTGRID, optional feature
+"""Paper mail through the print-and-mail service (D155, optional feature
 ``print_mail_service``).
 
 A prepared Paper mail mailing (comms/papermail.py) can be sent through

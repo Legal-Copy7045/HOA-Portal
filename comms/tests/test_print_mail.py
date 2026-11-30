@@ -1,4 +1,4 @@
-"""The print-and-mail service (D-POSTGRID): paper mail sent through PostGrid,
+"""The print-and-mail service (D155): paper mail sent through PostGrid,
 its cost entered as PostGrid's invoice, a collection notice's cost charged to
 the owner where the board's cited rule allows it, status read by polling, a
 returned letter on My items. A fake PostGrid replaces the transport: nothing

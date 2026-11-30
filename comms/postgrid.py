@@ -1,4 +1,4 @@
-"""PostGrid: the print-and-mail service's API, in one place (owner's choice, D-POSTGRID).
+"""PostGrid: the print-and-mail service's API, in one place (owner's choice, D155).
 
 Everything the portal knows about PostGrid's Print & Mail API is in this
 module, so a change on their side is fixed here only. From PostGrid's

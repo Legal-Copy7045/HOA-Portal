@@ -64,7 +64,7 @@ urlpatterns = [
         views.collection_paper_copy,
         name="collection_paper_copy",
     ),
-    # D-POSTGRID: postage for a notice mailed by hand, charged to the owner.
+    # D155: postage for a notice mailed by hand, charged to the owner.
     path(
         "finance/collections/<int:pk>/mailing-cost/",
         views.collection_mailing_cost,

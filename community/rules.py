@@ -1240,7 +1240,7 @@ REGISTRY.update(
     }
 )
 
-# The print-and-mail service (D-POSTGRID, comms/postgrid.py): what each piece
+# The print-and-mail service (D155, comms/postgrid.py): what each piece
 # costs, so a mailing's cost can be entered as the service's invoice and a
 # collection notice's cost charged where the rule above allows. PostGrid's
 # orders carry no price; the defaults are its published per-piece prices on

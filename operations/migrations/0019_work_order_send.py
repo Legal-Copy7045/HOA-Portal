@@ -8,7 +8,7 @@ from core.append_only import append_only_trigger_operations
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("operations", "0015_invoice_accrual_details"),
+        ("operations", "0018_finextras_insurance_proceeds"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 

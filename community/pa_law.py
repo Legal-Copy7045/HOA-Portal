@@ -1268,7 +1268,7 @@ GUIDES["releases.require_test_soak_hours"] = Guide(
 )
 
 
-# D-POSTGRID: the cost of mailing collection notices charged to the owner.
+# D155: the cost of mailing collection notices charged to the owner.
 GUIDES["collections.mailing_costs_chargeable"] = Guide(
     DECLARATION,
     f"The association may impose charges for late payment and the costs of collection only as "
@@ -1279,7 +1279,7 @@ GUIDES["collections.mailing_costs_chargeable"] = Guide(
     "Yes: Declaration §6.5 (costs of collection) and the collection policy, Board resolution "
     "2027-02.",
 )
-# The print-and-mail service's price list (D-POSTGRID): not a governing rule
+# The print-and-mail service's price list (D155): not a governing rule
 # but the vendor's published price; the citation is where it came from.
 GROUP_NOTES["Print and mail service"] = (
     "What the print-and-mail service (PostGrid) charges per piece, used to estimate a "

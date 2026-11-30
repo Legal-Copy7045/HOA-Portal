@@ -43,7 +43,7 @@ urlpatterns = [
         name="paper_mail_labels",
     ),
     path("paper-mail/<int:pk>/mailed/", papermail_views.paper_mail_mark, name="paper_mail_mark"),
-    # The print-and-mail service (D-POSTGRID): optional feature print_mail_service.
+    # The print-and-mail service (D155): optional feature print_mail_service.
     path("paper-mail/<int:pk>/send/", papermail_views.paper_mail_send, name="paper_mail_send"),
     path(
         "paper-mail/<int:pk>/service-checked/",

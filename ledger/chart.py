@@ -233,7 +233,7 @@ def sync() -> None:
                 # The same name and type already in the chart under its own
                 # number (the books' "5300 Insurance" when the board's chart
                 # has 5400 Insurance): matched to it, never a second account
-                # needing a number (D-CHARTMERGE).
+                # needing a number (D152).
                 match = None if fixed else _name_match(name, kind, fund)
                 account = ChartAccount.objects.create(
                     number=None,
@@ -713,7 +713,7 @@ def retire(account: ChartAccount, *, actor, request=None) -> ChartAccount:
 
 
 def merge(source: ChartAccount, target: ChartAccount, *, actor, request=None) -> ChartAccount:
-    """Fold ``source`` into ``target`` (D-CHARTMERGE): every place that names
+    """Fold ``source`` into ``target`` (D152): every place that names
     ``source`` (owner-account lines, bank categories, bank accounts, its
     expense line) names ``target`` instead, the accounts under it move under
     ``target``, and every label ``source`` ever had finds ``target``, so its
@@ -824,7 +824,7 @@ def merge_choices(account: ChartAccount) -> list[ChartAccount]:
 
 # --- The standard headings -----------------------------------------------------------------
 
-# Expense headings by number range (D-CHARTMERGE). The numbers below them are
+# Expense headings by number range (D152). The numbers below them are
 # the ones the books, the demo and the simulation already use (5100-5900
 # operating lines, 6100-6950 the books' fees, taxes and adjustments), so no
 # installed account is renumbered. Assets, liabilities, fund balance and

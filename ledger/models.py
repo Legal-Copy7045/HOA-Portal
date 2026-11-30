@@ -626,7 +626,7 @@ class StatementEmail(ScopedAppendOnlyModel):
 class CollectionLetter(ScopedAppendOnlyModel):
     """A delinquency notice generated for a collection case, printed and
     mailed by the board; a copy is emailed to the owners who accepted email
-    notice (``emailed_to`` addresses, D-NOTICEEMAIL)."""
+    notice (``emailed_to`` addresses, D153)."""
 
     scope_lot_path = "case__lot"
 

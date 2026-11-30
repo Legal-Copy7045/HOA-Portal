@@ -6,7 +6,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("ledger", "0044_reversal_outcome_direct"),
+        ("ledger", "0054_entry_kinds_055"),
     ]
 
     operations = [

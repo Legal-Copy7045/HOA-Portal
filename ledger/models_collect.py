@@ -51,7 +51,7 @@ class ReturnedCheck(ScopedAppendOnlyModel):
 
 class CollectionMailingCost(ScopedAppendOnlyModel):
     """The cost of mailing one collection-case letter, charged to the
-    owner's account (D-POSTGRID): only when the board's rule
+    owner's account (D155): only when the board's rule
     ``collections.mailing_costs_chargeable`` says yes with its citation; once
     per letter. ``how`` is "service" (sent through the print-and-mail
     service, the price rules' cost) or "by_hand" (mailed by the board, the

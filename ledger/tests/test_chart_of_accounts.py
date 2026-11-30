@@ -682,7 +682,7 @@ def test_general_ledger_refuses_a_non_number_account(client, w):
     assert client.get(reverse("general_ledger"), {"account": "abc"}).status_code == 404
 
 
-# --- Merging an account into another, and the standard headings (D-CHARTMERGE) ---------------
+# --- Merging an account into another, and the standard headings (D152) ---------------
 
 
 def _code_insurance(w, cents):

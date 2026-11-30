@@ -1,5 +1,5 @@
 """DocuPost: the second print-and-mail service's API, in one place (owner's
-choice of 2026-11-30: PostGrid or DocuPost, the board picks one, D-POSTGRID).
+choice of 2026-11-30: PostGrid or DocuPost, the board picks one, D155).
 
 From DocuPost's API reference v2.0.0 (api.docupost.com/openapi.yaml, read
 2026-11-30):

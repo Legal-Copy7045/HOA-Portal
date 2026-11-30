@@ -1541,6 +1541,7 @@ The window is a governing setting (owner, 2026-11-29): `security.confirm_window_
 **Owner confirmed (2026-11-29):** a board or staff member with no home in the community has no Homeowner/Board switch: always Board Mode ("Board" for board members, "Staff" otherwise), and the menu shows each page once ("keep it as is").
 
 Addendum (owner, 2026-11-30): the switch is a slim one-line pill reading **Board / Owner** ("Staff / Owner" for staff), Board first; the side you are on is filled (Board purple, Owner green), each segment as wide as its word with its count beside it. The same pill is in the phone's top bar (compact) in place of the single "switch to" chip; on a phone the sidebar copy is hidden, so each screen has one switch. "Homeowner Mode" stays the mode's name in titles and screen-reader text.
+
 ## D117. Email: only in-app instructions, branded HTML for every message
 
 **Owner's requests.** (a) "The emails should only tell you how to do tasks in the app, not server OS level scripts. Assume the system admin has no OS access unless I say so. Take any reference to scripts off the portal." (b) "All the emails need HTML branding, rather than just plain text."
@@ -1967,6 +1968,7 @@ Owner confirmed (2026-11-29): one acknowledgement per home (option a); the first
 
 
 Addendum (owner, 2026-11-30, after 0.54.0): no separate **Pay and account** group; **My account** sits under **My home**, second after My home itself.
+
 ## D145. The board's sidebar by section, each with its overview; the phone bar by role (2026-11-30)
 
 **Decision (owner, 2026-11-30, from the 0.53.0 walkthrough).**
@@ -2046,7 +2048,8 @@ Addendum (owner, 2026-11-30, after 0.54.0): no separate **Pay and account** grou
 4. *Statuses* (`rollout.owner_status`): a login decides first (switched off; no passkey or app; signed up; two strong methods = backup sign-in set); without one, a live letter is invited/opened, an email invitation to a bouncing address is "Email bounces", then no email, bouncing, live (opened or not), expired, not invited.
 
 Privacy: audit carries ids and counts only (`invite.opened`, `invite.batch_sent`, `invite.letters_printed`, `invite.letters_mailed`, `invite.email_code_sent`, `invite.code_refused`, `invite.rollout_nudge`, `person.email_set_at_signup`); the board email and My items carry counts only.
-## D-CHARTMERGE. Merge an account into another; the standard expense headings (2026-11-30)
+
+## D152. Merge an account into another; the standard expense headings (2026-11-30)
 
 **The owner's request (2026-11-30).** Two accounts were listed under Needs a number on the Chart of accounts ("5300 Insurance" and "5600 Utilities": the books' own categories, whose numbers the owner's chart gives to Administration and Lawn Care). The owner wanted to fold them into accounts the chart already has rather than give them new numbers, and said the default chart has no hierarchy.
 
@@ -2055,13 +2058,14 @@ Privacy: audit carries ids and counts only (`invite.opened`, `invite.batch_sent`
 3. *The standard headings.* Expense headings by number range: 5000 Operating expenses (5000-5999), 6000 Fees, taxes and adjustments (6000-6999), 7000 Reserve expenditures (7000-7999), 8000 Other expenses (8000-9999). A new install's chart is grouped under them (a heading only where an account falls in its range); an existing chart when the board presses **Group under the standard headings** (audited `chart.grouped`), which only adds a missing heading and sets a parent where an account has none: it never renumbers and never changes a parent the board set, so pressing it twice changes nothing. Assets, liabilities, fund balance and income are shown as sections of the table by type rather than heading accounts.
 
 **Why not renumber the defaults into a textbook chart (1000 Assets, 4000 Income, 7000 Utilities...).** Those round numbers are already accounts every install posts to (1000 Operating cash, 3000 the opening fund balance, 4000 Assessment income), the books' own accounts keep exact labels, and the books' categories, the demo, the simulation and installed charts already agree on 5100-5900 and 6100-6950 (`ledger/tests/test_chart_codes.py`). Headings over those ranges give the hierarchy without moving a posted number; a board that wants a different shape renumbers or re-parents on the same page.
-## D-NOTICEEMAIL. An emailed copy of each collection notice (2026-11-30)
+
+## D153. An emailed copy of each collection notice (2026-11-30)
 
 **Decision (owner, 2026-11-30).** Each collection notice (first, second and final, the intent to lien) is still printed and mailed by first-class mail, and that letter stays the official notice. When it is generated (the case page's letter button or the one-click step on Collections), a copy is also emailed, the notice PDF attached, to the owners on the home's deed today who accepted official notices by email (D44), at their sign-in or contact email and any extra address they asked notices to go to. Tenants, authorized and view-only contacts, former owners and owners who chose paper never get it. The email says the mailed letter is the official notice and gives the amount past due and how to pay. The letter record keeps how many addresses were emailed (`CollectionLetter.emailed_to`); audit `ledger.notice_generated` carries the count, never an address. Subject and file name name no home or account.
 
 **Why.** Owners who chose email notices see the notice the day it is generated instead of days later in the post, without weakening the proof of delivery the mailed letter gives before a lien.
-## D-VIEWAS. View as a person (owner, 2026-11-30)
-## D-VIEWAS. View as a person, a testing aid on test systems only (owner, 2026-11-30)
+
+## D154. View as a person, a testing aid on test systems only (owner, 2026-11-30)
 
 "The view as homeowner should extend to view as a person." Then: "This feature shouldn't exist in a production environment." So View as a person is a **testing aid, not present in production**: it exists only where `core.setup_mode.reentry_allowed()` is true (demo data allowed on the POC, the test box or local development; never with production settings; `core.preview.person_preview_allowed`). On production the button is not shown, its address answers 404 and the middleware ignores a person left in a session; Preview as owner on a home's page stays exactly the one-home owner view it was before. On a test system, Preview as owner (one home's owner view, read-only) extends to **View as a person**: the board or the manager (`portal.preview_as_owner`, as before) chooses a person on People → the person → **View as this person** and sees the portal with that person's community side: every home they own, are an authorized or view-only contact for or rent, their former homes' history and their committees (`policy.community_roles_of`, `COMMUNITY_SIDE`). Rules:
 
@@ -2072,7 +2076,7 @@ Privacy: audit carries ids and counts only (`invite.opened`, `invite.batch_sent`
 5. **Preview as owner** on a home's page, on a test system, views that home's first owner on the deed as a person (Exit goes back to the home); on production, and for a home with nobody on the deed, it is the one-home owner view as before. Sessions started before this release keep working.
 6. Audited: `preview.person_started` / `preview.person_stopped` (person id only), `preview.owner_started` / `stopped` (home id, and the person id when one was chosen). Refused while a demo persona is switched in (D97).
 
-## D-POSTGRID: Paper mail through PostGrid; mailing costs into the books and, for collection notices, onto the owner's account (owner-approved 2026-11-30)
+## D155. Paper mail through PostGrid; mailing costs into the books and, for collection notices, onto the owner's account (owner-approved 2026-11-30)
 
 **Decision.** The owner chose PostGrid (API, regular and certified mail, pay as you go, no minimum) and asked to "bring back the costs of mailing and apply them to the books. For collections, the costs should be added to the account."
 1. *Optional feature* `print_mail_service`, off by default; PostGrid's key only on Keys and connections (a board member who did not make the change approves, as for email: PostGrid receives owners' names and postal addresses). A test key mails nothing. Status is read by polling; PostGrid's webhooks are not used, so no anonymous page is added (D24).

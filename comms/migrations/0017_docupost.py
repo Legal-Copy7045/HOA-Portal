@@ -1,4 +1,4 @@
-"""DocuPost as the second print-and-mail service (owner 2026-11-30, D-POSTGRID).
+"""DocuPost as the second print-and-mail service (owner 2026-11-30, D155).
 
 Placeholder number: the 0.55.0 integration renumbers it."""
 
@@ -13,7 +13,7 @@ from core.append_only import append_only_trigger_operations
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("comms", "0015_print_mail_service"),
+        ("comms", "0016_print_mail_service"),
         ("operations", "0015_invoice_accrual_details"),
     ]
 
