@@ -601,6 +601,28 @@ def _key_services(step_key: str) -> list[dict]:
     return out
 
 
+def _bank_connections() -> list[dict]:
+    """The bank connections (D146): names, kinds and states only."""
+    from ledger.bankfeeds import services as bank_services
+
+    try:
+        rows = bank_services.connection_overview()
+    except Exception:  # a status read never breaks the wizard
+        return []
+    return [
+        {
+            "name": r["conn"].name,
+            "kind": r["conn"].get_provider_display(),
+            "configured": r["configured"],
+            "pending": bool(r["status"].get("pending")),
+            "ok": r["health_ok"],
+            "health": r["health"],
+            "accounts": r["accounts"],
+        }
+        for r in rows
+    ]
+
+
 def _vendor_key_ready() -> bool:
     """Whether the vendor document key is set (D79). Never the key."""
     from operations import vendor_crypto
@@ -935,6 +957,8 @@ def _render_step(
         extra["sms_ready"] = _server_status()["sms"]
     if s.key in setup.KEY_SERVICES:
         extra["key_services"] = _key_services(s.key)
+    if s.key in setup.BANK_CONNECTION_STEPS:
+        extra["bank_connections"] = _bank_connections()
     if s.key == "books":
         # D138: the official reporting basis, changed on its own page by two
         # board members (never one of this step's rule boxes).

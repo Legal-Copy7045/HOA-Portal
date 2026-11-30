@@ -10,7 +10,7 @@ from core import demo_mode, hub_views, preview
 from core.decisions_views import decisions_page
 from core.followups import set_follow_up
 from core.incident_views import incident_detail, incident_list
-from core.keys_views import keys_change, keys_connections, keys_service
+from core.keys_views import keys_bank_connections, keys_change, keys_connections, keys_service
 from core.mode_views import dismiss_notice, set_mode
 from core.my_items_views import my_items_page
 from core.role_map_views import role_map_page, who_can_do_what
@@ -56,6 +56,12 @@ urlpatterns = [
     # Keys and connections (D93): sysadmins; Stripe and SimpleFIN changes also the board.
     path("ops/status/keys/", keys_connections, name="keys_connections"),
     path("ops/status/keys/change/<int:pk>/", keys_change, name="keys_change"),
+    # Bank connections (D146): before the service pattern below.
+    path(
+        "ops/status/keys/bank-connections/",
+        keys_bank_connections,
+        name="keys_bank_connections",
+    ),
     path("ops/status/keys/<slug:service>/", keys_service, name="keys_service"),
     path("ops/tasks/", server_tasks, name="server_tasks"),
     # Restore from a backup (D98): sysadmins, fresh passkey or authenticator, RESTORE typed.

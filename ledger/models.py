@@ -797,6 +797,12 @@ class ReserveStudySnapshot(AppendOnlyModel):
 class BankProvider(models.TextChoices):
     FILE = "file", "Statement files"
     SIMPLEFIN = "simplefin", "SimpleFIN Bridge"
+    # A Stripe financial account, read-only (D146).
+    STRIPE_FA = "stripe_fa", "Stripe financial account"
+
+
+# The providers that feed an account from a bank connection (D146).
+FEED_PROVIDERS = ("simplefin", "stripe_fa")
 
 
 class BankConnectionStatus(models.TextChoices):
@@ -806,16 +812,27 @@ class BankConnectionStatus(models.TextChoices):
 
 
 class BankConnection(models.Model):
-    """One association bank account the portal reads. A SimpleFIN account
-    is mapped onto it by SimpleFIN's own account id; statement files can be
-    imported into any account. Stopping the feed keeps every line."""
+    """One association bank account the portal reads. It has exactly one
+    source (D146): a bank connection's account (``feed`` and the provider's
+    own account id), or statement import only (``feed`` empty). Statement
+    files can be imported into any account. Stopping the feed keeps every
+    line."""
 
     provider = models.CharField(max_length=10, choices=BankProvider.choices)
     display_name = models.CharField(max_length=80)
     institution_name = models.CharField(max_length=80, blank=True)
     account_last_four = models.CharField(max_length=4, blank=True)
-    # SimpleFIN's own opaque account id, not a bank number.
+    # The provider's own opaque account id (SimpleFIN's, or Stripe's fa_...),
+    # never a bank number.
     external_account_id = models.CharField(max_length=255, blank=True)
+    # The bank connection feeding it (D146); empty for statement import only.
+    feed = models.ForeignKey(
+        "ledger.FeedConnection",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="bank_accounts",
+    )
     status = models.CharField(
         max_length=14, choices=BankConnectionStatus.choices, default=BankConnectionStatus.ACTIVE
     )
@@ -836,7 +853,24 @@ class BankConnection(models.Model):
             models.CheckConstraint(
                 condition=models.Q(account_last_four__regex=r"^[0-9]{0,4}$"),
                 name="bank_connection_last_four_only",
-            )
+            ),
+            # Exactly one source (D146): a connection's account, or files only.
+            models.CheckConstraint(
+                condition=(
+                    models.Q(provider="file", feed__isnull=True)
+                    | (
+                        models.Q(provider__in=FEED_PROVIDERS, feed__isnull=False)
+                        & ~models.Q(external_account_id="")
+                    )
+                ),
+                name="bank_connection_one_source",
+            ),
+            # One association account per connection account, while fed.
+            models.UniqueConstraint(
+                fields=["feed", "external_account_id"],
+                condition=models.Q(feed__isnull=False) & ~models.Q(status="disconnected"),
+                name="bank_connection_fed_once",
+            ),
         ]
 
     def __str__(self) -> str:
@@ -852,6 +886,7 @@ class BankTransactionSource(models.TextChoices):
     # Lines imported through Teller before it shut down (kept, D123).
     TELLER = "teller", "Teller (retired feed)"
     SIMPLEFIN = "simplefin", "SimpleFIN Bridge"
+    STRIPE_FA = "stripe_fa", "Stripe financial account"
     OFX = "ofx", "OFX/QFX file"
     CSV = "csv", "CSV file"
     XLSX = "xlsx", "Excel file"

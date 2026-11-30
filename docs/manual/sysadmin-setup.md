@@ -288,18 +288,43 @@ Only a restricted key (`rk_test_...` or `rk_live_...`) is accepted; a full secre
 
 Costs (confirm on Stripe's pricing page): cards about 2.9% + 30 cents; ACH 0.8% capped at $5; disputes $15; failed ACH $4. The association pays all of them except the credit card surcharge.
 
-### 5.4 Bank feed: SimpleFIN Bridge (D123)
+### 5.4 Add a bank connection (D123, D146)
 
-Read-only: nothing is paid or moved. The portal keeps an account's name and last four digits only.
+Read-only: nothing is paid or moved. The portal keeps an account's name and last four digits only. Several bank connections can be set up at once, for example two SimpleFIN Bridge logins (two banks) and a Stripe financial account. Each is a named **connection** with its own key, and each follows the same rules: **another board member approves** every change of its key within 48 hours (always, at every level; alone only in setup mode), its bank login or Stripe account is **pinned**, and moving the pin needs two board members and a 72-hour wait.
 
-1. Sign up at SimpleFIN Bridge with the association's shared email; connect the association's bank there; create a **Setup Token** (My account → New connection → Setup Token).
-2. Keys and connections → **Bank feed (SimpleFIN Bridge)** → **Setup Token**. **Test** only reads the token (it works once, so the test never uses it). **Test and save** claims it on the server and keeps only the Access URL it returns, sealed. A claimed token whose accounts cannot be listed is not saved.
-3. **Another board member approves** within 48 hours (always, at every level; alone only in setup mode).
-4. The pin is the bank login (the bridge host and a fingerprint of the accounts). Reconnecting the same login is a normal change; another login is a pin move (two board members, 72 hours).
-5. In setup mode only SimpleFIN's demo bridge (`beta-bridge.simplefin.org`) is accepted.
-6. A board member: Features → **Bank feed**; then Finance overview → Bank feed → **SimpleFIN accounts** (asks for your sign-in again) → Read the account list → map each account. See [finance.md](finance.md#bank-feeds-and-statement-imports).
+1. Keys and connections → **Bank connections** → **Add a bank connection**: a name ("Operating bank", "Stripe reserve") and its kind (SimpleFIN Bridge or Stripe financial account). The board is told. You land on the connection's key page.
+2. Enter its key (below for each kind), **Test**, then **Test and save**.
+3. Another board member approves it.
+4. A board member: Features → **Bank feed**; then Finance overview → Bank feed → **Bank connections** (asks for your sign-in again) → for each connection, Read the account list → link each account to an association bank account (each association account has one source: one connection's account, or statement files only). Put a new account in the books with its fund on Bank accounts and funds. See [finance.md](finance.md#bank-feeds-and-statement-imports).
 
-The portal makes at most 4 requests a day (the page says how many are left). Statement files (CSV, Excel, OFX, QFX, PDF) work without SimpleFIN.
+Each connection's card on Keys and connections shows its key (set or not, never the value), the pin, the last test, how many bank accounts it feeds and its health. **Rename or remove**: a connection can be removed only once its key is removed (a board member approves that) and no association account is fed by it; its lines and matches are kept.
+
+An install that had the single SimpleFIN feed keeps it: it is the connection named **SimpleFIN**, with the key already saved. Nothing is typed again.
+
+#### SimpleFIN Bridge
+
+1. Sign up at SimpleFIN Bridge with the association's shared email; connect one bank login there; create a **Setup Token** (My account → New connection → Setup Token). A second bank is a second login and a second connection.
+2. On the connection's key page paste the **Setup Token**. **Test** only reads the token (it works once, so the test never uses it). **Test and save** claims it on the server and keeps only the Access URL it returns, sealed. A claimed token whose accounts cannot be listed is not saved.
+3. The pin is the bank login (the bridge host and a fingerprint of the accounts). Reconnecting the same login is a normal change; another login is a pin move.
+4. In setup mode only SimpleFIN's demo bridge (`beta-bridge.simplefin.org`) is accepted.
+
+The portal makes at most 4 requests a day per SimpleFIN connection (the page says how many are left). Statement files (CSV, Excel, OFX, QFX, PDF) work without any connection.
+
+#### Stripe financial account
+
+Reads a Stripe financial account (Stripe's money management, a storage account holding the association's money) like a bank account: its balance, its posted transactions and whether Stripe reports it eligible for deposit insurance (shown as a note). It may be in the same Stripe account as online payments, but it uses **its own key**, so the payments key is never widened. The portal never moves money with it: it only reads.
+
+1. In the Stripe Dashboard: Developers → API keys → **Create restricted key**, named "HOA portal, bank feed (read only)". Grant **Read** and nothing else on:
+   - **Financial accounts** (money management; v2 Financial Accounts),
+   - **Financial addresses** (the account's bank details; the portal keeps only the bank's name and the last four digits),
+   - **Transactions** (money management; v2 Transactions),
+   - **Account** (to read which Stripe account the key belongs to: the pin).
+   Leave every other right at **None**, above all outbound payments, outbound transfers, payouts, transfers and payment methods: never **Write** anywhere. (Stripe's labels move from time to time; if one is named differently, grant read on the financial accounts, their addresses and their transactions only.)
+2. On the connection's key page paste the key: `rk_test_...` on the test server (also in setup mode), `rk_live_...` only in production and never in setup mode. A full secret key (`sk_...`) is refused.
+3. **Test** reads the account id (the pin) and lists the financial accounts with their balances; nothing is moved, created or changed.
+4. Another board member approves it. A key for another Stripe account is refused; moving the pin needs two board members and 72 hours.
+
+Only open US-dollar financial accounts are listed. Pending transactions are stored once Stripe posts them.
 
 ### 5.5 Off-site backups (bucket with object lock) and the read-only key (D31, D136, D137)
 
@@ -527,7 +552,7 @@ Equal shares per home (yes), the total above which owners must vote and the shar
 | Credit card surcharge (%) | 3% | Credit cards only, at most 3%, shown before the owner pays; bank and debit card payments never carry a fee. Record it with its citation (board resolution). See section 5.3 for the card-network notice before charging a surcharge live. |
 | Automatic payments above this wait for the board's review | preset (Medium: $1,000) | Surcharge included. |
 
-The step's keys card shows whether Stripe, the bank feed and Allow live payments are set up. Keys are entered on Keys and connections (section 5), never here. (The step's introduction still says "a sysadmin puts them on the server"; in this release the sysadmin enters them on Keys and connections.)
+The step's keys card shows whether Stripe, the bank feed and Allow live payments are set up, and a **Bank connections** row listing each bank connection (its kind, whether its key is set, how many accounts it feeds and its health). Several bank connections can be set up at once (section 5.4): each is added and named by a sysadmin on Keys and connections with its own key. Keys are entered on Keys and connections (section 5), never here. (The step's introduction still says "a sysadmin puts them on the server"; in this release the sysadmin enters them on Keys and connections.)
 
 ### Step 14. Statements and notices (features: Push notifications, Urgent text messages)
 

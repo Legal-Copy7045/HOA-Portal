@@ -345,8 +345,20 @@ def refuse_live_keys(service_key: str, values: dict) -> None:
             "Live payments cannot be allowed while the portal is in setup mode: one person "
             "can approve everything until setup is complete."
         )
-    if service_key == "simplefin" and values.get("SIMPLEFIN_ACCESS_URL"):
-        refuse_live_simplefin(str(values["SIMPLEFIN_ACCESS_URL"]))
+    from core.credentials import BANK_FEED_CREDENTIALS
+
+    provider, name = BANK_FEED_CREDENTIALS.get(service_key, ("", ""))
+    if provider == "simplefin" and values.get(name):
+        refuse_live_simplefin(str(values[name]))
+    key = str(values.get(name) or "").strip() if provider == "stripe_fa" else ""
+    if key.startswith(LIVE_STRIPE_PREFIXES):
+        # A Stripe financial account (D146): test-mode keys only, as payments.
+        _audit("setup_mode.refused", what="stripe_fa_live_key")
+        raise CredentialError(
+            "Initial setup mode is on, so live Stripe keys are refused: one person can "
+            "approve everything until setup is complete. Use a test-mode key (rk_test_...) now "
+            "and enter the live key after setup mode ends."
+        )
 
 
 # SimpleFIN's demo bridge: fictional accounts, no real bank behind them.

@@ -13,8 +13,9 @@ now, plus a few of their own:
   the bounce mailbox's IMAP sign-in;
 * Stripe: the key (account and balance read) and the age of the last daily
   reconciliation; the portal is pull-only (D74), it has no webhook endpoint;
-* the bank feed (SimpleFIN, replacing Teller): the client's own check when
-  it has one, and each connected account's last sync and reconnect state;
+* the bank feed: every bank connection (D146), a Stripe financial account's
+  key tried with GET requests only, a SimpleFIN login by its syncs, and each
+  linked account's last sync and reconnect state;
 * the file store: write, read back and delete a probe object under
   ``PROBE_PREFIX``;
 * ClamAV: PING and a scan of a harmless probe that must come back clean;
@@ -116,25 +117,15 @@ def _stripe_on() -> bool:
     return providers.config().available
 
 
-def _simplefin():
-    """The SimpleFIN client (b-banking, replacing Teller) when present.
-    STUB until it lands: the provider test then reads only the connected
-    accounts' sync state, provider-neutral."""
-    try:
-        from ledger.bankfeeds import simplefin  # type: ignore[attr-defined]
-    except ImportError:
-        return None
-    return simplefin
-
-
 def _bank_feed_on() -> bool:
+    """Any bank connection set up (D146), or an account fed by one."""
+    from ledger.bankfeeds import feed
     from ledger.bankfeeds.services import connections, feature_on
     from ledger.models import BankProvider
 
     if not feature_on():
         return False
-    client = _simplefin()
-    if client is not None and getattr(client, "configured", lambda: False)():
+    if feed.configured():
         return True
     return connections().exclude(provider=BankProvider.FILE).exists()
 
@@ -244,28 +235,43 @@ def _stripe() -> Outcome:
     return ok(f"{result.words} Last daily check {hours} h ago.")
 
 
-def _bank_feed() -> Outcome:
-    """The bank feed (SimpleFIN): the client's own harmless check when it
-    offers one (``check() -> (ok, words)``, nothing imported or moved), then
-    every connected account's last sync and reconnect state."""
-    from ledger.bankfeeds.services import connections, needs_attention
-    from ledger.models import BankConnectionStatus, BankProvider
+def bank_connection_outcome(conn) -> Outcome:
+    """One bank connection (D146): a Stripe financial account's key is tried
+    (GET requests only: the account and the financial accounts' balances);
+    a SimpleFIN connection is judged by its syncs (the bridge allows only a
+    few requests a day, kept for the sync). Then its accounts' sync state."""
+    from core import credential_checks
+    from ledger.bankfeeds import connections, feed
+    from ledger.bankfeeds.models import FeedProvider
 
-    client = _simplefin()
     words = ""
-    if client is not None and hasattr(client, "check"):
-        passed, said = client.check()
-        if not passed:
-            return bad("access", f"SimpleFIN: {str(said)[:150]}")
-        words = f"{str(said)[:100]} "
-    linked = list(connections().exclude(provider=BankProvider.FILE))
-    if not linked:
-        return ok(f"{words}No bank account connected.".strip())
-    if any(c.status == BankConnectionStatus.NEEDS_REAUTH for c in linked):
-        return bad("reconnect", "A bank account needs reconnecting.")
-    if any(needs_attention(c) for c in linked):
-        return bad("sync", "A bank account has not synced for more than 3 days.")
-    return ok(f"{words}{len(linked)} account(s) synced in the last 3 days.")
+    if conn.provider == FeedProvider.STRIPE_FA and connections.configured(conn):
+        result = credential_checks.run(conn.credential, {})
+        if not result.ok:
+            return bad("access", f"{conn.name}: {result.words[:150]}")
+        words = "Key works. "
+    passed, said = feed.connection_health(conn)
+    if not passed:
+        return bad("sync", f"{conn.name}: {said}")
+    return ok(f"{conn.name}: {words}{said}")
+
+
+def _bank_feed() -> Outcome:
+    """Every bank connection (D146), each by ``bank_connection_outcome``;
+    the first problem is the result, naming its connection."""
+    from ledger.bankfeeds import connections
+    from ledger.bankfeeds.services import connections as accounts
+
+    connections.ensure_first_simplefin()
+    conns = list(connections.live().order_by("id"))
+    if not conns:
+        linked = accounts().exclude(provider="file").count()
+        return ok(f"{linked} account(s) linked; no bank connection set up.")
+    results = [bank_connection_outcome(c) for c in conns]
+    for r in results:
+        if not r.ok:
+            return r
+    return ok(" ".join(r.words for r in results)[:240])
 
 
 def _storage() -> Outcome:

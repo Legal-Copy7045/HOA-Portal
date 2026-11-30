@@ -1,0 +1,11 @@
+# Several bank connections at once and Stripe financial accounts (D146, 0.55). `match` runs over "<stage>:<check>".
+- feature: "Several named bank connections at once (two SimpleFIN logins and a Stripe financial account), each with its own credential entry on Keys and connections under the SimpleFIN rules (second board member approves, pinned login or Stripe account, a pin move two board members and 72 h); each association bank account linked to one connection's account or statement files only (database check); an existing SimpleFIN setup migrates to one connection with no key typed again; sync, daily task, bank tiles and health per connection; adding and removing connections is the sysadmin's, the board told; Keys and connections lists each connection with its key state and health; wizard Banking and server steps show a Bank connections row"
+  since: "0.55"
+  docs: docs/claude/finance.md
+  match:
+    - "^unit:ledger/tests/test_bank_connections\\.py::test_(three|accounts|an_account|the_bank_tiles|health|daily|migration|an_env|a_connection|adding|bank_connection_pages|the_bank_connections_page)"
+- feature: "Stripe financial account provider, read only: financial accounts with display name, bank name and last four of the ABA account number only, USD balance and the deposit-insurance eligibility as a note; posted transactions as signed integer cents with Stripe's id as the bank id (stored once), pending and void left out; pagination on the same path only; 429 retried then reported; restricted key only, test-mode keys off production, live keys only in production and never in setup mode, livemode checked; GET only, no payment, transfer or payout call anywhere in the bank feed; the key never in a page, log or audit entry"
+  since: "0.55"
+  docs: docs/claude/finance.md
+  match:
+    - "^unit:ledger/tests/test_bank_connections\\.py::test_(stripe|setup_mode|the_keys_test|no_money|the_routing|the_key_never)"

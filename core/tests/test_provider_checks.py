@@ -242,22 +242,47 @@ def test_test_providers_now_is_queued_audited_and_rate_limited(client):
     assert [e.metadata["queued"] for e in events.order_by("occurred_at")] == [True, False]
 
 
-def test_bank_feed_reads_sync_state_and_a_simplefin_check_if_present(frozen_providers):
-    from ledger.models import BankConnectionStatus
+def test_bank_feed_checks_each_connection(frozen_providers, settings, monkeypatch):
+    """D146: every bank connection is checked; a stale linked account fails
+    with its connection's name, and a Stripe financial account's key is
+    tried (GET requests only) and named when refused."""
+    from ledger.bankfeeds import connections, stripe_fa
+    from ledger.models import BankConnection
 
     _configure(frozen_providers, "bank_feed")
-    stale = mock.Mock(status=BankConnectionStatus.ACTIVE, last_synced_at=None)
-    stale.created_at = timezone.now() - datetime.timedelta(days=10)
-    qs = mock.Mock()
-    qs.exclude.return_value = [stale]
-    with mock.patch("ledger.bankfeeds.services.connections", return_value=qs):
-        (row,) = provider_checks.run_all()
-    assert not row.ok and row.code == "sync"
-    client = mock.Mock()
-    client.check.return_value = (False, "access URL refused")
-    with mock.patch.object(provider_checks, "_simplefin", return_value=client):
-        (row,) = provider_checks.run_all()
-    assert not row.ok and row.code == "access"
+    settings.SIMPLEFIN_ACCESS_URL = (
+        "https://TESTONLYuser:TESTONLYpass@beta-bridge.simplefin.org/simplefin"  # fictional
+    )
+    from core import credentials
+
+    credentials.forget()
+    first = connections.ensure_first_simplefin()
+    board = make_member(board=True)
+    BankConnection.objects.create(
+        provider="simplefin",
+        feed=first,
+        external_account_id="ACT-x",
+        display_name="Operating",
+        created_by=board,
+        created_at=timezone.now() - datetime.timedelta(days=10),
+    )
+    (row,) = provider_checks.run_all()
+    assert not row.ok and row.code == "sync" and row.words.startswith("SimpleFIN:")
+    settings.STRIPE_FA_1_KEY = "rk_" + "test_TESTONLYfictionalread0009"
+    credentials.forget()
+    fa = connections.add(
+        name="Stripe treasury", provider="stripe_fa", actor=make_member(roles=[Role.SYSADMIN])
+    )
+    calls = []
+
+    def refuse(url, headers):
+        calls.append(url)
+        return 401, b"", {}
+
+    monkeypatch.setattr(stripe_fa, "transport", refuse)
+    outcome = provider_checks.bank_connection_outcome(fa)
+    assert not outcome.ok and outcome.code == "access" and "Stripe treasury" in outcome.words
+    assert calls and "TESTONLYfictionalread0009" not in outcome.words
 
 
 # --- The compact history strip (owner request 2026-11-30) ------------------------------------

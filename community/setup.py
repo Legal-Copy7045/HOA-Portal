@@ -432,6 +432,18 @@ KEY_SERVICES: dict[str, tuple[str, ...]] = {
         "livepatch",
     ),
 }
+# Bank connections (D146): every connection's own key entry beyond the first
+# SimpleFIN one is shown on these steps as one "Bank connections" row listing
+# each connection (the entries exist only once a connection holds them).
+BANK_CONNECTION_STEPS = ("payments", "server")
+
+
+def bank_connection_entries() -> tuple[str, ...]:
+    from core import credentials
+
+    return tuple(k for k in credentials.BANK_FEED_CREDENTIALS if k not in ("simplefin",))
+
+
 KEYS = [s.key for s in STEPS]
 # Steps a run must complete (or skip) before Finish; Review is the finish.
 WORK_STEPS = [k for k in KEYS if k != "review"]

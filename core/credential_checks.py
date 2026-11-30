@@ -9,6 +9,7 @@ Stripe and SimpleFIN, the provider account or host the key belongs to (the pin).
 from __future__ import annotations
 
 import base64
+import functools
 import ipaddress
 import logging
 import re
@@ -241,9 +242,14 @@ def validate(service_key: str, values: dict, *, merged: dict) -> list[str]:
             problems.append("This is not the production portal: use a test key (rk_test_...).")
         elif stripe.startswith("rk_test_") and settings.DEPLOYMENT_STAGE == "production":
             problems.append("Test keys are refused in production.")
-    sfin = values.get("SIMPLEFIN_ACCESS_URL")
-    if sfin:
-        problems += _simplefin_format(sfin)
+    for entry, (provider, name) in credentials.BANK_FEED_CREDENTIALS.items():
+        typed = values.get(name)
+        if not typed or entry != service_key:
+            continue
+        if provider == "simplefin":
+            problems += _simplefin_format(typed)
+        else:
+            problems += _stripe_fa_format(typed)
     problems += _d136_problems(service_key, values, merged)
     model = values.get("GEMINI_MODEL")
     if model:
@@ -271,6 +277,19 @@ def _simplefin_format(value: str) -> list[str]:
     except simplefin.SimpleFINError as exc:
         return [str(exc)]
     return []
+
+
+@sensitive_variables("value")
+def _stripe_fa_format(value: str) -> list[str]:
+    """A Stripe financial account key (D146): a restricted key, in the mode
+    this server allows (test keys off production, live keys in production
+    and never in setup mode)."""
+    from ledger.bankfeeds import stripe_fa
+
+    code = stripe_fa.key_problem(value)
+    if code == "live_in_setup_mode":
+        return []  # refused on save by setup_mode, with its own words
+    return [stripe_fa.WORDS[code]] if code else []
 
 
 def pem_upload_b64(upload, *, max_bytes: int = 20_000) -> str:
@@ -395,15 +414,25 @@ def _usps() -> TestResult:
     return passed(f"Signed in to {cfg.label}; no mail piece was looked up.")
 
 
+def _bank_feed_source(service_key: str):
+    """The bank connection holding ``service_key`` (D146), if any."""
+    from ledger.bankfeeds import connections
+
+    # Never made here: a test runs on typed values (``credentials.candidate``).
+    # Requests of the first SimpleFIN entry without a connection count as its.
+    return connections.for_credential(service_key)
+
+
 @sensitive_variables("value")
-def _simplefin() -> TestResult:
+def _simplefin(service_key: str = "simplefin") -> TestResult:
     """A Setup Token is only read (claiming it uses it up, so that happens
     on save, see ``prepare_save``); an Access URL is tried with one
-    balances-only request, counted against the day's SimpleFIN budget."""
+    balances-only request, counted against the connection's daily SimpleFIN
+    budget."""
     from ledger.bankfeeds import feed, simplefin
     from ledger.bankfeeds.models import FetchKind
 
-    value = credentials.get("SIMPLEFIN_ACCESS_URL") or ""
+    value = credentials.get(credentials.bank_feed_secret_name(service_key)) or ""
     if not value:
         return failed("not_configured", "Paste the Setup Token from SimpleFIN Bridge.")
     host = simplefin.host_of(value)
@@ -415,14 +444,17 @@ def _simplefin() -> TestResult:
             "claimed only when you save.",
             host,
         )
-    if feed.requests_left() <= 0:
+    source = _bank_feed_source(service_key)
+    if feed.requests_left(source) <= 0:
         return failed("too_many", str(simplefin.SimpleFINError("too_many")))
     try:
         snap = simplefin.fetch(value, balances_only=True)
     except simplefin.SimpleFINError as exc:
-        feed.note_request(FetchKind.TEST, ok=False, code=exc.code, http_status=exc.status)
+        feed.note_request(
+            FetchKind.TEST, source=source, ok=False, code=exc.code, http_status=exc.status
+        )
         return failed(exc.code, str(exc))
-    feed.note_request(FetchKind.TEST, ok=True, accounts=len(snap.accounts))
+    feed.note_request(FetchKind.TEST, source=source, ok=True, accounts=len(snap.accounts))
     ref = simplefin.login_ref(host, snap.accounts)
     if not ref:
         return failed(
@@ -438,31 +470,79 @@ def _simplefin() -> TestResult:
     )
 
 
+@sensitive_variables("value")
+def _stripe_fa(service_key: str) -> TestResult:
+    """A Stripe financial account key (D146): which Stripe account it is
+    (the pin) and the financial accounts it can read, balances only. Only
+    GET requests: nothing is moved, created or changed."""
+    from ledger.bankfeeds import feed, stripe_fa
+    from ledger.bankfeeds.models import FetchKind
+
+    value = credentials.get(credentials.bank_feed_secret_name(service_key)) or ""
+    code = stripe_fa.key_problem(value)
+    if code:
+        return failed(code, stripe_fa.WORDS[code])
+    source = _bank_feed_source(service_key)
+    try:
+        acct = stripe_fa.account_id(value)
+        snap = stripe_fa.fetch(value, balances_only=True)
+    except stripe_fa.StripeFAError as exc:
+        feed.note_request(
+            FetchKind.TEST, source=source, ok=False, code=exc.code, http_status=exc.status
+        )
+        return failed(exc.code, str(exc))
+    feed.note_request(FetchKind.TEST, source=source, ok=True, accounts=len(snap.accounts))
+    mode = "live" if stripe_fa.livemode_of(value) else "test mode"
+    if not snap.accounts:
+        return passed(
+            f"Stripe accepted the key ({mode}; account ending {acct[-4:]}) but lists no open "
+            "US-dollar financial account yet.",
+            stripe_fa.login_ref(acct),
+        )
+    names = ", ".join(
+        a.name + (f" ending {a.last_four}" if a.last_four else "") for a in snap.accounts[:6]
+    )
+    return passed(
+        f"Stripe accepted the key ({mode}; account ending {acct[-4:]}): "
+        f"{len(snap.accounts)} financial account(s): {names}. Nothing was moved or changed.",
+        stripe_fa.login_ref(acct),
+    )
+
+
 @sensitive_variables("values", "token", "access")
-def _simplefin_claim(values: dict) -> dict:
+def _simplefin_claim(values: dict, service_key: str = "simplefin") -> dict:
     """On save: claim the Setup Token (once) and keep only the Access URL.
     Raises CredentialError; nothing is saved when the claim fails."""
     from ledger.bankfeeds import feed, simplefin
     from ledger.bankfeeds.models import FetchKind
 
-    token = values.get("SIMPLEFIN_ACCESS_URL") or ""
+    name = credentials.bank_feed_secret_name(service_key)
+    token = values.get(name) or ""
     if not token or simplefin.looks_like_access_url(token):
         raise credentials.CredentialError("Paste a new Setup Token from SimpleFIN Bridge.")
     from core import setup_mode
 
     setup_mode.refuse_live_simplefin(token)  # before the claim, which uses the token up
+    source = _bank_feed_source(service_key)
     try:
         access = simplefin.claim(token)
     except simplefin.SimpleFINError as exc:
-        feed.note_request(FetchKind.CLAIM, ok=False, code=exc.code, http_status=exc.status)
+        feed.note_request(
+            FetchKind.CLAIM, source=source, ok=False, code=exc.code, http_status=exc.status
+        )
         raise credentials.CredentialError(f"Nothing was saved: {exc}") from None
-    feed.note_request(FetchKind.CLAIM, ok=True)
-    return {**values, "SIMPLEFIN_ACCESS_URL": access}
+    feed.note_request(FetchKind.CLAIM, source=source, ok=True)
+    return {**values, name: access}
 
 
 # Services whose typed value is exchanged for the one that is stored, on save
-# only (after the confirmation): a SimpleFIN Setup Token for its Access URL.
-PREPARE_SAVE = {"simplefin": _simplefin_claim}
+# only (after the confirmation): a SimpleFIN Setup Token for its Access URL,
+# for every SimpleFIN connection (D146).
+PREPARE_SAVE = {
+    key: functools.partial(_simplefin_claim, service_key=key)
+    for key, (provider, _name) in credentials.BANK_FEED_CREDENTIALS.items()
+    if provider == "simplefin"
+}
 
 
 @sensitive_variables("values")
@@ -476,7 +556,8 @@ def after_prepare(service_key: str, values: dict, before: TestResult) -> TestRes
         return result
     from ledger.bankfeeds import simplefin
 
-    host = simplefin.host_of(values.get("SIMPLEFIN_ACCESS_URL", "")) or before.account_ref
+    name = credentials.bank_feed_secret_name(service_key) or "SIMPLEFIN_ACCESS_URL"
+    host = simplefin.host_of(values.get(name, "")) or before.account_ref
     return failed(
         result.code,
         f"The Setup Token was claimed at {host}, but its accounts could not be read just now "
@@ -928,6 +1009,12 @@ TESTERS = {
     "vendor_key": _vendor_key,
     "esign_seal": _esign_seal,
 }
+# Every bank connection's entry (D146): its provider's test, for that entry.
+for _key, (_provider, _name) in credentials.BANK_FEED_CREDENTIALS.items():
+    if _key not in TESTERS:
+        TESTERS[_key] = functools.partial(
+            _simplefin if _provider == "simplefin" else _stripe_fa, _key
+        )
 
 
 @sensitive_variables("values", "merged")

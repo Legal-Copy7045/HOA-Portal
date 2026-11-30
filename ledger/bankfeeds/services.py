@@ -333,6 +333,25 @@ def lines_through() -> datetime.date | None:
 
 # The SimpleFIN feed (D123) lives in feed.py; its entry points are offered here
 # too, where callers have always found the bank feed's services.
+# Bank connections (D146): several at once, each with its own key entry.
+from ledger.bankfeeds.connections import (  # noqa: E402, F401
+    add as add_connection,
+)
+from ledger.bankfeeds.connections import (  # noqa: E402, F401
+    for_credential as connection_for_credential,
+)
+from ledger.bankfeeds.connections import (  # noqa: E402, F401
+    live as live_connections,
+)
+from ledger.bankfeeds.connections import (  # noqa: E402, F401
+    overview as connection_overview,
+)
+from ledger.bankfeeds.connections import (  # noqa: E402, F401
+    remove as remove_connection,
+)
+from ledger.bankfeeds.connections import (  # noqa: E402, F401
+    rename as rename_connection,
+)
 from ledger.bankfeeds.feed import (  # noqa: E402, F401
     disconnect,
     needs_attention,

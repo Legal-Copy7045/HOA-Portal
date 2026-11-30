@@ -791,7 +791,17 @@ _SPECS = [
     ),
     _spec("reserves.exported", "Reserve plan projection exported (CSV)", "rows", "start_year"),
     # --- Bank feed (bankfeeds): ids and counts only, never descriptions ---
-    _spec("bank_feed.connected", "Bank account connected", "connection_id", "provider"),
+    _spec("bank_feed.connected", "Bank account connected", "connection_id", "provider", "feed_id"),
+    # Bank connections (D146): ids, provider and credential entry only, never a key.
+    _spec(
+        "bank_feed.connection_added",
+        "Bank connection added",
+        "feed_id",
+        "provider",
+        "credential",
+    ),
+    _spec("bank_feed.connection_renamed", "Bank connection renamed", "feed_id"),
+    _spec("bank_feed.connection_removed", "Bank connection removed", "feed_id", "credential"),
     _spec("bank_feed.disconnected", "Bank account disconnected", "connection_id"),
     _spec("bank_feed.synced", "Bank feed synced", "connection_id", "new", "seen"),
     _spec("bank_feed.sync_failed", "Bank feed sync failed", "connection_id", "status"),
@@ -807,7 +817,13 @@ _SPECS = [
         "duplicates",
     ),
     # SimpleFIN and statement import (D123): ids, kinds and counts only.
-    _spec("bank_feed.accounts_listed", "SimpleFIN account list read", "accounts", "bridge_errors"),
+    _spec(
+        "bank_feed.accounts_listed",
+        "Bank connection account list read",
+        "accounts",
+        "bridge_errors",
+        "feed_id",
+    ),
     _spec(
         "bank_feed.import_started",
         "Bank statement uploaded for import",
