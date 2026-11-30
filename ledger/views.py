@@ -192,6 +192,7 @@ def render_my_account(request, *, lot_id=None, option="", **state):
     by ``?option=`` and ``?home=``, or, after a posted payment form,
     ``option`` for ``lot_id`` with that form's quote or error (``state``)."""
     from community.models import CommunityProfile
+    from core import preview as owner_preview
     from payments import hub
     from payments.autopay import for_payer as autopay_for_payer
     from payments.autopay import status_line as autopay_status_line
@@ -267,6 +268,14 @@ def render_my_account(request, *, lot_id=None, option="", **state):
             )
             if a["can_pay_online"]
             else None
+        )
+        # Preview as owner (owner 2026-11-30): the preview cannot pay, so say
+        # where the owner's Make a Payment panel would be instead of hiding it.
+        a["preview_pay_note"] = bool(
+            online
+            and a["make_payment"] is None
+            and statement.balance > 0
+            and owner_preview.current_for(request.user) is not None
         )
         if a["make_payment"] is not None:
             # A payment already on its way: say so beside the form, never block.
