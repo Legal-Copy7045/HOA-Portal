@@ -1283,6 +1283,37 @@ REGISTRY.update(
                 PRINT_MAIL_GROUP,
                 "Added to the letter's price for a certified copy with a return receipt.",
             ),
+            # Owner 2026-11-30: PostGrid or DocuPost, the board chooses. DocuPost
+            # quotes each send and reports each letter's actual cost and the
+            # account's prepaid balance, so its pieces need none of the prices
+            # above.
+            RuleSpec(
+                "print_mail.provider",
+                "Which print-and-mail service sends paper mail",
+                TEXT,
+                "postgrid",
+                PRINT_MAIL_GROUP,
+                "self: the portal makes the letters and someone posts them. postgrid: costs are "
+                "estimated from the prices above and checked against "
+                "PostGrid's monthly bill. docupost: DocuPost quotes the exact price before each "
+                "send, charges a prepaid balance, and reports each letter's actual cost, which "
+                "goes into the books. Letters already sent keep being followed with the service "
+                "that sent them.",
+                choices=(
+                    ("self", "Print it yourself"),
+                    ("postgrid", "PostGrid"),
+                    ("docupost", "DocuPost"),
+                ),
+            ),
+            RuleSpec(
+                "print_mail.docupost_low_balance_cents",
+                "Warn the board when the DocuPost balance falls below",
+                CENTS,
+                "2500",
+                PRINT_MAIL_GROUP,
+                "A My items reminder to add funds in DocuPost. Sending is refused when the "
+                "quote is more than the balance.",
+            ),
         ]
     }
 )

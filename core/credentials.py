@@ -275,6 +275,29 @@ SERVICES: tuple[Service, ...] = (
         approval=True,
         feature="print_mail_service",
     ),
+    # The second print-and-mail service (owner 2026-11-30): the board picks
+    # PostGrid or DocuPost (Community settings, Print and mail service).
+    # DocuPost quotes each send and charges a prepaid balance; its Sandbox
+    # Mode (set in DocuPost) mails nothing. Approved by a second board member,
+    # as for PostGrid: the service receives owners' names and postal addresses.
+    Service(
+        "docupost",
+        "Print and mail service (DocuPost)",
+        "Mails the portal's paper letters, regular or certified, from DocuPost's prepaid "
+        "balance. Sandbox Mode (set in DocuPost) mails nothing.",
+        (
+            Field(
+                "DOCUPOST_API_TOKEN",
+                "DocuPost API token",
+                SECRET,
+                "DocuPost: Account Settings -> API -> API token. Turn on Sandbox Mode there while "
+                "testing: nothing is printed or billed.",
+                max_length=200,
+            ),
+        ),
+        approval=True,
+        feature="print_mail_service",
+    ),
     Service(
         "bounce",
         "Bounce mailbox (IMAP)",

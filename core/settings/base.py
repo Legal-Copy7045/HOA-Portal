@@ -540,6 +540,10 @@ SMTP2GO_TIMEOUT = env.int("SMTP2GO_TIMEOUT", default=15)
 # entered on Keys and connections; this is only the fallback, empty by default.
 POSTGRID_API_KEY = env("POSTGRID_API_KEY", default="")
 POSTGRID_TIMEOUT = env.int("POSTGRID_TIMEOUT", default=30)
+# DocuPost, the second print-and-mail service (comms/docupost.py): the token is
+# entered on Keys and connections; this is only the fallback, empty by default.
+DOCUPOST_API_TOKEN = env("DOCUPOST_API_TOKEN", default="")
+DOCUPOST_TIMEOUT = env.int("DOCUPOST_TIMEOUT", default=30)
 # POC only: deliver every message to one inbox (decision Q2). Unset in production.
 EMAIL_REDIRECT_ALL_TO = env("EMAIL_REDIRECT_ALL_TO", default="")
 

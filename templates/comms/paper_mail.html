@@ -3,7 +3,7 @@
 {% block title %}Paper mail · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="page-head"><div><h1>Paper mail</h1><p class="subtitle">Letters, envelopes and labels for owners who get official notices by post. Prepare a mailing, print it, then mark it mailed.</p></div>
-    <div class="actions"><a class="btn secondary" href="{% url 'paper_mail_settings' %}">{% icon "sliders" %} Paper mail settings</a></div></div>
+    <div class="actions"><a class="btn secondary" href="{% url 'paper_mail_settings' %}">{% icon "sliders" %} Paper mail settings</a><a class="btn secondary" href="{% url 'print_mail_choice' %}" data-testid="print-mail-choice-link">{% icon "mail" %} Print and mail service</a></div></div>
   {% if bounced %}<section class="card" id="bounced"><h2>Official notices that bounced</h2>
     <p class="small">These owners agreed to official notices by email, but the email came back: their address does not accept mail. Send each home a paper copy.</p>
     <ul class="list">{% for b in bounced %}<li><div class="grow"><div class="title">Send a paper copy to {{ b.copy.lot.label }}</div><div class="small muted">Bounced {{ b.copy.first|short_date }}{% if b.copy.bounces|length > 1 %} ({{ b.copy.bounces|length }} notices){% endif %}</div></div>

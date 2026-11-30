@@ -266,7 +266,7 @@ SUBPAGES = {
     "tasks": ["compliance"],
     # Committee workspaces open from Board and committees (WT-008).
     "community_info": ["committees"],
-    "paper_mail": ["paper_mail_settings"],
+    "paper_mail": ["paper_mail_settings", "print_mail_choice"],
     # The incident timeline opens from System status (D74).
     "system_status": ["ops_timeline", "system_restart"],
     # The board reads server task history on Sysadmin activity (WT-007);

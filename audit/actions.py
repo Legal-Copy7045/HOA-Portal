@@ -565,8 +565,24 @@ _SPECS = [
         "live",
         "estimated_cents",
         "invoice_id",
+        "provider",
+        "quoted_cents",
+        "charge_on_accept",
     ),
     _spec("mailing.service_checked", "Returned service letter: address checked", "piece_id"),
+    # Owner 2026-11-30: DocuPost's letters settled with its actual costs.
+    _spec(
+        "mailing.service_settled",
+        "DocuPost mailing settled at the cost it charged",
+        "provider",
+        "live",
+        "sandbox",
+        "failed",
+        "actual_cents",
+        "invoice_id",
+        "charged_cents",
+    ),
+    _spec("mailing.service_chosen", "Print-and-mail service chosen", "provider"),
     # USPS tracking (D60): counts only, never a barcode, address or name.
     _spec(
         "usps.polled",

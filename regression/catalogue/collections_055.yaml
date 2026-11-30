@@ -20,3 +20,7 @@
   since: "0.55"
   docs: docs/claude/finance.md
   match: ["^unit:comms/tests/test_print_mail\\.py::test_(live_send|without_the_rule|postage|own_home|owners_cannot)"]
+- feature: "Paper mail → Print and mail service: the board chooses print-it-yourself, PostGrid or DocuPost (Click2Mail listed, not selectable), with what each can do, how each kind of mailing's cost reaches the books and pros and cons; manager and auditor read only; owners 404; choice audited. DocuPost: exact quote before sending, refused above the prepaid balance or at a changed price, letters queued once each (idempotency key), a failure cancels what was queued; settled when every letter is accepted, failed or cancelled: mailing marked, invoice at the actual cost, collection notice charged at the actual cost with the cited rule; Sandbox Mode closes the mailing as not sent; letters not sent and a low balance on My items; never marked by hand; no token or address in logs"
+  since: "0.55"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_print_mail_docupost\\.py::test_"]

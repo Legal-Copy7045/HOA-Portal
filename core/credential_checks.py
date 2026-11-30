@@ -214,6 +214,12 @@ def validate(service_key: str, values: dict, *, merged: dict) -> list[str]:
             problems.append(f"{f.label} is too long.")
         if isinstance(v, str) and ("\n" in v or "\r" in v) and typed:
             problems.append(f"{f.label} may not contain a line break.")
+    docupost_token = values.get("DOCUPOST_API_TOKEN")
+    if docupost_token:
+        from comms.docupost import TOKEN_RE as DOCUPOST_TOKEN_RE
+
+        if not DOCUPOST_TOKEN_RE.match(docupost_token):
+            problems.append("That is not a DocuPost API token (letters, digits and - _ . only).")
     postgrid_key = values.get("POSTGRID_API_KEY")
     if postgrid_key:
         from comms.postgrid import KEY_RE as POSTGRID_KEY_RE
@@ -339,6 +345,21 @@ def _smtp2go() -> TestResult:
     except smtp2go.Smtp2goError as exc:
         return failed(exc.code, f"SMTP2Go: {exc.words}.")
     return passed(f"SMTP2Go ({cfg.host}) accepted the key; no email was sent.")
+
+
+def _docupost() -> TestResult:
+    from comms import docupost
+    from core.money import format_cents
+
+    cfg = docupost.config()
+    if not cfg.configured:
+        return failed(cfg.code or "not_configured", cfg.problem)
+    try:
+        balance = docupost.check_key()
+    except docupost.DocuPostError as exc:
+        return failed(exc.code, f"DocuPost: {exc.words}.")
+    shown = "not reported" if balance is None else format_cents(balance)
+    return passed(f"DocuPost accepted the token (balance {shown}); nothing was sent.")
 
 
 def _postgrid() -> TestResult:
@@ -1053,6 +1074,7 @@ TESTERS = {
     "payments_live": _payments_live,
     "smtp2go": _smtp2go,
     "postgrid": _postgrid,
+    "docupost": _docupost,
     "smtp": _smtp,
     "stripe": _stripe,
     "usps": _usps,

@@ -1229,6 +1229,9 @@ def items_for(user) -> list[Item]:
     # Paper mail (D55): mailings prepared but not marked as mailed.
     if can(user, "mail.print"):
         out.extend(_paper_mail_items())
+    # DocuPost's prepaid balance running low (owner 2026-11-30): the board.
+    if policy.BOARD in policy.roles_for(user).groups:
+        out.extend(_docupost_balance_items())
     if can(user, "ledger.view_own"):
         out.extend(_balance_items(user, roles))
     # D76, D77: the owner's payment plan; the claimant's own reimbursements.
@@ -1441,7 +1444,44 @@ def _print_mail_returned_items() -> list[Item]:
                 "warning",
             )
         )
+    # DocuPost letters that were not sent (owner 2026-11-30), until someone
+    # records that they saw it.
+    for row in print_mail.failed_pieces():
+        place = row["lot"].label if row["lot"] is not None else "a home"
+        out.append(
+            Item(
+                "Paper mail",
+                f"Letter to {place} was not sent by DocuPost — print it or send it again",
+                "DocuPost did not mail it",
+                reverse("paper_mail_detail", args=[row["piece"].provider_mailing.mailing_id])
+                + "#service",
+                "warning",
+            )
+        )
     return out
+
+
+def _docupost_balance_items() -> list[Item]:
+    """DocuPost's prepaid balance, as last read, below the board's threshold
+    (``print_mail.docupost_low_balance_cents``)."""
+    from comms import print_mail
+    from core.money import format_cents
+
+    if not print_mail.feature_on():
+        return []
+    balance = print_mail.balance_summary()
+    if not balance or not balance["low"]:
+        return []
+    return [
+        Item(
+            "Paper mail",
+            f"DocuPost balance is {format_cents(balance['cents'])} — add funds in DocuPost",
+            f"Below {format_cents(balance['threshold_cents'])}; letters are refused when the "
+            "price is more than the balance",
+            reverse("paper_mail"),
+            "warning",
+        )
+    ]
 
 
 def _usps_missing_items() -> list[Item]:

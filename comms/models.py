@@ -937,6 +937,12 @@ class ProviderMailing(ScopedAppendOnlyModel):
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
     sent_at = models.DateTimeField(default=timezone.now)
+    # DocuPost (owner 2026-11-30): ``estimated_cents`` holds DocuPost's exact
+    # quote; the actual cost is known only once DocuPost accepts each letter
+    # (``ProviderSettlement``). ``charge_on_accept``: a collection notice's
+    # cost goes on the owner's account then, because the person who clicked
+    # Send did so with the board's rule set.
+    charge_on_accept = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["-sent_at", "-id"]
@@ -991,6 +997,9 @@ class ProviderPieceEvent(ScopedAppendOnlyModel):
     each: reading the same status again adds nothing."""
 
     STATUS, IMB, CARRIER, CHECKED = "status", "imb", "carrier", "checked"
+    # DocuPost: the actual cost in cents and the Sandbox Mode flag of an
+    # accepted letter, and the reason a letter failed.
+    COST, SANDBOX, ERROR = "cost", "sandbox", "error"
 
     piece = models.ForeignKey(ProviderPiece, on_delete=models.PROTECT, related_name="+")
     field = models.CharField(max_length=10)
@@ -1015,6 +1024,39 @@ class ProviderPieceEvent(ScopedAppendOnlyModel):
 
     def __str__(self) -> str:
         return f"{self.field}: {self.value}"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return queryset.none()
+
+
+class ProviderSettlement(ScopedAppendOnlyModel):
+    """When every letter of a DocuPost mailing is accepted, failed or
+    cancelled (owner 2026-11-30): what was really mailed and what it cost, from
+    DocuPost's own figures. Once per mailing, append-only. ``invoice`` is
+    DocuPost's invoice for the actual cost of the letters mailed outside
+    Sandbox Mode, entered for the normal approval; ``charge_problem`` says why
+    a collection notice's cost could not go on the owner's account."""
+
+    provider_mailing = models.OneToOneField(
+        ProviderMailing, on_delete=models.PROTECT, related_name="+"
+    )
+    live_pieces = models.PositiveIntegerField(default=0)
+    sandbox_pieces = models.PositiveIntegerField(default=0)
+    failed_pieces = models.PositiveIntegerField(default=0)
+    actual_cents = models.PositiveBigIntegerField(default=0)
+    invoice = models.ForeignKey(
+        "operations.Invoice", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    charged_cents = models.PositiveIntegerField(default=0)
+    charge_problem = models.CharField(max_length=300, blank=True)
+    settled_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-settled_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"Service settlement #{self.pk}"
 
     @classmethod
     def scope_for_owner(cls, queryset, roles):
@@ -1051,6 +1093,12 @@ class PrintMailState(models.Model):
     last_failure_at = models.DateTimeField(null=True, blank=True)
     last_failure = models.CharField(max_length=20, blank=True)
     last_checked = models.PositiveIntegerField(default=0)
+    # DocuPost's prepaid balance as last read (cents; None = not read or not
+    # reported), for System status, Paper mail and the low-balance reminder.
+    docupost_balance_cents = models.BigIntegerField(null=True, blank=True)
+    docupost_balance_at = models.DateTimeField(null=True, blank=True)
+    # The newest accepted DocuPost letter was sent in Sandbox Mode.
+    docupost_sandbox = models.BooleanField(null=True, blank=True)
 
     def __str__(self) -> str:
         return "Print and mail status"

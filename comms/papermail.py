@@ -436,10 +436,29 @@ def closing_event(mailing: Mailing) -> MailingEvent | None:
 
 
 def record_mailed(
-    mailing: Mailing, *, actor, mailed_on: datetime.date | None = None, discard=False, request=None
+    mailing: Mailing,
+    *,
+    actor,
+    mailed_on: datetime.date | None = None,
+    discard=False,
+    request=None,
+    by_service: bool = False,
 ) -> MailingEvent:
-    """Mailed on a date (not in the future), or not sent: once, append-only."""
+    """Mailed on a date (not in the future), or not sent: once, append-only.
+    A mailing sent through the print-and-mail service is closed by the
+    service's own record (``by_service``), never by hand: DocuPost letters are
+    still on their way to being accepted when the person clicks Send."""
     require(actor, "mail.print")
+    if not by_service:
+        from comms.models import ProviderMailing
+
+        with system_access("service mailing"):
+            sent = ProviderMailing.objects.filter(mailing=mailing).exists()
+        if sent:
+            raise PaperMailError(
+                "This mailing was sent through the print-and-mail service; it is marked when "
+                "the service reports it."
+            )
     if not discard:
         if mailed_on is None:
             raise PaperMailError("Enter the date it was mailed.")

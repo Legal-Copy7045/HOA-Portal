@@ -12,12 +12,14 @@ import datetime
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from audit.services import record_event
 from comms import paper_statements, papermail
 from comms.models import Mailing, MailingAudience, MailingKind, WindowStyle
 from community.home_picker import HomeField
@@ -484,31 +486,58 @@ def paper_mail_test(request):
 def _service_context(request, mailing, closing) -> dict | None:
     """What the mailing page shows about PostGrid: the send form while the
     mailing is open, the letters' status once sent; None with the feature off."""
-    from comms import postgrid, print_mail
+    from comms import print_mail
+    from comms.models import ProviderSettlement
+    from core.scoping import system_access
 
     if not print_mail.feature_on(request):
         return None
     sent = print_mail.provider_mailing(mailing)
     letter = print_mail.case_letter(mailing)
+    # A mailing already sent stays with the service that sent it.
+    which = sent.provider if sent else print_mail.provider()
+    if which == print_mail.SELF:
+        return None
+    ok, problem = print_mail.configured(which)
+    settlement = None
+    if sent is not None and sent.provider == print_mail.DOCUPOST:
+        with system_access("service settlement"):
+            settlement = ProviderSettlement.objects.filter(provider_mailing=sent).first()
     out = {
         "sent": sent,
+        "settlement": settlement,
         "rows": print_mail.piece_rows(sent) if sent else [],
-        "test_mode": postgrid.test_mode(),
-        "configured": postgrid.config().configured,
-        "problem": postgrid.config().problem,
+        "provider": which,
+        "name": print_mail.provider_name(which),
+        "docupost": which == print_mail.DOCUPOST,
+        "test_mode": print_mail.test_mode(which),
+        "configured": ok,
+        "problem": problem,
+        "balance": print_mail.balance_summary() if which == print_mail.DOCUPOST else None,
         "case_letter": letter,
     }
     if sent is None and closing is None:
         from operations.models import ExpenseCategory
 
-        the_plan = print_mail.plan(mailing)
+        receipt = request.GET.get("receipt", "1") == "1"
+        double_sided = request.GET.get("double_sided") == "1"
+        the_plan = print_mail.plan(mailing, receipt=receipt)
         out.update(
             {
                 "plan": the_plan,
+                "receipt": receipt,
+                "double_sided": double_sided,
                 "categories": ExpenseCategory.objects.filter(active=True).order_by("code"),
                 "default_category": print_mail.default_category(),
             }
         )
+        # DocuPost: the exact price, asked only when the person asks for it
+        # ("Get DocuPost's price"), never on every page view.
+        if which == print_mail.DOCUPOST and ok and request.GET.get("quote") == "1":
+            try:
+                out["quote"] = print_mail.quote(mailing, receipt=receipt, double_sided=double_sided)
+            except print_mail.PrintMailError as exc:
+                out["quote_problem"] = str(exc)
         if letter is not None:
             from ledger import collection_costs
 
@@ -538,11 +567,28 @@ def paper_mail_send(request, pk):
             category=category,
             receipt=request.POST.get("receipt") == "1",
             double_sided=request.POST.get("double_sided") == "1",
+            quoted_cents=_int(request.POST.get("quoted_cents")),
             request=request,
         )
     except print_mail.PrintMailError as exc:
         messages.error(request, str(exc))
         return redirect("paper_mail_detail", pk=mailing.pk)
+    if result.provider == print_mail.DOCUPOST:
+        text = (
+            f"Queued {result.pieces} piece(s) at DocuPost for "
+            f"{format_cents(result.estimated_cents)}"
+            + (f", expected {result.estimated_delivery}" if result.estimated_delivery else "")
+            + ". When DocuPost accepts them, the mailing is marked, the cost DocuPost charged is "
+            "entered as its invoice for approval"
+            + (
+                " and the notice's cost goes on the owner's account"
+                if result.provider_mailing.charge_on_accept
+                else ""
+            )
+            + "."
+        )
+        messages.success(request, text)
+        return redirect(reverse("paper_mail_detail", args=[mailing.pk]) + "#service")
     if result.live:
         text = (
             f"Sent {result.pieces} piece(s) to PostGrid for printing and mailing; estimated "
@@ -586,3 +632,85 @@ def paper_mail_service_checked(request, pk):
     else:
         messages.success(request, "Recorded that the address was checked.")
     return redirect(reverse("paper_mail_detail", args=[mailing.pk]) + "#service")
+
+
+# --- Choosing the print-and-mail service (owner 2026-11-30) ------------------------------
+
+
+@login_required
+def print_mail_choice(request):
+    """ "Print and mail service": the board picks print-it-yourself, PostGrid or
+    DocuPost, with what each can do, how each kind of mailing's cost reaches
+    the books, and the pros and cons (comms/print_mail_providers.py). The
+    manager and the auditor read it; owners never see it."""
+    from comms import print_mail
+    from comms import print_mail_providers as choices
+
+    user = request.user
+    roles = policy.roles_for(user)
+    if not (policy.can(user, "mail.print") or policy.AUDITOR in roles.groups):
+        raise Http404
+    can_choose = policy.can(user, "community.manage_rules")
+    if request.method == "POST":
+        if not can_choose:
+            raise PermissionDenied
+        chosen = (request.POST.get("provider") or "").strip()
+        if chosen not in choices.SELECTABLE:
+            messages.error(request, "Choose one of the services that can be selected.")
+            return redirect("print_mail_choice")
+        from community import services as community
+
+        try:
+            community.set_rule(
+                key="print_mail.provider",
+                value=chosen,
+                notes="Chosen on Print and mail service.",
+                actor=user,
+                request=request,
+            )
+        except community.CommunityError as exc:
+            messages.error(request, str(exc))
+            return redirect("print_mail_choice")
+        record_event(
+            "mailing.service_chosen", actor=user, request=request, metadata={"provider": chosen}
+        )
+        how = "printed here" if chosen == "self" else f"through {choices.BY_KEY[chosen].name}"
+        messages.success(
+            request,
+            f"Paper mail is now sent {how}. Letters already sent are still followed with the "
+            "service that sent them.",
+        )
+        return redirect("print_mail_choice")
+    from community.rules import rule
+
+    current = print_mail.provider()
+    cards = []
+    for c in choices.CHOICES:
+        key_state = ""
+        if c.credential:
+            ok, _problem = print_mail.configured(c.key)
+            key_state = "set" if ok else "not set"
+        cards.append({"c": c, "current": c.key == current, "key_state": key_state})
+    price_rules = [
+        (label, int(rule(key) or 0))
+        for key, label in (
+            ("print_mail.letter_cents", "Letter, first page"),
+            ("print_mail.extra_page_cents", "Each further page"),
+            ("print_mail.certified_cents", "Added for certified"),
+            ("print_mail.certified_receipt_cents", "Added for certified with return receipt"),
+        )
+    ]
+    return render(
+        request,
+        "comms/print_mail_choice.html",
+        {
+            "cards": cards,
+            "current": current,
+            "table": choices.cost_table(),
+            "choices": choices.CHOICES,
+            "last_reviewed": choices.LAST_REVIEWED,
+            "can_choose": can_choose,
+            "feature_on": print_mail.feature_on(request),
+            "price_rules": price_rules,
+        },
+    )

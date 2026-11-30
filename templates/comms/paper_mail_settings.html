@@ -3,7 +3,7 @@
 {% block title %}Paper mail settings · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'paper_mail' %}">Paper mail</a> / Settings</div>
-  <div class="page-head"><div><h1>Paper mail settings</h1><p class="subtitle">Where the address prints for your window envelopes, small shifts for your printer, and the USPS tracking barcode. The return address and signature come from Letters and certificates.</p></div></div>
+  <div class="page-head"><div><h1>Paper mail settings</h1><p class="subtitle">Where the address prints for your window envelopes, small shifts for your printer, and the USPS tracking barcode. The return address and signature come from Letters and certificates. Whether a service prints and mails the letters for you: <a href="{% url 'print_mail_choice' %}">Print and mail service</a>.</p></div></div>
   <div class="split">
     <section class="card">
       <form method="post" class="stack" data-warn-unsaved="Paper mail settings">{% csrf_token %}
