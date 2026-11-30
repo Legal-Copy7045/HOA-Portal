@@ -59,7 +59,7 @@ def urllib_transport(method: str, url: str, headers: dict, body: bytes | None):
     """(status, parsed JSON). The only function that touches the network."""
     req = urllib.request.Request(url, data=body, method=method, headers=headers)  # noqa: S310
     try:
-        with urllib.request.urlopen(req, timeout=30) as resp:  # noqa: S310  # nosec B310 - API host
+        with urllib.request.urlopen(req, timeout=30) as resp:  # noqa: S310  # nosec B310
             return resp.status, json.load(resp)
     except urllib.error.HTTPError as exc:
         try:
