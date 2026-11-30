@@ -1,6 +1,6 @@
 # Stable check IDs for the walkthrough stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: WALK-10522
+# highest issued: WALK-10523
 WALK-001: "owner phone: the menu opens from the Menu button"
 WALK-002: "owner phone: menu entries are at least 40x40 px"
 WALK-003: "owner desktop: / has no sideways scroll"
@@ -682,6 +682,7 @@ WALK-1052: "board phone: /announcements/ tap targets at least 40x40 px"
 WALK-10520: "board effort: Send the budget for approval (phone) is done within its target"
 WALK-10521: "board effort: Reply to an owner request (desktop) is done within its target"
 WALK-10522: "board effort: Reply to an owner request (phone) is done within its target"
+WALK-10523: "setup: fresh database"
 WALK-1053: "board phone: /announcements/ has no console or CSP errors"
 WALK-1054: "board: /announcements/ opens a page (HTTP 200, not only a redirect)"
 WALK-1055: "board desktop: /calendar/ has no sideways scroll"
