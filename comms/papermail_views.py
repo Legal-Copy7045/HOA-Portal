@@ -237,6 +237,13 @@ def paper_mail_new(request):
                         f"Mailing prepared: {mailing.letters_count} letter(s). Print them below.",
                     )
                     return redirect("paper_mail_detail", pk=mailing.pk)
+                if request.POST.get("step") == "preview_pdf":
+                    # The letters as they would print, to review (owner
+                    # 2026-11-30); opens in a new tab, nothing is recorded.
+                    data, _pages = papermail.preview_pdf(**args)
+                    response = pdf_response(data, "paper-mail-preview.pdf")
+                    response["Content-Disposition"] = 'inline; filename="paper-mail-preview.pdf"'
+                    return response
                 preview = papermail.preview(**args)
                 preview_at = timezone.localtime()
             except papermail.PaperMailError as exc:

@@ -326,6 +326,25 @@ def preview(
     return {"groups": groups, "counts": counts(groups), "first": first}
 
 
+def preview_pdf(
+    *, actor, defaults: dict, subject: str, body: str, everyone: bool, lot_id: int | None
+) -> tuple[bytes, int]:
+    """(PDF, pages) of the letters as they would print, for review before the
+    mailing is prepared (owner 2026-11-30): nothing is recorded, no barcodes
+    are given out. Board and manager."""
+    require(actor, "mail.print")
+    subject, body = _clean(subject, body)
+    groups = who_gets_paper(everyone=everyone, lot_id=lot_id)
+    if not groups:
+        raise PaperMailError("Nobody to write to: no owner here gets paper.")
+    draft = _unsaved(defaults, subject, body, everyone, lot_id, groups)
+    conf, profile = settings(), _profile()
+    pages: list = []
+    for letter in _letters(draft):
+        pages += _letter_pages(draft, letter, conf, profile, None)
+    return pdf.render_placed(pages, title="Paper mail preview"), max(len(pages), 1)
+
+
 def _unsaved(defaults, subject, body, everyone, lot_id, groups) -> Mailing:
     from community.notices import CONSENT_VERSION
 
