@@ -7,8 +7,9 @@ the board adopted reserve."
 
 * The board adopts a minimum reserve balance under a resolution
   (append-only ``ReserveMinimum``; the latest is in force).
-* The reserve balance is the books' reserve fund cash when the books are set
-  up (D69), else the reserve plan's typed balance.
+* The reserve balance is the books' reserve fund cash plus its investments
+  at principal when the books are set up (D69; investments 0.54.0), else
+  the reserve plan's typed balance.
 * After each fiscal year ends, the daily task records the year's balance,
   the minimum and the amount above it (``ReserveExcess``, once per year) and
   puts "Propose crediting $X" on the board's My items. Proposing uses the

@@ -34,6 +34,10 @@ class Funds:
     source_label: str = ""
     from_books: bool = False
     plan_percent_at_adoption: int | None = None
+    # Of ``operating`` and ``reserve``, held in investments at principal
+    # (0.54.0): totals only, never a holding.
+    operating_investments: int = 0
+    reserve_investments: int = 0
 
 
 def fund_balances(today: datetime.date | None = None) -> Funds:
@@ -61,6 +65,8 @@ def fund_balances(today: datetime.date | None = None) -> Funds:
         source_label=pos.label,
         from_books=pos.from_books,
         plan_percent_at_adoption=snapshot.percent_funded if snapshot else None,
+        operating_investments=pos.funds["operating"].investments,
+        reserve_investments=pos.funds["reserve"].investments,
     )
 
 

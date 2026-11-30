@@ -689,6 +689,24 @@ def journal_lines(start: datetime.date, end: datetime.date, basis: str = "modifi
             dkind=kind or "expense",
             ckind="asset",
         )
+    # Investments (0.54.0): purchases, interest, redemptions and rollovers of
+    # the association's CDs, Treasuries, money market and brokerage holdings.
+    from ledger import investments as books_investments
+
+    for day, ref, debit, dfund, credit, cfund, cents, memo in books_investments.journal_items(
+        start, end
+    ):
+        pair(
+            day,
+            "Investments",
+            ref,
+            debit,
+            credit,
+            cents,
+            memo,
+            dfund=dfund,
+            cfund=cfund,
+        )
     # The chart of accounts (0.54.0): a renamed or renumbered account's earlier
     # records (coded bank lines, accruals) carry its old label; the journal
     # shows every line under the account's label now, so history follows it.

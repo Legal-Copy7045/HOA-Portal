@@ -127,6 +127,7 @@ KIND_WORDS = {
     "check_void": "Voided check",
     "gl": "Coded bank line",
     "opening_fix": "Opening balance correction",
+    "investment": "Investment",
 }
 
 

@@ -141,6 +141,21 @@ def _reserve_plan(ctx) -> str:
     return f"Adopted {snap.adopted_on:%b %-d, %Y}{funded}."
 
 
+def _investments(ctx) -> str:
+    from core.money import format_cents
+    from ledger import investments
+
+    held = [r for r in investments.rows(ctx.today) if r.open]
+    if not held:
+        return "None held."
+    soon = investments.maturing(ctx.today)
+    total = format_cents(sum(r.principal for r in held))
+    text = f"{_n(len(held), 'holding')}, {total}"
+    if soon:
+        text += f"; {_n(len(soon), 'maturity', 'maturities')} soon"
+    return text + "."
+
+
 def _historic(ctx) -> str:
     from ledger.historic import services
     from ledger.historic.models import HistoricBatch
@@ -600,6 +615,17 @@ CARDS: tuple[Card, ...] = (
         _reserve_plan,
         ("reserve_plan",),
     ),
+    # Investments (0.54.0): the association's CDs, Treasuries, money market
+    # and brokerage holdings, each in a fund.
+    Card(
+        PLANNING,
+        "Investments",
+        "investments",
+        "chart",
+        "investments.view",
+        _investments,
+        ("investments",),
+    ),
     Card(
         PLANS,
         "Capital projects",
@@ -745,6 +771,8 @@ def build(request) -> dict:
         **fund,
         # The owner: "show the amount in the bank accounts here" (0.53).
         "bank": bank,
+        # Investments under the bank tiles (0.54.0): totals per fund.
+        "invested": _invested_tile(request),
         "groups": sections,
         "tiles": [t for sec in sections for t in sec["tiles"]],
         "waiting": sum(r["count"] for r in rows),
@@ -968,6 +996,24 @@ def _year_so_far(ctx) -> dict:
             "budget_result": result[1],
             "url": detail,
         },
+    }
+
+
+def _invested_tile(request) -> dict:
+    """The investments held per fund at principal, for a small tile under
+    the bank tiles (``templates/ledger/_investment_tile.html``); empty when
+    none are held or the person may not see them."""
+    if not policy.can(request.user, "investments.view"):
+        return {}
+    from ledger import investments
+
+    by_fund = investments.fund_totals_rows()
+    if not by_fund:
+        return {}
+    return {
+        "by_fund": by_fund,
+        "total": sum(f["cents"] for f in by_fund),
+        "soon": len(investments.maturing()),
     }
 
 

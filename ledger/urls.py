@@ -6,6 +6,7 @@ from ledger import (
     collect_views,
     controls_views,
     disbursement_views,
+    investment_views,
     reserve_views,
     views,
     views_finextras,
@@ -97,6 +98,13 @@ urlpatterns = [
         "finance/budgets/historic/<int:fiscal_year>/",
         views.historic_budget,
         name="historic_budget",
+    ),
+    # Investments (0.54.0): CDs, Treasuries, money market and brokerage.
+    path("finance/investments/", investment_views.investments, name="investments"),
+    path(
+        "finance/investments/<int:pk>/",
+        investment_views.investment_detail,
+        name="investment_detail",
     ),
     # Reserve plan (reserves)
     path("finance/reserves/", reserve_views.reserve_plan_page, name="reserve_plan"),

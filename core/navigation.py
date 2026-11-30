@@ -318,6 +318,9 @@ SUBPAGES = {
         # Financial controls (0.55.0).
         "bank_signers",
         "finance_duties",
+        # Investments (0.54.0): from the Finance overview card.
+        "investments",
+        "investment_detail",
     ],
 }
 

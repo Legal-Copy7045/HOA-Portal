@@ -1,0 +1,8 @@
+{% load portal %}{# Investments under the bank tiles (0.54.0): what the association holds in CDs, Treasuries, money market and brokerage accounts, per fund, at principal. #}
+{% if invested %}<section aria-labelledby="invested-h" data-testid="investment-tile"><h2 id="invested-h" class="sr-only">Investments</h2><div class="grid grid-3">
+  <a class="stat" href="{% url 'investments' %}"><div class="label">Invested, all funds</div><div class="value" data-testid="invested-total">{{ invested.total|cents }}</div>
+    {% for f in invested.by_fund %}<div class="hint" data-testid="invested-fund">{{ f.label }}: {{ f.cents|cents }} ({{ f.count }} holding{{ f.count|pluralize }})</div>{% endfor %}
+    <div class="hint">At principal, not in the bank balances above</div>
+    {% if invested.soon %}<div class="hint" data-testid="invested-soon">{{ invested.soon }} maturing soon</div>{% endif %}
+  </a>
+</div></section>{% endif %}

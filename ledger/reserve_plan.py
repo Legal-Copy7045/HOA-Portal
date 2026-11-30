@@ -47,6 +47,9 @@ class Balance:
     cents: int
     as_of: datetime.date | None
     source: str  # "typed", "letters" (resale certificate figure), "books" or "none"
+    # Of ``cents``, held in investments at principal (0.54.0): the books'
+    # reserve balance is its cash plus its investments.
+    investments_cents: int = 0
 
 
 def starting_balance(plan: ReservePlanSettings | None = None) -> Balance:
@@ -74,7 +77,7 @@ def plan_balance(plan: ReservePlanSettings | None = None) -> Balance:
 
     pos = money.position()
     if pos.from_books:
-        return Balance(pos.reserve, pos.as_of, "books")
+        return Balance(pos.reserve, pos.as_of, "books", pos.funds["reserve"].investments)
     return starting_balance(plan)
 
 

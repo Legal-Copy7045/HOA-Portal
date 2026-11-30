@@ -1,0 +1,17 @@
+# Reserve and operating investments (0.54.0, owner-approved). `match` runs over "<stage>:<check>".
+- feature: "Investments (Finance overview → Investments): each CD, Treasury bill or note, money market or brokerage holding with its kind, institution, last four digits only (never a full number: the box, a database constraint, and text with five or more digits refused), fund, purchase date, principal, rate, maturity, how interest is paid and a status worked out from its append-only history (purchase, interest, partial or full redemption, rollover to a new holding linked to the old, reversals); board records, manager and auditor read, owners refused"
+  since: "0.54"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_investments\\.py::test_(only_the_board|board_pages_and_manager|the_purchase_form|no_account_numbers|the_database_refuses|records_are_append_only|a_redemption_cannot|events_that_do_not_balance|audit_carries_no)"]
+- feature: "Buying an investment with reserve money is always two board members (an always-two floor; in initial setup mode one board member with a fresh second factor, recorded as approved alone); operating money needs a second board member at or above the disbursement second-approval amount; nothing posts until approved; a declined purchase posts nothing; the waiting purchase is on the other board members' My items"
+  since: "0.54"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_investments\\.py::test_(reserve_purchase_waits|a_declined_purchase|reserve_purchases_are_an_always_two|setup_mode_lets|small_operating_purchase|a_waiting_purchase)"]
+- feature: "Investments in the books: purchase, interest (to the bank or reinvested), redemption and rollover post through the one journal to the fund's investment account (1500 Reserve investments, 1510 Operating investments, in the chart of accounts) and interest income, each fund balancing (due to / due from when another fund's account paid); each entry links to the bank line where its money moved, which handles that line and clears it in the month's reconciliation; a reversal frees the line"
+  since: "0.54"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_investments\\.py::test_(purchase_interest_redemption|reserve_bought_from|investment_accounts_are|linked_bank_lines|a_bank_line_already)"]
+- feature: "Maturity reminders: 'CD at Example Bank ··1234 matures in 30 days' on the board's My items within the governing rule's days (Board agenda: Investments maturing, default 30), each maturity on the governance calendar; the reserve plan, the reserve minimum and the owners' reserve figure count investments at principal with the cash, labelled; owners see the totals only; the Finance overview shows a small Invested tile per fund under the bank tiles"
+  since: "0.54"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_investments\\.py::test_(maturity_reminders|reserve_balance_counts|owners_see_totals)"]

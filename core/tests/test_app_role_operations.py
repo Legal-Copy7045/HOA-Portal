@@ -185,6 +185,42 @@ def test_a_journal_entry_and_a_charge_back_approved_and_reversed_as_the_app_role
         chargebacks.approve(cb, actor=board2)
         chargebacks.reverse(cb, reason="Waived", actor=board2)
     assert adjustments.status(rev) == "approved"
+def test_an_investment_approved_rolled_over_and_reversed_as_the_app_role():
+    """Investments (0.54.0): the decision, the events and a reversal take
+    advisory locks only (append-only rows)."""
+    from ledger import investments as inv
+    from ledger.books import funds
+    from ledger.models_investments import InvestmentEvent
+
+    funds.ensure_default_categories()
+    board = make_member(board=True)
+    board2 = make_member(board=True)
+    holding = inv.record_purchase(
+        kind="cd",
+        institution="Example Bank",
+        last_four="1234",
+        fund="reserve",
+        purchased_on=TODAY - datetime.timedelta(days=10),
+        principal_cents=1_000_000,
+        rate_bp=400,
+        matures_on=TODAY + datetime.timedelta(days=100),
+        interest_paid="maturity",
+        actor=board,
+    )
+    with as_app_role():
+        inv.decide_purchase(holding, approve=True, actor=board2)
+        interest = inv.record_interest(holding, on=TODAY, cents=500, reinvested=True, actor=board)
+        inv.reverse_event(interest, reason="Typed twice", actor=board)
+        new = inv.record_rollover(
+            holding,
+            on=TODAY,
+            interest_cents=100,
+            rate_bp=410,
+            matures_on=TODAY + datetime.timedelta(days=200),
+            actor=board,
+        )
+    assert inv.principal_now(new) == 1_000_100
+    assert InvestmentEvent.objects.filter(reverses__isnull=False).count() == 1
 
 
 def test_a_reimbursement_claim_submitted_and_approved_as_the_app_role():

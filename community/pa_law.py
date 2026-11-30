@@ -1141,6 +1141,12 @@ _GOVCAL_LAW = {
         f"surplus to reserve and any owner credit of reserve above the minimum ({ACT} "
         "§ 5313 for surpluses) are three board resolutions after the year is closed.",
     ),
+    "investment_maturities": (
+        BOARD,
+        f"A board policy: the board decides what to do with reserve and operating money "
+        f"invested when a CD or Treasury matures, as part of managing the association's "
+        f"funds ({ACT} § 5302(a)).",
+    ),
 }
 for _key, (_source, _law) in _GOVCAL_LAW.items():
     GUIDES[f"govcal.{_key}_days"] = Guide(

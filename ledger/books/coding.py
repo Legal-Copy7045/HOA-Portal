@@ -54,7 +54,10 @@ def matched_line_ids() -> set[int]:
 
 
 def handled_line_ids() -> set[int]:
-    return coded_line_ids() | matched_line_ids()
+    """Matched, coded, or linked to an investment entry (0.54.0)."""
+    from ledger.investments import linked_line_ids
+
+    return coded_line_ids() | matched_line_ids() | linked_line_ids()
 
 
 def books_connection_ids() -> set[int]:

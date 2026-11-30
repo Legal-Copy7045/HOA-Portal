@@ -729,6 +729,10 @@ PROTECTED = {
     "general_ledger": ("GET", None),
     "general_ledger_csv": ("GET", None),
     "budget_prepare_historic": ("POST", None),
+    # Investments (0.54.0): board, manager and auditor read; the board
+    # records and approves. Owners get 403 (ledger/tests/test_investments.py).
+    "investments": ("POST", None),
+    "investment_detail": ("POST", None),
     # The President's letter (D128): board pages only; owners read the
     # published letter in Documents and on their dashboard.
     "presidents_letters": ("GET", None),
@@ -775,6 +779,8 @@ PK_ONE = {
     "historic_upload_action",
     "historic_upload_file",
     "historic_correction_decide",
+    # Investments (0.54.0): refused before the holding is looked up.
+    "investment_detail",
 }
 
 

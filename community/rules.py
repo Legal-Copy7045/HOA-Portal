@@ -1430,6 +1430,8 @@ GOVCAL_TOPICS: tuple[tuple[str, str, str], ...] = (
     ("records_retention", "Yearly records retention review", "30"),
     # 0.48.0: the three year-end resolutions (minimum, sweep, owner credit).
     ("year_end_reserve", "Year-end reserve review (minimum, sweep, owner credit)", "30"),
+    # 0.54.0: a CD or Treasury maturing (also My items' reminder lead time).
+    ("investment_maturities", "Investments maturing (CDs and Treasuries)", "30"),
 )
 REGISTRY.update(
     {

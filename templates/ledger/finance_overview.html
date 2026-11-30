@@ -7,6 +7,7 @@
     {# Your own expense claims (D77, D95): no menu entry of their own. #}
     {% feature_on "reimbursements" as claims_on %}{% if claims_on and user|can:"reimbursement.menu" %}<div class="actions"><a class="btn secondary" href="{% url 'reimbursements' %}?mine=1" data-testid="my-reimbursements-link">{% icon "receipt" %} My reimbursements</a></div>{% endif %}</div>
   {# 0.54.0: four plain questions first (In the bank, What owners owe us, What we owe, How the year is going), then the other finance pages; each card is a component with its own My items count, and the menu bubble is their sum (D89). #}
+  {% include "ledger/_investment_tile.html" %}
   {% for g in groups %}
     <section class="finance-group" id="fo-{{ g.key }}" aria-labelledby="fg-{{ forloop.counter }}" data-testid="finance-section">
       <h2 id="fg-{{ forloop.counter }}">{{ g.title }}</h2>

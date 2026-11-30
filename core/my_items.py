@@ -827,6 +827,12 @@ def items_for(user) -> list[Item]:
         from ledger.reserve_minimum import board_items as reserve_items
 
         out.extend(reserve_items(user))
+    # Investments (0.54.0): a purchase waiting for a second board member, and
+    # holdings maturing within the board's lead time.
+    if can(user, "investments.manage") or can(user, "investments.approve"):
+        from ledger.investments import board_items as investment_items
+
+        out.extend(investment_items(user))
     if can(user, "books.code") or can(user, "books.close"):
         from ledger.books.close import board_items as books_items
 

@@ -240,6 +240,14 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "reserves.view": frozenset({BOARD, AUDITOR, MANAGER}),
     "reserves.manage": frozenset({BOARD}),
     "reserves.view_summary": ACCOUNT_VIEWERS | {BOARD, MANAGER, AUDITOR},
+    # --- Investments (0.54.0): CDs, Treasuries, money market, brokerage ---
+    # Finance readers see the holdings (last four digits only); the board
+    # records purchases, interest, maturities and rollovers; a second board
+    # member approves a purchase with reserve money (always two, D111).
+    # Owners see only the fund totals in the reserve figure.
+    "investments.view": frozenset({BOARD, AUDITOR, MANAGER}),
+    "investments.manage": frozenset({BOARD}),
+    "investments.approve": frozenset({BOARD}),
     # --- Bank feed (bankfeeds, optional feature "bank_feeds") ---
     # Seeing the bank lines: finance readers. Connecting a bank or ending a
     # connection: the board only. Syncing, importing statement files and
