@@ -60,15 +60,15 @@ def w(fake):
     lot = LotFactory(street_address="1 Alpha Way")
     owner = make_member(lots=[lot])
     c1 = ledger.post_charge(
-        lot=lot, kind="other_charge", amount_cents=10_000, description="Pond fee", actor=board
+        lot=lot, kind="other_charge", amount_cents=10_000, description="Pond fee", actor=SYSTEM
     )
     c2 = ledger.post_charge(
-        lot=lot, kind="other_charge", amount_cents=5_000, description="Gate key", actor=board
+        lot=lot, kind="other_charge", amount_cents=5_000, description="Gate key", actor=SYSTEM
     )
     other_lot = LotFactory(street_address="2 Bravo Way")
     owner_b = make_member(lots=[other_lot])
     ledger.post_charge(
-        lot=other_lot, kind="other_charge", amount_cents=7_000, description="B fee", actor=board
+        lot=other_lot, kind="other_charge", amount_cents=7_000, description="B fee", actor=SYSTEM
     )
     return {
         "board": board,

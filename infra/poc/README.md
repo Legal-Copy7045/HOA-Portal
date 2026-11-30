@@ -69,8 +69,11 @@ Replace `v0.44.0` below with the newest release on GitHub (Releases; always a
 
    Open the link, choose a password, add a passkey or an authenticator app
    and save the recovery codes. Everything else (email, payments, rules) is
-   set up in the browser: Settings -> Community setup. Copy `.env`'s secrets
-   into the HOA password manager.
+   set up in the browser: Settings -> Community setup, with every third-party
+   key on System status -> Keys and connections. The wizard ends with "Save
+   your recovery kit" (Admin -> Server tasks -> Recovery kit): it holds the
+   backup key and `CREDENTIALS_KEK`, encrypted with your passphrase, for the
+   HOA password manager.
 
    Connected over SSH instead of the console? The install closes inbound
    SSH (the portal needs none) and stops first to ask you to choose:
@@ -94,9 +97,14 @@ Replace `v0.44.0` below with the newest release on GitHub (Releases; always a
    pat@example.org` (`--help` lists every option).
 
 3. **Optional: off-site backups** to a locked Cloudflare R2 bucket that a
-   compromised portal cannot delete, deliberately a separate step on the
-   server: `sudo bash /opt/hoa-portal/infra/poc/setup-offsite-backups.sh`
-   (see the instructions at the top of that script).
+   compromised portal cannot delete: enter the bucket's keys on System status
+   -> Keys and connections -> Off-site backups (bucket with object lock); they
+   are tested before they are saved, and Admin -> Server tasks -> Check the
+   off-site lock proves the lock (docs/runbook.md, "Off-site backups that
+   cannot be deleted"). Then run the first disaster recovery
+   test (Admin -> Server tasks -> Disaster recovery test). If the portal is
+   down, `sudo bash /opt/hoa-portal/infra/poc/setup-offsite-backups.sh` does
+   the same on the server.
 
 ## The same, step by step
 
@@ -133,7 +141,10 @@ bounce mailbox is needed). In the SMTP2Go dashboard, once:
 2. **Sending → API Keys → Add API Key**: permissions *Emails* (send),
    *Activity* (search) and *Statistics* (the harmless key check) only.
    Copy the key once into the HOA password manager.
-3. On the VM:
+3. A sysadmin enters the key on System status -> Keys and connections ->
+   Email through SMTP2Go (region, sender address and name, the key; checked
+   with SMTP2Go before it is saved, then a test email). Fallback when the
+   portal is down, on the VM:
 
    ```bash
    sudo bash infra/poc/set-smtp2go.sh
@@ -147,7 +158,7 @@ bounce mailbox is needed). In the SMTP2Go dashboard, once:
    back. Back to plain SMTP: `sudo bash infra/poc/set-smtp2go.sh --off`.
 4. Settings → Features (board) → Bounced email on, so addresses that bounce are flagged.
 
-Every set-*.sh script edits `.env` through `lib.sh` (`env_update`): only
+Every set-*.sh script (the fallback for Keys and connections) edits `.env` through `lib.sh` (`env_update`): only
 its own keys change, every other line is kept, the file stays mode 600, and
 the `.env.before-*` copy is shredded when the script ends.
 
@@ -221,7 +232,7 @@ both compose files.
 ## Outbound firewall (D101)
 
 The portal's containers may connect only where the portal needs to. This is
-part of host security: the install sets it up, and System status -> Server
+part of host security: the install sets it up, and Admin -> Server
 tasks -> **Re-apply host security** puts it back or brings a new release's
 rules (nothing to do by hand). On an older VM: Install update, then Re-apply
 host security once.

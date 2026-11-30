@@ -118,30 +118,15 @@ def side_of(kind: str) -> str | None:
 
 
 def chart_accounts() -> dict[str, list[str]]:
-    """The chart lines a source category may map to, by side: the books'
-    income accounts and categories, and the expense categories budgets and
-    invoices use. INTEGRATION HOOK (0.48.0 chart of accounts setup): when the
-    chart of accounts becomes its own table, read its lines here."""
-    from ledger.books.models import CategoryKind, GLCategory
-    from ledger.models import AccountingSetup
-    from operations.models import ExpenseCategory
+    """The chart lines a source category may map to, by side: the active
+    income and expense accounts of the chart of accounts (0.54.0,
+    ``ledger.chart``), and the account each code is mapped to now."""
+    from ledger import chart
 
-    income: list[str] = []
-    expense: list[str] = []
-    for key, account in AccountingSetup.get().accounts().items():
-        if account[:1] == "4":
-            income.append(account)
-        elif account[:1] in "56" and key not in ("cash", "receivable"):
-            expense.append(account)
-    for c in GLCategory.objects.filter(active=True):
-        if c.kind == CategoryKind.INCOME:
-            income.append(c.account)
-        elif c.kind == CategoryKind.EXPENSE:
-            expense.append(c.account)
-    for c in ExpenseCategory.objects.filter(active=True):
-        expense.append(f"{c.code} {c.name}".strip()[:80])
-    for m in HistoricCategoryMap.objects.all():
-        (income if m.side == MapSide.INCOME else expense).append(m.account)
+    income = [a.label for a in chart.choices("income")]
+    expense = [a.label for a in chart.choices("expense")]
+    for (side, _code), account in mapping().items():
+        (income if side == MapSide.INCOME else expense).append(account)
     return {
         MapSide.INCOME: sorted(set(income)),
         MapSide.EXPENSE: sorted(set(expense)),
@@ -149,10 +134,15 @@ def chart_accounts() -> dict[str, list[str]]:
 
 
 def mapping() -> dict[tuple[str, str], str]:
-    """(side, category_code) -> chart account: the newest mapping row wins."""
+    """(side, category_code) -> chart account: the newest mapping row wins,
+    read through the chart of accounts, so a renamed or renumbered account
+    keeps its mapped codes (0.54.0)."""
+    from ledger import chart
+
+    renamed = chart.renames()
     out: dict[tuple[str, str], str] = {}
     for m in HistoricCategoryMap.objects.order_by("mapped_at", "id"):
-        out[(m.side, m.category_code)] = m.account
+        out[(m.side, m.category_code)] = renamed.get(m.account, m.account)
     return out
 
 

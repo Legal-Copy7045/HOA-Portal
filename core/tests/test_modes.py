@@ -84,7 +84,7 @@ def test_staff_start_in_board_mode_with_the_work_sections_only(client, board):
     html = page.content.decode()
     assert 'data-ui-mode="board"' in html and 'data-testid="mode-bar"' in html
     labels = nav_labels(page)
-    for entry in ("Association", "Board tools", "Finance", "Manage voting"):
+    for entry in ("Association", "Publish and decide", "Finance", "Votes and elections"):
         assert entry in labels
     assert "My home" not in labels and "Community" not in labels
     assert "<title>Board · Dashboard" in html
@@ -95,9 +95,15 @@ def test_homeowner_mode_is_what_an_owner_sees(client, board):
     page = client.get(reverse("home"))
     labels = nav_labels(page)
     # The owner's groups (D144).
-    for entry in ("My home", "Vote and meetings", "Voting"):
+    for entry in ("My home", "Votes and meetings", "Voting"):
         assert entry in labels
-    for entry in ("Association", "Board tools", "Finance", "Manage voting", "Server tasks"):
+    for entry in (
+        "Association",
+        "Publish and decide",
+        "Finance",
+        "Votes and elections",
+        "Server tasks",
+    ):
         assert entry not in labels
     html = page.content.decode()
     assert 'data-ui-mode="home"' in html and 'data-testid="mode-bar"' not in html
@@ -235,7 +241,7 @@ def test_owners_still_get_403_on_board_pages_in_every_way(client):
     session.save()
     for name in ("voting_manage", "people", "server_tasks"):
         assert client.get(reverse(name)).status_code in (403, 404), name
-    assert "Manage voting" not in nav_labels(client.get(reverse("home")))
+    assert "Votes and elections" not in nav_labels(client.get(reverse("home")))
 
 
 def test_the_manager_still_cannot_decide_in_board_mode(client):
@@ -260,7 +266,7 @@ def test_voting_in_homeowner_mode_has_no_create_or_drafts(client, board):
 
 def test_manage_voting_has_the_create_buttons_and_drafts(client, board):
     html = client.get(reverse("voting_manage")).content.decode()
-    assert "<h1>Manage voting</h1>" in html
+    assert "<h1>Votes and elections</h1>" in html
     assert "New vote" in html and "New election" in html and "New survey" in html
     assert "status=drafts" in html
 
@@ -268,7 +274,7 @@ def test_manage_voting_has_the_create_buttons_and_drafts(client, board):
 def test_a_refused_create_comes_back_on_manage_voting(client, board):
     response = client.post(reverse("votes"), {"title": "", "options": ""})
     assert response.status_code == 200
-    assert "<h1>Manage voting</h1>" in response.content.decode()
+    assert "<h1>Votes and elections</h1>" in response.content.decode()
 
 
 def test_the_view_only_owner_page_still_works_for_a_plain_owner(client):
@@ -482,7 +488,7 @@ def test_the_board_agenda_is_a_board_tool(client, board):
     Mode."""
     nav = client.get(reverse("home")).context["nav"]
     by_title = {s["title"]: [i["label"] for i in s["items"]] for s in nav["sections"]}
-    assert "Board agenda" in by_title["Board tools"]
+    assert "Board agenda" in by_title["Publish and decide"]
     assert "Board agenda" not in by_title.get("Association", [])
     assert "decisions" in navigation.SUBPAGES["my_items"]  # D134
     switch(client, "home")

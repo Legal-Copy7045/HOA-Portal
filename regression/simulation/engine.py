@@ -67,6 +67,7 @@ class Options:
     database: str = ""
     max_per_day: int = 24
     days: int = 0  # stop after this many days (a short check), 0 for the whole run
+    packs: tuple = ()  # scenario packs (scenario/packs/), by name
 
     @property
     def end(self) -> datetime.date:
@@ -140,9 +141,12 @@ class Run:
     errors: list = field(default_factory=list)  # events that crashed
     refusals: list = field(default_factory=list)  # events the portal refused
     probes: list = field(default_factory=list)  # deliberate refusals and their outcome
+    adversarial: list = field(default_factory=list)  # the adversarial pack's attempts
     job_failures: list = field(default_factory=list)
     outbound_blocked: dict = field(default_factory=dict)  # host:port -> calls refused
     snapshots: list = field(default_factory=list)
+    packs: dict = field(default_factory=dict)  # scenario packs: anchor month, ran, events
+    monthly_days: dict = field(default_factory=lambda: collections.defaultdict(int))
     year_end: dict = field(default_factory=dict)
     timings: dict = field(default_factory=dict)
     stopped: str = ""
@@ -189,6 +193,7 @@ class Engine:
             else:
                 outcome = "error"
                 run.errors.append(self._row(ev, "error", failure_detail(exc)))
+                self.log(f"  ERROR {run.day} {ev.kind}: {type(exc).__name__}: {str(exc)[:200]}")
         else:
             if ev.expect_refusal:
                 outcome = "probe not refused"
@@ -356,14 +361,38 @@ class Engine:
                         f"{len(run.failures)} break(s), {len(run.errors)} error(s), "
                         f"{(time.perf_counter() - run.started) / 60:.1f} min"
                     )
+                    self.month_end(day)
                     if months_done in o.snapshots:
                         self.snapshot(months_done)
                     self.scenario.end_of_month(day)
                 day = nxt
+            cut_short = (run.day + datetime.timedelta(days=1)).day != 1
+            if not run.stopped and run.day is not None and cut_short:
+                self.month_end(run.day)  # a run cut short by --days still checks its month
+            if not run.stopped:
+                self.month_end(run.day, final=True)
+            run.packs = self.scenario.packs.summary()
             run.year_end = self.scenario.year_end_figures()
+            run.adversarial = list(getattr(self.scenario, "adversarial", []))
             run.outbound_blocked = dict(getattr(self.scenario.fakes, "outbound_blocked", {}))
             run.timings["total_seconds"] = round(time.perf_counter() - run.started, 1)
         return run
+
+    def month_end(self, day: datetime.date, *, final: bool = False) -> None:
+        """The month-end checks (``Scenario.monthly_results``): money audited,
+        the cross-owner sample and the scenario packs' own checks; at the end
+        of the run (``final``) the packs' end checks too."""
+        t0 = time.perf_counter()
+        for r in self.scenario.monthly_results(day, final=final):
+            self.run.invariant_days.setdefault(r.key, 0)
+            self.run.monthly_days.setdefault(r.key, 0)
+            if r.ok:
+                self.run.monthly_days[r.key] += 1
+            else:
+                when = Event("(end of run)" if final else "(month end)", None, None)
+                for p in r.problems:
+                    self._break(r.key, when, p)
+        self.run.seconds["month-end checks"] += time.perf_counter() - t0
 
     def snapshot(self, month: int) -> None:
         from django.db import connection
@@ -452,10 +481,13 @@ def results_json(run: Run) -> dict:
         "errors": run.errors,
         "refusals": run.refusals,
         "probes": run.probes,
+        "adversarial": run.adversarial,
         "job_failures": run.job_failures,
         "outbound_blocked": run.outbound_blocked,
         "snapshots": run.snapshots,
         "year_end": run.year_end,
+        "packs": run.packs,
+        "monthly_checks": dict(run.monthly_days),
         "timings": {
             **{k: round(v, 1) if isinstance(v, float) else v for k, v in run.timings.items()},
             "days": len(run.day_seconds),

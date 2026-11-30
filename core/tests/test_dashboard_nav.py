@@ -78,4 +78,4 @@ def test_current_page_is_marked(client):
     current = [
         i["label"] for s in response.context["nav"]["sections"] for i in s["items"] if i["current"]
     ]
-    assert current == ["People"]
+    assert current == ["Association overview"]  # People is on the overview (D145)

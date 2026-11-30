@@ -13,14 +13,21 @@
   {% if flagged %}<div class="alert warning" role="status" data-testid="review-flagged">{% icon "alert" %}<span>{{ flagged }} item{{ flagged|pluralize }} still at {{ flagged|pluralize:"its,their" }} default, missing, or without a citation. That can be fine; the flags say what to check.</span></div>{% endif %}
   {% if not_done and run and not finished %}<div class="alert info" role="status">{% icon "info" %}<span>Not completed in this run: {% for sec in not_done %}<a href="{{ sec.url }}">{{ sec.title }}</a>{% if sec.state == "skipped" %} (skipped){% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}.</span></div>{% endif %}
 
-  {% for sec in sections %}
-    <section class="card setup-review" id="review-{{ sec.step.key }}">
-      <div class="setup-review-head"><h2>{{ sec.title }}</h2>{% if sec.state == "completed" %}<span class="status tone-success">Done</span>{% elif sec.state == "skipped" %}<span class="status tone-warning">Skipped</span>{% endif %}<a class="btn secondary small" href="{{ sec.url }}" aria-label="Change {{ sec.title }}">Change</a></div>
-      {% if sec.lines %}<details class="more-items review-lines"{% if sec.open %} open{% endif %} data-testid="review-lines-{{ sec.step.key }}"><summary>{{ sec.lines|length }} setting{{ sec.lines|length|pluralize }}{% if sec.flags %} · <span class="status tone-warning">{{ sec.flags }} to check</span>{% endif %}</summary>
-        <dl class="kv setup-kv">{% for line in sec.lines %}<dt>{{ line.label }}</dt><dd>{{ line.value|default:"-" }}{% if line.citation %} <span class="small muted">({{ line.citation }})</span>{% endif %}{% if line.flag %} <span class="status tone-warning" data-flag>{{ line.flag }}</span>{% endif %}</dd>{% endfor %}</dl></details>
-      {% else %}<p class="small muted">Status only: see the step.</p>{% endif %}
+  {# WT-022 (0.54.0): what is unfinished or needs attention first, each with a link to its step; finished steps fold into "Done (N)". Every setting is still listed. #}
+  {% if attention %}<h2 class="setup-section-title" id="review-attention">Needs attention ({{ attention|length }})</h2>{% endif %}
+  {% for sec in attention %}
+    <section class="card setup-review" id="review-{{ sec.step.key }}" data-testid="review-attention">
+      <div class="setup-review-head"><h2>{{ sec.title }}</h2>{% if sec.state == "completed" %}<span class="status tone-success">Done</span>{% elif sec.state == "skipped" %}<span class="status tone-warning">Skipped</span>{% else %}<span class="status tone-neutral">Not done yet</span>{% endif %}<a class="btn secondary small" href="{{ sec.url }}" aria-label="Change {{ sec.title }}">Change</a></div>
+      {% if sec.problems %}<dl class="kv setup-kv" data-testid="review-problems-{{ sec.step.key }}">{% for line in sec.problems %}<dt>{{ line.label }}</dt><dd>{{ line.value|default:"-" }}{% if line.citation %} <span class="small muted">({{ line.citation }})</span>{% endif %} <span class="status tone-warning" data-flag>{{ line.flag }}</span></dd>{% endfor %}</dl>{% endif %}
+      {% if sec.others %}<details class="more-items review-lines" data-testid="review-lines-{{ sec.step.key }}"><summary>{% if sec.problems %}{{ sec.others|length }} other setting{{ sec.others|length|pluralize }}{% else %}{{ sec.others|length }} setting{{ sec.others|length|pluralize }}{% endif %}</summary>
+        {% include "community/setup/_review_lines.html" with lines=sec.others %}</details>
+      {% elif not sec.lines %}<p class="small muted">Status only: see the step.</p>{% endif %}
     </section>
   {% endfor %}
+  {% if done %}<details class="panel" id="review-done" data-testid="review-done"><summary>Done ({{ done|length }})</summary><div class="panel-body"><ul class="setup-done-list">{% for sec in done %}
+    <li id="review-{{ sec.step.key }}"><div class="setup-review-head"><h3>{{ sec.title }}</h3><span class="status tone-success">Done</span><a class="btn secondary small" href="{{ sec.url }}" aria-label="Change {{ sec.title }}">Change</a></div>
+      {% if sec.lines %}<details class="more-items review-lines" data-testid="review-lines-{{ sec.step.key }}"><summary>{{ sec.lines|length }} setting{{ sec.lines|length|pluralize }}{% if sec.flags %} · {{ sec.flags }} at the default{% endif %}</summary>
+        {% include "community/setup/_review_lines.html" with lines=sec.lines %}</details>{% else %}<p class="small muted">Status only: see the step.</p>{% endif %}</li>{% endfor %}</ul></div></details>{% endif %}
 
   <section class="card setup-review" id="review-recovery-kit" data-testid="setup-recovery-kit"><div class="setup-review-head"><h2>Save your recovery kit</h2>{% if kit.state == "current" or kit.state == "stale" %}<span class="status tone-success">Saved</span>{% elif kit.state == "deferred" %}<span class="status tone-warning">Later</span>{% endif %}</div>
     <p class="small">The last step: the keys a new server needs to open the backups if this one is lost, in one file encrypted with a passphrase you choose, for the association's password manager. The server makes it; you download it once.</p>

@@ -1,0 +1,23 @@
+# Fixes from the 0.53.0 full check.
+# `match` runs over "<stage>:<check>".
+- feature: "A server task the agent refuses or that fails (a recovery kit restore on a server already set up, no approval on record, not on the list, the server busy) is recorded with its sealed input and uploaded kit cleared, and an interrupted task too; only a kit that was made keeps its payload until downloaded. Replacing the sealing key counts open requests only (approval, scheduled, input, requested, running), so a refused row never blocks it"
+  since: "0.54"
+  match: ["^unit:core/tests/test_browser_ops_agent\\.py::test_a_refused_restore_kit_is_cleared_by_the_agent", "^unit:core/tests/test_browser_ops_agent\\.py::test_a_refused_row_is_cleared_and_never_blocks_key_rotation", "^unit:core/tests/test_browser_ops_agent\\.py::test_the_key_is_replaced_when_only_a_refused_row_held_sealed_input"]
+- feature: "A recovery kit that states no key ids (made before 0.52.1) is still accepted, and the approval page warns plainly that it does not say which keys it holds and to make a new kit on the old server if possible"
+  since: "0.54"
+  match: ["^unit:core/tests/test_browser_ops\\.py::test_an_older_kit_without_ids_is_accepted_with_a_clear_warning"]
+- feature: "The off-site endpoint host is read by one rule in the portal and the agent (http or https, any port and path, lowercased, the host only), and the approval page's 'now' is the read endpoint a kit would carry: none until the read-only key is saved, so a kit made without one shows no change"
+  since: "0.54"
+  match: ["^unit:core/tests/test_browser_ops\\.py::test_web_and_agent_read_the_endpoint_host_alike", "^unit:core/tests/test_browser_ops\\.py::test_the_endpoint_now_is_the_read_endpoint_and_none_matches_none"]
+- feature: "A public item never lands on an executive session: adding an item to one, editing an item on one to public and accepting an owner's public topic onto one are refused with the same words as sending it there (one check), before anything is saved or the owner emailed; an executive session's Add an item form starts private and says why"
+  since: "0.54"
+  match: ["^unit:governance/tests/test_agenda_public_on_executive\\.py::"]
+- feature: "Historic budgets honour the budgets.csv and lines.csv fund: the reserve fund's own budget rows and actuals (reserve interest) are a Reserve fund group on the historic budget page and are left out of the operating figures, which agree across the page, Finance insights' budget and the owners' Budget page"
+  since: "0.54"
+  match: ["^unit:ledger/tests/test_historic_budget_funds\\.py::"]
+- feature: "The year-ahead limit on a typed one-time payment also subtracts the account's one-time bank payments still processing, so a second year ahead cannot be paid while the first clears; the form says so"
+  since: "0.54"
+  match: ["^unit:payments/tests/test_make_payment\\.py::test_a_year_ahead_by_bank_still_processing_limits_the_next"]
+- feature: "The owners' operating and reserve figures are cash, the cash-flow forecast's measure, before and after the first month close (no jump on close day from bills owed or money owed to the association); the page says so"
+  since: "0.54"
+  match: ["^unit:ledger/tests/test_fund_balances_open_books\\.py::test_the_funds_figure_does_not_change_on_close_day", "^unit:ledger/tests/test_fund_balances_open_books\\.py::test_a_closed_month_uses_the_closed_positions", "^unit:ledger/tests/test_fund_balances_open_books\\.py::test_owner_sees_the_books_figure_and_others_are_refused"]

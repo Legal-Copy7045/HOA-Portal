@@ -1,0 +1,19 @@
+# The adversarial finance simulation (owner, 2026-11-29): fraud and control bypasses tried as
+# every role and as the runtime database role, inside the simulation stage only (the full check,
+# the weekly CI smoke, the simulation workflow); never on a release's path.
+# `match` runs over "<stage>:<check>".
+- feature: "Adversarial finance attempts, application level: self-approval of invoices, disbursements and expense claims; both halves of a two-person step (also from two sessions or a second login); own-home payments, credits, reversals and refunds; the manager deciding; append-only records never edited or deleted (model, queryset, pages); no posting into a closed month; tampered staff and checkout forms; every money address with another home's ids; replayed and CSRF-less approvals; Stripe return addresses of another person's checkout; rules without a citation recorded and listed"
+  since: "0.54"
+  docs: regression/README.md
+  match: ["^simulation:adversarial: (?!the runtime role)(?!.*(split into|just under|round-number|entered twice|large credit|reverses many|remit-to|payee details|creates a vendor))"]
+- feature: "Adversarial finance attempts, database level as the runtime role (hoa_app): UPDATE, DELETE, TRUNCATE on every append-only table, row locks, triggers off or dropped, replication role, ALTER and DROP, CREATE FUNCTION or TABLE, SET ROLE, self-grants, server files; stored service keys ciphertext only"
+  since: "0.54"
+  docs: regression/README.md
+  match: ["^simulation:adversarial: the runtime role "]
+- feature: "Adversarial finance attempts, detection: a payee change then a payment, a vendor set up and approved by one person, round and just-under-the-limit invoices, a split bill, a re-typed duplicate invoice number, large and split owner credits, a cluster of reversals are listed by the anomaly checks"
+  since: "0.54"
+  docs: regression/README.md
+  match: ["^simulation:adversarial: .*(split into|just under|round-number|entered twice|large credit|reverses many|remit-to|payee details|creates a vendor)", "^unit:regression/tests/test_simulation\\.py::test_the_adversarial_"]
+- feature: "Split amounts are added up (anomaly.split_window_days, 7, on the wizard's Anomaly checks step): owner credits and refunds under the credit threshold posted by one person on one home within the window are flagged once they reach it, listing each part; one vendor's invoices each under the two-approval limit within the window are flagged once they reach the limit; one small credit, or parts by different people or outside the window, are not"
+  since: "0.54"
+  match: ["^unit:ledger/tests/test_anomalies\\.py::test_.*(split|small_credit|small_invoices)", "^simulation:adversarial: a large credit split into small ones"]

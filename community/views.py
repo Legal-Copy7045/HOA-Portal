@@ -255,6 +255,9 @@ def board_home(request):
     return redirect("my_items")
 
 
+PEOPLE_PAGE_SIZE = 25
+
+
 @login_required
 def people(request):
     policy.require(request.user, "person.manage")
@@ -307,8 +310,16 @@ def people(request):
         if not role or role in by_person.get(p.pk, empty).groups
     ]
     filters = [{"key": k, "label": label, "count": counts[k]} for k, label in people_list.FILTERS]
+    # WT-023 (0.54.0): 25 people a page, after the search and the role filter
+    # (both server-side); the pager keeps ?q= and ?role=.
+    from core import lists
+
+    page = lists.paginate(request, rows, PEOPLE_PAGE_SIZE)
+    rows = list(page.object_list)
     context = {
         "rows": rows,
+        "page": page,
+        "matched": page.paginator.count,
         "people": [r["person"] for r in rows],
         "filters": filters,
         "role": role,

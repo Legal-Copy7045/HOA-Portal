@@ -3,12 +3,43 @@ from django.shortcuts import render
 
 from core import my_items, policy
 
-# A long queue stays short on a phone (D100, WT-020): each group shows its
-# first few items with "Show N more" for the rest, and only the first groups
-# of each part (and any with overdue items) start open; every group's heading
-# keeps its count, so nothing is out of reach.
+# A long queue stays short on a phone (D100, WT-020; by kind since 0.54.0,
+# WT-027): items are grouped by kind (Decisions, Approvals, Requests,
+# Renewals, Votes, Other), most urgent first within each group; each group
+# shows its first few items with "Show N more" for the rest, and only the
+# first group (and any with overdue items) starts open; every group's heading
+# keeps its count, so nothing is out of reach. Which items appear is
+# core.my_items' alone: this only arranges them.
 GROUP_SHOWN = 4
-GROUPS_OPEN = 2
+GROUPS_OPEN = 1
+
+KINDS = ("Decisions", "Approvals", "Requests", "Renewals", "Votes", "Other")
+KIND_OF_AREA = {
+    "Board agenda": "Decisions",
+    "Resolutions and policies": "Decisions",
+    "Architectural review": "Decisions",
+    "Violations": "Decisions",
+    "Collections": "Decisions",
+    "Finance overview": "Decisions",
+    "Second approvals": "Approvals",
+    "Invoices": "Approvals",
+    "Homes and owners": "Approvals",
+    "Signatures": "Approvals",
+    "Review moderation": "Approvals",
+    "Owner requests": "Requests",
+    "Records requests": "Requests",
+    "Common area bookings": "Requests",
+    "Work orders": "Requests",
+    "Renewals": "Renewals",
+    "Recurring deadlines": "Renewals",
+    "Records retention": "Renewals",
+    "Vendors": "Renewals",
+    "Voting": "Votes",
+}
+
+
+def kind_of(item) -> str:
+    return KIND_OF_AREA.get(item.area, "Other")
 
 
 def _parts(user, items) -> list[dict]:
@@ -35,24 +66,35 @@ def _parts(user, items) -> list[dict]:
 
 
 def _groups(part: dict) -> list[dict]:
-    """The part's items by group (in My items' group order), folded."""
+    """The part's items by kind (in KINDS order), most urgent first within
+    each kind (overdue, legal deadlines, then due soonest), folded."""
     from django.utils.text import slugify
 
-    by_area: dict[str, list] = {}
+    by_kind: dict[str, list] = {}
     for item in part["items"]:
-        by_area.setdefault(item.area, []).append(item)
+        by_kind.setdefault(kind_of(item), []).append(item)
     out = []
-    for n, row in enumerate(part["counts"]):
-        items = by_area[row["area"]]
+    for kind in KINDS:
+        items = sorted(by_kind.get(kind, []), key=my_items.priority)
+        if not items:
+            continue
+        areas = []
+        for item in items:
+            if item.area not in areas:
+                areas.append(item.area)
+        overdue = sum(1 for i in items if i.overdue)
         out.append(
             {
-                "area": row["area"],
-                "id": f"area-{part['key']}-{slugify(row['area'])}",
-                "count": row["count"],
-                "overdue": row["overdue"],
+                "kind": kind,
+                "id": f"kind-{part['key']}-{slugify(kind)}",
+                # The dashboard's group links (#area-<part>-<area>) land here.
+                "area_ids": [f"area-{part['key']}-{slugify(a)}" for a in areas],
+                "areas": areas,
+                "count": len(items),
+                "overdue": overdue,
                 "shown": items[:GROUP_SHOWN],
                 "rest": items[GROUP_SHOWN:],
-                "open": n < GROUPS_OPEN or bool(row["overdue"]),
+                "open": len(out) < GROUPS_OPEN or bool(overdue),
             }
         )
     return out

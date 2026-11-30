@@ -81,7 +81,7 @@ def _charge(w, cents, desc="Pool key", on=None, lot=None):
         amount_cents=cents,
         description=desc,
         posted_on=on,
-        actor=w["board"],
+        actor=SYSTEM,
     )
 
 

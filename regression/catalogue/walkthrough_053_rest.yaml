@@ -1,0 +1,23 @@
+# Remaining 0.53.0 walkthrough fixes (0.54.0: WD-001, WD-002, WD-006, WD-007, WD-008, WD-016, WD-019, WD-020).
+# `match` runs over "<stage>:<check>".
+- feature: "The desktop menu is its own scroll area drawn above the page, so a long menu (an auditor's) is never painted over by the dashboard's Coming up timeline; the walkthrough's menu capture draws the menu on top"
+  since: "0.54"
+  match: ["^unit:core/tests/test_walkthrough_053\\.py::test_desktop_sidebar_", "^unit:core/tests/test_walkthrough_053\\.py::test_walkthrough_menu_capture"]
+- feature: "The walkthrough inventory records every menu section, open or collapsed, including a staff member's own sections after the work sections"
+  since: "0.54"
+  match: ["^unit:core/tests/test_walkthrough_053\\.py::test_walkthrough_inventory_reads_every_menu_section"]
+- feature: "Manager and auditor see Voting as 'Votes and results' (menu and heading, read-only note); owners and the board keep Voting; a tenant's survey breadcrumb says Surveys"
+  since: "0.54"
+  match: ["^unit:core/tests/test_walkthrough_053\\.py::test_manager_and_auditor_see_votes", "^unit:core/tests/test_walkthrough_053\\.py::test_owners_and_the_board_keep_voting", "^unit:core/tests/test_walkthrough_053\\.py::test_tenant_survey_breadcrumb"]
+- feature: "The board's Settings shows Community settings (every rule with its citation) as a tile, no footnote; Setup means only the wizard; manager and auditor reach Community settings by the same name; a sysadmin's hub is 'Site settings' (menu, heading, breadcrumb) and Branding reads 'Logo and sign-in page picture'"
+  since: "0.54"
+  match: ["^unit:core/tests/test_walkthrough_053\\.py::test_board_settings_has_community_settings", "^unit:core/tests/test_walkthrough_053\\.py::test_manager_and_auditor_read_community_settings", "^unit:core/tests/test_walkthrough_053\\.py::test_sysadmin_", "^unit:core/tests/test_walkthrough_053\\.py::test_setup_means_only_the_wizard"]
+- feature: "A to-do's link text is its title alone (a former owner's 'Add a backup sign-in method'), the description under it outside the link, the whole row still opening it"
+  since: "0.54"
+  match: ["^unit:core/tests/test_walkthrough_053\\.py::test_former_owner_backup_sign_in"]
+- feature: "The staff ARC list is 'ARC review queue' (menu, heading, breadcrumb); owners keep My ARC requests"
+  since: "0.54"
+  match: ["^unit:core/tests/test_walkthrough_053\\.py::test_arc_reviewer_sees_arc_review_queue"]
+- feature: "Resale certificates sit under Homes and owners for the board and manager (breadcrumb and a button there); owners keep My account; Records requests is a tab of Requests"
+  since: "0.54"
+  match: ["^unit:core/tests/test_walkthrough_053\\.py::test_resale_", "^unit:core/tests/test_walkthrough_053\\.py::test_owner_resale_crumb", "^unit:core/tests/test_walkthrough_053\\.py::test_records_requests_is_a_tab"]

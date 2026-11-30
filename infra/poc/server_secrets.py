@@ -69,7 +69,7 @@ READ_KEYS = {
 }
 READ_SHAPES = {
     "BACKUP_S3_READ_BUCKET": r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]",
-    "BACKUP_S3_READ_ENDPOINT_URL": r"https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?",
+    "BACKUP_S3_READ_ENDPOINT_URL": r"https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?",
     "BACKUP_S3_READ_REGION": r"[a-z0-9-]{1,30}",
     "BACKUP_S3_READ_ACCESS_KEY_ID": r"[A-Za-z0-9+/=_-]{8,128}",
     "BACKUP_S3_READ_SECRET_ACCESS_KEY": r"[A-Za-z0-9+/=_-]{16,128}",  # nosec B105 - a pattern
@@ -179,9 +179,17 @@ def key_id(value: str) -> str:
     return hashlib.sha256(KEY_ID_LABEL + value.strip().encode("utf-8")).hexdigest()[:16]
 
 
+ENDPOINT_RE = r"https?://([A-Za-z0-9.-]{1,253})(?::[0-9]{1,5})?(?:[/?#].*)?"
+HOST_RE = r"[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?"
+
+
 def _endpoint_host(url: str) -> str:
-    match = re.fullmatch(r"https://([a-z0-9.-]{1,253})/?", url or "")
-    return match.group(1) if match else "none"
+    """The off-site endpoint's host only: http or https, any port and path,
+    lowercased; "none" when there is none. The same rule in web
+    (``core.recovery_kit.endpoint_host``), so both sides state one value."""
+    match = re.fullmatch(ENDPOINT_RE, (url or "").strip())
+    host = match.group(1).lower().rstrip(".") if match else ""
+    return host if re.fullmatch(HOST_RE, host) else "none"
 
 
 def kit_ids(backup_key: str, kek: str, read: dict | None = None) -> str:
@@ -283,7 +291,7 @@ def read_access(raw: dict | None) -> dict:
     raw = raw or {}
     values = {
         "BACKUP_S3_READ_BUCKET": str(raw.get("bucket") or ""),
-        "BACKUP_S3_READ_ENDPOINT_URL": str(raw.get("endpoint") or "").rstrip("/"),
+        "BACKUP_S3_READ_ENDPOINT_URL": str(raw.get("endpoint") or "").strip().rstrip("/").lower(),
         "BACKUP_S3_READ_REGION": str(raw.get("region") or "auto"),
         "BACKUP_S3_READ_ACCESS_KEY_ID": str(raw.get("access_key_id") or ""),
         "BACKUP_S3_READ_SECRET_ACCESS_KEY": str(raw.get("secret_access_key") or ""),

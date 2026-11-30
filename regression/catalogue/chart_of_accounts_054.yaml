@@ -1,0 +1,13 @@
+# The chart of accounts, the general ledger and a budget from a historic budget (0.54.0, owner-approved). `match` runs over "<stage>:<check>".
+- feature: "One editable Chart of accounts (Accounting): every account with its own number, name, type, fund and optional parent, the one list owner accounts, invoices and budget lines, bank categories, bank accounts and the historic mapping use; no two accounts share a number (database constraint, and every write path refuses it with the holder's name); renaming or renumbering keeps the row, rewrites every place holding it and older records follow (statements, the journal, the mapping); retired accounts leave new choices and are never deleted; accounts found with a contested number listed under Needs a number with a suggested free one (the owner's 5300 Administration and 5400 Insurance in two clicks); the books' own accounts fixed; audited by number and name; board changes, manager and auditor read, owners refused; Community setup's Books step links it; the old Expense and income lines page redirects"
+  since: "0.54"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_chart_of_accounts\\.py::test_(the_chart|a_contested|the_database|no_code_path|the_same_number|numbers_follow|parents_nest|the_books_own|retiring|an_account_in_use|choices_by|renumber|who_reads|accounting_links|the_setup_wizard)"]
+- feature: "General ledger (Accounting): every posting of the one journal by account and date, the balance before the range and a running balance per account, totals, filters by account with the accounts under it, fund, dates and source (owner accounts, invoices, bank, Stripe, journal entries, historic shown apart and marked unaudited), a link from each line to its record, the official basis with the other labelled supplementary, CSV download audited; board, manager and auditor, read-only"
+  since: "0.54"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_chart_of_accounts\\.py::test_general_ledger"]
+- feature: "Prepare next year's budget from a historic budget: each imported budget row goes to the expense line of its chart account; an account without one is listed for the board to choose (an existing line, or make the account one) before the draft is made; board only"
+  since: "0.54"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_chart_of_accounts\\.py::test_(a_historic_row|prepare_next|choosing_an_existing|preparing_from_history)"]

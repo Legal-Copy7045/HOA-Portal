@@ -130,10 +130,21 @@ def welcome(request):
     )
 
 
+def _refuse_switched_sysadmin(request):
+    """A sysadmin's Getting started is their server checklist: an operations
+    page, so it (and every step page of its flow) is refused while a board
+    member views as the sysadmin persona in demo mode (D97)."""
+    from core import demo_mode
+
+    if demo_mode.switched(request) and policy.SYSADMIN in policy.roles_for(request.user).groups:
+        raise PermissionDenied
+
+
 @login_required
 @require_http_methods(["GET", "POST"])
 def getting_started(request):
     policy.require(request.user, "help.checklist")
+    _refuse_switched_sysadmin(request)
     if request.method == "POST":
         try:
             target = checklist.act(request.user, request.POST.get("action", ""), request)
@@ -202,3 +213,148 @@ def ask_board(request):
             "help_on": helpdocs.enabled(request) and policy.can(user, "help.view"),
         },
     )
+
+
+# --- Getting started, one step per screen (owner, 2026-11-30) ----------------------------
+
+
+def _flow_or_404(request):
+    policy.require(request.user, "help.checklist")
+    _refuse_switched_sysadmin(request)
+    found = checklist.for_user(request.user, request)
+    if found is None:
+        raise Http404
+    return found
+
+
+def _payments_extra(user, request) -> list[dict]:
+    """What each home this person may pay for owes, with the three options
+    of Make a Payment (My account). The person's own homes only."""
+    from community.models import Lot
+    from ledger import services as ledger
+    from payments import hub
+    from payments.checkout import payable_lot_ids
+
+    roles = policy.roles_for(user)
+    ids = sorted(payable_lot_ids(user) & roles.owned_lot_ids)
+    out = []
+    for lot in sorted(Lot.objects.for_user(user).filter(pk__in=ids), key=lambda x: x.sort_key):
+        out.append(
+            {
+                "lot": lot,
+                # Today's owners' account only, as Make a payment shows it: a
+                # former owner's balance is never the buyer's (0.54.0 BUG-004).
+                "owed": max(0, ledger.balance(lot.pk, account=ledger.CURRENT)),
+                "pay": hub.option_url(lot.pk, hub.PAY),
+                "monthly": hub.option_url(lot.pk, hub.MONTHLY),
+                "annual": hub.option_url(lot.pk, hub.ANNUAL),
+            }
+        )
+    return out
+
+
+TOUR_TEXT = {
+    "my_account": "Your balance, statements and how to pay.",
+    "requests": "Questions and problems for the board, with the replies.",
+    "voting": "Votes, board elections and surveys.",
+    "documents": "The Declaration, bylaws, rules, minutes and forms.",
+}
+
+
+def _tour(user) -> list[dict]:
+    tiles = []
+    for label, name, icon, perm, text in (
+        ("My account", "my_account", "wallet", "ledger.view_own", TOUR_TEXT["my_account"]),
+        ("Requests", "requests", "mail", "request.submit", TOUR_TEXT["requests"]),
+        ("Voting", "voting", "vote", "vote.view", TOUR_TEXT["voting"]),
+        ("Documents", "documents", "folder", "document.view_owner", TOUR_TEXT["documents"]),
+    ):
+        if policy.can(user, perm):
+            url = reverse(name) + ("?mine=1" if name == "requests" else "")
+            tiles.append({"label": label, "url": url, "icon": icon, "text": text})
+    return tiles
+
+
+@login_required
+def getting_started_flow(request):
+    """The start of the guided flow: the first step not yet done, or the
+    end screen (also with ``?end=1`` after the last step). Seeing it counts
+    as the once-only landing after the first sign-in."""
+    from community.models import HelpMark
+
+    found = _flow_or_404(request)
+    checklist.mark(request.user, HelpMark.Kind.WELCOME)
+    checklist.forget_return(request)
+    first = checklist.first_waiting(found)
+    if first is not None and not request.GET.get("end"):
+        return redirect(checklist.step_url(first.key))
+    return render(
+        request,
+        "community/getting_started_flow.html",
+        {"checklist": found, "step": None, "waiting": found.waiting},
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def getting_started_step(request, key):
+    """One step's screen: Step N of M, what it is, the button to its page
+    (which comes back here when saved), Back / Skip for now / Continue.
+    Continue applies the step's own button (``checklist.act``) when it has
+    one, then opens the next step not yet done."""
+    from community.models import HelpMark
+
+    found = _flow_or_404(request)
+    index = checklist.position(found, key)
+    if index is None:
+        raise Http404
+    step = found.steps[index]
+    if request.method == "POST":
+        if request.POST.get("action") == "continue" and step.action and not step.done:
+            try:
+                checklist.act(request.user, step.action, request)
+            except PermissionError as exc:
+                raise PermissionDenied from exc
+            found = checklist.for_user(request.user, request)
+        nxt = checklist.next_waiting(found, index)
+        return redirect(
+            checklist.step_url(nxt.key) if nxt else reverse("getting_started_flow") + "?end=1"
+        )
+    checklist.mark(request.user, HelpMark.Kind.WELCOME)
+    checklist.forget_return(request)
+    nxt = checklist.next_waiting(found, index)
+    back = checklist.previous(found, index)
+    return render(
+        request,
+        "community/getting_started_flow.html",
+        {
+            "checklist": found,
+            "step": step,
+            "number": index + 1,
+            "back_url": checklist.step_url(back.key) if back else reverse("getting_started"),
+            "skip_url": checklist.step_url(nxt.key)
+            if nxt
+            else reverse("getting_started_flow") + "?end=1",
+            "go_url": reverse("getting_started_go", args=[step.key]),
+            "payments": _payments_extra(request.user, request) if key == "autopay" else [],
+            "tour": _tour(request.user) if key == "tour" else [],
+        },
+    )
+
+
+@login_required
+def getting_started_go(request, key):
+    """Open a step's own page from the flow: remember the step to come back
+    to (a path built here) and pass it as ``?next=``."""
+    found = _flow_or_404(request)
+    index = checklist.position(found, key)
+    if index is None:
+        raise Http404
+    step = found.steps[index]
+    back = checklist.step_url(step.key)
+    checklist.remember_return(request, back)
+    if step.key in checklist.SEEN:
+        checklist.act(request.user, f"seen_{step.key}", request)
+    elif step.action == "open_board":
+        checklist.act(request.user, "open_board", request)
+    return redirect(checklist.with_next(step.url, back))

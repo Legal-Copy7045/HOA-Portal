@@ -198,7 +198,7 @@ def sold(w):
         amount_cents=1200,
         description="Seller-era charge",
         posted_on=days_ago(5),
-        actor=w["board"],
+        actor=SYSTEM,
     )
     buyer = make_member()
     services.transfer_lot(
@@ -235,7 +235,7 @@ def test_former_owner_does_not_see_charges_after_the_sale(client, sold):
         kind="other_charge",
         amount_cents=900,
         description="Buyer-era charge",
-        actor=sold["board"],
+        actor=SYSTEM,
     )
     client.force_login(sold["owner"])
     page = client.get(reverse("my_history")).content

@@ -102,7 +102,7 @@ def _new_case(lot, staff):
             amount_cents=42000,
             description="Retaining wall repair (demo)",
             posted_on=timezone.localdate() - datetime.timedelta(days=75),
-            actor=staff,
+            actor=SYSTEM,
         )
     return services.open_case(lot=lot, actor=staff)
 

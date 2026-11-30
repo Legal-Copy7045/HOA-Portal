@@ -6,6 +6,7 @@ from django.urls import reverse
 
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
+from core.policy import SYSTEM
 from ledger import services as ledger
 from reports.registry import REPORTS
 from reports.views import _safe_cell
@@ -23,7 +24,7 @@ def data():
         kind="other_charge",
         amount_cents=2500,
         description="=cmd|' /C calc'!A0",
-        actor=board,
+        actor=SYSTEM,
     )
     return {"board": board}
 

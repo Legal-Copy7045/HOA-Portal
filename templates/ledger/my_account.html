@@ -29,6 +29,9 @@
         {% empty %}<tr><td colspan="5" class="muted">No activity yet.</td></tr>{% endfor %}
         </tbody>
       </table></div>
+      {% if a.chargebacks %}<h3>Costs charged to your account</h3>
+      <ul class="list small" data-testid="chargebacks">{% for c in a.chargebacks %}<li><div class="grow"><div><strong>{{ c.description }}</strong> · {{ c.amount_cents|cents }}</div><div class="muted">Under {{ c.citation_text }}</div></div></li>{% endfor %}</ul>
+      <p class="small">Disagree with a charge? <a href="{% url 'requests' %}?mine=1&amp;about=billing">Ask the board (Billing question)</a>.</p>{% endif %}
       {% if a.upcoming %}<h3>Upcoming charges</h3>
       <div class="table-wrap"><table class="stack-sm">
         <thead><tr><th>Due</th><th>Description</th><th class="num">Amount</th></tr></thead>

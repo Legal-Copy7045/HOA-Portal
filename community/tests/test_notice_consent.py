@@ -116,7 +116,7 @@ def test_choosing_email_is_recorded_with_the_version_and_audited(client):
     client.force_login(owner)
     response = client.post(reverse("notice_choice"), {"choice": "email"})
     # D73: a new login goes on to the Welcome page once.
-    assert response["Location"] == reverse("welcome")
+    assert response["Location"] == reverse("getting_started_flow")  # owner, 2026-11-30
     profile = _profile(owner)
     assert profile.electronic_notice_consent and profile.consent_changed_at
     assert profile.notice_consent_version == notices.CONSENT_VERSION

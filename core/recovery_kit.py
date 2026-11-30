@@ -318,9 +318,26 @@ def key_id(value: str) -> str:
     return hashlib.sha256(KEY_ID_LABEL + (value or "").strip().encode("utf-8")).hexdigest()[:16]
 
 
-def _host(url: str) -> str:
-    match = re.fullmatch(r"https?://([A-Za-z0-9.-]{1,253})(?::[0-9]+)?/?.*", url or "")
-    return match.group(1).lower() if match else ""
+ENDPOINT_RE = re.compile(r"https?://([A-Za-z0-9.-]{1,253})(?::[0-9]{1,5})?(?:[/?#].*)?")
+HOST_RE = re.compile(r"[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?")
+
+
+def endpoint_host(url: str) -> str:
+    """The off-site endpoint's host only: http or https, any port and path,
+    lowercased; "none" when there is none. The same rule as the agent's
+    (``server_secrets._endpoint_host``), so a kit and this server compare
+    one value (0.53.0 full check)."""
+    match = ENDPOINT_RE.fullmatch((url or "").strip())
+    host = match.group(1).lower().rstrip(".") if match else ""
+    return host if HOST_RE.fullmatch(host) else "none"
+
+
+def read_endpoint() -> str:
+    """The endpoint a kit made now would carry: the off-site endpoint, but
+    only when the read-only key is saved (``recovery_read_key``); else ""."""
+    from core import offsite
+
+    return offsite.endpoint() if offsite.read_only_configured() else ""
 
 
 def kit_ids(text: str) -> dict | None:
@@ -335,10 +352,10 @@ def kit_ids(text: str) -> dict | None:
 
 def current_ids() -> dict:
     """What this server uses now: the backup key's id (published by the
-    agent), CREDENTIALS_KEK's id and the off-site endpoint's host."""
+    agent), CREDENTIALS_KEK's id and the off-site read endpoint's host
+    ("none" when no read-only key is saved, as a kit states it)."""
     from django.conf import settings
 
-    from core import offsite
     from core.models import UpdateStatus
 
     status = UpdateStatus.objects.filter(pk=1).first()
@@ -347,8 +364,22 @@ def current_ids() -> dict:
     return {
         "backup": backup if re.fullmatch(r"[0-9a-f]{16}", backup) else "",
         "kek": key_id(kek) if kek else "",
-        "endpoint": _host(offsite.endpoint()),
+        "endpoint": endpoint_host(read_endpoint()),
     }
+
+
+NO_IDS_WORDS = (
+    "This kit does not say which keys it holds (made before 0.52.1); you can't see what "
+    "the restore would replace. Make a new kit on the old server if you can."
+)
+
+
+def no_ids_warning(task) -> str:
+    """For the approver: a kit that states no key ids is still accepted
+    (older kits stay usable), but the page says plainly what that means."""
+    if not task.payload or kit_ids(task.payload) is not None:
+        return ""
+    return NO_IDS_WORDS
 
 
 def replacement_rows(task) -> list[dict]:

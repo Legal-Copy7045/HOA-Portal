@@ -381,7 +381,9 @@ def test_the_sign_page_asks_for_the_fresh_check(client, board):
 def _final_notice_case(lot, by):
     from ledger import services as ledger
 
-    ledger.post_charge(lot=lot, kind="other_charge", amount_cents=5000, description="x", actor=by)
+    ledger.post_charge(
+        lot=lot, kind="other_charge", amount_cents=5000, description="x", actor=SYSTEM
+    )
     case = ledger.open_case(lot=lot, actor=by)
     for step in ("send_reminder", "send_second_reminder", "send_final_notice"):
         case = ledger.COLLECTION.apply(case, step, actor=by, note="n")

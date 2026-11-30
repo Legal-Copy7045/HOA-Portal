@@ -112,9 +112,11 @@ def account_kind(account: str, hint: str = "") -> str:
 def books_start() -> datetime.date | None:
     """The books' start date: the opening balance date in Accounting setup.
     Balances are as at the end of that day."""
+    from core import request_cache
     from ledger.models import AccountingSetup
 
-    return AccountingSetup.get().opening_cash_on
+    # Read once per page (core.request_cache; a form sent always reads it).
+    return request_cache.remember("books_start", lambda: AccountingSetup.get().opening_cash_on)
 
 
 def first_month() -> datetime.date | None:
@@ -209,6 +211,19 @@ def save_account(
                     "the opening balance)."
                 )
         gl = _clean_gl(gl_account) if gl_account else default_gl(fund, is_primary)
+        from ledger import chart
+
+        try:
+            gl = chart.claim(
+                gl,
+                kind="asset",
+                fund=fund,
+                previous=existing.gl_account if existing is not None else "",
+                actor=actor,
+                request=request,
+            ).label
+        except chart.ChartError as exc:
+            raise BooksError(str(exc)) from exc
         if is_primary:
             for other in BankAccountSetup.objects.exclude(connection=connection).filter(
                 is_primary=True
@@ -312,6 +327,21 @@ def save_category(
     account = _clean_gl(account)
     if kind == CategoryKind.TRANSFER and account_kind(account) != EQUITY:
         raise BooksError("A transfer category needs a fund-balance account (3xxx).")
+    from ledger import chart
+
+    try:
+        # One chart of accounts (0.54.0): an account number another account
+        # already has is refused; the current label of a renamed one is kept.
+        account = chart.claim(
+            account,
+            kind=kind,
+            fund=fund,
+            previous=category.account if category is not None else "",
+            actor=actor,
+            request=request,
+        ).label
+    except chart.ChartError as exc:
+        raise BooksError(str(exc)) from exc
     with transaction.atomic():
         if category is None:
             base = _KEY_RE.sub("_", name.lower()).strip("_")[:30] or "category"

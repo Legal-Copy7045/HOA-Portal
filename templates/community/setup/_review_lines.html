@@ -1,0 +1,1 @@
+<dl class="kv setup-kv">{% for line in lines %}<dt>{{ line.label }}</dt><dd>{{ line.value|default:"-" }}{% if line.citation %} <span class="small muted">({{ line.citation }})</span>{% endif %}{% if line.flag %} <span class="status tone-{% if line.flag == "Default" %}neutral{% else %}warning{% endif %}" data-flag>{{ line.flag }}</span>{% endif %}</dd>{% endfor %}</dl>

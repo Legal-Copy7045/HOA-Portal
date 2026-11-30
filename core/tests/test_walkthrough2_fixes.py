@@ -164,7 +164,7 @@ def _case_with_letter(w):
         amount_cents=50000,
         description="Unpaid charge",
         posted_on=timezone.localdate() - datetime.timedelta(days=75),
-        actor=w["board"],
+        actor=SYSTEM,
     )
     ledger.open_case(lot=w["lot"], notes="Owes", actor=w["board"])
     case = CollectionCase.objects.unscoped("t").get(lot=w["lot"])
@@ -513,7 +513,7 @@ def test_reverse_is_inside_one_small_actions_menu(client, w):
         amount_cents=1000,
         description="Charge",
         posted_on=timezone.localdate(),
-        actor=w["board"],
+        actor=SYSTEM,
     )
     client.force_login(w["board"])
     html = client.get(reverse("lot_ledger", args=[w["lot"].pk])).content.decode()

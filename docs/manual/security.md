@@ -78,7 +78,7 @@ Every sign-in, second-factor change, role change, document view and download, AR
 
 ## Sysadmins
 
-Sysadmins see operations pages only (System status, Keys and connections, Server tasks, Invitations, Branding, Demo data), never owner data by virtue of the role (D9). Their actions are audited and visible to the board. There is no Django admin in production. Break-glass management commands on the server require `--actor` and `--reason` and are audited.
+Sysadmins see operations pages only (System status, Keys and connections, Server tasks, Invitations, Branding, Demo data), never owner data by virtue of the role (D9). Their actions are audited and visible to the board. There is no Django admin in production. Break-glass maintenance done at the server's console must name who did it and why, and is audited like everything else.
 
 ## Access review
 

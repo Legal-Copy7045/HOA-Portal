@@ -14,6 +14,7 @@ from audit.models import AuditEvent
 from community.models import Person, Role
 from community.tests.factories import LotFactory, make_member
 from core import pdf
+from core.policy import SYSTEM
 from core.scoping import system_access
 from documents import services as documents
 from documents.models import Document, DocumentVersion, ScanResult, VersionScan
@@ -44,7 +45,7 @@ def world():
         amount_cents=DELINQUENT_AMOUNT,
         description="Unpaid special charge",
         posted_on=timezone.localdate() - timedelta(days=75),
-        actor=board,
+        actor=SYSTEM,
     )
     ledger.open_case(lot=late_lot, notes="Zebulon owes", actor=board)
     from compliance import services as compliance

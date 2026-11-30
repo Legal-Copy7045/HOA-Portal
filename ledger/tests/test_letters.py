@@ -12,6 +12,7 @@ from community import services as community
 from community.models import CommunityProfile, Role
 from community.tests.factories import LotFactory, make_member
 from core import pdf
+from core.policy import SYSTEM
 from core.tests.pdftext import pdf_text
 from ledger import letters, services
 from ledger.models import EntryKind, LetterKind
@@ -33,7 +34,7 @@ def w():
         amount_cents=12345,
         description="Gate repair share",
         posted_on=timezone.localdate() - datetime.timedelta(days=40),
-        actor=board,
+        actor=SYSTEM,
     )
     return {
         "board": board,

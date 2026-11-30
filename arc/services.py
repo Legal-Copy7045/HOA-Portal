@@ -50,13 +50,16 @@ def is_recused(user, req: ArcRequest) -> bool:
 
     if conflicts.own_matter(user, req, hooks=False):
         return True
-    from arc.signoffs import neighbors_of
+    from arc.models import LotNeighbor
 
     with system_access("recusal check"):
         lots = {req.lot_id, *req.affected_lots.values_list("pk", flat=True)}
         # The lot's recorded neighbors are affected from the start, not only
-        # once submitted (BUG-007).
-        lots |= {lot.pk for lot in neighbors_of(req.lot)}
+        # once submitted (BUG-007): the same homes as signoffs.neighbors_of,
+        # read as ids without loading the request's lot.
+        lots |= set(
+            LotNeighbor.objects.filter(lot_id=req.lot_id).values_list("neighbor_id", flat=True)
+        )
     return conflicts.party_to_lots(user, lots, conflicts.matter_date(req))
 
 

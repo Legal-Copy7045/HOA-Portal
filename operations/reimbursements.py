@@ -86,7 +86,45 @@ def state(claim) -> dict:
     """status: awaiting, declined, withdrawn, approved (to pay), paid."""
     from operations.services import paid_cents
 
-    decisions = _decisions(claim)
+    return _state(claim, _decisions(claim), lambda: invoice_for(claim), paid_cents)
+
+
+def states(claims) -> dict[int, dict]:
+    """``state`` of many claims (claim id -> state) in three queries, not
+    three per claim (My items, 0.54.0)."""
+    from django.db.models import Sum
+
+    from operations.models import InvoicePayment
+
+    claims = list(claims)
+    ids = [c.pk for c in claims]
+    decisions: dict[int, list] = {pk: [] for pk in ids}
+    for d in ReimbursementDecision.objects.filter(claim_id__in=ids):
+        decisions[d.claim_id].append(d)
+    links = ReimbursementInvoice.objects.filter(claim_id__in=ids).select_related("invoice")
+    if not links.ordered:
+        links = links.order_by("pk")  # as invoice_for's .first()
+    invoices: dict[int, Invoice] = {}
+    for link in links:
+        invoices.setdefault(link.claim_id, link.invoice)
+    paid = {
+        row["invoice_id"]: row["s"] or 0
+        for row in InvoicePayment.objects.filter(invoice_id__in=[i.pk for i in invoices.values()])
+        .values("invoice_id")
+        .annotate(s=Sum("amount_cents"))
+    }
+    return {
+        c.pk: _state(
+            c,
+            decisions[c.pk],
+            lambda c=c: invoices.get(c.pk),
+            lambda invoice: paid.get(invoice.pk, 0),
+        )
+        for c in claims
+    }
+
+
+def _state(claim, decisions, invoice_of, paid_cents) -> dict:
     approvers = [d for d in decisions if d.decision == ReimbursementDecisionKind.APPROVE]
     out = {
         "have": len(approvers),
@@ -100,7 +138,7 @@ def state(claim) -> dict:
         return {**out, "status": "withdrawn"}
     if any(d.decision == ReimbursementDecisionKind.DECLINE for d in decisions):
         return {**out, "status": "declined"}
-    invoice = invoice_for(claim)
+    invoice = invoice_of()
     if invoice is None:
         return {**out, "status": "awaiting"}
     paid = paid_cents(invoice)
@@ -498,10 +536,11 @@ def board_items(user) -> list:
         return items
     with system_access("reimbursement items"):
         claims = list(ReimbursementClaim.objects.select_related("claimant")[:200])
+        all_states = states(claims)
     for claim in claims:
         if conflicts.own_matter(user, claim) or claim.submitted_by_id == user.pk:
             continue
-        st = state(claim)
+        st = all_states[claim.pk]
         url = reverse("reimbursement_detail", args=[claim.pk])
         if st["status"] == "awaiting" and approver and user.pk not in st["approvers"]:
             items.append(
@@ -538,8 +577,10 @@ def claimant_items(user) -> list:
     if person_id is None or not can(user, "reimbursement.submit"):
         return []
     items = []
-    for claim in ReimbursementClaim.objects.for_user(user).filter(claimant_id=person_id)[:50]:
-        st = state(claim)
+    claims = list(ReimbursementClaim.objects.for_user(user).filter(claimant_id=person_id)[:50])
+    all_states = states(claims)
+    for claim in claims:
+        st = all_states[claim.pk]
         if st["status"] not in ("awaiting", "approved"):
             continue
         items.append(

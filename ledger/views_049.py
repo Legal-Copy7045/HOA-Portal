@@ -127,27 +127,74 @@ def anomalies_page(request):
         messages.success(request, f"Checks ran: {found.found if found else 0} new finding(s).")
         return redirect("anomalies")
     show = request.GET.get("show", "open")
+    if show not in ANOMALY_SHOWS:
+        show = "open"
+    kind = request.GET.get("kind", "")
+    if kind not in anomalies.RULE_LABELS:
+        kind = ""
     qs = AnomalyFinding.objects.for_user(request.user).select_related("lot", "decision")
     if show == "open":
         qs = qs.filter(decision__isnull=True)
-    rows = [
-        {
-            "f": f,
-            "label": anomalies.RULE_LABELS.get(f.rule, f.rule),
-            "own": conflicts.own_matter(request.user, f),
-        }
-        for f in qs[:200]
-    ]
+    elif show == "dismissed":
+        qs = qs.filter(decision__isnull=False)
+    if kind:
+        qs = qs.filter(rule=kind)
     return render(
         request,
         "ledger/anomalies.html",
         {
-            "rows": rows,
+            "groups": _anomaly_groups(request.user, list(qs), show_all=bool(kind)),
             "show": show,
+            "kind": kind,
+            "kinds": list(anomalies.RULE_LABELS.items()),
+            "shows": ANOMALY_SHOWS,
             "can_run": policy.can(request.user, "anomaly.run"),
             "can_decide": policy.can(request.user, "anomaly.decide"),
         },
     )
+
+
+# Walkthrough 0.53.0 (WT-021): the page was one 18,000 px list on a phone. The
+# findings are grouped by kind with a count each; a group folds unless it holds
+# open findings; each group shows its first ANOMALY_GROUP_LIMIT findings and a
+# "Show all N" link (the kind filter) for the rest. Nothing is dropped.
+ANOMALY_SHOWS = {"open": "Open", "dismissed": "Decided", "all": "All"}
+ANOMALY_GROUP_LIMIT = 10
+
+
+def _decided(finding) -> bool:
+    """Whether the finding has a decision, read from the select_related join."""
+    try:
+        return finding.decision is not None
+    except AnomalyFinding.decision.RelatedObjectDoesNotExist:
+        return False
+
+
+def _anomaly_groups(user, findings, *, show_all=False):
+    by_rule: dict[str, list] = {}
+    for f in findings:
+        by_rule.setdefault(f.rule, []).append(f)
+    order = list(anomalies.RULE_LABELS) + sorted(set(by_rule) - set(anomalies.RULE_LABELS))
+    groups = []
+    for rule in order:
+        items = by_rule.get(rule)
+        if not items:
+            continue
+        open_items = [f for f in items if not _decided(f)]
+        # Open findings first (newest first within each), then decided ones.
+        ordered = open_items + [f for f in items if _decided(f)]
+        shown = ordered if show_all else ordered[:ANOMALY_GROUP_LIMIT]
+        groups.append(
+            {
+                "rule": rule,
+                "label": anomalies.RULE_LABELS.get(rule, rule),
+                "count": len(items),
+                "open_count": len(open_items),
+                "hidden": len(items) - len(shown),
+                "rows": [{"f": f, "own": conflicts.own_matter(user, f)} for f in shown],
+            }
+        )
+    return groups
 
 
 @login_required
@@ -482,8 +529,6 @@ def accounting_lines(request):
     use) created and edited here as on the budget page, through the same
     service; income lines are the budget's income sources and the books'
     income categories."""
-    from ledger.books.models import CategoryKind, GLCategory
-    from ledger.models import IncomeSource
     from operations import services as ops
     from operations.models import ExpenseCategory
 
@@ -511,14 +556,7 @@ def accounting_lines(request):
                 messages.success(request, "Expense line added.")
         except ops.OperationsError as exc:
             messages.error(request, str(exc))
-        return redirect("accounting_lines")
-    return render(
-        request,
-        "ledger/accounting_lines.html",
-        {
-            "categories": ExpenseCategory.objects.order_by("code"),
-            "income_sources": IncomeSource.choices,
-            "income_categories": GLCategory.objects.filter(kind=CategoryKind.INCOME),
-            "can_manage": policy.can(request.user, "budget.manage"),
-        },
-    )
+        return redirect("chart_of_accounts")
+    # 0.54.0: one editable Chart of accounts replaces this list (the same
+    # expense lines, with their numbers, names and every other account).
+    return redirect("chart_of_accounts")

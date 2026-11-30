@@ -586,7 +586,10 @@ def meeting_agenda(request, pk):
             and meeting.status == MeetingStatus.HELD
             and meeting.kind != MeetingKind.EXECUTIVE,
             "started": timezone.now() >= meeting.starts_at,
-            "form": ItemForm(),
+            # An executive session takes private items only: the form starts ticked.
+            "form": ItemForm(
+                initial={"private": True} if meeting.kind == MeetingKind.EXECUTIVE else None
+            ),
             "documents": _documents_choices(user),
             "topic_labels": agenda.TOPIC_LABELS,
         },

@@ -1,0 +1,12 @@
+# Fewer queries per page (0.54.0): community-wide settings read once per page
+# (core.request_cache), My items providers in a fixed number of queries, and
+# a query budget per page and role so it cannot creep back.
+- feature: "Query budget: the dashboard, My items, My account, Finance overview, People and My home stay within their query budget for an owner, a board member, the manager and a sysadmin; the menu and My items do not grow with the number of homes; features, rules and the security level are read once per page"
+  since: "0.54"
+  match: ["^unit:core/tests/test_query_budget.py::test_(pages_stay|the_menu_and_my_items|settings_shared)"]
+- feature: "Request memo: only for pages being read (a form sent always reads the database), dropped at the end of the request and on any write in it, nothing outside a request, per-login values keyed by the login"
+  since: "0.54"
+  match: ["^unit:core/tests/test_query_budget.py::test_(nothing_is_remembered|a_page_remembers|a_form_sent|any_write|each_login)"]
+- feature: "My items counts checks to write for every approved disbursement at once, exactly as each person may write them"
+  since: "0.54"
+  match: ["^unit:ledger/tests/test_disbursements.py::test_my_items_check_count_matches"]

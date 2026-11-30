@@ -1,0 +1,25 @@
+{% extends "account/base_entrance.html" %}
+{% load allauth i18n portal %}
+{% comment %}WD-017 (0.54.0): the fresh second-factor check names the task that waits (core/reauth_purpose.py) and offers Cancel back to it. The check itself is allauth's.{% endcomment %}
+{% block head_title %}{% reauth_purpose as purpose %}{% if purpose %}Confirm it's you{% else %}{% trans "Confirm Access" %}{% endif %}{% endblock head_title %}
+{% block content %}
+  {% reauth_purpose as purpose %}
+  {% if purpose %}
+    <h1 data-testid="reauth-task">Confirm it's you to {{ purpose.task }}</h1>
+    <p>This step needs a fresh check of your passkey or authenticator app. Once you confirm, the task opens again where you left it.</p>
+  {% else %}
+    {% element h1 %}{% trans "Confirm Access" %}{% endelement %}
+    {% element p %}{% blocktranslate %}Please reauthenticate to safeguard your account.{% endblocktranslate %}{% endelement %}
+  {% endif %}
+  {% block reauthenticate_content %}{% endblock %}
+  {% if purpose %}<p class="form-actions"><a class="btn secondary" href="{{ purpose.cancel_url }}" data-testid="reauth-cancel">Cancel</a></p>{% endif %}
+  {% if reauthentication_alternatives %}
+    {% element hr %}{% endelement %}
+    {% element h2 %}{% translate "Alternative options" %}{% endelement %}
+    {% element button_group %}
+      {% for alt in reauthentication_alternatives %}
+        {% element button href=alt.url tags="primary,outline" %}{{ alt.description }}{% endelement %}
+      {% endfor %}
+    {% endelement %}
+  {% endif %}
+{% endblock content %}

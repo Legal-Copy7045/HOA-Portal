@@ -114,10 +114,32 @@ def test_a_closed_month_uses_the_closed_positions(w):  # noqa: F811
     assert end == OCT_END
     funds = owner_finance.fund_balances(TODAY)
     assert funds.closed is True and funds.as_of == OCT_END
-    assert funds.reserve == positions["reserve"]["balance"]
+    # Cash, as the forecast (0.53.0 full check): one measure on both sides.
+    assert funds.reserve == positions["reserve"]["cash"]
     opening = cashflow.opening_balances(TODAY)
     assert opening.closed is True and opening.reserve == positions["reserve"]["cash"]
     assert "not a closed month" not in cashflow.build(TODAY).notes[0]
+
+
+def test_the_funds_figure_does_not_change_on_close_day(w, monkeypatch):  # noqa: F811
+    """0.53.0 full check: with only bills owed and money owed to the
+    association (the fund balance differs from cash), the owners' figure is
+    cash before and after the first month close, as the forecast's opening."""
+    positions = {
+        "operating": {"cash": 48500, "balance": 48500 + 30000 - 12000},
+        "reserve": {"cash": 550125, "balance": 550125 - 9000},
+    }
+    monkeypatch.setattr(close, "books_in_use", lambda: True)
+    monkeypatch.setattr(close, "fund_positions", lambda as_of, basis=None: positions)
+    monkeypatch.setattr(close, "closed_fund_positions", lambda: None)
+    before = owner_finance.fund_balances(OCT_END)
+    monkeypatch.setattr(close, "closed_fund_positions", lambda: (OCT_END, positions))
+    after = owner_finance.fund_balances(OCT_END)
+    assert (before.closed, after.closed) == (False, True)
+    assert (before.operating, before.reserve) == (after.operating, after.reserve)
+    assert (after.operating, after.reserve) == (48500, 550125)
+    opening = cashflow.opening_balances(OCT_END)
+    assert (opening.operating, opening.reserve) == (after.operating, after.reserve)
 
 
 # --- No books: the plan's estimate from the typed balance's date ---------------------------
@@ -184,6 +206,7 @@ def test_owner_sees_the_books_figure_and_others_are_refused(client, w):  # noqa:
     page = client.get(url).content.decode()
     assert "$5,501.25" in page and "$12,500.00" not in page
     assert "not a closed month" in page
+    assert 'data-testid="funds-measure"' in page and "same measure as the board" in page
     # Owners still never reach the board's reserve plan or forecast.
     assert client.get(reverse("reserve_plan")).status_code in (403, 404)
     assert client.get(reverse("cashflow")).status_code in (403, 404)

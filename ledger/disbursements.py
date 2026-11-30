@@ -386,8 +386,13 @@ def approvals_needed(batch: DisbursementBatch, approvals) -> int:
     return needed
 
 
-def batch_state(batch: DisbursementBatch) -> BatchState:
-    decisions = list(DisbursementDecision.objects.filter(batch=batch).order_by("created_at", "id"))
+def batch_state(batch: DisbursementBatch, decisions=None) -> BatchState:
+    """The batch's state; ``decisions`` (its decisions in created order) when
+    the caller read them already for many batches (My items)."""
+    if decisions is None:
+        decisions = list(
+            DisbursementDecision.objects.filter(batch=batch).order_by("created_at", "id")
+        )
     approvals = [d for d in decisions if d.decision == DisbursementDecisionKind.APPROVE]
     declines = [d for d in decisions if d.decision == DisbursementDecisionKind.DECLINE]
     state = BatchState("awaiting", approvals, declines, approvals_needed(batch, approvals))
@@ -1020,6 +1025,57 @@ def next_numbers(first: str, count: int) -> list[str]:
     return [str(int(first) + i).zfill(width) for i in range(count)]
 
 
+def _checks_to_write(actor, batches) -> dict[int, int]:
+    """batch id -> how many of its checks ``actor`` may write now: for
+    approved batches, the same count as ``len(lines_for_actor(actor,
+    batch)[0])``, in a fixed number of queries for all of them (My items,
+    0.54.0) instead of several per line."""
+    with system_access("checks to write"):
+        return _count_checks_to_write(actor, batches)
+
+
+def _count_checks_to_write(actor, batches) -> dict[int, int]:
+    lines = list(
+        DisbursementLine.objects.filter(batch__in=batches, method=DisbursementMethod.CHECK)
+        .select_related("lot", "account")
+        .order_by("id")
+    )
+    checks: dict[int, list[DisbursementCheck]] = {}
+    for check in DisbursementCheck.objects.filter(line__in=lines).order_by("-id"):
+        checks.setdefault(check.line_id, []).append(check)
+    check_ids = [c.pk for found in checks.values() for c in found]
+    events: dict[int, str] = {}
+    for event in DisbursementCheckEvent.objects.filter(check_record_id__in=check_ids):
+        events.setdefault(event.check_record_id, event.kind)  # as check_status's .first()
+    reconciled = set(
+        ReconciledItem.objects.filter(kind="check", object_id__in=check_ids).values_list(
+            "object_id", flat=True
+        )
+    )
+
+    def status(check) -> str:  # check_status, from the rows read above
+        if check.pk in events:
+            return events[check.pk]
+        return CheckEventKind.CLEARED if check.pk in reconciled else "issued"
+
+    to_issue = [
+        line
+        for line in lines
+        if not any(status(c) != CheckEventKind.VOIDED for c in checks.get(line.pk, []))
+    ]
+    recipients: dict[int, set[int]] = {}
+    for account_id, person_id in Ownership.objects.filter(
+        account_id__in={line.account_id for line in to_issue}
+    ).values_list("account_id", "person_id"):
+        recipients.setdefault(account_id, set()).add(person_id)
+    board = board_person_ids() if to_issue else set()
+    out: dict[int, int] = {}
+    for line in to_issue:
+        if not payment_refusal(actor, line, recipients.get(line.account_id, set()), board):
+            out[line.batch_id] = out.get(line.batch_id, 0) + 1
+    return out
+
+
 def lines_to_issue(batch: DisbursementBatch, line_ids=None) -> list[DisbursementLine]:
     with system_access("checks to issue"):
         state = batch_state(batch)
@@ -1367,12 +1423,24 @@ def board_items(user) -> list:
     with system_access("disbursement items"):
         person_id = roles_for(user).person_id
         open_batches = []
-        for batch in DisbursementBatch.objects.all()[:200]:
-            state = batch_state(batch)
+        batches = list(DisbursementBatch.objects.all()[:200])
+        # Every batch's decisions in one query, not one per batch (0.54.0).
+        decisions: dict[int, list] = {}
+        for d in DisbursementDecision.objects.filter(batch__in=batches).order_by(
+            "created_at", "id"
+        ):
+            decisions.setdefault(d.batch_id, []).append(d)
+        states = {b.pk: batch_state(b, decisions.get(b.pk, [])) for b in batches}
+        approved = [b for b in batches if states[b.pk].status == "approved"]
+        to_write = (
+            _checks_to_write(user, approved) if approved and can(user, "disbursement.issue") else {}
+        )
+        for batch in batches:
+            state = states[batch.pk]
             if state.status == "awaiting":
                 open_batches.append((batch, state))
             elif state.status == "approved" and can(user, "disbursement.issue"):
-                waiting = len(lines_for_actor(user, batch)[0])
+                waiting = to_write.get(batch.pk, 0)
                 if waiting:
                     out.append(
                         Item(

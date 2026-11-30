@@ -17,6 +17,7 @@ from community import services as community
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core.append_only import AppendOnlyError
+from core.policy import SYSTEM
 from core.scoping import system_access
 from ledger import accounting as acc
 from ledger import services
@@ -79,7 +80,7 @@ def test_journal_balances_and_never_names_owners(w):
         kind=EntryKind.OTHER_CHARGE,
         amount_cents=1000,
         description="Key",
-        actor=w["board"],
+        actor=SYSTEM,
     )
     _owner_payment(w, 1000)
     _pay_vendor(w, 250000)
@@ -209,7 +210,7 @@ def test_courtesy_reminders_only_when_set_and_once_a_month(w):
         amount_cents=4500,
         description="Dues",
         posted_on=TODAY - datetime.timedelta(days=20),
-        actor=w["board"],
+        actor=SYSTEM,
     )
     day20 = TODAY.replace(day=20)
     assert acc.send_courtesy_reminders(today=day20) == 0  # off by default
@@ -236,7 +237,7 @@ def test_letter_sequence_first_second_final_then_board_decides(w):
         amount_cents=9000,
         description="Dues",
         posted_on=TODAY - datetime.timedelta(days=20),
-        actor=w["board"],
+        actor=SYSTEM,
     )
     case = services.open_case(lot=w["lot"], actor=w["manager"])
     kinds = []
@@ -270,7 +271,7 @@ def test_letters_due_waits_the_notice_period(w):
         amount_cents=9000,
         description="Dues",
         posted_on=TODAY - datetime.timedelta(days=20),
-        actor=w["board"],
+        actor=SYSTEM,
     )
     case = services.open_case(lot=w["lot"], actor=w["manager"])
     assert [d["kind"] for d in acc.letters_due()] == ["first"]
@@ -287,7 +288,7 @@ def test_case_letter_view_downloads_and_logs(client, w):
         amount_cents=9000,
         description="Dues",
         posted_on=TODAY - datetime.timedelta(days=20),
-        actor=w["board"],
+        actor=SYSTEM,
     )
     case = services.open_case(lot=w["lot"], actor=w["manager"])
     client.force_login(w["manager"])
@@ -319,7 +320,7 @@ def test_charges_dated_later_this_month_are_not_past_due(w):
         amount_cents=4500,
         description="Due on the 15th",
         posted_on=TODAY + datetime.timedelta(days=5),
-        actor=w["board"],
+        actor=SYSTEM,
     )
     assert services.past_due(w["lot"].pk) == 0
     assert services.past_due(w["lot"].pk, TODAY + datetime.timedelta(days=6)) == 4500

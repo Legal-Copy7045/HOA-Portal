@@ -6,11 +6,16 @@
     <p class="subtitle">How the portal works, in plain words, and how to ask the board when this doesn't answer your question.</p></div>
     <div class="actions"><a class="btn" href="{{ ask_url }}">{% icon "mail" %} Ask the board</a></div></div>
 
-  {% if checklist %}<section class="card" id="getting-started">
-    <div class="card-head"><h2>Getting started</h2><span class="small muted">{{ checklist.done }} of {{ checklist.total }} done</span></div>
-    <p class="small muted">The few things worth doing in your first weeks here.</p>
-    <a class="btn secondary" href="{% url 'getting_started' %}">{% icon "check-circle" %} Open your checklist</a>
-  </section>{% endif %}
+  {# Help is the one entry for guidance (owner, 2026-11-30): Getting started, Welcome, the FAQ and Who can do what are its first tiles, not menu entries. #}
+  <section aria-labelledby="start-h" id="start-here">
+    <h2 id="start-h" class="sr-only">Start here</h2>
+    <ul class="tiles help-start" data-testid="help-start-tiles">
+      {% if checklist %}<li id="getting-started"><a class="tile" href="{% url 'getting_started_flow' %}" data-testid="help-tile-getting-started">{% icon "check-circle" %}<div><strong>Getting started</strong><span>{% if checklist.complete %}All {{ checklist.total }} steps done.{% else %}{{ checklist.done }} of {{ checklist.total }} done: one step at a time.{% endif %}</span></div></a></li>{% endif %}
+      <li><a class="tile" href="{% url 'welcome' %}" data-testid="help-tile-welcome">{% icon "leaf" %}<div><strong>Welcome</strong><span>What the portal does for you.</span></div></a></li>
+      {% if faq_on and user|can:"announcement.view" %}<li><a class="tile" href="{% url 'faq' %}" data-testid="help-tile-faq">{% icon "info" %}<div><strong>Frequently asked questions</strong><span>Quick answers about living here.</span></div></a></li>{% endif %}
+      {% if user|can:"rolemap.view_simple" %}<li><a class="tile" href="{% if user|can:"rolemap.view" %}{% url 'role_map' %}{% else %}{% url 'who_can_do_what' %}{% endif %}" data-testid="help-tile-who">{% icon "users" %}<div><strong>Who can do what</strong><span>What each kind of access allows here.</span></div></a></li>{% endif %}
+    </ul>
+  </section>
 
   {% if topics %}<section class="help-topics" aria-labelledby="how-h">
     <h2 id="how-h">How it works</h2>
@@ -20,11 +25,8 @@
   <section class="card" aria-labelledby="more-h">
     <h2 id="more-h">More answers</h2>
     <ul class="list">
-      {% if faq_on %}<li><a class="title" href="{% url 'faq' %}">{% icon "info" %} Frequently asked questions</a></li>{% endif %}
-      <li><div class="grow"><a class="title" href="{% url 'search' %}">{% icon "search" %} Search</a><div class="small muted">Help pages, the FAQ, documents, announcements and more.</div></div></li>
+      <li><div class="grow"><a class="title" href="{% url 'search' %}">{% icon "search" %} Search</a><div class="small muted">{% if user|can:"announcement.view" %}Help pages, the FAQ, documents, announcements and more.{% else %}The help pages and the pages your sign-in opens.{% endif %}</div></div></li>
       {% if user|can:"document.view_owner" %}<li><a class="title" href="{% url 'documents' %}">{% icon "folder" %} Documents</a></li>{% endif %}
-      <li><a class="title" href="{% url 'welcome' %}">{% icon "leaf" %} The welcome page again</a></li>
-      {% if user|can:"rolemap.view_simple" %}<li><div class="grow"><a class="title" href="{% if user|can:"rolemap.view" %}{% url 'role_map' %}{% else %}{% url 'who_can_do_what' %}{% endif %}">{% icon "users" %} Who can do what</a><div class="small muted">What each kind of access allows here.</div></div></li>{% endif %}
       <li><div class="grow"><a class="title" href="{% url 'mfa_index' %}">{% icon "key" %} Sign-in and security</a><div class="small muted">Passkeys, the authenticator app and recovery codes.</div></div></li>
     </ul>
   </section>

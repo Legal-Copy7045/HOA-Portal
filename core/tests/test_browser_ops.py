@@ -749,6 +749,84 @@ def test_web_and_agent_key_ids_agree():
     assert recovery_kit.kit_ids(_kit(ids=False)) is None
 
 
+def test_an_older_kit_without_ids_is_accepted_with_a_clear_warning(
+    client, admin, board2, agent_key
+):
+    """0.53.0 full check: a kit made before 0.52.1 states no key ids; it is
+    still accepted, and the approver is told plainly what that means."""
+    from core import recovery_kit, setup_mode
+
+    setup_mode.start()
+    sysadmin = _with_mfa(make_member(roles=[Role.SYSADMIN]))
+    _mfa(client, sysadmin)
+    _upload(client, _kit(ids=False))
+    task = HostTask.objects.get()
+    assert task.state == HostTask.State.APPROVAL
+    _mfa(client, board2)
+    page = client.get(reverse("host_task_detail", args=[task.pk])).content.decode()
+    assert 'data-testid="kit-no-ids"' in page
+    assert "does not say which keys it holds (made before 0.52.1)" in page
+    assert "Make a new kit on the old server if you can." in page
+    # A kit that states its ids gets no such warning.
+    HostTask.objects.filter(pk=task.pk).update(payload=_kit())
+    page = client.get(reverse("host_task_detail", args=[task.pk])).content.decode()
+    assert 'data-testid="kit-no-ids"' not in page
+    assert recovery_kit.no_ids_warning(HostTask(payload="")) == ""
+
+
+@pytest.mark.parametrize(
+    "url, host",
+    [
+        ("https://kit-endpoint.example.com", "kit-endpoint.example.com"),
+        ("https://kit-endpoint.example.com/", "kit-endpoint.example.com"),
+        ("https://Kit-Endpoint.EXAMPLE.com/oak-backups/path", "kit-endpoint.example.com"),
+        ("https://kit-endpoint.example.com:8443/x", "kit-endpoint.example.com"),
+        ("http://kit-endpoint.example.com:9000", "kit-endpoint.example.com"),
+        ("", "none"),
+        ("ftp://kit-endpoint.example.com", "none"),
+    ],
+)
+def test_web_and_agent_read_the_endpoint_host_alike(url, host):
+    """0.53.0 full check: one rule on both sides (http or https, any port
+    and path, lowercased, the host only)."""
+    from core import recovery_kit
+
+    assert recovery_kit.endpoint_host(url) == host
+    assert ss._endpoint_host(url) == host
+
+
+def test_the_endpoint_now_is_the_read_endpoint_and_none_matches_none(monkeypatch):
+    """The "now" endpoint is the one a kit made now would carry: none until
+    the read-only key is saved, so a kit made without one shows no change."""
+    from core import offsite, recovery_kit
+
+    monkeypatch.setattr(offsite, "endpoint", lambda: "https://KIT-endpoint.example.com:443/b/")
+    monkeypatch.setattr(offsite, "read_only_configured", lambda: False)
+    assert recovery_kit.current_ids()["endpoint"] == "none"
+    no_read = ss.kit_ids(BACKUP_KEY, KIT_KEK, {})
+    assert no_read.endswith("endpoint=none")
+    task = HostTask(payload=ss.encrypt_kit("x", PASSPHRASE, "2026-11-29T10:00Z", no_read))
+    row = next(r for r in recovery_kit.replacement_rows(task) if "endpoint" in r["label"])
+    assert (row["now"], row["kit"], row["changes"]) == ("none", "none", False)
+    monkeypatch.setattr(offsite, "read_only_configured", lambda: True)
+    assert recovery_kit.current_ids()["endpoint"] == "kit-endpoint.example.com"
+    task = HostTask(payload=_kit())
+    row = next(r for r in recovery_kit.replacement_rows(task) if "endpoint" in r["label"])
+    assert (row["now"], row["kit"], row["changes"]) == (
+        "kit-endpoint.example.com",
+        "kit-endpoint.example.com",
+        False,
+    )
+    # The agent stores the read endpoint lowercased, without a trailing slash.
+    raw = {
+        "bucket": "oak-backups",
+        "endpoint": "https://KIT-endpoint.example.com/",
+        "access_key_id": "TESTONLYreadkey1",
+        "secret_access_key": "TESTONLYreadsecret000",  # nosec B105 - fictional
+    }
+    assert ss.read_access(raw)["BACKUP_S3_READ_ENDPOINT_URL"] == "https://kit-endpoint.example.com"
+
+
 def test_the_agent_refuses_a_kit_whose_stated_ids_are_not_its_keys():
     """A kit's ids are authenticated (associated data) and kit-open checks
     them against the keys inside, so the approver's view cannot be faked."""

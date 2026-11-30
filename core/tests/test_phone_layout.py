@@ -356,9 +356,10 @@ def _tabs(client, user):
 
 
 def test_tab_bar_for_owners_and_staff(client, w):
-    assert _tabs(client, w["owner"]) == ["Dashboard", "My account", "Voting"]
-    # Staff: their queue and inbox (WT-028, D100); Search is in the top bar.
-    assert _tabs(client, w["board"]) == ["Dashboard", "My items", "Requests"]
+    # D145: owners get Pay (My account's Make a payment); the board in Board
+    # Mode gets My items and Finance.
+    assert _tabs(client, w["owner"]) == ["Dashboard", "Pay", "Voting"]
+    assert _tabs(client, w["board"]) == ["Dashboard", "My items", "Finance"]
     page = client.get(reverse("home")).content.decode()
     assert '<nav class="tabbar" aria-label="Quick links">' in page
     assert page.count("data-nav-toggle") == 2

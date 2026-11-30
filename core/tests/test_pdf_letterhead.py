@@ -17,6 +17,7 @@ from PIL import Image
 from community import branding
 from community.tests.factories import LotFactory, make_member
 from core import pdf, pdf_svg
+from core.policy import SYSTEM
 
 pytestmark = pytest.mark.django_db
 
@@ -116,7 +117,7 @@ def test_the_real_documents_start_with_the_letterhead(board):
         amount_cents=12345,
         description="Gate repair share",
         posted_on=timezone.localdate() - datetime.timedelta(days=40),
-        actor=board,
+        actor=SYSTEM,
     )
     documents = {
         "statement": letters.statement_pdf(lot),

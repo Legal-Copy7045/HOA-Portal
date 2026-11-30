@@ -26,8 +26,11 @@ step):
 * ``round_amount`` / ``just_under_limit``: an invoice that is a multiple of
   ``anomaly.round_amount_cents``, or within ``anomaly.just_under_percent`` %
   below the two-approval limit;
+* ``split_invoice``: one vendor's invoices, each under the two-approval limit,
+  entered within ``anomaly.split_window_days`` and together at or above it;
 * ``owner_credit``: an owner credit or refund of ``anomaly.owner_credit_cents``
-  or more;
+  or more, or smaller ones that one person posts on one home within
+  ``anomaly.split_window_days`` and that together reach it;
 * ``bank_balance``: a bank account's balance moved between two statement
   dates by a different amount than its bank lines add up to;
 * ``negative_fund``: the reserve (or operating) fund's cash below zero;
@@ -69,6 +72,7 @@ RULE_LABELS = {
     "large_payment": "Payment far above the usual",
     "round_amount": "Round-number invoice",
     "just_under_limit": "Just under the approval limit",
+    "split_invoice": "Invoices split under the approval limit",
     "owner_credit": "Large owner credit or refund",
     "bank_balance": "Bank balance moved without bank lines",
     "negative_fund": "Fund below zero",
@@ -391,12 +395,16 @@ def _owner_credits(since, names) -> list[Found]:
 
     floor = rule("anomaly.owner_credit_cents")
     out = []
+    small: dict[tuple, list] = {}
     with system_access("anomaly owner credits"):
         for e in LedgerEntry.objects.filter(
             kind__in=[EntryKind.CREDIT, EntryKind.REFUND], created_at__date__gte=since
         ).select_related("lot"):
             cents = abs(e.amount_cents)
-            if cents < floor or e.moved_from_id:
+            if e.moved_from_id:
+                continue
+            if cents < floor:
+                small.setdefault((e.posted_by_id, e.lot_id), []).append((e.created_at, e, cents))
                 continue
             out.append(
                 Found(
@@ -409,6 +417,103 @@ def _owner_credits(since, names) -> list[Found]:
                     e,
                     lot_id=e.lot_id,
                     subject_id=e.posted_by_id,
+                )
+            )
+    # One amount split into parts each under the floor (adversarial simulation, 0.54.0): the
+    # credits and refunds one person posts on one home within anomaly.split_window_days are
+    # added up.
+    days = rule("anomaly.split_window_days")
+    for (user_id, lot_id), items in small.items():
+        for group in _split_groups(items, days, floor):
+            entries = [e for _at, e, _c in group]
+            total = sum(c for _at, _e, c in group)
+            first, last = entries[0], entries[-1]
+            parts = ", ".join(
+                f"{e.get_kind_display().lower()} {format_cents(c)} on {e.posted_on:%b %-d}"
+                for _at, e, c in group
+            )
+            out.append(
+                Found(
+                    "owner_credit",
+                    f"creditsplit:{user_id}:{lot_id}:{first.pk}",
+                    f"{len(entries)} credits or refunds adding up to {format_cents(total)} on "
+                    f"{first.lot.label}",
+                    f"Each is under {format_cents(floor)}, but together they reach it: {parts}, "
+                    f"all posted by {_who(names, user_id)} within {days} days. One credit "
+                    "split into parts looks like this; check each one's reason.",
+                    total,
+                    last,
+                    lot_id=lot_id,
+                    subject_id=user_id,
+                )
+            )
+    return out
+
+
+def _split_groups(items: list, days: int, floor: int) -> list[list]:
+    """Runs of ``(when, obj, cents)`` (two or more, within ``days`` of the
+    first) whose amounts add up to ``floor`` or more. Each item is in at
+    most one run; a run starts at its earliest item, so its key stays the
+    same when the daily run sees it again."""
+    if not floor or not days:
+        return []
+    items = sorted(items, key=lambda t: (t[0], t[1].pk))
+    window = datetime.timedelta(days=days)
+    out, i = [], 0
+    while i < len(items):
+        j = i
+        while j < len(items) and items[j][0] - items[i][0] < window:
+            j += 1
+        run = items[i:j]
+        if len(run) >= 2 and sum(c for _w, _o, c in run) >= floor:
+            out.append(run)
+            i = j
+        else:
+            i += 1
+    return out
+
+
+def _split_invoices(since, names) -> list[Found]:
+    """One vendor's invoices, each under the two-approval limit, entered
+    within ``anomaly.split_window_days`` and together at or above it: one
+    bill split to need one approval instead of two. (Invoices pre-approved
+    under a contract are left out: the contract caps them.)"""
+    from operations.models import Invoice
+
+    limit = rule("invoice.dual_approval_cents") or 0
+    days = rule("anomaly.split_window_days")
+    by_vendor: dict[int, list] = {}
+    for inv in (
+        Invoice.objects.filter(
+            created_at__date__gte=since, amount_cents__gt=0, amount_cents__lt=limit
+        )
+        .exclude(state__in=["void", "rejected"])
+        .filter(contract_period="")
+        .select_related("vendor")
+    ):
+        by_vendor.setdefault(inv.vendor_id, []).append((inv.created_at, inv, inv.amount_cents))
+    out = []
+    for vendor_id, items in by_vendor.items():
+        for group in _split_groups(items, days, limit):
+            invs = [inv for _at, inv, _c in group]
+            total = sum(c for _at, _i, c in group)
+            parts = ", ".join(
+                f"{inv.number} {format_cents(inv.amount_cents)} entered by "
+                f"{_who(names, inv.entered_by_id)}"
+                for inv in invs
+            )
+            out.append(
+                Found(
+                    "split_invoice",
+                    f"splitinv:{vendor_id}:{invs[0].pk}",
+                    f"{len(invs)} invoices from {invs[0].vendor.name} add up to "
+                    f"{format_cents(total)}, over the two-approval limit",
+                    f"Each is under {format_cents(limit)}, the amount that needs a second board "
+                    f"approval, but within {days} days they add up to {format_cents(total)}: "
+                    f"{parts}. Check they are separate pieces of work.",
+                    total,
+                    invs[-1],
+                    subject_id=invs[-1].entered_by_id,
                 )
             )
     return out
@@ -660,6 +765,7 @@ def detect(today: datetime.date | None = None) -> list[Found]:
     found += _payee_rules(since, names, changes)
     found += _large_payments(since, names)
     found += _limit_rules(since, names)
+    found += _split_invoices(since, names)
     found += _owner_credits(since, names)
     found += _bank_balances(since)
     found += _negative_funds(today)

@@ -49,6 +49,10 @@ def navigation(request):
     from core.scoping import system_access
 
     data = nav.build(request)
+    # Labels that depend on the reader (Site settings, Votes and results).
+    from core import nav_labels, policy
+
+    nav_labels.apply(data, policy.roles_for(request.user).groups)
     with system_access("sidebar display name"):
         person = Person.objects.filter(user=request.user).only("display_name").first()
     data["display_name"] = person.display_name if person else request.user.email

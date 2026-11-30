@@ -1,6 +1,14 @@
 """Finance overview (D89): one card per finance component the person may
-open, with its feature on, grouped (money in, money out, books, planning),
-each with a one-line status, its own waiting count and a link.
+open, with its feature on, each with a one-line status, its own waiting
+count and a link.
+
+In plain words (0.54.0): the page reads as four questions first, each with a
+short sentence and figures that link to their detail page: In the bank (the
+bank-account tiles, ``ledger.bank_position``), What owners owe us, What we
+owe and How the year is going (the adopted budget so far, ``owner_finance.
+budget_vs_actual_ytd``, with the working of the result). The other cards
+follow under Keeping the books and Plans, year end and tax. Every card of
+0.53.0 is still on the page (the President's letter moved to Board tools).
 
 The counts are the same My items counts that make up the menu bubbles
 (core.my_items.nav_counts), so the overview's bubble always equals the sum
@@ -309,15 +317,6 @@ def _audit_export(ctx) -> str:
     return f"Last asked for {last.label}."
 
 
-def _presidents_letter(ctx) -> str:
-    from governance.models_letter import PresidentsLetter
-
-    letter = PresidentsLetter.objects.first()
-    if letter is None:
-        return "No letter yet: start one after the year-end close."
-    return f"{letter.fiscal_year}: {letter.get_state_display().lower()}."
-
-
 @dataclass(frozen=True)
 class Card:
     group: str
@@ -332,21 +331,55 @@ class Card:
     anchor: str = ""
 
 
-MONEY_IN, MONEY_OUT, BOOKS, PLANNING, YEAR_END = (
-    "Money in",
-    "Money out",
-    "Books",
-    "Planning",
-    "Year end and tax",
+# The page's sections, in this order (0.54.0): the four plain questions,
+# then the rest of the finance pages.
+IN_BANK, OWED_TO_US, WE_OWE, YEAR, BOOKS, PLANS = (
+    "In the bank",
+    "What owners owe us",
+    "What we owe",
+    "How the year is going",
+    "Keeping the books",
+    "Plans, year end and tax",
 )
-GROUPS = (MONEY_IN, MONEY_OUT, BOOKS, PLANNING, YEAR_END)
+GROUPS = (IN_BANK, OWED_TO_US, WE_OWE, YEAR, BOOKS, PLANS)
+# One plain sentence under each heading.
+INTROS = {
+    IN_BANK: "What the bank last told us, next to our own books.",
+    OWED_TO_US: "Dues and charges owners have not paid yet, and money they paid ahead.",
+    WE_OWE: "Bills and pay-backs the association still has to pay.",
+    YEAR: "Money in and money out so far this year, against the budget.",
+    BOOKS: "The monthly close, how bank lines are sorted, and the daily checks.",
+    PLANS: "Saving for the future, projects, insurance, and the year-end papers.",
+}
 
 # Every finance component. A later component adds a card here (and, without a
 # menu entry of its own, its URL name to navigation.SUBPAGES["finance_overview"]).
 CARDS: tuple[Card, ...] = (
-    # Money in
+    # In the bank
     Card(
-        MONEY_IN,
+        IN_BANK,
+        "Bank accounts and funds",
+        "books_accounts",
+        "wallet",
+        "books.view",
+        _books_accounts,
+        ("books_accounts",),
+    ),
+    Card(
+        IN_BANK, "Bank feed", "bank_feed", "activity", "bank_feed.view", _bank_feed, ("bank_feed",)
+    ),
+    Card(
+        IN_BANK,
+        "Accounting",
+        "accounting",
+        "calculator",
+        "finance.view",
+        _accounting,
+        ("accounting",),
+    ),
+    # What owners owe us
+    Card(
+        OWED_TO_US,
         "Owner accounts",
         "ledger_home",
         "wallet",
@@ -355,16 +388,16 @@ CARDS: tuple[Card, ...] = (
         ("ledger_home",),
     ),
     Card(
-        MONEY_IN,
+        OWED_TO_US,
         "Collections",
         "collections",
-        "dollar",
+        "coins",
         "finance.view",
         _collections,
         ("collections",),
     ),
     Card(
-        MONEY_IN,
+        OWED_TO_US,
         "Payment plans",
         "payment_plans",
         "clock",
@@ -373,7 +406,7 @@ CARDS: tuple[Card, ...] = (
         ("payment_plans",),
     ),
     Card(
-        MONEY_IN,
+        OWED_TO_US,
         "Special assessments",
         "special_assessments",
         "dollar",
@@ -383,7 +416,7 @@ CARDS: tuple[Card, ...] = (
     ),
     # Online payments holds the automatic payment reviews and failures (D47, D74).
     Card(
-        MONEY_IN,
+        OWED_TO_US,
         "Online payments",
         "online_payments",
         "wallet",
@@ -392,7 +425,7 @@ CARDS: tuple[Card, ...] = (
         ("online_payments",),
     ),
     Card(
-        MONEY_IN,
+        OWED_TO_US,
         "Interest on overdue balances",
         "interest",
         "dollar",
@@ -401,21 +434,18 @@ CARDS: tuple[Card, ...] = (
         ("interest",),
     ),
     Card(
-        MONEY_IN, "Resale certificates", "resales", "file", "resale.manage", _resales, ("resales",)
+        OWED_TO_US,
+        "Resale certificates",
+        "resales",
+        "file",
+        "resale.manage",
+        _resales,
+        ("resales",),
     ),
-    # Money out
-    Card(MONEY_OUT, "Invoices", "invoices", "receipt", "finance.view", _invoices, ("invoices",)),
+    # What we owe
+    Card(WE_OWE, "Invoices", "invoices", "receipt", "finance.view", _invoices, ("invoices",)),
     Card(
-        MONEY_OUT,
-        "Checks",
-        "vendor_checks",
-        "receipt",
-        "vendor_check.view",
-        _vendor_checks,
-        ("vendor_checks",),
-    ),
-    Card(
-        MONEY_OUT,
+        WE_OWE,
         "Reimbursements",
         "reimbursements",
         "receipt",
@@ -424,7 +454,16 @@ CARDS: tuple[Card, ...] = (
         ("reimbursements",),
     ),
     Card(
-        MONEY_OUT,
+        WE_OWE,
+        "Checks",
+        "vendor_checks",
+        "receipt",
+        "vendor_check.view",
+        _vendor_checks,
+        ("vendor_checks",),
+    ),
+    Card(
+        WE_OWE,
         "Disbursements",
         "disbursements",
         "dollar",
@@ -432,8 +471,38 @@ CARDS: tuple[Card, ...] = (
         _disbursements,
         ("disbursements",),
     ),
-    Card(MONEY_OUT, "Vendors", "vendors", "users", "finance.view", _vendors, ("vendors",)),
-    # Books
+    Card(WE_OWE, "Vendors", "vendors", "truck", "finance.view", _vendors, ("vendors",)),
+    # How the year is going
+    Card(YEAR, "Budgets", "budgets", "chart", "finance.view", _budgets, ("budgets",)),
+    Card(
+        YEAR,
+        "Financial statements",
+        "financial_statements",
+        "chart",
+        "statements.view",
+        _financial_statements,
+        ("financial_statements",),
+    ),
+    Card(
+        YEAR,
+        "Cash-flow forecast",
+        "cashflow",
+        "chart",
+        "finance.view",
+        _cashflow,
+        ("cashflow",),
+    ),
+    Card(
+        YEAR,
+        "Finance insights",
+        "finance_insights",
+        "chart",
+        "insights.view",
+        _insights,
+        (),
+    ),
+    Card(YEAR, "Reports", "reports", "chart", "reports.view", _reports, ("reports",)),
+    # Keeping the books
     Card(
         BOOKS,
         "Month and year close",
@@ -445,15 +514,6 @@ CARDS: tuple[Card, ...] = (
     ),
     Card(
         BOOKS,
-        "Bank accounts and funds",
-        "books_accounts",
-        "wallet",
-        "books.view",
-        _books_accounts,
-        ("books_accounts",),
-    ),
-    Card(
-        BOOKS,
         "Bank categories and rules",
         "books_coding",
         "list",
@@ -461,19 +521,6 @@ CARDS: tuple[Card, ...] = (
         _books_coding,
         ("books_coding",),
     ),
-    Card(
-        BOOKS,
-        "Financial statements",
-        "financial_statements",
-        "chart",
-        "statements.view",
-        _financial_statements,
-        ("financial_statements",),
-    ),
-    Card(
-        BOOKS, "Accounting", "accounting", "receipt", "finance.view", _accounting, ("accounting",)
-    ),
-    Card(BOOKS, "Bank feed", "bank_feed", "activity", "bank_feed.view", _bank_feed, ("bank_feed",)),
     # D106: the daily financial checks.
     Card(
         BOOKS,
@@ -484,11 +531,18 @@ CARDS: tuple[Card, ...] = (
         _anomalies,
         ("anomalies",),
     ),
-    Card(BOOKS, "Reports", "reports", "chart", "reports.view", _reports, ("reports",)),
-    # Planning
-    Card(PLANNING, "Budgets", "budgets", "chart", "finance.view", _budgets, ("budgets",)),
     Card(
-        PLANNING,
+        BOOKS,
+        "Historic data",
+        "historic_import",
+        "clock",
+        "historic.view",
+        _historic,
+        ("historic_import",),
+    ),
+    # Plans, year end and tax
+    Card(
+        PLANS,
         "Reserve plan",
         "reserve_plan",
         "chart",
@@ -497,25 +551,16 @@ CARDS: tuple[Card, ...] = (
         ("reserve_plan",),
     ),
     Card(
-        PLANNING,
-        "Cash-flow forecast",
-        "cashflow",
-        "chart",
-        "finance.view",
-        _cashflow,
-        ("cashflow",),
-    ),
-    Card(
-        PLANNING,
+        PLANS,
         "Capital projects",
         "capital_projects",
-        "wrench",
+        "layers",
         "capital_project.view",
         _capital_projects,
         ("capital_projects",),
     ),
     Card(
-        PLANNING,
+        PLANS,
         "Insurance claims",
         "insurance_claims",
         "shield",
@@ -524,26 +569,7 @@ CARDS: tuple[Card, ...] = (
         ("insurance_claims",),
     ),
     Card(
-        PLANNING,
-        "Finance insights",
-        "finance_insights",
-        "chart",
-        "insights.view",
-        _insights,
-        (),
-    ),
-    Card(
-        PLANNING,
-        "Historic data",
-        "historic_import",
-        "clock",
-        "historic.view",
-        _historic,
-        ("historic_import",),
-    ),
-    # Year end and tax
-    Card(
-        YEAR_END,
+        PLANS,
         "Year-end package",
         "financial_statements",
         "file",
@@ -552,26 +578,16 @@ CARDS: tuple[Card, ...] = (
         (),
         anchor="#package",
     ),
-    Card(YEAR_END, "Tax worksheet", "tax_worksheet", "file", "tax.view", _tax, ("tax_worksheet",)),
+    Card(PLANS, "Tax worksheet", "tax_worksheet", "file", "tax.view", _tax, ("tax_worksheet",)),
     # D105: the on-demand audit export.
     Card(
-        YEAR_END,
+        PLANS,
         "Audit export",
         "audit_exports",
         "download",
         "books.audit_export",
         _audit_export,
         (),
-    ),
-    # The President's letter (D128): the year-end letter to owners.
-    Card(
-        YEAR_END,
-        "President's letter",
-        "presidents_letters",
-        "mail",
-        "letter.manage",
-        _presidents_letter,
-        ("presidents_letters",),
     ),
 )
 URL_NAMES = tuple(dict.fromkeys(c.url_name for c in CARDS))
@@ -620,9 +636,9 @@ class _Context:
 
 
 def build(request) -> dict:
-    """The overview page's data: summary tiles and the grouped cards."""
+    """The overview page's data: the sections in order, each with its plain
+    sentence, its figures (each linking to its detail page) and its cards."""
     from core.my_items import nav_counts
-    from core.templatetags.portal import cents
 
     groups = policy.roles_for(request.user).groups
     counts = nav_counts(request.user, request)
@@ -644,36 +660,264 @@ def build(request) -> dict:
                 "menu_section": in_menu.get(card.url_name, ""),
             }
         )
-    tiles = []
-    if policy.can(request.user, "finance.view"):
-        bal = ctx.balances()
-        tiles = [
-            {
-                "label": "Owed by owners",
-                "value": cents(sum(v for v in bal.values() if v > 0)),
-                "url": reverse("ledger_home"),
-            },
-            {
-                "label": "Prepayment credits",
-                "value": cents(-sum(v for v in bal.values() if v < 0)),
-                "url": reverse("ledger_home"),
-            },
-        ]
-    tiles += _reserve_minimum_tile(request)
     from ledger import bank_position
 
+    bank = bank_position.accounts(request)
+    fund = _fund_strip(request)
+    reserve_tile = _reserve_minimum_tile(request)
+    summaries = {
+        IN_BANK: _in_bank_summary(bank, fund, reserve_tile, request),
+        OWED_TO_US: _owed_to_us(ctx),
+        WE_OWE: _we_owe(ctx),
+        YEAR: _year_so_far(ctx),
+    }
+    sections = []
+    for g in GROUPS:
+        mine = [r for r in rows if r["group"] == g]
+        summary = summaries.get(g) or {}
+        if not mine and not summary.get("tiles") and g != IN_BANK:
+            continue
+        if g == IN_BANK and not (mine or bank or fund["funds"] or reserve_tile):
+            continue
+        sections.append(
+            {
+                "title": g,
+                "key": g.lower().replace(",", "").replace(" ", "-"),
+                "intro": INTROS[g],
+                "sentence": summary.get("sentence", ""),
+                "tiles": summary.get("tiles", []),
+                "working": summary.get("working"),
+                "cards": mine,
+                "is_bank": g == IN_BANK,
+            }
+        )
     return {
-        **_fund_strip(request),
+        **fund,
         # The owner: "show the amount in the bank accounts here" (0.53).
-        "bank": bank_position.accounts(request),
-        "groups": [
-            {"title": g, "cards": [r for r in rows if r["group"] == g]}
-            for g in GROUPS
-            if any(r["group"] == g for r in rows)
-        ],
-        "tiles": tiles,
+        "bank": bank,
+        "groups": sections,
+        "tiles": [t for sec in sections for t in sec["tiles"]],
         "waiting": sum(r["count"] for r in rows),
         "today": timezone.localdate(),
+    }
+
+
+def _in_bank_summary(bank, fund, reserve_tile, request) -> dict:
+    """In the bank: the tiles of ``bank_position`` (drawn by the template),
+    the fund strip and the reserve against its minimum; one sentence."""
+    from core.templatetags.portal import cents
+
+    if bank and bank.get("total"):
+        sentence = f"The bank reports {cents(bank['total']['cents'])} across our accounts."
+    elif bank and bank.get("accounts"):
+        known = [a for a in bank["accounts"] if a["bank"]]
+        if known:
+            sentence = f"The bank reports {cents(known[0]['bank'].cents)} in {known[0]['name']}."
+        else:
+            sentence = "No balance from the bank yet: connect the feed or import a statement."
+    elif policy.can(request.user, "books.view") and features.enabled("books", request):
+        sentence = "No bank account is set up in the books yet."
+    else:
+        sentence = ""
+    return {"sentence": sentence, "tiles": reserve_tile}
+
+
+def _owed_to_us(ctx) -> dict:
+    """What owners owe us: unpaid balances, money paid ahead, collections."""
+    from core.templatetags.portal import cents
+
+    if not policy.can(ctx.user, "finance.view"):
+        return {}
+    from ledger.models import CollectionCase
+
+    bal = ctx.balances()
+    owed = sum(v for v in bal.values() if v > 0)
+    behind = sum(1 for v in bal.values() if v > 0)
+    ahead = -sum(v for v in bal.values() if v < 0)
+    ahead_homes = sum(1 for v in bal.values() if v < 0)
+    cases = CollectionCase.objects.for_user(ctx.user).exclude(state="closed").count()
+    if owed:
+        sentence = f"Owners owe {cents(owed)} across {_n(behind, 'home')}."
+    else:
+        sentence = "Every home is paid up."
+    if cases:
+        sentence += f" {_n(cases, 'home is', 'homes are')} with collections."
+    return {
+        "sentence": sentence,
+        "tiles": [
+            {
+                "label": "Owed by owners",
+                "value": cents(owed),
+                "hint": f"Unpaid by {_n(behind, 'home')}" if behind else "Nothing unpaid",
+                "url": reverse("ledger_home"),
+            },
+            {
+                "label": "Paid ahead by owners",
+                "value": cents(ahead),
+                "hint": (
+                    f"Prepayment credits of {_n(ahead_homes, 'home')}"
+                    if ahead_homes
+                    else "Prepayment credits: none"
+                ),
+                "url": reverse("ledger_home"),
+            },
+            {
+                "label": "In collections",
+                "value": str(cases),
+                "hint": "Open collection cases",
+                "url": reverse("collections"),
+            },
+        ],
+    }
+
+
+def _we_owe(ctx) -> dict:
+    """What we owe: approved bills not yet paid (the payables), pay-backs
+    approved and not yet paid, and bills still waiting for approval. Two
+    queries, never one per bill."""
+    from django.db.models import Count, F, Sum, Value
+    from django.db.models.functions import Coalesce
+
+    from core.templatetags.portal import cents
+    from operations.models import Invoice
+
+    if not policy.can(ctx.user, "finance.view"):
+        return {}
+    approved = (
+        Invoice.objects.filter(state="approved")
+        .annotate(paid=Coalesce(Sum("payments__amount_cents"), Value(0)))
+        .annotate(left=F("amount_cents") - F("paid"))
+        .filter(left__gt=0)
+    )
+    bills = list(approved.values_list("left", "reimbursement__id"))
+    to_pay = sum(left for left, claim in bills if claim is None)
+    to_pay_n = sum(1 for _left, claim in bills if claim is None)
+    payback = sum(left for left, claim in bills if claim is not None)
+    payback_n = sum(1 for _left, claim in bills if claim is not None)
+    waiting = Invoice.objects.filter(state="pending_approval").aggregate(
+        n=Count("id"), s=Coalesce(Sum("amount_cents"), Value(0))
+    )
+    total = to_pay + payback
+    sentence = (
+        f"In all we owe {cents(total)}: {cents(to_pay)} in approved bills"
+        + (f" and {cents(payback)} to pay back to people who paid for us" if payback else "")
+        + "."
+        if total
+        else "Every approved bill is paid."
+    )
+    if waiting["n"]:
+        sentence += (
+            f" {_n(waiting['n'], 'bill')} of {cents(waiting['s'])} "
+            f"{'waits' if waiting['n'] == 1 else 'wait'} for approval."
+        )
+    tiles = [
+        {
+            "label": "Bills to pay",
+            "value": cents(to_pay),
+            "hint": f"{_n(to_pay_n, 'approved bill')} not yet paid",
+            "url": reverse("invoices") + "?state=approved",
+        },
+        {
+            "label": "Bills waiting for approval",
+            "value": cents(waiting["s"]),
+            "hint": _n(waiting["n"], "bill"),
+            "url": reverse("invoices") + "?state=pending_approval",
+        },
+    ]
+    if features.url_name_enabled("reimbursements", ctx.request) and policy.can(
+        ctx.user, "reimbursement.view_all"
+    ):
+        tiles.append(
+            {
+                "label": "To pay back",
+                "value": cents(payback),
+                "hint": f"{_n(payback_n, 'approved reimbursement')} not yet paid",
+                "url": reverse("reimbursements"),
+            }
+        )
+    return {"sentence": sentence, "tiles": tiles}
+
+
+def _year_so_far(ctx) -> dict:
+    """How the year is going: the adopted budget's year so far (finished
+    months; the books' closed months when there are any), money in, spending
+    and the reserve contribution against the budget, and the result with its
+    working (money in less spending less the reserve contribution)."""
+    from core.templatetags.portal import cents
+    from ledger import owner_finance
+
+    if not policy.can(ctx.user, "finance.view"):
+        return {}
+    bva = owner_finance.budget_vs_actual_ytd(ctx.today)
+    if bva.fiscal_year is None:
+        return {
+            "sentence": "No budget is adopted yet, so there is nothing to compare with.",
+            "tiles": [],
+        }
+    if (
+        bva.closed
+        and features.url_name_enabled("financial_statements", ctx.request)
+        and policy.can(ctx.user, "statements.view")
+    ):
+        detail = reverse("financial_statements")
+    else:
+        detail = reverse("budgets")
+
+    def total(kind, attr, reserve=False):
+        return sum(
+            getattr(line, attr)
+            for line in bva.lines
+            if line.kind == kind and (line.role == "reserve") == reserve
+        )
+
+    income = (total("income", "actual_ytd"), total("income", "budget_ytd"))
+    spend = (total("expense", "actual_ytd"), total("expense", "budget_ytd"))
+    reserve = (total("expense", "actual_ytd", True), total("expense", "budget_ytd", True))
+    result = tuple(income[i] - spend[i] - reserve[i] for i in (0, 1))
+    if not bva.closed_months:
+        when = f"The first month of fiscal year {bva.fiscal_year} has not ended yet."
+    else:
+        month = f"{bva.through:%B %Y}"
+        when = f"Fiscal year {bva.fiscal_year} through {month}" + (
+            " (closed months)." if bva.closed else " (months ended, not yet closed)."
+        )
+
+    def hint(pair):
+        diff = pair[0] - pair[1]
+        if not diff:
+            return f"On budget ({cents(pair[1])})"
+        return f"Budget {cents(pair[1])}: {cents(abs(diff))} {'over' if diff > 0 else 'under'}"
+
+    return {
+        "sentence": when,
+        "tiles": [
+            {
+                "label": "Money in so far",
+                "value": cents(income[0]),
+                "hint": hint(income),
+                "url": detail,
+            },
+            {
+                "label": "Spending so far",
+                "value": cents(spend[0]),
+                "hint": hint(spend),
+                "url": detail,
+            },
+            {
+                "label": "Set aside for the reserves",
+                "value": cents(reserve[0]),
+                "hint": hint(reserve),
+                "url": detail,
+            },
+        ],
+        "working": {
+            "income": income[0],
+            "spend": spend[0],
+            "reserve": reserve[0],
+            "result": result[0],
+            "budget_result": result[1],
+            "url": detail,
+        },
     }
 
 

@@ -374,11 +374,13 @@ def test_settings_tiles_do_not_repeat_setup_steps(client, w):
     client.force_login(w["board"])
     response = client.get(reverse("settings_hub"))
     names = [link["name"] for link in response.context["links"]]
-    assert "branding_settings" not in names and "community_settings" not in names
+    assert "branding_settings" not in names
+    # 0.53.0 WD-001: Community settings (every rule with its citation) is a tile.
+    assert "community_settings" in names
     html = response.content.decode()
     tiles = html.split('id="change-one-h"')[1] if 'id="change-one-h"' in html else ""
     assert "<strong>Branding</strong>" not in tiles
-    assert f'href="{reverse("community_settings")}"' in html  # one line under the steps
+    assert f'href="{reverse("community_settings")}"' in tiles
     # The sysadmin's plain Settings hub keeps Branding.
     client.force_login(w["sysadmin"])
     assert (

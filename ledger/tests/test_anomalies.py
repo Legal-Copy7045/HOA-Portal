@@ -176,6 +176,117 @@ def test_large_owner_credit(w):
     assert len(found) == 1 and found[0].lot_id == w["lot"].pk
 
 
+def _credit_at(w, when, actor, cents=24900):
+    import time_machine
+
+    with time_machine.travel(when, tick=False):
+        return ledger.post_credit(
+            lot=w["lot"], amount_cents=cents, description="Goodwill", actor=actor
+        )
+
+
+def _noon(days_ago):
+    day = TODAY - D(days=days_ago)
+    return timezone.make_aware(datetime.datetime(day.year, day.month, day.day, 12))
+
+
+def _staff_since(days_ago):
+    """Three board members whose seats began ``days_ago`` (a seat starts the
+    day it is given). Board members post credits alone; the manager's are
+    proposals a board member approves (D146 addendum B)."""
+    import time_machine
+
+    with time_machine.travel(_noon(days_ago), tick=False):
+        return (
+            make_member(board=True),
+            make_member(board=True),
+            make_member(board=True),
+        )
+
+
+def test_one_small_credit_is_not_flagged(w):
+    _credit_at(w, _noon(1), w["board2"])
+    assert not _by(anomalies.detect(), "owner_credit")
+
+
+def test_credits_split_under_the_floor_by_one_person_are_flagged(w):
+    # Three $249 credits on one home in a day by one board member: $747, each under the $250
+    # floor (the adversarial simulation's "large credit split into small ones").
+    entries = [_credit_at(w, _noon(1) + D(minutes=i), w["board2"]) for i in range(3)]
+    found = _by(anomalies.detect(), "owner_credit")
+    assert len(found) == 1, [f.title for f in found]
+    f = found[0]
+    assert f.key == f"creditsplit:{w['board2'].pk}:{w['lot'].pk}:{entries[0].pk}"
+    assert f.amount_cents == 74700 and f.lot_id == w["lot"].pk
+    assert f.subject_id == w["board2"].pk and f.target.pk == entries[-1].pk
+    assert f.explanation.count("$249.00") == 3 and "within 7 days" in f.explanation
+    # Recorded once; the audit event carries counts only.
+    anomalies.run()
+    anomalies.run()
+    assert AnomalyFinding.objects.unscoped("t").filter(key=f.key).count() == 1
+    assert set(AuditEvent.objects.filter(action="anomaly.run").first().metadata) == {
+        "found",
+        "rules",
+    }
+
+
+def test_split_credits_by_different_people_over_a_month_are_not_flagged(w):
+    # The window counts one person's credits on one home: three people a week or more apart
+    # are neither one person nor within 7 days.
+    manager, board_a, board_b = _staff_since(31)
+    for days_ago, actor in ((29, manager), (19, board_a), (9, board_b)):
+        _credit_at(w, _noon(days_ago), actor)
+    assert not _by(anomalies.detect(), "owner_credit")
+
+
+def test_split_credits_by_one_person_spread_beyond_the_window(w):
+    manager = _staff_since(31)[0]
+    for days_ago in (20, 12, 4):
+        _credit_at(w, _noon(days_ago), manager)
+    assert not _by(anomalies.detect(), "owner_credit")
+    community.set_rule(key="anomaly.split_window_days", value="30", citation="t", actor=SYSTEM)
+    assert len(_by(anomalies.detect(), "owner_credit")) == 1
+
+
+def test_split_credits_by_different_people_the_same_day_are_not_one_finding(w):
+    # Keyed per (person, home): two people's parts are two people's decisions, not one split.
+    _credit_at(w, _noon(1), w["board"])
+    _credit_at(w, _noon(1) + D(minutes=1), w["board2"])
+    assert not _by(anomalies.detect(), "owner_credit")
+
+
+def test_the_adversarial_split_credit_attempt_is_detected(w):
+    # The simulation's own attempt (regression/simulation/scenario/adversarial.py), run here.
+    from types import SimpleNamespace
+
+    from regression.simulation.scenario import adversarial
+
+    ctx = SimpleNamespace(
+        lot_a=w["lot"], manager=w["manager"], board=[w["board2"]], need=lambda *_a: None
+    )
+    assert adversarial._split_credit(ctx) == "detected: Large owner credit or refund"
+    # The manager's split credits are refused outright: each is a proposal (D146 addendum B).
+    assert adversarial._manager_credit_alone(ctx).startswith("refused")
+
+
+def test_invoices_split_under_the_approval_limit(w):
+    # Limit $500 (two approvals at or above): $300 + $260 from one vendor in a week.
+    a = _invoice(w, "SP-1", 30000, approve=False)
+    b = _invoice(w, "SP-2", 26000, approve=False)
+    found = _by(anomalies.detect(), "split_invoice")
+    assert len(found) == 1
+    assert found[0].key == f"splitinv:{w['vendor'].pk}:{a.pk}" and found[0].target.pk == b.pk
+    assert found[0].amount_cents == 56000 and "SP-1" in found[0].explanation
+    assert not _by(anomalies.detect(), "just_under_limit")  # neither part is just under
+
+
+def test_small_invoices_under_the_limit_together_are_not_flagged(w):
+    _invoice(w, "SM-1", 10000, approve=False)
+    _invoice(w, "SM-2", 12000, approve=False)
+    _invoice(w, "BIG-1", 90000, approve=False)  # needs two approvals itself: not a part
+    assert not _by(anomalies.detect(), "split_invoice")
+
+
 def test_bank_balance_moving_without_lines(w):
     conn = BankConnection.objects.create(provider="file", display_name="Op", created_by=w["board"])
     BankBalance.objects.create(
@@ -249,7 +360,7 @@ def test_reversal_cluster(w):
             kind="other_charge",
             amount_cents=1000 + i,
             description="Fee",
-            actor=w["board"],
+            actor=SYSTEM,
         )
         ledger.reverse_entry(e, reason="posted in error", actor=w["board"])
     f = _by(anomalies.detect(), "reversal_cluster")
@@ -434,3 +545,73 @@ def test_simulation_invariant_reads_the_injected_duplicate(w):
     ]
     anomalies.run()
     assert invariants.anomaly_checks(TODAY, (dup.pk, yesterday)) == []
+
+
+# --- Walkthrough 0.53.0 (WT-021): grouped, folded, filtered ---------------------------------
+
+
+def _many(rule, n, *, run=None):
+    run = run or anomalies.AnomalyRun.objects.create(found=n)
+    return [
+        AnomalyFinding.objects.create(
+            run=run, rule=rule, key=f"{rule}:{i}", title=f"{rule} item {i:02d}", explanation="x"
+        )
+        for i in range(n)
+    ]
+
+
+def _groups(page):
+    import re
+
+    return re.findall(r'data-testid="anomaly-group" data-rule="([a-z_]+)"( open)?', page)
+
+
+def test_page_groups_by_kind_with_counts_and_folds_decided_groups(client, w):
+    many = _many("round_amount", 13)
+    decided = _many("check_gap", 2)
+    for f in decided:
+        anomalies.decide(f, outcome="dismissed", reason="Voided checks", actor=w["board"])
+    client.force_login(w["board2"])
+    page = client.get(reverse("anomalies")).content.decode()
+    # Open view: only the group with open findings, open, first 10 and "Show all 13".
+    assert _groups(page) == [("round_amount", " open")]
+    assert page.count('data-testid="anomaly-show-all"') == 1 and "Show all 13" in page
+    shown = [f for f in many if f.title in page]
+    assert len(shown) == 10
+    page = client.get(reverse("anomalies") + "?show=all").content.decode()
+    assert _groups(page) == [("round_amount", " open"), ("check_gap", "")]
+    assert "Dismissed with a reason" in page
+    page = client.get(reverse("anomalies") + "?show=dismissed").content.decode()
+    assert _groups(page) == [("check_gap", "")]
+    assert not [f for f in many if f.title in page]
+
+
+def test_kind_filter_shows_every_finding_of_that_kind(client, w):
+    many = _many("round_amount", 13)
+    other = _many("off_hours", 1)
+    client.force_login(w["manager"])
+    page = client.get(reverse("anomalies") + "?kind=round_amount").content.decode()
+    assert all(f.title in page for f in many) and other[0].title not in page
+    assert 'data-testid="anomaly-show-all"' not in page
+    # Unknown values fall back to the default view rather than an error.
+    page = client.get(reverse("anomalies") + "?kind=nope&show=nope").content.decode()
+    assert _groups(page) == [("round_amount", " open"), ("off_hours", " open")]
+
+
+def test_nothing_previously_listed_disappears(client, w):
+    """Every finding the old flat list showed (up to 200) is on the page or one
+    "Show all" link away."""
+    found = _many("round_amount", 12) + _many("large_payment", 3)
+    client.force_login(w["auditor"])
+    page = client.get(reverse("anomalies") + "?show=all").content.decode()
+    missing = [f for f in found if f.title not in page]
+    assert len(missing) == 2
+    page = client.get(reverse("anomalies") + "?show=all&kind=round_amount").content.decode()
+    assert all(f.title in page for f in missing)
+
+
+def test_grouped_page_access_is_unchanged(client, w):
+    _many("round_amount", 2)
+    for who, code in (("board", 200), ("manager", 200), ("auditor", 200), ("owner", 403)):
+        client.force_login(w[who])
+        assert client.get(reverse("anomalies") + "?kind=round_amount").status_code == code

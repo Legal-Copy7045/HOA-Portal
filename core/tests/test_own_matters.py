@@ -360,7 +360,7 @@ def test_own_booking_is_another_board_members_to_confirm(client, w):
 
 def _charge(w, lot="lot"):
     return ledger.post_charge(
-        lot=w[lot], kind="other_charge", amount_cents=5000, description="Gate", actor=w["board2"]
+        lot=w[lot], kind="other_charge", amount_cents=5000, description="Gate", actor=SYSTEM
     )
 
 

@@ -114,18 +114,34 @@ def credit_cents(lot_id: int) -> int:
     return max(-balance(lot_id, account=CURRENT), 0)
 
 
+def processing_cents(lot_id: int) -> int:
+    """The account's one-time bank payments still processing (their base):
+    on its way, so counted like credit by the year-ahead limit."""
+    from payments import bank_status
+
+    return bank_status.one_time_processing_cents(lot_id)
+
+
 def typed_limit_cents(lot_id: int) -> int:
     """The most a typed one-time payment may be (owner, 2026-11-29: pay up to a
     year ahead): the balance due, or a year of dues less the credit already
-    on the account, whichever is more (BUG-005: prepaying cannot repeat
-    without end). What is not needed for open charges stays as credit and
-    pays future assessments as they are charged (the prepayment drawdown,
-    D30). 0 or less: nothing more can be paid online."""
-    return max(payable_cents(lot_id), year_ahead_cents() - credit_cents(lot_id))
+    on the account and less one-time bank payments still processing (0.53.0
+    full check: a second year ahead cannot be paid while the first clears),
+    whichever is more (BUG-005: prepaying cannot repeat without end). What
+    is not needed for open charges stays as credit and pays future
+    assessments as they are charged (the prepayment drawdown, D30). 0 or
+    less: nothing more can be paid online."""
+    return max(
+        payable_cents(lot_id),
+        year_ahead_cents() - credit_cents(lot_id) - processing_cents(lot_id),
+    )
 
 
 FULL_CREDIT_WORDS = (
     "Your account already has a year of credit; ask the board if you want to pay more."
+)
+ON_ITS_WAY_WORDS = (
+    "A bank payment already on its way covers a year ahead; ask the board if you want to pay more."
 )
 
 
@@ -140,10 +156,13 @@ def quote(user, lot, *, charge_ids=None, amount_cents=None) -> Quote:
     if amount_cents:
         year = year_ahead_cents()
         credit = credit_cents(lot.pk)
-        limit = max(due, year - credit)
+        on_its_way = processing_cents(lot.pk)
+        limit = max(due, year - credit - on_its_way)
         if limit <= 0:
             if credit > 0:
                 raise PaymentError(FULL_CREDIT_WORDS)
+            if on_its_way > 0:
+                raise PaymentError(ON_ITS_WAY_WORDS)
             raise PaymentError("Nothing is due on this account.")
         if amount_cents < MIN_CENTS:
             raise PaymentError(f"The smallest online payment is {format_cents(MIN_CENTS)}.")

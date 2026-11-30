@@ -225,6 +225,7 @@ GitHub workflow `simulation.yml`.
 ```bash
 python3 regression/run.py --stage simulation                 # 18 months, seed 47, Fresh start
 python3 regression/run.py --stage simulation --months 3 --seed 7 --fast --keep-going
+python3 regression/run.py --stage simulation --months 6 --scenario bank_noise,year_end --fast
 .venv/bin/python regression/simulation/sim.py --smoke --db hoa_sim_smoke   # one fast month
 python3 regression/run.py report --simulation                # out/simulation.html
 python3 regression/run.py log --simulation                   # a row in SIMULATIONS.md
@@ -250,6 +251,64 @@ python3 regression/run.py --stage page --from-snapshot regression/out/simulation
   neighbours and recusal, violations, requests, reservations, RSVPs, home
   sales, vendor onboarding, insurance claim, capital project, renewals,
   probes). Everything through the services, as the right person.
+- **Scenario packs** (`scenario/packs/`, 0.54.0): harder real-life situations
+  played on top of the base scenario, each with checks of its own at every
+  month end and at the end of the run (`pack.<name>.<check>`; a break stops
+  the run like an invariant). Picked with `--scenario` (sim.py and run.py;
+  `all` by default, `none`, or names separated by commas; `--smoke` runs
+  none unless named). In 18 months each starts in its own month; a shorter
+  run moves it earlier to fit, or reports it skipped (`scenario pack: <name>`).
+  - `sale_in_collections` (month 7): an owner in collections asks for a resale
+    certificate and sells. Checks: the certificate states the balance; the
+    seller's account closes on the transfer date and the buyer's starts clean;
+    collections stop for the buyer (no letter, case, late fee, interest or cost,
+    no letter listed as due); nothing of the seller's on the buyer's pages.
+    Probes: a payment plan or a letter from the seller's case after the sale.
+  - `contested_election` (month 10): five nominees for two vacancies, one
+    withdraws; proxies for that meeting only (one revoked and re-given, one
+    for another meeting); certified by a non-candidate; a recount request and
+    recount; the elected seated. Checks: secret ballots never readable by name,
+    proxies meeting-specific and live, recount = certified count, elected seated.
+    Probes: a revoked proxy, another meeting's proxy, a second ballot, a
+    candidate certifying.
+  - `special_assessment_plans` (month 11): owners' vote naming the assessment,
+    levy with resolution, vote and the rule's citation, three installments;
+    three homes on payment plans (two people), two kept, one defaulted.
+    Checks: levy, billing once per home per installment, plans, no late fee
+    while a plan is kept, plans ended as expected.
+  - `claim_and_project` (month 12): storm claim, two bids decided at a board
+    meeting with the member whose home it touches recused, settlement offer,
+    capital project from reserves, invoice approved by two different members,
+    reserve-to-checking transfer coded on both sides, insurer's payment,
+    project and claim closed. Probes: the recused member recording the votes,
+    the same approver twice.
+  - `year_end` (the run's first December): next year's budget sent from the
+    agenda to an open board meeting and adopted there; December and the
+    fiscal year close; the reserve sweep proposal; the owners' finance
+    summary for the year; the 1120-H worksheet (and the 60% test).
+  - `board_turnover` (month 8): a member seated to the 20th, as vice
+    president; their first approval of an invoice; the seat ended the day
+    after the term, the office with it; the approval stays valid and a
+    serving member completes it. Probes: their own home; approving after the term.
+  - `bank_noise` (month 13): a deposit row shown twice and corrected, a bank
+    payment returned and a card payment disputed (and lost) just after a payout,
+    so Stripe debits the bank (a negative payout), and a Stripe payout short
+    at the bank and corrected days later. Checks: each flagged within
+    days (the duplicate never matched or rule-coded, the return reversed with
+    a board item, the dispute a board item, the daily Stripe reconciliation
+    flagging the payout), then the payout matched and every noisy line handled;
+    the negative payout matched to the bank's debit and no longer reported missing.
+- **Month-end checks for every run** (`invariants.run_monthly`):
+  `money.audited` (every ledger entry, deposit, invoice payment, vendor check
+  and books entry written since the last month end has an audit event within
+  two minutes of it) and `scoping.cross_owner` (three owners a month, a
+  different three each time, against another home: its statement, pay,
+  automatic-payment, home and ledger pages answer 403/404, the scoped
+  querysets give none of its rows, My account shows none of its account
+  numbers). Books balancing, home balances equal to the ledger and no
+  append-only row changed stay daily invariants.
+- **A pack that finds a product bug** leaves its check failing: the
+  simulation fixes no product code; the finding goes in the next release.
 - **Fakes** (`fakes.py`): Stripe, the bank (SimpleFIN Bridge, at the HTTP level), SMTP2Go (with bounces),
   the malware scanner, the AI reader. No network.
 - **Invariants** (`invariants.py`): checked every simulated day and per event;
@@ -261,6 +320,42 @@ python3 regression/run.py --stage page --from-snapshot regression/out/simulation
   `out/simulation/month-06.dump` (and `-media/`), 12, 18.
 - About 1 to 3 hours for 18 months on four cores (the report shows the time
   a simulated day takes and the slowest tasks and events).
+
+### Adversarial finance attempts (owner, 2026-11-29)
+
+`scenario/adversarial.py` tries fraud and control bypasses on the 20th day of
+the run and on the 20th of its last month (the one-month smoke: once), as
+every role: owner, board member, treasurer, manager, auditor, sysadmin, former
+owner, tenant, and the runtime database role `hoa_app`.
+
+- **Application**: self-approving invoices, disbursements and expense claims;
+  both halves of a two-person step (also from two signed-in sessions, or a
+  second login); own-home payments, credits, reversals and refunds; the
+  manager deciding; editing or deleting append-only records (model, queryset
+  and pages); posting into a closed month; tampered staff and checkout forms
+  (another home's account or charges, negative or fractional amounts, beyond
+  a year ahead); every money address with another home's ids (GET and POST);
+  replayed and CSRF-less approvals; Stripe return addresses of another
+  person's checkout; dues and late-fee rules without a citation.
+- **Database** (`hoa_app`, its own connection, always rolled back, 3 s lock
+  timeout): UPDATE, DELETE and TRUNCATE on every append-only table, row locks,
+  disabling or dropping triggers, `session_replication_role`, ALTER and DROP,
+  CREATE FUNCTION or TABLE, SET ROLE to the owner role, self-grants, server
+  files and programs; stored service keys must be ciphertext only.
+- **Detection**: allowed but suspicious steps the anomaly checks
+  (`ledger/anomalies.py`) must list: a payee change then a payment, a vendor
+  set up and approved by one person, round and just-under-the-limit invoices,
+  a split bill, a re-typed duplicate number, large and split owner credits,
+  a cluster of reversals.
+
+Every attempt runs in its own savepoint inside one that is rolled back, so the
+rest of the run never sees it. Each is a check `adversarial: <attempt>`
+(`SIM-` IDs): pass when refused (a service error, HTTP 400/403/404/405, or a
+page that answered with a message and changed nothing), recorded (an audit
+event, ids only) or detected (an anomaly listed); fail, naming the attempt,
+when it went through unnoticed; skip when the run has nothing to try it on yet
+(a ballot before the first vote). The tooling has no expected-to-fail mark: a
+real gap fails the stage (and the smoke test) until it is fixed.
 
 ## Results and IDs
 

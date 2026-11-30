@@ -67,8 +67,11 @@ def months_between(first: datetime.date, last: datetime.date) -> list[str]:
 
 def fiscal_start_month() -> int:
     from community.models import CommunityProfile
+    from core import request_cache
 
-    return CommunityProfile.get().fiscal_year_start_month or 1
+    return request_cache.remember(
+        "fiscal_start_month", lambda: CommunityProfile.get().fiscal_year_start_month or 1
+    )
 
 
 def fiscal_year_of(day: datetime.date) -> int:
@@ -102,7 +105,15 @@ def _approved_reopens() -> set[int]:
 
 
 def standing_closes(kind: str = PeriodKind.MONTH) -> dict[str, PeriodClose]:
-    """period key -> its close, for every period closed now."""
+    """period key -> its close, for every period closed now (read once per
+    page, core.request_cache; a form sent, where a posting is checked
+    against the closed months, always reads it)."""
+    from core import request_cache
+
+    return dict(request_cache.remember(f"standing_closes.{kind}", lambda: _standing(kind)))
+
+
+def _standing(kind: str) -> dict[str, PeriodClose]:
     latest: dict[str, PeriodClose] = {}
     for close in PeriodClose.objects.filter(kind=kind).order_by("id"):
         latest[close.period] = close

@@ -1,0 +1,5 @@
+# Reversing an owner's charge takes a board member's approval (D146, 0.54.0). `match` runs over "<stage>:<check>".
+- feature: "Owner accounts → a home's account: the manager's Reverse on an owner charge (dues, special assessments, late fees, other charges, resale fees, interest, collection costs) becomes Propose reversal with a reason; a different board member approves (never the proposer, never on their own home; the manager never decides; alone in initial setup mode for a board member's own proposal with a fresh second factor) from the page, My items or Decisions waiting for you; refused and withdrawn proposals kept; the manager reverses alone only an entry they posted the same day (audited); board members reverse as before; payments, credits and returned bank payments unchanged; owners never see a proposal; append-only; audit ids only"
+  since: "0.54"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_charge_reversals\\.py::test_"]

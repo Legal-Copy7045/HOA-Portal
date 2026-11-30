@@ -463,3 +463,104 @@ def run_daily(
         _guard("reminders.vote_deadline", vote_reminders, today),
         _guard("anomaly.duplicate_flagged", anomaly_checks, today, injected_duplicate),
     ]
+
+
+# --- Every month (D102 scenario packs) -------------------------------------------------------
+
+# Money records and the column that dates them: every row needs an audit event
+# within MONEY_AUDIT_SECONDS of it (the service that wrote it audits in the same
+# step; a task that posts many rows writes at least one event then).
+MONEY_TABLES = (
+    ("ledger.LedgerEntry", "created_at"),
+    ("ledger.DepositBatch", "created_at"),
+    ("operations.InvoicePayment", "created_at"),
+    ("operations.VendorCheck", "created_at"),
+    ("ledger.GLEntry", "created_at"),
+)
+MONEY_AUDIT_SECONDS = 120
+
+
+class MoneyAuditWatch:
+    """``money.audited``: each money row written since the last month end has
+    an audit event at (about) the moment it was written."""
+
+    def __init__(self):
+        self.seen: dict[str, int] = {}
+
+    def start(self) -> None:
+        for path, _col in MONEY_TABLES:
+            model = apps.get_model(path)
+            self.seen[path] = (
+                model._base_manager.order_by("-pk").values_list("pk", flat=True).first() or 0
+            )
+
+    def check(self) -> list[str]:
+        out = []
+        for path, col in MONEY_TABLES:
+            model = apps.get_model(path)
+            table, pk = model._meta.db_table, model._meta.pk.column
+            since = self.seen.get(path, 0)
+            sql = (
+                f'SELECT t."{pk}" FROM "{table}" t WHERE t."{pk}" > %s '  # noqa: S608  # nosec B608 - our tables
+                "AND NOT EXISTS (SELECT 1 FROM audit_auditevent a WHERE a.occurred_at "
+                f'BETWEEN t."{col}" - make_interval(secs => %s) '
+                f'AND t."{col}" + make_interval(secs => %s)) ORDER BY 1'
+            )
+            with connection.cursor() as cur:
+                cur.execute(sql, [since, MONEY_AUDIT_SECONDS, MONEY_AUDIT_SECONDS])
+                rows = cur.fetchall()
+                cur.execute(f'SELECT coalesce(max("{pk}"), 0) FROM "{table}"')  # noqa: S608  # nosec B608
+                self.seen[path] = cur.fetchone()[0]
+            if rows:
+                ids = ", ".join(f"#{r[0]}" for r in rows[:10])
+                out.append(f"{path}: {len(rows)} row(s) with no audit event near them: {ids}")
+        return out
+
+
+def cross_owner_sample(today: datetime.date, homes: list) -> list[str]:
+    """``scoping.cross_owner``: a few owners, each against another home: its
+    pages answer 404 (or 403), and the scoped querysets give nothing of it.
+    ``homes`` are (login, own lot id, other lot id) triples."""
+    from django.urls import reverse
+
+    from community.models import Account, Lot
+    from ledger.models import CollectionCase, LedgerEntry, PaymentPlan, ResaleRequest
+    from regression.simulation.scenario.money import _client
+    from regression.simulation.scenario.packs import as_viewer
+
+    out = []
+    for user, _own, other in homes:
+        pages = {
+            "statement": reverse("my_statement_pdf", args=[other]),
+            "pay online": reverse("pay_online", args=[other]),
+            "automatic payments": reverse("autopay", args=[other]),
+            "home page": reverse("lot_detail", args=[other]),
+            "home ledger": reverse("lot_ledger", args=[other]),
+        }
+        with as_viewer():
+            c = _client(user)
+            for what, url in pages.items():
+                code = c.get(url).status_code
+                if code not in (403, 404):
+                    out.append(f"user #{user.pk}: another home's {what} answered {code}")
+            for model in (LedgerEntry, Account, CollectionCase, PaymentPlan, ResaleRequest):
+                if model.objects.for_user(user).filter(lot_id=other).exists():
+                    out.append(f"user #{user.pk} sees {model.__name__} rows of lot #{other}")
+            if Lot.objects.for_user(user).filter(pk=other).exists():
+                out.append(f"user #{user.pk} sees lot #{other}")
+            numbers = list(
+                Account.objects.unscoped("simulation")
+                .filter(lot_id=other)
+                .values_list("number", flat=True)
+            )
+            page = c.get(reverse("my_account")).content.decode(errors="replace")
+        if any(n and n in page for n in numbers):
+            out.append(f"user #{user.pk}: My account shows lot #{other}'s account number")
+    return out
+
+
+def run_monthly(today, money_watch: MoneyAuditWatch, sample) -> list[Result]:
+    return [
+        _guard("money.audited", money_watch.check),
+        _guard("scoping.cross_owner", cross_owner_sample, today, sample),
+    ]

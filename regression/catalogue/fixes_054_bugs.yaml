@@ -1,0 +1,29 @@
+# Fixes from the 0.54.0 bugs review (owner decisions 2026-11-30). `match` runs over "<stage>:<check>".
+- feature: "The manager's same-day reversal covers only a charge they typed one at a time (other charge, late fee, resale fee with no period); entries of a monthly run, special assessment installments, a month's late fees or interest the manager started are proposals for the board"
+  since: "0.54"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_charge_reversals\\.py::test_a_monthly_run_the_manager_posted_is_never_reversed_alone"]
+- feature: "A free-form other charge is a charge-back only (owner decision 2026-11-30): the Home account page no longer posts one for the manager or a single board member (the board keeps Post a late fee); the service refuses it outside an approved charge-back; fees priced by rule unchanged"
+  since: "0.54"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_ledger\\.py::test_a_free_form_other_charge_is_a_charge_back_never_one_person", "^simulation:adversarial: .*free-form cost"]
+- feature: "Getting started's autopay step shows what today's owners' account owes, never a former owner's balance or credit after a sale"
+  since: "0.54"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:community/tests/test_getting_started_flow\\.py::test_the_payments_step_owes_only_today_s_owners_account_after_a_sale"]
+- feature: "The manager's credit on an owner's account is a proposal (owner decision 2026-11-30): Propose a credit on the home's account page, a board member other than the proposer approves (never on their own home; alone in setup mode with a fresh second factor; the manager never decides) from the page, My items or Decisions waiting for you, and the approval posts the credit; refused and withdrawn kept; board members credit alone as before; payments, prepayments and system credits unchanged; owners never see a proposal; audit ids only"
+  since: "0.54"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_credit_proposals\\.py::test_", "^simulation:adversarial: the manager credits an owner's account alone"]
+- feature: "Reversing an owner charge directly while a proposal to reverse it waits closes the proposal in the same transaction (Reversed directly, audited with the reversal's id): it leaves My items and the home's page and can no longer be approved"
+  since: "0.54"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_charge_reversals\\.py::test_a_direct_reversal_closes_the_waiting_proposal"]
+- feature: "A charge-back on a former owner's (closed) account emails the people who were on that account, never the buyer; when none has an email address the board is told to send the notice another way (audited, ids only)"
+  since: "0.54"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_chargebacks\\.py::test_a_former_owner_s_account_emails_the_people_on_it_or_tells_the_board"]
+- feature: "A charge-back's supporting document is the board's only, as documented: the manager and the auditor read the charge-back without its file link and are refused the download (403); a board member downloads it; owners reach nothing"
+  since: "0.54"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_chargebacks\\.py::test_the_supporting_document_is_the_board_s_only"]

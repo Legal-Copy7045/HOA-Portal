@@ -30,6 +30,7 @@
     </div>
     <div class="bt-actions actions-row" data-testid="budget-actions">
       {% if prepare and can_manage %}<button type="submit" form="prepare{{ prepare.pk }}">Start FY{{ prepare.fiscal_year|add:1 }} budget</button>
+      {% elif t.from_history and can_manage %}<a class="btn" href="{% url 'budget_prepare_historic' t.from_history %}" data-testid="prepare-from-history">Start FY{{ t.year }} from the historic FY{{ t.from_history }} budget</a>
       {% elif can_draft %}<form method="post">{% csrf_token %}<input type="hidden" name="fiscal_year" value="{{ t.year }}"><button type="submit">Start an empty FY{{ t.year }} budget</button></form>{% endif %}
     </div>
   {% endif %}

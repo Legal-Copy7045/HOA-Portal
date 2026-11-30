@@ -3,14 +3,17 @@
 
     .venv/bin/python regression/simulation/sim.py [--months 18] [--seed 47]
         [--dataset fresh_start|blank] [--fast] [--start YYYY-MM-DD] [--keep-going]
-        [--db hoa_sim] [--smoke]
+        [--db hoa_sim] [--smoke] [--scenario all|none|<pack>[,<pack>...]]
 
 Creates (drops first) its own database, migrates it, seeds the dataset on the
 first simulated day and plays the community day by day (engine.py). Writes
 regression/out/simulation.json; `run.py report --simulation` renders the
 HTML. Exit status 1 when an invariant broke or an event crashed.
 ``--smoke`` is the quick check the unit test uses: one month, fewer events,
-no snapshots.
+no snapshots (and no scenario packs unless ``--scenario`` names some).
+``--scenario`` picks the scenario packs played on top of the base scenario
+(``scenario/packs/``): ``all`` (default), ``none``, or names separated by
+commas; a pack the run is too short for is reported as skipped.
 
 Guards (review fixes, 0.47.0): ``--months`` is 1 to 24 and ``--seed`` at
 most 9 digits (EXP-003); the database it drops and re-creates must be a
@@ -81,6 +84,25 @@ def database_problem(name: str, environ=None) -> str:
     return ""
 
 
+def pack_names():
+    """scenario/packs/names.py, read by its path: the scenario package needs
+    Django, which is not set up while the arguments are read."""
+    import importlib.util
+
+    path = Path(__file__).resolve().parent / "scenario" / "packs" / "names.py"
+    spec = importlib.util.spec_from_file_location("sim_pack_names", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def scenario_arg(value: str) -> tuple[str, ...]:
+    try:
+        return pack_names().parse(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+
+
 def parse(argv=None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     p.add_argument("--months", type=months_arg, default=os.environ.get("SIM_MONTHS", "18"))
@@ -96,6 +118,12 @@ def parse(argv=None) -> argparse.Namespace:
     p.add_argument("--db", default=os.environ.get("SIM_DB", DEFAULT_DB))
     p.add_argument("--days", type=int, default=0, help="stop after this many days")
     p.add_argument("--smoke", action="store_true", help="one month, fast, no snapshots")
+    p.add_argument(
+        "--scenario",
+        type=scenario_arg,
+        default=None,
+        help="scenario packs: all (default), none, or names separated by commas",
+    )
     p.add_argument(
         "--out", default="", help="results file (default regression/out/simulation.json)"
     )
@@ -126,6 +154,10 @@ def fresh_database(url: str, name: str) -> None:
 
 def main(argv=None) -> int:
     args = parse(argv)
+    if args.scenario is None:
+        args.scenario = scenario_arg(
+            "none" if args.smoke else os.environ.get("SIM_SCENARIO", "all")
+        )
     if args.smoke:
         args.months, args.fast = 1, True
     problem = database_problem(args.db)  # checked before DATABASE_URL is replaced
@@ -169,12 +201,14 @@ def main(argv=None) -> int:
         database=args.db,
         max_per_day=6 if args.fast else 24,
         days=args.days,
+        packs=args.scenario,
     )
     print(
         f"simulation: {options.months} month(s) from {options.start} (seed {options.seed}, "
         f"{options.dataset}{', fast' if options.fast else ''}) on database {args.db}",
         flush=True,
     )
+    print(f"scenario packs: {', '.join(options.packs) or 'none'}", flush=True)
     eng = engine.Engine(options, Scenario, log=lambda s: print(s, flush=True))
     try:
         run = eng.simulate()
@@ -191,7 +225,10 @@ def main(argv=None) -> int:
         + (f"; stopped at {data['stopped']}" if data["stopped"] else ""),
         flush=True,
     )
-    return 1 if data["failures"] or data["errors"] or data["outbound_blocked"] else 0
+    holes = [r for r in data.get("adversarial", []) if r["status"] == "fail"]
+    for r in holes:
+        print(f"adversarial attempt went through: {r['attempt']} ({r['role']})", flush=True)
+    return 1 if data["failures"] or data["errors"] or data["outbound_blocked"] or holes else 0
 
 
 if __name__ == "__main__":

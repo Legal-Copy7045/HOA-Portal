@@ -315,7 +315,8 @@ def test_progress_bar_and_sticky_actions(client, board):
     n = setup.number("arc")
     assert f'<progress max="{len(setup.STEPS)}" value="{n}"' in html
     assert 'class="setup-actions"' in html and "Skip for now" in html
-    assert "<fieldset" in html and "<legend>" in html
+    # Each group is a fieldset with its legend, folded under a summary line (WT-022).
+    assert "<fieldset" in html and "<legend" in html
 
 
 def test_records_are_append_only(board):

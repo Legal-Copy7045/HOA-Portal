@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% load portal %}{# Getting started, one step per screen (owner, 2026-11-30): phone-first, big buttons, plain words, Back / Skip for now / Continue as plain links and one form (works without scripts). The steps and whether each is done come from community.checklist (derived from what is recorded). #}
+{% block title %}Getting started · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="{% url 'help' %}">Help</a> / <a href="{% url 'getting_started' %}">Getting started</a></nav>
+  {% if step %}
+  <div class="page-head"><div><h1>Getting started</h1>
+    <p class="subtitle" data-testid="flow-progress">Step {{ number }} of {{ checklist.total }} · {{ checklist.done }} done</p></div></div>
+  <progress class="checklist-progress" max="{{ checklist.total }}" value="{{ number }}" aria-label="Step {{ number }} of {{ checklist.total }}">{{ number }} of {{ checklist.total }}</progress>
+  <section class="card flow-step" aria-labelledby="step-h" data-testid="flow-step-{{ step.key }}">
+    <h2 id="step-h">{{ step.title }}</h2>
+    {% if step.done %}<p><span class="status tone-success" data-testid="flow-step-done">{% icon "check" %} Done</span></p>{% endif %}
+    <p>{{ step.detail }}</p>
+    {% if payments %}<ul class="list" data-testid="flow-payments">{% for p in payments %}<li><div class="grow"><div class="title">{{ p.lot.label }}</div><div class="small muted">{% if p.owed %}You owe {{ p.owed|cents }} now.{% else %}Nothing is owed now.{% endif %}</div>
+      <div class="flow-actions"><a class="btn" href="{{ p.pay }}">Make a payment</a><a class="btn secondary" href="{{ p.monthly }}">Monthly auto-pay</a><a class="btn secondary" href="{{ p.annual }}">Annual auto-pay</a></div></div></li>{% endfor %}</ul>{% endif %}
+    {% if tour %}<ul class="tiles" data-testid="flow-tour">{% for t in tour %}<li><a class="tile" href="{{ t.url }}">{% icon t.icon %}<div><strong>{{ t.label }}</strong><span>{{ t.text }}</span></div></a></li>{% endfor %}</ul>{% endif %}
+    {% if step.key != "tour" %}<p class="flow-actions"><a class="btn{% if step.done %} secondary{% endif %}" href="{{ go_url }}" data-testid="flow-open">{{ step.link_label }}</a></p>
+    <p class="small muted">The page opens here in the portal; when you save there, you come back to this step.</p>{% endif %}
+  </section>
+  <nav class="flow-nav" aria-label="Steps">
+    <a class="btn secondary" href="{{ back_url }}" data-testid="flow-back">Back</a>
+    <a class="btn secondary" href="{{ skip_url }}" data-testid="flow-skip">Skip for now</a>
+    <form method="post" action="{% url 'getting_started_step' step.key %}" class="inline">{% csrf_token %}<button type="submit" name="action" value="continue" data-testid="flow-continue">{% if step.action and not step.done %}{{ step.action_label }}, continue{% else %}Continue{% endif %}</button></form>
+  </nav>
+  {% else %}
+  <div class="page-head"><div><h1>Getting started</h1>
+    <p class="subtitle" data-testid="flow-progress">{{ checklist.done }} of {{ checklist.total }} done</p></div></div>
+  <section class="card flow-step" data-testid="flow-end">
+    {% if waiting %}<h2>Nearly there</h2><p>You skipped {{ waiting|length }} step{{ waiting|length|pluralize }} for now. They stay on your dashboard card until done, and you can come back here any time from Help.</p>
+      <ul class="list">{% for s in waiting %}<li><a class="title" href="{% url 'getting_started_step' s.key %}">{% icon "arrow-right" %} {{ s.title }}</a></li>{% endfor %}</ul>
+    {% else %}<h2>You're all set</h2><p>Every step is done. Help has the answers when you need them.</p>{% endif %}
+    <div class="flow-actions"><a class="btn" href="{% url 'home' %}">Go to my dashboard</a><a class="btn secondary" href="{% url 'help' %}">Help</a></div>
+  </section>
+  {% endif %}
+{% endblock %}

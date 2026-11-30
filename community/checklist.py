@@ -58,10 +58,17 @@ class Step:
 
 def _marks(user) -> set[tuple[str, str]]:
     from community.models import HelpMark
+    from core import request_cache
 
     if not getattr(user, "is_authenticated", False):
         return set()
-    return set(HelpMark.objects.filter(user=user).values_list("kind", "key"))
+    # This login's marks, read once per page (core.request_cache).
+    return set(
+        request_cache.remember(
+            f"checklist.marks.{user.pk}",
+            lambda: frozenset(HelpMark.objects.filter(user=user).values_list("kind", "key")),
+        )
+    )
 
 
 def mark(user, kind: str, key: str = "") -> bool:
@@ -144,6 +151,8 @@ def steps(user, request=None) -> list[Step]:
     roles = policy.roles_for(user)
     g = roles.groups
     if not g & policy.RESIDENTS:
+        if policy.SYSADMIN in g:
+            return _sysadmin_steps(user, _marks(user), request)
         return []
     marks = _marks(user)
     profile = _profile(roles)
@@ -195,24 +204,59 @@ def steps(user, request=None) -> list[Step]:
                     in_my_items=due,
                 )
             )
+    if policy.can(user, "lot.view_own") and roles.account_lot_ids:
+        # Owner, 2026-11-30: check the home's page (its address, co-owners and
+        # contacts) and know how to add an authorized contact.
+        out.append(
+            Step(
+                "home",
+                "Check your home's details",
+                "Your home's address and the people on its account: co-owners and contacts. "
+                "An owner can add someone they trust as an authorized contact on My home.",
+                reverse("my_lot"),
+                (K.CONFIRMED, "home") in marks,
+                "My home",
+                action="confirm_home",
+                action_label="These are right",
+            )
+        )
+    autopay = _autopay_step(user, roles, marks, request)
+    if autopay:
+        out.append(autopay)
     if g & policy.ACCOUNT_VIEWERS:
         on = profile is None or profile.statement_emails
         out.append(
             Step(
                 "statements",
-                "Decide about the monthly statement email",
+                "Choose how the portal emails you",
                 term_text(
-                    "When the month's {term} is posted you get an email with the amount due "
-                    "and the statement. "
+                    "Updates one by one as they happen, or one weekly summary; and the "
+                    "monthly statement email when the month's {term} is posted (it is "
                 )
-                + ("It is on." if on else "It is off."),
+                + ("on)." if on else "off)."),
                 reverse("my_profile") + "#choices",
                 (K.CONFIRMED, "statements") in marks
                 or not on
                 or _audited(user, ("profile.updated",), has_key="in_directory"),
-                "Statement email",
+                "Email choices",
                 action="confirm_statements",
-                action_label="Keep it on" if on else "Keep it off",
+                action_label="Keep these",
+            )
+        )
+    else:
+        # Tenants and others without an account (owner, 2026-11-30): the same
+        # choice of updates one by one or a weekly summary, without statements.
+        out.append(
+            Step(
+                "notifications",
+                "Choose how the portal emails you",
+                "Updates one by one as they happen, or one weekly summary.",
+                reverse("my_profile") + "#choices",
+                (K.CONFIRMED, "notifications") in marks
+                or _audited(user, ("profile.updated",), has_key="in_directory"),
+                "Email choices",
+                action="confirm_notifications",
+                action_label="Keep these",
             )
         )
     if policy.can(user, "sms.opt_in") and features.enabled("sms", request):
@@ -229,9 +273,6 @@ def steps(user, request=None) -> list[Step]:
                 optional=True,
             )
         )
-    autopay = _autopay_step(user, roles, marks, request)
-    if autopay:
-        out.append(autopay)
     if policy.can(user, "document.view_owner"):
         out.append(
             Step(
@@ -270,7 +311,145 @@ def steps(user, request=None) -> list[Step]:
             "Ask the board",
         )
     )
+    if policy.BOARD in g:
+        out.extend(_board_steps(user, marks))
+    out.append(
+        Step(
+            "tour",
+            "Where things are",
+            "Four places you will use most: My account, requests to the board, voting and "
+            "documents.",
+            reverse("help") + "#whats-where",
+            (K.OPENED, "tour") in marks,
+            "Help",
+            action="seen_tour",
+            action_label="Got it",
+        )
+    )
     return out
+
+
+def _board_steps(user, marks) -> list[Step]:
+    """A board member's extra steps (owner, 2026-11-30): what the seat lets
+    them do, My items, and Decisions waiting for you. Each is done once they
+    open it from the flow or say they have seen it."""
+    from community.models import HelpMark
+
+    K = HelpMark.Kind
+    role_url = (
+        reverse("role_map") if policy.can(user, "rolemap.view") else reverse("who_can_do_what")
+    )
+    return [
+        Step(
+            "board_role",
+            "Your role on the board",
+            "What a board member can do here, and what always needs a second board member.",
+            role_url,
+            (K.OPENED, "board_role") in marks,
+            "Who can do what",
+            action="seen_board_role",
+            action_label="Got it",
+        ),
+        Step(
+            "board_items",
+            "My items",
+            "Everything waiting on you, at home and on the board, in one list.",
+            reverse("my_items"),
+            (K.OPENED, "board_items") in marks,
+            "My items",
+            action="seen_board_items",
+            action_label="Got it",
+        ),
+        Step(
+            "board_decisions",
+            "Decisions waiting for you",
+            "Approvals and votes of the board in one place, many with one passkey check.",
+            reverse("decisions"),
+            (K.OPENED, "board_decisions") in marks,
+            "Decisions waiting for you",
+            action="seen_board_decisions",
+            action_label="Got it",
+        ),
+    ]
+
+
+def _holds_role_for(user, perm, request=None) -> bool:
+    """Whether ``user``'s roles carry ``perm``, read from the permission map
+    without asking ``policy.can`` for it: these steps are only links (each
+    page checks its own permission), so the dashboard, Help and Welcome
+    never check an operations permission themselves (D97: they stay
+    ordinary pages, also for the switched sysadmin persona, whose links to
+    operations pages are left out)."""
+    from core import demo_mode
+
+    if policy.refused_while_switched(perm) and demo_mode.switched(request):
+        return False
+    return bool(policy.PERMISSIONS[perm] & policy.roles_for(user).groups)
+
+
+def _sysadmin_steps(user, marks, request=None) -> list[Step]:
+    """The sysadmin's setup checklist (owner, 2026-11-30), instead of the
+    residents' steps: a backup sign-in method (derived), then the pages that
+    keep the portal running, each done once opened from here or said seen."""
+    from community.models import HelpMark
+
+    K = HelpMark.Kind
+    strong = _strong_methods(user)
+    out = [
+        Step(
+            "signin",
+            "Add a backup sign-in method",
+            "A second passkey (on another phone or computer) or an authenticator app, so "
+            "losing one device never locks you out.",
+            reverse("mfa_index"),
+            strong >= 2,
+            "Sign-in and security",
+            in_my_items=strong == 1,
+        )
+    ]
+    for key, title, detail, name, perm in (
+        (
+            "sys_status",
+            "Check System status",
+            "The health checks, backups and email delivery at a glance.",
+            "system_status",
+            "system.view_status",
+        ),
+        (
+            "sys_keys",
+            "Keys and connections",
+            "Where the email, payment and other service keys are entered, tested and replaced.",
+            "keys_connections",
+            "system.manage_keys",
+        ),
+        (
+            "sys_tasks",
+            "Server tasks",
+            "Backups, restore drills, updates and other server work.",
+            "server_tasks",
+            "system.view_tasks",
+        ),
+    ):
+        if _holds_role_for(user, perm, request):
+            out.append(
+                Step(
+                    key,
+                    title,
+                    detail,
+                    reverse(name),
+                    (K.OPENED, key) in marks,
+                    title,
+                    action=f"seen_{key}",
+                    action_label="Got it",
+                )
+            )
+    return out
+
+
+# Steps whose button only says "seen" (an OPENED mark of this login).
+SEEN = frozenset(
+    {"tour", "board_role", "board_items", "board_decisions", "sys_status", "sys_keys", "sys_tasks"}
+)
 
 
 def _has_asked(user) -> bool:
@@ -356,7 +535,15 @@ def for_user(user, request=None) -> Checklist | None:
 
 
 def for_dashboard(user, request=None) -> Checklist | None:
-    """The dashboard card: within the window, not hidden, not complete."""
+    """The dashboard card: within the window, not hidden, not complete. Once
+    per page: the dashboard and My items both ask (core.request_cache)."""
+    from core import request_cache
+
+    key = f"checklist.dashboard.{getattr(user, 'pk', None)}"
+    return request_cache.remember(key, lambda: _for_dashboard(user, request))
+
+
+def _for_dashboard(user, request=None) -> Checklist | None:
     if not enabled_for(user, request) or not in_window(user):
         return None
     from community.models import HelpMark
@@ -408,6 +595,12 @@ def act(user, action: str, request=None) -> str | None:
         mark(user, K.CONFIRMED, "contact")
     elif action == "confirm_statements":
         mark(user, K.CONFIRMED, "statements")
+    elif action == "confirm_notifications":
+        mark(user, K.CONFIRMED, "notifications")
+    elif action == "confirm_home":
+        mark(user, K.CONFIRMED, "home")
+    elif action.startswith("seen_") and action[len("seen_") :] in SEEN:
+        mark(user, K.OPENED, action[len("seen_") :])
     elif action == "open_board":
         mark(user, K.OPENED, "board")
         return reverse(OPENABLE["board"])
@@ -419,3 +612,97 @@ def act(user, action: str, request=None) -> str | None:
     else:
         raise ValueError("Unknown step.")
     return None
+
+
+# --- The guided flow (owner, 2026-11-30) -----------------------------------------------------
+#
+# One step per screen over the same steps: "Step 2 of 6", Back / Skip for now
+# / Continue, started once after the first sign-in and resumable from Help and
+# the dashboard card. Nothing is stored for the flow itself: what is done is
+# the steps' own derived state, a skipped step simply stays waiting (and on
+# the card). Opening a step's page from the flow remembers where to come back
+# to in the session (a path built here, never typed in); a page that saves
+# returns there (``flow_return``).
+
+FLOW_SESSION = "getting_started_return"
+
+
+def flow_prefix() -> str:
+    return reverse("getting_started_flow")
+
+
+def safe_flow_url(url: str | None, request) -> str | None:
+    """``url`` when it is a local address of the flow itself, else None:
+    a ``?next=`` never sends anyone off the site or anywhere else."""
+    from django.utils.http import url_has_allowed_host_and_scheme
+
+    if not url or not isinstance(url, str) or "\\" in url:
+        return None
+    if not url_has_allowed_host_and_scheme(
+        url, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        return None
+    if not url.startswith(flow_prefix()) or url.startswith("//"):
+        return None
+    return url
+
+
+def remember_return(request, url: str) -> None:
+    session = getattr(request, "session", None)
+    if session is not None:
+        session[FLOW_SESSION] = url
+
+
+def forget_return(request) -> None:
+    session = getattr(request, "session", None)
+    if session is not None:
+        session.pop(FLOW_SESSION, None)
+
+
+def flow_return(request) -> str | None:
+    """Where a saved page goes back to in the flow: a valid ``next`` in the
+    form or address, else the step remembered when the page was opened from
+    the flow. Used once (the reminder is cleared)."""
+    if request is None:
+        return None
+    nxt = request.POST.get("next") if request.method == "POST" else None
+    nxt = safe_flow_url(nxt or request.GET.get("next"), request)
+    session = getattr(request, "session", None)
+    remembered = safe_flow_url(session.get(FLOW_SESSION) if session is not None else None, request)
+    target = nxt or remembered
+    if target:
+        forget_return(request)
+    return target
+
+
+def with_next(url: str, next_url: str) -> str:
+    """``url`` with ``?next=`` added before any #fragment."""
+    from django.utils.http import urlencode
+
+    base, sep, fragment = url.partition("#")
+    joiner = "&" if "?" in base else "?"
+    return f"{base}{joiner}{urlencode({'next': next_url})}{sep}{fragment}"
+
+
+def step_url(key: str) -> str:
+    return reverse("getting_started_step", args=[key])
+
+
+def position(found: Checklist, key: str) -> int | None:
+    for n, s in enumerate(found.steps):
+        if s.key == key:
+            return n
+    return None
+
+
+def next_waiting(found: Checklist, after: int) -> Step | None:
+    """The next step not yet done after index ``after`` (done ones are passed)."""
+    return next((s for s in found.steps[after + 1 :] if not s.done), None)
+
+
+def previous(found: Checklist, before: int) -> Step | None:
+    return found.steps[before - 1] if before > 0 else None
+
+
+def first_waiting(found: Checklist) -> Step | None:
+    return next((s for s in found.steps if not s.done), None)

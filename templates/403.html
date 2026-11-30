@@ -1,10 +1,12 @@
 {% extends "base.html" %}
-{% load portal %}{# Refused pages keep the portal layout and a way back (WT-048). Never says why in detail. #}
+{% load portal %}{# Refused pages keep the portal layout and a way back (WT-048). Never says why in detail: only who may open the page (WD-003, from core.policy's table). #}
 {% block title %}No access · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
+  {% who_can exception as who %}
   <section class="error-page" data-testid="error-403">
     <h1>You don't have access to this page</h1>
+    {% if who %}<p data-testid="who-can">This page is for {{ who }}.</p>{% endif %}
     <p>Your sign-in doesn't include this part of the portal. If you think it should, ask the board.</p>
-    <p class="form-actions"><a class="btn" href="{% url 'home' %}">{% icon "home" %} Go to the dashboard</a></p>
+    <p class="form-actions"><a class="btn" href="{% url 'home' %}">{% icon "home" %} Back to the dashboard</a></p>
   </section>
 {% endblock %}

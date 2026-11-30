@@ -1,0 +1,12 @@
+# Owner pages (owner, 2026-11-30): Budget and money as one page, Help as the
+# one guidance entry, and Getting started one step per screen.
+# `match` runs over "<stage>:<check>".
+- feature: "Budget and money: one owners' page (menu label = heading) with the year selector, the budget with actual so far per line, the reserves, the annual accounting and Where our money stands (tiles, the operating result's working, charts, spending by category, the reserve over time, year by year); every figure of both old pages for an owner, never how many homes are paid up or the board's working links, nothing about another home; each part follows its own feature and the page is off only with all four off; /community/money/ forwards permanently keeping ?fy="
+  since: "0.54"
+  match: ["^unit:ledger/tests/test_budget_and_money\\.py::"]
+- feature: "Help is the one guidance entry in every resident role's menu: Getting started, Welcome, the FAQ (while on) and Who can do what are its first tiles, at their old addresses, with Help current there; About the community no longer lists the FAQ; Pages search finds them"
+  since: "0.54"
+  match: ["^unit:community/tests/test_getting_started_flow\\.py::test_help_is_the_only_guidance_entry", "^unit:community/tests/test_getting_started_flow\\.py::test_the_faq_tile_follows", "^unit:community/tests/test_getting_started_flow\\.py::test_pages_search_finds"]
+- feature: "Getting started one step per screen (Step N of M, Back / Skip for now / Continue, plain HTML, 48px buttons, full width on a phone): once after the first sign-in, resumable from Help and the dashboard card Finish setting up (n of m done, Dismiss); steps by role and derived from what is recorded (board members their role, My items and Decisions waiting; a sysadmin the sysadmin setup checklist); the payments step shows what is owed with Make a Payment's three options; a step's page returns to the flow when saved, and a next= is followed only to the flow itself"
+  since: "0.54"
+  match: ["^unit:community/tests/test_getting_started_flow\\.py::", "^unit:community/tests/test_owner_help\\.py::"]

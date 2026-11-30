@@ -50,7 +50,9 @@
 
     {% if rule_groups %}<p class="small muted">Each setting shows where it usually comes from, what Pennsylvania law says and an example. Leave a value empty to keep the default shown in grey. Money is entered in dollars.</p>{% endif %}
     {% for group in rule_groups %}
-      <fieldset class="card setup-group"><legend><h2>{{ group.title }}</h2></legend>
+      {# WT-022: one summary line per group (name, current values, Change); a group with a problem starts open. Folded fields are still in the form. #}
+      <details class="card setup-group collapsible setup-fold" data-testid="setup-group"{% if group.open %} open{% endif %}><summary><h2>{{ group.title }}</h2>{% if group.attention %}<span class="status tone-warning" data-testid="setup-group-attention">{{ group.attention }} to check</span>{% endif %}<span class="summary-edit">Change</span><span class="setup-fold-values small muted">{{ group.summary }}</span></summary>
+      <fieldset class="setup-fold-body"><legend class="sr-only">{{ group.title }}</legend>
         {% for r in group.rules %}<div class="setup-rule" id="rule-{{ r.spec.key }}">
           <p class="setup-flags">{% if r.needs_attention %}<span class="status tone-warning">Needs a value or citation</span>{% elif r.origin == "pa_law" %}<span class="status tone-info">PA law fallback</span>{% elif r.origin == "default" %}<span class="status tone-neutral">Default</span>{% endif %}{% if r.changed %} <span class="status tone-info">Changed since the last setup</span>{% endif %}</p>
           {% include "community/setup/_field.html" with f=r.value suffix=r.suffix %}
@@ -62,7 +64,7 @@
           {% include "community/setup/_field.html" with f=r.citation %}
           {% if r.proposal %}{% include "community/setup/_proposal.html" with p=r.proposal %}{% endif %}
         </div>{% endfor %}
-      </fieldset>
+      </fieldset></details>
     {% endfor %}
     {% if step.kind == "rules" and not rule_groups and not feature_rows %}<section class="card"><p class="muted">No settings in this step yet.</p></section>{% endif %}
 
@@ -93,18 +95,21 @@
           <li><div class="grow"><div class="title">Stripe</div><div class="small muted">{% if server.stripe.available %}Set up ({{ server.stripe.mode_label }}).{% else %}Not set up: a sysadmin enters it on System status, Keys and connections. Takes about 5 minutes.{% if server.stripe.problem %} {{ server.stripe.problem }}{% endif %}{% endif %}</div></div><span class="status tone-{% if server.stripe.available %}success{% else %}warning{% endif %}">{% if server.stripe.available %}Ready{% else %}Not set up{% endif %}</span></li>
           <li><div class="grow"><div class="title">Bank feed (SimpleFIN Bridge)</div><div class="small muted">{% if server.simplefin %}Set up.{% else %}Not set up: a sysadmin pastes a SimpleFIN Setup Token on System status, Keys and connections (a board member approves it). Statement files (CSV, Excel, OFX, PDF) work without it.{% endif %}</div></div><span class="status tone-{% if server.simplefin %}success{% else %}neutral{% endif %}">{% if server.simplefin %}Ready{% else %}Not set up{% endif %}</span></li>
         </ul>
-        <p class="small muted">A sysadmin enters these keys on System status, Keys and connections; a board member approves each change.</p>
+        <p class="small muted">A sysadmin enters these keys on System status, Keys and connections. Stripe's first keys and switching live payments on are one sysadmin's step, the board told; a change of Stripe keys in use needs another board member to confirm it in person. SimpleFIN changes need a second board member. <a href="{% url 'keys_connections' %}">Keys and connections</a> explains the rule for each service.</p>
       </section>
     {% endif %}
 
-    {% if feature_rows %}
-      <fieldset class="card setup-group"><legend><h2>{% if step.kind == "features" %}Optional features{% else %}Switches{% endif %}</h2></legend>
-        <ul class="list setup-features">{% for row in feature_rows %}<li>
+    {% if feature_groups %}{% if step.kind == "features" %}<h2 class="setup-section-title">Optional features</h2>{% endif %}
+    {% for group in feature_groups %}
+      {# WT-022: one summary line per group of switches; tap to change. #}
+      <details class="card setup-group collapsible setup-fold" data-testid="setup-features-group"><summary><h2>{{ group.title }}</h2><span class="badge">{{ group.on }} of {{ group.rows|length }} on</span><span class="summary-edit">Change</span><span class="setup-fold-values small muted">{{ group.summary }}</span></summary>
+      <fieldset class="setup-fold-body"><legend class="sr-only">{{ group.title }}</legend>
+        <ul class="list setup-features">{% for row in group.rows %}<li>
           <label class="choice" for="feature-{{ row.feature.key }}"><input type="checkbox" id="feature-{{ row.feature.key }}" name="feature__{{ row.feature.key }}" value="on"{% if row.on %} checked{% endif %} aria-describedby="feature-{{ row.feature.key }}-text"> {{ row.feature.label }}</label>
           <div class="small muted" id="feature-{{ row.feature.key }}-text">{{ row.feature.description }}{% if row.is_default %} · default ({% if row.feature.default %}on{% else %}off{% endif %}){% endif %}{% if row.changed %} · <span class="status tone-info">Changed since the last setup</span>{% endif %}</div>
         </li>{% endfor %}</ul>
-      </fieldset>
-    {% endif %}
+      </fieldset></details>
+    {% endfor %}{% endif %}
 
     {% if step.kind == "security" %}{% include "core/_security_step.html" %}{% endif %}
     {% if step.kind == "people" %}
@@ -145,7 +150,7 @@
         <ul class="list">{% for k in key_services %}
           <li data-key-service="{{ k.key }}"><div class="grow"><div class="title">{{ k.label }}</div><div class="small muted">{% if k.unreadable %}Saved but can't be read: a sysadmin enters it again.{% elif k.configured %}Configured{% if k.in_portal %} on Keys and connections{% else %} on the server{% endif %}.{% else %}Not configured: a sysadmin enters it on System status, Keys and connections.{% endif %}{% if k.pending %} A change is waiting for a board member's approval.{% endif %}</div></div><span class="status tone-{% if k.unreadable %}danger{% elif k.configured %}success{% else %}neutral{% endif %}">{% if k.configured and not k.unreadable %}Configured{% else %}Not configured{% endif %}</span></li>{% endfor %}
         </ul>
-        <p class="small muted">Keys are entered by a sysadmin (with a fresh passkey check), tested, stored encrypted and never shown here. Stripe and bank changes then wait for a board member's approval.</p>
+        <p class="small muted">Keys are entered by a sysadmin (with a fresh passkey check), tested, stored encrypted and never shown here. SimpleFIN changes and a change of Stripe keys in use need another board member; email, AI, the seal certificate and the other keys need one at High and give the board 24 hours' notice at Medium and Low. <a href="{% url 'keys_connections' %}">Keys and connections</a> explains the rule for each service.</p>
       </section>
     {% endif %}
     {% if step.kind == "server" %}

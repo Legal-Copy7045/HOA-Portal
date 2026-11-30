@@ -926,6 +926,7 @@ for _key in (
     "anomaly.round_amount_cents",
     "anomaly.just_under_percent",
     "anomaly.owner_credit_cents",
+    "anomaly.split_window_days",
     "anomaly.business_hours_start",
     "anomaly.business_hours_end",
     "anomaly.unusual_actor_days",

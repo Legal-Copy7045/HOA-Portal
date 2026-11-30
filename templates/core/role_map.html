@@ -20,13 +20,15 @@
   </form>
 
   <div id="results">
-  {# Phone: one role at a time. #}
+  {# Phone (WT-024, 0.54.0): one folded section per role; the chosen role, else your own, starts open. #}
   <section class="rm-phone" aria-label="One role at a time">
-    <nav class="filters" aria-label="Role" data-testid="rm-role-chips">{% for c in phone.columns %}<a href="?role={{ c.key }}{% if phone.area %}&amp;area={{ phone.area|urlencode }}{% endif %}{% if phone.query %}&amp;q={{ phone.query|urlencode }}{% endif %}#results"{% if c.key == phone_role %} aria-current="true"{% endif %}>{{ c.label }}</a>{% endfor %}</nav>
-    <h2>What a {{ phone.role_label|lower }} can do</h2>
-    {% for a in phone.areas %}<section class="card"><h3>{{ a.name }}</h3>
-      <ul class="list">{% for r in a.rows %}{% for cell in r.cells %}{% if cell.role == phone_role %}<li><div class="grow"><span class="title">{% icon "check-circle" %} {{ r.label }}</span>{% for n in cell.notes %}<div class="small muted" title="{{ n.long }}">{{ n.short }}</div>{% endfor %}</div></li>{% endif %}{% endfor %}{% endfor %}</ul>
-    </section>{% empty %}<section class="card">{% include "partials/empty.html" with icon="search" title="Nothing matches" %}</section>{% endfor %}
+    {% for r in per_role %}<details class="panel rm-role" id="role-{{ r.key }}" data-testid="rm-role-section" data-role="{{ r.key }}"{% if r.open %} open{% endif %}>
+      <summary><span class="grow">{{ r.label }}</span><span class="badge">{{ r.count }} action{{ r.count|pluralize }}</span></summary>
+      <div class="panel-body">{% if r.blurb %}<p class="small muted">{{ r.blurb }}</p>{% endif %}
+      {% for a in r.areas %}<h3>{{ a.name }}</h3>
+        <ul class="list">{% for row in a.rows %}{% for cell in row.cells %}{% if cell.role == r.key %}<li><div class="grow"><span class="title">{% icon "check-circle" %} {{ row.label }}</span>{% for n in cell.notes %}<div class="small muted" title="{{ n.long }}">{{ n.short }}</div>{% endfor %}</div></li>{% endif %}{% endfor %}{% endfor %}</ul>
+      {% empty %}{% include "partials/empty.html" with icon="search" title="Nothing matches" %}{% endfor %}</div>
+    </details>{% endfor %}
   </section>
 
   {# Desktop: the whole map. #}
@@ -43,7 +45,7 @@
   </section>
   </div>
 
-  {% if rules %}<section class="card" id="extra-rules" aria-labelledby="rules-h"><h2 id="rules-h">Rules that apply on top of the map</h2>
+  {% if rules %}<details class="panel" id="extra-rules" data-testid="rm-extra-rules"><summary id="rules-h">Rules that apply on top of the map</summary><div class="panel-body">
     <p>{{ rules.offices }}</p>
     <p>{{ rules.manager }}</p>
     <h3>Never your own matter</h3>
@@ -57,5 +59,5 @@
     <p class="small">{{ rules.fresh|join:" · " }}. A password or an emailed code never counts.</p>
     <h3>Former owners</h3>
     <p class="small">Read only: {{ rules.former|join:", " }}. Any change they try is refused.</p>
-  </section>{% endif %}
+  </div></details>{% endif %}
 {% endblock %}

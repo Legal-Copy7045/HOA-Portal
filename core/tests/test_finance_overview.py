@@ -88,7 +88,9 @@ def test_finance_menu_is_short_and_more_finance_is_gone(client, board):
         current = [i["label"] for i in _entries(response).values() if i["current"]]
         assert current == ["Finance overview"], name
         crumbs = response.content.decode().split('aria-label="Breadcrumb">')[1].split("</nav>")[0]
-        assert f'href="{reverse("finance_overview")}"' in crumbs, name
+        # 0.53.0 WD-016: a resale certificate's breadcrumb is Homes and owners.
+        parent = "lot_list" if name == "resales" else "finance_overview"
+        assert f'href="{reverse(parent)}"' in crumbs, name
 
 
 def test_overview_is_role_scoped(client, board):

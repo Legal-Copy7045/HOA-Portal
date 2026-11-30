@@ -40,7 +40,7 @@ def w():
 def test_two_arc_requests_to_decide_show_2(client, w):
     client.force_login(w["reviewer"])
     html = client.get(reverse("home")).content.decode()
-    assert _bubble(html, "Architectural review") == 2
+    assert _bubble(html, "ARC review queue") == 2
     assert _bubble(html, "My items") >= 2
 
 
@@ -58,7 +58,7 @@ def test_owner_gets_bubbles_for_their_own_notices_only(client, w):
     client.force_login(w["owner_a"])
     html = client.get(reverse("home")).content.decode()
     assert _bubble(html, "My violations") == 1
-    assert "Architectural review<" not in html  # no board entries, so no board counts
+    assert "ARC review queue<" not in html  # no board entries, so no board counts
 
 
 def test_no_bubble_when_nothing_is_waiting(client, w):

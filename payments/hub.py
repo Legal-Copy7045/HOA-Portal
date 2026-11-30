@@ -81,7 +81,9 @@ def panel(request, lot, *, option: str = "", autopay_info=None, **state) -> dict
         "due_cents": due,
         "limit_cents": flow.typed_limit_cents(lot.pk),
         "credit_cents": flow.credit_cents(lot.pk),
+        "processing_cents": flow.processing_cents(lot.pk),
         "full_credit_words": flow.FULL_CREDIT_WORDS,
+        "on_its_way_words": flow.ON_ITS_WAY_WORDS,
         "autopay": info,
         "buttons": [
             {"option": o, "label": _button(o, info), "url": option_url(lot.pk, o)}

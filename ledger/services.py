@@ -19,13 +19,14 @@ from community.terms import charge_term, term_text
 from core import conflicts, pdf
 from core.locks import lock
 from core.money import format_cents
-from core.policy import SYSTEM, require
+from core.policy import SYSTEM, can, require
 from core.scoping import internal, system_access
 from core.site_name import short_name
 from core.workflow import Stages, Transition, Workflow, outcome, stage
 from ledger import accounts
 from ledger.accounts import ALL, CURRENT, MOVED_AWAY, account_q
 from ledger.models import (
+    CHARGE_KINDS,
     Budget,
     BudgetLine,
     BudgetStatus,
@@ -615,6 +616,16 @@ def record_payments(payments: list[BatchPayment], *, actor, request=None) -> lis
     return entries
 
 
+def _approved_chargeback(chargeback, actor) -> bool:
+    """``chargeback`` is a waiting charge-back being approved by ``actor``,
+    a board member who may approve it (``ledger.chargebacks._approve``)."""
+    if chargeback is None or not can(actor, "chargeback.approve"):
+        return False
+    from ledger.models_adjustments import ChargeBackDecision
+
+    return not ChargeBackDecision.objects.filter(chargeback_id=chargeback.pk).exists()
+
+
 @internal("ledger service")
 def post_charge(
     *,
@@ -626,7 +637,13 @@ def post_charge(
     account_id: int | None = None,
     actor,
     request=None,
+    chargeback=None,
 ) -> LedgerEntry:
+    """A charge typed on one home's account: a late fee (the board) or a
+    fee priced by rule (a resale certificate fee). A free-form other charge
+    is a charge-back (owner decision 2026-11-30, D146 addendum): it posts
+    only from an approved ``ledger.chargebacks`` proposal (``chargeback``),
+    or as the system (imports, demo data), never typed by one person."""
     _authorize(actor, "ledger.manage")
     _refuse_own(actor, lot, "post_charge", request)
     if kind not in (EntryKind.OTHER_CHARGE, EntryKind.LATE_FEE, EntryKind.RESALE_FEE):
@@ -645,6 +662,15 @@ def post_charge(
     _refuse_own_account(
         actor, account_id or accounts.account_on(lot.pk, posted_on), "post_charge", request
     )
+    if (
+        kind == EntryKind.OTHER_CHARGE
+        and actor is not SYSTEM
+        and not _approved_chargeback(chargeback, actor)
+    ):
+        raise LedgerError(
+            "Another cost charged to a home is a charge-back: use Charge back a cost, with the "
+            "rule that allows it; a second board member approves it and the owners are told."
+        )
     entry = LedgerEntry.objects.create(
         lot=lot,
         account_id=account_id,
@@ -673,7 +699,13 @@ def post_credit(
     account_id: int | None = None,
     actor,
     request=None,
+    credit_request=None,
 ) -> LedgerEntry:
+    """A credit on an owner's account. Board members post it alone; the
+    manager proposes it and a board member approves (owner decision
+    2026-11-30, D146 addendum B: ``ledger.charge_reversals.propose_credit``;
+    the approver posts it here with ``credit_request``). The system's own
+    credits (a disbursement's statement credits) are not posted here."""
     _authorize(actor, "ledger.manage")
     _refuse_own(actor, lot, "post_credit", request)
     if amount_cents <= 0 or not description.strip():
@@ -685,6 +717,16 @@ def post_credit(
         "post_credit",
         request,
     )
+    if actor is not SYSTEM and not can(actor, "ledger.credit_owner"):
+        raise LedgerError(
+            "A board member approves a credit on an owner's account: propose the credit with "
+            "its reason instead."
+        )
+    how: dict = {}
+    if credit_request is not None:
+        how = {"how": "approved", "reversal_request_id": credit_request.pk}
+    elif actor is not SYSTEM:
+        how = {"how": "board"}
     entry = LedgerEntry.objects.create(
         lot=lot,
         account_id=account_id,
@@ -699,7 +741,7 @@ def post_credit(
         actor=_user(actor),
         request=request,
         target=entry,
-        metadata={"lot_id": lot.pk, "amount_cents": amount_cents},
+        metadata={"lot_id": lot.pk, "amount_cents": amount_cents, **how},
     )
     return entry
 
@@ -762,8 +804,42 @@ def record_online_refund(
     return entry
 
 
+# Charges a person types one at a time on the Home account page (post_charge).
+# Monthly and special assessments, interest and every batch run (late fees for
+# a month carry a period) are never "one's own typing mistake" (0.54.0 BUG-001).
+TYPED_CHARGE_KINDS = frozenset({EntryKind.OTHER_CHARGE, EntryKind.LATE_FEE, EntryKind.RESALE_FEE})
+
+
+def own_same_day(actor, entry: LedgerEntry) -> bool:
+    """``actor`` typed ``entry`` themselves, one at a time, today (D146: the
+    manager may take back their own typing mistake the same day, alone). An
+    entry of a bulk run (the monthly assessments, special assessment
+    installments, a month's late fees or interest) never counts, even when
+    the manager started the run."""
+    if actor is SYSTEM or actor is None or entry.posted_by_id is None:
+        return False
+    if entry.kind not in TYPED_CHARGE_KINDS or entry.period or entry.moved_from_id:
+        return False
+    return (
+        entry.posted_by_id == actor.pk
+        and timezone.localdate(entry.created_at) == timezone.localdate()
+    )
+
+
+def reverses_alone(actor, entry: LedgerEntry) -> bool:
+    """May ``actor`` reverse ``entry`` without a second person (D146)? The
+    board (``ledger.reverse_charge``) and the system may; on an owner's
+    charge anyone else (the manager) only an entry they posted today, and
+    otherwise proposes the reversal (``ledger.charge_reversals``)."""
+    if actor is SYSTEM or entry.kind not in CHARGE_KINDS:
+        return True
+    return can(actor, "ledger.reverse_charge") or own_same_day(actor, entry)
+
+
 @internal("ledger service")
-def reverse_entry(entry: LedgerEntry, *, reason: str, actor, request=None) -> LedgerEntry:
+def reverse_entry(
+    entry: LedgerEntry, *, reason: str, actor, request=None, reversal_request=None
+) -> LedgerEntry:
     """Corrections are new, opposite entries (CLAUDE.md rule 5)."""
     _authorize(actor, "ledger.manage")
     # Interest (D80) and charged collection costs (D82) are board decisions,
@@ -772,7 +848,26 @@ def reverse_entry(entry: LedgerEntry, *, reason: str, actor, request=None) -> Le
         _authorize(actor, "interest.reverse")
     elif entry.kind == EntryKind.LEGAL_COST:
         _authorize(actor, "legal.post_costs")
+    elif entry.kind == EntryKind.OTHER_CHARGE:
+        # A charge-back (0.54.0) is a board decision; so is taking it back.
+        from ledger.chargebacks import is_chargeback_entry
+
+        if is_chargeback_entry(entry):
+            _authorize(actor, "chargeback.approve")
+    # An owner's charge (D146): a board decision; the manager proposes it,
+    # except their own entry posted today. Returned bank payments
+    # (payments.sync, as SYSTEM) are not charges and are unchanged.
+    if not reverses_alone(actor, entry):
+        raise LedgerError(
+            "A board member approves reversing an owner's charge: propose the reversal "
+            "with its reason instead."
+        )
     _refuse_own(actor, entry, "reverse", request)
+    how: dict = {}
+    if reversal_request is not None:
+        how = {"how": "approved", "reversal_request_id": reversal_request.pk}
+    elif actor is not SYSTEM and entry.kind in CHARGE_KINDS:
+        how = {"how": "board" if can(actor, "ledger.reverse_charge") else "own_same_day"}
     if not reason.strip():
         raise LedgerError("Give the reason for the reversal.")
     if entry.kind == EntryKind.REVERSAL:
@@ -801,6 +896,12 @@ def reverse_entry(entry: LedgerEntry, *, reason: str, actor, request=None) -> Le
                 description=f"Reversal of #{entry.pk}: {reason.strip()}"[:200],
                 posted_by=_user(actor),
             )
+            # A proposal still waiting to reverse this entry is closed with
+            # it, "reversed directly" (0.54.0 BUG-007).
+            if reversal_request is None and actor is not SYSTEM and entry.kind in CHARGE_KINDS:
+                from ledger.charge_reversals import close_for_direct_reversal
+
+                close_for_direct_reversal(entry, reversal, actor=actor, request=request)
     except IntegrityError as exc:
         raise LedgerError("This entry has already been reversed.") from exc
     record_event(
@@ -808,7 +909,11 @@ def reverse_entry(entry: LedgerEntry, *, reason: str, actor, request=None) -> Le
         actor=_user(actor),
         request=request,
         target=reversal,
-        metadata={"lot_id": entry.lot_id, "reverses": entry.pk},
+        metadata={
+            "lot_id": entry.lot_id,
+            "reverses": entry.pk,
+            **how,
+        },
     )
     return reversal
 
@@ -2237,3 +2342,22 @@ def reverse_invoice_accrual(invoice, *, actor=SYSTEM, why: str = "voided"):
     from ledger.books import accrual
 
     return accrual.reverse(invoice, actor=actor, why=why)
+
+
+# --- The chart of accounts (0.54.0) -----------------------------------------------------
+
+
+def chart_claim(
+    label: str, *, kind: str = "", fund: str = "", previous: str = "", actor, request=None
+) -> str:
+    """For other apps naming an account (an expense line): adds it to the
+    chart of accounts, or renames the account ``previous`` was (same number,
+    new name). Returns "" or the refusal to show (a number another account
+    already has). The caller has checked its own permission."""
+    from ledger import chart
+
+    try:
+        chart.claim(label, kind=kind, fund=fund, previous=previous, actor=actor, request=request)
+    except chart.ChartError as exc:
+        return str(exc)
+    return ""

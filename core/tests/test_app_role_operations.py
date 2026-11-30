@@ -129,6 +129,47 @@ def test_closing_a_month_and_reopening_it_as_the_app_role():
     assert PeriodReopenDecision.objects.filter(request=req, approved=True).count() == 1
 
 
+def test_a_journal_entry_and_a_charge_back_approved_and_reversed_as_the_app_role():
+    """0.54.0: the decisions take an advisory lock on the append-only
+    proposal, never a row lock."""
+    from ledger import chargebacks
+    from ledger.books import adjustments, funds
+    from ledger.models import AccountingSetup
+
+    board = make_member(board=True)
+    board2 = make_member(board=True)
+    lot = LotFactory(street_address="1 Alpha Way")
+    make_member(lots=[lot])
+    funds.ensure_default_categories()
+    setup = AccountingSetup.get()
+    setup.opening_cash_on = TODAY - datetime.timedelta(days=40)
+    setup.save()
+    with as_app_role():
+        entry = adjustments.enter(
+            entry_on=TODAY,
+            reason="Prepaid insurance",
+            lines=[
+                adjustments.LineInput(funds.PREPAID_ACCOUNT, "operating", 1000),
+                adjustments.LineInput("6950 Adjustments", "operating", 0, 1000),
+            ],
+            actor=board,
+        )
+        adjustments.approve(entry, actor=board2)
+        rev = adjustments.reverse(entry, entry_on=TODAY, reason="Error", actor=board)
+        adjustments.approve(rev, actor=board2)
+        cb = chargebacks.propose(
+            lot=lot,
+            amount_cents=2500,
+            description="Returned check fee",
+            citation_kind="policy",
+            citation="Collection policy 2024-3",
+            actor=board,
+        )
+        chargebacks.approve(cb, actor=board2)
+        chargebacks.reverse(cb, reason="Waived", actor=board2)
+    assert adjustments.status(rev) == "approved"
+
+
 def test_a_reimbursement_claim_submitted_and_approved_as_the_app_role():
     from documents.tests.helpers import pdf
     from governance import services as governance

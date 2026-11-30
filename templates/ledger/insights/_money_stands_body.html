@@ -1,11 +1,6 @@
-{% extends "base.html" %}
-{% load portal %}
-{% block title %}Where our money stands · {{ SHORT_NAME }}{% endblock %}
-{% block content %}
-  <div class="crumbs"><a href="{% url 'owner_budget' %}">Budget and reserves</a> / Where our money stands</div>
-  <div class="page-head"><div><h1>Where our money stands</h1>
-    <p class="subtitle">The association's money at a glance: what is in the bank, what came in and went out, spending against the budget and the reserve over time. Association totals only.</p></div></div>
-  {% include "ledger/insights/_year_select.html" %}
+{% load portal %}{# Budget and money (owner, 2026-11-30): what was "Where our money stands" (D130), association totals only; never how many homes are paid up. #}
+<section id="money" aria-labelledby="money-h" data-testid="money-part"><h2 id="money-h">Where our money stands</h2>
+  <p class="muted small">The association's money in charts and plain words, with the years before the portal. Association totals only.</p>
   {% if sources.historic %}<p class="small muted">{% icon "info" %} Figures up to {{ sources.historic_end|date:"F Y" }}: <strong>{{ unaudited|lower }}</strong>. From {% if sources.live_start %}{{ sources.live_start|date:"F Y" }}{% else %}go-live{% endif %}: the portal's books.</p>{% endif %}
   {% if basis_line %}<p class="small muted" id="basis-line">{% icon "info" %} {{ basis_line }}</p>{% endif %}
 
@@ -17,16 +12,16 @@
     </div>
   </section>
 
-  {% if notes %}<section class="card" aria-labelledby="notes-h"><h2 id="notes-h">In plain words</h2>
+  {% if notes %}<section class="card" aria-labelledby="notes-h"><h3 id="notes-h">In plain words</h3>
     <ul>{% for n in notes %}<li>{{ n }}</li>{% endfor %}</ul></section>{% endif %}
 
-  {% if chart_in_out %}<section class="card" aria-labelledby="inout-h"><h2 id="inout-h">Money in and money out</h2>
+  {% if chart_in_out %}<section class="card" aria-labelledby="inout-h"><h3 id="inout-h">Money in and money out</h3>
     {{ chart_in_out }}
     <details><summary>Show as a table</summary><div class="table-wrap"><table class="dense stack-sm"><thead><tr><th scope="col">Month</th><th scope="col" class="num">Money in</th><th scope="col" class="num">Money out</th><th scope="col">Source</th></tr></thead>
       <tbody>{% for m in recent %}<tr><td class="cell-title">{{ m.month|date:"F Y" }}</td><td class="num" data-label="Money in">{{ m.total_income|cents }}</td><td class="num" data-label="Money out">{{ m.total_expense|cents }}</td><td data-label="Source">{% if m.source == "historic" %}Unaudited{% else %}Portal books{% endif %}, {{ m.basis_label|lower }}</td></tr>{% endfor %}</tbody></table></div></details>
   </section>{% endif %}
 
-  <section class="card" aria-labelledby="spend-h"><h2 id="spend-h">Spending by category, {{ fiscal_year }}{% if past %}, the whole year{% else %} so far{% endif %}</h2>
+  <section class="card" aria-labelledby="spend-h"><h3 id="spend-h">Spending by category, {{ fiscal_year }}{% if past %}, the whole year{% else %} so far{% endif %}</h3>
     {% if spend_groups %}<p class="small muted">Through {{ through|date:"F Y" }}. The mark on each bar is {% if past %}the year's budget{% else %}the budget for the time of year{% endif %}{% if budget_source == "historic" %} (from the historic budget, unaudited){% endif %}.</p>
       {{ chart_spend }}
       <p class="small muted">Grouped by fund: the Operating fund pays the running costs (its subtotal is the operating expenses above); the Reserve fund pays for big replacements.</p>
@@ -36,16 +31,15 @@
     {% else %}{% if past %}{% include "partials/empty.html" with icon="chart" title="No spending recorded for this year" %}{% else %}{% include "partials/empty.html" with icon="chart" title="No spending recorded this year yet" %}{% endif %}{% endif %}
   </section>
 
-  {% if chart_reserve %}<section class="card" aria-labelledby="reserve-h"><h2 id="reserve-h">The reserve fund over time</h2>
+  {% if chart_reserve %}<section class="card" aria-labelledby="reserve-h"><h3 id="reserve-h">The reserve fund over time</h3>
     {{ chart_reserve }}
     <details><summary>Show as a table</summary><div class="table-wrap"><table class="dense stack-sm"><thead><tr><th scope="col">Month</th><th scope="col" class="num">Reserve fund</th><th scope="col">Source</th></tr></thead>
       <tbody>{% for m in reserve_months %}{% if m.closing.reserve is not None %}<tr><td class="cell-title">{{ m.month|date:"F Y" }}</td><td class="num" data-label="Reserve fund">{{ m.closing.reserve|cents }}</td><td data-label="Source">{% if m.source == "historic" %}Unaudited{% else %}Portal books{% endif %}, {{ m.basis_label|lower }}</td></tr>{% endif %}{% endfor %}</tbody></table></div></details>
   </section>{% endif %}
 
-  {% if years %}<section class="card" aria-labelledby="years-h"><h2 id="years-h">Year by year</h2>
+  {% if years %}<section class="card" aria-labelledby="years-h"><h3 id="years-h">Year by year</h3>
     <div class="table-wrap"><table class="stack-sm"><thead><tr><th scope="col">Year</th><th scope="col" class="num">Money in</th><th scope="col" class="num">Money out</th><th scope="col" class="num">Difference</th><th scope="col" class="num">Reserve at the end</th><th scope="col">Source</th></tr></thead>
       <tbody>{% for y in years %}<tr><td class="cell-title">{{ y.fiscal_year }}{% if not y.full %} <span class="small muted">({{ y.months }} month{{ y.months|pluralize }})</span>{% endif %}</td><td class="num" data-label="Money in">{{ y.income|cents }}</td><td class="num" data-label="Money out">{{ y.spending|cents }}</td><td class="num" data-label="Difference">{{ y.net|cents }}</td><td class="num" data-label="Reserve at the end">{{ y.reserve_end|cents }}</td>
         <td data-label="Source">{% if y.source == "historic" %}Unaudited{% elif y.source == "both" %}Unaudited and portal books{% else %}Portal books{% endif %}; {{ y.basis }}{% if y.mixed_basis %} <span class="status tone-warning">bases differ</span>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
   </section>{% endif %}
-  {% if user|can:"request.submit" %}<p class="link-row"><a href="{% url 'requests' %}?mine=1">Ask the board a question about the association's money</a></p>{% endif %}
-{% endblock %}
+</section>

@@ -914,6 +914,13 @@ def _reversal_check(start: datetime.date, end: datetime.date) -> Check:
     return check
 
 
+def _journal_check(start: datetime.date, end: datetime.date) -> Check:
+    """0.54.0: an adjusting journal entry dated in the month is decided first."""
+    from ledger.books.adjustments import close_check
+
+    return close_check(start, end)
+
+
 @internal("books: evaluate_month")
 def evaluate_month(key: str) -> Evaluation:
     start, end = periods.month_bounds(key)
@@ -944,6 +951,7 @@ def evaluate_month(key: str) -> Evaluation:
         _stale_check(end),
         _reserve_check(start, end),
         _reversal_check(start, end),
+        _journal_check(start, end),
     ]
     checks = [_explain(c, notes) for c in checks]
     return Evaluation(PeriodKind.MONTH, key, start, end, checks, standing.get(key), recs)

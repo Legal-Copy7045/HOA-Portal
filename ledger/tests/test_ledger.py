@@ -98,9 +98,9 @@ def test_late_fees_stop_when_the_emergency_switch_is_off(w, settings):
 def test_corrections_are_reversals_never_edits(w):
     entry = services.post_charge(
         lot=w["lot"],
-        kind="other_charge",
+        kind="resale_fee",
         amount_cents=2500,
-        description="Key fob",
+        description="Resale certificate",
         actor=w["manager"],
     )
     with pytest.raises(AppendOnlyError):
@@ -111,6 +111,46 @@ def test_corrections_are_reversals_never_edits(w):
         services.reverse_entry(entry, reason="again", actor=w["manager"])
     with pytest.raises(services.LedgerError, match="cannot itself"):
         services.reverse_entry(reversal, reason="undo", actor=w["manager"])
+
+
+def test_a_free_form_other_charge_is_a_charge_back_never_one_person(client, w):
+    """Owner decision 2026-11-30 (0.54.0 BUG-002): "Other charge" is no
+    longer typed on the Home account page by the manager or one board
+    member; it is a charge-back (citation, second board member, notice).
+    Fees priced by rule (resale certificate) are unchanged."""
+    for who in (w["manager"], w["board"]):
+        with pytest.raises(services.LedgerError, match="charge-back"):
+            services.post_charge(
+                lot=w["lot"],
+                kind="other_charge",
+                amount_cents=75000,
+                description="Damage repair",
+                actor=who,
+            )
+        client.force_login(who)
+        client.post(
+            reverse("lot_ledger_action", args=[w["lot"].pk, "charge"]),
+            {"kind": "other_charge", "amount_cents": "750.00", "description": "Damage repair"},
+        )
+        page = client.get(reverse("lot_ledger", args=[w["lot"].pk])).content.decode()
+        assert ">Other charge<" not in page
+    assert services.balance(w["lot"].pk) == 0
+    # The manager's form for typed charges is gone; the board keeps the late fee.
+    client.force_login(w["manager"])
+    page = client.get(reverse("lot_ledger", args=[w["lot"].pk])).content.decode()
+    assert "Post a late fee" not in page
+    client.force_login(w["board"])
+    assert (
+        "Post a late fee" in client.get(reverse("lot_ledger", args=[w["lot"].pk])).content.decode()
+    )
+    fee = services.post_charge(
+        lot=w["lot"],
+        kind="resale_fee",
+        amount_cents=15000,
+        description="Resale",
+        actor=w["manager"],
+    )
+    assert fee.posted_by_id == w["manager"].pk
 
 
 def test_account_numbers_refused_on_payments(w):
@@ -235,7 +275,7 @@ def test_bounced_payment_restores_the_age_of_the_old_charge(w):
         amount_cents=10000,
         description="Old charge",
         posted_on=old,
-        actor=w["board"],
+        actor=SYSTEM,
     )
     payment = services.record_payment(
         lot=w["lot"], amount_cents=10000, received_on=old, actor=w["board"]
@@ -254,10 +294,10 @@ def test_reversed_mistaken_charge_does_not_pay_down_old_debt(w):
         amount_cents=10000,
         description="Old",
         posted_on=old,
-        actor=w["board"],
+        actor=SYSTEM,
     )
     mistake = services.post_charge(
-        lot=w["lot"], kind="other_charge", amount_cents=5000, description="Oops", actor=w["board"]
+        lot=w["lot"], kind="other_charge", amount_cents=5000, description="Oops", actor=SYSTEM
     )
     services.reverse_entry(mistake, reason="Entered on wrong lot", actor=w["board"])
     aging = services.aging(w["lot"].pk)
@@ -294,7 +334,7 @@ def test_issued_resale_certificate_is_stored_and_served_unchanged(w, client):
         services.save_disclosures(req, "changed later", actor=w["manager"])
     # Something changes after issue: the certificate given to the buyer does not.
     services.post_charge(
-        lot=w["lot"], kind="other_charge", amount_cents=999, description="Later", actor=w["board"]
+        lot=w["lot"], kind="other_charge", amount_cents=999, description="Later", actor=SYSTEM
     )
     client.force_login(w["owner"])
     response = client.get(reverse("resale_pdf", args=[req.pk]))

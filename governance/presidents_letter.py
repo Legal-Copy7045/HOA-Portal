@@ -889,7 +889,7 @@ def my_items(user) -> list:
         if letter is None:
             out.append(
                 Item(
-                    "Finance overview",
+                    "President's letter",
                     f"Write the President's letter for {year}",
                     "The year is closed: the facts sheet is ready to check",
                     url,
@@ -906,7 +906,7 @@ def my_items(user) -> list:
         ):
             out.append(
                 Item(
-                    "Finance overview",
+                    "President's letter",
                     f"Approve the President's letter for {letter.fiscal_year}",
                     "Sent for board approval",
                     page,
@@ -922,7 +922,7 @@ def my_items(user) -> list:
             if person is not None and person.user_id == user.pk:
                 out.append(
                     Item(
-                        "Finance overview",
+                        "President's letter",
                         f"Sign the President's letter for {letter.fiscal_year}",
                         "Approved by the board: your sign-off publishes it",
                         page,

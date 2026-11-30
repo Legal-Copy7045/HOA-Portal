@@ -17,6 +17,7 @@ from comms import threads
 from community.models import Account
 from community.tests.factories import LotFactory, days_ago, make_member
 from core import subject_timeline
+from core.policy import SYSTEM
 from documents.attachments import attach
 from documents.tests.helpers import pdf
 
@@ -53,7 +54,7 @@ def w():
             "request", request_a, body="Internal: call the roofer", internal=True, actor=board
         )
         ledger.post_charge(
-            lot=lot_a, kind="other_charge", amount_cents=2500, description="Alpha fee", actor=board
+            lot=lot_a, kind="other_charge", amount_cents=2500, description="Alpha fee", actor=SYSTEM
         )
         arc_b = arc.create_request(lot=lot_b, title="Bravo hot tub", description="x", actor=owner_b)
         threads.post("arc", arc_b, body="Internal on Bravo", internal=True, actor=board)
@@ -123,7 +124,7 @@ def test_a_buyer_does_not_see_the_sellers_money(w):
         amount_cents=900,
         description="Seller era fee",
         posted_on=days_ago(5),
-        actor=w["board"],
+        actor=SYSTEM,
     )
     from arc.models import ArcRequest
 

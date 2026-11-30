@@ -41,9 +41,29 @@ def _payment_plan(target_id, choice, note, actor, request) -> None:
         payment_plans.decline(plan, note=note, actor=actor, request=request)
 
 
+def _charge_reversal(target_id, choice, note, actor, request) -> None:
+    from ledger import charge_reversals
+    from ledger.models import ChargeReversalRequest
+
+    with system_access("batch decision: charge reversal"):
+        req = ChargeReversalRequest.objects.filter(pk=target_id).first()
+    if req is None:
+        raise charge_reversals.ReversalError("This proposal no longer exists.")
+    if choice == batch_decisions.APPROVE:
+        charge_reversals.approve(req, note=note, actor=actor, request=request)
+    else:
+        charge_reversals.refuse(req, note=note, actor=actor, request=request)
+
+
 batch_decisions.register(
     "disbursement", _disbursement, label="Disbursements", object_word="Decline"
 )
 batch_decisions.register(
     "payment_plan", _payment_plan, label="Payment plans", object_word="Decline"
+)
+batch_decisions.register(
+    "charge_reversal",
+    _charge_reversal,
+    label="Owner charge reversals and credits",
+    object_word="Refuse",
 )

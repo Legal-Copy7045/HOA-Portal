@@ -69,7 +69,7 @@ def _charge(st, cents, on, desc="Gate repair share", lot=None):
         amount_cents=cents,
         description=desc,
         posted_on=on,
-        actor=st["board"],
+        actor=SYSTEM,
     )
 
 

@@ -129,18 +129,20 @@ def test_the_walkthrough_expects_reauthentication_on_sensitive_server_pages():
 
 
 def test_board_tools_say_manage_and_the_headings_match(client):
+    """D145 (owner 2026-11-30) dropped the "Manage " prefix: the board's
+    entries carry the page's own name, and the heading matches."""
     labels = {name: label for _t, items in navigation.SECTIONS for label, name, _i, _p in items}
-    assert labels["announcements?manage=1"] == "Manage announcements"
-    assert labels["calendar?manage=1"] == "Manage calendar"
-    assert labels["documents?manage=1"] == "Manage documents"
+    assert labels["announcements?manage=1"] == "Announcements"
+    assert labels["calendar?manage=1"] == "Calendar"
+    assert labels["documents?manage=1"] == "Documents"
+    assert labels["voting_manage"] == "Votes and elections"
     board = make_member(board=True)
     for name, heading in (
-        ("announcements", "Manage announcements"),
-        ("calendar", "Manage calendar"),
-        ("documents", "Manage documents"),
+        ("announcements", "Announcements"),
+        ("calendar", "Calendar"),
+        ("documents", "Documents"),
     ):
         assert f"<h1>{heading}</h1>" in _page(client, board, name, query="?manage=1"), name
-        plain = _page(client, board, name)
-        assert f"<h1>{heading}</h1>" not in plain, name
+        assert f"<h1>{heading}</h1>" in _page(client, board, name), name
     owner = make_member(lots=[LotFactory()])
     assert "<h1>Announcements</h1>" in _page(client, owner, "announcements", query="?manage=1")

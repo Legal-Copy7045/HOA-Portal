@@ -811,9 +811,18 @@ def ballot_choices_for(vote: Vote, user) -> dict:
     if vote.kind == VoteKind.INFORMAL:
         voted = Ballot.objects.filter(vote=vote, person_id=roles.person_id).exists()
         return {"can_vote": not voted, "lots": []}
-    voted_lots = set(Ballot.objects.filter(vote=vote).values_list("lot_id", flat=True))
+    if not roles.owned_lot_ids:
+        return {"can_vote": False, "lots": []}
+    voted_lots = set(
+        Ballot.objects.filter(vote=vote, lot_id__in=roles.owned_lot_ids).values_list(
+            "lot_id", flat=True
+        )
+    )
+    remaining = roles.owned_lot_ids - voted_lots
+    if not remaining:
+        return {"can_vote": False, "lots": []}
     with system_access("lots for ballot"):
-        lots = list(Lot.objects.filter(pk__in=roles.owned_lot_ids - voted_lots))
+        lots = list(Lot.objects.filter(pk__in=remaining))
     return {"can_vote": bool(lots), "lots": lots}
 
 

@@ -1280,10 +1280,17 @@ from ledger.books.models import *  # noqa: E402, F403
 # separate layer that is never part of the live books.
 from ledger.historic.models import *  # noqa: E402, F403
 
+# Release 0.54.0: adjusting journal entries and charge-backs (append-only).
+from ledger.models_adjustments import *  # noqa: E402, F403
+
 # Release 0.49.0: financial anomaly checks (D106), budget versions and the
 # reserve minimum (D115).
 from ledger.models_anomalies import *  # noqa: E402, F403
 from ledger.models_budget import *  # noqa: E402, F403
+
+# The chart of accounts (0.54.0): one row per account, renamed or renumbered
+# in place (ledger/chart.py).
+from ledger.models_chart import *  # noqa: E402, F403
 
 # Special assessments (D75) and payment plans (D76): their own module, so the
 # models merge cleanly with other ledger work.
@@ -1292,6 +1299,9 @@ from ledger.models_finance_gaps import *  # noqa: E402, F403
 # Finance options (D80-D85): collections legal records live in their own
 # module; imported here so Django registers them with the ledger app.
 from ledger.models_options import LegalEvent  # noqa: E402, F401
+
+# Reversing an owner's charge needs a board member's approval (D146).
+from ledger.models_reversals import *  # noqa: E402, F403
 
 # Release 0.48.0: the year-end reserve process as three board resolutions.
 from ledger.models_year_end import *  # noqa: E402, F403

@@ -39,6 +39,15 @@ def _account(lot):
 
 @pytest.fixture
 def w():
+    # The starter project kinds come from a data migration (arc 0006). A
+    # committing test empties the tables afterwards (TRUNCATE), and with a
+    # reused test database nothing brings them back: these tests post and
+    # look for "Fence", so they make sure the board has it.
+    from arc.models import ArcProjectType
+
+    ArcProjectType.objects.update_or_create(
+        name="Fence", defaults={"guidance": "Plot plan, height, material and color."}
+    )
     lot, other = LotFactory(), LotFactory()
     board_owner = make_member(board=True, lots=[lot])
     return {
@@ -57,7 +66,7 @@ def test_menu_has_dashboard_and_a_homeowner_section(client, w):
     client.force_login(w["board_owner"])
     page = client.get(reverse("home")).content.decode()
     assert ">Dashboard<" in page
-    assert ">Architectural review<" in page  # the board's review list (Board Mode, D116)
+    assert ">ARC review queue<" in page  # the board's review list (Board Mode, D116)
     client.post(reverse("ui_mode"), {"mode": "home", "next": "/"})
     page = client.get(reverse("home")).content.decode()
     assert 'data-nav-group="my-home"' in page and ">My home<" in page

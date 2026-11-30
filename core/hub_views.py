@@ -5,7 +5,7 @@ from django.core.exceptions import PermissionDenied
 from django.http import Http404
 from django.shortcuts import redirect, render
 
-from core import navigation, policy
+from core import nav_labels, navigation, policy
 
 PAGES = {
     "settings_hub": (
@@ -18,6 +18,10 @@ PAGES = {
         "Answers to common questions, who is on the board and committees, and the owner directory.",
     ),
 }
+SITE_SETTINGS_PAGE = (
+    nav_labels.SITE_SETTINGS,
+    "The portal's logo and sign-in page picture, and the site's tools.",
+)
 
 
 def _hub(request, name, template="core/hub.html", **extra):
@@ -28,6 +32,10 @@ def _hub(request, name, template="core/hub.html", **extra):
             raise Http404  # allowed, but every page here is switched off
         raise PermissionDenied
     heading, subtitle = PAGES[name]
+    if name == "settings_hub" and nav_labels.settings_label(request.user) != heading:
+        # A sysadmin's hub holds only site pieces (Branding, Demo data): it is
+        # "Site settings", as their menu says (WD-002).
+        heading, subtitle = SITE_SETTINGS_PAGE
     return render(
         request,
         template,
@@ -42,6 +50,11 @@ def _hub(request, name, template="core/hub.html", **extra):
     )
 
 
+# Community settings is a tile on the board's Settings (WD-001): every rule
+# on one page with its citation, beside the editors; Setup is only the wizard.
+SETTINGS_TILES = frozenset({"community_settings"})
+
+
 @login_required
 def settings_hub(request):
     """Settings. For the board the front is Community setup (WT-004): where
@@ -54,12 +67,13 @@ def settings_hub(request):
     from community.setup_views import setup_front
 
     every = navigation.hub_links(request, "settings_hub")
-    links = [link for link in every if link["name"] not in navigation.COVERED_BY_SETUP]
+    covered = navigation.COVERED_BY_SETUP - SETTINGS_TILES
+    links = [link for link in every if link["name"] not in covered]
     # "Finish community setup" and the items of pages the steps cover (rules
     # missing a value, two-person coverage) wait on the setup card, so the
     # page's numbers add up to the menu bubble (D89).
     setup_count = navigation.waiting_counts(request).get("settings_hub", 0) + sum(
-        link["count"] for link in every if link["name"] in navigation.COVERED_BY_SETUP
+        link["count"] for link in every if link["name"] in covered
     )
     heading, _subtitle = PAGES["settings_hub"]
     return render(
@@ -71,6 +85,30 @@ def settings_hub(request):
             "links": links,
             "setup_count": setup_count,
             "settings_front": True,
+        },
+    )
+
+
+@login_required
+def section_hub(request, hub):
+    """A work section's overview (D145): every page of the section this
+    person may open, as tiles with their own waiting counts; the rare pages
+    are reached only from here. 403 for someone who may open none."""
+    if hub not in navigation.SECTION_HUBS:
+        raise Http404
+    links = navigation.section_hub_links(request, hub)
+    if not links:
+        raise PermissionDenied
+    section, subtitle, _rows = navigation.SECTION_HUBS[hub]
+    return render(
+        request,
+        "core/hub.html",
+        {
+            "heading": f"{section} overview",
+            "subtitle": subtitle,
+            "links": links,
+            "own_count": navigation.waiting_counts(request).get(hub, 0),
+            "section_hub": True,
         },
     )
 

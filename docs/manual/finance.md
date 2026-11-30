@@ -2,6 +2,13 @@
 
 For the treasurer, the board and the manager. Finance pages are in Board Mode → **Finance**. The **Finance overview** comes first: one card per finance component with its status, its own waiting count and a link, grouped Money in / Money out / Books / Planning / Year end and tax, with the fund balances on top (D89). Pages without their own menu entry open from it.
 
+**Bank balance tiles** (0.53.0). Under the fund balances, one read-only tile per bank account in the books (name and last four digits, its fund):
+
+- the bank's newest balance, with where it came from ("In the bank: ..." from the SimpleFIN feed or the closing balance of the newest imported statement) and its date; without one, "No balance from the bank yet" with **Connect the bank feed** or **Import a statement**;
+- **In the books today**: the books' balance of that account;
+- when the two differ on the bank figure's date, **Differs from the books by $X: reconcile** (it opens the reconciliation); when they agree apart from money in transit, "Agrees with the books, with $X in transit";
+- a total tile, **In the bank, all accounts**, split by fund, saying how many accounts have no bank balance yet.
+
 Who can do what, in general:
 
 - **Board, manager and auditor** read the finance pages (`finance.view`).
@@ -21,7 +28,7 @@ Rules that apply everywhere: money is integer cents; financial records are appen
 ## Chart of accounts
 
 - **Expense and income lines**: Finance overview → Expense and income lines (`budget.manage`, board). The same list the budget uses (D115).
-- **Bank categories and rules**: Finance overview → Bank categories and rules. The categories bank lines are coded to, and the board's **coding rules** (for example "INTEREST" → Interest income, "SERVICE CHARGE" → Bank fees, "TRANSFER TO SAVINGS" → Transfer between the association's accounts). Rules run after every import or sync and before each close; after `books.rule_suggest_after` (3) lines coded the same way by hand, the portal suggests a rule. The manager codes; the board makes rules.
+- **Bank categories and rules**: Finance overview → Bank categories and rules. The categories bank lines are coded to (each with **Edit**: name, chart account, kind, fund, whether it is income from owners as members for Form 1120-H, and **In use**; board, `books.setup`), and the board's **coding rules** (for example "INTEREST" → Interest income, "SERVICE CHARGE" → Bank fees, "TRANSFER TO SAVINGS" → Transfer between the association's accounts). Rules run after every import or sync and before each close; after `books.rule_suggest_after` (3) lines coded the same way by hand, the portal suggests a rule. The manager codes; the board makes rules.
 
 ## Bank accounts and funds
 
@@ -35,7 +42,7 @@ Opening balances are locked once the account has a bank line or a month is close
 
 **Where:** Finance overview → **Bank feed**. Feature: Bank feed (off by default).
 
-- **SimpleFIN Bridge** (after the sysadmin saved the Setup Token and a board member approved it, [sysadmin-setup.md](sysadmin-setup.md#74-bank-feed-simplefin-bridge-d123)): **SimpleFIN accounts** (board, asks for your sign-in again) → Read the account list → map each account by name and last four digits. Syncs once overnight; **Sync now** (board or manager); at most 4 requests a day; each covers at most 90 days. **Stop feed** (board) turns the account back into a statement-file account.
+- **SimpleFIN Bridge** (after the sysadmin saved the Setup Token and a board member approved it, [sysadmin-setup.md](sysadmin-setup.md#54-bank-feed-simplefin-bridge-d123)): **SimpleFIN accounts** (board, asks for your sign-in again) → Read the account list → map each account by name and last four digits. Syncs once overnight; **Sync now** (board or manager); at most 4 requests a day; each covers at most 90 days. **Stop feed** (board) turns the account back into a statement-file account.
 - **Import a statement** (board or manager): CSV, Excel (.xlsx), OFX, QFX, or a PDF (sent to Gemini to read, the page says so). Choose the account and period. A CSV or Excel file asks once which column is which (remembered). Nothing is stored until you check the preview: lines per month with totals, duplicates unticked, warnings to confirm (outside the period, overlap, the same month twice, dates that read two ways). A PDF must add up (opening + lines = closing) or you record the missing lines. Lines in a closed month are refused. The file is kept as evidence.
 - **Reverse this import** (board, with a reason; the manager can only request it, which holds the month close): voids the lines, undoes matches and reverses coding as new records. Refused in a closed month, when a matched item is on a recorded reconciliation, or when a line cleared an owner check.
 - **Matching**: suggestions per bank line; owner deposits only when the line carries the deposit's reference or a check number, never on the amount alone. Board or manager confirm. A money-in line naming an owner's surname or street suggests that account; a board member confirms.
@@ -46,7 +53,7 @@ Opening balances are locked once the account has a bank line or a month is close
 
 **Where:** Finance → **Invoices**. Stages: Entered → Waiting for approval → Approved → Paid.
 
-1. Board or manager enter the invoice (vendor, amount, category, fund; the form hints "Reserve fund" when a reserve category or the vendor's usual fund suggests it). For a prepaid cost, set the months it covers (1 to 60) while it is a draft or waiting.
+1. Board or manager enter the invoice (vendor, amount, category, fund; the form hints "Reserve fund" when a reserve category or the vendor's usual fund suggests it). For a prepaid cost, set the months it covers (1 to 60) while it is a draft or waiting. The fund and period are fixed as soon as a board member records an approval: to change them, reject the invoice and enter it again.
 2. **Submit** for approval.
 3. **Approve** (board only, never the person with a conflict or who entered it as their own claim). At or above `invoice.dual_approval_cents` (Medium preset $2,500) two board members approve. Contracts can pre-approve invoices.
 4. On approval the invoice is an expense owed to the vendor (accounts payable in its fund, D138).
@@ -73,7 +80,9 @@ The detail page always says "Your next step" or "What happens next". Uncashed ch
 ## Payments and automatic payments
 
 - **Recording payments by hand**: Finance → Owner accounts → **Record payments** (board or manager). Payments apply to specific charges (open-item accounting, D32-payments): oldest first unless `ledger.assessments_before_fees` is on; an owner may direct a payment.
-- **Online payments** (feature, needs Stripe, [sysadmin-setup.md](sysadmin-setup.md#73-stripe-online-payments-and-automatic-payments)): owners pay by bank account (no fee), debit card (no fee) or credit card (surcharge at most 3%). **Finance overview → Online payments**: recent payments, bank payments processing, failures, payouts and the last reconciliation. My items shows payments that did not match, returned bank payments, refunds made in Stripe (record them on the home's account with **Record on the account**), disputes and surcharges to refund. Refunds are made in the Stripe Dashboard: the portal's key cannot refund.
+- **Online payments** (feature, needs Stripe, [sysadmin-setup.md](sysadmin-setup.md#53-stripe-online-payments-and-automatic-payments)): owners pay by bank account (no fee), debit card (no fee) or credit card (surcharge at most 3%) from My account → **Make a payment**. An owner may pay what is due, or ahead up to a year of assessments less any credit already on the account and any bank payment still processing; the extra is credit for future charges. **Finance overview → Online payments**: recent payments, bank payments processing, failures, payouts and the last reconciliation.
+- **Bank (ACH) payments while they clear** (0.53.0): the portal checks processing bank payments every 15 minutes. Owners see each one on My account ("Bank payment of $X processing, started <date>") and the payment form warns before they pay twice. The payer is emailed once if a bank payment fails before it clears ("Your bank payment didn't go through") and once if a cleared one is returned ("Your bank payment was returned"); automatic payments keep their own emails. A payment still processing after 14 days becomes a board My item.
+- **What owners read** (0.53.0): statements, My account and receipts say "Online payment (credit card)", "(debit card)" or "(bank account)" and number receipts "OP-00012"; the board's pages keep the Stripe reference, so you can look a payment up in the Stripe Dashboard. My items shows payments that did not match, returned bank payments, refunds made in Stripe (record them on the home's account with **Record on the account**), disputes and surcharges to refund. Refunds are made in the Stripe Dashboard: the portal's key cannot refund.
 - **Automatic payments** (feature, needs Online payments; D46, D47): owners choose monthly or once a year, by bank or card. On the due day the open assessment is charged (never late fees). A charge above `payments.autopay_review_cents` (Medium $1,000, surcharge included) waits: a board member (never one who pays for that home) **Approve**s or **Decline**s with a reason within 14 days. A sale cancels autopay.
 - **Monthly statement email**: on by default for owners and authorized and view-only contacts, once per account and month, with the PDF. Owners untick it on My profile.
 - Books: online payments go to Stripe clearing, the surcharge to surcharge income, Stripe's fees to processing fees, each payout from clearing to the bank.
@@ -94,16 +103,18 @@ The detail page always says "Your next step" or "What happens next". Uncashed ch
 
 **Where:** Finance overview → **Budgets**. One tile per fiscal year: current and next year, past years folded, **Start next year's budget** into an empty slot (D78, D115).
 
-1. **Draft** (board or manager): lines entered as **Year, spread evenly** or **each month** (seasonal amounts, for example snow removal in winter; the remainder of an even spread goes in the last month). The reserve contribution is its own line.
+1. **Draft** (board or manager): **Add a line**: choose the **Type** (income or expense) first, then one **Category** from that type's list only (without script both lists show under their own headings). Enter the amount as **Year, spread evenly** or **each month** (seasonal amounts, for example snow removal in winter; the remainder of an even spread goes in the last month). **Edit lines (by year or month by month)** changes a draft line the same way. The reserve contribution is its own line. The budget pages, the budget report and the owners' page all say **Type** (formerly "Kind").
 2. **Start next year's budget**: from this year's budget or actuals, an increase, the adopted reserve plan's contribution, and the monthly charge per home rounded up by `budget.assessment_rounding_cents`. **Compare with last year**.
 3. **Balance to Zero**: a surplus becomes the reserve contribution; a shortfall is raised by the assessment or a special assessment line. Only a balanced budget is adopted.
 4. **Send for board approval** (Board agenda; by default decided at a meeting owners may attend). The draft is frozen while with the board. Adoption keeps the figures as version 1.
 5. **Notice** to owners and **Prepare paper notices**.
-6. Changes after adoption only by **Restate budget**: a board resolution, an effective date and a reason; earlier months keep their amounts and the change is spread over the months from the effective date.
+6. Changes after adoption only by **Restate budget (board resolution)**: a board resolution (chosen from the list or typed as a reference), an effective date and a reason; a new amount for the year for any line, and **Add a line** rows for lines the adopted budget did not have (Type, Category, name, amount; blank rows are ignored; **Add another line** adds rows). Earlier months keep their amounts; changes and new lines are spread over the months from the effective date; the budget must still balance; the versions comparison marks added lines "New line".
 
-**Seasonal tracking.** Finance insights → "Budget through the year" compares each category's **spent so far** with the **budget so far** (the months phased as entered) and the year's budget. A dedicated "seasonal remaining amount" figure was not found in this release's code (to confirm).
+**Seasonal lines.** When you type a line month by month, the form shows how much of the year's amount is **left to place** as you type; **Spread the rest over the empty months** fills the blank months evenly. Through the year, Finance insights → "Budget through the year" compares each category's **spent so far** with the **budget so far** (the months phased as entered) and the year's budget.
 
-Owners see the adopted budget at Community → **Budget and reserves**.
+**Historic budgets** (0.53.0). Every fiscal year with imported budget rows and no portal budget gets a read-only **Historic budget FY<year>** tile under **Historic budgets** on Budgets ("From imported history, unaudited"): income, operating expenses, transfer to the reserve and what was left over. **Open** shows the same grid as a portal budget, planned from the imported budget rows and actual from the imported lines, each mapped to the chart on Historic data. It cannot be edited, adopted or versioned. A year that also has a portal budget shows the portal one, with a link to the historic view.
+
+Owners see the adopted budget at **Budget and money** (Homeowner Mode → Documents): for each operating line the **Budget for the year**, the **Actual so far** and how it compares, with totals, and a **Year** selector for past years.
 
 ## Reserves
 
@@ -115,7 +126,7 @@ Owners see the adopted budget at Community → **Budget and reserves**.
 - **Reserve minimum** (D115): a board resolution; the reserve's balance comes from the books' reserve fund.
 - **Year-end reserve review** (three board resolutions on the agenda): the coming year's minimum; the sweep of operating cash above `finance.operating_cash_floor_cents` to the reserve; and an owner credit of the reserve above the minimum plus `reserve.excess_margin_pct` (10%), only when no planned spending would take it below the minimum.
 
-Owners see the reserve summary on Budget and reserves.
+Owners see the reserve summary on Budget and money.
 
 ## Month and year close (D70, D71)
 
@@ -151,7 +162,9 @@ Owners see the reserve summary on Budget and reserves.
 ## Finance insights (D130)
 
 - **Finance insights** (board, manager, auditor): seasonal budget tracking, collections, the reserve path, year over year, cost per home, cash runway; the historic layer before go-live joined to the live books, each month labelled by its basis. One-off income accounts can be flagged (board).
-- **Where our money stands** (owners, from Budget and reserves): association totals only, in charts and plain words.
+- **Year selector** (0.53.0): a **Year** drop-down and **Show** offers every year with figures (the current year by default). A past year shows its months, the full year against its budget and the balances at its end, marked unaudited where it comes from the history.
+- The **operating result** shows its working (income, expenses, to and from the reserve); the board's figures link to the imported lines (**Imported lines, FY<year>**) or to the statements; income and spending tables are grouped by fund with subtotals, the Operating group matching the operating tile.
+- **Where our money stands** (owners, a part of Budget and money): association totals only, in charts and plain words, with the same year selector. Fund cash is the books' figure, before and after the first month close alike.
 
 ## Anomaly checks (D106)
 
@@ -167,6 +180,6 @@ Owners see the reserve summary on Budget and reserves.
 | Cash-flow forecast (off) | Finance overview → Cash-flow forecast | 12 months with what-ifs (never saved). |
 | Capital projects (off) | Maintenance → Capital projects | Approvals and change orders two at `capital.second_approval_cents`; owners see a summary. |
 | Insurance claims (off) | Maintenance → Insurance claims | Board and manager record; board accepts settlements (two at the preset). |
-| Owners' finance summary (off) | Community → Budget and reserves | Owners see operating vs reserve and budget vs actual only. |
+| Owners' finance summary (off) | Community → Budget and money | Owners see operating vs reserve and budget vs actual only. |
 | Resale certificates (on) | Finance overview → Resale certificates | Fee and deadline from the rules; manager prepares and issues. |
 | Letters and certificates | Settings → Letters and certificates (board) | Collection letter and resale certificate wording, where to send checks. |

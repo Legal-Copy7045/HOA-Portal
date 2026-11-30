@@ -92,7 +92,8 @@ INTEREST_PAGE_SIZE = 15
 
 def interest_months(postings) -> list[dict]:
     """Posted interest charges by month, newest first: each month's entries,
-    count and total; only the newest month starts open (D100)."""
+    count and total. Every month starts folded (WT-024, 0.54.0: the second
+    and later tables of a long page fold, their total in the summary line)."""
     months: list[dict] = []
     for entry in postings:
         key = entry.posted_on.strftime("%Y-%m")
@@ -100,8 +101,8 @@ def interest_months(postings) -> list[dict]:
             months.append({"key": key, "month": entry.posted_on, "entries": [], "total": 0})
         months[-1]["entries"].append(entry)
         months[-1]["total"] += entry.amount_cents
-    for n, month in enumerate(months):
-        month["open"] = n == 0
+    for month in months:
+        month["open"] = False
     return months
 
 

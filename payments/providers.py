@@ -75,8 +75,8 @@ def config() -> Config:
                 True,
                 restricted,
                 "Live keys need the production portal and live payments allowed (Keys and "
-                "connections, Allow live payments: a sysadmin proposes, another board member "
-                "approves).",
+                "connections, Allow live payments: one sysadmin switches it on and the board "
+                "is told).",
             )
         return Config(True, "stripe", True, restricted, "")
     if not key:
@@ -98,8 +98,10 @@ def live_allowed() -> bool:
     """Whether live Stripe keys may be used (D136). PAYMENTS_LIVE_ALLOWED in
     the server's .env, when it is set there at all, is a hard override (a
     brake that whoever controls the server keeps); otherwise the setting on
-    Keys and connections, which a sysadmin proposes and another board member
-    approves. Never in setup mode, whatever is set."""
+    Keys and connections, which one sysadmin switches on with a fresh second
+    factor, the board told (D135). A later change of the Stripe keys in use
+    needs one other board member to confirm it in person (D135). Never in
+    setup mode, whatever is set."""
     from core import browser_ops, credentials
 
     if browser_ops.setup_mode():

@@ -17,6 +17,7 @@ from community.tests.factories import LotFactory, make_member
 from compliance import services as compliance
 from core import features, my_items
 from core.dates import short_date
+from core.policy import SYSTEM
 from core.scoping import system_access
 from core.templatetags.portal import _TONES
 
@@ -147,7 +148,7 @@ def test_hub_entry_is_current_on_its_pages_and_its_group_opens(client, w):
     assert not section(mine, "More")["open"]
     client.force_login(w["owner"])
     owner = client.get(reverse("home"))
-    assert section(owner, "My home")["open"] and section(owner, "Vote and meetings")["open"]
+    assert section(owner, "My home")["open"] and section(owner, "Votes and meetings")["open"]
     client.force_login(w["board"])
     html = response.content.decode()
     assert '<details class="nav-section nav-group" data-nav-group="association"' in html
@@ -240,6 +241,10 @@ def test_nav_labels_match_page_headings(client, w):
                                 for link in links
                                 if link["name"] not in navigation.COVERED_BY_SETUP
                             ]
+                    for hub in navigation.SECTION_HUBS:  # D145
+                        if item["url"] == reverse(hub):
+                            links = navigation.section_hub_links(response.wsgi_request, hub)
+                            pairs += [(link["label"], link["url"]) for link in links]
                     for label, url in pairs:
                         h1 = _h1(client, url)
                         if (
@@ -303,7 +308,7 @@ def test_balance_todo_shows_amount_and_due_date(client, w):
         amount_cents=12345,
         description="Key fob",
         posted_on=timezone.localdate() - datetime.timedelta(days=40),
-        actor=w["board"],
+        actor=SYSTEM,
     )
     client.force_login(w["owner"])
     html = client.get(reverse("home")).content.decode()
