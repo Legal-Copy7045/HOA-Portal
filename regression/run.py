@@ -181,7 +181,7 @@ class Stage:
         return data
 
 
-def run(cmd, *, log: str, env=None, timeout=1800, cwd=ROOT) -> tuple[int, str]:
+def run(cmd, *, log: str, env=None, timeout: int | None = 1800, cwd=ROOT) -> tuple[int, str]:
     LOGS.mkdir(parents=True, exist_ok=True)
     try:
         proc = subprocess.run(  # nosec B603 - fixed command lists
@@ -392,11 +392,14 @@ def stage_unit(st: Stage) -> None:
                 "SIM_SMOKE": os.environ.get("SIM_SMOKE", "0"),
             },
             log=f"unit-lane{i}.log",
-            # Each lane runs about a third of the suite (~80 minutes in one process on four
-            # cores), beside the page stage and the walkthrough in a full check, so 30 minutes
-            # was too tight (0.54.0 and 0.55.0 full checks timed out with tests still passing).
-            # 90 minutes by default; REGRESSION_UNIT_TIMEOUT seconds overrides it.
-            timeout=int(os.environ.get("REGRESSION_UNIT_TIMEOUT", "5400")),
+            # No time limit (owner 2026-11-30): the 30-minute limit stopped the 0.54.0 and
+            # 0.55.0 full checks with tests still passing. REGRESSION_UNIT_TIMEOUT seconds sets
+            # one when wanted (e.g. in CI).
+            timeout=(
+                int(os.environ["REGRESSION_UNIT_TIMEOUT"])
+                if os.environ.get("REGRESSION_UNIT_TIMEOUT")
+                else None
+            ),
         )
         return i, code, text, xml
 
