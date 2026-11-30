@@ -987,6 +987,82 @@ REGISTRY.update(
     }
 )
 
+# The collection policy (0.55.0, ledger/collection_policy.py): the days past
+# due at which each step of the board's adopted policy comes due, the smallest
+# past-due amount it acts on, and the returned-check fee. No defaults: the
+# board records its own policy with its citation. Nothing is sent or charged
+# by these rules alone; a person clicks each step.
+COLLECTION_POLICY_GROUP = "Collection policy"
+REGISTRY.update(
+    {
+        spec.key: spec
+        for spec in [
+            RuleSpec(
+                "collections.reminder_days",
+                "Days past due for a reminder email",
+                DAYS,
+                None,
+                COLLECTION_POLICY_GROUP,
+                "Blank: no reminder step. The reminder is an email to the owners with a login; "
+                "someone clicks Send (or the courtesy email day sends it).",
+            ),
+            RuleSpec(
+                "collections.first_notice_days",
+                "Days past due for the first delinquency notice",
+                DAYS,
+                None,
+                COLLECTION_POLICY_GROUP,
+                "Blank: no timeline. With a value, the Collections page shows each home's next "
+                "step and its date, and My items says when one is due.",
+            ),
+            RuleSpec(
+                "collections.second_notice_days",
+                "Days past due for the second notice",
+                DAYS,
+                None,
+                COLLECTION_POLICY_GROUP,
+                "Never sooner than the notice period after the first notice. Blank: as soon as "
+                "that period runs out.",
+            ),
+            RuleSpec(
+                "collections.final_notice_days",
+                "Days past due for the final notice (intent to lien or refer)",
+                DAYS,
+                None,
+                COLLECTION_POLICY_GROUP,
+                "Never sooner than the notice period after the second notice. Blank: as soon as "
+                "that period runs out.",
+            ),
+            RuleSpec(
+                "collections.refer_days",
+                "Days past due before the board may refer the account to counsel",
+                DAYS,
+                None,
+                COLLECTION_POLICY_GROUP,
+                "Never sooner than the notice period after the final notice. Referral is always "
+                "the board's decision.",
+            ),
+            RuleSpec(
+                "collections.min_balance_cents",
+                "Smallest past-due amount the collection policy acts on",
+                CENTS,
+                None,
+                COLLECTION_POLICY_GROUP,
+                "Below this, no step comes due. Blank: any past-due amount.",
+            ),
+            RuleSpec(
+                "collections.returned_check_fee_cents",
+                "Fee for a check the bank returns unpaid",
+                CENTS,
+                None,
+                COLLECTION_POLICY_GROUP,
+                "Only if the Declaration or a board collection policy allows it. Blank: no fee; "
+                "the returned check is still reversed and the owners told.",
+            ),
+        ]
+    }
+)
+
 ANOMALY_GROUP = "Anomaly checks"
 _A = [
     (

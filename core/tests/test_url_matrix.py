@@ -481,6 +481,11 @@ PROTECTED = {
     "lot_notice_pdf": ("GET", "lot"),
     "letters_settings": ("GET", None),
     "collections": ("GET", None),
+    # Collection policy timeline and returned checks (0.55.0): staff pages;
+    # owners are refused before any lookup.
+    "collection_step": ("POST", "lot"),
+    "collection_referral_packet": ("GET", "collection"),
+    "returned_check": ("GET", None),
     "collection_detail": ("GET", "collection"),
     "collection_action": ("POST", "collection"),
     "collection_letter": ("POST", "collection"),
@@ -1460,7 +1465,7 @@ def _url(name, key, targets):
         kwargs["kind"] = "statement"
     elif name == "lot_notice_pdf" or name == "collection_notice_pdf":
         kwargs["kind"] = "first"
-    elif name in ("chargeback_detail", "journal_entry"):
+    elif name in ("chargeback_detail", "journal_entry", "returned_check"):
         kwargs = {"pk": 1}
     elif name in ("chargeback_file", "journal_entry_file"):
         kwargs = {"pk": 1, "file_id": 1}

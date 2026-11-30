@@ -1506,6 +1506,12 @@ def _plan_approved(obj, actor):
     return NotForYou("Set up the payment plan on its own page; its approval moves the case.")
 
 
+def _after_refer(obj, actor):
+    from ledger import collection_policy
+
+    collection_policy.attach_referral_packet(obj, actor)
+
+
 def _plan_service_only(obj, actor):
     from core.workflow import NotForYou
 
@@ -1564,6 +1570,8 @@ COLLECTION = Workflow(
             "collections.refer",
             "Referred for legal collection (board)",
             note_required=True,
+            # 0.55.0: the referral packet goes with the case's legal files.
+            after=_after_refer,
         ),
         Transition(
             "close",

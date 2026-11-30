@@ -613,6 +613,11 @@ def items_for(user) -> list[Item]:
                     c.follow_up_on,
                 )
             )
+    if can(user, "collections.manage") or can(user, "collections.refer"):
+        # 0.55.0: a step of the collection policy due on a home.
+        from ledger import collection_policy
+
+        out.extend(collection_policy.my_items(user, today))
     if can(user, "workorder.manage"):
         from operations.models import WorkOrder
 

@@ -1124,3 +1124,44 @@ GUIDES["vendor_reviews.photo_quality"] = Guide(
     "The Act says nothing about it; a storage and sharpness choice.",
     "Quality 80: board decision recorded in the minutes.",
 )
+
+# The collection policy (0.55.0, ledger/collection_policy.py).
+GROUP_NOTES["Collection policy"] = (
+    f"Unpaid assessments, late charges and fees are a lien on the home from the day they are due "
+    f"({ACT} § 5315(a)); the lien is extinguished unless proceedings begin within three years "
+    f"(§ 5315(d)). The Act sets no collection timeline: the board adopts a collection policy and "
+    f"should apply it the same way to every owner. Collection costs and attorney fees are charged "
+    f"only where the Declaration provides for them (§ 5315). Counsel or an agent collecting for "
+    f"the association follows the federal Fair Debt Collection Practices Act, and the "
+    f"Pennsylvania Fair Credit Extension Uniformity Act also reaches a creditor's own collection "
+    f"conduct. The association's attorney should confirm the policy and its letters."
+)
+for _key, _example in (
+    ("collections.reminder_days", "15 days: collection policy, Board resolution 2027-02."),
+    ("collections.first_notice_days", "30 days: collection policy, Board resolution 2027-02."),
+    ("collections.second_notice_days", "60 days: collection policy, Board resolution 2027-02."),
+    (
+        "collections.final_notice_days",
+        "90 days (notice of intent to lien): collection policy, Board resolution 2027-02.",
+    ),
+    ("collections.refer_days", "120 days: collection policy, Board resolution 2027-02."),
+    (
+        "collections.min_balance_cents",
+        "$100.00: no notices below this, collection policy, Board resolution 2027-02.",
+    ),
+):
+    GUIDES[_key] = Guide(
+        BOARD,
+        f"The Act sets no collection timeline; the lien arises under {ACT} § 5315. Apply the "
+        "board's adopted policy to every owner alike, and have counsel review it.",
+        _example,
+    )
+GUIDES["collections.returned_check_fee_cents"] = Guide(
+    DECLARATION,
+    f"The association may impose charges for late payment and other charges the Declaration "
+    f"provides ({ACT} § 5302(a)(11)), and such charges form part of its lien (§ 5315). "
+    "Pennsylvania also limits service charges on dishonored checks; have counsel confirm "
+    "the amount.",
+    "$35.00 per returned check: Declaration §6.5 and the collection policy, Board resolution "
+    "2027-02.",
+)

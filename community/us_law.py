@@ -36,6 +36,24 @@ class LawNote:
 FHA = "42 U.S.C. § 3604(f)(3)"
 
 STEP_LAW: dict[str, list[LawNote]] = {
+    "collections": [
+        LawNote(
+            "68 Pa.C.S. § 5315",
+            "Uniform Planned Community Act: the lien and its three-year limit",
+            "Unpaid assessments, late charges and fees are a lien on the home from the day they "
+            "are due; it ends unless proceedings begin within three years.",
+            "Set the days of each step so an account reaches counsel well inside three years, "
+            "and record the board's resolution as the citation.",
+        ),
+        LawNote(
+            "15 U.S.C. § 1692 et seq.; 73 P.S. § 2270.1 et seq.",
+            "Fair Debt Collection Practices Act; Fair Credit Extension Uniformity Act",
+            "Govern what a collector may say and charge and when it may contact the owner; the "
+            "Pennsylvania act also covers a creditor's own collection letters.",
+            "Write to the owners on the deed only, state the amount past due, charge nothing the "
+            "Declaration does not allow, and apply the same timeline to every home.",
+        ),
+    ],
     "charge": [
         LawNote(
             "68 Pa.C.S. § 5302(a), § 5314",

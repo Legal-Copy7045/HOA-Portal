@@ -35,6 +35,8 @@
       <li><a class="grow" href="{% url 'collection_notice_pdf' obj.pk 'first' %}">{% icon "download" %} First notice + statement</a></li>
       <li><a class="grow" href="{% url 'collection_notice_pdf' obj.pk 'second' %}">{% icon "download" %} Second notice + statement (certified)</a></li>
       <li><a class="grow" href="{% url 'collection_notice_pdf' obj.pk 'final' %}">{% icon "download" %} Final notice + statement (certified)</a></li></ul>{% endif %}
-      <p class="small muted">Printed and mailed by the board. Wording: Finance, Letters.</p></section></aside>
+      {% if can_packet %}<h3>For counsel</h3><ul class="list"><li><a class="grow" href="{% url 'collection_referral_packet' obj.pk %}" data-testid="referral-packet">{% icon "download" %} Referral packet (statement, notices sent, ledger)</a></li></ul>{% endif %}
+      <p class="small muted">Printed and mailed by the board. Wording: Finance, Letters.</p></section>
+      {% if policy_step %}<section class="card" data-testid="policy-step"><h3>Collection policy</h3><p class="small">{{ policy_step.status }}{% if policy_step.next_key %}<br>Next: <strong>{{ policy_step.next_label }}</strong>, {% if policy_step.due %}due {% else %}on {% endif %}{{ policy_step.due_on|short_date }}{% endif %}</p></section>{% endif %}</aside>
   </div>
 {% endblock %}

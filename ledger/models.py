@@ -1329,6 +1329,8 @@ from ledger.models_chart import *  # noqa: E402, F403
 
 # The monthly assessment per home, effective-dated (D146).
 from ledger.models_dues import *  # noqa: E402, F403
+# Release 0.55.0: returned (bounced) checks as one action (ledger/returned_checks.py).
+from ledger.models_collect import ReturnedCheck  # noqa: E402, F401
 
 # Special assessments (D75) and payment plans (D76): their own module, so the
 # models merge cleanly with other ledger work.

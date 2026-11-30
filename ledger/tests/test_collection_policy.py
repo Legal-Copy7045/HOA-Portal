@@ -1,0 +1,361 @@
+"""The collection policy timeline (0.55.0): the board's policy as rules with
+citations drives each home's next step and its date; the Collections table
+shows the case status and the next step; My items says when a step is due;
+the notice letter (logged, paper copy prepared) is one click; a payment plan
+in good standing pauses the timeline; referral hands counsel a packet;
+nothing is sent or charged without a person; owners never reach it."""
+
+from __future__ import annotations
+
+import datetime
+
+import pytest
+from django.core import mail
+from django.core.exceptions import PermissionDenied
+from django.urls import reverse
+from django.utils import timezone
+
+from audit.models import AuditEvent
+from community import services as community
+from community.models import Role
+from community.tests.factories import LotFactory, make_member
+from core.my_items import items_for
+from ledger import collection_policy as cp
+from ledger import services
+from ledger.models import (
+    CollectionCase,
+    CollectionLetter,
+    CourtesyReminder,
+    EntryKind,
+    LedgerEntry,
+    LetterKind,
+)
+
+pytestmark = pytest.mark.django_db
+CITE = "Collection policy, Board resolution 2027-02 (demo)"
+TODAY = timezone.localdate
+
+
+def ago(days):
+    return TODAY() - datetime.timedelta(days=days)
+
+
+def _policy(board, **days):
+    values = {
+        "reminder": 15,
+        "first_notice": 30,
+        "second_notice": 60,
+        "final_notice": 90,
+        "refer": 120,
+    }
+    values.update(days)
+    for key, value in values.items():
+        community.set_rule(
+            key=f"collections.{key}_days",
+            value="" if value is None else str(value),
+            citation=CITE,
+            actor=board,
+        )
+
+
+@pytest.fixture
+def w():
+    board = make_member(board=True)
+    board2 = make_member(board=True)
+    lot_a = LotFactory(street_address="1 Alpha Way")
+    lot_b = LotFactory(street_address="2 Beta Way")
+    owner_a = make_member(lots=[lot_a], email="owner-a@example.test")
+    owner_b = make_member(lots=[lot_b], email="owner-b@example.test")
+    return {
+        "board": board,
+        "board2": board2,
+        "manager": make_member(roles=[Role.MANAGER]),
+        "lot_a": lot_a,
+        "lot_b": lot_b,
+        "owner_a": owner_a,
+        "owner_b": owner_b,
+    }
+
+
+def _owe(w, lot, days, cents=15000):
+    return services.post_charge(
+        lot=lot,
+        kind=EntryKind.OTHER_CHARGE,
+        amount_cents=cents,
+        description="Assessment share (test)",
+        posted_on=ago(days),
+        actor=w["board2"],
+    )
+
+
+def _letter(case, kind, days_ago, user):
+    return CollectionLetter.objects.create(
+        case=case, kind=kind, amount_cents=15000, generated_by=user, generated_on=ago(days_ago)
+    )
+
+
+# --- Steps by days -----------------------------------------------------------------------------
+
+
+def test_no_policy_no_timeline(w):
+    _owe(w, w["lot_a"], 45)
+    assert not cp.active()
+    t = cp.timeline(w["lot_a"])
+    assert t.past_due_cents == 15000 and t.next_key == ""
+
+
+@pytest.mark.parametrize(
+    ("days", "step", "due_in"),
+    [
+        (5, cp.REMINDER, 10),  # reminder at 15 days: 10 days from now
+        (20, cp.REMINDER, -5),  # overdue reminder
+        (35, cp.REMINDER, -20),  # a reminder never sent is still the next step
+    ],
+)
+def test_the_next_step_and_its_date_follow_the_days(w, days, step, due_in):
+    _policy(w["board"])
+    _owe(w, w["lot_a"], days)
+    t = cp.timeline(w["lot_a"])
+    assert t.days_past_due == days
+    assert t.next_key == step and t.due_on == TODAY() + datetime.timedelta(days=due_in)
+    assert t.due == (due_in <= 0)
+
+
+def test_after_the_reminder_the_first_notice_and_then_each_letter_waits(w):
+    _policy(w["board"])
+    _owe(w, w["lot_a"], 40)
+    CourtesyReminder.objects.create(
+        lot=w["lot_a"], period=ago(20).strftime("%Y-%m"), amount_cents=15000
+    )
+    t = cp.timeline(w["lot_a"])
+    assert t.next_key == cp.FIRST and t.due_on == ago(10) and t.due
+    case = services.open_case(lot=w["lot_a"], actor=w["board"])
+    _letter(case, LetterKind.FIRST, 3, w["board"])
+    t = cp.timeline(w["lot_a"])
+    # Second notice at 60 days past due (20 days from now), not sooner.
+    assert t.next_key == cp.SECOND and t.due_on == TODAY() + datetime.timedelta(days=20)
+    assert t.status == "Case open"
+
+
+def test_a_letter_never_comes_before_the_notice_period(w):
+    _policy(w["board"], second_notice=None)
+    _owe(w, w["lot_a"], 100)
+    case = services.open_case(lot=w["lot_a"], actor=w["board"])
+    _letter(case, LetterKind.FIRST, 4, w["board"])
+    t = cp.timeline(w["lot_a"])
+    # 100 days past due, but the 10-day notice period from the first notice rules.
+    assert t.next_key == cp.SECOND and t.due_on == TODAY() + datetime.timedelta(days=6)
+
+
+def test_referral_after_the_final_notice_is_the_boards(w):
+    _policy(w["board"])
+    _owe(w, w["lot_a"], 130)
+    case = services.open_case(lot=w["lot_a"], actor=w["board"])
+    for kind, d in ((LetterKind.FIRST, 60), (LetterKind.SECOND, 40), (LetterKind.FINAL, 20)):
+        _letter(case, kind, d, w["board"])
+    t = cp.timeline(w["lot_a"])
+    assert t.next_key == cp.REFER and t.due
+    assert not cp.may_take(w["board"], t)  # decided on the case page, not one click
+    with pytest.raises(cp.CollectionPolicyError):
+        cp.take_step(w["lot_a"], cp.REFER, actor=w["board"])
+
+
+def test_below_the_minimum_no_step(w):
+    _policy(w["board"])
+    community.set_rule(
+        key="collections.min_balance_cents", value="20000", citation=CITE, actor=w["board"]
+    )
+    _owe(w, w["lot_a"], 40)
+    t = cp.timeline(w["lot_a"])
+    assert t.next_key == "" and "minimum" in t.status
+
+
+def test_a_payment_plan_in_good_standing_pauses(w, monkeypatch):
+    _policy(w["board"])
+    _owe(w, w["lot_a"], 70)
+    case = services.open_case(lot=w["lot_a"], actor=w["board"])
+    monkeypatch.setattr(cp, "_plan_kept", lambda lot_id, c, today: True)
+    t = cp.timeline(w["lot_a"])
+    assert t.paused and t.next_key == "" and "payment plan" in t.status.lower()
+    assert case.pk == t.case.pk
+    assert not cp.my_items(w["board"])
+    monkeypatch.setattr(cp, "_plan_kept", lambda lot_id, c, today: False)
+    assert cp.timeline(w["lot_a"]).next_key == cp.REMINDER
+
+
+def test_referred_case_is_with_counsel(w):
+    _policy(w["board"])
+    _owe(w, w["lot_a"], 200)
+    case = services.open_case(lot=w["lot_a"], actor=w["board"])
+    CollectionCase.objects.unscoped("t").filter(pk=case.pk).update(state="referred")
+    t = cp.timeline(w["lot_a"])
+    assert t.status == "With counsel" and t.next_key == ""
+
+
+# --- One click ---------------------------------------------------------------------------------
+
+
+def test_reminder_is_one_click_and_once_a_month(w, client):
+    _policy(w["board"])
+    _owe(w, w["lot_a"], 20)
+    client.force_login(w["manager"])
+    mail.outbox.clear()
+    r = client.post(reverse("collection_step", args=[w["lot_a"].pk]), {"step": "reminder"})
+    assert r.status_code == 302
+    assert [m.to for m in mail.outbox] == [["owner-a@example.test"]]
+    assert "$150.00 past due" in mail.outbox[0].body
+    assert cp.timeline(w["lot_a"]).next_key == cp.FIRST
+    with pytest.raises(cp.CollectionPolicyError):
+        cp.send_reminder(w["lot_a"], actor=w["manager"])
+    ev = AuditEvent.objects.get(action="collections.reminder_sent")
+    assert "owner-a" not in str(ev.metadata)
+
+
+def test_nothing_is_sent_without_a_click(w):
+    _policy(w["board"])
+    _owe(w, w["lot_a"], 100)
+    mail.outbox.clear()
+    items = cp.my_items(w["board"])
+    assert items and not mail.outbox
+    assert not CollectionLetter.objects.unscoped("t").exists()
+    assert not CollectionCase.objects.unscoped("t").exists()
+
+
+def test_first_notice_opens_the_case_logs_the_letter_and_prepares_paper(w, client):
+    _policy(w["board"], reminder=None)
+    _owe(w, w["lot_a"], 35)
+    client.force_login(w["board"])
+    r = client.post(reverse("collection_step", args=[w["lot_a"].pk]), {"step": "first"})
+    case = CollectionCase.objects.unscoped("t").get(lot=w["lot_a"])
+    letter = CollectionLetter.objects.unscoped("t").get(case=case)
+    assert letter.kind == LetterKind.FIRST and letter.amount_cents == 15000
+    assert case.state == "reminder_sent"
+    if r["Content-Type"] == "application/pdf":
+        assert r.content.startswith(b"%PDF")
+    else:
+        assert "/paper-mail/" in r["Location"] or "paper" in r["Location"]
+    # A double click does not send it twice: the next step is now the second notice.
+    r = client.post(reverse("collection_step", args=[w["lot_a"].pk]), {"step": "first"})
+    assert CollectionLetter.objects.unscoped("t").filter(case=case).count() == 1
+
+
+def test_a_step_not_yet_due_is_refused(w):
+    _policy(w["board"])
+    _owe(w, w["lot_a"], 3)
+    with pytest.raises(cp.CollectionPolicyError, match="not yet"):
+        cp.take_step(w["lot_a"], cp.REMINDER, actor=w["board"])
+
+
+def test_own_home_is_refused(w):
+    _policy(w["board"], reminder=None)
+    own = LotFactory(street_address="9 Own Way")
+    member = make_member(board=True, lots=[own])
+    _owe(w, own, 40)
+    with pytest.raises(cp.CollectionPolicyError):
+        cp.take_step(own, cp.FIRST, actor=member)
+    assert not [i for i in cp.my_items(member) if own.label in i.title]
+
+
+# --- Collections page and My items -------------------------------------------------------------
+
+
+def test_collections_table_shows_case_status_and_next_step(w, client):
+    _policy(w["board"])
+    _owe(w, w["lot_a"], 20)
+    client.force_login(w["board"])
+    html = client.get(reverse("collections")).content.decode()
+    assert 'data-testid="next-step"' in html and "Send the reminder email" in html
+    assert "No case" in html and "Send reminder" in html
+
+
+def test_collections_table_without_a_policy_is_unchanged(w, client):
+    _owe(w, w["lot_a"], 40)
+    client.force_login(w["board"])
+    html = client.get(reverse("collections")).content.decode()
+    assert "over 30 days" in html and 'data-testid="next-step"' not in html
+    assert 'data-testid="no-policy"' in html
+
+
+def test_my_items_when_a_step_is_due(w):
+    _policy(w["board"])
+    _owe(w, w["lot_a"], 20)
+    _owe(w, w["lot_b"], 5)  # not due yet
+    titles = [i.title for i in items_for(w["board"]) if i.area == "Collections"]
+    assert any("Send the reminder email" in t and w["lot_a"].label in t for t in titles)
+    assert not any(w["lot_b"].label in t for t in titles)
+    # Owners never get the board's collection items.
+    assert not [i for i in items_for(w["owner_a"]) if i.area == "Collections"]
+
+
+def test_referral_item_goes_to_the_board_only(w):
+    _policy(w["board"])
+    _owe(w, w["lot_a"], 130)
+    case = services.open_case(lot=w["lot_a"], actor=w["board"])
+    for kind, d in ((LetterKind.FIRST, 60), (LetterKind.SECOND, 40), (LetterKind.FINAL, 20)):
+        _letter(case, kind, d, w["board"])
+    assert [i for i in cp.my_items(w["board"]) if "refer" in i.title.lower()]
+    assert not cp.my_items(w["manager"])
+
+
+# --- Referral packet ---------------------------------------------------------------------------
+
+
+def test_referral_packet_holds_statement_notices_and_ledger(w):
+    from core.tests.pdftext import pdf_text
+
+    _policy(w["board"])
+    _owe(w, w["lot_a"], 130)
+    case = services.open_case(lot=w["lot_a"], actor=w["board"])
+    _letter(case, LetterKind.FIRST, 60, w["board"])
+    text = pdf_text(cp.referral_packet_pdf(case))
+    assert "Referral packet for counsel" in text
+    assert "First delinquency notice" in text
+    assert "Account statement" in text and "Ledger" in text
+    assert "Assessment share (test)" in text
+
+
+def test_referral_stores_the_packet_with_the_legal_files(w):
+    from ledger.services import COLLECTION
+
+    _owe(w, w["lot_a"], 130)
+    case = services.open_case(lot=w["lot_a"], actor=w["board"])
+    for action in ("send_reminder", "send_second_reminder"):
+        COLLECTION.apply(case, action, actor=w["board"])
+    COLLECTION.apply(case, "refer", actor=w["board"], note="Policy: 120 days")
+    stored = cp.stored_packet(case)
+    assert stored is not None and stored.label.startswith("Legal")
+
+
+def test_packet_page_is_board_only_and_cross_owner_refused(w, client):
+    _owe(w, w["lot_b"], 130)
+    case = services.open_case(lot=w["lot_b"], actor=w["board"])
+    url = reverse("collection_referral_packet", args=[case.pk])
+    client.force_login(w["owner_a"])
+    assert client.get(url).status_code in (403, 404)
+    client.force_login(w["owner_b"])
+    assert client.get(url).status_code in (403, 404)
+    client.force_login(w["manager"])
+    assert client.get(url).status_code == 403
+    client.force_login(w["board"])
+    r = client.get(url)
+    assert r.status_code == 200 and r.content.startswith(b"%PDF")
+
+
+def test_owners_cannot_take_a_step(w, client):
+    _policy(w["board"])
+    _owe(w, w["lot_b"], 20)
+    for user in (w["owner_a"], w["owner_b"]):
+        client.force_login(user)
+        r = client.post(reverse("collection_step", args=[w["lot_b"].pk]), {"step": "reminder"})
+        assert r.status_code in (403, 404)
+    assert not CourtesyReminder.objects.unscoped("t").exists()
+    with pytest.raises(PermissionDenied):
+        cp.take_step(w["lot_b"], cp.REMINDER, actor=w["owner_b"])
+
+
+def test_no_collection_costs_are_charged(w, client):
+    _policy(w["board"], reminder=None)
+    _owe(w, w["lot_a"], 35)
+    before = LedgerEntry.objects.unscoped("t").filter(lot=w["lot_a"]).count()
+    cp.take_step(w["lot_a"], cp.FIRST, actor=w["board"], paper=False)
+    assert LedgerEntry.objects.unscoped("t").filter(lot=w["lot_a"]).count() == before

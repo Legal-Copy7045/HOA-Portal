@@ -451,12 +451,20 @@ def lot_ledger(request, pk):
         LedgerEntry.objects.for_user(request.user).filter(lot=lot).select_related("reversed_by")
     )
     notes = services.moved_notes(entries)
+    from ledger.returned_checks import RETURNABLE, method_of
+
     running = 0
     for e in entries:
         e.moved_note = notes.get(e.pk, "")
         # U10: the home's balance after each entry, as on the statement.
         running += e.amount_cents
         e.running_cents = running
+        # 0.55.0: "Check returned by the bank" on a paper or bank payment.
+        e.returnable = (
+            e.kind == EntryKind.PAYMENT
+            and method_of(e) in RETURNABLE
+            and getattr(e, "reversed_by", None) is None
+        )
     # D100: the entries a page at a time, newest first, so the first page holds
     # the recent activity and its Reverse / Move actions (review BUG-002,
     # 0.46.0). The balance and ages above use all of them; the Statement PDF
@@ -839,10 +847,22 @@ COLLECTIONS_PAGE_SIZE = 15
 def collections(request):
     _finance(request)
     from core.lists import paginate
+    from ledger import collection_policy as cp
 
-    delinquent = [
-        (lot, bal, services.aging_columns(a)) for lot, bal, a in services.delinquent_lots()
-    ]
+    # 0.55.0: with a collection policy recorded, every home past due is
+    # listed with its case status and next step (the policy may act before
+    # 30 days); without one, the homes over 30 days as before.
+    on = cp.active()
+    lines = cp.timelines() if on else {}
+    rows = services.delinquent_lots(min_age_days=1 if on else 30)
+    if on:
+        rows = [r for r in rows if r[0].pk in lines and lines[r[0].pk].past_due_cents > 0]
+    delinquent = []
+    for lot, bal, a in rows:
+        t = lines.get(lot.pk)
+        if t is not None:
+            t.may_take = cp.may_take(request.user, t)
+        delinquent.append((lot, bal, services.aging_columns(a), t))
     cases = list(CollectionCase.objects.for_user(request.user).select_related("lot"))
     # D100 (WT-021): the overdue homes a page at a time with the total on top,
     # open cases first and closed ones folded below them (every case stays
@@ -853,7 +873,10 @@ def collections(request):
         {
             "page": paginate(request, delinquent, COLLECTIONS_PAGE_SIZE),
             "delinquent_count": len(delinquent),
-            "delinquent_total": sum(bal for _lot, bal, _cols in delinquent),
+            "delinquent_total": sum(row[1] for row in delinquent),
+            "policy_on": on,
+            "policy_steps": cp.steps() if on else [],
+            "can_set_policy": policy.can(request.user, "community.manage_rules"),
             "open_cases": [c for c in cases if c.state != "closed"],
             "closed_cases": [c for c in cases if c.state == "closed"],
             "bucket_labels": list(services.BUCKET_LABELS.values()),
@@ -902,9 +925,20 @@ def collection_detail(request, pk):
             and policy.can(request.user, "collections.manage")
             and policy.can(request.user, "mail.print"),
             "action_url_name": "collection_action",
+            # 0.55.0: the packet for counsel and the policy's next step.
+            "can_packet": policy.can(request.user, "collections.refer") and not own["own_matter"],
+            "policy_step": _policy_step(case),
             **_case_plan(request, case, own["own_matter"]),
         },
     )
+
+
+def _policy_step(case):
+    from ledger import collection_policy as cp
+
+    if case.state == "closed" or not cp.active():
+        return None
+    return cp.timeline(case.lot, case=case)
 
 
 def _case_plan(request, case, own_matter: bool) -> dict:

@@ -1,0 +1,9 @@
+# Collection policy timeline and returned checks (0.55.0). `match` runs over "<stage>:<check>".
+- feature: "Finance → Collections: the board's collection policy as cited rules (reminder, first, second and final notice, referral to counsel, minimum balance) gives every home past due its case status and next step with the due date (letters never before the notice period after the one before; a payment plan in good standing pauses; referred cases are with counsel); one click sends the reminder email or prepares the notice letter (case opened, letter logged, paper copy prepared); My items when a step is due (referral for the board only); referral stores a packet (statement, notices sent, ledger) with the case's legal files; nothing sent or charged without a click; own homes and other owners refused"
+  since: "0.55"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_collection_policy\\.py::test_"]
+- feature: "Owner accounts → a home's account → a payment's Actions → Check returned by the bank: reverses the payment, charges the returned-check fee of the cited rule (none without the rule; refused without a citation), emails the owners what happened, the amount now due and how to pay, offers the bank's returned-item line to match; append-only record; never one's own home; owners refused"
+  since: "0.55"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_returned_checks\\.py::test_"]

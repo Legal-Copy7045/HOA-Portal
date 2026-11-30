@@ -1,0 +1,526 @@
+"""The collection policy as a timeline for each home (0.55.0).
+
+The board records its adopted collection policy as rules with citations
+(community/rules.py, group "Collection policy"): the days past due at which a
+reminder email, the first notice, the second notice, the final notice (intent
+to lien) and a referral to counsel come due, and the smallest past-due amount
+the policy acts on. From them and each home's records this module works out
+the home's case status and its NEXT STEP with the date it is due:
+
+- days past due count from the oldest charge still open on today's owners'
+  account (the same open-item figures as every notice, D33-acctfix-4);
+- a letter step is never due sooner than the notice period after the letter
+  before it (``collections.notice_days``, the letters' own rule);
+- a home on a payment plan in good standing is paused; a referred case is
+  with counsel (the legal panel takes over); a closed case with the account
+  still behind starts again with a new case.
+
+Nothing here sends, charges or files anything. Each step is one click by a
+person (``take_step``): the reminder email (unless the courtesy email day
+already sends it automatically), a notice letter through the existing letter
+sequence with its paper-mail copy, and, for referral, the board's decision on
+the case page. Collection costs are never charged from here.
+"""
+
+from __future__ import annotations
+
+import datetime
+from dataclasses import dataclass
+
+from django.conf import settings
+from django.db import IntegrityError, transaction
+from django.urls import reverse
+from django.utils import timezone
+
+from audit.services import record_event
+from community.models import Lot
+from community.rules import rule, rule_with_citation
+from core.money import format_cents
+from core.policy import can, require
+from core.scoping import system_access
+from ledger.accounts import CURRENT
+from ledger.models import CollectionCase, CollectionLetter, CourtesyReminder, LetterKind
+
+REMINDER, FIRST, SECOND, FINAL, REFER = "reminder", "first", "second", "final", "refer"
+STEP_RULES = {
+    REMINDER: "collections.reminder_days",
+    FIRST: "collections.first_notice_days",
+    SECOND: "collections.second_notice_days",
+    FINAL: "collections.final_notice_days",
+    REFER: "collections.refer_days",
+}
+STEP_LABELS = {
+    REMINDER: "Send the reminder email",
+    FIRST: "Send the first notice",
+    SECOND: "Send the second notice",
+    FINAL: "Send the final notice",
+    REFER: "Board: refer to counsel or agree a payment plan",
+}
+LETTER_OF = {FIRST: LetterKind.FIRST, SECOND: LetterKind.SECOND, FINAL: LetterKind.FINAL}
+MIN_RULE = "collections.min_balance_cents"
+
+
+class CollectionPolicyError(ValueError):
+    """A refusal the page shows."""
+
+
+def active() -> bool:
+    """The board has recorded a policy (the first notice's days)."""
+    return rule(STEP_RULES[FIRST]) is not None
+
+
+def steps() -> list[dict]:
+    """The policy's steps in order, each with its days (None: the notice
+    period after the step before) and the rule's citation."""
+    out = []
+    for key, rule_key in STEP_RULES.items():
+        days, citation = rule_with_citation(rule_key)
+        if key == REMINDER and days is None:
+            continue  # no reminder step in this policy
+        out.append({"key": key, "days": days, "citation": citation, "label": STEP_LABELS[key]})
+    return out
+
+
+@dataclass
+class Timeline:
+    lot: Lot
+    past_due_cents: int
+    since: datetime.date | None  # the oldest open charge's due date
+    days_past_due: int
+    case: CollectionCase | None
+    status: str  # what people read in the Case column
+    next_key: str = ""  # REMINDER / FIRST / SECOND / FINAL / REFER, "" for none
+    next_label: str = ""
+    due_on: datetime.date | None = None
+    paused: bool = False
+
+    @property
+    def due(self) -> bool:
+        return bool(self.next_key and self.due_on and self.due_on <= timezone.localdate())
+
+
+def _past_due(lot_id: int, today: datetime.date) -> tuple[int, datetime.date | None]:
+    from ledger import allocation
+
+    charges, _credit = allocation.open_items_as_of(lot_id, today, account=CURRENT)
+    late = [(on, cents) for on, cents in charges if cents > 0 and on < today]
+    if not late:
+        return 0, None
+    return sum(c for _on, c in late), min(on for on, _c in late)
+
+
+def _letters(case) -> dict[str, datetime.date]:
+    if case is None:
+        return {}
+    return dict(
+        CollectionLetter.objects.unscoped("collection timeline")
+        .filter(case=case)
+        .values_list("kind", "generated_on")
+    )
+
+
+def _reminded(lot_id: int, since: datetime.date) -> bool:
+    return (
+        CourtesyReminder.objects.unscoped("collection timeline")
+        .filter(lot_id=lot_id, sent_at__date__gte=since)
+        .exists()
+    )
+
+
+def reminder_emails(lot: Lot) -> list[str]:
+    """Where the reminder email goes: the owners with an active login."""
+    from community.models import Ownership
+
+    with system_access("reminder recipients"):
+        return sorted(
+            {
+                o.person.user.email
+                for o in Ownership.objects.active().filter(lot=lot).select_related("person__user")
+                if o.person.user_id and o.person.user.is_active and o.person.user.email
+            }
+        )
+
+
+def _plan_kept(lot_id: int, case, today) -> bool:
+    from core import features
+
+    if not features.enabled("payment_plans"):
+        return case is not None and case.state == "payment_plan"
+    from ledger import accounts, payment_plans
+
+    account_id = accounts.case_account_id(case) if case is not None else None
+    return payment_plans.plan_kept(lot_id, today, account_id=account_id)
+
+
+STATE_WORDS = {
+    "open": "Case open",
+    "reminder_sent": "First notice sent",
+    "second_reminder": "Second notice sent",
+    "final_notice": "Final notice sent",
+    "payment_plan": "Payment plan",
+    "referred": "With counsel",
+}
+
+
+def timeline(lot: Lot, *, today: datetime.date | None = None, case=None, policy=None) -> Timeline:
+    """The home's place in the collection policy today."""
+    today = today or timezone.localdate()
+    policy = steps() if policy is None else policy
+    owed, since = _past_due(lot.pk, today)
+    if case is None:
+        with system_access("collection timeline"):
+            case = CollectionCase.objects.filter(lot=lot).exclude(state="closed").first()
+    days = (today - since).days if since else 0
+    t = Timeline(lot, owed, since, days, case, STATE_WORDS.get(case.state, "") if case else "")
+    if not t.status:
+        t.status = "No case"
+    if case is not None and case.state == "referred":
+        return t  # with counsel: the legal panel on the case page
+    if case is not None and _plan_kept(lot.pk, case, today):
+        t.status, t.paused = "Paused: payment plan in good standing", True
+        return t
+    if case is not None and case.state == "payment_plan":
+        t.status = "Payment plan behind: the daily check ends it"
+        return t
+    if owed <= 0 or not policy or not active():
+        return t
+    minimum = rule(MIN_RULE) or 0
+    if owed < minimum:
+        t.status += f" · below the policy's minimum ({format_cents(minimum)})"
+        return t
+    letters = _letters(case)
+    notice_days = int(rule("collections.notice_days") or 10)
+    previous: datetime.date | None = None
+    for step in policy:
+        key = step["key"]
+        due = since + datetime.timedelta(days=step["days"]) if step["days"] is not None else None
+        if key == REMINDER:
+            # Done, or impossible: nobody on the deed has a login email (the
+            # first notice goes by mail instead).
+            if letters or _reminded(lot.pk, since) or not reminder_emails(lot):
+                continue
+        elif key in LETTER_OF:
+            sent = letters.get(LETTER_OF[key])
+            if sent is not None:
+                previous = sent
+                continue
+            after = previous + datetime.timedelta(days=notice_days) if previous else None
+            due = max(d for d in (due, after, since) if d is not None)
+        else:  # REFER
+            if previous is None or LetterKind.FINAL not in letters:
+                continue  # the final notice comes first
+            after = previous + datetime.timedelta(days=notice_days)
+            due = max(d for d in (due, after) if d is not None)
+        t.next_key, t.next_label, t.due_on = key, step["label"], due
+        return t
+    return t
+
+
+def timelines(*, today: datetime.date | None = None) -> dict[int, Timeline]:
+    """Every home with something past due, by lot id."""
+    from ledger.services import balances
+
+    today = today or timezone.localdate()
+    policy = steps()
+    with system_access("collection timeline"):
+        lots = {lot.pk: lot for lot in Lot.objects.all()}
+        cases = {
+            c.lot_id: c for c in CollectionCase.objects.exclude(state="closed").select_related()
+        }
+    out = {}
+    for lot_id in balances():
+        if lot_id not in lots:
+            continue
+        t = timeline(lots[lot_id], today=today, case=cases.get(lot_id), policy=policy)
+        if t.past_due_cents > 0 or t.case is not None:
+            out[lot_id] = t
+    return out
+
+
+def may_take(user, t: Timeline) -> bool:
+    """Whether ``user`` may click this home's next step here (referral is the
+    board's decision on the case page)."""
+    from core import conflicts
+
+    if not t.next_key or t.next_key == REFER:
+        return False
+    if not can(user, "collections.manage"):
+        return False
+    return not conflicts.own_matter(user, t.lot)
+
+
+# --- Taking a step (one click) -----------------------------------------------------------------
+
+
+@dataclass
+class StepResult:
+    kind: str  # "reminder" or "letter"
+    case: CollectionCase | None = None
+    pdf: bytes | None = None
+    letter_kind: str = ""
+    mailing: object = None
+    emailed: int = 0
+
+
+def take_step(lot: Lot, step: str, *, actor, request=None, paper: bool = True) -> StepResult:
+    """Do the home's due step: the one the person clicked must still be the
+    next step (a stale page or a double click does nothing twice)."""
+    from core import conflicts
+
+    require(actor, "collections.manage")
+    conflicts.refuse(
+        actor,
+        lot,
+        area="collection",
+        action=f"step_{step}",
+        request=request,
+        error=CollectionPolicyError,
+    )
+    t = timeline(lot)
+    if not t.next_key or t.next_key != step:
+        raise CollectionPolicyError("That step is no longer this home's next step; reload.")
+    if not t.due:
+        raise CollectionPolicyError(f"That step is due on {t.due_on:%B %-d, %Y}, not yet.")
+    if step == REFER:
+        raise CollectionPolicyError("Referral is the board's decision on the case page.")
+    if step == REMINDER:
+        return StepResult("reminder", emailed=send_reminder(lot, actor=actor, request=request))
+    return _letter(lot, t, actor=actor, request=request, paper=paper)
+
+
+def _letter(lot, t, *, actor, request, paper):
+    from ledger import accounting as acc
+    from ledger import services
+
+    case = t.case
+    if case is None:
+        try:
+            case = services.open_case(lot=lot, actor=actor, request=request)
+        except services.LedgerError as exc:
+            raise CollectionPolicyError(str(exc)) from exc
+    if acc.next_letter(case) != LETTER_OF[t.next_key]:
+        raise CollectionPolicyError("The case's letters are out of step; use the case page.")
+    try:
+        data, kind = acc.generate_case_letter(case, actor=actor, request=request)
+    except acc.AccountingError as exc:
+        raise CollectionPolicyError(str(exc)) from exc
+    result = StepResult("letter", case=case, pdf=data, letter_kind=kind)
+    if paper and can(actor, "mail.print"):
+        from comms import services as comms
+
+        letter = CollectionLetter.objects.unscoped("timeline letter").get(case=case, kind=kind)
+        try:
+            result.mailing = comms.paper_copy_of_case_letter(letter, actor=actor, request=request)
+        except ValueError:
+            result.mailing = None  # the letter stands; the case page offers the copy again
+    return result
+
+
+def send_reminder(lot: Lot, *, actor, request=None) -> int:
+    """The reminder email for one home now: the courtesy email's words, once
+    a month (the same record, so the automatic day never repeats it)."""
+    from comms.notify import send_now
+    from core.site_name import short_name
+    from ledger.services import past_due
+
+    today = timezone.localdate()
+    owed = past_due(lot.pk, today, account=CURRENT)
+    if owed <= 0:
+        raise CollectionPolicyError("This account is not past due.")
+    emails = reminder_emails(lot)
+    if not emails:
+        raise CollectionPolicyError(
+            "No owner of this home has a login with an email; send the first notice by mail."
+        )
+    link = settings.PORTAL_BASE_URL + reverse("my_account")
+    try:
+        with transaction.atomic():
+            CourtesyReminder.objects.create(
+                lot=lot, period=today.strftime("%Y-%m"), amount_cents=owed
+            )
+    except IntegrityError as exc:
+        raise CollectionPolicyError("A reminder already went to this home this month.") from exc
+    send_now(
+        emails,
+        subject=f"[{short_name()}] A friendly reminder about your account",
+        body=(
+            f"Our records show {format_cents(owed)} past due on your account. If you have "
+            "already paid, thank you, and please disregard this note.\n\n"
+            f"See your account and pay online here:\n{link}\n\n-- \n{settings.SITE_NAME}"
+        ),
+    )
+    record_event(
+        "collections.reminder_sent",
+        actor=actor,
+        request=request,
+        target=lot,
+        metadata={"lot_id": lot.pk, "count": len(emails)},
+    )
+    return len(emails)
+
+
+# --- My items ----------------------------------------------------------------------------------
+
+
+def my_items(user, today: datetime.date | None = None) -> list:
+    """A step due on a home: for those who may take it (letters and reminders:
+    collections.manage; referral: the board, collections.refer). Never one's
+    own home (D65)."""
+    from core import conflicts
+    from core.dates import short_date
+    from core.my_items import Item
+
+    if not (can(user, "collections.manage") or can(user, "collections.refer")):
+        return []
+    if not active():
+        return []
+    today = today or timezone.localdate()
+    out = []
+    for t in timelines(today=today).values():
+        if not t.due:
+            continue
+        perm = "collections.refer" if t.next_key == REFER else "collections.manage"
+        if not can(user, perm) or conflicts.own_matter(user, t.lot):
+            continue
+        url = (
+            reverse("collection_detail", args=[t.case.pk])
+            if t.next_key == REFER and t.case
+            else reverse("collections") + f"#home-{t.lot.pk}"
+        )
+        out.append(
+            Item(
+                "Collections",
+                f"{t.next_label}: {t.lot.label}",
+                f"{format_cents(t.past_due_cents)} past due {t.days_past_due} days; "
+                f"due {short_date(t.due_on)} under the collection policy",
+                url,
+                "danger" if t.due_on < today else "warning",
+                t.due_on,
+            )
+        )
+    return out
+
+
+# --- Referral packet ---------------------------------------------------------------------------
+
+PACKET_LABEL = "Legal: referral packet"
+
+
+def referral_packet_pdf(case: CollectionCase) -> bytes:
+    """What counsel needs, as one PDF: a cover page (the home, the owners, the
+    amount past due, the policy and the notices sent with their dates and
+    amounts), then the statement of account and the whole ledger of today's
+    owners' account."""
+    from community.models import CommunityProfile
+    from core import pdf
+    from ledger import letters
+    from ledger.models import LedgerEntry
+    from ledger.services import balance, past_due
+
+    profile = CommunityProfile.get()
+    lot = case.lot
+    names, _salutation, address, account_number = letters._recipients(lot)
+    owed = past_due(lot.pk, account=CURRENT)
+    t = timeline(lot, case=case)
+    paras: list = [*letters._statement_letterhead(profile), ("gap", "")]
+    paras += [
+        ("title", "Referral packet for counsel"),
+        ("normal", f"Prepared {timezone.localdate():%B %-d, %Y} · collection case #{case.pk}"),
+        ("gap", ""),
+        ("normal", f"Owners: **{pdf.plain(names)}**"),
+        ("normal", f"Mailing address: **{pdf.plain(' '.join(address.splitlines()))}**"),
+        ("normal", f"Home: **{pdf.plain(lot.legal_label)}** · account **{account_number}**"),
+        (
+            "normal",
+            f"Amount past due: **{format_cents(owed)}** · balance "
+            f"**{format_cents(balance(lot.pk, account=CURRENT))}**",
+        ),
+    ]
+    if t.since:
+        paras.append(
+            ("normal", f"Oldest unpaid charge due {t.since:%B %-d, %Y} ({t.days_past_due} days).")
+        )
+    paras += [("gap", ""), ("subheading", "Collection policy")]
+    for step in steps():
+        when = f"{step['days']} days past due" if step["days"] is not None else "after notice"
+        cite = f" ({step['citation']})" if step["citation"] else ""
+        paras.append(("note", pdf.plain(f"{step['label']}: {when}{cite}")))
+    paras += [("gap", ""), ("subheading", "Notices sent")]
+    sent = CollectionLetter.objects.unscoped("referral packet").filter(case=case)
+    for letter in sent:
+        paras.append(
+            (
+                "row",
+                f"{letter.generated_on:%Y-%m-%d}  {letter.get_kind_display():<36}"
+                f"{format_cents(letter.amount_cents):>14}",
+            )
+        )
+    if not sent:
+        paras.append(("row", "None recorded."))
+    reminders = CourtesyReminder.objects.unscoped("referral packet").filter(lot=lot)
+    if t.since:
+        reminders = reminders.filter(sent_at__date__gte=t.since)
+    for r in reminders:
+        paras.append(
+            (
+                "row",
+                f"{timezone.localtime(r.sent_at):%Y-%m-%d}  {'Reminder email':<36}"
+                f"{format_cents(r.amount_cents):>14}",
+            )
+        )
+    statement, _bal = letters.statement_paragraphs(lot)
+    paras += [("pagebreak", ""), *statement, ("pagebreak", ""), ("subheading", "Ledger")]
+    from ledger.accounts import current_account_id
+
+    account_id = current_account_id(lot.pk)
+    entries = LedgerEntry.objects.unscoped("referral packet").filter(lot=lot)
+    if account_id:
+        entries = entries.filter(account_id=account_id)
+    running = 0
+    paras.append(("rowhead", f"{'Date':<12}{'Entry':<46}{'Amount':>12}{'Balance':>12}"))
+    for e in entries.order_by("posted_on", "id"):
+        running += e.amount_cents
+        text = pdf.plain(e.description)[:44]
+        paras.append(
+            (
+                "row",
+                f"{e.posted_on:%Y-%m-%d}  {text:<46}{format_cents(e.amount_cents):>12}"
+                f"{format_cents(running):>12}",
+            )
+        )
+    return pdf.render(paras, title=f"Referral packet {lot.legal_label}", margin=54)
+
+
+def attach_referral_packet(case: CollectionCase, actor) -> None:
+    """On referral (the case's "refer" step, from the case page or a board
+    decision): keep the packet as it stood with the case's legal files, so
+    counsel's record holds what was handed over. A failure never undoes the
+    referral; the case page can still produce the packet."""
+    import logging
+
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from documents.attachments import attach
+
+    if not getattr(actor, "pk", None):
+        return
+    try:
+        attach(
+            case,
+            SimpleUploadedFile(
+                f"referral-packet-case-{case.pk}.pdf",
+                referral_packet_pdf(case),
+                "application/pdf",
+            ),
+            actor=actor,
+            label=PACKET_LABEL,
+            allowed={"pdf"},
+        )
+    except Exception:
+        logging.getLogger(__name__).warning("referral packet not stored for case %s", case.pk)
+
+
+def stored_packet(case: CollectionCase):
+    from documents.attachments import attachments_for
+
+    return attachments_for(case).filter(label=PACKET_LABEL).order_by("-id").first()

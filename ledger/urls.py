@@ -1,6 +1,6 @@
 from django.urls import path, re_path
 
-from ledger import chargeback_views, disbursement_views, reserve_views, views
+from ledger import chargeback_views, collect_views, disbursement_views, reserve_views, views
 from ledger.bankfeeds import views as bank_views
 
 urlpatterns = [
@@ -59,6 +59,22 @@ urlpatterns = [
         name="collection_notice_pdf",
     ),
     path("finance/collections/", views.collections, name="collections"),
+    # The collection policy timeline and returned checks (0.55.0).
+    path(
+        "finance/collections/home/<int:pk>/step/",
+        collect_views.collection_step,
+        name="collection_step",
+    ),
+    path(
+        "finance/collections/<int:pk>/referral-packet.pdf",
+        collect_views.collection_referral_packet,
+        name="collection_referral_packet",
+    ),
+    path(
+        "finance/ledger/entry/<int:pk>/returned-check/",
+        collect_views.returned_check,
+        name="returned_check",
+    ),
     path("finance/collections/<int:pk>/", views.collection_detail, name="collection_detail"),
     re_path(
         r"^finance/collections/(?P<pk>[0-9]+)/do/(?P<action>[a-z_]+)/$",

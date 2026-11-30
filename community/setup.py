@@ -101,6 +101,21 @@ STEPS: list[Step] = [
         groups=("Dues", "Invoices"),
         links=(("Letters and certificates", "letters_settings", "letters.manage"),),
     ),
+    # The collection policy (0.55.0, ledger/collection_policy.py).
+    Step(
+        "collections",
+        "Collections",
+        "Your collection policy as steps: how many days past due a reminder email, the first "
+        "notice, the second notice, the final notice (intent to lien) and a referral to counsel "
+        "come due, the smallest past-due amount the policy acts on, and the fee for a check the "
+        "bank returns. The portal shows each home's next step and its date; a person clicks "
+        "every step, and nothing is charged without a rule you record here.",
+        groups=("Collection policy",),
+        links=(
+            ("Collections", "collections", "collections.manage"),
+            ("Letters and certificates", "letters_settings", "letters.manage"),
+        ),
+    ),
     Step(
         "surplus",
         "Surplus and refunds",

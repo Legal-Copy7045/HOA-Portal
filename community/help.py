@@ -270,6 +270,30 @@ def _paying(request=None) -> list[Section]:
             f"{_days(notice)} to bring it up to date{notice_cite}. Ask the board early if "
             "you need a payment plan: it is easier for everyone."
         )
+    # 0.55.0: the board's collection policy, step by step, the same for every home.
+    first_days, first_cite = _rule("collections.first_notice_days")
+    if first_days is not None:
+        steps = []
+        for key, words in (
+            ("collections.reminder_days", "a reminder email"),
+            ("collections.first_notice_days", "a first written notice"),
+            ("collections.second_notice_days", "a second notice"),
+            ("collections.final_notice_days", "a final notice"),
+            ("collections.refer_days", "the board may refer the account to its attorney"),
+        ):
+            days, _cite = _rule(key)
+            if days is not None:
+                steps.append(f"{words} at {_days(days)} past due")
+        late.paras.append(
+            "The association follows the same collection policy for every home"
+            f"{first_cite}: " + "; ".join(steps) + ". A payment plan kept up to date pauses it."
+        )
+    returned_fee, returned_cite = _rule("collections.returned_check_fee_cents")
+    if returned_fee:
+        late.paras.append(
+            f"If your bank returns a check unpaid, the payment comes off your account and a "
+            f"returned-check fee of {_money(returned_fee)} is charged{returned_cite}."
+        )
     order, order_cite = _rule("ledger.assessments_before_fees")
     late.paras.append(
         term_text("Payments pay {terms} first (oldest first), then late fees and other charges")
