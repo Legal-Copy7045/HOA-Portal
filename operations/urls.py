@@ -63,6 +63,8 @@ urlpatterns = [
     ),
     path("finance/work-orders/", fv.work_orders, name="work_orders"),
     path("finance/work-orders/<int:pk>/", fv.work_order_detail, name="work_order_detail"),
+    path("finance/work-orders/<int:pk>/send/", fv.work_order_send, name="work_order_send"),
+    path("finance/work-orders/<int:pk>/pdf/", fv.work_order_pdf, name="work_order_pdf"),
     re_path(
         r"^finance/work-orders/(?P<pk>[0-9]+)/do/(?P<action>[a-z_]+)/$",
         fv.work_order_action,

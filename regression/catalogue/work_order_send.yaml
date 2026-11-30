@@ -1,0 +1,5 @@
+# Send Work Order to Vendor (owner 2026-11-30). `match` runs over "<stage>:<check>".
+- feature: "Work orders: Send Work Order to Vendor (also Assign and send to vendor): the work order as a letterhead PDF (number, what, where, when, spending, files by name, how to invoice) emailed to the vendor with the PDF attached, reply-to the association contact; no homeowner name or phone unless ticked; a vendor with no email shows so and takes an address for the send, saved on the vendor's record when the (default-ticked) box is kept and the sender may edit vendors, never replacing an email on record; a one-off different address never saves; each send append-only (WorkOrderSend) with a staff-only thread note; board and manager; own matter refused; audit ids only"
+  since: "0.55"
+  docs: docs/claude/governance.md
+  match: ["^unit:operations/tests/test_work_order_send\\.py::test_", "^unit:core/tests/test_url_matrix\\.py::.*work_order_(send|pdf)"]

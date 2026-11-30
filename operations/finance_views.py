@@ -4,11 +4,12 @@ from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from community.models import CommonArea
-from core import phones, policy
+from core import conflicts, phones, policy
 from core.money import MoneyField
 from core.workflow import WorkflowError
 from documents import attachments
@@ -369,11 +370,20 @@ def work_order_detail(request, pk):
     if request.method == "POST":
         vendor = get_object_or_404(Vendor, pk=request.POST.get("vendor"))
         services.set_work_order_vendor(wo, vendor, actor=request.user, request=request)
+        # "Assign and send to vendor" (owner 2026-11-30): the send's own form
+        # opens next, ready to send.
+        if request.POST.get("then") == "send":
+            return redirect(reverse("work_order_detail", args=[wo.pk]) + "#send")
         return redirect("work_order_detail", pk=wo.pk)
+    from operations import work_order_send as wos
+
     return render(
         request,
         "operations/work_order_detail.html",
         {
+            "sends": wos.history(wo),
+            "may_save_email": wos.may_save_email(request.user, wo.vendor),
+            "own_matter": any(conflicts.own_matter(request.user, r) for r in wos._requests(wo)),
             "obj": wo,
             "actions": services.WORK_ORDER.available(wo, request.user),
             "history": services.WORK_ORDER.history(wo),
@@ -448,6 +458,47 @@ def work_order_action(request, pk, action):
     except WorkflowError as exc:
         messages.error(request, str(exc))
     return redirect("work_order_detail", pk=wo.pk)
+
+
+@login_required
+@require_POST
+def work_order_send(request, pk):
+    """Send Work Order to Vendor (owner 2026-11-30)."""
+    _view_finance(request)
+    wo = get_object_or_404(WorkOrder.objects.select_related("vendor", "common_area"), pk=pk)
+    from operations import work_order_send as wos
+
+    try:
+        sent = wos.send_to_vendor(
+            wo,
+            actor=request.user,
+            include_owner_contact=request.POST.get("include_owner") == "1",
+            to_address=request.POST.get("to_address", ""),
+            save_to_vendor=request.POST.get("save_email") == "1",
+            request=request,
+        )
+    except wos.SendError as exc:
+        messages.error(request, str(exc))
+    else:
+        note = " The email is saved on the vendor's record." if sent.saved_to_vendor else ""
+        messages.success(request, f"Work order WO-{wo.pk} sent to {sent.vendor.name}.{note}")
+    return redirect(reverse("work_order_detail", args=[wo.pk]) + "#send")
+
+
+@login_required
+def work_order_pdf(request, pk):
+    """The work order PDF as the vendor gets it, to check before sending."""
+    _view_finance(request)
+    policy.require(request.user, "workorder.manage")
+    wo = get_object_or_404(WorkOrder.objects.select_related("vendor", "common_area"), pk=pk)
+    from documents.attachments import pdf_response
+    from operations import work_order_send as wos
+
+    response = pdf_response(
+        wos.work_order_pdf(wo, include_owner_contact=False), f"work-order-WO-{wo.pk}.pdf"
+    )
+    response["Content-Disposition"] = f'inline; filename="work-order-WO-{wo.pk}.pdf"'
+    return response
 
 
 # --- Invoices ------------------------------------------------------------------------------

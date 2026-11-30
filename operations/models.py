@@ -592,3 +592,29 @@ from operations.models_payouts import *  # noqa: E402, F403
 
 # --- Vendor onboarding (D79): models in their own module -----------------------------
 from operations.onboarding_models import *  # noqa: E402, F403
+
+
+class WorkOrderSend(AppendOnlyModel):
+    """One "Send Work Order to Vendor" (owner 2026-11-30): the work order PDF
+    emailed to the vendor's address on record. Append-only: sending again is
+    a new row. No address, body or owner detail is kept, only whether the
+    homeowner's name and phone were included."""
+
+    work_order = models.ForeignKey(WorkOrder, on_delete=models.PROTECT, related_name="sends")
+    vendor = models.ForeignKey(Vendor, on_delete=models.PROTECT, related_name="+")
+    sent_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    sent_by_role = models.CharField(max_length=24)
+    included_owner_contact = models.BooleanField(default=False)
+    # Sent to an address typed for this send (the vendor had none, or "Send to
+    # a different address"); the address itself is not kept here (the email's
+    # delivery record holds only its keyed hash).
+    typed_address = models.BooleanField(default=False)
+    saved_to_vendor = models.BooleanField(default=False)
+    # The Message-ID the email went out with (matches its delivery record).
+    message_id = models.CharField(max_length=200, blank=True)
+    sent_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-sent_at", "-pk"]

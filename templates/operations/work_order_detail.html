@@ -18,7 +18,7 @@
       {% if from_requests %}<section class="card"><h3>From owner request</h3>{% for r in from_requests %}<p><a href="{% url 'request_detail' r.pk %}">Request #{{ r.pk }}</a></p>{% endfor %}</section>{% endif %}
       <section class="card"><h3>Vendor</h3>
         {% if obj.vendor %}<p><a href="{% url 'vendor_detail' obj.vendor_id %}">{{ obj.vendor }}</a></p>{% else %}<p class="muted small">Not assigned yet.</p>{% endif %}
-        {% if can_manage and obj.state == "open" %}<form method="post">{% csrf_token %}<label for="v">Assign vendor</label><select id="v" name="vendor">{% for v in vendors %}<option value="{{ v.pk }}">{{ v.name }}</option>{% endfor %}</select><div class="form-actions"><button type="submit" class="secondary small">Set vendor</button></div></form>{% endif %}
+        {% if can_manage and obj.state == "open" %}<form method="post">{% csrf_token %}<label for="v">Assign vendor</label><select id="v" name="vendor">{% for v in vendors %}<option value="{{ v.pk }}"{% if v.pk == obj.vendor_id %} selected{% endif %}>{{ v.name }}</option>{% endfor %}</select><div class="form-actions"><button type="submit" name="then" value="send" class="small" data-testid="assign-and-send">Assign and send to vendor</button><button type="submit" class="secondary small">Assign without sending</button></div></form>{% endif %}
       </section>
       <section class="card" data-testid="estimate-card" aria-labelledby="estimate-h"><h3 id="estimate-h">Estimate</h3>
         {% if estimate.estimate %}<p class="small">Approved estimate: <strong>{{ estimate.estimate.amount_cents|cents }}</strong> ({{ estimate.estimate.created_at|date:"M j, Y" }}).</p>
@@ -32,6 +32,19 @@
           <form method="post" action="{% url 'work_order_action' obj.pk 'estimate' %}" enctype="multipart/form-data" class="form-grid">{% csrf_token %}{{ estimate_form }}<div class="form-actions"><button type="submit" class="secondary small">Save the estimate</button></div></form></details>{% endif %}
         <p class="small muted">The work order with its approved estimate is the spending authorization: no separate purchase order. Invoices more than {{ estimate.limit_percent }}% over it are flagged for the approvers.</p>
       </section>
+      {% if can_manage and obj.vendor and obj.state != "completed" and obj.state != "cancelled" %}<section class="card" id="send" data-testid="wo-send"><h3>Send Work Order to Vendor</h3>
+        {% if own_matter %}<p class="small muted">This work order comes from your own request; another board member or the manager sends it.</p>{% else %}
+        <form method="post" action="{% url 'work_order_send' obj.pk %}" data-confirm="Email work order WO-{{ obj.pk }} to {{ obj.vendor.name }} with the PDF attached?">{% csrf_token %}
+          {% if obj.vendor.email %}<p class="small">To <strong>{{ obj.vendor.email }}</strong> (on the vendor's record).</p>
+          <details><summary class="small">Send to a different address</summary><div class="field"><label for="wo-to">Email for this send only</label><input type="email" id="wo-to" name="to_address" maxlength="254" autocomplete="off"></div></details>
+          {% else %}<p class="small"><span class="badge tone-warning" data-testid="no-vendor-email">No email on record for {{ obj.vendor.name }}</span></p>
+          <div class="field"><label for="wo-to">Send to</label><input type="email" id="wo-to" name="to_address" maxlength="254" required autocomplete="off"></div>
+          {% if may_save_email %}<div class="field"><label><input type="checkbox" name="save_email" value="1" checked data-testid="save-email"> Save this email on the vendor's record</label></div>{% endif %}{% endif %}
+          <div class="field"><label><input type="checkbox" name="include_owner" value="1"> Include the homeowner's name and phone for access</label></div>
+          <div class="form-actions"><button type="submit" data-testid="send-wo">{% icon "mail" %} {% if sends %}Send again{% else %}Send Work Order to Vendor{% endif %}</button><a class="btn secondary small" href="{% url 'work_order_pdf' obj.pk %}" target="_blank" rel="noopener">{% icon "file" %} See the PDF</a></div>
+        </form>{% endif %}
+        {% if sends %}<ul class="list small" data-testid="wo-sends">{% for s in sends %}<li>Sent to {{ s.vendor.name }} on {{ s.sent_at|date:"M j, Y g:i A" }} by a {{ s.sent_by_role }}{% if s.typed_address %} (to an address typed for this send){% endif %}{% if s.included_owner_contact %} · homeowner's name and phone included{% endif %}</li>{% endfor %}</ul>{% endif %}
+      </section>{% endif %}
       <section class="card"><h3>Invoices</h3>
         {% if invoices %}<ul class="list">{% for i in invoices %}<li><a class="grow" href="{% url 'invoice_detail' i.pk %}">{{ i.number }}</a><span class="num">{{ i.amount_cents|cents }}</span>{% status i.state i.get_state_display %}</li>{% endfor %}</ul>{% else %}<p class="muted small">None yet.</p>{% endif %}
       </section>

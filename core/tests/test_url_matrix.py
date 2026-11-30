@@ -479,6 +479,8 @@ PROTECTED = {
     "work_order_detail": ("GET", "work_order"),
     "work_order_action": ("POST", "work_order"),
     "work_order_file": ("GET", "work_order"),
+    "work_order_send": ("POST", "work_order"),
+    "work_order_pdf": ("GET", "work_order"),
     "invoices": ("GET", None),
     "invoice_detail": ("GET", "invoice"),
     "invoice_action": ("POST", "invoice"),
