@@ -422,4 +422,5 @@ def test_the_guard_allows_locks_on_mutable_rows(source):
 
 def test_lock_modes_match_the_raw_pattern():
     for mode in LOCK_MODES:
-        assert RAW_LOCK.search(f"SELECT 1 FROM t {mode}")
+        sample = "SELECT 1 FROM t " + mode  # nosec B608 - a string for the regex, never run
+        assert RAW_LOCK.search(sample)
