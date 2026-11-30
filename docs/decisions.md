@@ -1538,6 +1538,7 @@ The window is a governing setting (owner, 2026-11-29): `security.confirm_window_
 
 **Owner confirmed (2026-11-29):** a board or staff member with no home in the community has no Homeowner/Board switch: always Board Mode ("Board" for board members, "Staff" otherwise), and the menu shows each page once ("keep it as is").
 
+Addendum (owner, 2026-11-30): the switch is a slim one-line pill reading **Board / Owner** ("Staff / Owner" for staff), Board first; the side you are on is filled (Board purple, Owner green), each segment as wide as its word with its count beside it. The same pill is in the phone's top bar (compact) in place of the single "switch to" chip; on a phone the sidebar copy is hidden, so each screen has one switch. "Homeowner Mode" stays the mode's name in titles and screen-reader text.
 ## D117. Email: only in-app instructions, branded HTML for every message
 
 **Owner's requests.** (a) "The emails should only tell you how to do tasks in the app, not server OS level scripts. Assume the system admin has no OS access unless I say so. Take any reference to scripts off the portal." (b) "All the emails need HTML branding, rather than just plain text."

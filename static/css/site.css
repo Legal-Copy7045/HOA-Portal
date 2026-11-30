@@ -1405,12 +1405,16 @@ table.budget-compare th, table.budget-compare td { padding-left: .55rem; padding
   .topbar { gap: .3rem; padding-left: .6rem; padding-right: .6rem; }
   .topbar .brand { gap: .35rem; }
   .topbar .topbar-name { font-size: .9rem; letter-spacing: -.01em; }
-  .mode-switch-compact .mode-seg { padding: 0 .45rem; font-size: .74rem; }
+  .mode-switch-compact .mode-seg { padding: 0 .4rem; font-size: .7rem; }
+  .mode-switch-compact { padding: 2px; }
   .mode-switch-compact .badge-count { font-size: .65rem; padding: 0 .3rem; }
+  /* The side you are on is filled; its count is My items' (the tab bar), so only the other
+     side's count is shown here. */
+  .mode-switch-compact .mode-seg.active .badge-count { display: none; }
 }
 @media (max-width: 380px) {
-  .topbar .topbar-name { font-size: .88rem; }
-  .mode-switch-compact .mode-seg { padding: 0 .38rem; }
+  .topbar .topbar-name { font-size: .84rem; }
+  .mode-switch-compact .mode-seg { padding: 0 .32rem; font-size: .68rem; }
 }
 
 

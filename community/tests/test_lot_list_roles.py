@@ -28,8 +28,11 @@ def test_a_former_board_member_carries_no_tag(client):
 
     viewer = make_member(board=True)
     former = make_member(board=True, lots=[LotFactory()])
-    seat = former.person.board_seats.get()
-    services.end_board_seat(seat, reason="Resigned", ended_on=days_ago(1), actor=SYSTEM)
+    from core.scoping import system_access
+
+    with system_access("test"):
+        seat = former.person.board_seats.get()
+    services.end_board_seat(seat, reason="resigned", ended_on=days_ago(1), actor=SYSTEM)
     client.force_login(viewer)
     page = client.get(reverse("lot_list")).content.decode()
     assert 'data-testid="role-tag"' not in page

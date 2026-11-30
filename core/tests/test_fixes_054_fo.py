@@ -352,23 +352,24 @@ def test_phone_header_fits_the_full_name_beside_the_chip():
     block = CSS.split("@media (max-width: 420px) {", 1)[1].split("\n}\n", 1)[0]
     assert ".topbar .topbar-name { font-size: .9rem;" in block
     assert ".topbar { gap: .3rem;" in block
-    # Owner 2026-11-30: the chip is now the compact Board / Owner pill.
-    assert ".mode-switch-compact .mode-seg { padding: 0 .45rem; font-size: .74rem; }" in block
+    # Owner 2026-11-30: the chip is now the compact Board / Owner pill; below 420 px only
+    # the other side's count shows (the side you are on is filled; its count is My items').
+    assert ".mode-switch-compact .mode-seg { padding: 0 .4rem; font-size: .7rem; }" in block
+    assert ".mode-switch-compact .mode-seg.active .badge-count { display: none; }" in block
     narrow = CSS.split("@media (max-width: 380px) {\n  .topbar .topbar-name", 1)[1].split("\n}\n")[
         0
     ]
-    assert ".mode-switch-compact .mode-seg { padding: 0 .38rem; }" in narrow  # words stay
-    # Rough fit at 390 px for "Oak Creek Farms HOA" beside "Board 12 | Owner 10": 0.9rem
-    # bold is about 0.56 em a character; the pill's words 0.74rem at about 0.6 em, each
-    # count about 18 px, each segment .45rem padding both sides, the pill 3 px padding;
-    # the bar's fixed parts are the 44 px menu button, the 30 px logo, the gaps and padding.
-    # (Measured in a browser at 390 px: modepill-phone.png fits with room to spare.)
+    assert ".mode-switch-compact .mode-seg { padding: 0 .32rem; font-size: .68rem; }" in narrow
+    # Rough fit at 390 px for "Oak Creek Farms HOA" beside "Board | Owner 10": 0.9rem bold
+    # is about 0.56 em a character; the pill's words 0.7rem at about 0.6 em, one count
+    # about 20 px, four segment paddings of .4rem, the pill 2 px padding and 2 px gap; the
+    # bar's fixed parts are the 44 px menu button, the 30 px logo, the gaps and padding.
+    # Measured in Chromium with site.css (two-digit counts): fits at 390 and 375 px.
     rem = 16
     name = len("Oak Creek Farms HOA") * 0.9 * rem * 0.56
-    pill = len("BoardOwner") * 0.74 * rem * 0.6 + 2 * 18 + 4 * 0.45 * rem + 2 * 0.25 * rem
-    pill += 6 + 2
+    pill = len("BoardOwner") * 0.7 * rem * 0.6 + 20 + 4 * 0.4 * rem + 4 + 2
     fixed = 44 + 30 + 0.35 * rem + 2 * 0.3 * rem + 2 * 0.6 * rem
-    assert name + pill + fixed <= 400
+    assert name + pill + fixed <= 390
     js = (ROOT / "regression/walkthrough.js").read_text()
     assert "nameFits" in js
 
