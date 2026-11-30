@@ -71,6 +71,24 @@ Changed
   and time boxes look like the other fields; a lighter keyboard focus ring; a slim Board / Owner
   switch; Preview as owner says where the owner's payment panel would be; spacing on Settings.
 - Setup mode on a test system: written consents count only board members who have logins.
+- The full check's unit lanes have no tight time limit any more (one 4-hour limit for a stuck job).
+
+Fixes (from the 0.55.0 full check)
+- The assessment cap is measured over a rolling year, so several smaller increases can't add up past
+  it; a mid-year restated budget over the cap goes ahead only with the owners' approving vote.
+- A returned-check email states the balance of the account the payment was on (not a later owner's).
+- The budget's cap check uses the amount adoption actually schedules.
+- A sign-up from a printed letter tells the whole board and is recorded with who printed the letter.
+- The collection timeline never counts a seller's letters against the buyer.
+- Correcting a PostGrid monthly true-up needs its invoice or journal entry withdrawn first; the month
+  can then be entered again.
+- A reversed investment rollover can be rolled over again; a write-off recovery can't be dated before
+  the write-off.
+- The test box refuses live mail-service keys and sends nothing through DocuPost; its backup-bucket key
+  must not reach production's backups.
+- A work order sent to a typed address records a protected fingerprint of that address.
+- The printed-letter sign-up page answers the same way whether or not an address already has a login.
+- The auditor can read Reconcile (read-only).
 
 ## 0.54.0 — 2026-11-30
 
