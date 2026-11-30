@@ -250,6 +250,18 @@ GUIDES: dict[str, Guide] = {
         "Not covered by the Act; an internal financial control.",
         "Two approvals at $500 and over: Board resolution 2026-07 (spending controls).",
     ),
+    "workorder.estimate_over_percent": Guide(
+        BOARD,
+        "Not covered by the Act; an internal financial control.",
+        "Flag invoices more than 10% over the approved estimate: Board resolution 2026-07 "
+        "(spending controls).",
+    ),
+    "contract.missing_invoice_grace_days": Guide(
+        BOARD,
+        "Not covered by the Act; an internal financial control.",
+        "Chase a contract's invoice 15 days after it was due: Board resolution 2026-07 "
+        "(spending controls).",
+    ),
     "arc.completeness_days": Guide(
         DECLARATION,
         "Not set by the Act.",
