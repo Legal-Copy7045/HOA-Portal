@@ -368,14 +368,15 @@ async function modePass(views, role, add, inv) {
         const chip = b.querySelector('[data-testid="mode-chip"]');
         return {
           menuIcon: !!menuBtn && menuBtn.getAttribute('aria-label') === 'Menu' && !menuBtn.textContent.trim() && box(menuBtn).w >= tap && box(menuBtn).h >= tap,
-          noName: !b.querySelector('.brand span'),
+          // Owner, 2026-11-30: the community's short name beside the logo, shown in full.
+          nameFits: (() => { const n = b.querySelector('.topbar-name'); return !n || n.scrollWidth <= n.clientWidth + 1; })(),
           noSearchHelp: !b.querySelector('a[href$="/search/"], .topbar-search, .topbar-help'),
           chipOneLine: !chip || (box(chip).h >= tap && box(chip).h < 60),
           overflow: document.documentElement.scrollWidth > window.innerWidth,
         };
       }, TAP);
-      add(`${role} phone: top bar is the Menu icon, the logo and the chip (no name, search or Help), one line, no overflow`,
-        bar.menuIcon && bar.noName && bar.noSearchHelp && bar.chipOneLine && !bar.overflow, JSON.stringify(bar));
+      add(`${role} phone: top bar is the Menu icon, the logo with the name in full and the chip (no search or Help), one line, no overflow`,
+        bar.menuIcon && bar.nameFits && bar.noSearchHelp && bar.chipOneLine && !bar.overflow, JSON.stringify(bar));
     }
     // Switch to Homeowner Mode with the pill.
     await page.locator('[data-mode-switch] .mode-seg-home').click();

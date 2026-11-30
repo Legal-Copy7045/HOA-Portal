@@ -163,12 +163,13 @@ def test_no_page_names_a_home_by_lot_number(client, world):
 def test_home_pages_show_the_address_as_title(client, world):
     lot_b = world["lot_b"]
     client.force_login(world["board"])
-    for url in (
-        reverse("lot_detail", args=[lot_b.pk]),
-        reverse("lot_ledger", args=[lot_b.pk]),
+    # The account page names its kind (WD-008, 0.53.0): "Account: <address>".
+    for url, title in (
+        (reverse("lot_detail", args=[lot_b.pk]), "<h1>2 Bravo Way</h1>"),
+        (reverse("lot_ledger", args=[lot_b.pk]), "<h1>Account: 2 Bravo Way</h1>"),
     ):
         html = client.get(url).content.decode()
-        assert "<h1>2 Bravo Way</h1>" in html, url
+        assert title in html, url
         assert f'<div class="lot-ref">Lot {lot_b.number}</div>' in html, url
     lists = client.get(reverse("lot_list")).content.decode()
     assert "2 Bravo Way" in lists and "<h1>Homes and owners</h1>" in lists
