@@ -228,7 +228,7 @@ def run_command_stage(stage: str, spec: dict, quiet: bool) -> dict:
         with log.open("w") as fh:
             try:
                 rc = subprocess.run(run, shell=True, cwd=ROOT, stdout=fh, stderr=subprocess.STDOUT, env=env,
-                                    timeout=cmd.get("timeout"), check=False).returncode
+                                    timeout=cmd.get("timeout", 4 * 3600), check=False).returncode
             except subprocess.TimeoutExpired:
                 rc = 124
         if cmd.get("junit") and junit.is_file():

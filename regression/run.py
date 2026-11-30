@@ -181,9 +181,15 @@ class Stage:
         return data
 
 
-def run(cmd, *, log: str, env=None, timeout: int | None = None, cwd=ROOT) -> tuple[int, str]:
-    # No time limits on any stage (owner 2026-11-30): limits stopped full checks whose
-    # tests were passing. Only network calls keep a timeout (a dead host must not hang).
+# One generous limit for every stage (owner 2026-11-30): only a dead task is stopped.
+# Tighter limits stopped full checks whose tests were passing. Network calls keep their
+# own short timeouts (a dead host must not hang a run).
+DEAD_TASK_SECONDS = 4 * 3600
+
+
+def run(
+    cmd, *, log: str, env=None, timeout: int | None = DEAD_TASK_SECONDS, cwd=ROOT
+) -> tuple[int, str]:
     LOGS.mkdir(parents=True, exist_ok=True)
     try:
         proc = subprocess.run(  # nosec B603 - fixed command lists
@@ -393,14 +399,8 @@ def stage_unit(st: Stage) -> None:
                 "SIM_SMOKE": os.environ.get("SIM_SMOKE", "0"),
             },
             log=f"unit-lane{i}.log",
-            # No time limit (owner 2026-11-30): the 30-minute limit stopped the 0.54.0 and
-            # 0.55.0 full checks with tests still passing. REGRESSION_UNIT_TIMEOUT seconds sets
-            # one when wanted (e.g. in CI).
-            timeout=(
-                int(os.environ["REGRESSION_UNIT_TIMEOUT"])
-                if os.environ.get("REGRESSION_UNIT_TIMEOUT")
-                else None
-            ),
+            # The dead-task limit (4 hours); REGRESSION_UNIT_TIMEOUT seconds overrides it.
+            timeout=int(os.environ.get("REGRESSION_UNIT_TIMEOUT") or DEAD_TASK_SECONDS),
         )
         return i, code, text, xml
 
