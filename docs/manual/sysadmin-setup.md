@@ -497,6 +497,22 @@ Shows the logo (a default leaf until you upload one) and the sign-in page pictur
 
 Letter wording and resale certificate facts are on **Letters and certificates** (linked).
 
+### Step 5a. Collections (0.55.0)
+
+The board's adopted collection policy, each with its citation. Nothing has a default: until the first notice's days are recorded, Collections shows no timeline.
+
+| Setting | Default | Notes |
+|---|---|---|
+| Days past due for a reminder email | blank (no reminder step) | An email to owners with a login, one click (or the courtesy email day). |
+| Days past due for the first notice | blank (no timeline) | Turns the timeline on. |
+| Days past due for the second notice | blank | Never sooner than the notice period after the first; blank: as soon as it runs out. |
+| Days past due for the final notice (intent to lien) | blank | As above, after the second notice. |
+| Days past due before referral to counsel | blank | After the final notice's notice period; always the board's decision. |
+| Smallest past-due amount the policy acts on | blank (any) | Below it no step comes due. |
+| Fee for a check the bank returns | blank (no fee) | Charged by "Check returned by the bank" only with a citation. |
+
+The step shows the Act's lien rule (§ 5315, three years) and the Fair Debt Collection Practices Act and Fair Credit Extension Uniformity Act notes; have counsel review the policy and letters.
+
 ### Step 6. Surplus and refunds (feature: Disbursements)
 
 How a year's surplus is returned (68 Pa.C.S. § 5313 applies unless the Declaration says otherwise; confirm with counsel): split in proportion to what each owner paid (default) or equally per home; the credit stays with the home (default) or goes to the account that paid (a seller); whether shares may be paid by check (default no); the disbursement total needing a second approval (preset); and the year-end reserve rules (propose crediting the reserve above the board's minimum to the homes, default yes; the operating cash floor kept back from the sweep; the margin above the minimum before a credit is proposed, default 10%).
