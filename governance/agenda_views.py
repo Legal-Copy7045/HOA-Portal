@@ -225,15 +225,37 @@ def agenda_item(request, pk):
             "tags": item.tag_list,
         }
     )
+    # Only meetings still ahead, and of a kind this item may go on: an
+    # open-meeting kind (the governing rule) never an executive session.
+    now = timezone.now()
+    kinds = agenda.meeting_kinds_for(item)
     meetings = (
         Meeting.objects.for_user(user)
-        .filter(
-            kind__in=[MeetingKind.BOARD, MeetingKind.EXECUTIVE],
-            status=MeetingStatus.SCHEDULED,
-            starts_at__gt=timezone.now(),
-        )
+        .filter(kind__in=kinds, status=MeetingStatus.SCHEDULED, starts_at__gt=now)
         .order_by("starts_at")[:20]
     )
+    # Scheduled meetings left out, named with why (the owner's report: a
+    # meeting that had started minutes before was silently not offered).
+    skipped = []
+    candidates = (
+        Meeting.objects.for_user(user)
+        .filter(kind__in=[MeetingKind.BOARD, MeetingKind.EXECUTIVE], status=MeetingStatus.SCHEDULED)
+        .exclude(pk__in=[m.pk for m in meetings])
+        .order_by("-starts_at")[:5]
+    )
+    for mt in candidates:
+        if mt.starts_at <= now:
+            skipped.append({"meeting": mt, "why": "it has already started"})
+        elif mt.kind == MeetingKind.EXECUTIVE:
+            skipped.append(
+                {
+                    "meeting": mt,
+                    "why": "it is an executive session, and this is decided at a meeting "
+                    "owners may attend"
+                    if item.kind in agenda.open_meeting_kinds()
+                    else "it is an executive session, for private items only",
+                }
+            )
     return render(
         request,
         "governance/agenda/item.html",
@@ -270,6 +292,7 @@ def agenda_item(request, pk):
             "excluded": excluded,
             "form": form,
             "meetings": meetings,
+            "skipped_meetings": skipped,
             "next_meeting": agenda.next_board_meeting(item),
             "documents_choices": _documents_choices(user),
             "topic": topic,

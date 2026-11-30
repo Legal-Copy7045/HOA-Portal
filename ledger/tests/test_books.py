@@ -844,3 +844,31 @@ def test_demo_books_seed():
 @pytest.fixture(autouse=True)
 def _at_high_security_level(high_security_level):
     """These tests describe the High security level's rules (D111)."""
+
+
+def test_an_existing_category_can_be_edited_from_its_page(client, w):
+    # Owner, 0.53.0: Bank categories and rules could add a category but not
+    # change one (e.g. Insurance's account from 5300 to 5400).
+    from ledger.books.models import GLCategory
+
+    insurance = GLCategory.objects.get(key="insurance")
+    client.force_login(w["board"])
+    page = client.get(reverse("books_coding")).content.decode()
+    assert f'data-testid="category-edit-{insurance.pk}"' in page
+    client.post(
+        reverse("books_coding"),
+        {
+            "action": "category",
+            "category": insurance.pk,
+            "name": insurance.name,
+            "account": "5400 Insurance",
+            "kind": insurance.kind,
+            "fund": insurance.fund,
+            "active": "1",
+        },
+    )
+    insurance.refresh_from_db()
+    assert insurance.account == "5400 Insurance" and insurance.active
+    # Read-only roles see no edit form.
+    client.force_login(w["auditor"])
+    assert "category-edit-" not in client.get(reverse("books_coding")).content.decode()

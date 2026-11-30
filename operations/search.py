@@ -19,7 +19,7 @@ def _request_title(r) -> str:
     return f"Request #{r.pk}: {r.subject}"
 
 
-@register("requests", "Owner requests", url_name="requests")
+@register("requests", "Requests", url_name="requests")
 def requests(user, q):
     from operations.models import OwnerRequest
 

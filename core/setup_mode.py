@@ -336,6 +336,13 @@ def refuse_live_keys(service_key: str, values: dict) -> None:
                 "approve everything until setup is complete. Use a test key (rk_test_...) now "
                 "and enter the live key after setup mode ends."
             )
+    live = str(values.get("PAYMENTS_LIVE_ALLOWED")).lower() == "true"
+    if service_key == "payments_live" and live:
+        _audit("setup_mode.refused", what="payments_live")
+        raise CredentialError(
+            "Live payments cannot be allowed while the portal is in setup mode: one person "
+            "can approve everything until setup is complete."
+        )
     if service_key == "simplefin" and values.get("SIMPLEFIN_ACCESS_URL"):
         refuse_live_simplefin(str(values["SIMPLEFIN_ACCESS_URL"]))
 

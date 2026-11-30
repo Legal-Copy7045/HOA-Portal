@@ -51,11 +51,12 @@ def test_no_role_has_the_old_entries_or_a_duplicate_label(client, board):
 
 
 def test_menu_lengths(client, board):
-    """The owner's sidebar is 14 entries (was 15), a board member's 36 (was 37; 35 before
+    """The owner's sidebar is 14 entries (was 15), a board member's 35 (was 36:
+    Records requests became the second tab of Requests, D144; 35 before
     Signatures, D121)."""
     users = role_users(board)
     assert len(_labels(menu(client, users["owner"]))) == 14
-    assert len(_labels(menu(client, board))) == 36
+    assert len(_labels(menu(client, board))) == 35
 
 
 def test_owner_violations_entry_is_named_my_violations(client, board):

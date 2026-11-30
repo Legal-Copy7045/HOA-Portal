@@ -104,7 +104,7 @@ TOPICS: list[Topic] = [
         "association's records.",
         ("request.view_own", "request.manage", "records_request.submit"),
         ("My requests", "requests?mine=1"),
-        ("Owner requests", "requests"),
+        ("Requests", "requests"),
     ),
 ]
 BY_SLUG = {t.slug: t for t in TOPICS}

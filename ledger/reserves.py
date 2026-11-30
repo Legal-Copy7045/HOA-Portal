@@ -7,11 +7,16 @@ and works out how well funded it is today. Everything is integer cents
 (CLAUDE.md rule 7); rates are basis points (1% = 100).
 
 How each plan year is worked out (year 0 is the plan's first calendar year,
-and the starting balance is the balance at its start):
+and the starting balance is the balance at the start of its first month,
+``first_month``: the month after the balance's date, or that month for a
+balance dated the 1st; never January of a year the balance was not dated in):
 
 * contribution: the annual contribution, the same every year (not inflated);
+  year 0 has only its months from ``first_month`` on, so a balance dated
+  late in a year adds only the rest of that year's contribution;
 * interest: the interest rate times the balance at the start of the year,
-  rounded to the nearest cent (half a cent rounds up). A balance below zero
+  rounded to the nearest cent (half a cent rounds up); year 0 has the same
+  share of a year's interest as of its contribution. A balance below zero
   earns nothing and is charged nothing;
 * expenses: every component due that year, at today's cost inflated by the
   inflation rate for each year from year 0 (cost x (1 + rate)^year, worked
@@ -81,8 +86,11 @@ class PlanInputs:
     interest_bp: int
     horizon_years: int
     components: tuple[ComponentInput, ...] = ()
+    first_month: int = 1  # year 0 counts months first_month..12 (13: none left)
 
     def __post_init__(self):
+        if not 1 <= self.first_month <= 13:
+            raise ValueError("The first month must be between 1 and 13.")
         if self.horizon_years < 1:
             raise ValueError("The plan must cover at least one year.")
         if self.inflation_bp < 0 or self.interest_bp < 0:
@@ -99,6 +107,11 @@ class YearRow:
     expense_cents: int
     end_cents: int
     items: tuple[tuple[str, int], ...] = ()
+    first_month: int = 1  # the first month the row covers (year 0 may start late)
+
+    @property
+    def months(self) -> int:
+        return 13 - self.first_month
 
     @property
     def negative(self) -> bool:
@@ -129,6 +142,13 @@ def inflated_cost(cost_cents: int, inflation_bp: int, years: int) -> int:
     return round_half_up(cost_cents * factor)
 
 
+def first_month_after(as_of) -> int:
+    """The first month a balance dated ``as_of`` is moved by: that month
+    for a balance on the 1st (the month's opening), else the next one (13:
+    nothing left of that year)."""
+    return as_of.month if as_of.day == 1 else as_of.month + 1
+
+
 def interest_on(balance_cents: int, interest_bp: int) -> int:
     if balance_cents <= 0 or interest_bp == 0:
         return 0
@@ -151,18 +171,25 @@ def project(inputs: PlanInputs, annual_contribution_cents: int | None = None) ->
             if c.due_in(i)
         )
         expense = sum(cents for _name, cents in items)
+        first = inputs.first_month if i == 0 else 1
+        months = 13 - first
         interest = interest_on(balance, inputs.interest_bp)
-        end = balance + contribution + interest - expense
+        added = contribution
+        if months != 12:
+            added = round_half_up(Fraction(contribution * months, 12))
+            interest = round_half_up(Fraction(interest * months, 12))
+        end = balance + added + interest - expense
         rows.append(
             YearRow(
                 index=i,
                 year=inputs.start_year + i,
                 begin_cents=balance,
-                contribution_cents=contribution,
+                contribution_cents=added,
                 interest_cents=interest,
                 expense_cents=expense,
                 end_cents=end,
                 items=items,
+                first_month=first,
             )
         )
         balance = end

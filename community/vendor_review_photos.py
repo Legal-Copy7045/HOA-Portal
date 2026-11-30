@@ -313,7 +313,9 @@ def photos_of(review: VendorReview, user) -> list[dict]:
             {
                 "photo": photo,
                 "ready": available(photo) and available(photo, THUMB),
-                "url": reverse("vendor_review_photo", args=[photo.pk]),
+                # A page that fits the photo to the screen (WP-001); the
+                # picture itself is the address without ?view.
+                "url": reverse("vendor_review_photo", args=[photo.pk]) + "?view=page",
                 "thumb_url": reverse("vendor_review_photo", args=[photo.pk]) + "?view=thumb",
                 "reason": decision.reason if decision else "",
             }

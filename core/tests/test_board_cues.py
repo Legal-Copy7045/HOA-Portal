@@ -388,7 +388,7 @@ def test_committees_once_on_community_info(client, board):
     assert f'href="{reverse("committees")}#new-committee"' in page
     client.post(reverse("ui_mode"), {"mode": "home", "next": "/"})
     response = client.get(reverse("committees"))
-    assert [i["label"] for _s, i in _entries(response) if i["current"]] == ["Community info"]
+    assert [i["label"] for _s, i in _entries(response) if i["current"]] == ["About the community"]
     client.force_login(make_member(lots=[LotFactory()]))
     page = client.get(reverse("board_and_committees")).content.decode()
     assert "New committee" not in page

@@ -733,6 +733,20 @@ def vendor_review_photo(request, pk):
     URL. Anonymous visitors are sent to sign in."""
     policy.require(request.user, "vendor_review.view")
     photo = get_object_or_404(ReviewPhoto.objects.for_user(request.user), pk=pk)
+    if request.GET.get("view") == "page":
+        # WP-001: the full-size photo on a page that fits it to the screen.
+        if photos.file_of(photo, photos.FULL) is None:
+            raise Http404
+        review = photo.review
+        return render(
+            request,
+            "community/vendor_review_photo.html",
+            {
+                "photo": photo,
+                "src": reverse("vendor_review_photo", args=[photo.pk]),
+                "back": reverse("vendor_review_vendor", args=[review.vendor_id]),
+            },
+        )
     label = photos.THUMB if request.GET.get("view") == "thumb" else photos.FULL
     att = photos.file_of(photo, label)
     if att is None:

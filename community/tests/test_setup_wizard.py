@@ -111,11 +111,15 @@ def test_signed_out_visitors_go_to_sign_in(client):
 
 
 def test_settings_hub_offers_community_setup_to_the_board(client, board):
-    """WT-004: Settings opens on Community setup (where the run stands and
-    every step), then "Change one thing" links."""
+    """WT-004, WD-019: Settings has the "Change one thing" tiles first, then
+    Community setup (where the run stands, the next step, and every step
+    folded under "See all steps")."""
     page = client.get(reverse("settings_hub")).content.decode()
     assert "<h1>Settings</h1>" in page and 'id="setup"' in page
-    assert page.index('id="setup"') < page.index("Change one thing")
+    assert page.index("Change one thing") < page.index('id="setup"')
+    assert 'data-testid="setup-next-step"' in page
+    steps = page.split('data-testid="setup-all-steps"', 1)[1].split("</details>", 1)[0]
+    assert "<summary>See all " in steps and f"{len(setup.STEPS)} steps</summary>" in steps
     for key in setup.KEYS:
         assert f'href="{step_url(key)}"' in page, key
     assert f'href="{reverse("community_settings")}"' in page

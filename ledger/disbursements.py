@@ -1279,13 +1279,15 @@ def void_check(
 @internal("reserve surplus")
 def reserve_surplus() -> dict | None:
     """How far the reserve balance is above the adopted plan's fully funded
-    balance (its target), or None (no adopted plan, or not above it)."""
-    from ledger.reserve_plan import latest_snapshot, starting_balance
+    balance (its target), or None (no adopted plan, or not above it). The
+    balance is the reserve plan's (``plan_balance``): the books' reserve cash
+    today while the books are in use, else the typed balance."""
+    from ledger.reserve_plan import latest_snapshot, plan_balance
 
     snapshot = latest_snapshot()
     if snapshot is None:
         return None
-    balance = starting_balance()
+    balance = plan_balance()
     above = balance.cents - snapshot.fully_funded_cents
     if above <= 0:
         return None
@@ -1295,7 +1297,10 @@ def reserve_surplus() -> dict | None:
         "balance_as_of": balance.as_of,
         "target_cents": snapshot.fully_funded_cents,
         "adopted_on": snapshot.adopted_on,
-        "since": balance.as_of or snapshot.adopted_on,
+        # A proposal since the typed balance's date (or the plan's adoption)
+        # answers the prompt; the books' figure is dated today, every day.
+        "since": (balance.as_of if balance.source != "books" else None) or snapshot.adopted_on,
+        "source": balance.source,
     }
 
 

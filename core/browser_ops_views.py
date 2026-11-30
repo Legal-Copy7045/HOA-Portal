@@ -70,7 +70,7 @@ def _server_secret(request, spec):
             "spec": spec,
             "waiting": [HistoryRow(t) for t in browser_ops.pending(spec.kind)],
             "history": _rows(spec.kind),
-            "alone": spec.approval and browser_ops.approves_alone(request.user),
+            "alone": spec.approval and browser_ops.approves_alone(request.user, request),
             "setup_mode": browser_ops.setup_mode(),
             "agent_warning": _agent_warning(),
             "orphans": browser_ops.server_channels()["orphans"],
@@ -138,6 +138,9 @@ def host_task_detail(request, pk):
             "reveal_url": fresh_mfa.prompt_url(request, request.get_full_path()),
             "has_passkey": fresh_mfa.has_passkey(request.user),
             "seal_ready": agent_seal.available(),
+            # EXP-002: what a kit restore would replace, for the approver.
+            "replaces": kits.replacement_rows(task) if task.kind == Kind.RESTORE_KIT else [],
+            "restore_problem": kits.restore_problem() if task.kind == Kind.RESTORE_KIT else "",
         },
     )
 
@@ -244,7 +247,7 @@ def _recovery_kit(request):
             "waiting": [HistoryRow(t) for t in browser_ops.pending(Kind.RECOVERY_KIT)],
             "current": HistoryRow(host_tasks.current()) if host_tasks.current() else None,
             "history": _rows(Kind.RECOVERY_KIT),
-            "alone": browser_ops.approves_alone(request.user),
+            "alone": browser_ops.approves_alone(request.user, request),
             "setup_mode": browser_ops.setup_mode(),
             "seal_ready": agent_seal.available(),
             "next": "setup" if request.GET.get("next") == "setup" else "",
@@ -346,6 +349,7 @@ def _recovery_kit_restore(request):
             "history": _rows(Kind.RESTORE_KIT),
             "seal_ready": agent_seal.available(),
             "agent_warning": _agent_warning(),
+            "restore_problem": kits.restore_problem(),
         },
     )
 

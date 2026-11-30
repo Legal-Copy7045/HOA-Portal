@@ -309,7 +309,8 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # (not former owners: their login shows their own history only). The
     # board adds its own words to a help page. The getting-started checklist
     # is for residents (owners, account contacts, tenants).
-    "help.view": COMMUNITY,
+    # A sysadmin reads them too (WD-010: Help in their menu).
+    "help.view": COMMUNITY | {SYSADMIN},
     "help.edit": frozenset({BOARD}),
     "help.checklist": RESIDENTS,
     # --- Books and close (D69-D71, features "books", "financial_statements") ---

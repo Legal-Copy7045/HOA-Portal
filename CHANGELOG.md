@@ -6,6 +6,50 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.53.0 — 2026-11-30
+
+Action needed: after installing, (1) fill in "Where owners mail checks" in Community setup,
+Community details, so statements print the address; (2) after a historic import, look at Budgets,
+Historic budgets and at Finance insights for each year. Recovery kits made from now on state their
+key ids; older kits still open.
+
+New
+- Finance overview: a tile per bank account with the bank's balance (feed or last statement), the
+  books' balance today and any difference to reconcile, plus a total per fund.
+- Budgets: imported years show as read-only historic budgets; Finance insights has a year
+  selector, the operating result shows its working, and income and spending are grouped by fund.
+- Owners: a year selector on Where our money stands and Budget and reserves; the Budget page shows
+  actual so far against the budget for each line.
+- Budget lines: choose Type, then one Category from the matching list; a restatement can add lines.
+- People: each person's homes and roles, with roles other than homeowner highlighted.
+- Bank categories can be edited from their page.
+- Bank (ACH) payments: My account shows a payment still processing and warns before paying twice;
+  the payer is emailed if a bank payment fails or is returned; processing payments are checked
+  every 15 minutes.
+- Requests: the board and manager have one Requests entry with tabs for questions and records
+  requests; the owner menu is regrouped (decision D144).
+- The phone header shows the community's short name beside the logo.
+
+Changed
+- Owners see online payments as "Online payment (credit card)" and receipts as "OP-00012" instead
+  of Stripe's codes; the board's pages keep the Stripe reference.
+- My account on a phone: clear sections, aligned balance and rows, card surcharge shown separately.
+- Community settings: on/off settings are a drop-down, never typed.
+- Agenda items for open meetings are offered board meetings only, with a clearer message when none
+  is upcoming.
+- "Kind" is "Type" on the budget pages and report; "Community info" is "About the community".
+
+Fixes (from the 0.52.0 full check)
+- Initial setup mode is read directly everywhere; server tasks done alone need a fresh second factor
+  and are recorded as approved alone; one-time checkout refuses real money in setup mode.
+- A recovery kit restores only on a new server, is handed to the database without appearing in
+  the process list, and the server agent's key is replaced after each use.
+- Paying ahead is limited to what is due or a year less any credit.
+- Books details can no longer change once an invoice approval is recorded; server-task notices to
+  the board are urgent; an owner who hides their name in the directory is hidden at once.
+- The base image is pinned by digest. Phone fixes: review photos fit the screen, long codes wrap,
+  dashboard links are larger, decisions waiting show first on the board dashboard.
+
 ## 0.52.0 — 2026-11-30
 
 Action needed: after installing, (1) if a historic import, a signature, a refund, a month close or a

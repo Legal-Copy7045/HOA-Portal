@@ -5,14 +5,15 @@
   <div class="crumbs"><a href="{% url 'owner_budget' %}">Budget and reserves</a> / Where our money stands</div>
   <div class="page-head"><div><h1>Where our money stands</h1>
     <p class="subtitle">The association's money at a glance: what is in the bank, what came in and went out, spending against the budget and the reserve over time. Association totals only.</p></div></div>
+  {% include "ledger/insights/_year_select.html" %}
   {% if sources.historic %}<p class="small muted">{% icon "info" %} Figures up to {{ sources.historic_end|date:"F Y" }}: <strong>{{ unaudited|lower }}</strong>. From {% if sources.live_start %}{{ sources.live_start|date:"F Y" }}{% else %}go-live{% endif %}: the portal's books.</p>{% endif %}
   {% if basis_line %}<p class="small muted" id="basis-line">{% icon "info" %} {{ basis_line }}</p>{% endif %}
 
   <section aria-labelledby="tiles-h"><h2 id="tiles-h" class="sr-only">Headline figures</h2>
     <div class="grid grid-3">
-      <div class="stat"><div class="label">Operating cash</div><div class="value">{{ funds.operating|cents }}</div><div class="hint">{% if funds.closed %}End of {{ funds.as_of|date:"F Y" }}{% else %}As of {{ funds.as_of|date:"M j" }}, not closed{% endif %}</div></div>
-      <div class="stat"><div class="label">Reserve fund</div><div class="value">{{ funds.reserve|cents }}</div><div class="hint">{% if funds.percent_funded is not None %}{{ funds.percent_funded }}% of the plan's target{% else %}Saved for big replacements{% endif %}</div></div>
-      <div class="stat{% if surplus < 0 %} tone-warning{% endif %}"><div class="label">{% if surplus < 0 %}Deficit{% else %}Surplus{% endif %} this year</div><div class="value">{% if surplus < 0 %}{{ surplus|cents }}{% else %}{{ surplus|cents }}{% endif %}</div><div class="hint">Operating fund, {{ fiscal_year }} through {{ through|date:"F" }}</div></div>
+      <div class="stat"><div class="label">Operating cash</div><div class="value">{{ funds.operating|cents }}</div><div class="hint">{% if past %}End of FY{{ fiscal_year }} ({{ funds.as_of|date:"F Y" }}){% if funds_source == "historic" %}, unaudited{% endif %}{% elif funds.closed %}End of {{ funds.as_of|date:"F Y" }}{% else %}As of {{ funds.as_of|date:"M j" }}, not closed{% endif %}</div></div>
+      <div class="stat"><div class="label">Reserve fund</div><div class="value">{{ funds.reserve|cents }}</div><div class="hint">{% if past %}At the end of FY{{ fiscal_year }}{% if funds_source == "historic" %}, unaudited{% endif %}{% elif funds.percent_funded is not None %}{{ funds.percent_funded }}% of the plan's target{% else %}Saved for big replacements{% endif %}</div></div>
+      {% include "ledger/insights/_working.html" with links=False %}
     </div>
   </section>
 
@@ -25,12 +26,14 @@
       <tbody>{% for m in recent %}<tr><td class="cell-title">{{ m.month|date:"F Y" }}</td><td class="num" data-label="Money in">{{ m.total_income|cents }}</td><td class="num" data-label="Money out">{{ m.total_expense|cents }}</td><td data-label="Source">{% if m.source == "historic" %}Unaudited{% else %}Portal books{% endif %}, {{ m.basis_label|lower }}</td></tr>{% endfor %}</tbody></table></div></details>
   </section>{% endif %}
 
-  <section class="card" aria-labelledby="spend-h"><h2 id="spend-h">Spending by category, {{ fiscal_year }} so far</h2>
-    {% if spend %}<p class="small muted">Through {{ through|date:"F Y" }}. The mark on each bar is the budget for the time of year{% if budget_source == "historic" %} (from the historic budget, unaudited){% endif %}.</p>
+  <section class="card" aria-labelledby="spend-h"><h2 id="spend-h">Spending by category, {{ fiscal_year }}{% if past %}, the whole year{% else %} so far{% endif %}</h2>
+    {% if spend_groups %}<p class="small muted">Through {{ through|date:"F Y" }}. The mark on each bar is {% if past %}the year's budget{% else %}the budget for the time of year{% endif %}{% if budget_source == "historic" %} (from the historic budget, unaudited){% endif %}.</p>
       {{ chart_spend }}
-      <div class="table-wrap"><table class="stack-sm"><thead><tr><th scope="col">Category</th><th scope="col" class="num">Spent so far</th><th scope="col" class="num">Budget so far</th><th scope="col" class="num">Year's budget</th><th scope="col">Compared</th></tr></thead>
-        <tbody>{% for r in spend %}<tr><td class="cell-title">{{ r.label }}</td><td class="num" data-label="Spent so far">{{ r.actual|cents }}</td><td class="num" data-label="Budget so far">{{ r.budget_ytd|cents }}</td><td class="num" data-label="Year's budget">{{ r.annual|cents }}</td><td data-label="Compared"><span class="status {% if r.over %}tone-warning{% elif r.annual %}tone-success{% else %}tone-neutral{% endif %}">{{ r.status }}</span></td></tr>{% endfor %}</tbody></table></div>
-    {% else %}{% include "partials/empty.html" with icon="chart" title="No spending recorded this year yet" %}{% endif %}
+      <p class="small muted">Grouped by fund: the Operating fund pays the running costs (its subtotal is the operating expenses above); the Reserve fund pays for big replacements.</p>
+      <div class="table-wrap"><table class="stack-sm" data-testid="spend-groups"><thead><tr><th scope="col">Category</th><th scope="col" class="num">{% if past %}Spent{% else %}Spent so far{% endif %}</th><th scope="col" class="num">{% if past %}Budget{% else %}Budget so far{% endif %}</th><th scope="col" class="num">Year's budget</th><th scope="col">Compared</th></tr></thead>
+        {% for g in spend_groups %}<tbody data-testid="spend-group-{{ g.fund }}"><tr class="group-start"><th scope="rowgroup" colspan="5" class="cell-title">{{ g.label }}</th></tr>{% for r in g.rows %}<tr><td class="cell-title">{{ r.label }}</td><td class="num" data-label="Spent so far">{{ r.actual|cents }}</td><td class="num" data-label="Budget so far">{{ r.budget_ytd|cents }}</td><td class="num" data-label="Year's budget">{{ r.annual|cents }}</td><td data-label="Compared"><span class="status {% if r.over %}tone-warning{% elif r.annual %}tone-success{% else %}tone-neutral{% endif %}">{{ r.status }}</span></td></tr>{% endfor %}
+        <tr data-testid="spend-subtotal-{{ g.fund }}"><th scope="row" class="cell-title">{{ g.label }} subtotal</th><td class="num" data-label="Spent so far"><strong>{{ g.subtotal.actual|cents }}</strong></td><td class="num" data-label="Budget so far">{{ g.subtotal.budget_ytd|cents }}</td><td class="num" data-label="Year's budget">{{ g.subtotal.annual|cents }}</td><td></td></tr></tbody>{% endfor %}</table></div>
+    {% else %}{% if past %}{% include "partials/empty.html" with icon="chart" title="No spending recorded for this year" %}{% else %}{% include "partials/empty.html" with icon="chart" title="No spending recorded this year yet" %}{% endif %}{% endif %}
   </section>
 
   {% if chart_reserve %}<section class="card" aria-labelledby="reserve-h"><h2 id="reserve-h">The reserve fund over time</h2>

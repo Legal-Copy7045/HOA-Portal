@@ -80,10 +80,14 @@
     return null;
   }
   var groups = document.querySelectorAll("details[data-nav-group]");
+  // WD-006: on a desktop screen a staff section holding this person's own
+  // waiting items starts open (data-open-wide); a phone keeps it closed.
+  var wideMenu = window.matchMedia && window.matchMedia("(min-width: 821px)").matches;
   Array.prototype.forEach.call(groups, function (group) {
     var key = "nav-group:" + group.getAttribute("data-nav-group");
     if (!group.hasAttribute("data-nav-current")) {
       var saved = store(key);
+      if (saved === null && wideMenu && group.hasAttribute("data-open-wide")) group.open = true;
       if (saved === "1") group.open = true;
       if (saved === "0") group.open = false;
     }

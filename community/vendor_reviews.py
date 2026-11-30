@@ -295,7 +295,12 @@ def writer_label(review: VendorReview, viewer) -> str:
     """Who wrote it, as this viewer reads it: the writer's choice for residents,
     always the name and home for the board and the manager."""
     revision = review.shown_revision or review.latest_revision
-    named = bool(revision and revision.show_identity)
+    latest = review.latest_revision
+    # BUG-004: withdrawing the name takes effect at once, before (and
+    # whatever) the board decides on the edit; showing it waits for approval.
+    named = bool(revision and revision.show_identity) and not (
+        latest is not None and not latest.show_identity
+    )
     if not (named or policy.can(viewer, "vendor_review.queue") or review.author_id == viewer.pk):
         return "A homeowner"
     person = getattr(review.author, "person", None)

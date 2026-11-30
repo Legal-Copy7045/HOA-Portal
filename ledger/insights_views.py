@@ -9,7 +9,7 @@ from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_GET, require_POST
 
-from core import policy
+from core import features, policy
 from ledger import insights
 
 
@@ -17,15 +17,22 @@ from ledger import insights
 @require_GET
 def money_stands(request):
     policy.require(request.user, "insights.view_owner")
-    return render(request, "ledger/insights/money_stands.html", insights.owner_view())
+    # ?fy= picks the year (checked against the years with figures; anything
+    # else is the current year). Association totals only, as before.
+    fy = insights.choose_year(request.GET.get("fy"))
+    return render(request, "ledger/insights/money_stands.html", insights.owner_view(fiscal_year=fy))
 
 
 @login_required
 @require_GET
 def finance_insights(request):
     policy.require(request.user, "insights.view")
-    ctx = insights.board_view()
+    ctx = insights.board_view(fiscal_year=insights.choose_year(request.GET.get("fy")))
     ctx["can_flag"] = policy.can(request.user, "insights.flag")
+    # The working's links to the imported lines (Historic data's own page).
+    ctx["historic_links"] = features.enabled("historic_import", request) and policy.can(
+        request.user, "historic.view"
+    )
     return render(request, "ledger/insights/board.html", ctx)
 
 

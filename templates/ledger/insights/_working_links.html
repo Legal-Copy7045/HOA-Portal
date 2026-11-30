@@ -1,0 +1,1 @@
+ <span class="nowrap">({% if working.historic and historic_links %}<a href="{% url 'historic_lines' %}?fy={{ fiscal_year }}&amp;fund={{ fund }}&amp;kind={{ kind }}">imported lines</a>{% endif %}{% if working.historic and historic_links and working.live %}, {% endif %}{% if working.live %}<a href="{% url 'financial_statements' %}">the books' accounts</a>{% endif %})</span>

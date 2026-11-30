@@ -63,7 +63,7 @@ def _checkouts():
 def test_owner_sees_make_a_payment_with_three_options(client, aw):
     client.force_login(aw["owner"])
     page = client.get(reverse("my_account")).content.decode()
-    assert "<h3>Make a Payment</h3>" in page
+    assert "<h3>Make a payment</h3>" in page
     for label, option in (
         ("Make a one-time payment", "pay"),
         ("Set up monthly auto-pay", "monthly"),
@@ -155,6 +155,81 @@ def test_nothing_due_allows_up_to_a_year_and_refuses_more(client, aw):
     assert b'href="https://checkout.stripe.com/' in response.content
     (checkout,) = _checkouts()
     assert checkout.base_cents == YEAR and checkout.charge_ids == []
+
+
+def _credit(aw, cents):
+    """Pay the $150.00 due plus ``cents`` ahead, leaving that much credit."""
+    ledger.record_payment(
+        lot=aw["lot"],
+        amount_cents=15_000 + cents,
+        received_on=timezone.localdate(),
+        reference="1002",
+        actor=aw["board"],
+    )
+    assert flow.credit_cents(aw["lot"].pk) == cents
+
+
+def test_the_year_ahead_limit_subtracts_credit_already_on_the_account(client, aw):
+    """BUG-005: a year of dues less the existing credit, so prepaying cannot
+    repeat without end; the form shows the right maximum."""
+    _credit(aw, 60_000)
+    assert flow.typed_limit_cents(aw["lot"].pk) == YEAR - 60_000
+    client.force_login(aw["owner"])
+    page = html.unescape(_hub(client, aw["lot"], "pay").content.decode())
+    assert "You can pay any amount up to $1,800.00 (a year of assessments less the $600.00" in page
+    url = reverse("pay_online", args=[aw["lot"].pk])
+    assert "Choose how to pay $1,800.00" in client.post(url, {"amount": "1800.00"}).content.decode()
+    page = client.post(url, {"amount": "1800.01"}).content.decode()
+    assert "You can pay up to $1,800.00 online" in page and "Choose how to pay" not in page
+    response = client.post(
+        reverse("pay_checkout", args=[aw["lot"].pk]), {"method": "bank", "amount": "1800.01"}
+    )
+    assert b"You can pay up to $1,800.00 online" in response.content and not _checkouts()
+
+
+def test_a_full_year_of_credit_refuses_more(client, aw):
+    _credit(aw, YEAR)
+    assert flow.typed_limit_cents(aw["lot"].pk) == 0
+    client.force_login(aw["owner"])
+    page = html.unescape(_hub(client, aw["lot"], "pay").content.decode())
+    assert flow.FULL_CREDIT_WORDS in page and 'name="amount"' not in page
+    url = reverse("pay_online", args=[aw["lot"].pk])
+    assert flow.FULL_CREDIT_WORDS in html.unescape(
+        client.post(url, {"amount": "1.00"}).content.decode()
+    )
+    response = client.post(
+        reverse("pay_checkout", args=[aw["lot"].pk]), {"method": "bank", "amount": "1.00"}
+    )
+    assert flow.FULL_CREDIT_WORDS in html.unescape(response.content.decode())
+    assert not _checkouts()
+
+
+def test_one_time_checkout_refuses_real_money_in_setup_mode(client, aw, monkeypatch):
+    """SEC-001: real setup mode (not a patched reader); a live key's checkout
+    is refused and nothing is recorded; a test-mode checkout still runs."""
+    from core import setup_mode
+    from payments.providers import Config
+
+    if setup_mode.start() is None:  # the world had setup mode before: enter it again
+        from core.models import SetupModeEvent
+
+        SetupModeEvent.objects.create(kind=SetupModeEvent.Kind.REENTERED, reason="test")
+    assert setup_mode.on()
+    live = Config(True, "stripe", True, True, "")
+    monkeypatch.setattr(flow, "config", lambda: live)
+    client.force_login(aw["owner"])
+    response = client.post(
+        reverse("pay_checkout", args=[aw["lot"].pk]), {"method": "bank", "amount": "150.00"}
+    )
+    assert b"payments that move real money are refused" in response.content
+    assert not _checkouts()
+    with pytest.raises(flow.PaymentError, match="real money"):
+        flow.start(aw["owner"], aw["lot"], method="bank", amount_cents=15_000)
+    monkeypatch.setattr(flow, "config", lambda: Config(True, "stripe", False, True, ""))
+    response = client.post(
+        reverse("pay_checkout", args=[aw["lot"].pk]), {"method": "bank", "amount": "150.00"}
+    )
+    assert b'href="https://checkout.stripe.com/' in response.content
 
 
 def test_with_a_balance_the_limit_is_the_greater_of_balance_and_a_year(client, aw):

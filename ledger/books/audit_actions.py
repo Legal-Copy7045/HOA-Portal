@@ -16,7 +16,9 @@ SPECS = [
     _spec("anomaly.run", "Financial anomaly checks ran", "found", "rules"),
     _spec("anomaly.decided", "Anomaly finding decided", "finding_id", "rule", "outcome"),
     # Budgets and the reserve minimum (D115)
-    _spec("budget.line_changed", "Budget line changed", "line_id", "annual_cents", "by_month"),
+    _spec(
+        "budget.line_changed", "Budget line changed", "line_id", "kind", "annual_cents", "by_month"
+    ),
     _spec("budget.line_removed", "Budget line removed", "line_id"),
     _spec("budget.balanced", "Budget balanced to zero", "how", "amount_cents"),
     _spec(

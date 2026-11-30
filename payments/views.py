@@ -211,7 +211,7 @@ def payment_receipt(request, pk):
         target=payment.checkout,
         metadata={"checkout_id": payment.checkout_id},
     )
-    return pdf_response(receipt_pdf(payment), f"receipt-{payment.payment_intent_id}.pdf")
+    return pdf_response(receipt_pdf(payment), f"receipt-{payment.receipt_number}.pdf")
 
 
 # --- Board -------------------------------------------------------------------------------

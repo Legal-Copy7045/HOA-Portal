@@ -174,9 +174,16 @@ def test_budget_page_authorization_unchanged(client, w):
 
 
 def test_grids_stack_on_phones_and_never_need_a_scroll_bar():
-    text = (ROOT / "templates/ledger/budget_detail.html").read_text()
-    tables = re.findall(r"<table\b[^>]*>", text)
-    assert tables and all("stack-sm" in t and "bg-table" in t for t in tables)
+    # The two grids live in includes shared with the historic budget page
+    # (owner, 2026-11-30); both pages show exactly these tables.
+    for page in ("budget_detail.html", "historic_budget.html"):
+        text = (ROOT / "templates/ledger" / page).read_text()
+        assert "<table" not in text, page
+        assert '{% include "ledger/_budget_lines_grid.html" %}' in text, page
+        assert '{% include "ledger/_budget_balance_grid.html" %}' in text, page
+    for part in ("_budget_lines_grid.html", "_budget_balance_grid.html"):
+        tables = re.findall(r"<table\b[^>]*>", (ROOT / "templates/ledger" / part).read_text())
+        assert tables and all("stack-sm" in t and "bg-table" in t for t in tables), part
     css = (ROOT / "static/css/site.css").read_text()
     assert ".bgrid { container: bgrid / inline-size; }" in css
     hide = "table.stack-sm.bg-table td.m, table.stack-sm.bg-table td.q "

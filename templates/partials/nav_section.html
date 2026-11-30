@@ -1,5 +1,5 @@
 {% load portal %}{% if section.title %}
-<details class="nav-section nav-group" data-nav-group="{{ section.key }}"{% if section.open %} open{% endif %}{% if section.current %} data-nav-current{% endif %}>
+<details class="nav-section nav-group" data-nav-group="{{ section.key }}"{% if section.open %} open{% endif %}{% if section.current %} data-nav-current{% endif %}{% if section.open_wide %} data-open-wide{% endif %}>
   <summary class="nav-heading"><span>{{ section.title }}</span>{% if section.count %}<span class="badge-count group-count">{{ section.count }}<span class="sr-only"> waiting on you</span></span>{% endif %}</summary>
 {% else %}
 <div class="nav-section">

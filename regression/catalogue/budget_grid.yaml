@@ -7,3 +7,13 @@
   since: "0.50"
   docs: docs/claude/finance.md
   match: ["^unit:ledger/tests/test_budget_grid\\.py::test_(placement|spread_rest|spread_the_rest|mismatch|year_only|line_form|budget_line_script)"]
+# One Category for the line's Type (owner, 2026-11-30).
+- feature: "Budget line Type and one Category: Add a line and the draft's line edit show Type first and one Category whose list follows the Type (script swaps it, both lists under headings without script); income lines save with their source, expense lines with their category, a value from the other list refused on the Category field with nothing saved; authorization unchanged"
+  since: "0.53"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_budget_line_category\\.py::test_"]
+# A restatement adds lines (owner, 2026-11-30).
+- feature: "Budget restatement adds lines: Add a line rows on the Restate form (Type, one Category, Name, Annual amount; three without script, Add another line with it; blank rows ignored), new lines start in the effective month, still balanced, recorded in the new version and marked New line in the comparison; a wrong-list category refused with what was typed kept; board resolution still required; board only"
+  since: "0.53"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_budget_restate_lines\\.py::test_"]

@@ -46,16 +46,14 @@ def _user(actor):
 class Balance:
     cents: int
     as_of: datetime.date | None
-    source: str  # "typed", "letters" (resale certificate figure) or "none"
+    source: str  # "typed", "letters" (resale certificate figure), "books" or "none"
 
 
 def starting_balance(plan: ReservePlanSettings | None = None) -> Balance:
-    """The reserve balance the plan starts from.
-
-    The ledger holds owner accounts only (there is no reserve fund account
-    in it yet), so the balance is the board's typed figure; when none is
-    typed, the "reserved for capital expenditures" figure from Letters and
-    certificates (the resale certificate) is used.
+    """The board's typed reserve balance (what the plan starts from while
+    the books are not in use: ``plan_balance``); when none is typed, the
+    "reserved for capital expenditures" figure from Letters and certificates
+    (the resale certificate) is used.
     """
     plan = plan or ReservePlanSettings.get()
     if plan.starting_balance_cents is not None:
@@ -66,9 +64,24 @@ def starting_balance(plan: ReservePlanSettings | None = None) -> Balance:
     return Balance(0, plan.balance_as_of, "none")
 
 
+def plan_balance(plan: ReservePlanSettings | None = None) -> Balance:
+    """The balance the projection starts from: while the books are in use,
+    the books' reserve fund cash today (``source="books"``, as of today, closed
+    month or not); otherwise ``starting_balance`` (the typed figure)."""
+    from ledger.books import close
+
+    if close.books_in_use():
+        today = timezone.localdate()
+        pos = close.fund_positions(today).get("reserve")
+        if pos is not None:
+            return Balance(pos["cash"], today, "books")
+    return starting_balance(plan)
+
+
 def start_year(plan: ReservePlanSettings) -> int:
-    """The plan's first year: the balance date's year, else this year."""
-    return (plan.balance_as_of or timezone.localdate()).year
+    """The plan's first year: the year of the balance it starts from (the
+    books' today, else the typed balance's date), else this year."""
+    return (plan_balance(plan).as_of or timezone.localdate()).year
 
 
 def active_components():
@@ -88,8 +101,12 @@ def archived_components():
 
 def current_inputs() -> tuple[reserves.PlanInputs, Balance]:
     plan = ReservePlanSettings.get()
-    balance = starting_balance(plan)
-    year = start_year(plan)
+    balance = plan_balance(plan)
+    # The plan runs from the balance's own date (a balance with no date is
+    # today's): never from January of that year, which would add the months
+    # already in the balance again.
+    as_of = balance.as_of or timezone.localdate()
+    year = as_of.year
     components = tuple(
         reserves.ComponentInput(
             name=c.name,
@@ -108,6 +125,7 @@ def current_inputs() -> tuple[reserves.PlanInputs, Balance]:
         interest_bp=plan.interest_bp,
         horizon_years=plan.horizon_years,
         components=components,
+        first_month=reserves.first_month_after(as_of),
     )
     return inputs, balance
 

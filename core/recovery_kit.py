@@ -279,3 +279,91 @@ def board_items(user) -> list:
             icon="key",
         )
     ]
+
+
+# --- Restore from a recovery kit: a new server only (0.52.1, EXP-002) ------------------
+
+NOT_NEW_WORDS = (
+    "Restore from a recovery kit is only for a new server, before its setup is complete. "
+    "This server is already set up, so a kit cannot replace its backup key, its "
+    "key-encryption key or its off-site endpoint."
+)
+KEY_ID_LABEL = b"oak-creek-portal key id v1\0"  # the same as infra/poc/server_secrets.py
+IDS_RE = re.compile(
+    r"^ids: backup=([0-9a-f]{16}) kek=([0-9a-f]{16}) "
+    r"endpoint=(none|[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?)$",
+    re.M,
+)
+
+
+def server_is_new() -> bool:
+    """A server is new while it is in initial setup mode (D112): a fresh
+    install starts it and it ends for good when setup is complete (or early).
+    A server set up before setup mode existed has no record and is not new.
+    The agent makes the same check (``host_task_server_is_new``)."""
+    from core import setup_mode
+
+    return setup_mode.on()
+
+
+def restore_problem() -> str:
+    return "" if server_is_new() else NOT_NEW_WORDS
+
+
+def key_id(value: str) -> str:
+    """A key's public id (16 hex characters of a labelled SHA-256), the same
+    as ``server_secrets.key_id``; never the key."""
+    import hashlib
+
+    return hashlib.sha256(KEY_ID_LABEL + (value or "").strip().encode("utf-8")).hexdigest()[:16]
+
+
+def _host(url: str) -> str:
+    match = re.fullmatch(r"https?://([A-Za-z0-9.-]{1,253})(?::[0-9]+)?/?.*", url or "")
+    return match.group(1).lower() if match else ""
+
+
+def kit_ids(text: str) -> dict | None:
+    """The ids a kit states in its header (kits made from 0.52.1), or None.
+    The agent refuses a kit whose stated ids are not its keys'."""
+    header = (text or "").split("-----BEGIN ENCRYPTED KIT-----", 1)[0]
+    match = IDS_RE.search(header)
+    if not match:
+        return None
+    return {"backup": match.group(1), "kek": match.group(2), "endpoint": match.group(3)}
+
+
+def current_ids() -> dict:
+    """What this server uses now: the backup key's id (published by the
+    agent), CREDENTIALS_KEK's id and the off-site endpoint's host."""
+    from django.conf import settings
+
+    from core import offsite
+    from core.models import UpdateStatus
+
+    status = UpdateStatus.objects.filter(pk=1).first()
+    backup = str(((status and status.host_security) or {}).get("backup_key_id") or "")
+    kek = getattr(settings, "CREDENTIALS_KEK", "") or ""
+    return {
+        "backup": backup if re.fullmatch(r"[0-9a-f]{16}", backup) else "",
+        "kek": key_id(kek) if kek else "",
+        "endpoint": _host(offsite.endpoint()),
+    }
+
+
+def replacement_rows(task) -> list[dict]:
+    """For the approver of Restore from a recovery kit: each thing it would
+    replace, now and from the kit (EXP-002)."""
+    now = current_ids()
+    new = kit_ids(task.payload) if task.payload else None
+    not_stated = "not stated (a kit made before 0.52.1)" if task.payload else "not shown"
+    rows = []
+    for key, label in (
+        ("backup", "Backup encryption key (id)"),
+        ("kek", "Key-encryption key, CREDENTIALS_KEK (id)"),
+        ("endpoint", "Off-site read endpoint (host)"),
+    ):
+        current = now[key] or "none"
+        kit = (new or {}).get(key) or not_stated
+        rows.append({"label": label, "now": current, "kit": kit, "changes": kit != current})
+    return rows

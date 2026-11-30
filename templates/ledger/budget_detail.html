@@ -13,27 +13,15 @@
       <form method="post" data-confirm="Email owners the adopted budget and their monthly {% term "term" %}?">{% csrf_token %}<input type="hidden" name="notice" value="adopted"><button type="submit" class="secondary">{% icon "mail" %} Send adopted budget and {% term "term" %} notice{% if budget.adopted_notice_sent_at %} again{% endif %}</button></form>{% endif %}
     </div>{% endif %}
   </div>
+  {% if historic_also %}<div class="alert info" data-testid="historic-also">{% icon "info" %}<span>Historic figures for this year are also available: <a href="{% url 'historic_budget' budget.fiscal_year %}">Historic budget FY{{ budget.fiscal_year }}</a> (from imported history, unaudited). This portal budget is the one that counts.</span></div>{% endif %}
   {% if paper_homes %}<div class="alert info" data-testid="paper-notices">{% icon "mail" %}<span>{{ paper_homes }} home{{ paper_homes|pluralize }} need{{ paper_homes|pluralize:"s," }} a paper copy of the notice. <a href="{% url 'paper_mail_new' %}?budget={{ budget.pk }}&amp;stage={% if budget.status == 'adopted' %}adopted{% else %}proposed{% endif %}">Prepare paper notices</a></span></div>{% endif %}
   {% if reserve %}{% with s=reserve.snapshot %}<div class="alert info">{% icon "info" %}<span><strong>Suggested reserve contribution: {{ s.needed_contribution_cents|cents }} a year</strong>{% if reserve.lots %} (about {{ reserve.per_lot_month|cents }} per home per month){% endif %}, from the <a href="{% url 'reserve_plan' %}">reserve plan adopted {{ s.adopted_on|date:"F j, Y" }}</a>: the smallest level amount that keeps the reserve fund above zero for {{ s.horizon_years }} years. That plan assumed {{ s.annual_contribution_cents|cents }} a year{% if s.percent_funded is not None %} and was {{ s.percent_funded }}% funded{% endif %}.</span></div>{% endwith %}{% endif %}
   {# Owner, 2026-11-29 ("get rid of the scroll bars"): one row per line, the month's actual under its plan; quarters where twelve months do not fit; on a phone each row is a card (stack-sm) with By month (ledger/budget_grid.py, site.css "Budget grid"). #}
-  <div class="table-card bgrid {{ grid.need }}" data-testid="budget-grid"><p class="bg-note small muted">Showing quarters; widen the window for months.</p>
-    <div class="table-wrap"><table class="stack-sm dense bg-table">
-    <thead><tr><th scope="col">Line</th>{% for l in grid.month_labels %}<th scope="col" class="num m" title="{{ l.long }}">{{ l.short }}</th>{% endfor %}{% for l in grid.quarter_labels %}<th scope="col" class="num q" title="{{ l.long }}">{{ l.short }} <span class="bg-span">{{ l.span }}</span></th>{% endfor %}<th scope="col" class="num">Budget <span class="bg-span">actual</span></th><th scope="col" class="num">Variance</th></tr></thead>
-    <tbody>{% for r in grid.rows %}
-      <tr data-testid="budget-line-row"><th scope="row" class="bg-name cell-title">{{ r.line.name }} <span class="bg-kind">{{ r.line.get_kind_display }}</span></th>{% for c in r.months %}{% include "ledger/_budget_grid_cell.html" with kind="m" %}{% endfor %}{% for c in r.quarters %}{% include "ledger/_budget_grid_cell.html" with kind="q" %}{% endfor %}<td class="num bg-total bg-pair"><strong class="bg-planned" data-label="Budget" data-testid="line-budget">{{ r.planned_total|cents }}</strong><span class="bg-actual-total" data-label="Actual" data-testid="line-actual"><span class="sr-only">actual </span>{{ r.actual_total|cents }}</span></td><td class="num bg-total" data-label="Variance" data-testid="line-variance">{{ r.variance|cents }}</td>
-        <td class="bg-phone" data-testid="budget-line-by-month"><details class="bg-by-month"><summary>By month</summary><dl class="bg-month-list">{% for c in r.by_month %}<div><dt>{{ c.label.long }}</dt><dd>{{ c.planned_exact }}{% if c.show_actual %}<span class="bg-actual">actual {{ c.actual_exact }}</span>{% endif %}</dd></div>{% endfor %}</dl></details></td></tr>
-    {% empty %}<tr><td colspan="19">{% include "partials/empty.html" with icon="chart" title="No lines yet" %}</td></tr>{% endfor %}</tbody>
-  </table></div>
-  </div>
+  {% include "ledger/_budget_lines_grid.html" %}
 
   {# D115: the operating budget balances to zero; the reserve contribution is shown apart. #}
   <section class="card" data-testid="budget-balance"><h2>Operating budget</h2>
-    <div class="bgrid {{ balgrid.need }}"><p class="bg-note small muted">Showing quarters; widen the window for months.</p>
-    <div class="table-wrap"><table class="stack-sm dense bg-table"><thead><tr><th scope="col"></th>{% for l in balgrid.month_labels %}<th scope="col" class="num m" title="{{ l.long }}">{{ l.short }}</th>{% endfor %}{% for l in balgrid.quarter_labels %}<th scope="col" class="num q" title="{{ l.long }}">{{ l.short }} <span class="bg-span">{{ l.span }}</span></th>{% endfor %}<th scope="col" class="num">Year</th></tr></thead><tbody>
-      {% for r in balgrid.rows %}<tr{% if r.group_start %} class="group-start"{% endif %}{% if r.testid %} data-testid="{{ r.testid }}"{% endif %}><th scope="row" class="bg-name cell-title">{{ r.label }}</th>{% for c in r.months %}{% include "ledger/_budget_grid_cell.html" with kind="m" muted=r.muted %}{% endfor %}{% for c in r.quarters %}{% include "ledger/_budget_grid_cell.html" with kind="q" muted=r.muted %}{% endfor %}<td class="num bg-total"{% if r.total is not None %} data-label="Year"{% endif %}>{% if r.total is not None %}<strong>{{ r.total|cents }}</strong>{% endif %}</td>
-        <td class="bg-phone"><details class="bg-by-month"><summary>By month</summary><dl class="bg-month-list">{% for c in r.by_month %}<div><dt>{{ c.label.long }}</dt><dd>{{ c.planned_exact }}</dd></div>{% endfor %}</dl></details></td></tr>{% endfor %}
-    </tbody></table></div>
-    </div>
+    {% include "ledger/_budget_balance_grid.html" %}
     {% if bal.balanced %}<p class="small"><span class="status tone-success">Balances to zero</span></p>
     {% elif can_draft and budget.status == "draft" %}<form method="post" action="{% url 'budget_action' budget.pk %}" class="inline-form" data-testid="balance-to-zero">{% csrf_token %}<input type="hidden" name="action" value="balance">
       {% if bal.net_total > 0 %}<p class="small grow">Income is {{ bal.net_total|cents }} more than expenses: Balance to Zero records it as the reserve contribution.</p>
@@ -44,23 +32,37 @@
   {% if can_draft and budget.status == "draft" and line_forms %}<details class="panel" id="edit-lines"{% if lines_open %} open{% endif %}><summary>Edit lines (by year or month by month)</summary><div class="panel-body">
     {% for f in line_forms %}<form method="post" action="{% url 'budget_action' budget.pk %}" class="form-grid budget-line-edit" data-testid="edit-line" data-budget-line>{% csrf_token %}<input type="hidden" name="line" value="{{ f.line.pk }}">
       {% if f.error %}<div class="alert danger field wide" role="alert" data-testid="line-error">{% icon "alert" %}<span>{{ f.error }} Nothing has been saved.</span></div>{% endif %}
+      {% if f.typed %}<div class="field"><label for="lt{{ f.line.pk }}">Type</label><select id="lt{{ f.line.pk }}" name="kind" data-budget-type>{% for v, l in f.kinds %}<option value="{{ v }}"{% if v == f.kind %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="lc{{ f.line.pk }}">Category</label><select id="lc{{ f.line.pk }}" name="category" data-budget-category="kind"><option value="">Choose…</option>{% for heading, options in f.groups %}<optgroup label="{{ heading }}">{% for v, l in options %}<option value="{{ v }}"{% if v == f.category %} selected{% endif %}>{{ l }}</option>{% endfor %}</optgroup>{% endfor %}</select></div>{% endif %}
       <div class="field"><label for="ln{{ f.line.pk }}">Name</label><input id="ln{{ f.line.pk }}" name="name" value="{{ f.name }}"></div>
       <div class="field"><label for="la{{ f.line.pk }}">Year, spread evenly ($)</label><input id="la{{ f.line.pk }}" name="annual" value="{{ f.annual }}" inputmode="decimal" data-year></div>
       <fieldset class="field wide"><legend>Or each month ($; leave all blank to use the year)</legend><div class="month-grid">{% for b in f.boxes %}<label title="{{ b.long }}"><span>{{ b.label }}</span><input name="m{{ b.n }}" value="{{ b.value }}" inputmode="decimal" size="7" data-month aria-label="{{ b.long }}"></label>{% endfor %}</div>
         <p class="small placed-line" data-placed aria-live="polite" data-testid="left-to-place"><span class="status tone-{{ f.placed_tone }}">{{ f.placed_text }}</span></p></fieldset>
       <div class="form-actions"><button type="submit" name="action" value="save_line">Save line</button><button type="submit" name="action" value="spread_rest" class="secondary" data-testid="spread-rest">Spread the rest over the empty months</button><button type="submit" name="action" value="remove_line" class="secondary" data-confirm="Remove this line?">Remove</button></div></form>{% endfor %}
   </div></details>{% endif %}
-  {% if can_adopt and budget.status == "adopted" %}<details class="panel" id="restate" data-testid="restate-budget"><summary>Restate budget (board resolution)</summary><div class="panel-body">
-    <p class="small muted">The adopted figures stay as version {{ version_count }}. Months before the effective date keep their amounts; the change is spread over the months from it on.</p>
+  {% if can_adopt and budget.status == "adopted" %}<details class="panel" id="restate" data-testid="restate-budget"{% if restate %} open{% endif %}><summary>Restate budget (board resolution)</summary><div class="panel-body">
+    <p class="small muted">The adopted figures stay as version {{ version_count }}. Months before the effective date keep their amounts; the change is spread over the months from it on. New lines start in the effective month.</p>
     <form method="post" action="{% url 'budget_action' budget.pk %}" class="form-grid">{% csrf_token %}<input type="hidden" name="action" value="restate">
-      {% for l in edit_lines %}<div class="field"><label for="ra{{ l.pk }}">{{ l.name }}: new amount for the year ($)</label><input id="ra{{ l.pk }}" name="annual_{{ l.pk }}" placeholder="{{ l.annual_cents|cents_plain }}" inputmode="decimal"></div>{% endfor %}
-      <div class="field"><label for="rres">Board resolution</label><select id="rres" name="resolution"><option value="">Typed below</option>{% for r in resolutions %}<option value="{{ r.pk }}">{{ r.number }}: {{ r.title }}</option>{% endfor %}</select></div>
-      <div class="field"><label for="rref">Or its reference</label><input id="rref" name="resolution_ref"></div>
-      <div class="field"><label for="reff">Effective</label><input id="reff" name="effective_on" type="date" required></div>
-      <div class="field"><label for="rwhy">Reason</label><textarea id="rwhy" name="reason" rows="2" required></textarea></div>
+      {% if restate.error %}<div class="alert danger field wide" role="alert" data-testid="restate-error">{% icon "alert" %}<span>{{ restate.error }}</span></div>{% endif %}
+      {% for l, typed in restate_amounts %}<div class="field"><label for="ra{{ l.pk }}">{{ l.name }}: new amount for the year ($)</label><input id="ra{{ l.pk }}" name="annual_{{ l.pk }}" value="{{ typed }}" placeholder="{{ l.annual_cents|cents_plain }}" inputmode="decimal"></div>{% endfor %}
+      {# Owner, 2026-11-30: a restatement adds lines. Type first, one Category from the Type's list (static/js/budget-line.js; without script both lists show under their headings); blank rows are ignored; Add another line needs the script, three rows show without it. #}
+      <fieldset class="field wide" data-testid="restate-new-lines" data-new-lines><legend>Add a line (blank rows are ignored)</legend>
+        {% for r in restate_rows %}<div class="form-grid restate-new-line" data-new-line>
+          {% if r.error %}<div class="alert danger field wide" role="alert" data-testid="new-line-error">{% icon "alert" %}<span>{{ r.error }}</span></div>{% endif %}
+          <div class="field"><label for="nk{{ r.n }}">Type</label><select id="nk{{ r.n }}" name="new{{ r.n }}_kind" data-budget-type>{% for v, l in r.kinds %}<option value="{{ v }}"{% if v == r.kind %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+          <div class="field"><label for="nc{{ r.n }}">Category</label><select id="nc{{ r.n }}" name="new{{ r.n }}_category" data-budget-category="new{{ r.n }}_kind"><option value="">Choose…</option>{% for heading, options in r.groups %}<optgroup label="{{ heading }}">{% for v, l in options %}<option value="{{ v }}"{% if v == r.category %} selected{% endif %}>{{ l }}</option>{% endfor %}</optgroup>{% endfor %}</select></div>
+          <div class="field"><label for="nn{{ r.n }}">Name</label><input id="nn{{ r.n }}" name="new{{ r.n }}_name" value="{{ r.name }}" maxlength="120"></div>
+          <div class="field"><label for="na{{ r.n }}">Annual amount ($)</label><input id="na{{ r.n }}" name="new{{ r.n }}_annual" value="{{ r.annual }}" inputmode="decimal"></div>
+        </div>{% endfor %}
+        <p><button type="button" class="secondary" data-add-new-line hidden>{% icon "plus" %} Add another line</button></p>
+      </fieldset>
+      <div class="field"><label for="rres">Board resolution</label><select id="rres" name="resolution"><option value="">Typed below</option>{% for r in resolutions %}<option value="{{ r.pk }}"{% if restate.resolution == r.pk|stringformat:"s" %} selected{% endif %}>{{ r.number }}: {{ r.title }}</option>{% endfor %}</select></div>
+      <div class="field"><label for="rref">Or its reference</label><input id="rref" name="resolution_ref" value="{{ restate.ref|default:"" }}"></div>
+      <div class="field"><label for="reff">Effective</label><input id="reff" name="effective_on" type="date" value="{{ restate.effective_on|default:"" }}" required></div>
+      <div class="field"><label for="rwhy">Reason</label><textarea id="rwhy" name="reason" rows="2" required>{{ restate.reason|default:"" }}</textarea></div>
       <div class="form-actions"><button type="submit">Restate budget</button></div></form></div></details>{% endif %}
   {% if can_draft and budget.status == "draft" %}
-    <details class="panel"{% if not report.rows %} open{% endif %}><summary>Add a line</summary><div class="panel-body"><form method="post" class="form-grid">{% csrf_token %}{{ form }}<div class="form-actions"><button type="submit">Add line</button></div></form></div></details>
+    <details class="panel" id="add-line"{% if not report.rows or form_open %} open{% endif %}><summary>Add a line</summary><div class="panel-body"><form method="post" class="form-grid" data-testid="add-line">{% csrf_token %}{{ form }}<div class="form-actions"><button type="submit">Add line</button></div></form></div></details>
   {% endif %}
 {% endblock %}
-{% block extra_body %}{% if can_draft and budget.status == "draft" and line_forms %}<script src="{% static 'js/budget-line.js' %}"></script>{% endif %}{% endblock %}
+{% block extra_body %}{% if can_draft and budget.status == "draft" or can_adopt and budget.status == "adopted" %}<script src="{% static 'js/budget-line.js' %}"></script>{% endif %}{% endblock %}

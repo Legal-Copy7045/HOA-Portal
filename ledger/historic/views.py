@@ -280,3 +280,35 @@ def historic_howto(request):
         "ledger/historic/howto.html",
         {"howto": services.HOWTO, "files": hpkg.FILES, "unaudited": UNAUDITED},
     )
+
+
+@login_required
+@require_GET
+def historic_lines(request):
+    """The imported lines behind a Finance insights figure (owner,
+    2026-11-30: the operating tile shows its working, each figure linking to
+    its source): one fiscal year, filtered by fund and kind. Read-only;
+    finance readers only. ``fy``, ``fund`` and ``kind`` are checked against
+    their known values; anything else is ignored."""
+    from ledger import insights
+    from ledger.historic import budgets as historic_budgets
+
+    _view(request)
+    fy = insights.choose_year(request.GET.get("fy"))
+    fund = request.GET.get("fund", "")
+    fund = fund if fund in hpkg.FUNDS else ""
+    kind = request.GET.get("kind", "")
+    kind = kind if kind in historic_budgets.LINE_KINDS else ""
+    rows = historic_budgets.lines_for(fy, fund=fund, kind=kind)
+    return render(
+        request,
+        "ledger/historic/lines.html",
+        {
+            "fiscal_year": fy,
+            "fund": fund,
+            "kind": kind,
+            "rows": rows,
+            "total": sum(r["amount"] for r in rows),
+            "unaudited": UNAUDITED,
+        },
+    )

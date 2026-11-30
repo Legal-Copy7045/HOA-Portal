@@ -9,6 +9,7 @@
         <div class="bt-total{% if s.net_total < 0 %} bt-negative{% endif %}"><dt>Left over</dt><dd>{% if s.balanced %}<span class="status tone-success">$0.00, balanced</span>{% else %}{{ s.net_total|cents }}{% endif %}</dd></div>
         <div class="bt-total"><dt>{% term "Term" %} per home a month</dt><dd>{{ t.per_home_month|cents }}</dd></div>
       </dl>
+      {% if t.historic_also %}<p class="bt-hint small" data-testid="historic-also">Historic figures for this year are also available: <a href="{% url 'historic_budget' b.fiscal_year %}">historic view</a>.</p>{% endif %}
       {% if s.reserve_total == 0 and s.net_total > 0 %}<p class="bt-hint small muted" data-testid="no-reserve-hint">Nothing set aside for reserves</p>{% endif %}
     </div>
     <div class="bt-actions actions-row" data-testid="budget-actions">

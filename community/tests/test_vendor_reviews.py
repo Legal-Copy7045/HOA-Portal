@@ -362,6 +362,36 @@ def test_edit_of_an_approved_review_waits_and_the_old_version_stays_shown(client
     assert "Rewritten text" in body and "cleaned up afterwards" not in body
 
 
+def test_unticking_show_my_name_hides_it_at_once(client, w):
+    """BUG-004: an edit that withdraws the name hides it before the board
+    decides, and it stays hidden if the edit is declined."""
+    review = _approved(w, show_identity=True)
+    name = w["owner_a"].person.display_name
+    named = f"{name}, {w['lot_a'].label}"
+    url = reverse("vendor_review_vendor", args=[review.vendor_id])
+
+    def resident_sees():
+        review.refresh_from_db()
+        return svc.writer_label(review, w["owner_b"]), _body(client, w["owner_b"], url)
+
+    label, body = resident_sees()
+    assert label == named and name in body
+    svc.edit_review(actor=w["owner_a"], review=review, **{**WORK, "show_identity": False})
+    review.refresh_from_db()
+    assert review.edit_waiting
+    label, body = resident_sees()
+    assert label == "A homeowner" and name not in body and "A homeowner" in body
+    assert svc.writer_label(review, w["board2"]) == named  # the board still sees who
+    svc.decide(actor=w["board2"], review=review, approve=False, reason="Keep the old words")
+    label, body = resident_sees()
+    assert label == "A homeowner" and name not in body
+    # Ticking it again, the name shows from an approved version.
+    svc.edit_review(actor=w["owner_a"], review=review, **{**WORK, "show_identity": True})
+    svc.decide(actor=w["board2"], review=review, approve=True)
+    label, body = resident_sees()
+    assert label == named and name in body
+
+
 def test_declined_edit_keeps_the_approved_version(client, w):
     review = _approved(w)
     svc.edit_review(

@@ -315,6 +315,28 @@ def test_only_the_optimised_files_are_stored_never_the_original(w):
         assert "FictionalCam" not in f.original_filename
 
 
+def test_the_full_size_photo_opens_on_a_page_that_fits_the_screen(client, w):
+    """WP-001: the link opens a page where the photo has max-width 100% and
+    height auto; the picture itself stays at the address without ?view, and
+    the page follows the same access rule (404 for others while waiting)."""
+    from pathlib import Path
+
+    review = _approved(w)
+    photo = _photo(w, review, caption="New water heater")
+    raw = reverse("vendor_review_photo", args=[photo.pk])
+    page_url = raw + "?view=page"
+    assert _get(client, w["owner_b"], page_url).status_code == 404
+    photos.decide_photo(actor=w["board2"], photo=photo, approve=True)
+    resp = _get(client, w["owner_b"], page_url)
+    html = resp.content.decode()
+    assert resp.status_code == 200 and resp["Content-Type"].startswith("text/html")
+    assert f'<img src="{raw}" alt="New water heater" data-testid="photo-full">' in html
+    assert 'class="card photo-full"' in html
+    assert [p["url"] for p in photos.photos_of(review, w["owner_b"])] == [page_url]
+    css = Path("static/css/site.css").read_text()
+    assert ".photo-full img { display: block; max-width: 100%; height: auto; }" in css
+
+
 # --- Who sees a photo ---
 
 
@@ -594,7 +616,8 @@ def test_thumbnails_with_alt_text_and_a_link_to_the_full_size(client, w):
     assert f'src="{reverse("vendor_review_photo", args=[with_caption.pk])}?view=thumb"' in html
     assert 'alt="The new water heater"' in html
     assert 'alt="Photo of the work from this review"' in html
-    assert f'href="{reverse("vendor_review_photo", args=[plain.pk])}"' in html  # full size on tap
+    full = reverse("vendor_review_photo", args=[plain.pk]) + "?view=page"
+    assert f'href="{full}"' in html  # full size on tap, fitted to the screen (WP-001)
     assert 'loading="lazy"' in html
 
 

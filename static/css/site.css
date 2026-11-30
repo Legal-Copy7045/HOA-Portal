@@ -329,9 +329,12 @@ details:not(.panel) > summary { cursor: pointer; color: var(--green-700); font-w
   .shell.nav-open .sidebar { transform: none; visibility: visible; transition: transform .18s ease; }
   .shell.nav-open .scrim { display: block; position: fixed; inset: 0; background: rgba(10, 20, 15, .35); z-index: 40; }
   .topbar { display: flex; align-items: center; gap: .6rem; padding: .6rem 1rem; background: var(--green-900); color: #fff; position: sticky; top: 0; z-index: 30; }
-  /* Phone top bar (owner, 2026-11-29): the icon-only menu button, the logo alone (no name) and the
-     mode chip at the right; search and Help live in the drawer. Nothing shrinks or truncates. */
-  .topbar .brand { padding: 0; flex: none; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; }
+  /* Phone top bar (owner, 2026-11-29; name added 2026-11-30): the icon-only menu button, the logo
+     with the community's short name, and the mode chip at the right; search and Help live in the
+     drawer. Only the name gives way (ellipsis) if a long one meets the chip. */
+  .topbar .brand { padding: 0; flex: 0 1 auto; min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; gap: .5rem; overflow: hidden; color: #fff; text-decoration: none; }
+  .topbar .topbar-name { font-weight: 700; font-size: 1.05rem; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  /* Narrow phones (360 px): a full site name and a two-digit chip still fit (2026-11-30). */
   .topbar .site-logo-img, .topbar .brand-mark { flex: none; }
   .topbar .brand-mark { width: 30px; height: 30px; }
   .menu-button { background: transparent; border: 1px solid rgba(255, 255, 255, .45); color: #fff; border-radius: 8px; min-height: 44px; padding: 0; width: 44px; display: inline-flex; align-items: center; justify-content: center; font: inherit; font-weight: 600; cursor: pointer;
@@ -420,6 +423,7 @@ ul.links a:hover { text-decoration: underline; }
 button.block, .btn.block { width: 100%; justify-content: center; }
 .code-card .secret { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 2rem; letter-spacing: .15em; text-align: center; padding: 1rem; background: var(--surface-2); border: 1px dashed var(--line); border-radius: 10px; }
 .stat .small-value { font-size: 1.05rem; line-height: 1.4; }
+.bank-tile .link-row { margin: .25rem 0 0; }
 .stat-list { list-style: none; margin: .5rem 0 0; padding: 0; font-size: .85rem; }
 .stat-list li > span:first-child { color: var(--ink-2); }
 .stat-list li { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .3rem 0; border-top: 1px solid var(--line-2); }
@@ -726,6 +730,8 @@ tr.row-link:hover .row-main { text-decoration: underline; }
   /* Two summary tiles per row, not one (WT-042). */
   .grid-3:has(> .stat), .grid-4:has(> .stat), .grid-2:has(> .stat) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
   .grid:has(> .stat) > .stat:only-child { grid-column: 1 / -1; }
+  /* Bank account tiles stack one per row: name, two figures and links (0.53). */
+  .grid-3.bank-tiles:has(> .stat) { grid-template-columns: minmax(0, 1fr); }
   /* Amounts never break mid-number (WT-026): one line, sized to fit. */
   .stat .value { font-size: clamp(1rem, 5vw, 1.2rem); white-space: nowrap; }
   .stat .value.text, .stat .value.small-value { white-space: normal; overflow-wrap: anywhere; }
@@ -1330,3 +1336,55 @@ table.budget-compare th, table.budget-compare td { padding-left: .55rem; padding
 .make-payment-form { margin-top: .75rem; padding: .9rem 1rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
 .make-payment-form h4 { margin-top: 0; }
 @media (max-width: 640px) { .make-payment-options { grid-template-columns: minmax(0, 1fr); } }
+/* Bank payments on their way (2026-11-30): notes that wrap on a 390 px phone,
+   any link in them a 44 px target. */
+.bank-processing .alert, .bank-processing-note { margin: .5rem 0; overflow-wrap: anywhere; }
+.bank-processing a, .bank-processing-note a { display: inline-flex; align-items: center; min-height: 44px; }
+/* My account reads as sections (owner, 390 px screenshot, 2026-11-30): each section heading the
+   same size with a light divider above; the balance label lines up with its amount on phones;
+   stacked statement rows line up with the card's edge; receipts stack; every link a 44 px target. */
+.account-card > h3, .account-card .make-payment > h3 { font-size: 1rem; margin: 1.5rem 0 .6rem; padding-top: 1rem; border-top: 1px solid var(--line-2); }
+.account-card .make-payment { margin-top: 0; }
+.account-card .autopay-line .status { display: inline-block; vertical-align: baseline; }
+.account-card .autopay-line .status::before { display: inline-block; vertical-align: middle; margin: 0 .3rem .1rem 0; }
+.account-card .autopay-line { line-height: 1.6; }
+.account-card .pay-by-check > p:first-child { font-size: .87rem; }
+.account-card .pay-by-check strong { font-weight: 600; }
+.online-receipts > li { flex-wrap: wrap; align-items: flex-start; gap: .25rem .75rem; }
+.online-receipts .receipt-link, .account-card .remit-setting, .account-card [data-testid="account-people-link"] a { display: inline-flex; align-items: center; min-height: 44px; }
+.online-receipts .receipt-link { gap: .3rem; white-space: nowrap; }
+@media (max-width: 640px) {
+  .account-card .card-head .balance { text-align: left; }
+  .account-card table.stack-sm tr { padding-left: 0; padding-right: 0; }
+  .online-receipts .receipt-link { flex: 1 1 100%; }
+}
+
+/* People (Board -> People): homes and role chips. Owner is the quiet default;
+   board, committee and staff roles use the board purple; contacts, tenants
+   and former owners a neutral chip with a border. */
+.person-homes { list-style: none; margin: 0; padding: 0; }
+.person-homes li + li { margin-top: .15rem; }
+.role-chips { display: inline-flex; flex-wrap: wrap; gap: .25rem; }
+.badge.role-quiet { background: transparent; color: var(--muted); font-weight: 500; padding-left: 0; padding-right: 0; }
+.badge.role-board { background: var(--board-bg); color: var(--board-ink); border: 1px solid var(--board-line); }
+.badge.role-neutral { background: var(--line-2); color: var(--ink-2); border: 1px solid var(--line); }
+
+@media (max-width: 380px) { .topbar { gap: .3rem; } .topbar .topbar-name { font-size: .9rem; } }
+
+
+/* 0.52.0 walkthrough fixes (phone). WP-001: a full-size review photo fits the
+   screen. WP-002: long tokens (row_id values) in cards wrap. WP-003: dashboard
+   item titles are 40px tap targets. WP-006: the dashboard's label and value
+   pairs stack below 480px instead of breaking mid-word. */
+.photo-full { margin: 0; padding: .5rem; }
+.photo-full img { display: block; max-width: 100%; height: auto; }
+.card code { overflow-wrap: anywhere; word-break: break-word; }
+@media (max-width: 820px) {
+  [class*="dash-"] a.title, .week-list a.title, .timeline a.title {
+    display: inline-flex; align-items: center; min-height: 40px; }
+}
+.dash-pair .dash-value { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 480px) {
+  a.title.dash-pair { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .35rem; }
+  .dash-pair .dash-label { flex: 1 0 100%; white-space: nowrap; }
+}

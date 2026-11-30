@@ -5,7 +5,7 @@
   {% include "ledger/finance_nav.html" %}
   <div class="crumbs"><a href="{% url 'ledger_home' %}">Owner accounts</a> / {{ lot.label }}</div>
   <div class="page-head">
-    <div>{% home_title lot %}<div class="meta"><span>Home account</span>{% if open_case %}<span>{% icon "alert" %}Collection case #{{ open_case.pk }} open</span>{% endif %}</div></div>
+    <div>{% home_title lot prefix="Account:" %}<div class="meta"><span>Home account</span>{% if user|can:"lot.view_all" %}<a href="{% url 'lot_detail' lot.pk %}" data-testid="to-home-page">{% icon "home" %}The home and its owners</a>{% endif %}{% if open_case %}<span>{% icon "alert" %}Collection case #{{ open_case.pk }} open</span>{% endif %}</div></div>
     <div class="actions">
       <a class="btn secondary" href="{% url 'lot_statement_pdf' lot.pk 'statement' %}">{% icon "download" %} Statement</a>
       {% if can_manage %}<a class="btn secondary" href="{% url 'record_payments' %}">{% icon "receipt" %} Record payments</a>{% endif %}

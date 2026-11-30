@@ -105,7 +105,9 @@ const TASKS = {
     return shows(page, /Decided|Approved|Denied|decision recorded/i, 'no decision shown');
   },
   async batch_decisions(t, page, ctx) {
-    await t.click(page.locator('a[href="/board/agenda/decisions/"]:visible').first());
+    // The dashboard's own link to the page (WP-013, WD-001), not the old
+    // /board/agenda/decisions/ address, which only redirects.
+    await t.click(page.locator('main a[href="/board/decisions/"]:visible').first());
     const rows = page.locator('details.collapsible');
     const n = Math.min(2, await rows.count());
     if (!n) return 'nothing waiting';

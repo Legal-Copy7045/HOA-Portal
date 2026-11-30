@@ -30,6 +30,7 @@ HOST_BACKUP_ROOT="${HOA_BACKUP_DIR:-/var/backups/hoa-portal}"
 HOST_AGENT_KEY="${HOA_AGENT_KEY:-/var/lib/hoa-portal/agent-key.pem}"
 HOST_TASK_WORK_ROOT="${HOA_TASK_WORK_ROOT:-/var/lib/hoa-portal/task-work}"
 HOST_PYTHON="${HOA_HOST_PYTHON:-python3}"
+HOST_BACKUP_KEY="${HOA_BACKUP_KEY:-/root/hoa-backup.key}"
 
 # host_task_command <kind>: set TASK_CMD (array) and TASK_MINUTES (time
 # limit) for a known kind; fail for anything else.
@@ -52,6 +53,9 @@ host_task_command() {
   # 0.51.1: 1 = refused while a backup, restore, drill or test already runs
   # on the server (the nightly timer or one started by hand): host_task_server_busy.
   TASK_IDLE=0
+  # 0.52.1 (EXP-002): 1 = only on a new server, still in initial setup mode
+  # (host_task_server_is_new); the portal refuses it too.
+  TASK_NEW_SERVER=0
   local secrets="$APP_DIR/infra/poc/server-secrets.sh" files="$APP_DIR/infra/poc/file-store-move.sh"
   case "$1" in
     backup)
@@ -117,7 +121,7 @@ host_task_command() {
       TASK_MINUTES=5; TASK_NEEDS_APPROVAL=1; TASK_SEALED=1; TASK_KIT=1
       TASK_CMD=(bash "$secrets" recovery-kit) ;;
     restore_kit)
-      TASK_MINUTES=15; TASK_NEEDS_APPROVAL=1; TASK_SEALED=1; TASK_PAYLOAD=1
+      TASK_MINUTES=15; TASK_NEEDS_APPROVAL=1; TASK_SEALED=1; TASK_PAYLOAD=1; TASK_NEW_SERVER=1
       TASK_CMD=(bash "$secrets" restore-kit) ;;
     # D137: the disaster recovery test (quarterly, or on demand). Within the
     # agent's 30-minute limit; the throwaway copy is removed whatever happens.
@@ -143,6 +147,21 @@ host_task_server_busy() {
     return 0
   fi
   return 1
+}
+
+# host_task_server_is_new: succeed only while the portal is in initial setup
+# mode (D112: the newest setup-mode record started it, on a fresh install, or
+# entered it again on the test server). A server whose setup is complete, was
+# ended early, or has no record (set up before setup mode existed) is not
+# new, and a recovery kit must never replace its backup key, CREDENTIALS_KEK
+# or off-site endpoint (EXP-002). The same rule as core.recovery_kit.
+host_task_server_is_new() {
+  local mode
+  mode="$(psql_run <<'SQL'
+SELECT kind FROM core_setupmodeevent ORDER BY at DESC, id DESC LIMIT 1;
+SQL
+)" || return 1
+  [ "$mode" = started ] || [ "$mode" = reentered ]
 }
 
 # host_task_dataset <id>: set TASK_DATASET to the task's dataset if it is a
@@ -223,19 +242,52 @@ host_task_open_sealed() {
 
 # host_task_store_kit <id> <kit file>: the encrypted recovery kit back into
 # the row (ciphertext only, armored ASCII; checked here), for one download.
+# The kit goes to psql on stdin (COPY ... FROM STDIN), never as a -v value:
+# a value there is on the command line of docker compose and psql (EXP-003).
+# Its characters (checked) hold no backslash or tab, so COPY's text format
+# takes each line as it is.
 host_task_store_kit() {
   local id="$1" file="$2" kit
   [ -s "$file" ] || return 1
   kit="$(head -c 30000 "$file")"
   [[ "$kit" =~ ^OAK-CREEK-RECOVERY-KIT\ v1$'\n' ]] || return 1
   [[ "$kit" =~ ^[A-Za-z0-9+/=:.\ $'\n'-]+$ ]] || return 1
-  psql_run -v id="$1" -v kit="$kit" >/dev/null <<'SQL'
-UPDATE core_hosttask SET payload = :'kit' WHERE id = :'id'::bigint;
-SQL
+  {
+    printf '%s\n' "CREATE TEMP TABLE kit_in (n serial, t text);" "COPY kit_in (t) FROM STDIN;"
+    printf '%s\n' "$kit"
+    printf '%s\n' '\.' \
+      "UPDATE core_hosttask SET payload = (SELECT string_agg(t, E'\\n' ORDER BY n) FROM kit_in) WHERE id = :'id'::bigint;"
+  } | psql_run -v id="$id" >/dev/null
 }
 
-# publish_agent_key: make the agent's key once (needs python3-cryptography,
-# from harden-host.sh) and publish its public half each minute (D136).
+# rotate_agent_key: a new key for sealed input (EXP-004), once a sealed task
+# has run (the marker) and no other request still holds input sealed to the
+# old key (a request waiting for its approval or its token keeps it until it
+# is decided). Made beside the old key and moved over it; publish_agent_key
+# publishes the new public half. Input sealed in the moment between the
+# check and the move cannot be opened and is refused ("ask again"): it fails
+# closed. The key file is never in a host backup (backup.sh copies only the
+# database and the uploaded files).
+rotate_agent_key() {
+  local waiting
+  [ -f "$HOST_AGENT_KEY.rotate" ] || return 0
+  waiting="$(psql_run 2>/dev/null <<'SQL'
+SELECT count(*) FROM core_hosttask WHERE sealed_input <> '';
+SQL
+)" || return 0
+  [ "$waiting" = 0 ] || return 0
+  ( umask 077; rm -f "$HOST_AGENT_KEY.new" )
+  "$HOST_PYTHON" -I "$APP_DIR/infra/poc/server_secrets.py" keygen "$HOST_AGENT_KEY.new" >/dev/null 2>&1 \
+    || { rm -f "$HOST_AGENT_KEY.new"; return 0; }
+  chmod 600 "$HOST_AGENT_KEY.new"
+  mv -f "$HOST_AGENT_KEY.new" "$HOST_AGENT_KEY"
+  rm -f "$HOST_AGENT_KEY.rotate"
+}
+
+# publish_agent_key: make the agent's key (needs python3-cryptography, from
+# harden-host.sh), replace it after a sealed task (rotate_agent_key), and
+# publish its public half each minute (D136), with the id of the backup key
+# in use (never the key) for the approver of a recovery kit restore (EXP-002).
 publish_agent_key() {
   local pem
   "$HOST_PYTHON" -I -c 'import cryptography' >/dev/null 2>&1 || return 0
@@ -243,13 +295,24 @@ publish_agent_key() {
   if [ ! -s "$HOST_AGENT_KEY" ]; then
     "$HOST_PYTHON" -I "$APP_DIR/infra/poc/server_secrets.py" keygen "$HOST_AGENT_KEY" >/dev/null 2>&1 \
       || return 0
+    rm -f "$HOST_AGENT_KEY.rotate"
   fi
+  rotate_agent_key
   chmod 600 "$HOST_AGENT_KEY"
   pem="$("$HOST_PYTHON" -I "$APP_DIR/infra/poc/server_secrets.py" pubkey "$HOST_AGENT_KEY" 2>/dev/null)" \
     || return 0
   [[ "$pem" =~ ^-----BEGIN\ PUBLIC\ KEY----- ]] || return 0
   psql_run -v pem="$pem" >/dev/null 2>&1 <<'SQL' || true
 UPDATE core_updatestatus SET agent_public_key = :'pem' WHERE id = 1;
+SQL
+  local bid=""
+  if [ -s "$HOST_BACKUP_KEY" ]; then
+    bid="$("$HOST_PYTHON" -I "$APP_DIR/infra/poc/server_secrets.py" key-id "$HOST_BACKUP_KEY" 2>/dev/null \
+      | tr -cd '0-9a-f' | cut -c1-16)" || bid=""
+  fi
+  psql_run -v bid="$bid" >/dev/null 2>&1 <<'SQL' || true
+UPDATE core_updatestatus SET host_security = host_security || jsonb_build_object('backup_key_id', :'bid')
+ WHERE id = 1;
 SQL
 }
 
@@ -493,6 +556,12 @@ SQL
     # A fixed flag and a checked stamp: never a path, never other text.
     TASK_CMD+=("--$TASK_BACKUP_WHERE" "$TASK_BACKUP_STAMP")
   fi
+  if [ "$TASK_NEW_SERVER" -eq 1 ] && ! host_task_server_is_new; then
+    echo "=== $(date -u +%FT%TZ) server task #$id refused: the server is already set up" >>"$HOST_TASK_LOG"
+    host_task_finish "$id" refused "Refused: this server is already set up, so a recovery kit cannot replace its keys. Restore from a recovery kit is only for a new server." ""
+    record_host_tasks
+    return 0
+  fi
   if [ "$TASK_NEEDS_APPROVAL" -eq 1 ] && ! host_task_approved "$id"; then
     echo "=== $(date -u +%FT%TZ) server task #$id refused: no approval on record" >>"$HOST_TASK_LOG"
     host_task_finish "$id" refused "Refused: no board member's approval is on record." ""
@@ -552,6 +621,12 @@ SQL
     rc=1; state=failed; summary="Failed: the kit was made but could not be handed to the portal."
   fi
   host_task_wipe "$work"
+  # EXP-004: the key that opened this task's input is replaced once nothing
+  # else waits on it (here, or on a later minute's publish_agent_key).
+  if [ "$TASK_SEALED" -ne 0 ]; then
+    : >"$HOST_AGENT_KEY.rotate"
+    publish_agent_key
+  fi
   if [ "$TASK_NEEDS_BACKUP" -eq 1 ]; then
     host_task_finish_restore "$id" "$state" "$summary" "$tail"
   else

@@ -240,7 +240,9 @@ def test_paid_card_session_is_recorded_once_against_the_chosen_charge(
     assert AuditEvent.objects.filter(action="payments.recorded").count() == 1
     (receipt,) = [m for m in mail.outbox if "Payment received" in m.subject]
     assert "Credit card surcharge: $1.50" in receipt.body
-    assert payment.payment_intent_id in receipt.body and "Gate key" in receipt.body
+    assert f"Receipt number: {payment.receipt_number}" in receipt.body
+    assert "Gate key" in receipt.body
+    assert payment.payment_intent_id not in receipt.body
 
 
 def test_unpaid_session_records_nothing(client, w):

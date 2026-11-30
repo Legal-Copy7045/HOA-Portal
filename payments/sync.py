@@ -120,9 +120,12 @@ def poll_open_checkouts(now=None) -> int:
 
 @internal("payments poll")
 def poll_processing(now=None) -> int:
-    """Daily: bank payments still processing (ACH takes a few business days).
-    Automatic payments are asked about by payments.autopay (every few hours),
-    which also handles their failures."""
+    """Every 15 minutes (with the open checkouts, owner 2026-11-30; it was
+    daily): one-time bank payments still processing (ACH takes a few
+    business days), one Stripe request each. The 14-day board item is made
+    once (``_alert`` is unique by kind and key). Automatic payments are asked
+    about by payments.autopay (every few hours), which also handles their
+    failures."""
     if not config().available:
         return 0
     now = now or timezone.now()
@@ -236,6 +239,11 @@ def _returned(payment: StripePayment) -> None:
             target=payment.checkout,
             metadata={"lot_id": payment.lot_id, "checkout_id": payment.checkout_id},
         )
+        # The payer is told once, with the "returned" mark above (owner,
+        # 2026-11-30); automatic payments tell theirs (autopay._failed).
+        from payments.bank_status import email_returned
+
+        email_returned(payment, reversed_=done)
 
 
 def _watch(payment: StripePayment) -> None:

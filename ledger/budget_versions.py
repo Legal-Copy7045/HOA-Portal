@@ -248,12 +248,26 @@ def save_line(
     name: str | None = None,
     annual_cents: int | None = None,
     month_cents: list[int] | None = None,
+    kind: str | None = None,
+    category=None,
+    income_source: str = "",
     actor,
     request=None,
 ) -> BudgetLine:
-    """Change a draft line: its name, and its year (spread evenly) or months."""
+    """Change a draft line: its name, its type and category (``kind`` given;
+    never a role line's), and its year (spread evenly) or months."""
     require(actor, "budget.draft")
     _draft(line.budget)
+    if kind is not None and not line.role:
+        if kind == LineKind.EXPENSE and category is None:
+            raise BudgetError("Expense lines need an expense category.")
+        if kind == LineKind.INCOME and income_source not in IncomeSource.values:
+            raise BudgetError("Income lines need an income source.")
+        if kind not in LineKind.values:
+            raise BudgetError("Choose the line's type: income or expense.")
+        line.kind = kind
+        line.category = category if kind == LineKind.EXPENSE else None
+        line.income_source = income_source if kind == LineKind.INCOME else ""
     if name is not None:
         if not name.strip():
             raise BudgetError("A line needs a name.")
@@ -278,6 +292,7 @@ def save_line(
         target=line.budget,
         metadata={
             "line_id": line.pk,
+            "kind": line.kind,
             "annual_cents": line.annual_cents,
             "by_month": bool(line.month_cents),
         },
@@ -528,6 +543,17 @@ def restate(
             cents = int(spec["annual_cents"])
             if cents <= 0 or not str(spec.get("name", "")).strip():
                 raise BudgetError("A new line needs a name and an amount.")
+            kind = spec.get("kind")
+            if kind not in LineKind.values:
+                raise BudgetError("Choose the new line's type: income or expense.")
+            if kind == LineKind.EXPENSE and spec.get("category") is None and not spec.get("role"):
+                raise BudgetError("Expense lines need an expense category.")
+            if kind == LineKind.INCOME and spec.get("income_source") not in IncomeSource.values:
+                raise BudgetError("Income lines need an income source.")
+            if kind == LineKind.INCOME:
+                spec = {**spec, "category": None}
+            else:
+                spec = {**spec, "income_source": ""}
             months = _restated_months([0] * 12, cents, start)
             BudgetLine.objects.create(
                 budget=budget,
@@ -607,6 +633,10 @@ def compare(a: BudgetVersion, b: BudgetVersion) -> list[dict]:
             {
                 "name": (y or x)["name"],
                 "kind": (y or x)["kind"],
+                # A line added (or gone) in the later version (owner,
+                # 2026-11-30: lines added by a restatement).
+                "added": x is None,
+                "removed": y is None,
                 "before": before,
                 "after": after,
                 "change": after - before,

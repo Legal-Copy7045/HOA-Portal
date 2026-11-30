@@ -1044,6 +1044,50 @@ def moved_notes(entries) -> dict[int, str]:
     }
 
 
+ONLINE_PAYMENT_DESCRIPTION = "Payment (online)"
+
+
+@internal("ledger service")
+def owner_entry_text(entries) -> dict[int, str]:
+    """What owners read for the online (Stripe) payments and refunds among
+    ``entries``, by entry id: "Online payment (credit card)" and the like,
+    never Stripe's code (payments.services.owner_payment_text). An online
+    payment with no Stripe record reads "Online payment". Presentation only:
+    the stored description and reference stay as posted (append-only)."""
+    from payments.services import owner_payment_text
+
+    out = owner_payment_text(entries)
+    for e in entries:
+        if e.pk not in out and e.kind == "payment" and e.description == ONLINE_PAYMENT_DESCRIPTION:
+            out[e.pk] = "Online payment"
+    return out
+
+
+@internal("ledger service")
+def owner_open_charges(charges) -> list:
+    """``allocation.open_charges`` as owners see them: an online payment
+    applied to a charge in plain words and without its Stripe reference
+    (board pages keep the reference)."""
+    import dataclasses
+
+    pays = [p for c in charges for p in c.payments]
+    if not pays:
+        return list(charges)
+    with system_access("owner payment words"):
+        entries = list(LedgerEntry.objects.filter(pk__in={p.entry_id for p in pays}))
+    words = owner_entry_text(entries)
+    out = []
+    for c in charges:
+        applied = [
+            dataclasses.replace(p, description=words[p.entry_id], reference="")
+            if p.entry_id in words
+            else p
+            for p in c.payments
+        ]
+        out.append(dataclasses.replace(c, payments=applied))
+    return out
+
+
 def open_move_notices(lot_id: int, *, user) -> list:
     """The lot's move notices the board has not checked yet, each with its
     copies (``notice.moved``: list of (entry, note))."""
@@ -1162,12 +1206,14 @@ def statement_rows(statement: OwnerStatement) -> list[StatementRow]:
     if statement.brought_forward:
         rows.append(StatementRow(None, "Balance brought forward", 0, 0, running))
     notes = moved_notes(statement.entries)
+    words = owner_entry_text(statement.entries)
     for e in statement.entries:
         running += e.amount_cents
+        text = words.get(e.pk, e.description)
         rows.append(
             StatementRow(
                 e.posted_on,
-                f"{e.description} ({notes[e.pk]})" if e.pk in notes else e.description,
+                f"{text} ({notes[e.pk]})" if e.pk in notes else text,
                 max(e.amount_cents, 0),
                 max(-e.amount_cents, 0),
                 running,

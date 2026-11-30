@@ -58,6 +58,21 @@ def test_every_infrastructure_image_has_a_version_and_a_digest():
     assert load_compose("docker-compose.yml")["x-app"]["image"] == "oak-creek-portal:local"
 
 
+def test_the_app_image_base_is_pinned_by_digest():
+    """SEC-002 (0.52.0 full check): the Dockerfile's base is tag@sha256 too,
+    so a build cannot change base between runs; Dependabot's docker
+    ecosystem bumps both."""
+    froms = [
+        line.split()[1]
+        for line in (ROOT / "Dockerfile").read_text().splitlines()
+        if line.startswith("FROM ")
+    ]
+    assert froms, "no FROM line"
+    for image in froms:
+        assert PINNED.match(image), f"Dockerfile: {image} needs tag@sha256:digest"
+        assert image.startswith("python:3.13-slim-bookworm@sha256:")
+
+
 def test_dependabot_proposes_every_pinned_image():
     config = yaml.safe_load((ROOT / ".github" / "dependabot.yml").read_text())
     ecosystems = {u["package-ecosystem"]: u for u in config["updates"]}

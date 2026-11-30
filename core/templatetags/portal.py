@@ -439,11 +439,12 @@ def quick_actions(context):
 
 
 @register.inclusion_tag("partials/home_title.html")
-def home_title(lot, level="h1", show_lot_ref=True):
+def home_title(lot, level="h1", show_lot_ref=True, prefix=""):
     """A home as a heading (D40): the address is the title, the plat lot
     number a muted subtitle in ``.lot-ref`` (the only place a page outside
-    the formal documents may show "Lot N")."""
-    return {"lot": lot, "level": level, "show_lot_ref": show_lot_ref}
+    the formal documents may show "Lot N"). ``prefix`` names the page kind
+    before the address ("Account:", WD-008)."""
+    return {"lot": lot, "level": level, "show_lot_ref": show_lot_ref, "prefix": prefix}
 
 
 @register.filter

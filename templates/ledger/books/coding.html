@@ -33,7 +33,15 @@
           <div class="form-actions"><button type="submit">{% for_board "Save rule" %}</button></div></form></details>{% endif %}
       </section>
       <section class="card"><h2>Categories</h2>
-        <ul class="list">{% for k in categories %}<li><span class="grow">{{ k.name }} <span class="small muted">{{ k.account }} · {{ k.get_kind_display }}{% if k.fund %} · {{ k.get_fund_display }}{% endif %}{% if k.exempt_function %} · member income{% endif %}{% if not k.active %} · off{% endif %}</span></span></li>{% endfor %}</ul>
+        <ul class="list">{% for k in categories %}<li><span class="grow">{{ k.name }} <span class="small muted">{{ k.account }} · {{ k.get_kind_display }}{% if k.fund %} · {{ k.get_fund_display }}{% endif %}{% if k.exempt_function %} · member income{% endif %}{% if not k.active %} · off{% endif %}</span>
+          {% if can_setup %}<details class="category-edit" data-testid="category-edit-{{ k.pk }}"><summary class="small">Edit</summary><form method="post">{% csrf_token %}<input type="hidden" name="action" value="category"><input type="hidden" name="category" value="{{ k.pk }}">
+            <div class="field"><label for="cn-{{ k.pk }}">Name</label><input id="cn-{{ k.pk }}" name="name" maxlength="80" required value="{{ k.name }}"></div>
+            <div class="field"><label for="ca-{{ k.pk }}">Chart account (number and name)</label><input id="ca-{{ k.pk }}" name="account" maxlength="80" required value="{{ k.account }}"></div>
+            <div class="field"><label for="ck-{{ k.pk }}">Kind</label><select id="ck-{{ k.pk }}" name="kind">{% for v, l in kinds %}<option value="{{ v }}"{% if v == k.kind %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+            <div class="field"><label for="cf-{{ k.pk }}">Fund</label><select id="cf-{{ k.pk }}" name="fund"><option value="">The bank account's fund</option>{% for v, l in funds %}<option value="{{ v }}"{% if v == k.fund %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+            <label class="small"><input type="checkbox" name="exempt_function" value="1"{% if k.exempt_function %} checked{% endif %}> Income from owners as members (Form 1120-H exempt-function income)</label>
+            <label class="small"><input type="checkbox" name="active" value="1"{% if k.active %} checked{% endif %}> In use</label>
+            <div class="form-actions"><button type="submit" class="secondary">{% for_board "Save category" %}</button></div></form></details>{% endif %}</span></li>{% endfor %}</ul>
         {% if can_setup %}<details><summary>New category</summary><form method="post">{% csrf_token %}<input type="hidden" name="action" value="category">
           <div class="field"><label for="cn">Name</label><input id="cn" name="name" maxlength="80" required></div>
           <div class="field"><label for="ca">Chart account (number and name)</label><input id="ca" name="account" maxlength="80" required placeholder="6250 Postage"></div>

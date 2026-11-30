@@ -63,6 +63,8 @@
     {% if growth.latest.largest_tables %}<details class="hint"><summary>Largest tables</summary><ul class="stat-list">{% for name, size in growth.latest.largest_tables %}<li><span><code>{{ name }}</code></span><span>{{ size|filesizeformat }}</span></li>{% endfor %}</ul></details>{% endif %}
     <p class="small muted">Recorded once a day (the last 90 days). The estimate is a straight line through the disk in use; it needs a week of figures.</p></section>{% endif %}
   <div class="grid grid-4 stack-sm">
+    {# WD-010: Incidents as a tile, beside the version and the checks. #}
+    {% if user|can:"incident.view" %}<a class="stat {% if incidents %}tone-warning{% else %}tone-success{% endif %}" href="{% url 'incidents' %}" data-testid="incidents-tile"><div class="label">Incidents</div><div class="value small-value">{% if incidents %}{{ incidents|length }} open{% else %}None open{% endif %}</div><div class="hint">Declare one and follow it to its review</div></a>{% endif %}
     <div class="stat {% if update and update.s.state == 'failed' %}tone-danger{% elif update and update.s.behind %}tone-warning{% else %}tone-success{% endif %}"><div class="label">Version</div><div class="value small-value">{{ version }}</div><div class="hint">Build {{ build }}</div>
       <div class="hint">{% if not update %}Update checks start once the server's update agent reports (it is installed with the portal; if it has stopped, see Repair).
         {% elif update.s.state == "scheduled" %}Update scheduled for {{ update.s.scheduled_for|date:"g:i A" }} on {{ update.s.scheduled_for|date:"M j" }}{% if update.s.latest_version %} (version {{ update.s.latest_version }} or newer){% endif %}.

@@ -46,3 +46,21 @@ def test_settings_page_shows_the_guidance(client):
     assert b"PA law fallback" in page
     assert "§ 5308".encode() in page
     assert b"Usually set in: Declaration" in page
+
+
+def test_yes_no_settings_are_a_dropdown_not_a_text_box(client):
+    """Owner, 2026-11-30: on/off settings are chosen from a list, never typed
+    as true or false."""
+    import re
+
+    client.force_login(make_member(board=True))
+    page = client.get(reverse("community_settings")).content.decode()
+    sel = re.search(r'<select id="v-dues\.auto_post" name="value"[^>]*>(.*?)</select>', page, re.S)
+    assert sel, "dues.auto_post must be a <select>"
+    assert '<option value="true"' in sel.group(1) and '<option value="false"' in sel.group(1)
+    assert ">On<" in sel.group(1) and ">Off<" in sel.group(1)
+    assert 'id="v-dues.auto_post" name="value" value=' not in page  # no text box
+    specs = REGISTRY.values() if isinstance(REGISTRY, dict) else REGISTRY
+    for spec in specs:
+        if spec.kind == "bool":
+            assert f'<select id="v-{spec.key}" name="value"' in page, spec.key

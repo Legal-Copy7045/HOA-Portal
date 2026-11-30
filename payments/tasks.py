@@ -14,11 +14,14 @@ def _autopay_on() -> bool:
 @app.periodic(cron="*/15 * * * *")
 @app.task(queue="maintenance", queueing_lock="payments_poll_open")
 def poll_open_checkouts(timestamp: int) -> int:
-    """Checkouts started in the last 24 hours."""
+    """Checkouts started in the last 24 hours, and one-time bank payments
+    still processing (owner, 2026-11-30: owners see a failure within the
+    quarter hour Stripe reports it, not the next day)."""
     from payments.autopay import poll_setups
     from payments.sync import poll_open_checkouts as run
+    from payments.sync import poll_processing
 
-    count = run()
+    count = run() + poll_processing()
     if _autopay_on():
         count += poll_setups()
     return count
@@ -27,11 +30,12 @@ def poll_open_checkouts(timestamp: int) -> int:
 @schedule.local("37 2 * * *")  # daily (community time)
 @app.task(queue="maintenance", queueing_lock="payments_daily")
 def daily_sync(timestamp: int) -> int:
-    """Bank payments still processing; refunds, disputes and returns on
-    recorded payments; Stripe balance and payouts; then the reconciliation."""
+    """Refunds, disputes and returns on recorded payments; Stripe balance and
+    payouts; then the reconciliation. (Bank payments still processing are
+    asked about every 15 minutes, ``poll_open_checkouts``.)"""
     from payments import sync
 
-    count = sync.poll_processing() + sync.poll_recorded()
+    count = sync.poll_recorded()
     sync.sync_balance()
     sync.reconcile()
     return count

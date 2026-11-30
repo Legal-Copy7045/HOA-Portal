@@ -9,5 +9,5 @@
    where: "docker-compose.yml (postgres, minor updates via Dependabot) and .github/workflows/ci.yml and simulation.yml services (the same tag@sha256 as docker-compose.yml, kept equal by regression/tests/test_simulation.py; move them with each Dependabot postgres update)",
    why: "a new major needs a dump and restore (Dependabot ignores Postgres majors); move the line on purpose"}
 - {name: Python (image and CI), current: "3.13", source: "docker:python",
-   where: "Dockerfile (python:3.13-slim-bookworm; Dependabot keeps the patch level) and .github/workflows/ci.yml (python-version)",
+   where: "Dockerfile (python:3.13-slim-bookworm@sha256 digest; Dependabot keeps the patch level and the digest) and .github/workflows/ci.yml (python-version)",
    why: "a new minor Python is a planned change: CI, Dockerfile and pyproject together"}

@@ -94,7 +94,8 @@ def test_homeowner_mode_is_what_an_owner_sees(client, board):
     switch(client, "home")
     page = client.get(reverse("home"))
     labels = nav_labels(page)
-    for entry in ("My home", "Community", "Voting"):
+    # The owner's groups (D144).
+    for entry in ("My home", "Vote and meetings", "Voting"):
         assert entry in labels
     for entry in ("Association", "Board tools", "Finance", "Manage voting", "Server tasks"):
         assert entry not in labels
@@ -511,8 +512,9 @@ def test_account_block_follows_the_last_menu_group_and_sign_out_posts(client, bo
     assert "csrfmiddlewaretoken" in form
 
 
-def test_phone_top_bar_is_menu_icon_logo_and_chip_only(client, board):
-    """Owner, 2026-11-29: no name, search or Help up there; the drawer has them."""
+def test_phone_top_bar_is_menu_icon_logo_name_and_chip_only(client, board):
+    """Owner, 2026-11-29: no search or Help up there; the drawer has them.
+    Owner, 2026-11-30: the community's short name beside the logo."""
     html = client.get(reverse("home")).content.decode()
     bar = html.split('<header class="topbar">', 1)[1].split("</header>", 1)[0]
     btn = re.search(r"<button[^>]*data-nav-toggle[^>]*>(.*?)</button>", bar, re.S)
@@ -520,7 +522,11 @@ def test_phone_top_bar_is_menu_icon_logo_and_chip_only(client, board):
     assert "aria-expanded" in btn.group(0)
     assert "Menu" not in re.sub(r"<[^>]+>", "", btn.group(1))  # icon only, no visible word
     brand = re.search(r'<a class="brand"[^>]*>(.*?)</a>', bar, re.S)
-    assert "aria-label=" in brand.group(0) and "<span" not in brand.group(1)
+    assert "aria-label=" in brand.group(0)
+    from core.site_name import short_name
+
+    name = re.search(r'<span class="topbar-name"[^>]*>(.*?)</span>', brand.group(1), re.S)
+    assert name and name.group(1).strip() == short_name()
     assert "topbar-search" not in bar and "topbar-help" not in bar and 'href="/search/' not in bar
     assert 'data-testid="mode-chip"' in bar and "Switch to</span>" not in bar
     # the bottom bar's Menu, and Help and search in the drawer

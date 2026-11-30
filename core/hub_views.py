@@ -14,7 +14,7 @@ PAGES = {
         " that manage it.",
     ),
     "community_info": (
-        "Community info",
+        "About the community",
         "Answers to common questions, who is on the board and committees, and the owner directory.",
     ),
 }

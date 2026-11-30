@@ -1,0 +1,9 @@
+{% load portal %}{# Owner, 2026-11-30: the operating tile shows its working. Owners: totals only, no links (links=False); the board: each figure links to its source. #}
+<div class="stat{% if working.result < 0 %} tone-warning{% endif %}" data-testid="surplus-tile"><div class="label">{{ working.label }}: {{ working.word|lower }}</div><div class="value">{{ working.result|cents }}</div>
+  <dl class="small working" data-testid="surplus-working">
+    <div><dt>Operating income</dt><dd data-testid="working-income">{{ working.income|cents }}{% if links %}{% include "ledger/insights/_working_links.html" with kind="income" fund="operating" %}{% endif %}</dd></div>
+    <div><dt>less operating expenses</dt><dd data-testid="working-expense">{{ working.expense|cents }}{% if links %}{% include "ledger/insights/_working_links.html" with kind="expense" fund="operating" %}{% endif %}</dd></div>
+    {% if working.to_reserve %}<div><dt>{% if working.from_reserve %}plus moved from the reserve{% else %}less moved to the reserve{% endif %}</dt><dd data-testid="working-reserve">{{ working.to_reserve_abs|cents }}{% if links %}{% include "ledger/insights/_working_links.html" with kind="transfer" fund="reserve" %}{% endif %}</dd></div>{% endif %}
+    <div><dt>equals {{ working.word|lower }}</dt><dd data-testid="working-result"><strong>{{ working.result|cents }}</strong></dd></div>
+  </dl>
+  <div class="hint">{{ fiscal_year }} through {{ through|date:"F" }}</div></div>

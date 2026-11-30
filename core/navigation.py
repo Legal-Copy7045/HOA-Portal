@@ -231,6 +231,8 @@ SUBPAGES = {
     # marks Calendar current.
     "calendar": ["meetings"],
     "arc_list?mine=1": ["signoffs_mine"],
+    # WD-007: the board's Records requests is the second tab of Requests.
+    "requests": ["records_requests"],
     # Owners' records requests are a section of My requests (D95).
     "requests?mine=1": ["records_requests?mine=1", "my_topic_requests"],
     # D124: a meeting's board agenda opens from the Board agenda.
@@ -356,7 +358,8 @@ SECTIONS = [
             ("Budget and reserves", "owner_budget", "chart", "budget.view_owner"),
             # Capital projects the board shares with owners (D83).
             ("Community projects", "community_projects", "wrench", "capital_project.view_summary"),
-            ("Community info", "community_info", "info", HUB),
+            # Named "About the community" from 2026-11-30 (owner's menu regroup).
+            ("About the community", "community_info", "info", HUB),
             ("Common area bookings", "reservations", "calendar", "reservation.view"),
             # Residents' reviews of businesses they hired (D140, optional feature).
             ("Vendor reviews", "vendor_reviews", "wrench", "vendor_review.view"),
@@ -365,7 +368,11 @@ SECTIONS = [
     (
         "Association",
         [
-            ("Owner requests", "requests", "mail", "request.manage"),
+            # WD-007 (owner's decision 2026-11-30): one Requests entry with two
+            # tabs, Questions and problems (owner requests) and Records
+            # requests (SUBPAGES), one count for both. Records requests keeps
+            # its own entry below only for someone who has that list alone.
+            ("Requests", "requests", "mail", "request.manage"),
             ("Architectural review", "arc_list", "pencil", "arc.view_all"),
             ("Violations", "violations", "flag", "violation.view_all"),
             ("Records requests", "records_requests", "inbox", "records_request.manage"),
@@ -390,9 +397,10 @@ SECTIONS = [
             # Decisions waiting for you page is a subpage (SUBPAGES).
             ("Board agenda", "board_agenda", "list", "agenda.view"),
             ("Manage voting", "voting_manage", "vote", ("vote.manage", "survey.manage")),
-            ("Announcements", "announcements?manage=1", "megaphone", "announcement.publish"),
-            ("Calendar", "calendar?manage=1", "calendar", "meeting.manage"),
-            ("Documents", "documents?manage=1", "folder", "document.manage"),
+            # WD-003: "Manage ..." like Manage voting; the page heading matches.
+            ("Manage announcements", "announcements?manage=1", "megaphone", "announcement.publish"),
+            ("Manage calendar", "calendar?manage=1", "calendar", "meeting.manage"),
+            ("Manage documents", "documents?manage=1", "folder", "document.manage"),
             # D140: the board checks each vendor review before it shows; Merge
             # vendors opens from it (SUBPAGES). The manager sees, never decides.
             ("Review moderation", "vendor_review_moderation", "flag", "vendor_review.queue"),
@@ -447,6 +455,23 @@ SECTIONS = [
         ],
     ),
 ]
+# The owner's menu (WP-010, the owner's decision of 2026-11-30): for owners,
+# authorized contacts and view-only contacts the personal entries are grouped
+# by what people come to do. Built from the same entries (SECTIONS keeps
+# every other reader's list), so a contact sees exactly what they saw before,
+# in these groups. Tenants keep the plain My home and Community (WD-011);
+# former owners keep My history. An entry not listed here (a new one) goes
+# under More, so nothing is ever dropped.
+OWNER_GROUPS = (
+    ("Pay and account", ("my_account", "requests?mine=1")),
+    ("My home", ("my_lot", "arc_list?mine=1", "violations?mine=1", "my_history")),
+    ("Vote and meetings", ("voting", "calendar", "meetings", "announcements")),
+    ("Documents", ("documents", "resolutions", "owner_budget")),
+    ("More", ("community_info", "community_projects", "reservations", "vendor_reviews")),
+)
+OWNER_MORE = "More"  # collapsed by default
+OWNER_GROUP_TITLES = frozenset(t for t, _names in OWNER_GROUPS)
+
 # Sections open by default; the others open when the current page is inside
 # (and the browser remembers what the person last chose, static/js/app.js).
 OPEN_BY_DEFAULT = {"My home", "Community"}
@@ -486,7 +511,7 @@ def work_label(groups: frozenset[str]) -> str:
 
 def _open_by_default(title: str, count: int, staff: bool) -> bool:
     if not staff:
-        return title in OPEN_BY_DEFAULT
+        return title in OPEN_BY_DEFAULT or (title in OWNER_GROUP_TITLES and title != OWNER_MORE)
     # Staff: closed; build() opens the current page's section (D100).
     return False
 
@@ -985,6 +1010,10 @@ def _build_side(request, groups, counts, side: str, staff: bool):
                     "key": shown_title.lower().replace(" ", "-"),
                     "items": visible,
                     "open": _open_by_default(shown_title, count, staff),
+                    # WD-006: on desktop a staff section with this person's
+                    # own waiting items starts open (static/js/app.js); the
+                    # phone drawer keeps it closed (D100).
+                    "open_wide": staff and count > 0,
                     "count": count,
                     "work": title in WORK_SECTIONS,
                 }
@@ -1010,7 +1039,8 @@ def build(request) -> dict:
         # Homeowner Mode draws what an owner sees; Board Mode the work sections
         # (D116).
         side = BOARD_MODE if mode == BOARD_MODE else HOME_MODE
-        sections, best = _build_side(request, roles.groups, counts, side, side == BOARD_MODE)
+        side_staff = side == BOARD_MODE
+        sections, best = _build_side(request, roles.groups, counts, side, side_staff)
         cross = _cross_side(request, mode, label)
         stats = cross["stats"]
         mode_info = {
@@ -1043,11 +1073,15 @@ def build(request) -> dict:
             best = ("", None, None)
     else:
         sections, best = _build_side(request, roles.groups, counts, "", staff)
+    if not toggle:
+        side_staff = staff
     work = [s for s in sections if s["work"]]
     if staff and len(work) == 1:
         # One work section (a sysadmin's Admin): nothing to choose between.
         work[0]["open"] = True
     _fold_single_history(sections)
+    _fold_single_home(sections, roles.groups)
+    _owner_groups(sections, roles.groups, side_staff)
     board_page = False
     if best[1]:
         best[1]["current"] = True
@@ -1108,6 +1142,63 @@ def _fold_single_history(sections: list[dict]) -> None:
         if s["title"] == "My history" and len(s["items"]) == 1 and lead is not None:
             lead["items"] += s["items"]
             lead["count"] += s["count"]
+            sections.remove(s)
+
+
+def _owner_groups(sections: list[dict], groups: frozenset[str], staff: bool) -> None:
+    """Owners, authorized and view-only contacts: My home and Community become
+    the groups of ``OWNER_GROUPS`` (WP-010, owner 2026-11-30). The same entry
+    dicts move (counts, the current page and every link unchanged)."""
+    if not groups & policy.ACCOUNT_VIEWERS:
+        return
+    old = [s for s in sections if s["title"] in PERSONAL_SECTIONS]
+    if not old:
+        return
+    at = sections.index(old[0])
+    items = [i for s in old for i in s["items"]]
+    by_name = {i["name"]: i for i in items}
+    placed: set[str] = set()
+    new = []
+    for title, names in OWNER_GROUPS:
+        chosen = [by_name[n] for n in names if n in by_name]
+        if title == OWNER_MORE:
+            chosen += [i for i in items if i["name"] not in placed and i not in chosen]
+        placed.update(i["name"] for i in chosen)
+        if not chosen:
+            continue
+        count = sum(i["section_count"] for i in chosen)
+        new.append(
+            {
+                "title": title,
+                "key": title.lower().replace(" ", "-"),
+                "items": chosen,
+                "open": _open_by_default(title, count, staff),
+                "open_wide": staff and count > 0,
+                "count": count,
+                "work": False,
+            }
+        )
+    sections[:] = [s for s in sections if not any(s is o for o in old)]
+    sections[at:at] = new
+
+
+def _fold_single_home(sections: list[dict], groups: frozenset[str]) -> None:
+    """A tenant's "My home" section holds one entry (My requests): it joins
+    the lead section before Help, so the menu reads Dashboard, My requests,
+    Help, then Community (WD-011). Owners and contacts keep their sections."""
+    if policy.TENANT not in groups or groups & policy.ACCOUNT_VIEWERS:
+        return
+    lead = next((s for s in sections if not s["title"]), None)
+    for s in list(sections):
+        if s["title"] == "My home" and len(s["items"]) == 1 and lead is not None:
+            at = next(
+                (n for n, i in enumerate(lead["items"]) if i["name"] == "help"),
+                len(lead["items"]),
+            )
+            lead["items"][at:at] = s["items"]
+            lead["count"] += s["count"]
+            if s.get("current"):
+                lead["current"] = True
             sections.remove(s)
 
 

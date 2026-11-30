@@ -588,7 +588,8 @@ def set_books_details(
     request=None,
 ) -> Invoice:
     """The fund and the period covered, while the invoice is a draft or
-    awaiting approval (frozen into the accrual books on approval, D138)."""
+    awaiting approval and no approval is recorded yet (BUG-002; frozen into
+    the accrual books on approval, D138)."""
     require(actor, "invoice.enter")
     fund, covers_from, covers_months = _books_details(fund, covers_from, covers_months)
     with transaction.atomic():
@@ -597,6 +598,12 @@ def set_books_details(
             raise OperationsError(
                 "The fund and period are fixed once the invoice is approved: void it and enter "
                 "it again to change them."
+            )
+        if invoice.approvals.exists():
+            # BUG-002: an approval is given for the fund and period it saw.
+            raise OperationsError(
+                "A board member has already approved this invoice, so its fund and period can "
+                "no longer change: reject it and enter it again to change them."
             )
         invoice.fund, invoice.covers_from, invoice.covers_months = fund, covers_from, covers_months
         invoice.save(update_fields=["fund", "covers_from", "covers_months"])

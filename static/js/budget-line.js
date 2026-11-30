@@ -60,4 +60,68 @@
   document.querySelectorAll("form[data-budget-line]").forEach(function (form) {
     form.addEventListener("input", function () { update(form); });
   });
+
+  // A restatement's "Add another line" (owner, 2026-11-30): three blank rows
+  // come from the server (they work without this file); the button, hidden
+  // without script, adds a copy of a pristine row, numbered on.
+  document.querySelectorAll("[data-new-lines]").forEach(function (box) {
+    var rows = box.querySelectorAll("[data-new-line]");
+    var button = box.querySelector("[data-add-new-line]");
+    if (!rows.length || !button) return;
+    var pristine = rows[rows.length - 1].cloneNode(true);
+    var count = rows.length;
+    button.hidden = false;
+    button.addEventListener("click", function () {
+      if (count >= 30) { button.hidden = true; return; }
+      count += 1;
+      var row = pristine.cloneNode(true);
+      row.querySelectorAll("[role=alert]").forEach(function (el) { el.remove(); });
+      row.querySelectorAll("[id], [for], [name], [data-budget-category]").forEach(function (el) {
+        ["id", "for", "name", "data-budget-category"].forEach(function (attr) {
+          var v = el.getAttribute(attr);
+          if (v) el.setAttribute(attr, v.replace(/^(new|n[kcna])\d+/, "$1" + count));
+        });
+      });
+      row.querySelectorAll("input").forEach(function (el) { el.value = ""; });
+      row.querySelectorAll("option").forEach(function (el) { el.selected = false; });
+      var type = row.querySelector("[data-budget-type]");
+      if (type) type.value = "expense";
+      button.parentNode.before(row);
+      var select = row.querySelector("select[data-budget-category]");
+      if (select) wire(select);
+      var first = row.querySelector("select, input");
+      if (first) first.focus();
+      if (count >= 30) button.hidden = true;
+    });
+  });
+
+  // Type and Category (owner, 2026-11-30): one Category select whose
+  // options carry their list ("income:..." or "expense:..."). Without this
+  // file both lists show under their own headings and the server takes only
+  // the one matching the Type; with it, only the Type's list is shown and it
+  // swaps at once when the Type changes.
+  document.querySelectorAll("select[data-budget-category]").forEach(wire);
+
+  function wire(select) {
+    var form = select.form;
+    var type = form && form.elements[select.getAttribute("data-budget-category")];
+    if (!type) return;
+    var blank = null, lists = { income: [], expense: [] };
+    Array.prototype.slice.call(select.querySelectorAll("option")).forEach(function (opt) {
+      var kind = opt.value.split(":")[0];
+      if (opt.value === "") blank = opt;
+      else if (lists[kind]) lists[kind].push(opt);
+    });
+    function swap() {
+      var chosen = select.value;
+      var options = lists[type.value] || [];
+      select.replaceChildren();
+      if (blank) select.appendChild(blank);
+      options.forEach(function (opt) { select.appendChild(opt); });
+      var keep = options.some(function (opt) { return opt.value === chosen; });
+      select.value = keep ? chosen : "";
+    }
+    type.addEventListener("change", swap);
+    swap();
+  }
 })();

@@ -448,6 +448,30 @@ def test_fund_and_period_are_set_before_approval_and_fixed_after(w):
     _balanced(NOV30)
 
 
+def test_fund_and_period_cannot_change_once_a_first_approval_is_recorded(w):
+    """BUG-002: an approval is for the fund and period it saw; once one is
+    recorded they are refused, even while the invoice still awaits another."""
+    from community import services as community
+
+    community.set_rule(
+        key="invoice.dual_approval_cents", value="10000", citation="Board policy", actor=SYSTEM
+    )
+    inv = _invoice(w, "R-2", 25000, NOV1, approve=False)
+    ops.INVOICE.apply(inv, "submit", actor=w.manager)
+    ops.set_books_details(inv, fund="reserve", actor=w.manager)  # before any approval: allowed
+    ops.approve(inv, actor=w.board)
+    inv.refresh_from_db()
+    assert inv.state == "pending_approval"
+    with pytest.raises(ops.OperationsError, match="already approved this invoice"):
+        ops.set_books_details(
+            inv, fund="operating", covers_from=NOV1, covers_months=24, actor=w.manager
+        )
+    inv.refresh_from_db()
+    assert (inv.fund, inv.covers_months) == ("reserve", None)
+    ops.approve(inv, actor=w.board2)
+    assert InvoiceAccrual.objects.get(invoice=inv).fund == "reserve"
+
+
 # --- The reconciling lines -------------------------------------------------------------------
 
 
