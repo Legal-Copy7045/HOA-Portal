@@ -12,8 +12,8 @@
   </section>
   {% if replaces %}<section class="card" data-testid="kit-replaces"><h2>What it would replace</h2>
     <p class="small">The ids are one-way fingerprints of the keys, never the keys. The server checks that the kit's keys match the ids it states before it uses them.</p>
-    <div class="table-wrap"><table><thead><tr><th scope="col">On this server</th><th scope="col">Now</th><th scope="col">From the kit</th></tr></thead><tbody>
-      {% for r in replaces %}<tr><th scope="row">{{ r.label }}</th><td><code>{{ r.now }}</code></td><td><code>{{ r.kit }}</code>{% if r.changes %} <span class="status tone-warning">changes</span>{% endif %}</td></tr>{% endfor %}
+    <div class="table-wrap"><table class="stack-sm"><thead><tr><th scope="col">On this server</th><th scope="col">Now</th><th scope="col">From the kit</th></tr></thead><tbody>
+      {% for r in replaces %}<tr><th scope="row">{{ r.label }}</th><td data-label="Now"><code>{{ r.now }}</code></td><td data-label="From the kit"><code>{{ r.kit }}</code>{% if r.changes %} <span class="status tone-warning">changes</span>{% endif %}</td></tr>{% endfor %}
     </tbody></table></div>
     {% if restore_problem %}<div class="alert warning" role="alert">{% icon "alert" %}<span>{{ restore_problem }}</span></div>{% endif %}
   </section>{% endif %}

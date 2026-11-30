@@ -1111,10 +1111,19 @@ def build_zip(
     if version != 1 and basis is not None:
         manifest["basis"] = basis
     out = io.BytesIO()
+
+    # A fixed date on every member, so the same tables always make the same
+    # file (same sha256): re-importing a package is recognised as the same file
+    # however many seconds apart the two were built.
+    def member(name: str) -> zipfile.ZipInfo:
+        info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+        info.compress_type = zipfile.ZIP_DEFLATED
+        return info
+
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr(pk.MANIFEST_NAME, json.dumps(manifest, indent=2))
+        archive.writestr(member(pk.MANIFEST_NAME), json.dumps(manifest, indent=2))
         for name, body in bodies.items():
-            archive.writestr(name, body)
+            archive.writestr(member(name), body)
     return out.getvalue()
 
 
