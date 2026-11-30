@@ -95,6 +95,7 @@ def record(payment: LedgerEntry, *, actor, request=None) -> ReturnedCheck:
             "The returned-check fee has no citation. Record where the Declaration or the "
             "collection policy allows it (Community settings, Collection policy) first."
         )
+    to = recipients(payment)
     try:
         with transaction.atomic():
             lock(LedgerEntry, payment.pk)
@@ -119,13 +120,14 @@ def record(payment: LedgerEntry, *, actor, request=None) -> ReturnedCheck:
                 reversal=reversal,
                 fee=charge,
                 fee_citation=citation[:200] if charge else "",
+                emailed=len(to),
                 recorded_by=actor,
             )
     except services.LedgerError as exc:
         raise ReturnedCheckError(str(exc)) from exc
     except IntegrityError as exc:
         raise ReturnedCheckError("This check is already recorded as returned.") from exc
-    sent = _email_owners(returned)
+    sent = _email_owners(returned, to)
     record_event(
         "ledger.check_returned",
         actor=actor,
@@ -192,10 +194,9 @@ def notice_text(returned: ReturnedCheck) -> tuple[str, str]:
     return f"[{short_name()}] A payment on your account was returned by the bank", "\n".join(lines)
 
 
-def _email_owners(returned: ReturnedCheck) -> int:
+def _email_owners(returned: ReturnedCheck, to: list[str]) -> int:
     from comms import notify
 
-    to = recipients(returned.payment)
     if not to:
         return 0
     subject, body = notice_text(returned)

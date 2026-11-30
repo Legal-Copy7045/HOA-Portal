@@ -71,10 +71,11 @@ def _fee(board, cents="3500", citation=CITE):
     )
 
 
-def test_one_action_reverses_charges_the_fee_and_emails(w):
+def test_one_action_reverses_charges_the_fee_and_emails(w, django_capture_on_commit_callbacks):
     _fee(w["board"])
     mail.outbox.clear()
-    record = rc.record(w["payment"], actor=w["manager"])
+    with django_capture_on_commit_callbacks(execute=True):
+        record = rc.record(w["payment"], actor=w["manager"])
     assert record.reversal.reverses_id == w["payment"].pk
     assert record.fee.kind == EntryKind.OTHER_CHARGE and record.fee.amount_cents == 3500
     assert CITE in record.fee.description and record.fee_citation == CITE
@@ -91,8 +92,9 @@ def test_one_action_reverses_charges_the_fee_and_emails(w):
     assert "owner-a" not in str(ev.metadata)
 
 
-def test_no_rule_no_fee(w):
-    record = rc.record(w["payment"], actor=w["board"])
+def test_no_rule_no_fee(w, django_capture_on_commit_callbacks):
+    with django_capture_on_commit_callbacks(execute=True):
+        record = rc.record(w["payment"], actor=w["board"])
     assert record.fee is None and services.balance(w["lot_a"].pk) == 15000
     assert "returned-check fee" not in mail.outbox[-1].body
 

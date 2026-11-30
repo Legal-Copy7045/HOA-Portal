@@ -195,12 +195,13 @@ def test_referred_case_is_with_counsel(w):
 # --- One click ---------------------------------------------------------------------------------
 
 
-def test_reminder_is_one_click_and_once_a_month(w, client):
+def test_reminder_is_one_click_and_once_a_month(w, client, django_capture_on_commit_callbacks):
     _policy(w["board"])
     _owe(w, w["lot_a"], 20)
     client.force_login(w["manager"])
     mail.outbox.clear()
-    r = client.post(reverse("collection_step", args=[w["lot_a"].pk]), {"step": "reminder"})
+    with django_capture_on_commit_callbacks(execute=True):
+        r = client.post(reverse("collection_step", args=[w["lot_a"].pk]), {"step": "reminder"})
     assert r.status_code == 302
     assert [m.to for m in mail.outbox] == [["owner-a@example.test"]]
     assert "$150.00 past due" in mail.outbox[0].body

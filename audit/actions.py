@@ -376,6 +376,19 @@ _SPECS = [
     _spec("accounting.reconciled", "Bank statement reconciled", "difference_cents"),
     _spec("accounting.1099_exported", "1099 vendor totals exported", "year"),
     _spec("collections.courtesy_sent", "Courtesy payment reminders sent", "count"),
+    # 0.55.0: the collection policy's one-click reminder and the referral
+    # packet; a returned (bounced) check. Ids and counts only.
+    _spec("collections.reminder_sent", "Collection reminder emailed", "lot_id", "count"),
+    _spec("collections.packet_downloaded", "Referral packet downloaded", "case_id"),
+    _spec(
+        "ledger.check_returned",
+        "Check returned by the bank recorded",
+        "lot_id",
+        "payment_id",
+        "reversal_id",
+        "fee_id",
+        "emailed",
+    ),
     _spec("system.test_email_sent", "Test email sent", "ok"),
     _spec("system.host_alert", "Host security alert emailed", "kind", "lines", "sent"),
     # Bounced email (D74): counts and ids only, never an address.
