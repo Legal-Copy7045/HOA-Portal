@@ -1464,3 +1464,5 @@ table.budget-compare th, table.budget-compare td { padding-left: .55rem; padding
 @media (max-width: 480px) { .history-strip .hs-old { display: none; } }
 /* Roles against owners on Homes and owners (owner 2026-11-30). */
 abbr.role-tag { text-decoration: none; cursor: help; font-size: .72rem; padding: 0 .35rem; margin-left: .2rem; vertical-align: middle; }
+/* Settings: a gap between the "Change one thing" tiles and the Community setup card (owner 2026-11-30). */
+.setup-card { margin-top: 1.75rem; }

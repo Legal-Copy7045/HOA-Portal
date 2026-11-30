@@ -79,3 +79,14 @@ def test_a_folded_cards_heading_has_a_light_focus_ring():
         "details.card > summary:focus-visible, details.panel > summary:focus-visible { outline: 2px"
         in css
     )
+
+
+def test_settings_setup_card_sits_apart_from_the_tiles():
+    # Owner 2026-11-30: the Community setup card touched the tiles above it.
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    css = (root / "static/css/site.css").read_text()
+    tpl = (root / "templates/community/setup/home.html").read_text()
+    assert ".setup-card { margin-top: 1.75rem; }" in css
+    assert 'class="card setup-card" id="setup"' in tpl
