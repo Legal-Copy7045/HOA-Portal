@@ -25,6 +25,18 @@ def _view_as(client, viewer, target_user):
     return client.post(reverse("person_preview_start", args=[_person(target_user).pk]))
 
 
+@pytest.fixture(autouse=True)
+def test_system(settings):
+    """View as a person exists only on test systems (owner 2026-11-30)."""
+    settings.SEED_DEMO_ALLOWED = True
+    settings.DEPLOYMENT_STAGE = "poc"
+
+
+def _production(settings):
+    settings.SEED_DEMO_ALLOWED = False
+    settings.DEPLOYMENT_STAGE = "production"
+
+
 @pytest.fixture
 def board():
     return make_member(board=True)
@@ -192,3 +204,47 @@ def test_demo_personas_cannot_start_one():
     from core import demo_mode
 
     assert {"owner_preview_start", "person_preview_start"} <= demo_mode.REFUSED_URL_NAMES
+
+
+# --- Production: not there at all; Preview as owner as it always was -----------------------
+
+
+def test_on_production_the_start_address_is_404_and_no_button(client, board, settings):
+    _production(settings)
+    owner = make_member(lots=[LotFactory()])
+    assert _view_as(client, board, owner).status_code == 404
+    page = client.get(reverse("person_detail", args=[_person(owner).pk])).content.decode()
+    assert 'data-testid="view-as-person"' not in page
+    assert not AuditEvent.objects.filter(action="preview.person_started").exists()
+
+
+def test_on_production_a_person_in_the_session_is_ignored(client, board, settings):
+    from core import preview
+
+    owner = make_member(lots=[LotFactory()])
+    _view_as(client, board, owner)  # started on a test system
+    assert client.session.get(preview.PERSON_KEY)
+    _production(settings)
+    page = client.get(reverse("home")).content.decode()
+    assert "Viewing as " not in page
+    assert client.get(reverse("people")).status_code == 200  # the viewer's own board view
+    assert not client.session.get(preview.PERSON_KEY)
+
+
+def test_on_production_preview_as_owner_is_the_one_home_view(client, board, settings):
+    from core import preview
+
+    _production(settings)
+    lot, other = LotFactory(), LotFactory()
+    make_member(lots=[lot, other])
+    client.force_login(board)
+    client.post(reverse("owner_preview_start"), {"lot": lot.pk})
+    page = client.get(reverse("home")).content.decode()
+    assert "<strong>Preview as owner:</strong>" in page and "Viewing as " not in page
+    assert client.session.get(preview.SESSION_KEY) == lot.pk
+    assert not client.session.get(preview.PERSON_KEY)
+    assert client.get(reverse("lot_detail", args=[lot.pk])).status_code == 200
+    assert client.get(reverse("lot_detail", args=[other.pk])).status_code in (403, 404)
+    event = AuditEvent.objects.get(action="preview.owner_started")
+    assert event.metadata == {"lot_id": lot.pk}
+    assert client.post(reverse("my_profile"), {"phone": "x"}).status_code == 403

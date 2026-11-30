@@ -6,3 +6,6 @@
 - feature: "Never staff powers, never yourself, never someone without a homeowner side; only the board and manager start it, never a demo persona; personal pages, ballots and messages stay the viewer's; read-only and marks nothing read or seen; audited by id"
   since: "0.55"
   match: ["^unit:core/tests/test_view_as_person.py::test_a_board_member_is_shown_without_board_powers", "^unit:core/tests/test_view_as_person.py::test_nobody_previews_themselves", "^unit:core/tests/test_view_as_person.py::test_someone_with_no_homeowner_side", "^unit:core/tests/test_view_as_person.py::test_only_the_board_and_manager", "^unit:core/tests/test_view_as_person.py::test_demo_personas_cannot_start_one", "^unit:core/tests/test_view_as_person.py::test_personal_pages_and_ballots", "^unit:core/tests/test_view_as_person.py::test_the_preview_is_read_only"]
+- feature: "A testing aid only on test systems (demo data allowed): on production no button, the address is 404, a person left in a session is ignored, and Preview as owner is the one-home owner view it always was"
+  since: "0.55"
+  match: ["^unit:core/tests/test_view_as_person.py::test_on_production_"]

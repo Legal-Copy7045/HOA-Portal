@@ -6,9 +6,11 @@ community sees it, for testing and for helping owners, read-only.
   homes' history and their committees. Their board, manager, ARC, auditor or
   sysadmin powers are never previewed (``policy.COMMUNITY_SIDE``); the
   banner says when some were left out.
-- **Preview as owner** on a home's page now views that home's first owner
-  on the deed as a person; a home with nobody on the deed keeps the old
-  one-lot owner view.
+- **Test systems only** (``person_preview_allowed``): on production the
+  button is not shown, its address is 404 and a person in the session is
+  ignored. Preview as owner on a home's page views that home's first owner
+  on the deed as a person on a test system; on production (and for a home
+  with nobody on the deed) it is the one-lot owner view it always was.
 - No new data: these roles can already see every lot and person
   (lot.view_all, person pages).
 - Read-only: while previewing, anything other than GET/HEAD is refused
@@ -28,7 +30,7 @@ from dataclasses import dataclass
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.http import HttpResponseForbidden
+from django.http import Http404, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import Resolver404, resolve
 from django.views.decorators.http import require_POST
@@ -65,6 +67,18 @@ def current_for(user) -> Preview | None:
 
 # Reachable while previewing even though they change something.
 ALLOWED_POST_URL_NAMES = {"owner_preview_stop", "account_logout"}
+
+
+def person_preview_allowed() -> bool:
+    """View as a person, and Preview as owner viewing a person, exist only on
+    test systems (owner 2026-11-30: "This feature shouldn't exist in a
+    production environment"): the same check as entering initial setup mode
+    again (demo data allowed on the POC, the test box or local development;
+    never with production settings). On production Preview as owner is the
+    one-home owner view it always was."""
+    from core.setup_mode import reentry_allowed
+
+    return reentry_allowed()
 
 
 def _viewer_person_id(user):
@@ -130,6 +144,9 @@ class OwnerPreviewMiddleware:
         if session is None or user is None or not user.is_authenticated:
             return self.get_response(request)
         wanted = session.get(PERSON_KEY)
+        if wanted and not person_preview_allowed():
+            session.pop(PERSON_KEY, None)  # never on production, whatever the session holds
+            wanted = None
         lot_id = session.get(SESSION_KEY)
         if not wanted and not lot_id:
             return self.get_response(request)
@@ -203,7 +220,7 @@ def start(request):
             .order_by("start_date", "pk")
             .first()
         )
-    person = first.person if first else None
+    person = first.person if first and person_preview_allowed() else None
     if person is not None and not previewable(person, request.user):
         _begin(request, person, lot=lot)
         record_event(
@@ -234,6 +251,8 @@ def start_person(request, pk):
     from community.models import Person
     from core import policy
 
+    if not person_preview_allowed():
+        raise Http404  # a testing aid, not present in production
     policy.require(request.user, "portal.preview_as_owner")
     policy.require(request.user, "person.manage")
     person = get_object_or_404(Person.objects.for_user(request.user), pk=pk)

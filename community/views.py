@@ -400,6 +400,7 @@ def person_detail(request, pk):
     from accounts.auth import has_strong_authenticator
     from accounts.board_forms import StartResetForm
     from accounts.models import Invitation
+    from core.preview import person_preview_allowed
     from core.preview import previewable as preview_refusal
 
     person = _scoped(Person, request, pk)
@@ -420,7 +421,8 @@ def person_detail(request, pk):
             "is_me": person.user_id == user.pk,
             # View as this person (owner 2026-11-30): those who may preview,
             # for someone with a homeowner side who is not themselves.
-            "can_view_as": policy.can(user, "portal.preview_as_owner")
+            "can_view_as": person_preview_allowed()
+            and policy.can(user, "portal.preview_as_owner")
             and not preview_refusal(person, user),
             "has_mfa": has_mfa,
             "setup_again": setup_again,

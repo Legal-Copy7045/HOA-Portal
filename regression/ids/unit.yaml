@@ -3,6 +3,7 @@
 # highest issued: UNIT-7919
 # highest issued: UNIT-7867
 # highest issued: UNIT-7993
+# highest issued: UNIT-7996
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -7937,3 +7938,6 @@ UNIT-7990: "core/tests/test_view_as_person.py::test_the_person_page_offers_it"
 UNIT-7991: "core/tests/test_view_as_person.py::test_preview_as_owner_on_a_home_views_its_first_owner_as_a_person"
 UNIT-7992: "core/tests/test_view_as_person.py::test_a_home_with_nobody_on_the_deed_keeps_the_one_home_view"
 UNIT-7993: "core/tests/test_view_as_person.py::test_demo_personas_cannot_start_one"
+UNIT-7994: "core/tests/test_view_as_person.py::test_on_production_the_start_address_is_404_and_no_button"
+UNIT-7995: "core/tests/test_view_as_person.py::test_on_production_a_person_in_the_session_is_ignored"
+UNIT-7996: "core/tests/test_view_as_person.py::test_on_production_preview_as_owner_is_the_one_home_view"

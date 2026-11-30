@@ -30,8 +30,7 @@ def _start(client, user, lot):
 def test_board_sees_the_owners_menu_and_scope(client, w):
     _start(client, w["board"], w["lot"])
     page = client.get(reverse("home"))
-    # A home with an owner is now viewed as that owner (View as a person).
-    assert b"Viewing as " in page.content
+    assert b"Preview as owner:" in page.content
     assert b">Association<" not in page.content  # board menu gone
     assert client.get(reverse("board_home")).status_code == 403
     assert client.get(reverse("my_lot")).status_code == 200
