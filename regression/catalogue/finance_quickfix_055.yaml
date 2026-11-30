@@ -9,9 +9,9 @@
 - feature: "Payments to deposit start unticked with Select all and a running ticked total; nothing ticked records nothing"
   since: "0.55"
   match: ["^unit:ledger/tests/test_finance_quickfix.py::test_payments_to_deposit_start_unticked"]
-- feature: "Reconcile a bank statement: the difference shows as items are ticked (script) or with Check the difference (records nothing); opens on the last full month; no sample figure in the balance"
+- feature: "Ticked amounts add up as they are ticked (deposits); the reconcile page itself is the books' per-account reconciliation (D147)"
   since: "0.55"
-  match: ["^unit:ledger/tests/test_finance_quickfix.py::test_(reconcile_|app_js_adds_up)"]
+  match: ["^unit:ledger/tests/test_finance_quickfix.py::test_app_js_adds_up"]
 - feature: "Decision buttons on a board page keep the plain verb (the Board strip says who acts); elsewhere they still say for the board; confirmations still end You're acting for the association"
   since: "0.55"
   match: ["^unit:ledger/tests/test_finance_quickfix.py::test_(decision_buttons|deposit_void_button)", "^unit:core/tests/test_board_cues.py::"]

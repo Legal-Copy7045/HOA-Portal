@@ -123,45 +123,8 @@ def test_payments_to_deposit_start_unticked_with_select_all(client, money):
     assert not DepositBatch.objects.exists()
 
 
-def test_reconcile_difference_is_shown_before_recording(client, money):
-    acc.save_setup(
-        gl_accounts="",
-        opening_cash_cents=1_000_000,
-        opening_cash_on=TODAY - datetime.timedelta(days=30),
-        actor=money["board"],
-    )
-    batch = acc.create_deposit(
-        entry_ids=[_pay(money, 5000).pk], deposited_on=TODAY, actor=money["manager"]
-    )
-    url = reverse("reconcile") + f"?date={TODAY.isoformat()}"
-    client.force_login(money["manager"])
-    page = client.get(url).content.decode()
-    assert 'placeholder="12500.00"' not in page
-    assert "data-reconcile" in page and f'data-book="{1_005_000}"' in page
-    assert f'data-cents="{batch.total_cents}" data-side="in"' in page
-    # Without script: Check the difference works it out and records nothing.
-    from ledger.models import BankReconciliation
-
-    data = {"statement_date": TODAY.isoformat(), "statement_balance": "10000.00", "check": "1"}
-    page = client.post(url, data).content.decode()
-    assert "Difference: <strong data-difference>$0.00</strong>" in page  # deposit in transit
-    assert not BankReconciliation.objects.exists()
-    page = client.post(url, {**data, "deposits": [batch.pk]}).content.decode()
-    assert "-$50.00" in page and "does not balance yet" in page
-    assert f'value="{batch.pk}" data-cents="{batch.total_cents}" data-side="in" checked' in page
-    assert (
-        acc.preview_difference(
-            statement_date=TODAY, statement_balance_cents=1_005_000, cleared_deposit_ids=[batch.pk]
-        )
-        == 0
-    )
-
-
-def test_reconcile_opens_on_the_last_full_month(client, money):
-    client.force_login(money["manager"])
-    page = client.get(reverse("reconcile")).content.decode()
-    last = TODAY.replace(day=1) - datetime.timedelta(days=1)
-    assert f'value="{last.isoformat()}"' in page and "data-reconcile" in page
+# U5's reconcile page gave way to the books' per-account reconciliation
+# (D147, one reconciliation engine): ledger/tests/test_one_money.py.
 
 
 def test_app_js_adds_up_ticks_and_the_difference():
@@ -170,7 +133,7 @@ def test_app_js_adds_up_ticks_and_the_difference():
     from django.conf import settings
 
     js = (Path(settings.BASE_DIR) / "static" / "js" / "app.js").read_text()
-    assert "[data-tick-sum]" in js and "form[data-reconcile]" in js
+    assert "[data-tick-sum]" in js
 
 
 # --- U7: plain verbs on board pages ------------------------------------------------------------

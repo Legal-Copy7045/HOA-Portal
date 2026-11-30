@@ -6,6 +6,53 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.55.0 — 2026-11-30
+
+Action needed: after installing, (1) check that next month's monthly assessment is the amount you
+expect (the current amount is carried over as the first entry of the new schedule); (2) an existing
+SimpleFIN login becomes the first named bank connection on Keys and connections, nothing to re-enter;
+(3) if the Declaration caps yearly increases, set the cap with its citation (Community settings,
+Budget preparation), and set the amount above which checks need two signatures (Books and close).
+
+New
+- One money source: every page that says how much money the association has reads the books (or,
+  before the books start, the typed figures, labelled so), investments included; bank statements are
+  reconciled per bank account in the books (D147).
+- Several bank connections at once, and Stripe financial accounts as a read-only feed (D148).
+- The monthly assessment follows the adopted budget from its first month, effective-dated, cancellable
+  before it starts; Upcoming charges show special assessment and payment plan installments (D149).
+- Invoice approval checks the budget line, the contract total and the work order's approved estimate;
+  a file is required; missing invoices and contract totals are My items (D150).
+- Financial controls: bank signers register by resolution, two signatures on checks above a set
+  amount, the Declaration's cap on yearly assessment increases (above it only with the owners' vote,
+  for adoption, typed changes and restatements alike), and a duties view of who can do what.
+- Investments (CDs, Treasuries, money market): holdings by fund, two-person reserve purchases, books
+  postings and maturity reminders.
+- Bad-debt write-offs with recovery; what the association owes by age.
+- Capital contribution on a sale, kept with the transfer; the seller's credit links to their refund.
+- Collections: the policy's timeline per home; a returned check as one action.
+- Vendor tax forms: W-9 with TIN kind and last four digits, missing-W-9 warnings, 1099 list and
+  filing file, January checklist.
+- Finance extras: insurance claim proceeds in the books, loans between funds, petty cash, payment
+  slips, reserve study import, Form 1120-H comparison.
+- Paper statements by post, and owner statements for any period or year.
+- Roll-out: invite owners in batches with a daily cap, reminders, and optional printed letters with a
+  one-time code (off by default; the owner approved it, D151).
+- Masked copy of production for the test box; the test box keeps its own keys and only the SimpleFIN
+  demo bridge.
+- A pack for an outside penetration tester.
+
+Changed
+- Finance usability: one "Post all late fees" button at month close, unticked deposits with a running
+  total, "Charge 2026-0142" names, plain interest wording, a
+  balance column on the home account, what the amount due is made of on My account.
+- System status: a compact strip of provider test results.
+- Walkthrough fixes: "Who can do what" is one name for staff and owners; nobody is offered a link to
+  Keys and connections unless they can open it; each waiting count says what it counts; the chart of
+  accounts folds by type on a phone with Add an account at the top.
+- Reconcile a bank statement opens the books' reconciliation for each bank account (the one the
+  month close uses); the older single-total reconciliation page is gone.
+
 ## 0.54.0 — 2026-11-30
 
 Action needed: after installing, (1) open Finance → Accounting → Chart of accounts and give any account

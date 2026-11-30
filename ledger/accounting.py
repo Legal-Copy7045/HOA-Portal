@@ -1024,35 +1024,6 @@ def _outstanding(open_items, dep_ids, pay_ids, ret_ids, po_ids, ck_ids) -> tuple
     return dep, pay
 
 
-def preview_difference(
-    *,
-    statement_date,
-    statement_balance_cents: int,
-    cleared_deposit_ids=(),
-    cleared_payment_ids=(),
-    cleared_returned_ids=(),
-    cleared_payout_ids=(),
-    cleared_check_ids=(),
-) -> int:
-    """Finance review U5: the difference the ticks would record, without
-    recording anything (the page's "Check the difference" without script;
-    the script works it out as items are ticked)."""
-
-    def ids(values):
-        return {int(i) for i in values if str(i).isdigit()}
-
-    open_items = uncleared(statement_date)
-    dep, pay = _outstanding(
-        open_items,
-        ids(cleared_deposit_ids),
-        ids(cleared_payment_ids),
-        ids(cleared_returned_ids),
-        ids(cleared_payout_ids),
-        ids(cleared_check_ids),
-    )
-    return statement_balance_cents + dep - pay - book_balance(statement_date)
-
-
 def reconcile(
     *,
     statement_date,
