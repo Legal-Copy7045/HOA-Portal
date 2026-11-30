@@ -110,6 +110,10 @@ DROPPED: frozenset[str] = frozenset(
         "governance.PendingSecretChoice",
     }
 )
+# Tables of apps that are installed only sometimes (the Django admin, behind
+# ADMIN_ENABLED): emptied by table name whenever the copy has them, whether or
+# not the app is installed where the masker runs.
+DROPPED_TABLES: tuple[str, ...] = ("django_admin_log",)
 # The order rows are deleted in (children before the rows they point at).
 DROP_ORDER: tuple[str, ...] = (
     "procrastinate.ProcrastinateEvent",
@@ -412,7 +416,8 @@ FIELDS: dict[str, dict[str, str]] = {
     "operations.ChangeOrderDecision": {"decision": K, "note": TEXT},
     "operations.CapitalProjectLink": {"kind": K},
     "operations.InsuranceClaim": {
-        "carrier": K,
+        # A business: the same fictional one as the vendor of that name.
+        "carrier": ORG,
         "policy_number": REF,
         "description": TEXT,
         "location": TEXT,
@@ -645,7 +650,8 @@ FIELDS: dict[str, dict[str, str]] = {
     "ledger.AssessmentPostingCheck": {"period": K, "reason": K},
     "ledger.DisbursementBatch": {
         "kind": K,
-        "title": K,
+        # Typed by the board; can name a person or a vendor.
+        "title": TEXT,
         "note": TEXT,
         "resolution_ref": K,
         "rule_citation": K,

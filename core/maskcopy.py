@@ -239,7 +239,7 @@ def classify(model, fld) -> str | None:
 
 
 def dropped(model) -> bool:
-    return model._meta.label in F.DROPPED
+    return model._meta.label in F.DROPPED or model._meta.db_table in F.DROPPED_TABLES
 
 
 def text_fields(model) -> list:
@@ -617,6 +617,12 @@ class _Masker:
                 self.cursor.execute(f'ALTER TABLE "{table}" ENABLE TRIGGER "{n}"')
 
     def drop(self, report: Report):
+        for table in F.DROPPED_TABLES:
+            self.cursor.execute("SELECT to_regclass(%s)", [f'"{table}"'])
+            if self.cursor.fetchone()[0] is not None:
+                with self.unguarded(table):
+                    self.cursor.execute(f'DELETE FROM "{table}"')  # noqa: S608  # nosec B608 - a fixed table name
+                    report.dropped[table] = self.cursor.rowcount
         for label in F.DROP_ORDER:
             model = apps.get_model(label)
             table = model._meta.db_table
