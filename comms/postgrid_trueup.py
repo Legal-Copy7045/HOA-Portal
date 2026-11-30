@@ -9,10 +9,15 @@ PostGrid's bill total for the month; the portal shows that month's estimates
 * bill higher: ``record`` enters one more PostGrid invoice for the difference,
   numbered ``PG-BILL-YYYY-MM``, on the postage expense line, for the normal
   invoice approval (the manager may enter it; never decide it);
-* bill lower: the books carry no vendor credits, so nothing is posted; the
-  page says by how much the month's invoices were over, to pay PostGrid's bill
-  amount and to correct the expense with an adjusting journal entry
-  (Accounting, one enters and a second board member approves);
+* bill lower (owner 2026-11-30): an adjusting journal entry is prepared for
+  the difference through ``ledger.books.adjustments.enter`` (accrual basis:
+  debit 2100 Accounts payable, credit the postage expense line the month's
+  PostGrid invoices used, operating fund), dated today, reason "PostGrid bill
+  YYYY-MM lower than the estimates". It is a proposal: nothing posts until a
+  different board member approves it (the person who entered it never does).
+  Where it cannot be prepared (no permission to enter journal entries, the
+  books not set up, the account not in the chart, a closed month), the
+  true-up is recorded without it and ``journal_problem`` says why;
 * the same: recorded, nothing to post.
 
 One true-up per month (append-only ``PostGridTrueUp``); a mistake is put right
@@ -80,8 +85,17 @@ def _standing(month: datetime.date) -> PostGridTrueUp | None:
 
 
 def history() -> list[PostGridTrueUp]:
+    """The months entered, newest first; each with ``journal_status`` (the
+    prepared entry's "waiting", "approved", "refused" or "withdrawn")."""
+    from ledger.books import adjustments
+
     with system_access("postgrid true-up"):
-        return list(PostGridTrueUp.objects.select_related("invoice", "reverses")[:36])
+        rows = list(
+            PostGridTrueUp.objects.select_related("invoice", "reverses", "journal_entry")[:36]
+        )
+        for r in rows:
+            r.journal_status = adjustments.status(r.journal_entry) if r.journal_entry else ""
+    return rows
 
 
 def record(*, month, bill_cents: int, bill_file=None, actor, request=None) -> PostGridTrueUp:
@@ -125,12 +139,19 @@ def record(*, month, bill_cents: int, bill_file=None, actor, request=None) -> Po
                 actor=actor,
                 request=request,
             )
+        journal, problem = None, ""
+        if difference < 0:
+            journal, problem = _prepare_journal(
+                month, -difference, has_file=bill_file is not None, actor=actor, request=request
+            )
         row = PostGridTrueUp.objects.create(
             month=month,
             bill_cents=bill_cents,
             estimated_cents=estimate,
             difference_cents=difference,
             invoice=invoice,
+            journal_entry=journal,
+            journal_problem=problem[:300],
             entered_by=actor,
         )
         if bill_file is not None:
@@ -159,9 +180,74 @@ def record(*, month, bill_cents: int, bill_file=None, actor, request=None) -> Po
             "estimated_cents": estimate,
             "difference_cents": difference,
             "invoice_id": invoice.pk if invoice else None,
+            "journal_entry_id": row.journal_entry_id,
         },
     )
     return row
+
+
+def _expense_account(month: datetime.date) -> str:
+    """The postage line the month's PostGrid invoices used (as the accrual
+    books post them, ``accrual._expense_account``), else the default one."""
+    from comms import print_mail
+
+    tz = timezone.get_current_timezone()
+    start = datetime.datetime.combine(month, datetime.time.min, tzinfo=tz)
+    end = datetime.datetime.combine(_next(month), datetime.time.min, tzinfo=tz)
+    with system_access("postgrid true-up"):
+        sent = (
+            ProviderMailing.objects.filter(
+                provider="postgrid",
+                live=True,
+                sent_at__gte=start,
+                sent_at__lt=end,
+                invoice__isnull=False,
+            )
+            .select_related("invoice__category")
+            .order_by("-sent_at")
+            .first()
+        )
+    category = sent.invoice.category if sent else print_mail.default_category()
+    return f"{category.code} {category.name}".strip() if category else ""
+
+
+def _prepare_journal(month, cents: int, *, has_file: bool, actor, request):
+    """(the draft adjusting entry, "") or (None, why not)."""
+    from core.policy import can
+    from ledger.books import adjustments, funds
+    from ledger.models_adjustments import JournalBasis
+
+    if not can(actor, "books.journal_enter"):
+        return None, (
+            "You may not enter journal entries, so no adjusting entry was prepared: a board "
+            "member enters it in Accounting."
+        )
+    expense = _expense_account(month)
+    if not expense:
+        return None, "No postage expense line was found, so no adjusting entry was prepared."
+    reason = f"PostGrid bill {month:%Y-%m} lower than the estimates" + (
+        " (PostGrid's bill is attached to the month's entry on PostGrid's monthly bill)."
+        if has_file
+        else "."
+    )
+    memo = f"PostGrid's bill {month:%B %Y} below the estimates"
+    lines = [
+        adjustments.LineInput(funds.PAYABLE_ACCOUNT, "operating", debit_cents=cents, memo=memo),
+        adjustments.LineInput(expense, "operating", credit_cents=cents, memo=memo),
+    ]
+    try:
+        with transaction.atomic():
+            entry = adjustments.enter(
+                entry_on=timezone.localdate(),
+                reason=reason,
+                lines=lines,
+                basis=JournalBasis.ACCRUAL,
+                actor=actor,
+                request=request,
+            )
+    except adjustments.JournalError as exc:
+        return None, f"No adjusting entry was prepared: {exc}"
+    return entry, ""
 
 
 def reverse(row: PostGridTrueUp, *, reason: str, actor, request=None) -> PostGridTrueUp:

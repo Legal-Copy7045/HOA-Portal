@@ -592,6 +592,7 @@ _SPECS = [
         "estimated_cents",
         "difference_cents",
         "invoice_id",
+        "journal_entry_id",
     ),
     _spec(
         "mailing.postgrid_true_up_reversed", "PostGrid bill entry corrected", "reverses_id", "month"

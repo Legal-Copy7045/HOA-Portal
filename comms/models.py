@@ -1117,7 +1117,9 @@ class PostGridTrueUp(ScopedAppendOnlyModel):
     2026-11-30): PostGrid's orders carry no price, so each mailing's invoice is
     an estimate from the price rules; once a month the board or the manager
     enters PostGrid's bill total and the difference is entered as one more
-    PostGrid invoice (when the bill is higher) for the normal approval.
+    PostGrid invoice (when the bill is higher) for the normal approval, or an
+    adjusting journal entry is prepared for it (when the bill is lower),
+    waiting for a second board member.
     Append-only: one per month; a mistake is put right by a new row that
     ``reverses`` it (its amounts negated), after which the month may be
     entered again. Owners' collection charges are never re-adjusted (they
@@ -1133,6 +1135,12 @@ class PostGridTrueUp(ScopedAppendOnlyModel):
     reverses = models.OneToOneField(
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="reversed_by"
     )
+    # A lower bill (owner 2026-11-30): the adjusting journal entry prepared
+    # for the difference, waiting for a second board member; or why none was.
+    journal_entry = models.ForeignKey(
+        "ledger.JournalEntry", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    journal_problem = models.CharField(max_length=300, blank=True)
     reason = models.CharField(max_length=300, blank=True)
     entered_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"

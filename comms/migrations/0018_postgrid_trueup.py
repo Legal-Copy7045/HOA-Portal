@@ -11,6 +11,7 @@ from core.append_only import append_only_trigger_operations
 class Migration(migrations.Migration):
     dependencies = [
         ("comms", "0017_docupost"),
+        ("ledger", "0041_journal_entries_and_chargebacks"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
@@ -28,6 +29,7 @@ class Migration(migrations.Migration):
                 ("bill_cents", models.BigIntegerField()),
                 ("estimated_cents", models.BigIntegerField()),
                 ("difference_cents", models.BigIntegerField()),
+                ("journal_problem", models.CharField(blank=True, max_length=300)),
                 ("reason", models.CharField(blank=True, max_length=300)),
                 ("entered_at", models.DateTimeField(default=django.utils.timezone.now)),
                 (
@@ -46,6 +48,16 @@ class Migration(migrations.Migration):
                         on_delete=django.db.models.deletion.PROTECT,
                         related_name="+",
                         to="operations.invoice",
+                    ),
+                ),
+                (
+                    "journal_entry",
+                    models.ForeignKey(
+                        blank=True,
+                        null=True,
+                        on_delete=django.db.models.deletion.PROTECT,
+                        related_name="+",
+                        to="ledger.journalentry",
                     ),
                 ),
                 (

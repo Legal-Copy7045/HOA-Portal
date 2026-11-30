@@ -130,3 +130,82 @@ def test_the_page_for_the_board_and_manager_only(w, settings, client):  # noqa: 
         assert client.get(url).status_code == 404
         assert client.post(url, {"month": "2026-11", "bill": "1.00"}).status_code == 404
     assert PostGridTrueUp.objects.unscoped("t").count() == 1
+
+
+# --- A lower bill prepares an adjusting journal entry (owner 2026-11-30) ---------------------
+
+
+def _books(w):  # noqa: F811
+    from core.policy import SYSTEM
+    from ledger.books import funds
+    from ledger.books.models import Fund
+    from ledger.models import AccountingSetup, BankConnection
+
+    funds.ensure_default_categories()
+    setup = AccountingSetup.get()
+    setup.opening_cash_on = _this_month() - datetime.timedelta(days=40)
+    setup.opening_cash_cents = 100000
+    setup.save()
+    op = BankConnection.objects.create(provider="file", display_name="Op", created_by=w["board"])
+    funds.save_account(
+        op, fund=Fund.OPERATING, is_primary=True, opening_balance_cents=100000, actor=SYSTEM
+    )
+
+
+def test_a_lower_bill_prepares_an_adjusting_entry_waiting_for_a_second_member(w, settings):  # noqa: F811
+    from ledger.books import adjustments, funds
+    from ledger.models_adjustments import JournalLine
+
+    _books(w)
+    _sent(w, settings)
+    row = trueup.record(month=_this_month(), bill_cents=100, actor=w["board"])
+    entry = row.journal_entry
+    assert entry is not None and row.journal_problem == ""
+    assert adjustments.status(entry) == "waiting"
+    assert entry.reason.startswith(f"PostGrid bill {_this_month():%Y-%m} lower than the estimates")
+    assert entry.basis == "accrual" and entry.total_cents == 16
+    lines = {
+        (x.account, x.debit_cents, x.credit_cents) for x in JournalLine.objects.filter(entry=entry)
+    }
+    assert lines == {(funds.PAYABLE_ACCOUNT, 16, 0), ("5350 Postage and printing", 0, 16)}
+    # The person who entered it cannot approve it; another board member does.
+    with pytest.raises(adjustments.JournalError):
+        adjustments.approve(entry, actor=w["board"])
+    adjustments.approve(entry, actor=w["board2"])
+    assert adjustments.status(entry) == "approved"
+
+
+def test_the_manager_prepares_it_and_a_board_member_approves(w, settings, client):  # noqa: F811
+    from ledger.books import adjustments
+
+    _books(w)
+    _sent(w, settings)
+    row = trueup.record(month=_this_month(), bill_cents=100, actor=w["manager"])
+    assert row.journal_entry is not None
+    with pytest.raises(Exception):  # noqa: B017 - the manager never approves
+        adjustments.approve(row.journal_entry, actor=w["manager"])
+    client.force_login(w["manager"])
+    page = client.get(reverse("postgrid_bill")).content.decode()
+    assert 'data-testid="postgrid-journal-waiting">Waiting for a second board member<' in page
+    adjustments.approve(row.journal_entry, actor=w["board"])
+
+
+def test_without_the_books_the_true_up_is_kept_and_says_why(w, settings):  # noqa: F811
+    _sent(w, settings)
+    row = trueup.record(month=_this_month(), bill_cents=100, actor=w["board"])
+    assert row.journal_entry is None and "No adjusting entry was prepared" in row.journal_problem
+    assert PostGridTrueUp.objects.unscoped("t").count() == 1
+
+
+def test_no_permission_to_enter_journal_entries_is_said_plainly(w, settings, monkeypatch):  # noqa: F811
+    from core import policy
+
+    _books(w)
+    _sent(w, settings)
+    real = policy.can
+    monkeypatch.setattr(
+        policy, "can", lambda user, action: action != "books.journal_enter" and real(user, action)
+    )
+    row = trueup.record(month=_this_month(), bill_cents=100, actor=w["board"])
+    assert row.journal_entry is None
+    assert row.journal_problem.startswith("You may not enter journal entries")

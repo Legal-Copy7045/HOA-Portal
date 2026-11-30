@@ -768,12 +768,18 @@ def postgrid_bill(request):
                         f"The difference, {format_cents(row.difference_cents)}, is entered as "
                         "PostGrid's invoice for approval.",
                     )
-                elif row.difference_cents < 0:
+                elif row.difference_cents < 0 and row.journal_entry_id:
                     messages.success(
                         request,
                         f"PostGrid billed {format_cents(-row.difference_cents)} less than the "
-                        "estimates: pay PostGrid's bill amount and correct the postage expense "
-                        "with an adjusting journal entry.",
+                        "estimates: an adjusting journal entry for the difference is prepared and "
+                        "waits for a second board member. Pay PostGrid's bill amount.",
+                    )
+                elif row.difference_cents < 0:
+                    messages.warning(
+                        request,
+                        f"PostGrid billed {format_cents(-row.difference_cents)} less than the "
+                        f"estimates. {row.journal_problem}",
                     )
                 else:
                     messages.success(request, "PostGrid's bill matches the estimates.")
