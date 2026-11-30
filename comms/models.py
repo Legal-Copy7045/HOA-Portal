@@ -904,3 +904,161 @@ class EmailProviderState(models.Model):
 
     def delete(self, *args, **kwargs):
         raise PermissionError("The email provider status is kept.")
+
+
+# --- Print and mail service: PostGrid (D-POSTGRID) ---------------------------------
+
+
+class ProviderMailing(ScopedAppendOnlyModel):
+    """A paper mailing sent through the print-and-mail service instead of
+    being printed here: once per mailing, append-only. ``live`` is False for
+    a test key (nothing is mailed). The estimated cost is the board's price
+    rules applied to each piece; ``invoice`` is the vendor invoice entered
+    for it, which goes through the normal invoice approval."""
+
+    mailing = models.OneToOneField(Mailing, on_delete=models.PROTECT, related_name="+")
+    provider = models.CharField(max_length=20, default="postgrid")
+    live = models.BooleanField(default=False)
+    certified_receipt = models.BooleanField(default=True)
+    double_sided = models.BooleanField(default=False)
+    pieces_count = models.PositiveIntegerField(default=0)
+    estimated_cents = models.PositiveBigIntegerField(default=0)
+    category = models.ForeignKey(
+        "operations.ExpenseCategory",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    invoice = models.ForeignKey(
+        "operations.Invoice", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    sent_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    sent_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-sent_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"Service mailing #{self.pk}"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return queryset.none()
+
+
+class ProviderPiece(ScopedAppendOnlyModel):
+    """One letter of a service mailing as the service holds it: one order
+    (a certified notice is two: certified and regular). The idempotency key
+    makes a retried send return the first order, never a second letter."""
+
+    REGULAR, CERTIFIED = "regular", "certified"
+
+    provider_mailing = models.ForeignKey(
+        ProviderMailing, on_delete=models.PROTECT, related_name="+"
+    )
+    group = models.PositiveIntegerField()  # index into Mailing.groups
+    lot_id = models.PositiveBigIntegerField()
+    copy = models.CharField(max_length=10, default=REGULAR)
+    mailing_class = models.CharField(max_length=30)
+    idempotency_key = models.CharField(max_length=64, unique=True)
+    order_id = models.CharField(max_length=90, unique=True)
+    pages = models.PositiveSmallIntegerField(default=1)
+    cost_cents = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["provider_mailing", "group", "copy"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["provider_mailing", "group", "copy"], name="provider_piece_once"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"Service piece #{self.pk}"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return queryset.none()
+
+
+class ProviderPieceEvent(ScopedAppendOnlyModel):
+    """A status the service reported for a piece (order status, USPS
+    Intelligent Mail status, carrier status for certified mail), stored once
+    each: reading the same status again adds nothing."""
+
+    STATUS, IMB, CARRIER, CHECKED = "status", "imb", "carrier", "checked"
+
+    piece = models.ForeignKey(ProviderPiece, on_delete=models.PROTECT, related_name="+")
+    field = models.CharField(max_length=10)
+    value = models.CharField(max_length=40)
+    tracking_number = models.CharField(max_length=40, blank=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    recorded_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["recorded_at", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["piece", "field", "value"], name="provider_piece_event_once"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.field}: {self.value}"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return queryset.none()
+
+
+class CaseLetterCopy(ScopedAppendOnlyModel):
+    """Which paper mailing carries which collection-case letter (the copy
+    "Prepare the letter" makes), so its mailing cost can follow the case."""
+
+    letter = models.ForeignKey(
+        "ledger.CollectionLetter", on_delete=models.PROTECT, related_name="+"
+    )
+    mailing = models.OneToOneField(Mailing, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+
+    def __str__(self) -> str:
+        return f"Case letter copy #{self.pk}"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return queryset.none()
+
+
+class PrintMailState(models.Model):
+    """How the last status read went (one row; no personal data), for
+    System status and the health check."""
+
+    last_poll_at = models.DateTimeField(null=True, blank=True)
+    last_success_at = models.DateTimeField(null=True, blank=True)
+    last_failure_at = models.DateTimeField(null=True, blank=True)
+    last_failure = models.CharField(max_length=20, blank=True)
+    last_checked = models.PositiveIntegerField(default=0)
+
+    def __str__(self) -> str:
+        return "Print and mail status"
+
+    @classmethod
+    def get(cls) -> "PrintMailState":
+        found, _ = cls.objects.get_or_create(pk=1)
+        return found
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError("The print and mail status is kept.")

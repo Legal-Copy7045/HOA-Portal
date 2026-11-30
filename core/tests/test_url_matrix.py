@@ -508,6 +508,7 @@ PROTECTED = {
     "collection_action": ("POST", "collection"),
     "collection_letter": ("POST", "collection"),
     "collection_paper_copy": ("POST", "collection"),
+    "collection_mailing_cost": ("POST", "collection"),
     "collection_notice_pdf": ("GET", "collection"),
     # Bad-debt write-offs (0.55.0): board, manager, auditor; owners never
     # see a proposal (404) and cannot propose (403).
@@ -651,6 +652,8 @@ PROTECTED = {
     "paper_mail_labels": ("GET", "mailing"),
     "paper_mail_mark": ("POST", "mailing"),
     "paper_mail_piece_checked": ("POST", "mailing"),
+    "paper_mail_send": ("POST", "mailing"),
+    "paper_mail_service_checked": ("POST", "mailing"),
     # Renewals and records retention (D72): board, manager and auditor pages
     # (disposal and holds board only); a document's date, access history and
     # version comparison are scoped like the document (lot B's is 404).
@@ -850,6 +853,7 @@ def world():
             "sms",
             "bank_feeds",
             "usps_tracking",
+            "print_mail_service",
             "bounce_tracking",
             # Finance options (D80-D85)
             "overdue_interest",

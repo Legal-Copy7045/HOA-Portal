@@ -1413,10 +1413,34 @@ def _paper_mail_items() -> list[Item]:
             )
         )
     out.extend(_usps_missing_items())
+    out.extend(_print_mail_returned_items())
     # Official notices that bounced (D74): a paper copy is needed.
     from comms.bounces import paper_items
 
     out.extend(paper_items())
+    return out
+
+
+def _print_mail_returned_items() -> list[Item]:
+    """The print-and-mail service (D-POSTGRID): a letter USPS returned to the
+    association, until someone records that the address was checked."""
+    from comms import print_mail
+
+    if not print_mail.feature_on():
+        return []
+    out = []
+    for row in print_mail.returned_pieces():
+        place = row["lot"].label if row["lot"] is not None else "a home"
+        out.append(
+            Item(
+                "Paper mail",
+                f"Letter to {place} sent through PostGrid was returned — check the address",
+                "USPS returned it to the association",
+                reverse("paper_mail_detail", args=[row["piece"].provider_mailing.mailing_id])
+                + "#service",
+                "warning",
+            )
+        )
     return out
 
 

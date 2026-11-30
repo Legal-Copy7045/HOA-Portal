@@ -1359,7 +1359,7 @@ from ledger.models_capital import *  # noqa: E402, F403
 from ledger.models_chart import *  # noqa: E402, F403
 
 # Release 0.55.0: returned (bounced) checks as one action (ledger/returned_checks.py).
-from ledger.models_collect import ReturnedCheck  # noqa: E402, F401
+from ledger.models_collect import CollectionMailingCost, ReturnedCheck  # noqa: E402, F401
 
 # Financial controls (0.55.0): bank signers, check signatures and owners'
 # approval of an assessment increase above the cap (append-only).

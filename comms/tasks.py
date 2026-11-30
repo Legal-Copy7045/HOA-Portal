@@ -106,6 +106,17 @@ def usps_tracking(timestamp: int) -> dict:
     return poll()
 
 
+@app.periodic(cron="23 */3 * * *")  # every 3 hours; only with "print_mail_service" on and a key
+@app.task(queue="maintenance", queueing_lock="poll_print_mail")
+def poll_print_mail(timestamp: int) -> dict:
+    """Read the status of letters sent through PostGrid (D-POSTGRID): pull only."""
+    from comms import print_mail
+
+    if not print_mail.active():
+        return {"state": "off"}
+    return print_mail.poll()
+
+
 @app.periodic(cron="7,27,47 * * * *")  # every 20 minutes; only with "bounce_tracking" on and set up
 @app.task(queue="maintenance", queueing_lock="poll_bounces")
 def poll_bounces(timestamp: int) -> dict:

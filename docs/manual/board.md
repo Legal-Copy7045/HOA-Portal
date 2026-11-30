@@ -151,3 +151,7 @@ PDFs are made on demand and never stored; the audit log keeps counts only.
 - **Violations**: Association → **Violations**. Reported → Notice sent → Owner responded → Hearing → Decided (cured or upheld) → Closed. The manager records; **only the board decides** ("Mark cured" too). Rules: `violation.cure_days`, `violation.hearing_notice_days`.
 - **Tasks and deadlines**: Association → **Tasks and deadlines**, with Recurring deadlines (filing and renewal reminders).
 - **Resale certificates**: Finance overview → Resale certificates (board and manager): Requested → Being prepared → Issued.
+
+### Sending paper mail through PostGrid (optional)
+
+With **Features → Print and mail service** on and PostGrid's key on Keys and connections (a sysadmin enters it; another board member approves), a prepared mailing's page shows **Send through PostGrid**: PostGrid prints each letter, adds its own address page and USPS barcode, and mails it, usually the next business day. Choose the expense line for PostGrid's invoice (Postage and printing), tick the certified return receipt for certified notices, and confirm the estimate. The mailing is then marked mailed, its letters' status shows on the page (read a few times a day), and PostGrid's invoice for the estimated cost waits for approval like any invoice; check it against PostGrid's monthly bill. With a **test key**, nothing is mailed, nothing is billed and the mailing is closed as not sent. A letter USPS returns appears on My items until you mark the address checked. Prices: Community settings → Print and mail service.

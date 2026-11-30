@@ -1225,6 +1225,64 @@ REGISTRY.update(
                 "Only if the Declaration or a board collection policy allows it. Blank: no fee; "
                 "the returned check is still reversed and the owners told.",
             ),
+            RuleSpec(
+                "collections.mailing_costs_chargeable",
+                "The cost of mailing collection notices can be charged to the owner",
+                BOOL,
+                None,
+                COLLECTION_POLICY_GROUP,
+                "Only where the Declaration or the board's collection policy allows it. Yes: "
+                "each notice's mailing cost (the print-and-mail service's price, or the postage "
+                "entered for a notice mailed by hand) goes on the owner's account when the "
+                "notice is sent, citing this rule. Blank or no: nothing is charged.",
+            ),
+        ]
+    }
+)
+
+# The print-and-mail service (D-POSTGRID, comms/postgrid.py): what each piece
+# costs, so a mailing's cost can be entered as the service's invoice and a
+# collection notice's cost charged where the rule above allows. PostGrid's
+# orders carry no price; the defaults are its published per-piece prices on
+# 2026-11-30 (www.postgrid.com/pricing-print-mail, Starter plan), checked
+# against its monthly bill.
+PRINT_MAIL_GROUP = "Print and mail service"
+REGISTRY.update(
+    {
+        spec.key: spec
+        for spec in [
+            RuleSpec(
+                "print_mail.letter_cents",
+                "Price of a black-and-white First-Class letter (first page)",
+                CENTS,
+                "106",
+                PRINT_MAIL_GROUP,
+                "Printing, envelope and postage, from the service's price list.",
+            ),
+            RuleSpec(
+                "print_mail.extra_page_cents",
+                "Price of each further black-and-white page",
+                CENTS,
+                "10",
+                PRINT_MAIL_GROUP,
+                "The service adds an address page to every letter; it counts here too.",
+            ),
+            RuleSpec(
+                "print_mail.certified_cents",
+                "Added for Certified Mail",
+                CENTS,
+                "694",
+                PRINT_MAIL_GROUP,
+                "Added to the letter's price for a certified copy without a return receipt.",
+            ),
+            RuleSpec(
+                "print_mail.certified_receipt_cents",
+                "Added for Certified Mail with an electronic return receipt",
+                CENTS,
+                "985",
+                PRINT_MAIL_GROUP,
+                "Added to the letter's price for a certified copy with a return receipt.",
+            ),
         ]
     }
 )

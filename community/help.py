@@ -296,6 +296,12 @@ def _paying(request=None) -> list[Section]:
             f"If your bank returns a check unpaid, the payment comes off your account and a "
             f"returned-check fee of {_money(returned_fee)} is charged{returned_cite}."
         )
+    mailing_cost, mailing_cite = _rule("collections.mailing_costs_chargeable")
+    if mailing_cost and mailing_cite:
+        late.paras.append(
+            "The cost of mailing a collection notice (printing and postage, or certified mail "
+            f"where the notice says so) is added to your account{mailing_cite}."
+        )
     order, order_cite = _rule("ledger.assessments_before_fees")
     late.paras.append(
         term_text("Payments pay {terms} first (oldest first), then late fees and other charges")

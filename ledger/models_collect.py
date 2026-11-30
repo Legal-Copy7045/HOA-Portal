@@ -47,3 +47,41 @@ class ReturnedCheck(ScopedAppendOnlyModel):
 
     def __str__(self) -> str:
         return f"Returned check #{self.pk}"
+
+
+class CollectionMailingCost(ScopedAppendOnlyModel):
+    """The cost of mailing one collection-case letter, charged to the
+    owner's account (D-POSTGRID): only when the board's rule
+    ``collections.mailing_costs_chargeable`` says yes with its citation; once
+    per letter. ``how`` is "service" (sent through the print-and-mail
+    service, the price rules' cost) or "by_hand" (mailed by the board, the
+    postage a person entered)."""
+
+    scope_lot_path = "letter__case__lot"
+    conflict_noun = "account"
+
+    SERVICE, BY_HAND = "service", "by_hand"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        # Owners see the charge on their account, not this record.
+        return queryset.none()
+
+    letter = models.OneToOneField(
+        "ledger.CollectionLetter", on_delete=models.PROTECT, related_name="+"
+    )
+    entry = models.OneToOneField("ledger.LedgerEntry", on_delete=models.PROTECT, related_name="+")
+    mailing_id = models.PositiveBigIntegerField(null=True, blank=True)
+    amount_cents = models.PositiveIntegerField()
+    citation = models.CharField(max_length=200)
+    how = models.CharField(max_length=10)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"Collection mailing cost #{self.pk}"

@@ -254,6 +254,27 @@ SERVICES: tuple[Service, ...] = (
         feature="usps_tracking",
         endpoint=("USPS_IV_ENVIRONMENT", "USPS_IV_USERNAME"),
     ),
+    # The print-and-mail service (D-POSTGRID): mails paper letters for the
+    # association. A test key (test_sk_...) mails nothing. A board member who
+    # did not make the change approves it, as for email: the service receives
+    # owners' names and postal addresses.
+    Service(
+        "postgrid",
+        "Print and mail service (PostGrid)",
+        "Mails the portal's paper letters, regular or certified. A test key mails nothing.",
+        (
+            Field(
+                "POSTGRID_API_KEY",
+                "PostGrid API key",
+                SECRET,
+                "PostGrid dashboard -> Settings -> API keys. test_sk_... mails nothing; "
+                "live_sk_... mails real letters.",
+                max_length=130,
+            ),
+        ),
+        approval=True,
+        feature="print_mail_service",
+    ),
     Service(
         "bounce",
         "Bounce mailbox (IMAP)",

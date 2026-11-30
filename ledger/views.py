@@ -16,7 +16,7 @@ from community.models import Lot
 from community.rules import rule, rule_with_citation
 from community.terms import term_text
 from core import conflicts, features, policy
-from core.money import MoneyField, format_cents
+from core.money import MoneyField, format_cents, parse_cents
 from core.workflow import WorkflowError
 from documents import attachments
 from documents.attachments import pdf_response
@@ -995,6 +995,7 @@ def collection_detail(request, pk):
             "history": services.COLLECTION.history(case),
             "next_letter": _next_letter(case),
             "letters": CollectionLetter.objects.for_user(request.user).filter(case=case),
+            **_mailing_costs(request, case, own["own_matter"]),
             "can_paper_copy": case.state not in ("closed", "referred")
             and not own["own_matter"]
             and policy.can(request.user, "collections.manage")
@@ -2099,6 +2100,72 @@ def reconcile(request):
             "rows": rows,
         },
     )
+
+
+def _mailing_costs(request, case, own_matter: bool) -> dict:
+    """D-POSTGRID: each letter's mailing cost on the owner's account, and
+    whether this person may enter the postage for a notice mailed by hand."""
+    from ledger import collection_costs
+    from ledger.models_collect import CollectionMailingCost
+
+    costs = {
+        c.letter_id: c
+        for c in CollectionMailingCost.objects.for_user(request.user).filter(letter__case=case)
+    }
+    ok, _citation = collection_costs.allowed()
+    return {
+        "mailing_costs": costs,
+        "can_charge_postage": ok
+        and not own_matter
+        and case.state != "closed"
+        and policy.can(request.user, "ledger.manage")
+        and policy.can(request.user, "collections.manage"),
+    }
+
+
+@login_required
+@require_POST
+def collection_mailing_cost(request, pk):
+    """D-POSTGRID: charge the postage paid for a notice the board mailed itself
+    to the owner's account (only with the board's cited rule)."""
+    from ledger import collection_costs
+
+    case = get_object_or_404(CollectionCase.objects.for_user(request.user), pk=pk)
+    policy.require(request.user, "collections.manage")
+    letter = get_object_or_404(
+        CollectionLetter.objects.for_user(request.user).filter(case=case),
+        pk=request.POST.get("letter") or 0,
+    )
+    from comms import services as comms
+
+    if comms.case_letter_sent_by_service(letter):
+        messages.error(request, "This notice went through the print-and-mail service.")
+        return redirect("collection_detail", pk=case.pk)
+    try:
+        amount = parse_cents(request.POST.get("amount", ""))
+    except ValueError:
+        amount = 0
+    from core import conflicts
+
+    try:
+        conflicts.refuse(
+            request.user,
+            case,
+            area="collection",
+            action="mailing_cost",
+            request=request,
+            error=collection_costs.MailingCostError,
+        )
+        row = collection_costs.charge(
+            letter, amount, how="by_hand", actor=request.user, request=request
+        )
+    except collection_costs.MailingCostError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(
+            request, f"{format_cents(row.amount_cents)} postage charged to the owner's account."
+        )
+    return redirect("collection_detail", pk=case.pk)
 
 
 @login_required

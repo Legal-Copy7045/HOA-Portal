@@ -466,6 +466,17 @@ FEATURES: list[Feature] = [
         {"paper_mail_piece_checked"},
         default=False,
     ),
+    # The print-and-mail service (D-POSTGRID): PostGrid mails paper letters;
+    # needs its key on Keys and connections (a test key mails nothing).
+    _f(
+        "print_mail_service",
+        "Print and mail service",
+        "Paper mail can be sent through PostGrid instead of printed here: regular or certified "
+        "mail, tracked, with the cost entered as PostGrid's invoice (needs a PostGrid key on "
+        "Keys and connections).",
+        {"paper_mail_send", "paper_mail_service_checked"},
+        default=False,
+    ),
     # Bounced email (D74): also needs the bounce mailbox's login on Keys and
     # connections.
     _f(

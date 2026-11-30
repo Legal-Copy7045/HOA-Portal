@@ -31,6 +31,7 @@ OFF_BY_DEFAULT = {
     "online_payments",
     "autopay",
     "usps_tracking",
+    "print_mail_service",
     "bounce_tracking",
     "vendor_onboarding",
     # Finance options (D80-D85)

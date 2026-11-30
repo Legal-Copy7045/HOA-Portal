@@ -1,0 +1,438 @@
+"""PostGrid: the print-and-mail service's API, in one place (owner's choice, D-POSTGRID).
+
+Everything the portal knows about PostGrid's Print & Mail API is in this
+module, so a change on their side is fixed here only. From PostGrid's
+reference (read 2026-11-30: postgrid.readme.io "Create Letter", "Get Letter",
+"Cancel Letter", "Sending Letters using the API", "Response Codes and Retry
+Logic", "Tracking", "Carrier Tracking"; www.postgrid.com/pricing-print-mail):
+
+* Host ``https://api.postgrid.com``, paths under ``/print-mail/v1/``, the API
+  key in the ``X-API-Key`` header. A test key creates orders that are never
+  printed or mailed; every order says ``live: true/false``.
+* A contact: ``POST /contacts`` (JSON: ``firstName`` or ``companyName``,
+  ``addressLine1``, ``addressLine2``, ``city``, ``provinceOrState``,
+  ``postalOrZip``, ``countryCode``). PostGrid verifies the address of a contact
+  made with a live key.
+* A letter from a PDF: ``POST /letters`` as ``multipart/form-data`` with
+  ``to`` and ``from`` (contact ids), the ``pdf`` file, ``mailingClass``
+  (``first_class``; ``certified``; ``certified_return_receipt``),
+  ``addressPlacement`` (``insert_blank_page``: PostGrid adds an address page,
+  so the portal's own layout never has to match their window), ``color``,
+  ``doubleSided``, ``description`` and ``metadata``. An ``Idempotency-Key``
+  header makes a retry within 24 hours return the first answer without a
+  second order: the portal uses one key per piece, so a piece is never mailed
+  twice.
+* Status: ``GET /letters/{id}`` (``status``: ready, printing,
+  processed_for_delivery, completed, cancelled; ``imbStatus``:
+  entered_mail_stream, out_for_delivery, returned_to_sender; ``imbDate``;
+  ``trackingNumber`` for certified mail; ``carrierTracking.status``). Pull
+  only: PostGrid's webhooks are not used, so there is no anonymous page (D24).
+* Cancel: ``DELETE /letters/{id}``, only while ``ready``.
+* Key check: ``GET /letters?limit=1`` reads and sends nothing.
+
+PostGrid's orders carry no price. The cost of a piece is worked out from the
+board's price rules (``print_mail.*``, defaulting to PostGrid's published
+per-piece prices on 2026-11-30) and checked against PostGrid's monthly bill.
+
+Safety, as for SMTP2Go (comms/smtp2go.py): https to the one API host only,
+redirects refused, certificate verification, a timeout, errors as a short
+code and the HTTP status. The key, addresses, names and letter bodies are
+never logged. Tests replace ``transport``; nothing in the test suite reaches
+the network.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import logging
+import re
+import secrets
+import urllib.error
+import urllib.parse
+import urllib.request
+from dataclasses import dataclass
+
+from django.conf import settings
+
+logger = logging.getLogger("comms.postgrid")
+
+PROVIDER = "postgrid"
+HOST = "api.postgrid.com"
+API_PREFIX = "/print-mail/v1/"
+KEY_HEADER = "X-API-Key"
+KEY_RE = re.compile(r"^(test|live)_sk_[A-Za-z0-9]{8,120}$")
+ORDER_ID_RE = re.compile(r"^letter_[A-Za-z0-9]{4,80}$")
+CONTACT_ID_RE = re.compile(r"^contact_[A-Za-z0-9]{4,80}$")
+MAX_RESPONSE = 2_000_000
+MAX_PDF = 20 * 1024 * 1024
+
+FIRST_CLASS, CERTIFIED, CERTIFIED_RECEIPT = "first_class", "certified", "certified_return_receipt"
+MAILING_CLASSES = (FIRST_CLASS, CERTIFIED, CERTIFIED_RECEIPT)
+STATUSES = ("ready", "printing", "processed_for_delivery", "completed", "cancelled")
+FINAL_STATUSES = ("completed", "cancelled")
+IMB_STATUSES = ("entered_mail_stream", "out_for_delivery", "returned_to_sender")
+RETURNED = "returned_to_sender"
+STATUS_WORDS = {
+    "ready": "Accepted, waiting to print",
+    "printing": "Printing",
+    "processed_for_delivery": "Handed to USPS",
+    "completed": "Delivered (most likely)",
+    "cancelled": "Cancelled",
+    "entered_mail_stream": "Scanned by USPS",
+    "out_for_delivery": "Out for delivery",
+    "returned_to_sender": "Returned to the association",
+}
+
+FAILURE_WORDS = {
+    "not_configured": "no PostGrid API key is set: a sysadmin enters it on System status, Keys "
+    "and connections",
+    "bad_key": "the saved key does not look like a PostGrid API key (test_sk_... or "
+    "live_sk_...): enter it again on Keys and connections",
+    "auth": "PostGrid refused the API key (wrong or revoked): make a new key in PostGrid "
+    "(Settings, API keys) and enter it on Keys and connections",
+    "address": "PostGrid could not use an address on this letter: check the mailing address",
+    "rejected": "PostGrid refused the letter (see PostGrid's dashboard for the reason)",
+    "too_large": "the letter is too large to send",
+    "rate_limited": "PostGrid asked the portal to slow down; try again in a minute",
+    "server": "PostGrid's service answered with an error; try again shortly",
+    "network": "PostGrid could not be reached (network or timeout); try again shortly",
+    "protocol": "PostGrid answered in a way the portal did not expect",
+    "mode": "PostGrid answered in the other mode than the key (live versus test)",
+    "bad_host": "the request was not for PostGrid's own API host",
+    "not_cancellable": "PostGrid can cancel a letter only before it is printed",
+}
+TRANSIENT = {"rate_limited", "server", "network"}
+
+
+class PostGridError(Exception):
+    """A request that did not work: a short code and the HTTP status (0 = none).
+    Never carries the key, a body, a name or an address."""
+
+    def __init__(self, code: str, status: int = 0):
+        super().__init__(f"PostGrid request failed ({code}, HTTP {status})")
+        self.code = code
+        self.status = status
+
+    @property
+    def transient(self) -> bool:
+        return self.code in TRANSIENT
+
+    @property
+    def words(self) -> str:
+        return FAILURE_WORDS.get(self.code, "the request to PostGrid failed")
+
+
+@dataclass(frozen=True)
+class Config:
+    configured: bool
+    key: str
+    live: bool = False
+    problem: str = ""
+    code: str = ""
+
+    def __repr__(self) -> str:  # never the key
+        return f"Config(configured={self.configured}, live={self.live})"
+
+
+def config() -> Config:
+    from core import credentials
+
+    key = (credentials.get("POSTGRID_API_KEY") or "").strip()
+    if not key:
+        return Config(False, "", False, FAILURE_WORDS["not_configured"], "not_configured")
+    if not KEY_RE.match(key):
+        return Config(False, "", False, FAILURE_WORDS["bad_key"], "bad_key")
+    return Config(True, key, key.startswith("live_"))
+
+
+def test_mode() -> bool:
+    """True unless a live key is saved: nothing is mailed in test mode."""
+    cfg = config()
+    return not (cfg.configured and cfg.live)
+
+
+# --- Transport ----------------------------------------------------------------------------
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse every redirect: the key header must never reach another URL."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(req.full_url, code, "redirect refused", headers, fp)
+
+
+def _transport(
+    method: str, url: str, data: bytes | None, headers: dict, timeout: float
+) -> tuple[int, bytes]:
+    request = urllib.request.Request(  # noqa: S310 - https to one host, checked
+        url, data=data, method=method, headers=headers
+    )
+    opener = urllib.request.build_opener(_NoRedirect())
+    try:
+        with opener.open(request, timeout=timeout) as response:  # nosec B310 - https checked
+            return response.status, response.read(MAX_RESPONSE)
+    except urllib.error.HTTPError as exc:
+        body = b""
+        with contextlib.suppress(Exception):
+            body = exc.read(65536)
+        return exc.code, body
+
+
+# Replaced in tests with a fake PostGrid.
+transport = _transport
+
+
+def _allowed(url: str) -> bool:
+    parts = urllib.parse.urlsplit(url)
+    return (
+        parts.scheme == "https"
+        and parts.port is None
+        and not parts.username
+        and parts.hostname == HOST
+        and parts.path.startswith(API_PREFIX)
+    )
+
+
+def request(
+    method: str,
+    path: str,
+    *,
+    what: str,
+    body: bytes | None = None,
+    content_type: str = "",
+    idempotency_key: str = "",
+) -> dict:
+    """One call to ``/print-mail/v1/<path>``; returns the answer object.
+    Raises PostGridError with a short code. Logs the status and code only."""
+    cfg = config()
+    if not cfg.configured:
+        raise PostGridError(cfg.code or "not_configured")
+    url = f"https://{HOST}{API_PREFIX}{path}"
+    if not _allowed(url):
+        raise PostGridError("bad_host")
+    headers = {"Accept": "application/json", KEY_HEADER: cfg.key}
+    if content_type:
+        headers["Content-Type"] = content_type
+    if idempotency_key:
+        headers["Idempotency-Key"] = idempotency_key
+    timeout = float(getattr(settings, "POSTGRID_TIMEOUT", 30) or 30)
+    try:
+        status, raw = transport(method, url, body, headers, timeout)
+    except (OSError, urllib.error.URLError, TimeoutError) as exc:
+        logger.warning(
+            "postgrid.request_failed",
+            extra={"what": what, "status": 0, "code": "network", "exc_type": type(exc).__name__},
+        )
+        raise PostGridError("network") from exc
+    try:
+        answer = json.loads(raw or b"{}")
+    except (ValueError, UnicodeDecodeError):
+        answer = None
+    code = ""
+    if status in (401, 403):
+        code = "auth"
+    elif status == 413:
+        code = "too_large"
+    elif status == 429:
+        code = "rate_limited"
+    elif status >= 500:
+        code = "server"
+    elif status >= 400:
+        error = answer.get("error") if isinstance(answer, dict) else None
+        text = json.dumps(error or "").lower()
+        if "address" in text or "contact" in text:
+            code = "address"
+        elif "cancel" in text:
+            code = "not_cancellable"
+        else:
+            code = "rejected"
+    elif not isinstance(answer, dict):
+        code = "protocol"
+    elif "live" in answer and bool(answer["live"]) != cfg.live:
+        code = "mode"
+    if code:
+        logger.warning(
+            "postgrid.request_failed", extra={"what": what, "status": status, "code": code}
+        )
+        raise PostGridError(code, status)
+    return answer
+
+
+# --- Contacts and letters -----------------------------------------------------------------
+
+
+def _line(value, limit: int = 200) -> str:
+    return " ".join(str(value or "").split())[:limit]
+
+
+@dataclass(frozen=True)
+class Address:
+    name: str  # people's names, or the association's name
+    line1: str
+    line2: str
+    city: str
+    state: str
+    zip: str
+    company: bool = False
+
+
+_CITY_LINE = re.compile(r"^(?P<city>.+?),?\s+(?P<state>[A-Z]{2})\s+(?P<zip>\d{5}(?:-\d{4})?)$")
+
+
+def parse_address(name: str, lines: list[str], *, company: bool = False) -> Address | None:
+    """A US postal address from its printed lines (street, optional second
+    line, "City, ST 12345"); None when it does not read as one."""
+    lines = [_line(line) for line in lines if _line(line)]
+    if lines and lines[-1].upper() in ("USA", "US", "UNITED STATES"):
+        lines = lines[:-1]
+    if len(lines) < 2 or len(lines) > 4:
+        return None
+    match = _CITY_LINE.match(lines[-1])
+    if not match:
+        return None
+    street = lines[:-1]
+    return Address(
+        name=_line(name, 100),
+        line1=street[0],
+        line2=" ".join(street[1:])[:200],
+        city=match["city"].strip(" ,"),
+        state=match["state"],
+        zip=match["zip"],
+        company=company,
+    )
+
+
+def _contact_body(address: Address) -> dict:
+    body = {
+        "addressLine1": address.line1,
+        "city": address.city,
+        "provinceOrState": address.state,
+        "postalOrZip": address.zip,
+        "countryCode": "US",
+    }
+    if address.line2:
+        body["addressLine2"] = address.line2
+    if address.company:
+        body["companyName"] = address.name
+    else:
+        body["firstName"] = address.name
+    return body
+
+
+def create_contact(address: Address) -> str:
+    answer = request(
+        "POST",
+        "contacts",
+        what="contact",
+        body=json.dumps(_contact_body(address)).encode(),
+        content_type="application/json",
+    )
+    contact_id = str(answer.get("id") or "")
+    if not CONTACT_ID_RE.match(contact_id):
+        raise PostGridError("protocol")
+    return contact_id
+
+
+def _multipart(fields: dict[str, str], pdf_bytes: bytes) -> tuple[bytes, str]:
+    boundary = "----portal" + secrets.token_hex(16)
+    out = bytearray()
+    for name, value in fields.items():
+        out += f"--{boundary}\r\n".encode()
+        out += f'Content-Disposition: form-data; name="{name}"\r\n\r\n'.encode()
+        out += str(value).encode() + b"\r\n"
+    out += f"--{boundary}\r\n".encode()
+    out += b'Content-Disposition: form-data; name="pdf"; filename="letter.pdf"\r\n'
+    out += b"Content-Type: application/pdf\r\n\r\n"
+    out += pdf_bytes + b"\r\n"
+    out += f"--{boundary}--\r\n".encode()
+    return bytes(out), f"multipart/form-data; boundary={boundary}"
+
+
+@dataclass(frozen=True)
+class Order:
+    id: str
+    live: bool
+    status: str
+    imb_status: str
+    imb_date: str
+    tracking_number: str
+    carrier_status: str
+
+
+def _order(answer: dict) -> Order:
+    order_id = str(answer.get("id") or "")
+    if not ORDER_ID_RE.match(order_id):
+        raise PostGridError("protocol")
+    status = str(answer.get("status") or "")
+    imb = str(answer.get("imbStatus") or "")
+    carrier = answer.get("carrierTracking")
+    carrier_status = str(carrier.get("status") or "") if isinstance(carrier, dict) else ""
+    return Order(
+        id=order_id,
+        live=bool(answer.get("live")),
+        status=status if status in STATUSES else "",
+        imb_status=imb if imb in IMB_STATUSES else "",
+        imb_date=_line(answer.get("imbDate"), 40),
+        tracking_number=re.sub(r"[^A-Za-z0-9]", "", str(answer.get("trackingNumber") or ""))[:40],
+        carrier_status=re.sub(r"[^a-z_]", "", carrier_status)[:40],
+    )
+
+
+def create_letter(
+    *,
+    to: Address,
+    sender: Address,
+    pdf_bytes: bytes,
+    mailing_class: str,
+    double_sided: bool,
+    idempotency_key: str,
+    description: str,
+    metadata: dict[str, str],
+) -> Order:
+    """One letter from a PDF. ``idempotency_key`` is the piece's own key:
+    sending again returns the first order, never a second one."""
+    if mailing_class not in MAILING_CLASSES:
+        raise ValueError("mailing class")
+    if len(pdf_bytes) > MAX_PDF:
+        raise PostGridError("too_large")
+    to_id = create_contact(to)
+    from_id = create_contact(sender)
+    fields = {
+        "to": to_id,
+        "from": from_id,
+        "mailingClass": mailing_class,
+        "addressPlacement": "insert_blank_page",
+        "color": "false",
+        "doubleSided": "true" if double_sided else "false",
+        "description": _line(description, 200),
+    }
+    for key, value in metadata.items():
+        fields[f"metadata[{key}]"] = _line(value, 60)
+    body, content_type = _multipart(fields, pdf_bytes)
+    answer = request(
+        "POST",
+        "letters",
+        what="letter",
+        body=body,
+        content_type=content_type,
+        idempotency_key=idempotency_key,
+    )
+    return _order(answer)
+
+
+def get_letter(order_id: str) -> Order:
+    if not ORDER_ID_RE.match(order_id or ""):
+        raise PostGridError("protocol")
+    return _order(request("GET", f"letters/{order_id}", what="letter_status"))
+
+
+def cancel_letter(order_id: str) -> Order:
+    if not ORDER_ID_RE.match(order_id or ""):
+        raise PostGridError("protocol")
+    return _order(request("DELETE", f"letters/{order_id}", what="letter_cancel"))
+
+
+def check_key() -> None:
+    """Read one letter of the list: proves the key works, mails nothing."""
+    request("GET", "letters?limit=1", what="key_check")

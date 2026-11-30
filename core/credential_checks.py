@@ -214,6 +214,12 @@ def validate(service_key: str, values: dict, *, merged: dict) -> list[str]:
             problems.append(f"{f.label} is too long.")
         if isinstance(v, str) and ("\n" in v or "\r" in v) and typed:
             problems.append(f"{f.label} may not contain a line break.")
+    postgrid_key = values.get("POSTGRID_API_KEY")
+    if postgrid_key:
+        from comms.postgrid import KEY_RE as POSTGRID_KEY_RE
+
+        if not POSTGRID_KEY_RE.match(postgrid_key):
+            problems.append("That is not a PostGrid API key (test_sk_... or live_sk_...).")
     key = values.get("SMTP2GO_API_KEY")
     if key:
         from comms.smtp2go import KEY_RE
@@ -333,6 +339,20 @@ def _smtp2go() -> TestResult:
     except smtp2go.Smtp2goError as exc:
         return failed(exc.code, f"SMTP2Go: {exc.words}.")
     return passed(f"SMTP2Go ({cfg.host}) accepted the key; no email was sent.")
+
+
+def _postgrid() -> TestResult:
+    from comms import postgrid
+
+    cfg = postgrid.config()
+    if not cfg.configured:
+        return failed(cfg.code or "not_configured", cfg.problem)
+    try:
+        postgrid.check_key()
+    except postgrid.PostGridError as exc:
+        return failed(exc.code, f"PostGrid: {exc.words}.")
+    mode = "live: letters are mailed" if cfg.live else "test: nothing is mailed"
+    return passed(f"PostGrid accepted the key ({mode}); nothing was sent.")
 
 
 def _smtp() -> TestResult:
@@ -1032,6 +1052,7 @@ TESTERS = {
     "push": _push,
     "payments_live": _payments_live,
     "smtp2go": _smtp2go,
+    "postgrid": _postgrid,
     "smtp": _smtp,
     "stripe": _stripe,
     "usps": _usps,

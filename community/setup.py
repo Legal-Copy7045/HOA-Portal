@@ -261,9 +261,10 @@ STEPS: list[Step] = [
         "Statements and notices",
         "How official notices reach owners, the monthly statement email, paper statements "
         "by post for owners who get no statement email (how often, and which homes), the "
-        "weekly summary and text alerts.",
-        groups=("Notices",),
-        features=("sms", "push"),
+        "weekly summary and text alerts. Also the print-and-mail service (PostGrid) that can "
+        "mail paper letters for you, and what each piece costs.",
+        groups=("Notices", "Print and mail service"),
+        features=("sms", "push", "print_mail_service"),
         links=(("Paper mail (paper statements)", "paper_mail", "mail.print"),),
     ),
     Step(
@@ -441,7 +442,7 @@ KEY_SERVICES: dict[str, tuple[str, ...]] = {
     # The AI model is its own setting (0.52.0), next to the key.
     "arc": ("ai", "ai_model"),
     "vendors": ("vendor_key",),
-    "notices": ("usps",),
+    "notices": ("usps", "postgrid"),
     # The seal on signed documents (D121).
     "governance": ("esign_seal",),
     "server": (
@@ -451,6 +452,7 @@ KEY_SERVICES: dict[str, tuple[str, ...]] = {
         "stripe",
         "simplefin",
         "usps",
+        "postgrid",
         "ai",
         "ai_model",
         "vendor_key",

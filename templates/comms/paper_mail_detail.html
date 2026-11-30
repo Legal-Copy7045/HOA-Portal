@@ -35,6 +35,30 @@
         <p>{% for line in first.recipient %}{{ line }}<br>{% endfor %}</p><p>{{ first.date }}</p><p><strong>RE: {{ first.subject }}</strong></p><p>Dear {{ first.salutation }}:</p>{{ first.body|linebreaks }}<p>Sincerely,<br>{% for line in first.signature %}{{ line }}<br>{% endfor %}</p></div></section>{% endif %}
     </aside>
   </div>
+  {% if service %}<section class="card" id="service" data-testid="print-mail-service"><h2>Print and mail service (PostGrid)</h2>
+    {% if service.test_mode %}<p class="badge tone-warning" data-testid="print-mail-test-mode">Test mode: nothing is mailed.</p>{% endif %}
+    {% if service.sent %}
+      <p>{% if service.sent.live %}Sent to PostGrid{% else %}Sent to PostGrid in test mode (not mailed){% endif %} on {{ service.sent.sent_at|date:"M j, Y" }}: {{ service.sent.pieces_count }} piece{{ service.sent.pieces_count|pluralize }}, estimated {{ service.sent.estimated_cents|cents }}{% if service.sent.invoice_id %}, entered as <a href="{% url 'invoice_detail' service.sent.invoice_id %}">PostGrid's invoice</a>{% endif %}. Status is read from PostGrid a few times a day.</p>
+      <table class="stack-sm" data-testid="print-mail-pieces"><thead><tr><th>Home</th><th>Copy</th><th>Status</th><th>Tracking</th><th><span class="sr-only">Action</span></th></tr></thead><tbody>
+      {% for row in service.rows %}<tr><td class="cell-title" data-label="Home">{% if row.lot %}{{ row.lot.label }}{% else %}—{% endif %}</td><td data-label="Copy">{% if row.piece.copy == "certified" %}Certified{% else %}First-Class{% endif %}</td><td data-label="Status">{% if row.returned %}<span class="badge tone-danger">{{ row.words }}</span>{% else %}{{ row.words }}{% endif %}</td><td data-label="Tracking">{{ row.tracking|default:"—" }}</td>
+        <td data-label="Action">{% if row.returned %}{% if row.checked %}<span class="small muted">Address checked</span>{% else %}<form method="post" action="{% url 'paper_mail_service_checked' m.pk %}" data-confirm="Record that you checked this letter's address? Its My items reminder ends.">{% csrf_token %}<input type="hidden" name="piece" value="{{ row.piece.pk }}"><button type="submit" class="secondary small">Address checked</button></form>{% endif %}{% endif %}</td></tr>{% endfor %}
+      </tbody></table>
+    {% elif closing %}<p class="muted">This mailing is already marked; prepare a new one to send it through PostGrid.</p>
+    {% elif not service.configured %}<p class="muted">PostGrid cannot be used yet: {{ service.problem }}.</p>
+    {% else %}
+      <p class="small muted">PostGrid prints each letter, adds its own address page and USPS barcode, and mails it, usually the next business day. {% if service.plan.certified %}This wording is sent certified and regular mail, so each letter goes twice: certified and First-Class.{% endif %} The cost is estimated from the price rules (Community settings, Print and mail service) and entered as PostGrid's invoice for approval; check it against PostGrid's monthly bill.</p>
+      {% if service.plan.problems %}<ul class="small" data-testid="print-mail-problems">{% for p in service.plan.problems %}<li>{{ p }}</li>{% endfor %}</ul>
+      {% else %}
+      <form method="post" action="{% url 'paper_mail_send' m.pk %}" class="form-grid" data-confirm="Send {{ service.plan.pieces|length }} piece{{ service.plan.pieces|length|pluralize }} to PostGrid{% if not service.test_mode %} to be printed and mailed, about {{ service.plan.total_cents|cents }}{% endif %}? This cannot be undone once printing starts.">{% csrf_token %}
+        <div class="field"><label for="pm-category">Expense line for PostGrid's invoice</label><select id="pm-category" name="category"><option value="">Choose…</option>{% for c in service.categories %}<option value="{{ c.pk }}"{% if c.pk == service.default_category.pk %} selected{% endif %}>{{ c.code }} {{ c.name }}</option>{% endfor %}</select></div>
+        {% if service.plan.certified %}<div class="field"><label><input type="checkbox" name="receipt" value="1" checked> Certified copy with an electronic return receipt</label></div>{% endif %}
+        <div class="field"><label><input type="checkbox" name="double_sided" value="1"> Print on both sides</label></div>
+        <p class="small" data-testid="print-mail-estimate">{{ service.plan.letters }} letter{{ service.plan.letters|pluralize }}, {{ service.plan.pieces|length }} piece{{ service.plan.pieces|length|pluralize }}, about {{ service.plan.total_cents|cents }} (one page each; longer letters cost a little more).</p>
+        {% if service.case_letter and service.charge_note %}<p class="small muted" data-testid="print-mail-charge-note">{{ service.charge_note }}</p>{% elif service.case_letter %}<p class="small muted">This notice's mailing cost goes on the owner's account when it is sent, citing the collection policy.</p>{% endif %}
+        <div class="form-actions"><button type="submit">{% icon "mail" %} Send through PostGrid</button></div></form>
+      {% endif %}
+    {% endif %}
+  </section>{% endif %}
   {% if tracking %}<section class="card" id="tracking" data-testid="usps-tracking"><h2>USPS tracking</h2>
     {% if tracking.rows %}
       {% if tracking.summary %}<p data-testid="tracking-summary">{{ tracking.summary|capfirst }}.</p>{% else %}<p class="muted">Tracking starts once the mailing is marked as mailed.</p>{% endif %}

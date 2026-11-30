@@ -136,6 +136,12 @@ def _usps_on() -> bool:
     return usps_iv.config().configured
 
 
+def _postgrid_on() -> bool:
+    from comms import postgrid
+
+    return postgrid.config().configured
+
+
 def _ai_on() -> bool:
     from core import ai
 
@@ -350,6 +356,7 @@ PROVIDERS = [
     Provider("clamav", "Malware scanner", _clamav_on, _clamav),
     Provider("gemini", "Gemini", _ai_on, lambda: _from_test("ai")),
     Provider("usps", "USPS", _usps_on, lambda: _from_test("usps")),
+    Provider("postgrid", "Print and mail (PostGrid)", _postgrid_on, lambda: _from_test("postgrid")),
     Provider("offsite", "Off-site backup bucket", _offsite_on, _offsite),
 ]
 BY_KEY = {p.key: p for p in PROVIDERS}

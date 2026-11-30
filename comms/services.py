@@ -270,3 +270,14 @@ def paper_statements_for_lot(lot_id: int) -> list[dict]:
     from comms import paper_statements
 
     return paper_statements.for_lot(lot_id)
+
+
+def case_letter_sent_by_service(letter) -> bool:
+    """Collections hook (D-POSTGRID): was a paper copy of this case letter sent
+    through the print-and-mail service (its cost is then charged from there)?"""
+    from comms.models import CaseLetterCopy, ProviderMailing
+    from core.scoping import system_access
+
+    with system_access("case letter copies"):
+        mailings = CaseLetterCopy.objects.filter(letter=letter).values("mailing_id")
+        return ProviderMailing.objects.filter(mailing_id__in=mailings).exists()

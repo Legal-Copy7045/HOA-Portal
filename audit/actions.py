@@ -435,6 +435,16 @@ _SPECS = [
         "fee_id",
         "emailed",
     ),
+    # D-POSTGRID: a collection notice's mailing cost charged to the owner.
+    _spec(
+        "collections.mailing_cost_charged",
+        "Collection notice mailing cost charged",
+        "case_id",
+        "letter_id",
+        "entry_id",
+        "amount_cents",
+        "how",
+    ),
     _spec("system.test_email_sent", "Test email sent", "ok"),
     _spec("system.host_alert", "Host security alert emailed", "kind", "lines", "sent"),
     # Bounced email (D74): counts and ids only, never an address.
@@ -546,6 +556,17 @@ _SPECS = [
     _spec("mailing.printed", "Paper mailing printed", "format", "letters", "pages", "barcode"),
     _spec("mailing.mailed", "Paper mailing marked mailed", "kind", "letters", "homes"),
     _spec("mailing.settings_changed", "Paper mail settings changed", "window", "barcode"),
+    # D-POSTGRID: sent through the print-and-mail service; counts only.
+    _spec(
+        "mailing.service_sent",
+        "Paper mailing sent through the print-and-mail service",
+        "letters",
+        "pieces",
+        "live",
+        "estimated_cents",
+        "invoice_id",
+    ),
+    _spec("mailing.service_checked", "Returned service letter: address checked", "piece_id"),
     # USPS tracking (D60): counts only, never a barcode, address or name.
     _spec(
         "usps.polled",

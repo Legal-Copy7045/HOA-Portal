@@ -64,6 +64,12 @@ urlpatterns = [
         views.collection_paper_copy,
         name="collection_paper_copy",
     ),
+    # D-POSTGRID: postage for a notice mailed by hand, charged to the owner.
+    path(
+        "finance/collections/<int:pk>/mailing-cost/",
+        views.collection_mailing_cost,
+        name="collection_mailing_cost",
+    ),
     re_path(
         r"^finance/collections/(?P<pk>[0-9]+)/reprint-(?P<kind>statement|first|second|final)\.pdf$",
         views.collection_notice_pdf,

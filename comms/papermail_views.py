@@ -12,6 +12,7 @@ import datetime
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -21,6 +22,7 @@ from comms import paper_statements, papermail
 from comms.models import Mailing, MailingAudience, MailingKind, WindowStyle
 from community.home_picker import HomeField
 from core import policy
+from core.money import format_cents
 from documents.attachments import pdf_response
 
 
@@ -308,6 +310,7 @@ def paper_mail_detail(request, pk):
         request,
         "comms/paper_mail_detail.html",
         {
+            "service": _service_context(request, mailing, closing),
             "tracking": tracking,
             "sorted_meaning": usps_tracking.SORTED_MEANING,
             "m": mailing,
@@ -473,3 +476,113 @@ def paper_mail_test(request):
     return pdf_response(
         data, f"alignment-test-{kind if kind in ('envelope', 'labels') else 'letter'}.pdf"
     )
+
+
+# --- The print-and-mail service (D-POSTGRID) ---------------------------------------------
+
+
+def _service_context(request, mailing, closing) -> dict | None:
+    """What the mailing page shows about PostGrid: the send form while the
+    mailing is open, the letters' status once sent; None with the feature off."""
+    from comms import postgrid, print_mail
+
+    if not print_mail.feature_on(request):
+        return None
+    sent = print_mail.provider_mailing(mailing)
+    letter = print_mail.case_letter(mailing)
+    out = {
+        "sent": sent,
+        "rows": print_mail.piece_rows(sent) if sent else [],
+        "test_mode": postgrid.test_mode(),
+        "configured": postgrid.config().configured,
+        "problem": postgrid.config().problem,
+        "case_letter": letter,
+    }
+    if sent is None and closing is None:
+        from operations.models import ExpenseCategory
+
+        the_plan = print_mail.plan(mailing)
+        out.update(
+            {
+                "plan": the_plan,
+                "categories": ExpenseCategory.objects.filter(active=True).order_by("code"),
+                "default_category": print_mail.default_category(),
+            }
+        )
+        if letter is not None:
+            from ledger import collection_costs
+
+            out["charge_note"] = collection_costs.explanation()
+    return out
+
+
+@login_required
+@require_POST
+def paper_mail_send(request, pk):
+    """Send a prepared mailing through PostGrid (board or manager)."""
+    from comms import print_mail
+    from operations.models import ExpenseCategory
+
+    mailing = _mailing(request, pk)
+    category = None
+    raw = _int(request.POST.get("category"))
+    if raw:
+        category = ExpenseCategory.objects.filter(active=True, pk=raw).first()
+        if category is None:
+            messages.error(request, "Choose an expense line from the list.")
+            return redirect("paper_mail_detail", pk=mailing.pk)
+    try:
+        result = print_mail.send(
+            mailing,
+            actor=request.user,
+            category=category,
+            receipt=request.POST.get("receipt") == "1",
+            double_sided=request.POST.get("double_sided") == "1",
+            request=request,
+        )
+    except print_mail.PrintMailError as exc:
+        messages.error(request, str(exc))
+        return redirect("paper_mail_detail", pk=mailing.pk)
+    if result.live:
+        text = (
+            f"Sent {result.pieces} piece(s) to PostGrid for printing and mailing; estimated "
+            f"cost {format_cents(result.estimated_cents)}, entered as PostGrid's invoice for "
+            "approval."
+        )
+    else:
+        text = (
+            f"Test mode: PostGrid accepted {result.pieces} piece(s) and will not mail them. "
+            "The mailing is closed as not sent."
+        )
+    if result.charged_cents:
+        text += (
+            f" {format_cents(result.charged_cents)} mailing cost charged to the owner's account."
+        )
+    messages.success(request, text)
+    if result.charge_problem and result.live:
+        messages.warning(request, result.charge_problem)
+    return redirect("paper_mail_detail", pk=mailing.pk)
+
+
+@login_required
+@require_POST
+def paper_mail_service_checked(request, pk):
+    """A letter USPS returned: the address was checked (ends its My item)."""
+    from comms import print_mail
+    from comms.models import ProviderPiece
+
+    mailing = _mailing(request, pk)
+    sent = print_mail.provider_mailing(mailing)
+    if sent is None:
+        raise Http404
+    piece = get_object_or_404(
+        ProviderPiece.objects.for_user(request.user).filter(provider_mailing=sent),
+        pk=_int(request.POST.get("piece")) or 0,
+    )
+    try:
+        print_mail.mark_checked(piece, actor=request.user, request=request)
+    except print_mail.PrintMailError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Recorded that the address was checked.")
+    return redirect(reverse("paper_mail_detail", args=[mailing.pk]) + "#service")

@@ -1266,3 +1266,25 @@ GUIDES["releases.require_test_soak_hours"] = Guide(
     "Not covered by the Act. How long an update runs on the test box before production.",
     "24 hours: Board policy on portal updates.",
 )
+
+
+# D-POSTGRID: the cost of mailing collection notices charged to the owner.
+GUIDES["collections.mailing_costs_chargeable"] = Guide(
+    DECLARATION,
+    f"The association may impose charges for late payment and the costs of collection only as "
+    f"the Declaration provides ({ACT} § 5302(a)(10)-(12)); such charges form part of its lien "
+    f"(§ 5315). Charge the notices' mailing cost only if the Declaration or the board's "
+    "collection policy under it allows it, and apply it to every owner alike; have counsel "
+    "confirm.",
+    "Yes: Declaration §6.5 (costs of collection) and the collection policy, Board resolution "
+    "2027-02.",
+)
+# The print-and-mail service's price list (D-POSTGRID): not a governing rule
+# but the vendor's published price; the citation is where it came from.
+GROUP_NOTES["Print and mail service"] = (
+    "What the print-and-mail service (PostGrid) charges per piece, used to estimate a "
+    "mailing's cost, enter it as the service's invoice and, where the collection policy "
+    "allows, charge a notice's mailing cost to the owner. The defaults are PostGrid's "
+    "published prices on 2026-11-30; record the prices on your PostGrid plan, citing the "
+    "price list or your agreement, and compare with PostGrid's monthly bill."
+)

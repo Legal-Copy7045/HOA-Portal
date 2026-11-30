@@ -32,6 +32,7 @@ from django.utils import timezone
 
 from audit.services import record_event
 from comms.models import (
+    CaseLetterCopy,
     ImbSerial,
     Mailing,
     MailingAudience,
@@ -413,15 +414,20 @@ def prepare_case_copy(letter, *, actor, request=None) -> Mailing:
     if case.state in ("closed", "referred"):
         raise PaperMailError("This case is closed or referred.")
     defaults = source_defaults(template=letter.kind)
-    return create_mailing(
-        actor=actor,
-        defaults=defaults,
-        subject=defaults["subject"],
-        body=defaults["body"],
-        everyone=True,
-        lot_id=case.lot_id,
-        request=request,
-    )
+    with transaction.atomic():
+        mailing = create_mailing(
+            actor=actor,
+            defaults=defaults,
+            subject=defaults["subject"],
+            body=defaults["body"],
+            everyone=True,
+            lot_id=case.lot_id,
+            request=request,
+        )
+        # Which case letter this copy carries (D-POSTGRID: its mailing cost
+        # can then follow the case).
+        CaseLetterCopy.objects.create(letter=letter, mailing=mailing)
+    return mailing
 
 
 def closing_event(mailing: Mailing) -> MailingEvent | None:
@@ -731,6 +737,31 @@ def letters_pdf(mailing: Mailing, *, duplex: bool, first_only: bool = False) -> 
         if duplex and len(own) % 2:
             pages.append([])
     return pdf.render_placed(pages, title=f"Paper mail {mailing.pk}"), max(len(pages), 1)
+
+
+def one_letter_pdf(mailing: Mailing, letter: dict) -> tuple[bytes, int]:
+    """(PDF, pages) of one letter alone, without the tracking barcode: what
+    the print-and-mail service prints (it adds its own address page and
+    barcode)."""
+    conf, profile = settings(), _profile()
+    pages = _letter_pages(mailing, letter, conf, profile, None)
+    return pdf.render_placed(pages, title=f"Paper mail {mailing.pk}"), max(len(pages), 1)
+
+
+def letters(mailing: Mailing) -> list[dict]:
+    """The mailing's letters as they would print now (for the service)."""
+    return _letters(mailing)
+
+
+def return_lines() -> tuple[str, list[str]]:
+    """(the association's name, its return address lines)."""
+    profile = _profile()
+    return profile.legal_name, _return_lines(profile)
+
+
+def certified(mailing: Mailing) -> bool:
+    """Is this mailing's wording sent certified and regular mail?"""
+    return mailing.kind == MailingKind.TEMPLATE and _certified(mailing.template_kind)
 
 
 ENV_W, ENV_H = 9.5 * IN, 4.125 * IN
