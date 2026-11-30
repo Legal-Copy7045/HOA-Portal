@@ -4,7 +4,8 @@
 {% block content %}
   {% include "ledger/finance_nav.html" %}
   <div class="crumbs"><a href="{% url 'vendors' %}">Vendors</a> / {{ vendor.name }}</div>
-  <div class="page-head"><div><h1>{{ vendor.name }}</h1><div class="meta">{% include "operations/onboarding/_vendor_link.html" %}{% if vendor.services %}<span>{{ vendor.services }}</span>{% endif %}{% if vendor.email %}<span>{% icon "mail" %}{{ vendor.email }}</span>{% endif %}{% if vendor.phone %}<span>{{ vendor.phone|phone }}</span>{% endif %}</div></div></div>
+  <div class="page-head"><div><h1>{{ vendor.name }}</h1><div class="meta">{% include "operations/onboarding/_vendor_link.html" %}{% if vendor.services %}<span>{{ vendor.services }}</span>{% endif %}{% if vendor.email %}<span>{% icon "mail" %}{{ vendor.email }}</span>{% endif %}{% if vendor.phone %}<span>{{ vendor.phone|phone }}</span>{% endif %}</div></div>
+    <div class="actions"><a class="btn secondary" href="{% url 'vendor_statement' vendor.pk %}" data-testid="to-vendor-statement">{% icon "receipt" %} Statement</a></div></div>
   <div class="split">
     <div>
       <h2>Invoices</h2>

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Write-off · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'writeoffs' %}">Write-offs</a> / {{ write_off.lot.label }}</div>
+  <div class="page-head"><div><h1>Write-off: {{ write_off.lot.label }}</h1>
+    <p class="subtitle">{{ write_off.total_cents|cents }} proposed · {{ write_off.get_reason_display }} · <span class="status {% if status == 'approved' %}tone-info{% elif status == 'proposed' %}tone-warning{% else %}tone-neutral{% endif %}" data-testid="writeoff-status">{{ status_label }}</span></p></div>
+    <div class="actions"><a class="btn secondary" href="{% url 'lot_ledger' write_off.lot_id %}">Home account</a></div>
+  </div>
+  <section class="card"><h2>The decision</h2><ul class="list small">
+    <li><span class="grow">Reason: {{ write_off.get_reason_display }}</span></li>
+    <li><span class="grow">Citation: {{ write_off.citation }}</span></li>
+    <li><span class="grow" data-testid="writeoff-lien">Lien: {{ write_off.get_lien_display }}{% if lien_open %} · a filed lien is still open on the collection case{% endif %}</span></li>
+    {% if write_off.note %}<li><span class="grow">{{ write_off.note }}</span></li>{% endif %}
+    <li><span class="grow">Proposed by {{ write_off.proposed_by.email }}</span><span class="muted">{{ write_off.created_at|short_date }}</span></li>
+    {% if decision %}<li><span class="grow">{{ decision.get_kind_display }} by {{ decision.by.email }}{% if decision.note %}: {{ decision.note }}{% endif %}</span><span class="muted">{{ decision.created_at|short_date }}</span></li>{% endif %}
+  </ul>
+  {% if own_matter %}<p class="board-note" data-testid="own-home-note">{{ own_note }}</p>{% endif %}
+  {% if proposer and status == "proposed" %}<p class="small muted">You proposed this write-off; another board member approves it.</p>{% endif %}
+  {% if can_decide %}<div class="actions">
+    <form method="post" action="{% url 'writeoff_action' write_off.pk 'approve' %}" class="inline-form" data-confirm="{% acting_confirm "Approve this write-off? What is still open on these charges is written off to bad debt; collections on them stop. The charges stay on the record." %}">{% csrf_token %}<button type="submit">{% icon "check" %} {% for_board "Approve" %}</button></form>
+    <form method="post" action="{% url 'writeoff_action' write_off.pk 'decline' %}" class="inline-form" data-confirm="{% acting_confirm "Decline this write-off? The charges stay open." %}">{% csrf_token %}<div><label for="decline-note">Reason</label><input id="decline-note" name="note" maxlength="500" required></div><button type="submit" class="secondary">{% for_board "Decline" %}</button></form>
+  </div>{% endif %}</section>
+  <h2>Charges</h2>
+  <div class="table-card"><div class="table-wrap"><table class="stack-sm">
+    <thead><tr><th scope="col">Charge</th><th scope="col">Fund</th><th scope="col" class="num">Open when proposed</th><th scope="col" class="num">Written off</th></tr></thead>
+    <tbody>{% for r in rows %}<tr><td class="cell-title">{{ r.title }} <span class="small muted">{{ r.charge.posted_on|short_date }}</span></td><td data-label="Fund">{{ r.fund }}</td><td class="num" data-label="Open when proposed">{{ r.proposed_cents|cents }}</td><td class="num" data-label="Written off">{% if r.posting %}{{ r.posting.amount_cents|cents }}{% else %}<span class="muted">-</span>{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div></div>
+  {% if status == "approved" %}
+  <section class="card" id="recovery" data-testid="writeoff-recovery"><h2>Recovery</h2>
+    <p>Written off {{ written_off_cents|cents }} · recovered {{ recovered_cents|cents }} · still written off <strong>{{ unrecovered_cents|cents }}</strong>.</p>
+    <p class="small muted">Money received later for these charges is a recovery, not a credit: the debt is reinstated and paid at once. Written off this fiscal year, the recovery takes the bad debt expense back; written off in an earlier year, it is income of this year (Recovered bad debt).</p>
+    {% if recoveries %}<ul class="list small">{% for r in recoveries %}<li><span class="grow">{{ r.entry.posted_on|short_date }} · {{ r.entry.description }} · {{ r.get_method_display }}{% if not r.payment %} · from credit on the account{% endif %}</span><span>{{ r.amount_cents|cents }}</span></li>{% endfor %}</ul>{% endif %}
+    {% if can_apply_credit %}<form method="post" action="{% url 'writeoff_action' write_off.pk 'credit' %}" class="form-grid" data-confirm="{% acting_confirm "Apply the owner's credit to these written-off charges? This decides that the credit pays the old debt." %}">{% csrf_token %}<p class="small">The account has {{ credit_cents|cents }} of credit. Apply it only when the owner sent it for this debt (never for a debt discharged in bankruptcy unless the owner chose to pay it).</p>{{ credit_form }}<div class="form-actions"><button type="submit" class="secondary">{% for_board "Apply credit as a recovery" %}</button></div></form>{% endif %}
+    {% if can_recover %}<details class="panel"><summary>Record money received for these charges</summary><div class="panel-body"><form method="post" action="{% url 'writeoff_action' write_off.pk 'recover' %}" class="form-grid">{% csrf_token %}{{ recovery_form }}<div class="form-actions"><button type="submit">Record the recovery</button></div></form></div></details>{% endif %}
+  </section>{% endif %}
+{% endblock %}

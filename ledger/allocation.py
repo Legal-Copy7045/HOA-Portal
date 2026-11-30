@@ -53,6 +53,7 @@ CHARGE_KIND_VALUES = (
     "legal_cost",  # D82: collection costs charged under the Declaration
     "special_assess",  # special assessment installments (D75)
     "capital_contrib",  # the buyer's capital contribution on a sale (0.55.0)
+    "wo_recovery",  # written-off charges reinstated when money arrives (0.55.0)
 )
 _LOCK_NAMESPACE = 5_320_001  # pg advisory lock namespace for lot allocation
 _NUMBER_LOCK = 5_320_002
@@ -209,6 +210,12 @@ def _assessments_first() -> bool:
 def _lock(key: int, value: int) -> None:
     with connection.cursor() as cur:
         cur.execute("SELECT pg_advisory_xact_lock(%s, %s)", [key, value])
+
+
+def lock_lot(lot_id: int) -> None:
+    """Hold the lot's allocation lock until the transaction ends (the lock
+    every posting takes): what is open cannot change meanwhile."""
+    _lock(_LOCK_NAMESPACE, lot_id)
 
 
 @internal("allocation")
@@ -542,18 +549,26 @@ class ChargeView:
     open_cents: int
     payments: list[AppliedPayment]
     reversed: bool = False
+    # What a board-approved write-off closed on it (0.55.0).
+    written_off_cents: int = 0
 
     @property
     def status(self) -> str:
         if self.reversed:
             return "reversed"
+        if self.written_off_cents and self.open_cents <= 0:
+            return "written_off"
         return _status(self.original_cents, self.open_cents)
 
     @property
     def status_label(self) -> str:
-        return {"open": "Open", "partial": "Partly paid", "paid": "Paid", "reversed": "Reversed"}[
-            self.status
-        ]
+        return {
+            "open": "Open",
+            "partial": "Partly paid",
+            "paid": "Paid",
+            "reversed": "Reversed",
+            "written_off": "Written off",
+        }[self.status]
 
     @property
     def label(self) -> str:
@@ -604,10 +619,14 @@ def charges(lot_id: int, *, open_only: bool = True, since=None, account=ALL) -> 
         if since is not None and e.posted_on < since:
             continue
         pays = []
+        written = 0
         for source_id, cents in sorted(applied[e.pk].items()):
             src = entries.get(source_id)
             if not cents or src is None or src.reverses_id:
                 continue
+            if src.kind == "write_off":
+                written += cents
+                continue  # not a payment: the charge reads "Written off"
             pays.append(
                 AppliedPayment(source_id, src.posted_on, src.description, src.reference, cents)
             )
@@ -621,6 +640,7 @@ def charges(lot_id: int, *, open_only: bool = True, since=None, account=ALL) -> 
                 open_,
                 pays,
                 e.pk in reversed_ids,
+                written,
             )
         )
     return out

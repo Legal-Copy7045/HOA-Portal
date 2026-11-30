@@ -47,6 +47,12 @@ class EntryKind(models.TextChoices):
     # ledger/capital_contribution.py): income of the fund the governing rule
     # names (CapitalContribution.fund), owed in operating receivables.
     CAPITAL_CONTRIBUTION = "capital_contrib", "Capital contribution"
+    # Bad-debt write-offs (0.55.0, ledger/writeoffs.py): a board-approved
+    # write-off closes what is open on one charge (negative, applied to that
+    # charge; the charge itself stays, it is never reversed). Money received
+    # later reinstates that much (positive) and pays it at once (recovery).
+    WRITE_OFF = "write_off", "Written off"
+    WRITE_OFF_RECOVERY = "wo_recovery", "Written-off charges recovered"
 
 
 CHARGE_KINDS = {
@@ -59,6 +65,7 @@ CHARGE_KINDS = {
     EntryKind.LEGAL_COST,  # D82
     EntryKind.SPECIAL_ASSESSMENT,  # D75
     EntryKind.CAPITAL_CONTRIBUTION,  # 0.55.0
+    EntryKind.WRITE_OFF_RECOVERY,  # 0.55.0: reinstated, paid at once
 }
 
 
@@ -428,6 +435,15 @@ OWNER_FINANCE_GL = {
     "legal_cost": "4250 Collection costs recovered",
 }
 
+# Bad-debt write-offs (0.55.0, ledger/writeoffs.py): the expense a write-off
+# posts to, in the fund of the charge's income, and the income a recovery of
+# a charge written off in an earlier fiscal year posts to (accrual: the
+# receivable is reinstated, then paid).
+WRITE_OFF_GL = {
+    "bad_debt": "6800 Bad debt",
+    "bad_debt_recovered": "4960 Recovered bad debt",
+}
+
 
 class AccountingSetup(models.Model):
     """One row: chart-of-accounts mapping for the export, and the bank
@@ -469,6 +485,7 @@ class AccountingSetup(models.Model):
             **SPECIAL_ASSESSMENT_GL,
             **OWNER_FINANCE_GL,
             **CAPITAL_GL,
+            **WRITE_OFF_GL,
             **out,
         }
 
@@ -1363,6 +1380,8 @@ from ledger.models_options import LegalEvent  # noqa: E402, F401
 
 # Reversing an owner's charge needs a board member's approval (D146).
 from ledger.models_reversals import *  # noqa: E402, F403
+# Bad-debt write-offs (0.55.0): ledger/writeoffs.py.
+from ledger.models_writeoff import *  # noqa: E402, F403
 
 # Release 0.48.0: the year-end reserve process as three board resolutions.
 from ledger.models_year_end import *  # noqa: E402, F403

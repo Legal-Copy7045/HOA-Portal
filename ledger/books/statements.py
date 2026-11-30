@@ -368,6 +368,9 @@ def tax_worksheet(fiscal_year: int, basis: str | None = None) -> dict:
             "capital_contrib",  # the buyer's capital contribution (0.55.0)
             "interest",
             "legal_cost",
+            # A recovery of member charges written off in an earlier year
+            # (0.55.0) is those charges' income, late.
+            "bad_debt_recovered",
         )
         if k in gl
     }

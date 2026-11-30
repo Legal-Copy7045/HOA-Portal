@@ -10,6 +10,7 @@ from ledger import (
     reserve_views,
     views,
     views_finextras,
+    writeoff_views,
 )
 from ledger.bankfeeds import views as bank_views
 
@@ -67,6 +68,35 @@ urlpatterns = [
         r"^finance/collections/(?P<pk>[0-9]+)/reprint-(?P<kind>statement|first|second|final)\.pdf$",
         views.collection_notice_pdf,
         name="collection_notice_pdf",
+    ),
+    # Bad-debt write-offs (0.55.0): under Collections.
+    path("finance/collections/write-offs/", writeoff_views.writeoffs_list, name="writeoffs"),
+    path(
+        "finance/collections/write-offs/home/<int:pk>/new/",
+        writeoff_views.writeoff_new,
+        name="writeoff_new",
+    ),
+    path(
+        "finance/collections/write-offs/<int:pk>/",
+        writeoff_views.writeoff_detail,
+        name="writeoff_detail",
+    ),
+    re_path(
+        r"^finance/collections/write-offs/(?P<pk>[0-9]+)/do/(?P<action>[a-z]+)/$",
+        writeoff_views.writeoff_action,
+        name="writeoff_action",
+    ),
+    # What the association owes, by age (0.55.0): under Invoices.
+    path("finance/invoices/payables/", writeoff_views.payables_aging, name="payables_aging"),
+    path(
+        "finance/invoices/payables/vendor/<int:pk>/",
+        writeoff_views.vendor_statement,
+        name="vendor_statement",
+    ),
+    path(
+        "finance/invoices/payables/vendor/<int:pk>/statement.csv",
+        writeoff_views.vendor_statement_csv,
+        name="vendor_statement_csv",
     ),
     path("finance/collections/", views.collections, name="collections"),
     # The collection policy timeline and returned checks (0.55.0).

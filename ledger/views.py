@@ -505,6 +505,10 @@ def lot_ledger(request, pk):
             "aging": (aging := services.aging(lot.pk)),
             "aging_columns": services.aging_columns(aging),
             "can_manage": policy.can(request.user, "ledger.manage") and not own,
+            # Bad-debt write-offs (0.55.0): propose from the account's open charges.
+            "can_write_off": policy.can(request.user, "writeoff.propose")
+            and not own
+            and _writeoff_candidates(lot.pk, open_charges),
             "can_reassign": policy.can(request.user, "ledger.reassign")
             and len(lot_accounts) > 1
             and not own,
@@ -522,6 +526,14 @@ def lot_ledger(request, pk):
             .first(),
         },
     )
+
+
+def _writeoff_candidates(lot_id, open_charges) -> bool:
+    """Open charges not already in a write-off waiting for the board."""
+    from ledger.writeoffs import pending_charge_ids
+
+    pending = pending_charge_ids(lot_id) if open_charges else set()
+    return any(c.entry.pk not in pending for c in open_charges)
 
 
 @login_required

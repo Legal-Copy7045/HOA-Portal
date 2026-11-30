@@ -541,6 +541,116 @@ def ar_aging(as_of):
     return ["Address", "Owner(s)", *labels, "Credit", "Balance", "Lot number"], rows
 
 
+def _ap_summary(head, rows, params):
+    approved = [r for r in rows if r[0] == "Approved, not yet paid"]
+    waiting = [r for r in rows if r[0] != "Approved, not yet paid"]
+    return [
+        ("Owed on approved invoices", money(sum(cents(r[10]) for r in approved))),
+        ("Over 90 days past due", money(sum(cents(r[9]) for r in approved))),
+        ("Waiting for approval (not yet owed)", money(sum(cents(r[10]) for r in waiting))),
+        ("Vendors", str(len({r[1] for r in rows}))),
+    ]
+
+
+@report(
+    "ap_aging",
+    "What the association owes, by age",
+    "Unpaid vendor invoices by days past due, per vendor and fund: approved ones (owed) "
+    "and ones still waiting for approval.",
+    "Financials",
+    AS_OF,
+    pdf=PdfSpec(
+        summary=_ap_summary,
+        money=tuple(range(5, 11)),
+        sum_money=tuple(range(5, 11)),
+        group=0,
+        drop_group_column=True,
+        landscape=True,
+        financial=True,
+    ),
+)
+def ap_aging(as_of):
+    from ledger import payables
+    from ledger.services import BUCKET_LABELS, BUCKETS
+
+    rows = []
+    data = payables.aging(as_of)
+    for g in data["groups"]:
+        for v in g.vendors:
+            for line in v.lines:
+                inv = line.invoice
+                rows.append(
+                    [
+                        g.label,
+                        v.vendor.name,
+                        inv.number,
+                        line.due_on,
+                        payables.FUND_LABELS.get(inv.fund, inv.fund),
+                        *(money(line.open_cents if line.bucket == b else 0) for b in BUCKETS),
+                        money(line.open_cents),
+                    ]
+                )
+    labels = [BUCKET_LABELS[b] for b in BUCKETS]
+    return ["Group", "Vendor", "Invoice", "Due", "Fund", *labels, "Unpaid"], rows
+
+
+def _write_off_summary(head, rows, params):
+    off = sum(cents(r[6]) for r in rows if cents(r[6]) > 0)
+    back = -sum(cents(r[6]) for r in rows if cents(r[6]) < 0)
+    return [
+        ("Written off", money(off)),
+        ("Recovered", money(back)),
+        ("Net bad debt", money(off - back)),
+        ("Homes", str(len({r[0] for r in rows}))),
+    ]
+
+
+@report(
+    "write_offs",
+    "Write-offs",
+    "Owner charges the board wrote off as uncollectible in the fiscal year, with reason, "
+    "citation and fund, and money recovered on written-off charges (negative).",
+    "Financials",
+    FISCAL_YEAR,
+    pdf=PdfSpec(
+        summary=_write_off_summary,
+        money=(6,),
+        sum_money=(6,),
+        drop=(8,),
+        landscape=True,
+        financial=True,
+    ),
+)
+def write_offs(fiscal_year):
+    from ledger import writeoffs
+
+    rows = [
+        [
+            r["lot"].label,
+            r["on"],
+            r["what"],
+            r["charge"],
+            r["reason"],
+            r["fund"],
+            money(r["cents"]),
+            r["citation"],
+            r["lot"].number,
+        ]
+        for r in writeoffs.year_rows(fiscal_year)
+    ]
+    return [
+        "Address",
+        "Date",
+        "Entry",
+        "Charge",
+        "Reason",
+        "Fund",
+        "Amount",
+        "Citation",
+        "Lot number",
+    ], rows
+
+
 def _budget(fiscal_year):
     from ledger.models import Budget
 

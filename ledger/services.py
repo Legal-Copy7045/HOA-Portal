@@ -960,6 +960,9 @@ def reverse_entry(
         raise LedgerError("Give the reason for the reversal.")
     if entry.kind == EntryKind.REVERSAL:
         raise LedgerError("A reversal cannot itself be reversed; post a new entry instead.")
+    from ledger.writeoffs import refuse_reversal
+
+    refuse_reversal(entry, error=LedgerError)  # 0.55.0: the write-off page only
     try:
         with transaction.atomic():
             # The entry's advisory lock (entries are append-only, so never a

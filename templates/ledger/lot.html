@@ -9,6 +9,7 @@
     <div class="actions">
       <a class="btn secondary" href="{% url 'lot_statement_pdf' lot.pk 'statement' %}">{% icon "download" %} Statement</a>
       {% if user|can:"chargeback.propose" and not own_matter %}<a class="btn secondary" href="{% url 'lot_chargeback' lot.pk %}" data-testid="charge-back">{% icon "receipt" %} Charge back a cost</a>{% endif %}
+      {% if can_write_off %}<a class="btn secondary" href="{% url 'writeoff_new' lot.pk %}" data-testid="propose-writeoff">Write off charges</a>{% endif %}
       {% if user|can:"collections.manage" and not own_matter %}{% if open_case %}<a class="btn secondary" href="{% url 'collection_detail' open_case.pk %}" data-testid="open-collection-case">{% icon "alert" %} Open collection case</a>{% elif balance > 0 %}<form method="post" action="{% url 'lot_ledger_action' lot.pk 'collection' %}" class="inline-form" data-confirm="Open a collection case for this home? Delinquency letters are sent from the case, step by step.">{% csrf_token %}<button type="submit" class="secondary" data-testid="open-collection-case">{% icon "alert" %} Open collection case</button></form>{% endif %}{% endif %}
     </div>
   </div>

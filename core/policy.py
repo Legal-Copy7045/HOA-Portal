@@ -447,6 +447,14 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "payment_plan.prepare": frozenset({BOARD, MANAGER}),
     "payment_plan.approve": frozenset({BOARD}),
     "payment_plan.acknowledge": frozenset({OWNER}),
+    # Bad-debt write-offs (0.55.0): the manager may propose; a board member
+    # other than the proposer approves (never the manager). Recording money
+    # received for written-off charges is data entry; applying an owner's
+    # existing credit to a written-off debt is a board decision.
+    "writeoff.propose": frozenset({BOARD, MANAGER}),
+    "writeoff.approve": frozenset({BOARD}),
+    "writeoff.recover": frozenset({BOARD, MANAGER}),
+    "writeoff.apply_credit": frozenset({BOARD}),
     # Expense reimbursements: claims are board and committee work (owner
     # decision 0.44.0, D95), so board members and committee members claim;
     # an owner on neither does not. A board member other than the claimant

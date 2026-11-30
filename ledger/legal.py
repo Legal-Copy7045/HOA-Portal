@@ -258,11 +258,14 @@ def summary(case: CollectionCase, rows: list[LegalEvent] | None = None) -> dict:
 
 
 def release_due(case: CollectionCase, info: dict | None = None) -> bool:
-    """A filed lien, not yet released, on a case whose balance is paid."""
+    """A filed lien, not yet released, on a case whose balance is paid (a
+    write-off that keeps the lien is not a payment)."""
     from ledger.services import balance
+    from ledger.writeoffs import lien_stays
 
     info = info or summary(case)
-    return info["open_lien"] and balance(case.lot_id) <= 0
+    # A written-off debt the board keeps the lien for is not paid (0.55.0).
+    return info["open_lien"] and balance(case.lot_id) <= 0 and not lien_stays(case.lot_id)
 
 
 def my_items(user) -> list:

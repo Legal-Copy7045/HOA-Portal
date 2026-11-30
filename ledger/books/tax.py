@@ -93,6 +93,14 @@ def form_1120h(fiscal_year: int) -> dict:
     reserves = max(
         0, -statements.income_statement(start, end, "operating", basis)["transfers_total"]
     )
+    # Charges written off (0.55.0) are not money spent: a bad debt is income
+    # that never came, so it is left out of both sides of the 90% test and
+    # shown on its own line for the preparer.
+    from ledger.models import AccountingSetup
+
+    bad_debt_account = AccountingSetup.get().accounts().get("bad_debt", "")
+    bad_debt = sum(r["total"] for r in expense_rows if r["account"] == bad_debt_account)
+    expense_rows = [r for r in expense_rows if r["account"] != bad_debt_account]
     total_spent = sum(r["total"] for r in expense_rows) + reserves
     not_property = sum(r["total"] for r in expense_rows if _matches(r["account"], excluded))
     qualifying = total_spent - not_property
@@ -134,6 +142,7 @@ def form_1120h(fiscal_year: int) -> dict:
             "reserves_cents": reserves,
             "excluded_cents": not_property,
         },
+        "bad_debt_cents": bad_debt,
         "qualifies": sixty and ninety,
         "basis": basis,
         "basis_note": t["basis_note"],
@@ -305,6 +314,11 @@ def worksheet_rows(w: dict) -> list[list[str]]:
         ],
         ["Spending counted", _c(n["total_cents"]), ""],
         ["Of which not for association property", _c(n["excluded_cents"]), ""],
+        [
+            "Bad debt written off (not spending; left out of the 90% test)",
+            _c(w.get("bad_debt_cents", 0)),
+            "",
+        ],
         ["Rate", f"{w['rate_bp'] / 100:g}%", w["rate_citation"]],
         ["Due", w["due"].isoformat(), "IRC § 6072(a); Form 1120-H instructions"],
     ]
@@ -360,6 +374,13 @@ def worksheet_paragraphs(w: dict) -> list[tuple[str, str]]:
                 f"{n['percent']}% " + ("pass" if n["passes"] else "FAIL")
                 if n["percent"] is not None
                 else "pass",
+            ),
+        ),
+        (
+            "row",
+            row(
+                "Bad debt written off (not in the 90% test)",
+                format_cents(w.get("bad_debt_cents", 0)),
             ),
         ),
         (

@@ -122,6 +122,8 @@ BOARD_ONLY_MARKERS = (
     # Board agenda (D124): a private item and owner B's topic request.
     b"Lot B agenda item",
     b"Lot B agenda topic",
+    # Bad-debt write-offs (0.55.0): the board's note on lot B's proposal.
+    b"Lot B write-off note",
 )
 # Pages any member may open; tests check board-only content never shows to owners.
 MEMBER_PAGES = {
@@ -491,6 +493,16 @@ PROTECTED = {
     "collection_letter": ("POST", "collection"),
     "collection_paper_copy": ("POST", "collection"),
     "collection_notice_pdf": ("GET", "collection"),
+    # Bad-debt write-offs (0.55.0): board, manager, auditor; owners never
+    # see a proposal (404) and cannot propose (403).
+    "writeoffs": ("GET", None),
+    "writeoff_new": ("GET", "lot"),
+    "writeoff_detail": ("GET", "writeoff_b"),
+    "writeoff_action": ("POST", "writeoff_b"),
+    # What the association owes (0.55.0): finance readers only.
+    "payables_aging": ("GET", None),
+    "vendor_statement": ("GET", "vendor"),
+    "vendor_statement_csv": ("GET", "vendor"),
     "accounting": ("GET", None),
     "accounting_export": ("GET", None),
     "accounting_1099": ("GET", None),
@@ -1227,6 +1239,21 @@ def world():
         installments=[(timezone.localdate() + timedelta(days=10), plan_total)],
         actor=board,
     )
+    from core.scoping import system_access
+    from ledger import writeoffs
+    from ledger.models import LedgerEntry
+
+    with system_access("matrix: lot B fee"):
+        fee_b = LedgerEntry.objects.filter(lot=lot_b, description="Lot B fee").first()
+    writeoff_b = writeoffs.propose(
+        lot=lot_b,
+        charge_ids=[fee_b.pk],
+        reason="small",
+        citation="Collection policy §6",
+        lien="none",
+        note="Lot B write-off note",
+        actor=board,
+    )
     claim_b = rb.submit(
         amount_cents=1200,
         spent_on=timezone.localdate(),
@@ -1296,6 +1323,7 @@ def world():
         "agenda_item": agenda_item.pk,
         "agenda_topic_b": agenda_topic_b.pk,
         "plan_b": plan_b.pk,
+        "writeoff_b": writeoff_b.pk,
         "claim_b": claim_b.pk,
         "claim_b_file": claim_b_file.pk,
         "vendor_check": vendor_check.pk,
@@ -1543,6 +1571,8 @@ def _url(name, key, targets):
         kwargs["action"] = "approve"
     elif name in ("collection_legal_file", "capital_project_file", "insurance_claim_file"):
         kwargs["file_id"] = 1
+    elif name == "writeoff_action":
+        kwargs["action"] = "approve"
     elif name in ("special_assessment_action", "payment_plan_action"):
         kwargs["action"] = "cancel" if name == "special_assessment_action" else "approve"
     elif name == "reimbursement_action":

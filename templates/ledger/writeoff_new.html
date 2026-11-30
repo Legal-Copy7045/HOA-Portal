@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Propose a write-off · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'writeoffs' %}">Write-offs</a> / <a href="{% url 'lot_ledger' lot.pk %}">{{ lot.label }}</a> / Propose</div>
+  <div class="page-head"><div><h1>Propose a write-off</h1>
+    <p class="subtitle">{{ lot.label }}: choose the open charges the association cannot collect. A board member other than you approves it; the manager may propose but never approve. The owner never sees the proposal or the reasons, only "Written off" on their statement once approved.</p></div></div>
+  {% if own_matter %}<p class="board-note" data-testid="own-home-note">{{ own_note }}</p>{% else %}
+  {% include "partials/form_errors.html" %}
+  {% if form.non_field_errors %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ form.non_field_errors|join:" " }}</span></div>{% endif %}
+  {% if lot_accounts|length > 1 %}<form method="get" class="card inline-form" data-testid="writeoff-account"><div><label for="wo-account">Ownership account</label><select id="wo-account" name="account">{% for a in lot_accounts %}<option value="{{ a.pk }}"{% if a.pk == account_id %} selected{% endif %}>Account {{ a.number }}{% if not a.is_active %} (former owner){% endif %}</option>{% endfor %}</select></div><button type="submit" class="secondary">Show its charges</button></form>{% endif %}
+  <form method="post" class="card form-grid">{% csrf_token %}
+    <input type="hidden" name="account" value="{{ account_id|default_if_none:'' }}">
+    <fieldset class="field"><legend>Open charges to write off</legend>
+      {% if charges %}<div class="table-wrap"><table class="stack-sm">
+        <thead><tr><th scope="col"><span class="sr-only">Choose</span></th><th scope="col">Charge</th><th scope="col">Due</th><th scope="col" class="num">Open</th></tr></thead>
+        <tbody>{% for c in charges %}<tr><td><input type="checkbox" id="charge-{{ c.entry.pk }}" name="charge" value="{{ c.entry.pk }}"{% if c.entry.pk|stringformat:"s" in chosen %} checked{% endif %}></td>
+          <td class="cell-title"><label for="charge-{{ c.entry.pk }}">{{ c.title }}</label> <span class="small muted">{{ c.label }}</span></td>
+          <td data-label="Due">{{ c.due_on|short_date }}</td><td class="num" data-label="Open">{{ c.open_cents|cents }}</td></tr>{% endfor %}</tbody>
+      </table></div>{% else %}<p class="small muted">Nothing is open on this account (or every open charge is already in a proposal waiting for the board).</p>{% endif %}
+    </fieldset>
+    {% for field in form %}<div class="field">{{ field.label_tag }}{{ field }}{% if field.help_text %}<p class="help">{{ field.help_text }}</p>{% endif %}{% for e in field.errors %}<p class="error">{{ e }}</p>{% endfor %}</div>{% endfor %}
+    <p class="small muted">{% if lien_open %}A lien is recorded on this home's collection case. {% endif %}Writing charges off never releases a lien by itself: if the board also releases it, record the release on the collection case once counsel files it.</p>
+    <div class="form-actions"><button type="submit"{% if not charges %} disabled{% endif %}>Propose the write-off</button></div>
+  </form>{% endif %}
+{% endblock %}

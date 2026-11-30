@@ -85,6 +85,9 @@ GL_LABELS = {
     # Finance options (D80, D82)
     "interest": "Interest charged on overdue balances",
     "legal_cost": "Collection costs and attorney fees recovered",
+    # Bad-debt write-offs (0.55.0)
+    "bad_debt": "Bad debt (charges written off)",
+    "bad_debt_recovered": "Recovered bad debt",
 }
 
 
@@ -122,6 +125,14 @@ GL_GROUPS = [
         [
             ("receivable", "What owners owe: every charge until it is paid."),
             ("credit", "Credits and adjustments given to owners."),
+            (
+                "bad_debt",
+                "Charges the board wrote off as uncollectible, in the fund of the charge.",
+            ),
+            (
+                "bad_debt_recovered",
+                "Money later received for charges written off in an earlier fiscal year.",
+            ),
         ],
     ),
     (
@@ -153,6 +164,7 @@ def standard_accounts() -> dict[str, str]:
         ONLINE_GL,
         OWNER_FINANCE_GL,
         SPECIAL_ASSESSMENT_GL,
+        WRITE_OFF_GL,
     )
 
     defaults = {
@@ -166,6 +178,7 @@ def standard_accounts() -> dict[str, str]:
         **SPECIAL_ASSESSMENT_GL,
         **OWNER_FINANCE_GL,
         **CAPITAL_GL,
+        **WRITE_OFF_GL,
     }
 
 
@@ -393,7 +406,9 @@ def journal_lines(start: datetime.date, end: datetime.date, basis: str = "modifi
     from payments.services import journal_items, online_entry_ids
 
     online = online_entry_ids()
-    from ledger import disbursements
+    from ledger import disbursements, writeoffs
+
+    written_off = writeoffs.JournalRoles(entries)
 
     paid_out = disbursements.journal_roles()
     for e in entries:
@@ -457,6 +472,38 @@ def journal_lines(start: datetime.date, end: datetime.date, basis: str = "modifi
                 e.amount_cents,
                 memo + " (online)",
                 e.lot,
+            )
+        elif kind == EntryKind.WRITE_OFF:
+            # A board-approved write-off (0.55.0): bad debt expense in the
+            # fund of the charge's income, against owner receivables.
+            fund = written_off.fund_of(e)
+            pair(
+                e.posted_on,
+                "Owner write-offs",
+                ref,
+                gl["bad_debt"],
+                gl["receivable"],
+                -e.amount_cents,
+                memo,
+                e.lot,
+                dfund=fund,
+            )
+        elif kind == EntryKind.WRITE_OFF_RECOVERY:
+            # Money received for written-off charges: the receivable is
+            # reinstated (the money that came with it then pays it, as any
+            # payment). Written off this fiscal year: the expense is taken
+            # back; an earlier year: income, recovered bad debt.
+            fund, method = written_off.recovery_of(e)
+            pair(
+                e.posted_on,
+                "Owner write-offs",
+                ref,
+                gl["receivable"],
+                gl["bad_debt"] if method == "expense" else gl["bad_debt_recovered"],
+                e.amount_cents,
+                memo,
+                e.lot,
+                cfund=fund,
             )
         elif kind == EntryKind.CREDIT:
             pair(
