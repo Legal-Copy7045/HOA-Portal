@@ -354,6 +354,7 @@ def test_back_to_me(client, w):
         ("account_change_password", {}),
         ("enroll_with_code", {}),
         ("owner_preview_start", {}),
+        ("person_preview_start", {"pk": 1}),
         ("bank_connect", {}),
     ],
 )

@@ -2,6 +2,7 @@
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
 # highest issued: UNIT-7919
 # highest issued: UNIT-7867
+# highest issued: UNIT-7993
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -7922,3 +7923,17 @@ UNIT-7864: "governance/tests/test_setup_mode_consents.py::test_outside_setup_mod
 UNIT-7865: "governance/tests/test_setup_mode_consents.py::test_nobody_with_a_login_who_may_vote_refuses_to_send"
 UNIT-7866: "governance/tests/test_setup_mode_consents.py::test_open_meeting_kinds_still_need_a_meeting"
 UNIT-7867: "governance/tests/test_setup_mode_consents.py::test_the_consent_page_names_who_signs"
+UNIT-7980: "core/tests/test_view_as_person.py::test_an_owner_with_two_homes_shows_both"
+UNIT-7981: "core/tests/test_view_as_person.py::test_contacts_and_tenants"
+UNIT-7982: "core/tests/test_view_as_person.py::test_a_former_owner_sees_only_history"
+UNIT-7983: "core/tests/test_view_as_person.py::test_a_board_member_is_shown_without_board_powers"
+UNIT-7984: "core/tests/test_view_as_person.py::test_personal_pages_and_ballots_stay_the_viewers"
+UNIT-7985: "core/tests/test_view_as_person.py::test_the_preview_is_read_only_and_marks_nothing"
+UNIT-7986: "core/tests/test_view_as_person.py::test_exit_goes_back_to_the_person_and_is_audited"
+UNIT-7987: "core/tests/test_view_as_person.py::test_nobody_previews_themselves"
+UNIT-7988: "core/tests/test_view_as_person.py::test_someone_with_no_homeowner_side_cannot_be_viewed_as"
+UNIT-7989: "core/tests/test_view_as_person.py::test_only_the_board_and_manager_may_start_one"
+UNIT-7990: "core/tests/test_view_as_person.py::test_the_person_page_offers_it"
+UNIT-7991: "core/tests/test_view_as_person.py::test_preview_as_owner_on_a_home_views_its_first_owner_as_a_person"
+UNIT-7992: "core/tests/test_view_as_person.py::test_a_home_with_nobody_on_the_deed_keeps_the_one_home_view"
+UNIT-7993: "core/tests/test_view_as_person.py::test_demo_personas_cannot_start_one"

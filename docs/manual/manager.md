@@ -31,7 +31,7 @@ The manager's menu has no homeowner side unless the manager also owns a home; wo
 | Anomaly checks | Finance overview → Anomaly checks | Read and run | Decide each finding |
 | Reports and statements | Finance → Reports | Read and export | — |
 | Vendor reviews | Board tools → Review moderation | Read the queue | Approve, decline, merge |
-| Preview as owner | a home's page | See the portal as that home's owner sees it (read-only) | — |
+| Preview as owner / View as a person | a home's page; People → the person | See the portal as that home's owner, or any owner, contact, tenant or former owner, sees it: all their homes, read-only, never their board or staff powers; your profile, ballots and messages stay yours | — |
 
 ## Daily routine
 

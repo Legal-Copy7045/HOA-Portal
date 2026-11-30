@@ -283,6 +283,7 @@ PROTECTED = {
     "my_history_statement_pdf": ("GET", None),
     "board_home": ("GET", None),
     "owner_preview_start": ("POST", None),
+    "person_preview_start": ("POST", "person"),
     "branding_settings": ("GET", None),
     "feature_settings": ("GET", None),
     "approvals": ("GET", None),

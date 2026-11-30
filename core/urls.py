@@ -128,6 +128,7 @@ urlpatterns = [
     path("directory/", directory, name="directory"),
     path("board/homeowner-view/", preview.start, name="owner_preview_start"),
     path("homeowner-view/exit/", preview.stop, name="owner_preview_stop"),
+    path("board/people/<int:pk>/view-as/", preview.start_person, name="person_preview_start"),
     path("board/sysadmin-activity/", sysadmin_activity, name="sysadmin_activity"),
     path("my-items/", my_items_page, name="my_items"),
     # D134: every decision waiting on a board member, one page.

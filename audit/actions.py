@@ -230,7 +230,10 @@ _SPECS = [
         "mailing",
     ),
     _spec("export.own_data", "Downloaded own data"),
-    _spec("preview.owner_started", "Preview as owner started", "lot_id"),
+    _spec("preview.owner_started", "Preview as owner started", "lot_id", "person_id"),
+    # View as a person (owner 2026-11-30): the person's id only, never a name.
+    _spec("preview.person_started", "View as a person started", "person_id"),
+    _spec("preview.person_stopped", "View as a person ended", "person_id"),
     # Demo mode (D97): the actor is the real user; ids and persona keys only.
     _spec(
         "demo.switched",
@@ -513,7 +516,7 @@ _SPECS = [
         "has_raster",
     ),
     _spec("branding.logo_removed", "Logo removed (the default is used)"),
-    _spec("preview.owner_stopped", "Preview as owner ended", "lot_id"),
+    _spec("preview.owner_stopped", "Preview as owner ended", "lot_id", "person_id"),
     _spec("announcement.published", "Announcement published", "audience", "urgent"),
     _spec("event.created", "Calendar event created", "audience"),
     _spec("event.cancelled", "Calendar event cancelled"),

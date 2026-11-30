@@ -243,6 +243,7 @@ REFUSED_URL_NAMES = frozenset(
         "demo_data",
         # Another identity on top of this one.
         "owner_preview_start",
+        "person_preview_start",
         # Sign-in steps of a login.
         "enroll_with_code",
         "invite_accept",
@@ -544,6 +545,7 @@ def switch(request):
     from core import preview
 
     request.session.pop(preview.SESSION_KEY, None)
+    request.session.pop(preview.PERSON_KEY, None)
     previous = (request.session.get(SESSION_KEY) or {}).get("persona")
     request.session[SESSION_KEY] = {"persona": persona.user_id, "real": real.pk}
     _audit(

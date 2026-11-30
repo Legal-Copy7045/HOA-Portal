@@ -63,7 +63,7 @@
           <div class="alert warning recovery-lock" role="status">{% icon "lock" %}<span><strong>Your sign-in was recently recovered.</strong> For your security, voting, proxies, contact details, notice and text choices, automatic payments and account change requests are available again on {{ nav.recovery_locked_until }}. <a href="{% url 'account_recovery_status' %}">Why?</a></span></div>
         {% endif %}
         {% if request.owner_preview %}
-          <div class="preview-banner" role="status">{% icon "home" %}<span><strong>Preview as owner:</strong> you're seeing what the owner of {{ request.owner_preview.lot_label }} sees. Read-only; personal pages are still yours.</span>
+          <div class="preview-banner" role="status">{% icon "home" %}<span>{% if request.owner_preview.person_id %}<strong>Viewing as {{ request.owner_preview.person_name }}</strong> ({{ request.owner_preview.roles_label }}). Read-only; your profile, sign-in, ballots and messages are still yours.{% if request.owner_preview.staff_left_out %} Their board or staff powers are not shown.{% endif %}{% else %}<strong>Preview as owner:</strong> you're seeing what the owner of {{ request.owner_preview.lot_label }} sees. Read-only; personal pages are still yours.{% endif %}</span>
             <form method="post" action="{% url 'owner_preview_stop' %}" class="inline">{% csrf_token %}<button type="submit" class="small">Exit the preview</button></form></div>
         {% endif %}
         {% if demo_banner %}{% include "partials/demo_banner.html" %}{% endif %}

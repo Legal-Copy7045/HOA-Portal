@@ -160,4 +160,4 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Contact retention | Settings → Contact retention | core | board | [operations](operations.md#contact-retention) |
 | Records retention | Settings → Records retention | Records retention | board | [operations](operations.md#records-retention-and-legal-holds) |
 | Demo data, demo mode | Settings → Demo data; banner | test portals only | sysadmins; board, sysadmins | [operations](operations.md#demo-mode-and-demo-data-test-portals-only) |
-| Preview as owner | a home's page | core | board, manager | [manager](manager.md) |
+| Preview as owner / View as a person | a home's page; People → the person → View as this person | core | board, manager | [manager](manager.md) |

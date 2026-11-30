@@ -603,9 +603,29 @@ class Roles:
 NO_ROLES = Roles()
 
 
+# The groups "View as a person" (owner 2026-11-30) shows: the community side
+# only. Board, manager, ARC reviewer, auditor and sysadmin powers are never
+# previewed, so a preview can never reach a page the viewer could not open.
+COMMUNITY_SIDE = frozenset({OWNER, AUTHORIZED, VIEW_ONLY, TENANT, FORMER_OWNER, COMMITTEE_MEMBER})
+
+
+def community_roles_of(person, on=None) -> Roles:
+    """The person's community-side roles (staff groups and offices dropped),
+    as no login (``user_id`` None, so nothing can be paid or cast)."""
+    from dataclasses import replace
+
+    roles = _roles_of_person(person, on, user_id=None)
+    return replace(roles, groups=roles.groups & COMMUNITY_SIDE, offices=frozenset())
+
+
 def _preview_roles(preview, on) -> Roles:
-    """Preview as owner (core.preview): the owner of one lot's permissions and
-    scope, with the viewer's own person (no impersonation of the owner)."""
+    """Preview (core.preview): a person's community-side permissions and
+    scope ("View as a person"), or the owner of one lot's ("Preview as
+    owner" of a home with nobody on the deed), always with the viewer's own
+    person (no impersonation: personal pages, ballots and messages stay the
+    viewer's)."""
+    from dataclasses import replace
+
     from community.models import Ownership, Person
     from core.scoping import system_access
 
@@ -613,6 +633,10 @@ def _preview_roles(preview, on) -> Roles:
         person_id = (
             Person.objects.filter(user_id=preview.user_id).values_list("pk", flat=True).first()
         )
+        target = Person.objects.filter(pk=preview.person_id).first() if preview.person_id else None
+    if target is not None:
+        return replace(community_roles_of(target, on), person_id=person_id)
+    with system_access("policy: owner preview"):
         starts = list(
             Ownership.objects.filter(lot_id=preview.lot_id)
             .active(on)
@@ -647,7 +671,17 @@ def roles_for(user, on: datetime.date | None = None) -> Roles:
 
     preview = current_for(user)
     if preview is not None:
-        return _preview_roles(preview, on)
+        if on is not None:
+            return _preview_roles(preview, on)
+        # Once per request and preview, like the viewer's own roles below.
+        key = (_ROLES_GENERATION[0], timezone.localdate(), preview)
+        cached = getattr(user, "_preview_roles_cache", None)
+        if cached is not None and cached[0] == key:
+            return cached[1]
+        roles = _preview_roles(preview, None)
+        with contextlib.suppress(AttributeError):
+            user._preview_roles_cache = (key, roles)
+        return roles
     if on is not None:
         return _compute_roles(user, on)
     cached = getattr(user, "_roles_cache", None)
@@ -661,13 +695,22 @@ def roles_for(user, on: datetime.date | None = None) -> Roles:
 
 
 def _compute_roles(user, on) -> Roles:
-    from community.models import BoardSeat, OfficeHolding, Ownership, Person, RoleAssignment
+    from community.models import Person
     from core.scoping import system_access
 
     with system_access("policy: compute roles"):
         person = Person.objects.filter(user=user).only("pk").first()
-        if person is None:
-            return NO_ROLES
+    if person is None:
+        return NO_ROLES
+    return _roles_of_person(person, on, user_id=user.pk)
+
+
+def _roles_of_person(person, on, *, user_id: int | None) -> Roles:
+    """Every role this person holds on ``on`` (today by default)."""
+    from community.models import BoardSeat, OfficeHolding, Ownership, RoleAssignment
+    from core.scoping import system_access
+
+    with system_access("policy: compute roles"):
         lots = frozenset(
             Ownership.objects.filter(person=person).active(on).values_list("lot_id", flat=True)
         )
@@ -709,7 +752,7 @@ def _compute_roles(user, on) -> Roles:
         authorized_lot_ids=frozenset(contacts["authorized"]),
         former_periods=tuple(sorted(former["periods"])),
         former_account_ids=frozenset(former["accounts"]),
-        user_id=user.pk,
+        user_id=user_id,
         committee_ids=frozenset(committees),
         chair_committee_ids=frozenset(k for k, v in committees.items() if v == "chair"),
     )

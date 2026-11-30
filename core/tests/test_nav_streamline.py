@@ -463,7 +463,8 @@ def test_preview_as_owner_wording(client, board):
     )
     client.post(reverse("owner_preview_start"), {"lot": lot.pk})
     page = client.get(reverse("home")).content.decode()
-    assert "<strong>Preview as owner:</strong>" in page and "Homeowner view" not in page
+    # A home with an owner is viewed as that owner (View as a person, 2026-11-30).
+    assert "<strong>Viewing as " in page and "Homeowner view" not in page
 
 
 # --- Dashboards ---------------------------------------------------------------------------

@@ -50,6 +50,10 @@ def publish_announcement(
 
 
 def mark_read(announcement: Announcement, user) -> None:
+    from core import preview
+
+    if preview.current_for(user) is not None:
+        return  # a preview marks nothing read (read-only)
     try:
         with transaction.atomic():
             AnnouncementRead.objects.create(announcement=announcement, user=user)

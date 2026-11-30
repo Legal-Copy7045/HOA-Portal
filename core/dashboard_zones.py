@@ -208,8 +208,11 @@ def this_week(user, items, *, today: datetime.date | None = None, total: int = 0
 def touch_visit(user, now: datetime.datetime | None = None) -> datetime.datetime | None:
     """Remember this load and return when the person's previous visit ended
     (None the first time, and while this visit is still the same one)."""
+    from core import preview
     from core.models import DashboardVisit
 
+    if preview.current_for(user) is not None:
+        return None  # a preview leaves the viewer's own visit as it was
     now = now or timezone.now()
     row, created = DashboardVisit.objects.get_or_create(user=user, defaults={"seen_at": now})
     if created:
