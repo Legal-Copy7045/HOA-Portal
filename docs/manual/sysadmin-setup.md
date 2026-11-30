@@ -792,3 +792,26 @@ Work through it with the board before real owners, real data or live payments.
 - [ ] Stripe's own payment receipts off (the portal sends receipts).
 
 **Before the first real vote:** the deployed version is current (System status → Version) and the board has tested a secret ballot on a test portal.
+
+## Cloudflare edge: the token and the checklist
+
+The portal is reached only through Cloudflare. Whoever manages the Cloudflare account keeps its edge settings in line with the portal's plan (D-CLOUDFLARE). They need an API token (Cloudflare dashboard → My Profile → API Tokens → Create Token → Custom token) limited to the association's zone and account, with these permissions:
+
+| Permission | Why |
+|---|---|
+| Zone → Zone: Read | find the zone |
+| Zone → Zone Settings: Edit | HTTPS, TLS, security level |
+| Zone → DNS: Edit | turn on DNSSEC (DNS records themselves are only read) |
+| Zone → Zone WAF: Edit | the managed ruleset, the custom rules and the rate limit |
+| Zone → Cache Rules: Edit | never cache the portal's pages |
+| Account → Access: Apps and Policies: Edit | Access on the dev host and on the operations area |
+
+Checklist:
+
+1. Run the plan without changing anything and read it: every line says OK, CHANGE, CAN'T READ (with the permission missing), NOTE or NEEDS.
+2. Write the board members' and sysadmins' sign-in addresses, one a line, in a file kept off the repository (it controls who may open the operations area).
+3. Run it again with the apply option; it stops at the first error and says what was already done.
+4. If DNSSEC was turned on, add the DS record it prints at the domain's registrar.
+5. Run it in check mode now and then (or monthly): it reports any setting that has drifted.
+
+The portal's own sign-in, second factors and permissions apply as always; Cloudflare is an extra lock in front, never a replacement.
