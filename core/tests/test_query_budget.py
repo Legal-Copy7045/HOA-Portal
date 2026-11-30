@@ -40,12 +40,14 @@ BUDGETS = {
     ("board", "home"): 180,  # 255 before 0.54.0, 174 now
     ("board", "my_items"): 149,  # 214 before 0.54.0, 143 now
     ("board", "my_account"): 180,  # 245 before 0.54.0, 174 now
-    ("board", "finance_overview"): 176,  # 244 before 0.54.0, 170 now
+    # D146: + the fund strip before the books start (the typed cash book, a
+    # fixed dozen queries, never one per home): 170 -> 189.
+    ("board", "finance_overview"): 195,  # 244 before 0.54.0, 189 now
     ("board", "people"): 159,  # 220 before 0.54.0, 153 now
     ("board", "my_lot"): 155,  # 215 before 0.54.0, 149 now
     ("manager", "home"): 89,  # 108 before 0.54.0, 83 now
     ("manager", "my_items"): 69,  # 88 before 0.54.0, 63 now
-    ("manager", "finance_overview"): 93,  # 117 before 0.54.0, 87 now
+    ("manager", "finance_overview"): 111,  # 117 before 0.54.0, 105 now (D146 strip)
     ("manager", "people"): 69,  # 88 before 0.54.0, 63 now
     ("sysadmin", "home"): 60,  # 74 before 0.54.0, 54 now
     ("sysadmin", "my_items"): 36,  # 46 before 0.54.0, 30 now

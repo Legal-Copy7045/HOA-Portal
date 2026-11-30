@@ -132,12 +132,20 @@ def _day(d: datetime.date) -> str:
     return f"{d:%b} {d.day}, {d.year}"
 
 
-@internal("money position")
 def position(today: datetime.date | None = None) -> Position:
-    """How much money the association has (see the module docstring)."""
-    from ledger.books import close
+    """How much money the association has (see the module docstring).
+    Worked out once per page read (``core.request_cache``): the menu, the
+    tiles and the page ask for it several times."""
+    from core import request_cache
 
     today = today or timezone.localdate()
+    return request_cache.remember(f"money.position:{today.isoformat()}", lambda: _position(today))
+
+
+@internal("money position")
+def _position(today: datetime.date) -> Position:
+    from ledger.books import close
+
     if close.books_in_use():
         found = close.closed_fund_positions()
         if found is not None:

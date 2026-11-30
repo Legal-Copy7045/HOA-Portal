@@ -356,10 +356,12 @@ def money_line(user) -> dict | None:
     operating = reserve = None
     if features.enabled("books") and policy.can(user, "books.view"):
         from ledger import money
+        from ledger.books import close
 
-        # D146: the one money source (the books' last closed month, else today).
-        pos = money.position()
-        if pos.from_books:
+        # D146: the one money source (the books' last closed month, else today);
+        # this line shows the books' figures only.
+        if close.books_in_use():
+            pos = money.position()
             operating, reserve = pos.operating, pos.reserve
     if operating is not None:
         parts.append(f"Operating {format_cents(operating)}")
