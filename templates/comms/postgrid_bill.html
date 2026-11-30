@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}PostGrid's monthly bill · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'paper_mail' %}">Paper mail</a> / <a href="{% url 'print_mail_choice' %}">Print and mail service</a> / PostGrid's monthly bill</div>
+  <div class="page-head"><div><h1>PostGrid's monthly bill</h1><p class="subtitle">PostGrid does not tell the portal what each letter costs, so each mailing is entered as PostGrid's invoice at an estimate from the price list. Once a month, enter PostGrid's bill total: when it is higher, the difference is entered as one more PostGrid invoice for approval. Owners' collection charges stay as they were (they were charged the estimate shown when the notice was sent).</p></div></div>
+
+  <section class="card" data-testid="postgrid-bill-form"><h2>Enter a month's bill</h2>
+    <form method="get" class="inline-form"><div><label for="pgm">Month</label><input id="pgm" type="month" name="month" value="{{ month|date:'Y-m' }}" max="{{ this_month }}"></div><button type="submit" class="secondary">Show the estimates</button></form>
+    <p>Estimates for {{ month|date:"F Y" }}: <strong data-testid="postgrid-estimate">{{ estimate_cents|cents }}</strong> (live mailings sent through PostGrid that month).</p>
+    <form method="post" enctype="multipart/form-data" class="form-grid">{% csrf_token %}<input type="hidden" name="action" value="record"><input type="hidden" name="month" value="{{ month|date:'Y-m' }}">
+      <div class="field"><label for="pgb">PostGrid's bill total for {{ month|date:"F Y" }}</label><input id="pgb" name="bill" inputmode="decimal" placeholder="41.25" required></div>
+      <div class="field"><label for="pgf">PostGrid's bill (PDF or CSV, optional)</label><input id="pgf" type="file" name="bill_file" accept=".pdf,.csv"></div>
+      <div class="form-actions"><button type="submit">Enter the bill</button></div>
+    </form>
+    <p class="small muted">Billed less than the estimates? Nothing is posted: pay PostGrid's bill amount and correct the postage expense with an adjusting journal entry (Accounting; a second board member approves it).</p>
+  </section>
+
+  <section class="card"><h2>Months entered</h2>
+    {% if rows %}<div class="table-wrap"><table class="stack-sm" data-testid="postgrid-bill-rows"><thead><tr><th>Month</th><th class="num">Bill</th><th class="num">Estimates</th><th class="num">Difference</th><th>Invoice</th><th><span class="sr-only">Correct</span></th></tr></thead><tbody>
+    {% for r in rows %}<tr{% if r.reverses_id %} class="muted"{% endif %}><td class="cell-title">{{ r.month|date:"F Y" }}{% if r.reverses_id %} <span class="badge">correction</span> <span class="small">{{ r.reason }}</span>{% endif %}</td>
+      <td class="num" data-label="Bill">{{ r.bill_cents|cents }}</td><td class="num" data-label="Estimates">{{ r.estimated_cents|cents }}</td><td class="num" data-label="Difference">{{ r.difference_cents|cents }}</td>
+      <td data-label="Invoice">{% if r.invoice %}<a href="{% url 'invoice_detail' r.invoice.pk %}">{{ r.invoice.number }}</a>{% else %}<span class="muted">None</span>{% endif %}</td>
+      <td>{% if not r.reverses_id and not r.reversed_by %}<details><summary>Correct</summary><form method="post" data-confirm="Correct this entry? The month can then be entered again. Reject its invoice in invoice approval if it is not yet approved.">{% csrf_token %}<input type="hidden" name="action" value="reverse"><input type="hidden" name="row" value="{{ r.pk }}"><label for="rr{{ r.pk }}">Reason</label><input id="rr{{ r.pk }}" name="reason" required><button type="submit" class="secondary small">Correct this entry</button></form></details>{% endif %}</td></tr>{% endfor %}
+    </tbody></table></div>{% else %}{% include "partials/empty.html" with icon="receipt" title="No month entered yet" %}{% endif %}
+  </section>
+{% endblock %}

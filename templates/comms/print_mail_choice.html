@@ -25,7 +25,7 @@
       <ul class="list small">{% for feature, answer, note in c.can_do %}<li><span class="grow">{{ feature }}</span> <span class="badge {% if answer == 'yes' %}tone-success{% elif answer == 'partly' %}tone-warning{% endif %}">{% if answer == "yes" %}Yes{% elif answer == "partly" %}Partly{% else %}No{% endif %}</span>{% if note %}<div class="muted">{{ note }}</div>{% endif %}</li>{% endfor %}</ul>
       <p class="small"><strong>Collection notice cost on the owner's account:</strong> {{ c.owner_charge }}</p>
       <p class="small"><strong>Prices:</strong> {{ c.prices }}</p>
-      {% if c.key == "postgrid" %}<ul class="small muted" data-testid="print-mail-price-rules">{% for label, cents_value in price_rules %}<li>{{ label }}: {{ cents_value|cents }}</li>{% endfor %}</ul>{% endif %}
+      {% if c.key == "postgrid" %}<ul class="small muted" data-testid="print-mail-price-rules">{% for label, cents_value in price_rules %}<li>{{ label }}: {{ cents_value|cents }}</li>{% endfor %}</ul><p class="small"><a href="{% url 'postgrid_bill' %}" data-testid="postgrid-bill-link">Enter PostGrid's monthly bill</a> to bring the books to what PostGrid charged.</p>{% endif %}
       <h3>Pros</h3><ul class="small">{% for p in c.pros %}<li>{{ p }}</li>{% endfor %}</ul>
       <h3>Cons</h3><ul class="small">{% for p in c.cons %}<li>{{ p }}</li>{% endfor %}</ul>
       {% if can_choose %}<div class="field"><label class="choice"><input type="radio" name="provider" value="{{ c.key }}"{% if card.current %} checked{% endif %}{% if not c.selectable %} disabled{% endif %}> Use {{ c.name }}</label></div>{% endif %}

@@ -583,6 +583,19 @@ _SPECS = [
         "charged_cents",
     ),
     _spec("mailing.service_chosen", "Print-and-mail service chosen", "provider"),
+    # PostGrid's monthly bill against the estimates (owner 2026-11-30).
+    _spec(
+        "mailing.postgrid_trued_up",
+        "PostGrid's monthly bill entered",
+        "month",
+        "bill_cents",
+        "estimated_cents",
+        "difference_cents",
+        "invoice_id",
+    ),
+    _spec(
+        "mailing.postgrid_true_up_reversed", "PostGrid bill entry corrected", "reverses_id", "month"
+    ),
     # USPS tracking (D60): counts only, never a barcode, address or name.
     _spec(
         "usps.polled",

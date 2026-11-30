@@ -646,6 +646,7 @@ PROTECTED = {
     "paper_mail_statements": ("POST", None),
     "paper_mail_settings": ("POST", None),
     "print_mail_choice": ("POST", None),
+    "postgrid_bill": ("POST", None),
     "paper_mail_test": ("GET", None),
     "paper_mail_detail": ("GET", "mailing"),
     "paper_mail_letters": ("GET", "mailing"),

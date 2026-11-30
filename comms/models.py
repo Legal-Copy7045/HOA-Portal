@@ -1110,3 +1110,41 @@ class PrintMailState(models.Model):
 
     def delete(self, *args, **kwargs):
         raise PermissionError("The print and mail status is kept.")
+
+
+class PostGridTrueUp(ScopedAppendOnlyModel):
+    """PostGrid's monthly bill against the portal's estimates (owner
+    2026-11-30): PostGrid's orders carry no price, so each mailing's invoice is
+    an estimate from the price rules; once a month the board or the manager
+    enters PostGrid's bill total and the difference is entered as one more
+    PostGrid invoice (when the bill is higher) for the normal approval.
+    Append-only: one per month; a mistake is put right by a new row that
+    ``reverses`` it (its amounts negated), after which the month may be
+    entered again. Owners' collection charges are never re-adjusted (they
+    paid the estimate shown when the notice was sent)."""
+
+    month = models.DateField()  # the first day of the month
+    bill_cents = models.BigIntegerField()
+    estimated_cents = models.BigIntegerField()
+    difference_cents = models.BigIntegerField()  # bill - estimated
+    invoice = models.ForeignKey(
+        "operations.Invoice", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    reverses = models.OneToOneField(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="reversed_by"
+    )
+    reason = models.CharField(max_length=300, blank=True)
+    entered_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    entered_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-month", "-entered_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"PostGrid bill {self.month:%B %Y}"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return queryset.none()

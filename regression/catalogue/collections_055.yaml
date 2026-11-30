@@ -24,3 +24,11 @@
   since: "0.55"
   docs: docs/claude/comms.md
   match: ["^unit:comms/tests/test_print_mail_docupost\\.py::test_"]
+- feature: "A collection notice's mailing cost is a collection cost on the owner's account (legal_cost, 'Collection cost: mailing of …' with its citation), by hand or through a service; the direct path needs the citation; only the board takes it back; never one's own home (owner 2026-11-30)"
+  since: "0.55"
+  docs: docs/claude/finance.md
+  match: ["^unit:comms/tests/test_collection_cost_kind\\.py::test_"]
+- feature: "Paper mail → Print and mail service → PostGrid's monthly bill: the month's estimates against PostGrid's bill; a higher bill enters the difference as PostGrid's invoice PG-BILL-YYYY-MM for approval, a lower one posts nothing; one entry per month until corrected by a reversing row; the bill file checked and scanned; board and manager only (owners, auditor, sysadmin 404); audited (owner 2026-11-30)"
+  since: "0.55"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_postgrid_trueup\\.py::test_"]

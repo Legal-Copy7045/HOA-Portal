@@ -1,0 +1,132 @@
+"""PostGrid's monthly bill against the portal's estimates (owner 2026-11-30)."""
+
+import datetime
+
+import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.urls import reverse
+from django.utils import timezone
+
+from audit.models import AuditEvent
+from comms import postgrid_trueup as trueup
+from comms.models import PostGridTrueUp, ProviderMailing
+from comms.tests.test_print_mail import (
+    _case_copy,
+    _live,
+    w,  # noqa: F401 - the shared fixture
+)
+from community.models import Role
+from community.tests.factories import make_member
+from documents.attachments import attachments_for
+from documents.models import ScanResult
+from operations.models import Invoice
+
+pytestmark = pytest.mark.django_db
+
+
+def _sent(w, settings):  # noqa: F811
+    from comms import print_mail
+
+    _live(w, settings)
+    _case, _letter, mailing = _case_copy(w)
+    return print_mail.send(mailing, actor=w["board"], category=w["postage"])
+
+
+def _this_month():
+    return timezone.localdate().replace(day=1)
+
+
+def test_a_higher_bill_enters_the_difference_as_postgrids_invoice(w, settings):  # noqa: F811
+    result = _sent(w, settings)
+    assert trueup.estimated_cents(_this_month()) == result.estimated_cents == 116
+    row = trueup.record(month=_this_month(), bill_cents=200, actor=w["manager"])
+    assert row.difference_cents == 84 and row.estimated_cents == 116
+    invoice = row.invoice
+    assert invoice.vendor.name == "PostGrid" and invoice.amount_cents == 84
+    assert invoice.number == f"PG-BILL-{_this_month():%Y-%m}" and invoice.state == "draft"
+    ev = AuditEvent.objects.get(action="mailing.postgrid_trued_up")
+    assert ev.metadata["difference_cents"] == 84 and ev.metadata["invoice_id"] == invoice.pk
+
+
+def test_a_lower_bill_posts_nothing(w, settings):  # noqa: F811
+    _sent(w, settings)
+    before = Invoice.objects.count()
+    row = trueup.record(month=_this_month(), bill_cents=100, actor=w["board"])
+    assert row.difference_cents == -16 and row.invoice is None
+    assert Invoice.objects.count() == before
+
+
+def test_once_per_month_until_corrected(w, settings):  # noqa: F811
+    _sent(w, settings)
+    first = trueup.record(month=_this_month(), bill_cents=116, actor=w["board"])
+    with pytest.raises(trueup.TrueUpError):
+        trueup.record(month=_this_month(), bill_cents=120, actor=w["board"])
+    with pytest.raises(trueup.TrueUpError):
+        trueup.reverse(first, reason="", actor=w["board"])
+    reversal = trueup.reverse(first, reason="Typed the wrong total", actor=w["board"])
+    assert reversal.reverses == first and reversal.bill_cents == -116
+    again = trueup.record(month=_this_month(), bill_cents=130, actor=w["board"])
+    assert again.difference_cents == 14
+    with pytest.raises(trueup.TrueUpError):
+        trueup.reverse(first, reason="Twice", actor=w["board"])
+    assert PostGridTrueUp.objects.unscoped("t").count() == 3
+
+
+def test_a_month_not_yet_started_is_refused(w):  # noqa: F811
+    nxt = (_this_month() + datetime.timedelta(days=40)).replace(day=1)
+    with pytest.raises(trueup.TrueUpError):
+        trueup.record(month=nxt, bill_cents=100, actor=w["board"])
+
+
+def test_other_months_and_test_mode_mailings_are_not_counted(w, settings):  # noqa: F811
+    from comms import print_mail
+
+    _case, _letter, mailing = _case_copy(w)
+    print_mail.send(mailing, actor=w["board"], category=w["postage"])  # test key: not live
+    assert trueup.estimated_cents(_this_month()) == 0
+    last = (_this_month() - datetime.timedelta(days=1)).replace(day=1)
+    assert trueup.estimated_cents(last) == 0
+    assert ProviderMailing.objects.unscoped("t").filter(live=False).count() == 1
+
+
+def test_the_bill_file_is_checked_and_scanned(w, settings, monkeypatch):  # noqa: F811
+    from documents import attachments
+
+    _sent(w, settings)
+    monkeypatch.setattr(attachments, "scan", lambda f: (ScanResult.CLEAN, "test"))
+    bill = SimpleUploadedFile("bill.csv", b"date,amount\n2026-11-30,2.00\n", "text/csv")
+    row = trueup.record(month=_this_month(), bill_cents=200, bill_file=bill, actor=w["board"])
+    assert [a.label for a in attachments_for(row)] == ["PostGrid's bill"]
+
+
+def test_an_infected_bill_file_stores_nothing(w, settings, monkeypatch):  # noqa: F811
+    from documents import attachments
+
+    _sent(w, settings)
+    monkeypatch.setattr(attachments, "scan", lambda f: (ScanResult.INFECTED, "test"))
+    bill = SimpleUploadedFile("bill.pdf", b"%PDF-1.4\n%%EOF\n", "application/pdf")
+    with pytest.raises(trueup.TrueUpError):
+        trueup.record(month=_this_month(), bill_cents=200, bill_file=bill, actor=w["board"])
+    assert not PostGridTrueUp.objects.unscoped("t").exists()
+
+
+def test_the_page_for_the_board_and_manager_only(w, settings, client):  # noqa: F811
+    _sent(w, settings)
+    url = reverse("postgrid_bill")
+    for who in ("board", "manager"):
+        client.force_login(w[who])
+        # The page opens on last month (the usual bill); this month on request.
+        page = client.get(url, {"month": f"{_this_month():%Y-%m}"}).content.decode()
+        assert 'data-testid="postgrid-estimate">$1.16<' in page
+    client.force_login(w["manager"])
+    client.post(url, {"action": "record", "month": f"{_this_month():%Y-%m}", "bill": "2.00"})
+    assert PostGridTrueUp.objects.unscoped("t").get().difference_cents == 84
+    for user in (
+        w["owner_a"],
+        make_member(roles=[Role.AUDITOR]),
+        make_member(roles=[Role.SYSADMIN]),
+    ):
+        client.force_login(user)
+        assert client.get(url).status_code == 404
+        assert client.post(url, {"month": "2026-11", "bill": "1.00"}).status_code == 404
+    assert PostGridTrueUp.objects.unscoped("t").count() == 1

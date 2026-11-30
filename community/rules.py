@@ -1273,7 +1273,8 @@ REGISTRY.update(
                 CENTS,
                 "694",
                 PRINT_MAIL_GROUP,
-                "Added to the letter's price for a certified copy without a return receipt.",
+                "Added to the letter's price for a certified copy without a return receipt "
+                "(on top of the letter price, confirmed by the owner 2026-11-30).",
             ),
             RuleSpec(
                 "print_mail.certified_receipt_cents",
@@ -1281,7 +1282,8 @@ REGISTRY.update(
                 CENTS,
                 "985",
                 PRINT_MAIL_GROUP,
-                "Added to the letter's price for a certified copy with a return receipt.",
+                "Added to the letter's price for a certified copy with a return receipt (on top of "
+                "the letter price, confirmed by the owner 2026-11-30).",
             ),
             # Owner 2026-11-30: PostGrid or DocuPost, the board chooses. DocuPost
             # quotes each send and reports each letter's actual cost and the

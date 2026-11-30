@@ -244,8 +244,9 @@ def test_live_send_enters_the_invoice_and_charges_the_owner_with_the_rule(w, set
     assert result.estimated_cents == 116
     cost = CollectionMailingCost.objects.unscoped("t").get(letter=letter)
     assert cost.amount_cents == 116 and cost.how == "service" and cost.citation == CITE
-    assert cost.entry.kind == EntryKind.OTHER_CHARGE and CITE in cost.entry.description
-    assert "Mailing cost of first delinquency notice" in cost.entry.description
+    # A collection cost (owner 2026-11-30), not an "other charge".
+    assert cost.entry.kind == EntryKind.LEGAL_COST and CITE in cost.entry.description
+    assert "Collection cost: mailing of first delinquency notice" in cost.entry.description
     assert services.balance(w["lot_a"].pk) == before + 116
     assert MailingEvent.objects.unscoped("t").get(mailing=mailing).kind == "mailed"
     ev = AuditEvent.objects.get(action="collections.mailing_cost_charged")

@@ -736,6 +736,7 @@ def post_charge(
     description: str,
     posted_on=None,
     account_id: int | None = None,
+    collection_cost_citation: str = "",
     actor,
     request=None,
     chargeback=None,
@@ -748,7 +749,14 @@ def post_charge(
     or as the system (imports, demo data), never typed by one person."""
     _authorize(actor, "ledger.manage")
     _refuse_own(actor, lot, "post_charge", request)
-    if kind not in (EntryKind.OTHER_CHARGE, EntryKind.LATE_FEE, EntryKind.RESALE_FEE):
+    if kind == EntryKind.LEGAL_COST:
+        # A collection cost (owner 2026-11-30): only a collection notice's
+        # mailing cost comes this way (ledger.collection_costs), and only
+        # under the board's cited rule; legal costs keep ledger/legal.py.
+        # Taking one back stays the board's (reverse_entry, D146).
+        if not collection_cost_citation.strip():
+            raise LedgerError("A collection cost needs the rule that allows it, with its citation.")
+    elif kind not in (EntryKind.OTHER_CHARGE, EntryKind.LATE_FEE, EntryKind.RESALE_FEE):
         raise LedgerError(term_text("Use the monthly {term} posting for the {term}."))
     if kind == EntryKind.LATE_FEE:
         _authorize(actor, "late_fee.post")  # a board decision, not the manager's

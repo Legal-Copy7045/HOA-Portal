@@ -714,3 +714,84 @@ def print_mail_choice(request):
             "price_rules": price_rules,
         },
     )
+
+
+# --- PostGrid's monthly bill (owner 2026-11-30) ------------------------------------------
+
+
+@login_required
+def postgrid_bill(request):
+    """ "PostGrid's monthly bill": enter PostGrid's bill total for a month; the
+    portal shows that month's estimates and enters the difference as one more
+    PostGrid invoice for the normal approval (comms/postgrid_trueup.py). Board
+    and manager; owners, the auditor and the sysadmin never see it."""
+    from comms import postgrid_trueup as trueup
+    from comms.models import PostGridTrueUp
+    from core.money import parse_cents
+    from core.scoping import system_access
+
+    user = request.user
+    if not (policy.can(user, "mail.print") and policy.can(user, "invoice.enter")):
+        raise Http404
+    today = timezone.localdate()
+    default_month = trueup.first_of(today.replace(day=1) - datetime.timedelta(days=1))
+    if request.method == "POST":
+        action = request.POST.get("action") or "record"
+        try:
+            if action == "reverse":
+                with system_access("postgrid true-up"):
+                    row = get_object_or_404(PostGridTrueUp, pk=_int(request.POST.get("row")) or 0)
+                trueup.reverse(
+                    row, reason=request.POST.get("reason", ""), actor=user, request=request
+                )
+                messages.success(request, f"{row.month:%B %Y} can be entered again.")
+            else:
+                raw = (request.POST.get("month") or "").strip()
+                try:
+                    month = datetime.date.fromisoformat(raw + "-01")
+                except ValueError as exc:
+                    raise trueup.TrueUpError("Choose the month of PostGrid's bill.") from exc
+                try:
+                    cents = parse_cents(request.POST.get("bill", ""))
+                except ValueError as exc:
+                    raise trueup.TrueUpError("Enter PostGrid's bill total, e.g. 41.25.") from exc
+                row = trueup.record(
+                    month=month,
+                    bill_cents=cents,
+                    bill_file=request.FILES.get("bill_file"),
+                    actor=user,
+                    request=request,
+                )
+                if row.invoice_id:
+                    messages.success(
+                        request,
+                        f"The difference, {format_cents(row.difference_cents)}, is entered as "
+                        "PostGrid's invoice for approval.",
+                    )
+                elif row.difference_cents < 0:
+                    messages.success(
+                        request,
+                        f"PostGrid billed {format_cents(-row.difference_cents)} less than the "
+                        "estimates: pay PostGrid's bill amount and correct the postage expense "
+                        "with an adjusting journal entry.",
+                    )
+                else:
+                    messages.success(request, "PostGrid's bill matches the estimates.")
+        except trueup.TrueUpError as exc:
+            messages.error(request, str(exc))
+        return redirect("postgrid_bill")
+    month_raw = request.GET.get("month") or f"{default_month:%Y-%m}"
+    try:
+        shown = datetime.date.fromisoformat(month_raw + "-01")
+    except ValueError:
+        shown = default_month
+    return render(
+        request,
+        "comms/postgrid_bill.html",
+        {
+            "month": shown,
+            "estimate_cents": trueup.estimated_cents(shown),
+            "rows": trueup.history(),
+            "this_month": f"{today:%Y-%m}",
+        },
+    )

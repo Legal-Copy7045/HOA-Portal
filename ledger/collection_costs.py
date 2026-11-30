@@ -8,13 +8,15 @@ board records ``collections.mailing_costs_chargeable`` = yes with its
 citation (Community settings, Collection policy).
 
 * ``charge(letter, amount_cents, how=..., mailing_id=..., actor=...)``: one
-  charge per letter, an ``other_charge`` on the case's account (the account
-  whose arrears the case is about, even after a sale) described "Mailing cost
-  of <notice> (<citation>)", through ``services.post_charge`` so the usual
+  charge per letter, a collection cost (``legal_cost``, "Collection costs and
+  attorney fees"; owner 2026-11-30, not an "other charge") on the case's
+  account (the account whose arrears the case is about, even after a sale)
+  described "Collection cost: mailing of <notice> (<citation>)", through
+  ``services.post_charge`` so the usual
   guards hold (``ledger.manage``: board or manager; never the person's own
-  home or account; not in a closed month). It reverses like any other charge
-  (D146). An append-only ``CollectionMailingCost`` row links the letter, the
-  mailing and the entry.
+  home or account; not in a closed month). It reverses like any collection
+  cost: a board decision (``legal.post_costs``, D146). An append-only
+  ``CollectionMailingCost`` row links the letter, the mailing and the entry.
 * ``how`` is "service" (the print-and-mail service's price for the letter's
   pieces, charged by the person who clicked Send, as part of that click) or
   "by_hand" (the postage a person entered for a notice the board mailed
@@ -62,7 +64,7 @@ def explanation() -> str:
 
 def description(letter, citation: str) -> str:
     kind = LetterKind(letter.kind).label if letter.kind in LetterKind.values else "notice"
-    return f"Mailing cost of {kind.lower()} ({citation})"[:200]
+    return f"Collection cost: mailing of {kind.lower()} ({citation})"[:200]
 
 
 def existing(letter) -> CollectionMailingCost | None:
@@ -93,10 +95,11 @@ def charge(letter, amount_cents: int, *, how: str, mailing_id=None, actor, reque
                 raise MailingCostError("This notice's mailing cost is already on the account.")
             entry = services.post_charge(
                 lot=lot,
-                kind=EntryKind.OTHER_CHARGE,
+                kind=EntryKind.LEGAL_COST,
                 amount_cents=amount_cents,
                 description=description(letter, citation),
                 account_id=account_id,
+                collection_cost_citation=citation,
                 actor=actor,
                 request=request,
             )

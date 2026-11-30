@@ -24,6 +24,7 @@ urlpatterns = [
     ),
     path("paper-mail/settings/", papermail_views.paper_mail_settings, name="paper_mail_settings"),
     path("paper-mail/service/", papermail_views.print_mail_choice, name="print_mail_choice"),
+    path("paper-mail/postgrid-bill/", papermail_views.postgrid_bill, name="postgrid_bill"),
     path("paper-mail/settings/test.pdf", papermail_views.paper_mail_test, name="paper_mail_test"),
     path("paper-mail/<int:pk>/", papermail_views.paper_mail_detail, name="paper_mail_detail"),
     path(

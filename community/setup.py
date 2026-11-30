@@ -263,12 +263,13 @@ STEPS: list[Step] = [
         "by post for owners who get no statement email (how often, and which homes), the "
         "weekly summary and text alerts. Also the print-and-mail service (PostGrid or "
         "DocuPost, compared on the Print and mail service page) that can mail paper letters "
-        "for you, and what each piece costs.",
+        "for you, what each piece costs, and PostGrid's monthly bill against the estimates.",
         groups=("Notices", "Print and mail service"),
         features=("sms", "push", "print_mail_service"),
         links=(
             ("Paper mail (paper statements)", "paper_mail", "mail.print"),
             ("Compare the print-and-mail services", "print_mail_choice", "mail.print"),
+            ("Enter PostGrid's monthly bill", "postgrid_bill", "invoice.enter"),
         ),
     ),
     Step(
