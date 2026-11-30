@@ -130,7 +130,7 @@ def _case_copy(w, lot=None, kind=LetterKind.FIRST):
         kind=EntryKind.OTHER_CHARGE,
         amount_cents=20000,
         description="Assessment share (test)",
-        actor=w["board"],
+        actor=SYSTEM,  # free-form charges: the system or a charge-back (D146)
     )
     case = services.open_case(lot=lot, actor=w["board"])
     letter = CollectionLetter.objects.create(

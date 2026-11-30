@@ -1288,3 +1288,33 @@ GROUP_NOTES["Print and mail service"] = (
     "published prices on 2026-11-30; record the prices on your PostGrid plan, citing the "
     "price list or your agreement, and compare with PostGrid's monthly bill."
 )
+
+
+# The print-and-mail service's prices and choice (D155): the vendor's terms, not law.
+_PRICE = "Not covered by the Act: {what}, from the service's published price list or the "
+for _key, _what, _example in (
+    (
+        "print_mail.letter_cents",
+        "the price of one letter",
+        "$1.25: PostGrid price list, 2026-11-30.",
+    ),
+    ("print_mail.extra_page_cents", "the price of each extra page", "$0.10: PostGrid price list."),
+    ("print_mail.certified_cents", "the certified mail fee", "$5.50: PostGrid price list."),
+    (
+        "print_mail.certified_receipt_cents",
+        "the return receipt fee",
+        "$3.75: PostGrid price list.",
+    ),
+    (
+        "print_mail.docupost_low_balance_cents",
+        "the balance below which the board is told to top up DocuPost",
+        "$25.00: Board decision on the print-and-mail service.",
+    ),
+):
+    GUIDES[_key] = Guide(BOARD, _PRICE.format(what=_what) + "association's agreement.", _example)
+GUIDES["print_mail.provider"] = Guide(
+    BOARD,
+    "Not covered by the Act. Which print-and-mail service sends the association's letters; the "
+    "official notice rules (who gets paper, certified mail) are the same whichever is used.",
+    "PostGrid: Board decision comparing the services, December 2026.",
+)

@@ -1089,6 +1089,20 @@ _LATER: dict[str, dict[str, str]] = {
     "operations.VendorProfile": {"tin_last4": LAST4, "tin_type": K},
     "operations.WorkOrderEstimate": {"note": TEXT},
     "operations.WorkOrderEstimateApproval": {"note": TEXT},
+    # Print and mail (D155), collection mailing costs, work order sends.
+    "comms.PostGridTrueUp": {"journal_problem": K, "reason": TEXT},
+    "comms.PrintMailState": {"last_failure": TEXT},
+    "comms.ProviderMailing": {"provider": K},
+    "comms.ProviderPiece": {
+        "copy": K,
+        "idempotency_key": K,
+        "mailing_class": K,
+        "order_id": REF,
+    },
+    "comms.ProviderPieceEvent": {"field": K, "tracking_number": REF, "value": TEXT},
+    "comms.ProviderSettlement": {"charge_problem": K},
+    "ledger.CollectionMailingCost": {"citation": K, "how": K},
+    "operations.WorkOrderSend": {"message_id": REF, "sent_by_role": K},
 }
 for _model, _fields in _LATER.items():
     FIELDS.setdefault(_model, {}).update(_fields)

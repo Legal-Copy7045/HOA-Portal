@@ -63,7 +63,7 @@ def w():
         amount_cents=15000,
         description="Assessment share (test)",
         posted_on=ago(40),
-        actor=board2,
+        actor=SYSTEM,  # free-form charges: the system or a charge-back (D146)
     )
     return {
         "board": board,

@@ -59,6 +59,14 @@ def _owner_choices():
     ]
 
 
+def _owned_homes():
+    """Homes with a current owner, by street address: a proxy is given to
+    "the owner at <address>" (D96)."""
+    with system_access("homes with owners"):
+        lot_ids = set(Ownership.objects.active().values_list("lot_id", flat=True))
+        return list(Lot.objects.filter(pk__in=lot_ids).order_by("street_address", "number"))
+
+
 @login_required
 def election_detail(request, pk):
     policy.require(request.user, "vote.view")
@@ -332,7 +340,7 @@ def proxy_grant(request, pk):
         from community import home_picker
 
         roles = policy.roles_for(request.user)
-        homes = [h for h in _owner_choices() if h.pk not in roles.owned_lot_ids]
+        homes = [h for h in _owned_homes() if h.pk not in roles.owned_lot_ids]
         try:
             home = home_picker.resolve(request.POST["holder_home"], homes)
         except home_picker.HomeNotFound as exc:
