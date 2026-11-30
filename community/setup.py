@@ -224,7 +224,7 @@ STEPS: list[Step] = [
         "and the association's vendor terms. Two board members approve every new vendor. "
         "Vendor tax forms: the W-9 comes with the form (or the board records one received by "
         "mail), with only the last 4 digits of the vendor's number; a vendor without one gets "
-        "a \"Request W-9\" item, and in January the 1099 list (threshold on the Dues step, "
+        'a "Request W-9" item, and in January the 1099 list (threshold on the Dues step, '
         "card payments and corporations left out) is on the Tax worksheet.",
         groups=("Vendors",),
         features=("vendor_onboarding",),
