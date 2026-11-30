@@ -2835,3 +2835,48 @@ def capital_contribution_problem(method: str, check_reference: str = "") -> str:
         except capital_contribution.ContributionError as exc:
             return str(exc)
     return ""
+# --- Paper statements (0.55) -------------------------------------------------------------
+
+
+@internal("ledger service")
+def paper_statement_paragraphs(lot: Lot, *, names: str, address: str) -> tuple[list, int]:
+    """One home's statement for a paper batch (comms.paper_statements): the
+    same statement as the email's PDF (letterhead, amount due, How to pay
+    with the mailing address, activity, tear-off slip), addressed to the
+    owners on that letter at the address it is mailed to."""
+    from ledger import letters
+
+    return letters.statement_paragraphs(lot, recipient=(names, address))
+
+
+@internal("ledger service")
+def homes_due_or_active(lot_ids, since: datetime.date) -> set[int]:
+    """Of ``lot_ids``, the homes whose current account has an amount due
+    now or any entry posted on or after ``since`` (paper statements' "only
+    homes with an amount due or activity" rule)."""
+    out = set()
+    with system_access("paper statement homes"):
+        for lot_id in lot_ids:
+            if balance(lot_id, account=CURRENT) > 0:
+                out.add(lot_id)
+                continue
+            if (
+                LedgerEntry.objects.filter(lot_id=lot_id, posted_on__gte=since)
+                .filter(account_q(lot_id, CURRENT))
+                .exists()
+            ):
+                out.add(lot_id)
+    return out
+
+
+@internal("ledger service")
+def month_charge_posted(year: int, month: int) -> bool:
+    """Whether the monthly charge for the month is posted on any home (a
+    paper statement batch waits for it, so the statement shows it), or
+    there is no monthly charge to post."""
+    if not rule("dues.monthly_cents"):
+        return True
+    with system_access("month charge posted"):
+        return LedgerEntry.objects.filter(
+            kind=EntryKind.ASSESSMENT, period=_period(year, month)
+        ).exists()

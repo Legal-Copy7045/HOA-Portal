@@ -258,3 +258,11 @@ def paper_homes_count(user) -> int | None:
     from comms import papermail
 
     return len({g["lot"].pk for g in papermail.who_gets_paper()})
+
+
+def paper_statements_for_lot(lot_id: int) -> list[dict]:
+    """Paper statement batches that included this home (0.55), for the
+    board's home account page; the caller checked access to that home."""
+    from comms import paper_statements
+
+    return paper_statements.for_lot(lot_id)

@@ -214,7 +214,9 @@ def _pay_online(lot: Lot):
     )
 
 
-def statement_paragraphs(lot: Lot, *, since=None, as_of=None) -> tuple[list, int]:
+def statement_paragraphs(
+    lot: Lot, *, since=None, as_of=None, recipient: tuple[str, str] | None = None
+) -> tuple[list, int]:
     """The statement page of the current owners' account (D33-acctfix-1: a
     former owner's entries and credit are never on it); returns (paragraphs,
     amount due).
@@ -235,6 +237,10 @@ def statement_paragraphs(lot: Lot, *, since=None, as_of=None) -> tuple[list, int
     owner_since = since
     since = since or datetime.date(2000, 1, 1)
     names, _salutation, address, account_number = _recipients(lot)
+    if recipient is not None:
+        # A paper statement (0.55) names the owners on that letter and the
+        # address it is mailed to.
+        names, address = recipient
     account = current_account_id(lot.pk)
     with system_access("statement entries"):
         mine = (
@@ -622,16 +628,109 @@ def former_statement_pdf(*, name: str, lot: Lot, account_number: str, start, end
     the period's entries with a running balance, the balance when they sold,
     and whom to ask. Built from ``ledger.services.period_statement``, the
     same figures My history shows; nothing from after the sale."""
+    return period_statement_pdf(
+        name=name,
+        lot=lot,
+        account_number=account_number,
+        start=start,
+        end=end,
+        statement=statement,
+    )
+
+
+def period_totals(statement) -> list[tuple[str, int]]:
+    """What a period statement adds up to (0.55, for taxes and escrow):
+    the charges by kind, payments received, credits and adjustments, and
+    reversals (corrections and returned payments), each a total in cents,
+    in a fixed order; kinds with nothing are left out."""
+    from community.terms import term_text
+    from ledger.models import EntryKind
+
+    order = [
+        (EntryKind.ASSESSMENT, term_text("Monthly {term}s")),
+        (EntryKind.SPECIAL_ASSESSMENT, "Special assessment installments"),
+        (EntryKind.LATE_FEE, "Late fees"),
+        (EntryKind.INTEREST, "Interest on overdue balances"),
+        (EntryKind.LEGAL_COST, "Collection costs and attorney fees"),
+        (EntryKind.RESALE_FEE, "Resale certificate fees"),
+        (EntryKind.OTHER_CHARGE, "Other charges"),
+        (EntryKind.REFUND, "Payments refunded to you"),
+        (EntryKind.PAYMENT, "Payments received"),
+        (EntryKind.CREDIT, "Credits and adjustments"),
+        (EntryKind.REVERSAL, "Reversals (corrections and returned payments)"),
+    ]
+    sums: dict[str, int] = {}
+    for e in statement.entries:
+        sums[e.kind] = sums.get(e.kind, 0) + e.amount_cents
+    out = [(label, sums.pop(kind)) for kind, label in order if sums.get(kind)]
+    rest = sum(sums.values())
+    if rest:
+        out.append(("Other entries", rest))
+    return out
+
+
+_TOTAL = "{:<56}{:>16}"
+
+
+def period_statement_pdf(
+    *,
+    name: str,
+    lot: Lot,
+    account_number: str,
+    start,
+    end,
+    statement,
+    totals: bool = False,
+    note: str = "",
+):
+    """An account statement for a period: the balance brought forward, the
+    period's entries with a running balance, the balance at its end and whom
+    to ask. With ``totals`` (owner statements for a chosen period or year,
+    0.55) a summary of the period comes first: charges by kind, payments,
+    credits and reversals. ``statement`` is an ``OwnerStatement`` already
+    limited to the reader's own account and period."""
     profile = CommunityProfile.get()
     paras: list = [*_statement_letterhead(profile), ("gap", "")]
+    paras += [("title", f"Account statement for {_short(start)} to {_short(end)}")]
+    if name:
+        paras.append(("normal", f"**{pdf.plain(name)}**"))
     paras += [
-        ("title", f"Account statement for {_short(start)} to {_short(end)}"),
-        ("normal", f"**{pdf.plain(name)}**"),
         (
             "normal",
             f"Account number **{pdf.plain(account_number)}**     "
             f"Home **{pdf.plain(_one_line(lot.legal_label))}**",
         ),
+    ]
+    if note:
+        paras.append(("note", pdf.plain(note)))
+    if totals:
+        paras += [
+            ("gap", ""),
+            ("subheading", "Summary for the period"),
+            ("rowhead", _TOTAL.format("", "Amount")),
+            (
+                "row",
+                _TOTAL.format(
+                    f"Balance on {_short(start)}", format_cents(statement.brought_forward)
+                ),
+            ),
+        ]
+        for label, cents in period_totals(statement):
+            shown = format_cents(-cents) if cents < 0 else format_cents(cents)
+            label = f"{label} (taken off)" if cents < 0 else f"{label} (added)"
+            paras.append(("row", _TOTAL.format(label[:55], shown)))
+        paras += [
+            (
+                "rowhead",
+                _TOTAL.format(f"Balance on {_short(end)}", format_cents(statement.balance)),
+            ),
+            (
+                "note",
+                "A balance below zero is a credit. Payments received counts every payment "
+                "recorded in the period; a returned payment shows under reversals.",
+            ),
+        ]
+    paras += [
         ("gap", ""),
         ("subheading", "Account activity"),
         (

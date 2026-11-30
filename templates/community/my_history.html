@@ -16,6 +16,7 @@
         </tbody>
       </table></div>
       {% if p.account %}<div class="form-actions"><a class="btn secondary" href="{% url 'my_history_statement_pdf' p.index %}">{% icon "download" %} Download statement (PDF)</a></div>{% endif %}
+      {% if p.account %}{% url 'my_history_statement_pdf' p.index as period_action %}{% include "ledger/_period_statement_form.html" with action=period_action years=p.period_years prefix=p.index limit_note="It covers only your own time as owner, up to your sale." %}{% endif %}
       {% if p.sold_balance or p.credit_owed %}<div class="small" data-testid="balance-questions"><p><strong>Questions about this balance?</strong> {% if questions.contact %}Contact the association: {{ questions.contact }}.{% else %}Write to the board at the address below.{% endif %}</p>
         {% if questions.remit_lines %}<p>Checks payable to <strong>{{ questions.payable_to }}</strong>, mailed to:</p><address>{% for line in questions.remit_lines %}{{ line }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</address>{% endif %}</div>{% endif %}
       {% include "ledger/_checks_to_you.html" with checks=p.checks show_address=True %}

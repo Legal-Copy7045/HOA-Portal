@@ -17,7 +17,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from comms import papermail
+from comms import paper_statements, papermail
 from comms.models import Mailing, MailingAudience, MailingKind, WindowStyle
 from community.home_picker import HomeField
 from core import policy
@@ -172,6 +172,7 @@ def paper_mail(request):
             "homes": _homes(request.user),
             "settings": papermail.settings(),
             "bounced": _bounced(),
+            "statements": paper_statements.status(),
         },
     )
 
@@ -184,6 +185,23 @@ def _bounced() -> list[dict]:
     if not bounces.feature_on():
         return []
     return [{"copy": c, "url": bounces.paper_url(c.lot)} for c in bounces.paper_copies_needed()]
+
+
+@login_required
+@require_POST
+def paper_mail_statements(request):
+    """Prepare this period's paper statements (0.55)."""
+    _require(request)
+    try:
+        mailing = paper_statements.prepare(actor=request.user, request=request)
+    except papermail.PaperMailError as exc:
+        messages.error(request, str(exc))
+        return redirect(reverse("paper_mail") + "#statements")
+    messages.success(
+        request,
+        f"Paper statements prepared: {mailing.letters_count} statement(s). Print them below.",
+    )
+    return redirect("paper_mail_detail", pk=mailing.pk)
 
 
 @login_required
@@ -267,7 +285,8 @@ def paper_mail_detail(request, pk):
 
     closing = papermail.closing_event(mailing)
     letters = papermail._letters(mailing)
-    first = papermail.rendered_text(mailing, letters[0]) if letters else None
+    statements = mailing.kind == MailingKind.STATEMENT
+    first = papermail.rendered_text(mailing, letters[0]) if letters and not statements else None
     meeting_title = (
         papermail.meeting_titles([mailing.meeting_id]).get(mailing.meeting_id)
         if mailing.meeting_id
@@ -293,6 +312,11 @@ def paper_mail_detail(request, pk):
             "settings": papermail.settings(),
             "pieces": MailPiece.objects.for_user(request.user).filter(mailing=mailing).count(),
             "today": timezone.localdate().isoformat(),
+            # Paper statements (0.55): the homes in the batch, not a letter.
+            "statement_letters": letters if statements else None,
+            "statement_period": paper_statements.label_of(mailing.statement_period)
+            if statements
+            else "",
         },
     )
 

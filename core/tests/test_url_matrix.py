@@ -625,6 +625,8 @@ PROTECTED = {
     # Paper mail (D55): board and manager only; owners get 403 everywhere.
     "paper_mail": ("GET", None),
     "paper_mail_new": ("POST", None),
+    # Paper statements (0.55): board and manager prepare the period's batch.
+    "paper_mail_statements": ("POST", None),
     "paper_mail_settings": ("POST", None),
     "paper_mail_test": ("GET", None),
     "paper_mail_detail": ("GET", "mailing"),

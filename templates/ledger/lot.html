@@ -25,6 +25,9 @@
     <div class="stat {% if balance > 0 %}tone-warning{% elif balance < 0 %}tone-success{% endif %}"><div class="label">Balance</div><div class="value">{{ balance|cents }}</div>{% if aging.credit %}<div class="hint">unapplied credit {{ aging.credit|cents }}</div>{% endif %}</div>
     {% for label, amount in aging_columns %}<div class="stat{% if amount and forloop.counter > 3 %} tone-danger{% endif %}"><div class="label">{{ label }}</div><div class="value">{{ amount|cents }}</div></div>{% endfor %}
   </div>
+  {% if paper_statements %}<section class="card" data-testid="paper-statements-log"><h2>Paper statements</h2>
+    <ul class="list">{% for p in paper_statements %}<li><span class="grow"><a href="{% url 'paper_mail_detail' p.mailing.pk %}">{{ p.label }}</a> <span class="small muted">prepared {{ p.prepared_on|short_date }}</span></span>{% if p.event.kind == "mailed" %}<span class="badge tone-success">Mailed {{ p.event.mailed_on|short_date }}</span>{% elif p.event %}<span class="badge">Not sent</span>{% else %}<span class="badge tone-warning">Not marked as mailed</span>{% endif %}</li>{% endfor %}</ul></section>{% endif %}
+  {% url 'lot_statement_pdf' lot.pk 'statement' as period_action %}{% include "ledger/_period_statement_form.html" with action=period_action years=period_years prefix="board" accounts=lot_accounts %}
   <section class="card">{% include "ledger/_open_charges.html" with open_charges=open_charges unapplied=aging.credit %}</section>
   {% if former_accounts %}<section class="card" data-testid="former-accounts"><h2>Former owners' accounts</h2>
     <p class="small muted">Money stays with the account it was posted under: a former owner's credit never pays the new owners' charges. Choose the account when recording a refund check or a late payment for it.</p>

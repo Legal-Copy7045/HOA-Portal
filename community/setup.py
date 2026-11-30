@@ -259,10 +259,12 @@ STEPS: list[Step] = [
     Step(
         "notices",
         "Statements and notices",
-        "How official notices reach owners, the monthly statement email, the weekly "
-        "summary and text alerts.",
+        "How official notices reach owners, the monthly statement email, paper statements "
+        "by post for owners who get no statement email (how often, and which homes), the "
+        "weekly summary and text alerts.",
         groups=("Notices",),
         features=("sms", "push"),
+        links=(("Paper mail (paper statements)", "paper_mail", "mail.print"),),
     ),
     Step(
         "arc",

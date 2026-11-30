@@ -593,7 +593,7 @@ _SPECS = [
         "how",
         "reversal_id",
     ),
-    _spec("ledger.statement_downloaded", "Statement downloaded", "lot_id"),
+    _spec("ledger.statement_downloaded", "Statement downloaded", "lot_id", "period"),
     # D42: one per account and month; counts only, never addresses.
     _spec(
         "ledger.statement_emailed",

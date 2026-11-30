@@ -1,0 +1,283 @@
+"""Paper statements (0.55): who gets paper and who gets email (never both
+unless asked), the period batch (frequency, only homes with an amount due
+or activity, once per period), the printable batch with its cover list, the
+paper mail log per home, My items, My profile and access. Synthetic data."""
+
+import datetime
+
+import pytest
+from django.urls import reverse
+from django.utils import timezone
+
+from audit.models import AuditEvent
+from comms import paper_statements, papermail
+from comms.models import Mailing, MailingKind
+from community import services as community
+from community.models import ContactProfile, Person, Role
+from community.tests.factories import LotFactory, PersonFactory, days_ago, make_member
+from core.policy import SYSTEM
+from core.scoping import system_access
+from core.tests.pdftext import pdf_text
+from ledger import services as ledger
+
+pytestmark = pytest.mark.django_db
+TODAY = timezone.localdate()
+
+
+def _profile(person, **fields):
+    with system_access("test"):
+        profile, _ = ContactProfile.objects.get_or_create(person=person)
+        for k, v in fields.items():
+            setattr(profile, k, v)
+        profile.save()
+    return profile
+
+
+def _person(user):
+    with system_access("t"):
+        return Person.objects.get(user=user)
+
+
+def _rule(key, value):
+    community.set_rule(key=key, value=value, citation="Board policy 1", actor=SYSTEM)
+
+
+def _charge(lot, cents, board, on=None):
+    ledger.post_charge(
+        lot=lot,
+        kind="other_charge",
+        amount_cents=cents,
+        description="Gate fob",
+        posted_on=on or TODAY,
+        actor=board,
+    )
+
+
+@pytest.fixture
+def w():
+    board = make_member(board=True)
+    manager = make_member(roles=[Role.MANAGER])
+    lots = [
+        LotFactory(street_address=f"{n} Example Lane\nAnytown, PA 19380") for n in (1, 2, 3, 4, 5)
+    ]
+    # 1: an owner with no login (never signs in) -> paper.
+    nologin = PersonFactory(display_name="Nora Nologin")
+    community.record_ownership(person=nologin, lot=lots[0], start_date=days_ago(100), actor=SYSTEM)
+    # 2: signs in, gets the email -> email only.
+    emailed = make_member(lots=[lots[1]])
+    # 3: signs in, unticked the email and chose post for notices -> paper.
+    post = make_member(lots=[lots[2]])
+    _profile(_person(post), statement_emails=False, electronic_notice_consent=False)
+    # 4: signs in, gets the email and asked for paper too -> both.
+    both = make_member(lots=[lots[3]])
+    _profile(_person(both), statement_paper=True)
+    # 5: signs in, unticked the email but agreed to email notices -> neither.
+    neither = make_member(lots=[lots[4]])
+    _profile(_person(neither), statement_emails=False, electronic_notice_consent=True)
+    for lot in lots:
+        _charge(lot, 2500, board)
+    return {
+        "board": board,
+        "manager": manager,
+        "lots": lots,
+        "emailed": emailed,
+        "post": post,
+        "both": both,
+    }
+
+
+def _homes(groups):
+    return {g["lot"].pk for g in groups}
+
+
+def test_who_gets_paper_and_who_gets_email(w):
+    from community.services import paper_statement_groups
+    from ledger.statement_email import recipients
+
+    lots = w["lots"]
+    assert _homes(paper_statement_groups()) == {lots[0].pk, lots[2].pk, lots[3].pk}
+    # The email is unchanged: home 2 and home 4 (both asked) get it.
+    from ledger.accounts import current_account_id
+
+    def emailed(lot):
+        with system_access("t"):
+            from community.models import Account
+
+            return bool(recipients(Account.objects.get(pk=current_account_id(lot.pk))))
+
+    assert [emailed(lot) for lot in lots] == [False, True, False, True, False]
+    # Never both unless asked: only home 4 is in both lists.
+    both = {lot.pk for lot in lots if emailed(lot)} & _homes(paper_statement_groups())
+    assert both == {lots[3].pk}
+
+
+def test_tenants_contacts_and_former_owners_never_get_paper(w):
+    from community.services import paper_statement_groups
+
+    with system_access("t"):
+        from community.models import Ownership
+
+        own = Ownership.objects.active().get(lot=w["lots"][0])
+    buyer = PersonFactory(display_name="Bo Buyer")
+    community.transfer_lot(lot=w["lots"][0], new_owners=[buyer], transfer_date=TODAY, actor=SYSTEM)
+    names = [n for g in paper_statement_groups() for n in g["names"]]
+    assert "Nora Nologin" not in names and "Bo Buyer" in names
+    assert own.person.display_name == "Nora Nologin"
+
+
+def test_off_by_default_and_no_my_item(w):
+    assert paper_statements.frequency() == "off"
+    assert paper_statements.status() is None
+    with pytest.raises(papermail.PaperMailError):
+        paper_statements.prepare(actor=w["board"])
+
+
+def test_periods_monthly_and_quarterly():
+    p = paper_statements.period_for(datetime.date(2026, 11, 30), "monthly")
+    assert p["key"] == "2026-11" and p["start"] == datetime.date(2026, 11, 1)
+    q = paper_statements.period_for(datetime.date(2026, 11, 30), "quarterly")
+    assert q["key"] == "2026-Q4" and q["end"] == datetime.date(2026, 12, 31)
+    assert paper_statements.label_of("2026-Q4") == "October to December 2026"
+    assert paper_statements.label_of("2026-11") == "November 2026"
+
+
+def test_batch_only_homes_with_due_or_activity(w):
+    _rule("statements.paper_frequency", "monthly")
+    lots = w["lots"]
+    # Home 1 pays in full, so it has no amount due, but the payment is activity.
+    ledger.record_payment(lot=lots[0], amount_cents=2500, received_on=TODAY, actor=w["board"])
+    mailing = paper_statements.prepare(actor=w["manager"])
+    assert mailing.kind == MailingKind.STATEMENT
+    assert mailing.statement_period == f"{TODAY:%Y-%m}"
+    assert {g["lot"] for g in mailing.groups} == {lots[0].pk, lots[2].pk, lots[3].pk}
+    assert AuditEvent.objects.filter(action="mailing.created", target_id=str(mailing.pk)).exists()
+
+
+def test_quiet_home_is_left_out_unless_the_rule_says_every_home(w):
+    _rule("statements.paper_frequency", "monthly")
+    quiet_lot = LotFactory(street_address="9 Quiet Court")
+    quiet = PersonFactory(display_name="Quinn Quiet")
+    community.record_ownership(person=quiet, lot=quiet_lot, start_date=days_ago(100), actor=SYSTEM)
+    period = paper_statements.current()
+    assert quiet_lot.pk not in _homes(paper_statements.recipients(period))
+    _rule("statements.paper_only_due_or_activity", "false")
+    assert quiet_lot.pk in _homes(paper_statements.recipients(period))
+
+
+def test_one_batch_per_period_unless_marked_not_sent(w):
+    _rule("statements.paper_frequency", "quarterly")
+    first = paper_statements.prepare(actor=w["board"])
+    with pytest.raises(papermail.PaperMailError, match="already prepared"):
+        paper_statements.prepare(actor=w["board"])
+    papermail.record_mailed(first, actor=w["board"], discard=True)
+    second = paper_statements.prepare(actor=w["board"])
+    assert second.pk != first.pk and second.statement_period == first.statement_period
+
+
+def test_owner_cannot_prepare(w):
+    from django.core.exceptions import PermissionDenied
+
+    _rule("statements.paper_frequency", "monthly")
+    with pytest.raises(PermissionDenied):
+        paper_statements.prepare(actor=w["emailed"])
+
+
+def test_batch_pdf_has_cover_list_and_each_statement(w, client):
+    _rule("statements.paper_frequency", "monthly")
+    from community.models import CommunityProfile
+
+    profile = CommunityProfile.get()
+    profile.remit_to = "PO Box 77\nAnytown, PA 19380"
+    profile.save()
+    mailing = paper_statements.prepare(actor=w["board"])
+    client.force_login(w["manager"])
+    response = client.get(reverse("paper_mail_letters", args=[mailing.pk]))
+    assert response.status_code == 200
+    text = pdf_text(response.content)
+    assert text.count("Account statement as of") == 3
+    assert f"Statements for {TODAY:%B %Y}" in text and "do not mail it" in text
+    assert "Nora Nologin" in text and "1 Example Lane" in text
+    assert "How to pay" in text and "PO Box 77" in text and "REMITTANCE SLIP" in text
+    # Home 2 gets the email only: no paper statement for it.
+    assert "2 Example Lane" not in text
+    assert AuditEvent.objects.filter(action="mailing.printed").exists()
+    # Duplex: every statement starts on a front side.
+    _data, pages = papermail.letters_pdf(mailing, duplex=True)
+    assert pages % 2 == 0
+    # The detail page lists the homes and offers envelopes and labels.
+    page = client.get(reverse("paper_mail_detail", args=[mailing.pk])).content.decode()
+    assert 'data-testid="statement-homes"' in page and "Cover list and statements" in page
+
+
+def test_paper_mail_log_per_home_and_mailed(w, client):
+    _rule("statements.paper_frequency", "monthly")
+    mailing = paper_statements.prepare(actor=w["board"])
+    papermail.record_mailed(mailing, actor=w["manager"], mailed_on=TODAY)
+    log = paper_statements.for_lot(w["lots"][0].pk)
+    assert [r["mailing"].pk for r in log] == [mailing.pk]
+    assert log[0]["event"].mailed_on == TODAY
+    assert paper_statements.for_lot(w["lots"][1].pk) == []
+    client.force_login(w["board"])
+    page = client.get(reverse("lot_ledger", args=[w["lots"][0].pk])).content.decode()
+    assert 'data-testid="paper-statements-log"' in page and "Mailed" in page
+
+
+def test_paper_mail_page_prepares_the_batch(w, client):
+    _rule("statements.paper_frequency", "monthly")
+    client.force_login(w["manager"])
+    page = client.get(reverse("paper_mail")).content.decode()
+    assert 'data-testid="paper-statements"' in page and "Prepare the statements for" in page
+    response = client.post(reverse("paper_mail_statements"))
+    mailing = Mailing.objects.unscoped("t").get(kind=MailingKind.STATEMENT)
+    assert response.status_code == 302
+    assert response["Location"] == reverse("paper_mail_detail", args=[mailing.pk])
+
+
+def test_owner_gets_403_on_the_prepare_url(w, client):
+    _rule("statements.paper_frequency", "monthly")
+    client.force_login(w["emailed"])
+    assert client.post(reverse("paper_mail_statements")).status_code == 403
+    assert not Mailing.objects.unscoped("t").filter(kind=MailingKind.STATEMENT).exists()
+
+
+def test_my_items_says_when_the_batch_is_due(w):
+    from core.my_items import items_for
+
+    _rule("statements.paper_frequency", "monthly")
+    titles = [i.title for i in items_for(w["manager"])]
+    assert any(t.startswith("Prepare the paper statements for") for t in titles)
+    paper_statements.prepare(actor=w["board"])
+    titles = [i.title for i in items_for(w["manager"])]
+    assert not any(t.startswith("Prepare the paper statements for") for t in titles)
+    owner_titles = [i.title for i in items_for(w["emailed"])]
+    assert not any("paper statements" in t for t in owner_titles)
+
+
+def test_my_item_waits_for_the_months_charge(w):
+    _rule("statements.paper_frequency", "monthly")
+    _rule("dues.monthly_cents", "4500")
+    assert paper_statements.due_item() is None  # no monthly charge posted yet
+    ledger.post_monthly_assessments(year=TODAY.year, month=TODAY.month, actor=w["board"])
+    assert paper_statements.due_item() is not None
+
+
+def test_my_profile_also_paper_for_owners_only(w, client):
+    client.force_login(w["emailed"])
+    page = client.get(reverse("my_profile")).content.decode()
+    assert "Also mail me a paper statement" in page
+    client.post(
+        reverse("my_profile"),
+        {
+            "section": "prefs",
+            "weekly_digest": "now",
+            "statement_emails": "on",
+            "statement_paper": "on",
+        },
+    )
+    with system_access("t"):
+        assert ContactProfile.objects.get(person=_person(w["emailed"])).statement_paper is True
+    not_owner = make_member()
+    client.force_login(not_owner)
+    assert (
+        "Also mail me a paper statement" not in client.get(reverse("my_profile")).content.decode()
+    )

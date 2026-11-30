@@ -451,6 +451,7 @@ class MailingKind(models.TextChoices):
     BUDGET = "budget", "Budget notice"
     LETTER = "letter", "Letter"
     TEMPLATE = "template", "Letter from Letters and certificates"
+    STATEMENT = "statement", "Paper statements"
 
 
 class MailingAudience(models.TextChoices):
@@ -473,6 +474,8 @@ class Mailing(ScopedAppendOnlyModel):
     budget_id = models.PositiveBigIntegerField(null=True, blank=True)
     budget_stage = models.CharField(max_length=10, blank=True)
     template_kind = models.CharField(max_length=10, blank=True)
+    # Paper statements (0.55): the statement period, "2026-11" or "2026-Q4".
+    statement_period = models.CharField(max_length=7, blank=True, default="", db_default="")
     # Meeting or budget facts as they were when the mailing was made.
     shared_values = models.JSONField(default=dict, blank=True)
     # [{"lot": id, "people": [person ids]}], one entry per letter.

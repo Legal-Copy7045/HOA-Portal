@@ -1,0 +1,16 @@
+{% load portal %}{# "Statement for..." (0.55): a calendar year, a fiscal year or a date range, as a PDF. Params: action, years, prefix (unique ids), accounts (board only). #}
+<details class="panel period-statement" data-testid="period-statement"><summary>Statement for…</summary><div class="panel-body">
+  <form method="get" action="{{ action }}" class="stack">
+    <p class="small muted">A statement for a whole year or the dates you choose, with what was charged, paid and credited in that time: for taxes, escrow, a refinance or a rental's books.{% if limit_note %} {{ limit_note }}{% endif %}</p>
+    <fieldset><legend>Period</legend>
+      <label class="choice" for="period-{{ prefix }}-year"><input id="period-{{ prefix }}-year" type="radio" name="period" value="year" checked> A calendar year (January to December)</label>
+      <label class="choice" for="period-{{ prefix }}-fiscal"><input id="period-{{ prefix }}-fiscal" type="radio" name="period" value="fiscal"> The association's fiscal year</label>
+      <label class="choice" for="period-{{ prefix }}-range"><input id="period-{{ prefix }}-range" type="radio" name="period" value="range"> From one date to another</label>
+    </fieldset>
+    <p><label for="period-{{ prefix }}-y">Year</label><select id="period-{{ prefix }}-y" name="year">{% for y in years %}<option value="{{ y }}">{{ y }}</option>{% endfor %}</select></p>
+    <div class="form-grid"><p><label for="period-{{ prefix }}-from">From (for a date range)</label><input id="period-{{ prefix }}-from" type="date" name="from"></p>
+      <p><label for="period-{{ prefix }}-to">To (for a date range)</label><input id="period-{{ prefix }}-to" type="date" name="to"></p></div>
+    {% if accounts %}<p><label for="period-{{ prefix }}-account">Account</label><select id="period-{{ prefix }}-account" name="account">{% for a in accounts %}<option value="{{ a.pk }}">Account {{ a.number }}{% if a.is_active %} (current owners){% else %} (former owners, {{ a.opened_on|date:"M j, Y" }} – {{ a.closed_on|date:"M j, Y" }}){% endif %}</option>{% endfor %}</select></p>{% endif %}
+    <div class="form-actions"><button type="submit" class="secondary">{% icon "download" %} Download statement (PDF)</button></div>
+  </form>
+</div></details>

@@ -21,7 +21,7 @@ from core.workflow import WorkflowError
 from documents import attachments
 from documents.attachments import pdf_response
 from ledger import accounts as ledger_accounts
-from ledger import allocation, services
+from ledger import allocation, period_statements, services
 from ledger.accounts import CURRENT
 from ledger.models import (
     Budget,
@@ -223,6 +223,7 @@ def render_my_account(request, *, lot_id=None, option="", **state):
                 ),
                 "unapplied": allocation.unapplied_credit(lot.pk, account=CURRENT),
                 "statement": statement,
+                "period_years": period_statements.years(since or _account_opened(lot.pk)),
                 "rows": services.statement_rows(statement),
                 # Charge-backs on the statement, with their rule (0.54.0).
                 "chargebacks": _chargebacks_on(request.user, statement),
@@ -321,6 +322,17 @@ def my_statement_pdf(request, lot_id):
     if lot_id not in policy.roles_for(request.user).account_lot_ids:
         raise Http404
     lot = get_object_or_404(Lot.objects.for_user(request.user), pk=lot_id)
+    since = _ownership_start(request.user, lot.pk)
+    if request.GET.get("period"):
+        # "Statement for..." (0.55): today's account, from this owner's
+        # ownership start to today, whatever dates were asked for.
+        return _period_statement(
+            request,
+            lot,
+            ledger_accounts.current_account_id(lot.pk),
+            lo=since or _account_opened(lot.pk),
+            back=reverse("my_account"),
+        )
     record_event(
         "ledger.statement_downloaded",
         request=request,
@@ -329,9 +341,35 @@ def my_statement_pdf(request, lot_id):
         metadata={"lot_id": lot.pk},
     )
     return pdf_response(
-        services.statement_pdf(lot, since=_ownership_start(request.user, lot.pk)),
+        services.statement_pdf(lot, since=since),
         f"statement-lot-{lot.number}.pdf",
     )
+
+
+def _account_opened(lot_id: int):
+    """When today's account of the home opened (an authorized contact has
+    no ownership start of their own)."""
+    from community.models import Account
+    from core.scoping import system_access
+
+    with system_access("period statement account"):
+        return (
+            Account.objects.filter(pk=ledger_accounts.current_account_id(lot_id))
+            .values_list("opened_on", flat=True)
+            .first()
+        )
+
+
+def _paper_statements(user, lot_id: int) -> list[dict]:
+    if not policy.can(user, "mail.print"):
+        return []
+    from comms.services import paper_statements_for_lot
+
+    return paper_statements_for_lot(lot_id)
+
+
+def _period_statement(request, lot, account_id, *, lo, hi=None, back: str):
+    return period_statements.download(request, lot, account_id, lo=lo, hi=hi, back=back)
 
 
 # --- Board ledger ----------------------------------------------------------------------------
@@ -513,6 +551,11 @@ def lot_ledger(request, pk):
             and len(lot_accounts) > 1
             and not own,
             "lot_accounts": lot_accounts,
+            "period_years": period_statements.years(
+                min((a.opened_on for a in lot_accounts), default=None)
+            ),
+            # Paper statements mailed to this home (0.55, the paper mail log).
+            "paper_statements": _paper_statements(request.user, lot.pk),
             "open_charges": open_charges,
             # Former owners' accounts with money still owed either way.
             "former_accounts": [a for a in lot_accounts if not a.is_active and a.balance_cents],
@@ -837,6 +880,17 @@ def record_payments(request):
 def lot_statement_pdf(request, pk, kind):
     _finance(request)
     lot = get_object_or_404(Lot.objects.for_user(request.user), pk=pk)
+    if kind == "statement" and request.GET.get("period"):
+        # The board's "Statement for..." (0.55): any of this home's accounts
+        # (today's by default), any dates up to today.
+        account_id = request.GET.get("account") or ledger_accounts.current_account_id(lot.pk)
+        try:
+            account_id = int(account_id)
+        except (TypeError, ValueError):
+            raise Http404 from None
+        return _period_statement(
+            request, lot, account_id, lo=None, back=reverse("lot_ledger", args=[lot.pk])
+        )
     record_event(
         "ledger.statement_downloaded",
         request=request,

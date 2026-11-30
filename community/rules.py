@@ -448,6 +448,38 @@ REGISTRY: dict[str, RuleSpec] = {
             "answered see a to-do. Official notices are always emailed only to owners who "
             "agreed; everyone else gets paper. Turning this off only stops asking.",
         ),
+        # Paper statements (0.55): owners who never sign in, or who chose paper
+        # for official notices, get their periodic statement by post.
+        RuleSpec(
+            "statements.paper_frequency",
+            "Mail paper statements to owners who get no statement email",
+            TEXT,
+            "off",
+            "Notices",
+            "Owners on the deed with no portal login, or who chose post for official notices "
+            "and do not get the statement email, get their statement on paper; so does an owner "
+            'who ticked "Also mail me a paper statement" on My profile. The board or manager '
+            "prepares the batch on Paper mail (My items says when), prints and mails it. Owners "
+            "who get the email never also get paper unless they asked for both.",
+            choices=(
+                ("off", "Off: no paper statements"),
+                ("monthly", "Every month"),
+                ("quarterly", "Every quarter (January, April, July, October)"),
+            ),
+        ),
+        RuleSpec(
+            "statements.paper_only_due_or_activity",
+            "Which homes get a paper statement",
+            BOOL,
+            "true",
+            "Notices",
+            "Yes: only homes with an amount due or with activity on their account in the "
+            "statement period. No: every home whose owners get paper.",
+            bool_labels=(
+                "Only homes with an amount due or activity in the period",
+                "Every home whose owners get paper",
+            ),
+        ),
         # Automatic payments (D47, replacing D46's percent ceiling): a review
         # limit, not a fee.
         RuleSpec(

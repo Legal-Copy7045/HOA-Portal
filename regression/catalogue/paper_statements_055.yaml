@@ -1,0 +1,9 @@
+# Paper statements and owner statements for a chosen period (0.55, finance review M3 and M7). `match` runs over "<stage>:<check>".
+- feature: "Paper statements: owners on the deed who get no statement email and never sign in (no login) or chose post for official notices get their monthly or quarterly statement by post (rule statements.paper_frequency, off by default); an owner who gets the email gets paper too only if they ticked Also mail me a paper statement on My profile (never both unless asked); tenants, contacts and former owners never; only homes with an amount due or activity in the period (rule statements.paper_only_due_or_activity); the batch is an append-only Paper mail mailing per period (once, unless marked not sent), printed as one PDF with a cover list and each home's statement (letterhead, How to pay with the mailing address, tear-off slip), envelopes and labels as usual, marked mailed; My items says when it is due (after the period's first monthly charge); the board's home account page lists the batches that included the home; board and manager only, owners refused; setup wizard Statements and notices"
+  since: "0.55"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_paper_statements\\.py::test_"]
+- feature: "Statement for a chosen period: on My account a date range, a calendar year or a fiscal year as a PDF with a summary (charges by kind, payments, credits, reversals, balances at start and end), cut to the owner's own ownership and never after today; former owners on My history for their own period only (nothing of the buyer's); the board for any home it may see, any of the home's accounts; another home is not found; audited"
+  since: "0.55"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_period_statements\\.py::test_"]

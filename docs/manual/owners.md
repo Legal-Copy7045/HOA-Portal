@@ -42,7 +42,7 @@ You see only the entries that apply to you and that the board has switched on. T
 
 **Where:** Pay and account → **My account**.
 
-- **Balance**, **Charges**, **Payments**, **Upcoming charges** and the **Statement** (PDF). A monthly statement email comes once a month (untick it on My profile). Online payments read "Online payment (credit card)", "(debit card)" or "(bank account)"; checks read their check number.
+- **Balance**, **Charges**, **Payments**, **Upcoming charges** and the **Statement** (PDF). A monthly statement email comes once a month (untick it on My profile). **Statement for…** gives a PDF for a whole year (calendar or the association's fiscal year) or the dates you choose, with what was charged, paid and credited in that time, for taxes, escrow or a refinance; it covers only your own time as owner. If you never sign in, or chose post for official notices and do not get the statement email, the association mails your statement; to get a paper statement as well as the email, tick **Also mail me a paper statement** on My profile. Online payments read "Online payment (credit card)", "(debit card)" or "(bank account)"; checks read their check number.
 - **How to pay**: by check, payable and mailed to the address shown (write your address on the check), or online.
 - **Make a payment** (when the board has switched online payments on) has up to three buttons: **Make a one-time payment**, and, when automatic payments are on, **Set up monthly auto-pay** and **Set up annual auto-pay** (once set up, the button says whether it is on or paused).
 - **Make a one-time payment**: type an amount (up to what is due, or up to a year of assessments ahead less any credit you already have; the extra is credit for future charges), or open **Pay only some charges** and tick them; **Continue**; then choose the method:
@@ -54,7 +54,7 @@ You see only the entries that apply to you and that the board has switched on. T
 - **Monthly auto-pay** or **Annual auto-pay** (when switched on): each monthly assessment on its due day, or twelve months once a year in a month you choose, from a bank account (no fee) or a card. Setting it up asks you to confirm it's you first. Only the assessment is charged, never late fees. A charge above the board's review amount waits for a board member's approval. **Turn off automatic payments** stops future charges.
 - **Payment plan**: if the board prepared one, agree to it here.
 - **Selling your home?** **Request a resale certificate** (owners on the deed only).
-- **Former owners** keep a read-only **My history** with their own records from their ownership period.
+- **Former owners** keep a read-only **My history** with their own records from their ownership period. **Statement for…** there gives a statement for a year or dates within that period only.
 
 ## Requests
 

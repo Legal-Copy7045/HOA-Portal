@@ -1720,6 +1720,7 @@ def update_my_profile(
     weekly_digest: bool | None = None,
     statement_emails: bool | None = None,
     board_email_mode: str | None = None,
+    statement_paper: bool | None = None,
     request: HttpRequest | None = None,
 ):
     """Anyone with a linked Person edits only their own profile: the
@@ -1739,19 +1740,30 @@ def update_my_profile(
         raise CommunityError("Choose immediately, a daily digest or a weekly digest.")
     if board_email_mode is not None and not has_board_work(user):
         raise CommunityError("Board email choices are for board members and staff.")
-    if weekly_digest is not None or statement_emails is not None or board_email_mode is not None:
+    if (
+        weekly_digest is not None
+        or statement_emails is not None
+        or board_email_mode is not None
+        or statement_paper is not None
+    ):
         # Statement emails and the weekly digest decide what reaches the
         # owner's inbox: locked after an account recovery too (D87).
         with system_access("email choices before the lock check"):
             current = (
                 ContactProfile.objects.filter(person__user=user)
-                .values("weekly_digest", "statement_emails", "board_email_mode")
+                .values("weekly_digest", "statement_emails", "board_email_mode", "statement_paper")
                 .first()
-            ) or {"weekly_digest": False, "statement_emails": True, "board_email_mode": "now"}
+            ) or {
+                "weekly_digest": False,
+                "statement_emails": True,
+                "board_email_mode": "now",
+                "statement_paper": False,
+            }
         if (
             (weekly_digest is not None and weekly_digest != current["weekly_digest"])
             or (statement_emails is not None and statement_emails != current["statement_emails"])
             or (board_email_mode is not None and board_email_mode != current["board_email_mode"])
+            or (statement_paper is not None and statement_paper != current["statement_paper"])
         ):
             _refuse_if_locked(user, "email choices")
 
@@ -1781,6 +1793,8 @@ def update_my_profile(
             profile.statement_emails = statement_emails
         if board_email_mode is not None:
             profile.board_email_mode = board_email_mode
+        if statement_paper is not None:
+            profile.statement_paper = statement_paper
         profile.save()
         _audit(
             "profile.updated",
@@ -2601,6 +2615,65 @@ def paper_mail_letters(groups: list[dict]) -> list[dict]:
                 "account_number": str(numbers.get(lot.pk) or ""),
             }
         )
+    return out
+
+
+def statement_by_post(person, profile) -> bool:
+    """Whether an owner on the deed gets the periodic statement on paper
+    (0.55). The statement email is unchanged: it goes to owners with an
+    active login who did not untick it (ledger.statement_email). Paper goes
+    to an owner who gets no statement email and either has no portal login
+    (never signs in) or chose post for official notices (D44); an owner who
+    gets the email gets paper too only when they ticked "Also mail me a
+    paper statement" on My profile. Never both unless asked."""
+    if profile is not None and profile.statement_paper:
+        return True
+    user = person.user if person.user_id else None
+    has_login = bool(user is not None and user.is_active and user.email)
+    emailed = has_login and (profile is None or profile.statement_emails)
+    if emailed:
+        return False
+    consent = bool(profile is not None and profile.electronic_notice_consent)
+    return not has_login or not consent
+
+
+def paper_statement_groups(lot_ids=None) -> list[dict]:
+    """Who gets a paper statement now: one letter per home and postal
+    address, like paper_mail_groups, for the owners on the deed that
+    ``statement_by_post`` picks (tenants, contacts and former owners never).
+    ``lot_ids`` limits it to those homes. Internal: the caller checks
+    ``mail.print``. Returns dicts with lot, people (ids), names, address."""
+    from community.models import ContactProfile
+
+    with system_access("paper statement recipients"):
+        ownerships = Ownership.objects.active().select_related("person", "person__user", "lot")
+        if lot_ids is not None:
+            ownerships = ownerships.filter(lot_id__in=list(lot_ids))
+        ownerships = list(ownerships.order_by("lot_id", "start_date", "pk"))
+        profiles = {
+            p.person_id: p
+            for p in ContactProfile.objects.filter(person_id__in={o.person_id for o in ownerships})
+        }
+    groups: dict[tuple, dict] = {}
+    seen: set[tuple[int, int]] = set()
+    for own in ownerships:
+        person, lot = own.person, own.lot
+        if (lot.pk, person.pk) in seen:
+            continue
+        seen.add((lot.pk, person.pk))
+        if not statement_by_post(person, profiles.get(person.pk)):
+            continue
+        address, _source = postal_address(person, lot)
+        key = (lot.pk, _address_key(address))
+        group = groups.setdefault(
+            key, {"lot": lot, "people": [], "names": [], "address": address.strip()}
+        )
+        group["people"].append(person.pk)
+        group["names"].append(person.display_name)
+    out = list(groups.values())
+    out.sort(key=lambda g: (g["lot"].sort_key, g["names"]))
+    for g in out:
+        g["owner_names"] = _names(g["names"])
     return out
 
 

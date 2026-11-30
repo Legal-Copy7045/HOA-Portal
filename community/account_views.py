@@ -504,6 +504,25 @@ def my_history_statement_pdf(request, index):
         raise Http404
     with system_access("former owner's own name"):
         person = Person.objects.filter(pk=roles.person_id).first()
+    if request.GET.get("period"):
+        # "Statement for..." (0.55): their own period's account, from their
+        # start to the day before the sale; on a dormant account (nobody
+        # else on it) later entries such as a refund of their credit too.
+        import datetime
+
+        from ledger import period_statements
+
+        dormant = not period["account"].is_active
+        hi = None if dormant or end is None else end - datetime.timedelta(days=1)
+        return period_statements.download(
+            request,
+            period["lot"],
+            period["account"].pk,
+            lo=start,
+            hi=hi,
+            back=reverse("my_history"),
+            name=person.display_name if person else "",
+        )
     record_event(
         "ledger.statement_downloaded",
         request=request,
@@ -528,12 +547,18 @@ def my_history_statement_pdf(request, index):
 def my_history(request):
     """Former owners: their own records from their time, read-only."""
     policy.require(request.user, "history.view_own")
+    from django.utils import timezone
+
     from arc.models import ArcRequest
     from compliance.models import Violation
+    from ledger import period_statements
     from ledger.disbursements import checks_for_account
     from ledger.letters import balance_questions
     from ledger.models import ResaleRequest
     from ledger.services import statement_rows
+
+    def dormant_of(period) -> bool:
+        return period["account"] is not None and not period["account"].is_active
 
     roles = policy.roles_for(request.user)
     periods = []
@@ -541,6 +566,11 @@ def my_history(request):
         period = _former_period(roles, lot_id, start, end)
         period["index"] = index
         period["rows"] = statement_rows(period["statement"])
+        # "Statement for..." (0.55): the years of their own time only.
+        last = (end or timezone.localdate()).year if not dormant_of(period) else None
+        period["period_years"] = [
+            y for y in period_statements.years(start) if last is None or y <= last
+        ]
         # Refund checks written to them for this period (D52). An account
         # that stays open (a co-owner removed by a deed change) shows only
         # checks from before they left, like its statement (D87).

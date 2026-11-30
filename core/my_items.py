@@ -1393,6 +1393,20 @@ def _paper_mail_items() -> list[Item]:
                 "warning",
             )
         )
+    # Paper statements (0.55): this period's batch is due and not prepared.
+    from comms import paper_statements
+
+    due = paper_statements.due_item()
+    if due is not None:
+        out.append(
+            Item(
+                "Paper mail",
+                f"Prepare the paper statements for {due['label']}",
+                "Owners who get no statement email get theirs by post",
+                reverse("paper_mail") + "#statements",
+                "warning",
+            )
+        )
     out.extend(_usps_missing_items())
     # Official notices that bounced (D74): a paper copy is needed.
     from comms.bounces import paper_items

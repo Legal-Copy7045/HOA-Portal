@@ -6,6 +6,11 @@ urlpatterns = [
     # Paper mail (D55): board and manager only.
     path("paper-mail/", papermail_views.paper_mail, name="paper_mail"),
     path("paper-mail/new/", papermail_views.paper_mail_new, name="paper_mail_new"),
+    path(
+        "paper-mail/statements/",
+        papermail_views.paper_mail_statements,
+        name="paper_mail_statements",
+    ),
     # Bounced email (D74): a bounced official notice's paper copy went another way.
     path(
         "paper-mail/bounced/<int:pk>/sent/",
