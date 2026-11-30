@@ -570,7 +570,8 @@ def test_1099_table_scrolls_on_phones(client, w):
     InvoicePayment.objects.create(
         invoice=invoice, paid_on=TODAY, method="check", amount_cents=250000, recorded_by=w["board"]
     )
-    client.force_login(w["board"])
+    # The manager has no Tax worksheet, so the table is on Accounting (U15).
+    client.force_login(w["manager"])
     page = client.get(reverse("accounting") + f"?year={TODAY.year}").content.decode()
     section = page.split("<h2>1099 worksheet</h2>")[1]
     assert '<div class="table-wrap"><table class="stack-sm">' in section and "Mow Co" in section
