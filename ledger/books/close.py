@@ -83,17 +83,24 @@ class Check:
     items: list[Item] = field(default_factory=list)
     skipped: str = ""
     help: str = ""
+    # Finance review U2: a check that needs the books set up, while they are
+    # not, reads "Not started" (neutral) instead of a green OK.
+    pending: str = ""
 
     @property
     def open_items(self) -> list[Item]:
         return [i for i in self.items if not i.accepted]
 
     @property
+    def open_total(self) -> int:
+        return sum(i.amount_cents for i in self.open_items)
+
+    @property
     def status(self) -> str:
         if self.skipped:
             return "skip"
         if not self.open_items:
-            return "pass"
+            return "pending" if self.pending else "pass"
         return "fail" if self.blocking else "warn"
 
     def as_json(self) -> dict:
@@ -175,6 +182,16 @@ def note_accepted(note: ExceptionNote | None) -> bool:
     if not note.needs_agreement:
         return True
     return ExceptionAgreement.objects.filter(note=note).exists()
+
+
+def waived_late_fee_lots(period: str) -> set[int]:
+    """Lot ids whose late fee for the month was waived on Month close (U1:
+    "Post all" leaves them out)."""
+    return {
+        int(item[4:])
+        for (check, item), note in _notes(period).items()
+        if check == "late_fees" and item.startswith("lot:") and note_accepted(note)
+    }
 
 
 def _explain(check: Check, notes: dict) -> Check:
@@ -954,7 +971,33 @@ def evaluate_month(key: str) -> Evaluation:
         _journal_check(start, end),
     ]
     checks = [_explain(c, notes) for c in checks]
+    _mark_waiting_for_setup(checks)
     return Evaluation(PeriodKind.MONTH, key, start, end, checks, standing.get(key), recs)
+
+
+# The checks that read the books (bank accounts, coded lines, fund cash): with
+# nothing set up they have nothing to find, which is not the same as "OK".
+NEEDS_BOOKS = frozenset(
+    {
+        "bank_lines",
+        "bank_balance",
+        "reconciliation",
+        "transfers",
+        "funds",
+        "stale_checks",
+        "reserve_contribution",
+    }
+)
+NOT_STARTED = "Not checked yet: set up the books first."
+
+
+def _mark_waiting_for_setup(checks: list[Check]) -> None:
+    setup = next((c for c in checks if c.key == "setup"), None)
+    if setup is None or not setup.open_items:
+        return
+    for c in checks:
+        if c.key in NEEDS_BOOKS and not c.skipped and not c.open_items:
+            c.pending = NOT_STARTED
 
 
 # --- The year checks ----------------------------------------------------------------------------

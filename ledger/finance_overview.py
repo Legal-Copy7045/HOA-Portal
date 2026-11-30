@@ -136,7 +136,8 @@ def _reserve_plan(ctx) -> str:
     snap = ReserveStudySnapshot.objects.order_by("-adopted_on", "-id").first()
     if snap is None:
         return "No plan adopted yet."
-    funded = "" if snap.percent_funded is None else f", {snap.percent_funded}% funded"
+    # U14: the snapshot at adoption, not today's figure (owners see "today").
+    funded = "" if snap.percent_funded is None else f", {snap.percent_funded}% funded then"
     return f"Adopted {snap.adopted_on:%b %-d, %Y}{funded}."
 
 
@@ -225,9 +226,25 @@ def _year_end(ctx) -> str:
 
 
 def _tax(ctx) -> str:
+    """Finance review U12: the next 1120-H due date, never a passed one. From
+    Recurring deadlines when the filing is there (filed, overdue or due);
+    otherwise the first due date still ahead."""
     from ledger.books import periods, tax
+    from operations.models import ComplianceItem
 
+    item = ComplianceItem.objects.filter(title=tax.DEADLINES[0][0], active=True).first()
+    if item is not None:
+        if item.due_on < ctx.today:
+            return f"Form 1120-H was due {item.due_on:%b %-d, %Y}: not marked filed."
+        if item.last_done_on:
+            return (
+                f"Form 1120-H filed {item.last_done_on:%b %-d, %Y}; "
+                f"next due {item.due_on:%b %-d, %Y}."
+            )
+        return f"Form 1120-H due {item.due_on:%b %-d, %Y}."
     year = periods.fiscal_year_of(ctx.today) - 1
+    if tax.filing_due(year) < ctx.today:
+        year += 1
     return f"Form 1120-H for fiscal year {year} due {tax.filing_due(year):%b %-d, %Y}."
 
 

@@ -7,6 +7,7 @@ reconciliation's evidence, the account named at the top."""
 from __future__ import annotations
 
 import datetime
+import re
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -101,7 +102,7 @@ def test_upload_from_the_reconcile_page_and_back(client, w):
     assert (
         'value="1438.00"' in html and "Filled in from the uploaded statement (october.csv" in html
     )
-    assert f'name="deposits" value="{w["deposit"].pk}" checked' in html
+    assert re.search(rf'name="deposits" value="{w["deposit"].pk}"[^>]* checked', html)
     assert f'name="statement_import" value="{imp.pk}"' in html
     client.post(
         reverse("reconcile"),

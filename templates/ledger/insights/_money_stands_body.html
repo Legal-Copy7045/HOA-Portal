@@ -7,7 +7,7 @@
   <section aria-labelledby="tiles-h"><h2 id="tiles-h" class="sr-only">Headline figures</h2>
     <div class="grid grid-3">
       <div class="stat"><div class="label">Operating cash</div><div class="value">{{ funds.operating|cents }}</div><div class="hint">{% if past %}End of FY{{ fiscal_year }} ({{ funds.as_of|date:"F Y" }}){% if funds_source == "historic" %}, unaudited{% endif %}{% elif funds.closed %}End of {{ funds.as_of|date:"F Y" }}{% else %}As of {{ funds.as_of|date:"M j" }}, not closed{% endif %}</div></div>
-      <div class="stat"><div class="label">Reserve fund</div><div class="value">{{ funds.reserve|cents }}</div><div class="hint">{% if past %}At the end of FY{{ fiscal_year }}{% if funds_source == "historic" %}, unaudited{% endif %}{% elif funds.percent_funded is not None %}{{ funds.percent_funded }}% of the plan's target{% else %}Saved for big replacements{% endif %}</div></div>
+      <div class="stat"><div class="label">Reserve fund</div><div class="value">{{ funds.reserve|cents }}</div><div class="hint">{% if past %}At the end of FY{{ fiscal_year }}{% if funds_source == "historic" %}, unaudited{% endif %}{% elif funds.percent_funded is not None %}{{ funds.percent_funded }}% of the plan's target today{% else %}Saved for big replacements{% endif %}</div></div>
       {% include "ledger/insights/_working.html" with links=False %}
     </div>
   </section>

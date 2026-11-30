@@ -500,3 +500,82 @@ portalButtonConfirm();
     sync();
   });
 })();
+
+// Finance review U4 and U5: ticked amounts added up as you tick.
+//   <div data-tick-sum> holds checkboxes with data-cents, a [data-tick-total]
+//   that reads "N ticked, $X" and a <button data-tick-all> that ticks or
+//   unticks them all.
+//   <form data-reconcile data-book="cents">: the statement's ending balance
+//   [data-statement-balance], unticked data-side="in" items added and
+//   data-side="out" ones taken away, less the book balance, shown in
+//   [data-difference]. The server works out the same on "Check the difference"
+//   and on recording, so this only saves a round trip.
+(function () {
+  "use strict";
+  function money(cents) {
+    var sign = cents < 0 ? "-" : "";
+    cents = Math.abs(cents);
+    var dollars = Math.floor(cents / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    var rest = cents % 100;
+    return sign + "$" + dollars + "." + (rest < 10 ? "0" : "") + rest;
+  }
+  function parse(text) {
+    var t = (text || "").replace(/[$,\s]/g, "");
+    if (!/^-?\d+(\.\d{0,2})?$/.test(t)) return null;
+    var neg = t.charAt(0) === "-";
+    if (neg) t = t.slice(1);
+    var parts = t.split(".");
+    var cents = parseInt(parts[0], 10) * 100 + (parts[1] ? parseInt((parts[1] + "0").slice(0, 2), 10) : 0);
+    return neg ? -cents : cents;
+  }
+  Array.prototype.forEach.call(document.querySelectorAll("[data-tick-sum]"), function (box) {
+    var boxes = box.querySelectorAll("input[type=checkbox][data-cents]");
+    var out = box.querySelector("[data-tick-total]");
+    var all = box.querySelector("[data-tick-all]");
+    function update() {
+      var n = 0, sum = 0;
+      Array.prototype.forEach.call(boxes, function (b) {
+        if (b.checked) { n += 1; sum += parseInt(b.getAttribute("data-cents"), 10) || 0; }
+      });
+      if (out) out.textContent = n + " ticked, " + money(sum);
+      if (all) all.textContent = n === boxes.length ? "Untick all" : "Select all";
+    }
+    if (all) {
+      all.hidden = false;
+      all.addEventListener("click", function (e) {
+        e.preventDefault();
+        var tick = box.querySelectorAll("input[type=checkbox][data-cents]:checked").length !== boxes.length;
+        Array.prototype.forEach.call(boxes, function (b) { b.checked = tick; });
+        update();
+      });
+    }
+    box.addEventListener("change", update);
+    update();
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("form[data-reconcile]"), function (form) {
+    var book = parseInt(form.getAttribute("data-book"), 10) || 0;
+    var input = form.querySelector("[data-statement-balance]");
+    var shown = form.querySelector("[data-difference]");
+    var note = form.querySelector("[data-difference-note]");
+    function update() {
+      var balance = parse(input && input.value);
+      if (balance === null) {
+        shown.textContent = "enter the ending balance";
+        if (note) note.textContent = "";
+        return;
+      }
+      var diff = balance - book;
+      Array.prototype.forEach.call(form.querySelectorAll("input[type=checkbox][data-cents]"), function (b) {
+        if (b.checked) return;
+        var c = parseInt(b.getAttribute("data-cents"), 10) || 0;
+        diff += b.getAttribute("data-side") === "in" ? c : -c;
+      });
+      shown.textContent = money(diff);
+      if (note) note.textContent = diff === 0 ? "it balances" : "does not balance yet";
+    }
+    if (!shown) return;
+    form.addEventListener("change", update);
+    if (input) input.addEventListener("input", update);
+    update();
+  });
+})();

@@ -1193,6 +1193,41 @@ def owner_open_charges(charges) -> list:
     return out
 
 
+# Finance review U13: what an amount due is made of, by kind of charge.
+_DUE_PARTS = [
+    (EntryKind.ASSESSMENT, "{terms}"),
+    (EntryKind.SPECIAL_ASSESSMENT, "special assessment installments"),
+    (EntryKind.LATE_FEE, "late fees"),
+    (EntryKind.INTEREST, "interest"),
+    (EntryKind.LEGAL_COST, "collection costs"),
+    (EntryKind.RESALE_FEE, "resale certificate fee"),
+    (EntryKind.OTHER_CHARGE, "other charges"),
+]
+
+
+def due_breakdown(charges, balance_cents: int) -> dict | None:
+    """ "$306.38 = $6.38 interest + $300.00 special assessment installments;
+    your assessments are paid." for owners, or None when the open charges do
+    not add up to the amount due (a credit not yet used) or there is one kind
+    of charge only (the amount says it already)."""
+    totals: dict[str, int] = {}
+    for c in charges:
+        if c.open_cents > 0:
+            kind = c.entry.kind if c.entry.kind in dict(_DUE_PARTS) else EntryKind.OTHER_CHARGE
+            totals[kind] = totals.get(kind, 0) + c.open_cents
+    if balance_cents <= 0 or sum(totals.values()) != balance_cents:
+        return None
+    if list(totals) == [EntryKind.ASSESSMENT]:
+        return None
+    parts = [
+        f"{format_cents(totals[k])} {term_text(label)}" for k, label in _DUE_PARTS if k in totals
+    ]
+    return {
+        "text": f"{format_cents(balance_cents)} = " + " + ".join(parts),
+        "terms_paid": EntryKind.ASSESSMENT not in totals,
+    }
+
+
 def open_move_notices(lot_id: int, *, user) -> list:
     """The lot's move notices the board has not checked yet, each with its
     copies (``notice.moved``: list of (entry, note))."""
@@ -2071,9 +2106,12 @@ def late_fee_candidates(*, year: int, month: int, on=None) -> list[dict]:
 
 
 @internal("ledger service")
-def post_late_fees(*, year: int, month: int, actor, request=None, on=None) -> int:
+def post_late_fees(
+    *, year: int, month: int, actor, request=None, on=None, skip_lots=frozenset()
+) -> int:
     """Post the late fee to each late lot for the month (once per lot and month).
-    The board does this by button; SYSTEM only when automatic posting is on."""
+    The board does this by button; SYSTEM only when automatic posting is on.
+    ``skip_lots``: lot ids whose fee for the month was waived on Month close."""
     if actor is SYSTEM:
         if not rule("late_fee.auto_apply"):
             return 0
@@ -2089,6 +2127,8 @@ def post_late_fees(*, year: int, month: int, actor, request=None, on=None) -> in
     period = _period(year, month)
     created = 0
     for row in late_fee_candidates(year=year, month=month, on=on):
+        if row["lot"].pk in skip_lots:
+            continue
         try:
             with transaction.atomic():
                 LedgerEntry.objects.create(

@@ -121,11 +121,16 @@ def books_close(request):
     close = ev.close
     reopen = periods.open_request(close) if close else None
     user = request.user
+    # U2: "Start the books" goes to the first setup step still open.
+    setup = next((c for c in ev.checks if c.key == "setup"), None)
+    first = setup.open_items[0] if setup and setup.open_items else None
+    setup_url = first.obj if first and isinstance(first.obj, str) else reverse("books_accounts")
     return render(
         request,
         "ledger/books/close.html",
         {
             "ev": ev,
+            "setup_url": setup_url,
             "months": _month_list(),
             "years": _year_list(),
             "history": periods.history(key, kind),
@@ -237,7 +242,14 @@ def books_action(request):
             from ledger.services import post_late_fees
 
             start, _end = periods.month_bounds(period)
-            n = post_late_fees(year=start.year, month=start.month, actor=user, request=request)
+            # A home whose fee was waived on this page keeps its waiver.
+            n = post_late_fees(
+                year=start.year,
+                month=start.month,
+                actor=user,
+                request=request,
+                skip_lots=bclose.waived_late_fee_lots(period),
+            )
             messages.success(request, f"{n} late fee(s) posted.")
         elif action == "close":
             if period.startswith("FY"):

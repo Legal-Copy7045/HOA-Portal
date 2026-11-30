@@ -4,7 +4,7 @@
 {% block content %}
   {% include "ledger/finance_nav.html" %}
   <div class="page-head"><div><h1>Accounting</h1><p class="subtitle">Journal export for the accounting package, bank deposits, monthly bank reconciliation, and the 1099 worksheet. Book cash balance today: <strong>{{ book_balance|cents }}</strong>.</p></div>
-    {% if can_manage %}<div class="actions">{% if bank_feed_on %}<a class="btn secondary" href="{% url 'bank_feed' %}">{% icon "inbox" %} Bank feed</a>{% endif %}<a class="btn" href="{% url 'reconcile' %}?date={{ last_month_start|date:'Y-m' }}-{{ month_start|date:'d'|default:'01' }}">{% icon "check-circle" %} Reconcile a statement</a></div>{% endif %}</div>
+    {% if can_manage %}<div class="actions">{% if bank_feed_on %}<a class="btn secondary" href="{% url 'bank_feed' %}">{% icon "inbox" %} Bank feed</a>{% endif %}<a class="btn" href="{% url 'reconcile' %}">{% icon "check-circle" %} Reconcile a statement</a></div>{% endif %}</div>
   {% if can_manage %}{% with su=setup_summary %}<p class="small" data-testid="setup-summary">{% if su.is_set_up %}{% icon "check-circle" %} Accounting set up: {{ su.mapped }} accounts mapped{% if su.changed %} ({{ su.changed }} changed from the standard){% endif %} · opening balance {{ su.opening_cents|cents }} on {{ su.opening_on|date:"M j, Y" }} · <a href="?tab=setup">Edit</a>{% else %}{% icon "alert" %} Not set up yet: record the opening bank balance and check which account each kind of entry goes to, so the export and reconciliation start from the right numbers. <a class="btn secondary" href="?tab=setup">Set up accounting</a>{% endif %}</p>{% endwith %}
   {% endif %}<nav class="subnav" aria-label="Accounting"><a href="{% url 'accounting' %}" aria-current="page">Overview</a>{% if journal_on %}<a href="{% url 'journal_entries' %}">Journal entries</a>{% endif %}{% if can_manage %}<a href="{% url 'accounting' %}?tab=setup">Setup</a>{% endif %}{% if books_view %}<a href="{% url 'chart_of_accounts' %}">Chart of accounts</a><a href="{% url 'general_ledger' %}">General ledger</a>{% endif %}</nav>
   <div class="split">
@@ -23,11 +23,13 @@
       {% if can_manage %}<section class="card"><h2>Payments to deposit</h2>
         {% if undeposited %}<form method="post">{% csrf_token %}<input type="hidden" name="section" value="deposit">
           {# The summary and the action first, the list to review after (WT-033). #}
-          <p data-testid="deposit-summary"><strong>{{ undeposited|length }} payment{{ undeposited|length|pluralize }}, {{ undeposited_total|cents }} in all.</strong> <span class="small muted">All are ticked; untick any that are not in this deposit.</span></p>
+          {# U4: nothing is ticked to start with, so a deposit is what is on the slip; the running total is compared with it (static/js/app.js data-tick-sum). #}
+          <div data-tick-sum>
+          <p data-testid="deposit-summary"><strong>{{ undeposited|length }} payment{{ undeposited|length|pluralize }} waiting, {{ undeposited_total|cents }} in all.</strong> <span class="small muted">Tick the payments on this deposit slip.</span></p>
+          <p class="small"><span data-tick-total aria-live="polite"></span> <button type="button" class="small secondary" data-tick-all hidden>Select all</button></p>
+          <ul class="list">{% for e in undeposited %}<li><label class="grow"><input type="checkbox" name="entries" value="{{ e.pk }}" data-cents="{{ e.amount_cents|cut:'-' }}"> {{ e.posted_on|date:"M j" }} · {{ e.lot.label }}{% if e.reference %} · {{ e.reference }}{% endif %}</label><span>{{ e.amount_cents|cents }}</span></li>{% endfor %}</ul>
+          </div>
           <div class="inline-form"><div><label for="dd">Deposited on</label><input id="dd" type="date" name="deposited_on" value="{{ today|date:'Y-m-d' }}" required></div><div><label for="br">Bank reference</label><input id="br" name="bank_reference" maxlength="40" placeholder="Deposit slip number"></div><button type="submit">Record deposit</button></div>
-          <details><summary>Review or untick payments ({{ undeposited|length }})</summary>
-          <ul class="list">{% for e in undeposited %}<li><label class="grow"><input type="checkbox" name="entries" value="{{ e.pk }}" checked> {{ e.posted_on|date:"M j" }} · {{ e.lot.label }}{% if e.reference %} · {{ e.reference }}{% endif %}</label><span>{{ e.amount_cents|cents }}</span></li>{% endfor %}</ul>
-          </details>
         </form>{% else %}<p class="muted small">Every recorded payment is in a deposit.</p>{% endif %}</section>{% endif %}
       <section class="card"><h2>Deposits</h2>
         {% if batches %}<ul class="list">{% for b in batches %}<li><span class="grow">{{ b.deposited_on|date:"M j, Y" }}{% if b.bank_reference %} · {{ b.bank_reference }}{% endif %}{% if b.voids_id %} <span class="small muted">(voids #{{ b.voids_id }})</span>{% endif %}</span><span>{{ b.total_cents|cents }}</span>
@@ -38,11 +40,13 @@
       <section class="card"><h2>Bank reconciliations</h2>
         {% if reconciliations %}<ul class="list">{% for r in reconciliations %}<li><span class="grow">{{ r.statement_date|date:"M j, Y" }} · statement {{ r.statement_balance_cents|cents }}{% if r.statement_import_id %} · <a href="{% url 'bank_import_file' r.statement_import_id %}">the statement</a>{% endif %}</span>{% if r.difference_cents %}<span class="status tone-danger">Off by {{ r.difference_cents|cents }}</span>{% else %}<span class="status tone-success">Balanced</span>{% endif %}</li>{% endfor %}</ul>
         {% else %}<p class="muted small">None yet.</p>{% endif %}</section>
+      {# U15: with the Tax worksheet on, its 1099 section is the one copy; this card only points there. #}
       <section class="card"><h2>1099 worksheet</h2>
-        <form method="get" class="inline-form"><div><label for="yr">Calendar year</label><input id="yr" name="year" value="{{ year }}" inputmode="numeric" size="6"></div><button type="submit" class="secondary">Show</button><a class="btn secondary" href="{% url 'accounting_1099' year %}">{% icon "download" %} CSV</a></form>
-        {% if vendors_1099 %}<div class="table-wrap"><table class="stack-sm"><thead><tr><th>Vendor</th><th class="num">Paid</th><th>Over threshold</th><th>W-9</th></tr></thead><tbody>{% for r in vendors_1099 %}<tr><td class="cell-title">{{ r.vendor.name }}</td><td class="num" data-label="Paid">{{ r.total_cents|cents }}</td><td>{% if r.over %}<strong>Over threshold</strong>{% endif %}</td><td data-label="W-9">{% if r.w9 %}On file{% else %}<span class="status tone-warning">Missing</span>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+        {% if tax_worksheet_on %}<p class="small" data-testid="tax-1099-link">Vendors paid enough to need a Form 1099, their W-9s and the IRS file are on the <a href="{% url 'tax_worksheet' %}#form-1099">Tax worksheet → 1099s</a>.</p>
+        {% else %}<form method="get" class="inline-form"><div><label for="yr">Calendar year</label><input id="yr" name="year" value="{{ year }}" inputmode="numeric" size="6"></div><button type="submit" class="secondary">Show</button><a class="btn secondary" href="{% url 'accounting_1099' year %}">{% icon "download" %} CSV</a></form>
+        {% if vendors_1099 %}<div class="table-wrap"><table class="stack-sm"><thead><tr><th>Vendor</th><th class="num">Paid</th><th>Needs a 1099</th><th>W-9</th></tr></thead><tbody>{% for r in vendors_1099 %}<tr><td class="cell-title">{{ r.vendor.name }}</td><td class="num" data-label="Paid">{{ r.total_cents|cents }}</td><td data-label="Needs a 1099">{% if r.over %}<strong>Yes</strong>{% endif %}</td><td data-label="W-9">{% if r.w9 %}On file{% else %}<span class="status tone-warning">Missing</span>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
         {% else %}<p class="muted small">No vendor payments that year.</p>{% endif %}
-        <p class="small muted">A worksheet for the treasurer: corporations are generally exempt, and the IRS threshold is a setting under Community settings.</p></section>
+        <p class="small muted">A worksheet for the treasurer: vendors paid at least the IRS amount (a Community settings value) usually need a Form 1099; most incorporated vendors do not. Confirm with your tax preparer.</p>{% endif %}</section>
     </div>
   </div>
 {% endblock %}

@@ -208,13 +208,16 @@ def render_my_account(request, *, lot_id=None, option="", **state):
     for lot in Lot.objects.for_user(request.user).filter(pk__in=roles.account_lot_ids):
         since = _ownership_start(request.user, lot.pk)
         statement = services.owner_statement(lot.pk, since)
+        # Today's ownership account only (D33-acctfix-1).
+        open_charges = services.owner_open_charges(
+            allocation.open_charges(lot.pk, since=since, account=CURRENT)
+        )
         accounts.append(
             {
                 "lot": lot,
-                # Today's ownership account only (D33-acctfix-1).
-                "open_charges": services.owner_open_charges(
-                    allocation.open_charges(lot.pk, since=since, account=CURRENT)
-                ),
+                "open_charges": open_charges,
+                # U13: what the amount due is made of, under the amount.
+                "made_of": services.due_breakdown(open_charges, statement.balance),
                 "open_before": (
                     allocation.open_before(lot.pk, since, account=CURRENT) if since else 0
                 ),
@@ -441,8 +444,12 @@ def lot_ledger(request, pk):
         LedgerEntry.objects.for_user(request.user).filter(lot=lot).select_related("reversed_by")
     )
     notes = services.moved_notes(entries)
+    running = 0
     for e in entries:
         e.moved_note = notes.get(e.pk, "")
+        # U10: the home's balance after each entry, as on the statement.
+        running += e.amount_cents
+        e.running_cents = running
     # D100: the entries a page at a time, newest first, so the first page holds
     # the recent activity and its Reverse / Move actions (review BUG-002,
     # 0.46.0). The balance and ages above use all of them; the Statement PDF
@@ -1717,6 +1724,10 @@ def accounting(request):
     today = timezone.localdate()
     year = int(request.GET.get("year") or today.year - (1 if today.month < 4 else 0))
     undeposited = list(acc.undeposited_payments()) if can_manage else []
+    # U15: the Tax worksheet's 1099 section, when it can be opened, is the one copy.
+    tax_on = features.enabled("financial_statements", request) and policy.can(
+        request.user, "tax.view"
+    )
     return render(
         request,
         "ledger/accounting.html",
@@ -1737,7 +1748,8 @@ def accounting(request):
             "setup_summary": acc.setup_summary(AccountingSetup.get()),
             "book_balance": acc.book_balance(today),
             "year": year,
-            "vendors_1099": acc.vendor_1099_totals(year),
+            "vendors_1099": [] if tax_on else acc.vendor_1099_totals(year),
+            "tax_worksheet_on": tax_on,
             "month_start": today.replace(day=1),
             "last_month_start": (today.replace(day=1) - datetime.timedelta(days=1)).replace(day=1),
             "today": today,
@@ -1861,7 +1873,25 @@ def reconcile(request):
 
     policy.require(request.user, "accounting.manage")
     statement_date = _date(request.GET.get("date") or request.POST.get("statement_date"))
-    if request.method == "POST" and statement_date:
+    if statement_date is None and request.method == "GET":
+        # U5: the last full month's statement unless another date is asked for.
+        statement_date = timezone.localdate().replace(day=1) - datetime.timedelta(days=1)
+    preview = None
+    if request.method == "POST" and statement_date and request.POST.get("check"):
+        # U5 without script: work the difference out, record nothing.
+        try:
+            preview = acc.preview_difference(
+                statement_date=statement_date,
+                statement_balance_cents=_money(request.POST.get("statement_balance") or ""),
+                cleared_deposit_ids=request.POST.getlist("deposits"),
+                cleared_payment_ids=request.POST.getlist("payments"),
+                cleared_returned_ids=request.POST.getlist("returned"),
+                cleared_payout_ids=request.POST.getlist("payouts"),
+                cleared_check_ids=request.POST.getlist("checks"),
+            )
+        except ValueError:
+            messages.error(request, "Enter the statement's ending balance, e.g. 12500.00.")
+    elif request.method == "POST" and statement_date:
         evidence = _statement_import(request.POST.get("statement_import"))
         try:
             rec = acc.reconcile(
@@ -1892,11 +1922,26 @@ def reconcile(request):
             return redirect("accounting")
         return redirect(f"{request.path}?date={statement_date.isoformat()}")
     feed = _bank_feed_for_statement(request, statement_date)
+    if preview is not None or request.method == "POST":
+        # Keep what was typed and ticked when the page comes back.
+        feed["ticked"] = {
+            kind: {int(i) for i in request.POST.getlist(name) if i.isdigit()}
+            for kind, name in (
+                ("deposit", "deposits"),
+                ("payment", "payments"),
+                ("returned", "returned"),
+                ("payout", "payouts"),
+                ("check", "checks"),
+            )
+        }
+        feed["posted"] = True
     return render(
         request,
         "ledger/reconcile.html",
         {
             "statement_date": statement_date,
+            "preview": preview,
+            "typed_balance": request.POST.get("statement_balance", "")[:20],
             "month_start": statement_date.replace(day=1) if statement_date else None,
             "can_import": policy.can(request.user, "bank_feed.import"),
             "open": acc.uncleared(statement_date) if statement_date else None,

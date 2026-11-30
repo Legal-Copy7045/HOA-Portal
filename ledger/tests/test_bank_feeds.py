@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import re
 from unittest import mock
 
 import pytest
@@ -377,8 +378,8 @@ def test_confirmed_match_is_ticked_and_cleared_by_the_reconciliation(client, w, 
         )
     today = _today()
     page = client.get(reverse("reconcile") + f"?date={today.isoformat()}").content.decode()
-    assert f'name="deposits" value="{books["deposit"].pk}" checked' in page
-    assert f'name="payments" value="{books["payment"].pk}" checked' not in page
+    assert re.search(rf'name="deposits" value="{books["deposit"].pk}"[^>]* checked', page)
+    assert not re.search(rf'name="payments" value="{books["payment"].pk}"[^>]* checked', page)
     acc.reconcile(
         statement_date=today,
         statement_balance_cents=45000,

@@ -911,6 +911,45 @@ def uncleared(as_of: datetime.date) -> dict:
     }
 
 
+def _outstanding(open_items, dep_ids, pay_ids, ret_ids, po_ids, ck_ids) -> tuple[int, int]:
+    """The unticked deposits (in) and payments (out) of a statement."""
+    dep = sum(d.total_cents for d in open_items["deposits"] if d.pk not in dep_ids)
+    dep += sum(p.amount_cents for p in open_items["payouts"] if p.pk not in po_ids)
+    pay = sum(p.amount_cents for p in open_items["payments"] if p.pk not in pay_ids)
+    pay += sum(e.amount_cents for e in open_items["returned"] if e.pk not in ret_ids)
+    pay += sum(c.amount_cents for c in open_items["checks"] if c.pk not in ck_ids)
+    return dep, pay
+
+
+def preview_difference(
+    *,
+    statement_date,
+    statement_balance_cents: int,
+    cleared_deposit_ids=(),
+    cleared_payment_ids=(),
+    cleared_returned_ids=(),
+    cleared_payout_ids=(),
+    cleared_check_ids=(),
+) -> int:
+    """Finance review U5: the difference the ticks would record, without
+    recording anything (the page's "Check the difference" without script;
+    the script works it out as items are ticked)."""
+
+    def ids(values):
+        return {int(i) for i in values if str(i).isdigit()}
+
+    open_items = uncleared(statement_date)
+    dep, pay = _outstanding(
+        open_items,
+        ids(cleared_deposit_ids),
+        ids(cleared_payment_ids),
+        ids(cleared_returned_ids),
+        ids(cleared_payout_ids),
+        ids(cleared_check_ids),
+    )
+    return statement_balance_cents + dep - pay - book_balance(statement_date)
+
+
 def reconcile(
     *,
     statement_date,
@@ -966,11 +1005,9 @@ def reconcile(
             and ck_ids <= set(checks)
         ):
             raise AccountingError("Some ticked items are not open on this date.")
-        outstanding_dep = sum(d.total_cents for k, d in deposits.items() if k not in dep_ids)
-        outstanding_dep += sum(p.amount_cents for k, p in payouts.items() if k not in po_ids)
-        outstanding_pay = sum(p.amount_cents for k, p in payments.items() if k not in pay_ids)
-        outstanding_pay += sum(e.amount_cents for k, e in returned.items() if k not in ret_ids)
-        outstanding_pay += sum(c.amount_cents for k, c in checks.items() if k not in ck_ids)
+        outstanding_dep, outstanding_pay = _outstanding(
+            open_items, dep_ids, pay_ids, ret_ids, po_ids, ck_ids
+        )
         book = book_balance(statement_date)
         adjusted_bank = statement_balance_cents + outstanding_dep - outstanding_pay
         rec = BankReconciliation.objects.create(
