@@ -561,8 +561,9 @@ def letter_html(mailing: Mailing, letter: dict) -> str:
     """One letter as DocuPost prints it: the portal's own words, escaped, as
     HTML (DocuPost's upload links are for a person in a browser and a PDF link
     would have to be public, D79), under an HTML letterhead like the PDFs'
-    (owner 2026-11-30): the logo at the left, the association's name and return
-    address beside it, a rule beneath. DocuPost addresses the envelope itself."""
+    (Helvetica, black, 11 pt; owner 2026-11-30): the logo at the left, the
+    association's name and return address beside it, a rule beneath. DocuPost
+    addresses the envelope itself."""
     from django.utils.html import escape
 
     from community import branding
@@ -572,7 +573,7 @@ def letter_html(mailing: Mailing, letter: dict) -> str:
     address = "<br>".join(escape(line) for line in lines[1:] if line)
     signature = "<br>".join(escape(line) for line in text["signature"])
     show_name = branding.logo("lockup").show_name
-    name_html = f'<div style="font-size:14pt;font-weight:bold;color:#1d4e3a">{escape(name)}</div>'
+    name_html = f'<div style="font-size:14pt;font-weight:bold">{escape(name)}</div>'
     body = (
         f"<p>{escape(text['date'])}</p>"
         f"<p><strong>RE: {escape(text['subject'])}</strong></p>"
@@ -590,14 +591,14 @@ def letter_html(mailing: Mailing, letter: dict) -> str:
             else ""
         )
         return (
-            '<div style="font-family:Georgia,serif;font-size:11.5pt;line-height:1.4;'
-            'margin:0 0.25in">'
+            '<div style="font-family:Helvetica,Arial,sans-serif;font-size:11pt;'
+            'line-height:1.36;color:#000;margin:0 0.25in">'
             '<table style="border-collapse:collapse;width:100%;margin:0 0 6px"><tr>'
             f"{logo_cell}"
             f'<td style="vertical-align:middle">{title}'
-            f'<div style="font-size:9.5pt;color:#444">{address}</div></td>'
+            f'<div style="font-size:9pt">{address}</div></td>'
             "</tr></table>"
-            '<hr style="border:0;border-top:1.5px solid #1d4e3a;margin:0 0 14px">'
+            '<hr style="border:0;border-top:1px solid #000;margin:0 0 14px">'
             f"{body}"
         )
 

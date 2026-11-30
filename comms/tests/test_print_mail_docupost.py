@@ -476,3 +476,11 @@ def test_a_logo_too_large_for_the_letter_is_left_out_and_the_name_stays(d, monke
     head = html.split("<hr", 1)[0]
     assert "<svg" not in head and "font-weight:bold" in head
     assert len(html) <= docupost.MAX_HTML
+
+
+def test_the_html_letter_uses_the_pdfs_font(d):
+    # Owner 2026-11-30: the same typeface as the portal's PDFs (Helvetica, black).
+    _case, _letter, mailing = _case_copy(d)
+    html = print_mail.letter_html(mailing, print_mail.papermail._letters(mailing)[0])
+    assert "font-family:Helvetica,Arial,sans-serif;font-size:11pt;" in html
+    assert "Georgia" not in html and "#1d4e3a" not in html
