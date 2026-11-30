@@ -943,7 +943,7 @@ class BankMatch(AppendOnlyModel):
 
 
 class ChargeNumber(ScopedAppendOnlyModel):
-    """The human number of a charge ("Invoice 2026-0142"): year and a
+    """The human number of a charge ("Charge 2026-0142"): year and a
     sequence within the year, given once when the charge posts."""
 
     scope_lot_path = "entry__lot"

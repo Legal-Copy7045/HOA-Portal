@@ -556,7 +556,8 @@ class ChargeView:
 
     @property
     def label(self) -> str:
-        return f"Invoice {self.number}" if self.number else f"Charge #{self.entry.pk}"
+        # Finance review U8: "invoice" means a vendor bill only; owners see "Charge".
+        return f"Charge {self.number}" if self.number else f"Charge #{self.entry.pk}"
 
 
 def _status(original: int, open_: int) -> str:

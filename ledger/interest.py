@@ -15,7 +15,8 @@ compounded otherwise. Nothing is charged below ``interest.min_balance_cents``,
 on an account whose home has a payment plan in force (``interest.
 suspend_on_payment_plan``), on disputed charges, or on a dormant (sold)
 account. The calculation is the entry's description, so the statement line
-says it: "Interest 1.5%/mo on $450.00 past due 31+ days (Declaration §6.6)".
+says it: "Interest on overdue assessments ($450.00 more than 30 days late), 18% a
+year (Declaration §6.6)" (before 0.55: "Interest 1.5%/mo on $450.00 past due 31+ days").
 
 Interest charges are ordinary open charges for payments (ledger.allocation).
 Reversing one is a board decision with a reason (``reverse_interest``; the
@@ -146,9 +147,16 @@ def monthly_rate_text(annual_bp: int) -> str:
 
 
 def describe(principal_cents: int, policy: Policy) -> str:
+    """The new charge's line in plain words (finance review U9): "Interest on
+    overdue assessments ($360.00 more than 30 days late), 10% a year
+    (Declaration §6.6)". Charges posted before keep their wording."""
+    from community.rules import bp_display
+
+    what = "balances" if policy.include_fees else term_text("{terms}")
+    late = f"more than {policy.grace_days} days late" if policy.grace_days else "past due"
     text = (
-        f"Interest {monthly_rate_text(policy.rate_bp)}%/mo on {format_cents(principal_cents)} "
-        f"past due {policy.grace_days + 1}+ days"
+        f"Interest on overdue {what} ({format_cents(principal_cents)} {late}), "
+        f"{bp_display(policy.rate_bp)}% a year"
     )
     if policy.citation:
         text += f" ({policy.citation})"

@@ -124,11 +124,13 @@ def test_interest_posts_once_per_account_and_month_on_the_past_due_principal(w):
     count = interest.post_interest(year=m.year, month=m.month, actor=SYSTEM)
     assert count == 2  # lots A and B; C is paid up
     entry = _interest_entries(w["lot_a"]).get()
-    # Both months are more than 30 days past due on the 15th: $90.00 at 1%/mo.
+    # Both months are more than 30 days past due on the 15th: $90.00 at 12% a year.
     assert entry.amount_cents == 90
     assert entry.posted_on == datetime.date(m.year, m.month, 15)
     assert entry.period == f"{m:%Y-%m}"
-    assert entry.description.startswith("Interest 1%/mo on $90.00 past due 31+ days")
+    assert entry.description.startswith(
+        "Interest on overdue assessments ($90.00 more than 30 days late), 12% a year"
+    )
     assert "Declaration §6.6" in entry.description
     assert not _interest_entries(w["lot_c"]).exists()
     # Idempotent: the task and the button again post nothing.
@@ -154,7 +156,7 @@ def test_interest_is_an_open_charge_payments_pay(w):
     m = _last()
     interest.post_interest(year=m.year, month=m.month, actor=SYSTEM)
     titles = [c.title for c in allocation.open_charges(w["lot_a"].pk)]
-    assert any(t.startswith("Interest 1%/mo") for t in titles)
+    assert any(t.startswith("Interest on overdue assessments") for t in titles)
 
 
 def test_late_fees_and_earlier_interest_are_not_in_the_base_unless_the_rule_says(w):
