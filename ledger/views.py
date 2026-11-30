@@ -2069,8 +2069,11 @@ def reconcile(request):
     from ledger.books import funds as books_funds
     from ledger.books import journal, periods
 
-    policy.require(request.user, "accounting.manage")
+    # Reading it is the books' read permission (the auditor included, like
+    # the per-account pages it links to; 0.55.0 full check PAGE-2098).
+    policy.require(request.user, "books.view")
     if request.method == "POST":
+        policy.require(request.user, "accounting.manage")
         messages.error(
             request,
             "Bank statements are reconciled for each bank account on its own page in the books.",
