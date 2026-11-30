@@ -399,7 +399,10 @@ def test_site_css_fixes_at_the_source(rule):
 
 def test_file_inputs_and_date_fields_are_styled():
     assert "min-height: 44px; display: block; margin: 0 0 .4rem;" in CSS
-    assert "input[type=date], input[type=datetime-local], input[type=time] {" in CSS
+    # Owner 2026-11-30: month boxes share the date style (invoice "Covers a period from").
+    assert (
+        "input[type=date], input[type=datetime-local], input[type=time], input[type=month] {" in CSS
+    )
 
 
 def test_committee_forms_have_visible_labels(client, w):
