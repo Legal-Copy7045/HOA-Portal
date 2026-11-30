@@ -392,8 +392,11 @@ def stage_unit(st: Stage) -> None:
                 "SIM_SMOKE": os.environ.get("SIM_SMOKE", "0"),
             },
             log=f"unit-lane{i}.log",
-            # A busy machine (several builders) needs longer: REGRESSION_UNIT_TIMEOUT seconds.
-            timeout=int(os.environ.get("REGRESSION_UNIT_TIMEOUT", "1800")),
+            # Each lane runs about a third of the suite (~80 minutes in one process on four
+            # cores), beside the page stage and the walkthrough in a full check, so 30 minutes
+            # was too tight (0.54.0 and 0.55.0 full checks timed out with tests still passing).
+            # 90 minutes by default; REGRESSION_UNIT_TIMEOUT seconds overrides it.
+            timeout=int(os.environ.get("REGRESSION_UNIT_TIMEOUT", "5400")),
         )
         return i, code, text, xml
 
