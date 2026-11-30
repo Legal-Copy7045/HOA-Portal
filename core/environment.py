@@ -103,7 +103,7 @@ def stripe_live_refused() -> bool:
 def bank_environment_allowed(bridge_host: str) -> bool:
     """Only the SimpleFIN demo bridge on the test box (it holds no real
     account; D123). ``bridge_host`` is the host the feed would read from. Any
-    provider that reads a real account, Teller included (its sandbox too), is
+    provider that reads a real account (the live bridge included) is
     refused here."""
     if not is_test():
         return True

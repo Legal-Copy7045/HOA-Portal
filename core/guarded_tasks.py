@@ -23,6 +23,9 @@ class Guarded:
     # "key" (optional: an earlier secret key from the password manager).
     input: str = ""
     stales_kit: bool = False  # the recovery kit no longer matches afterwards
+    # The test box (D132): offered only on production, or only on the test box.
+    production_only: bool = False
+    test_only: bool = False
 
 
 GUARDED: dict[str, Guarded] = {
@@ -205,6 +208,34 @@ GUARDED: dict[str, Guarded] = {
             word="TEST",
             approval=False,
         ),
+        # The test box (D132). Sending a masked copy waits for a board member
+        # who did not ask (it takes the community's data, masked, off this
+        # server); loading one on the test box changes nothing live.
+        Guarded(
+            Kind.SEND_TEST_COPY,
+            "Send a masked copy to test",
+            "The server restores the newest backup into a temporary database on this server "
+            "(never the live one), replaces every person, address, phone, email and typed "
+            "text there with fictional ones, removes uploaded files, payment and bank ids, "
+            "service keys, sessions and sign-in factors, keeps amounts, dates, balances, "
+            "vote counts and states, and refuses to go on if anything that looks like real "
+            "personal data is left. The masked copy is encrypted to the test box's key and "
+            "put in the backup bucket under test-copies/; the temporary database is deleted. "
+            "The live portal is not changed and stays up.",
+            word="SEND",
+            production_only=True,
+        ),
+        Guarded(
+            Kind.REFRESH_TEST_COPY,
+            "Refresh from production copy",
+            "Everything in this test box is replaced by the newest masked copy of production: "
+            "every login here ends. This box's own Keys and connections are kept. A one-time "
+            "sign-in link for a new test operator sysadmin is emailed to the test inbox. The "
+            "portal is unavailable for a few minutes.",
+            word="REFRESH",
+            approval=False,
+            test_only=True,
+        ),
     )
 }
 
@@ -222,6 +253,8 @@ OWN_PAGE = {
     Kind.REBOOT_SERVER: "server_reboot",
     Kind.DR_TEST: "dr_test",
     Kind.BACKUP: "backup_now",
+    Kind.SEND_TEST_COPY: "test_copy",
+    Kind.REFRESH_TEST_COPY: "test_copy",
 }
 
 

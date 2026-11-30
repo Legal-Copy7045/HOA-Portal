@@ -1500,14 +1500,6 @@ _SPECS = [
         "requested",
     ),
     _spec("system.paused_job_run", "Paused scheduled job run by hand on the test box", "job"),
-    _spec("testcopy.requested", "Masked copy to the test box requested", "request_id"),
-    _spec(
-        "testcopy.decided",
-        "Masked copy to the test box approved, refused or cancelled",
-        "request_id",
-        "decision",
-        "task_id",
-    ),
     _spec("testcopy.loaded", "Masked production copy loaded on the test box", "stamp", "release"),
     _spec(
         "testcopy.credentials_kept",

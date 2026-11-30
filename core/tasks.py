@@ -115,6 +115,8 @@ def dr_test_schedule(timestamp: int) -> bool:
     from core import dr_test
 
     return dr_test.schedule_due() is not None
+
+
 @app.task(queue="maintenance", queueing_lock="run_paused_job")
 def run_paused_job(name: str):
     """The test box (D132): one paused people-facing job, run once because a

@@ -16,7 +16,7 @@ from django.utils import timezone
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core import host_tasks, testcopy, testcopy_tasks
-from core.models import HostTask, TestCopyDecision, TestCopyRequest
+from core.models import HostTask, HostTaskDecision
 
 BOX_SEED = "11" * 32
 PROD_SEED = "22" * 32
@@ -177,8 +177,10 @@ def test_install_update_refuses_a_release_the_test_box_has_not_soaked(client, so
     assert UpdateStatus.objects.get(pk=1).state == "idle"
     assert AuditEvent.objects.filter(action="system.install_refused").exists()
     monkeypatch.setattr(testcopy, "fetch_heartbeat", lambda: _beat(ran_hours=48))
-    client.post(reverse("system_status"), {"action": "install_update"})
-    assert UpdateStatus.objects.get(pk=1).state == "requested"
+    response = client.post(reverse("system_status"), {"action": "install_update"})
+    # Soaked long enough: on to the release notes (D141), which then installs.
+    assert response.status_code == 302
+    assert response["Location"] == reverse("system_update_review")
 
 
 def test_the_agent_check_command(soak, monkeypatch):
@@ -230,75 +232,91 @@ def _fresh(user, age=0):
     return request
 
 
+def _with_mfa(user):
+    from allauth.mfa.models import Authenticator
+
+    Authenticator.objects.get_or_create(
+        user=user, type=Authenticator.Type.TOTP, defaults={"data": {}}
+    )
+    return user
+
+
 @pytest.fixture
 def production(settings, db):
     settings.BACKUP_S3_BUCKET = "test-bucket"
     settings.TEST_BOX_PUBLIC_KEY = testcopy.box_public(BOX_SEED)
     settings.MASKCOPY_SIGNING_SEED = PROD_SEED
-    sysadmin = make_member(roles=[Role.SYSADMIN])
-    board = make_member(board=True)
-    both = make_member(board=True, roles=[Role.SYSADMIN])
+    sysadmin = _with_mfa(make_member(roles=[Role.SYSADMIN]))
+    board = _with_mfa(make_member(board=True))
+    both = _with_mfa(make_member(board=True, roles=[Role.SYSADMIN]))
     return {"sysadmin": sysadmin, "board": board, "both": both}
 
 
-def test_a_sysadmin_asks_and_another_board_member_approves(production):
-    from audit.models import AuditEvent
+def _ask(user, word="SEND", age=0):
+    return testcopy_tasks.request_send(user, request=_fresh(user, age), confirmation=word)
 
-    row = testcopy_tasks.request_send(
-        production["sysadmin"], request=_fresh(production["sysadmin"])
+
+def test_a_sysadmin_asks_and_another_board_member_approves(production):
+    """D132 with the D136 approvals: the request waits; only a board member
+    who did not ask starts it, in the requester's name."""
+    from audit.models import AuditEvent
+    from core import browser_ops
+
+    task = _ask(production["sysadmin"])
+    assert task.kind == HostTask.Kind.SEND_TEST_COPY
+    assert task.state == HostTask.State.APPROVAL and task.approved_at is None
+    assert host_tasks.current() is None  # nothing runs on the request alone
+    task = browser_ops.decide(
+        production["board"], task, "approve", request=_fresh(production["board"])
     )
-    assert HostTask.objects.count() == 0  # nothing runs on the request alone
-    decision = testcopy_tasks.decide(
-        production["board"], row, "approve", request=_fresh(production["board"])
-    )
-    task = decision.task
-    assert task.kind == HostTask.Kind.SEND_TEST_COPY and task.state == "requested"
+    assert task.state == HostTask.State.REQUESTED
     assert task.requested_by == production["sysadmin"]
-    assert AuditEvent.objects.filter(action="testcopy.decided").exists()
-    with pytest.raises(testcopy_tasks.TestCopyRefused, match="already"):
-        testcopy_tasks.decide(
-            production["board"], row, "approve", request=_fresh(production["board"])
+    assert AuditEvent.objects.filter(
+        action="system.task_decided", metadata__kind="send_test_copy"
+    ).exists()
+    with pytest.raises(host_tasks.HostTaskRefused):
+        browser_ops.decide(
+            production["board"], task, "approve", request=_fresh(production["board"])
         )
 
 
 def test_nobody_approves_their_own_request(production):
-    row = testcopy_tasks.request_send(production["both"], request=_fresh(production["both"]))
-    with pytest.raises(testcopy_tasks.TestCopyRefused, match="another board member"):
-        testcopy_tasks.decide(
-            production["both"], row, "approve", request=_fresh(production["both"])
-        )
-    assert not HostTask.objects.exists()
-    testcopy_tasks.decide(production["both"], row, "cancel", request=_fresh(production["both"]))
-    assert TestCopyDecision.objects.get().decision == "cancel"
+    from core import browser_ops
+
+    task = _ask(production["both"])
+    with pytest.raises(host_tasks.HostTaskRefused, match="another board member"):
+        browser_ops.decide(production["both"], task, "approve", request=_fresh(production["both"]))
+    task.refresh_from_db()
+    assert task.state == HostTask.State.APPROVAL
+    browser_ops.decide(production["both"], task, "cancel", request=_fresh(production["both"]))
+    assert HostTaskDecision.objects.get().decision == "cancel"
 
 
-def test_each_step_needs_its_role_and_a_fresh_second_factor(production):
+def test_each_step_needs_its_role_the_word_and_a_fresh_second_factor(production):
     from django.core.exceptions import PermissionDenied
 
+    from core import browser_ops
+
     with pytest.raises(PermissionDenied):
-        testcopy_tasks.request_send(production["board"], request=_fresh(production["board"]))
-    with pytest.raises(testcopy_tasks.TestCopyRefused, match="passkey"):
-        testcopy_tasks.request_send(
-            production["sysadmin"], request=_fresh(production["sysadmin"], age=600)
-        )
-    row = testcopy_tasks.request_send(
-        production["sysadmin"], request=_fresh(production["sysadmin"])
-    )
-    other_sysadmin = make_member(roles=[Role.SYSADMIN])
+        _ask(production["board"])
+    with pytest.raises(host_tasks.HostTaskRefused, match="passkey"):
+        _ask(production["sysadmin"], age=7200)
+    with pytest.raises(host_tasks.HostTaskRefused, match="SEND"):
+        _ask(production["sysadmin"], word="send")
+    task = _ask(production["sysadmin"])
+    other_sysadmin = _with_mfa(make_member(roles=[Role.SYSADMIN]))
     with pytest.raises(PermissionDenied):
-        testcopy_tasks.decide(other_sysadmin, row, "approve", request=_fresh(other_sysadmin))
-    with pytest.raises(testcopy_tasks.TestCopyRefused, match="passkey"):
-        testcopy_tasks.decide(
-            production["board"], row, "approve", request=_fresh(production["board"], age=600)
+        browser_ops.decide(other_sysadmin, task, "approve", request=_fresh(other_sysadmin))
+    with pytest.raises(host_tasks.HostTaskRefused, match="passkey"):
+        browser_ops.decide(
+            production["board"], task, "approve", request=_fresh(production["board"], age=7200)
         )
-    with pytest.raises(testcopy_tasks.TestCopyRefused, match="Only the sysadmin"):
-        testcopy_tasks.decide(
-            production["board"], row, "cancel", request=_fresh(production["board"])
-        )
+    with pytest.raises(host_tasks.HostTaskRefused, match="Only the person who asked"):
+        browser_ops.decide(production["board"], task, "cancel", request=_fresh(production["board"]))
 
 
 def test_the_send_task_cannot_be_started_directly(production):
-    with pytest.raises(host_tasks.HostTaskRefused, match="board member"):
+    with pytest.raises(host_tasks.HostTaskRefused, match="its own page"):
         host_tasks.request_task(
             production["sysadmin"],
             HostTask.Kind.SEND_TEST_COPY,
@@ -306,23 +324,34 @@ def test_the_send_task_cannot_be_started_directly(production):
         )
 
 
+def test_approval_checks_again_that_a_copy_can_be_sent(production, settings):
+    from core import browser_ops
+
+    task = _ask(production["sysadmin"])
+    settings.TEST_BOX_PUBLIC_KEY = ""
+    with pytest.raises(host_tasks.HostTaskRefused, match="public key"):
+        browser_ops.decide(
+            production["board"], task, "approve", request=_fresh(production["board"])
+        )
+
+
 def test_sending_needs_the_test_box_key_and_is_never_offered_on_the_test_box(production, settings):
     settings.TEST_BOX_PUBLIC_KEY = ""
-    with pytest.raises(testcopy_tasks.TestCopyRefused, match="public key"):
-        testcopy_tasks.request_send(production["sysadmin"], request=_fresh(production["sysadmin"]))
+    with pytest.raises(host_tasks.HostTaskRefused, match="public key"):
+        _ask(production["sysadmin"])
     settings.ENVIRONMENT = "test"
     kinds = {s.kind for s in host_tasks.offered()}
     assert HostTask.Kind.SEND_TEST_COPY not in kinds
     assert HostTask.Kind.REFRESH_TEST_COPY in kinds
-    with pytest.raises(testcopy_tasks.TestCopyRefused, match="test box"):
-        testcopy_tasks.request_send(production["sysadmin"], request=_fresh(production["sysadmin"]))
+    with pytest.raises(host_tasks.HostTaskRefused, match="test box"):
+        _ask(production["sysadmin"])
 
 
 def test_the_refresh_is_for_a_sysadmin_on_the_test_box_with_the_word(production, settings):
     from django.core.exceptions import PermissionDenied
 
     admin = production["sysadmin"]
-    with pytest.raises(testcopy_tasks.TestCopyRefused, match="Only the test box"):
+    with pytest.raises(host_tasks.HostTaskRefused, match="Only the test box"):
         testcopy_tasks.request_refresh(admin, request=_fresh(admin), confirmation="REFRESH")
     settings.ENVIRONMENT = "test"
     settings.TEST_COPY_SEED = BOX_SEED
@@ -332,10 +361,11 @@ def test_the_refresh_is_for_a_sysadmin_on_the_test_box_with_the_word(production,
         testcopy_tasks.request_refresh(
             production["board"], request=_fresh(production["board"]), confirmation="REFRESH"
         )
-    with pytest.raises(testcopy_tasks.TestCopyRefused, match="REFRESH"):
+    with pytest.raises(host_tasks.HostTaskRefused, match="REFRESH"):
         testcopy_tasks.request_refresh(admin, request=_fresh(admin), confirmation="refresh")
     task = testcopy_tasks.request_refresh(admin, request=_fresh(admin), confirmation="REFRESH")
     assert task.kind == HostTask.Kind.REFRESH_TEST_COPY
+    assert task.state == HostTask.State.REQUESTED  # changes nothing live: no second person
 
 
 def test_the_page_is_for_the_board_and_sysadmins(client, production):
@@ -345,9 +375,9 @@ def test_the_page_is_for_the_board_and_sysadmins(client, production):
     client.force_login(production["board"])
     assert client.get(reverse("test_copy")).status_code == 200
     # A POST without a fresh second factor changes nothing and asks for one.
-    response = client.post(reverse("test_copy"), {"action": "request"})
+    response = client.post(reverse("test_copy"), {"action": "request", "confirm": "SEND"})
     assert response.status_code == 302 and "reauthenticate" in response.url
-    assert not TestCopyRequest.objects.exists()
+    assert not HostTask.objects.exists()
 
 
 def test_the_page_flow_with_fresh_factors(client, production):
@@ -362,13 +392,18 @@ def test_the_page_flow_with_fresh_factors(client, production):
         session.save()
 
     fresh_login(admin)
-    client.post(reverse("test_copy"), {"action": "request"})
-    row = TestCopyRequest.objects.get()
+    client.post(reverse("test_copy"), {"action": "request", "confirm": "SEND"})
+    task = HostTask.objects.get()
+    assert task.state == HostTask.State.APPROVAL
+    page = client.get(reverse("test_copy")).content.decode()
+    assert 'data-testid="test-copy-waiting"' in page and "Open the request" in page
     fresh_login(board)
     page = client.get(reverse("test_copy")).content.decode()
-    assert "Approve and send" in page
-    client.post(reverse("test_copy"), {"action": "approve", "request": row.pk})
-    assert HostTask.objects.get().kind == HostTask.Kind.SEND_TEST_COPY
+    assert "Approve or refuse it" in page
+    assert reverse("host_task_detail", args=[task.pk]) in page
+    client.post(reverse("host_task_detail", args=[task.pk]), {"action": "approve"})
+    task.refresh_from_db()
+    assert task.state == HostTask.State.REQUESTED
 
 
 def test_finishing_a_load_makes_one_operator_sysadmin_and_emails_the_link(settings, db):

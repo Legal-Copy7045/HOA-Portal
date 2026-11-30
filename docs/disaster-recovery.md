@@ -125,6 +125,8 @@ sign-in factors from production.
    TEST banner; all email goes to the test inbox and nothing is ever charged.
 2. Give it read and write access to the backup bucket's `test-copies/` folder
    (`BACKUP_S3_*` in its `.env`; an access key limited to that folder is best).
+   The test box uses the bucket for the masked copy only: its own backups stay on
+   the test box and never go off-site.
 3. Exchange the two public keys (never a private one; each box makes its own when
    it starts): on the test box, Server tasks → Test box shows **this test box's
    public key** (`hoatest1:...`): paste it on production's Keys and connections →
@@ -140,11 +142,13 @@ sign-in factors from production.
 
 **Refresh it.**
 
-1. On production, a sysadmin opens Server tasks → Test box → Ask for a masked
-   copy (passkey or authenticator check). Another board member approves it there
-   (their own check). The server masks a copy of the newest backup on production
-   itself and sends only the encrypted, masked copy; it refuses if anything real
-   would be left.
+1. On production, a sysadmin opens Server tasks → Test box, types SEND and
+   chooses Ask for a masked copy (passkey or authenticator check). Another board
+   member opens the request (the link on that page, Server tasks → Waiting for a
+   decision, or My items) and approves it (their own check). The server masks a
+   copy of the newest backup in a temporary database on production itself and
+   sends only the encrypted, masked copy; it refuses if anything that looks like
+   real personal data would be left.
 2. On the test box, a sysadmin opens Server tasks → Test box → Refresh from
    production copy, types REFRESH and confirms. A few minutes later the test inbox
    receives a one-time sign-in link for "Test operator (test box)", a sysadmin:

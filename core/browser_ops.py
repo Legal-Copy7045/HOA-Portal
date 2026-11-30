@@ -116,6 +116,14 @@ def offered_problem(kind: str) -> str:
         from core import backup_now
 
         return backup_now.preflight_problem()
+    if kind == Kind.SEND_TEST_COPY:
+        from core import testcopy_tasks
+
+        return testcopy_tasks.send_ready()
+    if kind == Kind.REFRESH_TEST_COPY:
+        from core import testcopy_tasks
+
+        return testcopy_tasks.refresh_ready()
     if kind == Kind.RESTORE_KIT:
         # EXP-002: never on a server that is already set up (the agent checks too).
         from core import recovery_kit
@@ -343,6 +351,12 @@ def decide(actor, task, decision: str, *, request=None) -> HostTask:
             raise HostTaskRefused("This is not waiting for a decision.")
         if HostTaskDecision.objects.filter(task=task, by=actor).exists():
             raise HostTaskRefused("You have already decided on this.")
+        if decision == "approve" and task.kind == Kind.SEND_TEST_COPY:
+            from core import testcopy_tasks
+
+            problem = testcopy_tasks.send_ready()
+            if problem:
+                raise HostTaskRefused(problem)
         if decision == "approve" and task.kind == Kind.RESTORE_KIT:
             from core import recovery_kit
 

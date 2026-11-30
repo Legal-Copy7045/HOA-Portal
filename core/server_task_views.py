@@ -86,6 +86,9 @@ def server_tasks(request):
             "guarded": [
                 {"spec": g, "page": browser_ops.page_for(g.kind)}
                 for g in browser_ops.GUARDED.values()
+                # The test box's two tasks (D132) only where they apply.
+                if not (g.production_only and environment.is_test())
+                and not (g.test_only and not environment.is_test())
             ],
             "waiting": [HistoryRow(t) for t in browser_ops.pending()],
             "environment": environment.summary(),

@@ -222,6 +222,8 @@ def test_starting_the_books_from_history_is_on_the_history_step(client, board):
     page = _page(client, "history")
     assert reverse("books_start_from_history") in page
     assert "Start the books where the history ends" in page
+
+
 def test_the_server_step_shows_the_environment(client, board, settings):
     """D132: production or the test box, and what the test box redirects."""
     page = _page(client, "server")

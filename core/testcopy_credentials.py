@@ -13,7 +13,7 @@ bridge, ...) are set once in the browser and survive:
    refresh and is never printed, logged or sent anywhere.
 2. The copy is loaded. It holds no credentials at all.
 3. ``restore_sealed()`` runs after the load and migration: it refuses unless
-   the three credential tables are empty (so production's credentials are
+   the credential tables are empty (so production's credentials are
    never present), then writes one active change per service, sealed again
    under the test box's CREDENTIALS_KEK exactly like a browser save.
 
@@ -197,6 +197,6 @@ def restore_sealed(blob: bytes) -> Result:
 
 
 def _any_decision() -> bool:
-    from core.models import CredentialDecision
+    from core.models import CredentialDecision, CredentialReseal
 
-    return CredentialDecision.objects.exists()
+    return CredentialDecision.objects.exists() or CredentialReseal.objects.exists()

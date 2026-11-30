@@ -1017,7 +1017,6 @@ class DrTest(AppendOnlyModel):
         return f"DR test #{self.pk} ({self.outcome})"
 
 
-
 class TestCopyState(models.Model):
     """The masked production copy (D132), one row. On production: when a copy
     was last sent, and production's copy-signing public key (shown to paste on
@@ -1044,52 +1043,3 @@ class TestCopyState(models.Model):
     @classmethod
     def get(cls) -> TestCopyState:
         return cls.objects.get_or_create(pk=1)[0]
-
-
-class TestCopyRequest(AppendOnlyModel):
-    """A sysadmin's request to send a masked copy to the test box (D132). It
-    waits for a board member who did not make it (``TestCopyDecision``);
-    the approval starts the ``send_test_copy`` server task. Append-only.
-
-    MASKCOPY-HOOK: when the shared host-task approvals land (core/agent_seal.py,
-    b-browser-ops), this request and its decisions become one of those."""
-
-    requested_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
-    )
-    requested_at = models.DateTimeField(default=timezone.now)
-    expires_at = models.DateTimeField()
-    # The requester is a party: they never approve their own request (D65).
-    conflict_user_fields = ("requested_by",)
-
-    class Meta:
-        ordering = ["-requested_at", "-id"]
-
-    def __str__(self) -> str:
-        return f"test copy request #{self.pk}"
-
-
-class TestCopyDecision(AppendOnlyModel):
-    """A board member's approval or refusal of a ``TestCopyRequest``, or its
-    requester's cancellation (D132). The approval names the server task it
-    started."""
-
-    class Decision(models.TextChoices):
-        APPROVE = "approve", "Approved"
-        REJECT = "reject", "Refused"
-        CANCEL = "cancel", "Cancelled"
-
-    request = models.ForeignKey(TestCopyRequest, on_delete=models.PROTECT, related_name="decisions")
-    decision = models.CharField(max_length=10, choices=Decision.choices)
-    by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
-    at = models.DateTimeField(default=timezone.now)
-    task = models.ForeignKey(
-        HostTask, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
-    )
-
-    class Meta:
-        ordering = ["at", "id"]
-        constraints = [models.UniqueConstraint(fields=["request"], name="test_copy_decision_once")]
-
-    def __str__(self) -> str:
-        return f"{self.decision} test copy request #{self.request_id}"

@@ -75,10 +75,11 @@ RESTORE_CONFIRM_TEXT = (
 )
 
 
-# The test box (D132): the masked copy. Sending is started only by a board
-# member's approval of a sysadmin's request (core/testcopy_tasks.py); the
-# refresh only from its own page with this word typed.
+# The test box (D132): the masked copy. Both are guarded server tasks
+# (core/guarded_tasks.py) started from Server tasks -> Test box; sending
+# waits for a board member who did not ask (D136 approvals).
 REFRESH_WORD = "REFRESH"
+SEND_WORD = "SEND"
 
 
 class HostTaskRefused(Exception):
@@ -186,27 +187,6 @@ TASKS = [
         "every 10 minutes.",
         "Send a test alert to the sysadmins now?",
     ),
-    TaskSpec(
-        Kind.SEND_TEST_COPY,
-        "Send a masked copy to test",
-        "Masks a copy of the newest backup on this server (every person fictional, no "
-        "keys, tokens or sign-in factors) and sends it, encrypted to the test box's key, "
-        "through the backup bucket. Asked for by a sysadmin, approved by another board "
-        "member; started from Server tasks, Test box.",
-        "Started by a board member's approval on Server tasks, Test box.",
-        own_page="test_copy",
-        production_only=True,
-    ),
-    TaskSpec(
-        Kind.REFRESH_TEST_COPY,
-        "Refresh from production copy",
-        "Replaces everything on this test box with the newest masked copy of production "
-        "and emails a one-time sign-in link for a test operator to the test inbox. Test "
-        "box only; started from Server tasks, Test box.",
-        "Started from Server tasks, Test box.",
-        own_page="test_copy",
-        test_only=True,
-    ),
 ]
 
 TEST_ALERT_COOLDOWN = datetime.timedelta(minutes=10)
@@ -219,7 +199,15 @@ def _guarded_specs() -> list[TaskSpec]:
     from core import guarded_tasks
 
     return [
-        TaskSpec(g.kind, g.label, g.effect, g.effect, own_page=guarded_tasks.page_for(g.kind))
+        TaskSpec(
+            g.kind,
+            g.label,
+            g.effect,
+            g.effect,
+            own_page=guarded_tasks.page_for(g.kind),
+            production_only=g.production_only,
+            test_only=g.test_only,
+        )
         for g in guarded_tasks.GUARDED.values()
     ]
 
@@ -310,21 +298,6 @@ def request_task(
             raise HostTaskRefused(
                 "A test alert was sent a few minutes ago; send another in 10 minutes."
             )
-    if kind == Kind.SEND_TEST_COPY:
-        # Only a board member's approval queues it (core/testcopy_tasks.py, D132).
-        raise HostTaskRefused(
-            "A masked copy is sent once another board member approves the request "
-            "(Server tasks, Test box)."
-        )
-    if kind == Kind.REFRESH_TEST_COPY:
-        from core import fresh_mfa
-
-        if request is None or not fresh_mfa.is_fresh(request):
-            raise HostTaskRefused(
-                "Confirm it's you with your passkey or authenticator app first (within 5 minutes)."
-            )
-        if confirmation != REFRESH_WORD:
-            raise HostTaskRefused(f"Type {REFRESH_WORD} in capitals to confirm.")
     if kind == Kind.RESTORE_BACKUP:
         check_restore(request, backup, confirmation)
     else:

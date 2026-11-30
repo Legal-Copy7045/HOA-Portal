@@ -17,53 +17,37 @@ database, loads it, and makes a one-time sign-in link for a new test operator
 sysadmin, emailed to the test inbox (infra/poc/refresh-test-copy.sh,
 ``manage.py testcopy_finish``).
 
-MASKCOPY-HOOK: the request/approval here is the narrow, local version of the
-shared host-task approvals (core/agent_seal.py on b-browser-ops). When those
-land, ``request_send`` / ``decide`` become one of them and this module keeps
-only the checks.
+Both are guarded server tasks of the D136 kind (``core/guarded_tasks.py``):
+the request, the board member's approval (``HostTaskDecision``, append-only,
+``core.conflicts``, a fresh second factor, 48 hours or it lapses, taken alone
+only while nobody else could approve or in setup mode), the board's email
+and the audit all come from ``core.browser_ops``; the VM agent checks the
+approval again before it runs ``send_test_copy``. This module keeps only
+the checks and the test box's finishing step.
 """
 
 from __future__ import annotations
 
-import datetime
 import re
 
 from django.conf import settings
-from django.db import IntegrityError, transaction
+from django.db import transaction
 from django.utils import timezone
 
-from core import environment, host_tasks, policy
-from core.models import HostTask, TestCopyDecision, TestCopyRequest
+from core import environment, policy
+from core.models import HostTask
 
-REQUEST_HOURS = 24
-SEND_CONFIRM_TEXT = (
-    "The server restores the newest backup into a temporary database on this server, "
-    "replaces every person, address, phone, email and typed text there with fictional "
-    "ones, removes payment tokens, bank links, service keys, sessions and sign-in "
-    "factors, keeps amounts, dates, balances, votes counts and states, and refuses to go "
-    "on if any real name or address is left. The masked copy is encrypted to the test "
-    "box's key and put in the backup bucket under test-copies/; the temporary database "
-    "is deleted. The live portal is not changed and stays up."
-)
-REFRESH_CONFIRM_TEXT = (
-    "Everything in this test box is replaced by the newest masked copy of production: "
-    "every login here ends, and Keys and connections entries made here are gone (keep "
-    "this box's keys in its .env). A one-time sign-in link for a new test operator "
-    "sysadmin is emailed to the test inbox. The portal is unavailable for a few minutes."
-)
+KINDS = (HostTask.Kind.SEND_TEST_COPY, HostTask.Kind.REFRESH_TEST_COPY)
+
+
+def _bucket() -> str:
+    from core import offsite
+
+    return offsite.bucket()
 
 
 class TestCopyRefused(Exception):
     """Shown to the person as is."""
-
-
-def _fresh(request) -> None:
-    from core import fresh_mfa
-
-    if request is None or not fresh_mfa.is_fresh(request):
-        raise TestCopyRefused(
-            "Confirm it's you with your passkey or authenticator app first (within 5 minutes)."
-        )
 
 
 def send_ready() -> str:
@@ -72,7 +56,7 @@ def send_ready() -> str:
 
     if environment.is_test():
         return "This is the test box: copies are sent from production."
-    if not settings.BACKUP_S3_BUCKET:
+    if not _bucket():
         return "No backup bucket is set up (the copy travels through it)."
     if not testcopy.configured_box_key():
         return "Paste the test box's public key on Keys and connections first."
@@ -86,7 +70,7 @@ def refresh_ready() -> str:
 
     if not environment.is_test():
         return "Only the test box (ENVIRONMENT=test) loads a production copy."
-    if not settings.BACKUP_S3_BUCKET:
+    if not _bucket():
         return "No backup bucket is set up (the copy travels through it)."
     if not settings.TEST_COPY_SEED:
         return "This test box's key is missing (start-portal.sh makes it)."
@@ -97,179 +81,27 @@ def refresh_ready() -> str:
     return ""
 
 
-def open_request() -> TestCopyRequest | None:
-    now = timezone.now()
-    return (
-        TestCopyRequest.objects.filter(expires_at__gt=now, decisions__isnull=True)
-        .select_related("requested_by")
-        .first()
+def request_send(actor, *, request=None, confirmation: str = "") -> HostTask:
+    """A sysadmin asks for a masked copy to be sent (production only); it
+    waits for a board member who did not ask (D136)."""
+    from core import browser_ops
+
+    return browser_ops.request(
+        actor, HostTask.Kind.SEND_TEST_COPY, request=request, confirmation=confirmation
     )
-
-
-def request_send(actor, *, request=None) -> TestCopyRequest:
-    """A sysadmin asks for a masked copy to be sent (production only)."""
-    from audit.services import record_event
-    from core import demo_mode
-
-    demo_mode.refuse_switched(request, error=TestCopyRefused)
-    policy.require(actor, "system.run_task")
-    _fresh(request)
-    problem = send_ready()
-    if problem:
-        raise TestCopyRefused(problem)
-    if open_request() is not None:
-        raise TestCopyRefused("A request is already waiting for a board member.")
-    now = timezone.now()
-    with transaction.atomic():
-        row = TestCopyRequest.objects.create(
-            requested_by=actor,
-            requested_at=now,
-            expires_at=now + datetime.timedelta(hours=REQUEST_HOURS),
-        )
-        record_event(
-            "testcopy.requested", actor=actor, request=request, metadata={"request_id": row.pk}
-        )
-    transaction.on_commit(lambda: _tell_board(row, "requested"))
-    return row
-
-
-def decide(actor, row: TestCopyRequest, decision: str, *, request=None) -> TestCopyDecision:
-    """A board member approves or refuses, or the requester cancels. An
-    approval queues the server task in the requester's name."""
-    from audit.services import record_event
-    from core import conflicts, demo_mode
-
-    demo_mode.refuse_switched(request, error=TestCopyRefused)
-    if decision not in TestCopyDecision.Decision.values:
-        raise TestCopyRefused("Unknown decision.")
-    if row.decisions.exists():
-        raise TestCopyRefused("This request has already been decided.")
-    if row.expires_at <= timezone.now():
-        raise TestCopyRefused("This request has lapsed; ask again.")
-    if decision == TestCopyDecision.Decision.CANCEL:
-        if getattr(actor, "pk", None) != row.requested_by_id:
-            raise TestCopyRefused("Only the sysadmin who asked can cancel it.")
-    else:
-        policy.require(actor, "system.approve_test_copy")
-        # Audited as an own-matter refusal (D65), then refused.
-        conflicts.refuse(
-            actor,
-            row,
-            area="test_copy",
-            action=decision,
-            request=request,
-            error=TestCopyRefused,
-            message="You asked for this copy, so another board member decides.",
-        )
-        if getattr(actor, "pk", None) == row.requested_by_id:
-            raise TestCopyRefused("You asked for this copy, so another board member decides.")
-        _fresh(request)
-    task = None
-    if decision == TestCopyDecision.Decision.APPROVE:
-        problem = send_ready()
-        if problem:
-            raise TestCopyRefused(problem)
-        if host_tasks.current() is not None:
-            raise TestCopyRefused("Another server task is running; approve once it has finished.")
-    try:
-        with transaction.atomic():
-            if decision == TestCopyDecision.Decision.APPROVE:
-                task = HostTask.objects.create(
-                    kind=HostTask.Kind.SEND_TEST_COPY,
-                    requested_by=row.requested_by,
-                    requested_by_user_id=row.requested_by_id,
-                )
-                record_event(
-                    "system.task_requested",
-                    actor=row.requested_by,
-                    request=None,
-                    metadata={"kind": HostTask.Kind.SEND_TEST_COPY},
-                )
-            made = TestCopyDecision.objects.create(
-                request=row, decision=decision, by=actor, task=task
-            )
-            record_event(
-                "testcopy.decided",
-                actor=actor,
-                request=request,
-                metadata={
-                    "request_id": row.pk,
-                    "decision": decision,
-                    "task_id": task.pk if task else None,
-                },
-            )
-    except IntegrityError as exc:
-        raise TestCopyRefused(
-            "Another server task or decision got in first. Reload the page."
-        ) from exc
-    transaction.on_commit(lambda: _tell_board(row, decision, by=actor))
-    return made
 
 
 def request_refresh(actor, *, request=None, confirmation: str = "") -> HostTask:
     """The test box: a sysadmin asks for the newest production copy."""
-    from core import demo_mode
+    from core import browser_ops
 
-    demo_mode.refuse_switched(request, error=TestCopyRefused)
-    policy.require(actor, "system.run_task")
-    _fresh(request)
-    problem = refresh_ready()
-    if problem:
-        raise TestCopyRefused(problem)
-    if confirmation != host_tasks.REFRESH_WORD:
-        raise TestCopyRefused(f"Type {host_tasks.REFRESH_WORD} in capitals to confirm.")
-    try:
-        return host_tasks.request_task(
-            actor, HostTask.Kind.REFRESH_TEST_COPY, request=request, confirmation=confirmation
-        )
-    except host_tasks.HostTaskRefused as exc:
-        raise TestCopyRefused(str(exc)) from exc
-
-
-def recent(limit: int = 10) -> list[TestCopyRequest]:
-    return list(
-        TestCopyRequest.objects.select_related("requested_by")
-        .prefetch_related("decisions__by")
-        .order_by("-requested_at", "-id")[:limit]
+    return browser_ops.request(
+        actor, HostTask.Kind.REFRESH_TEST_COPY, request=request, confirmation=confirmation
     )
 
 
-def board_items(user) -> list[TestCopyRequest]:
-    """Requests this board member could decide (for the page)."""
-    row = open_request()
-    if row is None or not policy.can(user, "system.approve_test_copy"):
-        return []
-    return [] if row.requested_by_id == getattr(user, "pk", None) else [row]
-
-
-def _tell_board(row: TestCopyRequest, what: str, by=None) -> int:
-    from core import task_mail
-    from core.credentials import _name
-
-    words = {
-        "requested": "asked for a masked copy of the portal to be sent to the test box",
-        "approve": "approved sending the masked copy to the test box; the server starts it now",
-        "reject": "refused sending the masked copy to the test box",
-        "cancel": "cancelled the request for a masked copy to the test box",
-    }[what]
-    who = _name(row.requested_by if what == "requested" else by)
-    lines = [f"{who} {words}.", ""]
-    if what == "requested":
-        lines += [
-            "A board member other than the requester approves it on Server tasks, Test box, "
-            "with their passkey or authenticator app. It lapses after "
-            f"{REQUEST_HOURS} hours.",
-            "",
-            SEND_CONFIRM_TEXT,
-            "",
-        ]
-    lines += [f"Details: {task_mail._url('test_copy')}", "", "-- ", settings.SITE_NAME]
-    subject = f"[{settings.SITE_NAME}] Test box copy: {what if what != 'approve' else 'approved'}"
-    return task_mail._send(
-        [task_mail._active_email(row.requested_by), *task_mail._sysadmins(), *task_mail._board()],
-        subject,
-        "\n".join(lines),
-    )
+def recent(limit: int = 10) -> list[HostTask]:
+    return list(HostTask.objects.filter(kind__in=KINDS).select_related("requested_by")[:limit])
 
 
 OPERATOR_NAME = "Test operator (test box)"

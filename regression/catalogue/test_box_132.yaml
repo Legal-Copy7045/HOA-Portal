@@ -1,41 +1,41 @@
 # The test box fed by a masked production copy (D132).
 - feature: "Every text-holding field of every model is classified for the masker (masked, kept or dropped) or its table dropped; a new unclassified field fails the test and stops the masker; no stale entries"
-  since: "0.48"
+  since: "0.55"
   docs: docs/claude/deployment.md
-  match: ["^unit:core/tests/test_maskcopy\\.py::test_(every_text_field|a_new_unclassified|every_dropped_table)"]
-- feature: "The masker leaves no seeded real value anywhere in the copy (every row of every table searched), maps each real person to one fictional person within a copy and differently across copies, keeps the 44-home structure (lot and house numbers), amounts, states and the audit structure, and replaces files with placeholders of the same type"
-  since: "0.48"
+  match: ["^unit:core/tests/test_maskcopy\\.py::test_(every_text_field|a_new_unclassified|every_dropped_table|the_classification_names_no_model_twice)"]
+- feature: "The masker leaves no seeded real value anywhere in the copy (every row of every table searched), keeps every lot balance and relationship, empties every Keys-and-connections table and makes every password unusable, maps each real person to one fictional person within a copy and differently across copies, keeps the 44-home structure (lot and house numbers), amounts, states and the audit structure, and replaces files with placeholders of the same type"
+  since: "0.55"
   docs: docs/claude/deployment.md
-  match: ["^unit:core/tests/test_maskcopy\\.py::test_(no_seeded_real_value|people_map_consistently|the_same_salt|amounts_counts|files_become)"]
-- feature: "Append-only rows are rewritten only by the masker, only on a copy (the live database and other names refused), with each table's guards back on afterwards; a real value left in a kept column refuses the copy, naming the column and never the value; secret ballots untouched and the sealed pool dropped; open tasks never run on the test box"
-  since: "0.48"
+  match: ["^unit:core/tests/test_maskcopy\\.py::test_(no_seeded_real_value|people_map_consistently|the_same_salt|amounts_counts|files_become|balances_relationships)"]
+- feature: "Append-only rows are rewritten only by the masker, only on a copy (the live database, by name or by a connection to the portal's own database, and other names refused), with each table's guards back on afterwards; a real value left in a kept column refuses the copy, naming the column and never the value; secret ballots untouched and the sealed pool dropped; open tasks never run on the test box"
+  since: "0.55"
   docs: docs/decisions.md
-  match: ["^unit:core/tests/test_maskcopy\\.py::test_(append_only_rows|secret_ballots|the_live_database|a_real_value_left|open_tasks)"]
+  match: ["^unit:core/tests/test_maskcopy\\.py::test_(append_only_rows|secret_ballots|the_live_database|a_real_value_left|open_tasks|a_connection_to_the_portals_own_database)"]
+- feature: "The verification step after masking: every original name, email, phone and street searched in every row, and every text column searched for an email not at example.invalid or a phone number not on the 555 exchange; a planted leak refuses the copy naming the column and never the value; a clean copy passes"
+  since: "0.55"
+  docs: docs/claude/operations.md
+  match: ["^unit:core/tests/test_maskcopy\\.py::test_the_verification_"]
 - feature: "ENVIRONMENT=test: the TEST banner on every page, email only to TEST_EMAIL_INBOX (none without it), texts only to TEST_SMS_NUMBER, no push, Stripe live keys and live bank feeds refused, people-facing scheduled jobs paused unless a sysadmin runs one by hand from Server tasks, shown on System status and the setup wizard; production unchanged"
-  since: "0.48"
+  since: "0.55"
   docs: docs/claude/deployment.md
   match: ["^unit:core/tests/test_environment\\.py::", "^unit:community/tests/test_setup_wizard_guard\\.py::test_the_server_step_shows_the_environment"]
 - feature: "The copy is encrypted to the test box's own key and signed by production's: round trip, the wrong key, another signer, a changed or cut copy all refused before anything is decrypted; public keys parse, private seeds never shown"
-  since: "0.48"
+  since: "0.55"
   docs: docs/claude/deployment.md
   match: ["^unit:core/tests/test_testcopy\\.py::test_(round_trip|only_the_test_box_key|a_copy_not_signed|a_changed_or_cut|public_keys_parse)"]
-- feature: "Send a masked copy: a sysadmin asks, a board member who did not ask approves, both with a fresh second factor; the task cannot be started directly, is never offered on the test box and needs the test box key; Refresh from production copy: sysadmins on the test box only, REFRESH typed; the page is for the board and sysadmins; the load makes one test operator sysadmin and emails the link"
-  since: "0.48"
+- feature: "Send a masked copy: a guarded server task (D136 approvals): a sysadmin asks with SEND typed, a board member who did not ask approves on the request page, both with a fresh second factor, and approval checks again that a copy can be sent; the task cannot be started directly, is never offered on the test box and needs the test box key; Refresh from production copy: sysadmins on the test box only, REFRESH typed; the page is for the board and sysadmins; the load makes one test operator sysadmin and emails the link"
+  since: "0.55"
   docs: docs/claude/operations.md
-  match: ["^unit:core/tests/test_testcopy\\.py::test_(a_sysadmin_asks|nobody_approves|each_step_needs|the_send_task|sending_needs|the_refresh_is|the_page_is|the_page_flow|finishing_a_load)", "^unit:core/tests/test_url_matrix\\.py::.*\\[(test_copy|paused_job_run)\\]"]
+  match: ["^unit:core/tests/test_testcopy\\.py::test_(a_sysadmin_asks|nobody_approves|each_step_needs|the_send_task|approval_checks_again|sending_needs|the_refresh_is|the_page_is|the_page_flow|finishing_a_load)", "^unit:core/tests/test_url_matrix\\.py::.*\\[(test_copy|paused_job_run)\\]"]
 - feature: "Releases test-first: with releases.require_test_soak_hours above 0, Install update (and the VM agent before installing) refuses a release the test box's signed, fresh heartbeat has not shown running for that long; off by default and without a test box key"
-  since: "0.48"
+  since: "0.55"
   docs: docs/claude/deployment.md
   match: ["^unit:core/tests/test_testcopy\\.py::test_(a_heartbeat|the_soak_rule|install_update_refuses|the_agent_check|the_test_box_writes)", "^unit:core/tests/test_testcopy_agent\\.py::test_the_agent_checks"]
-- feature: "The VM agent runs send-test-copy.sh and refresh-test-copy.sh as fixed commands without arguments; the send script masks before dumping, pipes the dump straight to the sealer and always deletes the temporary database; the refresh runs only with ENVIRONMENT=test and shreds the decrypted dump"
-  since: "0.48"
+- feature: "The VM agent runs send-test-copy.sh (only with a board member's approval on record) and refresh-test-copy.sh as fixed commands without arguments; the send script masks before dumping, pipes the dump straight to the sealer and always deletes the temporary database; the refresh runs only with ENVIRONMENT=test and shreds the decrypted dump"
+  since: "0.55"
   docs: docs/claude/deployment.md
-  match: ["^unit:core/tests/test_testcopy_agent\\.py::test_(each_kind|the_case_entries|send_script|refresh_script|scripts_parse)"]
-- feature: "Masked copy and test box guards checked by a person on two real boxes"
-  since: "0.48"
-  docs: docs/disaster-recovery.md
-  match: ["^manual:masked copy to the test box end to end", "^manual:test box guards on the real test box"]
+  match: ["^unit:core/tests/test_testcopy_agent\\.py::test_(the_refresh_runs|the_case_entries|send_script|refresh_script|scripts_parse)", "^unit:core/tests/test_browser_ops_agent\\.py::test_(guarded_kinds_need_an_approval_on_record|each_kind_maps_to_a_fixed_command)\\[send_test_copy"]
 - feature: "The test box keeps its own Keys and connections across a refresh: set aside sealed under its own CREDENTIALS_KEK before the database is emptied, restored after the load, never in logs or audit, refused if the loaded copy holds any credential, production's never present; the box allows only the SimpleFIN demo bridge for bank feeds"
-  since: "0.48"
+  since: "0.55"
   docs: docs/claude/operations.md
   match: ["^unit:core/tests/test_testcopy_credentials\\.py::", "^unit:core/tests/test_environment\\.py::test_live_bank_feeds_are_refused"]

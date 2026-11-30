@@ -29,25 +29,23 @@ def tvm(tmp_path):
 
 
 @needs_bash
-@pytest.mark.parametrize(
-    ("kind", "script"),
-    [("send_test_copy", "send-test-copy.sh"), ("refresh_test_copy", "refresh-test-copy.sh")],
-)
-def test_each_kind_runs_its_fixed_script_without_arguments(tvm, kind, script):
-    result, psql = _run(tvm, f"7|{kind}")
+def test_the_refresh_runs_its_fixed_script_without_arguments(tvm):
+    # send_test_copy needs a board member's approval on record (D136): its
+    # run is in core/tests/test_browser_ops_agent.py.
+    result, psql = _run(tvm, "7|refresh_test_copy")
     assert result.returncode == 0, result.stderr
-    assert (tvm / "ran.log").read_text() == f"{script} \n"
+    assert (tvm / "ran.log").read_text() == "refresh-test-copy.sh \n"
     assert "[state=succeeded]" in _finish(psql)
 
 
 def test_the_case_entries_are_fixed_commands():
-    for kind, script in (
-        ("send_test_copy", "send-test-copy.sh"),
-        ("refresh_test_copy", "refresh-test-copy.sh"),
+    for kind, script, approval in (
+        ("send_test_copy", "send-test-copy.sh", True),
+        ("refresh_test_copy", "refresh-test-copy.sh", False),
     ):
         entry = re.search(rf"^\s*{kind}\)\n(.*?);;", TASKS, re.M | re.S).group(1)
         assert f'TASK_CMD=(bash "$APP_DIR/infra/poc/{script}")' in entry
-        assert "NEEDS" not in entry
+        assert ("TASK_NEEDS_APPROVAL=1" in entry) is approval
 
 
 def test_send_script_masks_a_copy_and_never_the_live_database():
@@ -55,7 +53,7 @@ def test_send_script_masks_a_copy_and_never_the_live_database():
     assert 'backup_mac.py" verify' in SEND  # the backup is checked first
     assert 'COPY_DB="hoa_maskcopy_' in SEND and '"$COPY_DB" != "$LIVE_DB"' in SEND
     # Masked before anything is dumped, and the dump goes straight to the sealer.
-    mask = SEND.index("maskcopy_make --copy-db")
+    mask = SEND.index("mask_copy --copy-db")
     dump = SEND.index("pg_dump -h 127.0.0.1")
     assert mask < dump
     assert re.search(r"pg_dump[^\n]*\\\n\s*\| [^\n]*testcopy_seal", SEND)

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+
 import pytest
 from django.core import mail
 from django.core.mail import EmailMessage
@@ -137,29 +139,31 @@ def test_the_keys_page_check_refuses_a_live_stripe_key_and_live_bank_feed(test_b
         "stripe", {"STRIPE_SECRET_KEY": "rk_live_" + "b" * 24}, merged={}
     )
     assert environment.LIVE_STRIPE_REFUSED in problems
+    live = base64.b64encode(b"https://bridge.simplefin.org/simplefin/claim/TESTONLY").decode()
     problems = credential_checks.validate(
-        "teller",
-        {"TELLER_ENVIRONMENT": "production"},
-        merged={"TELLER_ENVIRONMENT": "production"},
+        "simplefin", {"SIMPLEFIN_ACCESS_URL": live}, merged={"SIMPLEFIN_ACCESS_URL": live}
     )
     assert environment.LIVE_BANK_REFUSED in problems
+    demo = base64.b64encode(b"https://beta-bridge.simplefin.org/simplefin/claim/TESTONLY").decode()
+    problems = credential_checks.validate(
+        "simplefin", {"SIMPLEFIN_ACCESS_URL": demo}, merged={"SIMPLEFIN_ACCESS_URL": demo}
+    )
+    assert environment.LIVE_BANK_REFUSED not in problems
 
 
 @pytest.mark.django_db
 def test_live_bank_feeds_are_refused(test_box):
-    from ledger.bankfeeds import teller
-    from ledger.bankfeeds.base import BankFeedError
+    """Only the SimpleFIN demo bridge (D123, D132): the live bridge is not a
+    host the feed may reach on the test box, and any other provider is refused."""
+    from ledger.bankfeeds import simplefin
 
-    test_box.TELLER_ENVIRONMENT = "development"
-    with pytest.raises(BankFeedError, match="test box"):
-        teller.environment()
-    # Teller's sandbox too: only the SimpleFIN demo bridge is allowed (D123, D132).
-    test_box.TELLER_ENVIRONMENT = "sandbox"
-    with pytest.raises(BankFeedError, match="test box"):
-        teller.environment()
+    assert simplefin.allowed_hosts() == (environment.SIMPLEFIN_DEMO_BRIDGE,)
     assert environment.bank_environment_allowed(environment.SIMPLEFIN_DEMO_BRIDGE)
     assert not environment.bank_environment_allowed("bridge.simplefin.org")
     assert not environment.bank_environment_allowed("api.teller.io")
+    with pytest.raises(simplefin.SimpleFINError):
+        simplefin.parse_access_url("https://u:p@bridge.simplefin.org/simplefin")
+    simplefin.parse_access_url("https://u:p@beta-bridge.simplefin.org/simplefin")
 
 
 @pytest.mark.parametrize("job", [j.name for j in environment.PEOPLE_FACING_JOBS])

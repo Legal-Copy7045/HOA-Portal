@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}Test box · {{ SITE_NAME }}{% endblock %}
+{% block title %}Test box · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'server_tasks' %}">Server tasks</a> / Test box</div>
   <div class="page-head"><div><h1>Test box</h1>
@@ -22,35 +22,30 @@
   {% if test %}
   <section class="card" id="refresh"><h2>Refresh from production copy</h2>
     <p>{% if state.loaded_at %}Loaded {{ state.loaded_at|date:"M j, Y g:i A" }}: production's backup of {{ state.loaded_stamp }}{% if state.loaded_release %}, release {{ state.loaded_release }}{% endif %}.{% else %}No production copy loaded yet.{% endif %}</p>
-    <div class="alert warning" role="note">{% icon "alert" %}<span>{{ refresh_text }}</span></div>
-    {% if refresh_problem %}<p class="small"><span class="status tone-warning">Not ready</span> {{ refresh_problem }}</p>{% endif %}
+    <div class="alert warning" role="note">{% icon "alert" %}<span>{{ spec.effect }}</span></div>
+    {% if problem %}<p class="small"><span class="status tone-warning">Not ready</span> {{ problem }}</p>{% endif %}
     {% if can_run %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="refresh">
-      <label for="refresh-confirm">Type {{ word }} to confirm</label>
+      <label for="refresh-confirm">Type {{ spec.word }} to confirm</label>
       <div class="inline-form"><input id="refresh-confirm" name="confirm" autocomplete="off" spellcheck="false" maxlength="20" required>
-      <button type="submit" class="danger"{% if refresh_problem or current %} disabled{% endif %}>Refresh now</button></div>
+      <button type="submit" class="danger"{% if problem or current %} disabled{% endif %}>Refresh now</button></div>
       <p class="small muted">{% if fresh %}Your passkey or authenticator check is fresh.{% else %}You confirm with your passkey or authenticator app first.{% endif %}</p>
     </form>{% endif %}
   </section>
   {% else %}
   <section class="card" id="send"><h2>Send a masked copy to test</h2>
-    <div class="alert info" role="note">{% icon "info" %}<span>{{ send_text }}</span></div>
-    {% if send_problem %}<p class="small"><span class="status tone-warning">Not ready</span> {{ send_problem }}</p>{% endif %}
-    {% if open_request %}
-      <p><strong>Waiting for a board member:</strong> asked by {{ open_request.requested_by.email }} {{ open_request.requested_at|timesince }} ago; lapses {{ open_request.expires_at|date:"M j, g:i A" }}.</p>
-      {% for r in to_decide %}<form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="request" value="{{ r.pk }}">
-        <button type="submit" name="action" value="approve"{% if send_problem or current %} disabled{% endif %}>Approve and send</button>
-        <button type="submit" name="action" value="reject" class="secondary">Refuse</button></form>{% endfor %}
-      {% if open_request.requested_by_id == request.user.pk %}<form method="post">{% csrf_token %}<input type="hidden" name="request" value="{{ open_request.pk }}"><button type="submit" name="action" value="cancel" class="secondary small">Cancel my request</button></form>
-      <p class="small muted">Another board member approves it; you cannot approve your own request.</p>{% endif %}
+    <div class="alert info" role="note">{% icon "info" %}<span>{{ spec.effect }}</span></div>
+    {% if problem %}<p class="small"><span class="status tone-warning">Not ready</span> {{ problem }}</p>{% endif %}
+    {% if waiting %}
+      {% for w in waiting %}<p data-testid="test-copy-waiting"><strong>Waiting for a board member:</strong> asked {{ w.row.task.requested_at|timesince }} ago. <a href="{% url 'host_task_detail' w.row.task.pk %}">{% if w.can_decide %}Approve or refuse it{% else %}Open the request{% endif %}</a></p>{% endfor %}
+      <p class="small muted">A board member who did not ask approves it with their passkey or authenticator app; it lapses after 48 hours. The person who asked can cancel it there.</p>
     {% elif can_run %}
-      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="request"><button type="submit"{% if send_problem %} disabled{% endif %}>Ask for a masked copy</button></form>
-      <p class="small muted">A board member other than you approves it here. Both of you confirm with a passkey or authenticator app{% if fresh %} (yours is fresh){% endif %}.</p>
-    {% else %}<p class="muted">Nothing is waiting. A sysadmin asks for a copy; a board member approves it here.</p>{% endif %}
-  </section>
-  <section class="card" id="requests"><h2>Requests</h2>
-    {% if recent %}<ul class="list">{% for r in recent %}<li><div class="grow"><div class="title">{{ r.requested_at|date:"M j, Y g:i A" }} · asked by {{ r.requested_by.email }}</div>
-      <div class="small muted">{% for d in r.decisions.all %}{{ d.get_decision_display }} by {{ d.by.email }} {{ d.at|date:"M j, g:i A" }}{% empty %}{% if r.expires_at < now %}Lapsed{% else %}Waiting{% endif %}{% endfor %}</div></div></li>{% endfor %}</ul>
-    {% else %}<p class="muted">No requests yet.</p>{% endif %}
+      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="request">
+        <label for="send-confirm">Type {{ spec.word }} to confirm</label>
+        <div class="inline-form"><input id="send-confirm" name="confirm" autocomplete="off" spellcheck="false" maxlength="20" required>
+        <button type="submit"{% if problem %} disabled{% endif %}>Ask for a masked copy</button></div>
+      </form>
+      <p class="small muted">A board member other than you approves it. Both of you confirm with a passkey or authenticator app{% if fresh %} (yours is fresh){% endif %}.</p>
+    {% else %}<p class="muted">Nothing is waiting. A sysadmin asks for a copy; a board member who did not ask approves it.</p>{% endif %}
   </section>
   {% endif %}
 

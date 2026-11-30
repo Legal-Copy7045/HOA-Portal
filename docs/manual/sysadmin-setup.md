@@ -729,6 +729,17 @@ Each from its own page; sysadmin, fresh check, a typed word and **a board member
 
 Both buttons first open **Review the release notes**: the installed and the new version and the changelog of every release between, newest first, with any "Action needed:" lines in a box at the top. Read them, tick **I've read the release notes for these versions**, then **Install now** or **Install at ... tonight**. The portal restarts at the end (a few seconds down; migrations run by themselves). **Cancel tonight's update** is on System status. You and the sysadmins are emailed the result. If the notes are "not available yet", read them on the GitHub Releases page (linked).
 
+### 8.9 The test box: a masked copy of production (D132)
+
+A **test box** is a second server running the same release on a **masked copy** of this portal: every person, email, phone and street is fictional, typed text is placeholder text, files are placeholders, and no keys, sign-in factors or sessions are copied. Amounts, dates, balances, budgets, the books, votes and every link between records are kept, so you can try a release or a procedure on realistic data. Setting one up is in [docs/disaster-recovery.md](../disaster-recovery.md) ("Test box"): its `.env` has `ENVIRONMENT=test` and `TEST_EMAIL_INBOX`, and the two boxes exchange public keys once.
+
+**Refresh the test box** (two steps, a few minutes each):
+
+1. **On production**, Server tasks → **Test box**: type **SEND** and choose **Ask for a masked copy** (fresh check). It waits for **a board member who did not ask** (they open the request from the link on that page, Server tasks → Waiting for a decision, or My items, and approve with their own check; it lapses after 48 hours). The server then restores the newest backup into a temporary database on production (never the live one), masks it there, **checks the result** (no original name, email, phone or street left anywhere, and no email that is not `@example.invalid` or phone that is not a 555 number), encrypts it to the test box's key, puts it in the backup bucket and deletes the temporary database. If the check finds anything, nothing is sent and the task's result names the table and column (never the value): tell whoever maintains the portal.
+2. **On the test box**, Server tasks → **Test box** → **Refresh from production copy**: type **REFRESH** (fresh check; no second person, it changes nothing live). Everything on the test box is replaced; its own Keys and connections are kept. A one-time sign-in link for **Test operator (test box)**, a sysadmin, arrives in the test inbox: open it and set up a passkey. The copied logins cannot sign in (no password or second factor).
+
+The test box sends email only to its test inbox and texts only to its test number, never charges a card (Stripe test keys only), and reads only the SimpleFIN demo bridge. Scheduled statements and reminders are paused there; **Server tasks → Paused jobs** runs one once when a test needs it.
+
 ---
 
 ## 9. System status and the health checks

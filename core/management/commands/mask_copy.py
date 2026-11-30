@@ -1,6 +1,6 @@
 """Mask a temporary copy of production in place (D132, production side).
 
-    python manage.py maskcopy_make --copy-db hoa_maskcopy_<stamp>
+    python manage.py mask_copy --copy-db hoa_maskcopy_<stamp>
 
 Run by infra/poc/send-test-copy.sh in the migrate container (the owner
 role), after the newest backup was restored into that temporary database.

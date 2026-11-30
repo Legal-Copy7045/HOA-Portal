@@ -11,7 +11,7 @@
 #      drill does) and restored into a temporary database on this server's
 #      Postgres, hoa_maskcopy_<stamp> (never the live database; the live
 #      portal keeps running and is not touched);
-#   2. manage.py maskcopy_make (the owner role) migrates and masks it in place
+#   2. manage.py mask_copy (the owner role) migrates and masks it in place
 #      and refuses to go on if any real name, email, phone or street is left
 #      (core/maskcopy.py);
 #   3. the masked database is dumped straight into manage.py testcopy_seal
@@ -92,7 +92,7 @@ decrypt <"$SRC/db.dump.enc" | PGPASSWORD="$OWNER_PW" "${COMPOSE[@]}" exec -T -e 
   --role="$OWNER_USER" --exit-on-error
 
 echo "==> Masking the copy (every person fictional; refuses if anything real is left)"
-"${COMPOSE[@]}" run --rm -T --no-deps migrate manage maskcopy_make --copy-db "$COPY_DB"
+"${COMPOSE[@]}" run --rm -T --no-deps migrate manage mask_copy --copy-db "$COPY_DB"
 
 echo "==> Encrypting the masked copy to the test box and uploading it"
 # Straight from pg_dump into the sealer: the masked dump is never on disk.

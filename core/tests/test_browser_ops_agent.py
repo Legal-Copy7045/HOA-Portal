@@ -88,6 +88,7 @@ def vm(tmp_path):
     _script(poc / "file-store-move.sh", record + 'echo "Done: moved."\n')
     _script(poc / "agent-watchdog.sh", record + 'echo "repaired"\n')
     _script(poc / "health-timer.sh", record + 'echo "installed"\n')
+    _script(poc / "send-test-copy.sh", record + 'echo "Done: masked copy."\n')
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     _script(bin_dir / "docker", f'echo "docker $*" >> "{tmp_path}/docker.log"\nexit 0\n')
@@ -147,6 +148,7 @@ def _read(root: Path, name: str) -> str:
         "files_remove_local",
         "recovery_kit",
         "restore_kit",
+        "send_test_copy",  # D132: the masked copy to the test box
     ],
 )
 def test_guarded_kinds_need_an_approval_on_record(vm, kind):
@@ -170,6 +172,7 @@ def test_guarded_kinds_need_an_approval_on_record(vm, kind):
         ("files_to_r2", "file-store-move.sh to-r2 8\n"),
         ("files_to_local", "file-store-move.sh to-local 8\n"),
         ("files_remove_local", "file-store-move.sh remove-local 8\n"),
+        ("send_test_copy", "send-test-copy.sh \n"),
     ],
 )
 def test_each_kind_maps_to_a_fixed_command(vm, kind, ran):

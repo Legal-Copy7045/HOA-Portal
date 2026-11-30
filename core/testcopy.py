@@ -319,10 +319,16 @@ def open_copy(path: str, out, *, seed: str, production_key: str) -> dict:
 # --- The bucket ---------------------------------------------------------------------------
 
 
+def _bucket() -> str:
+    from core import offsite
+
+    return offsite.bucket()
+
+
 def _client():
     from core import offsite
 
-    return offsite._client()
+    return offsite.test_copy_client()
 
 
 def _code(exc) -> str:
@@ -342,12 +348,12 @@ def push_copy(stamp: str, stream) -> None:
     COPIES_KEPT (a copy holds nothing readable without the test box's key)."""
     client = _client()
     try:
-        client.upload_fileobj(stream, settings.BACKUP_S3_BUCKET, BUCKET_PREFIX + copy_name(stamp))
+        client.upload_fileobj(stream, _bucket(), BUCKET_PREFIX + copy_name(stamp))
     except Exception as exc:
         raise CopyError(f"Upload failed: {_code(exc)}") from exc
     for old in list_copies()[:-COPIES_KEPT]:
         try:
-            client.delete_object(Bucket=settings.BACKUP_S3_BUCKET, Key=BUCKET_PREFIX + old)
+            client.delete_object(Bucket=_bucket(), Key=BUCKET_PREFIX + old)
         except Exception as exc:  # an old copy left behind is harmless (sealed)
             logger.info("testcopy.old_copy_kept", extra={"code": _code(exc)})
 
@@ -358,7 +364,7 @@ def list_copies() -> list[str]:
     names = []
     try:
         for page in client.get_paginator("list_objects_v2").paginate(
-            Bucket=settings.BACKUP_S3_BUCKET, Prefix=BUCKET_PREFIX
+            Bucket=_bucket(), Prefix=BUCKET_PREFIX
         ):
             for obj in page.get("Contents", []):
                 name = obj["Key"][len(BUCKET_PREFIX) :]
@@ -373,7 +379,7 @@ def fetch_copy(name: str, out) -> None:
     if not COPY_NAME_RE.fullmatch(name):
         raise CopyError("Bad copy name.")
     try:
-        _client().download_fileobj(settings.BACKUP_S3_BUCKET, BUCKET_PREFIX + name, out)
+        _client().download_fileobj(_bucket(), BUCKET_PREFIX + name, out)
     except Exception as exc:
         raise CopyError(f"Download failed: {_code(exc)}") from exc
 
@@ -423,7 +429,7 @@ def write_heartbeat(now=None) -> bool:
     from core import environment
     from core.models import TestCopyState
 
-    if not environment.is_test() or not settings.TEST_COPY_SEED or not settings.BACKUP_S3_BUCKET:
+    if not environment.is_test() or not settings.TEST_COPY_SEED or not _bucket():
         return False
     now = now or timezone.now()
     state = TestCopyState.get()
@@ -437,9 +443,7 @@ def write_heartbeat(now=None) -> bool:
         at=now,
     )
     try:
-        _client().put_object(
-            Bucket=settings.BACKUP_S3_BUCKET, Key=BUCKET_PREFIX + HEARTBEAT_NAME, Body=body
-        )
+        _client().put_object(Bucket=_bucket(), Key=BUCKET_PREFIX + HEARTBEAT_NAME, Body=body)
     except Exception as exc:
         raise CopyError(f"Heartbeat upload failed: {_code(exc)}") from exc
     state.heartbeat_at = now
@@ -450,7 +454,7 @@ def write_heartbeat(now=None) -> bool:
 def fetch_heartbeat() -> bytes:
     buf = io.BytesIO()
     try:
-        _client().download_fileobj(settings.BACKUP_S3_BUCKET, BUCKET_PREFIX + HEARTBEAT_NAME, buf)
+        _client().download_fileobj(_bucket(), BUCKET_PREFIX + HEARTBEAT_NAME, buf)
     except Exception as exc:
         raise CopyError(f"The test box's heartbeat could not be read ({_code(exc)}).") from exc
     return buf.getvalue()
@@ -495,7 +499,7 @@ def soak_refusal(version: str, *, now=None, heartbeat: bytes | None = None) -> s
     reported running exactly this release for that long. Off (always "")
     while the rule is 0, or no test box key or bucket is configured."""
     hours = soak_hours()
-    if hours <= 0 or not settings.BACKUP_S3_BUCKET:
+    if hours <= 0 or not _bucket():
         return ""
     box_key = configured_box_key()
     if not box_key:

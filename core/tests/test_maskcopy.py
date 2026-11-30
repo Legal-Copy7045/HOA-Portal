@@ -206,7 +206,8 @@ def test_people_map_consistently_within_a_copy(production):
         vendor = Vendor.objects.get()
         lot1, lot2 = (Lot.objects.get(pk=lot.pk) for lot in production["lots"])
         profile = ContactProfile.objects.get(person=person)
-    assert person.email == user.email and person.email.endswith("@example.test")
+    assert person.email == user.email and person.email.endswith("@example.invalid")
+    assert person.email.startswith("person-")
     assert signoff.name == other.display_name == vendor.contact_name
     assert signoff.email == other.email == vendor.email
     assert profile.phone == vendor.phone and "555-01" in profile.phone
@@ -374,3 +375,106 @@ def test_open_tasks_carried_in_the_copy_never_run(production):
     task.refresh_from_db()
     assert task.state == "refused" and "masked test copy" in task.summary
     assert timezone.now() - task.finished_at < datetime.timedelta(minutes=5)
+
+
+# --- Added for 0.55.0: the verification step, the live database, keys and balances ------
+
+
+def test_the_classification_names_no_model_twice():
+    """A model listed twice in the dict literal silently loses the first
+    entry's fields; the completeness test would then miss a field."""
+    import ast
+    from pathlib import Path
+
+    tree = ast.parse(Path(F.__file__).read_text())
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Dict):
+            keys = [k.value for k in node.keys if isinstance(k, ast.Constant)]
+            assert len(keys) == len(set(keys)), sorted(k for k in keys if keys.count(k) > 1)
+
+
+def test_balances_relationships_and_logins_after_masking(production):
+    from core.models import CredentialChange, CredentialReseal, CredentialValue
+    from ledger import services as ledger
+
+    lot1, lot2 = production["lots"]
+    before = (ledger.balance(lot1.pk), ledger.balance(lot2.pk))
+    assert before[0] == 25000 + 1234 + 2500
+    assert CredentialChange.objects.exists()
+    maskcopy.mask("default")
+    assert (ledger.balance(lot1.pk), ledger.balance(lot2.pk)) == before
+    # Keys are never copied: every Keys-and-connections table is empty.
+    assert not CredentialChange.objects.exists()
+    assert not CredentialValue.objects.exists() and not CredentialReseal.objects.exists()
+    from arc.models import ArcRequest
+
+    with system_access("test"):
+        person = Person.objects.select_related("user").get(pk=production["person"].pk)
+        arc = ArcRequest.objects.get()
+    # The login still belongs to the same person, and cannot sign in; the
+    # ARC request is still theirs, for the same home.
+    assert person.user_id == production["user"].pk
+    assert not person.user.has_usable_password()
+    assert (arc.applicant_id, arc.lot_id) == (person.pk, lot1.pk)
+
+
+def test_a_connection_to_the_portals_own_database_is_refused():
+    """Never the live database: an alias that points at the database the
+    portal itself uses (same name, host and port) is refused, whatever its
+    alias is called."""
+    from django.db import connections
+
+    conf = dict(connections.settings["default"])
+    connections.settings["maskcopy_same"] = conf
+    try:
+        with pytest.raises(maskcopy.MaskError, match="live database"):
+            maskcopy.check_target("maskcopy_same")
+    finally:
+        connections.settings.pop("maskcopy_same", None)
+
+
+def test_the_verification_catches_a_planted_email_and_phone(production):
+    """Something real in a column marked as kept (say, an address pasted
+    into a task summary) is found by its pattern even though the masker
+    never saw it as a person's value; the copy is refused, naming the
+    column and never the value."""
+    from core.models import HostTask
+
+    HostTask.objects.create(
+        kind="backup",
+        requested_by=production["user"],
+        state="succeeded",
+        summary="Sent to planted.leak@realmail.example.org",
+        output_tail="Call (610) 867-2309 if it fails",
+    )
+    with pytest.raises(maskcopy.MaskError) as exc:
+        maskcopy.mask("default")
+    message = str(exc.value)
+    assert "core_hosttask.summary (email)" in message
+    assert "core_hosttask.output_tail (phone)" in message
+    assert "planted.leak" not in message and "867" not in message
+
+
+def test_the_verification_passes_a_clean_copy_and_fails_a_later_leak(production):
+    from core.models import HostTask
+
+    maskcopy.mask("default")
+    assert maskcopy.verify("default") == []
+    HostTask.objects.create(
+        kind="backup", requested_by=production["user"], state="succeeded", summary="ok"
+    )
+    HostTask.objects.filter(summary="ok").update(summary="owner 215.867.4402 called")
+    assert maskcopy.verify("default") == ["core_hosttask.summary (phone)"]
+    # Fictional values pass: 555 numbers and example.invalid addresses.
+    HostTask.objects.filter(summary__startswith="owner").update(
+        summary="person-3@example.invalid, 610-555-0103"
+    )
+    assert maskcopy.verify("default") == []
+
+
+def test_the_verification_checks_the_original_names_too(production):
+    maskcopy.mask("default")
+    with system_access("test"):
+        Person.objects.filter(pk=production["other"].pk).update(display_name=REAL["name2"])
+    found = maskcopy.verify("default", originals={REAL["name2"]})
+    assert "community_person.display_name" in found

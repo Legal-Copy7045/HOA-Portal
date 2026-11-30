@@ -286,9 +286,16 @@ def stale_entries() -> list[str]:
 def check_target(alias: str) -> str:
     """Refuse anything but a copy: never the live database (by its configured
     name), and only a database named as a mask copy (or a test database)."""
-    name = str(connections[alias].settings_dict.get("NAME") or "")
+    conf = connections[alias].settings_dict
+    name = str(conf.get("NAME") or "")
     live = str(getattr(settings, "LIVE_DATABASE_NAME", "") or "")
-    if not name or name == live:
+    default = connections["default"].settings_dict
+    same_as_portal = alias != "default" and (
+        str(default.get("NAME") or ""),
+        str(default.get("HOST") or ""),
+        str(default.get("PORT") or ""),
+    ) == (name, str(conf.get("HOST") or ""), str(conf.get("PORT") or ""))
+    if not name or name == live or same_as_portal:
         raise MaskError("Refusing: that is the live database. The masker only runs on a copy.")
     if not (re.fullmatch(r"hoa_maskcopy_[a-z0-9_]{1,40}", name) or name.startswith("test_")):
         raise MaskError(
@@ -332,9 +339,11 @@ def fake_name(i: int) -> str:
     return f"{first} {last}" + (f" {extra + 1}" if extra else "")
 
 
+FAKE_EMAIL_DOMAIN = "example.invalid"  # RFC 2606: can never be delivered
+
+
 def fake_email(i: int) -> str:
-    first, last = FIRST[i % len(FIRST)], LAST[(i // len(FIRST)) % len(LAST)]
-    return f"{first.lower()}.{last.lower()}.{i:03d}@example.test"
+    return f"person-{i + 1}@{FAKE_EMAIL_DOMAIN}"
 
 
 def fake_phone(i: int) -> str:
@@ -548,6 +557,9 @@ class _Masker:
             if isinstance(fld, models.BinaryField):
                 return b""
             return "" if not fld.null else None
+        if cat == F.PASSWORD:
+            # Every login, even one without a password yet, ends unusable.
+            return "!" + secrets.token_urlsafe(30)[:39]
         raw = str(raw)
         if raw == "":
             return raw
@@ -577,8 +589,6 @@ class _Masker:
                 out = self.mac(raw, "hash")[: max(16, min(64, len(raw)))]
         elif cat == F.LAST4:
             out = "0000"
-        elif cat == F.PASSWORD:
-            out = "!" + secrets.token_urlsafe(30)[:39]
         else:  # pragma: no cover - every category is handled above
             raise MaskError(f"Unknown category {cat}")
         max_length = getattr(fld, "max_length", None)
@@ -732,6 +742,66 @@ class _Masker:
         return found
 
 
+# --- The verification: anything that still looks like real personal data ---------------
+
+# An email address anywhere in a text column; its domain is captured.
+EMAIL_PATTERN = r"[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+)"
+# A North American phone number (area code, exchange, line) standing on its
+# own; the exchange is captured. 555 is the fictional exchange.
+PHONE_PATTERN = (
+    r"(^|[^0-9A-Za-z_./:-])\(?([2-9][0-9]{2})\)?[-. ]?([0-9]{3})[-. ]([0-9]{4})($|[^0-9A-Za-z_-])"
+)
+TEXT_TYPES_SQL = ("character varying", "text", "jsonb", "json", "character")
+
+
+def _text_columns(cursor) -> list[tuple[str, str]]:
+    cursor.execute(
+        "SELECT c.table_name, c.column_name FROM information_schema.columns c "
+        "JOIN information_schema.tables t ON t.table_name = c.table_name "
+        "AND t.table_schema = c.table_schema "
+        "WHERE c.table_schema = current_schema() AND t.table_type = 'BASE TABLE' "
+        "AND c.data_type = ANY(%s) ORDER BY c.table_name, c.ordinal_position",
+        [list(TEXT_TYPES_SQL)],
+    )
+    return [(t, c) for t, c in cursor.fetchall()]
+
+
+def pattern_leaks(cursor) -> list[str]:
+    """Every column of the copy still holding something that looks like real
+    personal data, whatever the classification said: an email address not at
+    example.invalid, or a phone number whose exchange is not 555. Names the
+    table and column (and what was found), never the value."""
+    found = []
+    for table, col in _text_columns(cursor):
+        cursor.execute(
+            f"SELECT DISTINCT lower(m[1]) FROM (SELECT regexp_matches(\"{col}\"::text, %s, 'g') "  # noqa: S608  # nosec B608 - names from the catalog
+            f'AS m FROM "{table}" WHERE "{col}"::text LIKE \'%%@%%\') s',
+            [EMAIL_PATTERN],
+        )
+        if any(d != FAKE_EMAIL_DOMAIN for (d,) in cursor.fetchall()):
+            found.append(f"{table}.{col} (email)")
+        cursor.execute(
+            f"SELECT DISTINCT m[3] FROM (SELECT regexp_matches(\"{col}\"::text, %s, 'g') "  # noqa: S608  # nosec B608 - names from the catalog
+            f'AS m FROM "{table}" WHERE "{col}"::text ~ \'[0-9]{{3}}[-. ][0-9]{{4}}\') s',
+            [PHONE_PATTERN],
+        )
+        if any(x != "555" for (x,) in cursor.fetchall()):
+            found.append(f"{table}.{col} (phone)")
+    return found
+
+
+def verify(alias: str, *, originals=(), fakes=()) -> list[str]:
+    """The verification step: the residual scan for the values the masker
+    replaced (when it has them), then the pattern scan. Empty when clean."""
+    check_target(alias)
+    with connections[alias].cursor() as cursor:
+        masker = _Masker(alias, b"")
+        masker.cursor = cursor
+        masker.originals = set(originals)
+        masker.fakes = set(fakes)
+        return masker.residual() + pattern_leaks(cursor)
+
+
 def _split_street(raw: str) -> tuple[str, str]:
     m = re.match(r"^\s*(\d+[A-Za-z]?(?:-\d+)?)\s+(.+)$", raw or "")
     if m:
@@ -763,10 +833,11 @@ def mask(alias: str, *, salt: bytes | None = None) -> Report:
             masker.rewrite(model, cols, report)
         masker.after()
         report.mapped = {k: len(v) for k, v in masker.maps.items()}
-        report.residual = masker.residual()
+        report.residual = masker.residual() + pattern_leaks(cursor)
         if report.residual:
             raise MaskError(
-                "Refusing: values from production remain after masking in "
+                "Refusing: values from production, or what looks like real personal data, "
+                "remain after masking in "
                 + ", ".join(report.residual[:20])
                 + ". Classify these columns in core/maskcopy_fields.py; nothing was sent."
             )

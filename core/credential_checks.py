@@ -254,8 +254,16 @@ def validate(service_key: str, values: dict, *, merged: dict) -> list[str]:
             continue
         if provider == "simplefin":
             problems += _simplefin_format(typed)
+            from ledger.bankfeeds import simplefin
+
+            # The test box (D132): only the SimpleFIN demo bridge.
+            if not environment.bank_environment_allowed(simplefin.host_of(typed)):
+                problems.append(environment.LIVE_BANK_REFUSED)
         else:
             problems += _stripe_fa_format(typed)
+            # The test box (D132): Stripe test keys only, financial accounts too.
+            if environment.stripe_live_refused() and "_live_" in typed:
+                problems.append(environment.LIVE_STRIPE_REFUSED)
     problems += _d136_problems(service_key, values, merged)
     model = values.get("GEMINI_MODEL")
     if model:
@@ -994,6 +1002,8 @@ def _livepatch() -> TestResult:
     return passed(
         "The token has the right form (Ubuntu checks it when the server attaches). " + where
     )
+
+
 def _test_box() -> TestResult:
     from core import testcopy
 
