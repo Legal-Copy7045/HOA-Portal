@@ -1477,3 +1477,37 @@ abbr.role-tag { text-decoration: none; cursor: help; font-size: .72rem; padding:
 /* Tick lists of agenda items (Board agenda: schedule a meeting; a meeting: add waiting items). */
 .check-list li label { display: flex; gap: .5rem; align-items: baseline; flex-wrap: wrap; min-height: 44px; cursor: pointer; }
 .check-list li label input { flex: none; }
+/* Finance overview layout (owner 2026-11-30: "all over the place"): each
+   section is one band. Its figures share one row of equal columns
+   (fig-cols-N from ledger.finance_overview.build); its pages are a compact
+   two-column list, one row each: icon, name and status, count on the right. */
+.finance-group { padding-bottom: .25rem; border-bottom: 1px solid var(--line-2); }
+.finance-group:last-of-type { border-bottom: 0; }
+.finance-intro { margin: 0 0 .75rem; }
+.finance-figures { align-items: stretch; }
+.finance-figures > .stat { min-width: 0; height: 100%; }
+.fig-cols-1 { grid-template-columns: minmax(0, 1fr); }
+.fig-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.fig-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.fig-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.fig-cols-1 > .stat { max-width: 26rem; }
+.stat-result { border-color: #b9d3c4; background: var(--green-50, #f1f7f3); }
+.finance-links { list-style: none; margin: 0 0 1.25rem; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem .75rem; }
+.finance-links > li { min-width: 0; }
+/* An odd last page takes the whole row: no half-empty last row. */
+.finance-links > li:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.finance-links a.finance-card { display: flex; align-items: center; gap: .7rem; height: 100%; min-height: 52px; padding: .55rem .8rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); text-decoration: none; color: inherit; }
+.finance-links a.finance-card:hover { border-color: #b9d3c4; }
+.finance-links a.finance-card > svg { flex: none; color: var(--green-700); }
+.finance-links .fl-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.finance-links .fl-text strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.finance-links .fl-status { color: var(--muted); font-size: .85rem; line-height: 1.35; overflow-wrap: anywhere; }
+.finance-links .badge-count { flex: none; margin-left: auto; background: #f2c14e; color: #3a2a00; font-size: .72rem; font-weight: 700; padding: 0 .45rem; border-radius: 99px; line-height: 1.5rem; min-width: 1.5rem; text-align: center; }
+@media (max-width: 900px) {
+  .fig-cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .finance-figures.fig-cols-2, .finance-figures.fig-cols-3, .finance-figures.fig-cols-4 { grid-template-columns: minmax(0, 1fr); }
+  .finance-links { grid-template-columns: minmax(0, 1fr); }
+  .finance-links .fl-text strong { white-space: normal; }
+}

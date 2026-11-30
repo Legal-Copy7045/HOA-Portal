@@ -3,19 +3,21 @@
 {% block title %}Finance overview · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {# WD-002: no tab strip here: the cards below open the same pages. #}
+  {# Your own expense claims (D77, D95): no menu entry of their own; listed with What we owe (owner 2026-11-30), else in the page head. #}
+  {% feature_on "reimbursements" as claims_on %}{% if claims_on and user|can:"reimbursement.menu" %}{% url 'reimbursements' as claims_url %}{% endif %}
   <div class="page-head"><div><h1>Finance overview</h1><p class="subtitle">The association's money in plain words: what is in the bank, what owners owe us, what we owe, and how the year is going. Every figure opens its detail page.{% if waiting %} <strong>{{ waiting }} waiting on you</strong> in all.{% endif %}</p></div>
-    {# Your own expense claims (D77, D95): no menu entry of their own. #}
-    {% feature_on "reimbursements" as claims_on %}{% if claims_on and user|can:"reimbursement.menu" %}<div class="actions"><a class="btn secondary" href="{% url 'reimbursements' %}?mine=1" data-testid="my-reimbursements-link">{% icon "receipt" %} My reimbursements</a></div>{% endif %}</div>
+    {% if claims_url and not we_owe_shown %}<div class="actions"><a class="btn secondary" href="{{ claims_url }}?mine=1" data-testid="my-reimbursements-link">{% icon "receipt" %} My reimbursements</a></div>{% endif %}</div>
   {# 0.54.0: four plain questions first (In the bank, What owners owe us, What we owe, How the year is going), then the other finance pages; each card is a component with its own My items count, and the menu bubble is their sum (D89). #}
+  {# Layout (owner 2026-11-30): each section is one band: heading and sentence, one row of equal figure cards, then its pages as a two-column list. #}
   {% include "ledger/_investment_tile.html" %}
   {% for g in groups %}
     <section class="finance-group" id="fo-{{ g.key }}" aria-labelledby="fg-{{ forloop.counter }}" data-testid="finance-section">
       <h2 id="fg-{{ forloop.counter }}">{{ g.title }}</h2>
       <p class="small muted finance-intro">{{ g.intro }}{% if g.sentence %} <span class="finance-sentence" data-testid="finance-sentence">{{ g.sentence }}</span>{% endif %}</p>
-      {% if g.is_bank %}
-        {% if funds %}<div class="grid grid-3" data-testid="fund-strip">{% for f in funds %}<a class="stat" href="{{ f.url }}"><div class="label">{{ f.label }} fund cash</div><div class="value">{{ f.cash|cents }}</div><div class="hint small" data-testid="money-source">{{ funds_label }}</div></a>{% endfor %}</div>{% endif %}
-        {# The owner: "show the amount in the bank accounts here" (0.53): one tile per bank account in the books; the headline is what the bank last reported. Read only. #}
-        {% if bank.accounts %}<div class="grid grid-3 bank-tiles" data-testid="bank-tiles">
+      {% if g.figure_count %}<div class="grid finance-figures fig-cols-{{ g.fig_cols }}{% if g.is_bank and bank.accounts %} bank-tiles{% endif %}" data-testid="{% if g.is_bank and bank.accounts %}bank-tiles{% else %}finance-figures{% endif %}" data-figures="{{ g.figure_count }}">
+        {% if g.is_bank %}
+          {% for f in funds %}<a class="stat" href="{{ f.url }}" data-testid="fund-strip"><div class="label">{{ f.label }} fund cash</div><div class="value">{{ f.cash|cents }}</div><div class="hint small" data-testid="money-source">{{ funds_label }}</div></a>{% endfor %}
+          {# The owner: "show the amount in the bank accounts here" (0.53): one tile per bank account in the books; the headline is what the bank last reported. Read only. #}
           {% for a in bank.accounts %}<div class="stat bank-tile" data-testid="bank-tile">
             <div class="label">{{ a.name }}{% if a.last_four %} ··{{ a.last_four }}{% endif %}</div>
             <div class="hint">{{ a.fund_label }}</div>
@@ -33,12 +35,13 @@
             {% for f in bank.total.by_fund %}<div class="hint">{{ f.label }}: {{ f.cents|cents }}</div>{% endfor %}
             {% if bank.total.missing %}<div class="hint">{{ bank.total.missing }} account{{ bank.total.missing|pluralize }} with no balance from the bank yet</div>{% endif %}
           </div>{% endif %}
-        </div>{% endif %}
-      {% endif %}
-      {% if g.tiles %}<div class="grid grid-3" data-testid="finance-figures">{% for t in g.tiles %}<a class="stat" href="{{ t.url }}" data-testid="finance-figure"><div class="label">{{ t.label }}</div><div class="value">{{ t.value }}</div>{% if t.hint %}<div class="hint" data-testid="tile-hint">{{ t.hint }}</div>{% endif %}{% if t.source %}<div class="hint small" data-testid="money-source">{{ t.source }}</div>{% endif %}</a>{% endfor %}</div>{% endif %}
-      {% if g.working %}{% with w=g.working %}<p class="finance-working" data-testid="finance-working"><a href="{{ w.url }}"><strong>What's left so far: {{ w.result|cents }}</strong></a> = money in {{ w.income|cents }} − spending {{ w.spend|cents }} − set aside for the reserves {{ w.reserve|cents }}. The budget for the same months: {{ w.budget_result|cents }}.</p>{% endwith %}{% endif %}
-      {% if g.cards %}<ul class="tiles finance-cards">
-        {% for c in g.cards %}<li><a class="finance-card" href="{{ c.url }}" data-testid="finance-card">{% icon c.icon %}<div><strong>{{ c.label }}{% if c.count %} <span class="badge-count" data-testid="card-count">{{ c.count }}<span class="sr-only"> waiting on you</span></span>{% endif %}</strong><span>{{ c.status }}</span></div></a></li>{% endfor %}
+        {% endif %}
+        {% for t in g.tiles %}<a class="stat" href="{{ t.url }}" data-testid="finance-figure"><div class="label">{{ t.label }}</div><div class="value">{{ t.value }}</div>{% if t.hint %}<div class="hint" data-testid="tile-hint">{{ t.hint }}</div>{% endif %}</a>{% endfor %}
+        {% if g.working %}{% with w=g.working %}<a class="stat stat-result" href="{{ w.url }}" data-testid="finance-working"><div class="label">What's left so far</div><div class="value">{{ w.result|cents }}</div><div class="hint">Money in − spending − set aside for the reserves. The budget for the same months: {{ w.budget_result|cents }}.</div><span class="sr-only">What's left so far: {{ w.result|cents }} = money in {{ w.income|cents }} − spending {{ w.spend|cents }} − set aside for the reserves {{ w.reserve|cents }}.</span></a>{% endwith %}{% endif %}
+      </div>{% endif %}
+      {% if g.cards or g.title == "What we owe" and claims_url %}<ul class="finance-links" data-testid="finance-links">
+        {% for c in g.cards %}<li><a class="finance-card" href="{{ c.url }}" data-testid="finance-card">{% icon c.icon %}<span class="fl-text"><strong>{{ c.label }}</strong><span class="fl-status">{{ c.status }}</span></span>{% if c.count %}<span class="badge-count" data-testid="card-count">{{ c.count }}<span class="sr-only"> waiting on you</span></span>{% endif %}</a></li>{% endfor %}
+        {% if g.title == "What we owe" and claims_url %}<li><a class="finance-card" href="{{ claims_url }}?mine=1" data-testid="my-reimbursements-link">{% icon "receipt" %}<span class="fl-text"><strong>My reimbursements</strong><span class="fl-status">Your own expense claims.</span></span></a></li>{% endif %}
       </ul>{% endif %}
     </section>
   {% empty %}{% include "partials/empty.html" with icon="wallet" title="No finance pages are open to you" %}{% endfor %}

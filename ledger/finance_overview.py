@@ -767,7 +767,19 @@ def build(request) -> dict:
                 "is_bank": g == IN_BANK,
             }
         )
+    # The layout (owner 2026-11-30, "all over the place"): every section's
+    # figures share one row of equal columns (1-4 across, three per row past
+    # four), so no figure sits alone at a third of the width.
+    for sec in sections:
+        n = len(sec["tiles"]) + (1 if sec["working"] else 0)
+        if sec["is_bank"]:
+            n += len(fund["funds"] or [])
+            n += len((bank or {}).get("accounts") or [])
+            n += 1 if (bank or {}).get("total") else 0
+        sec["figure_count"] = n
+        sec["fig_cols"] = n if n <= 4 else (4 if n % 4 == 0 else 3)
     return {
+        "we_owe_shown": any(sec["title"] == WE_OWE for sec in sections),
         **fund,
         # The owner: "show the amount in the bank accounts here" (0.53).
         "bank": bank,
