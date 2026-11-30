@@ -149,7 +149,10 @@ def checks_pdf(invoice_ids, *, on: datetime.date, actor, request=None) -> bytes:
 
     require(actor, "vendor_check.issue")
     rows = _selected(invoice_ids, actor)
+    from ledger.signers import needs_two, two_signatures_rule
+
     settings = CheckPrintSettings.get()
+    threshold, _cite = two_signatures_rule()
     pages = [
         check_page(
             settings,
@@ -159,6 +162,7 @@ def checks_pdf(invoice_ids, *, on: datetime.date, actor, request=None) -> bytes:
             memo=p.memo,
             address=p.mail_to,
             stub=f"{on.isoformat()} · {p.memo} · {p.invoice.category}"[:110],
+            two_signatures=needs_two(p.remaining_cents, threshold),
         )
         for p in rows
     ]
@@ -169,16 +173,33 @@ def checks_pdf(invoice_ids, *, on: datetime.date, actor, request=None) -> bytes:
 
 
 def issue(
-    invoice_ids, *, first_number: str, issued_on: datetime.date, actor, request=None
+    invoice_ids,
+    *,
+    first_number: str,
+    issued_on: datetime.date,
+    signers=None,
+    actor,
+    request=None,
 ) -> list[VendorCheck]:
     """Record the checks written for these invoices, numbered from
-    ``first_number`` in the order listed; each records the invoice payment."""
+    ``first_number`` in the order listed; each records the invoice payment.
+    ``signers``: the people who signed (person ids from the bank signers
+    register); two are required when a check is at or above the rule
+    ``checks.two_signatures_cents`` (0.55.0, ``ledger.signers``)."""
+    from ledger import signers as signer_rules
     from operations import services as ops
 
     require(actor, "vendor_check.issue")
     if issued_on > timezone.localdate():
         raise VendorCheckError("The date on the checks cannot be in the future.")
     rows = _selected(invoice_ids, actor)
+    payees = {p.claim.claimant_id for p in rows if p.claim is not None and p.claim.claimant_id}
+    try:
+        choice = signer_rules.check_signers(
+            [p.remaining_cents for p in rows], signers, payee_person_ids=payees
+        )
+    except signer_rules.SignerError as exc:
+        raise VendorCheckError(str(exc)) from exc
     try:
         numbers = check_numbers.numbers_from(first_number, len(rows))
     except ValueError as exc:
@@ -223,6 +244,7 @@ def issue(
                     )
             except IntegrityError as exc:
                 raise VendorCheckError(f"Check number {number} is already recorded.") from exc
+            signer_rules.record("vendor", check, choice, actor=actor, request=request)
             record_event(
                 "vendor_check.issued",
                 actor=actor,

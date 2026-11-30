@@ -1114,6 +1114,7 @@ def issue_checks(
     first_number: str,
     issued_on: datetime.date,
     line_ids=None,
+    signers=None,
     actor,
     request=None,
 ) -> list[DisbursementCheck]:
@@ -1158,6 +1159,19 @@ def issue_checks(
         lines = lines_to_issue(batch, line_ids)
         if not lines:
             raise DisbursementError("There are no checks to write for this disbursement.")
+        # 0.55.0: checks at or above the two-signature rule need two
+        # different signers from the bank signers register (ledger/signers.py).
+        from ledger import signers as signer_rules
+
+        payees: set[int] = set()
+        for line in lines:
+            payees |= line_recipient_ids(line)
+        try:
+            choice = signer_rules.check_signers(
+                [line.amount_cents for line in lines], signers, payee_person_ids=payees
+            )
+        except signer_rules.SignerError as exc:
+            raise DisbursementError(str(exc)) from exc
         numbers = next_numbers(first_number, len(lines))
         # One check stock (D77): vendor checks share the numbers.
         from ledger import check_numbers
@@ -1188,6 +1202,7 @@ def issue_checks(
                     )
             except IntegrityError as exc:
                 raise DisbursementError(f"Check number {number} is already recorded.") from exc
+            signer_rules.record("disbursement", check, choice, actor=actor, request=request)
             entry = None
             if batch.kind == DisbursementKind.REFUND:
                 entry = LedgerEntry.objects.create(
@@ -1833,12 +1848,17 @@ def register_pdf(batch: DisbursementBatch, *, actor, request=None) -> bytes:
         ("rule", ""),
     ]
     total = 0
+    from ledger.signers import needs_two, two_signatures_rule
+
+    threshold, _cite = two_signatures_rule()
     for r in rows:
         line, check = r["line"], r["check"]
         total += line.amount_cents
         number = (
             f"Check #{check.number}, {check.issued_on.isoformat()}" if check else "Check # ______"
         )
+        if needs_two(line.amount_cents, threshold):
+            number += " · Two signatures required"
         paras += [
             ("normal", f"**{pdf.plain(line.payee_name)}** · {format_cents(line.amount_cents)}"),
             ("small", pdf.plain(line.mail_to.replace("\n", ", "))),
@@ -1880,8 +1900,11 @@ def check_page(
     memo: str,
     address: str,
     stub: str,
+    two_signatures: bool = False,
 ) -> list:
-    """The pieces of one check page on pre-printed stock."""
+    """The pieces of one check page on pre-printed stock. ``two_signatures``
+    prints "Two signatures required" above the signature lines and on each
+    stub (rule ``checks.two_signatures_cents``, 0.55.0)."""
     nx, ny = settings.nudge_x, settings.nudge_y
 
     def at(x, y, text, **kw):
@@ -1899,11 +1922,19 @@ def check_page(
     address_lines = [payee[:60], *[a for a in address.splitlines() if a.strip()][:4]]
     for i, text in enumerate(address_lines):
         items.append(at(settings.address_x, settings.address_y + i * 17, text[:60], size=10))
+    if two_signatures:
+        # Above the signature lines, right of the memo, on the check itself.
+        items.append(at(520, max(settings.memo_y - 35, 0), TWO_SIGNATURES_TEXT, size=9))
     for stub_y in (settings.stub1_y, settings.stub2_y):
         if stub_y:
             items.append(at(50, stub_y, stub[:110], size=9))
             items.append(at(50, stub_y + 17, f"{payee[:50]} · ${dollars} · {memo[:40]}", size=9))
+            if two_signatures:
+                items.append(at(50, stub_y + 34, TWO_SIGNATURES_TEXT, size=9))
     return items
+
+
+TWO_SIGNATURES_TEXT = "TWO SIGNATURES REQUIRED"
 
 
 def checks_pdf(
@@ -1924,6 +1955,9 @@ def checks_pdf(
     if not lines:
         raise DisbursementError("There are no checks to print for this disbursement.")
     settings = CheckPrintSettings.get()
+    from ledger.signers import needs_two, two_signatures_rule
+
+    threshold, _cite = two_signatures_rule()
     pages = []
     for line in lines:
         memo = memo_for(line)
@@ -1937,6 +1971,7 @@ def checks_pdf(
                 memo=memo,
                 address=line.mail_to,
                 stub=stub,
+                two_signatures=needs_two(line.amount_cents, threshold),
             )
         )
     record_event(

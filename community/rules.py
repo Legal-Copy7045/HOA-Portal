@@ -536,6 +536,18 @@ REGISTRY: dict[str, RuleSpec] = {
             minimum=2,
         ),
         # Year-end tax documents (D71-tax).
+        # Financial controls (0.55.0): the bank signers register and checks
+        # needing two signatures (ledger/signers.py).
+        RuleSpec(
+            "checks.two_signatures_cents",
+            "Checks needing two signatures (at or above)",
+            CENTS,
+            None,
+            "Books and close",
+            'A check for this amount or more is printed "Two signatures required" and is '
+            "recorded as issued only with two different signers from the bank signers "
+            "register. Leave empty when one signature is enough for any check.",
+        ),
         RuleSpec(
             "tax.hoa_rate_bp",
             "Federal tax rate on a homeowners association's taxable income (Form 1120-H)",
@@ -650,6 +662,20 @@ REGISTRY: dict[str, RuleSpec] = {
             "When the board prepares next year's budget, the monthly {term} per home is the "
             "budget's net need divided by the homes and twelve months, rounded up to this "
             "(100 = whole dollars, 1 = to the cent).",
+        ),
+        # Financial controls (0.55.0): the Declaration's cap on a yearly
+        # increase of the monthly charge (ledger/dues_cap.py).
+        RuleSpec(
+            "assessment.max_increase_bp",
+            "Largest yearly increase of the monthly {term} without an owners' vote (%)",
+            BASIS_POINTS,
+            None,
+            "Budget preparation",
+            "Many Declarations cap how much the {term} may rise in a year. Above this, a budget "
+            "(or a scheduled change of the {term}) is adopted only after the owners approve the "
+            "increase in a vote linked on the budget page. Leave empty when the Declaration sets "
+            "no cap.",
+            maximum=10000,
         ),
         RuleSpec(
             "retention.former_owner_contact_days",

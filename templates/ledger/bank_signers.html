@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Bank signers · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'finance_overview' %}">Finance overview</a> / Bank signers</div>
+  <div class="page-head"><div><h1>Bank signers</h1>
+    <p class="subtitle">Who the bank lets sign on each association account, when each was added or removed and the board resolution behind it. Signers are board members (from the board seats); after an election, ask the bank to change the signers, then record it here. Nothing is ever edited: a removal is a new line in the history.</p></div>
+    <div class="actions"><a class="btn secondary" href="{% url 'finance_duties' %}">Duties and controls</a></div></div>
+  {% if off_board %}<div class="alert warning" data-testid="off-board-signers">{% icon "alert" %}<span>Still signers after leaving the board: {% for conn, s in off_board %}{{ s.name }} on {{ conn.display_name }}{% if not forloop.last %}; {% endif %}{% endfor %}. Ask the bank to remove them, then record the removal below.</span></div>{% endif %}
+  <p class="small">{% if threshold is not None %}Checks of {{ threshold|cents }} or more need two signatures{% if citation %} ({{ citation }}){% endif %}: they print "Two signatures required" and are recorded as issued only with both signers named.{% else %}No two-signature rule is set (Community settings, Books and close).{% endif %}{% if check_account_id %} Checks are drawn on the primary operating account.{% endif %}</p>
+  {% for r in rows %}<section class="card" data-testid="signer-account"><h2>{{ r.conn.display_name }}{% if r.conn.account_last_four %} <span class="small muted">ending {{ r.conn.account_last_four }}</span>{% endif %}{% if r.conn.pk == check_account_id %} <span class="status tone-info">Checks</span>{% endif %}</h2>
+    {% if r.signers %}<ul class="list">{% for s in r.signers %}<li><span class="grow"><strong>{{ s.name }}</strong> · {{ s.added.capacity }} · since {{ s.added.on|date:"F j, Y" }} ({% if s.added.resolution %}resolution {{ s.added.resolution.number }}{% else %}{{ s.added.resolution_ref }}{% endif %})</span>{% if not s.on_board %}<span class="status tone-warning">Left the board</span>{% endif %}</li>{% endfor %}</ul>
+    {% else %}<p class="muted">No signers recorded for this account.</p>{% endif %}
+    {% if r.history %}<details class="panel"><summary>History ({{ r.history|length }})</summary><div class="panel-body"><div class="table-wrap"><table class="stack-sm"><thead><tr><th scope="col">Date</th><th scope="col">Signer</th><th scope="col">Change</th><th scope="col">Resolution</th></tr></thead><tbody>
+      {% for e in r.history %}<tr><td class="cell-title">{{ e.on|short_date }}</td><td data-label="Signer">{{ e.person_name }}{% if e.capacity %} <span class="small muted">{{ e.capacity }}</span>{% endif %}</td><td data-label="Change">{{ e.get_change_display }}</td><td data-label="Resolution">{% if e.resolution %}{{ e.resolution.number }}{% else %}{{ e.resolution_ref }}{% endif %}</td></tr>{% endfor %}
+    </tbody></table></div></div></details>{% endif %}
+    {% if can_manage %}<details class="panel"{% if typed.connection == r.conn.pk|stringformat:"s" %} open{% endif %}><summary>Record a change</summary><div class="panel-body">
+      <form method="post" class="form-grid" data-testid="signer-form">{% csrf_token %}<input type="hidden" name="connection" value="{{ r.conn.pk }}">
+        <div class="field"><label for="sa{{ r.conn.pk }}">Change</label><select id="sa{{ r.conn.pk }}" name="action"><option value="add">Added as a signer</option><option value="remove"{% if typed.action == "remove" and typed.connection == r.conn.pk|stringformat:"s" %} selected{% endif %}>Removed as a signer</option></select></div>
+        <div class="field"><label for="sp{{ r.conn.pk }}">Person</label><select id="sp{{ r.conn.pk }}" name="person"><option value="">Choose…</option>
+          {% if people %}<optgroup label="Board members">{% for pk, name, capacity in people %}<option value="{{ pk }}">{{ name }} ({{ capacity }})</option>{% endfor %}</optgroup>{% endif %}
+          {% if r.signers %}<optgroup label="Current signers">{% for s in r.signers %}<option value="{{ s.person_id }}">{{ s.name }}</option>{% endfor %}</optgroup>{% endif %}</select></div>
+        <div class="field"><label for="so{{ r.conn.pk }}">Date the bank made the change</label><input id="so{{ r.conn.pk }}" type="date" name="on" value="{{ today|date:'Y-m-d' }}" required></div>
+        <div class="field"><label for="sr{{ r.conn.pk }}">Board resolution</label><select id="sr{{ r.conn.pk }}" name="resolution"><option value="">Typed below</option>{% for res in resolutions %}<option value="{{ res.pk }}">{{ res.number }}: {{ res.title|truncatechars:70 }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="sf{{ r.conn.pk }}">Or its reference</label><input id="sf{{ r.conn.pk }}" name="resolution_ref" maxlength="120"></div>
+        <div class="form-actions"><button type="submit">Record</button></div></form></div></details>{% endif %}
+  </section>
+  {% empty %}{% include "partials/empty.html" with icon="shield" title="No bank accounts yet" text="Add the association's bank accounts on Bank accounts and funds or the bank feed first; then record their signers here." %}{% endfor %}
+{% endblock %}

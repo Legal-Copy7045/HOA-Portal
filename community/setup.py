@@ -156,7 +156,8 @@ STEPS: list[Step] = [
         "Books and close",
         "The association's own books: whether months and years close by themselves when "
         "everything balances, the close day, the deposit and check limits, the monthly "
-        "reserve contribution and how bank lines are coded, and the official reporting basis "
+        "reserve contribution and how bank lines are coded, the amount at which a check needs "
+        "two signatures, and the official reporting basis "
         "(accrual unless the board changes it). Bank accounts, their funds, the categories "
         "and the basis are set on the linked pages, and so are the accounts owners' charges "
         "post to (a new install posts other owner charges to 4910 Other owner charges, apart "
@@ -175,6 +176,9 @@ STEPS: list[Step] = [
             # 0.52.0: the accounts owners' charges post to (Accounting, Setup).
             ("Accounts for owner charges", "accounting", "accounting.manage"),
             ("Audit export", "audit_exports", "books.audit_export"),
+            # 0.55.0: who signs on each bank account, and who holds which duty.
+            ("Bank signers", "bank_signers", "signers.view"),
+            ("Duties and controls", "finance_duties", "controls.view"),
         ),
     ),
     # Financial anomaly checks (D106).
@@ -231,8 +235,9 @@ STEPS: list[Step] = [
         "Special assessments, payment plans and reimbursements",
         "How a special assessment is split and when the owners must vote on it, whether its "
         "installments carry late fees; how payment plans treat late fees and missed "
-        "installments; when an expense reimbursement needs a second approval; and how next "
-        "year's monthly charge is rounded when the budget is prepared.",
+        "installments; when an expense reimbursement needs a second approval; how next "
+        "year's monthly charge is rounded when the budget is prepared, and the Declaration's "
+        "cap on a yearly increase (above it the owners vote).",
         groups=("Special assessments", "Payment plans", "Reimbursements", "Budget preparation"),
         features=("special_assessments", "payment_plans", "reimbursements", "vendor_checks"),
     ),

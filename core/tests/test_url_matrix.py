@@ -708,6 +708,11 @@ PROTECTED = {
     # auditor read; the board changes the chart. Owners get 403
     # (ledger/tests/test_chart_of_accounts.py).
     "chart_of_accounts": ("POST", None),
+    # Financial controls (0.55.0): the bank signers register (board records,
+    # manager and auditor read) and Duties and controls (board and auditor).
+    # Owners get 403 (ledger/tests/test_financial_controls.py).
+    "bank_signers": ("POST", None),
+    "finance_duties": ("GET", None),
     "general_ledger": ("GET", None),
     "general_ledger_csv": ("GET", None),
     "budget_prepare_historic": ("POST", None),

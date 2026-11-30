@@ -1,6 +1,13 @@
 from django.urls import path, re_path
 
-from ledger import chargeback_views, collect_views, disbursement_views, reserve_views, views
+from ledger import (
+    chargeback_views,
+    collect_views,
+    controls_views,
+    disbursement_views,
+    reserve_views,
+    views,
+)
 from ledger.bankfeeds import views as bank_views
 
 urlpatterns = [
@@ -254,6 +261,9 @@ urlpatterns += [
         views_049.audit_export_download,
         name="audit_export_download",
     ),
+    # Financial controls (0.55.0): bank signers and segregation of duties.
+    path("finance/bank-signers/", controls_views.bank_signers, name="bank_signers"),
+    path("finance/duties/", controls_views.finance_duties, name="finance_duties"),
     path("finance/anomalies/", views_049.anomalies_page, name="anomalies"),
     path("finance/anomalies/<int:pk>/", views_049.anomaly_detail, name="anomaly_detail"),
     path("finance/budgets/<int:pk>/do/", views_049.budget_action, name="budget_action"),

@@ -83,6 +83,14 @@ Invoices of a vendor that is not approved or inactive (vendor onboarding) cannot
 
 **Where:** Finance overview → **Checks** (feature Checks, on). Print checks for approved invoices and reimbursements on the association's pre-printed check stock, keep the check register, void (board) and mark cleared. Check numbers are unique across all association checks. **Check printing** (Disbursements → Check printing): print the alignment page at 100%, adjust each field in hundredths of an inch, print one real check on a voided blank first. The portal never stores the bank's account or routing numbers.
 
+**Two signatures** (0.55.0): when the board sets the rule `checks.two_signatures_cents` (Community settings → Books and close, with its citation), each check at or above it prints "TWO SIGNATURES REQUIRED" and the list says "Two signatures required". Recording such checks as issued asks **Signed by** and **Second signer**: two different people from **Bank signers**. Below the amount, naming who signed is optional. Nobody signs a check that pays them. The register shows who signed each check.
+
+## Bank signers and duties (0.55.0)
+
+**Bank signers** (Finance overview → Keeping the books; board records, manager and auditor read): for each bank account, who the bank lets sign. After an election or a resignation, ask the bank to change the signers, then **Record a change**: added or removed, the person (board members only), the date the bank made it and the board resolution. Nothing is edited; the **History** keeps every change. A signer who has left the board appears on My items ("Update the bank") until the removal is recorded.
+
+**Duties and controls** (board and auditor, read-only): who can **enter**, **approve**, **sign** and **reconcile**, and how often each person did each in the last year. Pairs better kept apart are flagged; red means one person actually did both sides (for example the treasurer approved invoices and also reconciled the bank): consider giving one side to another board member. The page also lists the controls the portal enforces.
+
 ## Disbursements (D52, D67)
 
 **Where:** Finance overview → **Disbursements**. Feature on by default. Money paid back to owners.
@@ -130,6 +138,7 @@ The detail page always says "Your next step" or "What happens next". Uncashed ch
 2. **Start next year's budget**: from this year's budget or actuals, an increase, the adopted reserve plan's contribution, and the monthly charge per home rounded up by `budget.assessment_rounding_cents`. **Compare with last year**.
 3. **Balance to Zero**: a surplus becomes the reserve contribution; a shortfall is raised by the assessment or a special assessment line. Only a balanced budget is adopted.
 4. **Send for board approval** (Board agenda; by default decided at a meeting owners may attend). The draft is frozen while with the board. Adoption keeps the figures as version 1.
+   **Increase cap** (0.55.0): if the Declaration caps the yearly increase of the monthly charge (Community settings → Budget preparation, `assessment.max_increase_bp`, with its citation), the budget page says whether the new monthly amount per home is within it. Above it the budget cannot be sent or adopted until the owners approve the increase: hold a formal owners' vote whose question names the new monthly amount (for example "Raise the monthly assessment to $200.00"), and once it has closed choose it under **Increase above the cap** → **Link the vote**. Changing the figures afterwards needs the vote linked again.
 5. **Notice** to owners and **Prepare paper notices**.
 6. Changes after adoption only by **Restate budget (board resolution)**: a board resolution (chosen from the list or typed as a reference), an effective date and a reason; a new amount for the year for any line, and **Add a line** rows for lines the adopted budget did not have (Type, Category, name, amount; blank rows are ignored; **Add another line** adds rows). Earlier months keep their amounts; changes and new lines are spread over the months from the effective date; the budget must still balance; the versions comparison marks added lines "New line".
 

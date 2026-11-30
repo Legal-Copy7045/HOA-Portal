@@ -1,0 +1,17 @@
+# Financial controls (0.55.0): bank signers, two-signature checks, the assessment increase cap, segregation of duties. `match` runs over "<stage>:<check>".
+- feature: "Finance overview → Bank signers: per bank account the board records signers added or removed (board members only, a date not in the future, a board resolution chosen or typed), with the office held as capacity; append-only history; manager and auditor read, owners refused; a signer whose board seat ended is a board My item 'Update the bank' and a warning until removed; audit ids and dates only"
+  since: "0.55"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_financial_controls\\.py::test_(signers|the_capacity|only_the_board|a_signer_who_leaves)"]
+- feature: "Checks at or above the rule checks.two_signatures_cents print 'TWO SIGNATURES REQUIRED' (vendor and refund checks) and are recorded as issued only with two different current signers from the register (kept append-only with the rule's citation); below it signers are optional; nobody signs a check paying them; the registers show who signed"
+  since: "0.55"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_financial_controls\\.py::test_(vendor_checks|nobody_signs|no_rule_means|refund_checks)"]
+- feature: "Budget adoption checks the Declaration's yearly increase cap (rule assessment.max_increase_bp, cited; empty = no cap) through ledger.dues_cap.check(old, new): over it, sending for board approval and adoption are refused (audited) until the board links a closed formal owners' vote that reached quorum, passed and names the new monthly amount; the link holds only for those amounts; append-only"
+  since: "0.55"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_financial_controls\\.py::test_(cap_check|adoption_over_the_cap|a_linked_vote|within_the_cap|budget_page_shows_the_cap)"]
+- feature: "Finance overview → Duties and controls (board and auditor, read-only): who can enter, approve, sign and reconcile from the policy, seats, roles and signers register, how often each did it in the last year, pairs to keep apart flagged (red when one person did both), the controls the portal enforces"
+  since: "0.55"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_financial_controls\\.py::test_(duties|every_duty)"]

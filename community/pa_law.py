@@ -141,7 +141,9 @@ GROUP_NOTES: dict[str, str] = {
     "Budget preparation": (
         f"The board adopts the budget and the assessments that fund it ({ACT} § 5302(a)), "
         f"allocated among the lots as the Declaration says (§ 5314). Rounding the monthly "
-        f"amount is a board decision; owners must get the notices the Bylaws require."
+        f"amount is a board decision; owners must get the notices the Bylaws require. The Act "
+        f"sets no cap on increases; a Declaration's cap, and the owners' vote above it, are "
+        f"the Declaration's."
     ),
     "Account recovery": (
         "Not set by the Act; a board security policy. The Act does not regulate how owners "
@@ -627,6 +629,23 @@ GUIDES["budget.assessment_rounding_cents"] = Guide(
     f"Not covered by the Act; the board adopts the budget and assessments ({ACT} § 5302(a)) "
     f"and may round the monthly amount, keeping the allocation of § 5314.",
     "Whole dollars: Board budget procedure, resolution 2026-10.",
+)
+
+# Financial controls (0.55.0).
+GUIDES["assessment.max_increase_bp"] = Guide(
+    DECLARATION,
+    f"The Act gives the board the power to adopt budgets and levy assessments "
+    f"({ACT} § 5302(a)) subject to the Declaration; it sets no cap on increases itself and "
+    f"does not require the owners to ratify the budget. A cap, and the owners' vote that "
+    f"lifts it, come from the Declaration or Bylaws.",
+    "10%: Declaration §8.3 (an increase of more than 10% over the previous year needs a "
+    "majority of the owners' votes).",
+)
+GUIDES["checks.two_signatures_cents"] = Guide(
+    BOARD,
+    "Not covered by the Act; an internal financial control the board sets by resolution "
+    "and gives the bank with the signers.",
+    "$2,500 and over: Board resolution 2026-07 (spending controls).",
 )
 
 GUIDES["recovery.wait_hours"] = Guide(

@@ -1215,9 +1215,9 @@ def budget_detail(request, pk):
             # board.open_meeting_items says so), never by this button alone.
             policy.require(request.user, "budget.adopt")
             from governance import agenda
-            from ledger import budget_versions
+            from ledger import budget_versions, dues_cap
 
-            problem = budget_versions.balance_problem(budget)
+            problem = budget_versions.balance_problem(budget) or dues_cap.adoption_problem(budget)
             if budget.status != BudgetStatus.DRAFT:
                 messages.error(request, "Only a draft budget is adopted.")
             elif problem:
@@ -1305,6 +1305,7 @@ def _budget_049(request, budget, *, line_forms=None, restate=None) -> dict:
         "version_count": budget.versions.count(),
         "month_numbers": list(range(1, 13)),
         **_budget_dues(budget),
+        **_budget_cap(request, budget),
         "can_change_dues": policy.can(request.user, "community.manage_rules"),
     }
 
@@ -1325,6 +1326,21 @@ def _budget_dues(budget) -> dict:
     return {
         "dues_preview": None,
         "dues_rates": [{"rate": r, "cancelled": hasattr(r, "cancellation")} for r in rates],
+    }
+
+
+def _budget_cap(request, budget) -> dict:
+    """0.55.0: the Declaration's cap on the yearly increase (ledger/dues_cap.py)."""
+    from ledger import dues_cap
+
+    cap = dues_cap.budget_check(budget)
+    approval = dues_cap.approval_for(budget, cap) if cap.over else None
+    return {
+        "cap": cap,
+        "cap_approval": approval,
+        "cap_votes": dues_cap.vote_choices()
+        if cap.over and approval is None and budget.status == "draft"
+        else [],
     }
 
 

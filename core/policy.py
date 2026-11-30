@@ -334,6 +334,12 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # and reopening are board decisions, and a reopen or a money difference
     # needs a second board member.
     "books.view": frozenset({BOARD, MANAGER, AUDITOR}),
+    # Financial controls (0.55.0): the bank signers register (board records
+    # changes by resolution; the manager and the auditor read it) and the
+    # segregation-of-duties view (board and auditor, read-only).
+    "signers.view": frozenset({BOARD, MANAGER, AUDITOR}),
+    "signers.manage": frozenset({BOARD}),
+    "controls.view": frozenset({BOARD, AUDITOR}),
     "books.setup": frozenset({BOARD}),
     # The chart of accounts (0.54.0): the board adds, renames, renumbers and
     # retires accounts; the manager and auditor read it (books.view).

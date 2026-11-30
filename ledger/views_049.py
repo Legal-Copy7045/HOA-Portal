@@ -293,6 +293,21 @@ def budget_action(request, pk):
                     )
                 else:
                     messages.success(request, "Line saved.")
+        elif action == "link_increase_vote":
+            # 0.55.0: the owners' vote approving an increase above the cap.
+            policy.require(request.user, "budget.adopt")
+            from governance.models import Vote
+            from ledger import dues_cap
+
+            vote = get_object_or_404(
+                Vote, pk=request.POST.get("vote") or 0, status="closed", kind="formal"
+            )
+            try:
+                dues_cap.link_vote(budget, vote, actor=request.user, request=request)
+            except dues_cap.CapError as exc:
+                messages.error(request, str(exc))
+            else:
+                messages.success(request, "The owners' vote approving the increase is linked.")
         elif action == "balance":
             r = budget_versions.balance_to_zero(
                 budget,

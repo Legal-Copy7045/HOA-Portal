@@ -334,6 +334,20 @@ def _audit_export(ctx) -> str:
     return f"Last asked for {last.label}."
 
 
+def _bank_signers(ctx) -> str:
+    from ledger import signers
+
+    left = signers.off_board_signers()
+    if left:
+        return f"{_n(len(left), 'signer')} left the board: update the bank."
+    n = sum(len(v) for v in signers.current().values())
+    return f"{_n(n, 'signer')} on the bank accounts." if n else "No signers recorded yet."
+
+
+def _duties(ctx) -> str:
+    return "Who can enter, approve, sign and reconcile."
+
+
 @dataclass(frozen=True)
 class Card:
     group: str
@@ -547,6 +561,25 @@ CARDS: tuple[Card, ...] = (
         "anomaly.view",
         _anomalies,
         ("anomalies",),
+    ),
+    # 0.55.0: financial controls.
+    Card(
+        BOOKS,
+        "Bank signers",
+        "bank_signers",
+        "shield",
+        "signers.view",
+        _bank_signers,
+        (),
+    ),
+    Card(
+        BOOKS,
+        "Duties and controls",
+        "finance_duties",
+        "users",
+        "controls.view",
+        _duties,
+        (),
     ),
     Card(
         BOOKS,

@@ -1726,6 +1726,14 @@ def adopt_budget(
     problem = budget_versions.balance_problem(budget)
     if problem:
         raise LedgerError(problem)
+    # 0.55.0: the Declaration's cap on a yearly increase of the monthly
+    # charge; above it only with the owners' vote linked (ledger/dues_cap.py).
+    from ledger import dues_cap
+
+    try:
+        dues_cap.refuse_over_cap(budget, actor=actor, request=request)
+    except dues_cap.CapError as exc:
+        raise LedgerError(str(exc)) from exc
     if expected_fingerprint and budget_versions.fingerprint(budget) != expected_fingerprint:
         raise LedgerError(
             "The draft changed after the board was asked to adopt it: send it for board "

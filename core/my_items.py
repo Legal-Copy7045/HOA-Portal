@@ -1213,6 +1213,11 @@ def items_for(user) -> list[Item]:
         from community import checklist
 
         out.extend(checklist.my_items(user))
+    # 0.55.0: a bank signer who left the board (update the bank).
+    if can(user, "signers.manage"):
+        from ledger.signers import my_items as signer_items
+
+        out.extend(signer_items(user))
     if can(user, "account_recovery.cancel"):
         out.extend(_recovery_items(user))
     # An automatic payment that didn't go through (D46).

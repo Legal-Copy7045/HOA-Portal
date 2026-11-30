@@ -315,6 +315,9 @@ SUBPAGES = {
         # Historic data (D129) and the board's Finance insights (D130).
         "historic_import",
         "finance_insights",
+        # Financial controls (0.55.0).
+        "bank_signers",
+        "finance_duties",
     ],
 }
 
