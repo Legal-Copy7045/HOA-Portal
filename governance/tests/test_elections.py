@@ -328,19 +328,37 @@ def test_any_board_member_can_withdraw_a_stuck_consent(w):
     assert consent.state == "withdrawn"
 
 
-def test_nomination_list_shows_addresses_not_names(client, w):
+def test_nomination_list_names_the_owners_with_their_home(client, w):
+    # Owner 2026-11-30: nominate named people, not "the owner at <address>".
     from community.models import Lot
     from core import policy
 
     a, b = w["owners"][:2]
     client.force_login(a)
     page = client.get(reverse("election_detail", args=[w["e"].pk])).content.decode()
-    assert _person(b).display_name not in page
     lot_b = Lot.objects.unscoped("t").get(pk=next(iter(policy.roles_for(b).owned_lot_ids)))
-    assert lot_b.street_address in page
-    client.post(reverse("election_action", args=[w["e"].pk, "nominate"]), {"lot": lot_b.pk})
-    page = client.get(reverse("election_detail", args=[w["e"].pk])).content.decode()
-    assert _person(b).display_name in page
+    assert f"{_person(b).display_name} ({lot_b.label})" in page
+    assert "The owner at" not in page
+    client.post(reverse("election_action", args=[w["e"].pk, "nominate"]), {"person": _person(b).pk})
+    from governance.models import Candidate
+
+    assert Candidate.objects.filter(election=w["e"], person=_person(b)).exists()
+
+
+def test_only_a_current_owner_can_be_named_as_nominee(client, w):
+    from community.tests.factories import make_member
+
+    outsider = make_member()  # no home: not an owner
+    client.force_login(w["owners"][0])
+    response = client.post(
+        reverse("election_action", args=[w["e"].pk, "nominate"]),
+        {"person": outsider.person.pk},
+    )
+    assert response.status_code == 404
+    response = client.post(
+        reverse("election_action", args=[w["e"].pk, "nominate"]), {"person": "1 or 1=1"}
+    )
+    assert response.status_code == 404
 
 
 def test_a_consent_waits_in_my_items_until_each_board_member_answers(w):

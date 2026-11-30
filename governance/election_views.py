@@ -38,12 +38,25 @@ def _flash(request, fn, ok):
 
 
 def _owner_choices():
-    """Homes to nominate from, by street address only: owners' names stay
-    private unless they opted into the directory (SEC-010); a nominee's name
-    appears once nominated."""
+    """Owners to nominate, by name with their home (owner 2026-11-30): homes
+    and the names of their owners on the deed are public within the community
+    (the owner's decision on the home picker, which superseded SEC-010's
+    "addresses only"); contact details stay private. One row per current
+    owner, so each co-owner can be nominated."""
     with system_access("nomination choices"):
-        lot_ids = set(Ownership.objects.active().values_list("lot_id", flat=True))
-        return list(Lot.objects.filter(pk__in=lot_ids).order_by("street_address", "number"))
+        rows = (
+            Ownership.objects.active()
+            .select_related("person", "lot")
+            .order_by("person__display_name", "lot__street_address")
+        )
+        seen: dict[int, dict] = {}
+        for o in rows:
+            entry = seen.setdefault(o.person_id, {"person": o.person, "homes": []})
+            entry["homes"].append(o.lot.label)
+    return [
+        {"pk": e["person"].pk, "label": f"{e['person'].display_name} ({', '.join(e['homes'])})"}
+        for e in seen.values()
+    ]
 
 
 @login_required
@@ -135,15 +148,16 @@ def election_action(request, pk, action):
     user = request.user
     if action == "nominate":
         me = elections._person(user)
-        if request.POST.get("lot"):
-            with system_access("nominee by home"):
+        if request.POST.get("person"):
+            raw = request.POST["person"]
+            with system_access("nominee"):
                 ownership = (
                     Ownership.objects.active()
-                    .filter(lot_id=int(request.POST["lot"]) if request.POST["lot"].isdigit() else 0)
+                    .filter(person_id=int(raw) if raw.isdigit() else 0)
                     .select_related("person")
-                    .order_by("start_date", "pk")
                     .first()
                 )
+            # Only a current owner may be named (a hostile id is a 404).
             if ownership is None:
                 raise Http404
             person = ownership.person
