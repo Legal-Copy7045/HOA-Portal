@@ -639,7 +639,7 @@ def handover_paragraphs(fiscal_year: int | None = None) -> list[tuple[str, str]]
 
     today = timezone.localdate()
     p: list[tuple[str, str]] = [
-        ("small", pdf.plain(CommunityProfile.get().legal_name)),
+        *pdf.letterhead(CommunityProfile.get().legal_name),
         ("heading", "Treasurer handover"),
         ("small", f"Prepared {today:%B %-d, %Y}."),
         ("normal", ""),

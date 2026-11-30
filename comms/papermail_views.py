@@ -196,7 +196,7 @@ def paper_mail_new(request):
         messages.error(request, str(exc))
         return redirect("paper_mail")
     homes = _homes(request.user)
-    preview = None
+    preview = preview_at = None
     if request.method == "POST":
         form = ComposeForm(request.POST, homes=homes)
         if form.is_valid():
@@ -220,6 +220,7 @@ def paper_mail_new(request):
                     )
                     return redirect("paper_mail_detail", pk=mailing.pk)
                 preview = papermail.preview(**args)
+                preview_at = timezone.localtime()
             except papermail.PaperMailError as exc:
                 form.add_error(None, str(exc))
     else:
@@ -239,6 +240,13 @@ def paper_mail_new(request):
             "kind_label": MailingKind(defaults["kind"]).label,
             "placeholders": papermail.placeholders_for(defaults["kind"]),
             "preview": preview,
+            "preview_at": preview_at,
+            # Preview lands on the preview (owner's report: the page reloaded
+            # at the top, so a new preview looked like nothing happened).
+            "preview_action": request.get_full_path() + "#preview",
+            # Prepare names the address without the fragment, so the mailing's
+            # page (which has its own #preview) opens at its top after a preview.
+            "create_action": request.get_full_path(),
             "hidden": {
                 k: data.get(k) for k in ("meeting", "budget", "stage", "template") if data.get(k)
             },

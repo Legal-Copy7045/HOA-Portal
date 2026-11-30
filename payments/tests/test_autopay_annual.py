@@ -2,6 +2,7 @@
 (decision D47). A fake stands in for api.stripe.com."""
 
 import datetime
+import html
 
 import pytest
 from django.core import mail
@@ -50,9 +51,22 @@ def _start(client, aw, method="card", *, schedule="annual", month=None, user=Non
     if schedule == "annual":
         data["annual_month"] = str(month or aw["due"].month)
     response = client.post(reverse("autopay_start", args=[lot.pk]), data)
-    assert response.status_code == 302, response.content[:300]
-    assert response["Location"].startswith("https://checkout.stripe.com/")
+    # 0.52.0: a hand-over page with a link, not a redirect (the CSP's form-action).
+    assert response.status_code == 200, response.content[:300]
+    assert 'href="https://checkout.stripe.com/' in response.content.decode()
     return _setup()
+
+
+def _hub(client, aw, option=""):
+    """The auto-pay option on My account: ``option``, or the one for the
+    schedule in use (the old automatic payments page redirects there,
+    2026-11-29)."""
+    if option:
+        query = {"option": option, "home": aw["lot"].pk}
+        return client.get(reverse("my_account"), query).content.decode()
+    response = client.get(reverse("autopay", args=[aw["lot"].pk]))
+    assert response.status_code == 302, response.status_code
+    return client.get(response["Location"]).content.decode()
 
 
 def _enrol(client, aw, method="card", **kwargs):
@@ -115,15 +129,15 @@ def _when(day):
 
 def test_annual_set_up_names_the_schedule_and_amount(client, aw):
     _fresh(client, aw["owner"])
-    page = client.get(reverse("autopay", args=[aw["lot"].pk])).content.decode()
-    assert "Once a year: about $2,400.00 once a year in the month you choose" in page
+    page = html.unescape(_hub(client, aw, "annual"))
+    assert "Once a year: $2,400.00 once a year in the month you choose" in page
     assert "the credit simply runs out earlier or later" in page
     assert "Payments above $500.00 wait for the board" in page
     setup = _enrol(client, aw, "us_bank_account")
     month = f"{aw['due']:%B}"
     body = [c for c in aw["fake"].posts() if c["path"] == "/v1/checkout/sessions"][-1]["body"]
     message = body["custom_text"]["submit"]["message"]
-    assert f"once a year in {month}" in message and "About $2,400.00" in message
+    assert f"$2,400.00 once a year in {month}" in message
     assert "for the next 12 months' assessments" in message
     assert "surcharge" not in message  # a bank account carries no fee
     assert f"once a year in {month}" in body["setup_intent_data"]["description"]
@@ -246,7 +260,7 @@ def test_bridge_months_before_the_first_yearly_payment_are_paid_monthly(client, 
     _enrol(client, aw, "us_bank_account", month=first_year.month)
     account = _account(aw["lot"])
     _fresh(client, aw["owner"])
-    page = client.get(reverse("autopay", args=[aw["lot"].pk])).content.decode()
+    page = _hub(client, aw)
     assert (
         f"Until your first yearly payment in {first_year:%B %Y}, each month is paid "
         "automatically as usual."
@@ -376,7 +390,7 @@ def test_an_earlier_month_buys_twelve_months_from_the_end_of_the_prepaid_months(
         f"December {year + 1}, the month after your prepaid months end."
     ]
     _fresh(client, aw["owner"])
-    page = client.get(reverse("autopay", args=[aw["lot"].pk])).content.decode()
+    page = _hub(client, aw)
     assert f"pays for the 12 months from December {year + 1}" in page
     day = _on(monkeypatch, datetime.date(year + 1, 1, 5))
     january = _post(aw, year + 1, 1)
@@ -456,7 +470,7 @@ def test_switching_schedule_is_audited_and_takes_effect_from_the_next_charge(cli
         "month": month,
     }
     assert autopay.state(event.account_id).schedule == autopay.ANNUAL
-    page = client.get(reverse("autopay", args=[aw["lot"].pk])).content.decode()
+    page = _hub(client, aw)
     assert f"Paying once a year in {aw['due']:%B}" in page
     _post(aw, aw["due"].year, aw["due"].month)
     autopay.run()
@@ -503,7 +517,7 @@ def test_a_monthly_charge_above_the_limit_waits_then_is_charged_once(
     (item,) = [i for i in items_for(aw["board"]) if i.title.startswith("Approve automatic")]
     assert item.title == "Approve automatic payment of $600.00 for 1 Alpha Way"
     _fresh(client, aw["owner"])
-    page = client.get(reverse("autopay", args=[aw["lot"].pk])).content.decode()
+    page = _hub(client, aw)
     assert "Your automatic payment of $600.00 for the" in page
     assert "is waiting for the board" in page
     client.force_login(aw["board"])
@@ -547,7 +561,7 @@ def test_an_annual_charge_waits_and_a_decline_emails_the_payer(
         "Your annual automatic payment of $2,472.00 is waiting for the board's review."
     )
     _fresh(client, aw["owner"])
-    page = client.get(reverse("autopay", args=[aw["lot"].pk])).content.decode()
+    page = _hub(client, aw)
     assert "Your annual payment of $2,472.00 is waiting for the board" in page
     client.force_login(aw["board"])
     url = reverse("autopay_review", args=[review.pk])

@@ -57,7 +57,7 @@ def system_panel() -> dict:
 # Where a sysadmin fixes a failing health check: (button label, URL). Checks
 # not listed open System status, which explains each one.
 CHECK_ACTIONS = {
-    "backups": ("Take a backup", "server_tasks", "#backups"),
+    "backups": ("Back up now", "backup_now", ""),
     "email": ("Open Keys and connections", "keys_connections", ""),
     "email_delivery": ("Open Keys and connections", "keys_connections", ""),
     "bounce_mailbox": ("Open Keys and connections", "keys_connections", ""),

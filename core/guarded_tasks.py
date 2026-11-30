@@ -178,6 +178,21 @@ GUARDED: dict[str, Guarded] = {
             word="RESTORE",
             stales_kit=True,
         ),
+        # 0.52.0: a backup now instead of waiting for the nightly one (for
+        # example, to test a fresh backup with the disaster recovery test).
+        # The same task the schedule asks for; a person starts it from its page.
+        Guarded(
+            Kind.BACKUP,
+            "Back up now",
+            "The server takes a backup straight away, the same way as the nightly one: an "
+            "encrypted copy of the database and every uploaded file with its row-count "
+            "manifest, kept on the server and copied off-site when that is set up. The site "
+            "stays up; it usually takes a few minutes. Never while another backup, a restore, "
+            "a restore drill or another server task is running: the server checks first and "
+            "says so. Old backups are then cleaned up as the backup schedule says.",
+            word="BACKUP",
+            approval=False,
+        ),
         Guarded(
             Kind.DR_TEST,
             "Disaster recovery test",
@@ -206,6 +221,7 @@ OWN_PAGE = {
     Kind.LIVEPATCH_OFF: "keys_connections",
     Kind.REBOOT_SERVER: "server_reboot",
     Kind.DR_TEST: "dr_test",
+    Kind.BACKUP: "backup_now",
 }
 
 

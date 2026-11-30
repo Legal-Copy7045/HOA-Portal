@@ -6,12 +6,22 @@
   <div class="crumbs"><a href="{% url 'reserve_plan' %}">Reserve plan</a> / {{ component.name }}</div>
   <div class="page-head"><div><h1>{{ component.name }}</h1>
     <p class="subtitle">{{ component.get_category_display }}{% if component.quantity %} · {{ component.quantity }}{% endif %} · {{ component.replacement_cost_cents|cents }} today · lasts {{ component.useful_life_years }} years · {% if remaining == 0 %}due in {{ start_year }}{% else %}{{ remaining }} year{{ remaining|pluralize }} left from {{ start_year }}{% endif %}{% if not component.active %} · not in the plan{% endif %}</p></div></div>
-  {% if can_manage %}
+  {% if component.archived_at %}<div class="alert info" data-testid="component-archived">{% icon "info" %}<span>Archived {{ component.archived_at|short_date }}{% if component.archived_by %} by {{ component.archived_by.get_full_name|default:component.archived_by.email }}{% endif %}. It is out of the plan and its figures; adopted plans that included it keep it as adopted.</span>{% if can_manage %}<form method="post" action="{% url 'reserve_component_action' component.pk 'restore' %}" data-confirm="Restore this component? It comes back to the Components table out of the plan; the board decides whether to include it again.">{% csrf_token %}<button type="submit" class="secondary">Restore</button></form>{% endif %}</div>{% endif %}
+  {% if can_manage and not component.archived_at %}
     <section class="card">
       <h2>Change this component</h2>
       {% include "partials/form_errors.html" %}
-      <p class="muted small">To take it out of the plan, clear "Include in the plan". Components are never deleted; every change is kept below.</p>
+      <p class="muted small">To take it out of the plan, clear "Include in the plan". Every change is kept below.</p>
       <form method="post" class="form-grid">{% csrf_token %}{{ form }}<div class="form-actions"><button type="submit">Save</button><a class="btn secondary" href="{% url 'reserve_plan' %}">Cancel</a></div></form>
+    </section>
+    <section class="card" data-testid="component-retire">
+      <h2>Archive or remove</h2>
+      <p class="muted small">Archiving takes it out of the plan and off the Components table; it stays under Archived components with its history and can be restored.</p>
+      <div class="form-actions">
+        <form method="post" action="{% url 'reserve_component_action' component.pk 'archive' %}" data-confirm="Archive {{ component.name }}? It leaves the plan and its figures; adopted plans that included it keep it. You can restore it later.">{% csrf_token %}<button type="submit" class="secondary">Archive this component</button></form>
+        {% if not removal_block %}<form method="post" action="{% url 'reserve_component_action' component.pk 'remove' %}" data-confirm="Remove {{ component.name }}? Use this only for a component entered by mistake: it was never in an adopted plan and has no spending. Its history and an audit record are kept.">{% csrf_token %}<button type="submit" class="danger">Remove</button></form>{% endif %}
+      </div>
+      {% if removal_block %}<p class="small" data-testid="removal-block">{{ removal_block }}</p>{% else %}<p class="small muted">Remove is for a component entered by mistake: it was never in an adopted plan and has no spending recorded against it.</p>{% endif %}
     </section>
   {% elif component.notes %}
     <section class="card"><h2>Notes</h2><p>{{ component.notes|linebreaksbr }}</p></section>
@@ -19,6 +29,6 @@
   <h2>Changes</h2>
   <div class="table-card"><div class="table-wrap"><table class="stack-sm">
     <thead><tr><th scope="col">When</th><th scope="col">By</th><th scope="col" class="num">Cost</th><th scope="col" class="num">Useful life</th><th scope="col" class="num">Years left</th><th scope="col">In plan</th></tr></thead>
-    <tbody>{% for h in history %}<tr><td class="cell-title">{{ h.history_date|short_date }}</td><td data-label="By">{% if h.history_user %}{{ h.history_user.get_full_name|default:h.history_user.email }}{% else %}-{% endif %}</td><td class="num" data-label="Cost">{{ h.replacement_cost_cents|cents }}</td><td class="num" data-label="Useful life">{{ h.useful_life_years }}</td><td class="num" data-label="Years left">{% if h.remaining_life_years is not None %}{{ h.remaining_life_years }}{% if h.remaining_life_as_of %} <span class="muted small">(in {{ h.remaining_life_as_of }})</span>{% endif %}{% else %}last replaced {{ h.last_replaced_year }}{% endif %}</td><td data-label="In plan">{% if h.active %}Yes{% else %}No{% endif %}</td></tr>{% endfor %}</tbody>
+    <tbody>{% for h in history %}<tr><td class="cell-title">{{ h.history_date|short_date }}</td><td data-label="By">{% if h.history_user %}{{ h.history_user.get_full_name|default:h.history_user.email }}{% else %}-{% endif %}</td><td class="num" data-label="Cost">{{ h.replacement_cost_cents|cents }}</td><td class="num" data-label="Useful life">{{ h.useful_life_years }}</td><td class="num" data-label="Years left">{% if h.remaining_life_years is not None %}{{ h.remaining_life_years }}{% if h.remaining_life_as_of %} <span class="muted small">(in {{ h.remaining_life_as_of }})</span>{% endif %}{% else %}last replaced {{ h.last_replaced_year }}{% endif %}</td><td data-label="In plan">{% if h.history_type == "-" %}Removed{% elif h.archived_at %}Archived{% elif h.active %}Yes{% else %}No{% endif %}</td></tr>{% endfor %}</tbody>
   </table></div></div>
 {% endblock %}

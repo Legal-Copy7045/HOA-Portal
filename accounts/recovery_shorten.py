@@ -48,6 +48,7 @@ from accounts.models import (
 )
 from audit.services import record_event
 from core import conflicts, policy
+from core.locks import lock
 from core.scoping import system_access
 
 # The floor and ceiling of the remaining wait after an approval, whatever the
@@ -284,11 +285,10 @@ def decide(row: RecoveryShortening, *, actor, decision: str, request) -> Recover
         _refuse_own(actor, row.recovery, f"shorten_{decision}", request)
     with transaction.atomic(), system_access("decide shorter recovery wait"):
         recovery = AccountRecovery.objects.select_for_update().get(pk=row.recovery_id)
-        proposal = (
-            RecoveryShortening.objects.unscoped("decide shortening")
-            .select_for_update()
-            .get(pk=row.pk)
-        )
+        # Proposals are append-only: an advisory lock, never a row lock
+        # (the runtime role may not lock their rows), then a fresh read.
+        lock(RecoveryShortening, row.pk)
+        proposal = RecoveryShortening.objects.unscoped("decide shortening").get(pk=row.pk)
         proposal.recovery = recovery
         if (
             RecoveryShorteningDecision.objects.unscoped("decided?")

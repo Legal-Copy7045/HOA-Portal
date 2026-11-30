@@ -11,7 +11,7 @@ from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core import validators
-from django.http import HttpResponse
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -175,7 +175,9 @@ def _render_plan(request, *, settings_form=None, component_form=None):
             "needed_per_lot_month": reserves.per_lot_monthly(
                 result.needed_contribution_cents, lots
             ),
-            "components": ReserveComponent.objects.all(),
+            "components": reserve_plan.listed_components(),
+            "archived": list(reserve_plan.archived_components()),
+            "in_plan_count": reserve_plan.active_components().count(),
             "snapshots": reserve_plan.ReserveStudySnapshot.objects.select_related("adopted_by")[
                 :10
             ],
@@ -246,11 +248,44 @@ def reserve_component(request, pk):
             "component": component,
             "form": form,
             "can_manage": can_manage,
+            # Only the board sees why a component can or cannot be removed.
+            "removal_block": reserve_plan.removal_block(component) if can_manage else "",
             "remaining": component.remaining_life(year),
             "start_year": year,
             "history": component.history.select_related("history_user")[:25],
         },
     )
+
+
+COMPONENT_ACTIONS = {
+    "archive": (reserve_plan.archive_component, "Component archived: it is out of the plan."),
+    "restore": (
+        reserve_plan.restore_component,
+        "Component restored. It is not in the plan until the board includes it again.",
+    ),
+    "remove": (reserve_plan.remove_component, "Component removed. Its history is kept."),
+}
+
+
+@login_required
+@require_POST
+def reserve_component_action(request, pk, action):
+    """Archive, restore or remove a component: the same board decision as
+    editing one ("reserves.manage"); the manager never decides."""
+    policy.require(request.user, "reserves.manage")
+    component = get_object_or_404(ReserveComponent, pk=pk)
+    if action not in COMPONENT_ACTIONS:
+        raise Http404
+    service, done = COMPONENT_ACTIONS[action]
+    try:
+        service(component, actor=request.user, request=request)
+    except reserve_plan.ReserveError as exc:
+        messages.error(request, str(exc))
+        return redirect("reserve_component", pk=pk)
+    messages.success(request, done)
+    if action == "restore":
+        return redirect("reserve_component", pk=pk)
+    return redirect("reserve_plan")
 
 
 @login_required

@@ -9,7 +9,7 @@ from allauth.account.decorators import reauthentication_required
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.http import Http404, HttpResponseRedirect
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -18,9 +18,10 @@ from django.views.decorators.http import require_POST
 from audit.services import record_event
 from community.models import Lot
 from core import policy
-from core.money import format_cents, parse_cents
+from core.money import parse_cents
 from documents.attachments import pdf_response
 from payments import checkout as flow
+from payments import hub
 from payments import services as fees
 from payments.models import (
     AlertKind,
@@ -45,21 +46,16 @@ def _available_or_404():
         raise Http404
 
 
-def _context(request, lot, *, error="", q=None, chosen=None, amount=""):
-    cfg = config()
-    open_charges = flow._own_open_charges(request.user, lot)
-    return {
-        "lot": lot,
-        "open_charges": open_charges,
-        "due_cents": flow.payable_cents(lot.pk),
-        "quote": q,
-        "chosen": set(chosen if chosen is not None else [c.entry.pk for c in open_charges]),
-        "amount": amount,
-        "error": error,
-        "test_mode": not cfg.livemode,
-        "disclosure": fees.disclosure(),
-        "surcharge_bp": fees.surcharge_bp(),
-    }
+def _on_my_account(request, lot, option=hub.PAY, **state):
+    """The payment forms live on My account (Make a Payment, 2026-11-29): a
+    posted form's quote or error is shown there, in place."""
+    from ledger.views import render_my_account
+
+    return render_my_account(request, lot_id=lot.pk, option=option, **state)
+
+
+def _picked(values) -> list[int]:
+    return [int(c) for c in values if c.isascii() and c.isdigit() and len(c) <= 9]
 
 
 @login_required
@@ -79,36 +75,28 @@ def pay_start(request):
         lot_id = next(iter(payable))
     if lot_id is None:
         return redirect("my_account")
-    return redirect(reverse("pay_online", args=[lot_id]) + "?all=1")
+    return redirect(hub.option_url(lot_id, hub.PAY, all=1))
 
 
 @login_required
 def pay_online(request, lot_id):
-    """The ways to pay, each with its exact fee and total. Opened plainly (or
-    with ?all=1 from the dashboard's "Pay $X"), it quotes every open charge
-    so the payer chooses the method first; ?choose=1 ("Pay only some
-    charges") shows the charge list and the typed-amount box, posted back
-    here for the quote. The query string only picks the step: which charges
-    and how much are always worked out again on the server."""
+    """The one-time payment, on My account. Opened by address (the old Pay
+    online page, an emailed or dashboard "Pay $X" with ?all=1, ?choose=1 for
+    some charges), it redirects to Make a payment for that home, the same
+    step picked. Posted from that form (the charges ticked, or an amount up
+    to the balance due or a year of dues), it shows each way to pay with its
+    exact fee and total there. Which charges and how much are always worked
+    out again on the server."""
     policy.require(request.user, "payments.pay")
     _available_or_404()
     lot = _lot_for_payer(request, lot_id)
     if request.method != "POST":
-        ctx = _context(request, lot)
+        step = {}
         if request.GET.get("choose"):
-            return render(request, "payments/pay.html", ctx)
-        everything = [c.entry.pk for c in ctx["open_charges"]]
-        try:
-            q = flow.quote_all(request.user, lot)
-        except flow.PaymentError as exc:
-            # Nothing open, or below the smallest payment: the choice form
-            # says why and still offers a typed amount.
-            ctx["error"] = str(exc) if ctx["due_cents"] <= 0 or everything else ""
-            return render(request, "payments/pay.html", ctx)
-        ctx = _context(request, lot, q=q, chosen=q.charge_ids)
-        ctx["base_text"] = format_cents(q.base_cents)
-        ctx["paying_all"] = True
-        return render(request, "payments/pay.html", ctx)
+            step["choose"] = 1
+        elif request.GET.get("all") or not request.GET:
+            step["all"] = 1
+        return redirect(hub.option_url(lot.pk, hub.PAY, **step))
     chosen = request.POST.getlist("charge")
     raw_amount = (request.POST.get("amount") or "").strip()
     amount = None
@@ -118,12 +106,15 @@ def pay_online(request, lot_id):
         q = flow.quote(request.user, lot, charge_ids=chosen, amount_cents=amount)
     except ValueError as exc:
         message = str(exc) if isinstance(exc, flow.PaymentError) else "Enter dollars, e.g. 45.00."
-        ctx = _context(request, lot, error=message, chosen=[int(c) for c in chosen if c.isdigit()])
-        ctx["amount"] = raw_amount
-        return render(request, "payments/pay.html", ctx)
-    ctx = _context(request, lot, q=q, chosen=q.charge_ids, amount=raw_amount)
-    ctx["base_text"] = format_cents(q.base_cents)
-    return render(request, "payments/pay.html", ctx)
+        return _on_my_account(
+            request,
+            lot,
+            error=message,
+            chosen=_picked(chosen),
+            amount=raw_amount,
+            choose=bool(chosen) and not raw_amount,
+        )
+    return _on_my_account(request, lot, quote=q, amount=raw_amount)
 
 
 @login_required
@@ -150,12 +141,10 @@ def pay_checkout(request, lot_id):
         raise
     except ValueError as exc:
         message = str(exc) if isinstance(exc, flow.PaymentError) else "Enter dollars, e.g. 45.00."
-        return render(
-            request,
-            "payments/pay.html",
-            _context(request, lot, error=message, chosen=[int(c) for c in chosen if c.isdigit()]),
+        return _on_my_account(
+            request, lot, error=message, chosen=_picked(chosen), amount=raw_amount
         )
-    return HttpResponseRedirect(url)
+    return _to_stripe(request, url)
 
 
 def _own_checkout(request, pk) -> PendingCheckout:
@@ -358,10 +347,10 @@ def _autopay_payer(view):
 @_autopay_payer
 @reauthentication_required(enabled=lambda r: r.method == "GET")
 def autopay(request, lot_id):
-    """Pay assessments automatically: what is set up, and the two ways to set
-    it up (bank account, no fee; card, credit cards with the surcharge).
-    Opened after a fresh password or passkey check, like other money set-up."""
-    from community.rules import rule
+    """The old automatic payments page: monthly and annual auto-pay are now
+    options on My account (Make a Payment, 2026-11-29). Redirects to the
+    option on the schedule in use (monthly when none), after the same fresh
+    password or passkey check."""
     from payments import autopay as auto
 
     policy.require(request.user, "payments.pay")
@@ -369,34 +358,16 @@ def autopay(request, lot_id):
     info = auto.for_payer(request.user, lot)
     if info is None:
         raise Http404
-    monthly = rule("dues.monthly_cents") or 0
-    month_now = auto._today().month
-    return render(
-        request,
-        "payments/autopay.html",
-        {
-            "lot": lot,
-            "info": info,
-            "monthly_cents": monthly,
-            "annual_cents": monthly * auto.ANNUAL_MONTHS,
-            "card_surcharge_cents": fees.surcharge(monthly, fees.CREDIT),
-            "annual_card_surcharge_cents": fees.surcharge(
-                monthly * auto.ANNUAL_MONTHS, fees.CREDIT
-            ),
-            "months": [(m, auto.month_name(m)) for m in range(1, 13)],
-            "default_month": info.get("annual_month") or 1,
-            "month_now": month_now,
-            "monthly_authorization": auto.authorization_text(auto.MONTHLY, None),
-            "annual_authorization": auto.authorization_text(
-                auto.ANNUAL, info.get("annual_month") or 1
-            ),
-            "review_cents": auto.review_cents(),
-            "surcharge_bp": fees.surcharge_bp(),
-            "surcharge_text": fees.percent_text(fees.surcharge_bp()),
-            "disclosure": fees.disclosure(),
-            "test_mode": not config().livemode,
-        },
+    option = (
+        hub.ANNUAL if info["status"] != "off" and info["schedule"] == auto.ANNUAL else (hub.MONTHLY)
     )
+    return redirect(hub.option_url(lot.pk, option))
+
+
+def _autopay_back(request, lot) -> str:
+    """Back to the auto-pay option the form came from."""
+    option = request.POST.get("schedule") or request.POST.get("option")
+    return hub.option_url(lot.pk, option if option in hub.AUTOPAY_OPTIONS else hub.MONTHLY)
 
 
 @login_required
@@ -410,7 +381,7 @@ def autopay_start(request, lot_id):
     policy.require(request.user, "payments.pay")
     lot = _autopay_lot(request, lot_id)
     if request.method != "POST":
-        return redirect("autopay", lot_id=lot.pk)
+        return redirect(hub.option_url(lot.pk, hub.MONTHLY))
     try:
         url = auto.start_setup(
             request.user,
@@ -422,8 +393,8 @@ def autopay_start(request, lot_id):
         )
     except auto.AutopayError as exc:
         messages.error(request, str(exc))
-        return redirect("autopay", lot_id=lot.pk)
-    return HttpResponseRedirect(url)
+        return redirect(_autopay_back(request, lot))
+    return _to_stripe(request, url)
 
 
 @login_required
@@ -505,10 +476,11 @@ def autopay_schedule(request, lot_id):
     policy.require(request.user, "payments.pay")
     lot = _autopay_lot(request, lot_id)
     if request.method != "POST":
-        return redirect("autopay", lot_id=lot.pk)
+        return redirect(hub.option_url(lot.pk, hub.MONTHLY))
+    back = _autopay_back(request, lot)
     if not request.POST.get("authorize"):
         messages.error(request, "Tick the box to authorize the new schedule.")
-        return redirect("autopay", lot_id=lot.pk)
+        return redirect(back)
     try:
         auto.change_schedule(
             request.user,
@@ -521,7 +493,7 @@ def autopay_schedule(request, lot_id):
         messages.error(request, str(exc))
     else:
         messages.success(request, "Schedule changed. It takes effect from the next charge.")
-    return redirect("autopay", lot_id=lot.pk)
+    return redirect(back)
 
 
 @login_required
@@ -549,3 +521,15 @@ def autopay_review(request, pk):
     except review.ReviewError as exc:
         messages.error(request, str(exc))
     return redirect(reverse("online_payments") + "#autopay-reviews")
+
+
+def _to_stripe(request, url: str):
+    """Hand over to Stripe's hosted page. Not a redirect from the form's POST:
+    the portal's CSP allows forms to post only to the portal (form-action
+    'self'), and browsers apply that to the redirect too, so a 302 to Stripe
+    was silently blocked (owner, 0.52.0). An ordinary link is not a form, so
+    this page opens it (static/js/app.js follows it at once; the button is
+    there if scripts are off). ``url`` was checked to be Stripe Checkout."""
+    if not url.startswith("https://checkout.stripe.com/"):
+        raise Http404
+    return render(request, "payments/to_stripe.html", {"stripe_url": url})

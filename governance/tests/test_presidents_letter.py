@@ -619,3 +619,33 @@ def test_person_factory_names_are_caught_by_the_guard():
     assert letter_facts.find_personal("Balance $1,234,567.00", terms) == []
     assert letter_facts.find_personal("Call 6105551234", terms) == ["an account or phone number"]
     assert person.pk
+
+
+def test_facts_sheet_buttons_are_one_action_row_and_fields_share_an_edge(client, w):
+    """Owner, 2026-11-29: approve, save and compute again sit in one
+    .form-actions row in that order; each figure is a standard .field."""
+    import re
+
+    letter = service.start(FY, actor=w["pres"])
+    client.force_login(w["pres"])
+    page = client.get(reverse("presidents_letter", args=[letter.pk])).content.decode()
+    row = re.search(r'<div class="form-actions facts-actions"[^>]*>(.*?)</div>', page, re.S)
+    assert row, "the facts sheet buttons are not in one action row"
+    labels = re.findall(r"<button[^>]*>(.*?)</button>", row.group(1), re.S)
+    assert labels == ["Approve the facts sheet", "Save the facts sheet", "Compute again"]
+    assert page.count("Approve the facts sheet</button>") == 1
+    # Each button still posts the form it always did.
+    for form_id, action in (
+        ("facts-form", "facts"),
+        ("facts-approve", "approve_facts"),
+        ("facts-refresh", "refresh"),
+    ):
+        url = reverse("presidents_letter_action", args=[letter.pk, action])
+        assert f'id="{form_id}" action="{url}"' in page
+        assert f'form="{form_id}"' in row.group(1)
+    # No definition-list indent: the label, box and "Leave out" share one .field.
+    assert '<dl class="facts">' not in page
+    assert re.search(
+        r'<div class="field facts-field">\s*<label for="v-[^"]+">.*?<input id="v-', page, re.S
+    )
+    assert "Leave out" in page

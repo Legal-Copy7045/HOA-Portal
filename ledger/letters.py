@@ -148,12 +148,10 @@ def _letterhead(profile) -> list[tuple[str, str]]:
     lines = [line for line in (profile.letterhead or "").splitlines() if line.strip()]
     if not lines:
         lines = [profile.legal_name]
-    return [("heading", lines[0])] + [("normal", line) for line in lines[1:]]
+    return [*pdf.letterhead(lines[0])] + [("normal", line) for line in lines[1:]]
 
 
 STATEMENT_MARGIN = 54  # 3/4 inch, so a typical statement fits on one page (D43)
-STATEMENT_LOGO_PT = 30  # the logo's height on a statement: small, so one still fits a page (D126)
-LETTER_LOGO_PT = 44
 _MADE_OF = "{:<11}{:<32}{:<14}{:>12}{:>13}"
 _ACTIVITY = "{:<13}{:<41}{:>14}{:>14}{:>14}"
 _SLIP = "{:<50}{:<18}{:>16}"
@@ -505,7 +503,7 @@ def statement_paragraphs(lot: Lot, *, since=None, as_of=None) -> tuple[list, int
     # One page when it fits; otherwise page 1 keeps the summary, how to pay
     # and the slip, and the activity follows on its own page(s).
     whole = [*paras, *activity, *slip]
-    if pdf.page_count(whole, margin=STATEMENT_MARGIN, logo_pt=STATEMENT_LOGO_PT) == 1:
+    if pdf.page_count(whole, margin=STATEMENT_MARGIN) == 1:
         return whole, balance
     note = ("note", "Your account activity is on the next page.")
     return [*paras, note, *slip, ("pagebreak", ""), *activity], balance
@@ -515,7 +513,7 @@ def _statement_letterhead(profile) -> list[tuple[str, str]]:
     lines = [line for line in (profile.letterhead or "").splitlines() if line.strip()]
     if not lines:
         lines = [profile.legal_name]
-    return [("heading", lines[0])] + [("note", pdf.plain(line)) for line in lines[1:]]
+    return [*pdf.letterhead(lines[0])] + [("note", pdf.plain(line)) for line in lines[1:]]
 
 
 def open_charges_paragraphs(lot: Lot, *, since=None, account=None) -> list[tuple[str, str]]:
@@ -592,7 +590,6 @@ def statement_pdf(lot: Lot, *, since=None) -> bytes:
         paras,
         title=f"Account statement {lot.legal_label}",
         margin=STATEMENT_MARGIN,
-        logo_pt=STATEMENT_LOGO_PT,
     )
 
 
@@ -674,7 +671,6 @@ def former_statement_pdf(*, name: str, lot: Lot, account_number: str, start, end
         paras,
         title=f"Account statement {lot.legal_label}",
         margin=STATEMENT_MARGIN,
-        logo_pt=STATEMENT_LOGO_PT,
     )
 
 
@@ -715,7 +711,6 @@ def notice_pdf(lot: Lot, kind: str) -> bytes:
         [*letter, ("pagebreak", ""), *statement],
         title=f"{tpl.get_kind_display()} {lot.legal_label}",
         margin=STATEMENT_MARGIN,
-        logo_pt=LETTER_LOGO_PT,
     )
 
 
@@ -804,5 +799,4 @@ def payment_plan_pdf(plan) -> bytes:
         letter,
         title=f"Payment plan {lot.legal_label}",
         margin=STATEMENT_MARGIN,
-        logo_pt=LETTER_LOGO_PT,
     )

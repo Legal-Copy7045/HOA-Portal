@@ -8,7 +8,7 @@
   <div class="grid grid-2">
     <section class="card" id="schedule-status"><h2>Status</h2>
       <ul class="stat-list">
-        <li><span>Scheduled backup</span><span>{% if summary.mode == "daily" %}Every day at {{ summary.run_at|time:"g:i A" }}{% else %}Off{% endif %}</span></li>
+        <li><span>Scheduled backup</span><span>{% if summary.mode == "daily" %}Every day at {{ summary.clock.community }} ({{ summary.clock.server }} on the server){% else %}Off{% endif %}</span></li>
         <li><span>Next scheduled run</span><span data-testid="next-run">{% if summary.next %}{{ summary.next|date:"M j, g:i A" }}{% else %}None (schedule is off){% endif %}</span></li>
         <li><span>Last backup</span><span>{% if summary.last %}{{ summary.last.finished_at|date:"M j, g:i A" }}: {% status summary.last.state summary.last.get_state_display %}{% else %}None yet{% endif %}</span></li>
         <li><span>Last clean-up of old backups</span><span>{% if summary.last_prune %}{{ summary.last_prune.finished_at|date:"M j, g:i A" }}: {% status summary.last_prune.state summary.last_prune.get_state_display %}{% else %}None yet{% endif %}</span></li>
@@ -25,12 +25,16 @@
     </section>
   </div>
   <section class="card" id="schedule-form"><h2>Change the schedule</h2>
-    {% if can_run %}<form method="post" class="form-grid">{% csrf_token %}{% include "partials/form_errors.html" %}
-      {{ form.mode.label_tag }}{{ form.mode }}
-      {{ form.run_at.label_tag }}{{ form.run_at }}<p class="small muted">{{ form.run_at.help_text }}</p>
-      <fieldset><legend>Keep on the server</legend>{{ form.local_daily.label_tag }}{{ form.local_daily }}{{ form.local_weekly.label_tag }}{{ form.local_weekly }}{{ form.local_monthly.label_tag }}{{ form.local_monthly }}</fieldset>
-      <fieldset><legend>Keep off-site</legend>{{ form.offsite_daily.label_tag }}{{ form.offsite_daily }}{{ form.offsite_weekly.label_tag }}{{ form.offsite_weekly }}{{ form.offsite_monthly.label_tag }}{{ form.offsite_monthly }}</fieldset>
-      <p class="small muted">"Daily 7" keeps the newest backup of each of the last 7 days; weekly and monthly keep the newest of each of the last weeks and months. Never fewer than 7 daily, 4 weekly and 3 monthly, and the newest 7 backups are always kept. Keeping fewer than the defaults (7, 4 and 12) needs a board member to agree, then a 48-hour notice.</p>
+    {% if can_run %}<form method="post" class="form-grid schedule-form" data-testid="schedule-form">{% csrf_token %}{% include "partials/form_errors.html" %}{{ form.non_field_errors }}
+      {{ form.mode.as_field_group }}
+      {{ form.run_at.as_field_group }}
+      <fieldset class="keep-set" data-testid="keep-local"><legend>Keep on the server</legend>
+        <div class="keep-counts">{{ form.local_daily.as_field_group }}{{ form.local_weekly.as_field_group }}{{ form.local_monthly.as_field_group }}</div>
+      </fieldset>
+      <fieldset class="keep-set" data-testid="keep-offsite"><legend>Keep off-site</legend>
+        <div class="keep-counts">{{ form.offsite_daily.as_field_group }}{{ form.offsite_weekly.as_field_group }}{{ form.offsite_monthly.as_field_group }}</div>
+      </fieldset>
+      <p class="small muted form-note">"Daily 7" keeps the newest backup of each of the last 7 days; weekly and monthly keep the newest of each of the last weeks and months. Never fewer than 7 daily, 4 weekly and 3 monthly, and the newest 7 backups are always kept. Keeping fewer than the defaults (7, 4 and 12) needs a board member to agree, then a 48-hour notice.</p>
       <div class="form-actions"><button type="submit">Save the schedule</button></div></form>
     {% else %}<p class="small">Keep on the server: {{ summary.local.text }}. Keep off-site: {{ summary.offsite.text }}.</p>{% endif %}
   </section>

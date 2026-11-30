@@ -300,6 +300,13 @@ def _monthly_cents() -> int:
     return rule("dues.monthly_cents") or 0
 
 
+def yearly_cents() -> int:
+    """A year of dues as annual automatic payments name it: twelve times the
+    monthly assessment (before any credit). The one-time payment's limit
+    uses the same figure (owner, 2026-11-29)."""
+    return _monthly_cents() * ANNUAL_MONTHS
+
+
 def _day_text(day: int) -> str:
     suffix = "th" if 11 <= day % 100 <= 13 else {1: "st", 2: "nd", 3: "rd"}.get(day % 10, "th")
     return f"{day}{suffix}"
@@ -307,28 +314,31 @@ def _day_text(day: int) -> str:
 
 def authorization_text(schedule: str, annual_month: int | None, method_type: str = "") -> str:
     """What the payer authorizes, in one or two sentences, for the set-up
-    page, the schedule form and Stripe's page (D47): which schedule and
-    roughly what amount."""
+    options, the schedule form and Stripe's page (D47): which schedule and
+    the exact amount before credit, with the credit card surcharge in
+    dollars (owner, 2026-11-29: never "about")."""
     from community.terms import term_text
 
-    monthly = _monthly_cents()
     if schedule == ANNUAL:
+        amount = yearly_cents()
         text = term_text(
-            f"About {format_cents(monthly * ANNUAL_MONTHS)} once a year in "
+            f"{format_cents(amount)} once a year in "
             f"{month_name(annual_month)} (on the {_day_text(_due_day())}), for the next "
-            f"{ANNUAL_MONTHS} months' {{terms}}, less any credit already on the account."
+            f"{ANNUAL_MONTHS} months' {{terms}}, less any credit on the account"
         )
     else:
+        amount = _monthly_cents()
         text = term_text(
-            f"About {format_cents(monthly)} each month on the {_day_text(_due_day())}, for "
-            "that month's {term}, less any credit already on the account."
+            f"{format_cents(amount)} each month on the {_day_text(_due_day())}, for "
+            "that month's {term}, less any credit on the account"
         )
     if method_type != AutopayType.BANK and fees.surcharge_bp():
+        extra = fees.surcharge(amount, fees.CREDIT)
         text += (
-            f" Credit cards add the {fees.percent_text(fees.surcharge_bp())} surcharge to "
-            "the whole amount."
+            f"; credit cards add the {fees.percent_text(fees.surcharge_bp())} surcharge to "
+            f"the whole amount ({format_cents(extra)} on {format_cents(amount)})"
         )
-    return text
+    return text + "."
 
 
 def session_params(setup: AutopaySetup, lot_number: str) -> dict:
@@ -420,11 +430,12 @@ def start_setup(
     if method_type not in AutopayType.values:
         raise AutopayError("Choose a bank account or a card.")
     schedule, annual_month = clean_schedule(schedule, annual_month)
-    recent = AutopaySetup.objects.unscoped("rate limit").filter(
-        user=user, created_at__gte=timezone.now() - datetime.timedelta(hours=1)
+    flow.refuse_if_too_many(
+        AutopaySetup.objects.unscoped("rate limit").filter(user=user),
+        MAX_SETUPS_PER_HOUR,
+        failed=SetupState.FAILED,
+        error=AutopayError,
     )
-    if recent.count() >= MAX_SETUPS_PER_HOUR:
-        raise AutopayError("Too many attempts. Please try again in an hour.")
     person, account = flow._person_and_account(user, lot)
     if account is None:
         raise AutopayError("This home has no account yet. Ask the board.")
@@ -1979,6 +1990,93 @@ def _describe_annual(account, kind: str, when: datetime.date, base: int, surchar
     if surcharge:
         return text + f" (card surcharge {format_cents(surcharge)} included)."
     return text + "."
+
+
+def _short_date(day: datetime.date) -> str:
+    text = f"{day:%b} {day.day}"
+    return text if day.year == _today().year else f"{text}, {day.year}"
+
+
+def _from_text(event: AutopayEvent | None) -> str:
+    """ "bank account ending in 4242" or "card": only the last four digits
+    Stripe reported and the portal already keeps (never a full number)."""
+    if event is None:
+        return ""
+    kind = "bank account" if event.method_type == AutopayType.BANK else "card"
+    return f"{kind} ending in {event.last4}" if event.last4 else kind
+
+
+def charge_text(method: AutopayEvent | None, base: int, surcharge: int) -> str:
+    """The exact amount of the next automatic charge, from what
+    ``next_charge`` works out the way ``charge_due`` charges it (the
+    assessment less credit applied first, plus the surcharge for a credit
+    card): "$40.00", "$41.20 ($40.00 + 3% credit card surcharge $1.20)",
+    "$0.00 (paid from your account credit)". A card Stripe did not say is
+    credit or debit is charged without the surcharge; the line says what a
+    credit card would add."""
+    pct = fees.percent_text(fees.surcharge_bp())
+    if base <= 0:
+        return f"{format_cents(0)} (paid from your account credit)"
+    if surcharge:
+        return (
+            f"{format_cents(base + surcharge)} ({format_cents(base)} + {pct} credit card "
+            f"surcharge {format_cents(surcharge)})"
+        )
+    if (
+        method is not None
+        and method.method_type == AutopayType.CARD
+        and method.funding not in ("credit", "debit", "prepaid")
+        and fees.surcharge_bp()
+    ):
+        would = base + fees.surcharge(base, fees.CREDIT)
+        return (
+            f"{format_cents(base)}, or {format_cents(would)} if it is a credit card "
+            f"({pct} surcharge)"
+        )
+    return format_cents(base)
+
+
+@internal("autopay status line")
+def status_line(lot_id: int) -> dict | None:
+    """The one line My account shows about automatic payments for a home's
+    current account, without opening anything (owner, 2026-11-29), from the
+    existing state: on (monthly or once a year, with the next charge), being
+    set up, paused (with the reason), or off. Shown to everyone who sees the
+    account (owners, authorized and view-only contacts); None while the
+    feature is off. ``tone`` is the status chip's tone."""
+    if not autopay_enabled():
+        return None
+    account = _current_account(lot_id)
+    st = state(account.pk) if account is not None else State(OFF)
+    if st.status == PAUSED:
+        reason = (
+            f"paused. A payment from your {_from_text(st.method) or 'payment method'} didn't go "
+            "through, so nothing is charged automatically until the payment method is set "
+            "up again."
+        )
+        return {"tone": "warning", "chip": "Paused", "text": reason, "fix": True}
+    if st.status == ON:
+        text = f"on, {st.schedule_text} from your {_from_text(st.method)}"
+        retry_on = _retry_on(st)
+        if retry_on is not None:
+            return {
+                "tone": "warning",
+                "chip": "On",
+                "text": text + f". The last payment didn't go through; it is tried again on "
+                f"{_short_date(retry_on)}.",
+                "fix": True,
+            }
+        nxt = next_charge(account)
+        if nxt is not None:
+            when, base, surcharge = nxt
+            text += f", next on {_short_date(when)}: " + charge_text(st.method, base, surcharge)
+        return {"tone": "success", "chip": "On", "text": text + ".", "fix": False}
+    if (
+        account is not None
+        and AutopaySetup.objects.filter(account=account, state=SetupState.WAITING).exists()
+    ):
+        return {"tone": "warning", "chip": "Being set up", "text": "being set up.", "fix": False}
+    return {"tone": "neutral", "chip": "Off", "text": "off.", "fix": False}
 
 
 @internal("autopay owner view")

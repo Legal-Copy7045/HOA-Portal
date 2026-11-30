@@ -233,7 +233,7 @@ def _online_payment(sc, home, rng):
         resp = c.post(
             reverse("pay_checkout", args=[home.lot_id]), {"method": method, "charge": charges}
         )
-        if resp.status_code != 302 or "checkout.stripe.com" not in resp.get("Location", ""):
+        if not _to_stripe(resp):
             raise RuntimeError(f"pay_checkout answered {resp.status_code}")
         with system_access("simulation lookup"):
             checkout = PendingCheckout.objects.latest("id")
@@ -251,6 +251,12 @@ def _online_payment(sc, home, rng):
     return run
 
 
+def _to_stripe(resp) -> bool:
+    """The hand-over to Stripe's page (0.52.0): a page with a link, not a
+    redirect, because the CSP's form-action 'self' blocks one."""
+    return resp.status_code == 200 and 'href="https://checkout.stripe.com/' in resp.content.decode()
+
+
 def _autopay_enrol(sc, home):
     def run():
         from django.urls import reverse
@@ -259,9 +265,9 @@ def _autopay_enrol(sc, home):
 
         c = _client(home.owners[0])
         resp = c.post(reverse("autopay_start", args=[home.lot_id]), {"method": "us_bank_account"})
-        if resp.status_code != 302:
+        if not _to_stripe(resp):
             resp = c.post(reverse("autopay_start", args=[home.lot_id]), {"method": "card"})
-        if resp.status_code != 302 or "checkout.stripe.com" not in resp.get("Location", ""):
+        if not _to_stripe(resp):
             raise RuntimeError(f"autopay_start answered {resp.status_code}")
         with system_access("simulation lookup"):
             s = AutopaySetup.objects.latest("id")

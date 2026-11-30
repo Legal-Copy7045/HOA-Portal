@@ -247,15 +247,7 @@ def _keys_service(request, svc):
                 except credentials.CredentialError as exc:
                     messages.error(request, str(exc))
                 else:
-                    messages.success(
-                        request,
-                        f"{svc.label}: removing the keys saved here waits for another board "
-                        f"member's approval (within {credentials.APPROVAL_HOURS} hours). The "
-                        "board was told."
-                        if change.approvals_needed
-                        else f"{svc.label}: the keys saved here were removed; the "
-                        "server's own settings apply again. The board was told.",
-                    )
+                    messages.success(request, _cleared_words(svc, change))
             return redirect("keys_service", service=svc.key)
         form = _service_form(svc, request.POST, request.FILES)
         if form.is_valid():
@@ -289,8 +281,42 @@ def _keys_service(request, svc):
             ),
             **_method_context(),
             "seal": _seal_info() if svc.key == "esign_seal" else None,
+            "default_model": _default_model() if svc.key == "ai_model" else "",
+            "model_in_use": _model_in_use() if svc.key == "ai_model" else "",
             "livepatch": credential_checks.livepatch_state() if svc.key == "livepatch" else None,
         },
+    )
+
+
+def _default_model() -> str:
+    from core import ai
+
+    return ai.default_model()
+
+
+def _model_in_use() -> str:
+    from core import ai
+
+    return ai.current_model()
+
+
+def _cleared_words(svc, change) -> str:
+    what = "going back to the default model" if svc.audit_values else "removing the keys saved here"
+    if change.approvals_needed:
+        return (
+            f"{svc.label}: {what} waits for another board member's approval (within "
+            f"{credentials.APPROVAL_HOURS} hours). The board was told."
+        )
+    if change.wait_hours:
+        return (
+            f"{svc.label}: {what} takes effect after {change.wait_hours} hours unless a board "
+            "member refuses it. The board was told."
+        )
+    if svc.audit_values:
+        return f"{svc.label}: the default model is in use now. The board was told."
+    return (
+        f"{svc.label}: the keys saved here were removed; the server's own settings apply "
+        "again. The board was told."
     )
 
 
@@ -425,6 +451,12 @@ def _test_and_maybe_save(request, svc, form, values, action):
                 else f"another board member approves it (within {credentials.APPROVAL_HOURS} "
                 "hours)."
             ),
+        )
+    elif change.wait_hours:
+        messages.success(
+            request,
+            f"{svc.label}: saved. It takes effect after {change.wait_hours} hours unless a board "
+            "member refuses it; every board member was told.",
         )
     else:
         messages.success(

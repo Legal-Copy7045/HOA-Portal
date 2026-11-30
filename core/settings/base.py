@@ -86,7 +86,7 @@ BACKUP_S3_READ_BUCKET = env("BACKUP_S3_READ_BUCKET", default="")
 BACKUP_S3_READ_ENDPOINT_URL = env("BACKUP_S3_READ_ENDPOINT_URL", default="")
 BACKUP_S3_READ_REGION = env("BACKUP_S3_READ_REGION", default="")
 GEMINI_API_KEY = env("GEMINI_API_KEY", default="")
-GEMINI_MODEL = env("GEMINI_MODEL", default="gemini-2.5-flash")
+GEMINI_MODEL = env("GEMINI_MODEL", default="gemini-flash-lite-latest")
 # Absolute address used in emailed links (the worker has no request to ask).
 PORTAL_BASE_URL = (env("PORTAL_BASE_URL", default="") or "http://localhost:8000").rstrip("/")
 INVITE_TTL_HOURS = env.int("INVITE_TTL_HOURS", default=168)

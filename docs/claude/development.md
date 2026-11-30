@@ -63,4 +63,10 @@ Owner, 2026-11-29: fewer failures, releases that land when estimated.
 - **One machine, bounded.** At most two builders and one integration run tests at a time; each uses
   its own database names, set inline (never a shared env script); run `run.py` with the project's
   virtualenv Python.
+- **Simulations are off the release path** (owner, 2026-11-29). The accelerated simulation (D102), its
+  smoke test and the adversarial finance simulation never gate a release: not in pull-request CI, not in
+  `run.py check` or the gate (`SIM_SMOKE=0` unless set), and not in a `workflow_dispatch` run unless its
+  `simulation` input is ticked. They run in the weekly CI, the simulation workflow and the full check
+  after a release; what they find goes in the next release like any other finding.
 - **Estimates.** A range when work starts; updated at freeze, at CI start and on a failure, not between.
+- Project standard pin (D90): `.github/standard.yaml` names standard 1.5.3 and every call of a reusable workflow in `.github/workflows/` is pinned to its commit with a `# v1.5.3` comment (`core/tests/test_image_pins.py::test_every_reusable_workflow_is_pinned_to_the_standard_release`); 1.4.0 to 1.5.3 changed no regression kit file (`regression/standard.py` and `profile.yaml` unchanged); 1.5.3's gitleaks refuses `[[allowlists]]`, and `.gitleaks.toml` keeps the one `[allowlist]` table; the GitHub settings (the `main` ruleset requiring `ci-result`, squash-only merging, environments, CodeQL default setup off) are the owner's `tools/apply-repo-settings.sh` in the standards repository (1.5.0)

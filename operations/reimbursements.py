@@ -36,6 +36,7 @@ import ledger.finance_gaps_audit  # noqa: F401  (registers the audit actions)
 from audit.services import record_event
 from community.rules import rule
 from core import conflicts
+from core.locks import lock
 from core.money import format_cents
 from core.policy import BOARD, SYSTEM, can, require, roles_for
 from core.scoping import system_access
@@ -210,7 +211,9 @@ def withdraw(claim, *, actor, request=None) -> ReimbursementDecision:
     if claim.submitted_by_id != actor.pk:
         raise ReimbursementError("Only the person who submitted the claim can withdraw it.")
     with transaction.atomic():
-        ReimbursementClaim.objects.unscoped("claim lock").select_for_update().get(pk=claim.pk)
+        # Append-only: an advisory lock, never a row lock (core.locks).
+        lock(ReimbursementClaim, claim.pk)
+        claim = ReimbursementClaim.objects.unscoped("claim lock").get(pk=claim.pk)
         if state(claim)["status"] != "awaiting":
             raise ReimbursementError("Only a claim waiting for approval can be withdrawn.")
         row = ReimbursementDecision.objects.create(
@@ -273,7 +276,9 @@ def approve(claim, *, note: str = "", actor, request=None) -> dict:
             "No receipt has passed the malware scan yet; approve once one has."
         )
     with transaction.atomic():
-        ReimbursementClaim.objects.unscoped("claim lock").select_for_update().get(pk=claim.pk)
+        # Append-only: an advisory lock, never a row lock (core.locks).
+        lock(ReimbursementClaim, claim.pk)
+        claim = ReimbursementClaim.objects.unscoped("claim lock").get(pk=claim.pk)
         st = state(claim)
         if st["status"] != "awaiting":
             raise ReimbursementError("Only a claim waiting for approval can be approved.")
@@ -350,7 +355,9 @@ def decline(claim, *, note: str, actor, request=None) -> dict:
     if not note:
         raise ReimbursementError("Say why the claim is declined.")
     with transaction.atomic():
-        ReimbursementClaim.objects.unscoped("claim lock").select_for_update().get(pk=claim.pk)
+        # Append-only: an advisory lock, never a row lock (core.locks).
+        lock(ReimbursementClaim, claim.pk)
+        claim = ReimbursementClaim.objects.unscoped("claim lock").get(pk=claim.pk)
         st = state(claim)
         if st["status"] != "awaiting" or actor.pk in st["approvers"]:
             raise ReimbursementError("Only a claim waiting for your decision can be declined.")

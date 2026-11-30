@@ -391,5 +391,5 @@ def test_the_requesters_id_is_kept_and_audited_without_the_login(client, w):
 
 def test_a_request_records_the_requesters_id(w, settings, monkeypatch):
     monkeypatch.setattr(host_tasks, "offered", lambda: host_tasks.TASKS)
-    task = host_tasks.request_task(w["real_sysadmin"], HostTask.Kind.BACKUP)
+    task = host_tasks.request_task(w["real_sysadmin"], HostTask.Kind.HEALTH_CHECK)
     assert task.requested_by_user_id == w["real_sysadmin"].pk

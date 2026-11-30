@@ -797,6 +797,11 @@ def items_for(user) -> list[Item]:
         from ledger.books.basis import board_items as basis_items
 
         out.extend(basis_items(user))
+    # Starting the books where the history ends: a request waiting for a second board member.
+    if can(user, "books.start_from_history"):
+        from ledger.books.start_history import board_items as start_items
+
+        out.extend(start_items(user))
     # Finance gaps (D75-D77): special assessment notices, payment plans to
     # approve or with a missed installment, reimbursements to approve or pay.
     from core import features as _features

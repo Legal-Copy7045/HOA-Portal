@@ -499,8 +499,13 @@ def test_account_block_follows_the_last_menu_group_and_sign_out_posts(client, bo
     assert top == sorted(top) and top[-1] < foot
     block = html[foot:]
     assert block.index('class="who"') < block.index('data-testid="account-links"')
-    for label in ("My profile", "Sign-in and security", "Ask the board", "Sign out"):
-        assert label in block
+    # Owner, 0.52.0: just My profile and Sign out; Sign-in and security is on My
+    # profile, Ask the board under Help.
+    links = block[block.index('data-testid="account-links"') :].split("</div>")[0]
+    for label in ("My profile", "Sign out"):
+        assert label in links
+    for label in ("Sign-in and security", "Ask the board"):
+        assert label not in links
     form = re.search(r"<form[^>]*>(?:(?!</form>).)*Sign out", block, re.S).group(0)
     assert 'method="post"' in form and reverse("account_logout") in form
     assert "csrfmiddlewaretoken" in form
@@ -522,3 +527,11 @@ def test_phone_top_bar_is_menu_icon_logo_and_chip_only(client, board):
     assert re.search(r'class="tabbar".*data-nav-toggle[^>]*aria-controls="sidebar"', html, re.S)
     drawer = html.split('id="sidebar"', 1)[1].split("</aside>", 1)[0]
     assert f'href="{reverse("help")}"' in drawer and 'role="search"' in drawer
+
+
+def test_board_mode_draws_one_purple_line_not_two():
+    # Owner, 0.52.0: the mode bar and the board page's top border made a double line.
+    from pathlib import Path
+
+    css = (Path(__file__).resolve().parents[2] / "static" / "css" / "site.css").read_text()
+    assert '[data-ui-mode="board"] .board-page { border-top: 0; }' in css

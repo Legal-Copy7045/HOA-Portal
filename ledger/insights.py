@@ -542,7 +542,10 @@ def _money(cents: int) -> str:
 # --- Owners: "Where our money stands" ---------------------------------------------------------
 
 
-def owner_view(today: datetime.date | None = None) -> dict:
+def owner_view(today: datetime.date | None = None, *, board: bool = False) -> dict:
+    """The owners' page. How many homes are paid up is the board's to know,
+    never on the owners' page or in its notes (owner, 2026-11-29); the
+    board's view passes ``board=True``."""
     from ledger import charts, owner_finance
 
     today = today or timezone.localdate()
@@ -556,7 +559,11 @@ def owner_view(today: datetime.date | None = None) -> dict:
     surplus = sum(
         m.income_fund["operating"] - m.expense_fund["operating"] - m.to_reserve for m in fy_months
     )
-    latest_collections = next((m.collections for m in reversed(all_months) if m.collections), None)
+    latest_collections = (
+        next((m.collections for m in reversed(all_months) if m.collections), None)
+        if board
+        else None
+    )
     recent = all_months[-12:]
     plan = budget(fy)
     spend = _category_rows(fy_months, plan, len(done), "expense")
@@ -679,7 +686,7 @@ def owner_notes(ctx: dict) -> list[str]:
 def board_view(today: datetime.date | None = None) -> dict:
     from ledger import charts, owner_finance
 
-    ctx = owner_view(today)
+    ctx = owner_view(today, board=True)
     today = ctx["today"]
     all_months = ctx["reserve_months"]
     fy, done = ctx["fiscal_year"], ctx["months_done"]

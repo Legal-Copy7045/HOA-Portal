@@ -89,3 +89,13 @@ def test_smtp2go_falls_back_to_the_absolute_address(fake, monkeypatch):
     body = fake.sent()[0]["body"]
     assert "inlines" not in body and "cid:" not in body["html_body"]
     assert branding.email_logo()["url"].replace("&", "&amp;") in body["html_body"]
+
+
+def test_the_email_logo_sits_on_the_band_without_a_white_tile():
+    # Owner, 0.52.0: phones showed a white frame round the logo that desktop
+    # mail did not; the logo sits straight on the band, as in the portal.
+    from pathlib import Path
+
+    html = (Path(__file__).resolve().parents[2] / "templates" / "email" / "base.html").read_text()
+    img = html[html.index("<img") : html.index(">", html.index("<img"))]
+    assert "background" not in img and "padding" not in img and "border-radius" not in img

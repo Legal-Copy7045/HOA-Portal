@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Back up now · Server tasks · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'server_tasks' %}">Server tasks</a> / Back up now</div>
+  <div class="page-head"><div><h1>Back up now</h1>
+    <p class="subtitle">Takes a backup straight away instead of waiting for the scheduled one, for example before testing a fresh backup with the <a href="{% url 'dr_test' %}">disaster recovery test</a>. The portal only asks; the server's own agent takes the backup and reports back here.</p></div></div>
+  {% if agent_warning %}<div class="alert warning" role="alert">{% icon "alert" %}<span><strong>Tasks will not run right now.</strong> The server's agent has not reported in the last few minutes; see <a href="{% url 'system_repair' %}">Repair</a>.</span></div>{% endif %}
+  <section class="card" id="backup-now-state"><h2>Now</h2>
+    {% if current %}<p data-testid="backup-now-current"><strong>{{ current.label }}</strong> · {% status current.task.state current.task.get_state_display %}{% if current.task.progress and current.task.state == "running" %} · {{ current.task.progress }}{% endif %}{% if current.task.started_at %} · started {{ current.task.started_at|timesince }} ago{% endif %}. Refresh for the result.</p>
+    {% else %}<p data-testid="backup-now-current">Nothing is running on the server now.</p>{% endif %}
+    <ul class="stat-list">
+      <li><span>Last backup on the server</span><span>{% if backups.local %}{{ backups.local|date:"M j, g:i A" }}{% else %}None yet{% endif %}</span></li>
+      <li><span>Last off-site copy</span><span>{% if not backups.offsite_configured %}Not set up{% elif backups.offsite %}{{ backups.offsite|date:"M j, g:i A" }}{% else %}None yet{% endif %}</span></li>
+    </ul>
+    <p class="small muted">You and the sysadmins are emailed the result. When the server has no off-site copy set up, the backup stays on the server only.</p>
+  </section>
+  <section class="card" id="confirm"><h2>Confirm</h2>
+    {% if problem %}<div class="alert warning" role="status" data-testid="backup-now-problem">{% icon "alert" %}<span>{{ problem }}</span></div>{% endif %}
+    <div class="alert info" role="note">{% icon "info" %}<span>{{ spec.effect }}</span></div>
+    <form method="post" data-testid="backup-now-form">{% csrf_token %}
+      <div class="field"><label for="id_confirm">Type {{ word }} to confirm</label><input id="id_confirm" name="confirm" autocomplete="off" spellcheck="false" maxlength="20" required></div>
+      <div class="inline-form"><button type="submit"{% if problem %} disabled{% endif %}>Back up now</button><a class="btn secondary" href="{% url 'server_tasks' %}">Cancel</a></div>
+    </form>
+  </section>
+  <section class="card" id="backup-history"><h2>Recent backups</h2>{% include "core/partials/task_rows.html" with rows=history empty="No backup asked for in the portal yet." %}</section>
+{% endblock %}

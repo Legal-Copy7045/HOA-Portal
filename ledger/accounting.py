@@ -27,6 +27,7 @@ from community.models import Lot
 from community.rules import rule
 from community.terms import term_text
 from core.lists import safe_cell
+from core.locks import lock
 from core.money import format_cents
 from core.policy import SYSTEM, require
 from core.scoping import system_access
@@ -197,10 +198,17 @@ def setup_summary(setup: AccountingSetup) -> dict:
 def gl_text(setup: AccountingSetup, values: dict[str, str]) -> str:
     """The stored text from one value per key. A blank box keeps the default;
     keys the form does not show are kept as they were."""
+    from ledger.models import PINNED_GL_KEYS
+
     accounts = setup.accounts()
+    standard = standard_accounts()
     lines = []
     for key in GL_LABELS:
         value = " ".join((values.get(key) or "").replace("=", " ").split())[:80]
+        if not value and key in PINNED_GL_KEYS:
+            # Saved by name (0.52.0): the line marks a setup saved with the
+            # 4910 standard, so it is never read as one saved before (LEGACY_GL).
+            value = standard[key]
         if value:
             lines.append(f"{key} = {value}")
     lines += [f"{k} = {v}" for k, v in accounts.items() if k not in GL_LABELS]
@@ -224,7 +232,18 @@ def save_setup(*, gl_accounts: str, opening_cash_cents: int, opening_cash_on, ac
                 f"{reason} Correct an account's opening balance on Bank accounts and funds "
                 "(a journal entry with a reason)."
             )
-    setup.gl_accounts = (gl_accounts or "").strip()[:4000]
+    text = (gl_accounts or "").strip()[:4000]
+    from ledger.models import PINNED_GL_KEYS
+
+    named = {line.partition("=")[0].strip() for line in text.splitlines() if "=" in line}
+    in_effect = setup.accounts()
+    for key in PINNED_GL_KEYS:
+        if key not in named:
+            # Not named in what was saved: the account in effect is kept and
+            # stored by name (an install from before 0.52.0 keeps its 4900,
+            # a new one its 4910), so a later change of the standard never moves it.
+            text = (text + f"\n{key} = {in_effect[key]}").strip()
+    setup.gl_accounts = text
     setup.opening_cash_cents = int(opening_cash_cents)
     setup.opening_cash_on = opening_cash_on
     setup.updated_by = _user(actor)
@@ -679,7 +698,9 @@ def void_deposit(batch: DepositBatch, *, actor, request=None) -> DepositBatch:
     """Reverse a mistaken deposit: its payments become undeposited again."""
     require(actor, "accounting.manage")
     with transaction.atomic():
-        batch = DepositBatch.objects.select_for_update().get(pk=batch.pk)
+        # Append-only: an advisory lock, never a row lock (core.locks).
+        lock(DepositBatch, batch.pk)
+        batch = DepositBatch.objects.get(pk=batch.pk)
         if batch.voids_id or DepositBatch.objects.filter(voids=batch).exists():
             raise AccountingError("This deposit is already voided (or is a void).")
         if ReconciledItem.objects.filter(kind="deposit", object_id=batch.pk).exists():

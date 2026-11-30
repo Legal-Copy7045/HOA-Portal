@@ -195,15 +195,26 @@ def budget_action(request, pk):
     policy.require(request.user, "budget.draft")
     budget = get_object_or_404(Budget, pk=pk)
     action = request.POST.get("action", "")
+    line = None
     try:
-        if action in ("save_line", "remove_line"):
+        if action in ("save_line", "remove_line", "spread_rest"):
             line = get_object_or_404(BudgetLine, pk=request.POST.get("line") or 0, budget=budget)
             if action == "remove_line":
                 budget_versions.remove_line(line, actor=request.user, request=request)
                 messages.success(request, "Line removed.")
             else:
-                months = budget_versions.parse_months(request.POST, "m")
-                annual = None if months else _cents(request.POST.get("annual"))
+                boxes = budget_versions.parse_month_boxes(request.POST, "m")
+                raw_annual = (request.POST.get("annual") or "").strip()
+                annual = parse_cents(raw_annual) if raw_annual else None
+                if action == "spread_rest":
+                    # Owner, 2026-11-29: the blank months share what is left
+                    # of the year, cents exact (budget_versions.spread_rest).
+                    months = budget_versions.spread_rest(annual, boxes)
+                    filled = sum(1 for c in boxes if c is None)
+                else:
+                    months = budget_versions.parse_months(request.POST, "m")
+                    if months is None and annual is None:
+                        raise ValueError("Enter an amount.")
                 budget_versions.save_line(
                     line,
                     name=request.POST.get("name"),
@@ -212,7 +223,14 @@ def budget_action(request, pk):
                     actor=request.user,
                     request=request,
                 )
-                messages.success(request, "Line saved.")
+                if action == "spread_rest":
+                    messages.success(
+                        request,
+                        f"Line saved: what was left of the year is spread over {filled} "
+                        f"empty month{'s' if filled != 1 else ''}.",
+                    )
+                else:
+                    messages.success(request, "Line saved.")
         elif action == "balance":
             r = budget_versions.balance_to_zero(
                 budget,
@@ -246,6 +264,19 @@ def budget_action(request, pk):
         else:
             raise Http404
     except (budget_versions.BudgetError, ValueError) as exc:
+        if line is not None and action in ("save_line", "spread_rest") and budget.status == "draft":
+            # A refused line edit comes back with what was typed (forms rule:
+            # re-render, never redirect); nothing was saved.
+            from ledger import budget_line_form
+            from ledger.views import _budget_detail_context
+
+            typed = budget_line_form.typed_from(request.POST)
+            typed["error"] = str(exc) or "Check the amounts."
+            return render(
+                request,
+                "ledger/budget_detail.html",
+                _budget_detail_context(request, budget, line_forms={line.pk: typed}),
+            )
         messages.error(request, str(exc) or "Check the amounts.")
     return redirect("budget_detail", pk=budget.pk)
 
@@ -370,9 +401,15 @@ def _year_end_context() -> dict:
                 "item": item,
                 "state": item.get_state_display() if item else "",
                 "blocked": blocked,
+                "when": "" if prop else year_end.not_yet_words(step, fy),
             }
         )
-    return {"fiscal_year": fy, "steps": steps, "transit": year_end.open_expected()}
+    return {
+        "fiscal_year": fy,
+        "steps": steps,
+        "transit": year_end.open_expected(),
+        "closed": year_end.year_closed(fy),
+    }
 
 
 def _budget_contribution():

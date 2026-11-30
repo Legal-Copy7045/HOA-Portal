@@ -342,3 +342,20 @@ def test_budget_versions_helper_used_by_the_demo(w):
     budget_versions.ensure_balanced(b, actor=w["board"][0])
     assert budget_versions.summary(b)["balanced"]
     assert budget_versions.ensure_balanced(b, actor=w["board"][0]) is None
+
+
+def test_unproposed_steps_say_when_they_will_be_proposed(client):
+    # Owner, 0.52.0: "not proposed yet" read as "you can do it now".
+    from ledger.models import YearEndStep
+
+    board = make_member(board=True)
+    features.set_feature("reserves", True, actor=board)
+    fy = year_end.ended_year()
+    _start, end = year_end._bounds(fy)
+    if not year_end.year_closed(fy):
+        expected = f"proposed automatically once {end:%B %Y} is closed in the books"
+        assert year_end.not_yet_words(YearEndStep.SWEEP, fy) == expected
+    assert "enters the minimum" in year_end.not_yet_words(YearEndStep.MINIMUM, fy)
+    client.force_login(board)
+    page = client.get(reverse("reserve_plan")).content.decode()
+    assert "not proposed yet" not in page and 'data-testid="year-end-when"' in page

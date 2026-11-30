@@ -213,9 +213,10 @@ def test_service_needs_sysadmin_dataset_and_word(admin, poc):
 
 
 def test_other_tasks_never_carry_a_dataset(admin, poc):
-    task = host_tasks.request_task(admin, "backup", dataset="fresh_start")
+    task = host_tasks.request_task(admin, "health_check", dataset="fresh_start")
     assert task.dataset == ""
-    assert AuditEvent.objects.get(action="system.task_requested").metadata == {"kind": "backup"}
+    event = AuditEvent.objects.get(action="system.task_requested")
+    assert event.metadata == {"kind": "health_check"}
 
 
 def test_the_database_refuses_a_dataset_that_is_not_a_plain_name(admin):
@@ -359,7 +360,7 @@ def test_the_box_off_is_stored_off(client, admin, poc):
 
 
 def test_only_a_reseed_can_carry_the_flag(admin, poc):
-    task = host_tasks.request_task(admin, "backup", attach_requester=True)
+    task = host_tasks.request_task(admin, "health_check", attach_requester=True)
     assert task.attach_requester is False
     HostTask.objects.filter(pk=task.pk).update(state="succeeded")
     # Only a real True counts (no truthy strings from elsewhere).

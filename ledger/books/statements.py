@@ -652,7 +652,7 @@ def pdf_paragraphs(s: dict) -> list[tuple[str, str]]:
 
     p = s["period"]
     out: list[tuple[str, str]] = [
-        ("small", pdf.plain(CommunityProfile.get().legal_name)),
+        *pdf.letterhead(CommunityProfile.get().legal_name),
         ("heading", f"Financial statements: {p['label']}"),
         ("normal", "Closed" if p["closed"] else "NOT CLOSED: figures may still change."),
         (
@@ -786,9 +786,7 @@ def pdf_paragraphs(s: dict) -> list[tuple[str, str]]:
 
 def statements_pdf(s: dict, *, actor, request=None) -> bytes:
     require(actor, "statements.view")
-    data = pdf.render(
-        pdf_paragraphs(s), title=f"Financial statements {s['period']['label']}", logo_pt=30
-    )
+    data = pdf.render(pdf_paragraphs(s), title=f"Financial statements {s['period']['label']}")
     _audit("pdf", s, actor, request)
     return data
 

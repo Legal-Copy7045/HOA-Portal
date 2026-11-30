@@ -43,6 +43,7 @@ from django.utils import timezone
 
 from audit.services import record_event
 from core import capacity, policy
+from core.locks import lock
 from core.policy import SYSTEM
 from core.scoping import system_access
 from documents.models import (
@@ -458,6 +459,12 @@ def send(
     _data, pages = _sendable(version)
     title = title or document.title
     with transaction.atomic():
+        if supersedes is not None:
+            # One newer version per envelope: serialise on the envelope it
+            # replaces (an advisory lock: envelopes are append-only).
+            lock(SignatureEnvelope, supersedes.pk)
+            if SignatureEnvelope.objects.filter(supersedes=supersedes).exists():
+                raise EsignError("A newer version was already sent.")
         for _ in range(5):
             ref = _new_ref()
             if not SignatureEnvelope.objects.filter(ref=ref).exists():
@@ -574,7 +581,10 @@ def _own_slot(slot: SignerSlot, actor) -> None:
 
 
 def _locked(envelope) -> SignatureEnvelope:
-    return SignatureEnvelope.objects.select_for_update().get(pk=envelope.pk)
+    """Serialise work on one envelope and read it fresh. Envelopes are
+    append-only, so an advisory lock, never a row lock (core.locks)."""
+    lock(SignatureEnvelope, envelope.pk)
+    return SignatureEnvelope.objects.get(pk=envelope.pk)
 
 
 def _office_at_signing(slot) -> str:

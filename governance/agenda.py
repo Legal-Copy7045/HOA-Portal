@@ -1670,7 +1670,7 @@ def _render_pdf(content: dict, *, board_part: list | None = None) -> bytes:
 
     m = content["meeting"]
     p = [
-        ("small", pdf.plain(CommunityProfile.get().legal_name)),
+        *pdf.letterhead(CommunityProfile.get().legal_name),
         ("heading", "Agenda and minutes" if board_part is None else "Executive session minutes"),
         ("heading", pdf.plain(m["title"])),
         ("normal", f"{pdf.plain(m['kind'])}, {m['date']} at {m['time']}"),

@@ -78,6 +78,36 @@ SPECS = [
         "connection_id",
         "correction_id",
     ),
+    # Start the books where the history ends (owner, 2026-11-29): ids, dates
+    # and counts only, never an amount.
+    _spec(
+        "books.started_from_history",
+        "Books started where the historic import ends",
+        "record_id",
+        "batch_id",
+        "last_month",
+        "old_start",
+        "new_start",
+        "accounts",
+        "changed",
+        "request_id",
+        "how",
+    ),
+    _spec(
+        "books.start_from_history_requested",
+        "Starting the books where the history ends requested",
+        "request_id",
+        "batch_id",
+        "last_month",
+        "accounts",
+        "alone",
+    ),
+    _spec(
+        "books.start_from_history_declined",
+        "Starting the books where the history ends declined or withdrawn",
+        "request_id",
+        "how",
+    ),
     _spec("books.category_saved", "Books category saved", "category_id", "kind", "active"),
     _spec(
         "books.line_coded",

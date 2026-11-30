@@ -72,7 +72,18 @@ def start_year(plan: ReservePlanSettings) -> int:
 
 
 def active_components():
-    return ReserveComponent.objects.filter(active=True)
+    """The components in the plan: every reserve calculation reads these
+    (an archived component is never active; the filter says so twice)."""
+    return ReserveComponent.objects.filter(active=True, archived_at__isnull=True)
+
+
+def listed_components():
+    """The Components table: everything not archived, in the plan or not."""
+    return ReserveComponent.objects.filter(archived_at__isnull=True)
+
+
+def archived_components():
+    return ReserveComponent.objects.filter(archived_at__isnull=False).select_related("archived_by")
 
 
 def current_inputs() -> tuple[reserves.PlanInputs, Balance]:
@@ -154,6 +165,8 @@ def save_component(
     component: ReserveComponent | None = None, *, actor, request=None, **fields
 ) -> ReserveComponent:
     require(actor, "reserves.manage")
+    if component is not None and component.archived_at is not None:
+        raise ReserveError("This component is archived: restore it before changing it.")
     values = _check_component(fields)
     created = component is None
     component = component or ReserveComponent()
@@ -175,6 +188,153 @@ def save_component(
         },
     )
     return component
+
+
+# --- Archive, restore and remove -------------------------------------------------------
+# The same board decision as editing a component ("reserves.manage"); no
+# security level asks for a second board member to change the plan (D111),
+# so one board member does it, as with editing. Adopted snapshots keep their
+# own copy of the components and are never touched (append-only).
+
+
+def in_an_adopted_plan(component: ReserveComponent) -> bool:
+    """Whether any adopted plan included this component.
+
+    Snapshots copy components by value (no id), so the component's own
+    history says whether it was in the plan when each snapshot was made. A
+    component with no history at all (loaded outside the services) counts
+    as adopted when any snapshot holds a component of its name: unsure
+    means keep it.
+    """
+    snapshots = list(ReserveStudySnapshot.objects.only("created_at", "components"))
+    if not snapshots:
+        return False
+    history = component.history.all()
+    if not history.exists():
+        return any(
+            c.get("name") == component.name for snap in snapshots for c in (snap.components or [])
+        )
+    for snap in snapshots:
+        state = (
+            history.filter(history_date__lte=snap.created_at)
+            .order_by("-history_date", "-history_id")
+            .first()
+        )
+        if (
+            state is not None
+            and state.history_type != "-"
+            and state.active
+            and state.archived_at is None
+        ):
+            return True
+    return False
+
+
+def spending_count(component: ReserveComponent) -> int:
+    """Spending recorded against the component: capital projects linked to it
+    (their payments are its spending; D83)."""
+    from operations.capital_projects import projects_for_reserve_component
+
+    return projects_for_reserve_component(component.pk)
+
+
+def removal_block(component: ReserveComponent) -> str:
+    """Why the component can only be archived, or "" when it may be removed."""
+    adopted = in_an_adopted_plan(component)
+    spent = spending_count(component) > 0
+    if adopted and spent:
+        return (
+            "It was part of an adopted plan and has spending recorded against it, so it can "
+            "only be archived: the records that mention it stay complete."
+        )
+    if adopted:
+        return (
+            "It was part of an adopted plan, so it can only be archived: the adopted plan "
+            "keeps it and its history stays with it."
+        )
+    if spent:
+        return (
+            "A capital project's spending is recorded against it, so it can only be archived: "
+            "the spending keeps its link."
+        )
+    return ""
+
+
+def _locked(component: ReserveComponent) -> ReserveComponent:
+    return ReserveComponent.objects.select_for_update().get(pk=component.pk)
+
+
+@transaction.atomic
+def archive_component(component: ReserveComponent, *, actor, request=None) -> ReserveComponent:
+    require(actor, "reserves.manage")
+    component = _locked(component)
+    if component.archived_at is not None:
+        raise ReserveError("This component is already archived.")
+    was_active = component.active
+    now = timezone.now()
+    component.active = False
+    component.archived_at = now
+    component.archived_by = _user(actor)
+    component.updated_by = _user(actor)
+    component.updated_at = now
+    component._history_user = _user(actor)
+    component.save()
+    record_event(
+        "reserves.component_archived",
+        actor=_user(actor),
+        request=request,
+        target=component,
+        metadata={"component_id": component.pk, "was_in_plan": was_active},
+    )
+    return component
+
+
+@transaction.atomic
+def restore_component(component: ReserveComponent, *, actor, request=None) -> ReserveComponent:
+    """Back on the Components table, out of the plan: the board decides
+    whether to include it again."""
+    require(actor, "reserves.manage")
+    component = _locked(component)
+    if component.archived_at is None:
+        raise ReserveError("This component is not archived.")
+    now = timezone.now()
+    component.active = False
+    component.archived_at = None
+    component.archived_by = None
+    component.updated_by = _user(actor)
+    component.updated_at = now
+    component._history_user = _user(actor)
+    component.save()
+    record_event(
+        "reserves.component_restored",
+        actor=_user(actor),
+        request=request,
+        target=component,
+        metadata={"component_id": component.pk},
+    )
+    return component
+
+
+@transaction.atomic
+def remove_component(component: ReserveComponent, *, actor, request=None) -> int:
+    """Remove a component entered by mistake: never in an adopted plan, no
+    spending. The history keeps every version and a deletion row naming who
+    removed it; the audit row names the actor and the component's id only."""
+    require(actor, "reserves.manage")
+    component = _locked(component)
+    reason = removal_block(component)
+    if reason:
+        raise ReserveError(reason)
+    pk, category = component.pk, component.category
+    component._history_user = _user(actor)
+    component._remove_mistake()
+    record_event(
+        "reserves.component_removed",
+        actor=_user(actor),
+        request=request,
+        metadata={"component_id": pk, "category": category},
+    )
+    return pk
 
 
 def save_settings(

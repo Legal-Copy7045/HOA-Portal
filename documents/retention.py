@@ -53,6 +53,7 @@ from community.rules import (
     RECORDS_SCHEDULE,
     rule,
 )
+from core.locks import lock
 from core.policy import require
 from core.scoping import system_access
 from documents.models import (
@@ -470,7 +471,9 @@ def decide(req: DisposalRequest, *, approve: bool, note: str = "", actor, reques
     disposed = skipped = 0
     try:
         with transaction.atomic():
-            req = DisposalRequest.objects.select_for_update().get(pk=req.pk)
+            # Append-only: an advisory lock, never a row lock (core.locks).
+            lock(DisposalRequest, req.pk)
+            req = DisposalRequest.objects.get(pk=req.pk)
             DisposalDecision.objects.create(
                 request=req, approved=approve, note=note, decided_by=actor
             )
@@ -533,6 +536,7 @@ DELAYED_KIND = "records.disposal"
 
 
 def _apply_delayed(action) -> str:
+    lock(DisposalRequest, int(action.target_id))  # as decide() does (core.locks)
     req = DisposalRequest.objects.filter(pk=int(action.target_id)).first()
     if req is None:
         return "The disposal request no longer exists."
@@ -557,6 +561,7 @@ def _apply_delayed(action) -> str:
 
 
 def _cancel_delayed(action, actor) -> None:
+    lock(DisposalRequest, int(action.target_id))  # as decide() does (core.locks)
     req = DisposalRequest.objects.filter(pk=int(action.target_id)).first()
     if req is None or DisposalDecision.objects.filter(request=req).exists():
         return

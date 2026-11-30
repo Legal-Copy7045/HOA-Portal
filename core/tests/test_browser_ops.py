@@ -266,8 +266,8 @@ def test_a_waiting_request_does_not_block_other_tasks(admin, board2, rf):
     browser_ops.request(
         admin, Kind.ROTATE_KEK, request=_fresh_request(rf, admin), confirmation="ROTATE"
     )
-    host_tasks.request_task(admin, Kind.BACKUP)
-    assert host_tasks.current().kind == Kind.BACKUP
+    host_tasks.request_task(admin, Kind.HEALTH_CHECK)
+    assert host_tasks.current().kind == Kind.HEALTH_CHECK
 
 
 def test_board_my_items_list_requests_to_decide(admin, board2, rf):

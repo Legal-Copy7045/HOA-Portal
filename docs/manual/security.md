@@ -1,0 +1,89 @@
+# Security: sign-in, recovery, two-person rules and the audit log
+
+## Signing in
+
+Every account, owners included, needs **strong authentication** (D5):
+
+- a **passkey** (fingerprint, face or screen lock), or
+- a **password** (or an emailed sign-in code, which only replaces the password) **followed by** an authenticator app code or a passkey.
+
+A password alone never signs anyone in, and an emailed code never counts as a second factor. Passwords are at least 12 characters; common and breached passwords are refused (checked anonymously, D3). Repeated wrong passwords lock the login for a while (default 5 attempts, 30 minutes).
+
+**Invitations.** Accounts are invite-only, tied to a person the board recorded. Invitations go only to the email on the person's record and are created only by the board (sysadmins may re-send or revoke). A new login may add an authenticator only in the browser session that accepted its invitation, within an hour; otherwise the board sends a new setup link (Homes and owners → Sign-ups → the person → Send a new setup link, D59).
+
+### Sign-in and security page
+
+**Where:** the account block at the bottom of the menu → **My profile** → **Sign-in and security**.
+
+- **Passkeys**: add one per device (**Manage passkeys**). Recommended.
+- **Authenticator app**: **Set up an authenticator app**. It cannot be turned off while it is your only second step.
+- **Recovery codes**: **Make recovery codes**, shown only once; **Make new codes** replaces them. My items asks for new ones when two or fewer are left.
+- **Change password**.
+- Keep a backup: two passkeys, or a passkey and an app. My items keeps asking until you have two strong ones.
+
+## When someone cannot sign in
+
+Everyone starts from **Can't sign in?** on the sign-in page (D62). It never says whether an account exists.
+
+| Problem | What happens |
+|---|---|
+| Forgot the password | An emailed reset link (one hour), then the passkey, app or a recovery code, then a new password. It never signs you in. |
+| Lost the phone, still has recovery codes or another device | Sign in with the password and a recovery code, or the passkey on another device; then add a new method. |
+| Lost the phone and the codes (owners, contacts, tenants, former owners only) | **Self-service account recovery** (D58): an emailed link starts a request that waits `recovery.wait_hours` (48, never less); every address on file, the opted-in text number and the board are told at once; the person (by simply signing in) or any board member can cancel. After the wait, it is finished only in the browser that opened a fresh link: old authenticators removed, a new one added. Afterwards, for `recovery.lock_hours` (48), votes, proxies, contact and notice changes, autopay and account change requests are refused. |
+| Setup link expired | "Ask the board": the board gets a My items entry only for a login that may get a new setup link. |
+| No access to email | Only the board can help: update the email, then the assisted reset. |
+| Locked out | The page states the wait. |
+
+**Staff roles never use self-service recovery** (anyone who has, or had within 30 days, a board seat, an office, or the manager, sysadmin, auditor or ARC reviewer role). They use the assisted reset.
+
+### Assisted reset (two board members, D58)
+
+1. Board member A confirms the person's identity (in person, or by calling the number on file), then People → the person → **Start a sign-in reset**, choosing how identity was confirmed.
+2. A different board member B: **Decisions waiting for you** → **Approve and show code**. All the person's authenticators are removed and they are signed out everywhere. B sees a one-time code once.
+3. B gives the code in person or by phone (never email or text). It works once, within 24 hours, void after 5 wrong attempts.
+4. The person signs in with their password, enters the code and adds a new passkey or app.
+
+Nobody resets their own sign-in or one in their own household.
+
+### Shortening a recovery wait (D104)
+
+On a waiting recovery, one board member proposes **Shorten the wait** with a reason and an identity check (in person with photo ID, a video call, or a call they placed to the number on file); a different board member approves, both with a fresh passkey or authenticator check. The recovery can then be finished `recovery.shortened_wait_hours` (2) after approval, never at once. Every step is emailed to the person. The manager and sysadmins cannot do this.
+
+## Fresh checks
+
+Sensitive steps ask you to **Confirm it's you** with a passkey (or, without one, an authenticator app) within a short window: 5 minutes at High, 15 at Medium and Low (`security.confirm_window_minutes`, 1 to 30). Keys and connections, restoring a backup, granting sysadmin and changing the security level always ask again after 5 minutes at most. A password, an emailed code or a recovery code never counts.
+
+## Two-person rules
+
+- **Every action must be performable by at least two people with two-step sign-in.** My items and the wizard's People step warn when it is not ("Only you can act on ... — another board member is needed").
+- **No self-grants.** Nobody grants themselves a role or approves their own nomination. Granting sysadmin: one board member nominates, a different one approves (People → the person → Nominate as sysadmin; approved on Decisions waiting for you; lapses after 7 days). Revoking needs one.
+- **The security level** (D111) sets the approval amounts and who must agree: [sysadmin-setup.md](sysadmin-setup.md#42-the-security-level-d111). Its "always two" floors never relax.
+- **Initial setup mode** (D112) lets one board member complete two-person steps alone with a fresh check until setup is complete; each is recorded as "approved alone in setup mode".
+
+## Own matters (D65)
+
+A matter is your own when you are its requester, applicant or subject; an owner, contact or tenant of its home today; owned the home when it arose; or are or were ever on the deed of the account it concerns. Every board member may read all owners' matters, their own included, but **nobody advances their own matter with board or staff powers**. The page drops the Board badge, explains why, and offers only the homeowner side (reply, withdraw, respond, pay). Refusals are audited (ids only). Covered: owner requests, ARC (with recusal), violations, records requests, resale certificates, bookings, account changes, collection cases, ledger entries, payment problems and refunds, autopay reviews, refunds, payments to board members (D66), vendor reviews.
+
+## Who can do what (D113)
+
+**Where:** Help → **Who can do what** (everyone, resident columns), or the **Role map** from Board and committees (board, manager, auditor, sysadmin). Drawn live from the permission map, with the own-matter, previous-step, second-person and fresh-check notes.
+
+## The audit log
+
+Every sign-in, second-factor change, role change, document view and download, ARC action, export, key change and sysadmin action is recorded as an append-only audit event: who, what, which object, when and from where. IP addresses are kept in a separate table and purged after `AUDIT_IP_RETENTION_DAYS` (365); failed sign-ins for unknown addresses store a keyed hash, never the address. Logs and the audit log carry no personal data beyond ids.
+
+- **Sysadmin activity** (Board Mode → Admin → **Sysadmin activity**; board and auditor): every action by a sysadmin, and the server task history.
+- **Access history** (a document's page; board and auditor): who viewed or downloaded it.
+- **History** links on a home, account, ARC request, notice, owner request, vendor, invoice and election page: the unified timeline of that subject (D110); owners see their own without audit or internal notes.
+
+## Sysadmins
+
+Sysadmins see operations pages only (System status, Keys and connections, Server tasks, Invitations, Branding, Demo data), never owner data by virtue of the role (D9). Their actions are audited and visible to the board. There is no Django admin in production. Break-glass management commands on the server require `--actor` and `--reason` and are audited.
+
+## Access review
+
+**Where:** Board Mode → Association → People → **Access review** (board only). Once a quarter (My items reminds after 90 days) a board member reviews who holds which role, seat, office and login and records the review (append-only). Contact details of people who have left are cleared after `retention.former_owner_contact_days` (Settings → Contact retention).
+
+## Uploads and data
+
+Uploads are type-checked by content, size-limited, malware-scanned, stored privately under random names and streamed only after an authorization check. The portal never stores card or bank account numbers or tax ids (vendor W-9s are encrypted). Secret ballots are stored so they cannot be linked to a home.

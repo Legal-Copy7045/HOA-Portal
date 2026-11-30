@@ -319,6 +319,7 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "books.reopen_request": "Ask to reopen a closed period",
             "books.reopen_approve": "Approve reopening a closed period",
             "books.basis_change": "Propose or agree a change of the reporting basis",
+            "books.start_from_history": "Ask or confirm starting the books where the history ends",
             "books.package": "Open the year-end package",
             "tax.view": "See the tax worksheet and 1099 files",
             "budget.manage": "Prepare and adopt the budget",
@@ -456,6 +457,7 @@ ALWAYS_SECOND = {
     "seat.manage": "a second board member approves a new seat (after the start-up exception)",
     "records_retention.manage": "two board members dispose of records",
     "books.basis_change": "a second board member agrees a change of the reporting basis",
+    "books.start_from_history": "a second board member confirms starting the books from history",
 }
 
 # Two-person thresholds, read from the governing rules as they stand today:

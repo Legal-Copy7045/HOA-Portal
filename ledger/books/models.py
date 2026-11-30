@@ -505,3 +505,89 @@ class ReportingBasisDecision(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"reporting basis decision #{self.pk}"
+
+
+class BooksStartRequest(AppendOnlyModel):
+    """A board member asks to start the books where the history ends (owner,
+    2026-11-29: the override of the opening-balance lock needs a second
+    board member). What they saw is kept: the batch, the last month, the
+    closings, the start and each account's new figure (the split). A
+    different board member confirms with a fresh second factor; in initial
+    setup mode the asker completes it alone (D112)."""
+
+    batch = models.ForeignKey("ledger.HistoricBatch", on_delete=models.PROTECT, related_name="+")
+    last_month = models.DateField()
+    old_start = models.DateField(null=True, blank=True)
+    new_start = models.DateField()
+    closings = models.JSONField(default=dict)
+    # One per account: connection_id, fund, old_cents, new_cents.
+    accounts = models.JSONField(default=list)
+    # The plan's key when asked: a change before the confirmation stops it.
+    plan_key = models.CharField(max_length=300)
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    requested_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-requested_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"books start request #{self.pk}"
+
+    def split(self) -> dict[int, int]:
+        return {int(a["connection_id"]): int(a["new_cents"]) for a in self.accounts}
+
+
+class BooksStartDecision(AppendOnlyModel):
+    """Confirmed by a different board member (or alone in setup mode), or
+    declined; the asker declining withdraws it."""
+
+    request = models.OneToOneField(
+        BooksStartRequest, on_delete=models.PROTECT, related_name="decision"
+    )
+    approved = models.BooleanField()
+    note = models.CharField(max_length=500, blank=True)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    decided_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self) -> str:
+        return f"books start decision #{self.pk}"
+
+
+class BooksStartFromHistory(AppendOnlyModel):
+    """The books started where the historic import ends (owner, 2026-11-29):
+    one board action moves the books' start to the end of the last historic
+    month and records each account's opening balance from that month's
+    imported closing balances. The evidence is the historic batch; the old
+    start and every old and new figure stay here, and each account's new
+    figure is a new ``OpeningBalance`` (never an edit)."""
+
+    request = models.OneToOneField(
+        BooksStartRequest, on_delete=models.PROTECT, related_name="record"
+    )
+    batch = models.ForeignKey("ledger.HistoricBatch", on_delete=models.PROTECT, related_name="+")
+    # First day of the last historic month; the new start is its last day
+    # (balances as at the end of that day, so the books cover the next month).
+    last_month = models.DateField()
+    old_start = models.DateField(null=True, blank=True)
+    new_start = models.DateField()
+    # The Accounting setup figure before (the primary account's carries on).
+    old_cash_cents = models.BigIntegerField(default=0)
+    # fund -> the last historic month's closing balance, in cents.
+    closings = models.JSONField(default=dict)
+    # One per account: connection_id, fund, old_cents, new_cents, opening_id.
+    accounts = models.JSONField(default=list)
+    # Who confirmed it (the asker is on the request).
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    recorded_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-recorded_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"books start from history #{self.pk}"

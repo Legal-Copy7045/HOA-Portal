@@ -11,6 +11,7 @@ from django.db import transaction
 from django.http import FileResponse, Http404
 
 from audit.services import record_event
+from core.locks import lock
 from documents.models import Attachment, ScanResult
 from documents.scanning import detail_of, scan
 from documents.services import DocumentError, scan_allows_download
@@ -63,8 +64,10 @@ def attach(
         uploaded_by=actor,
     )
     with transaction.atomic():
-        # Lock the owning row so two uploads at once cannot both pass the cap.
-        type(obj)._base_manager.select_for_update().filter(pk=obj.pk).exists()
+        # Lock the owner so two uploads at once cannot both pass the cap. An
+        # advisory lock, not a row lock: the owner may be an append-only
+        # record, whose rows the runtime role may not lock (core.locks).
+        lock(type(obj), obj.pk)
         if attachments_for(obj).count() >= settings.ATTACHMENTS_PER_OBJECT_MAX:
             raise DocumentError(
                 "This item already has the maximum number of files. Ask the board if you need more."

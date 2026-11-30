@@ -63,8 +63,9 @@ def _start(client, aw, method="card", user=None, lot=None):
     lot = lot or aw["lot"]
     _fresh(client, user)
     response = client.post(reverse("autopay_start", args=[lot.pk]), {"method": method})
-    assert response.status_code == 302, response.content[:300]
-    assert response["Location"].startswith("https://checkout.stripe.com/")
+    # 0.52.0: a hand-over page with a link, not a redirect (the CSP's form-action).
+    assert response.status_code == 200, response.content[:300]
+    assert 'href="https://checkout.stripe.com/' in response.content.decode()
     return _setup()
 
 
@@ -110,8 +111,10 @@ def _events(kind=None):
 
 def test_card_enrolment_end_to_end(client, aw):
     _fresh(client, aw["owner"])
-    page = client.get(reverse("autopay", args=[aw["lot"].pk])).content.decode()
-    assert "<h1>Pay assessments automatically</h1>" in page
+    page = client.get(
+        reverse("my_account"), {"option": "monthly", "home": aw["lot"].pk}
+    ).content.decode()
+    assert 'data-testid="autopay-monthly"' in page and "Set up monthly auto-pay" in page
     assert "Bank account (no fee)" in page and "credit cards add the 3% surcharge" in page
     assert "$6.00 each month" in page and "TEST MODE" in page
     setup = _enrol(client, aw, "card")
@@ -139,7 +142,9 @@ def test_card_enrolment_end_to_end(client, aw):
     audit = AuditEvent.objects.get(action="payments.autopay_enrolled")
     assert audit.metadata["method"] == "card" and audit.metadata["replaced"] is False
     my_account = client.get(reverse("my_account")).content.decode()
-    assert "This will be paid automatically on" in my_account and "Visa ending 4242" in my_account
+    # The one-line status (2026-11-29), with the exact next charge.
+    assert "Automatic payments: on, monthly from your card ending in 4242, next on" in my_account
+    assert "Visa ending 4242" in autopay.describe_for_statement(_account(aw["lot"]))
     with system_access("t"):
         assert StripeCustomer.objects.count() == 1
 

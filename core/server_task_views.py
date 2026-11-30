@@ -12,6 +12,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import Http404
 from django.shortcuts import redirect, render
+from django.utils.html import escape
 
 from community import demo
 from core import backup_points, demo_reseed, fresh_mfa, host_tasks, offsite, policy
@@ -95,6 +96,7 @@ def _schedule_summary() -> dict:
     return {
         "mode": s.mode,
         "run_at": s.run_at,
+        "clock": backup_schedule.clock_words(s.run_at),
         "next": backup_schedule.next_run(),
         "last": backup_schedule.last_backup_task(),
         "last_prune": backup_schedule.last_prune_task(),
@@ -111,8 +113,20 @@ class ScheduleForm(forms.Form):
     run_at = forms.TimeField(
         label="Time of day",
         widget=forms.TimeInput(attrs={"type": "time"}, format="%H:%M"),
-        help_text="The server's local time. The backup starts within a few minutes of it.",
+        help_text="In the community's time zone. The backup starts within a few minutes of it.",
     )
+
+    def __init__(self, *args, clock: dict | None = None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if clock:
+            # The saved time in the community's zone and on the server's own
+            # clock (UTC), so nobody has to work out the difference (owner, 0.52.0).
+            # The field template marks help text safe: escape what is not ours.
+            self.fields["run_at"].help_text = escape(
+                f"In the community's time zone ({clock['zone']}): {clock['line']} "
+                "The backup starts within a few minutes of it."
+            )
+
     # The floors (core.backup_schedule.FLOOR): 7 daily, 4 weekly, 3 monthly.
     local_daily = forms.IntegerField(label="Daily", min_value=7, max_value=400)
     local_weekly = forms.IntegerField(label="Weekly", min_value=4, max_value=400)
@@ -148,7 +162,8 @@ def backup_schedule(request):
             )
         },
     }
-    form = ScheduleForm(request.POST or None, initial=initial)
+    clock = schedule.clock_words(current.run_at)
+    form = ScheduleForm(request.POST or None, initial=initial, clock=clock)
     if request.method == "POST":
         policy.require(request.user, "system.run_task")
         if form.is_valid():

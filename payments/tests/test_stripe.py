@@ -86,8 +86,9 @@ def _start(client, w, method="credit", charges=None, user=None):
     client.force_login(user or w["owner"])
     data = {"method": method, "charge": [str(c.pk) for c in (charges or [w["c1"]])]}
     response = client.post(reverse("pay_checkout", args=[w["lot"].pk]), data)
-    assert response.status_code == 302, response.content[:300]
-    assert response["Location"].startswith("https://checkout.stripe.com/")
+    # 0.52.0: a hand-over page with a link, not a redirect (the CSP's form-action).
+    assert response.status_code == 200, response.content[:300]
+    assert 'href="https://checkout.stripe.com/' in response.content.decode()
     with system_access("t"):
         return PendingCheckout.objects.latest("id")
 
@@ -680,7 +681,7 @@ def test_checkout_starts_are_rate_limited(client, w, monkeypatch):
     page = client.post(
         reverse("pay_checkout", args=[w["lot"].pk]), {"method": "bank", "charge": w["c1"].pk}
     )
-    assert b"Too many payment attempts" in page.content
+    assert b"Too many attempts. Please try again after " in page.content
     assert len(w["fake"].posts()) == 2
 
 
@@ -701,3 +702,19 @@ def test_board_closes_an_item_with_a_note(client, w):
     alert.refresh_from_db()
     assert alert.resolved_by == w["board"] and alert.resolution == "Refunded in Stripe"
     assert AuditEvent.objects.filter(action="payments.alert_resolved").exists()
+
+
+def test_checkout_hands_over_by_a_link_the_csp_allows(client, w):
+    # Owner, 0.52.0: "Continue to Stripe" did nothing. Browsers apply the CSP's
+    # form-action 'self' to a form's redirect, so a 302 to Stripe was blocked.
+    # The hand-over is a page with a link (followed by app.js), and the CSP is
+    # unchanged.
+    from django.conf import settings
+
+    assert settings.CONTENT_SECURITY_POLICY["DIRECTIVES"]["form-action"] == ["'self'"]
+    client.force_login(w["owner"])
+    data = {"method": "credit", "charge": [str(w["c1"].pk)]}
+    response = client.post(reverse("pay_checkout", args=[w["lot"].pk]), data)
+    page = response.content.decode()
+    assert response.status_code == 200 and "data-go-now" in page
+    assert "Location" not in response

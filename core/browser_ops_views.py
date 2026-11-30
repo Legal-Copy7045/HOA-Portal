@@ -577,3 +577,54 @@ def _dr_check_rows(dr) -> list[dict]:
         for name, label in dr_test.CHECKS.items()
         if name in dr.checks
     ]
+
+
+# --- Back up now (0.52.0) -------------------------------------------------------------
+
+
+@login_required
+def backup_now_page(request):
+    """Server tasks -> Back up now: a backup straight away, the same as the
+    scheduled one (sysadmins, a fresh second factor, BACKUP typed). Owners,
+    the manager, the auditor and the board get 403; the board sees the
+    history on Server tasks."""
+    policy.require(request.user, "system.run_task")
+    return _backup_now_page(request)
+
+
+@fresh_mfa.required
+def _backup_now_page(request):
+    from core import backup_now
+
+    spec = browser_ops.GUARDED[Kind.BACKUP]
+    if request.method == "POST":
+        try:
+            backup_now.request_now(
+                request.user,
+                request=request,
+                confirmation=request.POST.get("confirm", "").strip(),
+            )
+        except host_tasks.HostTaskRefused as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(
+                request,
+                "Backup requested: the server starts it within a minute and this page shows "
+                "the result when it is done (usually a few minutes). You and the sysadmins are "
+                "emailed the result.",
+            )
+        return redirect("backup_now")
+    status = host_tasks.current()
+    return render(
+        request,
+        "core/backup_now.html",
+        {
+            "spec": spec,
+            "word": backup_now.CONFIRM_WORD,
+            "problem": backup_now.preflight_problem(),
+            "current": HistoryRow(status) if status else None,
+            "history": _rows(Kind.BACKUP),
+            "backups": host_tasks.backups_overview(),
+            "agent_warning": _agent_warning(status),
+        },
+    )

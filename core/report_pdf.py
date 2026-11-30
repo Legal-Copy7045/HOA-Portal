@@ -102,8 +102,12 @@ class ReportDoc:
 
     def _cover(self):
         width = self.right - self.left
-        self._text(self.left, self.y + 14, self.org, 15, True)
-        self.y += 32
+        # The shared letterhead (0.52.0): the logo and the name on one line.
+        (_style, block), *_rest = pdf.letterhead(self.org)
+        self.pages[-1].append(
+            pdf.PlacedLetterhead(self.left, self.h - self.y - block.height, block, width)
+        )
+        self.y += block.height + 18
         self._text(self.left, self.y, self.title, 12, True)
         self.y += 15
         for line in pdf.wrap_text(self.description, 9, width):

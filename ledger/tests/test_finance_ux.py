@@ -232,7 +232,7 @@ def test_my_account_hides_pay_online_and_fees_when_payments_are_off(client, w):
     )
     client.force_login(w["owner"])
     page = client.get(reverse("my_account")).content.decode()
-    assert "Pay online" not in page
+    assert "Pay online" not in page and "Make a Payment" not in page
     assert "surcharge" not in page
 
 
@@ -252,7 +252,9 @@ def test_my_account_shows_pay_online_and_fees_when_payments_work(client, w):
         mock.patch("ledger.views.payable_lot_ids", return_value=frozenset({w["lot"].pk})),
     ):
         page = client.get(reverse("my_account")).content.decode()
-    assert "Pay online" in page and reverse("pay_online", args=[w["lot"].pk]) in page
+    # Make a Payment (2026-11-29): the one-time payment option, opened in place.
+    url = reverse("my_account") + f"?option=pay&amp;home={w['lot'].pk}"
+    assert "Make a one-time payment" in page and url in page
     assert "surcharge" in page and "$103.00" in page
     assert "Bank account (no fee)" in page and "Debit card (no fee)" in page
 

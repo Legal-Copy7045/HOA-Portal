@@ -385,7 +385,7 @@ def test_statement_and_resale_certificate_list_the_open_charges_and_total(w, boo
     _pay(w, 1000, D(2026, 3, 10), reference="44")
     numbers = {c.entry.pk: c.number for c in allocation.open_charges(lot.pk)}
     paras, balance = letters.statement_paragraphs(lot)
-    text = "\n".join(t for _s, t in paras)
+    text = "\n".join(getattr(t, "name", t) for _s, t in paras)
     assert balance == 6500 == services.balance(lot.pk)
     open_rows = [t for t in text.splitlines() if t.startswith(("2026-0", numbers[mar.pk]))]
     assert any(numbers[mar.pk] in r and "$45.00" in r and "$35.00" in r for r in open_rows)
@@ -408,7 +408,7 @@ def test_delinquency_notice_states_only_the_past_due_amount(w, books):
         recorded = CollectionLetter.objects.get(case=case).amount_cents
     _check(books)
     assert recorded == 4500
-    text = "\n".join(t for _s, t in rendered[0])
+    text = "\n".join(getattr(t, "name", t) for _s, t in rendered[0])
     assert "delinquency of $45.00" in text
 
 

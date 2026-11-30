@@ -17,3 +17,9 @@
 - feature: "Reserve years left age from the year they were stated (BUG-007): due year holds when the plan's start year moves, edits show the aged figure, migration backfills the year, adopted snapshots keep their figures"
   since: M5
   match: ["^unit:ledger/tests/test_reserve_plan.py::test_(years_left_ages|years_left_is_stated|editing_an_old_figure|migration_backfills)"]
+- feature: "Reserve components archived and restored: out of every reserve figure, the Components table and new adopted plans, listed under a collapsed Archived components section; restore brings one back out of the plan; history (who and when) and audit kept; adopted snapshots unchanged; the plan page says why the figures are blank while no component is in the plan"
+  since: "0.52.0"
+  match: ["^unit:ledger/tests/test_reserve_archive\\.py::test_(archive_and_restore|archive_twice|an_archived_component_is_not_edited|archived_is_out|an_adopted_snapshot_keeps|plan_page_lists_archived|component_page_offers_archive|empty_plan_says)"]
+- feature: "Reserve component removed only when entered by mistake (never in an adopted plan, no capital project spending linked), with a confirmation; history keeps a deletion row naming who, audit has ids only; otherwise only Archive, with the reason; one board member as with editing (reserves.manage), never the manager, owner, auditor or a member"
+  since: "0.52.0"
+  match: ["^unit:ledger/tests/test_reserve_archive\\.py::test_(remove_|an_archived_mistake|a_component_out_of_the_plan|a_component_without_history|the_model_still_refuses|only_the_board_archives|one_board_member_decides|an_unknown_action)", "^unit:core/tests/test_url_matrix.py::test_"]

@@ -19,6 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       release: {type: boolean, default: false, description: "Release VERSION if it has no tag yet (main only)"}
+      simulation: {type: boolean, default: false, description: "Also run the simulation smoke (the weekly run always does)"}
 
 permissions:
   contents: read
@@ -90,13 +91,13 @@ jobs:
   privacy:
     needs: changes
     if: github.event_name != 'push'
-    uses: Legal-Copy7045/project-standards/.github/workflows/privacy.yml@d2fcec8728f2702eb52df5a553baf2976ed6e5cf  # v1.4.0
+    uses: Legal-Copy7045/project-standards/.github/workflows/privacy.yml@5fca57a96adefe408cd1ed0f72d1f23abf76f21b  # v1.5.3
 
   # The private terms (PRIVACY_DENYLIST, environment "privacy", main only): on push to main only.
   privacy-denylist:
     needs: changes
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref_name == 'main')
-    uses: Legal-Copy7045/project-standards/.github/workflows/privacy.yml@d2fcec8728f2702eb52df5a553baf2976ed6e5cf  # v1.4.0
+    uses: Legal-Copy7045/project-standards/.github/workflows/privacy.yml@5fca57a96adefe408cd1ed0f72d1f23abf76f21b  # v1.5.3
     with: {denylist: true}
     secrets: inherit
 
@@ -104,7 +105,7 @@ jobs:
   secrets:
     needs: changes
     if: github.event_name != 'push'
-    uses: Legal-Copy7045/project-standards/.github/workflows/gitleaks.yml@d2fcec8728f2702eb52df5a553baf2976ed6e5cf  # v1.4.0
+    uses: Legal-Copy7045/project-standards/.github/workflows/gitleaks.yml@5fca57a96adefe408cd1ed0f72d1f23abf76f21b  # v1.5.3
     with: {full-history: "${{ needs.changes.outputs.full == 'true' }}"}
 
   # The suite runs in two parallel shards (conftest.py --shard): each job
@@ -145,10 +146,10 @@ jobs:
       DB_APP_ROLE: hoa_app
       DB_APP_PASSWORD_FOR_TESTS: ci-app
       DJANGO_SECRET_KEY: ci-only-not-a-secret
-      # The simulation smoke (D102) never runs in pull-request CI (0.48.0): a
-      # subprocess month of the community is minutes of billed time. The weekly
-      # and manual runs keep it.
-      SIM_SMOKE: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+      # The simulation smoke (D102) is never on a release's path (owner, 2026-11-29;
+      # 0.48.0 for pull requests): only the weekly run, or a manual run that asks
+      # for it, runs it.
+      SIM_SMOKE: ${{ (github.event_name == 'schedule' || inputs.simulation) && '1' || '0' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {persist-credentials: false}
@@ -322,7 +323,7 @@ jobs:
     if: needs.changes.outputs.release == 'true'
     permissions:
       contents: write
-    uses: Legal-Copy7045/project-standards/.github/workflows/release.yml@d2fcec8728f2702eb52df5a553baf2976ed6e5cf  # v1.4.0
+    uses: Legal-Copy7045/project-standards/.github/workflows/release.yml@5fca57a96adefe408cd1ed0f72d1f23abf76f21b  # v1.5.3
     with:
       title: "Oak Creek Farms HOA portal"
 

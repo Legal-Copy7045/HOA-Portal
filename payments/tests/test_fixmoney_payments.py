@@ -304,8 +304,9 @@ def test_pay_button_amount_is_what_the_payment_page_quotes(client, w):
     assert item.action_label == f"Pay ${q.base_cents / 100:,.2f}" == "Pay $150.00"
     assert item.action_url.endswith("?all=1")
     client.force_login(spouse)
-    page = client.get(item.action_url).content.decode()
-    assert "$150.00" in page
+    # The old address redirects to Make a payment on My account (2026-11-29).
+    page = client.get(item.action_url, follow=True).content.decode()
+    assert "Choose how to pay $150.00" in page
     # The owner from before: every charge of the account, the same figure on both.
     owner_item = _balance_item(w["owner"])
     assert owner_item.action_label == "Pay $450.00"
@@ -321,7 +322,10 @@ def test_pay_button_opens_the_amount_page_when_nothing_is_quoted(client, w):
     assert item.title.startswith("$300.00 due")
     assert item.action_label == "Pay online" and item.action_url.endswith("?choose=1")
     client.force_login(spouse)
-    assert client.get(item.action_url).status_code == 200
+    response = client.get(item.action_url, follow=True)
+    assert response.status_code == 200 and b'data-testid="one-time"' in response.content
+    # None of the open charges are the spouse's to choose: a typed amount.
+    assert b'name="amount"' in response.content and b'name="charge"' not in response.content
 
 
 # --- fixres BUG-005: checkouts Stripe cannot find stop being polled -----------------------------

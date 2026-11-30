@@ -63,6 +63,19 @@
       {% if info.any_portal %}<button type="submit" name="action" value="clear" class="secondary">Remove the key made here</button>{% endif %}</div>
     </form>
   </section>
+  {% elif svc.key == "ai_model" %}
+  <section class="card" data-testid="ai-model"><h2>Change the model</h2>
+    <p data-testid="ai-model-in-use">In use now: <strong><code>{{ model_in_use }}</code></strong>{% if model_in_use == default_model and not info.any_portal %} (the default){% endif %}.</p>
+    <p class="small muted">Not a secret: the saved Gemini key is kept and never typed again. Test and save asks Gemini for the new model with the saved key (nothing is sent); a model Gemini doesn't know is refused. The board is emailed about every change, with the old and new model.{% if needs_board %} Like the Gemini key, a change waits for another board member at the High security level, and at Medium and Low takes effect after a 24-hour notice any board member may refuse.{% else %} It takes effect at once while no other board member has signed in with a second factor.{% endif %}</p>
+    {% include "partials/form_errors.html" %}
+    <form method="post" autocomplete="off">{% csrf_token %}<input type="hidden" name="check" value="{{ check_value }}">
+      {% for f in form %}<div class="field">{% if f.widget_type == "checkbox" %}<label class="checkbox">{{ f }} {{ f.label }}</label>{% else %}<label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{% if f.help_text %}<p class="hint">{{ f.help_text }}</p>{% endif %}{% endif %}</div>{% endfor %}
+      <div class="inline-form"><button type="submit" name="action" value="save">Test and save</button>
+      <button type="submit" name="action" value="test" class="secondary">Test only</button>
+      {% if info.any_portal %}<button type="submit" name="action" value="clear" class="secondary" formnovalidate data-testid="ai-model-default">Use the default ({{ default_model }})</button>{% endif %}
+      <a class="btn secondary" href="{% url 'keys_connections' %}">Cancel</a></div>
+    </form>
+  </section>
   {% else %}
   <section class="card"><h2>Enter new values</h2>
     <p class="small muted">Fill in what changes; blank secrets keep the saved ones. Test checks the values with {{ svc.label }} without saving (nothing is sent or charged). Test and save saves only when the test passes, unless you tick "save anyway". The board is emailed about every save.{% if svc.key == "stripe" %} The first Stripe keys, and switching from test keys to live payments, take effect at once (the board is told). Changing keys already in use needs one other board member to confirm it in person within {{ approval_hours }} hours: every board member is emailed at once and it goes live on that confirmation. The Stripe account is pinned, and moving the pin needs two board members and {{ pin_wait }} hours.{% elif svc.approval %} This service also needs a board member who did not enter it to approve the change (removing the values here too) within {{ approval_hours }} hours{% if svc.pinned %}; its {{ svc.pinned|lower }} is pinned, and moving the pin needs two board members and {{ pin_wait }} hours{% elif not needs_board %}, once another board member has signed in with a second factor; until then a change takes effect at once{% endif %}.{% endif %}{% if svc.endpoint %} Changing the server, port, user name or region means typing the password or key again: a saved one is never sent to a new place.{% endif %} The board's email about a change goes through the email settings in use before it.</p>

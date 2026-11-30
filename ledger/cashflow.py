@@ -548,9 +548,10 @@ def table_rows(forecast: Forecast) -> list[list[str]]:
 
 
 def pdf(forecast: Forecast, *, title: str) -> bytes:
+    from community.models import CommunityProfile
     from core import pdf as pdf_
 
-    paragraphs = [("title", title)]
+    paragraphs = [*pdf_.letterhead(CommunityProfile.get().legal_name), ("title", title)]
     paragraphs += [("small", note) for note in forecast.notes]
     paragraphs.append(("gap", ""))
     paragraphs.append(
@@ -565,4 +566,4 @@ def pdf(forecast: Forecast, *, title: str) -> bytes:
                 f"{_dollars(r.reserve_close):>16}{_dollars(r.reserve_target):>14}  {flag}",
             )
         )
-    return pdf_.render(paragraphs, title=title, logo_pt=30)
+    return pdf_.render(paragraphs, title=title)

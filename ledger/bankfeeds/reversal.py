@@ -27,6 +27,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from audit.services import record_event
+from core.locks import lock
 from core.policy import require
 from core.scoping import system_access
 from ledger.bankfeeds.base import BankFeedError, clean_text
@@ -138,7 +139,9 @@ def reverse(
     with transaction.atomic():
         # One lock for matching, coding, closing and reversing.
         AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
-        batch = ImportBatch.objects.select_for_update().get(pk=batch.pk)
+        # Append-only: an advisory lock, never a row lock (core.locks).
+        lock(ImportBatch, batch.pk)
+        batch = ImportBatch.objects.get(pk=batch.pk)
         problems = blockers(batch)
         if problems:
             raise BankFeedError(" ".join(problems))

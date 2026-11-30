@@ -1,0 +1,772 @@
+# Setting up the portal: the sysadmin's guide
+
+This guide takes you from an empty server to a live portal, in order. Do the parts in the order they are written. Each part says where to go in the portal, what to type or choose, and why.
+
+Menu paths are written like this: **Admin → System status → Keys and connections → Email through SMTP2Go**. "Board Mode" and "Homeowner Mode" are explained in [README.md](README.md#homeowner-mode-and-board-mode).
+
+All examples use the fictional demo community (homes such as "100 Makebelieve Creek Drive" or "12 Fictional Meadow Lane", addresses such as `portal@example.org`). Never paste a real key, password or token into a chat, an email, a ticket or this repository. Keys go only into the portal's **Keys and connections** page or, as a fallback, the guided server scripts.
+
+**Contents**
+
+1. [Before you start](#1-before-you-start)
+2. [Install on the server](#2-install-on-the-server)
+3. [First sign-in: password, passkey or authenticator app, recovery codes](#3-first-sign-in)
+4. [Initial setup mode and the security level](#4-initial-setup-mode-and-the-security-level)
+5. [Load the homes and owners, invite a second board member](#5-load-the-homes-and-owners-and-invite-a-second-board-member)
+6. [The Community setup wizard, step by step](#6-the-community-setup-wizard-step-by-step)
+7. [Keys and connections, service by service](#7-keys-and-connections-service-by-service)
+8. [Server tasks](#8-server-tasks)
+9. [System status and the health checks](#9-system-status-and-the-health-checks)
+10. [Turning initial setup mode off](#10-turning-initial-setup-mode-off)
+11. [Go-live checklist](#11-go-live-checklist)
+
+---
+
+## 1. Before you start
+
+**Who does this.** The person who installs the portal becomes the **first board officer and the first sysadmin** in one login. That matters because the two halves of the set-up belong to different roles:
+
+| Part | Role needed | Why |
+|---|---|---|
+| Keys and connections, Server tasks, System status | **Sysadmin** | Operations only. A sysadmin sees no owner data because of the role (D9). |
+| The Community setup wizard, Features, Homes and owners, People, invitations | **Board member** | Rules, people and money are board decisions. A sysadmin who is not on the board cannot open the wizard. |
+| Approving a key change, a server secret, a second approval | **A different board member** | Two-person rules (D93, D111, D136). While initial setup mode is on, one board member may do it alone (D112). |
+
+**Accounts the association should own** (never a volunteer's personal account; at least two board members can sign in to each, with two-step sign-in):
+
+- **Cloudflare**: the domain's DNS, a tunnel for the portal, and (for a test portal) Zero Trust Access.
+- **An email sender**: SMTP2Go (recommended) or any mail provider with an SMTP login.
+- Optional, when you use the feature: **Stripe** (online payments), **SimpleFIN Bridge** (bank feed), **Google AI Studio** (Gemini, for reading documents), **USPS Business Customer Gateway** (mail tracking), **Twilio** (texts), **Cloudflare R2** (off-site backups and, optionally, file storage), **Ubuntu Pro** (Livepatch).
+- **A password manager** for the association (the runbook calls it the HOA password manager). The recovery kit and its passphrase go there.
+
+**The server.** Ubuntu 22.04 or newer (24.04 LTS recommended), at least 2 CPUs, 4 GB of memory (the installer refuses less than 3.5 GB; the malware scanner alone needs about 1.5 GB) and at least 15 GB of free disk (40 GB recommended). No inbound ports: the portal is reached only through the Cloudflare tunnel, which connects outwards.
+
+---
+
+## 2. Install on the server
+
+This is the only step that needs the server's console. Everything afterwards is done in the browser (D94, D136).
+
+### 2.1 Get a Cloudflare tunnel token
+
+1. Cloudflare dashboard → **Zero Trust → Networks → Tunnels** → your tunnel, or **Create a tunnel → Cloudflared**.
+2. **Configure → Public Hostname**: the portal's address (for example `portal.example.org`), service `http://web:8000`.
+3. Copy the install command Cloudflare shows. Only the token inside it (the long text starting `eyJ`) is needed.
+
+### 2.2 Run the one install command
+
+On the server's console (for a Proxmox VM: the VM → Console → **xterm.js**, which supports paste), logged in as the admin user:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Legal-Copy7045/HOA-Portal/v<VERSION>/infra/poc/install.sh | sudo bash
+```
+
+Replace `v<VERSION>` with the newest release tag on GitHub (always a `v` tag, never `main`). To read the script first: download it with `curl -fsSLO <the same address>`, read it with `less install.sh`, then run `sudo bash install.sh`.
+
+It asks for:
+
+1. **The tunnel token** (typing is hidden).
+2. **The portal's address**, optional. Given, the installer checks at the end that the site answers from outside.
+3. **Your name and email** as the first board officer and sysadmin. Press Enter to do it later.
+
+Then it runs by itself for 15 to 25 minutes:
+
+- checks the server first (Ubuntu version, CPUs, memory, disk, internet access) and changes nothing if a check fails;
+- fetches the newest release into `/opt/hoa-portal`;
+- prepares the server (security updates, SSH by key only, firewall, Docker);
+- makes `.env` with every server secret generated on the server (mode 600), including `CREDENTIALS_KEK`, which encrypts the keys you will enter on Keys and connections;
+- hardens the host (automatic security updates, auditd, AIDE, Falco, and the outbound firewall for the containers, D101);
+- builds and starts the portal, the update agent (which runs Server tasks) and the 10-minute health check timer;
+- checks every container is healthy, the database is migrated, the tunnel container is on its own network only, the outbound firewall is on and the tunnel is connected;
+- prints a **one-time sign-in link** for you on the screen (never in the log).
+
+**Connected over SSH instead of the console?** The install closes inbound SSH, so it stops and asks you to choose: `--admin-cidr <your address>/32` keeps SSH from your address only (keys only), or `--close-ssh` closes it. With curl, options go after `bash -s --`, for example `... | sudo bash -s -- --close-ssh`.
+
+**Running it again is safe.** Finished steps are skipped, `.env` and its secrets are kept, no data is touched. If a step failed, the message says what to do; fix it and run the same command again. `--repair` runs every step again; `--new-token` replaces only the tunnel token. The log, with no secrets, is `/var/log/hoa-portal-install.log`. `--help` lists every option (including `--token-file` for automation: the token never goes on a command line).
+
+### 2.3 After the install
+
+Copy the secrets from `.env` into the association's password manager only if your procedure requires it. The recommended way is the **recovery kit** (section 8.4), made in the browser at the end of the wizard: it holds the keys a new server needs, encrypted with your passphrase.
+
+---
+
+## 3. First sign-in
+
+Open the one-time link the installer printed. The page **Create your account** walks you through three steps:
+
+1. **Choose a password**: at least 12 characters. There are no composition rules; common and breached passwords are refused.
+2. **Add a passkey or app**:
+   - **Add a passkey** (recommended): your phone or computer asks for your fingerprint, face or screen lock. Optionally name it.
+   - or **Set up an authenticator app** (Google Authenticator, Microsoft Authenticator, or your password manager): scan the code and type the 6-digit code.
+3. **Last step: save your recovery codes.** Each code signs you in once in place of your phone or passkey. They are shown only now, in this browser: press **Print** or use the **Printable page**, store them safely, then press **I've saved them**.
+
+Rules to know (security.md has the full list):
+
+- Sign-in is never password-only, and an emailed code never counts as a second factor (D5).
+- You may add an authenticator only in the browser session that opened your invitation, within an hour (`MFA_ENROLLMENT_WINDOW_SECONDS`, default 3600). If the window passes, you are signed out; the board can send a new setup link (D59).
+- **My items** keeps asking for a backup sign-in method until you have two strong ones (for example a passkey and an authenticator app). Add the second now: **My profile → Sign-in and security**.
+- Because you are on the board, you can never use self-service account recovery. If you lose every authenticator, two other board members must do the assisted reset (D58). This is one reason to invite a second board member early (section 5).
+
+After this you see the **Welcome** page and then your dashboard. Your menu shows a switch at the top: **Homeowner** and **Board** (D116). The set-up pages are on the Board side.
+
+---
+
+## 4. Initial setup mode and the security level
+
+### 4.1 Initial setup mode (D112)
+
+A fresh install starts in **initial setup mode**. A banner on every staff page says: "Initial setup mode: one person can approve everything; ends when setup is complete".
+
+While it is on:
+
+- **One board member with a fresh passkey or authenticator check can complete any step that normally needs a second person**: granting sysadmin, a board seat, a key change, a server secret, a second approval. Each is recorded as "approved alone in setup mode" (append-only, audited).
+- A change that would normally wait for a notice period takes effect at once.
+- **No real money can move**: Keys and connections refuses live Stripe keys (`sk_live_`, `rk_live_`) and accepts the bank feed only from SimpleFIN's demo bridge (`beta-bridge.simplefin.org`); automatic payment charges with a live key and disbursement checks in production are refused; **Allow live payments** cannot be switched on.
+- Never waived: own-matter refusals (nobody advances their own home's matter), self-grants, the rule that the manager never decides, the owner recovery wait, restore from a backup, and the owners' vote on a special assessment.
+
+It **ends by itself** when every work step of the Community setup wizard is **completed** (a skipped step does not count), for good, and the board is told. A board member can end it early. See section 10.
+
+**Where to see it:** Admin → System status → "Security level and setup mode", or the setup mode page linked from it (the page is titled "Initial setup mode: on").
+
+### 4.2 The security level (D111)
+
+**Where:** Admin → Settings → Community setup → **Security level** step, or the Security level page linked from System status. Board members change it; the manager, auditor and sysadmins can read it.
+
+Three presets of the two-person rules: **High**, **Medium** (the default) and **Low**.
+
+| Setting | High | Medium | Low |
+|---|---|---|---|
+| Invoices and contracts needing two approvals | $500 | $2,500 | $5,000 |
+| Disbursements needing a second approval | $500 | $1,000 | $2,500 |
+| Reimbursements needing a second approval | $500 | $1,000 | $2,500 |
+| Capital projects and insurance settlements needing two approvals | $5,000 | $10,000 | $25,000 |
+| Automatic payments reviewed by the board above | $500 | $1,000 | $2,500 |
+| Activating a vendor | two board members | one board member (never the inviter or anyone in the conflict disclosure) | as Medium |
+| Disposing of W-9s and records past retention | two board members | one board member, after 7 days' notice any board member may cancel | as Medium |
+| Month-end close: a money difference explained | a different board member agrees | the closer's own note | as Medium |
+| Email, Gemini and seal certificate key changes | a second board member within 48 hours | take effect after 24 hours' notice to the board; any board member may refuse | as Medium |
+| A fresh passkey or app check lasts | 5 minutes | 15 minutes | 15 minutes |
+
+The money amounts are governing rules: the preset applies until the board records its own value on Community settings, which then shows "differs from the Medium preset".
+
+**Always two people, at every level** (code floors, never settings): granting sysadmin; seating a board member outside an election; resetting another person's two-step sign-in and any board-shortened account recovery; SimpleFIN key changes, a change of Stripe keys already in use, moving a pinned payment account (72-hour wait); any payment that benefits a board member or their home; reopening a closed accounting period; changing the official reporting basis; starting the books where the history ends; lowering the security level; keeping fewer backups than the defaults.
+
+**Never changed by the level:** own matters, the manager never decides, the account recovery waits, restore from a backup, the Declaration's owners' vote.
+
+**Changing it:** raising is one board member, at once. Lowering needs the proposer and a different board member, both with a fresh check, then a 7-day notice any board member may cancel (in setup mode, at once).
+
+**What to choose.** Medium suits a small, volunteer board. Choose High if the board is large enough that a second approver is always available within a day, or if the association handles large sums. Keys and connections, restoring a backup, granting sysadmin and changing the level always ask again after 5 minutes at most, whatever the level.
+
+---
+
+## 5. Load the homes and owners and invite a second board member
+
+Do this before the wizard's People step, and invite a second board member as early as you can: until another board member has a second factor, several protections (approvals of email and Gemini key changes, two-person coverage) cannot work, and My items shows a warning.
+
+### 5.1 Import homes and owners (D54)
+
+**Where:** Board Mode → Association → **Homes and owners** → **Import homes and owners** (also linked from the wizard's People and access step). Board only.
+
+1. Download the Excel or CSV template.
+2. Fill one row per owner; delete the two EXAMPLE rows. Put **yourself** in it as a homeowner too, with the email you signed up with, so your ownership attaches to your login. Board members are homeowners first; the board seat is added on top (D20).
+3. Upload it (CSV UTF-8 or .xlsx, up to 2 MB; it is type-checked and scanned for malware).
+4. Read the check: new homes, new and matched people, rows with problems, homes left alone. Then press **Import**.
+5. Your own ownership is created but left for another board member to confirm (no self-grants): that member uploads the same file again later, which is safe.
+6. Delete the uploaded file on the import's page when done (it is removed automatically after `REGISTER_IMPORT_FILE_DAYS`, 30 by default).
+
+Real register files never go into the repository.
+
+### 5.2 Invite people
+
+**Where:** Board Mode → Association → **Homes and owners** → **Sign-ups** view. Use "Invite everyone not yet invited", then "Remind" a few days later. Invitations go only to the email on the person's record; owners with no email get a printable letter. An invitation grants nothing by itself: it only links a login to an existing person.
+
+### 5.3 A second board member, a second sysadmin
+
+- **Board seat:** Board Mode → Association → **People** → the person → add a board seat (and an office). The start-up exemption lets the first seat be recorded alone; after that a seat needs a second board member (D66), which setup mode lets you complete alone.
+- **Sysadmin role** (D4): Board Mode → Association → People → the person → **Nominate as sysadmin**. A different board member approves it on **Decisions waiting for you** (My items). The nominee never approves their own nomination; nominations lapse after 7 days. Revoking needs one board member. In setup mode you may approve alone; afterwards it always needs two.
+- Give every role to **at least two people with two-step sign-in**: the wizard's People step and My items say which actions only one person can perform.
+
+---
+
+## 6. The Community setup wizard, step by step
+
+**Where:** Board Mode → Admin → **Settings** → **Community setup**. Board members only (`community.manage_rules`); the manager and a sysadmin who is not on the board cannot open it.
+
+**How it works.**
+
+- 29 steps. Each rule step shows every setting with its default (greyed) or an "e.g." example, where it usually comes from, **what Pennsylvania and federal law say** about it (with citations and a "confirm with counsel" note), and, after the Governing documents step, the value the portal read from your documents.
+- **Save and continue** records the step as completed; **Skip for now** records it as skipped; **Back** goes back. Leave a value empty to keep its default. Money is typed in dollars; percentages with a % after the box.
+- Every value can carry a **citation** (for example "Declaration Art. VI, §6.3"). Some values refuse to save without one (for example "majority" for decisions without a meeting needs the Bylaws section).
+- Saving goes through the same services as Community settings, Letters and certificates and Features, so every change is checked and audited. Progress is append-only.
+- **Finish community setup** stays on the board's My items until the Review step is finished. **Run setup again** starts a new run at any time; values already set are kept.
+- **Initial setup mode ends when every step except Review is completed** (not skipped).
+- The wizard never has a field for a key. Steps that depend on a service key show it as "Configured" or "Not configured: a sysadmin enters it on System status, Keys and connections".
+
+### Step 1. Community details
+
+The association's identity and the lines printed on letters and statements.
+
+| Field | What to enter |
+|---|---|
+| Legal name | The association's legal name exactly as on the Declaration, e.g. "Oak Creek Farms Homeowners Association". Used on letters, statements, certificates and documents. |
+| Short name | Up to 24 plain characters, e.g. "Oak Creek Farms". Shown in the menu, the tab title and the `[ ]` of every email subject. Blank uses the site name. |
+| Fiscal year start month | 1 for January, or the month your Bylaws name. Budgets, statements, the year-end close and the tax worksheet follow it. |
+| Time zone | The community's own time zone. Every "today", month end, reminder, backup time and job follows it (D125). |
+| Welcome message | Optional, plain text, shown at the top of everyone's dashboard. |
+| Sign-in help: who owners contact | For a lost password, phone or passkey, e.g. `board@example.org`. Shown on the Can't sign in? pages. |
+| Alteration form: where to return it / conditions owners agree to | Printed on the paper architectural request form. Leave the conditions empty for the standard wording. |
+| Letterhead | Lines at the top of letters and statements; the first line is the heading. |
+| Where owners mail checks | Printed on statements and the payment slip. |
+| Contact line used in letters | How owners reach accounting. |
+| Signature block | e.g. "the association, by its managing agent". |
+
+### Step 2. Governing documents (D103)
+
+Upload the Declaration, the Bylaws, the Rules and Regulations and any amendments (PDF, Word or plain text), or pick them from the document library. Each goes into the owners' "Governing documents" folder (tick "Board only for now" to keep it private). Uploading a new version of a listed kind adds a version.
+
+**With the Gemini key set** (section 7.6), the portal reads them in the background and proposes values for the later steps. Each proposal shows its article, page and quote, whether the quote was found in the text, and a confidence. **A proposal is never a rule until a board member confirms it** (Confirm, edit then Confirm, or Reject). "Confirm these N" is offered only for proposals with 80+ confidence whose quote was found. The step says the documents are sent to Google Gemini. Account recovery and server warning rules are never proposed. Without the key the step says reading needs it, and you type values by hand.
+
+### Step 3. Branding (D126)
+
+Shows the logo (a default leaf until you upload one) and the sign-in page picture. Upload them on **Open Branding** (Settings → Branding): an SVG logo is sanitised; PNG or JPEG is re-saved. These are the only files shown without sign-in, so they must hold no personal data. Nothing is required here.
+
+### Step 4. The monthly charge
+
+| Setting | Default | Choose |
+|---|---|---|
+| What the regular monthly charge is called | (Act's word: assessments) | The word in your covenants: Assessment, Dues or Fee. Used everywhere people read it (D42). |
+| Monthly charge per home | none | The amount from the adopted budget. |
+| Day of the month it is due | 1 | As the Declaration or budget resolution says. Automatic payments are charged on this day. |
+| Post the monthly charge automatically on the 1st | No | Yes once the books are right; otherwise a board member posts each month with a button. If an automatic month is missed, the board is emailed and a health check fails. |
+
+### Step 5. Late fees and collections
+
+| Setting | Default | Notes |
+|---|---|---|
+| Late fee per late month | none | From the collection policy. |
+| Post late fees automatically after the grace period | No | Off: the board reviews the late list and posts with a button. Start manual (D21). |
+| Days after the due date before a payment is late | none | The grace period. |
+| Days given in a delinquency notice | 10 | Printed in the notices. |
+| Courtesy email day | blank (none) | A day of the month for a friendly reminder email. |
+| 1099 threshold | $2,000 | Flags vendors on the 1099 worksheet; the treasurer decides. |
+| Apply payments to charges before late fees | No | Off: oldest charge first. |
+| Invoice amount needing two board approvals | security level preset (Medium: $2,500) | Record your own amount with a citation if the board decided one. |
+
+Letter wording and resale certificate facts are on **Letters and certificates** (linked).
+
+### Step 6. Surplus and refunds (feature: Disbursements)
+
+How a year's surplus is returned (68 Pa.C.S. § 5313 applies unless the Declaration says otherwise; confirm with counsel): split in proportion to what each owner paid (default) or equally per home; the credit stays with the home (default) or goes to the account that paid (a seller); whether shares may be paid by check (default no); the disbursement total needing a second approval (preset); and the year-end reserve rules (propose crediting the reserve above the board's minimum to the homes, default yes; the operating cash floor kept back from the sweep; the margin above the minimum before a credit is proposed, default 10%).
+
+### Step 7. Interest, forecast, legal, projects and claims
+
+Each is an optional feature, off by default (Interest on overdue balances, Cash-flow forecast, Liens and legal collection, Capital projects, Owners' finance summary, Insurance claims). Switch on only what you use.
+
+- **Interest**: only if the Declaration allows it. Yearly rate and the Declaration's maximum (blank: no interest even with the feature on), days past due before interest (30), smallest balance, whether fees earn interest (no), posting day (15), none during a payment plan (yes).
+- **Legal**: whether collection costs and attorney fees can be charged to owners, only where the Declaration says so.
+- **Forecast**: expected collection rate (blank: from the last 12 months) and the lowest operating cash before it warns.
+- **Capital projects / insurance claims**: the amount needing two approvals (preset).
+
+### Step 8. Books and close (features: Books, Financial statements)
+
+| Setting | Default |
+|---|---|
+| Close a month by itself when every check passes | Yes |
+| Close a fiscal year by itself once its twelve months are closed | Yes |
+| Day of the month the automatic close starts on last month | 3 |
+| Days a received payment may wait to be deposited | 5 |
+| Days after which an uncleared check is flagged | 90 |
+| Monthly reserve contribution | blank: the reserve plan's annual contribution ÷ 12 |
+| Surplus distributions are paid from the reserve fund | Yes |
+| Confirm unambiguous bank matches by itself | Yes |
+| Suggest a coding rule after this many lines coded the same way | 3 |
+| Federal tax rate on taxable income (Form 1120-H) | 30% |
+| Expense accounts that are not spending on association property | 6400 6900 |
+| Categories reported on 1099-MISC instead of 1099-NEC | blank |
+
+Then the linked pages (see [finance.md](finance.md#accounting-setup)): **Bank accounts and funds**, **Bank categories and rules**, **Month and year close**, **Reporting basis** (accrual by default, D138), **Expense and income lines**, **Accounts for owner charges** (Accounting setup; a new install posts other owner charges to 4910), **Audit export**.
+
+### Step 9. Anomaly checks (feature on by default, D106)
+
+The daily financial checks: look-back period, duplicate-invoice window, how soon after a payee change a payment is flagged, unusual amounts, large owner credits, business hours, reversal clusters, check number gaps, and whether the board gets an email summary. The checks decide nothing; a board member reviews each finding.
+
+### Step 10. Bring in history (optional; features Historic data and Finance insights, D129, D130)
+
+Figures from before the portal (the management company's monthly reports), kept apart from the books and marked unaudited. Links: **Historic data**, **How to fill it in**, **Start the books where the history ends** (two board members, an always-two floor), **Finance insights**. See [finance.md](finance.md#historic-data-and-start-the-books-where-the-history-ends).
+
+### Step 11. Vendors (feature: Vendor onboarding, off by default, D79)
+
+The onboarding link's life (14 days, 1 to 60), the least general liability and auto liability insurance (each $1,000,000 by default), how long W-9s are kept after the last 1099 year (4, at least 3). Links: **Vendor requirements and terms**, **W-9 retention**. Needs the **vendor document key** (section 7.7).
+
+### Step 12. Special assessments, payment plans and reimbursements
+
+Equal shares per home (yes), the total above which owners must vote and the share of votes needed (blank: the board may levy any; set them from the Declaration), late fees on installments (no); payment plans: no late fees while kept (yes), grace before an installment is missed (10 days), days before a plan defaults (30); reimbursement amount needing a second approval (preset); rounding of next year's monthly charge (to whole dollars).
+
+### Step 13. Online payments and automatic payments (features Online payments, Automatic payments, Bank feed; all off by default)
+
+| Setting | Default | Notes |
+|---|---|---|
+| Credit card surcharge (%) | 3% | Credit cards only, at most 3%, shown before the owner pays; bank and debit card payments never carry a fee. Record it with its citation (board resolution). See section 7.3 for the card-network notice before charging a surcharge live. |
+| Automatic payments above this wait for the board's review | preset (Medium: $1,000) | Surcharge included. |
+
+The step's "On the server" card shows whether Stripe and the bank feed are set up. Keys are entered on Keys and connections (section 7), never here.
+
+### Step 14. Statements and notices (features: Push notifications, Urgent text messages)
+
+Whether owners are asked to agree before official notices go to them by email (yes: required for email notices; owners who did not agree get paper, D44). Push and texts are off by default; texts need Twilio (section 7.9), push needs the push keys (section 7.10).
+
+### Step 15. Architectural review
+
+Days to check a request is complete, days to decide, whether a request is deemed approved if not decided in time, days to appeal (all from the Declaration, each with its citation); neighbor acknowledgements: accept scanned forms read by Gemini without a person checking (no), days neighbors have to respond (14), first and last reminders (7 and 2 days before), and what happens at the deadline (proceed, or wait). Links: **ARC request types (required submittals)**, **Home neighbors**.
+
+### Step 16. Violations
+
+Days to cure a violation and the notice before a hearing.
+
+### Step 17. Common areas and bookings (feature: Common area reservations, off by default)
+
+Add the community's common areas (optional). An area is never deleted: removing it stops it being offered or booked, and is refused while bookings are upcoming. Booking rules per area on **Common area booking rules**.
+
+### Step 18. Owner requests (feature: Help and getting started)
+
+First response target per kind of request (business days; overdue requests are flagged), and how long new owners, contacts and tenants see the getting-started checklist (90 days; 0 turns it off).
+
+### Step 19. Meetings, voting, records and resale (features: Votes, Elections and proxies, Surveys)
+
+Meeting notice to owners; formal votes: quorum (% of homes), passing share, shortest voting period (7 days), whether the board may close early (no), whether owners see turnout while voting is open (no); how the board decides without a meeting (unanimous written consent, or majority only with the Bylaws section as citation; 15 Pa.C.S. § 5727), how long a written consent stays open (7 days), items decided only at a meeting owners may attend (budget and special assessment by default), executive session topics; which yearly topics the portal puts on the board agenda and how many days ahead (budget preparation 120, budget adoption 60, annual meeting 90, board terms 120, officer appointments 30, reserve review 60, insurance and contract renewals 60, financial review 60, tax return and 1099s 45, PA annual report 45; 0 switches one off); days to answer a records request; resale certificate fee and deadline. This step also shows whether the **document seal certificate** is set (section 7.11).
+
+### Step 20. Community vendor reviews (feature off by default, D140)
+
+Whether residents may review businesses they hired, new reviews per person per day (3), photo size (1600 px) and quality (80). The board checks every review before it shows. Links: **Review moderation**, **Merge vendors**.
+
+### Step 21. Privacy and retention
+
+Days after someone leaves before their contact details are cleared (730; 0 never). Link: **Contact retention**.
+
+### Step 22. Renewals and records retention (features Renewals, Records retention)
+
+Reminders before insurance policies end (60 days), vendors' certificates expire (30) and contract notice deadlines (30); years to keep each kind of document (financial records and contracts 7, forms 3, most others forever), or **Keep every record forever** (no disposal at all). Disposal always needs a proposal and a confirmation, never under a legal hold.
+
+### Step 23. Account recovery rules
+
+How long a self-service recovery waits (48 hours, at least 48, at most 336), how long votes, proxies, contact details and automatic payments stay locked afterwards (48, at least 24), and how long a recovery still waits after two board members shorten it (2, between 1 and 24). Staff always use the two-board-member reset.
+
+### Step 24. Server warnings
+
+How early sysadmins are warned that the disk will fill (60 days, at least 7), and whether the **disaster recovery test** runs once a quarter (yes: keep it on).
+
+### Step 25. Features
+
+Every optional part of the portal, on or off, with its description. A switched-off feature leaves the menu and its pages answer "not found"; its records are kept and come back when it is switched on. The full list with defaults is in [feature-index.md](feature-index.md#optional-features). Turning on a feature that needs a key (Online payments, Automatic payments, Bank feed, USPS tracking, Bounced email, Vendor onboarding, Push, Texts) shows nothing useful until the sysadmin has entered that key.
+
+### Step 26. Security level
+
+See section 4.2. The step also shows initial setup mode.
+
+### Step 27. People and access
+
+Board seats, offices, whether every action can be done by at least two people with two-step sign-in, sysadmins, managers, invitations waiting, homes without an owner or an address. Changes are made on the linked pages (Homes and owners, Import homes and owners, People). See section 5.
+
+### Step 28. Server and email
+
+A status-only summary for the board: outgoing email and its provider, the test email, bounces, backups and the backup schedule, the off-site copy, the disaster recovery test, the recovery kit, Stripe and the bank feed, the vendor document key, USPS, push and texts, file storage, the outbound firewall, provider tests, and every Keys and connections service as Configured or Not configured. A sysadmin fixes anything red as described in sections 7 to 9.
+
+### Step 29. Review
+
+Every decision on one page. Anything still at its default or missing a citation is flagged; **Change** takes you back to its step. Finish here.
+
+---
+
+## 7. Keys and connections, service by service
+
+**Where:** Board Mode → Admin → **System status → Keys and connections** (System status also has a Keys and connections button in its header). Sysadmins only (`system.manage_keys`).
+
+### 7.1 How every service page works (D93)
+
+1. Open the service. The **Now** card lists each field as Set (here or on the server), with the last four characters of a secret after you **Confirm it's you**, or Not set.
+2. **Confirm it's you**: a passkey (or, without one, an authenticator app code) within the last 5 minutes. A password, an emailed code or a recovery code never counts.
+3. **Enter new values.** Fill in only what changes; blank secrets keep the saved ones. If you change a server, port, user name or region, you must type the secret again (a saved secret is never sent to a new place).
+4. **Test only** checks the values with the provider without saving (nothing is sent or charged). **Test and save** saves only when the test passes, unless you tick "save anyway" (audited, the board told). Some services must pass (no save anyway).
+5. Keys are encrypted with the server's `CREDENTIALS_KEK`, never shown again, and never written to logs, the audit log, emails, exports or the setup wizard.
+6. Every save is audited by name only and the board is emailed ("Key X was changed by Y").
+7. **Remove the values saved here** falls back to the server's `.env` value, if any.
+8. Limits: 10 saves and 30 tests an hour per sysadmin.
+9. A value saved here wins over the same setting in the server's `.env`; web and worker see a change within about 15 seconds, no restart needed.
+
+**Who must approve** depends on the service and the security level:
+
+| Service | Approval |
+|---|---|
+| Email (SMTP2Go, SMTP), Gemini key, AI model, document seal certificate, Twilio, file store (R2), off-site backups, Ubuntu Pro | High: a board member who did not make the change, within 48 hours. Medium and Low: takes effect after a 24-hour notice any board member may refuse. At once while no other board member has a second factor, or in setup mode. |
+| Stripe | First keys and switching from test keys to live: one sysadmin, the board told. Changing keys already in use: one other board member confirms in person within 48 hours (every board member is emailed at once). The Stripe account is pinned. |
+| SimpleFIN | Always a board member who did not make it, within 48 hours. The bank login is pinned. |
+| Moving a pin (another Stripe account, another bank login) | Two board members (not the requester) within 7 days, taking effect 72 hours after the request at the earliest. |
+| Allow live payments | One sysadmin with a fresh check, the board told; production only, never in setup mode. |
+| Vendor document key, push keys | Made in the portal; no approval. |
+| Off-site backups: read-only key, USPS, bounce mailbox | No board approval (the read-only key's test must pass). |
+
+Open and recent changes show on System status and on the board's My items ("Keys and connections"). A board member who has not decided may **Refuse**; the requester may **Cancel this change** until it takes effect. The approver opens the change from **Decisions waiting for you** or the System status card.
+
+**What stays on the server and is never typed here:** the Django secret key, `CREDENTIALS_KEK`, `AUDIT_HASH_KEY`, the database passwords, the tunnel token, `DEPLOYMENT_STAGE`. These are changed from Server tasks (section 8.6).
+
+### 7.2 Email: SMTP2Go (recommended) or an SMTP server
+
+Do this first: invitations, sign-in links and every notice go by email. Until another board member has a second factor, your email change takes effect at once.
+
+**SMTP2Go (Email through SMTP2Go).** The portal sends through SMTP2Go's HTTP API and reads delivery and bounce reports back every five minutes (no webhook, no bounce mailbox needed).
+
+1. In SMTP2Go: **Sending → Verified Senders → Sender Domains → Add** your domain. Add the DNS records it shows at your DNS host. Generic shape:
+
+   | Purpose | Type | Name | Value |
+   |---|---|---|---|
+   | SPF | TXT | `@` | `v=spf1 include:spf.smtp2go.com ~all` (merge into an existing SPF record; one per domain) |
+   | DKIM | CNAME | `s<nnn>._domainkey` | `dkim.smtp2go.net` |
+   | Return path | CNAME | `em<nnn>` | `return.smtp2go.net` |
+   | DMARC | TXT | `_dmarc` | `v=DMARC1; p=none; rua=mailto:dmarc@example.org` |
+
+   Wait for "Verified". Leave open and click tracking off.
+2. **Sending → API Keys → Add API Key** with permissions **Emails**, **Activity** and **Statistics only**. The key starts with `api-`. Store it in the password manager.
+3. In the portal: **Keys and connections → Email through SMTP2Go**: **SMTP2Go API key**, **Region** (Global, US, EU or Australia: the API host your account uses), **Sender** in the form `"Oak Creek Farms HOA <portal@example.org>"` (on the verified domain).
+4. **Test** checks the key against SMTP2Go's statistics (no email is sent).
+5. Tick **Send the portal's email this way** (ticked by default only when the method in use is not set up), then **Test and save**.
+
+**SMTP server (Email through an SMTP server)**: any mail provider with a login, including SMTP2Go's SMTP relay. **Server** (a public host name, e.g. `smtp.example.org`; no IP address or internal name), **Port** (587 with STARTTLS, 465 with TLS, or 2525; **never 25**, which the server's outbound firewall blocks), **User name**, **Password**, **Encryption** (STARTTLS (port 587) or TLS from the start (port 465)), **Sender**. The test connects, encrypts and signs in; nothing is sent.
+
+**Choosing the method.** Only the chosen method sends, so both can be set up. Each page says "Sending email" or "Not used for sending". On the other service's page, **Use this for sending** (tick "I am changing how the association's email is sent") tests the saved settings first and is saved like a key change. The keys of the method in use can be removed only once the other method is chosen.
+
+**Test email.** Admin → System status → **Send me a test email**, or Admin → Server tasks → **Send a test email** (to your own address). Check the message headers show `spf=pass`, `dkim=pass`, `dmarc=pass`. The wizard's Server and email step records the result.
+
+**Bounce mailbox (IMAP)**: only for plain SMTP (with SMTP2Go, bounces come from its reports). A dedicated mailbox such as `bounces@example.org`: **IMAP server**, **Port** (993), **User name**, **Password or app password**, **Folder** (INBOX). The test signs in over TLS and reads nothing. Then a board member switches on **Bounced email** (Features).
+
+### 7.3 Stripe (online payments and automatic payments)
+
+Owners pay on Stripe's hosted Checkout page; the portal never sees a card or bank number and learns about payments only by asking Stripe (D32-payments). **No webhook is needed** (there is no anonymous endpoint): the portal polls every 15 minutes for recent checkouts and daily for bank payments, refunds, disputes, payouts and the reconciliation.
+
+**1. Test keys first (on a test portal, `DEPLOYMENT_STAGE=poc`).** The production portal refuses test keys and a test portal refuses live keys.
+
+In a Stripe account in **Test mode**: **Developers → API keys → Create restricted key**, named "HOA portal", with ONLY these rights (everything else None):
+
+| Resource | Right |
+|---|---|
+| Checkout Sessions | **Write** |
+| PaymentIntents | Read (**Write** once Automatic payments are used) |
+| Charges | Read |
+| Balance transactions (Balance) | Read |
+| Payouts | Read |
+| Disputes | Read |
+| Refunds | **Read** (never Write) |
+| Customers | **Write** (Automatic payments only) |
+| SetupIntents | Read (Automatic payments only) |
+| PaymentMethods | **Write** (Automatic payments only: detaches a method when a payer turns autopay off or the home is sold) |
+
+Only a restricted key (`rk_test_...` or `rk_live_...`) is accepted; a full secret key (`sk_...`) is refused everywhere (D87). With these rights a stolen key can only create checkouts that pay the association, never send money out or refund. The Account and Balance read rights are what the portal's test uses.
+
+**2. Enter it.** Keys and connections → **Online payments (Stripe)** → **Stripe restricted key** → **Test and save**. The test reads the account and the balance (nothing is charged) and says "Stripe accepted the key (test mode); account ending ...". The account id is **pinned**: a key for another Stripe account is refused later, and moving the pin needs two board members and 72 hours. The first keys are one sysadmin's; the board is told.
+
+**3. Payment methods in the Stripe Dashboard.** The portal asks for exactly these on each Checkout Session:
+
+- **Cards** (`card`), in two sessions: a credit card session that blocks debit and prepaid funding, and a debit session that blocks credit. Make sure Cards are enabled.
+- **ACH Direct Debit / US bank account** (`us_bank_account`) with automatic verification: instant through Stripe Financial Connections where the bank supports it, micro-deposits otherwise. Enable it.
+- **Link** is hidden on every session by the portal.
+- **Apple Pay and Google Pay** cannot be switched off per session on hosted Checkout, only for the whole account (Stripe → Settings → Payment methods). A wallet payment is a card payment and carries the card's funding type, so the surcharge rules still apply. If the board wants no wallets, switch them off there.
+
+**4. Receipts.** The portal emails its own receipt to the payer (and offers a PDF on My account), so switch off Stripe's own emailed receipts for successful payments to avoid duplicates (Stripe Dashboard customer email settings; exact place in the Dashboard to confirm). The bank debit authorization emails Stripe sends for automatic payments are Stripe's own and stay on (to confirm).
+
+**5. Switch it on.** A board member: Features → **Online payments** (and **Automatic payments**, which needs Online payments). The credit card surcharge and autopay review amount are on the wizard's Online payments step. Finance → Online payments shows "TEST MODE" and owners' pay pages carry a TEST MODE banner. Try it as a demo owner (My account → Pay online): credit card `4242 4242 4242 4242`, debit card `4000 0566 5566 5556`, bank account through Stripe's Test Institution.
+
+**6. Securing the association's Stripe account.** Passkey or hardware-key sign-in for every Stripe user; at most two Administrators (the treasurer and one other board member), everyone else View only, no management-company admin; Stripe email alerts for payout bank changes and new team members; daily payouts; Radar's default rules on.
+
+**7. Going live** (only after initial setup mode has ended, on the production portal):
+
+1. The association's own Stripe account, in its legal name with its EIN, the operating bank account for payouts, secured as above.
+2. **Surcharge notice:** tell the card networks (Visa, Mastercard, through Stripe's surcharging guide) **at least 30 days before** surcharging, and check state rules. Counsel approves the disclosure wording, for example: "A 3% surcharge applies to credit card payments; no surcharge on debit cards or bank payments. The surcharge is not greater than our cost of accepting credit cards." The board records the surcharge rule with its citation.
+3. A restore drill and one real end-to-end payment of each kind in test mode on a test portal with the production settings.
+4. Keys and connections → **Allow live payments** → Live payments: **Allowed** → **Test and save** (one sysadmin with a fresh check; the board is told; refused in setup mode and outside production). If the server's `.env` sets `PAYMENTS_LIVE_ALLOWED`, that value is a hard override.
+5. Make a **live** restricted key with the same rights and save it on Online payments (Stripe). Switching from test to live is one sysadmin's; the board is told ("Live payments switched on"). The pin then follows the live account.
+6. Later changes of the keys in use need one other board member to confirm in person on the change's page (tick "I confirmed this change in person with the sysadmin who made it" plus a fresh check).
+
+Costs (confirm on Stripe's pricing page): cards about 2.9% + 30 cents; ACH 0.8% capped at $5; disputes $15; failed ACH $4. The association pays all of them except the credit card surcharge.
+
+### 7.4 Bank feed: SimpleFIN Bridge (D123)
+
+Read-only: nothing is paid or moved. The portal keeps an account's name and last four digits only.
+
+1. Sign up at SimpleFIN Bridge with the association's shared email; connect the association's bank there; create a **Setup Token** (My account → New connection → Setup Token).
+2. Keys and connections → **Bank feed (SimpleFIN Bridge)** → **Setup Token**. **Test** only reads the token (it works once, so the test never uses it). **Test and save** claims it on the server and keeps only the Access URL it returns, sealed. A claimed token whose accounts cannot be listed is not saved.
+3. **Another board member approves** within 48 hours (always, at every level; alone only in setup mode).
+4. The pin is the bank login (the bridge host and a fingerprint of the accounts). Reconnecting the same login is a normal change; another login is a pin move (two board members, 72 hours).
+5. In setup mode only SimpleFIN's demo bridge (`beta-bridge.simplefin.org`) is accepted.
+6. A board member: Features → **Bank feed**; then Finance overview → Bank feed → **SimpleFIN accounts** (asks for your sign-in again) → Read the account list → map each account. See [finance.md](finance.md#bank-feeds-and-statement-imports).
+
+The portal makes at most 4 requests a day (the page says how many are left). Statement files (CSV, Excel, OFX, QFX, PDF) work without SimpleFIN.
+
+### 7.5 Off-site backups (bucket with object lock) and the read-only key (D31, D136, D137)
+
+The nightly encrypted backups are copied to a bucket that refuses deletes for the lock period, so a compromised portal cannot remove them. **Never use the bucket that holds the portal's files.**
+
+**In Cloudflare R2:**
+
+1. **Create bucket**, e.g. `oak-creek-backups`, location Automatic, storage class **Standard** (Infrequent Access charges for every read). Public access off.
+2. **Bucket → Settings → Bucket lock rules → Add rule**: prefix `backups/`, retention **90 days**.
+3. **Bucket → Settings → Object lifecycle rules**: delete objects under `backups/` after **365 days**.
+4. **Manage R2 API tokens → Create API token**: permission **Object Read & Write**, applied to **this bucket only**. Note the Access Key ID, Secret Access Key and the Account ID.
+5. **A second token** for the read-only key: permission **Object Read only**, this bucket only.
+
+**In the portal:**
+
+1. Keys and connections → **Off-site backups (bucket with object lock)**: **Endpoint** `https://<account id>.r2.cloudflarestorage.com` (https only, no path), **Bucket**, **Region** (`auto` for R2), **Access key ID**, **Secret access key**. The test lists the bucket and writes, reads and deletes a probe outside `backups/`, and reports the lock. **Turn on object lock** sets a 90-day compliance lock where the provider's API allows it; R2 uses the bucket lock rule from step 2 instead. Then Server tasks → **Check the off-site lock** proves the lock (section 8.1).
+2. Keys and connections → **Off-site backups: read-only key**: **Read-only access key ID** and **Read-only secret access key** (not the key above). The test must prove it can list and read and is refused a write and a delete; **a key that can write is refused, with no save anyway**. The recovery kit carries this key, never the write key.
+
+Keep both keys in the password manager too. Changing either marks the recovery kit out of date. Approval: the off-site bucket follows the email rule (24-hour notice at Medium); the read-only key needs no approval. `setup-offsite-backups.sh` on the server is an optional fallback.
+
+### 7.6 Gemini: the key and the AI model
+
+**Reading documents (Gemini)** reads the governing documents for the setup wizard, scanned neighbor acknowledgement forms and PDF bank statements; it also drafts the President's letter. A person confirms everything it reads (D103).
+
+1. In Google AI Studio, create an API key for a Google Cloud project the association owns. Use terms that **do not use submitted data for training** (a paid tier or an agreement that says so) before sending real signed documents; until then leave the key empty and read forms by hand. Restrict the key to the Generative Language API (to confirm in Google's console).
+2. Keys and connections → **Reading documents (Gemini)** → **Gemini API key**. The test asks Gemini to look up the model; nothing is sent.
+3. **AI model (Gemini)**: which model is used. Not a secret: **Change the model** keeps the saved key. Type a model id such as `gemini-flash-lite-latest` (letters, digits, dots, dashes and underscores, at most 64). **Test and save** must pass: a model Gemini does not know is refused ("Gemini has no model called ..."). **Use the default** removes the saved id (the server's `GEMINI_MODEL`, else the built-in default). The board is emailed with the old and new model. Same approval rule as the key.
+
+### 7.7 Vendor document key
+
+Encrypts vendors' W-9s and insurance certificates (D79). **Make the key**: made in the portal from the server's random source, nothing typed or shown. **Rotate the key** keeps the old key as a fallback and re-encrypts stored documents in the background. Never removed while vendor documents are held. Needed before switching on **Vendor onboarding**.
+
+### 7.8 USPS tracking
+
+The association's USPS **Business Customer Gateway** (BCG) login with **Informed Visibility Mail Tracking & Reporting (IV-MTR)** access, used only to read scans of barcoded paper mail (D60).
+
+1. In BCG, the Business Service Administrator gives a **dedicated user** for the portal access to IV-MTR. Ask USPS (InformedVisibility@usps.gov) for a **CAT** test account first.
+2. Keys and connections → **USPS tracking**: **Environment** (USPS test environment (CAT), or Production), **BCG user name**, **BCG password**. The test signs in only; no mail piece is looked up.
+3. Prove it in CAT, then save again with Production.
+4. A board member: Features → **USPS tracking**; Settings → Paper mail settings: the Mailer ID and "Print the tracking barcode".
+
+### 7.9 Text messages (Twilio)
+
+Urgent alerts as texts to owners who opted in with a texted code (adding a phone never opts in).
+
+1. The association's Twilio account and number, with its **A2P registration** for US texting (the 10DLC programme for an ordinary number: to confirm with Twilio).
+2. Keys and connections → **Text messages (Twilio)**: **Account SID** (AC + 32 hex), **Auth token**, **Sending number** (+1... form), and optionally **Send the test text to** your own mobile (used for the test only, never saved). With Twilio's test credentials nothing is delivered.
+3. A board member: Features → **Urgent text messages**. The board sends urgent texts from the announcement form (Urgent texts).
+
+### 7.10 Push notification keys (VAPID)
+
+**Generate push keys** makes the key pair in the portal; the private key is encrypted and never shown. **Rotate the push keys** signs every device off push (each person turns it on again). Then a board member: Features → **Push notifications**.
+
+### 7.11 Document seal certificate (D121)
+
+Seals every signed PDF so PDF readers show it has not changed. Without it, signed documents still complete with their certificate page, footers and fingerprints, but are not sealed.
+
+- **Make a self-signed certificate**: made from the server's random source; a test seals a sample first. To have Adobe Reader show it as trusted, add the certificate to its trusted certificates once, comparing the SHA-256 fingerprint shown.
+- or **Upload a CA-issued certificate**: a PKCS#12 file (.p12 or .pfx) with the certificate, private key and issuer certificates, and its **File password** (used once, not kept).
+
+Approval as for email (24-hour notice at Medium, a second board member at High).
+
+### 7.12 File store (Cloudflare R2)
+
+Optional: move uploaded files from the server's own store to a private R2 bucket. **Cloudflare account ID** (32 hex), **Bucket** (e.g. `hoa-portal-files`; must differ from the backup bucket), **Access key ID**, **Secret access key** (an R2 token with Object Read & Write on this bucket only). Saving changes nothing yet; the move is a server task (section 8.5).
+
+### 7.13 Ubuntu Pro / Livepatch
+
+Your Ubuntu Pro token (free for personal use, from ubuntu.com/pro/dashboard). After saving, **Turn on Livepatch on the server**: the server attaches Ubuntu Pro and Livepatch applies kernel security fixes without a restart. **Detach Ubuntu Pro** needs another board member's approval. Re-apply host security also uses the saved token.
+
+### 7.14 Allow live payments
+
+See section 7.3 step 7. "Not allowed" until the production portal is out of setup mode and the board has decided to go live.
+
+---
+
+## 8. Server tasks
+
+**Where:** Board Mode → Admin → **Server tasks** (right under System status; also a button on System status). Sysadmins start tasks; the board reads the history on Sysadmin activity.
+
+The portal only records the request; the server's agent (every minute) runs the fixed command for it. **One task runs at a time.** When a task finishes, the requester and the sysadmins are emailed the result. If the page says "Tasks will not run right now", the agent has not reported for five minutes: see section 9.3 (Repair).
+
+Tasks with their own page (marked "…") ask for a **fresh passkey or authenticator check** and a **typed word**; some also need **a board member who did not ask** to approve (shown as "Waiting for a decision").
+
+### 8.1 Backups
+
+| Task | What it does | Confirm |
+|---|---|---|
+| **Back up now…** | A backup straight away, the same as the nightly one: an encrypted copy of the database and every uploaded file with its row-count manifest, kept on the server and copied off-site. The site stays up. Refused while another backup, restore, drill or server task runs. Old backups are then cleaned up as the schedule says. | Fresh check, type **BACKUP** |
+| **Backup schedule** | Daily time (default 02:30, community time; the page shows the server's UTC time too) or off; how many daily, weekly and monthly backups to keep on the server and off-site, separately (default 7 / 4 / 12). | Sysadmin saves |
+| **Remove old backups** | Runs by itself after each backup ("The portal's schedule"). Never the newest 7 backups, fewer than 7 daily, 4 weekly and 3 monthly, a safety backup, one made under a legal hold, or anything while a restore runs. | Confirm |
+| **Restore drill** | Loads the newest local backup into a throwaway copy and checks it; the live portal is untouched. | Confirm |
+| **Restore drill from the off-site copy** | Downloads the newest off-site backup, checks it was not altered, restores it into a throwaway copy. | Confirm |
+| **Check the off-site lock** | Proves the bucket refuses deletes (a tiny probe stays until the lock expires). | Confirm |
+
+**Lowering a retention count below the defaults** is a two-person change: your save proposes it, a different board member agrees, then a 48-hour notice any board member may cancel. Sysadmins are emailed when a backup or clean-up fails; a good scheduled run sends nothing.
+
+### 8.2 Restore from a backup… (D98)
+
+Replaces the portal's database and files with a backup point you choose (`local:<stamp>` or `offsite:<stamp>`, from the list).
+
+1. A safety backup of the portal as it is now is taken first (kept, not cleaned up).
+2. The portal stops; the database and files are replaced; it is brought up to the installed release; it starts again. Several minutes without the portal.
+3. Everything entered after that backup is no longer in the portal (it stays in the safety backup). Logins and authenticators are the ones in the backup; everyone signs in again; Keys and connections values go back to what they were.
+4. If anything fails, the server puts the safety backup back.
+
+Confirm: sysadmin, fresh check, type **RESTORE**. The board is told before and after.
+
+### 8.3 Disaster recovery test… (D137)
+
+Fetches the newest off-site backup with the read-only key, restores it into a throwaway database and file area on this server (never the live portal), checks migrations, row counts against the manifest, a sample of files and the append-only protections, times it against the 2-hour target, and removes the copy whatever happens. It runs by itself on the first Sunday of January, April, July and October from 05:00 community time (wizard: Server warnings). Confirm: fresh check, type **TEST**. The sysadmins and the board get the result; a failure is urgent. It needs the read-only key (section 7.5) and a backup made by the current version.
+
+### 8.4 Recovery kit
+
+**Where:** Server tasks → **Recovery kit**. Make one at the end of setup and after every key rotation.
+
+The server puts the keys a new server needs to open the backups (the backup encryption key, its signing key and `CREDENTIALS_KEK`) and the off-site bucket's name, endpoint and **read-only** key, with recovery steps, into one file encrypted with **your passphrase** (at least 16 characters or 5 words; use the password manager's generator). Needs a board member who did not ask to approve (alone in setup mode). You **download it once within 24 hours** (**Download the kit (.txt)** or **Open the printable QR sheet instead**: either one ends the download). Keep the kit and, as a separate item, its passphrase in the password manager.
+
+Not in the kit, on purpose: the Django secret key, the database passwords and the tunnel token; a new server makes its own.
+
+**Restore from a recovery kit** (on a new server): install with the one-time command, sign in, Server tasks → Recovery kit → **Restore from a recovery kit**, upload the kit and type its passphrase (type **RESTORE**). Then **Restore from a backup** with the newest off-site backup. Full procedure: [docs/disaster-recovery.md](../disaster-recovery.md).
+
+System status and My items say when the kit is out of date.
+
+### 8.5 File store
+
+**Where:** Server tasks → **File store**. After saving the R2 keys (section 7.12):
+
+- **Move files to Cloudflare R2** (type **MOVE**): every file is copied and checked (count and SHA-256), then the portal switches to R2 (about a minute's restart). The local copies stay so you can move back.
+- **Move files back to the server** (type **MOVE**).
+- **Remove the local copies of files** (type **REMOVE**, a second board member approves): every file is checked once more in R2, then the server's copies are deleted. After this you cannot move back.
+
+### 8.6 The server's own secrets (D136)
+
+Each from its own page; sysadmin, fresh check, a typed word and **a board member who did not ask** approves (alone only while nobody else could approve, or in setup mode). The server makes each new value itself; nothing is typed or shown.
+
+| Task | Effect | Word |
+|---|---|---|
+| **Rotate the Django secret key** | New key, the old one kept as a fallback (secret ballots and links keep working); everyone is signed out; about a minute down. | ROTATE |
+| **Rotate the database passwords** | New passwords for the portal's database roles; the old ones come back if the portal does not start. | ROTATE |
+| **Rotate the key-encryption key** | New `CREDENTIALS_KEK`; every saved key is checked, sealed again in one transaction and checked again; on failure the old key stays. | ROTATE |
+| **Replace the Cloudflare tunnel token** | After approval you paste the new token once; it is sealed to the server's own key in your browser's request and never stored; the old token comes back if the tunnel does not connect within two minutes. | REPLACE |
+| **Bring back an earlier secret key** | For a vote that cannot close after a ballot-pool key error: the earlier keys are added as fallbacks (optionally one you paste). Nobody is signed out. | RESTORE |
+
+`AUDIT_HASH_KEY` is never rotated. **After any rotation, download a new recovery kit.**
+
+### 8.7 Host and portal
+
+| Task | What it does | Confirm |
+|---|---|---|
+| **Re-apply host security** | Re-runs the hardening: security updates, auditd, AIDE, Falco, the outbound firewall. Safe to repeat. | Confirm |
+| **Run the health checks** | Runs every check now and emails sysadmins about changes. | Confirm |
+| **Send a test alert** | A harmless alert through the server's own alert path to every sysadmin. Once per 10 minutes. | Confirm |
+| **Restart the portal** (System status → Restart the portal…) | Stops and starts web and worker; up to a minute down. At most once every 10 minutes. | Fresh check, confirmation page |
+| **Restart the server…** | The whole server, now or tonight, for kernel updates. Never during a backup, restore or update. | Fresh check, type **RESTART** |
+| **Disconnect an extra tunnel container** | Removes Cloudflare connectors that are not the portal's own. | Confirm |
+| **Repair the update agent** / **Repair the health check timer** (System status → Repair) | Re-installs either one; when the agent is stopped, the health timer picks the request up. | Confirm |
+| **Reseed with demo data** (Settings → Demo data; test portals only) | Replaces everything with a fictional dataset after a backup; real logins are kept. | Type **RESEED** |
+
+### 8.8 Updates and release notes (D25, D38, D141)
+
+**Where:** Admin → System status → **Check now**, then **Install now** or **Install tonight at 4:00** (the hour is `UPDATE_NIGHTLY_HOUR`, community time). Only release tags are offered (never unreleased code, D90).
+
+Both buttons first open **Review the release notes**: the installed and the new version and the changelog of every release between, newest first, with any "Action needed:" lines in a box at the top. Read them, tick **I've read the release notes for these versions**, then **Install now** or **Install at ... tonight**. The portal restarts at the end (a few seconds down; migrations run by themselves). **Cancel tonight's update** is on System status. You and the sysadmins are emailed the result. If the notes are "not available yet", read them on the GitHub Releases page (linked).
+
+---
+
+## 9. System status and the health checks
+
+**Where:** Board Mode → Admin → **System status**. Sysadmins only. System health only: no owner data (D9).
+
+It shows the version and "What's new", updates, health checks, server errors (24 hours), server resources, storage and database growth, malware scanning and files waiting for a scan, email (provider, last send, last read of delivery reports, bounces in 7 days: counts only), host security (services, kernel live patching, restart needed), backups, the disaster recovery test, the recovery kit, provider tests, background jobs, the security level and setup mode, open key changes, incidents and the incident timeline.
+
+The health checks run every 10 minutes on the server; a change (failure or recovery) emails the sysadmins and goes on the **Incident timeline** (System status → See the whole timeline). **Clear** forgets a remembered failure for Outgoing email, Server errors and Background jobs once fixed.
+
+### 9.1 What each check means and how to fix it
+
+| Check | Fails when | Fix |
+|---|---|---|
+| **Database** | The database does not answer. | Restart the portal; if it persists, Repair or the server's console. |
+| **Background worker** | No report for 20 minutes. | Restart the portal. |
+| **Disk space** | 90% or more used. | Lower backup retention (two people below defaults), move files to R2, or give the server more disk. |
+| **File store** | A probe write and delete fails. | Check the R2 keys (Keys and connections → File store) or the local store; Restart the portal. |
+| **Malware scanner** | Scanning off, the scanner not answering, or signatures older than 3 days. | Restart the portal; check outbound HTTPS (the scanner fetches signatures). |
+| **Files waiting for a malware scan** | A file has waited over 30 minutes (it cannot be downloaded until scanned). | Fix the scanner, then **Scan waiting files now**. |
+| **Server errors** | 20 or more server errors in the last hour. | Read Recent server errors (plain words with the technical line); Clear once fixed. |
+| **Background jobs** | A job failed in a day, retried over 3 times, ran over 45 minutes, or waited over 20. | Read the job names; Restart the portal; Clear once fixed. |
+| **Outgoing email** | A send failed in the last day, or SMTP2Go is chosen but not set up. | Keys and connections → the email service → Test; Clear once fixed. |
+| **Email delivery reports** (SMTP2Go only) | An hour of failed reads. | The SMTP2Go key needs the Activity permission. |
+| **Bounce mailbox** | Two hours without a good read. | Keys and connections → Bounce mailbox → Test. |
+| **Backups** | No backup yet, the last over 36 hours old, or (production) no off-site copy, an off-site copy over 36 hours old, or no passed restore drill in 90 days. On a test portal the missing pieces show as "Not production-ready". | Server tasks → Back up now; set up off-site (7.5); run a Restore drill. |
+| **Disaster recovery test** | The last test failed or is overdue. | Read the result on Server tasks; fix; run it again. |
+| **Server memory** | Under 10% free for 10 minutes. | Restart the portal; give the server more memory. |
+| **Tunnel network** | The tunnel container is on a network other than its own. | **Restart the portal** puts it back. |
+| **Outbound firewall** | The firewall is absent, missing, stale, or covers no network. | Server tasks → **Re-apply host security** (or Repair if the agent does not answer). |
+| **Server restart** | Kernel or security updates have waited over 24 hours for a restart. | Server tasks → **Restart the server** (now or tonight). |
+| **Database connections** | Over 80% in use (warning). | Restart the portal; report if it persists. |
+| **Storage growth** | The disk is estimated to fill within the Server warnings days (60). | Plan disk, retention or R2. |
+| **Bank feed** | Access refused, last sync failed, no sync for 3 days, or the bridge reports a bank connection problem. | New Setup Token (7.4) or reconnect the bank at SimpleFIN Bridge. |
+| **Online payments** | The daily reconciliation found a mismatch. | The board checks Finance → Online payments. |
+| **Payment processing** | Mismatched payments, technical autopay failures, Stripe trouble, decline bursts. | Keys and connections → Stripe → Test; the board reviews My items. |
+| **Monthly assessment posting** (only when automatic) | A month's charge was not posted. | A board member posts it on Owner accounts. |
+| **Demo data** | Demo loading is switched on in production. | Switch `SEED_DEMO_ALLOWED` off on the server at once. |
+| **USPS tracking** | USPS refuses the sign-in, refuses every letter, or no check worked for a day. | Keys and connections → USPS → Test; check the Mailer ID. |
+| **Provider tests** (one per configured provider: Outgoing mail, Delivery reports, Bounce mailbox, Stripe, Bank feed, File store, Malware scanner, Gemini, USPS, Off-site backup bucket) | The hourly test of that provider failed. | **Test providers now**; fix that service on Keys and connections. |
+
+### 9.2 Incidents
+
+Anything that is more than a failing check fixed within the hour is an incident: declare it on **Incidents** (linked from System status, Sysadmin activity and My items) and follow [docs/incident-response.md](../incident-response.md). See [operations.md](operations.md#incidents).
+
+### 9.3 Repair
+
+When neither the update agent nor the health check timer has reported, System status shows **Open Repair**. If one of them still answers, **Repair the update agent** or **Repair the health check timer** fixes the other. If neither answers, the page says that whoever manages the server re-runs the portal's installer in repair mode (`install.sh --repair`, [docs/disaster-recovery.md](../disaster-recovery.md) step A4). It repairs and changes nothing that is set up.
+
+---
+
+## 10. Turning initial setup mode off
+
+Setup mode ends by itself when every wizard step except Review is **completed**. Before that happens, make sure you have done everything that is easier alone:
+
+- every key on Keys and connections that you will use (email first);
+- the second board member's seat and the second sysadmin;
+- the recovery kit;
+- the security level.
+
+To end it early: the setup mode page (from System status → Security level and setup mode) → **End initial setup mode** → **End it now** (one board member, at once, for good). From then on every two-person rule applies, and live payments can be allowed. Only a sysadmin on a test portal can enter it again (**Enter setup mode again**, with a fresh check); on production settings it is refused.
+
+---
+
+## 11. Go-live checklist
+
+Work through it with the board before real owners, real data or live payments.
+
+**Accounts the association owns** (at least two board members with two-step sign-in on each):
+
+- [ ] Cloudflare (domain, DNS, tunnel; remove any test Access rule from the live hostname).
+- [ ] Email sender (SMTP2Go or other), with SPF, DKIM and DMARC passing.
+- [ ] Stripe, SimpleFIN, Twilio (with A2P registration), Gemini on no-training terms, USPS BCG, Cloudflare R2: only those you use.
+- [ ] The password manager, with the recovery kit and its passphrase as separate items.
+
+**Server and settings:**
+
+- [ ] `DEPLOYMENT_STAGE=production` and fresh production secrets (never reuse a test portal's).
+- [ ] Malware scanning on and enforced; nothing waiting for a scan.
+- [ ] `EMAIL_REDIRECT_ALL_TO` empty; HSTS at least a year; `SEED_DEMO_ALLOWED=false`; Django admin off.
+- [ ] System status all green, including Outbound firewall, Tunnel network and Server restart.
+- [ ] A test email delivered with SPF, DKIM and DMARC passing; **Send a test alert** received.
+
+**Backups:**
+
+- [ ] Off-site backups to a locked bucket; **Check the off-site lock** passed.
+- [ ] Off-site read-only key saved; a **Disaster recovery test** passed.
+- [ ] A **Restore drill** passed (and once from the off-site copy).
+- [ ] Backup schedule and retention reviewed.
+- [ ] A current recovery kit downloaded and stored.
+
+**People and rules:**
+
+- [ ] At least two board members and two sysadmins with two-step sign-in; My items shows no "only you can act" warnings.
+- [ ] Every wizard step completed and the Review finished; values flagged as defaults or missing citations reviewed with counsel where the law section says so.
+- [ ] Audit IP retention (`AUDIT_IP_RETENTION_DAYS`, 365 by default) confirmed with counsel.
+- [ ] Owners' sign-in help contact set; spare hardware security keys ready for owners who need them.
+- [ ] Initial setup mode off.
+
+**Before live payments:**
+
+- [ ] The association's own Stripe account, secured; card-network surcharge notice given 30 days before; counsel approved the disclosure; surcharge rule recorded with its citation.
+- [ ] Allow live payments, then the live restricted key.
+- [ ] Stripe's own payment receipts off (the portal sends receipts).
+
+**Before the first real vote:** the deployed version is current (System status → Version) and the board has tested a secret ballot on a test portal.

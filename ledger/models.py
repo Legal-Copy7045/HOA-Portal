@@ -389,9 +389,18 @@ DEFAULT_GL = (
     "assessment = 4000 Assessment income\n"
     "late_fee = 4100 Late fee income\n"
     "resale_fee = 4200 Resale certificate fees\n"
-    "other_charge = 4900 Other owner charges\n"
+    "other_charge = 4910 Other owner charges\n"
     "credit = 4950 Owner credits and adjustments"
 )
+# Before 0.52.0 the standard account for other owner charges was 4900, the
+# same number as the books' "4900 Other income" category. New installs use
+# 4910. An install that saved its setup before then without naming the
+# account (the standard was left in place, so no line was stored) keeps the
+# 4900 it has been posting to: nothing saved is changed.
+LEGACY_GL = {"other_charge": "4900 Other owner charges"}
+# Saved explicitly with every setup save from 0.52.0 on, so a stored setup
+# without the line can only be one saved before (LEGACY_GL applies).
+PINNED_GL_KEYS = ("other_charge",)
 # Online payments (D32-payments): added to every setup without changing the
 # stored default above.
 ONLINE_GL = {
@@ -434,7 +443,8 @@ class AccountingSetup(models.Model):
 
     def accounts(self) -> dict[str, str]:
         out = {}
-        for line in (self.gl_accounts or DEFAULT_GL).splitlines():
+        # An empty text is a setup saved before 0.52.0 with every box on the standard.
+        for line in (self.gl_accounts or "").splitlines():
             key, sep, value = line.partition("=")
             if sep and key.strip() and value.strip():
                 out[key.strip()] = value.strip()[:80]
@@ -442,8 +452,10 @@ class AccountingSetup(models.Model):
             k.strip(): v.strip()
             for k, _, v in (line.partition("=") for line in DEFAULT_GL.splitlines())
         }
+        legacy = {k: v for k, v in LEGACY_GL.items() if k not in out}
         return {
             **defaults,
+            **legacy,
             **ONLINE_GL,
             **DISBURSEMENT_GL,
             **SPECIAL_ASSESSMENT_GL,
@@ -642,6 +654,13 @@ class ReserveComponent(models.Model):
     last_replaced_year = models.PositiveSmallIntegerField(null=True, blank=True)
     notes = models.TextField(blank=True, help_text="Board only")
     active = models.BooleanField(default=True)
+    # Archived: out of the plan and off the Components table, kept
+    # with its history; restoring brings it back out of the plan (active
+    # False) for the board to decide. ledger.reserve_plan.archive_component.
+    archived_at = models.DateTimeField(null=True, blank=True)
+    archived_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     updated_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
@@ -651,6 +670,10 @@ class ReserveComponent(models.Model):
     class Meta:
         ordering = ["category", "name", "id"]
         constraints = [
+            models.CheckConstraint(
+                condition=models.Q(archived_at__isnull=True) | models.Q(active=False),
+                name="reserve_component_archived_not_in_plan",
+            ),
             models.CheckConstraint(
                 condition=models.Q(replacement_cost_cents__gte=0),
                 name="reserve_component_cost_not_negative",
@@ -675,7 +698,16 @@ class ReserveComponent(models.Model):
         return self.name
 
     def delete(self, *args, **kwargs):
-        raise PermissionError("Reserve components are switched off (not active), not deleted.")
+        raise PermissionError(
+            "Reserve components are archived, not deleted; only "
+            "ledger.reserve_plan.remove_component removes a mistake."
+        )
+
+    def _remove_mistake(self):
+        """The one delete path: ledger.reserve_plan.remove_component, after its
+        checks (never in an adopted plan, no spending). The history keeps a
+        deletion row."""
+        return super().delete()
 
     def due_year(self) -> int:
         """The calendar year it next comes due."""

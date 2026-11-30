@@ -383,7 +383,13 @@ def stage_unit(st: Stage) -> None:
                 str(xml),
                 *[str(f.relative_to(ROOT)) for f in files],
             ],
-            env={"DATABASE_URL": f"{base}_reg{i}", "DJANGO_SETTINGS_MODULE": "core.settings.test"},
+            # The simulation smoke is not on a release's path (owner, 2026-11-29): the
+            # simulation stage runs it; SIM_SMOKE=1 here asks for it anyway.
+            env={
+                "DATABASE_URL": f"{base}_reg{i}",
+                "DJANGO_SETTINGS_MODULE": "core.settings.test",
+                "SIM_SMOKE": os.environ.get("SIM_SMOKE", "0"),
+            },
             log=f"unit-lane{i}.log",
             # A busy machine (several builders) needs longer: REGRESSION_UNIT_TIMEOUT seconds.
             timeout=int(os.environ.get("REGRESSION_UNIT_TIMEOUT", "1800")),

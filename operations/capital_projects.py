@@ -105,6 +105,13 @@ def _threshold() -> int:
     return rule("capital.second_approval_cents") or 0
 
 
+def projects_for_reserve_component(component_id: int) -> int:
+    """How many capital projects (any state) are linked to a reserve
+    component: the reserve plan keeps such a component (archive, never
+    remove)."""
+    return CapitalProject.objects.filter(reserve_component_id=component_id).count()
+
+
 def approvals_needed(amount_cents: int) -> int:
     threshold = _threshold()
     return 2 if threshold and abs(amount_cents) >= threshold else 1

@@ -149,7 +149,11 @@ def test_owner_view_figures(w):
     assert fees["status"] == "Not in the budget"
     snow = next(r for r in ctx["spend"] if r["label"] == "5200 Snow removal")
     assert snow["budget_ytd"] == 60000 and snow["actual"] == 0
-    assert ctx["collections"]["homes_total"] == 2  # the live books' last month
+    # How many homes are paid up is the board's alone (owner, 2026-11-29).
+    assert ctx["collections"] is None
+    assert not any("paid up" in n for n in ctx["notes"])
+    board = insights.board_view(TODAY)
+    assert board["collections"]["homes_total"] == 2  # the live books' last month
     assert ctx["budget_source"] == "historic"
     assert any("unaudited" in n for n in ctx["notes"])
     assert ctx["years"][0]["fiscal_year"] == 2026 and ctx["years"][0]["source"] == "both"
@@ -231,6 +235,7 @@ def test_owner_page_shows_totals_only(client, w):
     other = Person.objects.unscoped("t").get(user=w["owner_b"])
     assert other.display_name not in page
     assert "Home account" not in page
+    assert "paid up" not in page.lower()  # the board's to know (owner, 2026-11-29)
 
 
 def test_charts_are_inline_svg_with_no_outside_request(client, w):
@@ -420,7 +425,7 @@ def test_the_demo_history_is_three_years_that_meet_the_books_at_go_live(db):
     assert len(series) == 36 and {m.source for m in series} == {"historic"}
     assert series[-1].closing == {"operating": 2500000, "reserve": 4000000}
     assert min(v for m in series for v in m.closing.values()) >= 0
-    assert insights.one_off_accounts() == {"4900 Other owner charges"}
+    assert insights.one_off_accounts() == {"4910 Other owner charges"}
     rows = view.package.all_rows()
     assert not any(pk.looks_personal(r.values.get("description", "")) for r in rows)
 

@@ -27,6 +27,7 @@ from audit.services import record_event
 from community.rules import rule
 from community.terms import term_text
 from core import features
+from core.locks import lock
 from core.money import format_cents
 from core.policy import SYSTEM, can, require
 from core.scoping import internal, system_access
@@ -262,7 +263,9 @@ def agree(note: ExceptionNote, *, actor, request=None) -> ExceptionAgreement:
     if not note.needs_agreement:
         raise BooksError("This note needs no agreement.")
     with transaction.atomic():
-        note = ExceptionNote.objects.select_for_update().get(pk=note.pk)
+        # Append-only: an advisory lock, never a row lock (core.locks).
+        lock(ExceptionNote, note.pk)
+        note = ExceptionNote.objects.get(pk=note.pk)
         if ExceptionAgreement.objects.filter(note=note).exists():
             raise BooksError("Already agreed.")
         agreement = ExceptionAgreement.objects.create(note=note, agreed_by=actor)

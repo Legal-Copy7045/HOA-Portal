@@ -263,17 +263,18 @@ def test_the_app_icons_follow_an_uploaded_png_logo(client, board):
     assert 'rel="apple-touch-icon" href="/branding/icon-180.png' in page
 
 
-def test_an_svg_logo_without_a_png_keeps_names_only_on_paper_and_in_email(client, board):
+def test_an_svg_logo_without_a_png_prints_as_vector_and_emails_show_the_name(client, board):
     branding.set_logo(svg_upload(), actor=board)
     logo = branding.logo()
     assert logo.content_type == "image/svg+xml" and not logo.has_raster
     assert branding.logo_png() is None and branding.email_logo() is None
-    assert pdf.logo_paragraphs() == []
+    kind, _svg, _includes_name = branding.pdf_logo()
+    assert kind == "svg"  # 0.52.0: PDFs draw the SVG itself, as vector operators
     assert client.get(reverse("branding_logo") + "?png=1").status_code == 404
     assert not branding.has_custom_icons()
     branding.set_logo(svg_upload(), raster=png_upload(), actor=board)  # now with a PNG
     assert branding.logo_png() and branding.email_logo()["cid"] == "site-logo"
-    assert pdf.logo_paragraphs()
+    assert branding.pdf_logo()[0] == "svg"  # still drawn from the SVG
 
 
 def test_the_logo_is_inline_in_an_html_email(board):
@@ -296,24 +297,25 @@ def _images(data: bytes):
     return [image for page in PdfReader(io.BytesIO(data)).pages for image in page.images]
 
 
-def test_the_logo_prints_at_the_top_of_a_pdf(board):
-    data = pdf.render([*pdf.logo_paragraphs(40), ("heading", "Oak Creek Farms HOA")])
-    assert data.startswith(b"%PDF") and len(_images(data)) == 1
-    assert b"/SMask" in data  # the default mark has rounded, transparent corners
+def test_the_default_logo_prints_as_vector_in_the_letterhead(board):
+    data = pdf.render([*pdf.letterhead("Oak Creek Farms HOA"), ("normal", "x")])
+    assert data.startswith(b"%PDF") and _images(data) == []
+    assert b"/ExtGState" in data  # the leaf's see-through fill
     plain = pdf.render([("heading", "No logo here")])
     assert _images(plain) == []
 
 
-def test_an_uploaded_logo_prints_instead_of_the_default(board):
+def test_an_uploaded_picture_prints_at_full_resolution(board):
     branding.set_logo(jpeg_upload(), actor=board)
-    block = pdf.logo_paragraphs(40)[0][1]
-    assert (block.width_px, block.height_px) == (400, 400) and block.alpha is None
-    assert len(_images(pdf.render([("logo", block), ("normal", "x")]))) == 1
+    (_style, block), *_ = pdf.letterhead("Oak Creek Farms HOA")
+    assert isinstance(block.logo, pdf.LogoBlock)
+    assert (block.logo.width_px, block.logo.height_px) == (400, 400) and block.logo.alpha is None
+    assert len(_images(pdf.render([("letterhead", block), ("normal", "x")]))) == 1
 
 
-def test_letters_statements_and_reports_carry_the_logo(board):
-    """The real documents, not just the writer: each has the logo as an image,
-    and the text paragraphs the callers build stay text only."""
+def test_letters_statements_and_reports_carry_the_letterhead(board):
+    """The real documents, not just the writer: each starts with the shared
+    letterhead, and the text paragraphs the callers build stay text only."""
     import datetime
 
     from django.utils import timezone
@@ -332,10 +334,12 @@ def test_letters_statements_and_reports_carry_the_logo(board):
         actor=board,
     )
     paras, _balance = letters.statement_paragraphs(lot)
-    assert all(isinstance(text, str) for _style, text in paras if _style != "qr")
+    assert paras[0][0] == "letterhead"
+    assert all(isinstance(t, str) for s_, t in paras if s_ not in ("qr", "letterhead"))
+    branding.set_logo(png_upload(), actor=board)
     statement = letters.statement_pdf(lot)
     notice = letters.notice_pdf(lot, LetterKind.FIRST)
-    assert len(_images(statement)) == 1 and _images(notice)  # drawn once, on the first page
+    assert len(_images(statement)) == 1 and _images(notice)  # one picture, shared
     from pypdf import PdfReader
 
     assert len(PdfReader(io.BytesIO(statement)).pages) == 1  # still one page with the logo
@@ -343,18 +347,21 @@ def test_letters_statements_and_reports_carry_the_logo(board):
 
     report = cashflow.pdf(SimpleNamespace(rows=[], notes=("A note",)), title="Cash-flow forecast")
     assert len(_images(report)) == 1
-    # An SVG logo with no PNG: the same documents, the name only.
-    branding.set_logo(svg_upload(), actor=board)
-    assert _images(letters.statement_pdf(lot)) == []
 
 
-def test_the_pdf_writer_takes_only_real_pixels():
+def test_the_pdf_writer_takes_only_real_pixels_and_steps():
     with pytest.raises(ValueError):
         pdf.LogoBlock(2, 2, b"short")
     with pytest.raises(ValueError):
         pdf.LogoBlock(2, 2, b"0" * 12, alpha=b"1")
     with pytest.raises(TypeError):
-        pdf.render([("logo", "(not a block)")])
+        pdf.render([("letterhead", "(not a block)")])
+    with pytest.raises(ValueError):
+        pdf.VectorLogo((0, 0, 1, 1), (("Do", 1),))  # only drawing operators
+    with pytest.raises(ValueError):
+        pdf.VectorLogo((0, 0, 1, 1), (("m", "1) Tj (x", 0),))  # only numbers
+    with pytest.raises(ValueError):
+        pdf.VectorLogo((0, 0, 1, 1), (("q",),))  # balanced
 
 
 def test_the_branding_page_previews_the_logo_and_offers_the_default(client, board):

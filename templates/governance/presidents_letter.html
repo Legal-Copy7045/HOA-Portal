@@ -87,25 +87,32 @@
       <section class="card" id="facts"><h2>Facts sheet</h2>
         <p class="small muted">From the books and records for {{ sheet.year_start }} to {{ sheet.year_end }}{% if not sheet.books_closed %}, <strong>not closed yet</strong>{% endif %}. {% if letter.facts_approved_at %}Approved {{ letter.facts_approved_at|short_date }}.{% else %}Check, edit and approve it before drafting.{% endif %}{% if sheet.left_out %} {{ sheet.left_out }} entr{{ sheet.left_out|pluralize:"y,ies" }} left out because {{ sheet.left_out|pluralize:"it,they" }} named a person or a home.{% endif %}</p>
         {% with can_edit=editable %}
-        <form method="post" action="{% url 'presidents_letter_action' letter.pk 'facts' %}">{% csrf_token %}
+        <form method="post" id="facts-form" action="{% url 'presidents_letter_action' letter.pk 'facts' %}">{% csrf_token %}
           {% for section in sheet.sections %}
             <h3>{{ section.title }}</h3>
-            {% if section.items %}<dl class="facts">{% for item in section.items %}
-              <dt><label for="v-{{ item.key }}">{{ item.label }}</label>{% if item.edited %} <span class="badge">edited</span>{% endif %}</dt>
-              <dd>{% if letter.state == "facts" or letter.state == "drafting" %}
+            {% if section.items %}{% for item in section.items %}
+              <div class="field facts-field">
+              {% if letter.state == "facts" or letter.state == "drafting" %}
+                <label for="v-{{ item.key }}">{{ item.label }}{% if item.edited %} <span class="badge">edited</span>{% endif %}</label>
                 {% if item.kind == "list" %}<textarea id="v-{{ item.key }}" name="v-{{ item.key }}" rows="{{ item.value|length|add:1 }}">{{ item.value|join:"
 " }}</textarea>{% else %}<input id="v-{{ item.key }}" name="v-{{ item.key }}" value="{{ item.value }}" maxlength="300">{% endif %}
-                <label class="small"><input type="checkbox" name="drop-{{ item.key }}" value="1"> Leave out</label>
-              {% else %}{% if item.kind == "list" %}<ul>{% for v in item.value %}<li>{{ v }}</li>{% endfor %}</ul>{% else %}{{ item.value }}{% endif %}{% endif %}</dd>
-            {% endfor %}</dl>{% else %}<p class="small muted">Nothing recorded.</p>{% endif %}
+                <label class="small choice"><input type="checkbox" name="drop-{{ item.key }}" value="1"> Leave out</label>
+              {% else %}
+                <span class="field-label">{{ item.label }}{% if item.edited %} <span class="badge">edited</span>{% endif %}</span>
+                {% if item.kind == "list" %}<ul>{% for v in item.value %}<li>{{ v }}</li>{% endfor %}</ul>{% else %}<div>{{ item.value }}</div>{% endif %}
+              {% endif %}
+              </div>
+            {% endfor %}{% else %}<p class="small muted">Nothing recorded.</p>{% endif %}
           {% endfor %}
-          {% if letter.state == "facts" or letter.state == "drafting" %}<div class="form-actions"><button type="submit" class="secondary">Save the facts sheet</button></div>{% endif %}
         </form>
-        {% if letter.state == "facts" %}
-          <form method="post" action="{% url 'presidents_letter_action' letter.pk 'approve_facts' %}">{% csrf_token %}<button type="submit">Approve the facts sheet</button></form>
-        {% endif %}
         {% if letter.state == "facts" or letter.state == "drafting" %}
-          <form method="post" action="{% url 'presidents_letter_action' letter.pk 'refresh' %}" data-confirm="Compute the facts sheet again from the books? Your edits to it are replaced and it must be approved again.">{% csrf_token %}<button type="submit" class="secondary small">Compute again</button></form>
+          {% if letter.state == "facts" %}<form method="post" id="facts-approve" action="{% url 'presidents_letter_action' letter.pk 'approve_facts' %}">{% csrf_token %}</form>{% endif %}
+          <form method="post" id="facts-refresh" action="{% url 'presidents_letter_action' letter.pk 'refresh' %}" data-confirm="Compute the facts sheet again from the books? Your edits to it are replaced and it must be approved again.">{% csrf_token %}</form>
+          <div class="form-actions facts-actions" data-testid="facts-actions">
+            {% if letter.state == "facts" %}<button type="submit" form="facts-approve">Approve the facts sheet</button>{% endif %}
+            <button type="submit" form="facts-form" class="secondary">Save the facts sheet</button>
+            <button type="submit" form="facts-refresh" class="secondary">Compute again</button>
+          </div>
         {% endif %}
         {% endwith %}
       </section>

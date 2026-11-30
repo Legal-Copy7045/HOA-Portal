@@ -126,6 +126,9 @@ class Service:
     # The test must pass: no "save anyway" (the off-site read-only key, D137:
     # a key that can write is refused, whatever the person ticks).
     must_pass: bool = False
+    # Its values are not secrets and may be named in the audit and the board's
+    # notice, old and new (the AI model id, 0.52.0).
+    audit_values: bool = False
 
     def field(self, name: str) -> Field:
         return next(f for f in self.fields if f.name == name)
@@ -269,11 +272,33 @@ SERVICES: tuple[Service, ...] = (
         "Reading documents (Gemini)",
         "Reads scanned neighbor sign-off forms and PDF bank statements; a person confirms "
         "what it reads.",
+        (Field("GEMINI_API_KEY", "Gemini API key", SECRET, max_length=200),),
+        approval=True,
+    ),
+    # The AI model on its own (0.52.0, owner): not a secret, so changing it
+    # never means typing the key again. Tested with the saved key before it is
+    # saved (the test must pass: a model the provider does not know is
+    # refused), audited with the old and new model ids, the board told, and
+    # the same board rule as the Gemini key (D111: a second board member at
+    # High, a 24-hour notice at Medium and Low).
+    Service(
+        "ai_model",
+        "AI model (Gemini)",
+        "Which Gemini model reads documents and drafts the President's letter. Not a secret: "
+        "a change keeps the saved key and is tested with it before it is saved.",
         (
-            Field("GEMINI_API_KEY", "Gemini API key", SECRET, max_length=200),
-            Field("GEMINI_MODEL", "Model", TEXT, "e.g. gemini-2.5-flash", max_length=80),
+            Field(
+                "GEMINI_MODEL",
+                "Model",
+                TEXT,
+                "A Gemini model id such as gemini-flash-lite-latest: letters, digits, dots, "
+                "dashes and underscores, at most 64 characters.",
+                max_length=64,
+            ),
         ),
         approval=True,
+        must_pass=True,
+        audit_values=True,
     ),
     Service(
         "vendor_key",
@@ -461,6 +486,19 @@ BY_METHOD: dict[str, Service] = {s.method: s for s in SERVICES if s.method}
 # service's keys never removes the choice (it is not one of its names).
 FIELDS["EMAIL_PROVIDER"] = Field("EMAIL_PROVIDER", "Sending method", CHOICE, choices=METHOD_CHOICES)
 KEPT_ON_CLEAR = frozenset({"EMAIL_PROVIDER"})
+# A name that moved to its own service: before 0.52.0 the AI model was saved
+# with the Gemini key ("ai"); the AI model service now owns that saved value
+# (it shows it and "Use the default" removes it), and removing the key leaves it.
+FORMERLY = {"GEMINI_MODEL": frozenset({"ai"})}
+
+
+def _holds(name: str, held_by: str, service_key: str) -> bool:
+    """Whether ``service_key`` owns ``name`` saved by a change of ``held_by``."""
+    if name not in BY_KEY[service_key].names:
+        return False
+    return held_by == service_key or held_by in FORMERLY.get(name, ())
+
+
 # EMAIL_SECURITY is the form's choice; the portal reads these two.
 DERIVED = {"EMAIL_USE_TLS": ("EMAIL_SECURITY", "tls"), "EMAIL_USE_SSL": ("EMAIL_SECURITY", "ssl")}
 NAMES = frozenset(FIELDS) | IMPLIED_NAMES | frozenset(DERIVED)
@@ -762,7 +800,11 @@ def _owned(name: str, held_by: str, service_key: str) -> bool:
     """Whether a removal by ``service_key`` takes away ``name`` that
     ``held_by`` saved: only its own names, and never the sending method
     (a removal made before 0.48.0 listed it too)."""
-    return name not in KEPT_ON_CLEAR and held_by == service_key
+    if name in KEPT_ON_CLEAR:
+        return False
+    # A removal row lists only what its service held when it was made, so an
+    # older "ai" removal still takes away the model it held then.
+    return held_by == service_key or (service_key in BY_KEY and _holds(name, held_by, service_key))
 
 
 def _reseals() -> dict[int, list]:
@@ -879,7 +921,7 @@ def portal_names(service_key: str) -> list[str]:
         for n in service.names
         if n in st.values
         and n not in KEPT_ON_CLEAR
-        and getattr(st.values[n].change, "service", "") == service_key
+        and _holds(n, getattr(st.values[n].change, "service", ""), service_key)
     ]
 
 
@@ -1123,6 +1165,7 @@ def save(
     if set(clean) == {"EMAIL_PROVIDER"} and not method_configured(service.method):
         raise CredentialError(method_problem(service.method))
     before = snapshot()  # the notice goes through the settings in effect now
+    named = _named_values(service, before, clean)
     retype = secrets_to_retype(service_key, clean)
     if retype:
         raise CredentialError(_retype_words(retype))
@@ -1223,6 +1266,7 @@ def save(
             saved_anyway=change.saved_anyway,
             pin_change=pin_change,
             stripe_step=step,
+            **named,
         )
         transaction.on_commit(forget)
         transaction.on_commit(
@@ -1230,6 +1274,21 @@ def save(
         )
     forget()
     return change
+
+
+def _named_values(service: Service, before: State, new: dict | None = None) -> dict:
+    """For a service whose values are not secrets (``audit_values``, the AI
+    model): the value in effect before the change and the new one, for the
+    audit row. Nothing for any other service."""
+    if not service.audit_values:
+        return {}
+    shown = [f.name for f in service.fields if not f.secret and f.kind != TEST_ONLY]
+    with as_of(before):
+        old = "; ".join(str(get(n) or "") for n in shown)
+    out = {"old_value": old[:100]}
+    if new is not None:
+        out["new_value"] = "; ".join(str(new.get(n) or "") for n in shown)[:100]
+    return out
 
 
 def _retype_words(labels: list[str]) -> str:
@@ -1451,6 +1510,7 @@ def clear(actor, service_key: str, *, request=None, from_server: bool = False):
         raise CredentialError("Too many changes in the last hour. Try again later.")
     before = snapshot()
     names = portal_names(service_key)
+    named = _named_values(service, before)
     if not names:
         raise CredentialError(f"Nothing is saved in the portal for {service.label}.")
     if service.key == "vendor_key":
@@ -1504,6 +1564,7 @@ def clear(actor, service_key: str, *, request=None, from_server: bool = False):
             change_id=change.pk,
             waits_for_board=needed > 0 or wait > 0,
             from_server=from_server,
+            **{k: v for k, v in named.items() if k == "old_value"},
         )
         if wait and not needed:
             subject = f"Notice: removing the {service.label} keys"
@@ -1738,7 +1799,8 @@ def _tell_board_saved(
 ) -> None:
     names = ", ".join(sorted(f.label for f in service.fields if _in_change(change, f.name)))
     chosen = bool(service.method) and _in_change(change, "EMAIL_PROVIDER")
-    subject = f"Key changed: {service.label}"
+    what = "setting" if service.audit_values else "key"
+    subject = f"{what.capitalize()} changed: {service.label}"
     if names:
         body = (
             f"{service.label} ({names}) was changed by {_name(actor)} on "
@@ -1752,6 +1814,12 @@ def _tell_board_saved(
             f"{_name(actor)} chose {service.label} as the way the portal sends email on "
             f"{_when(change.requested_at)}. The other method's keys are kept but not used."
         )
+    if service.audit_values and names:
+        old = _named_values(service, before)["old_value"] if before is not None else ""
+        new = "; ".join(
+            v.shown for v in change.values.filter(cleared=False).order_by("name") if v.shown
+        )
+        body += f" It is now \u201c{new}\u201d" + (f" (was \u201c{old}\u201d)." if old else ".")
     if change.saved_anyway:
         body += " Its test failed and it was saved anyway."
     if change.kind == "pin_change":
@@ -1805,13 +1873,13 @@ def _tell_board_saved(
             "check."
         )
     elif change.wait_hours and not change.approvals_needed:
-        subject = f"Notice: {service.label} key changed"
+        subject = f"Notice: {service.label} {what} changed"
         body += (
             f" It takes effect after {change.wait_hours} hours unless a board member refuses "
             "it before then. If you did not expect this, refuse it."
         )
     elif change.approvals_needed:
-        subject = f"Approval needed: {service.label} key"
+        subject = f"Approval needed: {service.label} {what}"
         body += (
             f" It takes effect once another board member approves it, within {APPROVAL_HOURS} "
             "hours; otherwise it lapses. If you did not expect this, refuse it."

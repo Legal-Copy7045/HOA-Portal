@@ -384,12 +384,6 @@ def _clear_check(request):
     return redirect("system_status")
 
 
-def _task_busy() -> bool:
-    from core import host_tasks
-
-    return host_tasks.current() is not None
-
-
 def _last_restart():
     """The newest Restart the portal task (D91), its agent text cleaned."""
     from core import host_tasks
@@ -489,7 +483,6 @@ def system_status(request):
             "update": _update_status(),
             "can_run_task": policy.can(request.user, "system.run_task"),
             "can_view_tasks": policy.can(request.user, "system.view_tasks"),
-            "task_busy": _task_busy(),
             "last_restart": _last_restart(),
             "scanner": settings.DOCUMENT_SCANNER,
             **_scanner_context(),
@@ -603,23 +596,25 @@ def _browser_ops_context(request) -> dict:
         return {}
 
 
-def _key_changes() -> list:
-    """Recent and open key changes (D93; review EXP-001, 0.44.0): shown here
-    so a change is seen in the portal, not only in the board's email."""
+def _key_changes() -> dict:
+    """Key changes on System status (D93; review EXP-001, 0.44.0): every
+    change still waiting is listed, so it is seen in the portal whatever
+    happened to its email; the rest is one line (owner, 0.52.0: the card
+    was too tall). The full list is on Keys and connections."""
     from core import credentials
 
+    def label(cs):
+        service = credentials.BY_KEY.get(cs.change.service)
+        return service.label if service else cs.change.service
+
     try:
-        return [
-            {
-                "cs": cs,
-                "label": credentials.BY_KEY[cs.change.service].label
-                if cs.change.service in credentials.BY_KEY
-                else cs.change.service,
-            }
-            for cs in credentials.recent_changes()
-        ]
+        recent = credentials.recent_changes()
     except Exception:  # the page never fails on this panel
-        return []
+        return {"open": [], "recent": 0, "latest": None}
+    open_ = [{"cs": cs, "label": label(cs)} for cs in recent if cs.state in credentials.OPEN_STATES]
+    done = [cs for cs in recent if cs.state not in credentials.OPEN_STATES]
+    latest = {"cs": done[0], "label": label(done[0])} if done else None
+    return {"open": open_, "recent": len(done), "latest": latest}
 
 
 def _monitoring_context() -> dict:

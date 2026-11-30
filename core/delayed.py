@@ -35,6 +35,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from core import policy
+from core.locks import lock
 
 logger = logging.getLogger(__name__)
 
@@ -275,8 +276,12 @@ def propose(
 
 
 def _event(action, kind, actor, *, note: str = "", alone: bool = False):
-    from core.models import DelayedActionEvent
+    from core.models import DelayedAction, DelayedActionEvent
 
+    # Every event on an action under the action's advisory lock (it is
+    # append-only, so never a row lock): agreeing, cancelling and applying
+    # the same action take turns (core.locks).
+    lock(DelayedAction, action.pk)
     return DelayedActionEvent.objects.create(
         action=action,
         kind=kind,
@@ -394,7 +399,8 @@ def apply_due(now=None) -> int:
             with transaction.atomic():
                 from core.models import DelayedAction
 
-                DelayedAction.objects.select_for_update().filter(pk=action.pk).exists()
+                # Append-only: an advisory lock, never a row lock (core.locks).
+                lock(DelayedAction, action.pk)
                 if state(action, list(action.events.all())).state != WAITING:
                     continue
                 _apply(action)

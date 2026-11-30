@@ -197,9 +197,9 @@ def test_restart_the_server_now_and_tonight(client, admin, mailoutbox):
     task = HostTask.objects.get()
     assert task.state == "scheduled" and task.run_after > timezone.now()
     # Scheduled tonight: other tasks still run, and the health check is quiet.
-    host_tasks.request_task(admin, "backup")
+    host_tasks.request_task(admin, "health_check")
     assert health._reboot_required()[0] is True
-    HostTask.objects.filter(kind="backup").update(state="succeeded")
+    HostTask.objects.filter(kind="health_check").update(state="succeeded")
     client.post(url, {"action": "cancel"})
     task.refresh_from_db()
     assert task.state == "refused" and task.summary == "Cancelled."
@@ -210,7 +210,7 @@ def test_restart_the_server_now_and_tonight(client, admin, mailoutbox):
 
 
 def test_never_while_another_task_runs(client, admin):
-    host_tasks.request_task(admin, "backup")
+    host_tasks.request_task(admin, "health_check")
     _mfa(client, admin)
     client.post(reverse("server_reboot"), {"when": "now", "confirm": "RESTART"})
     assert not HostTask.objects.filter(kind="reboot_server").exists()

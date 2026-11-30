@@ -82,6 +82,8 @@ urlpatterns = [
     path("ops/tasks/restart-server/", ops_views.server_reboot, name="server_reboot"),
     # D137: the quarterly disaster recovery test, and Run one now.
     path("ops/tasks/dr-test/", ops_views.dr_test_page, name="dr_test"),
+    # 0.52.0: Back up now (the scheduled backup, started by a sysadmin).
+    path("ops/tasks/back-up-now/", ops_views.backup_now_page, name="backup_now"),
     path("ops/timeline/", ops_timeline, name="ops_timeline"),
     # Security level (D111) and initial setup mode (D112).
     path("settings/security/", security_level_page, name="security_level"),

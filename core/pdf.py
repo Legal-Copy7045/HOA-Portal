@@ -134,18 +134,229 @@ class LogoBlock:
         return min(self.height_pt * self.width_px / self.height_px, 260.0)
 
 
-def logo_paragraphs(height_pt: float = 40.0) -> list:
-    """[("logo", LogoBlock)] for the association's logo, or [] when there is no
-    PNG logo (the paragraphs then simply start with the name)."""
+_VECTOR_OPS = {
+    "q": 0, "Q": 0, "cm": 6, "rg": 3, "RG": 3, "w": 1, "J": 1, "j": 1, "M": 1,
+    "m": 2, "l": 2, "c": 6, "h": 0, "f": 0, "f*": 0, "S": 0, "B": 0, "B*": 0, "gs": 2,
+}  # fmt: skip
+
+
+def _finite(value) -> bool:
+    return type(value) in (int, float) and value == value and abs(value) < 1e9
+
+
+@dataclass(frozen=True)
+class VectorLogo:
+    """The association's SVG logo as drawing steps (``core.pdf_svg``): each a
+    tuple of an operator from a fixed list and real numbers, or ("text",
+    bold, size, x, y, anchor, words) whose words are escaped like any other
+    text. ``view`` is the SVG's viewBox (x, y, width, height). Nothing but
+    numbers and escaped text reaches the PDF."""
+
+    view: tuple
+    steps: tuple
+
+    def __post_init__(self):
+        if len(self.view) != 4 or not all(_finite(v) for v in self.view):
+            raise ValueError("A vector logo's view is four numbers.")
+        if self.view[2] <= 0 or self.view[3] <= 0:
+            raise ValueError("A vector logo has a size.")
+        depth = 0
+        for step in self.steps:
+            if not isinstance(step, tuple) or not step:
+                raise ValueError("A vector logo's steps are tuples.")
+            op, args = step[0], step[1:]
+            if op == "text":
+                ok = (
+                    len(args) == 6
+                    and type(args[0]) is bool
+                    and all(_finite(v) for v in args[1:5])
+                    and isinstance(args[5], str)
+                )
+                if not ok:
+                    raise ValueError("A vector logo's text step is malformed.")
+                continue
+            if op not in _VECTOR_OPS or len(args) != _VECTOR_OPS[op]:
+                raise ValueError(f"Unknown vector logo step {op!r}.")
+            if not all(_finite(v) for v in args):
+                raise ValueError("A vector logo's steps take real numbers.")
+            if op == "gs" and not all(0 <= v <= 1 for v in args):
+                raise ValueError("Opacity is 0 to 1.")
+            depth += {"q": 1, "Q": -1}.get(op, 0)
+            if depth < 0:
+                raise ValueError("A vector logo's steps are unbalanced.")
+        if depth:
+            raise ValueError("A vector logo's steps are unbalanced.")
+
+
+# The letterhead (0.52.0): the logo about 14 mm high, left of the association's
+# name on one line and vertically centred on it; no logo, just the name.
+LETTERHEAD_PT = 14 / 25.4 * 72  # 14 mm
+LETTERHEAD_NAME_PT = 15
+_LOGO_GAP = 10
+_LOGO_MAX_W = 160.0
+_CAP_HEIGHT = 0.718  # Helvetica-Bold's capital height, as a share of the size
+
+
+@dataclass(frozen=True)
+class Letterhead:
+    """What ``letterhead()`` returns as the payload of a "letterhead"
+    paragraph (or ``PlacedLetterhead`` item): the name (escaped when drawn),
+    the logo if there is one (vector or pixels) and its height."""
+
+    name: str
+    logo: LogoBlock | VectorLogo | None = None
+    height_pt: float = LETTERHEAD_PT
+    name_pt: float = LETTERHEAD_NAME_PT
+
+    def __post_init__(self):
+        if not isinstance(self.name, str):
+            raise TypeError("A letterhead's name is a string.")
+        if self.logo is not None and not isinstance(self.logo, (LogoBlock, VectorLogo)):
+            raise TypeError("A letterhead's logo is a LogoBlock or a VectorLogo.")
+        _number(self.height_pt, 8, 120, "Letterhead height")
+        _number(self.name_pt, 6, 36, "Letterhead name size")
+
+    def logo_size(self) -> tuple[float, float]:
+        """(width, height) the logo is drawn at: ``height_pt`` high unless that
+        would make it wider than ``_LOGO_MAX_W``; (0, 0) without a logo."""
+        if self.logo is None:
+            return 0.0, 0.0
+        if isinstance(self.logo, VectorLogo):
+            w, h = self.logo.view[2], self.logo.view[3]
+        else:
+            w, h = self.logo.width_px, self.logo.height_px
+        scale = min(self.height_pt / h, _LOGO_MAX_W / w)
+        return w * scale, h * scale
+
+    @property
+    def height(self) -> float:
+        """The block's height: the logo's, or the name's line without one."""
+        if self.logo is None:
+            return round(self.name_pt * 1.35, 2)
+        return self.height_pt
+
+
+def letterhead(name: str, *, height_pt: float = LETTERHEAD_PT, name_pt: float = LETTERHEAD_NAME_PT):
+    """The one letterhead every PDF starts with: [("letterhead", Letterhead)].
+
+    The logo comes from ``community.branding.pdf_logo()`` (D126's sanitising
+    rules): an SVG logo as vector drawing steps, any other as its stored
+    full-resolution pixels (scaled down only, never up). A logo that already
+    contains the name prints without the name beside it; no logo, the name only."""
     from community import branding
 
-    pixels = branding.logo_pixels(max_px=512)
-    if pixels is None:
-        return []
-    width, height, rgb, alpha = pixels
-    if set(alpha) == {255}:
-        alpha = None  # fully opaque: no alpha channel needed
-    return [("logo", LogoBlock(width, height, rgb, alpha, height_pt))]
+    found = branding.pdf_logo()
+    logo = None
+    show_name = True
+    if found is not None:
+        kind, payload, includes_name = found
+        if kind == "svg":
+            from core import pdf_svg
+
+            try:
+                view, steps = pdf_svg.svg_steps(payload)
+                logo = VectorLogo(view, steps) if steps else None
+            except ValueError:
+                logo = None
+            if logo is None:
+                raster = branding.logo_pixels(max_px=1024)
+                payload = raster
+                kind = "png" if raster else ""
+        if kind == "png" and payload is not None:
+            width, height, rgb, alpha = payload
+            if set(alpha) == {255}:
+                alpha = None  # fully opaque: no alpha channel needed
+            logo = LogoBlock(width, height, rgb, alpha, min(max(height_pt, 8), 120))
+        show_name = logo is None or not includes_name
+    block = Letterhead(name if show_name else "", logo, height_pt, name_pt)
+    return [("letterhead", block)]
+
+
+def _fit_name(block: Letterhead, width: float) -> tuple[str, float]:
+    """The name and the size it prints at: shrunk to fit beside the logo, down
+    to 9 points, then cut."""
+    name = safe_text(block.name)
+    size = block.name_pt
+    while size > 9 and text_width(name, size, True) > width:
+        size -= 0.5
+    return fit_text(name, size, width, True), size
+
+
+def _vector_ops(logo: VectorLogo, x: float, bottom: float, w: float, h: float) -> list[str]:
+    vx, vy, vw, _vh = logo.view
+    s = w / vw
+    ops = ["q", f"{_num(s)} 0 0 {_num(-s)} {_num(x - vx * s)} {_num(bottom + h + vy * s)} cm"]
+    for step in logo.steps:
+        op, args = step[0], step[1:]
+        if op == "text":
+            bold, size, tx, ty, anchor, words = args
+            words = safe_text(words)
+            tx -= text_width(words, size, bold) * anchor
+            ops += ["BT", f"{'/F2' if bold else '/F1'} {_num(size)} Tf"]
+            ops += [f"1 0 0 -1 {_num(tx)} {_num(ty)} Tm", f"({_escape(words)}) Tj", "ET"]
+        elif op == "gs":
+            ops.append(f"/{_alpha_name(*args)} gs")
+        else:
+            ops.append(" ".join([*(_vnum(v) for v in args), op]))
+    return [*ops, "Q"]
+
+
+def _vnum(x: float) -> str:
+    return f"{x:.4f}".rstrip("0").rstrip(".") or "0"
+
+
+def _alpha_name(fill: float, stroke: float) -> str:
+    return f"Ga{round(fill * 100)}s{round(stroke * 100)}"
+
+
+def _letterhead_ops(
+    block: Letterhead, x: float, bottom: float, width: float, image: str = "/Im1"
+) -> list[str]:
+    """The logo at (x, bottom), the name to its right, centred on the logo."""
+    lw, lh = block.logo_size()
+    ops: list[str] = []
+    if isinstance(block.logo, VectorLogo):
+        ops += _vector_ops(block.logo, x, bottom + (block.height - lh) / 2, lw, lh)
+    elif isinstance(block.logo, LogoBlock):
+        y = bottom + (block.height - lh) / 2
+        ops += ["q", f"{_num(lw)} 0 0 {_num(lh)} {_num(x)} {_num(y)} cm", f"{image} Do", "Q"]
+    if block.name:
+        tx = x + (lw + _LOGO_GAP if block.logo is not None else 0)
+        name, size = _fit_name(block, max(width - (tx - x), 40))
+        base = bottom + block.height / 2 - _CAP_HEIGHT * size / 2
+        ops += ["BT", f"/F2 {_num(size)} Tf", f"{_num(tx)} {_num(base)} Td"]
+        ops += [f"({_escape(name)}) Tj", "ET"]
+    return ops
+
+
+@dataclass(frozen=True)
+class PlacedLetterhead:
+    """A ``Letterhead`` at a fixed place (``render_placed``): its bottom-left
+    corner at (x, y) points from the page's bottom-left, ``width`` wide."""
+
+    x: float
+    y: float
+    block: Letterhead
+    width: float = PAGE_W - 2 * MARGIN
+
+    def __post_init__(self):
+        _real(self.x, "x")
+        _real(self.y, "y")
+        _real(self.width, "width")
+        if not isinstance(self.block, Letterhead):
+            raise TypeError("A placed letterhead takes a Letterhead.")
+
+
+def _resources(blocks: list[Letterhead]) -> tuple[list[LogoBlock], set[tuple[float, float]]]:
+    """The pictures and opacities the letterheads need, each once."""
+    images: list[LogoBlock] = []
+    alphas: set[tuple[float, float]] = set()
+    for block in blocks:
+        if isinstance(block.logo, LogoBlock) and block.logo not in images:
+            images.append(block.logo)
+        elif isinstance(block.logo, VectorLogo):
+            alphas |= {(s[1], s[2]) for s in block.logo.steps if s[0] == "gs"}
+    return images, alphas
 
 
 def _wrap_chars(style: str, width: float) -> int:
@@ -182,9 +393,9 @@ def _lines(paragraphs: list, width: float = PAGE_W - 2 * MARGIN) -> list[tuple[s
                 raise TypeError("A qr paragraph takes a QrBlock.")
             out.append((style, text))
             continue
-        if style == "logo":
-            if not isinstance(text, LogoBlock):
-                raise TypeError("A logo paragraph takes a LogoBlock.")
+        if style == "letterhead":
+            if not isinstance(text, Letterhead):
+                raise TypeError("A letterhead paragraph takes a Letterhead (pdf.letterhead).")
             out.append((style, text))
             continue
         if text is None:
@@ -225,8 +436,8 @@ def _caption(block: QrBlock, width: float) -> list[str]:
 
 
 def _height(style: str, payload, width: float) -> float:
-    if style == "logo":
-        return payload.height_pt + 8
+    if style == "letterhead":
+        return payload.height + 6
     if style == "qr":
         lines = len(_caption(payload, width))
         return max(payload.side, lines * _CAPTION_LEADING + 4) + 8
@@ -311,10 +522,11 @@ def _layout(items: list, margin: float) -> list[list[tuple[str, object, float]]]
     return pages
 
 
-def _page_ops(lines: list, margin: float, open_box: float | None):
+def _page_ops(lines: list, margin: float, open_box: float | None, images: dict | None = None):
     """Content stream operators for one page; returns (ops, box still open
     at the page end: its top y on the next page, else None)."""
     width = PAGE_W - 2 * margin
+    images = images or {}
     background: list[str] = []
     ops: list[str] = []
 
@@ -339,14 +551,9 @@ def _page_ops(lines: list, margin: float, open_box: float | None):
             ops += [f"{_num(margin + width + 8)} {_num(y + 5)} l", "S", "Q"]
         elif style == "qr":
             ops += _qr_ops(payload, margin, y + _height(style, payload, width) - 3, width)
-        elif style == "logo":
-            ops += [
-                "q",
-                f"{_num(payload.width_pt)} 0 0 {_num(payload.height_pt)} "
-                f"{_num(margin)} {_num(y + 4)} cm",
-                "/Im1 Do",
-                "Q",
-            ]
+        elif style == "letterhead":
+            image = images.get(id(payload.logo), "/Im1")
+            ops += _letterhead_ops(payload, margin, y + 2, width, image)
         elif style == "gap":
             continue
         elif payload or style in _TEXT:
@@ -357,18 +564,17 @@ def _page_ops(lines: list, margin: float, open_box: float | None):
     return background + ops, None
 
 
-def page_count(paragraphs: list, *, margin: float = MARGIN, logo_pt: float | None = None) -> int:
-    """How many pages ``paragraphs`` take (to choose a layout before rendering);
-    ``logo_pt`` counts the logo ``render`` will put on top."""
-    paragraphs = _with_logo(paragraphs, logo_pt)
+def page_count(paragraphs: list, *, margin: float = MARGIN) -> int:
+    """How many pages ``paragraphs`` take (to choose a layout before rendering)."""
     return len(_layout(_lines(paragraphs, PAGE_W - 2 * margin), margin))
 
 
-def _with_logo(paragraphs: list, logo_pt: float | None) -> list:
-    """The logo (D126) in front of ``paragraphs`` when asked for and the
-    association has a PNG logo. It is added here, at render time, so the
-    paragraph lists callers build and test stay text only."""
-    return [*logo_paragraphs(logo_pt), *paragraphs] if logo_pt else paragraphs
+def _image_names(images: list[LogoBlock], blocks: list[Letterhead]) -> dict:
+    names = {}
+    for block in blocks:
+        if isinstance(block.logo, LogoBlock):
+            names[id(block.logo)] = f"/Im{images.index(block.logo) + 1}"
+    return names
 
 
 def render(
@@ -376,7 +582,6 @@ def render(
     *,
     title: str = "Letter",
     margin: float = MARGIN,
-    logo_pt: float | None = None,
 ) -> bytes:
     """paragraphs: [(style, text), ...] -> PDF bytes.
 
@@ -389,17 +594,19 @@ def render(
     table rows); shapes "gap", "rule", "cut" (dashed tear-off line),
     "box_start" / "box_end" (a shaded box around the lines between),
     "bottom" (what follows ends at the foot of the page) and "qr" with a
-    ``QrBlock`` instead of text. ``logo_pt`` puts the association's logo on
-    top, that many points high (D126; nothing when it has no PNG logo)."""
-    items = _lines(_with_logo(paragraphs, logo_pt), PAGE_W - 2 * margin)
+    ``QrBlock`` instead of text. "letterhead" takes what ``letterhead()``
+    returns: the association's logo and name on one line (D126, 0.52.0)."""
+    items = _lines(paragraphs, PAGE_W - 2 * margin)
+    blocks = [p for s, p in items if s == "letterhead"]
+    images, alphas = _resources(blocks)
+    names = _image_names(images, blocks)
     pages = _layout(items, margin)
     streams = []
     open_box = None
     for page_lines in pages:
-        ops, open_box = _page_ops(page_lines, margin, open_box)
+        ops, open_box = _page_ops(page_lines, margin, open_box, names)
         streams.append(ops)
-    logo = next((p for s, p in items if s == "logo"), None)
-    return _document(streams, PAGE_W, PAGE_H, title, logo=logo)
+    return _document(streams, PAGE_W, PAGE_H, title, images=images, alphas=alphas)
 
 
 def _document(
@@ -407,10 +614,12 @@ def _document(
     width: float,
     height: float,
     title: str,
-    logo: LogoBlock | None = None,
+    images: list[LogoBlock] | None = None,
+    alphas: set | None = None,
 ) -> bytes:
     """Assemble pages (each a list of content-stream operators) into a PDF.
-    ``logo`` is drawn by the operators as ``/Im1``."""
+    ``images`` are drawn by the operators as ``/Im1``, ``/Im2``...; ``alphas``
+    are the (fill, stroke) opacities a vector logo sets with ``gs``."""
     objects: list[bytes] = []
 
     def add(obj: bytes) -> int:
@@ -426,7 +635,8 @@ def _document(
         b"<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold /Encoding /WinAnsiEncoding >>"
     )
     xobjects = ""
-    if logo is not None:
+    names = []
+    for n, logo in enumerate(images or [], start=1):
         smask = ""
         if logo.alpha is not None:
             alpha = zlib.compress(logo.alpha)
@@ -434,7 +644,7 @@ def _document(
                 (
                     f"<< /Type /XObject /Subtype /Image /Width {logo.width_px} "
                     f"/Height {logo.height_px} /ColorSpace /DeviceGray /BitsPerComponent 8 "
-                    f"/Filter /FlateDecode /Length {len(alpha)} >>\nstream\n"
+                    f"/Interpolate true /Filter /FlateDecode /Length {len(alpha)} >>\nstream\n"
                 ).encode()
                 + alpha
                 + b"\nendstream"
@@ -445,12 +655,23 @@ def _document(
             (
                 f"<< /Type /XObject /Subtype /Image /Width {logo.width_px} "
                 f"/Height {logo.height_px} /ColorSpace /DeviceRGB /BitsPerComponent 8 "
-                f"/Filter /FlateDecode{smask} /Length {len(pixels)} >>\nstream\n"
+                f"/Interpolate true /Filter /FlateDecode{smask} /Length {len(pixels)} >>\nstream\n"
             ).encode()
             + pixels
             + b"\nendstream"
         )
-        xobjects = f" /XObject << /Im1 {image} 0 R >>"
+        names.append(f"/Im{n} {image} 0 R")
+    if names:
+        xobjects = f" /XObject << {' '.join(names)} >>"
+    for fill, stroke in sorted(alphas or ()):
+        if not (_finite(fill) and _finite(stroke) and 0 <= fill <= 1 and 0 <= stroke <= 1):
+            raise ValueError("Opacity is 0 to 1.")
+    states = " ".join(
+        f"/{_alpha_name(f, s)} << /Type /ExtGState /ca {_num(f)} /CA {_num(s)} >>"
+        for f, s in sorted(alphas or ())
+    )
+    if states:
+        xobjects += f" /ExtGState << {states} >>"
     pages_id = len(objects) + 1 + 2 * len(streams)  # placeholder index after content+page objs
     page_ids = []
     box = f"[0 0 {_num(width)} {_num(height)}]"
@@ -729,10 +950,13 @@ def _bars_ops(item: Bars) -> list[str]:
     return [*ops, "f", "Q"]
 
 
-def _placed_ops(items, width: float, height: float) -> list[str]:
+def _placed_ops(items, width: float, height: float, images: dict | None = None) -> list[str]:
     ops: list[str] = []
     for item in items:
-        if isinstance(item, Text):
+        if isinstance(item, PlacedLetterhead):
+            image = (images or {}).get(id(item.block.logo), "/Im1")
+            ops += _letterhead_ops(item.block, item.x, item.y, item.width, image)
+        elif isinstance(item, Text):
             text = safe_text(item.text)
             if not text:
                 continue
@@ -766,7 +990,8 @@ def _placed_ops(items, width: float, height: float) -> list[str]:
             ops += [f"{_num(item.x)} {_num(height - item.y)} Td", f"({_escape(text)}) Tj", "ET"]
         else:
             raise TypeError(
-                "A placed page holds Text, Line, Rect, Bars, Placed and Stroke items only."
+                "A placed page holds Text, Line, Rect, Bars, Placed, Stroke and "
+                "PlacedLetterhead items only."
             )
     return ops
 
@@ -781,8 +1006,11 @@ def render_placed(
     _real(height, "height")
     if not (72 <= width <= 1224 and 72 <= height <= 1224):
         raise ValueError("Unsupported page size.")
-    streams = [_placed_ops(items, width, height) for items in (pages or [[]])]
-    return _document(streams, width, height, title)
+    blocks = [i.block for page in pages or [] for i in page if isinstance(i, PlacedLetterhead)]
+    images, alphas = _resources(blocks)
+    names = _image_names(images, blocks)
+    streams = [_placed_ops(items, width, height, names) for items in (pages or [[]])]
+    return _document(streams, width, height, title, images=images, alphas=alphas)
 
 
 def render_positioned(pages: list, *, title: str = "Document") -> bytes:

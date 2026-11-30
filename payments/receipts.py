@@ -52,7 +52,7 @@ def receipt_pdf(payment) -> bytes:
     profile = CommunityProfile.get()
     lot = payment.lot
     paras = [
-        ("heading", profile.legal_name),
+        *pdf.letterhead(profile.legal_name),
         ("normal", ""),
         ("heading", "PAYMENT RECEIPT"),
         ("normal", lot.label),

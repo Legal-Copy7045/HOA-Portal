@@ -246,8 +246,14 @@ def validate(service_key: str, values: dict, *, merged: dict) -> list[str]:
         problems += _simplefin_format(sfin)
     problems += _d136_problems(service_key, values, merged)
     model = values.get("GEMINI_MODEL")
-    if model and not re.match(r"^[a-z0-9][a-z0-9.-]{1,79}$", model):
-        problems.append("The model name may use lower-case letters, digits, dots and dashes.")
+    if model:
+        from core import ai
+
+        if not ai.valid_model(model):
+            problems.append(
+                "The model id may use only letters, digits, dots, dashes and underscores "
+                "(at most 64, starting with a letter or digit), e.g. gemini-flash-lite-latest."
+            )
     return problems
 
 
@@ -515,6 +521,28 @@ def _ai() -> TestResult:
     except ai.AIError as exc:
         return failed("refused", str(exc))
     return passed("Gemini accepted the key; nothing was sent to it.")
+
+
+def _ai_model() -> TestResult:
+    """The new model, asked for with the saved key (0.52.0): nothing is sent."""
+    from core import ai
+
+    if not ai.api_key():
+        return failed(
+            "no_key", "Save the Gemini key first: a new model is tested with the saved key."
+        )
+    model = ai.current_model()
+    try:
+        ai.ping()
+    except ai.AIError as exc:
+        if exc.status == 404:
+            return failed(
+                "model_not_found",
+                f"Gemini has no model called \u201c{model}\u201d (it may be misspelt or "
+                "retired), so it was not saved. Check the model id in Google AI Studio.",
+            )
+        return failed("refused", str(exc))
+    return passed(f"Gemini knows the model \u201c{model}\u201d and accepted the saved key.")
 
 
 def _vendor_key() -> TestResult:
@@ -896,6 +924,7 @@ TESTERS = {
     "simplefin": _simplefin,
     "bounce": _bounce,
     "ai": _ai,
+    "ai_model": _ai_model,
     "vendor_key": _vendor_key,
     "esign_seal": _esign_seal,
 }

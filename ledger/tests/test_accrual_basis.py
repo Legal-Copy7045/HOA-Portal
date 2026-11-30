@@ -498,7 +498,7 @@ def test_accrual_is_the_default_official_basis_and_the_other_is_supplementary(w)
     rows = statements.csv_rows(cash)
     assert rows[1] == ["Basis", "Modified cash basis", "supplementary"]
     assert any(basis.SUPPLEMENTARY in " ".join(r) for r in rows)
-    lines = " ".join(t for _k, t in statements.pdf_paragraphs(cash))
+    lines = " ".join(getattr(t, "name", t) for _k, t in statements.pdf_paragraphs(cash))
     assert basis.SUPPLEMENTARY in lines
     # The tax worksheet states its basis and sends the method question to the preparer.
     t = s["tax"]

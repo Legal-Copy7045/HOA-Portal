@@ -97,6 +97,7 @@ def historic_upload(request, pk):
         "can_map": policy.can(request.user, "historic.map"),
         "can_upload": policy.can(request.user, "historic.upload"),
         "can_note": policy.can(request.user, "historic.note"),
+        "start_from_history": False,
     }
     if context["scan_ok"]:
         try:
@@ -113,6 +114,10 @@ def historic_upload(request, pk):
                 funds=hpkg.FUNDS,
                 summary=view.difference_summary,
             )
+            if view.batch is not None and policy.can(request.user, "books.start_from_history"):
+                from ledger.books import start_history
+
+                context["start_from_history"] = start_history.offered()
     return render(request, "ledger/historic/upload.html", context)
 
 

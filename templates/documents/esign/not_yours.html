@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Signing link · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="page-head"><div><h1>This signing link isn't for you</h1><p class="subtitle">It belongs to another signature, or to another login. Nobody can sign for someone else.</p></div></div>
+  <section class="card" data-testid="esign-not-yours">
+    {% if waiting %}<h2>Waiting for your signature</h2>
+      <ul class="list">{% for i in waiting %}<li><div class="grow"><div class="title"><a href="{{ i.url }}">{{ i.title }}</a></div><div class="small muted">{{ i.detail }}</div></div></li>{% endfor %}</ul>
+    {% else %}<p>Nothing is waiting for your signature right now.</p>{% endif %}
+    <p class="small muted">If you have more than one login, sign in with the one the email was sent to. An older email may point to a document that was replaced: use the newest one, or My items.</p>
+    <div class="form-actions"><a class="btn secondary" href="{% url 'my_items' %}">My items</a></div>
+  </section>
+{% endblock %}

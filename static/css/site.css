@@ -140,6 +140,9 @@ a.title:hover { color: var(--green-700); text-decoration: underline; }
 .tiles a.tile:hover, .tiles a.finance-card:hover { border-color: #b9d3c4; }
 .tiles .tile strong, .tiles .finance-card strong { display: block; }
 .tiles .tile span, .tiles .finance-card span { color: var(--muted); font-size: .87rem; }
+/* Help: the topic tiles keep the page's card gap below them (owner, 0.52.0). */
+.help-topics { margin-bottom: 1rem; }
+.help-topics .tiles { gap: 1rem; }
 
 /* ---------- Buttons ---------- */
 .btn, :where(button[type=submit]:not(.link)), input[type=submit], button.primary, button.secondary, button.danger {
@@ -226,6 +229,14 @@ input[type=file] { font: inherit; font-size: 1rem; padding: .45rem; border: 1px 
 .card > .grid:not(:first-child) { margin-top: 1rem; }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1rem; }
 .form-grid .field.wide { grid-column: 1 / -1; }
+/* A note under a two-column form takes the whole row (Backup schedule, owner 0.52.0). */
+.form-grid > .form-note, .form-grid > .errorlist, .form-grid > .alert { grid-column: 1 / -1; }
+/* A group of fields in a two-column form: one column, its legend like a section's; the
+   counts inside sit three in a row (Backup schedule: Keep on the server / Keep off-site). */
+.form-grid > fieldset { min-width: 0; margin: 0 0 1rem; }
+.form-grid > fieldset > legend { font-weight: 700; font-size: 1rem; padding: 0; margin-bottom: .4rem; color: var(--ink); }
+.keep-counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 .75rem; }
+.keep-counts .field { margin-bottom: 0; }
 fieldset { border: 0; padding: 0; margin: 0; }
 .inline-fields { display: flex; flex-wrap: wrap; gap: .5rem; align-items: flex-end; }
 .inline-fields input, .inline-fields select { width: auto; }
@@ -856,6 +867,8 @@ details.row-more > p { margin: .4rem 0 .2rem; }
    about 10:1; dark: #e7defd on #2e2350 about 11:1. */
 :root { --board: #5b3fa0; --board-ink: #3f2a78; --board-bg: #efe9fb; --board-line: #b9a6ea; --board-nav: #d9ccff; }
 .board-page { border-top: 4px solid var(--board); }
+/* In Board Mode the full-width mode bar already marks the page: one line, not two (owner, 0.52.0). */
+[data-ui-mode="board"] .board-page { border-top: 0; }
 .board-strip { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; margin: 0 0 1rem; padding: .35rem .7rem; border-left: 4px solid var(--board); background: var(--board-bg); color: var(--board-ink); border-radius: var(--radius-sm); font-size: .87rem; }
 .board-badge { display: inline-block; background: var(--board); color: #fff; font-size: .74rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: .05rem .5rem; border-radius: 99px; line-height: 1.6; }
 .board-badge-head { margin: 0 0 .3rem; }
@@ -1002,9 +1015,26 @@ details.more-items > summary { display: inline-flex; align-items: center; min-he
 }
 
 /* Budgets page (0.49.0): one tile per fiscal year; tiles stack on a phone. */
-.budget-tile dl.facts { display: grid; grid-template-columns: 1fr auto; gap: .25rem 1rem; margin: .5rem 0 1rem; }
-.budget-tile dl.facts div { display: contents; }
-.budget-tile dl.facts dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.budget-tiles { align-items: stretch; }
+.budget-tiles .budget-tile, .budget-tile { display: flex; flex-direction: column; gap: .8rem; margin: 0; min-width: 0; }
+.budget-tile .bt-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+.budget-tile .bt-title h2 { margin: 0; }
+.budget-tile .bt-body { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; gap: .6rem; min-width: 0; }
+.budget-tile .bt-figures { display: grid; grid-template-columns: 1fr auto; gap: .35rem 1rem; margin: 0; }
+.budget-tile .bt-figures div { display: contents; }
+.budget-tile .bt-figures dt { color: var(--ink-2); }
+.budget-tile .bt-figures dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.budget-tile .bt-figures .bt-total > * { border-top: 1px solid var(--line); padding-top: .4rem; font-weight: 700; color: var(--ink); }
+.budget-tile .bt-figures .bt-total ~ .bt-total > * { border-top: 0; padding-top: 0; }
+.budget-tile .bt-figures .bt-negative dd { color: var(--warning); }
+.budget-tile .bt-hint { margin: 0; }
+.budget-tile .bt-actions { margin-top: auto; padding-top: .2rem; row-gap: .5rem; }
+.budget-tile .bt-actions form { margin: 0; }
+.budget-tile .empty { padding: 1rem .5rem; }
+@media (max-width: 640px) {
+  .budget-tile .bt-actions { flex-direction: column; align-items: stretch; }
+  .budget-tile .bt-actions .btn, .budget-tile .bt-actions button { width: 100%; justify-content: center; text-align: center; white-space: normal; }
+}
 .month-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr)); gap: .25rem .5rem; }
 
 /* Homeowner Mode / Board Mode switch (D116). A two-segment radio group at the top
@@ -1172,3 +1202,131 @@ svg.chart { display: block; width: 100%; height: auto; margin: .25rem 0 .75rem; 
 .photo-add summary { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; }
 .photo-wait { display: inline-flex; align-items: center; min-height: 44px; }
 .vendor-review-guidelines li { overflow-wrap: anywhere; }
+
+/* Facts sheet (owner, 2026-11-29): each figure is a standard .field (label, box and "Leave out"
+   share one left edge, no definition-list indent), and the three buttons sit in one .form-actions row
+   with the standard gap; on a phone they stack full width, 44px tall. */
+.facts-field .choice { margin-top: .4rem; }
+@media (max-width: 640px) {
+  .facts-actions { flex-direction: column; align-items: stretch; }
+  .facts-actions button { width: 100%; min-height: 44px; justify-content: center; }
+}
+
+/* New mailing (owner's report): Preview and Prepare mailing sit in one row like
+   other forms; full width only on a phone. */
+@media (max-width: 640px) {
+  .mail-compose .form-actions button { width: 100%; justify-content: center; }
+}
+  last: ""
+/* Budget grid (owner, 2026-11-29: "can we get rid of the scroll bars"; ledger/budget_grid.py).
+   One row per line: a month cell is its plan, with the actual under it. The grid's box is a
+   container: twelve months show where they fit (the bg-need-N class is the width they need,
+   from the amounts' length), quarters below that, and a stack-sm card per row on a phone. */
+.bgrid { container: bgrid / inline-size; }
+.bg-table { table-layout: auto; }
+table.dense.bg-table th, table.dense.bg-table td { padding: .35rem .18rem; font-size: .74rem; }
+table.dense.bg-table td.bg-total { font-size: .78rem; padding-left: .45rem; }
+table.dense.bg-table th:first-child, table.dense.bg-table td:first-child { padding-left: .6rem; }
+table.dense.bg-table th:last-child, table.dense.bg-table td:last-child { padding-right: .6rem; }
+.bg-table thead th { letter-spacing: 0; font-size: .7rem; }
+.bg-table .bg-name { min-width: 5.5rem; white-space: normal; overflow-wrap: anywhere; font-weight: 600; }
+.bg-kind { display: block; color: var(--muted); font-size: .75rem; font-weight: 400; }
+.bg-cell .bg-planned, .bg-cell .bg-actual, .bg-total .bg-planned, .bg-actual-total { display: block; }
+.bg-cell .bg-actual { color: var(--muted); font-size: .7rem; }
+.bg-span { display: block; font-weight: 400; text-transform: none; }
+.bg-table .q, .bg-note { display: none; }
+@container bgrid (max-width: 39.99rem) { .bg-need-40 .m { display: none; } .bg-need-40 .q { display: table-cell; } .bg-need-40 > .bg-note { display: block; } }
+@container bgrid (max-width: 40.99rem) { .bg-need-41 .m { display: none; } .bg-need-41 .q { display: table-cell; } .bg-need-41 > .bg-note { display: block; } }
+@container bgrid (max-width: 41.99rem) { .bg-need-42 .m { display: none; } .bg-need-42 .q { display: table-cell; } .bg-need-42 > .bg-note { display: block; } }
+@container bgrid (max-width: 42.99rem) { .bg-need-43 .m { display: none; } .bg-need-43 .q { display: table-cell; } .bg-need-43 > .bg-note { display: block; } }
+@container bgrid (max-width: 43.99rem) { .bg-need-44 .m { display: none; } .bg-need-44 .q { display: table-cell; } .bg-need-44 > .bg-note { display: block; } }
+@container bgrid (max-width: 44.99rem) { .bg-need-45 .m { display: none; } .bg-need-45 .q { display: table-cell; } .bg-need-45 > .bg-note { display: block; } }
+@container bgrid (max-width: 45.99rem) { .bg-need-46 .m { display: none; } .bg-need-46 .q { display: table-cell; } .bg-need-46 > .bg-note { display: block; } }
+@container bgrid (max-width: 46.99rem) { .bg-need-47 .m { display: none; } .bg-need-47 .q { display: table-cell; } .bg-need-47 > .bg-note { display: block; } }
+@container bgrid (max-width: 47.99rem) { .bg-need-48 .m { display: none; } .bg-need-48 .q { display: table-cell; } .bg-need-48 > .bg-note { display: block; } }
+@container bgrid (max-width: 48.99rem) { .bg-need-49 .m { display: none; } .bg-need-49 .q { display: table-cell; } .bg-need-49 > .bg-note { display: block; } }
+@container bgrid (max-width: 49.99rem) { .bg-need-50 .m { display: none; } .bg-need-50 .q { display: table-cell; } .bg-need-50 > .bg-note { display: block; } }
+@container bgrid (max-width: 50.99rem) { .bg-need-51 .m { display: none; } .bg-need-51 .q { display: table-cell; } .bg-need-51 > .bg-note { display: block; } }
+@container bgrid (max-width: 51.99rem) { .bg-need-52 .m { display: none; } .bg-need-52 .q { display: table-cell; } .bg-need-52 > .bg-note { display: block; } }
+@container bgrid (max-width: 52.99rem) { .bg-need-53 .m { display: none; } .bg-need-53 .q { display: table-cell; } .bg-need-53 > .bg-note { display: block; } }
+@container bgrid (max-width: 53.99rem) { .bg-need-54 .m { display: none; } .bg-need-54 .q { display: table-cell; } .bg-need-54 > .bg-note { display: block; } }
+@container bgrid (max-width: 54.99rem) { .bg-need-55 .m { display: none; } .bg-need-55 .q { display: table-cell; } .bg-need-55 > .bg-note { display: block; } }
+@container bgrid (max-width: 55.99rem) { .bg-need-56 .m { display: none; } .bg-need-56 .q { display: table-cell; } .bg-need-56 > .bg-note { display: block; } }
+@container bgrid (max-width: 56.99rem) { .bg-need-57 .m { display: none; } .bg-need-57 .q { display: table-cell; } .bg-need-57 > .bg-note { display: block; } }
+@container bgrid (max-width: 57.99rem) { .bg-need-58 .m { display: none; } .bg-need-58 .q { display: table-cell; } .bg-need-58 > .bg-note { display: block; } }
+@container bgrid (max-width: 58.99rem) { .bg-need-59 .m { display: none; } .bg-need-59 .q { display: table-cell; } .bg-need-59 > .bg-note { display: block; } }
+@container bgrid (max-width: 59.99rem) { .bg-need-60 .m { display: none; } .bg-need-60 .q { display: table-cell; } .bg-need-60 > .bg-note { display: block; } }
+@container bgrid (max-width: 60.99rem) { .bg-need-61 .m { display: none; } .bg-need-61 .q { display: table-cell; } .bg-need-61 > .bg-note { display: block; } }
+@container bgrid (max-width: 61.99rem) { .bg-need-62 .m { display: none; } .bg-need-62 .q { display: table-cell; } .bg-need-62 > .bg-note { display: block; } }
+@container bgrid (max-width: 62.99rem) { .bg-need-63 .m { display: none; } .bg-need-63 .q { display: table-cell; } .bg-need-63 > .bg-note { display: block; } }
+@container bgrid (max-width: 63.99rem) { .bg-need-64 .m { display: none; } .bg-need-64 .q { display: table-cell; } .bg-need-64 > .bg-note { display: block; } }
+@container bgrid (max-width: 64.99rem) { .bg-need-65 .m { display: none; } .bg-need-65 .q { display: table-cell; } .bg-need-65 > .bg-note { display: block; } }
+@container bgrid (max-width: 65.99rem) { .bg-need-66 .m { display: none; } .bg-need-66 .q { display: table-cell; } .bg-need-66 > .bg-note { display: block; } }
+@container bgrid (max-width: 66.99rem) { .bg-need-67 .m { display: none; } .bg-need-67 .q { display: table-cell; } .bg-need-67 > .bg-note { display: block; } }
+@container bgrid (max-width: 67.99rem) { .bg-need-68 .m { display: none; } .bg-need-68 .q { display: table-cell; } .bg-need-68 > .bg-note { display: block; } }
+@container bgrid (max-width: 68.99rem) { .bg-need-69 .m { display: none; } .bg-need-69 .q { display: table-cell; } .bg-need-69 > .bg-note { display: block; } }
+@container bgrid (max-width: 69.99rem) { .bg-need-70 .m { display: none; } .bg-need-70 .q { display: table-cell; } .bg-need-70 > .bg-note { display: block; } }
+@container bgrid (max-width: 70.99rem) { .bg-need-71 .m { display: none; } .bg-need-71 .q { display: table-cell; } .bg-need-71 > .bg-note { display: block; } }
+@container bgrid (max-width: 71.99rem) { .bg-need-72 .m { display: none; } .bg-need-72 .q { display: table-cell; } .bg-need-72 > .bg-note { display: block; } }
+@container bgrid (max-width: 72.99rem) { .bg-need-73 .m { display: none; } .bg-need-73 .q { display: table-cell; } .bg-need-73 > .bg-note { display: block; } }
+@container bgrid (max-width: 73.99rem) { .bg-need-74 .m { display: none; } .bg-need-74 .q { display: table-cell; } .bg-need-74 > .bg-note { display: block; } }
+@container bgrid (max-width: 74.99rem) { .bg-need-75 .m { display: none; } .bg-need-75 .q { display: table-cell; } .bg-need-75 > .bg-note { display: block; } }
+@container bgrid (max-width: 75.99rem) { .bg-need-76 .m { display: none; } .bg-need-76 .q { display: table-cell; } .bg-need-76 > .bg-note { display: block; } }
+@container bgrid (max-width: 76.99rem) { .bg-need-77 .m { display: none; } .bg-need-77 .q { display: table-cell; } .bg-need-77 > .bg-note { display: block; } }
+@container bgrid (max-width: 77.99rem) { .bg-need-78 .m { display: none; } .bg-need-78 .q { display: table-cell; } .bg-need-78 > .bg-note { display: block; } }
+@container bgrid (max-width: 78.99rem) { .bg-need-79 .m { display: none; } .bg-need-79 .q { display: table-cell; } .bg-need-79 > .bg-note { display: block; } }
+@container bgrid (max-width: 79.99rem) { .bg-need-80 .m { display: none; } .bg-need-80 .q { display: table-cell; } .bg-need-80 > .bg-note { display: block; } }
+@container bgrid (max-width: 80.99rem) { .bg-need-81 .m { display: none; } .bg-need-81 .q { display: table-cell; } .bg-need-81 > .bg-note { display: block; } }
+@container bgrid (max-width: 81.99rem) { .bg-need-82 .m { display: none; } .bg-need-82 .q { display: table-cell; } .bg-need-82 > .bg-note { display: block; } }
+@container bgrid (max-width: 82.99rem) { .bg-need-83 .m { display: none; } .bg-need-83 .q { display: table-cell; } .bg-need-83 > .bg-note { display: block; } }
+@container bgrid (max-width: 83.99rem) { .bg-need-84 .m { display: none; } .bg-need-84 .q { display: table-cell; } .bg-need-84 > .bg-note { display: block; } }
+@container bgrid (max-width: 84.99rem) { .bg-need-85 .m { display: none; } .bg-need-85 .q { display: table-cell; } .bg-need-85 > .bg-note { display: block; } }
+@container bgrid (max-width: 85.99rem) { .bg-need-86 .m { display: none; } .bg-need-86 .q { display: table-cell; } .bg-need-86 > .bg-note { display: block; } }
+@container bgrid (max-width: 86.99rem) { .bg-need-87 .m { display: none; } .bg-need-87 .q { display: table-cell; } .bg-need-87 > .bg-note { display: block; } }
+@container bgrid (max-width: 87.99rem) { .bg-need-88 .m { display: none; } .bg-need-88 .q { display: table-cell; } .bg-need-88 > .bg-note { display: block; } }
+@container bgrid (max-width: 88.99rem) { .bg-need-89 .m { display: none; } .bg-need-89 .q { display: table-cell; } .bg-need-89 > .bg-note { display: block; } }
+@container bgrid (max-width: 89.99rem) { .bg-need-90 .m { display: none; } .bg-need-90 .q { display: table-cell; } .bg-need-90 > .bg-note { display: block; } }
+.bg-need-max .m { display: none; } .bg-need-max .q { display: table-cell; } .bg-need-max > .bg-note { display: block; }
+.bg-note { margin: 0; padding: .45rem .75rem; }
+/* A phone: each row is a stack-sm card (name and kind, Budget, Actual, Variance), the months behind "By month". */
+.bg-table .bg-phone { display: none; }
+@media (max-width: 640px) {
+  .bgrid > .bg-note { display: none !important; }
+  table.stack-sm.bg-table td.m, table.stack-sm.bg-table td.q { display: none !important; }
+  table.stack-sm.bg-table th.bg-name { font-size: 1rem; padding: 0; }
+  table.stack-sm.bg-table td.bg-total { font-size: .95rem; padding: 0; }
+  table.stack-sm.bg-table td.bg-pair { display: contents; }
+  table.stack-sm.bg-table [data-label]::before { content: attr(data-label) " "; color: var(--muted); font-size: .8rem; font-weight: 600; margin-right: .25rem; }
+  table.stack-sm.bg-table td.bg-phone { display: block; flex: 1 1 100%; padding: 0; font-size: .95rem; }
+}
+.bg-by-month { margin-top: .5rem; }
+.bg-by-month summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+.bg-month-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem .9rem; margin: 0; }
+.bg-month-list dt { color: var(--muted); font-size: .78rem; }
+.bg-month-list .bg-actual { display: block; color: var(--muted); font-size: .8rem; }
+
+/* Budget line forms (owner, 2026-11-29): each line its own block, the month boxes named by
+   the fiscal year's months, "Left to place" under them, the buttons in a row at the bottom. */
+.budget-line-edit { padding: .9rem 0 1rem; border-bottom: 1px solid var(--line); }
+.budget-line-edit:first-child { padding-top: 0; }
+.budget-line-edit:last-child { border-bottom: 0; padding-bottom: 0; }
+.budget-line-edit > .form-actions { margin-top: .6rem; }
+.budget-line-edit fieldset.field { border: 0; padding: 0; margin: 0; min-width: 0; }
+.month-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .5rem .6rem; }
+.month-grid label { display: flex; flex-direction: column; gap: .15rem; font-size: .8rem; font-weight: 600; color: var(--muted); min-width: 0; }
+.month-grid input { width: 100%; min-width: 0; font-variant-numeric: tabular-nums; }
+.placed-line { margin: .55rem 0 0; }
+@media (max-width: 820px) { .month-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .month-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.placed-line .status { white-space: normal; }
+/* Budget compared: the headers wrap so the Change column stays in view (no sideways scroll). */
+table.budget-compare thead th { white-space: normal; }
+table.budget-compare th, table.budget-compare td { padding-left: .55rem; padding-right: .55rem; }
+  last: ""
+/* Make a Payment on My account (2026-11-29): three options, stacked on phones. */
+.make-payment { margin: 1rem 0; }
+.make-payment-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; }
+.make-payment-options .btn { white-space: normal; justify-content: center; text-align: center; width: 100%; min-height: 44px; }
+.make-payment-form { margin-top: .75rem; padding: .9rem 1rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.make-payment-form h4 { margin-top: 0; }
+@media (max-width: 640px) { .make-payment-options { grid-template-columns: minmax(0, 1fr); } }

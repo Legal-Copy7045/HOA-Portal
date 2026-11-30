@@ -101,7 +101,9 @@ def _start(client, w, method="credit", charges=None, user=None, amount=None):
     else:
         data["charge"] = [str(c.pk) for c in (charges or [w["c1"]])]
     response = client.post(reverse("pay_checkout", args=[w["lot"].pk]), data)
-    assert response.status_code == 302, response.content[:300]
+    # 0.52.0: a hand-over page with a link, not a redirect (the CSP's form-action).
+    assert response.status_code == 200, response.content[:300]
+    assert 'href="https://checkout.stripe.com/' in response.content.decode()
     with system_access("t"):
         return PendingCheckout.objects.latest("id")
 

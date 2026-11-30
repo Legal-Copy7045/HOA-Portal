@@ -172,12 +172,36 @@ def _online_receipts(user, lot_id, since):
     return list(rows[:12])
 
 
+def _my_account_fresh(view):
+    """Opening a monthly or annual auto-pay option needs a fresh password or
+    passkey check, as the automatic payments page did (D46); the rest of My
+    account does not."""
+    from allauth.account.decorators import reauthentication_required
+
+    from payments.hub import wants_fresh_check
+
+    return reauthentication_required(enabled=wants_fresh_check)(view)
+
+
 @login_required
+@_my_account_fresh
 def my_account(request):
+    return render_my_account(request)
+
+
+def render_my_account(request, *, lot_id=None, option="", **state):
+    """My account. Make a Payment (owner, 2026-11-29) opens the option named
+    by ``?option=`` and ``?home=``, or, after a posted payment form,
+    ``option`` for ``lot_id`` with that form's quote or error (``state``)."""
     from community.models import CommunityProfile
+    from payments import hub
     from payments.autopay import for_payer as autopay_for_payer
+    from payments.autopay import status_line as autopay_status_line
 
     policy.require(request.user, "ledger.view_own")
+    if lot_id is None:
+        option, lot_id = hub.chosen(request)
+        state = {}
     online = online_payments_enabled(request)
     payable = payable_lot_ids(request.user) if online else frozenset()
     accounts = []
@@ -208,10 +232,28 @@ def my_account(request):
                 "checks_to_you": _checks_to_you(lot.pk),
                 # Payment plans (D76) and special assessments (D75).
                 **_plans_and_special(request, lot.pk),
-                # Automatic payments (D46): payers only, feature on.
-                "autopay": autopay_for_payer(request.user, lot) if online else None,
                 **my_account_people(request.user, lot.pk),
             }
+        )
+        a = accounts[-1]
+        # Automatic payments (D46): payers only, feature on.
+        a["autopay"] = autopay_for_payer(request.user, lot) if online else None
+        # The one-line status, for everyone who sees the account (2026-11-29).
+        a["autopay_line"] = autopay_status_line(lot.pk) if online else None
+        if a["autopay_line"] and a["autopay_line"]["fix"] and a["autopay"]:
+            schedule = a["autopay"]["schedule"] or hub.MONTHLY
+            a["autopay_line"]["fix_url"] = hub.option_url(lot.pk, schedule)
+        # Make a Payment: payers only, online payments on.
+        a["make_payment"] = (
+            hub.panel(
+                request,
+                lot,
+                option=option if lot.pk == lot_id else "",
+                autopay_info=a["autopay"],
+                **(state if lot.pk == lot_id else {}),
+            )
+            if a["can_pay_online"]
+            else None
         )
     profile = CommunityProfile.get()
     return render(
@@ -974,32 +1016,45 @@ def budget_detail(request, pk):
             else:
                 messages.error(request, "Check the line.")
         return redirect("budget_detail", pk=budget.pk)
-    return render(
-        request,
-        "ledger/budget_detail.html",
-        {
-            "budget": budget,
-            "report": services.budget_vs_actual(budget),
-            "form": LineForm(),
-            "can_manage": policy.can(request.user, "budget.manage"),
-            **_budget_049(request, budget),
-            "reserve": _reserve_suggestion(request),
-            # Paper copies of a notice already emailed (D55).
-            "paper_homes": _paper_homes(request.user)
-            if budget.proposed_notice_sent_at or budget.adopted_notice_sent_at
-            else None,
-        },
-    )
+    return render(request, "ledger/budget_detail.html", _budget_detail_context(request, budget))
 
 
-def _budget_049(request, budget) -> dict:
+def _budget_detail_context(request, budget, *, line_forms=None) -> dict:
+    """The budget page's context; ``line_forms`` re-shows typed line edits
+    (a refused save keeps what was typed, never a redirect)."""
+    from ledger import budget_grid
+
+    report = services.budget_vs_actual(budget)
+    extra = _budget_049(request, budget, line_forms=line_forms)
+    return {
+        "budget": budget,
+        "report": report,
+        "grid": budget_grid.lines(report, timezone.localdate()),
+        "balgrid": budget_grid.balance(extra["bal"], report["months"]),
+        "form": LineForm(),
+        "can_manage": policy.can(request.user, "budget.manage"),
+        **extra,
+        "reserve": _reserve_suggestion(request),
+        # Paper copies of a notice already emailed (D55).
+        "paper_homes": _paper_homes(request.user)
+        if budget.proposed_notice_sent_at or budget.adopted_notice_sent_at
+        else None,
+    }
+
+
+def _budget_049(request, budget, *, line_forms=None) -> dict:
     """D115: the operating budget's balance, line editing and restatement."""
-    from ledger import budget_versions
+    from ledger import budget_line_form, budget_versions
     from ledger.views_049 import _resolutions
 
+    lines = budget_versions.lines_of(budget)
     return {
-        "bal": budget_versions.summary(budget),
-        "edit_lines": budget_versions.lines_of(budget),
+        "bal": budget_versions.summary(budget, lines),
+        "edit_lines": lines,
+        "line_forms": budget_line_form.rows(
+            lines, services.fiscal_months(budget.fiscal_year), line_forms
+        ),
+        "lines_open": bool(line_forms),
         "can_draft": policy.can(request.user, "budget.draft"),
         "can_adopt": policy.can(request.user, "budget.adopt"),
         "resolutions": _resolutions() if budget.status != "draft" else [],

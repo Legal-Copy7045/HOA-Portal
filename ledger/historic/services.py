@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 from django.db import transaction
 
 from audit.services import record_event
+from core.locks import lock
 from core.policy import SYSTEM, require
 from ledger.historic import package as pk
 from ledger.historic.models import (
@@ -665,16 +666,22 @@ def go_live_check(last_closing: dict[str, int | None], last_month: datetime.date
         rows.append(
             {"fund": fund, "historic": closing, "opening": opening[fund], "difference": diff}
         )
+    # The start date is the opening balances' "as of" day (balances at the
+    # end of it): the books cover from the next day. History to October 31
+    # and books from November 1 are next to each other.
     expected = start.replace(day=1)
+    first_day = start + datetime.timedelta(days=1)
     notes = []
     if last_month is not None and last_month != expected:
+        ok = False
         notes.append(
             f"The last historic month is {last_month:%B %Y}; the books start on "
-            f"{start:%B %-d, %Y}, so the months compared are not next to each other."
+            f"{first_day:%B %-d, %Y}, so the months compared are not next to each other."
         )
     return {
         "ok": ok,
         "books_start": start,
+        "first_day": first_day,
         "detail": "At go-live, the last historic month's closing balances should equal the "
         "portal's opening balances.",
         "rows": rows,
@@ -781,13 +788,15 @@ def commit(record: HistoricUpload, *, expect: str, actor, request=None) -> Histo
     deleted."""
     require(actor, "historic.commit")
     with transaction.atomic():
-        locked = HistoricUpload.objects.select_for_update().get(pk=record.pk)
         # Serialise imports: two at once could both add the same new row (the
-        # unique version constraint would refuse the second, but late).
+        # unique version constraint would refuse the second, but late). An
+        # advisory lock, not SELECT ... FOR UPDATE: uploads are append-only, so
+        # the portal's database login may not lock their rows (0.51.0 500).
         from django.db import connection
 
         with connection.cursor() as cursor:
             cursor.execute("SELECT pg_advisory_xact_lock(%s)", [LOCK_KEY])
+        locked = HistoricUpload.objects.get(pk=record.pk)
         if HistoricBatch.objects.filter(upload=locked).exists():
             raise HistoricError("This package has already been imported.")
         view = preview(locked)
@@ -891,12 +900,20 @@ def decide(correction: HistoricCorrection, *, accept: bool, reason: str, actor, 
     if accept and not reason:
         raise HistoricError("Say why the corrected figure is right.")
     with transaction.atomic():
-        locked = HistoricCorrection.objects.select_for_update().get(pk=correction.pk)
+        # Corrections and records are append-only: advisory locks, never
+        # row locks (core.locks). The import's own lock first, so a decision
+        # and an import that adds corrections to the same row take turns (the
+        # row lock on the newest record used to do that), then the correction.
+        from django.db import connection
+
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_xact_lock(%s)", [LOCK_KEY])
+        lock(HistoricCorrection, correction.pk)
+        locked = HistoricCorrection.objects.get(pk=correction.pk)
         if HistoricCorrectionDecision.objects.filter(correction=locked).exists():
             raise HistoricError("This correction has already been decided.")
         newest = (
-            HistoricRecord.objects.select_for_update()
-            .filter(file=locked.file, row_id=locked.row_id)
+            HistoricRecord.objects.filter(file=locked.file, row_id=locked.row_id)
             .order_by("-version")
             .first()
         )

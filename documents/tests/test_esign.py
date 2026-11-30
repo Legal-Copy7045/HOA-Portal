@@ -298,8 +298,8 @@ def test_signing_needs_a_fresh_passkey_or_authenticator_check(client, board, sig
         {"method": "mfa", "type": "recovery_codes", "age": 0},
     ):
         fresh(client, signer1, kind=session["type"], age=session["age"], method=session["method"])
-        page = client.get(url).content.decode()
-        assert "Confirm it&#x27;s me" in page or "Confirm it's me" in page
+        # 0.52.0: without a fresh check the page asks for one first.
+        assert "reauthenticate" in client.get(url)["Location"]
         client.post(url, post)
         assert not SignatureEvent.objects.filter(slot=slot, kind=EventKind.SIGNED).exists()
     with pytest.raises(esign.EsignError, match="passkey or authenticator"):
@@ -829,8 +829,8 @@ def test_owners_and_the_manager_get_404_and_signers_only_their_slot(
             assert response.status_code == 404, (user, url)
     assert esign.state(envelope).status == esign.COMPLETED
     # The signer reaches their own slot, the document and their signed copy,
-    # but not the board's pages.
-    client.force_login(signer1)
+    # but not the board's pages (after confirming it's them, 0.52.0).
+    fresh(client, signer1)
     assert client.get(reverse("signature_sign", args=[slot.pk])).status_code == 200
     assert client.get(reverse("signature_original", args=[envelope.pk])).status_code == 200
     assert client.get(reverse("signature_signed", args=[envelope.pk])).status_code == 200
@@ -1007,3 +1007,43 @@ def test_a_signature_without_a_stored_capacity_shows_not_recorded(
     assert event.signing_as == "" and event.signing_as_display == "(capacity not recorded)"
     certificate = _flat(" ".join(page_texts(signed_bytes(envelope))[2:]))
     assert "Signing as: (capacity not recorded)" in certificate
+
+
+def test_someone_elses_signing_link_says_so_and_lists_your_own(client, board, signer1, library_doc):
+    # Owner, 0.52.0: a signing link from an older email or for another login
+    # gave a bare "Page not found". Still a 404 and nothing about that slot,
+    # but it says why and lists the person's own waiting signatures.
+    envelope = send(board, library_doc, [signer1])
+    slot = envelope.slots.get()
+    other = make_member(board=True)
+    client.force_login(other)
+    response = client.get(reverse("signature_sign", args=[slot.pk]))
+    assert response.status_code == 404
+    page = response.content.decode()
+    assert "This signing link isn't for you" in page
+    assert envelope.title not in page and envelope.ref not in page
+    client.force_login(signer1)
+    response = client.get(reverse("signature_sign", args=[slot.pk + 999]))
+    page = response.content.decode()
+    assert response.status_code == 404 and "Waiting for your signature" in page
+    assert reverse("signature_sign", args=[slot.pk]) in page
+
+
+def test_the_signer_confirms_it_is_them_before_seeing_the_document(
+    client, board, signer1, library_doc
+):
+    # Owner, 0.52.0: the second factor comes first, before the signing page or
+    # the document is shown, not only at the Sign button.
+    envelope = send(board, library_doc, [signer1])
+    slot = envelope.slots.get()
+    client.force_login(signer1)
+    for url in (
+        reverse("signature_sign", args=[slot.pk]),
+        reverse("signature_original", args=[envelope.pk]),
+    ):
+        response = client.get(url)
+        assert response.status_code == 302, url
+        assert "reauthenticate" in response["Location"] and "next=" in response["Location"]
+    fresh(client, signer1)
+    assert client.get(reverse("signature_sign", args=[slot.pk])).status_code == 200
+    assert client.get(reverse("signature_original", args=[envelope.pk])).status_code == 200

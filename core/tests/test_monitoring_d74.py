@@ -183,7 +183,7 @@ def test_timeline_merges_sources_newest_first_and_filters():
     assert [r.kind for r in rows] == ["health", "tasks", "errors", "backups"]
     assert not more
     assert rows[2].title.startswith("First seen: A home's account page failed")
-    assert rows[1].title == "Take a backup: done"
+    assert rows[1].title == "Back up now: done"
     assert [r.kind for r in ops_timeline.entries("errors")[0]] == ["errors"]
     assert [r.kind for r in ops_timeline.entries("backups")[0]] == ["backups"]
     assert ops_timeline.entries("nonsense")[0] == rows  # unknown filter: everything

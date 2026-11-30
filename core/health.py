@@ -201,7 +201,7 @@ def _backups():
 
     local = age("backup_local")
     if local is None:
-        return False, "No backup has run yet (Admin → Server tasks → Take a backup)"
+        return False, "No backup has run yet (Admin → Server tasks → Back up now)"
     if local > BACKUP_STALE_HOURS:
         return False, f"Last backup {local} hours ago"
     if not offsite.configured():

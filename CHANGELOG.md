@@ -6,6 +6,54 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.52.0 — 2026-11-30
+
+Action needed: after installing, (1) if a historic import, a signature, a refund, a month close or a
+reimbursement gave an error page on 0.51.0, do it again now; nothing was saved then. (2) Import the
+history, then Finance → Historic data → "Start the books where the history ends" (a second board
+member confirms; alone in setup mode). (3) In the Stripe Dashboard, turn on Cards and ACH Direct
+Debit, and leave Stripe's own email receipts off (the portal sends its own). (4) Download a new
+recovery kit if you saved the off-site read-only key. Released before the full check, at the owner's
+request; the full check follows with its fixes in the next release.
+
+Fixes
+- Saving an import, signing, refunds, month close and reopen, reimbursements, deposit batches, bank
+  import reversals, e-signature, document disposal and publishing the President's letter gave an
+  error page on the live server: they locked permanent (append-only) records in a way the portal's
+  database login may not. They now use a lock that needs no change rights; a guard test and a test
+  run as the live login keep it that way.
+- Continue to Stripe and Pay now did nothing: the browser's security policy blocked the redirect to
+  Stripe. The portal now opens Stripe's page by an ordinary link; the policy is unchanged.
+- Sysadmin activity no longer fails on records with an "items" detail.
+- New mailing: Preview lands on the preview and says when it was made; buttons in one row.
+- A signing link that isn't yours says so and lists your own waiting signatures.
+
+Money
+- My account: a Make a Payment section with three buttons (one-time payment, monthly auto-pay,
+  annual auto-pay). Pay up to a year of assessments ahead; the extra is credit for future charges.
+  The automatic-payment status shows on the account with the exact next amount (surcharge shown).
+- "Start the books where the history ends": the books start the day after the last imported month,
+  with the imported closing balances (two board members; alone in setup mode).
+- Budget page without sideways scrolling (months, quarters on narrower screens, cards on phones);
+  seasonal lines show what is left to place and can spread the rest over the empty months.
+- Reserve plan: archive, restore and remove components; year-end steps say when they are proposed.
+- New installs post other owner charges to 4910 (an existing choice is kept).
+- "Where our money stands" no longer shows how many homes are paid up (the board's page keeps it).
+- PDFs: the logo sharp, beside the association's name on one line.
+
+Everyone
+- Signing asks for your passkey or authenticator app before showing the document.
+- Back up now (sysadmin, fresh check, BACKUP typed); the backup schedule form laid out properly,
+  with community and server times.
+- The AI model can be changed without re-entering the AI key.
+- Menu: the account block is just My profile and Sign out; one purple line in Board Mode; Help
+  page spacing; the email logo without a white frame; System status lists only key changes still
+  waiting.
+- The portal manual (docs/manual): sysadmin setup and every feature.
+
+Development
+- Project standard 1.5.3. Simulations never gate a release. Test shards get 45 minutes.
+
 ## 0.51.0 — 2026-11-29
 
 Action needed: after installing, check Finance → Statements → Reporting basis shows accrual for

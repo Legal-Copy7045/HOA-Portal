@@ -58,6 +58,11 @@ urlpatterns = [
         reserve_views.reserve_component,
         name="reserve_component",
     ),
+    re_path(
+        r"^finance/reserves/component/(?P<pk>[0-9]+)/do/(?P<action>archive|restore|remove)/$",
+        reserve_views.reserve_component_action,
+        name="reserve_component_action",
+    ),
     path("finance/reserves/adopt/", reserve_views.reserve_adopt, name="reserve_adopt"),
     path("finance/reserves/projection.csv", reserve_views.reserve_export, name="reserve_export"),
     path("reserves/", reserve_views.reserve_summary, name="reserve_summary"),

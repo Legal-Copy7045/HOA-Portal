@@ -53,14 +53,18 @@ def test_every_kind_has_wording_and_offsite_tasks_wait_for_offsite(settings):
     }
 
 
-def test_sysadmin_starts_a_backup_and_it_is_audited(client, admin):
+def test_sysadmin_starts_a_task_and_it_is_audited(client, admin):
     client.force_login(admin)
+    # A backup starts from Back up now (0.52.0): the plain button sends it there.
     response = client.post(URL, {"kind": "backup"})
+    assert response.status_code == 302 and response["Location"] == reverse("backup_now")
+    assert not HostTask.objects.exists()
+    response = client.post(URL, {"kind": "health_check"})
     assert response.status_code == 302 and response["Location"] == URL
     task = HostTask.objects.get()
-    assert (task.kind, task.state, task.requested_by) == ("backup", "requested", admin)
+    assert (task.kind, task.state, task.requested_by) == ("health_check", "requested", admin)
     event = AuditEvent.objects.get(action="system.task_requested")
-    assert event.actor == admin and event.metadata == {"kind": "backup"}
+    assert event.actor == admin and event.metadata == {"kind": "health_check"}
 
 
 @pytest.mark.parametrize("who", ["owner", "manager", "board", "auditor", "arc"])
@@ -108,7 +112,7 @@ def test_board_sees_the_history_but_no_start_buttons(client, admin):
     page = client.get(URL).content.decode()
     assert "<h1>Server tasks</h1>" in page
     assert "Backup 2026-11-26T1830Z, 5.3M, copied off-site" in page and admin.email in page
-    assert 'name="kind"' not in page and "Take a backup now</button>" not in page
+    assert 'name="kind"' not in page and reverse("backup_now") not in page
     assert "Sysadmins start tasks; the board sees the history." in page
 
 
@@ -117,7 +121,7 @@ def test_sysadmin_page_offers_the_tasks_with_confirm_texts(client, admin, settin
     _agent_alive()
     client.force_login(admin)
     page = client.get(URL).content.decode()
-    assert 'data-confirm="Take a backup now? It takes about a minute; the site stays up."' in page
+    assert f'href="{reverse("backup_now")}"' in page  # its own page (0.52.0)
     assert "uses extra memory on the server for a few minutes" in page
     assert 'value="restore_drill_offsite"' not in page  # off-site not set up
     assert "Tasks will not run right now" not in page
@@ -142,8 +146,8 @@ def test_test_email_starts_from_server_tasks_to_your_own_address(client, admin, 
 
 def test_one_task_at_a_time(client, admin):
     client.force_login(admin)
-    client.post(URL, {"kind": "backup"})
-    response = client.post(URL, {"kind": "health_check"}, follow=True)
+    client.post(URL, {"kind": "health_check"})
+    response = client.post(URL, {"kind": "restore_drill"}, follow=True)
     assert "already waiting or running" in response.content.decode()
     assert HostTask.objects.count() == 1
     assert AuditEvent.objects.filter(action="system.task_requested").count() == 1
@@ -217,18 +221,18 @@ def test_backups_card_shows_local_offsite_and_lock(client, admin, settings):
     assert "Last backup on the server" in card and "Off-site lock verified" in card
     assert "Last restore drill passed" in card
     assert "None yet" not in card and "Not verified" not in card
-    assert "Take a backup now" in card
+    assert "Back up now…" in card and reverse("backup_now") in card
 
 
 def test_system_status_has_take_a_backup_now_on_the_backups_row(client, admin):
     client.force_login(admin)
     page = client.get(reverse("system_status")).content.decode()
     row = page.split('<div class="title">Backups</div>', 1)[1].split("</li>", 1)[0]
-    assert f'action="{URL}"' in row and 'value="backup"' in row and "Take a backup now" in row
-    assert 'name="next" value="system_status"' in row
-    response = client.post(URL, {"kind": "backup", "next": "system_status"})
+    assert f'href="{reverse("backup_now")}"' in row and "Back up now" in row
+    assert 'value="backup"' not in row
+    response = client.post(URL, {"kind": "health_check", "next": "system_status"})
     assert response["Location"] == reverse("system_status")
-    assert HostTask.objects.get().kind == "backup"
+    assert HostTask.objects.get().kind == "health_check"
     # Any other "next" goes back to Server tasks: never a URL from the form.
     HostTask.objects.update(state="succeeded")
     response = client.post(URL, {"kind": "health_check", "next": "https://evil.example/"})

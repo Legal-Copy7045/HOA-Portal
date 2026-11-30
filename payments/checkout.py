@@ -99,19 +99,49 @@ def payable_cents(lot_id: int) -> int:
     return max(balance(lot_id, account=CURRENT), 0)
 
 
+def year_ahead_cents() -> int:
+    """A year of dues: twelve times the monthly assessment, the same figure
+    annual automatic payments name (``autopay.yearly_cents``)."""
+    from payments import autopay
+
+    return autopay.yearly_cents()
+
+
+def typed_limit_cents(lot_id: int) -> int:
+    """The most a typed one-time payment may be (owner, 2026-11-29: pay up to a
+    year ahead): the balance due or a year of dues, whichever is more. What
+    is not needed for open charges stays as credit and pays future
+    assessments as they are charged (the prepayment drawdown, D30)."""
+    return max(payable_cents(lot_id), year_ahead_cents())
+
+
 def quote(user, lot, *, charge_ids=None, amount_cents=None) -> Quote:
-    """What will be paid: the chosen open charges, or an amount up to the
-    balance (applied by the rule)."""
+    """What will be paid: the chosen open charges, or a typed amount up to
+    the balance due or a year of dues, whichever is more (applied by the
+    rule: open charges first, oldest first; the rest is credit)."""
+    from community.terms import term_text
+
     require_can_pay(user, lot)
     due = payable_cents(lot.pk)
-    if due <= 0:
-        raise PaymentError("Nothing is due on this account.")
     if amount_cents:
+        year = year_ahead_cents()
+        limit = max(due, year)
+        if limit <= 0:
+            raise PaymentError("Nothing is due on this account.")
         if amount_cents < MIN_CENTS:
             raise PaymentError(f"The smallest online payment is {format_cents(MIN_CENTS)}.")
-        if amount_cents > due:
-            raise PaymentError(f"You can pay up to the balance due, {format_cents(due)}.")
+        if amount_cents > limit:
+            if due >= year:
+                raise PaymentError(f"You can pay up to the balance due, {format_cents(due)}.")
+            raise PaymentError(
+                term_text(
+                    f"You can pay up to {format_cents(limit)} online: a year of {{terms}} "
+                    "ahead. Ask the board before paying more."
+                )
+            )
         return Quote(amount_cents, [], fees.payment_options(amount_cents))
+    if due <= 0:
+        raise PaymentError("Nothing is due on this account.")
     open_ = {c.entry.pk: c for c in _own_open_charges(user, lot)}
     chosen = []
     for value in charge_ids or []:
@@ -136,6 +166,45 @@ def quote_all(user, lot) -> Quote:
     when opened with ?all=1, and the amount on the dashboard's "Pay $X"
     button (one computation for both, BUG-008)."""
     return quote(user, lot, charge_ids=[c.entry.pk for c in _own_open_charges(user, lot)])
+
+
+# --- Rate limit ------------------------------------------------------------------------------
+
+RATE_WINDOW = datetime.timedelta(hours=1)
+
+
+def clock_text(moment: datetime.datetime, now: datetime.datetime | None = None) -> str:
+    """A moment as the community's clock reads it: "7:42 PM", with
+    "tomorrow" when it falls on the next day there."""
+    from community import site_time
+
+    zone = site_time.zone()
+    local = timezone.localtime(moment, zone)
+    today = timezone.localtime(now or timezone.now(), zone).date()
+    text = f"{local.hour % 12 or 12}:{local.minute:02d} {'AM' if local.hour < 12 else 'PM'}"
+    return text + (" tomorrow" if local.date() > today else "")
+
+
+def refuse_if_too_many(attempts, limit: int, *, failed: str, error=None, now=None) -> None:
+    """Refuse a new start when ``limit`` attempts were made in the last hour,
+    saying when the next one is allowed (an hour after the oldest attempt in
+    the window, community time). An attempt that never got a Stripe session
+    (failed before a session id) is not counted, so a page that could not
+    reach Stripe never locks anyone out."""
+    from django.db.models import Q
+
+    now = now or timezone.now()
+    counted = attempts.filter(created_at__gte=now - RATE_WINDOW).exclude(
+        Q(state=failed) & (Q(session_id__isnull=True) | Q(session_id=""))
+    )
+    if counted.count() < limit:
+        return
+    oldest = counted.order_by("created_at").values_list("created_at", flat=True)[
+        counted.count() - limit
+    ]
+    raise (error or PaymentError)(
+        f"Too many attempts. Please try again after {clock_text(oldest + RATE_WINDOW, now)}."
+    )
 
 
 # --- Starting a checkout ---------------------------------------------------------------------
@@ -245,11 +314,12 @@ def start(user, lot, *, method: str, charge_ids=None, amount_cents=None, request
     if method not in Method.values:
         raise PaymentError("Choose how to pay.")
     q = quote(user, lot, charge_ids=charge_ids, amount_cents=amount_cents)
-    recent = PendingCheckout.objects.unscoped("rate limit").filter(
-        user=user, created_at__gte=timezone.now() - datetime.timedelta(hours=1)
+    refuse_if_too_many(
+        PendingCheckout.objects.unscoped("rate limit").filter(user=user),
+        MAX_STARTS_PER_HOUR,
+        failed=CheckoutState.FAILED,
+        error=PaymentError,
     )
-    if recent.count() >= MAX_STARTS_PER_HOUR:
-        raise PaymentError("Too many payment attempts. Please try again in an hour.")
     person, account = _person_and_account(user, lot)
     surcharge = fees.surcharge(q.base_cents, method)
     now = timezone.now()
