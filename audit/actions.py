@@ -726,6 +726,19 @@ _SPECS = [
         "active",
     ),
     _spec(
+        "reserves.component_archived",
+        "Reserve component archived",
+        "component_id",
+        "was_in_plan",
+    ),
+    _spec("reserves.component_restored", "Reserve component restored", "component_id"),
+    _spec(
+        "reserves.component_removed",
+        "Reserve component removed (entered by mistake)",
+        "component_id",
+        "category",
+    ),
+    _spec(
         "reserves.settings_saved",
         "Reserve plan settings saved",
         "annual_contribution_cents",
@@ -1188,6 +1201,9 @@ _SPECS = [
         "saved_anyway",
         "pin_change",
         "stripe_step",
+        # Only for a service whose values are not secrets (the AI model id, 0.52.0).
+        "old_value",
+        "new_value",
     ),
     _spec("system.credential_tested", "Service key tested", "service", "ok", "code"),
     _spec(
@@ -1197,6 +1213,7 @@ _SPECS = [
         "change_id",
         "waits_for_board",
         "from_server",
+        "old_value",
     ),
     _spec(
         "system.credential_decided",

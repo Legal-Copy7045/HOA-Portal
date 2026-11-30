@@ -40,6 +40,8 @@ GATE_TESTS = (
     "core/tests/test_ux_nav.py",
     "core/tests/test_no_scripts_on_portal.py",
     "core/tests/test_append_only_coverage.py",
+    # Row locks the runtime role is refused (0.51.0 production bug).
+    "core/tests/test_no_row_locks_on_append_only.py",
     "core/tests/test_demo_review_045.py",
     "core/tests/test_nav_streamline.py",
     "core/tests/test_image_pins.py",

@@ -35,14 +35,15 @@
   {# 0.48.0: the year-end process as three board resolutions on the board agenda. #}
   <section class="card" id="year-end" data-testid="year-end"><h2>Year-end reserve review (FY{{ year_end.fiscal_year }})</h2>
     <p class="small muted">Three separate board resolutions, each on the board agenda and decided by written consent unless the board puts it on a meeting: the minimum for the coming year, the sweep of the operating surplus above the operating cash floor to the reserve, and an owner credit of the reserve above the minimum (proposed by the portal only when it qualifies; once adopted it still needs its disbursement approvals).</p>
-    <ol class="list">{% for s in year_end.steps %}<li><span class="grow"><strong>{{ s.label }}</strong>{% if s.proposal %}: {{ s.title }}{% else %}: not proposed yet{% endif %}{% if s.state %} <span class="status">{{ s.state }}</span>{% endif %}{% if s.blocked %}<br><span class="small">{{ s.blocked }}</span>{% endif %}</span>{% if s.item %}<a class="btn small secondary" href="{% url 'agenda_item' s.item.pk %}">Open on the agenda</a>{% endif %}</li>{% endfor %}</ol>
+    <ol class="list">{% for s in year_end.steps %}<li><span class="grow"><strong>{{ s.label }}</strong>{% if s.proposal %}: {{ s.title }}{% else %}: <span class="muted" data-testid="year-end-when">{{ s.when }}</span>{% endif %}{% if s.state %} <span class="status">{{ s.state }}</span>{% endif %}{% if s.blocked %}<br><span class="small">{{ s.blocked }}</span>{% endif %}</span>{% if s.item %}<a class="btn small secondary" href="{% url 'agenda_item' s.item.pk %}">Open on the agenda</a>{% endif %}</li>{% endfor %}</ol>
     {% if year_end.transit %}<p class="small" data-testid="in-transit">In transit to reserve: {% for x in year_end.transit %}{{ x.amount_cents|cents }} on {{ x.connection }} expected {{ x.expected_on|date:"M j" }}{% if not forloop.last %}; {% endif %}{% endfor %}.</p>{% endif %}
     {% if can_manage %}<form method="post" action="{% url 'reserve_minimum_action' %}" class="form-grid">{% csrf_token %}<input type="hidden" name="action" value="year_end_minimum">
       <div class="field"><label for="yemin">Minimum for FY{{ year_end.fiscal_year|add:1 }} ($)</label><input id="yemin" name="amount" inputmode="decimal" required></div>
       <div class="form-actions"><button type="submit" class="secondary">Put the minimum on the board agenda</button></div></form>
-      <form method="post" action="{% url 'reserve_minimum_action' %}" class="form-actions">{% csrf_token %}<input type="hidden" name="action" value="year_end_sweep"><button type="submit" class="secondary">Work out the sweep to reserve again</button></form>{% endif %}
+      {% if year_end.closed %}<form method="post" action="{% url 'reserve_minimum_action' %}" class="form-actions">{% csrf_token %}<input type="hidden" name="action" value="year_end_sweep"><button type="submit" class="secondary">Work out the sweep to reserve again</button></form>{% endif %}{% endif %}
   </section>
 
+  {% if not in_plan_count %}<p class="muted" data-testid="reserve-nothing-in-plan">No components are in the plan, so there is nothing to fund yet: add one or put one in the plan.</p>{% endif %}
   <div class="grid grid-4">
     <div class="stat"><div class="label">Percent funded today</div><div class="value">{% if result.percent_funded is None %}-{% else %}{{ result.percent_funded }}%{% endif %}</div><div class="hint">Balance compared with the fully funded balance of {{ result.fully_funded_cents|cents }}</div></div>
     <div class="stat"><div class="label">Reserve balance</div><div class="value">{{ balance.cents|cents }}</div><div class="hint">{% if balance.source == "typed" %}Typed by the board{% elif balance.source == "letters" %}From Letters and certificates (resale certificate){% else %}Not entered yet{% endif %}{% if balance.as_of %}, as of {{ balance.as_of|short_date }}{% endif %}</div></div>
@@ -57,6 +58,13 @@
       <tr><td class="cell-title"><a href="{% url 'reserve_component' c.pk %}">{{ c.name }}</a></td><td data-label="Category">{{ c.get_category_display }}</td><td data-label="Quantity">{{ c.quantity|default:"-" }}</td><td class="num" data-label="Cost today">{{ c.replacement_cost_cents|cents }}</td><td class="num" data-label="Useful life">{{ c.useful_life_years }}</td><td class="num" data-label="Years left">{% if c.remaining_life_years is not None %}{{ c.years_left_now }}{% else %}last replaced {{ c.last_replaced_year }}{% endif %}</td><td data-label="In plan">{% if c.active %}Yes{% else %}<span class="muted">No</span>{% endif %}</td></tr>
     {% empty %}<tr><td colspan="7">{% include "partials/empty.html" with icon="chart" title="No components yet" text="Add the roads, ponds, signs and other things the association will one day replace." %}</td></tr>{% endfor %}</tbody>
   </table></div></div>
+
+  {% if archived %}
+    <details class="panel" id="archived-components" data-testid="archived-components"><summary>Archived components ({{ archived|length }})</summary><div class="panel-body">
+      <p class="muted small">Archived components are out of the plan and every figure on this page. Adopted plans that included one keep it as adopted. Restoring brings one back out of the plan, for the board to decide whether to include it again.</p>
+      <ul class="list">{% for c in archived %}<li><span class="grow"><a href="{% url 'reserve_component' c.pk %}">{{ c.name }}</a> <span class="small muted">{{ c.get_category_display }} · {{ c.replacement_cost_cents|cents }} · archived {{ c.archived_at|short_date }}{% if c.archived_by %} by {{ c.archived_by.get_full_name|default:c.archived_by.email }}{% endif %}</span></span>{% if can_manage %}<form method="post" action="{% url 'reserve_component_action' c.pk 'restore' %}" data-confirm="Restore {{ c.name }}? It comes back to the Components table out of the plan; the board decides whether to include it again.">{% csrf_token %}<button type="submit" class="small secondary">Restore</button></form>{% endif %}</li>{% endfor %}</ul>
+    </div></details>
+  {% endif %}
 
   {% if can_manage %}
     <details class="panel"{% if open_component or not components %} open{% endif %}><summary>Add a component</summary><div class="panel-body">

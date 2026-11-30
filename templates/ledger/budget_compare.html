@@ -13,9 +13,9 @@
     {% if snapshot %}<p class="small">Reserve plan adopted {{ snapshot.adopted_on|short_date }}: contribution {{ snapshot.annual_contribution_cents|cents }} a year; the smallest level amount that keeps the fund above zero is {{ snapshot.needed_contribution_cents|cents }}.</p>{% endif %}
     <p class="small">Next: send the proposed budget to owners and adopt it on the <a href="{% url 'budget_detail' budget.pk %}">budget page</a>.</p>
   </section>{% endwith %}
-  <div class="table-card"><div class="table-wrap"><table class="stack-sm">
+  <div class="table-card"><div class="table-wrap"><table class="stack-sm budget-compare">
     <thead><tr><th scope="col">Line</th><th scope="col" class="num">Last year's budget</th><th scope="col" class="num">Last year's actual</th><th scope="col" class="num">FY{{ budget.fiscal_year }}</th><th scope="col" class="num">Change</th></tr></thead>
-    <tbody>{% for r in rows %}<tr><td class="cell-title">{{ r.line.name }} <span class="small muted">{{ r.line.get_kind_display }}{% if r.dropped %} · not carried over{% endif %}</span></td>
+    <tbody>{% for r in rows %}<tr><td class="cell-title">{{ r.line.name }} <span class="bg-kind">{{ r.line.get_kind_display }}{% if r.dropped %} · not carried over{% endif %}</span></td>
       <td class="num" data-label="Last year's budget">{% if r.prior_cents is not None %}{{ r.prior_cents|cents }}{% endif %}</td>
       <td class="num" data-label="Last year's actual">{% if r.actual_cents is not None %}{{ r.actual_cents|cents }}{% endif %}</td>
       <td class="num" data-label="FY{{ budget.fiscal_year }}">{{ r.next_cents|cents }}</td>

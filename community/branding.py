@@ -581,10 +581,11 @@ def logo_png() -> bytes | None:
     return _read(row.raster) if row.raster else None
 
 
-def logo_pixels(max_px: int = 256):
-    """(width, height, RGB bytes, alpha bytes) of the PNG logo, scaled to at
-    most ``max_px`` on its longer side, for the PDF writer; None if there is no
-    PNG. Transparent areas are kept in the alpha channel."""
+def logo_pixels(max_px: int = 1024):
+    """(width, height, RGB bytes, alpha bytes) of the PNG logo for the PDF
+    writer, at its stored full resolution: scaled down (Lanczos) only when
+    longer than ``max_px``, never up; None if there is no PNG. Transparent
+    areas are kept in the alpha channel."""
     png = logo_png()
     if png is None:
         return None
@@ -592,8 +593,26 @@ def logo_pixels(max_px: int = 256):
 
     with Image.open(io.BytesIO(png)) as img:
         img = img.convert("RGBA")
-        img.thumbnail((max_px, max_px))
+        img.thumbnail((max_px, max_px), Image.LANCZOS)
         return img.width, img.height, img.convert("RGB").tobytes(), img.getchannel("A").tobytes()
+
+
+def pdf_logo():
+    """The logo for a PDF letterhead (``core.pdf.letterhead``, 0.52.0):
+    ("svg", sanitised SVG bytes, includes_name) when the logo in use is an SVG
+    (the default leaf too), so it prints as vector drawing; ("png", pixels
+    from ``logo_pixels()``, includes_name) for a picture; None without one.
+    The stored SVG goes through ``sanitize_svg`` again before it is drawn (D126)."""
+    cur = _current()
+    if cur.content_type == "image/svg+xml":
+        try:
+            clean, _w, _h = sanitize_svg(logo_bytes())
+        except BrandingError:
+            clean = None
+        if clean is not None:
+            return ("svg", clean, cur.includes_name)
+    pixels = logo_pixels()
+    return ("png", pixels, cur.includes_name) if pixels is not None else None
 
 
 def icon_png(size: int) -> bytes:

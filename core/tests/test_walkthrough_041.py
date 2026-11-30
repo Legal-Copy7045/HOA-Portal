@@ -250,6 +250,30 @@ def test_sysadmin_activity_is_compact_with_plain_words(client, w):
     assert views.WINDOW_DAYS == 7 and views.ROWS_PER_PAGE == 25
 
 
+def test_sysadmin_activity_shows_details_named_items(client, w):
+    # 0.50.0 crash: the President's letter records {"items": 12}, and the
+    # template's metadata.items looked up that key instead of the pairs.
+    from audit.models import AuditEvent
+
+    for n in (1, 2):  # one row with a count, and its own Details
+        AuditEvent.objects.create(
+            action="letter.facts_approved",
+            actor=w["sysadmin"],
+            actor_is_sysadmin=True,
+            occurred_at=timezone.now() - datetime.timedelta(minutes=n),
+            metadata={"letter_id": 7, "items": 12},
+        )
+    AuditEvent.objects.create(
+        action="person.recorded",
+        actor=w["sysadmin"],
+        actor_is_sysadmin=True,
+        occurred_at=timezone.now() - datetime.timedelta(hours=2),
+        metadata={"items": 3},
+    )
+    html = _html(client, w["board"], reverse("sysadmin_activity"))
+    assert "items=12" in html and "items=3" in html and "letter_id=7" in html
+
+
 # --- WT-036: Reserve plan ----------------------------------------------------------------------
 
 

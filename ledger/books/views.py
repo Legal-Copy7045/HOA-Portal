@@ -423,8 +423,16 @@ def books_accounts(request):
             "positions": bclose.fund_positions(timezone.localdate()) if funds.books_start() else {},
             "cash_default": AccountingSetup.get().accounts()["cash"],
             "evidence_types": ", ".join(sorted(opening.EVIDENCE_TYPES)),
+            "start_from_history": policy.can(request.user, "books.start_from_history")
+            and _history_offered(),
         },
     )
+
+
+def _history_offered() -> bool:
+    from ledger.books import start_history
+
+    return start_history.offered()
 
 
 def _date_or_none(value):
@@ -676,6 +684,89 @@ def books_basis(request):
             "can_agree": pending is not None
             and policy.can(user, "books.basis_change")
             and pending.proposed_by_id != user.pk,
+        },
+    )
+
+
+@login_required
+def books_start_from_history(request):
+    """Start the books where the history ends (owner, 2026-11-29): per fund
+    and account, the opening balance now, the new one from the last historic
+    month's closing and the difference, the old and new start. One board
+    member asks and a different one confirms, each with a fresh second
+    factor (alone in initial setup mode)."""
+    from core import fresh_mfa
+    from ledger.books import start_history
+    from ledger.books.models import BooksStartRequest
+
+    policy.require(request.user, start_history.ACTION)
+    url = reverse("books_start_from_history")
+    split = None
+    if request.method == "POST":
+        action = request.POST.get("action", "ask")
+        try:
+            if action == "ask":
+                split = {}
+                for key, value in request.POST.items():
+                    if key.startswith("split_") and key[6:].isdigit():
+                        split[int(key[6:])] = _money(value)
+                req = start_history.ask(
+                    expect=request.POST.get("expect", ""),
+                    split=split,
+                    actor=request.user,
+                    request=request,
+                )
+                if start_history.completed(req):
+                    messages.success(
+                        request,
+                        "Done alone in initial setup mode: the books start at the last "
+                        "historic month's closing balances. The board has been told.",
+                    )
+                else:
+                    messages.success(
+                        request,
+                        "Asked: another board member confirms it with a fresh passkey or "
+                        "authenticator check. The board has been told.",
+                    )
+                return redirect(url)
+            req = get_object_or_404(BooksStartRequest, pk=request.POST.get("request") or 0)
+            if action == "confirm":
+                record = start_history.confirm(req, actor=request.user, request=request)
+                first = record.new_start + datetime.timedelta(days=1)
+                messages.success(
+                    request,
+                    f"Confirmed: the books now start on {first:%B %-d, %Y}, at the last "
+                    "historic month's closing balances. The board has been told.",
+                )
+            elif action == "decline":
+                start_history.decline(
+                    req, note=request.POST.get("note", ""), actor=request.user, request=request
+                )
+                messages.success(request, "Declined. Nothing changed.")
+            else:
+                raise Http404
+            return redirect(url)
+        except (BooksError, ValueError) as exc:
+            messages.error(request, str(exc) or "Check the amounts (dollars, e.g. 1250.00).")
+            if action != "ask":
+                return redirect(url)
+    waiting = start_history.pending()
+    if waiting is not None:
+        split = waiting.split()
+    try:
+        plan = start_history.plan(split)
+    except (BooksError, ValueError):
+        plan = start_history.plan()
+    return render(
+        request,
+        "ledger/books/start_from_history.html",
+        {
+            "plan": plan,
+            "waiting": waiting,
+            "mine": waiting is not None and waiting.requested_by_id == request.user.pk,
+            "fresh": fresh_mfa.is_fresh(request),
+            "fresh_url": fresh_mfa.prompt_url(request, url),
+            "history": start_history.history()[:10],
         },
     )
 

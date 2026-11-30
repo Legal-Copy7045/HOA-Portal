@@ -10,7 +10,9 @@ or object, the printed name, the date and a confidence. Nothing here decides
 anything: results are proposals that a person confirms (arc.signoffs).
 
 Standard library only (urllib). The key comes from GEMINI_API_KEY and is sent
-in a header, never in the URL. No personal data is logged.
+in a header, never in the URL. The model is its own setting (Keys and
+connections, AI model, 0.52.0), else the default; only a checked model id is
+put in the URL. No personal data is logged.
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ from __future__ import annotations
 import base64
 import json
 import logging
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -29,8 +32,38 @@ log = logging.getLogger(__name__)
 ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 MAX_BYTES = 15 * 1024 * 1024  # inline data limit, with headroom
 ALLOWED = {"application/pdf", "image/png", "image/jpeg"}
-DEFAULT_MODEL = "gemini-2.5-flash"
+DEFAULT_MODEL = (
+    "gemini-flash-lite-latest"  # owner, 2026-11-29: Google's alias for the current Flash-Lite
+)
 MODEL_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}"
+# A model id (0.52.0): letters, digits, '.', '-' and '_', at most 64, starting
+# with a letter or digit, so it can never be "." or ".." or carry a slash, a
+# query or anything else into the URL it is put in.
+MODEL_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
+
+
+def valid_model(value) -> bool:
+    return isinstance(value, str) and MODEL_RE.fullmatch(value) is not None
+
+
+def default_model() -> str:
+    """The default: the server's GEMINI_MODEL setting, else DEFAULT_MODEL."""
+    from django.conf import settings
+
+    configured = str(getattr(settings, "GEMINI_MODEL", "") or "").strip()
+    return configured if valid_model(configured) else DEFAULT_MODEL
+
+
+def current_model() -> str:
+    """The model in use: the one saved on Keys and connections (AI model),
+    else the default. A stored value that is not a model id is never put in
+    a URL: the default is used instead."""
+    raw = str(credentials.get("GEMINI_MODEL") or "").strip()
+    if valid_model(raw):
+        return raw
+    if raw:
+        log.warning("gemini model setting is not a model id; the default is used")
+    return DEFAULT_MODEL
 
 
 def api_key() -> str:
@@ -41,7 +74,7 @@ def api_key() -> str:
 def ping() -> None:
     """Ask for the model's description (no data is sent): proves the key and
     the model name. Raises AIError."""
-    key, model = api_key(), credentials.get("GEMINI_MODEL") or DEFAULT_MODEL
+    key, model = api_key(), current_model()
     if not key:
         raise AIError("No Gemini key is configured.")
     req = urllib.request.Request(  # noqa: S310 - fixed https endpoint
@@ -54,14 +87,36 @@ def ping() -> None:
             resp.read(65536)
     except urllib.error.HTTPError as exc:
         log.warning("gemini ping failed", extra={"status": exc.code})
-        raise AIError(f"The reading service refused the key (HTTP {exc.code}).") from exc
+        raise AIError(_refusal("reading", exc.code, model), exc.code) from exc
     except (urllib.error.URLError, TimeoutError, ValueError) as exc:
         log.warning("gemini ping failed", extra={"exc_type": type(exc).__name__})
         raise AIError("The reading service could not be reached.") from exc
 
 
+def _refusal(service: str, status: int, model: str) -> str:
+    """Plain words for a refused AI request; a 404 means the model name is unknown."""
+    if status == 404:
+        return (
+            f"The AI model \u201c{model}\u201d isn't available (it may have been retired). "
+            "Choose a current model on Keys and connections (AI model)."
+        )
+    if status in (401, 403):
+        return (
+            f"The {service} service refused the key (HTTP {status}): "
+            "check it on Keys and connections (AI)."
+        )
+    if status == 429:
+        return f"The {service} service is busy or over its quota (HTTP 429): try again later."
+    return f"The {service} service refused the request (HTTP {status})."
+
+
 class AIError(RuntimeError):
-    """Reading failed; the message is safe to show to staff."""
+    """Reading failed; the message is safe to show to staff. ``status``: the
+    provider's HTTP status when it refused the request (404: no such model)."""
+
+    def __init__(self, message: str = "", status: int = 0):
+        super().__init__(message)
+        self.status = status
 
 
 PROMPT = (
@@ -120,7 +175,7 @@ def _generate(parts: list[dict], schema: dict, *, timeout: int) -> list:
 def _generate_json(parts: list[dict], schema: dict, *, timeout: int):
     """The one hardened path for every reader (EXP-005, 0.48.0 review): the
     answer is at most :data:`RESPONSE_LIMIT` bytes and must parse as JSON."""
-    key, model = api_key(), credentials.get("GEMINI_MODEL") or DEFAULT_MODEL
+    key, model = api_key(), current_model()
     if not key:
         raise AIError("No Gemini key is configured.")
     body = {
@@ -146,7 +201,7 @@ def _generate_json(parts: list[dict], schema: dict, *, timeout: int):
         payload = json.loads(raw)
     except urllib.error.HTTPError as exc:
         log.warning("gemini request failed", extra={"status": exc.code})
-        raise AIError(f"The reading service refused the request (HTTP {exc.code}).") from exc
+        raise AIError(_refusal("reading", exc.code, model), exc.code) from exc
     except (urllib.error.URLError, TimeoutError, ValueError) as exc:
         log.warning("gemini request failed", extra={"exc_type": type(exc).__name__})
         raise AIError("The reading service could not be reached.") from exc
@@ -312,7 +367,7 @@ def write_letter(brief: str, facts_json: str) -> str:
     instruction and the approved facts sheet (JSON) as the only content.
     Nothing else is sent: no names, no owner data, no portal records. Returns
     the draft text (plain paragraphs and "## " headings). Raises AIError."""
-    key, model = api_key(), credentials.get("GEMINI_MODEL") or DEFAULT_MODEL
+    key, model = api_key(), current_model()
     if not key:
         raise AIError("No Gemini key is configured.")
     body = {
@@ -331,7 +386,7 @@ def write_letter(brief: str, facts_json: str) -> str:
             payload = json.loads(resp.read(2 * 1024 * 1024))
     except urllib.error.HTTPError as exc:
         log.warning("gemini letter request failed", extra={"status": exc.code})
-        raise AIError(f"The writing service refused the request (HTTP {exc.code}).") from exc
+        raise AIError(_refusal("writing", exc.code, model), exc.code) from exc
     except (urllib.error.URLError, TimeoutError, ValueError) as exc:
         log.warning("gemini letter request failed", extra={"exc_type": type(exc).__name__})
         raise AIError("The writing service could not be reached.") from exc

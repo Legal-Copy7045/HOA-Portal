@@ -1,0 +1,11 @@
+# 0.52.0: Back up now (the D136 server-task pattern) and the Backup schedule
+# form's layout and time of day. `match` runs over "<stage>:<check>".
+- feature: "Back up now: a sysadmin asks for the scheduled backup straight away from its own page (a fresh passkey or authenticator check, BACKUP typed); the plain Start button and the old one-click buttons send it there; owners, a board member without the sysadmin role, the manager and the auditor are refused; refused while another backup, restore, update or server task waits or runs; the request and the result are audited; the page shows waiting, running and the result; nothing on it names a script"
+  since: "0.52.0"
+  match: ["^unit:core/tests/test_backup_now\\.py::test_(the_url|a_sysadmin|the_plain|refused_|only_sysadmins|the_page_|a_finished|the_schedule_still)", "^unit:core/tests/test_url_matrix\\.py::.*backup_now", "^manual:back up now on the server"]
+- feature: "Back up now on the server: the agent runs the same backup as the nightly timer (off-site copy and manifest included) and refuses, with plain words, while the nightly backup service, another backup, a restore, a restore drill, a demo reseed or a disaster recovery test runs there (the check the disaster recovery test makes)"
+  since: "0.52.0"
+  match: ["^unit:core/tests/test_host_tasks_agent\\.py::test_(a_backup_|other_tasks_do_not_wait|the_backup_case_entry)"]
+- feature: "Backup schedule form: every field in the standard field markup (label, box, help, errors), Scheduled backup and Time of day side by side, Keep on the server and Keep off-site as two equal columns with section legends and the three counts in a row, the note full width, one column on a phone; the time of day says the community's zone and the same moment on the server's clock (UTC), on the form, the status card, Server tasks and the setup wizard; a guard fails any two-column form with a bare label"
+  since: "0.52.0"
+  match: ["^unit:core/tests/test_backup_now\\.py::test_(the_schedule_form|the_css|the_time_is|an_evening|a_community_in_utc|the_schedule_page)", "^unit:core/tests/test_form_grid_fields\\.py::test_"]

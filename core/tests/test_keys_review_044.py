@@ -481,3 +481,17 @@ def test_error_reports_hide_the_credentials_kek(settings, rf):
 @pytest.fixture(autouse=True)
 def _at_high_security_level(high_security_level):
     """These tests describe the High security level's rules (D111)."""
+
+
+def test_finished_key_changes_are_one_line_on_system_status(client, admin, board, board2):
+    # Owner, 0.52.0: the Keys and connections card was too tall. A finished
+    # change is no longer listed one by one; only open ones are.
+    done = _smtp2go(admin)
+    credentials.decide(board2, done, "reject")
+    waiting = _smtp2go(admin)
+    _login(client, admin)
+    page = client.get(reverse("system_status")).content.decode()
+    assert reverse("keys_change", args=[waiting.pk]) in page
+    assert reverse("keys_change", args=[done.pk]) not in page
+    assert 'data-testid="key-changes-latest"' in page
+    assert "1 change in the last 2 weeks; latest: " in page

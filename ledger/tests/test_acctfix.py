@@ -151,7 +151,7 @@ def _notice_text(fn, *args, **kw):
     rendered = []
     with mock.patch.object(letters.pdf, "render", side_effect=lambda p, **k: rendered.append(p)):
         fn(*args, **kw)
-    return "\n".join(t for _s, t in rendered[0])
+    return "\n".join(getattr(t, "name", t) for _s, t in rendered[0])
 
 
 def test_every_notice_path_states_only_the_past_due_amount(w):
@@ -183,7 +183,8 @@ def test_statement_message_amount_placeholder_is_the_past_due_amount(w):
     _charge(w, 4500, TODAY - datetime.timedelta(days=40), "Old dues")
     _charge(w, 1000, TODAY, "Not yet due")
     paras, balance = letters.statement_paragraphs(w["lot"])
-    assert balance == 5500 and "Past due: $45.00." in "\n".join(t for _s, t in paras)
+    text = "\n".join(getattr(t, "name", t) for _s, t in paras)
+    assert balance == 5500 and "Past due: $45.00." in text
 
 
 def test_past_due_follows_the_open_charges_not_the_netted_balance(w):
@@ -322,7 +323,7 @@ def test_statement_resale_certificate_and_letters_use_the_current_account(w):
     _sell(w, _ago(20))
     _charge(w, 1500, _ago(10), "Buyer fine")
     paras, balance = letters.statement_paragraphs(w["lot"])
-    text = "\n".join(t for _s, t in paras)
+    text = "\n".join(getattr(t, "name", t) for _s, t in paras)
     assert balance == 1500 and "Buyer fine" in text and "Seller dues" not in text
     assert services.past_due(w["lot"].pk) == 6000
     assert letters._past_due(w["lot"]) == 1500

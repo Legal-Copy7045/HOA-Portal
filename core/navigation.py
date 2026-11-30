@@ -256,7 +256,7 @@ SUBPAGES = {
     # sysadmins, who cannot open that page, keep Server tasks in the menu.
     "sysadmin_activity": ["server_tasks", "incidents", "incident_detail"],
     # Restore from a backup opens from Server tasks (D98).
-    "server_tasks": ["backup_restore", "backup_schedule"],
+    "server_tasks": ["backup_restore", "backup_schedule", "backup_now"],
     # Board Mode's voting tools (D116): the lists and detail pages of each kind.
     "voting_manage": ["votes", "elections", "surveys", "consents"],
     # Where our money stands (D130) opens from Budget and reserves, which is
@@ -277,6 +277,7 @@ SUBPAGES = {
         "books_close",
         "financial_statements",
         "books_accounts",
+        "books_start_from_history",
         "books_coding",
         "tax_worksheet",
         "year_end_package",

@@ -188,7 +188,7 @@ def worksheet_paragraphs(w: dict) -> list[tuple[str, str]]:
         return pdf.plain(label)[:52].ljust(52) + value.rjust(16)
 
     out = [
-        ("small", pdf.plain(CommunityProfile.get().legal_name)),
+        *pdf.letterhead(CommunityProfile.get().legal_name),
         ("heading", f"Form 1120-H worksheet, fiscal year {w['fiscal_year']}"),
         ("normal", "Closed books" if w["closed"] else "NOT CLOSED: figures may still change."),
         ("small", w["caveat"]),

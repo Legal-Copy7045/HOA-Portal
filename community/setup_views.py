@@ -395,6 +395,7 @@ def _backup_schedule() -> dict:
     return {
         "mode": s.mode,
         "run_at": s.run_at,
+        "clock": backup_schedule.clock_words(s.run_at),
         "local": backup_schedule.counts("local", s),
         "offsite": backup_schedule.counts("offsite", s),
     }

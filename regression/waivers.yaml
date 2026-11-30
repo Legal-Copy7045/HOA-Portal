@@ -33,3 +33,11 @@
     Owner asked to release 0.51.0 (accrual basis, vendor reviews) before the full check and to run
     one full check after it, with the fixes from all of it in the next release ("do 51 before the
     full check, then do fixes from all").
+- version: "0.52.0"
+  rule: material
+  approved_by: owner
+  date: "2026-11-30"
+  reason: >-
+    Owner chose the faster option: release the builders' work and the production fixes (row locks,
+    Stripe hand-over) without waiting for the full check, whose fixes follow in the next release
+    ("do the faster option").

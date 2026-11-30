@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Start the books where the history ends · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'books_accounts' %}">Bank accounts and funds</a> / Start the books where the history ends</div>
+  <div class="page-head"><div><h1>Start the books where the history ends</h1>
+    <p class="subtitle">Moves the books' start to the day after the last historic month and sets each account's opening balance to that month's imported closing balance, in one step. The old figures stay on record.</p></div></div>
+
+  {% if plan.missing %}
+  <section class="card" data-testid="start-history-missing"><p>{{ plan.missing }}</p>
+    <p class="small"><a href="{% url 'historic_import' %}">Historic data</a> · <a href="{% url 'books_accounts' %}">Bank accounts and funds</a></p></section>
+  {% elif not plan.offered %}
+  <section class="card" data-testid="start-history-matching"><p><span class="status tone-success">Matching</span> The books start on {{ plan.first_day|date:"F j, Y" }}, the day after the last historic month ({{ plan.last_month|date:"F Y" }}), at its closing balances. Nothing to change.</p></section>
+  {% else %}
+  <section class="card" data-testid="start-history-plan" aria-labelledby="sh-start"><h2 id="sh-start">The books' start</h2>
+    <ul class="list small">
+      <li><span class="grow">Now</span><span>{% if plan.old_start %}{{ plan.old_first_day|date:"F j, Y" }} <span class="muted">(opening balances as at the end of {{ plan.old_start|date:"F j, Y" }})</span>{% else %}no start date yet{% endif %}</span></li>
+      <li><span class="grow">After</span><span><strong>{{ plan.first_day|date:"F j, Y" }}</strong> <span class="muted">(opening balances as at the end of {{ plan.new_start|date:"F j, Y" }}, the last day of {{ plan.last_month|date:"F Y" }})</span></span></li>
+      <li><span class="grow">Evidence</span><span>Historic import {{ plan.batch.pk }}, {{ plan.last_month|date:"F Y" }} closing balances (unaudited, from management company reports)</span></li>
+    </ul>
+  </section>
+
+  <form method="post" data-confirm="Ask to start the books on {{ plan.first_day|date:'F j, Y' }} at the {{ plan.last_month|date:'F Y' }} closing balances? The old figures stay on record.">{% csrf_token %}
+    <input type="hidden" name="expect" value="{{ plan.key }}">
+    <section class="card" aria-labelledby="sh-open"><h2 id="sh-open">Opening balances</h2>
+      <div class="table-wrap"><table class="stack-sm" data-testid="start-history-accounts"><thead><tr><th scope="col">Fund and account</th><th scope="col" class="num">Opening now</th><th scope="col" class="num">New opening</th><th scope="col" class="num">Difference</th></tr></thead>
+        <tbody>{% for f in plan.funds %}
+          <tr><td class="cell-title"><strong>{{ f.label }}</strong> <span class="small muted">{{ plan.last_month|date:"F Y" }} closing {{ f.closing|cents|default:"(none)" }}</span></td><td class="num" data-label="Opening now">{{ f.current|cents }}</td><td class="num" data-label="New opening">{{ f.new|cents }}</td><td class="num" data-label="Difference">{{ f.difference|cents }}</td></tr>
+          {% for a in f.accounts %}<tr><td data-label="Account">{{ a.setup.connection.label }}{% if a.setup.is_primary %} <span class="small muted">primary</span>{% endif %}</td>
+            <td class="num" data-label="Opening now">{% if a.current is None %}(none){% else %}{{ a.current|cents }}{% endif %}</td>
+            <td class="num" data-label="New opening">{% if f.split and not waiting %}<label class="sr-only" for="split-{{ a.setup.connection_id }}">New opening for {{ a.setup.connection.label }}</label><input id="split-{{ a.setup.connection_id }}" name="split_{{ a.setup.connection_id }}" inputmode="decimal" value="{{ a.new|cents_plain }}" size="12">{% else %}{{ a.new|cents }}{% endif %}</td>
+            <td class="num" data-label="Difference">{{ a.difference|cents }}</td></tr>{% endfor %}
+        {% endfor %}</tbody></table></div>
+      {% if plan.funds|length %}{% for f in plan.funds %}{% if f.split %}<p class="small" data-testid="start-history-split">{{ f.label }} has {{ f.accounts|length }} accounts in the books, but the history has one balance per fund: the primary (or first) account takes the fund total and the others 0. Change the split if the bank statements show otherwise; the accounts must still add up to {{ f.closing|cents }}.</p>{% endif %}{% endfor %}{% endif %}
+      <p class="small muted">{{ plan.first_day|date:"F Y" }}'s bank activity then comes from the bank feed or a statement import, and its reconciliation starts from these opening balances. The portal's own transactions after the start stay as they are. Each new figure is a new opening balance record; the old ones and the old start stay on record.</p>
+    </section>
+    {% if plan.refusal %}<section class="card" data-testid="start-history-refused"><p><span class="status tone-warning">Not possible now</span> {{ plan.refusal }}</p></section>
+    {% elif not waiting %}
+    <p class="small muted">Two board members: you ask, and another board member confirms (in initial setup mode you complete it alone). Each needs a fresh passkey or authenticator check.</p>
+    {% if not fresh %}<p class="small">{% icon "lock" %} <a href="{{ fresh_url }}">Confirm it's you</a> with your passkey or authenticator app first.</p>{% endif %}
+    <div class="form-actions"><button type="submit" name="action" value="ask" data-testid="start-history-ask">Ask to start the books on {{ plan.first_day|date:"F j, Y" }}</button></div>
+    {% endif %}
+  </form>
+  {% endif %}
+
+  {% if waiting %}<section class="card" data-testid="start-history-waiting"><h2>Waiting for a second board member</h2>
+    <p>Asked {{ waiting.requested_at|date:"M j, Y" }}{% if waiting.requested_by.email %} by {{ waiting.requested_by.email }}{% endif %}: the figures above are the ones asked for{% if plan.funds|length %}, split as shown{% endif %}. Everything is checked again when it is confirmed.</p>
+    <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="request" value="{{ waiting.pk }}">
+      <div><label for="sh-note">Note</label><input id="sh-note" name="note" maxlength="500"></div>
+      {% if not mine and not plan.refusal %}<button type="submit" name="action" value="confirm" data-testid="start-history-confirm">Confirm</button>{% endif %}
+      <button type="submit" name="action" value="decline" class="danger">{% if mine %}Withdraw{% else %}Decline{% endif %}</button></form>
+    {% if mine %}<p class="small muted">Another board member confirms a request you made.</p>{% elif not fresh %}<p class="small">{% icon "lock" %} <a href="{{ fresh_url }}">Confirm it's you</a> before confirming.</p>{% endif %}
+  </section>{% endif %}
+
+  {% if history %}<section class="card"><h2>Done before</h2><ul class="list small">{% for r in history %}<li><span class="grow">{{ r.recorded_at|date:"M j, Y" }}: start {% if r.old_start %}{{ r.old_start|date:"M j, Y" }}{% else %}none{% endif %} → {{ r.new_start|date:"M j, Y" }} (as at the end of the day), from historic import {{ r.batch_id }}, {{ r.accounts|length }} account{{ r.accounts|length|pluralize }}{% if r.request.requested_by_id == r.recorded_by_id %}, alone in initial setup mode{% else %}, confirmed by a second board member{% endif %}</span></li>{% endfor %}</ul></section>{% endif %}
+{% endblock %}

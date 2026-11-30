@@ -245,6 +245,7 @@ FEATURES: list[Feature] = [
         {
             "reserve_plan",
             "reserve_component",
+            "reserve_component_action",
             "reserve_adopt",
             "reserve_export",
             "reserve_summary",
@@ -316,6 +317,7 @@ FEATURES: list[Feature] = [
             "books_action",
             "books_accounts",
             "books_opening_evidence",
+            "books_start_from_history",
             "books_workbench",
             "books_coding",
             "accounting_quickbooks",

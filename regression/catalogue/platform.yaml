@@ -5,6 +5,10 @@
 - feature: "Append-only records enforced in code, by trigger and by database grants"
   since: M1
   match: ["^unit:core/tests/test_append_only_coverage", "^unit:core/tests/test_db_roles"]
+- feature: "No row locks on append-only tables (0.51.0 production bug): the runtime role is refused FOR UPDATE and FOR KEY SHARE on every append-only table; work on such rows is serialised with core.locks.lock (advisory lock per table and row, released at commit); an AST guard refuses select_for_update on an append-only model; refunds, period close and reopen, reimbursement approval, e-signature signing and the historic import run as the runtime role"
+  since: M5
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_no_row_locks_on_append_only", "^unit:core/tests/test_app_role_operations"]
 - feature: "Workflow engine"
   since: M2
   match: ["^unit:core/tests/test_workflow"]

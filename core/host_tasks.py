@@ -96,13 +96,6 @@ class TaskSpec:
 
 TASKS = [
     TaskSpec(
-        Kind.BACKUP,
-        "Take a backup",
-        "An encrypted copy of the database and every uploaded file, kept on the server "
-        "and copied off-site when that is set up.",
-        "Take a backup now? It takes about a minute; the site stays up.",
-    ),
-    TaskSpec(
         Kind.PRUNE_BACKUPS,
         "Remove old backups",
         "Removes backups the retention counts on Backup schedule no longer keep, on the "
@@ -201,7 +194,13 @@ def _guarded_specs() -> list[TaskSpec]:
     ]
 
 
-TASKS += _guarded_specs()
+_GUARDED_SPECS = _guarded_specs()
+# Back up now leads the list, where Take a backup was (0.52.0).
+TASKS = (
+    [g for g in _GUARDED_SPECS if g.kind == Kind.BACKUP]
+    + TASKS
+    + [g for g in _GUARDED_SPECS if g.kind != Kind.BACKUP]
+)
 BY_KIND = {spec.kind: spec for spec in TASKS}
 
 

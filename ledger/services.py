@@ -17,6 +17,7 @@ from community.models import CommunityProfile, Lot
 from community.rules import rule, rule_with_citation
 from community.terms import charge_term, term_text
 from core import conflicts, pdf
+from core.locks import lock
 from core.money import format_cents
 from core.policy import SYSTEM, require
 from core.scoping import internal, system_access
@@ -731,7 +732,8 @@ def record_online_refund(
         raise LedgerError("Only part of an online payment can be recorded as refunded.")
     description = f"Refund at Stripe {refund_id}"[:200]
     with transaction.atomic():
-        LedgerEntry.objects.unscoped("refund").select_for_update().get(pk=payment.pk)
+        # Append-only: an advisory lock, never a row lock (core.locks).
+        lock(LedgerEntry, payment.pk)
         if LedgerEntry.objects.unscoped("refund").filter(reverses=payment).exists():
             raise LedgerError("This payment was reversed; that already records the refund.")
         refunds = _recorded_refunds(payment)
@@ -775,13 +777,21 @@ def reverse_entry(entry: LedgerEntry, *, reason: str, actor, request=None) -> Le
         raise LedgerError("Give the reason for the reversal.")
     if entry.kind == EntryKind.REVERSAL:
         raise LedgerError("A reversal cannot itself be reversed; post a new entry instead.")
-    if entry.kind == EntryKind.PAYMENT and entry.reference and _recorded_refunds(entry).exists():
-        raise LedgerError(
-            "Part of this payment is recorded as refunded; reverse that refund entry first, "
-            "or the refund would count twice."
-        )
     try:
         with transaction.atomic():
+            # The entry's advisory lock (entries are append-only, so never a
+            # row lock): a refund recorded on the same payment at the same
+            # moment waits, and sees this reversal (core.locks).
+            lock(LedgerEntry, entry.pk)
+            if (
+                entry.kind == EntryKind.PAYMENT
+                and entry.reference
+                and _recorded_refunds(entry).exists()
+            ):
+                raise LedgerError(
+                    "Part of this payment is recorded as refunded; reverse that refund entry "
+                    "first, or the refund would count twice."
+                )
             reversal = LedgerEntry.objects.create(
                 lot_id=entry.lot_id,
                 posted_on=timezone.localdate(),
@@ -870,6 +880,9 @@ def move_entries(lot_id: int, before: list, *, actor, request=None) -> list[Ledg
     from ledger.books.periods import open_date
 
     with transaction.atomic():
+        # The moving entries' advisory locks, as a refund or a reversal of
+        # one of them takes (core.locks).
+        lock(LedgerEntry, *moving)
         for entry, target in plan:
             LedgerEntry.objects.create(
                 lot_id=lot_id,
@@ -960,7 +973,9 @@ def reassign_entry(
     # lookup, and the target account must belong to the same lot.
     with transaction.atomic(), system_access("board moves an entry to another account"):
         list(Lot.objects.select_for_update().filter(pk=entry.lot_id).values_list("pk"))
-        entry = LedgerEntry.objects.unscoped("reassign").select_for_update().get(pk=entry.pk)
+        # Append-only: an advisory lock, never a row lock (core.locks).
+        lock(LedgerEntry, entry.pk)
+        entry = LedgerEntry.objects.unscoped("reassign").get(pk=entry.pk)
         if LedgerEntry.objects.unscoped("reassign").filter(reverses=entry).exists():
             raise LedgerError("This entry was already reversed or moved.")
         target = Account.objects.filter(pk=account_id, lot_id=entry.lot_id).first()

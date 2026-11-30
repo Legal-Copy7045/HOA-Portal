@@ -2,6 +2,12 @@
 // limits. No inline scripts (CSP).
 (function () {
   "use strict";
+  // Hand-over to Stripe's hosted page (payments/to_stripe.html): follow the
+  // link at once. A link, not a form, so the CSP's form-action 'self' allows it.
+  var goNow = document.querySelector("a[data-go-now]");
+  if (goNow && /^https:\/\/checkout\.stripe\.com\//.test(goNow.href)) {
+    window.location.assign(goNow.href);
+  }
   // Homeowner / Board Mode switch (D116): a radio group; the arrow keys move
   // the choice (the form then submits, which reloads in the new mode).
   var modeSwitch = document.querySelector("[data-mode-switch]");

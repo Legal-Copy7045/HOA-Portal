@@ -18,6 +18,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from audit.services import record_event
+from core.locks import lock
 from core.policy import SYSTEM, require
 from ledger.books.models import (
     CloseHow,
@@ -231,7 +232,8 @@ def request_reopen(close: PeriodClose, *, reason: str, actor, request=None) -> P
                 f"Later months are closed ({', '.join(sorted(later))}): reopen the latest first."
             )
     with transaction.atomic():
-        PeriodClose.objects.select_for_update().filter(pk=close.pk).exists()
+        # Append-only: an advisory lock, never a row lock (core.locks).
+        lock(PeriodClose, close.pk)
         if open_request(close) is not None:
             raise PeriodError("A reopen request for this period is already waiting.")
         req = PeriodReopenRequest.objects.create(
@@ -267,7 +269,9 @@ def decide_reopen(
     if not approve and len(note) < 3:
         raise PeriodError("Say why the reopen is declined.")
     with transaction.atomic():
-        req = PeriodReopenRequest.objects.select_for_update().get(pk=req.pk)
+        # Append-only: an advisory lock, never a row lock (core.locks).
+        lock(PeriodReopenRequest, req.pk)
+        req = PeriodReopenRequest.objects.get(pk=req.pk)
         if PeriodReopenDecision.objects.filter(request=req).exists():
             raise PeriodError("This reopen request is already decided.")
         decision = PeriodReopenDecision.objects.create(

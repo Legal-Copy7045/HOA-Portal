@@ -28,3 +28,7 @@
   since: M5
   docs: docs/decisions.md
   match: ["^unit:core/tests/test_url_matrix\\.py::test_.*\\[(books_|financial_statements|year_end_package|tax_|accounting_quickbooks)"]
+- feature: "Start the books where the history ends (owner, 2026-11-29): two board members, one asks and a different one confirms, each with a fresh second factor, at every security level (an always-two floor), alone in setup mode recorded as approved alone, refusals and figures re-checked at confirmation, decline and withdraw, a My item; offered only with a committed history whose last month differs from the books' openings or start; refused once a month is closed, without a committed import, or when a later start would leave posted lines before it; the start moves to the last historic day (books from the next month), every account's opening equals its fund's imported closing as new records (old kept, nothing edited, append-only record and trigger); several accounts in a fund split with the primary taking the total; audited with ids and counts, the board emailed; the go-live comparison then matches and the first month reconciles from the new opening"
+  since: "0.52.0"
+  docs: docs/decisions.md
+  match: ["^unit:ledger/tests/test_start_from_history\\.py::", "^unit:core/tests/test_url_matrix\\.py::test_.*books_start_from_history", "^unit:community/tests/test_setup_wizard_guard\\.py::test_starting_the_books_from_history"]

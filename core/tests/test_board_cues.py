@@ -367,11 +367,11 @@ def test_more_finance_hub(client, board):
 def test_board_reads_server_tasks_on_sysadmin_activity(client, board):
     from core import host_tasks
 
-    host_tasks.request_task(make_member(roles=[Role.SYSADMIN]), "backup")
+    host_tasks.request_task(make_member(roles=[Role.SYSADMIN]), "health_check")
     client.force_login(board)
     html = client.get(reverse("sysadmin_activity")).content.decode()
     assert 'id="server-tasks"' in html
-    assert "Take a backup" in html.split('id="server-tasks"')[1].split("</section>")[0]
+    assert "Run the health checks" in html.split('id="server-tasks"')[1].split("</section>")[0]
     response = client.get(reverse("server_tasks"))
     assert [i["label"] for _s, i in _entries(response) if i["current"]] == ["Sysadmin activity"]
     page = response.content.decode()

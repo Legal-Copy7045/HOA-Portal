@@ -415,3 +415,55 @@ def _request(kind: str) -> bool:
         return False
     record_event("system.task_requested", actor=None, metadata={"kind": kind})
     return True
+
+
+# --- The time of day, in words -------------------------------------------------------------
+
+# Friendlier names for the zones a US community is likely to use; any other
+# zone is shown by its IANA name.
+ZONE_WORDS = {
+    "America/New_York": "Eastern",
+    "America/Detroit": "Eastern",
+    "America/Chicago": "Central",
+    "America/Denver": "Mountain",
+    "America/Phoenix": "Mountain (Arizona)",
+    "America/Los_Angeles": "Pacific",
+    "America/Anchorage": "Alaska",
+    "Pacific/Honolulu": "Hawaii",
+}
+
+
+def _clock(t: datetime.time) -> str:
+    return f"{t.hour % 12 or 12}:{t.minute:02d} {'AM' if t.hour < 12 else 'PM'}"
+
+
+def clock_words(run_at: datetime.time, now=None) -> dict:
+    """The schedule's time of day as people read it. The time is the
+    community's clock time (the worker reads it in the community's zone,
+    D125), so the page names that zone and gives the same moment on the
+    server's own clock (UTC) for today's date (daylight saving included).
+    Nothing stored changes."""
+    from community import site_time
+
+    zone_name = site_time.name()
+    zone = site_time.zone()
+    today = timezone.localtime(now or timezone.now(), zone).date()
+    local = datetime.datetime.combine(today, run_at, tzinfo=zone)
+    server = local.astimezone(datetime.UTC)
+    words = ZONE_WORDS.get(zone_name, zone_name)
+    community = f"{_clock(run_at)} {words} time" if zone_name != "UTC" else f"{_clock(run_at)} UTC"
+    if zone_name == "UTC":
+        line = f"{community}, the same as the server's clock."
+    else:
+        day = ""
+        if server.date() > today:
+            day = " the next day"
+        elif server.date() < today:
+            day = " the day before"
+        line = f"{community} is {_clock(server.time())}{day} on the server's clock (UTC)."
+    return {
+        "community": community,
+        "server": f"{_clock(server.time())} UTC",
+        "zone": zone_name,
+        "line": line,
+    }

@@ -23,7 +23,7 @@ DUES = {0: 4200, 1: 4350, 2: 4500}  # cents per home per month, by year of the t
 HOMES = 44
 MAPPING = {
     ("income", "assessments"): "4000 Assessment income",
-    ("income", "initiation-fees"): "4900 Other owner charges",
+    ("income", "initiation-fees"): "4910 Other owner charges",
     ("income", "interest"): "4500 Interest income",
     ("expense", "lawn-care"): "5200 Landscaping",
     ("expense", "snow-removal"): "5700 Snow removal",
@@ -271,5 +271,5 @@ def seed() -> dict:
         services.save_mapping(side=side, code=code, account=account, actor=SYSTEM)
     view = services.preview(record)
     batch = services.commit(record, expect=view.fingerprint(), actor=SYSTEM)
-    insights.set_one_off("4900 Other owner charges", True, actor=SYSTEM)
+    insights.set_one_off("4910 Other owner charges", True, actor=SYSTEM)
     return {"rows": batch.counts.get("new", 0), "period": f"{start} to {end}"}

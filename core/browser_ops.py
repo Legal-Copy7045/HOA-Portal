@@ -118,6 +118,10 @@ def offered_problem(kind: str) -> str:
         from core import dr_test
 
         return dr_test.preflight_problem()
+    if kind == Kind.BACKUP:
+        from core import backup_now
+
+        return backup_now.preflight_problem()
     return ""
 
 

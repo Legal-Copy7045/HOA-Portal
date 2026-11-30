@@ -325,6 +325,8 @@ PROTECTED = {
     "server_reboot": ("POST", None),
     # D137: the disaster recovery test (sysadmins; then a fresh second factor).
     "dr_test": ("POST", None),
+    # 0.52.0: Back up now (sysadmins; then a fresh second factor).
+    "backup_now": ("POST", None),
     # D74: the incident timeline (sysadmins); bounced email actions (board,
     # and board or manager for the paper copy).
     "ops_timeline": ("GET", None),
@@ -506,6 +508,7 @@ PROTECTED = {
     # Reserve plan (reserves)
     "reserve_plan": ("GET", None),
     "reserve_component": ("GET", "reserve_component"),
+    "reserve_component_action": ("POST", "reserve_component"),
     "reserve_adopt": ("POST", None),
     "reserve_export": ("GET", None),
     # Bank feed (bankfeeds; the feature is switched on in world()).
@@ -520,6 +523,10 @@ PROTECTED = {
     "bank_sync": ("POST", "bank_connection"),
     "bank_disconnect": ("POST", "bank_connection"),
     # Online payments (D32-payments; the feature is switched on in world()).
+    # pay_online and autopay by GET now redirect to Make a Payment on My
+    # account (2026-11-29), only for a home the person may pay for; the
+    # ?option=&home= addresses are checked in test_make_a_payment_never_opens_
+    # another_home below.
     "pay_online": ("GET", "lot_id_b"),
     "pay_checkout": ("POST", "lot_id_b"),
     "pay_return": ("GET", "checkout_b"),
@@ -601,6 +608,8 @@ PROTECTED = {
     "books_accounts": ("GET", None),
     # An opening balance's evidence (D123): books readers only.
     "books_opening_evidence": ("GET", "opening_balance"),
+    # Start the books where the history ends (owner, 2026-11-29): board only.
+    "books_start_from_history": ("GET", None),
     # Find the difference (D123): board, manager and auditor read; the board matches.
     "books_workbench": ("GET", "bank_connection"),
     "books_coding": ("GET", None),
@@ -1402,6 +1411,8 @@ def _url(name, key, targets):
         kwargs = {"index": 0}
     elif name == "collection_action":
         kwargs["action"] = "send_reminder"
+    elif name == "reserve_component_action":
+        kwargs["action"] = "restore"
     elif name == "resale_action":
         kwargs["action"] = "issue"
     elif name == "report_run":
@@ -1511,6 +1522,31 @@ def test_no_anonymous_access_through_emailed_links(client, world, name):
     assert response["Location"].startswith(reverse("account_login"))
 
 
+@pytest.mark.parametrize("option", ["pay", "monthly", "annual"])
+def test_make_a_payment_never_opens_another_home(client, world, option):
+    """Make a Payment (2026-11-29): My account's ?option=&home= only picks
+    what is shown; lot B's home never opens for owner A, by GET or by the
+    quote form, and nothing is started."""
+    from payments.models import PendingCheckout
+
+    client.force_login(world["owner_a"])
+    session = client.session  # a fresh password check, as the auto-pay options need
+    session["account_authentication_methods_user"] = str(world["owner_a"].pk)
+    session["account_authentication_methods"] = [
+        {"method": "password", "at": timezone.now().timestamp(), "reauthenticated": True}
+    ]
+    session.save()
+    lot_b = world["targets"]["lot_id_b"]
+    before = PendingCheckout.objects.unscoped("t").count()
+    response = client.get(reverse("my_account"), {"option": option, "home": lot_b, "all": 1})
+    assert response.status_code == 200
+    assert b"2 Bravo Way" not in response.content
+    assert f"make-payment-{lot_b}".encode() not in response.content
+    response = client.post(reverse("pay_online", args=[lot_b]), {"amount": "10.00"})
+    assert response.status_code in (403, 404)
+    assert PendingCheckout.objects.unscoped("t").count() == before
+
+
 def test_owner_sees_own_lot_detail(client, world):
     client.force_login(world["owner_a"])
     response = client.get(reverse("lot_detail", args=[world["lot_a"].pk]))
@@ -1539,6 +1575,7 @@ def test_owner_sees_own_lot_detail(client, world):
                 "file_store",
                 "system_repair",
                 "dr_test",
+                "backup_now",
                 "invitations",
                 "approvals",
             ],
@@ -1572,6 +1609,7 @@ def test_owner_sees_own_lot_detail(client, world):
                 "recovery_kit",
                 "system_repair",
                 "dr_test",
+                "backup_now",
                 "my_lot",
             ],
         ),

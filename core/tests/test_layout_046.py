@@ -255,8 +255,8 @@ def test_sysadmin_dashboard_has_a_fix_button_per_failing_check(client, w):
     from core import dashboard
 
     assert dashboard.check_action("backups") == {
-        "label": "Take a backup",
-        "url": reverse("server_tasks") + "#backups",
+        "label": "Back up now",
+        "url": reverse("backup_now"),
     }
     assert dashboard.check_action("disk")["url"] == reverse("system_status")
     html = _html(client, w["sysadmin"], reverse("home"))
@@ -500,3 +500,25 @@ def test_new_controls_are_44px_tap_targets():
     ):
         rule = CSS.split(selector)[1].split("}")[0]
         assert int(re.search(r"min-height:\s*(\d+)px", rule).group(1)) >= 44, selector
+
+
+def test_facts_sheet_actions_stack_full_width_on_a_phone():
+    """Facts sheet buttons (owner, 2026-11-29): one flex row with the standard
+    gap, stacked full width at 44px on a phone, no definition-list indent."""
+    assert re.search(r"\.form-actions \{[^}]*display: flex[^}]*gap: \.5rem", CSS)
+    phone = re.search(
+        r"@media \(max-width: 640px\) \{\s*\.facts-actions \{([^}]*)\}"
+        r"\s*\.facts-actions button \{([^}]*)\}",
+        CSS,
+    )
+    assert phone, "no phone rule for .facts-actions"
+    assert "flex-direction: column" in phone.group(1)
+    assert "width: 100%" in phone.group(2) and "min-height: 44px" in phone.group(2)
+    assert not re.search(r"dl\.facts dd \{ margin-left", CSS)
+
+
+def test_help_topic_tiles_keep_the_card_gap_below_them():
+    # Owner, 0.52.0: the More answers box touched the last row of tiles.
+    css = (ROOT / "static" / "css" / "site.css").read_text()
+    assert ".help-topics { margin-bottom: 1rem; }" in css
+    assert ".help-topics .tiles { gap: 1rem; }" in css

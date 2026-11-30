@@ -12,6 +12,7 @@ from django.core.management import CommandError, call_command
 from community.models import Role
 from community.tests.factories import make_member
 from core import credentials, kek_rotation
+from core.credential_checks import TestResult
 from core.models import CredentialReseal, CredentialValue
 
 pytestmark = pytest.mark.django_db
@@ -19,13 +20,15 @@ pytestmark = pytest.mark.django_db
 OLD = "test-only-credentials-kek-not-a-secret-0123"
 NEW = "TESTONLY-new-credentials-kek-00000000000000000"
 GEMINI = "TESTONLY-gemini-key-000000000000"  # nosec B105 - fictional
+PASSED = TestResult(True, "ok", "Fake provider accepted it.")
 
 
 @pytest.fixture
 def saved(settings):
     settings.CREDENTIALS_KEK = OLD
     admin = make_member(roles=[Role.SYSADMIN])
-    credentials.save(admin, "ai", {"GEMINI_API_KEY": GEMINI, "GEMINI_MODEL": "gemini-test"})
+    credentials.save(admin, "ai", {"GEMINI_API_KEY": GEMINI})
+    credentials.save(admin, "ai_model", {"GEMINI_MODEL": "gemini-test"}, test=PASSED)
     credentials.make_vendor_key(admin)
     credentials.forget()
     return admin
@@ -58,7 +61,7 @@ def test_new_saves_after_the_rotation_use_the_new_key(saved, settings):
     kek_rotation.reseal(NEW)
     settings.CREDENTIALS_KEK = NEW
     credentials.forget()
-    credentials.save(saved, "ai", {"GEMINI_MODEL": "gemini-test-2"})
+    credentials.save(saved, "ai_model", {"GEMINI_MODEL": "gemini-test-2"}, test=PASSED)
     credentials.forget()
     assert credentials.get("GEMINI_MODEL") == "gemini-test-2"
     assert credentials.get("GEMINI_API_KEY") == GEMINI

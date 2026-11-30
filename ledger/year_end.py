@@ -98,6 +98,36 @@ def year_closed(fy: int) -> bool:
     return b.as_of is not None and b.as_of >= end
 
 
+def not_yet_words(step: str, fy: int) -> str:
+    """For a step with no proposal yet: when it will be proposed, in words, so
+    "not proposed yet" never reads as "you can do it now" (owner, 0.52.0)."""
+    from ledger.models import YearEndStep
+
+    _start, end = _bounds(fy)
+    closed = year_closed(fy)
+    if step == YearEndStep.MINIMUM:
+        return "proposed when a board member enters the minimum below"
+    if step == YearEndStep.SWEEP:
+        if not closed:
+            return f"proposed automatically once {end:%B %Y} is closed in the books"
+        problem = sweep_working(fy).get("problem") or ""
+        if problem:
+            return "nothing to propose: " + problem[0].lower() + problem[1:].rstrip(".")
+        return "ready: the portal proposes it at its next daily check"
+    if step == YearEndStep.CREDIT:
+        if not rule("reserves.year_end_credit"):
+            return (
+                "not proposed: owner credits of excess reserve are turned off (Community settings)"
+            )
+        if not closed:
+            return (
+                f"checked automatically once {end:%B %Y} is closed; proposed only if the reserve "
+                "is above the minimum by the set margin"
+            )
+        return "not proposed: the reserve is not above the minimum by the set margin"
+    return ""
+
+
 # --- Proposals ------------------------------------------------------------------------------
 
 

@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-7288
+# highest issued: UNIT-7294
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -1625,7 +1625,7 @@ UNIT-2384: "ledger/tests/test_fixmoney.py::test_board_moves_a_sellers_settlement
 UNIT-2385: "ledger/tests/test_fixmoney.py::test_only_the_board_moves_payments_and_only_within_the_lot"
 UNIT-2386: "core/tests/test_host_tasks.py::test_url_name"
 UNIT-2387: "core/tests/test_host_tasks.py::test_every_kind_has_wording_and_offsite_tasks_wait_for_offsite"
-UNIT-2388: "core/tests/test_host_tasks.py::test_sysadmin_starts_a_backup_and_it_is_audited"
+UNIT-2388: "core/tests/test_host_tasks.py::test_sysadmin_starts_a_task_and_it_is_audited"
 UNIT-2389: "core/tests/test_host_tasks.py::test_only_sysadmins_start_tasks[owner]"
 UNIT-239: "community/tests/test_authorization.py::test_non_board_members_cannot_change_the_register[record_board_seat-sysadmin]"
 UNIT-2390: "core/tests/test_host_tasks.py::test_only_sysadmins_start_tasks[manager]"
@@ -7016,7 +7016,13 @@ UNIT-7285: "core/tests/test_append_only_coverage.py::test_append_only_model_is_f
 UNIT-7286: "core/tests/test_append_only_coverage.py::test_append_only_model_is_fully_protected[ledger.InvoiceAccrual]"
 UNIT-7287: "core/tests/test_append_only_coverage.py::test_append_only_model_is_fully_protected[ledger.ReportingBasisChange]"
 UNIT-7288: "core/tests/test_append_only_coverage.py::test_append_only_model_is_fully_protected[ledger.ReportingBasisDecision]"
+UNIT-7289: "comms/tests/test_papermail_preview.py::test_preview_shows_the_text_as_just_typed"
 UNIT-729: "community/tests/test_accounts.py::test_recording_an_owner_opens_a_numbered_account"
+UNIT-7290: "comms/tests/test_papermail_preview.py::test_preview_for_one_chosen_home"
+UNIT-7291: "comms/tests/test_papermail_preview.py::test_a_refused_preview_shows_the_error_not_an_old_preview"
+UNIT-7292: "comms/tests/test_papermail_preview.py::test_preview_button_lands_on_the_preview"
+UNIT-7293: "comms/tests/test_papermail_preview.py::test_buttons_share_a_row_and_nothing_hidden_blocks_submit"
+UNIT-7294: "comms/tests/test_papermail_preview.py::test_only_those_who_prepare_mailings_can_preview"
 UNIT-730: "community/tests/test_accounts.py::test_a_second_owner_joins_the_same_account"
 UNIT-731: "community/tests/test_accounts.py::test_a_sale_makes_the_account_dormant_and_opens_a_new_one"
 UNIT-732: "community/tests/test_accounts.py::test_account_number_is_board_set_and_unique"

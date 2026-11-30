@@ -491,3 +491,34 @@ def test_owner_accounts_show_the_balance_not_a_word(client, w):
     client.force_login(w["owner"])
     page = client.get(reverse("my_account")).content.decode()
     assert "$40.00 credit" in page and "Paid up" not in page
+
+
+def test_budget_tiles_share_one_structure(client, w):
+    """Owner, 2026-11-29: every tile has a title row, a body and an action row;
+    the draft's buttons run edit, approval, compare; an empty tile has the
+    empty-state block."""
+    import re
+
+    from ledger.books.periods import fiscal_year_of
+
+    cur = fiscal_year_of(timezone.localdate())
+    w["budget"].lines.all().delete()
+    Budget.objects.filter(pk=w["budget"].pk).update(fiscal_year=cur + 1)
+    w["budget"].refresh_from_db()
+    _lines(w)  # next year's draft; the current year has no budget
+    client.force_login(w["board"])
+    page = client.get(reverse("budgets")).content.decode()
+    tiles = page.split('data-testid="budget-tile"')[1:]
+    assert len(tiles) == 2
+    assert all('data-testid="budget-actions"' in t and "bt-title" in t for t in tiles)
+    empty, draft = tiles
+    assert 'data-testid="budget-empty"' in empty and "No budget for FY" in empty
+    assert "Start an empty" in empty or "Start FY" in empty
+    assert 'data-testid="budget-empty"' not in draft
+    actions = draft.split('data-testid="budget-actions"')[1]
+    order = [
+        actions.index(x) for x in ("Open and edit the draft", "Send for board approval", "Compare")
+    ]
+    assert order == sorted(order)
+    assert re.search(r'class="btn"[^>]*>Open and edit the draft', actions)
+    assert 'class="secondary">Send for board approval' in actions

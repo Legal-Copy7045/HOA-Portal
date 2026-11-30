@@ -298,12 +298,33 @@ def test_release_path_and_versions_files():
         u["name"] for u in ups
     }
     std = yaml.safe_load((ROOT / ".github" / "standard.yaml").read_text())
-    assert std["standard"] == "1.4.0" and std["beyond"] and std["exceptions"]
+    assert std["standard"] == STANDARD_VERSION and std["beyond"] and std["exceptions"]
+
+
+# The standard this repository is pinned to (D90): standard.yaml and every call
+# of a reusable workflow name the same release, by commit with its version comment.
+STANDARD_VERSION = "1.5.3"
+STANDARD_COMMIT = "5fca57a96adefe408cd1ed0f72d1f23abf76f21b"
+
+
+def test_every_reusable_workflow_is_pinned_to_the_standard_release():
+    calls = []
+    for path in sorted((ROOT / ".github" / "workflows").glob("*.yml")):
+        for line in path.read_text().splitlines():
+            if STANDARDS in line:
+                calls.append(line)
+                assert line.rstrip().endswith(f"@{STANDARD_COMMIT}  # v{STANDARD_VERSION}"), line
+    assert len(calls) >= 5  # privacy (twice), gitleaks, release, codeql, Dependabot auto-merge
 
 
 def test_pull_request_ci_never_runs_the_simulation_smoke():
-    # 0.48.0: SIM_SMOKE=0 on the PR test jobs; the weekly and manual runs keep it.
-    env = _workflow("ci.yml")["jobs"]["test-shard"]["env"]
-    assert env["SIM_SMOKE"] == "${{ github.event_name == 'pull_request' && '0' || '1' }}"
+    # 0.48.0: SIM_SMOKE=0 on the PR test jobs. Owner, 2026-11-29: simulations are
+    # never on a release's path; only the weekly run, or a manual run asking for it.
+    wf = _workflow("ci.yml")
+    env = wf["jobs"]["test-shard"]["env"]
+    expr = "${{ (github.event_name == 'schedule' || inputs.simulation) && '1' || '0' }}"
+    assert env["SIM_SMOKE"] == expr
+    on = wf.get("on") or wf.get(True)
+    assert on["workflow_dispatch"]["inputs"]["simulation"]["default"] is False
     sim = (ROOT / "regression" / "tests" / "test_simulation.py").read_text()
     assert 'os.environ.get("SIM_SMOKE", "1") == "0"' in sim

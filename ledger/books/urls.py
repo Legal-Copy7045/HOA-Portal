@@ -16,6 +16,11 @@ urlpatterns = [
         views.books_workbench,
         name="books_workbench",
     ),
+    path(
+        "finance/accounting/books/start-from-history/",
+        views.books_start_from_history,
+        name="books_start_from_history",
+    ),
     path("finance/accounting/books/categories/", views.books_coding, name="books_coding"),
     path(
         "finance/accounting/quickbooks.csv",

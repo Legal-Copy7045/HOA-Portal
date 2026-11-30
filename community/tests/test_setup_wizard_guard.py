@@ -207,3 +207,11 @@ def test_the_reporting_basis_is_on_the_books_step(client, board):
     assert "next fiscal year only" in page
     keys = {s.key for s in setup.rules_for("books")}
     assert not any("basis" in k for k in keys)
+
+
+def test_starting_the_books_from_history_is_on_the_history_step(client, board):
+    """Owner, 2026-11-29: the Bring in history step links to Start the books
+    where the history ends (board only, a fresh second factor on the page)."""
+    page = _page(client, "history")
+    assert reverse("books_start_from_history") in page
+    assert "Start the books where the history ends" in page

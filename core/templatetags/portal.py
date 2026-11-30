@@ -346,6 +346,14 @@ def audit_label(action: str) -> str:
 
 
 @register.filter
+def pairs(mapping) -> list:
+    """A dict's (key, value) pairs for a template loop. ``{{ d.items }}`` looks
+    up the key "items" first, so a record whose details hold an "items"
+    count broke the page (Sysadmin activity, 0.50.0)."""
+    return list(mapping.items()) if isinstance(mapping, dict) else []
+
+
+@register.filter
 def step_label(event) -> str:
     """A workflow history entry as people see it: the step's own label
     ("Submit for review"), not its code name ("submit")."""

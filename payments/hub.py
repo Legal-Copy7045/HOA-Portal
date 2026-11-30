@@ -1,0 +1,157 @@
+"""Make a Payment, on My account (owner, 2026-11-29: "one payments page with
+three options"). One section per home the signed-in person may pay for,
+with three buttons: Make a one-time payment, Set up monthly auto-pay and Set
+up annual auto-pay. Each opens its own short form in place, server-rendered
+from ``?option=`` and ``?home=`` (no scripts needed). The address only picks
+what is shown: who may pay, which charges and how much are always worked out
+again on the server, and a ``home`` the person may not pay for opens nothing.
+
+The forms post to the existing endpoints (``pay_online`` for the quote,
+``pay_checkout``, ``autopay_start``, ``autopay_schedule``,
+``autopay_cancel``); the old pages (``pay_online`` and ``autopay`` by GET)
+redirect here.
+"""
+
+from __future__ import annotations
+
+from django.urls import reverse
+
+from core.money import format_cents
+from payments import checkout as flow
+from payments import services as fees
+
+PAY, MONTHLY, ANNUAL = "pay", "monthly", "annual"
+OPTIONS = (PAY, MONTHLY, ANNUAL)
+AUTOPAY_OPTIONS = (MONTHLY, ANNUAL)
+
+
+def anchor(lot_id: int) -> str:
+    return f"make-payment-{lot_id}"
+
+
+def option_url(lot_id: int, option: str, **extra) -> str:
+    """My account with one option open for one home."""
+    query = f"?option={option}&home={lot_id}"
+    for key, value in extra.items():
+        query += f"&{key}={value}"
+    return reverse("my_account") + query + "#" + anchor(lot_id)
+
+
+def chosen(request) -> tuple[str, int | None]:
+    """(option, home) from the address; ("", None) when either is not valid."""
+    option = request.GET.get("option", "")
+    home = request.GET.get("home", "")
+    if option not in OPTIONS or not (home.isascii() and home.isdigit() and len(home) <= 9):
+        return "", None
+    return option, int(home)
+
+
+def wants_fresh_check(request) -> bool:
+    """Automatic-payment set-up opens after a fresh password or passkey check,
+    as its own page did (D46)."""
+    return request.method == "GET" and request.GET.get("option") in AUTOPAY_OPTIONS
+
+
+def _button(option: str, info: dict | None) -> str:
+    if option == PAY:
+        return "Make a one-time payment"
+    word = "Monthly" if option == MONTHLY else "Annual"
+    if info and info["status"] != "off" and (info["schedule"] or MONTHLY) == option:
+        state = "on" if info["status"] == "on" else "paused"
+        return f"{word} auto-pay: {state} (change or stop)"
+    return f"Set up {word.lower()} auto-pay"
+
+
+def panel(request, lot, *, option: str = "", autopay_info=None, **state) -> dict:
+    """What the Make a Payment section shows for one home. ``state`` carries
+    a quote or an error from a posted form (``quote``, ``error``, ``amount``,
+    ``chosen``, ``paying_all``, ``choose``)."""
+    from payments import autopay as auto
+
+    monthly = auto._monthly_cents()
+    year = auto.yearly_cents()
+    due = flow.payable_cents(lot.pk)
+    info = autopay_info
+    out = {
+        "lot": lot,
+        "anchor": anchor(lot.pk),
+        "option": option,
+        "monthly_cents": monthly,
+        "yearly_cents": year,
+        "due_cents": due,
+        "limit_cents": max(due, year),
+        "autopay": info,
+        "buttons": [
+            {"option": o, "label": _button(o, info), "url": option_url(lot.pk, o)}
+            for o in ((PAY, MONTHLY, ANNUAL) if info is not None else (PAY,))
+        ],
+        "disclosure": fees.disclosure(),
+        "surcharge_bp": fees.surcharge_bp(),
+        "surcharge_text": fees.percent_text(fees.surcharge_bp()),
+        "review_cents": auto.review_cents(),
+    }
+    if option == PAY:
+        out.update(_one_time(request, lot, due, **state))
+    elif option in AUTOPAY_OPTIONS and info is not None:
+        out.update(_autopay(lot, option, info, monthly, year))
+    elif option:
+        out["option"] = ""
+    return out
+
+
+def _one_time(
+    request,
+    lot,
+    due,
+    *,
+    quote=None,
+    error="",
+    amount=None,
+    chosen=None,
+    paying_all=False,
+    choose=False,
+) -> dict:
+    open_charges = flow._own_open_charges(request.user, lot)
+    if quote is None and not error and not choose and request.GET.get("all") and open_charges:
+        # "Pay $X" (dashboard, statement QR, My items): every open charge
+        # quoted at once, so the payer chooses the method first.
+        try:
+            quote = flow.quote_all(request.user, lot)
+            paying_all = True
+        except flow.PaymentError:
+            quote = None
+    if amount is None:
+        amount = format_cents(due).lstrip("$").replace(",", "") if due > 0 and not quote else ""
+    picked = chosen if chosen is not None else []
+    if quote is not None:
+        picked = quote.charge_ids
+    return {
+        "open_charges": open_charges,
+        "chosen": set(picked),
+        "amount": amount,
+        "error": error,
+        "quote": quote,
+        "base_text": format_cents(quote.base_cents) if quote else "",
+        "paying_all": paying_all,
+        "choose": choose or bool(request.GET.get("choose")),
+    }
+
+
+def _autopay(lot, option, info, monthly, year) -> dict:
+    from payments import autopay as auto
+
+    current = info["schedule"] or MONTHLY
+    has = info["status"] != "off"
+    month = info.get("annual_month") or 1
+    return {
+        # Automatic payments are on (or paused) on this schedule: show them
+        # and how to change or stop them, never a second set-up.
+        "autopay_here": has and current == option,
+        # On the other schedule: offer the switch, not another set-up.
+        "autopay_other": has and current != option,
+        "months": [(m, auto.month_name(m)) for m in range(1, 13)],
+        "default_month": month,
+        "month_now": auto._today().month,
+        "authorization": auto.authorization_text(option, month if option == ANNUAL else None),
+        "card_surcharge_cents": fees.surcharge(monthly if option == MONTHLY else year, fees.CREDIT),
+    }

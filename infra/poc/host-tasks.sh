@@ -49,10 +49,15 @@ host_task_command() {
   TASK_KIT=0
   # D137: 1 = after a failure, remove a throwaway copy the task may have left.
   TASK_TEARDOWN=0
+  # 0.51.1: 1 = refused while a backup, restore, drill or test already runs
+  # on the server (the nightly timer or one started by hand): host_task_server_busy.
+  TASK_IDLE=0
   local secrets="$APP_DIR/infra/poc/server-secrets.sh" files="$APP_DIR/infra/poc/file-store-move.sh"
   case "$1" in
     backup)
-      TASK_MINUTES=20; TASK_CMD=(bash "$APP_DIR/infra/poc/backup.sh") ;;
+      # The nightly path itself (off-site copy and manifest included), from the
+      # schedule or Back up now; never alongside another backup or a restore.
+      TASK_MINUTES=20; TASK_IDLE=1; TASK_CMD=(bash "$APP_DIR/infra/poc/backup.sh") ;;
     prune_backups)
       TASK_MINUTES=10; TASK_CMD=(bash "$APP_DIR/infra/poc/prune-backups.sh") ;;
     restore_drill)
@@ -121,6 +126,23 @@ host_task_command() {
     *)
       return 1 ;;
   esac
+}
+
+# host_task_server_busy: print why the server is busy and succeed when a
+# backup (the nightly timer's service), a restore, a restore drill, a demo
+# reseed or a disaster recovery test is running (the same check dr-test.sh
+# makes before it starts); fail when nothing is. The words are shown in the
+# portal, so they name no script.
+host_task_server_busy() {
+  if systemctl is-active --quiet hoa-backup.service 2>/dev/null; then
+    echo "a backup is already running on the server"
+    return 0
+  fi
+  if pgrep -f 'infra/poc/(backup|restore-portal|restore-drill|reseed-demo|dr-test)\.sh' >/dev/null 2>&1; then
+    echo "a backup, a restore, a restore drill or a disaster recovery test is already running on the server"
+    return 0
+  fi
+  return 1
 }
 
 # host_task_dataset <id>: set TASK_DATASET to the task's dataset if it is a
@@ -474,6 +496,13 @@ SQL
   if [ "$TASK_NEEDS_APPROVAL" -eq 1 ] && ! host_task_approved "$id"; then
     echo "=== $(date -u +%FT%TZ) server task #$id refused: no approval on record" >>"$HOST_TASK_LOG"
     host_task_finish "$id" refused "Refused: no board member's approval is on record." ""
+    record_host_tasks
+    return 0
+  fi
+  local busy
+  if [ "$TASK_IDLE" -eq 1 ] && busy="$(host_task_server_busy)"; then
+    echo "=== $(date -u +%FT%TZ) server task #$id refused: $busy" >>"$HOST_TASK_LOG"
+    host_task_finish "$id" refused "Refused: $busy. Ask again once it has finished." ""
     record_host_tasks
     return 0
   fi

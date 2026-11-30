@@ -330,6 +330,11 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "books.reopen_approve": frozenset({BOARD}),
     # D138: the official reporting basis, from the next fiscal year (two board members).
     "books.basis_change": frozenset({BOARD}),
+    # Start the books where the historic import ends (owner, 2026-11-29):
+    # the start date and every opening balance from the last historic month;
+    # one board member asks, a different one confirms, each with a fresh
+    # second factor (alone in initial setup mode).
+    "books.start_from_history": frozenset({BOARD}),
     # Matching and unmatching from the reconciliation workbench (D123).
     "books.reconcile_match": frozenset({BOARD}),
     "statements.view": frozenset({BOARD, MANAGER, AUDITOR}),

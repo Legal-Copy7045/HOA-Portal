@@ -143,7 +143,9 @@ STEPS: list[Step] = [
         "everything balances, the close day, the deposit and check limits, the monthly "
         "reserve contribution and how bank lines are coded, and the official reporting basis "
         "(accrual unless the board changes it). Bank accounts, their funds, the categories "
-        "and the basis are set on the linked pages.",
+        "and the basis are set on the linked pages, and so are the accounts owners' charges "
+        "post to (a new install posts other owner charges to 4910 Other owner charges, apart "
+        "from the 4900 Other income category).",
         groups=("Books and close",),
         features=("books", "financial_statements"),
         links=(
@@ -154,6 +156,8 @@ STEPS: list[Step] = [
             ("Reporting basis", "books_basis", "statements.view"),
             # D115: expense and income lines of the chart, the same list the budget uses.
             ("Expense and income lines", "accounting_lines", "budget.manage"),
+            # 0.52.0: the accounts owners' charges post to (Accounting, Setup).
+            ("Accounts for owner charges", "accounting", "accounting.manage"),
             ("Audit export", "audit_exports", "books.audit_export"),
         ),
     ),
@@ -183,6 +187,12 @@ STEPS: list[Step] = [
         links=(
             ("Historic data", "historic_import", "historic.view"),
             ("How to fill it in", "historic_howto", "historic.view"),
+            # Owner, 2026-11-29: the books' start and openings from the last month.
+            (
+                "Start the books where the history ends",
+                "books_start_from_history",
+                "books.start_from_history",
+            ),
             ("Finance insights", "finance_insights", "insights.view"),
         ),
     ),
@@ -393,7 +403,8 @@ BY_KEY = {s.key: s for s in STEPS}
 KEY_SERVICES: dict[str, tuple[str, ...]] = {
     "documents": ("ai",),
     "payments": ("stripe", "simplefin", "payments_live"),
-    "arc": ("ai",),
+    # The AI model is its own setting (0.52.0), next to the key.
+    "arc": ("ai", "ai_model"),
     "vendors": ("vendor_key",),
     "notices": ("usps",),
     # The seal on signed documents (D121).
@@ -406,6 +417,7 @@ KEY_SERVICES: dict[str, tuple[str, ...]] = {
         "simplefin",
         "usps",
         "ai",
+        "ai_model",
         "vendor_key",
         "esign_seal",
         # Server set-up from the browser (D136).

@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Opening Stripe · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="page-head"><div><h1>Opening Stripe's secure page</h1><p class="subtitle">You enter your card or bank details there; the portal never sees them.</p></div></div>
+  <section class="card" data-testid="to-stripe">
+    <p>If Stripe's page does not open by itself, use the button.</p>
+    <div class="form-actions"><a class="btn" href="{{ stripe_url }}" rel="noreferrer" data-go-now>{% icon "wallet" %} Continue to Stripe</a></div>
+  </section>
+{% endblock %}

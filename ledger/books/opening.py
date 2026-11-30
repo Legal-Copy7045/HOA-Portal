@@ -28,6 +28,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from audit.services import record_event
+from core.locks import lock
 from core.policy import SYSTEM, require
 from ledger.books import funds, periods
 from ledger.books.funds import BooksError
@@ -246,7 +247,9 @@ def agree(correction: OpeningCorrection, *, actor, request=None) -> OpeningCorre
     if correction.recorded_by_id == getattr(actor, "pk", None):
         raise BooksError("Another board member agrees to a correction, not the one who made it.")
     with transaction.atomic():
-        correction = OpeningCorrection.objects.select_for_update().get(pk=correction.pk)
+        # Append-only: an advisory lock, never a row lock (core.locks).
+        lock(OpeningCorrection, correction.pk)
+        correction = OpeningCorrection.objects.get(pk=correction.pk)
         if OpeningCorrectionAgreement.objects.filter(correction=correction).exists():
             raise BooksError("This correction is already agreed.")
         periods.refuse_closed(correction.posted_on, error=BooksError, what="The correction")

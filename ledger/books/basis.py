@@ -22,6 +22,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from audit.services import record_event
+from core.locks import lock
 from core.policy import SYSTEM, require
 from ledger.books import periods
 from ledger.books.models import Basis, PeriodKind, ReportingBasisChange, ReportingBasisDecision
@@ -238,7 +239,9 @@ def decide(
     elif change.proposed_by_id != actor.pk and len(note) < 3:
         raise BasisError("Say why the change is declined.")
     with transaction.atomic():
-        change = ReportingBasisChange.objects.select_for_update().get(pk=change.pk)
+        # Append-only: an advisory lock, never a row lock (core.locks).
+        lock(ReportingBasisChange, change.pk)
+        change = ReportingBasisChange.objects.get(pk=change.pk)
         if ReportingBasisDecision.objects.filter(change=change).exists():
             raise BasisError("This change is already decided.")
         decision = ReportingBasisDecision.objects.create(

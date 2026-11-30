@@ -1,0 +1,9 @@
+# The budget page without scroll bars and the seasonal line form (owner, 2026-11-29).
+- feature: "Budget grid: one row per line with each month's actual under its plan, whole dollars in the cells (cents in the title and every total), quarters summed in exact cents where twelve months do not fit, a card per line on a phone; figures and permissions unchanged"
+  since: "0.50"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_budget_grid\\.py::test_(month_cells|quarters_sum|lines_put|quarter_labels|need_class|page_renders|budget_page_authorization|grids_stack|budget_compare)"]
+- feature: "Budget line form: Left to place (live and server-rendered), Spread the rest over the empty months with the year spread's cents rule, year and months that disagree refused with nothing saved, year-only and months-only unchanged, months named by the fiscal year, buttons at the bottom"
+  since: "0.50"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_budget_grid\\.py::test_(placement|spread_rest|spread_the_rest|mismatch|year_only|line_form|budget_line_script)"]

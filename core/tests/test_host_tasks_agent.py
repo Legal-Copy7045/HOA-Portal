@@ -91,11 +91,28 @@ def vm(tmp_path):
         "esac\n"
         "exit 0\n",
     )
+    # The server's own state for the busy check (0.52.0): nothing runs unless
+    # a test says so (never the real process list: other tests run scripts).
+    _script(
+        bin_dir / "systemctl",
+        f'echo "systemctl $*" >> "{tmp_path}/busy.log"\n'
+        '[ "${FAKE_BACKUP_SERVICE:-}" = "active" ] && exit 0\nexit 3\n',
+    )
+    _script(
+        bin_dir / "pgrep",
+        f'echo "pgrep $*" >> "{tmp_path}/busy.log"\n'
+        '[ -n "${FAKE_RUNNING:-}" ] && exit 0\nexit 1\n',
+    )
     return tmp_path
 
 
 def _run(
-    vm: Path, claim: str, limit: str = "", dataset: str = "", attach: str = "f"
+    vm: Path,
+    claim: str,
+    limit: str = "",
+    dataset: str = "",
+    attach: str = "f",
+    extra: dict | None = None,
 ) -> tuple[subprocess.CompletedProcess, str]:
     env = {
         "PATH": f"{vm}/bin:/usr/bin:/bin",
@@ -109,6 +126,7 @@ def _run(
     }
     if limit:
         env["HOST_TASK_LIMIT"] = limit
+    env.update(extra or {})
     result = subprocess.run(  # noqa: S603  # nosec B603
         [BASH, "-c", HARNESS, "agent", str(vm), str(POC / "host-tasks.sh")],
         capture_output=True,
@@ -510,3 +528,58 @@ def test_reseed_script_accepts_only_the_flag_and_a_numeric_task_id():
         '[ "$#" -eq 3 ] && [ "$2" = "--attach-requester" ] && [[ "$3" =~ ^[0-9]{1,18}$ ]]' in usage
     )
     assert 'if [ -n "$ATTACH_TASK" ]; then' in RESEED
+
+
+# --- Back up now (0.52.0): never alongside another backup or a restore ------------------
+
+
+@needs_bash
+def test_a_backup_checks_the_server_is_idle_first(vm):
+    result, psql = _run(vm, "12|backup")
+    assert result.returncode == 0, result.stderr
+    busy = _read(vm, "busy.log")
+    assert "systemctl is-active --quiet hoa-backup.service" in busy
+    assert "pgrep -f infra/poc/(backup|restore-portal|restore-drill|reseed-demo|dr-test)" in busy
+    assert _read(vm, "ran.log") == "backup.sh \n"
+    assert "[state=succeeded]" in _finish(psql)
+
+
+@needs_bash
+@pytest.mark.parametrize(
+    ("extra", "words"),
+    [
+        ({"FAKE_BACKUP_SERVICE": "active"}, "a backup is already running on the server"),
+        ({"FAKE_RUNNING": "1"}, "a restore, a restore drill or a disaster recovery test"),
+    ],
+)
+def test_a_backup_is_refused_while_another_backup_or_restore_runs(vm, extra, words):
+    result, psql = _run(vm, "12|backup", extra=extra)
+    assert result.returncode == 0, result.stderr
+    assert _read(vm, "ran.log") == ""  # backup.sh never started
+    finish = _finish(psql)
+    assert "[state=refused]" in finish and words in finish
+    assert "Ask again once it has finished." in finish
+    # What the portal shows names no script or command (D117).
+    summary = finish.split("[summary=", 1)[1]
+    assert ".sh" not in summary and "systemctl" not in summary and "pgrep" not in summary
+
+
+@needs_bash
+def test_other_tasks_do_not_wait_for_the_idle_check(vm):
+    result, _psql = _run(vm, "13|restore_drill_offsite", extra={"FAKE_RUNNING": "1"})
+    assert result.returncode == 0, result.stderr
+    assert _read(vm, "busy.log") == ""
+    assert "restore-drill.sh --from-offsite" in _read(vm, "ran.log")
+
+
+def test_the_backup_case_entry_runs_the_nightly_script_with_the_idle_check():
+    entry = re.search(r"^    backup\)\n(?:      #.*\n)*(      .*;;)$", TASKS, re.M)
+    assert entry, "backup case entry"
+    assert 'TASK_IDLE=1; TASK_CMD=(bash "$APP_DIR/infra/poc/backup.sh")' in entry.group(1)
+    # The same busy check the disaster recovery test makes before it starts.
+    dr = (POC / "dr-test.sh").read_text()
+    assert "systemctl is-active --quiet hoa-backup.service" in dr and "hoa-backup.service" in TASKS
+    # The nightly timer runs the same script (with its off-site copy).
+    backup = (POC / "backup.sh").read_text()
+    assert "ExecStart=/usr/bin/bash $APP_DIR/infra/poc/backup.sh" in backup
+    assert "Copying off-site" in backup and "backup_manifest" in backup

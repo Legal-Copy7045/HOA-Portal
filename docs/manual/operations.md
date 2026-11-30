@@ -1,0 +1,70 @@
+# Operations: health, incidents, backups and demo mode
+
+Everyday operations for sysadmins, after the set-up in [sysadmin-setup.md](sysadmin-setup.md). All of it is in the browser; the server's console is needed only for the first install and, if nothing else answers, the installer's repair mode.
+
+## Health
+
+**Where:** Board Mode → Admin → **System status** (sysadmins).
+
+- Health checks run every 10 minutes; a failure or recovery emails the sysadmins and goes on the **Incident timeline** (D74). The meaning and fix of each check: [sysadmin-setup.md §9.1](sysadmin-setup.md#91-what-each-check-means-and-how-to-fix-it).
+- **Provider tests** (D107): each configured provider (mail, delivery reports, bounce mailbox, Stripe, bank feed, file store, malware scanner, Gemini, USPS, off-site bucket) is tested hourly; **Test providers now**; history on the Provider tests page (kept 90 days). An optional daily canary email goes to `PROVIDER_CANARY_EMAIL` if set on the server.
+- **Server errors** are recorded as signatures (kind, page, our code line, hour; never the URL, message or user), described in plain words (D45).
+- **Server resources**, **Storage and database growth** (days until the disk is full), **Malware scanning** (files waiting: **Scan waiting files now**), **Host security** (automatic updates, auditd, AIDE, Falco, the outbound firewall, kernel live patching, restart needed).
+- **Send a test alert** proves the server's alert path reaches every sysadmin.
+
+**Weekly habit:** System status all green, the last backup and off-site copy under 36 hours, no restart waiting, the recovery kit current, any open key changes decided.
+
+## Incidents (D108)
+
+**Where:** **Incidents** (linked from System status, Sysadmin activity and My items). Board members and sysadmins manage; the auditor reads.
+
+1. **Declare** it: a short title, kind, severity (1 critical to 4 low) and what was noticed. Operations words only: no names, addresses, account numbers or keys. The board and sysadmins are emailed.
+2. Add timeline entries: lead and board contact, containment steps with times, severity changes, notices sent.
+3. **Contain** with the portal's own tools: rotate a key on Keys and connections (revoke it at the provider first); rotate a server secret on Server tasks; switch a feature off; restore from a backup; Re-apply host security.
+4. **Close** with the cause, the review, follow-ups and the breach assessment (whether personal information was involved; the board contact consults counsel under 73 P.S. § 2301 et seq.).
+
+The full procedure, roles, severities and the Pennsylvania breach notification duties are in [docs/incident-response.md](../incident-response.md). Practise once a year on a test portal with fictional data.
+
+## Backups and drills
+
+| What | Where | How often |
+|---|---|---|
+| Nightly backup (database and files, encrypted, copied off-site) | Server tasks → Backup schedule | Daily at 02:30 community time by default |
+| Clean-up of old backups | automatic after each backup | Keeps 7 daily, 4 weekly, 12 monthly by default (never fewer than 7 / 4 / 3) |
+| A backup now | Server tasks → Back up now… | Before a planned change or a move |
+| Restore drill (local) | Server tasks → Restore drill | Monthly is a good habit; production needs one every 90 days |
+| Restore drill from the off-site copy | Server tasks | Quarterly |
+| Off-site lock check | Server tasks → Check the off-site lock | After setting up the bucket, then yearly |
+| Disaster recovery test | Server tasks → Disaster recovery test… | Automatic, quarterly |
+| Recovery kit | Server tasks → Recovery kit | After set-up and every rotation |
+| Full move to a new server | [docs/disaster-recovery.md](../disaster-recovery.md) | Yearly rehearsal on a test box |
+
+**Restoring the live portal** (Server tasks → Restore from a backup…, D98): choose a backup point, type RESTORE, confirm with your passkey or app. A safety backup is taken first; everything entered after the chosen backup is no longer in the portal; logins and keys are the ones in the backup; the board is told before and after.
+
+**Losing the server**: install on a new server with the one command, sign in with the printed link, **Restore from a recovery kit**, then **Restore from a backup** with the newest off-site backup, then test every service on Keys and connections. Targets: about 2 hours; data loss at most since the last off-site backup.
+
+## Updates
+
+System status → **Check now** → **Install now** or **Install tonight**, after reading the release notes and ticking "I've read the release notes for these versions" (D141). Only release tags are installed (D90). Do any "Action needed" steps the notes list. The result is emailed.
+
+## Demo mode and demo data (test portals only)
+
+Only where the server allows demo data (`SEED_DEMO_ALLOWED` and `DEPLOYMENT_STAGE=poc`); elsewhere these pages answer "not found" and the portal refuses to start if the gate is open in production.
+
+**Demo data** (Settings → **Demo data**, sysadmin, D53): reseed the portal with a fictional dataset after a backup; real logins are kept.
+
+- **Oak Creek Farms (full demo)**: three years of history; every record in every state; test personas.
+- **Fresh start**: 44 homes and owners and a declarant board, nothing else.
+- **Blank**: nothing but the real logins; starts in initial setup mode, for trying the wizard and the register import.
+
+Type RESEED. With "After reseeding, make me a board member and the owner of a demo home" ticked, your login gets a board seat and a share of a demo home.
+
+**Demo mode** (D97): on a portal seeded with personas, a banner on every page reads "Demo — you are viewing as: ...". A board member or sysadmin chooses a persona and **View as**: the portal is exactly that persona's (menu, scope, recusals, own matters), with your own login underneath; **Back to me** returns. While viewing as a persona, every operations page, sign-in and security pages, Preview as owner, payment and bank-feed set-up and texts are refused ("Choose Back to me first"); a persona never changes a real login. Every switch is audited under your login. The tester's guide is [docs/demo-test-guide.md](../demo-test-guide.md).
+
+## Records retention and legal holds
+
+**Where:** Settings → **Records retention** (board, feature on). Each kind of document is kept for its period (wizard: Renewals and records retention), then listed for disposal; a disposal is proposed by one board member and confirmed by another (at Medium, one board member and a 7-day notice). A **legal hold** on a document or category stops every step, backup clean-up included. **Keep every record forever** switches disposal off.
+
+## Contact retention
+
+**Where:** Settings → **Contact retention** (board). Contact details of former owners and contacts are cleared after `retention.former_owner_contact_days` (730); a preview shows who is due.

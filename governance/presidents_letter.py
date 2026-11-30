@@ -25,8 +25,8 @@ figure from the sheet.
 
 Hooks for features merged later are marked ``INTEGRATOR``: the board agenda's
 asynchronous "send for board approval" (``send_for_approval``), branded HTML
-email (``email_html``), the logo (``logo_paragraphs``) and the governance
-calendar (``CALENDAR_TOPIC``).
+email (``email_html``) and the governance calendar (``CALENDAR_TOPIC``). The
+PDF starts with the shared letterhead (``core.pdf.letterhead``, 0.52.0).
 """
 
 from __future__ import annotations
@@ -43,6 +43,7 @@ from django.utils import timezone
 from audit import actions as audit_actions
 from audit.services import record_event
 from core import pdf
+from core.locks import lock
 from core.policy import SYSTEM, can, require
 from core.scoping import system_access
 from core.site_name import short_name
@@ -613,20 +614,12 @@ def current_approval(letter: PresidentsLetter) -> PresidentsLetterApproval | Non
 # --- 4. Sign and publish -----------------------------------------------------------------
 
 
-def logo_paragraphs() -> list[tuple[str, str]]:
-    """INTEGRATOR: the community's logo (community.branding, merged later)
-    goes at the top of the letter's PDF here once core.pdf can draw it.
-    Until then the letterhead is the association's name in text."""
-    return []
-
-
 def render_pdf(*, title: str, body: str, signature_line: str, on: datetime.date) -> bytes:
     """Print-ready PDF (US Letter): letterhead, date, the letter, signature."""
     from community.models import CommunityProfile
 
     profile = CommunityProfile.get()
-    p: list[tuple[str, str]] = list(logo_paragraphs())
-    p.append(("title", pdf.plain(profile.legal_name)))
+    p: list = [*pdf.letterhead(profile.legal_name)]
     if (profile.letterhead or "").strip():
         p += [
             ("small", pdf.plain(line)) for line in profile.letterhead.splitlines() if line.strip()
@@ -804,7 +797,9 @@ def send_emails(published_id: int) -> dict:
     from core.email import NOTICE, mail_about, mail_kind
 
     with transaction.atomic():
-        published = PublishedLetter.objects.select_for_update().get(pk=published_id)
+        # Append-only: an advisory lock, never a row lock (core.locks).
+        lock(PublishedLetter, published_id)
+        published = PublishedLetter.objects.get(pk=published_id)
         if PublishedLetterDelivery.objects.filter(published=published).exists():
             return {"emailed": 0, "paper": 0, "skipped": True}
         emails, paper = owner_notice_recipients()

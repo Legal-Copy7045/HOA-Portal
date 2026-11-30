@@ -14,6 +14,7 @@ from community import services as community_services
 from community.models import ContactProfile, Lot, Ownership, Person
 from community.rules import rule, rule_with_citation
 from core.email import NOTICE, mail_about, mail_kind
+from core.locks import lock
 from core.policy import SYSTEM, can, require
 from core.policy import invalidate_roles as _invalidate_roles
 from core.scoping import system_access
@@ -502,8 +503,9 @@ def record_resolution(
     with transaction.atomic():
         if supersedes is not None:
             # Lock the old resolution so two can't supersede it at once (D10);
-            # the unique constraint is the backstop.
-            Resolution.objects.select_for_update().filter(pk=supersedes.pk).first()
+            # the unique constraint is the backstop. Resolutions are
+            # append-only: an advisory lock, never a row lock (core.locks).
+            lock(Resolution, supersedes.pk)
             if Resolution.objects.filter(supersedes=supersedes).exists():
                 raise GovernanceError("That resolution has already been superseded.")
         resolution = Resolution.objects.create(

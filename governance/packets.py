@@ -285,7 +285,7 @@ def render_packet(
     name = "Board packet" if board else "Owner packet"
     when = timezone.localtime(meeting.starts_at)
     p: list[tuple[str, str]] = [
-        ("small", pdf.plain(CommunityProfile.get().legal_name)),
+        *pdf.letterhead(CommunityProfile.get().legal_name),
         ("heading", name),
         ("normal", ""),
         ("heading", pdf.plain(meeting.title)),

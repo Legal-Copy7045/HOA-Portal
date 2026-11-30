@@ -46,11 +46,71 @@ class BudgetError(LedgerError):
     pass
 
 
-def spread(annual_cents: int) -> list[int]:
-    base = annual_cents // 12
-    months = [base] * 12
-    months[-1] += annual_cents - base * 12
+def spread(annual_cents: int, count: int = 12) -> list[int]:
+    """``annual_cents`` in ``count`` even parts, the cents remainder in the
+    last: $5,000.00 over 12 is 416.66 x 11 and 416.74."""
+    base = annual_cents // count
+    months = [base] * count
+    months[-1] += annual_cents - base * count
     return months
+
+
+def placement(annual_cents: int | None, boxes: list[int | None]) -> dict:
+    """How much of a line's year the month boxes place (the line form's
+    "Left to place"): ``boxes`` are the twelve months as typed, None blank.
+    ``state`` is "even" (no months: the year is spread evenly), "total" (no
+    year: just the months' sum), "left", "over" or "placed"."""
+    filled = [c for c in boxes if c is not None]
+    placed = sum(filled)
+    if not filled:
+        state = "even"
+    elif annual_cents is None:
+        state = "total"
+    elif placed < annual_cents:
+        state = "left"
+    elif placed > annual_cents:
+        state = "over"
+    else:
+        state = "placed"
+    left = None if annual_cents is None else annual_cents - placed
+    return {"state": state, "placed": placed, "annual": annual_cents, "left": left}
+
+
+def placement_text(p: dict) -> str:
+    from core.money import format_cents
+
+    if p["state"] == "even":
+        return "No months entered: the year is spread evenly."
+    if p["state"] == "total":
+        return f"Months add up to {format_cents(p['placed'])}"
+    head = f"Placed {format_cents(p['placed'])} of {format_cents(p['annual'])}"
+    if p["state"] == "left":
+        return f"{head} · {format_cents(p['left'])} left to place"
+    if p["state"] == "over":
+        return f"{head} · {format_cents(-p['left'])} over"
+    return f"{head} · All placed"
+
+
+def spread_rest(annual_cents: int | None, boxes: list[int | None]) -> list[int]:
+    """Twelve months: the typed ones kept, the blank ones sharing what is left
+    of the year evenly (``spread``: the cents remainder in the last of them)."""
+    from core.money import format_cents
+
+    if annual_cents is None:
+        raise BudgetError(
+            "Enter the year's amount first: Spread the rest shares what is left of it."
+        )
+    blanks = [i for i, c in enumerate(boxes) if c is None]
+    if not blanks:
+        raise BudgetError("Every month has an amount: clear the months to spread the rest over.")
+    left = annual_cents - sum(c for c in boxes if c is not None)
+    if left < 0:
+        raise BudgetError(
+            f"The months already add up to {format_cents(annual_cents - left)}, more than "
+            f"the year's {format_cents(annual_cents)}."
+        )
+    parts = iter(spread(left, len(blanks)))
+    return [next(parts) if c is None else c for c in boxes]
 
 
 def clean_amounts(annual_cents, month_cents=None) -> tuple[int, list[int]]:
@@ -198,6 +258,16 @@ def save_line(
         if not name.strip():
             raise BudgetError("A line needs a name.")
         line.name = name.strip()[:120]
+    if month_cents and annual_cents is not None and sum(month_cents) != int(annual_cents):
+        from core.money import format_cents
+
+        # Owner, 2026-11-29: both typed and different is refused, never one
+        # silently winning; nothing is saved.
+        raise BudgetError(
+            f"The months add up to {format_cents(sum(month_cents))} but the year says "
+            f"{format_cents(int(annual_cents))}: fill the rest, use Spread the rest, "
+            "or clear the year."
+        )
     if month_cents or annual_cents is not None:
         line.annual_cents, line.month_cents = clean_amounts(annual_cents, month_cents)
     line.save()
@@ -550,13 +620,19 @@ def compare(a: BudgetVersion, b: BudgetVersion) -> list[dict]:
 def parse_months(post, prefix: str) -> list[int] | None:
     """Twelve month amounts from a form (``<prefix>1`` .. ``<prefix>12``,
     dollars), or None when all are blank."""
+    boxes = parse_month_boxes(post, prefix)
+    if all(c is None for c in boxes):
+        return None
+    return [c or 0 for c in boxes]
+
+
+def parse_month_boxes(post, prefix: str) -> list[int | None]:
+    """The twelve month boxes as typed: cents, or None for a blank box."""
     from core.money import parse_cents
 
     raw = [(post.get(f"{prefix}{i}") or "").strip() for i in range(1, 13)]
-    if not any(raw):
-        return None
     try:
-        return [parse_cents(v) if v else 0 for v in raw]
+        return [parse_cents(v) if v else None for v in raw]
     except ValueError as exc:
         raise BudgetError("Check the monthly amounts.") from exc
 

@@ -86,6 +86,8 @@ def _pay(st, cents, on, reference, lot=None):
 def _text(paras) -> str:
     out = []
     for _style, t in paras:
+        if isinstance(t, pdf.Letterhead):  # the shared letterhead (0.52.0): its name
+            t = t.name
         out += list(t.caption) if isinstance(t, pdf.QrBlock) else [t]
     return "\n".join(out).replace("**", "")
 
@@ -228,16 +230,23 @@ def test_pay_start_opens_the_readers_own_home(client, st, online):
     # The owner of the home goes straight to its ways to pay, every charge included.
     client.force_login(st["owner"])
     response = client.get(path)
-    assert response["Location"] == reverse("pay_online", args=[st["lot"].pk]) + "?all=1"
+    assert response["Location"] == _pay_option(st["lot"].pk)
     # Another owner who scans this statement lands on their own home, never this one.
     client.force_login(st["owner_b"])
     response = client.get(path)
-    assert response["Location"] == reverse("pay_online", args=[st["other"].pk]) + "?all=1"
+    assert response["Location"] == _pay_option(st["other"].pk)
     assert client.get(reverse("pay_online", args=[st["lot"].pk]) + "?all=1").status_code == 404
     # Junk hints are ignored.
     for hint in ("abc", "-1", "²", "9" * 30, f"{st['lot'].pk}&home=1"):
         response = client.get(reverse("pay_start"), {"home": hint})
-        assert response["Location"] == reverse("pay_online", args=[st["other"].pk]) + "?all=1"
+        assert response["Location"] == _pay_option(st["other"].pk)
+
+
+def _pay_option(lot_id):
+    """Make a payment on My account, every open charge quoted (2026-11-29)."""
+    from payments import hub
+
+    return hub.option_url(lot_id, "pay", all=1)
 
 
 def test_pay_start_with_several_homes_or_none(client, st, online):
@@ -251,7 +260,7 @@ def test_pay_start_with_several_homes_or_none(client, st, online):
     client.force_login(st["owner"])
     for lot in (st["lot"], third):
         response = client.get(reverse("pay_start"), {"home": lot.pk})
-        assert response["Location"] == reverse("pay_online", args=[lot.pk]) + "?all=1"
+        assert response["Location"] == _pay_option(lot.pk)
     # A hint for someone else's home: My account lists their own homes.
     response = client.get(reverse("pay_start"), {"home": st["other"].pk})
     assert response["Location"] == reverse("my_account")

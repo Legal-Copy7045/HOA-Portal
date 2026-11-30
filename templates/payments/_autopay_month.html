@@ -1,0 +1,3 @@
+<label>Month of the yearly payment
+  <select name="annual_month">{% for number, name in mp.months %}<option value="{{ number }}"{% if number == mp.default_month %} selected{% endif %}>{{ name }}{% if number == mp.month_now %} (this month){% endif %}</option>{% endfor %}</select>
+</label>

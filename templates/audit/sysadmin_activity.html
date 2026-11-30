@@ -31,7 +31,7 @@
         <span class="activity-what">{{ e.action|audit_label }}{% if row.count > 1 %} <span class="badge" data-testid="run-count">×{{ row.count }}</span>{% endif %}</span>
         <span class="activity-who small muted">{% if e.actor %}{{ e.actor.email }}{% else %}{{ e.get_actor_type_display }}{% endif %}{% if e.channel != "web" %} <span class="status tone-warning">{{ e.get_channel_display }}</span>{% endif %}</span>
         <details class="activity-details"><summary class="small">{% if row.count > 1 %}Show the {{ row.count }} events{% else %}Details{% endif %}</summary><div class="small muted"><code>{{ e.action }}</code>
-          {% if row.count > 1 %}<ul class="small">{% for x in row.events %}<li>{{ x.occurred_at|date:"H:i" }} {% for k, v in x.metadata.items %}{{ k }}={{ v }} {% endfor %}</li>{% endfor %}</ul>{% if row.hidden %}<p class="small">and {{ row.hidden }} more: every event is in the CSV export.</p>{% endif %}{% else %} {% for k, v in e.metadata.items %}{{ k }}={{ v }} {% endfor %}{% endif %}</div></details>
+          {% if row.count > 1 %}<ul class="small">{% for x in row.events %}<li>{{ x.occurred_at|date:"H:i" }} {% for k, v in x.metadata|pairs %}{{ k }}={{ v }} {% endfor %}</li>{% endfor %}</ul>{% if row.hidden %}<p class="small">and {{ row.hidden }} more: every event is in the CSV export.</p>{% endif %}{% else %} {% for k, v in e.metadata|pairs %}{{ k }}={{ v }} {% endfor %}{% endif %}</div></details>
       </li>{% endwith %}{% endfor %}</ul>
     </details>
   {% empty %}<section class="card">{% include "partials/empty.html" with icon="activity" title="No sysadmin activity in these days" %}</section>{% endfor %}

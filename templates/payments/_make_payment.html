@@ -1,0 +1,96 @@
+{% load portal %}{# Make a Payment (owner, 2026-11-29): three options, each opened in place by ?option= (no scripts needed). mp = payments.hub.panel #}
+<div class="make-payment" id="{{ mp.anchor }}" data-testid="make-payment">
+  <h3>Make a Payment</h3>
+  <nav class="make-payment-options" aria-label="Ways to pay">
+    {% for b in mp.buttons %}<a class="btn{% if b.option != mp.option %} secondary{% endif %}" href="{{ b.url }}" data-testid="option-{{ b.option }}"{% if b.option == mp.option %} aria-current="true"{% endif %}>{% icon "wallet" %} {{ b.label }}</a>{% endfor %}
+  </nav>
+  {% if mp.option == "pay" %}
+  <section class="make-payment-form" data-testid="one-time" aria-labelledby="{{ mp.anchor }}-pay">
+    <h4 id="{{ mp.anchor }}-pay">One-time payment</h4>
+    {% if mp.error %}<div class="alert danger" role="alert">{% icon "alert" %}<div>{{ mp.error }}</div></div>{% endif %}
+    {% if mp.monthly_cents %}<p data-testid="dues-line">{% term "Terms" %} are {{ mp.monthly_cents|cents }} a month, or {{ mp.yearly_cents|cents }} a year.</p>{% endif %}
+    {% if not mp.quote and mp.limit_cents <= 0 %}<p data-testid="nothing-due">Nothing is due on this account.</p>
+    {% elif not mp.quote %}
+    <form method="post" action="{% url 'pay_online' mp.lot.pk %}">{% csrf_token %}
+      <p><label for="{{ mp.anchor }}-amount">Amount ($)</label><br><input id="{{ mp.anchor }}-amount" name="amount" inputmode="decimal" value="{{ mp.amount }}" aria-describedby="{{ mp.anchor }}-amount-help"></p>
+      <p class="small" id="{{ mp.anchor }}-amount-help" data-testid="pay-limit">You can pay any amount up to {{ mp.limit_cents|cents }}{% if mp.due_cents > 0 %} (balance due {{ mp.due_cents|cents }}){% endif %}. It pays any open charges first, oldest first; the rest is a credit on your account that pays future {% term "terms" %} as they are charged.</p>
+      <p class="small muted">{% if mp.surcharge_bp %}Bank account and debit card: no fee. Credit cards add the {{ mp.surcharge_text }} surcharge; you see the exact total before you continue to Stripe.{% else %}No fee by bank account or card.{% endif %}</p>
+      <div class="form-actions"><button type="submit">Continue</button></div>
+    </form>
+    {% if mp.open_charges %}
+    <details{% if mp.choose %} open{% endif %}><summary>Pay only some charges</summary>
+      <form method="post" action="{% url 'pay_online' mp.lot.pk %}">{% csrf_token %}
+        <fieldset class="pay-charges"><legend>Open charges</legend>
+          {% for c in mp.open_charges %}<div class="pay-charge"><input type="checkbox" name="charge" value="{{ c.entry.pk }}" id="{{ mp.anchor }}-charge-{{ c.entry.pk }}"{% if c.entry.pk in mp.chosen %} checked{% endif %}> <label for="{{ mp.anchor }}-charge-{{ c.entry.pk }}">{{ c.title }} <span class="muted small">({{ c.label }}, due {{ c.due_on|short_date }})</span>: <strong>{{ c.open_cents|cents }}</strong></label></div>{% endfor %}
+        </fieldset>
+        <div class="form-actions"><button type="submit" class="secondary">Continue</button></div>
+      </form>
+    </details>{% endif %}
+    {% else %}
+    <h4>Choose how to pay {{ mp.base_text }}</h4>
+    {% if mp.paying_all %}<p class="small" data-testid="paying-all">This pays everything open on your account{% if mp.open_charges|length > 1 %} ({{ mp.open_charges|length }} charges){% endif %}. <a href="{% url 'my_account' %}?option=pay&amp;home={{ mp.lot.pk }}&amp;choose=1#{{ mp.anchor }}">Pay only some charges</a></p>
+    {% elif not mp.quote.charge_ids %}<p class="small">Any open charges are paid first, oldest first; the rest is a credit on your account for future {% term "terms" %}.</p>{% endif %}
+    <p class="small" data-testid="surcharge-disclosure">{{ mp.disclosure }}</p>
+    <div class="grid grid-3 pay-methods">
+    {% for o in mp.quote.options %}
+      <form method="post" action="{% url 'pay_checkout' mp.lot.pk %}" class="stat pay-method">{% csrf_token %}
+        {% for cid in mp.quote.charge_ids %}<input type="hidden" name="charge" value="{{ cid }}">{% endfor %}
+        {% if not mp.quote.charge_ids %}<input type="hidden" name="amount" value="{{ mp.amount }}">{% endif %}
+        <input type="hidden" name="method" value="{{ o.method }}">
+        <div class="label">{{ o.label }}</div>
+        <div class="small">{{ mp.quote.base_cents|cents }}{% if o.fee_cents %} + {{ o.fee_cents|cents }} surcharge{% else %}, no fee{% endif %}</div>
+        <div class="value">{{ o.total_cents|cents }}</div>
+        <button type="submit">Pay {{ o.total_cents|cents }}</button>
+      </form>
+    {% endfor %}
+    </div>
+    <p class="small muted">You pay on Stripe's secure page; the portal never sees your card or bank details. Bank payments take a few business days to clear. If a debit card is charged a surcharge by mistake, the board refunds it.</p>
+    {% if not mp.paying_all %}<p><a href="{% url 'my_account' %}?option=pay&amp;home={{ mp.lot.pk }}#{{ mp.anchor }}">Change what to pay</a></p>{% endif %}
+    {% endif %}
+  </section>
+  {% elif mp.option == "monthly" or mp.option == "annual" %}
+  {% with info=mp.autopay %}
+  <section class="make-payment-form" data-testid="autopay-{{ mp.option }}" aria-labelledby="{{ mp.anchor }}-auto">
+    <h4 id="{{ mp.anchor }}-auto">{% if mp.option == "annual" %}Annual auto-pay{% else %}Monthly auto-pay{% endif %}</h4>
+    {% if mp.autopay_here %}
+    <div data-testid="autopay-status">
+      {% if info.status == "on" %}<p><span class="status tone-success">On</span> Paying {{ info.schedule_text }} from your {{ info.label }}{% if info.since %}, since {{ info.since|date:"M j, Y" }}{% endif %}.</p>
+      {% else %}<p><span class="status tone-warning">Paused</span> A payment from your {{ info.label }} didn't go through, so nothing is charged automatically until you set up a payment method again below.</p>
+      <p><a class="btn" href="{% url 'my_account' %}?option=pay&amp;home={{ mp.lot.pk }}&amp;all=1#{{ mp.anchor }}">{% icon "wallet" %} Pay now</a></p>{% endif %}
+      {% if info.review %}<p data-testid="autopay-review"><span class="status tone-warning">Waiting</span> {{ info.review_text }} Nothing is charged until a board member approves it; you are emailed if it is declined or not decided within 14 days.</p>
+      {% elif info.description %}<p>{{ info.description }}</p>{% endif %}
+      {% for line in info.bridge_text %}<p data-testid="autopay-bridge">{{ line }}</p>{% endfor %}
+      {% if info.waiting %}<p class="small">A bank account is waiting to be verified (Stripe emails you about small test deposits). It is used once verified.</p>{% endif %}
+    </div>
+    {% if mp.option == "annual" %}
+    <details data-testid="autopay-month"><summary>Change the month</summary>
+      <form method="post" action="{% url 'autopay_schedule' mp.lot.pk %}">{% csrf_token %}
+        <input type="hidden" name="schedule" value="annual">
+        {% include "payments/_autopay_month.html" %}
+        <label class="checkbox"><input type="checkbox" name="authorize" value="1" required> I authorize automatic payments once a year in the month I chose.</label>
+        <div class="form-actions"><button type="submit" class="secondary">Change the month</button></div>
+      </form>
+    </details>{% endif %}
+    <details{% if info.status == "paused" %} open{% endif %}><summary>Use a different bank account or card</summary>
+      {% include "payments/_autopay_setup_form.html" %}
+    </details>
+    <form method="post" action="{% url 'autopay_cancel' mp.lot.pk %}" data-confirm="Turn off automatic payments? Nothing more is charged automatically, and the saved payment method is removed at Stripe. You can pay by hand or set it up again any time.">{% csrf_token %}<div class="form-actions"><button type="submit" class="secondary">Turn off automatic payments</button></div></form>
+    {% elif mp.autopay_other %}
+    <p data-testid="autopay-switch"><span class="status tone-success">On</span> Automatic payments are on, paying {{ info.schedule_text }} from your {{ info.label }}. Switch to {% if mp.option == "annual" %}once a year{% else %}monthly{% endif %} instead; it takes effect from the next charge, and a payment already made stands.</p>
+    <form method="post" action="{% url 'autopay_schedule' mp.lot.pk %}">{% csrf_token %}
+      <input type="hidden" name="schedule" value="{{ mp.option }}">
+      <p class="small">{{ mp.authorization }}</p>
+      {% if mp.option == "annual" %}{% include "payments/_autopay_month.html" %}{% endif %}
+      <label class="checkbox"><input type="checkbox" name="authorize" value="1" required> I authorize automatic payments on this schedule, as described here.</label>
+      <div class="form-actions"><button type="submit">Switch to {% if mp.option == "annual" %}once a year{% else %}monthly{% endif %}</button></div>
+    </form>
+    <p class="small"><a href="{% url 'my_account' %}?option={% if mp.option == 'annual' %}monthly{% else %}annual{% endif %}&amp;home={{ mp.lot.pk }}#{{ mp.anchor }}">Change the payment method or turn automatic payments off</a></p>
+    {% include "payments/_autopay_how.html" %}
+    {% else %}
+    <p data-testid="autopay-amount">{% if mp.option == "annual" %}Once a year{% else %}Monthly{% endif %}: {{ mp.authorization }}</p>
+    {% include "payments/_autopay_setup_form.html" %}
+    {% endif %}
+  </section>
+  {% endwith %}
+  {% endif %}
+</div>

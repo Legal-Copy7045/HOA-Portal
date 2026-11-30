@@ -706,7 +706,7 @@ def signoff_form_pdf(req: ArcRequest) -> bytes:
     chosen = (req.project_type or "").strip().lower()
 
     paras = [
-        ("heading", profile.legal_name.upper()),
+        *pdf.letterhead(profile.legal_name),
         (
             "small",
             profile.arc_form_return_to

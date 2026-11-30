@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-198
+# highest issued: MAN-206
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -198,3 +198,11 @@ MAN-195: "vendor review merge on a phone"
 MAN-196: "vendor review photo location removed"
 MAN-197: "short name in the menu"
 MAN-198: "dashboard zone spacing on a phone"
+MAN-199: "back up now on the server"
+MAN-200: "paper mail preview lands on the preview"
+MAN-201: "start the books where the history ends"
+MAN-202: "ai model change against gemini"
+MAN-203: "pdf letterhead"
+MAN-204: "budget grid without scroll bars"
+MAN-205: "budget line form left to place"
+MAN-206: "pay ahead on a phone"

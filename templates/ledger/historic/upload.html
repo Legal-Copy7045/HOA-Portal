@@ -51,9 +51,10 @@
       <div class="small muted">{{ c.detail }}</div>
       {% if c.items %}<ul class="small">{% for a, b, amount in c.items %}<li>{{ a }} · {{ b }}{% if amount is not None %}: {{ amount|cents }}{% endif %}</li>{% endfor %}</ul>{% endif %}</div></li>{% endfor %}
       {% if view.go_live %}<li><div class="grow"><div class="title">{% if view.go_live.ok %}<span class="status tone-success">Passed</span>{% elif view.go_live.ok is None %}<span class="status tone-neutral">Not yet</span>{% else %}<span class="status tone-warning">Look at this</span>{% endif %} Opening balances at go-live</div>
-        <div class="small muted">{{ view.go_live.detail }}{% if view.go_live.books_start %} The books start on {{ view.go_live.books_start|date:"F j, Y" }}.{% endif %}</div>
+        <div class="small muted">{{ view.go_live.detail }}{% if view.go_live.books_start %} The books start on {{ view.go_live.first_day|date:"F j, Y" }} (opening balances as at the end of {{ view.go_live.books_start|date:"F j, Y" }}).{% endif %}</div>
         {% if view.go_live.rows %}<ul class="small">{% for r in view.go_live.rows %}<li>{{ r.fund|capfirst }}: last historic month {{ r.historic|cents|default:"(none)" }}, books' opening {{ r.opening|cents }}{% if r.difference %}, difference {{ r.difference|cents }}{% endif %}</li>{% endfor %}</ul>{% endif %}
-        {% for n in view.go_live.notes %}<p class="small">{{ n }}</p>{% endfor %}</div></li>{% endif %}
+        {% for n in view.go_live.notes %}<p class="small">{{ n }}</p>{% endfor %}
+        {% if start_from_history %}<p><a class="button secondary" href="{% url 'books_start_from_history' %}" data-testid="start-history-link">Start the books where the history ends</a></p>{% endif %}</div></li>{% endif %}
     </ul>
   </section>
 

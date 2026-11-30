@@ -9,11 +9,10 @@
   {% if basis_line %}<p class="small muted" id="basis-line">{% icon "info" %} {{ basis_line }}</p>{% endif %}
 
   <section aria-labelledby="tiles-h"><h2 id="tiles-h" class="sr-only">Headline figures</h2>
-    <div class="grid grid-4">
+    <div class="grid grid-3">
       <div class="stat"><div class="label">Operating cash</div><div class="value">{{ funds.operating|cents }}</div><div class="hint">{% if funds.closed %}End of {{ funds.as_of|date:"F Y" }}{% else %}As of {{ funds.as_of|date:"M j" }}, not closed{% endif %}</div></div>
       <div class="stat"><div class="label">Reserve fund</div><div class="value">{{ funds.reserve|cents }}</div><div class="hint">{% if funds.percent_funded is not None %}{{ funds.percent_funded }}% of the plan's target{% else %}Saved for big replacements{% endif %}</div></div>
       <div class="stat{% if surplus < 0 %} tone-warning{% endif %}"><div class="label">{% if surplus < 0 %}Deficit{% else %}Surplus{% endif %} this year</div><div class="value">{% if surplus < 0 %}{{ surplus|cents }}{% else %}{{ surplus|cents }}{% endif %}</div><div class="hint">Operating fund, {{ fiscal_year }} through {{ through|date:"F" }}</div></div>
-      <div class="stat"><div class="label">Homes paid up</div><div class="value">{% if collections %}{{ collections.homes_paid }} of {{ collections.homes_total }}{% else %}–{% endif %}</div><div class="hint">At the last month end</div></div>
     </div>
   </section>
 

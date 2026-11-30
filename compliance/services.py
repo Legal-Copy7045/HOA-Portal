@@ -188,7 +188,7 @@ def notice_letter(v: Violation) -> bytes:
     days, citation = rule_with_citation("violation.cure_days")
     _hearing_days, hearing_cite = rule_with_citation("violation.hearing_notice_days")
     body = [
-        ("heading", profile.legal_name),
+        *pdf.letterhead(profile.legal_name),
         ("normal", "Notice of covenant violation"),
         ("normal", ""),
         ("normal", timezone.localdate().strftime("%B %-d, %Y")),
@@ -219,7 +219,7 @@ def notice_letter(v: Violation) -> bytes:
         ("normal", ""),
         ("small", "No fine has been assessed by this notice."),
     ]
-    return pdf.render(body, title=f"Violation notice {v.pk}", logo_pt=40)
+    return pdf.render(body, title=f"Violation notice {v.pk}")
 
 
 def set_follow_up(violation: Violation, on, *, actor, request=None) -> Violation:
