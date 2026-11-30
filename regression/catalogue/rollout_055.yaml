@@ -1,0 +1,21 @@
+# Roll-out: inviting the owners in batches and getting them signed up (0.55.0). `match` runs over "<stage>:<check>".
+- feature: "Roll-out page (Homes and owners -> Sign-ups -> Roll-out, board only): every home with its owners and one status each (not invited, invited, opened, expired, email bounces, no email, password set without a passkey or app, signed up, signed up with a backup sign-in), the last action and its date, filters and the headline \"31 of 58 owners signed up\"; manager, auditor, sysadmin and owners refused; an owner never sees another's status"
+  since: "0.55"
+  docs: docs/claude/security.md
+  match: ["^unit:accounts/tests/test_rollout\\.py::test_(owner_status|overview_statuses|only_the_board|no_owner_sees|page_shows_counts)"]
+- feature: "Batches under a daily cap: preview the invitation email, send to chosen owners or the next 10 or 20 not yet invited; rule invitations.daily_cap (Community setup, People and access) counted from the audit log under an advisory lock, shared with Invite everyone and the reminders; printed letters do not count"
+  since: "0.55"
+  docs: docs/claude/security.md
+  match: ["^unit:accounts/tests/test_rollout\\.py::test_(batch_send_respects|printed_letters_do_not|batch_skips|next_ten|preview_then_send)"]
+- feature: "One-click gentle reminder (shorter text, new link) only to owners who haven't signed up, whose address doesn't bounce and whose last email is invitations.reminder_days old"
+  since: "0.55"
+  docs: docs/claude/security.md
+  match: ["^unit:accounts/tests/test_rollout\\.py::test_(reminders_go_only|the_reminder_email)"]
+- feature: "Printed invitation letters (feature paper_invitations, off by default): letterhead PDF made on demand with a one-time 16-character code and QR, only for owners with no login and no or a bouncing email; single use, expires after invitations.letter_days, reprint replaces the code, recorded as printed and mailed; the owner types the code (rate limited), confirms an email of their own with an emailed 6-digit number (never a second factor, 5 tries), chooses a password and adds a passkey or app"
+  since: "0.55"
+  docs: docs/claude/security.md
+  match: ["^unit:accounts/tests/test_rollout\\.py::test_(letters_are_off|a_letter_holds|a_wrong_email_number|printing_again|letters_only_for|code_page_is_rate)"]
+- feature: "My items and the Monday board email (digest-aware): \"Roll-out: N owners haven't signed up after 14 days\", counts only (rule invitations.board_nudge_days)"
+  since: "0.55"
+  docs: docs/claude/security.md
+  match: ["^unit:accounts/tests/test_rollout\\.py::test_board_is_told"]

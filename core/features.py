@@ -478,6 +478,19 @@ FEATURES: list[Feature] = [
         {"person_email_bounce_clear", "bounce_paper_done"},
         default=False,
     ),
+    # Roll-out (0.55): printed invitation letters with a one-time sign-up code
+    # for owners with no email or a bouncing one (accounts/rollout.py).
+    _f(
+        "paper_invitations",
+        "Printed invitation letters",
+        "For owners with no email on record or whose email bounces: the board prints a "
+        "letter with a one-time sign-up code and a QR code, valid for the days set under "
+        "Invitations. The owner types the code at the sign-in page's invitation step, "
+        "confirms an email address of their own with an emailed code, chooses a password "
+        "and adds a passkey or app as with any invitation.",
+        {"rollout_letters", "rollout_letters_mailed", "invite_code"},
+        default=False,
+    ),
     # --- Finance options (D80-D85), all off by default ---
     _f(
         "overdue_interest",

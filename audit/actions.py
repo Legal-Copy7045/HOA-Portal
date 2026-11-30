@@ -170,11 +170,36 @@ _SPECS = [
     # invitations (step 6)
     _spec("person.login_linked", "Login linked to a person", "person_id", "user_id"),
     # setup_again: a new setup link for a login that never enrolled (D59).
-    _spec("invite.created", "Invitation created", "person_id", "setup_again"),
-    _spec("invite.resent", "Invitation re-sent", "person_id"),
+    _spec("invite.created", "Invitation created", "person_id", "setup_again", "channel"),
+    _spec("invite.resent", "Invitation re-sent", "person_id", "reminder"),
     _spec("invite.revoked", "Invitation revoked", "person_id"),
-    _spec("invite.sent", "Invitation email sent", "person_id", "send_count"),
-    _spec("invite.accepted", "Invitation accepted", "person_id", "setup_again"),
+    _spec("invite.sent", "Invitation email sent", "person_id", "send_count", "reminder"),
+    _spec("invite.accepted", "Invitation accepted", "person_id", "setup_again", "channel"),
+    # Roll-out (0.55): ids and counts only, never a name, address or code.
+    _spec("invite.opened", "Invitation link or code first opened", "person_id", "channel"),
+    _spec(
+        "invite.batch_sent",
+        "Roll-out batch of invitations or reminders",
+        "count",
+        "skipped",
+        "capped",
+        "reminder",
+    ),
+    _spec("invite.letters_printed", "Printed invitation letters made", "count", "skipped"),
+    _spec("invite.letters_mailed", "Printed invitation letters recorded as mailed", "count"),
+    _spec(
+        "invite.code_refused",
+        "Sign-up code or email check refused",
+        "reason",
+    ),
+    _spec("invite.email_code_sent", "Sign-up email check code sent", "person_id"),
+    _spec("invite.rollout_nudge", "Roll-out reminder to the board", "count", "days"),
+    _spec(
+        "person.email_set_at_signup",
+        "Email set by the owner while signing up from a printed letter",
+        "person_id",
+        "replaced",
+    ),
     # two-person flows (step 7)
     _spec("role.sysadmin_nominated", "Sysadmin nominated", "person_id"),
     _spec("role.sysadmin_approved", "Sysadmin nomination approved", "person_id"),

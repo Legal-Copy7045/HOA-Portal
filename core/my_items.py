@@ -785,6 +785,11 @@ def items_for(user) -> list[Item]:
                     nav="people",
                 )
             )
+        # Roll-out (0.55): owners who haven't signed up some days after
+        # their first invitation (count only).
+        from accounts.rollout import board_items as rollout_items
+
+        out.extend(rollout_items(user))
     if can(user, "access_review.record"):
         from accounts.access_review import REVIEW_EVERY_DAYS, is_due
 

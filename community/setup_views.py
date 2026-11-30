@@ -835,7 +835,7 @@ def setup_step(request, step):
     profile_form = rule_form = area_form = None
     if s.kind == setup.PROFILE:
         profile_form = _profile_form(data)
-    specs = setup.rules_for(step) if s.kind in (setup.RULES, setup.SECURITY) else []
+    specs = setup.rules_for(step) if s.kind in (setup.RULES, setup.SECURITY, setup.PEOPLE) else []
     if specs:
         rule_form = RuleStepForm(specs, _rule_rows(), data)
     if step == "common_areas":
@@ -1618,7 +1618,7 @@ def _proposal_action(request, s, run, states):
 
 def _proposal_error(request, s, run, states, proposal, message):
     """Show the step again with the refusal beside the proposal."""
-    specs = setup.rules_for(s.key) if s.kind == setup.RULES else []
+    specs = setup.rules_for(s.key) if s.kind in (setup.RULES, setup.SECURITY, setup.PEOPLE) else []
     rule_form = RuleStepForm(specs, _rule_rows()) if specs else None
     profile_form = _profile_form(None) if s.kind == setup.PROFILE else None
     area_form = _area_form(None) if s.key == "common_areas" else None

@@ -1382,6 +1382,29 @@ def link_login(person: Person, user, *, actor, request: HttpRequest | None = Non
     return person
 
 
+def set_email_from_signup(person: Person, email: str, *, request: HttpRequest | None = None):
+    """A printed invitation letter (roll-out, 0.55): the owner confirmed an
+    address of their own with an emailed code while signing up, so it becomes
+    the email on their record. Only for a person with no login yet; called by
+    ``accounts.services.accept_invitation`` inside its transaction. Audited
+    with ids only (never the address)."""
+    with transaction.atomic(), system_access("email from sign-up"):
+        person = Person.objects.select_for_update().get(pk=person.pk)
+        if person.user_id is not None:
+            raise CommunityError("This person already has a login.")
+        had_email = bool(person.email)
+        person.email = email
+        person.save(update_fields=["email"])
+        _audit(
+            "person.email_set_at_signup",
+            actor=None,
+            request=request,
+            target=person,
+            metadata={"person_id": person.pk, "replaced": had_email},
+        )
+    return person
+
+
 # --- Sysadmin: two board members to grant, one to revoke (D4) ------------------
 
 

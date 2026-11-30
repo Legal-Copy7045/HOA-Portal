@@ -98,6 +98,14 @@ def invitations(request):
         elif action == "remind":
             n = services.remind_pending(actor=request.user, request=request)
             messages.success(request, f"{n} reminder(s) sent.")
+        from accounts import rollout
+
+        if not rollout.remaining_today():
+            messages.info(
+                request,
+                f"Today's limit of {rollout.daily_cap()} invitation emails is reached; the "
+                "rest can go tomorrow from the Roll-out.",
+            )
         return redirect(signups_url())
     if request.GET.get("letters") == "1":
         policy.require(request.user, "invite.send")

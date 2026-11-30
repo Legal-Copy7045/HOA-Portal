@@ -88,6 +88,11 @@ class InvitationQuerySet(ScopedQuerySet):
         return self.filter(accepted_at__isnull=True, revoked_at__isnull=True, expires_at__gt=now)
 
 
+class InvitationChannel(models.TextChoices):
+    EMAIL = "email", "Email"
+    PAPER = "paper", "Printed letter"
+
+
 class Invitation(ScopedModel):
     """An invitation for an existing Person to create their login (D4: grants nothing).
 
@@ -113,6 +118,18 @@ class Invitation(ScopedModel):
     )
     revoked_at = models.DateTimeField(null=True, blank=True)
     revoked_by = models.ForeignKey(
+        "accounts.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    # Roll-out (0.55): how the invitation travels, when its link was first
+    # opened, the last gentle reminder and, for a printed letter, when the
+    # board recorded it as mailed.
+    channel = models.CharField(
+        max_length=8, choices=InvitationChannel.choices, default=InvitationChannel.EMAIL
+    )
+    opened_at = models.DateTimeField(null=True, blank=True)
+    reminded_at = models.DateTimeField(null=True, blank=True)
+    mailed_at = models.DateTimeField(null=True, blank=True)
+    mailed_by = models.ForeignKey(
         "accounts.User", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
 

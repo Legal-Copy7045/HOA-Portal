@@ -17,7 +17,47 @@ from core.scoping import system_access
 
 SESSION_KEY = "invitation_id"
 SESSION_TOKEN_KEY = "invitation_token_hash"  # noqa: S105  # nosec B105
+# A printed letter's sign-up (0.55): the address being confirmed, the keyed
+# hash of the emailed check code, its expiry, wrong tries and sends, and the
+# address once confirmed. Server-side session only.
+SESSION_PAPER = "invitation_paper"
 INVALID = "accounts/invite_invalid.html"
+EMAIL_CODE_MINUTES = 15
+EMAIL_CODE_TRIES = 5
+EMAIL_CODE_SENDS = 3
+CODE_LIMITS = {"code_ip": 20, "email_ip": 10}
+
+
+def _limited(kind: str, request) -> bool:
+    """Count one hit per client and hour; True past the limit (the same
+    cache counter as the vendor form's, keyed with an HMAC of the address)."""
+    import hashlib
+
+    from django.conf import settings
+    from django.core.cache import cache
+
+    from core.net import client_ip
+
+    key = hmac.new(
+        settings.SECRET_KEY.encode(), (client_ip(request) or "-").encode(), hashlib.sha256
+    ).hexdigest()[:40]
+    bucket = f"inv-rl:{kind}:{key}"
+    cache.add(bucket, 0, timeout=3600)
+    try:
+        count = cache.incr(bucket)
+    except ValueError:
+        cache.set(bucket, 1, timeout=3600)
+        count = 1
+    return count > CODE_LIMITS[kind]
+
+
+def _start_session(request, invitation, token: str):
+    request.session.cycle_key()
+    request.session.pop(SESSION_PAPER, None)
+    request.session[SESSION_KEY] = invitation.pk
+    request.session[SESSION_TOKEN_KEY] = services.token_hash(token)
+    services.mark_opened(invitation, request)
+    return redirect("invite_accept")
 
 
 @never_cache
@@ -26,13 +66,44 @@ def invite_landing(request, token):
     """Swap the emailed token for a session marker, so the link leaves the URL bar."""
     if request.user.is_authenticated:
         return render(request, INVALID, {"signed_in": True}, status=400)
-    invitation = services.find_open_invitation(token)
+    from accounts.rollout import normalize_code
+
+    # A printed letter's QR code carries its code; typed codes come through
+    # invite_code. Either way only the hash is looked up.
+    code = normalize_code(token)
+    if code and _limited("code_ip", request):
+        return render(request, INVALID, status=429)
+    invitation = services.find_open_invitation(code or token)
     if invitation is None or not services.matches_record(invitation):
         return render(request, INVALID, status=404)
-    request.session.cycle_key()
-    request.session[SESSION_KEY] = invitation.pk
-    request.session[SESSION_TOKEN_KEY] = services.token_hash(token)
-    return redirect("invite_accept")
+    return _start_session(request, invitation, code or token)
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def invite_code(request):
+    """Printed invitation letters (feature ``paper_invitations``; off: 404 by
+    the feature switch): type the letter's sign-up code. A sign-in step,
+    limited per client; every wrong or used code gets the same answer."""
+    from accounts.rollout import normalize_code
+
+    if request.user.is_authenticated:
+        return render(request, INVALID, {"signed_in": True}, status=400)
+    error = ""
+    if request.method == "POST":
+        if _limited("code_ip", request):
+            return render(request, "accounts/invite_code.html", {"limited": True}, status=429)
+        code = normalize_code(request.POST.get("code", ""))
+        invitation = services.find_open_invitation(code) if code else None
+        if invitation is not None and services.matches_record(invitation):
+            return _start_session(request, invitation, code)
+        from audit.services import record_event
+
+        record_event("invite.code_refused", request=request, metadata={"reason": "letter_code"})
+        error = (
+            "That code doesn't work. Check it against your letter, or ask the board for a new one."
+        )
+    return render(request, "accounts/invite_code.html", {"error": error})
 
 
 @never_cache
@@ -57,11 +128,20 @@ def invite_accept(request):
         request.session.pop(SESSION_TOKEN_KEY, None)
         return render(request, INVALID, status=404)
 
+    confirmed_email = ""
+    if invitation.channel == "paper":
+        confirmed_email, response = _paper_email_step(request, invitation)
+        if response is not None:
+            return response
+
     form = AcceptInvitationForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         try:
             user = services.accept_invitation(
-                invitation, password=form.cleaned_data["password1"], request=request
+                invitation,
+                password=form.cleaned_data["password1"],
+                request=request,
+                email=confirmed_email,
             )
         except ValidationError as exc:
             form.add_error("password1", exc)
@@ -70,6 +150,7 @@ def invite_accept(request):
         else:
             request.session.pop(SESSION_KEY, None)
             request.session.pop(SESSION_TOKEN_KEY, None)
+            request.session.pop(SESSION_PAPER, None)
             # Tell allauth a password was just used, so MFA enrollment does not
             # immediately ask for it again ("reauthenticate").
             from allauth.account.internal.flows.login import record_authentication
@@ -81,7 +162,117 @@ def invite_accept(request):
             enrollment.grant(request, via="invite")
             messages.success(request, "Your password is saved.")
             return redirect("mfa_index")
-    return render(request, "accounts/invite_accept.html", {"form": form, "email": invitation.email})
+    return render(
+        request,
+        "accounts/invite_accept.html",
+        {"form": form, "email": confirmed_email or invitation.email},
+    )
+
+
+def _code_hash(code: str) -> str:
+    import hashlib
+
+    from django.conf import settings
+
+    return hmac.new(settings.SECRET_KEY.encode(), code.encode(), hashlib.sha256).hexdigest()
+
+
+def _paper_email_step(request, invitation):
+    """A printed letter's sign-up: the owner gives an email address of their
+    own and types the 6-digit number emailed to it, before choosing a
+    password. This only proves the mailbox works and is theirs to read; it
+    is never a second factor (a passkey or app is still required next).
+    Returns (confirmed address, None) when done, else ("", a response)."""
+    import secrets
+
+    from django import forms as dj_forms
+    from django.core.mail import send_mail
+    from django.utils import timezone
+
+    from accounts.models import User, normalize_email_address
+    from audit.services import record_event
+
+    state = request.session.get(SESSION_PAPER) or {}
+    if state.get("invitation") != invitation.pk:
+        state = {"invitation": invitation.pk}
+    if state.get("confirmed"):
+        return state["confirmed"], None
+    error = ""
+    step = request.POST.get("step", "") if request.method == "POST" else ""
+    now = timezone.now().timestamp()
+    if step == "email":
+        field = dj_forms.EmailField(max_length=254)
+        try:
+            email = normalize_email_address(field.clean(request.POST.get("email", "")))
+        except dj_forms.ValidationError:
+            email = ""
+        if not email:
+            error = "Enter a valid email address."
+        elif state.get("sends", 0) >= EMAIL_CODE_SENDS or _limited("email_ip", request):
+            error = "Too many codes were sent. Wait an hour, or ask the board for help."
+        elif User.objects.filter(email=email).exists():
+            error = "That email address already belongs to a login. Use another one."
+        else:
+            code = f"{secrets.randbelow(10**6):06d}"
+            try:
+                send_mail(
+                    subject="Your email check code",
+                    message=(
+                        f"Your code to confirm this email address is {code}.\n\n"
+                        f"It works for {EMAIL_CODE_MINUTES} minutes. It is only for "
+                        "checking this address while you sign up; it is not a password "
+                        "and never a way to sign in. If you didn't ask for it, ignore "
+                        "this email."
+                    ),
+                    from_email=None,
+                    recipient_list=[email],
+                )
+            except Exception:  # the relay's error is not the owner's
+                error = "The email could not be sent just now. Try again in a few minutes."
+            else:
+                state.update(
+                    email=email,
+                    code=_code_hash(code),
+                    expires=now + EMAIL_CODE_MINUTES * 60,
+                    tries=0,
+                    sends=state.get("sends", 0) + 1,
+                )
+                record_event(
+                    "invite.email_code_sent",
+                    request=request,
+                    target=invitation,
+                    metadata={"person_id": invitation.person_id},
+                )
+    elif step == "code" and state.get("code"):
+        typed = "".join(ch for ch in request.POST.get("code", "")[:20] if ch.isdigit())
+        if state.get("expires", 0) < now or state.get("tries", 0) >= EMAIL_CODE_TRIES:
+            state.pop("code", None)
+            error = "That code has expired. Send a new one."
+        elif len(typed) == 6 and hmac.compare_digest(_code_hash(typed), state["code"]):
+            state["confirmed"] = state["email"]
+            state.pop("code", None)
+            request.session[SESSION_PAPER] = state
+            return "", redirect("invite_accept")
+        else:
+            state["tries"] = state.get("tries", 0) + 1
+            if state["tries"] >= EMAIL_CODE_TRIES:
+                state.pop("code", None)
+                record_event(
+                    "invite.code_refused", request=request, metadata={"reason": "email_code"}
+                )
+                error = "Too many wrong tries. Send a new code."
+            else:
+                error = "That code is not right."
+    elif step == "change":
+        for key in ("email", "code", "expires", "tries"):
+            state.pop(key, None)
+    request.session[SESSION_PAPER] = state
+    return "", render(
+        request,
+        "accounts/invite_paper_email.html",
+        {"awaiting_code": bool(state.get("code")), "email": state.get("email", ""), "error": error},
+        status=200,
+    )
 
 
 @never_cache

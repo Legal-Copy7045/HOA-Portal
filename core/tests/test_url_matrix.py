@@ -40,6 +40,9 @@ PUBLIC = {
     "healthz",
     "invite_landing",
     "invite_accept",
+    # Printed invitation letters (0.55): the letter's code is typed here; a
+    # sign-in step, rate limited, the same answer for every wrong code.
+    "invite_code",
     "account_setup_expired",
     "login_background_image",
     "branding_logo",
@@ -297,6 +300,12 @@ PROTECTED = {
     "nomination_decide": ("POST", "nomination"),
     "invitations": ("GET", None),
     "invite_person": ("POST", "person"),
+    # Roll-out (0.55): board only; owners get 403.
+    "rollout": ("GET", None),
+    "rollout_send": ("GET", None),
+    "rollout_remind": ("POST", None),
+    "rollout_letters": ("POST", None),
+    "rollout_letters_mailed": ("POST", None),
     "invitation_action": ("POST", "invitation"),
     "reset_start": ("POST", "person"),
     "reset_decide": ("POST", "reset"),
@@ -845,6 +854,7 @@ def world():
             "petty_cash",
             "vendor_onboarding",
             "vendor_reviews",  # D140
+            "paper_invitations",  # 0.55
         ):
             FeatureSetting.objects.create(key=key, enabled=True)
         lot_a, lot_b = (

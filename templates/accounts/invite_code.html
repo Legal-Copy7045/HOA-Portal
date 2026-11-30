@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Your sign-up code · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <h1>Your sign-up code</h1>
+  {% if limited %}<div class="alert danger" role="alert">{% icon "alert" %}<span>Too many tries from here. Wait an hour, or ask the board for help.</span></div>
+  {% else %}
+  <p>Type the code from your invitation letter. It has 16 letters and numbers in groups of four; dashes and spaces don't matter.</p>
+  <form method="post" novalidate>{% csrf_token %}
+    <div class="field{% if error %} has-error{% endif %}">
+      <label for="id_code">Sign-up code</label>
+      <input type="text" name="code" id="id_code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" required{% if error %} aria-invalid="true" aria-describedby="id_code_errors"{% endif %}>
+      {% if error %}<ul class="errorlist" id="id_code_errors" role="alert"><li>{{ error }}</li></ul>{% endif %}
+    </div>
+    <div class="form-actions"><button type="submit" class="block">Continue</button></div>
+  </form>
+  <p class="small muted">The code works once and only until the date on your letter. It is not a password.</p>
+  {% endif %}
+  <div class="form-actions"><a class="btn secondary" href="{% url 'account_login' %}">Back to sign in</a></div>
+{% endblock %}

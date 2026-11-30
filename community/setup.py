@@ -403,8 +403,13 @@ STEPS: list[Step] = [
         "People and access",
         "Who holds board seats and offices, whether every action can be done by two people "
         "with two-step sign-in, sysadmins and invitations. Changes are made on the linked "
-        "pages.",
+        "pages. The roll-out settings say how many invitation emails go out a day, when a "
+        "reminder is offered and when the board is told someone hasn't signed up; printed "
+        "invitation letters for owners with no email or a bouncing one are an optional "
+        "feature.",
         kind=PEOPLE,
+        groups=("Invitations",),
+        features=("paper_invitations",),
     ),
     Step(
         "server",

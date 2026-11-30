@@ -848,6 +848,52 @@ REGISTRY: dict[str, RuleSpec] = {
             "every step is done or they hide it. 0 turns the checklist off.",
             maximum=365,
         ),
+        # Roll-out (0.55): inviting the owners in batches (accounts/rollout.py).
+        RuleSpec(
+            "invitations.daily_cap",
+            "Most invitation emails sent in one day from the roll-out",
+            INT,
+            "40",
+            "Invitations",
+            "Batches, reminders and Invite everyone stop at this many emails a day (community "
+            "time), so a burst of mail does not hurt the association's sending reputation. "
+            "An invitation sent from one person's page still counts. 1 to 500.",
+            maximum=500,
+            minimum=1,
+        ),
+        RuleSpec(
+            "invitations.reminder_days",
+            "Days before the roll-out offers a reminder to someone who hasn't signed up",
+            DAYS,
+            "7",
+            "Invitations",
+            "The reminder is a shorter, gentler email with a new link; the old link stops "
+            "working. 1 to 60.",
+            maximum=60,
+            minimum=1,
+        ),
+        RuleSpec(
+            "invitations.board_nudge_days",
+            "Days after an invitation before My items tells the board someone hasn't signed up",
+            DAYS,
+            "14",
+            "Invitations",
+            "One line on the board's My items and, once a week, in the board's email or "
+            "digest, with the count only. 1 to 90.",
+            maximum=90,
+            minimum=1,
+        ),
+        RuleSpec(
+            "invitations.letter_days",
+            "Days a printed invitation letter's sign-up code stays valid",
+            DAYS,
+            "30",
+            "Invitations",
+            "Only with the Printed invitation letters feature. Long enough for the post and a "
+            "few days' delay; printing the letter again replaces the code. 7 to 90.",
+            maximum=90,
+            minimum=7,
+        ),
         # D79: vendor onboarding (board vendor policy).
         RuleSpec(
             "vendor.onboarding_link_days",

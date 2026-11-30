@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Create your account · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <h1>Create your account</h1>
+  <ol class="steps setup-steps" aria-label="Setting up your sign-in"><li class="current" aria-current="step">Confirm your email</li><li>Choose a password</li><li>Add a passkey or app</li><li>Save recovery codes</li></ol>
+  {% if error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
+  {% if awaiting_code %}
+    <p>We emailed a 6-digit code to <strong>{{ email }}</strong>. It works for 15 minutes.</p>
+    <form method="post" novalidate>{% csrf_token %}<input type="hidden" name="step" value="code">
+      <div class="field"><label for="id_email_code">Code from the email</label>
+        <input type="text" name="code" id="id_email_code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required></div>
+      <div class="form-actions"><button type="submit" class="block">Confirm</button></div>
+    </form>
+    <form method="post">{% csrf_token %}<input type="hidden" name="step" value="change"><button type="submit" class="secondary">Use a different address or send a new code</button></form>
+  {% else %}
+    <p>Your login needs an email address of your own: the portal sends sign-in help and the notices you choose to it. We'll email you a code to check it.</p>
+    <form method="post" novalidate>{% csrf_token %}<input type="hidden" name="step" value="email">
+      <div class="field"><label for="id_paper_email">Your email address</label>
+        <input type="email" name="email" id="id_paper_email" value="{{ email }}" autocomplete="email" maxlength="254" required></div>
+      <div class="form-actions"><button type="submit" class="block">Email me a code</button></div>
+    </form>
+  {% endif %}
+  <p class="small muted">This code only checks your email address. You'll still set up a passkey or an authenticator app to sign in.</p>
+{% endblock %}

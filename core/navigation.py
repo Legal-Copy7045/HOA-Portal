@@ -262,7 +262,7 @@ SUBPAGES = {
     # D140: writing, one's own reviews and a business's page open from the list.
     "vendor_reviews": ["vendor_review_write", "vendor_review_mine"],
     "vendor_review_moderation": ["vendor_review_merge"],
-    "lot_list": ["invitations"],
+    "lot_list": ["invitations", "rollout", "rollout_send"],
     "tasks": ["compliance"],
     # Committee workspaces open from Board and committees (WT-008).
     "community_info": ["committees"],
