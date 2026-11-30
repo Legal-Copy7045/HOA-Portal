@@ -57,3 +57,13 @@ def test_wrapped_fields_and_other_forms_pass():
         '<form class="inline">{{ form.x.label_tag }}{{ form.x }}</form>'
     )
     assert bare_labels(good) == []
+
+
+def test_month_and_time_boxes_look_like_the_other_boxes():
+    # Owner 2026-11-30: "Covers a period from (month)" on Enter an invoice was
+    # drawn as a bare browser box: month (and time) inputs share the field style.
+    from pathlib import Path
+
+    css = (Path(__file__).resolve().parents[2] / "static/css/site.css").read_text()
+    base = css.split("select, textarea {", 1)[0].rsplit("\n\n", 1)[-1]
+    assert "input[type=month]" in base and "input[type=time]" in base
