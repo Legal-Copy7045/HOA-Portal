@@ -1466,3 +1466,5 @@ table.budget-compare th, table.budget-compare td { padding-left: .55rem; padding
 .history-strip .hs-fail { background: var(--danger); }
 .history-summary.is-failing { color: var(--danger); }
 @media (max-width: 480px) { .history-strip .hs-old { display: none; } }
+/* Roles against owners on Homes and owners (owner 2026-11-30). */
+abbr.role-tag { text-decoration: none; cursor: help; font-size: .72rem; padding: 0 .35rem; margin-left: .2rem; vertical-align: middle; }

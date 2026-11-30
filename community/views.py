@@ -143,6 +143,30 @@ def lot_list(request):
     owners: dict[int, list] = {}
     for ownership in current:
         owners.setdefault(ownership.lot_id, []).append(ownership.person)
+    # Roles against the owners (owner 2026-11-30): short tags, BM for a board
+    # member, ARC for an ARC reviewer, with the full name on hover.
+    from community.models import BoardSeat, RoleAssignment
+    from community.models import Role as StaffRole
+
+    board_ids = set(
+        BoardSeat.objects.for_user(request.user).active().values_list("person_id", flat=True)
+    )
+    arc_ids = set(
+        RoleAssignment.objects.for_user(request.user)
+        .active()
+        .filter(role=StaffRole.ARC_REVIEWER)
+        .values_list("person_id", flat=True)
+    )
+    for people in owners.values():
+        for person in people:
+            person.role_tags = [
+                tag
+                for tag, ids in (
+                    (("BM", "Board member"), board_ids),
+                    (("ARC", "ARC reviewer"), arc_ids),
+                )
+                if person.pk in ids
+            ]
     rows = [(lot, owners.get(lot.pk, [])) for lot in lots]
     # Find one home without scrolling every row (WT-029): number, address or
     # an owner's name. Never logged or audited, like portal search.
