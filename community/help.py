@@ -358,6 +358,22 @@ def _paying(request=None) -> list[Section]:
         )
     )
     out.append(statements)
+
+    # Transfer to new owner (owner 2026-12-01): what a sale means for the account.
+    selling = Section("When you sell your home")
+    selling.paras.append(
+        "When the board records the sale, your access to the home in the portal ends on the "
+        "transfer date and automatic payments stop. The new owners get an account of their "
+        "own; nothing after the sale is charged to yours."
+    )
+    selling.items += [
+        "You are told by email if you chose email for official notices, otherwise by post.",
+        "With a portal login you can still sign in afterwards: My history shows your "
+        "statements and requests from your time as an owner, read only, and your final "
+        "statement to download.",
+        "A credit left on your account is refunded by the board.",
+    ]
+    out.append(selling)
     return out
 
 

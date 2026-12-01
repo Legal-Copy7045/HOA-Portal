@@ -1,0 +1,17 @@
+# Transfer to new owner: one guided flow that records the sale and invites the buyers (owner 2026-12-01, D-TRANSFER). `match` runs over "<stage>:<check>".
+- feature: "Transfer to new owner (home page button, board only): sale details, new owners (existing people or new ones with optional email, postal address and phone), a plain-words review; Confirm records the sale through the unchanged transfer rules with the capital contribution in one transaction; nothing recorded before Confirm, Cancel clears, a refused transfer creates nobody"
+  since: "0.58"
+  docs: docs/claude/authorization.md
+  match: ["^unit:community/tests/test_transfer_flow\\.py::test_(happy_path|another_transfer|a_new_person|nothing_is_recorded|a_failed_transfer|the_home_page_has)"]
+- feature: "After Confirm: buyers without a login get the impersonal invitation email under the daily cap (the rest queued for the next day as the confirming board member), a printed letter to print when they have no email and printed invitations are on, else a My items line; buyers with a login get the welcome letter by email (once)"
+  since: "0.58"
+  docs: docs/claude/authorization.md
+  match: ["^unit:community/tests/test_transfer_flow\\.py::test_(happy_path|a_buyer_with_a_login|with_welcome_after_sale|the_daily_cap|queued_invitations|unticked)"]
+- feature: "The previous owners are told (access ends on the date, autopay stopped, My history and final statement): by email only with email-notice consent (D44), otherwise one Paper mail letter for the home"
+  since: "0.58"
+  docs: docs/claude/authorization.md
+  match: ["^unit:community/tests/test_transfer_flow\\.py::test_(happy_path|seller_without|unticked)"]
+- feature: "Transfer to new owner is board only, never one's own home (audited refusal), 404 out of scope; audit one event per step with ids only; cross-owner and anonymous access refused on every step address"
+  since: "0.58"
+  docs: docs/claude/authorization.md
+  match: ["^unit:community/tests/test_transfer_flow\\.py::test_(own_home|non_board|an_unknown_home|audit_has)", "^unit:core/tests/test_url_matrix\\.py::test_(owner_a_cannot_reach_owner_b_data|anonymous_visitors_are_sent_to_sign_in)\\[lot_transfer_"]
