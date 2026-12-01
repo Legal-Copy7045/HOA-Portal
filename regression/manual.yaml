@@ -820,3 +820,7 @@
   check: "With a token holding the permissions listed in docs/manual/sysadmin-setup.md, the Cloudflare edge plan's dry run against the association's zone shows no CAN'T READ line; after applying it, check mode reports nothing left; from outside, a PUT to the portal host is blocked, eleven quick sign-in attempts from one address are blocked for 10 s, /ops/ asks for Cloudflare Access before the portal, and a signed-in page is never served from Cloudflare's cache (cf-cache-status is DYNAMIC or BYPASS)."
   steps: "Cloudflare account holder with the token; run the plan dry, then with apply, then check; test from a laptop with curl and a browser."
   last: ""
+- key: welcome letter print
+  check: "On Letters and certificates the board edits the Welcome letter, saves it (an earlier version appears in the list), opens Preview as PDF and the sample reads well on the letterhead with no stray {placeholders}; a printed invitation for a demo owner with no email shows the letter, then the sign-up code box and QR, on one page where the wording allows."
+  steps: "POC, fictional data; board: Finance -> Letters and certificates -> Welcome letter -> Save -> Preview as PDF; Features -> Printed invitations on; Roll-out -> print a letter for one demo owner with no email."
+  last: ""

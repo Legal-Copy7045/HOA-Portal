@@ -1,0 +1,21 @@
+# Welcome letter (D157), board offices on Who can do what (D158) and
+# View as a person showing the person's own requests (D154 addendum), 0.56.0.
+# `match` runs over "<stage>:<check>".
+- feature: "The welcome letter's wording is kept as append-only versions on Letters and certificates (board, letters.manage), audited without its text; unknown placeholders, an empty letter and an over-long one are refused; owners can neither save nor preview it"
+  since: "0.56"
+  match: ["^unit:community/tests/test_welcome_letter.py::test_the_default_wording", "^unit:community/tests/test_welcome_letter.py::test_each_save_is_a_new_version_and_audited", "^unit:community/tests/test_welcome_letter.py::test_versions_are_append_only", "^unit:community/tests/test_welcome_letter.py::test_bad_wording_is_refused", "^unit:community/tests/test_welcome_letter.py::test_only_letter_managers", "^unit:community/tests/test_welcome_letter.py::test_saving_from_the_page"]
+- feature: "Placeholders (owners on the deed, home, portal address, dues and due day, contact, governing documents) are filled per owner; the board previews a sample PDF on the letterhead"
+  since: "0.56"
+  match: ["^unit:community/tests/test_welcome_letter.py::test_placeholders_are_filled_for_one_owner", "^unit:community/tests/test_welcome_letter.py::test_the_board_previews_a_sample_pdf", "^unit:community/tests/test_welcome_letter.py::test_an_owner_cannot_open_the_preview", "^unit:core/tests/test_url_matrix.py::.*welcome_letter_preview"]
+- feature: "The welcome letter is the body of every printed invitation with the sign-up code box below it, and opens the first emailed invitation (not reminders)"
+  since: "0.56"
+  match: ["^unit:community/tests/test_welcome_letter.py::test_printed_invitations_carry_the_letter_and_the_code", "^unit:community/tests/test_welcome_letter.py::test_the_emailed_invitation_opens_with_the_letter", "^unit:community/tests/test_welcome_letter.py::test_the_invitation_preview_shows_the_opening"]
+- feature: "Optional welcome letter after a sale (off by default, in the setup wizard): emailed with a PDF to a new owner with a login on a home that had a different earlier owner, audited with ids only; never to first owners or people without a login"
+  since: "0.56"
+  match: ["^unit:community/tests/test_welcome_letter.py::test_after_sale_"]
+- feature: "Who can do what lists each board office with the duties recorded from the Bylaws (rule group Board offices, no defaults, cited, in the setup wizard) and the portal jobs routed to it; owners read them; offices grant no extra permission"
+  since: "0.56"
+  match: ["^unit:core/tests/test_office_duties.py::"]
+- feature: "View as a person (test systems only) shows the person's own requests (a tenant's or contact's own, records requests), never the viewer's own filings, nothing beyond what the board can see, read-only; on production the start address stays 404"
+  since: "0.56"
+  match: ["^unit:core/tests/test_view_as_person_requests.py::"]

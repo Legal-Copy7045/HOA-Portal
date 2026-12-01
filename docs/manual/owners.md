@@ -98,7 +98,7 @@ These are under Vote and meetings, Documents and More in the owners' menu (Commu
 
 ## Help
 
-**Where:** **Help** (top of the menu). Plain-language **How it works** pages built from today's rules, with citations: How paying works, How architectural review works, How violation notices work, How voting and meetings work, How requests work. Help is the one place for guidance: its first tiles are **Getting started** (one step per screen, "Step 2 of 6", Back / Skip for now / Continue; it opens once after your first sign-in and you can pick it up again from here or the dashboard's **Finish setting up** card), **Welcome**, **Frequently asked questions** and **Who can do what**. Then search and **Ask the board**.
+**Where:** **Help** (top of the menu). Plain-language **How it works** pages built from today's rules, with citations: How paying works, How architectural review works, How violation notices work, How voting and meetings work, How requests work. Help is the one place for guidance: its first tiles are **Getting started** (one step per screen, "Step 2 of 6", Back / Skip for now / Continue; it opens once after your first sign-in and you can pick it up again from here or the dashboard's **Finish setting up** card), **Welcome**, **Frequently asked questions** and **Who can do what** (which also lists each board office and the duties the Bylaws give it; every board member has the same powers). Then search and **Ask the board**.
 
 ## My profile and notices
 

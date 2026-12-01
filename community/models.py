@@ -1086,8 +1086,8 @@ class Reservation(NeverDeleteMixin, ScopedModel):
         from core.scoping import owner_era_q
 
         condition = owner_era_q(roles)
-        if roles.user_id is not None:
-            condition |= Q(requested_by_id=roles.user_id)
+        if roles.filer_user_id is not None:
+            condition |= Q(requested_by_id=roles.filer_user_id)
         return queryset.filter(condition)
 
     @property
@@ -1419,3 +1419,23 @@ class RuleProposalDecision(AppendOnlyModel):
 
 # --- Community vendor reviews (D140): community/models_vendor_reviews.py ----------------------
 from community.models_vendor_reviews import *  # noqa: E402, F403
+
+
+class WelcomeLetterVersion(AppendOnlyModel):
+    """The board's wording of the formal welcome letter (owner 2026-12-01,
+    D157). Every save is a new row; the newest is used, the rest are its
+    history. Plain text with {placeholders} (community.welcome_letter), never
+    interpreted otherwise."""
+
+    subject = models.CharField(max_length=200, blank=True)
+    body = models.TextField()
+    saved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    saved_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-saved_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"welcome letter version #{self.pk}"

@@ -1888,3 +1888,42 @@ def cents_display(cents: int | None) -> str:
     sign = "-" if cents < 0 else ""
     cents = abs(cents)
     return f"{sign}${cents // 100:,}.{cents % 100:02d}"
+
+
+# Board offices (owner 2026-12-01, D158): each office's duties from the
+# Bylaws, shown on Who can do what. Powers stay equal: these are words for
+# people to read, never a permission. No defaults (the Bylaws say).
+OFFICE_DUTIES_GROUP = "Board offices"
+OFFICE_DUTY_RULES = (
+    ("office.president_duties", "President's duties (from the Bylaws)"),
+    ("office.vice_president_duties", "Vice president's duties (from the Bylaws)"),
+    ("office.treasurer_duties", "Treasurer's duties (from the Bylaws)"),
+    ("office.secretary_duties", "Secretary's duties (from the Bylaws)"),
+)
+REGISTRY.update(
+    {
+        key: RuleSpec(
+            key,
+            label,
+            TEXT,
+            None,
+            OFFICE_DUTIES_GROUP,
+            "What the Bylaws say this officer does, in a sentence or two, with the article. "
+            "Shown on Who can do what for everyone; every board member keeps the same powers "
+            "in the portal.",
+        )
+        for key, label in OFFICE_DUTY_RULES
+    }
+)
+
+# The welcome letter to new owners after a sale (owner 2026-12-01, D157).
+REGISTRY["welcome.after_sale"] = RuleSpec(
+    "welcome.after_sale",
+    "Email the welcome letter to a new owner who already has a login",
+    BOOL,
+    "false",
+    "Notices",
+    "When an ownership is recorded after a sale, a new owner who already has a portal login "
+    "gets the welcome letter by email (PDF attached). New owners without a login get it inside "
+    "their invitation anyway.",
+)

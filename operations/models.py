@@ -493,7 +493,8 @@ class OwnerRequest(ScopedModel):
         # Their own, plus their account lots' requests from their own time
         # (owner_era_q covers owners, authorized and view-only contacts and
         # former owners' periods; tenants only ever see their own).
-        mine = models.Q(requested_by_id=roles.user_id) if roles.user_id else models.Q(pk__in=[])
+        filer = roles.filer_user_id
+        mine = models.Q(requested_by_id=filer) if filer else models.Q(pk__in=[])
         return queryset.filter(mine | owner_era_q(roles))
 
     class Meta:

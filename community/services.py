@@ -13,6 +13,7 @@ Every public function here:
 from __future__ import annotations
 
 import datetime
+import logging
 from collections.abc import Sequence
 
 from django.conf import settings
@@ -47,6 +48,8 @@ from community.models import (
 from core.policy import SYSTEM, can, require, roles_for
 from core.policy import invalidate_roles as _invalidate_roles
 from core.scoping import internal, system_access
+
+logger = logging.getLogger(__name__)
 
 
 class CommunityError(ValueError):
@@ -242,7 +245,37 @@ def record_ownership(
             )
     except IntegrityError as exc:
         raise CommunityError("That person already owns this home during that period.") from exc
+    _welcome_after_sale(ownership)
     return ownership
+
+
+def _welcome_after_sale(ownership: Ownership) -> None:
+    """After a sale (the home had an earlier owner who isn't on the deed now),
+    email the welcome letter to the new owner who already has a login, when the
+    board switched ``welcome.after_sale`` on (D157). Sent after commit;
+    a mail failure never undoes the ownership."""
+    from community import welcome_letter
+
+    if not welcome_letter.after_sale_enabled():
+        return
+    with system_access("welcome after sale"):
+        earlier = (
+            Ownership.objects.filter(lot_id=ownership.lot_id, start_date__lt=ownership.start_date)
+            .exclude(person_id=ownership.person_id)
+            .exists()
+        )
+        person = Person.objects.select_related("user").get(pk=ownership.person_id)
+        lot = Lot.objects.get(pk=ownership.lot_id)
+    if not earlier:
+        return
+
+    def send():
+        try:
+            welcome_letter.send_after_sale(person, lot)
+        except Exception as exc:  # mail trouble never undoes the sale
+            logger.warning("welcome.after_sale_failed", extra={"exc_type": type(exc).__name__})
+
+    transaction.on_commit(send)
 
 
 def end_ownership(
