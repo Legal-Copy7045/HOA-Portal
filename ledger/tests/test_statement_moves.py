@@ -6,6 +6,7 @@ of the seller's own."""
 
 import pytest
 
+from core.tests.pdftext import paragraph_text
 from ledger import letters
 from ledger.tests.test_fixmoney import (  # noqa: F401  (fixtures)
     DUES,
@@ -29,7 +30,7 @@ def test_moved_entries_carry_a_plain_note(w, books):
     _sell(w, ago(20))
     seller_account, _buyer_account = _accounts(w["lot"])
     paras, balance = letters.statement_paragraphs(w["lot"])
-    text = "\n".join(getattr(t, "name", t) for _s, t in paras)  # letterhead: its name
+    text = "\n".join(paragraph_text(t) for _s, t in paras)  # letterhead: its name
     assert balance == 0
     assert "Seller fine" not in text
     assert text.count("December dues") == 1 and text.count("#5005") == 1

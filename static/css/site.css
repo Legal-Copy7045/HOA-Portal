@@ -211,6 +211,16 @@ input[type=text], input[type=email], input[type=password], input[type=number], i
 input[type=month], input[type=time], input[type=tel], input[type=search], input[type=url], input:not([type]), select, textarea {
   font: inherit; font-size: 1rem; width: 100%; max-width: 32rem; min-height: 44px; padding: .5rem .65rem; border: 1px solid #8a8f88; border-radius: 8px; background: #fff; color: var(--ink); }
 textarea { max-width: 44rem; min-height: 5.5rem; }
+/* Letter wording (Letters and certificates, owner 2026-12-01): a full-width card,
+   the subject and letter as wide as the card, the placeholders beside the editor
+   on wide screens and under it on a phone. */
+.letter-wording input.wording, .letter-wording textarea.wording { max-width: none; width: 100%; }
+.letter-editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(14rem, 18rem); gap: 1.25rem; align-items: start; }
+.letter-placeholders { border-left: 1px solid var(--line, #d9dcd6); padding-left: 1rem; }
+@media (max-width: 960px) {
+  .letter-editor { grid-template-columns: minmax(0, 1fr); }
+  .letter-placeholders { border-left: 0; padding-left: 0; }
+}
 /* A unit after the box (percent rules: "51 %"): the box and the unit on one line. */
 .input-unit { display: inline-flex; align-items: center; gap: .4rem; max-width: 100%; }
 .input-unit > input { width: 8rem; }

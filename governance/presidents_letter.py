@@ -619,23 +619,21 @@ def render_pdf(*, title: str, body: str, signature_line: str, on: datetime.date)
     from community.models import CommunityProfile
 
     profile = CommunityProfile.get()
+    # House style (0.58.0): the letterhead's other lines go in the footer.
     p: list = [*pdf.letterhead(profile.legal_name)]
-    if (profile.letterhead or "").strip():
-        p += [
-            ("small", pdf.plain(line)) for line in profile.letterhead.splitlines() if line.strip()
-        ]
-    p += [("rule", ""), ("small", f"{on:%B} {on.day}, {on.year}"), ("normal", "")]
+    p += [("gap", ""), ("normal", pdf.long_date(on)), ("space", "")]
     p.append(("heading", pdf.plain(title)))
+    p.append(("space", ""))
     for kind, payload in letter_draft.blocks(body):
         if kind == "heading":
-            p += [("normal", ""), ("subheading", pdf.plain(str(payload)))]
+            p += [("subheading", pdf.plain(str(payload)))]
         elif kind == "para":
-            p += [("normal", pdf.plain(str(payload))), ("normal", "")]
+            p += [("para", pdf.plain(str(payload)))]
         else:
             p += [("normal", f"- {pdf.plain(i)}") for i in payload]
-            p.append(("normal", ""))
+            p.append(("space", ""))
     name, _, role = signature_line.partition(", ")
-    p += [("normal", ""), ("normal", pdf.plain(name)), ("small", pdf.plain(role))]
+    p += [("gap", ""), ("gap", ""), ("normal", pdf.plain(name)), ("small", pdf.plain(role))]
     return pdf.render(p, title=pdf.plain(title))
 
 

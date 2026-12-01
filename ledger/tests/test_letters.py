@@ -13,7 +13,7 @@ from community.models import CommunityProfile, Role
 from community.tests.factories import LotFactory, make_member
 from core import pdf
 from core.policy import SYSTEM
-from core.tests.pdftext import pdf_text
+from core.tests.pdftext import paragraph_text, pdf_text
 from ledger import letters, services
 from ledger.models import EntryKind, LetterKind
 
@@ -84,7 +84,7 @@ def test_board_wording_is_used(w):
 def test_statement_running_total_and_stub(w):
     paras, balance = letters.statement_paragraphs(w["lot"])
     assert balance == 12345
-    text = "\n".join(getattr(t, "name", t) for _s, t in paras)  # letterhead: its name
+    text = "\n".join(paragraph_text(t) for _s, t in paras)  # letterhead: its name
     # D43 wording: brought forward, the slip's amount due, past due since the date.
     assert "Balance brought forward on" in text and "Amount due:" in text
     assert "REMITTANCE SLIP" in text and "Past due since" in text

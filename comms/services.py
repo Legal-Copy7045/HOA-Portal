@@ -281,3 +281,21 @@ def case_letter_sent_by_service(letter) -> bool:
     with system_access("case letter copies"):
         mailings = CaseLetterCopy.objects.filter(letter=letter).values("mailing_id")
         return ProviderMailing.objects.filter(mailing_id__in=mailings).exists()
+
+
+def address_window() -> dict:
+    """Where a mailed letter puts the recipient (and, with a double-window
+    envelope, the return address), in points from the page's left and top
+    edges, from Paper mail's settings (the house style, 0.58.0)."""
+    from comms.models import WindowStyle
+    from comms.papermail import settings as paper_settings
+
+    conf = paper_settings()
+    inch = 72
+    return {
+        "left": float(conf.address_left_in) * inch,
+        "top": float(conf.address_top_in) * inch,
+        "double": conf.window == WindowStyle.DOUBLE,
+        "return_left": float(conf.return_left_in) * inch,
+        "return_top": float(conf.return_top_in) * inch,
+    }

@@ -577,33 +577,46 @@ def reminder_due(older_than_days: int = 3, rows=None) -> list:
 
 
 def email_request_letters_pdf(rows) -> bytes:
-    """One printable page per owner with no email on record, asking them to
-    give the board an address. No codes or links: invitations only ever go to
-    an email on the person's record."""
+    """One printable letter per owner with no email on record, asking them to
+    give the board an address, in the house style (0.58.0). No codes or
+    links: invitations only ever go to an email on the person's record."""
+    from django.utils import timezone
+
+    from community.services import postal_address
     from core import pdf
 
     paras = []
     for i, row in enumerate(rows):
         if i:
             paras.append(("pagebreak", ""))
+        person = row["person"]
+        address, _source = postal_address(person, row["lot"])
+        lines = [x for x in (address or "").splitlines() if x.strip()]
         paras += [
-            ("heading", f"{settings.SITE_NAME}: the owners' portal"),
-            ("normal", f"To the owner of {row['lot'].label}"),
-            ("normal", f"Dear {row['person'].display_name},"),
-            (
-                "normal",
-                "The association now has a secure online portal where owners see their "
-                "account, documents, notices and meetings, and apply for architectural "
-                "approval.",
+            *pdf.letter_opening(
+                recipient=[pdf.plain(person.display_name), *[pdf.plain(x) for x in lines]],
+                date=timezone.localdate(),
+                subject=f"{settings.SITE_NAME}: the owners' portal",
+                salutation=f"Dear {pdf.plain(person.display_name)},",
             ),
-            (
-                "normal",
-                "We don't have an email address for you. To join, please send the board an "
-                "email address you would like to use (write it below and return this page, or "
-                "tell a board member). We will then email you a personal invitation.",
+            ("para", f"To the owner of {pdf.plain(row['lot'].label)}"),
+            *pdf.paragraphs(
+                [
+                    "The association now has a secure online portal where owners see their "
+                    "account, documents, notices and meetings, and apply for architectural "
+                    "approval.",
+                    "We don't have an email address for you. To join, please send the board an "
+                    "email address you would like to use (write it below and return this page, "
+                    "or tell a board member). We will then email you a personal invitation.",
+                ]
             ),
+            ("gap", ""),
             ("normal", "Email address: ______________________________________________"),
+            ("gap", ""),
             ("normal", "Name: _____________________________  Date: ______________"),
+            ("gap", ""),
+            *pdf.letter_closing(),
+            ("gap", ""),
             ("small", "Your address is used only for association business."),
         ]
     return pdf.render(

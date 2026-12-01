@@ -733,6 +733,13 @@ def recipient_paragraphs(year: int) -> list[tuple[str, str]]:
     out: list[tuple[str, str]] = []
     for r in vendor_1099s(year):
         v = r["vendor"]
+        # House style (0.58.0): each recipient's copies on their own sheet,
+        # the letterhead and the recipient at the envelope window.
+        if out:
+            out.append(("pagebreak", ""))
+        lines = [x for x in (v.address or "").splitlines() if x.strip()]
+        out += [*pdf.letterhead(profile.legal_name)]
+        out += pdf.address_block([pdf.plain(r["name"]), *[pdf.plain(x) for x in lines]])
         for form, box, cents in (
             ("1099-NEC", "Box 1 Nonemployee compensation", r["nec_cents"]),
             ("1099-MISC", "Box 3 Other income (or the box your preparer names)", r["misc_cents"]),
@@ -759,6 +766,7 @@ def recipient_paragraphs(year: int) -> list[tuple[str, str]]:
             ]
     if not out:
         out = [
+            *pdf.letterhead(profile.legal_name),
             ("heading", f"Form 1099 copies, {year}"),
             ("normal", "No vendor at or over the threshold."),
         ]

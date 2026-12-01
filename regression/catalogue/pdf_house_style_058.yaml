@@ -1,0 +1,16 @@
+# Printed documents in the house style (owner 2026-12-01: "the letters to people without email addresses need formatting — check that all PDFs have formatting"); the welcome letter easy to find.
+- feature: "Every PDF generator is registered and starts with the shared letterhead (logo beside the association's name); mailed letters use the shared letter opening with the recipient at the envelope window; check stock, stamped signed copies and demo placeholders are listed exemptions"
+  since: "0.58"
+  match: ["^unit:core/tests/test_pdf_house_style.py::test_every_pdf_generator_is_registered_and_uses_the_letterhead", "^unit:core/tests/test_pdf_letterhead.py::test_every_pdf_with_a_letterhead_uses_the_one_helper", "^manual:printed letters match the house style"]
+- feature: "House style helpers: letterhead, recipient at Paper mail's window position (single or double window), date, bold subject, salutation, paragraphs with space between them wrapped inside the margin by real font widths, closing and signature; the contact lines in the footer with Page x of n restarting for each letter of a batch; a signed copy keeps its own footer; address text is escaped"
+  since: "0.58"
+  match: ["^unit:core/tests/test_pdf_house_style.py::test_(a_letter_has|page_numbers_restart|paragraphs_wrap|a_double_window|a_signed_copy|user_text_cannot)"]
+- feature: "The printed invitation letter: letterhead, the owner at the window, the date, the board's welcome letter as spaced paragraphs, then the shaded sign-up code box with the QR code (white quiet zone) and expiry, the closing and the footer; statements, delinquency notices and violation notices put the owners at the window"
+  since: "0.58"
+  match: ["^unit:core/tests/test_pdf_house_style.py::test_(the_invitation_letter_is|mailed_letters_put)", "^unit:community/tests/test_welcome_letter.py::test_printed_invitations_carry_the_letter_and_the_code"]
+- feature: "The welcome letter is easy to find: Edit the welcome letter on the Roll-out page for whoever has letters.manage; a getting-started step Review the welcome letter for the board, done once the board saved its own wording or marked it reviewed"
+  since: "0.58"
+  match: ["^unit:community/tests/test_welcome_letter_findable.py::test_"]
+- feature: "Default welcome letter short and warm (Welcome to the neighborhood!, the assessment, its own Dear line); boards' saved wording kept; the printed invitation is two pages per owner kept together: the letter on one page, then Getting started (code box with QR, sign-up steps, paying online, by check with the account number while checks are accepted, else contact the board), numbered 1 of 2 and 2 of 2; the preview and the after-sale PDF are the letter page only"
+  since: "0.58"
+  match: ["^unit:core/tests/test_pdf_house_style.py::test_with_the_default_wording", "^unit:community/tests/test_welcome_letter.py::test_(the_default_wording|the_board_previews)"]

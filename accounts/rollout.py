@@ -644,78 +644,122 @@ def _long(value) -> str:
 
 
 def letters_pdf(letters: list[dict]) -> bytes:
+    """The printed invitations in the house style (0.58.0), two pages per
+    owner, each owner starting on a new sheet. Page 1: the letterhead, the
+    owner at the envelope window, the date and the board's welcome letter
+    (D157) with the closing. Page 2, "Getting started with the owner portal":
+    the personal sign-up code in a box with its QR code, the sign-up steps and
+    how to pay. Both pages carry the letterhead and the footer."""
     from community import welcome_letter
-    from community.models import CommunityProfile
     from community.services import postal_address
     from core import pdf
-    from core.qr import matrix
 
-    profile = CommunityProfile.get()
-    head = [line for line in (profile.letterhead or "").splitlines() if line.strip()]
-    if not head:
-        head = [profile.legal_name or settings.SITE_NAME]
-    today = timezone.localdate()
     paras: list = []
     for i, letter in enumerate(letters):
-        entry, inv, code = letter["entry"], letter["invitation"], letter["code"]
+        entry = letter["entry"]
         person = entry["person"]
         lot = entry["homes"][0] if entry["homes"] else None
         address, _source = postal_address(person, lot)
         if i:
             paras.append(("pagebreak", ""))
-        paras += [*pdf.letterhead(head[0])] + [("small", pdf.plain(x)) for x in head[1:]]
-        paras += [("gap", ""), ("normal", pdf.plain(person.display_name))]
-        paras += [("normal", pdf.plain(x)) for x in (address or "").splitlines() if x.strip()]
-        paras += [
-            ("gap", ""),
-            ("normal", _long(today)),
-            ("gap", ""),
-            ("normal", f"Dear {pdf.plain(person.display_name)},"),
-            # The board's formal welcome letter (owner 2026-12-01, D157),
-            # then the personal sign-up code below it.
-            *welcome_letter.letter_paragraphs(person, lot),
-            ("gap", ""),
-            (
-                "normal",
-                "You are invited to create your login to the owner portal. "
-                "Your personal sign-up code:",
-            ),
-            ("big", format_code(code)),
-            (
-                "normal",
-                f"Go to {pdf.plain(entry_url())} and type the code, or scan the QR code "
-                "below with your phone's camera.",
-            ),
-            (
-                "qr",
-                pdf.QrBlock(
-                    matrix(code_url(code)),
-                    caption=(
-                        "**Scan to sign up**",
-                        "Opens the sign-up page with your code filled in.",
-                    ),
+        # Page 1: the board's formal welcome letter (owner 2026-12-01, D157).
+        paras += welcome_letter.letter_pdf_paragraphs(
+            names=person.display_name,
+            address_lines=[x for x in (address or "").splitlines() if x.strip()],
+            salutation=person.display_name,
+            person=person,
+            lot=lot,
+        )
+        paras += pdf.letter_closing()
+        paras.append(("pagebreak", ""))
+        paras += getting_started_paragraphs(letter, lot)
+    return pdf.render(paras, title="Invitation letters")
+
+
+def getting_started_paragraphs(letter: dict, lot) -> list:
+    """Page 2 of a printed invitation: the sign-up code box with its QR code,
+    the steps to sign up, and how to pay the monthly charge."""
+    from community.terms import term_text
+    from core import pdf
+    from core.qr import matrix
+    from ledger.services import check_payment_details
+    from payments.services import checks_accepted, online_payments_enabled
+
+    inv, code = letter["invitation"], letter["code"]
+    out: list = [
+        *pdf.letterhead(continues=True),
+        ("gap", ""),
+        ("heading", "Getting started with the owner portal"),
+        ("space", ""),
+        (
+            "para",
+            "You are invited to create your login to the owner portal. Your personal sign-up code:",
+        ),
+        ("box_start", ""),
+        ("big", format_code(code)),
+        (
+            "normal",
+            f"Go to {pdf.plain(entry_url())} and type the code, or scan the QR code "
+            "below with your phone's camera.",
+        ),
+        (
+            "qr",
+            pdf.QrBlock(
+                matrix(code_url(code)),
+                caption=(
+                    "**Scan to sign up**",
+                    "Opens the sign-up page with your code filled in.",
+                    "",
+                    f"**The code works once and expires on {_long(inv.expires_at)}.**",
+                    "Keep this letter private: the code is for you only. It is not a "
+                    "password, and nobody from the association will ask you for it.",
                 ),
             ),
+        ),
+        ("box_end", ""),
+        ("space", ""),
+        ("subheading", "Signing up"),
+        ("normal", "1.  Confirm an email address of your own (we email you a 6-digit number)."),
+        ("normal", "2.  Choose a password."),
+        ("normal", "3.  Set up a passkey or an authenticator app."),
+        ("space", ""),
+        (
+            "para",
+            "You need an email address to use the portal. If you would rather not, nothing "
+            "changes: official notices keep coming by post.",
+        ),
+        ("subheading", term_text("Paying your {term}")),
+    ]
+    if online_payments_enabled():
+        out.append(
             (
-                "normal",
-                f"The code works once and expires on {_long(inv.expires_at)}. "
-                "You will confirm an email address of your own (we email you a 6-digit "
-                "number to check it), choose a password, and set up a passkey or an "
-                "authenticator app.",
-            ),
-            (
-                "normal",
-                "You need an email address to use the portal. If you would rather not, "
-                "nothing changes: official notices keep coming by post.",
-            ),
-            (
-                "small",
-                "Keep this letter private: the code is for you only. It is not a password, "
-                "and nobody from the association will ask you for it. If you weren't "
-                "expecting this letter, please tell the board.",
-            ),
-        ]
-    return pdf.render(paras, title="Invitation letters")
+                "para",
+                "In the owner portal: **Pay now** on My account, or set up automatic "
+                "payments so each month is paid on time.",
+            )
+        )
+    else:
+        out.append(("para", "In the owner portal you can see your account and statements."))
+    if lot is not None:
+        details = check_payment_details(lot)
+        # The check paragraph only while checks are accepted (D161, rule
+        # payments.accept_checks) and a remit-to address is set.
+        if details["remit_lines"] and checks_accepted():
+            out.append(
+                (
+                    "para",
+                    f"By check: payable to **{pdf.plain(details['payable_to'])}**, mailed to "
+                    f"{pdf.plain(', '.join(details['remit_lines']))}. Write your account "
+                    f"number **{pdf.plain(details['account_number'])}** in the memo.",
+                )
+            )
+        elif not online_payments_enabled():
+            out.append(("para", "To pay, please contact the board to arrange payment."))
+    out += [
+        ("gap", ""),
+        ("small", "If you weren't expecting this letter, please tell the board."),
+    ]
+    return out
 
 
 def letters_to_mail() -> list[Invitation]:

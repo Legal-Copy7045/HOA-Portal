@@ -65,7 +65,7 @@ BUDGETS = {
     ("board", "print_mail_choice"): 152,  # new budget in 0.56.0: 149
     ("board", "chart_of_accounts"): 191,  # 0.55.0: 525 (merge choices per account), 0.56.0: 188
     # 0.57.0: +1, the elevation guard asks once whether a board member uses phone codes (D164).
-    ("board", "board_agenda"): 185,  # new budget in 0.56.0: 181
+    ("board", "board_agenda"): 185,  # 0.56.0: 181, 183; 0.58.0: the welcome letter step
     ("board", "work_orders"): 155,  # new budget in 0.56.0: 152
     ("manager", "lot_list"): 70,  # new budget in 0.56.0: 68
     ("manager", "paper_mail"): 77,  # new budget in 0.56.0: 75

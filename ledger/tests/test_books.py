@@ -20,6 +20,7 @@ from audit.models import AuditEvent
 from community.models import CommunityProfile, Role
 from community.tests.factories import LotFactory, make_member
 from core.policy import SYSTEM
+from core.tests.pdftext import paragraph_text
 from ledger import services as ledger
 from ledger.books import (
     close,
@@ -770,7 +771,7 @@ def test_w9_missing_blocks_the_year(fy):
     assert rows and rows[0][0] == "1099-NEC" and rows[0][3] == "" and rows[0][5] == ""
     assert rows[0][9] == "3000.00"
     assert tax.IRIS_HEADER[5] == "Recipient TIN"
-    copies = " ".join(text for _style, text in tax.recipient_paragraphs(2026))
+    copies = " ".join(paragraph_text(t) for _style, t in tax.recipient_paragraphs(2026))
     assert "not kept by the portal" in copies and "9 Field Rd" in copies
 
 

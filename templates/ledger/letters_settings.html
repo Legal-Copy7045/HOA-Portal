@@ -28,26 +28,28 @@
         <p class="small muted">The certificate's reserve figure, capital expenditures, balance sheet, income statement and budget come from the books, the reserve plan, capital projects and the adopted budget (D147); the typed figures above are used only before the books start.</p>
         <div class="form-actions"><button type="submit">Save letterhead and facts</button><span class="small status tone-warning" data-unsaved-note hidden>Unsaved changes</span></div>
       </form></section>
-    <div>
-      {% for t in templates %}<section class="card"><h2>{{ t.get_kind_display }}</h2>
+    <aside>
+      <section class="card"><h3>Placeholders</h3><p class="small muted">Write these in the wording; they are filled in for each letter.</p>
+        <dl class="kv small">{% for k, v in placeholders.items %}<dt>{{ "{" }}{{ k }}{{ "}" }}</dt><dd>{{ v }}</dd>{% endfor %}</dl></section>
+    </aside>
+  </div>
+      {% for t in templates %}<section class="card letter-wording" data-testid="wording-{{ t.kind }}"><h2>{{ t.get_kind_display }}</h2>
         <form method="post" data-warn-unsaved="{{ t.get_kind_display }}">{% csrf_token %}<input type="hidden" name="section" value="template"><input type="hidden" name="kind" value="{{ t.kind }}">
-          {% if t.kind != "statement" %}<p><label>Subject (the "RE:" line) <input type="text" name="subject" value="{{ t.subject }}" maxlength="200"></label></p>{% endif %}
-          <p><label>{% if t.kind == "statement" %}Message on the statement{% else %}Letter{% endif %} <textarea name="body" rows="8">{{ t.body }}</textarea></label></p>
+          {% if t.kind != "statement" %}<p><label>Subject (the "RE:" line) <input type="text" name="subject" value="{{ t.subject }}" maxlength="200" class="wording"></label></p>{% endif %}
+          <p><label>{% if t.kind == "statement" %}Message on the statement{% else %}Letter{% endif %} <textarea name="body" rows="12" class="wording">{{ t.body }}</textarea></label></p>
           {% if t.kind != "statement" %}<p><label><input type="checkbox" name="certified"{% if t.certified %} checked{% endif %}> Sent certified and regular mail</label></p>{% endif %}
           <div class="form-actions"><button type="submit" class="secondary">Save wording</button><span class="small status tone-warning" data-unsaved-note hidden>Unsaved changes</span>{% if t.is_default %}<span class="small muted">Default wording</span>{% else %}<span class="small muted">Saved {{ t.updated_at|date:"M j, Y" }}</span>{% endif %}</div>
         </form></section>{% endfor %}
-      <section class="card" id="welcome-letter" data-testid="welcome-letter"><h2>Welcome letter</h2>
+      <section class="card letter-wording" id="welcome-letter" data-testid="welcome-letter"><h2>Welcome letter</h2>
         <p class="small muted">The formal welcome to new owners. It is the body of every printed invitation letter (the personal sign-up code is printed below it) and the opening of the emailed invitation{% if welcome_after_sale %}, and it is emailed to a new owner who already has a login after a sale{% endif %}. Every save is kept as a new version.</p>
+        <div class="letter-editor"><div>
         <form method="post" data-warn-unsaved="Welcome letter">{% csrf_token %}<input type="hidden" name="section" value="welcome">
-          <p><label>Subject (the "RE:" line) <input type="text" name="subject" value="{{ welcome_subject }}" maxlength="200"></label></p>
-          <p><label>Letter <textarea name="body" rows="10">{{ welcome_body }}</textarea></label></p>
+          <p><label>Subject (the "RE:" line) <input type="text" name="subject" value="{{ welcome_subject }}" maxlength="200" class="wording"></label></p>
+          <p><label>Letter <textarea name="body" rows="18" class="wording">{{ welcome_body }}</textarea></label></p>
           <div class="form-actions"><button type="submit" class="secondary">Save wording</button><a class="btn secondary" href="{% url 'welcome_letter_preview' %}" target="_blank" rel="noopener" data-testid="welcome-preview">{% icon "file" %} Preview as PDF</a><span class="small status tone-warning" data-unsaved-note hidden>Unsaved changes</span>{% if welcome_version %}<span class="small muted">Saved {{ welcome_version.saved_at|date:"M j, Y" }}</span>{% else %}<span class="small muted">Default wording</span>{% endif %}</div>
         </form>
-        <details class="small"><summary>Placeholders for the welcome letter</summary><dl class="kv small">{% for k, v in welcome_placeholders.items %}<dt>{{ "{" }}{{ k }}{{ "}" }}</dt><dd>{{ v }}</dd>{% endfor %}</dl></details>
         {% if welcome_history %}<details class="small"><summary>Earlier versions ({{ welcome_history|length }})</summary><ul class="list small">{% for v in welcome_history %}<li>{{ v.saved_at|date:"M j, Y g:i A" }}{% if v.saved_by %} · {{ v.saved_by.get_full_name|default:"a board member" }}{% endif %}</li>{% endfor %}</ul></details>{% endif %}
+        </div>
+        <aside class="letter-placeholders" data-testid="welcome-placeholders"><h3>Placeholders for the welcome letter</h3><dl class="kv small">{% for k, v in welcome_placeholders.items %}<dt>{{ "{" }}{{ k }}{{ "}" }}</dt><dd>{{ v }}</dd>{% endfor %}</dl></aside></div>
       </section>
-      <section class="card"><h3>Placeholders</h3><p class="small muted">Write these in the wording; they are filled in for each letter.</p>
-        <dl class="kv small">{% for k, v in placeholders.items %}<dt>{{ "{" }}{{ k }}{{ "}" }}</dt><dd>{{ v }}</dd>{% endfor %}</dl></section>
-    </div>
-  </div>
 {% endblock %}

@@ -645,19 +645,22 @@ def _letter_pages(mailing: Mailing, letter: dict, conf, profile, bars: str | Non
     subject = fill(mailing.subject, values)
     body = fill(mailing.body, values)
     first: list = []
+    # House style (0.58.0): the shared letterhead (logo beside the name), the
+    # contact lines and page numbers in the footer.
+    (_style, block), *_rest = pdf.letterhead()
     if conf.window == WindowStyle.DOUBLE:
-        y = H - _f(conf.return_top_in) * IN - 9
-        for i, line in enumerate(_return_lines(profile)):
-            first.append(pdf.Text(_f(conf.return_left_in) * IN, y, line, size=9.5, bold=i == 0))
-            y -= 11.5
+        # The letterhead in the upper window, the return address below it.
+        x, top = _f(conf.return_left_in) * IN, H - _f(conf.return_top_in) * IN
+        small = pdf.Letterhead(block.name, block.logo, 26, 11, block.footer)
+        first.append(pdf.PlacedLetterhead(x, top - small.height, small, 3.4 * IN))
+        y = top - small.height - 9.5
+        for line in _return_lines(profile)[1:4]:
+            first.append(pdf.Text(x, y, pdf.fit_text(line, 8.5, 3.4 * IN), size=8.5))
+            y -= 10
     else:
-        head = [line for line in (profile.letterhead or "").splitlines() if line.strip()][:4]
-        y = H - 0.6 * IN - 12
-        for i, line in enumerate(head or [profile.legal_name]):
-            first.append(
-                pdf.Text(W / 2, y, line, size=13 if i == 0 else 9.5, bold=i == 0, align="center")
-            )
-            y -= 15 if i == 0 else 11.5
+        first.append(
+            pdf.PlacedLetterhead(MARGIN, H - 0.6 * IN - block.height, block, W - 2 * MARGIN)
+        )
     first += _address_block(
         _f(conf.address_left_in) * IN,
         H - _f(conf.address_top_in) * IN,
@@ -687,15 +690,15 @@ def _letter_pages(mailing: Mailing, letter: dict, conf, profile, bars: str | Non
 
     pages = [first]
     y = min(H - 3.5 * IN, _lowest(first) - 0.35 * IN)
+    floor = pdf.footer_baseline(MARGIN) + 30
     for text, bold in lines:
-        if y < MARGIN:
+        if y < floor:
             pages.append(
                 [
                     pdf.Text(
                         MARGIN,
                         H - MARGIN + 18,
-                        f"{letter['owner_names']} - {_long(mailing.letter_date)}"
-                        f" - page {len(pages) + 1}",
+                        f"{letter['owner_names']} - {_long(mailing.letter_date)}",
                         size=8.5,
                     )
                 ]
@@ -703,7 +706,9 @@ def _letter_pages(mailing: Mailing, letter: dict, conf, profile, bars: str | Non
             y = H - MARGIN - BODY_SIZE
         if text:
             pages[-1].append(pdf.Text(MARGIN, y, text, size=BODY_SIZE, bold=bold))
-        y -= BODY_LEAD
+        y -= BODY_LEAD if text else BODY_LEAD / 2
+    for n, page in enumerate(pages, start=1):
+        page += pdf.footer_items(block.footer, n, len(pages), MARGIN)
     return pages
 
 

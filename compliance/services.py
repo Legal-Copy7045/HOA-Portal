@@ -187,36 +187,40 @@ def notice_letter(v: Violation) -> bytes:
         lot = v.lot
     days, citation = rule_with_citation("violation.cure_days")
     _hearing_days, hearing_cite = rule_with_citation("violation.hearing_notice_days")
-    body = [
-        *pdf.letterhead(profile.legal_name),
-        ("normal", "Notice of covenant violation"),
-        ("normal", ""),
-        ("normal", timezone.localdate().strftime("%B %-d, %Y")),
-        ("normal", lot.legal_label),
-        ("normal", ""),
-        ("heading", v.get_category_display()),
+    from community.services import lot_letter_recipient
+
+    names, salutation, address = lot_letter_recipient(lot)
+    # House style (0.58.0): the owners at the envelope window.
+    body = pdf.letter_opening(
+        recipient=[pdf.plain(names), *[pdf.plain(x) for x in address]],
+        date=timezone.localdate(),
+        name=profile.legal_name,
+        before_subject=["Notice of covenant violation"],
+        subject=f"{v.get_category_display()}: {lot.legal_label}",
+        salutation=f"Dear {pdf.plain(salutation)},",
+    )
+    body += [
         ("normal", f"Observed on {v.observed_on:%B %-d, %Y}:"),
-        ("normal", v.description),
-        ("normal", ""),
+        *pdf.paragraphs(pdf.plain(v.description)),
     ]
     if v.cure_by:
         body.append(
             (
-                "normal",
+                "para",
                 f"Please correct this by {v.cure_by:%B %-d, %Y}"
                 f"{f' ({days} days, {citation})' if citation else ''}.",
             )
         )
     body += [
-        ("normal", ""),
         (
-            "normal",
+            "para",
             "You may respond in writing through the owner portal, and you may ask "
             "for a hearing before the board as provided in the governing documents"
             + (f" ({hearing_cite})" if hearing_cite else "")
             + ".",
         ),
-        ("normal", ""),
+        *pdf.letter_closing(),
+        ("gap", ""),
         ("small", "No fine has been assessed by this notice."),
     ]
     return pdf.render(body, title=f"Violation notice {v.pk}")

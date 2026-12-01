@@ -24,6 +24,7 @@ from core import fresh_mfa, security_level, setup_mode
 from core.append_only import AppendOnlyError
 from core.models import SoloApproval
 from core.policy import SYSTEM
+from core.tests.pdftext import paragraph_text
 from ledger import services as ledger
 from ledger.books import accrual, basis, close, funds, periods, statements
 from ledger.books.models import (
@@ -524,7 +525,7 @@ def test_accrual_is_the_default_official_basis_and_the_other_is_supplementary(w)
     rows = statements.csv_rows(cash)
     assert rows[1] == ["Basis", "Modified cash basis", "supplementary"]
     assert any(basis.SUPPLEMENTARY in " ".join(r) for r in rows)
-    lines = " ".join(getattr(t, "name", t) for _k, t in statements.pdf_paragraphs(cash))
+    lines = " ".join(paragraph_text(t) for _k, t in statements.pdf_paragraphs(cash))
     assert basis.SUPPLEMENTARY in lines
     # The tax worksheet states its basis and sends the method question to the preparer.
     t = s["tax"]
