@@ -33,7 +33,7 @@ REAL = {
     "email": "margaret.realperson@realmail.example.org",
     "name2": "Bartholomew Quillfeather",
     "email2": "bart.quill@roofmail.example.org",
-    "phone": "215-867-4401",
+    "phone": "215-398-4401",
     "street": "Wintergreen Hollow Road",
     "mail_address": "77 Distantfarm Avenue\nFarawayburg, NJ 08001",
     "mail_city": "Farawayburg",
@@ -445,7 +445,7 @@ def test_the_verification_catches_a_planted_email_and_phone(production):
         requested_by=production["user"],
         state="succeeded",
         summary="Sent to planted.leak@realmail.example.org",
-        output_tail="Call (610) 867-2309 if it fails",
+        output_tail="Call (610) 398-2309 if it fails",
     )
     with pytest.raises(maskcopy.MaskError) as exc:
         maskcopy.mask("default")
@@ -463,7 +463,7 @@ def test_the_verification_passes_a_clean_copy_and_fails_a_later_leak(production)
     HostTask.objects.create(
         kind="backup", requested_by=production["user"], state="succeeded", summary="ok"
     )
-    HostTask.objects.filter(summary="ok").update(summary="owner 215.867.4402 called")
+    HostTask.objects.filter(summary="ok").update(summary="owner 215.398.4402 called")
     assert maskcopy.verify("default") == ["core_hosttask.summary (phone)"]
     # Fictional values pass: 555 numbers and example.invalid addresses.
     HostTask.objects.filter(summary__startswith="owner").update(
