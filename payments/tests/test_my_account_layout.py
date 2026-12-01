@@ -10,8 +10,10 @@ import pytest
 from django.conf import settings
 from django.urls import reverse
 
+from community import services as community
 from community.models import CommunityProfile
 from community.tests.factories import LotFactory, make_member
+from core.policy import SYSTEM
 from core.scoping import system_access
 from payments.tests.test_stripe import _return, _start
 
@@ -54,6 +56,11 @@ def test_a_bank_payment_row_has_no_surcharge_text(client, w):
 
 
 def test_check_mailing_setting_is_linked_only_for_those_who_may_change_it(client, w):
+    # Online payments are on in this world: checks are shown only when the
+    # board accepts them (payments.accept_checks, owner 2026-12-01).
+    community.set_rule(
+        key="payments.accept_checks", value="yes", citation="Board resolution", actor=SYSTEM
+    )
     with system_access("t"):
         CommunityProfile.objects.update(remit_to="")
     link = 'data-testid="remit-setting-link"'

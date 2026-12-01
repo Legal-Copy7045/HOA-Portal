@@ -62,7 +62,7 @@ DEFAULT_TITLES = {
 }
 # Rule groups never proposed from the documents: security floors and server
 # thresholds are the portal's own, not the covenants'.
-NOT_FROM_DOCUMENTS = frozenset({"Account recovery", "Server warnings"})
+NOT_FROM_DOCUMENTS = frozenset({"Account recovery", "Server warnings", "Go-live grace period"})
 HIGH_CONFIDENCE = 80
 MIN_QUOTE = 12  # shorter quotes ("15 days") match anywhere: not a check
 MAX_QUOTE = 300
@@ -467,6 +467,7 @@ def _allowed(spec) -> str:
         rules.BASIS_POINTS: "a percent with up to two decimals, e.g. 2.5",
         rules.BOOL: "yes or no",
         rules.TEXT: "one or two plain words, e.g. Assessment",
+        rules.DATE: "a date as YYYY-MM-DD, e.g. 2027-01-31",
     }[spec.kind]
     if spec.choices:
         # A choice rule (0.48.0, e.g. board.action_without_meeting): only
