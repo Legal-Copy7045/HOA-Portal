@@ -54,6 +54,11 @@ urlpatterns = [
         name="lot_notice_pdf",
     ),
     path("finance/letters/", views.letters_settings, name="letters_settings"),
+    path(
+        "finance/letters/welcome-sample.pdf",
+        views.welcome_letter_preview,
+        name="welcome_letter_preview",
+    ),
     path("finance/accounting/", views.accounting, name="accounting"),
     path("finance/accounting/export.csv", views.accounting_export, name="accounting_export"),
     path("finance/accounting/1099-<int:year>.csv", views.accounting_1099, name="accounting_1099"),

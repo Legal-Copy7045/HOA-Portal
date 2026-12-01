@@ -498,6 +498,8 @@ PROTECTED = {
     "lot_statement_pdf": ("GET", "lot"),
     "lot_notice_pdf": ("GET", "lot"),
     "letters_settings": ("GET", None),
+    # The welcome letter sample (D-WELCOME): letters.manage only.
+    "welcome_letter_preview": ("GET", None),
     "collections": ("GET", None),
     # Collection policy timeline and returned checks (0.55.0): staff pages;
     # owners are refused before any lookup.

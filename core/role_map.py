@@ -691,9 +691,9 @@ def extra_rules(thresholds: dict[str, str] | None = None) -> dict:
     )
     return {
         "offices": (
-            "Offices (president, vice president, treasurer, secretary) are recorded but grant "
-            "nothing extra today: every board member can do every board action. A seat is "
-            "what counts."
+            "Offices (president, vice president, treasurer, secretary) grant nothing extra: "
+            "every board member can do every board action, and a seat is what counts. What "
+            "each office does under the Bylaws is listed under Board offices."
         ),
         "manager": (
             "The manager prepares and enters; the manager never decides. "
@@ -714,3 +714,38 @@ def extra_rules(thresholds: dict[str, str] | None = None) -> dict:
             if policy.FORMER_OWNER in g and a in LABELS
         ),
     }
+
+
+# Board offices (owner 2026-12-01, D-OFFICES): what each office does, from the
+# Bylaws as the board recorded it (cited rules ``office.<office>_duties``), and
+# the portal jobs that go to that office. Powers stay equal: this is reading
+# matter, never a permission.
+OFFICE_JOBS = {
+    "president": (
+        "Signs the President's letter (the board may choose another signer).",
+        "Shown with the office on the bank signers register and the duties view.",
+    ),
+    "vice_president": ("Shown with the office on the bank signers register and the duties view.",),
+    "treasurer": ("Shown with the office on the bank signers register and the duties view.",),
+    "secretary": ("Shown with the office on the bank signers register and the duties view.",),
+}
+
+
+def office_duties() -> list[dict]:
+    """[{key, label, duties, citation, jobs}] for the four offices."""
+    from community.models import Office
+    from community.rules import rule_with_citation
+
+    out = []
+    for key, label in Office.choices:
+        duties, citation = rule_with_citation(f"office.{key}_duties")
+        out.append(
+            {
+                "key": key,
+                "label": label,
+                "duties": (duties or "").strip(),
+                "citation": (citation or "").strip(),
+                "jobs": OFFICE_JOBS.get(key, ()),
+            }
+        )
+    return out

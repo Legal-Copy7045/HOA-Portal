@@ -291,6 +291,8 @@ FIELDS: dict[str, dict[str, str]] = {
     },
     "community.RegisterImportScan": {"result": K, "scanner": K},
     "community.HelpText": {"topic": K, "body": K},
+    # The board's welcome letter wording (D-WELCOME): placeholders, no owner data.
+    "community.WelcomeLetterVersion": {"subject": K, "body": K},
     "community.HelpMark": {"kind": K, "key": K},
     # --- comms ---------------------------------------------------------------------------
     "comms.Announcement": {"title": TEXT, "body": TEXT, "audience": K},

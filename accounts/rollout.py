@@ -442,6 +442,12 @@ def preview(*, reminder: bool = False) -> dict:
         "link": settings.PORTAL_BASE_URL + "/invite/[a personal link, made when it is sent]/",
         "expires_at": timezone.now() + ttl,
     }
+    if not reminder:
+        # The board's welcome letter opens the first invitation (D-WELCOME),
+        # here with sample owner details.
+        from community import welcome_letter
+
+        context["welcome"] = welcome_letter.email_opening()
     if reminder:
         subject = f"A reminder: your invitation to the {settings.SITE_NAME} portal"
         body = render_to_string("accounts/email/invitation_reminder.txt", context)
@@ -641,6 +647,7 @@ def _long(value) -> str:
 
 
 def letters_pdf(letters: list[dict]) -> bytes:
+    from community import welcome_letter
     from community.models import CommunityProfile
     from community.services import postal_address
     from core import pdf
@@ -667,13 +674,15 @@ def letters_pdf(letters: list[dict]) -> bytes:
             ("normal", _long(today)),
             ("gap", ""),
             ("normal", f"Dear {pdf.plain(person.display_name)},"),
+            # The board's formal welcome letter (owner 2026-12-01, D-WELCOME),
+            # then the personal sign-up code below it.
+            *welcome_letter.letter_paragraphs(person, lot),
+            ("gap", ""),
             (
                 "normal",
-                "The association has a secure online portal where owners see their home's "
-                "account, documents, notices and meetings, and apply for architectural "
-                "approval. You are invited to create your login.",
+                "You are invited to create your login to the owner portal. "
+                "Your personal sign-up code:",
             ),
-            ("normal", "Your personal sign-up code:"),
             ("big", format_code(code)),
             (
                 "normal",

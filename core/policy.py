@@ -590,6 +590,25 @@ class Roles:
     # the dormant accounts they were on (read-only history).
     former_periods: tuple[tuple[int, datetime.date, datetime.date], ...] = ()
     former_account_ids: frozenset[int] = frozenset()
+    # View as a person (test systems only, core.preview): the previewed
+    # person, whose own filed requests the preview reads. None otherwise; the
+    # viewer stays ``person_id``/``user_id`` (nothing is done as them).
+    previewed_person_id: int | None = None
+    previewed_user_id: int | None = None
+
+    @property
+    def filer_person_id(self) -> int | None:
+        """Whose filed requests count as "my own" for reading."""
+        if self.previewed_person_id is not None:
+            return self.previewed_person_id
+        return self.person_id
+
+    @property
+    def filer_user_id(self) -> int | None:
+        """The login whose filed requests count as "my own" for reading."""
+        if self.previewed_person_id is not None:
+            return self.previewed_user_id
+        return self.user_id
 
     @property
     def lot_since(self) -> dict[int, datetime.date]:
@@ -635,7 +654,12 @@ def _preview_roles(preview, on) -> Roles:
         )
         target = Person.objects.filter(pk=preview.person_id).first() if preview.person_id else None
     if target is not None:
-        return replace(community_roles_of(target, on), person_id=person_id)
+        return replace(
+            community_roles_of(target, on),
+            person_id=person_id,
+            previewed_person_id=target.pk,
+            previewed_user_id=target.user_id,
+        )
     with system_access("policy: owner preview"):
         starts = list(
             Ownership.objects.filter(lot_id=preview.lot_id)

@@ -87,8 +87,8 @@ class ArcRequest(ScopedModel):
 
         # The applicant keeps their own request only while they still own the lot.
         mine = (
-            models.Q(applicant_id=roles.person_id, lot_id__in=roles.owned_lot_ids)
-            if roles.person_id
+            models.Q(applicant_id=roles.filer_person_id, lot_id__in=roles.owned_lot_ids)
+            if roles.filer_person_id
             else models.Q(pk__in=[])
         )
         return queryset.filter(owner_era_q(roles) | mine)

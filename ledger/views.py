@@ -1727,7 +1727,19 @@ def letters_settings(request):
     if request.method == "POST":
         section = request.POST.get("section")
         try:
-            if section == "template":
+            if section == "welcome":
+                from community import welcome_letter
+
+                try:
+                    welcome_letter.save(
+                        subject=request.POST.get("subject", ""),
+                        body=request.POST.get("body", ""),
+                        actor=request.user,
+                        request=request,
+                    )
+                except welcome_letter.WelcomeLetterError as exc:
+                    raise services.LedgerError(str(exc)) from exc
+            elif section == "template":
                 services.save_letter_template(
                     request.POST.get("kind", ""),
                     subject=request.POST.get("subject", ""),
@@ -1765,8 +1777,35 @@ def letters_settings(request):
             "reserve_snapshot": _adopted_reserves(request),
             "templates": [letters.template(k) for k in LetterKind.values],
             "placeholders": letters.PLACEHOLDERS,
+            **_welcome_context(),
         },
     )
+
+
+def _welcome_context() -> dict:
+    from community import welcome_letter
+    from community.terms import term_text
+
+    subject, body, version = welcome_letter.current()
+    return {
+        "welcome_subject": subject,
+        "welcome_body": body,
+        "welcome_version": version,
+        "welcome_history": welcome_letter.history(),
+        "welcome_placeholders": {k: term_text(v) for k, v in welcome_letter.PLACEHOLDERS.items()},
+        "welcome_after_sale": welcome_letter.after_sale_enabled(),
+    }
+
+
+@login_required
+def welcome_letter_preview(request):
+    """The welcome letter with made-up owner details, as a PDF (D-WELCOME)."""
+    from community import welcome_letter
+
+    policy.require(request.user, "letters.manage")
+    response = pdf_response(welcome_letter.preview_pdf(request.user), "welcome-letter-sample.pdf")
+    response["Content-Disposition"] = 'inline; filename="welcome-letter-sample.pdf"'
+    return response
 
 
 def _adopted_reserves(request):

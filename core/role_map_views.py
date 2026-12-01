@@ -77,6 +77,8 @@ def _render(request, *, resident_only: bool):
             "rules": None if resident_only else role_map.extra_rules(thresholds),
             "simple": resident_only,
             "heading": "Who can do what",
+            # Every viewer, owners too, reads what each office does (D-OFFICES).
+            "offices": role_map.office_duties(),
         },
     )
 
