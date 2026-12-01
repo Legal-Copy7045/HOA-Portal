@@ -1341,6 +1341,15 @@ def switch_target(request, mode: str, next_url: str) -> str:
         key = f"{name}?mine=1"
     board, home = _side_tables()
     side = BOARD_MODE if key in board else HOME_MODE if key in home else None
+    if side is None:
+        # A detail page that hangs under one side's menu entry (a collection
+        # case under Collections, an invoice under Invoices) is drawn in that
+        # side's mode whatever the switch says (page_side, WD-002). Switching
+        # away from it must leave it, or the switch looks broken (owner
+        # 2026-12-01: "won't toggle back" on /finance/collections/1/).
+        under = BOARD_MODE if name in BOARD_ONLY_PAGES else _hangs_under(path)
+        if under in (BOARD_MODE, HOME_MODE):
+            side = under
     if side is None or side == mode:
         return next_url
     equivalent = EQUIVALENT_PAGES.get(name, {}).get(mode)
