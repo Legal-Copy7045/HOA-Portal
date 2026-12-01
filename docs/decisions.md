@@ -2133,3 +2133,16 @@ Privacy: audit carries ids and counts only (`invite.opened`, `invite.batch_sent`
 4. *Major release* (X.0.0): unchanged, a full check on that version itself.
 
 **Trade-off.** The walkthrough and the regression stages (pages, simulation, manual list) on a security or money change can now come up to a week after it ships; the security reviewers still see every such change before release, and CI runs the whole suite on every pull request. Taken to make releases quicker (a full check takes 2-3 hours on the build machine).
+
+## D-TESTMAIL. Test-system mail goes only to testers (owner, 2026-12-01)
+
+**The owner's decision (2026-12-01):** on test systems only (never production), all mail no longer goes to one address. Instead a **Testers** list (Server tasks → Testers) decides who receives anything:
+
+1. *Where*: the same gate as View as a person and re-entering setup mode (`core.preview.person_preview_allowed`: demo data allowed on the POC or in local development; never production settings). Elsewhere the page is a 404 for everyone.
+2. *The list*: a sysadmin adds and removes testers (email, optional name and mobile number) with a fresh passkey or authenticator check; owners, the board, the manager and the auditor are refused; audited by count only (`testers.added` / `testers.removed`), never an address.
+3. *Email*: each message goes to exactly one address: the tester whose click caused it (the signed-in person of the request, the real one behind a demo switch); else, for background and scheduled mail, the tester who created the item it is about (the record named by `mail_about` or by the job that sends it: its `created_by`, `requested_by`, `published_by`, applicant...); else a tester it was addressed to; else the fallback inbox (`EMAIL_REDIRECT_ALL_TO`, on the test box `TEST_EMAIL_INBOX`); else it is dropped and logged by count. Never to any other address: Cc, Bcc, Reply-To and recipient headers are removed. The subject starts "[TEST — would have gone to <name (role)>]", a banner at the top of the body names every original recipient by name and role (fictional data on a test system), attachments are kept.
+4. *Push and texts*: push only to testers' own devices (a push meant for anyone else goes to the tester who caused it, marked [TEST], or nowhere); texts to the causing tester's mobile number, else a tester's own number, else the test box's test number, else none.
+5. *Paper mail*: PostGrid live keys and DocuPost are refused on every test system, not only the test box.
+6. *One choke point*: a test system's settings name the testers-only email backend (`comms/testmail.py`, wrapping the normal one) plus the request and job middleware that record who caused a message; the push and text senders check the same gate. Production settings never load it (a test, and the start-up check `hoa.E005`).
+
+**Trade-off.** Testers see what each action really sends, in their own inboxes, without any risk of a fictional address on a real domain receiving it. Mail with no tester behind it and no fallback inbox is not sent at all on a test system; on local development set a fallback inbox (Mailpit catches any address) to see it.

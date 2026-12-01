@@ -740,6 +740,19 @@ A **test box** is a second server running the same release on a **masked copy** 
 
 The test box sends email only to its test inbox and texts only to its test number, never charges a card (Stripe test keys only), and reads only the SimpleFIN demo bridge. Scheduled statements and reminders are paused there; **Server tasks → Paused jobs** runs one once when a test needs it.
 
+### 8.10 Testers: who a test system's mail reaches (D-TESTMAIL)
+
+On a test system (the test site with demo data, or a developer's own copy; never the live portal, where the page does not exist) nothing the portal sends reaches the person it is addressed to. **Server tasks → Testers** keeps the list of people who receive it instead: add each tester's email address (the one they sign in with), and optionally a name and a mobile number for texts. Only a sysadmin can open it, after a fresh passkey or authenticator check; adding and removing are recorded in the audit log by count only.
+
+Where each email goes:
+
+1. to the tester who clicked the button that sent it;
+2. otherwise, for email sent later in the background (announcements, invitations, ARC decisions, letters...), to the tester who created what it is about;
+3. otherwise, to a tester it was addressed to (their own sign-in or recovery email);
+4. otherwise, to the test site's fallback inbox, the single inbox set when the test site was installed; with none, it is not sent at all.
+
+Every such email's subject starts **[TEST — would have gone to …]** with the name and role of the person it was for, and a red banner at the top lists everyone it was addressed to. Attachments are kept; copies, blind copies and reply addresses are removed, so no one off the list ever receives it. Texts go to the tester's mobile number, push notifications only to testers' own devices, and the print-and-mail services work in test mode only (PostGrid test keys; DocuPost sends nothing).
+
 ---
 
 ## 9. System status and the health checks

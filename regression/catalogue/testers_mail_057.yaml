@@ -1,0 +1,17 @@
+# Test-system mail goes only to testers (D-TESTMAIL, owner 2026-12-01), 0.57.0.
+# `match` runs over "<stage>:<check>".
+- feature: "On a test system every email goes to one tester: the one who clicked (the real user behind a demo switch), else the creator of the item a background job or mail_about names, else a tester it was addressed to, else the fallback inbox, else nowhere (logged by count, no address)"
+  since: "0.57"
+  match: ["^unit:comms/tests/test_testmail.py::test_a_testers_click", "^unit:comms/tests/test_testmail.py::test_the_real_user_behind", "^unit:comms/tests/test_testmail.py::test_a_click_by_someone_not_on_the_list", "^unit:comms/tests/test_testmail.py::test_background_mail_goes_to_the_tester", "^unit:comms/tests/test_testmail.py::test_mail_about_a_record", "^unit:comms/tests/test_testmail.py::test_a_creator_through", "^unit:comms/tests/test_testmail.py::test_every_registered_background_job", "^unit:comms/tests/test_testmail.py::test_unknown_actor", "^unit:comms/tests/test_testmail.py::test_mail_addressed_to_a_tester", "^unit:comms/tests/test_testmail.py::test_without_a_fallback"]
+- feature: "No address off the Testers list or the fallback ever receives test-system mail: Cc, Bcc, Reply-To and recipient headers removed, mass mailings collapsed, a last check refuses anything else; the TEST subject and banner name the original recipients; attachments and the delivery record's intended recipient kept"
+  since: "0.57"
+  match: ["^unit:comms/tests/test_testmail.py::test_an_address_not_on_the_list", "^unit:comms/tests/test_testmail.py::test_a_mass_mailing", "^unit:comms/tests/test_testmail.py::test_a_tampered_route", "^unit:comms/tests/test_testmail.py::test_the_delivery_record", "^unit:comms/tests/test_testmail.py::test_off_a_test_system"]
+- feature: "Production settings never load the testers-only backend or its middleware (the POC's do); the start-up check hoa.E005 refuses it on production"
+  since: "0.57"
+  match: ["^unit:comms/tests/test_testmail.py::test_production_settings_never_load", "^unit:comms/tests/test_testmail.py::test_the_poc_settings_load_it", "^unit:comms/tests/test_testmail.py::test_the_system_check", "^unit:comms/tests/test_testmail.py::test_the_worker_gets_the_job_middleware"]
+- feature: "Push notifications and texts on a test system reach testers only (the causing tester, a tester's own number, the test box's test number); PostGrid live keys and DocuPost refused on every test system"
+  since: "0.57"
+  match: ["^unit:comms/tests/test_testmail.py::test_texts_", "^unit:comms/tests/test_testmail.py::test_the_test_box_number", "^unit:comms/tests/test_testmail.py::test_the_sms_provider_is_wrapped", "^unit:comms/tests/test_testmail.py::test_push_reaches", "^unit:comms/tests/test_testmail.py::test_paper_mail_is_test_mode_only"]
+- feature: "Server tasks -> Testers: test systems only (404 elsewhere), sysadmins with a fresh second factor (owners, board, manager, auditor refused), audited by count without addresses; shown on Server tasks and the setup wizard's server step on test systems only"
+  since: "0.57"
+  match: ["^unit:comms/tests/test_testmail.py::test_the_page_is_404", "^unit:comms/tests/test_testmail.py::test_owners_and_the_board_are_refused", "^unit:comms/tests/test_testmail.py::test_a_sysadmin_", "^unit:comms/tests/test_testmail.py::test_the_service_refuses", "^unit:comms/tests/test_testmail.py::test_server_tasks_and_the_setup_wizard", "^unit:core/tests/test_url_matrix.py::.*testers"]
