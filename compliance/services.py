@@ -189,7 +189,10 @@ def notice_letter(v: Violation) -> bytes:
     _hearing_days, hearing_cite = rule_with_citation("violation.hearing_notice_days")
     from community.services import lot_letter_recipient
 
-    names, salutation, address = lot_letter_recipient(lot)
+    # The owners of record when the notice went out (SEC-001: never later
+    # owners, since a former owner may download their era's notice again).
+    on = timezone.localdate(v.noticed_at) if v.noticed_at else None
+    names, salutation, address = lot_letter_recipient(lot, on)
     # House style (0.58.0): the owners at the envelope window.
     body = pdf.letter_opening(
         recipient=[pdf.plain(names), *[pdf.plain(x) for x in address]],
