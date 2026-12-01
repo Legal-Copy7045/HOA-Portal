@@ -175,11 +175,13 @@ jobs:
       # -rfE: the short summary lists only failures and errors; the next step
       # repeats it (and the final counts) at the end of the log and in the
       # run summary, so a failing test is readable without scrolling.
+      # -n auto (D-XDIST): the shard's tests are spread over one pytest-xdist
+      # worker per core (four on a GitHub runner), each with its own test database.
       - name: pytest
         shell: bash
         run: |
           set -o pipefail
-          pytest -p no:cacheprovider -rfE --shard ${{ matrix.shard }}/2 2>&1 | tee pytest-output.txt
+          pytest -p no:cacheprovider -rfE --shard ${{ matrix.shard }}/2 -n auto 2>&1 | tee pytest-output.txt
       - name: Test summary
         if: always()
         shell: bash
