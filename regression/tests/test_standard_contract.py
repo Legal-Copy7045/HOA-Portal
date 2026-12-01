@@ -218,3 +218,23 @@ def test_regression_report_reads_the_standard_reviewer_files(tmp_path, monkeypat
     assert [f["id"] for f in security["findings"]] == ["SEC-001"]
     (claim,) = security["claims"]
     assert claim["claim"].startswith("CLM-001: No anonymous access") and claim["held"] is False
+
+
+def test_claims_cover_the_d164_exception_guard_and_d163_mail():
+    """SEC-002 (0.57.0 review): CLM-004 names the owner-approved phone-code
+    exception; the elevation guard (with the 24-hour wait and the second
+    board member) and test-system mail have claims of their own."""
+    claims = {c["id"]: c for c in yaml.safe_load((HERE / "claims.yaml").read_text())}
+    clm4 = claims["CLM-004"]["claim"]
+    for words in ("D164", "homeowner-side", "never for board members", "emailed codes never"):
+        assert words in clm4, words
+    guard = next(c for c in claims.values() if "elevation guard" in c["claim"])
+    for words in ("24 hours", "second board member", "fresh check", "cancel"):
+        assert words in guard["claim"], words
+    assert "core/elevation.py" in guard["code"] and "accounts/new_methods.py" in guard["code"]
+    mail = next(c for c in claims.values() if "Test-system mail" in c["claim"])
+    assert "hoa.E005" in mail["claim"] and "fallback inbox" in mail["claim"]
+    assert "never goes to the tester who caused it" in mail["claim"]
+    for claim in (guard, mail):
+        for pattern in claim["code"]:
+            assert (run.ROOT / pattern).is_file(), pattern
