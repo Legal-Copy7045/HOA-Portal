@@ -71,7 +71,19 @@ def _send_now(invitation_id, reminder=False):
     accounts.send_invitation_email(invitation_id, reminder=reminder)
 
 
-def _walk(client, w, *, owners, sale=None, invite=True, tell=True, agent_copy=False, capture=None):
+def _walk(
+    client,
+    w,
+    *,
+    owners,
+    sale=None,
+    invite=True,
+    tell=True,
+    agent_copy=False,
+    capture=None,
+    forwarding=None,
+    confirm_twice=False,
+):
     """Steps 1 to 3 through the pages, then Confirm."""
     lot = w["lot"]
     client.force_login(w["board"])
@@ -98,7 +110,9 @@ def _walk(client, w, *, owners, sale=None, invite=True, tell=True, agent_copy=Fa
     assert r["Location"] == reverse("lot_transfer_review", args=[lot.pk])
     review = client.get(reverse("lot_transfer_review", args=[lot.pk]))
     assert review.status_code == 200
-    post = {"action": "confirm"}
+    post = {"action": "confirm", "confirm_token": review.context["confirm_token"]}
+    for pid, address in (forwarding or {}).items():
+        post[f"forward_{pid}"] = address
     if invite:
         post["invite"] = "1"
     if tell:
@@ -112,11 +126,16 @@ def _walk(client, w, *, owners, sale=None, invite=True, tell=True, agent_copy=Fa
         capture(execute=True),
     ):
         r = client.post(reverse("lot_transfer_review", args=[lot.pk]), post)
+        if confirm_twice:
+            again = client.post(reverse("lot_transfer_review", args=[lot.pk]), post)
+            assert again.status_code == 302
+            assert again["Location"] == reverse("lot_transfer_done", args=[lot.pk])
     assert r.status_code == 302, r.content.decode()[:2000]
     assert r["Location"] == reverse("lot_transfer_done", args=[lot.pk])
     return review.content.decode(), queue
 
 
+FORWARD = "5 New Place\nExampletown, PA 19001"
 BUYER_EMAIL = {"display_name": "Avery Buyer", "email": "avery.buyer@example.org"}
 BUYER_PAPER = {
     "display_name": "Blake Buyer",
@@ -224,11 +243,19 @@ def test_seller_without_email_consent_gets_a_letter_in_paper_mail(
 ):
     _consent(w["seller_person"], yes=False)
     mail.outbox = []
-    _walk(client, w, owners=[BUYER_EMAIL], capture=django_capture_on_commit_callbacks)
+    _walk(
+        client,
+        w,
+        owners=[BUYER_EMAIL],
+        capture=django_capture_on_commit_callbacks,
+        forwarding={w["seller_person"].pk: FORWARD},
+    )
     assert not [m for m in mail.outbox if m.to == [w["seller"].email]]
     with system_access("test"):
         mailing = Mailing.objects.get()
-    assert mailing.groups == [{"lot": w["lot"].pk, "people": [w["seller_person"].pk]}]
+    assert mailing.groups == [
+        {"lot": w["lot"].pk, "people": [w["seller_person"].pk], "address": FORWARD}
+    ]
     assert "ends on" in mailing.body and mailing.only_lot_id == w["lot"].pk
     done = client.get(reverse("lot_transfer_done", args=[w["lot"].pk])).content.decode()
     assert reverse("paper_mail_detail", args=[mailing.pk]) in done
@@ -591,6 +618,19 @@ def test_the_closing_agent_gets_a_copy_only_when_ticked(
     assert told["agent_copy"] is ticked
     text = " ".join(str(m) for m in AuditEvent.objects.values_list("metadata", flat=True))
     assert "closer@example.net" not in text and "Quinn" not in text
+    # EXP-001: where the copy went, as the domain and a keyed hash only; the
+    # full address is on the review and the finish page.
+    from audit.services import hash_identifier
+
+    assert "closer@example.net" in review
+    done = client.get(reverse("lot_transfer_done", args=[w["lot"].pk])).content.decode()
+    if ticked:
+        assert told["agent_domain"] == "example.net"
+        assert told["agent_ref"] == hash_identifier("email:closer@example.net")
+        assert "closing agent at closer@example.net" in done
+    else:
+        assert not told.get("agent_domain") and not told.get("agent_ref")
+        assert "closer@example.net" not in done
 
 
 def test_paper_sellers_get_the_balance_and_the_statement_to_enclose(
@@ -600,7 +640,12 @@ def test_paper_sellers_get_the_balance_and_the_statement_to_enclose(
     _consent(w["seller_person"], yes=False)
     mail.outbox = []
     _walk(
-        client, w, owners=[BUYER_EMAIL], sale=TOMORROW, capture=django_capture_on_commit_callbacks
+        client,
+        w,
+        owners=[BUYER_EMAIL],
+        sale=TOMORROW,
+        capture=django_capture_on_commit_callbacks,
+        forwarding={w["seller_person"].pk: FORWARD},
     )
     with system_access("test"):
         mailing = Mailing.objects.get()
@@ -648,3 +693,207 @@ def test_the_notice_asks_to_contact_the_board_when_checks_are_not_accepted(
     assert "$40.00 still owed as of" in notice.body
     assert "by check" not in notice.body
     assert "Please contact the board to arrange payment." in notice.body
+
+
+# --- 0.58.0 security review fixes ------------------------------------------------------
+
+
+def _items(user):
+    from core.my_items import items_for
+
+    return [i.title for i in items_for(user)]
+
+
+FORWARD_ITEM = "Add a forwarding address for 12 Juniper Court's previous owner to send their notice"
+
+
+def test_a_paper_notice_never_goes_to_the_sold_home(client, w, django_capture_on_commit_callbacks):
+    """BUG-001: without a forwarding address no letter is prepared (never to
+    the home they sold); the finish page says so and My items reminds the
+    board until a forwarding address is added."""
+    from comms import papermail
+
+    _consent(w["seller_person"], yes=False)
+    review, _q = _walk(client, w, owners=[BUYER_EMAIL], capture=django_capture_on_commit_callbacks)
+    assert f'name="forward_{w["seller_person"].pk}"' in review
+    with system_access("test"):
+        assert not Mailing.objects.exists()
+    told = AuditEvent.objects.get(action="transfer_flow.sellers_told").metadata
+    assert told["no_address"] == str(w["seller_person"].pk)
+    done = client.get(reverse("lot_transfer_done", args=[w["lot"].pk])).content.decode()
+    assert 'data-testid="done-no-address"' in done and "never mailed to the home" in done
+    assert FORWARD_ITEM in _items(w["board2"])
+    # The board adds the address later: the sold home is refused, then a letter.
+    url = reverse("lot_transfer_forward", args=[w["lot"].pk, w["seller_person"].pk])
+    client.force_login(w["board2"])
+    r = client.post(url, {"action": "send", "address": "12 Juniper Ct.\nExampletown, PA 19000"})
+    assert r.status_code == 200 and "enter where they get mail now" in r.content.decode()
+    with system_access("test"):
+        assert not Mailing.objects.exists()
+    r = client.post(url, {"action": "send", "address": FORWARD})
+    assert r.status_code == 302
+    with system_access("test"):
+        mailing = Mailing.objects.get()
+    printed = papermail.letters(mailing)
+    assert [x["address"] for x in printed] == [FORWARD]
+    assert "Juniper" not in printed[0]["address"]
+    assert FORWARD_ITEM not in _items(w["board2"])
+    assert client.get(url).status_code == 404
+
+
+def test_the_forwarding_reminder_can_be_dismissed(client, w, django_capture_on_commit_callbacks):
+    _consent(w["seller_person"], yes=False)
+    _walk(client, w, owners=[BUYER_EMAIL], capture=django_capture_on_commit_callbacks)
+    assert FORWARD_ITEM in _items(w["board"])
+    url = reverse("lot_transfer_forward", args=[w["lot"].pk, w["seller_person"].pk])
+    assert client.post(url, {"action": "dismiss"}).status_code == 302
+    assert FORWARD_ITEM not in _items(w["board"])
+    with system_access("test"):
+        assert not Mailing.objects.exists()
+
+
+def test_the_review_prefills_their_own_mailing_address_and_refuses_the_sold_home(client, w):
+    with system_access("test"):
+        ContactProfile.objects.update_or_create(
+            person=w["seller_person"],
+            defaults={
+                "mail_to_home": False,
+                "mail_street": "9 Harbor View",
+                "mail_city": "Seaside",
+                "mail_state": "NJ",
+                "mail_zip": "08200",
+            },
+        )
+    _consent(w["seller_person"], yes=False)
+    lot = w["lot"]
+    client.force_login(w["board"])
+    client.post(
+        reverse("lot_transfer_sale", args=[lot.pk]),
+        {"transfer_date": TODAY.isoformat(), "kind": "sale", "contribution_method": "charge"},
+    )
+    client.post(reverse("lot_transfer_owners", args=[lot.pk]), {"action": "add_new", **BUYER_EMAIL})
+    client.post(reverse("lot_transfer_owners", args=[lot.pk]), {"action": "continue"})
+    review = client.get(reverse("lot_transfer_review", args=[lot.pk]))
+    assert "9 Harbor View\nSeaside, NJ 08200" in review.content.decode()
+    r = client.post(
+        reverse("lot_transfer_review", args=[lot.pk]),
+        {
+            "action": "confirm",
+            "tell": "1",
+            "confirm_token": review.context["confirm_token"],
+            f"forward_{w['seller_person'].pk}": "12 JUNIPER COURT\nExampletown, PA",
+        },
+    )
+    assert r["Location"] == reverse("lot_transfer_review", args=[lot.pk])
+    with system_access("test"):
+        assert not Ownership.objects.filter(lot=lot, end_date__isnull=False).exists()
+
+
+def test_a_coowner_leaving_a_continuing_household_gets_no_money_claims(
+    client, w, django_capture_on_commit_callbacks
+):
+    """BUG-003: only some owners leave: the notice says their name comes off
+    the home and the account continues with the others; no refund, autopay,
+    balance or settlement statement."""
+    staying = make_member(lots=[w["lot"]])
+    with system_access("test"):
+        staying_person = Person.objects.get(user=staying)
+    _post(w, -2500, "Fictional overpayment")
+    _consent(w["seller_person"])
+    mail.outbox = []
+    _walk(
+        client,
+        w,
+        owners=[staying_person],
+        sale=TOMORROW,
+        capture=django_capture_on_commit_callbacks,
+    )
+    notice = next(m for m in mail.outbox if m.to == [w["seller"].email])
+    body = notice.body
+    assert "your name is removed from 12 Juniper Court" in body
+    assert "continues with the remaining owners" in body
+    for claim in ("refund", "credit", "still owed", "settled", "have been stopped", "statement is"):
+        assert claim not in body, claim
+    assert notice.attachments == []
+    done = client.get(reverse("lot_transfer_done", args=[w["lot"].pk])).content.decode()
+    assert 'data-testid="done-statement"' not in done and 'data-testid="done-credit"' not in done
+    told = AuditEvent.objects.get(action="transfer_flow.sellers_told").metadata
+    assert told["balance_kind"] == "none" and told["continuing"] is True
+
+
+def test_a_future_transfer_states_the_balance_as_of_today(
+    client, w, django_capture_on_commit_callbacks
+):
+    """BUG-004: the balance is as of today, and later charges before the
+    transfer date are said to still be theirs (notice, agent copy and
+    settlement statement)."""
+    from core.tests.pdftext import pdf_text
+
+    later = TODAY + datetime.timedelta(days=20)
+    today_words = f"as of {TODAY:%B} {TODAY.day}, {TODAY.year}"
+    later_words = f"{later:%B} {later.day}, {later.year}"
+    _consent(w["seller_person"])
+    mail.outbox = []
+    _walk(
+        client,
+        w,
+        owners=[BUYER_EMAIL],
+        sale={
+            "transfer_date": later.isoformat(),
+            "agent_name": "Quinn Closer",
+            "agent_email": "closer@example.net",
+        },
+        agent_copy=True,
+        capture=django_capture_on_commit_callbacks,
+    )
+    for to in (w["seller"].email, "closer@example.net"):
+        message = next(m for m in mail.outbox if m.to == [to])
+        assert f"settled: nothing is owed {today_words}" in message.body, to
+        assert "Charges that post before the transfer date" in message.body, to
+        assert later_words in message.body
+        text = " ".join(pdf_text(message.attachments[0][1]).split())
+        assert "Charges that post before the transfer date" in text, to
+    r = client.get(reverse("lot_transfer_statement", args=[w["lot"].pk]))
+    assert "Charges that post before the transfer date" in " ".join(pdf_text(r.content).split())
+
+
+def test_a_double_confirm_records_the_sale_once(client, w, django_capture_on_commit_callbacks):
+    """BUG-005: Confirm is single-use: the second post shows the first's
+    finish page and records nothing."""
+    _consent(w["seller_person"])
+    _walk(
+        client,
+        w,
+        owners=[BUYER_EMAIL],
+        capture=django_capture_on_commit_callbacks,
+        confirm_twice=True,
+    )
+    assert AuditEvent.objects.filter(action="transfer_flow.confirmed").count() == 1
+    with system_access("test"):
+        assert Person.objects.filter(display_name="Avery Buyer").count() == 1
+        assert CapitalContribution.objects.count() == 1
+    done = client.get(reverse("lot_transfer_done", args=[w["lot"].pk]))
+    assert done.status_code == 200
+
+
+def test_two_racing_confirms_with_one_token_record_once(client, w):
+    """BUG-005: two requests that loaded the same draft: the lot row is
+    locked and the token consumed with the transfer, so the second refuses."""
+    lot = w["lot"]
+    client.force_login(w["board"])
+    client.post(
+        reverse("lot_transfer_sale", args=[lot.pk]),
+        {"transfer_date": TODAY.isoformat(), "kind": "sale", "contribution_method": "charge"},
+    )
+    client.post(reverse("lot_transfer_owners", args=[lot.pk]), {"action": "add_new", **BUYER_EMAIL})
+    client.get(reverse("lot_transfer_review", args=[lot.pk]))
+    data = client.session[transfer_flow.SESSION_PREFIX + str(lot.pk)]
+    kwargs = {"invite": False, "tell": False, "actor": w["board"], "token": data["token"]}
+    transfer_flow.complete(lot, dict(data), **kwargs)
+    with pytest.raises(transfer_flow.AlreadyConfirmed):
+        transfer_flow.complete(lot, dict(data), **kwargs)
+    with pytest.raises(transfer_flow.TransferFlowError):
+        stale = {**kwargs, "token": transfer_flow.new_token()}
+        transfer_flow.complete(lot, dict(data), **stale)
+    with system_access("test"):
+        assert Person.objects.filter(display_name="Avery Buyer").count() == 1

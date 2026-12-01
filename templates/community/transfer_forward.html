@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% load portal %}{# A previous owner's notice waiting for a forwarding address (BUG-001, community/transfer_views.lot_transfer_forward). #}
+{% block title %}Forwarding address · {{ lot.label }} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="{% url 'lot_list' %}">Homes and owners</a> / <a href="{% url 'lot_detail' lot.pk %}">{{ lot.label }}</a> / Forwarding address</nav>
+  <div class="page-head"><div><h1>Forwarding address for {{ person.display_name }}</h1>
+    <p class="subtitle">Previous owner of {{ lot.street_address }}</p></div></div>
+  <section class="card" data-testid="transfer-forward-page">
+    <p>Their notice of the transfer waits for an address: it is never mailed to the home they sold. With an address, a letter is prepared in Paper mail for you to print and mail.</p>
+    <form method="post">{% csrf_token %}
+      <div class="field"><label for="forward-address">Forwarding mailing address</label>
+        <textarea id="forward-address" name="address" rows="4" maxlength="420" autocomplete="off">{{ address }}</textarea>
+        <p class="help">Street on the first line, then town, state and ZIP.</p></div>
+      <div class="form-actions">
+        <button type="submit" name="action" value="send">{% icon "mail" %} Prepare the letter</button>
+        <button type="submit" name="action" value="dismiss" class="secondary" data-confirm="Dismiss this reminder? No letter is sent; tell them another way.">Dismiss: I will tell them another way</button>
+      </div>
+    </form>
+  </section>
+{% endblock %}

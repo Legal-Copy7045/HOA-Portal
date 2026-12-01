@@ -352,3 +352,85 @@ def test_the_getting_started_page_names_checks_only_while_they_are_accepted(
     assert ("By check: payable to" in text) is by_check
     assert ("PO Box 1, Exampletown" in text) is by_check
     assert ("contact the board to arrange payment" in text) is not by_check
+
+
+# --- BUG-002 (0.58.0 review): every window position Paper mail allows renders ----------
+
+
+def _set_window(left, top, *, double=False):
+    from decimal import Decimal
+
+    from comms.models import PaperMailSettings, WindowStyle
+
+    conf = PaperMailSettings.get()
+    conf.address_left_in = Decimal(left)
+    conf.address_top_in = Decimal(top)
+    conf.return_left_in = Decimal(left)
+    if double:
+        conf.window = WindowStyle.DOUBLE
+    conf.save()
+
+
+def _every_letter_kind(lot):
+    from community import welcome_letter
+    from compliance.models import Violation
+    from compliance.services import notice_letter
+    from core.scoping import system_access
+    from ledger import letters
+    from ledger.models import LetterKind
+
+    docs = {"statement": letters.statement_pdf(lot)}
+    for kind in (LetterKind.FIRST, LetterKind.SECOND, LetterKind.FINAL):
+        docs[f"notice-{kind}"] = letters.notice_pdf(lot, kind)
+    with system_access("test"):
+        from community.models import Ownership
+
+        own = Ownership.objects.filter(lot=lot).select_related("person").first()
+        docs["welcome"] = welcome_letter._owner_pdf(own.person, lot)
+    with mock.patch("compliance.services.rule_with_citation", return_value=(14, "")):
+        with system_access("test"):
+            v = Violation(
+                lot=lot,
+                category=Violation._meta.get_field("category").choices[0][0],
+                description="Fictional trash cans at the curb.",
+                observed_on=datetime.date(2026, 11, 1),
+            )
+        docs["violation"] = notice_letter(v)
+    return docs
+
+
+@pytest.mark.parametrize("double", [False, True])
+@pytest.mark.parametrize(
+    ("left", "top"), [("0.25", "0.50"), ("4.50", "0.50"), ("0.25", "5.00"), ("4.50", "5.00")]
+)
+def test_every_window_position_paper_mail_allows_renders_every_letter(house, left, top, double):
+    from comms import papermail
+
+    low_left, high_left = papermail._LIMITS["address_left_in"]
+    low_top, high_top = papermail._LIMITS["address_top_in"]
+    assert str(low_left) == "0.25" and str(high_left) == "4.50"
+    assert str(low_top) == "0.50" and str(high_top) == "5.00"
+    lot = LotFactory(street_address="9 Window Way")
+    make_member(lots=[lot])
+    _set_window(left, top, double=double)
+    win = _window()
+    for label, data in _every_letter_kind(lot).items():
+        page = _content(data)[0]
+        x, _y = _position(page, "9 Window Way")
+        assert x == pytest.approx(win["left"]), label
+    # The block narrows to stay inside the page at the far right.
+    (_k, block), *_ = pdf.address_block(["A", "B"])
+    assert block.left + block.width <= pdf.PAGE_W - 18
+
+
+def test_a_window_outside_the_layout_is_clamped_with_a_warning_not_an_error(house, caplog):
+    with (
+        mock.patch(
+            "core.pdf._envelope_window",
+            return_value={"left": 9 * 72, "top": -5, "double": False},
+        ),
+        caplog.at_level("WARNING", logger="core.pdf"),
+    ):
+        (_k, block), *_ = pdf.address_block(["Someone", "1 Alpha Way"])
+    assert block.left == pdf.ADDRESS_LEFT_MAX and block.top == pdf.ADDRESS_TOP_MIN
+    assert "pdf.address_window_clamped" in caplog.text

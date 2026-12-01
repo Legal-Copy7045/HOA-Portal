@@ -245,6 +245,8 @@ PROTECTED = {
     "lot_transfer_review": ("POST", "lot"),
     "lot_transfer_done": ("GET", "lot"),
     "lot_transfer_statement": ("GET", "lot"),
+    # BUG-001 (0.58.0 review): a previous owner's notice waiting for an address.
+    "lot_transfer_forward": ("GET", "lot"),
     "my_items": ("GET", None),
     "settings_hub": ("GET", None),
     # D145: the work sections' overviews (board and staff only).
@@ -1535,6 +1537,8 @@ def _url(name, key, targets):
         kwargs["file_id"] = targets["arc_b_file"]
     elif name == "arc_letter":
         kwargs["decision_id"] = 1
+    elif name == "lot_transfer_forward":
+        kwargs["person_id"] = targets["person"]
     elif name == "violation_action":
         kwargs["action"] = "send_notice"
     elif name == "violation_file":
