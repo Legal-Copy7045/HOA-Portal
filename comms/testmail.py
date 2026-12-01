@@ -5,9 +5,11 @@ mode: ``core.preview.person_preview_allowed``, demo data allowed on the POC
 or in local development, never production settings) nothing the portal
 sends may reach anyone but a tester:
 
-* **Email**: the settings of a test system name :class:`TestersOnlyBackend`
-  as ``EMAIL_BACKEND`` (``core/settings/production.py`` on the POC,
-  ``core/settings/local.py``); production settings never do (a test and
+* **Email**: the POC's settings name :class:`TestersOnlyBackend` as
+  ``EMAIL_BACKEND`` (``core/settings/production.py``, stage ``poc`` with demo
+  data). Local development keeps the normal backend (owner 2026-12-01: its
+  mail only reaches the local Mailpit catcher, and none may be dropped
+  there); production settings never name it (a test and
   the system check ``hoa.E005`` hold that). It wraps the portal's normal
   backend (``core.email.RedirectingBackend``: bounce token, branded HTML,
   delivery record), so every message of every code path passes through it.

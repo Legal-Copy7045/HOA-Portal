@@ -325,6 +325,23 @@ def test_the_poc_settings_load_it():
     assert module.PROCRASTINATE_ON_APP_READY == "comms.testmail.on_procrastinate_ready"
 
 
+def test_local_development_keeps_the_normal_backend():
+    """Owner 2026-12-01: a developer's own machine sends only to Mailpit, so
+    its mail is never routed to testers or dropped; the routing is the POC's."""
+    saved = {k: sys.modules.pop(k) for k in list(sys.modules) if k.startswith("core.settings.")}
+    try:
+        with mock.patch.dict("os.environ", {"SEED_DEMO_ALLOWED": "true"}):
+            module = importlib.import_module("core.settings.local")
+    finally:
+        for k in [k for k in sys.modules if k.startswith("core.settings.")]:
+            sys.modules.pop(k)
+        sys.modules.update(saved)
+    assert module.SEED_DEMO_ALLOWED
+    assert module.EMAIL_BACKEND == "core.email.RedirectingBackend"
+    assert testmail.MIDDLEWARE not in module.MIDDLEWARE
+    assert not getattr(module, "PROCRASTINATE_ON_APP_READY", None)
+
+
 def test_the_system_check_refuses_the_wrapper_in_production(settings):
     from core.checks import testers_mail_only_on_test_systems
 

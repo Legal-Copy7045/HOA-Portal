@@ -85,7 +85,7 @@ def testers_mail_only_on_test_systems(app_configs, **kwargs):
         return [
             Error(
                 "The testers-only email wrapper is set outside a test system.",
-                hint="Only the POC and local development with SEED_DEMO_ALLOWED use "
+                hint="Only the POC with SEED_DEMO_ALLOWED uses "
                 "comms.testmail; check the settings module.",
                 id="hoa.E005",
             )

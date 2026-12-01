@@ -742,7 +742,7 @@ The test box sends email only to its test inbox and texts only to its test numbe
 
 ### 8.10 Testers: who a test system's mail reaches (D163)
 
-On a test system (the test site with demo data, or a developer's own copy; never the live portal, where the page does not exist) nothing the portal sends reaches the person it is addressed to. **Server tasks → Testers** keeps the list of people who receive it instead: add each tester's email address (the one they sign in with), and optionally a name and a mobile number for texts. Only a sysadmin can open it, after a fresh passkey or authenticator check; adding and removing are recorded in the audit log by count only.
+On the test site (with demo data; never the live portal, where the page does not exist) nothing the portal sends reaches the person it is addressed to. A developer's own copy sends its email as usual, to its local mail catcher only. **Server tasks → Testers** keeps the list of people who receive it instead: add each tester's email address (the one they sign in with), and optionally a name and a mobile number for texts. Only a sysadmin can open it, after a fresh passkey or authenticator check; adding and removing are recorded in the audit log by count only.
 
 Where each email goes:
 

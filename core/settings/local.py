@@ -23,10 +23,7 @@ MFA_WEBAUTHN_ALLOW_INSECURE_ORIGIN = True
 SEED_DEMO_ALLOWED = env.bool("SEED_DEMO_ALLOWED", default=True)
 BOARD_SEAT_SECOND_APPROVAL = env.bool("BOARD_SEAT_SECOND_APPROVAL", default=False)
 
-# Test-system mail goes only to testers (D163): local development with
-# demo data allowed is a test system too. Mail for nobody on the Testers list
-# goes to EMAIL_REDIRECT_ALL_TO (any address; Mailpit catches it), else none.
-if SEED_DEMO_ALLOWED:
-    EMAIL_BACKEND = "comms.testmail.TestersOnlyBackend"
-    MIDDLEWARE = [*MIDDLEWARE, "comms.testmail.TesterCauseMiddleware"]  # noqa: F405
-    PROCRASTINATE_ON_APP_READY = "comms.testmail.on_procrastinate_ready"
+# Email keeps the normal backend here (D163, owner 2026-12-01): a developer's
+# own machine sends only to the local Mailpit catcher already, so the
+# testers-only routing (which drops mail no tester is behind) is for the POC
+# only (core/settings/production.py).
