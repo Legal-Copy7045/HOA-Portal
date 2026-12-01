@@ -2133,3 +2133,9 @@ Privacy: audit carries ids and counts only (`invite.opened`, `invite.batch_sent`
 4. *Major release* (X.0.0): unchanged, a full check on that version itself.
 
 **Trade-off.** The walkthrough and the regression stages (pages, simulation, manual list) on a security or money change can now come up to a week after it ships; the security reviewers still see every such change before release, and CI runs the whole suite on every pull request. Taken to make releases quicker (a full check takes 2-3 hours on the build machine).
+
+## D160. Parallel test runs (owner, 2026-12-01)
+
+**Decision.** The suite runs in parallel with pytest-xdist (pinned with hashes in `requirements/dev.txt`) so it uses every core (the owner's machine may have 16): `python3 regression/run.py check` and the unit stage run one pytest over `max(1, cores - 1)` workers (`PYTEST_WORKERS=N` overrides; `1` is a plain one-process run), replacing the three hand-balanced lanes; each CI shard runs `pytest --shard K/2 -n auto` (four workers on a GitHub runner). `--shard` picks the shard at collection on every worker, so the shard is chosen first and its tests are then shared out. Each worker builds its own test database (`test_<name>_gw<N>`, pytest-django), with the runtime-role grants and append-only triggers applied by its own `migrate`; the modules that switch triggers off for a flush do it on their worker's database only. The dead-task limit (4 h, `REGRESSION_UNIT_TIMEOUT`) is unchanged.
+
+**Why.** A CI shard took about 27 minutes and the local check longer; the tests already kept their state in the database, per-process caches reset by autouse fixtures and `tmp_path`, so spreading them over workers needed no test changes and no weaker test.

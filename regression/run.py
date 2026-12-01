@@ -76,7 +76,6 @@ ORDER = ["ci", "unit", "page", "live", "manual", "walkthrough", "simulation"]
 # with --stage walkthrough or --with-walkthrough).
 DEFAULT_STAGES = ["ci", "unit", "page", "manual"]
 PARALLEL = ("ci", "unit", "page", "walkthrough", "simulation")
-UNIT_LANES = 3
 # Ports can be moved (REGRESSION_PAGE_PORT, REGRESSION_WALK_PORT) so two checkouts can run at once.
 PAGE_PORT = int(os.environ.get("REGRESSION_PAGE_PORT", "8011"))
 WALK_PORT = int(os.environ.get("REGRESSION_WALK_PORT", "8012"))
@@ -357,80 +356,80 @@ def _test_files() -> list[Path]:
     return sorted(p for p in ROOT.glob("*/tests/test_*.py") if ".venv" not in p.parts)
 
 
-def _lanes(files: list[Path], n: int) -> list[list[Path]]:
-    """Balance by file size; the cross-owner URL matrix (the slowest) gets a lane of its own."""
-    heavy = [f for f in files if f.name == "test_url_matrix.py"]
-    rest = sorted((f for f in files if f not in heavy), key=lambda f: -f.stat().st_size)
-    shared = [[] for _ in range(n - 1 if heavy else n)]
-    weights = [0] * len(shared)
-    for f in rest:
-        i = weights.index(min(weights))
-        shared[i].append(f)
-        weights[i] += f.stat().st_size
-    return [lane for lane in ([heavy] if heavy else []) + shared if lane]
+def pytest_workers() -> int:
+    """How many pytest-xdist workers the unit stage uses (D160): PYTEST_WORKERS when
+    set (a whole number, 1 runs in one process), else one fewer than the cores this
+    process may use, at least 1. Each worker has its own test database."""
+    value = os.environ.get("PYTEST_WORKERS", "").strip()
+    if value:
+        if not value.isdigit() or int(value) < 1:
+            raise ValueError(f"PYTEST_WORKERS must be a whole number of 1 or more, not {value!r}")
+        return int(value)
+    cores = getattr(os, "process_cpu_count", os.cpu_count)() or 1
+    return max(1, cores - 1)
+
+
+def pytest_parallel_args(workers: int) -> list[str]:
+    """The pytest arguments for `workers` workers: none for one (a plain run)."""
+    return ["-n", str(workers)] if workers > 1 else []
 
 
 def stage_unit(st: Stage) -> None:
-    lanes = _lanes(_test_files(), UNIT_LANES)
+    try:
+        workers = pytest_workers()
+    except ValueError as exc:
+        st.add("pytest workers", "fail", str(exc))
+        return
     base = os.environ.get(
         "REGRESSION_DATABASE_URL", "postgres://hoa_owner:hoa_owner@localhost:5432/hoa"
     )
-
-    def lane(i_files):
-        i, files = i_files
-        xml = OUT / f"unit-lane{i}.xml"
-        code, text = run(
-            [
-                PY,
-                "-m",
-                "pytest",
-                "-q",
-                "-p",
-                "no:cacheprovider",
-                "--junitxml",
-                str(xml),
-                *[str(f.relative_to(ROOT)) for f in files],
-            ],
-            # The simulation smoke is not on a release's path (owner, 2026-11-29): the
-            # simulation stage runs it; SIM_SMOKE=1 here asks for it anyway.
-            env={
-                "DATABASE_URL": f"{base}_reg{i}",
-                "DJANGO_SETTINGS_MODULE": "core.settings.test",
-                "SIM_SMOKE": os.environ.get("SIM_SMOKE", "0"),
-            },
-            log=f"unit-lane{i}.log",
-            # The dead-task limit (4 hours); REGRESSION_UNIT_TIMEOUT seconds overrides it.
-            timeout=int(os.environ.get("REGRESSION_UNIT_TIMEOUT") or DEAD_TASK_SECONDS),
-        )
-        return i, code, text, xml
-
-    with concurrent.futures.ThreadPoolExecutor(len(lanes)) as pool:
-        outcomes = list(pool.map(lane, enumerate(lanes)))
-    for i, code, text, xml in outcomes:
-        failed_in_xml = 0
-        if xml.exists():
-            for case in ET.parse(xml).getroot().iter("testcase"):  # nosec B314
-                path = (case.get("classname") or "").replace(".", "/")
-                key = f"{path}.py::{case.get('name')}"
-                if case.find("failure") is not None or case.find("error") is not None:
-                    node = (
-                        case.find("failure")
-                        if case.find("failure") is not None
-                        else case.find("error")
-                    )
-                    st.add(
-                        key,
-                        "fail",
-                        (node.get("message") or "")[:500],
-                        f"regression/out/logs/unit-lane{i}.log",
-                    )
-                    failed_in_xml += 1
-                elif case.find("skipped") is not None:
-                    st.add(key, "skip", case.find("skipped").get("message") or "")
-                else:
-                    st.add(key, "pass")
-        if code not in (0, 1) or (code == 1 and not failed_in_xml):
-            st.add(f"lane {i} ran", "fail", tail(text), f"regression/out/logs/unit-lane{i}.log")
+    xml = OUT / "unit.xml"
+    xml.unlink(missing_ok=True)
+    # One run spread over the workers (pytest-xdist, D160); each worker builds its
+    # own test database, test_<name>_reg_gw<N>. It replaces the three hand-balanced lanes.
+    code, text = run(
+        [
+            PY,
+            "-m",
+            "pytest",
+            "-q",
+            "-p",
+            "no:cacheprovider",
+            *pytest_parallel_args(workers),
+            "--junitxml",
+            str(xml),
+            *[str(f.relative_to(ROOT)) for f in _test_files()],
+        ],
+        # The simulation smoke is not on a release's path (owner, 2026-11-29): the
+        # simulation stage runs it; SIM_SMOKE=1 here asks for it anyway.
+        env={
+            "DATABASE_URL": f"{base}_reg",
+            "DJANGO_SETTINGS_MODULE": "core.settings.test",
+            "SIM_SMOKE": os.environ.get("SIM_SMOKE", "0"),
+        },
+        log="unit.log",
+        # The dead-task limit (4 hours); REGRESSION_UNIT_TIMEOUT seconds overrides it.
+        timeout=int(os.environ.get("REGRESSION_UNIT_TIMEOUT") or DEAD_TASK_SECONDS),
+    )
+    failed_in_xml = 0
+    if xml.exists():
+        for case in ET.parse(xml).getroot().iter("testcase"):  # nosec B314
+            path = (case.get("classname") or "").replace(".", "/")
+            key = f"{path}.py::{case.get('name')}"
+            node = case.find("failure")
+            if node is None:
+                node = case.find("error")
+            if node is not None:
+                st.add(
+                    key, "fail", (node.get("message") or "")[:500], "regression/out/logs/unit.log"
+                )
+                failed_in_xml += 1
+            elif case.find("skipped") is not None:
+                st.add(key, "skip", case.find("skipped").get("message") or "")
+            else:
+                st.add(key, "pass")
+    if code not in (0, 1) or (code == 1 and not failed_in_xml):
+        st.add("pytest ran", "fail", tail(text), "regression/out/logs/unit.log")
 
 
 # --- page --------------------------------------------------------------------------------

@@ -126,3 +126,7 @@
   since: "0.41"
   docs: docs/claude/
   match: ["^unit:core/tests/test_claude_md.py::test_"]
+- feature: "Parallel test runs (D160): pytest-xdist pinned with hashes; run.py check and the unit stage run one pytest over max(1, cores - 1) workers (PYTEST_WORKERS overrides, 1 is one process, a bad value fails the stage), every test file once, the 4 h dead-task limit kept; each CI shard runs --shard K/2 -n auto, the shard picked first and shared among the workers"
+  since: "0.57.0"
+  docs: docs/claude/development.md
+  match: ["^unit:regression/tests/test_parallel_runs\\.py::test_"]
