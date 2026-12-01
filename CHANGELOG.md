@@ -30,6 +30,13 @@ Changed
 - Notice dates are written in full; the ARC decision letter names the home instead of "To:".
 - The Board / Owner switch works on board detail pages (a collection case, an invoice): switching to
   Owner now leaves the page for your owner dashboard.
+- Security review fixes: a violation notice is addressed to the owners of record on its date, never
+  later owners; ARC decision letters show the home's address, the applicant's mailing address only
+  to the applicant and the board; the sellers' notice is never mailed to the sold home (a forwarding
+  address is asked for); every envelope-window position Paper mail allows prints correctly; a
+  double-click on Confirm records a transfer once; future-dated and co-owner transfers word the notice
+  correctly; where the closing agent's copy went is recorded without the address.
+- The collection case page: history and letters laid out in full-width rows.
 
 ## 0.57.0 — 2026-12-01
 
