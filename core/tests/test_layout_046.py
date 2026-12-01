@@ -189,7 +189,7 @@ def test_board_dashboard_summarises_my_items_instead_of_copying_it(client, w, mo
     html = _html(client, w["board"], reverse("home"), mode="board")
     # D160: Your next steps lists the top five up front; "More" keeps the summary.
     steps = html.split('data-testid="next-steps"')[1].split("</section>")[0]
-    assert len(re.findall(r"Board item \d+", steps)) == 5
+    assert len(re.findall(r'class="step-title">Board item \d+', steps)) == 5
     more = html.split('data-testid="more-board"')[1]
     shown = re.findall(r"Board item \d+", more)
     assert len(shown) == 3 and len(set(shown)) == 3  # the top three, once each

@@ -282,8 +282,8 @@ def test_dashboard_todos_come_before_tiles_and_use_mine(client, w):
     client.force_login(w["board"])
     client.post(reverse("ui_mode"), {"mode": "home", "next": "/"})
     html = client.get(reverse("home")).content.decode()
-    # A board member with a home: Homeowner Mode's part, to-dos before tiles (D64, D116).
-    assert html.index('id="part-') < html.index('class="stat')
+    # A board member with a home: Homeowner Mode's hub, to-dos before the home (D160).
+    assert html.index('data-testid="what-you-need"') < html.index('data-testid="home-balances"')
     assert f'href="{reverse("arc_list")}?mine=1"' in html
     assert f'href="{reverse("violations")}?mine=1"' in html
     assert "My ARC requests" in html
@@ -294,7 +294,9 @@ def test_dashboard_todo_row_is_one_link(client, w):
     compliance.VIOLATION.apply(v, "send_notice", actor=w["board"])
     client.force_login(w["owner"])
     html = client.get(reverse("home")).content.decode()
-    row = re.search(r'<li class="todo">(.*?)</li>', html, re.S).group(1)
+    # D160: one step, one button (the title is text), named by the step.
+    row = re.search(r'<li class="hub-step[^"]*" data-testid="home-step">(.*?)</li>', html, re.S)
+    row = row.group(1)
     assert row.count("<a ") == 1 and 'aria-label="Open"' not in html
     assert "Notice: Trash and recycling" in row and "Cure by" not in html
 
@@ -312,8 +314,9 @@ def test_balance_todo_shows_amount_and_due_date(client, w):
     )
     client.force_login(w["owner"])
     html = client.get(reverse("home")).content.decode()
-    assert f"$123.45 due for {w['lot_a'].label}" in html
-    assert "due since" in html
+    # D160: "Pay $123.45 · <home>", "Past due since <date>" on What you need to do.
+    assert f'Pay $123.45</strong><span class="step-detail keep"> · {w["lot_a"].label}' in html
+    assert "Past due since" in html
     item = next(i for i in my_items.items_for(w["owner"]) if i.nav == "my_account")
     assert item.due == timezone.localdate() - datetime.timedelta(days=40)
 

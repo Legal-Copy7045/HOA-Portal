@@ -183,7 +183,9 @@ def test_one_label_for_the_security_page(client):
     client.force_login(make_member(lots=[LotFactory()]))
     for name in ("home", "my_profile"):
         page = client.get(reverse(name)).content.decode()
-        assert "Sign-in and security" in page, name
+        # The dashboard's Finish setting up names the next step only (D160),
+        # so the label is checked where the page links it by name.
+        assert name == "home" or "Sign-in and security" in page, name
         assert "Passkeys and security" not in page, name
         assert ">Security<" not in page, name
 
