@@ -153,6 +153,14 @@ def standing_reversal(entry: JournalEntry):
     )
 
 
+def is_reversed(entry: JournalEntry) -> bool:
+    """An approved entry whose reversal is approved no longer stands."""
+    if status(entry) != Outcome.APPROVED:
+        return False
+    reversal = standing_reversal(entry)
+    return reversal is not None and status(reversal) == Outcome.APPROVED
+
+
 def journal_items(start: datetime.date, end: datetime.date, basis: str):
     """Approved entries dated ``start``..``end`` as balanced pairs for
     ``ledger.accounting.journal_lines``: (date, journal, ref, debit account,
