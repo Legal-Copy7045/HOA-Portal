@@ -1196,6 +1196,21 @@ body[data-ui-mode="home"] .board-panel, body[data-ui-mode="home"] [data-board-on
   .timeline li .muted { display: none; }
   .dash-week .form-actions .btn { width: 100%; justify-content: center; min-height: 44px; }
 }
+/* Collection case page (owner 2026-12-01): history rows with the title full width and the
+   date and actor on the line below; letters stacked (title, meta line, then the buttons). Scoped
+   to this page's sections so the dashboard's grid timeline is unchanged. */
+.case-history .timeline { display: block; }
+.case-history .timeline li { display: block; }
+.case-history .timeline .what { font-weight: 600; }
+.case-history .timeline .what .muted { display: block; font-weight: 400; }
+.case-history .timeline .when { font-weight: 400; white-space: nowrap; }
+.case-letters > li { flex-wrap: wrap; align-items: flex-start; }
+.case-letters > li > .grow { flex: 1 1 100%; }
+.case-letters > li > form.inline { flex: 1 1 100%; }
+.case-letters > li > form.inline button { max-width: 100%; }
+@media (max-width: 640px) {
+  .case-letters > li > form.inline button { width: 100%; justify-content: center; }
+}
 /* WP-014: a decision card's forms (disbursement approval): full-width fields, Approve and Decline the same size; the Decline reason opens under Decline. */
 .decision-forms { display: grid; gap: .75rem; margin: .75rem 0; max-width: 40rem; }
 .decision-form { display: grid; gap: .5rem; margin: 0; }

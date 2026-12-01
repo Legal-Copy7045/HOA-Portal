@@ -185,3 +185,28 @@ def test_owner_cannot_generate_a_notice(w, client):
     r = client.post(reverse("collection_letter", args=[case.pk]))
     assert r.status_code in (403, 404)
     assert not CollectionLetter.objects.unscoped("t").exists()
+
+
+def test_case_page_history_and_letters_are_laid_out_to_read(w, client):
+    """Owner 2026-12-01: on the collection case page the history rows and
+    the letters list are scoped for a roomy layout (title full width, the
+    date and actor below; each letter's title, meta line and buttons
+    stacked), without changing the dashboard's grid timeline."""
+    import re
+    from pathlib import Path
+
+    case = services.open_case(lot=w["lot"], actor=w["manager"])
+    client.force_login(w["manager"])
+    client.post(reverse("collection_letter", args=[case.pk]))
+    page = client.get(reverse("collection_detail", args=[case.pk])).content.decode()
+    assert re.search(r'class="case-history"[^>]*>\s*(?:<section[^>]*>\s*)?', page)
+    history = page.split('class="case-history"', 1)[1]
+    assert '<ol class="timeline">' in history and 'class="when"' in history
+    letters = page.split('class="list case-letters"', 1)[1].split("</ul>", 1)[0]
+    assert (
+        'class="case-letter-title"' in letters and 'class="small muted case-letter-meta"' in letters
+    )
+    css = (Path(__file__).resolve().parents[2] / "static/css/site.css").read_text()
+    assert ".case-history .timeline li { display: block; }" in css
+    assert ".case-letters > li { flex-wrap: wrap;" in css
+    assert ".case-letters > li > form.inline { flex: 1 1 100%; }" in css
