@@ -58,10 +58,10 @@ jobs:
             -c "ALTER SYSTEM SET full_page_writes = off" \
             -c "ALTER SYSTEM SET log_min_messages = fatal" \
             -c "ALTER SYSTEM SET log_min_error_statement = fatal" -c "SELECT pg_reload_conf()"
-      - name: pytest (whole suite, one process, for timing)
+      - name: pytest (whole suite, 14 workers, for timing)
         shell: bash
         run: |
           set -o pipefail
           start=$(date +%s)
-          pytest -p no:cacheprovider -q -rfE 2>&1 | tail -n 60 | tee -a "$GITHUB_STEP_SUMMARY"
+          pytest -p no:cacheprovider -q -rfE -n 14 2>&1 | tail -n 60 | tee -a "$GITHUB_STEP_SUMMARY"
           echo "minutes: $(( ($(date +%s) - start) / 60 ))" | tee -a "$GITHUB_STEP_SUMMARY"
