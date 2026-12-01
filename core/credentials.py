@@ -479,6 +479,37 @@ SERVICES: tuple[Service, ...] = (
         feature="sms",
         endpoint=("SMS_ACCOUNT_SID",),
     ),
+    # Phone sign-in codes for homeowners (D-PHONE, owner 2026-12-01): Twilio
+    # Verify makes, sends and checks the codes; Lookup checks the number
+    # first. Keys only here (no .env fallback). Same rules as the text
+    # messages entry: the codes sign people in.
+    Service(
+        "twilio_verify",
+        "Sign-in codes by phone (Twilio Verify)",
+        "Texts or calls homeowners who chose it a one-time sign-in code, and checks the line "
+        "with Twilio Lookup first. The test asks Twilio for the Verify Service: nothing is "
+        "sent. Off the live portal every code goes to the test phone only.",
+        (
+            Field(
+                "TWILIO_VERIFY_ACCOUNT_SID",
+                "Account SID",
+                TEXT,
+                "Starts with AC. Not Twilio's test credentials: Verify does not accept them.",
+                max_length=34,
+            ),
+            Field("TWILIO_VERIFY_AUTH_TOKEN", "Auth token", SECRET, max_length=64),
+            Field(
+                "TWILIO_VERIFY_SERVICE_SID",
+                "Verify Service SID",
+                TEXT,
+                "Twilio console -> Verify -> Services. Starts with VA.",
+                max_length=34,
+            ),
+        ),
+        approval=True,
+        feature="phone_signin",
+        endpoint=("TWILIO_VERIFY_ACCOUNT_SID", "TWILIO_VERIFY_SERVICE_SID"),
+    ),
     Service(
         "push",
         "Push notification keys (VAPID)",

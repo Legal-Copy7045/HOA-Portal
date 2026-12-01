@@ -1,0 +1,817 @@
+"""Sign-in codes by phone for homeowners (D-PHONE, owner 2026-12-01).
+
+Owner-only, off by default, opt-in; limits per person and per client
+address; Twilio's line check; a 24-hour wait on new numbers; notices when
+contact or payment details change; the elevation guard (an appointed person
+holds no privileged power until a passkey or app is set up and used in the
+session, setup mode included); the audit names the method, never a number;
+the masked copy masks the numbers; one owner never reaches another's phone;
+the keys live on Keys and connections. No test touches the network: Twilio
+is a fake (``FakeVerify``)."""
+
+from __future__ import annotations
+
+import datetime
+import json
+import time
+
+import pytest
+from django.core import mail
+from django.urls import reverse
+from django.utils import timezone
+
+from accounts import enrollment, phone_signin, twilio_verify
+from accounts.models import PhoneCodeEvent, PhoneSignIn
+from accounts.tests.helpers import PASSWORD
+from accounts.twilio_verify import LineCheck
+from audit.models import AuditEvent
+from community.models import Role, SeatType
+from community.tests.factories import LotFactory, days_ago, enroll_totp, make_member
+from core import policy
+from core.models import FeatureSetting
+from core.policy import SYSTEM
+from core.scoping import system_access
+
+pytestmark = pytest.mark.django_db
+
+# Fictional numbers only (555 exchange).
+NUMBER = "+12155550142"
+NUMBER_TYPED = "(215) 555-0142"
+OTHER = "+12155550143"
+CODE = "482913"
+
+
+class FakeVerify:
+    """Twilio Verify without the network: any 6 digits ``CODE`` pass."""
+
+    name = "fake"
+    available = True
+
+    def __init__(self):
+        self.sent: list[tuple[str, str]] = []
+        self.checked: list[str] = []
+        self.line = LineCheck(True)
+
+    def start(self, to, channel):
+        self.sent.append((to, channel))
+
+    def check(self, to, code):
+        self.checked.append(to)
+        return code == CODE
+
+    def lookup(self, number, *, last_verified=None):
+        return self.line
+
+    def check_service(self):
+        return True
+
+
+@pytest.fixture
+def fake(monkeypatch):
+    double = FakeVerify()
+    monkeypatch.setattr(phone_signin, "provider", lambda: double)
+    return double
+
+
+@pytest.fixture
+def feature_on():
+    return FeatureSetting.objects.create(key="phone_signin", enabled=True)
+
+
+def _owner(**kwargs):
+    user = make_member(lots=[LotFactory()], mfa=False, **kwargs)
+    user.set_password(PASSWORD)
+    user.save()
+    return user
+
+
+def _plant(user, number=NUMBER, *, usable=True):
+    with system_access("test"):
+        return PhoneSignIn.objects.create(
+            user=user,
+            number=number,
+            usable_from=timezone.now() - datetime.timedelta(hours=0 if usable else -24),
+        )
+
+
+def _window(client):
+    session = client.session
+    session[enrollment.SESSION_KEY] = 2**40
+    session.save()
+
+
+def _cool_down():
+    """Move earlier sends out of the 60-second wait (time passing)."""
+    PhoneCodeEvent.objects.unscoped("t").update(at=timezone.now() - datetime.timedelta(minutes=2))
+
+
+def _sign_in(client, user, *, channel="sms", code=CODE):
+    response = client.post(reverse("account_login"), {"login": user.email, "password": PASSWORD})
+    assert response["Location"] == reverse("mfa_phone_authenticate")
+    client.post(reverse("mfa_phone_authenticate"), {"action": "send", "channel": channel})
+    return client.post(reverse("mfa_phone_authenticate"), {"action": "verify", "code": code})
+
+
+def _signed_in(client):
+    return client.session.get("_auth_user_id")
+
+
+def _all_audit_text() -> str:
+    rows = AuditEvent.objects.all()
+    return json.dumps([[r.action, r.metadata] for r in rows], default=str)
+
+
+# --- Off by default; owners only ------------------------------------------------------------
+
+
+def test_off_by_default(client, fake):
+    from core import features
+
+    owner = _owner()
+    assert features.enabled("phone_signin") is False
+    assert phone_signin.enrol_refusal(owner) == "off"
+    client.force_login(owner)
+    _window(client)
+    assert client.get(reverse("mfa_phone_setup")).status_code == 404
+    assert b"phone-signin-option" not in client.get(reverse("mfa_index")).content
+    # A number planted while off is never used: the sign-in step stops.
+    _plant(owner)
+    client.logout()
+    response = client.post(reverse("account_login"), {"login": owner.email, "password": PASSWORD})
+    assert response["Location"] == reverse("account_login")
+    assert _signed_in(client) is None and fake.sent == []
+
+
+@pytest.mark.parametrize(
+    "who", ["board_owner", "board", "arc_reviewer", "auditor", "sysadmin", "manager", "officer"]
+)
+def test_board_and_staff_can_never_enrol(client, fake, feature_on, who):
+    from community import services
+    from community.models import Office
+
+    if who == "board_owner":
+        user = make_member(board=True, lots=[LotFactory()], mfa=False)
+    elif who in ("board", "officer"):
+        user = make_member(board=True, mfa=False)
+        if who == "officer":
+            services.record_office(
+                person=user.person, office=Office.TREASURER, start_date=days_ago(5), actor=SYSTEM
+            )
+    else:
+        user = make_member(lots=[LotFactory()], roles=[who], mfa=False)
+    assert phone_signin.eligible(user) is False
+    with pytest.raises(phone_signin.PhoneSignInError) as exc:
+        phone_signin.start_enrolment(user, NUMBER_TYPED, "sms", request=_request(user))
+    assert exc.value.code == "not_eligible"
+    client.force_login(user)
+    _window(client)
+    assert client.get(reverse("mfa_phone_setup")).status_code == 404
+    client.post(reverse("mfa_phone_setup"), {"number": NUMBER_TYPED, "channel": "sms"})
+    assert fake.sent == [] and not PhoneSignIn.objects.unscoped("t").exists()
+
+
+def test_a_board_member_who_left_recently_cannot_enrol_yet(feature_on, fake):
+    from community import services
+    from community.models import BoardSeat
+
+    user = make_member(board=True, lots=[LotFactory()], mfa=False)
+    seat = BoardSeat.objects.unscoped("t").get(person=user.person)
+    services.end_board_seat(seat=seat, ended_on=days_ago(3), reason="resigned", actor=SYSTEM)
+    policy.invalidate_roles()
+    assert policy.held_roles(user).groups == {policy.OWNER}
+    assert phone_signin.eligible(user) is False  # within 30 days of a seat
+
+
+def test_contacts_are_eligible(feature_on):
+    owner = _owner()
+    assert phone_signin.eligible(owner)
+    staff = _owner()
+    staff.is_staff = True
+    assert phone_signin.eligible(staff) is False
+
+
+def test_a_board_member_with_a_planted_number_is_asked_for_the_app(client, fake, feature_on):
+    """Even with a phone row, a board member with an app is asked for the app;
+    the phone step never runs and no code is sent."""
+    user = make_member(board=True, lots=[LotFactory()])
+    user.set_password(PASSWORD)
+    user.save()
+    _plant(user)
+    response = client.post(reverse("account_login"), {"login": user.email, "password": PASSWORD})
+    assert response["Location"] == reverse("mfa_authenticate")
+    assert client.get(reverse("mfa_phone_authenticate"))["Location"] == reverse("account_login")
+    assert fake.sent == []
+
+
+# --- Setting up and signing in --------------------------------------------------------------
+
+
+def _request(user, ip="198.51.100.7"):
+    from django.contrib.sessions.backends.db import SessionStore
+    from django.test import RequestFactory
+
+    request = RequestFactory().post("/", REMOTE_ADDR=ip)
+    request.user = user
+    request.session = SessionStore()
+    return request
+
+
+def test_owner_sets_up_in_the_setup_window_and_signs_in_with_a_text(client, fake, feature_on):
+    owner = _owner()
+    client.force_login(owner)
+    _window(client)
+    page = client.get(reverse("mfa_index")).content.decode()
+    # Passkey first, the app second, phone codes as the simpler option.
+    assert (
+        page.index(reverse("mfa_add_webauthn"))
+        < page.index(reverse("mfa_activate_totp"))
+        < page.index("phone-signin-option")
+    )
+    response = client.post(reverse("mfa_phone_setup"), {"number": NUMBER_TYPED, "channel": "sms"})
+    assert response["Location"] == reverse("mfa_phone_confirm")
+    assert fake.sent == [(NUMBER, "sms")]
+    response = client.post(reverse("mfa_phone_confirm"), {"code": CODE})
+    assert response["Location"] == reverse("account_setup_done")
+    row = PhoneSignIn.objects.unscoped("t").get(user=owner)
+    assert row.number == NUMBER and row.usable_from <= timezone.now()  # first, in the window
+    client.logout()
+
+    # Password alone never signs in.
+    response = client.post(reverse("account_login"), {"login": owner.email, "password": PASSWORD})
+    assert response["Location"] == reverse("mfa_phone_authenticate")
+    assert _signed_in(client) is None
+    page = client.get(reverse("mfa_phone_authenticate")).content.decode()
+    assert "0142" not in page and "555" not in page  # no number shown
+    client.post(reverse("mfa_phone_authenticate"), {"action": "send", "channel": "sms"})
+    client.post(reverse("mfa_phone_authenticate"), {"action": "verify", "code": "000000"})
+    assert _signed_in(client) is None
+    client.post(reverse("mfa_phone_authenticate"), {"action": "verify", "code": CODE})
+    assert _signed_in(client) == str(owner.pk)
+    assert client.get(reverse("home")).status_code in (200, 302)
+    assert client.get(reverse("home")).get("Location") != reverse("mfa_index")
+    event = AuditEvent.objects.filter(action="auth.login").latest("id")
+    assert event.metadata == {"method": "password", "factor": "phone_sms"}
+
+
+def test_voice_call_is_recorded_as_a_call(client, fake, feature_on):
+    owner = _owner()
+    _plant(owner)
+    _sign_in(client, owner, channel="call")
+    assert _signed_in(client) == str(owner.pk)
+    assert fake.sent == [(NUMBER, "call")]
+    assert AuditEvent.objects.filter(action="auth.login").latest("id").metadata["factor"] == (
+        "phone_call"
+    )
+
+
+def test_the_audit_never_carries_a_number_or_code(client, fake, feature_on):
+    owner = _owner()
+    client.force_login(owner)
+    _window(client)
+    client.post(reverse("mfa_phone_setup"), {"number": NUMBER_TYPED, "channel": "sms"})
+    client.post(reverse("mfa_phone_confirm"), {"code": CODE})
+    client.logout()
+    _cool_down()
+    _sign_in(client, owner)
+    text = _all_audit_text()
+    for value in (NUMBER, "2155550142", "555-0142", CODE):
+        assert value not in text
+    actions = set(AuditEvent.objects.values_list("action", flat=True))
+    assert {"phone_signin.code_sent", "phone_signin.number_set", "auth.login"} <= actions
+
+
+def test_the_sign_in_step_is_only_open_during_a_sign_in(client, fake, feature_on):
+    assert client.get(reverse("mfa_phone_authenticate"))["Location"] == reverse("account_login")
+    response = client.post(reverse("mfa_phone_authenticate"), {"action": "send", "channel": "sms"})
+    assert response["Location"] == reverse("account_login") and fake.sent == []
+
+
+def test_an_app_replaces_the_phone_at_sign_in(client, fake, feature_on):
+    owner = _owner()
+    _plant(owner)
+    enroll_totp(owner)
+    response = client.post(reverse("account_login"), {"login": owner.email, "password": PASSWORD})
+    assert response["Location"] == reverse("mfa_authenticate")
+    assert phone_signin.signin_refusal(owner) == "has_strong"
+
+
+# --- The 24-hour wait ----------------------------------------------------------------------
+
+
+def test_a_number_added_by_someone_who_can_sign_in_waits_24_hours(client, fake, feature_on):
+    owner = _owner()
+    enroll_totp(owner)
+    client.force_login(owner)
+    client.post(reverse("mfa_phone_setup"), {"number": NUMBER_TYPED, "channel": "sms"})
+    client.post(reverse("mfa_phone_confirm"), {"code": CODE})
+    row = PhoneSignIn.objects.unscoped("t").get(user=owner)
+    assert row.usable_from > timezone.now() + datetime.timedelta(hours=23)
+    assert row.usable_number() == ""
+
+
+def test_a_changed_number_waits_and_the_old_one_keeps_working(client, fake, feature_on):
+    owner = _owner()
+    _plant(owner, NUMBER)
+    session_user = _sign_in(client, owner)
+    assert _signed_in(client) == str(owner.pk), session_user
+    _cool_down()
+    client.post(reverse("mfa_phone_setup"), {"number": "215-555-0143", "channel": "sms"})
+    client.post(reverse("mfa_phone_confirm"), {"code": CODE})
+    row = PhoneSignIn.objects.unscoped("t").get(user=owner)
+    assert row.number == OTHER and row.previous_number == NUMBER
+    assert row.usable_number() == NUMBER
+    # The old number gets the next sign-in code...
+    client.logout()
+    _cool_down()
+    fake.sent.clear()
+    _sign_in(client, owner)
+    assert fake.sent == [(NUMBER, "sms")] and _signed_in(client) == str(owner.pk)
+    # ... and once the wait is over, the new one.
+    PhoneSignIn.objects.unscoped("t").update(usable_from=timezone.now())
+    client.logout()
+    PhoneCodeEvent.objects.unscoped("t").update(at=timezone.now() - datetime.timedelta(hours=2))
+    fake.sent.clear()
+    _sign_in(client, owner)
+    assert fake.sent == [(OTHER, "sms")]
+
+
+# --- Limits --------------------------------------------------------------------------------
+
+
+def test_a_repeated_tap_within_a_minute_sends_nothing(feature_on, fake):
+    owner = _owner()
+    _plant(owner)
+    phone_signin.send_signin_code(owner, "sms", request=_request(owner))
+    with pytest.raises(phone_signin.PhoneSignInError) as exc:
+        phone_signin.send_signin_code(owner, "sms", request=_request(owner))
+    assert exc.value.code == "cooldown" and len(fake.sent) == 1
+
+
+def test_sends_per_person_are_limited(feature_on, fake):
+    owner = _owner()
+    _plant(owner)
+    for _ in range(3):
+        phone_signin.send_signin_code(owner, "sms", request=_request(owner))
+        _cool_down()
+    with pytest.raises(phone_signin.PhoneSignInError) as exc:
+        phone_signin.send_signin_code(owner, "sms", request=_request(owner, ip="198.51.100.8"))
+    assert exc.value.code == "limit" and len(fake.sent) == 3
+    assert AuditEvent.objects.filter(
+        action="phone_signin.refused", metadata__reason="limit"
+    ).exists()
+
+
+def test_sends_per_address_are_limited_across_people(feature_on, fake):
+    owners = [_owner() for _ in range(11)]
+    for owner in owners:
+        _plant(owner)
+    for owner in owners[:10]:
+        phone_signin.send_signin_code(owner, "sms", request=_request(owner))
+    with pytest.raises(phone_signin.PhoneSignInError) as exc:
+        phone_signin.send_signin_code(owners[10], "sms", request=_request(owners[10]))
+    assert exc.value.code == "limit" and len(fake.sent) == 10
+    # Another address is not held up by it.
+    phone_signin.send_signin_code(owners[10], "sms", request=_request(owners[10], ip="192.0.2.9"))
+    assert len(fake.sent) == 11
+
+
+def test_wrong_codes_are_limited_and_then_nothing_is_sent_or_checked(feature_on, fake):
+    owner = _owner()
+    _plant(owner)
+    phone_signin.send_signin_code(owner, "sms", request=_request(owner))
+    for _ in range(5):
+        assert not phone_signin.check_signin_code(owner, "111111", request=_request(owner))
+    with pytest.raises(phone_signin.PhoneSignInError) as exc:
+        phone_signin.check_signin_code(owner, CODE, request=_request(owner))
+    assert exc.value.code == "check_limit" and len(fake.checked) == 5
+    _cool_down()
+    with pytest.raises(phone_signin.PhoneSignInError):
+        phone_signin.send_signin_code(owner, "sms", request=_request(owner, ip="192.0.2.10"))
+    assert len(fake.sent) == 1
+
+
+def test_codes_that_are_not_digits_never_reach_twilio(feature_on, fake):
+    owner = _owner()
+    _plant(owner)
+    assert not phone_signin.check_signin_code(owner, "<script>", request=_request(owner))
+    assert fake.checked == []
+
+
+# --- The line check (Lookup) ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize("code", ["voip", "sim_swap", "reassigned", "unavailable"])
+def test_the_line_check_refuses_before_any_code(feature_on, fake, code):
+    owner = _owner()
+    _plant(owner)
+    fake.line = LineCheck(False, code)
+    with pytest.raises(phone_signin.PhoneSignInError) as exc:
+        phone_signin.send_signin_code(owner, "sms", request=_request(owner))
+    assert exc.value.code == code and fake.sent == []
+
+
+def test_a_landline_gets_calls_only(feature_on, fake):
+    owner = _owner()
+    _plant(owner)
+    fake.line = LineCheck(True, landline=True)
+    with pytest.raises(phone_signin.PhoneSignInError):
+        phone_signin.send_signin_code(owner, "sms", request=_request(owner))
+    _cool_down()
+    phone_signin.send_signin_code(owner, "call", request=_request(owner))
+    assert fake.sent == [(NUMBER, "call")]
+
+
+def test_lookup_answers_are_read():
+    read = twilio_verify.read_lookup
+    assert read({"line_type_intelligence": {"type": "nonFixedVoip"}}).code == "voip"
+    assert read({"line_type_intelligence": {"type": "fixedVoip"}}).code == "voip"
+    assert read({"sim_swap": {"last_sim_swap": {"swapped_in_period": True}}}).code == "sim_swap"
+    assert read({"reassigned_number": {"is_number_reassigned": "yes"}}).code == "reassigned"
+    assert read({"valid": False}).code == "invalid"
+    # A package the account lacks answers with an error code: no data, no refusal.
+    assert read({"sim_swap": {"error_code": 60606}, "line_type_intelligence": {"type": "mobile"}})
+    assert read({"line_type_intelligence": {"type": "landline"}}).landline
+
+
+# --- Notices when details change -----------------------------------------------------------
+
+
+def test_a_changed_number_tells_the_owner_by_email(client, fake, feature_on):
+    owner = _owner()
+    _plant(owner)
+    _sign_in(client, owner)
+    _cool_down()
+    mail.outbox.clear()
+    client.post(reverse("mfa_phone_setup"), {"number": "215-555-0143", "channel": "sms"})
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr("django.db.transaction.on_commit", lambda fn, *a, **k: fn())
+        client.post(reverse("mfa_phone_confirm"), {"code": CODE})
+    sent = [m for m in mail.outbox if owner.email in m.to]
+    assert sent and "phone number your sign-in codes go to was changed" in sent[-1].body
+    assert "0143" not in sent[-1].body and "0142" not in sent[-1].body
+
+
+def test_contact_changes_tell_phone_code_users_only(feature_on, django_capture_on_commit_callbacks):
+    from community import services
+    from community.models import ContactMethodKind
+
+    phone_user, other = _owner(), _owner()
+    _plant(phone_user)
+    for user in (phone_user, other):
+        mail.outbox.clear()
+        with django_capture_on_commit_callbacks(execute=True):
+            services.add_contact_method(
+                user.person,
+                kind=ContactMethodKind.EMAIL,
+                value=f"extra{user.pk}@example.com",
+                actor=user,
+            )
+        got = [m for m in mail.outbox if "account details changed" in m.subject]
+        assert bool(got) is (user == phone_user)
+    assert (
+        AuditEvent.objects.filter(
+            action="phone_signin.change_notice", metadata__what="email"
+        ).count()
+        == 1
+    )
+
+
+def test_a_payment_change_tells_phone_code_users(feature_on, django_capture_on_commit_callbacks):
+    from accounts.services import notify_contact_change
+
+    owner = _owner()
+    _plant(owner)
+    with django_capture_on_commit_callbacks(execute=True):
+        assert notify_contact_change(owner, "payment") is True
+    assert any("automatic payments was changed" in m.body for m in mail.outbox)
+    assert notify_contact_change(_owner(), "payment") is False
+
+
+# --- Removing, resets and recovery ---------------------------------------------------------
+
+
+def test_the_only_way_in_cannot_be_removed(client, fake, feature_on):
+    owner = _owner()
+    _plant(owner)
+    _sign_in(client, owner)
+    client.post(reverse("mfa_phone_remove"))
+    assert PhoneSignIn.objects.unscoped("t").filter(user=owner).exists()
+    enroll_totp(owner)
+    client.post(reverse("mfa_phone_remove"))
+    assert not PhoneSignIn.objects.unscoped("t").filter(user=owner).exists()
+
+
+def test_an_assisted_reset_removes_phone_codes(feature_on):
+    owner = _owner()
+    _plant(owner)
+    assert phone_signin.remove_for_reset(owner, reason="assisted_reset")
+    assert not PhoneSignIn.objects.unscoped("t").exists()
+
+
+def test_phone_code_owners_may_recover_even_while_codes_are_off():
+    from accounts import recovery
+
+    owner = _owner()
+    assert recovery.eligible(owner) is False
+    _plant(owner)
+    assert recovery.eligible(owner) is True
+
+
+# --- The elevation guard -------------------------------------------------------------------
+
+
+def _appoint_board(user):
+    from community import services
+
+    services.record_board_seat(
+        person=user.person, seat_type=SeatType.OWNER_ELECTED, term_start=days_ago(1), actor=SYSTEM
+    )
+    policy.invalidate_roles()
+
+
+def _strong_session(client, user, kind="totp"):
+    session = client.session
+    records = list(session.get("account_authentication_methods") or [])
+    records.append({"method": "mfa", "type": kind, "at": time.time()})
+    session["account_authentication_methods"] = records
+    session.save()
+
+
+def test_an_appointed_phone_user_has_no_power_until_an_app_is_set_up_and_used(
+    client, fake, feature_on
+):
+    owner = _owner()
+    _plant(owner)
+    _sign_in(client, owner)
+    _appoint_board(owner)
+    # The appointment is recorded, but the powers stay off.
+    assert policy.held_roles(owner).has(policy.BOARD)
+    assert client.get(reverse("rollout")).status_code == 403
+    page = client.get(reverse("my_items")).content.decode()
+    assert "Set up a passkey or authenticator app for your new role" in page
+    # Setting up an app alone is not enough: it must be used in this session.
+    enroll_totp(owner)
+    assert client.get(reverse("rollout")).status_code == 403
+    assert (
+        "Confirm it's you with your passkey or app"
+        in client.get(reverse("my_items")).content.decode()
+    )
+    _strong_session(client, owner)
+    assert client.get(reverse("rollout")).status_code == 200
+    assert "for your new role" not in client.get(reverse("my_items")).content.decode()
+    # From now on the phone no longer counts for them at sign-in.
+    assert phone_signin.signin_refusal(owner) == "has_strong"
+
+
+@pytest.mark.parametrize("role", ["sysadmin", "manager", "arc_reviewer", "auditor"])
+def test_every_privileged_role_is_held_back(client, fake, feature_on, role):
+    from community import services
+    from community.models import AppointedBy, RoleAssignment
+
+    owner = _owner()
+    _plant(owner)
+    if role == Role.SYSADMIN:
+        with system_access("t"):
+            RoleAssignment.objects.create(person=owner.person, role=role, start_date=days_ago(1))
+    else:
+        services.grant_role(
+            person=owner.person,
+            role=role,
+            start_date=days_ago(1),
+            appointed_by=AppointedBy.BOARD,
+            actor=SYSTEM,
+        )
+    policy.invalidate_roles()
+    client.force_login(owner)
+    response = client.get(reverse("home"))
+    assert response.status_code == 200
+    roles = response.wsgi_request.user._roles_cache[1]
+    assert roles.groups & policy.PRIVILEGED_GROUPS == frozenset()
+    assert roles.has(policy.OWNER) and not roles.offices
+
+
+def test_outside_a_request_only_a_strong_authenticator_lifts_the_guard(feature_on):
+    owner = _owner()
+    _plant(owner)
+    _appoint_board(owner)
+    assert policy.can(owner, "seat.manage") is False
+    enroll_totp(owner)
+    policy.invalidate_roles()
+    assert policy.can(owner, "seat.manage") is True
+
+
+def test_people_who_never_used_phone_codes_are_untouched(client):
+    board = make_member(board=True, lots=[LotFactory()])
+    client.force_login(board)
+    assert client.get(reverse("rollout")).status_code == 200
+
+
+def test_setup_mode_does_not_bypass_the_guard(client, fake, feature_on):
+    from core import setup_mode
+
+    setup_mode.start(reason="test")
+    assert setup_mode.on()
+    owner = _owner()
+    _plant(owner)
+    _sign_in(client, owner)
+    _appoint_board(owner)
+    response = client.get(reverse("rollout"))
+    assert response.status_code == 403
+    request = response.wsgi_request
+    from core import elevation
+
+    token = elevation._session.set((owner.pk, elevation.strong_used(client.session)))
+    try:
+        assert setup_mode.may_act_alone(owner, request) is False
+        assert policy.can(owner, "seat.manage") is False
+    finally:
+        elevation._session.reset(token)
+
+
+def test_no_self_grant_through_the_guard(feature_on, fake):
+    """The guard reads only the person's own authenticators and session: a
+    phone code never lifts it, whatever the session says."""
+    from core import elevation
+
+    owner = _owner()
+    _plant(owner)
+    _appoint_board(owner)
+    token = elevation._session.set(
+        (
+            owner.pk,
+            elevation.strong_used(
+                {"account_authentication_methods": [{"method": "phone", "at": time.time()}]}
+            ),
+        )
+    )
+    try:
+        assert elevation.held_back(owner) is True
+        assert policy.can(owner, "seat.manage") is False
+    finally:
+        elevation._session.reset(token)
+
+
+# --- One owner never reaches another's phone ------------------------------------------------
+
+
+def test_one_owner_cannot_see_or_change_another_owners_phone(client, fake, feature_on):
+    a, b = _owner(), _owner()
+    _plant(b, OTHER)
+    _plant(a, NUMBER)
+    _sign_in(client, a)
+    for name in ("mfa_index", "mfa_phone_setup"):
+        page = client.get(reverse(name)).content.decode()
+        assert "0143" not in page and "0142" not in page
+    _cool_down()
+    client.post(reverse("mfa_phone_setup"), {"number": "215-555-0144", "channel": "sms"})
+    client.post(reverse("mfa_phone_confirm"), {"code": CODE})
+    with system_access("t"):
+        assert PhoneSignIn.objects.get(user=b).number == OTHER
+        assert PhoneSignIn.objects.get(user=a).number == "+12155550144"
+    # Scoped reads: A sees only A's row.
+    assert list(PhoneSignIn.objects.for_user(a).values_list("user_id", flat=True)) == [a.pk]
+
+
+def test_the_board_sees_only_a_count(client, feature_on):
+    owner = _owner()
+    _plant(owner)
+    board = make_member(board=True, lots=[LotFactory()])
+    client.force_login(board)
+    page = client.get(reverse("setup_step", args=["people"])).content.decode()
+    assert 'data-testid="phone-signin-count">1 person' in page
+    assert "0142" not in page
+    assert 'name="feature__phone_signin"' in page
+
+
+# --- The masked copy -----------------------------------------------------------------------
+
+
+def test_the_masked_copy_masks_sign_in_numbers(monkeypatch, settings):
+    from core import maskcopy
+
+    monkeypatch.setattr(maskcopy, "FICTIONAL_EXCHANGE", "556")
+    owner = _owner()
+    row = _plant(owner, NUMBER)
+    with system_access("t"):
+        PhoneSignIn.objects.filter(pk=row.pk).update(previous_number=OTHER)
+        PhoneCodeEvent.objects.create(user=owner, kind="sent", ip_hash="x" * 64)
+    report = maskcopy.mask("default")
+    with system_access("t"):
+        row.refresh_from_db()
+    assert "2155550142" not in row.number.replace("-", "")
+    assert "-556-01" in row.number and "-556-01" in row.previous_number
+    assert report.dropped["accounts.PhoneCodeEvent"] == 1
+
+
+# --- Keys and connections ------------------------------------------------------------------
+
+
+def test_the_keys_live_on_keys_and_connections_with_the_text_rules():
+    from core import credentials
+
+    svc = credentials.BY_KEY["twilio_verify"]
+    assert svc.approval is credentials.BY_KEY["sms"].approval is True
+    assert svc.feature == "phone_signin"
+    assert svc.field("TWILIO_VERIFY_AUTH_TOKEN").secret
+    # No server fallback: nothing in settings.
+    from django.conf import settings
+
+    for name in svc.names:
+        assert not getattr(settings, name, "")
+
+
+def test_key_shapes_are_checked():
+    from core import credential_checks
+
+    problems = credential_checks.validate(
+        "twilio_verify",
+        {"TWILIO_VERIFY_ACCOUNT_SID": "XY1", "TWILIO_VERIFY_SERVICE_SID": "AB1"},
+        merged={},
+    )
+    assert len(problems) == 2
+
+
+def test_the_key_test_asks_for_the_service_and_sends_nothing(monkeypatch):
+    from core import credential_checks
+
+    calls = []
+
+    def fake_request(self, url, data=None):
+        calls.append((url, data))
+        return 200, {"sid": "VA" + "0" * 32}
+
+    monkeypatch.setattr(twilio_verify.TwilioVerify, "_request", fake_request)
+    values = {
+        "TWILIO_VERIFY_ACCOUNT_SID": "AC" + "0" * 32,
+        "TWILIO_VERIFY_AUTH_TOKEN": "testonly-not-a-real-token",  # nosec B105
+        "TWILIO_VERIFY_SERVICE_SID": "VA" + "0" * 32,
+    }
+    result = credential_checks.run("twilio_verify", values)
+    assert result.ok
+    assert calls == [(f"https://verify.twilio.com/v2/Services/VA{'0' * 32}", None)]
+
+
+def test_a_saved_key_is_audited_by_name_only(feature_on, monkeypatch):
+    from core import credential_checks, credentials
+
+    admin = make_member(roles=[Role.SYSADMIN])
+    monkeypatch.setattr(
+        twilio_verify.TwilioVerify, "_request", lambda self, url, data=None: (200, {"sid": "VA1"})
+    )
+    token = "testonly-secret-value-1234"  # nosec B105
+    values = {
+        "TWILIO_VERIFY_ACCOUNT_SID": "AC" + "1" * 32,
+        "TWILIO_VERIFY_AUTH_TOKEN": token,
+        "TWILIO_VERIFY_SERVICE_SID": "VA" + "1" * 32,
+    }
+    result = credential_checks.run("twilio_verify", values)
+    credentials.save(admin, "twilio_verify", values, test=result)
+    assert token not in _all_audit_text()
+
+
+def test_off_the_live_portal_codes_go_to_the_test_phone_only(settings):
+    settings.ENVIRONMENT = "production"
+    settings.DEPLOYMENT_STAGE = "poc"
+    settings.TEST_SMS_NUMBER = ""
+    assert twilio_verify.target(NUMBER) == ""
+    settings.TEST_SMS_NUMBER = OTHER
+    assert twilio_verify.target(NUMBER) == OTHER
+    settings.DEPLOYMENT_STAGE = "production"
+    assert twilio_verify.target(NUMBER) == NUMBER
+    settings.ENVIRONMENT = "test"
+    assert twilio_verify.target(NUMBER) == OTHER
+
+
+def test_the_client_posts_to_verify_with_a_timeout_and_no_redirects(monkeypatch, settings):
+    settings.DEPLOYMENT_STAGE = "production"
+    settings.ENVIRONMENT = "production"
+    seen = {}
+
+    class Response:
+        status = 201
+
+        def read(self, n):
+            return b'{"status": "approved", "valid": true}'
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    class Opener:
+        def __init__(self, handlers):
+            seen["handlers"] = handlers
+
+        def open(self, request, timeout):
+            seen["url"], seen["data"], seen["timeout"] = request.full_url, request.data, timeout
+            return Response()
+
+    monkeypatch.setattr(twilio_verify.urllib.request, "build_opener", lambda *h: Opener(h))
+    client = twilio_verify.TwilioVerify()
+    client.account, client.token, client.service, client.available = "AC1", "t", "VA1", True
+    client.start(NUMBER, "call")
+    assert seen["url"] == "https://verify.twilio.com/v2/Services/VA1/Verifications"
+    assert b"Channel=call" in seen["data"] and seen["timeout"] == twilio_verify.TIMEOUT_SECONDS
+    assert seen["handlers"] == (twilio_verify._NoRedirect,)
+    assert client.check(NUMBER, CODE) is True

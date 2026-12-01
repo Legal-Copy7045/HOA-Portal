@@ -177,6 +177,8 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "allauth.account.middleware.AccountMiddleware",
     "accounts.middleware.RequireMFAMiddleware",
+    # D-PHONE: whether this session used a passkey or app (the elevation guard).
+    "core.elevation.ElevationSessionMiddleware",
     # Demo mode (D97, POC only): after the real user's MFA check.
     "core.demo_mode.DemoSwitchMiddleware",
     "core.features.FeatureGateMiddleware",

@@ -60,10 +60,16 @@ def setup_again_refusal(person: Person) -> str | None:
             return "This login is switched off."
         if has_strong_authenticator(user):
             return "This person already has a passkey or authenticator app."
+        from accounts.models import PhoneSignIn
+
+        if PhoneSignIn.objects.unscoped("setup link check").filter(user=user).exists():
+            return "This person already signs in with codes by phone."
         if (
             MfaReset.objects.unscoped("setup link check").filter(subject=user).exists()
             or has_recovery_on_record(user)
-            or AuditEvent.objects.filter(action="mfa.authenticator_added", actor=user).exists()
+            or AuditEvent.objects.filter(
+                action__in=("mfa.authenticator_added", "phone_signin.number_set"), actor=user
+            ).exists()
         ):
             return (
                 "This login has had a passkey or app before. Start a sign-in reset "
@@ -600,3 +606,12 @@ def email_request_letters_pdf(rows) -> bytes:
     return pdf.render(
         paras or [("normal", "Everyone has an email on record.")], title="Portal letters"
     )
+
+
+def notify_contact_change(user, what: str) -> bool:
+    """D-PHONE: a notice to a person who uses sign-in codes by phone that
+    their contact or payment details changed (``what``: email,
+    contact_phone, payment). Nothing for anyone else. For other apps."""
+    from accounts.phone_signin import notify_change
+
+    return notify_change(user, what)

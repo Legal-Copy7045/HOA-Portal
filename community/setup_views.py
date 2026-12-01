@@ -442,7 +442,15 @@ def _people_status(user):
         "homes": len(lots),
         "homes_without_owner": sum(1 for lot in lots if lot.pk not in owned),
         "homes_without_address": sum(1 for lot in lots if not lot.has_address),
+        # D-PHONE: the board sees how many people use codes by phone, nothing more.
+        "phone_signin": _phone_signin_count(),
     }
+
+
+def _phone_signin_count() -> int:
+    from accounts.phone_signin import count_users
+
+    return count_users()
 
 
 def _backup_schedule() -> dict:

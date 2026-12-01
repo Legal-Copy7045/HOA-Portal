@@ -108,6 +108,8 @@ DROPPED: frozenset[str] = frozenset(
         "comms.PushSubscription",
         "comms.SmsVerification",
         "governance.PendingSecretChoice",
+        # D-PHONE: send and retry counters (keyed client-address hashes).
+        "accounts.PhoneCodeEvent",
     }
 )
 # Tables of apps that are installed only sometimes (the Django admin, behind
@@ -133,6 +135,7 @@ DROP_ORDER: tuple[str, ...] = (
     "comms.PushSubscription",
     "comms.SmsVerification",
     "governance.PendingSecretChoice",
+    "accounts.PhoneCodeEvent",
 )
 
 K = KEEP
@@ -210,6 +213,8 @@ FIELDS: dict[str, dict[str, str]] = {
     "accounts.MfaReset": {"verification_method": K, "code_hash": HASH},
     "accounts.AccountRecovery": {"cancel_reason": K},
     "accounts.RecoveryLink": {"purpose": K, "token_hash": HASH},
+    # D-PHONE: the numbers sign-in codes go to become fictional 555-01xx numbers.
+    "accounts.PhoneSignIn": {"number": PHONE, "previous_number": PHONE},
     # --- audit: the structure is kept; ids only (CLAUDE.md), addresses dropped -----------
     "audit.AuditEvent": {
         "action": K,

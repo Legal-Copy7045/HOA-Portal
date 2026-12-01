@@ -9,7 +9,6 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from accounts import enrollment, services
-from accounts.auth import has_strong_authenticator
 from accounts.forms import AcceptInvitationForm
 from accounts.models import Invitation
 from core import policy
@@ -330,7 +329,9 @@ def account_setup_done(request):
     """
     if not request.user.is_authenticated:
         return redirect("account_login")
-    if not has_strong_authenticator(request.user):
+    from accounts.auth import has_second_factor
+
+    if not has_second_factor(request.user):
         return redirect("mfa_index")
     enrollment.clear(request)
     messages.success(request, "You're all set. Next time, sign in with your passkey or password.")

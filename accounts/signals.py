@@ -24,14 +24,35 @@ def _method(request, user) -> str | None:
     return None
 
 
+def _factor(request, user) -> str | None:
+    """The second factor of this sign-in (D-PHONE: every method is recorded,
+    never a number): totp, webauthn, recovery_codes, phone_sms or phone_call."""
+    try:
+        from allauth.account.internal.flows.login import get_authentication_records
+
+        records = get_authentication_records(request, user)
+    except Exception:
+        return None
+    for record in reversed(records):
+        if record.get("method") == "mfa" and record.get("type"):
+            return str(record["type"])[:20]
+        if record.get("method") == "phone":
+            return "phone_call" if record.get("channel") == "call" else "phone_sms"
+    return None
+
+
 @receiver(user_logged_in, dispatch_uid="audit_login")
 def _logged_in(sender, request, user, **kwargs):
+    metadata = {"method": _method(request, user)}
+    factor = _factor(request, user)
+    if factor:
+        metadata["factor"] = factor
     record_event(
         "auth.login",
         request=request,
         actor=user,
         target=user,
-        metadata={"method": _method(request, user)},
+        metadata=metadata,
     )
     if request is not None and _used_authenticator(request, user):
         # D58: signing in with the existing passkey or app proves the person

@@ -1,0 +1,22 @@
+# Sign-in codes by phone for homeowners and the elevation guard (owner 2026-12-01, D-PHONE).
+- feature: "Codes by phone are off by default and only for homeowner-side logins: board members (also those who own a home), officers, ARC reviewers, the manager, the auditor and the sysadmin can never enrol, nor anyone within 30 days of a seat; a planted number never replaces a board member's app at sign-in"
+  since: "0.57.0"
+  match: ["^unit:accounts/tests/test_phone_signin.py::test_(off_by_default|board_and_staff_can_never_enrol|a_board_member_who_left_recently|contacts_are_eligible|a_board_member_with_a_planted_number)"]
+- feature: "An owner sets up a number in the setup window (passkey first, app second, phone third) and signs in with the password and a texted or called code; the password alone never signs in; the step opens only during a sign-in and shows no number; a passkey or app replaces the phone at sign-in"
+  since: "0.57.0"
+  match: ["^unit:accounts/tests/test_phone_signin.py::test_(owner_sets_up_in_the_setup_window|voice_call_is_recorded|the_sign_in_step_is_only_open|an_app_replaces_the_phone)"]
+- feature: "Limits: a minute between sends, sends per person and per client address, wrong codes per person; non-digit codes never reach Twilio; Twilio's line check refuses VoIP, a recent SIM change, a reassigned number, and landlines get calls only"
+  since: "0.57.0"
+  match: ["^unit:accounts/tests/test_phone_signin.py::test_(a_repeated_tap|sends_per_person|sends_per_address|wrong_codes_are_limited|codes_that_are_not_digits|the_line_check_refuses|a_landline_gets|lookup_answers)"]
+- feature: "A new or changed number waits 24 hours when the login could already sign in and the old number keeps working; notices by email when the sign-in phone, a profile email or phone, or the automatic-payment method changes, for phone-code users only; the only way in cannot be removed; resets and recovery remove phone codes"
+  since: "0.57.0"
+  match: ["^unit:accounts/tests/test_phone_signin.py::test_(a_number_added_by_someone|a_changed_number_waits|a_changed_number_tells|contact_changes_tell|a_payment_change_tells|the_only_way_in|an_assisted_reset_removes|phone_code_owners_may_recover)"]
+- feature: "Elevation guard: a phone-code user given any privileged role holds none of its powers (core.policy) until a passkey or app is set up and used in the session; My items says so; setup mode does not bypass it; a phone code never lifts it; people who never used phone codes are untouched"
+  since: "0.57.0"
+  match: ["^unit:accounts/tests/test_phone_signin.py::test_(an_appointed_phone_user|every_privileged_role_is_held_back|outside_a_request|people_who_never_used|setup_mode_does_not_bypass|no_self_grant)"]
+- feature: "The audit names the sign-in method and second factor, never a number or code; one owner never sees or changes another's phone; the board sees only a count; the masked copy masks the numbers and drops the counters"
+  since: "0.57.0"
+  match: ["^unit:accounts/tests/test_phone_signin.py::test_(the_audit_never_carries|one_owner_cannot_see|the_board_sees_only_a_count|the_masked_copy_masks)", "^unit:accounts/tests/test_signin.py::test_password_then_authenticator_code_signs_in"]
+- feature: "Twilio Verify keys only on Keys and connections (the text-messages approval rule, no server fallback), shapes checked, the test reads the Verify Service and sends nothing, a saved key audited by name only; off the live portal codes go only to the test phone; the client posts with a timeout and refuses redirects"
+  since: "0.57.0"
+  match: ["^unit:accounts/tests/test_phone_signin.py::test_(the_keys_live_on|key_shapes|the_key_test_asks|a_saved_key_is_audited|off_the_live_portal|the_client_posts)", "^manual:phone sign-in codes with twilio test mode"]

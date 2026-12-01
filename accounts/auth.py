@@ -27,3 +27,17 @@ def has_strong_authenticator(user) -> bool:
             user=user, type__in=[Authenticator.Type.TOTP, Authenticator.Type.WEBAUTHN]
         ).exists(),
     )
+
+
+def has_second_factor(user) -> bool:
+    """A passkey or authenticator app, or (D-PHONE) phone sign-in codes while
+    the board has them on. What the MFA gate asks; everything that needs a
+    passkey or app itself (fresh checks, signatures, keys) keeps asking
+    ``has_strong_authenticator``."""
+    if has_strong_authenticator(user):
+        return True
+    if not getattr(user, "is_authenticated", False):
+        return False
+    from accounts import phone_signin
+
+    return phone_signin.has_phone_factor(user)

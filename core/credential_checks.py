@@ -745,6 +745,12 @@ def _d136_problems(service_key: str, values: dict, merged: dict) -> list[str]:
     sid = values.get("SMS_ACCOUNT_SID")
     if sid and not re.match(r"^AC[0-9a-f]{32}$", sid):
         problems.append("A Twilio Account SID is AC and 32 letters and digits (0-9, a-f).")
+    sid = values.get("TWILIO_VERIFY_ACCOUNT_SID")
+    if sid and not re.match(r"^AC[0-9a-f]{32}$", sid):
+        problems.append("A Twilio Account SID is AC and 32 letters and digits (0-9, a-f).")
+    sid = values.get("TWILIO_VERIFY_SERVICE_SID")
+    if sid and not re.match(r"^VA[0-9a-f]{32}$", sid):
+        problems.append("A Verify Service SID is VA and 32 letters and digits (0-9, a-f).")
     if values.get("SMS_FROM") and not _E164.match(values["SMS_FROM"]):
         problems.append("The sending number must be in +1... form.")
     if values.get("SMS_TEST_TO") and not _E164.match(values["SMS_TEST_TO"]):
@@ -1018,6 +1024,23 @@ def _sms() -> TestResult:
     return failed("refused", "Twilio refused the test text (check the credentials and number).")
 
 
+def _twilio_verify() -> TestResult:
+    from accounts import twilio_verify
+
+    client = twilio_verify.TwilioVerify()
+    if not client.available:
+        return failed(
+            "not_configured", "The Account SID, auth token and Verify Service SID are needed."
+        )
+    try:
+        ok = client.check_service()
+    except twilio_verify.VerifyError:
+        return failed("unreachable", "Twilio could not be reached.")
+    if ok:
+        return passed("Twilio accepted the keys and found the Verify Service; nothing was sent.")
+    return failed("refused", "Twilio refused the keys or does not know that Verify Service.")
+
+
 def _push() -> TestResult:
     from comms import webpush
 
@@ -1103,6 +1126,7 @@ TESTERS = {
     "offsite_readonly": _offsite_readonly,
     "file_store_r2": _file_store_r2,
     "sms": _sms,
+    "twilio_verify": _twilio_verify,
     "push": _push,
     "payments_live": _payments_live,
     "smtp2go": _smtp2go,
