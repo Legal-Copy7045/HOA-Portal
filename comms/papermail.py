@@ -377,11 +377,16 @@ def create_mailing(
     everyone: bool = False,
     lot_id: int | None = None,
     request=None,
+    groups: list[dict] | None = None,
 ) -> Mailing:
-    """Record a mailing (append-only) with who it goes to as of now."""
+    """Record a mailing (append-only) with who it goes to as of now.
+    ``groups`` (lot, people, names, address, as ``who_gets_paper`` returns
+    them) names the letters instead, for people who are no longer owners on
+    the deed (the notice to the previous owners after a transfer)."""
     require(actor, "mail.print")
     subject, body = _clean(subject, body)
-    groups = who_gets_paper(everyone=everyone, lot_id=lot_id)
+    if groups is None:
+        groups = who_gets_paper(everyone=everyone, lot_id=lot_id)
     if not groups:
         raise PaperMailError("Nobody to write to: no owner here gets paper.")
     mailing = _unsaved(defaults, subject, body, everyone, lot_id, groups)

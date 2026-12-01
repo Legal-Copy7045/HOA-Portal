@@ -221,7 +221,6 @@ def lot_detail(request, pk):
             "history": [o for o in ownerships if not o.is_active()] if can_manage else [],
             "can_manage": can_manage,
             "can_change": can_manage and not own["own_matter"],
-            "transfer_form": forms.TransferForm(user=request.user) if can_manage else None,
             **_sale_money(request.user, lot),
         },
     )

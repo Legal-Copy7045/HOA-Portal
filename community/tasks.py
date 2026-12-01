@@ -109,3 +109,15 @@ def read_governing_documents(reading_id: int) -> int:
     from community.docread import run_reading
 
     return run_reading(reading_id)
+
+
+@app.task(queue="email", retry=0)
+def send_queued_transfer_invitations(
+    lot_id: int, person_ids: list, actor_id: int, attempt: int = 1
+) -> int:
+    """Transfer to new owner: invitations the daily cap held back, sent the
+    next day as the board member who confirmed the transfer. Only ids
+    travel through the queue."""
+    from community.transfer_flow import send_queued
+
+    return send_queued(lot_id, person_ids, actor_id, attempt)

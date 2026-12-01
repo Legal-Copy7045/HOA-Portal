@@ -432,7 +432,8 @@ def test_the_home_page_shows_the_contribution_and_the_sellers_credit(w, client):
 
 def test_the_transfer_form_asks_how_the_contribution_is_settled(w, client):
     client.force_login(w["board"])
-    page = client.get(reverse("lot_detail", args=[w["lot"].pk])).content.decode()
+    # Transfer to new owner (owner 2026-12-01): step 1 asks it.
+    page = client.get(reverse("lot_transfer_sale", args=[w["lot"].pk])).content.decode()
     assert 'name="contribution_method"' in page and "$500.00, paid by the buyer" in page
     buyer = make_member()
     with mock.patch("community.tasks.notify_board.defer"):

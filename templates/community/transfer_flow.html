@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% load portal %}{# Transfer to new owner (owner 2026-12-01): one step per screen, plain HTML forms (no script needed); nothing is recorded until Confirm. community/transfer_views.py #}
+{% block title %}Transfer to new owner · {{ lot.label }} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="{% url 'lot_list' %}">Homes and owners</a> / <a href="{% url 'lot_detail' lot.pk %}">{{ lot.label }}</a> / Transfer to new owner</nav>
+  <div class="page-head"><div><h1>Transfer to new owner</h1>
+    <p class="subtitle" data-testid="transfer-progress">{{ lot.street_address }} · Step {{ number }} of 3</p></div></div>
+  <ol class="steps" aria-label="Steps">{% for s in steps %}<li class="{% if s.key == step %}current{% elif s.n < number %}done{% endif %}">{% if s.n < number %}<a href="{{ s.url }}">{{ s.label }}</a>{% else %}{{ s.label }}{% endif %}</li>{% endfor %}</ol>
+
+  {% if step == "sale" %}
+  <section class="card" data-testid="transfer-step-sale"><h2>Sale details</h2>
+    <p class="muted">When the home changes hands and how the capital contribution is settled. Nothing is recorded until you confirm on the last step.</p>
+    {% if current %}<p class="small">Owners today: {% for o in current %}{{ o.person.display_name }}{% if not forloop.last %}, {% endif %}{% endfor %}. They lose access to this home on the transfer date.</p>{% endif %}
+    <form method="post" class="form-grid">{% csrf_token %}{{ form }}
+      <div class="form-actions"><button type="submit" name="action" value="continue" data-testid="transfer-continue">Continue</button>
+        <button type="submit" name="action" value="cancel" class="secondary" formnovalidate>Cancel</button></div></form>
+  </section>
+
+  {% elif step == "owners" %}
+  <section class="card" data-testid="transfer-step-owners"><h2>New owners</h2>
+    <p class="muted">Everyone on the new deed. Several owners are fine. Each person who has no login yet is invited after you confirm.</p>
+    {% if chosen %}<ul class="list" data-testid="transfer-chosen">{% for c in chosen %}<li><div class="todo-icon">{% icon "user" %}</div><div class="grow"><div class="title">{{ c.name }}</div>
+      <div class="small muted">{% if c.existing %}Already in the portal{% else %}New person{% endif %} · {% if c.email %}{{ c.email }}{% else %}no email{% if c.address %} · post to {{ c.address }}{% elif not c.existing %} · post to this home{% endif %}{% endif %}</div></div>
+      <form method="post" class="inline">{% csrf_token %}<button type="submit" name="action" value="remove:{{ c.key }}" class="secondary small">Remove</button></form></li>{% endfor %}</ul>
+    {% else %}<p class="notice">No new owner added yet.</p>{% endif %}
+  </section>
+  <section class="card"><h2>Someone already in the portal</h2>
+    <form method="post" class="form-grid">{% csrf_token %}{{ pick }}<div class="form-actions"><button type="submit" name="action" value="add_existing" class="secondary" data-testid="transfer-add-existing">Add</button></div></form>
+  </section>
+  <section class="card"><h2>Someone new</h2>
+    <p class="small muted">Email is optional. Without one, the invitation is a printed letter{% if not paper_on %} once printed invitations are switched on (Features){% endif %}, and official notices go by post: fill in their mailing address, or leave it blank to use this home's address.</p>
+    <form method="post" class="form-grid">{% csrf_token %}{{ new }}<div class="form-actions"><button type="submit" name="action" value="add_new" class="secondary" data-testid="transfer-add-new">Add this person</button></div></form>
+  </section>
+  <form method="post" class="flow-nav">{% csrf_token %}
+    <a class="btn secondary" href="{% url 'lot_transfer_sale' lot.pk %}">Back</a>
+    <button type="submit" name="action" value="cancel" class="secondary">Cancel</button>
+    <button type="submit" name="action" value="continue" data-testid="transfer-continue">Continue</button></form>
+
+  {% elif step == "review" %}
+  <section class="card" data-testid="transfer-step-review"><h2>What will happen</h2>
+    <ul class="list">
+      <li><div class="grow"><div class="title">The transfer</div><div class="small">On {{ plan.date|date:"F j, Y" }}{% if plan.future %} (a future date){% endif %} the home passes to {% for b in plan.buyers %}{{ b.name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% for p in plan.continuing %}{% if forloop.first and plan.buyers %}, {% endif %}{{ p.display_name }}{% if not forloop.last %}, {% endif %}{% endfor %}.
+        {% if plan.sale %}They get a new account for the home; the old account stays with its history.{% else %}The same household carries on, so the account carries on too.{% endif %}</div></div></li>
+      {% if plan.terms %}<li><div class="grow"><div class="title">Capital contribution: {{ plan.terms.amount_cents|cents }}, paid by the buyer</div><div class="small">{% if plan.method == "closing" %}Recorded as collected at closing{% if plan.check_reference %} (title company's check {{ plan.check_reference }}){% endif %}.{% elif plan.method == "exempt" %}Exempt: nothing is charged until another board member approves the exemption.{% else %}Charged to the new owners' account, dated the transfer date.{% endif %}</div></div></li>{% endif %}
+      {% if plan.sellers %}<li><div class="grow"><div class="title">The previous owners</div><div class="small">{% for s in plan.sellers %}{{ s.name }}{% if not forloop.last %}, {% endif %}{% endfor %} lose access to this home on {{ plan.date|date:"F j, Y" }}, and automatic payments from their account stop now. Anyone with a login keeps a read-only view of their own time here (My history), with their final statement.</div></div></li>{% endif %}
+    </ul>
+  </section>
+  <form method="post">{% csrf_token %}
+  <section class="card" data-testid="transfer-invites"><h2>Inviting the new owners</h2>
+    <label class="choice"><input type="checkbox" name="invite" value="1" checked data-testid="transfer-invite"> Invite the new owners now</label>
+    <ul class="list">{% for b in plan.buyers %}<li><div class="todo-icon">{% icon "mail" %}</div><div class="grow"><div class="title">{{ b.name }}</div><div class="small" data-testid="transfer-buyer-how">{{ b.text }}.</div></div></li>{% empty %}<li class="muted">Nobody new: the same household carries on.</li>{% endfor %}</ul>
+    <p class="small muted">The invitation email says only that the welcome letter waits on the Welcome page after sign-up; it never names the person or the home. A printed invitation carries the welcome letter itself. Up to {{ plan.cap }} invitation emails go out a day ({{ plan.remaining }} left today).{% if plan.future %} Their access to the home starts on the transfer date.{% endif %}</p>
+  </section>
+  <section class="card" data-testid="transfer-tell"><h2>Telling the previous owners</h2>
+    {% if plan.sellers %}<label class="choice"><input type="checkbox" name="tell" value="1" checked data-testid="transfer-tell-box"> Tell the previous owners</label>
+    <ul class="list">{% for s in plan.sellers %}<li><div class="todo-icon">{% icon "user" %}</div><div class="grow"><div class="title">{{ s.name }}</div><div class="small" data-testid="transfer-seller-how">{{ s.text }}.</div></div></li>{% endfor %}</ul>
+    <p class="small muted">A short notice with a thank-you: their portal access ends on {{ plan.date|date:"F j, Y" }}, automatic payments have stopped, their balance on that date (a credit the board refunds, or what is still owed and how to pay it), with their settlement statement (attached to the email, or to print with the letter). The board gets a copy as board mail.</p>
+    {% if plan.agent_email %}<label class="choice"><input type="checkbox" name="agent_copy" value="1" data-testid="transfer-agent-copy"> Send the closing agent a copy ({{ plan.agent_name|default:"closing agent" }}, {{ plan.agent_email }})</label>
+    <p class="small muted">Off unless you tick it: the copy shares the previous owners' balance and settlement statement with the closing agent.</p>{% endif %}
+    {% else %}<p class="muted">Nobody leaves the deed.</p>{% endif %}
+  </section>
+  <div class="flow-nav">
+    <a class="btn secondary" href="{% url 'lot_transfer_owners' lot.pk %}">Back</a>
+    <button type="submit" name="action" value="cancel" class="secondary">Cancel</button>
+    <button type="submit" name="action" value="confirm" data-testid="transfer-confirm" data-confirm="Record this transfer? The previous owners lose access on the transfer date.">Confirm the transfer</button></div>
+  </form>
+  {% endif %}
+{% endblock %}
