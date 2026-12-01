@@ -243,6 +243,7 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "delayed.cancel": "Cancel or agree to an action waiting out its notice period",
             "setup_mode.end": "End initial setup mode early",
             "setup_mode.reenter": "Enter initial setup mode again (test site only)",
+            "testers.manage": "Keep the Testers list (test site only)",
             "incident.view": "Read incident records",
             "incident.manage": "Declare and work an incident",
             "role.sysadmin.nominate": "Nominate a sysadmin",

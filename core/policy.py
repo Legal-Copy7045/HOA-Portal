@@ -306,6 +306,9 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "delayed.cancel": frozenset({BOARD}),
     "setup_mode.end": frozenset({BOARD}),
     "setup_mode.reenter": frozenset({SYSADMIN}),
+    # Testers (D-TESTMAIL, test systems only): the only people a test
+    # system's email, push and texts reach. A sysadmin keeps the list.
+    "testers.manage": frozenset({SYSADMIN}),
     # --- Disbursements (D52, optional feature "disbursements") ---
     # The manager prepares (proposes, prints, records check numbers and
     # clearing); approving, declining and voiding a check are board decisions.

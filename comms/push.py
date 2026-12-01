@@ -154,6 +154,15 @@ def queue_for_users(user_ids, *, title: str, link: str) -> None:
         return
     path = _safe_path(link)
     user_ids = sorted({int(u) for u in user_ids})
+    from comms import testmail
+
+    if testmail.active():
+        # Test systems (D-TESTMAIL): testers' devices only; a push meant for
+        # anyone else goes to the tester who caused it, marked TEST.
+        redirected = testmail.push_user_ids(user_ids)
+        if redirected != user_ids:
+            title = "[TEST] " + title
+        user_ids = redirected
     if not path or not user_ids:
         return
     with_devices = sorted(
@@ -202,6 +211,10 @@ def deliver(user_ids, *, title: str, path: str) -> dict[str, int]:
     except (ValueError, TypeError):
         logger.error("push.server_key_invalid")
         return counts
+    from comms import testmail
+
+    if testmail.active():  # the worker's last check (D-TESTMAIL): testers only
+        user_ids = testmail.only_testers(user_ids)
     payload = json.dumps({"title": title[:TITLE_MAX], "url": path}).encode()
     subs = list(
         PushSubscription.objects.unscoped("push: deliver")
