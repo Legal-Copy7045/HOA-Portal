@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% load portal %}{# Transfer to new owner: the finish page (community/transfer_flow.summary). #}
+{% block title %}Transfer recorded · {{ lot.label }} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="{% url 'lot_list' %}">Homes and owners</a> / <a href="{% url 'lot_detail' lot.pk %}">{{ lot.label }}</a> / Transfer recorded</nav>
+  <div class="page-head"><div><h1>Transfer recorded</h1>
+    <p class="subtitle">{{ lot.street_address }} · {{ date|date:"F j, Y" }}</p></div></div>
+  <section class="card" data-testid="transfer-done"><h2>Done</h2>
+    <ul class="list">
+      <li><a class="title" href="{% url 'lot_detail' lot.pk %}" data-testid="done-home">{% icon "home" %} The home: {{ lot.label }}</a></li>
+      {% if account %}<li><a class="title" href="{% url 'lot_ledger' lot.pk %}" data-testid="done-account">{% icon "wallet" %} The account: {{ account.number }}</a></li>{% endif %}
+    </ul>
+  </section>
+  <section class="card" data-testid="done-buyers"><h2>New owners</h2>
+    <ul class="list">{% for b in buyers %}<li><div class="todo-icon">{% icon "user" %}</div><div class="grow"><div class="title"><a href="{% url 'person_detail' b.person.pk %}">{{ b.person.display_name }}</a></div>
+      <div class="small" data-testid="done-buyer-how">{{ b.text }}.</div>
+      {% if b.how == "email" or b.how == "queued" %}<div class="small"><a href="{{ rollout_url }}?status=waiting">See the invitation on Roll-out</a></div>{% elif b.how == "letter" %}<div class="small"><a href="{{ rollout_url }}?status=paper">Roll-out: owners with no email</a></div>{% elif b.how == "none" %}<div class="small"><a href="{% url 'person_detail' b.person.pk %}">Add their email</a></div>{% endif %}</div></li>
+    {% empty %}<li class="muted">Nobody new: the same household carries on.</li>{% endfor %}</ul>
+    {% if letter_ids and paper_on %}<form method="post" action="{% url 'rollout_letters' %}" data-testid="done-print">{% csrf_token %}{% for pid in letter_ids %}<input type="hidden" name="person" value="{{ pid }}">{% endfor %}
+      <p class="small muted">Each letter has the welcome letter, a one-time sign-up code and a QR code. It is made now and never stored; printing again replaces the code. Record it as mailed on Roll-out once posted.</p>
+      <button type="submit">{% icon "printer" %} Print the invitation letter{{ letter_ids|length|pluralize }}</button></form>{% endif %}
+  </section>
+  {% if sellers %}<section class="card" data-testid="done-sellers"><h2>Previous owners</h2>
+    <ul class="list">{% for s in sellers %}<li><div class="todo-icon">{% icon "user" %}</div><div class="grow"><div class="title"><a href="{% url 'person_detail' s.person.pk %}">{{ s.person.display_name }}</a></div><div class="small" data-testid="done-seller-how">{{ s.text }}.</div></div></li>{% endfor %}</ul>
+    {% if mailing_id %}<p><a class="btn secondary" href="{% url 'paper_mail_detail' mailing_id %}" data-testid="done-mailing">Open the letter in Paper mail</a></p>{% endif %}
+  </section>{% endif %}
+{% endblock %}

@@ -326,3 +326,135 @@ class OwnerRemoveRequestForm(forms.Form):
         if value and value > today():
             raise forms.ValidationError("The deed date cannot be in the future.")
         return value
+
+
+# --- Transfer to new owner (one guided flow, owner 2026-12-01) ----------------------
+
+
+class TransferSaleForm(TransferForm):
+    """Step 1: the transfer's date and kind and how the capital contribution
+    is settled (the same fields and rules as the home's transfer form)."""
+
+    kind = forms.ChoiceField(
+        label="What kind of transfer is it?",
+        choices=[
+            ("sale", "A sale"),
+            ("other", "Another transfer (for example to a spouse, a trust or an estate)"),
+        ],
+        widget=forms.RadioSelect,
+        initial="sale",
+    )
+
+    field_order = [
+        "transfer_date",
+        "kind",
+        "ownership_type",
+        "contribution_method",
+        "check_reference",
+        "exemption",
+        "exemption_reason",
+    ]
+
+    def __init__(self, *args, user, **kwargs):
+        super().__init__(*args, user=user, **kwargs)
+        del self.fields["new_owners"]
+        self.fields["transfer_date"].label = "Transfer date"
+        self.fields[
+            "transfer_date"
+        ].help_text = "The previous owners' access ends at the start of this day."
+        self.fields["ownership_type"].label = "How the new owners hold the home"
+        self.order_fields(self.field_order)
+
+    def clean(self):
+        data = super().clean()
+        if self.contribution_terms is not None and data.get("kind") == "other":
+            # Another transfer is an exemption the governing rules allow; a
+            # second board member approves it (unchanged contribution rules).
+            if data.get("contribution_method") != "exempt":
+                self.add_error(
+                    "contribution_method",
+                    "For a transfer that is not a sale, choose Exempt this transfer.",
+                )
+            if not data.get("exemption"):
+                self.add_error("exemption", "Choose why the transfer is exempt.")
+        return data
+
+    def stored(self) -> dict:
+        """What the flow keeps between steps (plain values)."""
+        d = self.cleaned_data
+        return {
+            "transfer_date": d["transfer_date"].isoformat(),
+            "kind": d.get("kind") or "sale",
+            "ownership_type": d.get("ownership_type") or "",
+            "contribution": self.contribution(),
+        }
+
+
+class TransferPickForm(forms.Form):
+    """Step 2: someone already in the portal."""
+
+    person = forms.ModelChoiceField(
+        label="Someone already in the portal", queryset=Person.objects.none()
+    )
+
+    def __init__(self, *args, user, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["person"].queryset = _people(user)
+
+
+class TransferNewOwnerForm(forms.Form):
+    """Step 2: a new person. Email is optional (no email: a printed
+    invitation where that is on); a postal address for anyone without one
+    (blank: the home's address); a phone, optional."""
+
+    display_name = forms.CharField(label="Full name", max_length=150)
+    email = forms.EmailField(
+        label="Email (optional)",
+        required=False,
+        help_text="Their invitation goes here. Leave blank if they don't use email.",
+    )
+    street = forms.CharField(label="Mailing address: street", max_length=200, required=False)
+    unit = forms.CharField(label="Apartment or unit (optional)", max_length=60, required=False)
+    city = forms.CharField(label="City or town", max_length=80, required=False)
+    state = forms.ChoiceField(label="State", choices=[], required=False, initial="PA")
+    zip_code = forms.CharField(label="ZIP code", max_length=10, required=False)
+
+    def __init__(self, *args, **kwargs):
+        from community.services import US_STATES
+        from core import phones
+
+        super().__init__(*args, **kwargs)
+        self.fields["state"].choices = [(s, s) for s in US_STATES]
+        self.fields["phone"] = phones.form_field("Phone (optional)", required=False)
+
+    def clean(self):
+        import re
+
+        data = super().clean()
+        street = " ".join((data.get("street") or "").split())
+        city = " ".join((data.get("city") or "").split())
+        zip_code = (data.get("zip_code") or "").strip()
+        if street or city or zip_code:
+            if not street:
+                self.add_error("street", "Enter the street address.")
+            if not city:
+                self.add_error("city", "Enter the city or town.")
+            if not re.fullmatch(r"[0-9]{5}(-?[0-9]{4})?", zip_code):
+                self.add_error("zip_code", "Enter a 5-digit ZIP code (or ZIP+4).")
+            elif len(zip_code) == 9:
+                zip_code = f"{zip_code[:5]}-{zip_code[5:]}"
+        data["street"], data["city"], data["zip_code"] = street, city, zip_code
+        return data
+
+    def stored(self) -> dict:
+        d = self.cleaned_data
+        return {
+            "name": " ".join(d["display_name"].split()),
+            "email": (d.get("email") or "").strip(),
+            "street": d.get("street") or "",
+            "unit": " ".join((d.get("unit") or "").split()),
+            "city": d.get("city") or "",
+            "state": d.get("state") or "PA",
+            "zip": d.get("zip_code") or "",
+            "phone": d.get("phone") or "",
+        }

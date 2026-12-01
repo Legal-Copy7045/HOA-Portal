@@ -841,6 +841,11 @@ def items_for(user) -> list[Item]:
         from accounts.rollout import board_items as rollout_items
 
         out.extend(rollout_items(user))
+        # Transfer to new owner (owner 2026-12-01): a new owner who could
+        # not be invited (no email, no printed letter yet).
+        from community.transfer_flow import board_items as transfer_items
+
+        out.extend(transfer_items(user))
     if can(user, "access_review.record"):
         from accounts.access_review import REVIEW_EVERY_DAYS, is_due
 

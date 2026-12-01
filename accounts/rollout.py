@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import datetime
 import secrets
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from django.conf import settings
 from django.db import transaction
@@ -351,6 +351,11 @@ class BatchResult:
     sent: int = 0
     skipped: int = 0
     capped: int = 0
+    # Who was sent, skipped or held back for another day (person ids), for
+    # callers that report per person (Transfer to new owner).
+    sent_ids: list = field(default_factory=list)
+    skipped_ids: list = field(default_factory=list)
+    capped_ids: list = field(default_factory=list)
 
 
 def send_capped(items, *, actor, request=None, reminder: bool = False) -> BatchResult:
@@ -369,8 +374,10 @@ def send_capped(items, *, actor, request=None, reminder: bool = False) -> BatchR
         lock("accounts_invitation_daily_cap", timezone.localdate().toordinal())
         left = remaining_today()
         for item in items:
+            pid = item.person_id if reminder else item.pk
             if result.sent >= left:
                 result.capped += 1
+                result.capped_ids.append(pid)
                 continue
             try:
                 if reminder:
@@ -379,8 +386,10 @@ def send_capped(items, *, actor, request=None, reminder: bool = False) -> BatchR
                     services.create_invitation(person=item, actor=actor, request=request)
             except services.InvitationError:
                 result.skipped += 1
+                result.skipped_ids.append(pid)
                 continue
             result.sent += 1
+            result.sent_ids.append(pid)
         record_event(
             "invite.batch_sent",
             actor=actor,

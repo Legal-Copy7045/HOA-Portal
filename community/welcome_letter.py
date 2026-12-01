@@ -219,16 +219,18 @@ def after_sale_enabled() -> bool:
     return bool(rule("welcome.after_sale"))
 
 
-def send_after_sale(person, lot) -> bool:
+def send_after_sale(person, lot, *, always: bool = False) -> bool:
     """Email the welcome letter (PDF attached) to a new owner who already has a
-    login, when the board switched ``welcome.after_sale`` on. Owners without a
-    login get it inside their invitation instead. Returns whether one was sent."""
+    login, when the board switched ``welcome.after_sale`` on, or ``always``
+    (Transfer to new owner, where the board ticked "Invite the new owners
+    now"). Owners without a login get it inside their invitation instead.
+    Returns whether one was sent."""
     from django.core.mail import EmailMessage
 
     from audit.models import Channel
     from audit.services import record_event
 
-    if not after_sale_enabled():
+    if not (always or after_sale_enabled()):
         return False
     user = getattr(person, "user", None)
     if user is None or not user.is_active or not user.email:
@@ -246,7 +248,11 @@ def send_after_sale(person, lot) -> bool:
         "welcome.letter_sent",
         target=person,
         channel=Channel.WORKER,
-        metadata={"person_id": person.pk, "lot_id": lot.pk, "how": "after_sale"},
+        metadata={
+            "person_id": person.pk,
+            "lot_id": lot.pk,
+            "how": "transfer" if always else "after_sale",
+        },
     )
     return True
 

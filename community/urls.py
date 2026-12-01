@@ -11,6 +11,7 @@ from community import (
     reservation_views,
     retention_views,
     setup_views,
+    transfer_views,
     vendor_review_views,
     views,
 )
@@ -237,6 +238,23 @@ urlpatterns = [
     ),
     path("lots/<int:pk>/", views.lot_detail, name="lot_detail"),
     path("lots/<int:pk>/transfer/", views.lot_transfer, name="lot_transfer"),
+    # Transfer to new owner (owner 2026-12-01): the guided steps.
+    path(
+        "lots/<int:pk>/transfer/sale/", transfer_views.lot_transfer_sale, name="lot_transfer_sale"
+    ),
+    path(
+        "lots/<int:pk>/transfer/owners/",
+        transfer_views.lot_transfer_owners,
+        name="lot_transfer_owners",
+    ),
+    path(
+        "lots/<int:pk>/transfer/review/",
+        transfer_views.lot_transfer_review,
+        name="lot_transfer_review",
+    ),
+    path(
+        "lots/<int:pk>/transfer/done/", transfer_views.lot_transfer_done, name="lot_transfer_done"
+    ),
     path("board/", views.board_home, name="board_home"),
     path("board/community/", views.community_settings, name="community_settings"),
     path("board/community/rules/", views.community_rule_save, name="community_rule_save"),

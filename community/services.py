@@ -155,13 +155,15 @@ def record_imported_contact(
     *,
     phone: str = "",
     mailing: dict | None = None,
+    via: str = "register_import",
     actor,
     request: HttpRequest | None = None,
 ) -> None:
-    """Contact details from the register import (D54) for a person the import
-    has just recorded: a phone on their Phone list, and a mailing address for
-    post when the register gives one. Never overwrites a choice the person
-    made: a mailing address is set only while they have none."""
+    """Contact details from the register import (D54), or from Transfer to
+    new owner (``via="transfer"``), for a person just recorded: a phone on
+    their Phone list, and a mailing address for post when one is given.
+    Never overwrites a choice the person made: a mailing address is set only
+    while they have none."""
     from community.models import ContactProfile
 
     _authorize(actor, "person.manage")
@@ -196,7 +198,10 @@ def record_imported_contact(
                     actor=actor,
                     request=request,
                     target=profile,
-                    metadata={"mailing": "other", "via": "register_import"},
+                    metadata={
+                        "mailing": "other",
+                        "via": "transfer" if via == "transfer" else "register_import",
+                    },
                 )
 
 
