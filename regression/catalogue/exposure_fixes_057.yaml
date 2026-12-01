@@ -1,0 +1,17 @@
+# 0.56.0 exposure review findings fixed in 0.57.0.
+- feature: "Cloudflare edge tool --check always reads each Access app's policies (with or without the email file) and reports, as a change, a policy whose decision is not allow or deny (bypass, non_identity) or an allow policy that lets in more than the named emails (everyone, an email domain, ...), on /ops/ and the dev/test hosts; policy names carrying an address are shown by number (EXP-001)"
+  since: "0.57"
+  docs: docs/claude/deployment.md
+  match: ["^unit:core/tests/test_cloudflare_edge\\.py::test_(check_reports_a_policy|without_the_email_file|apply_with_the_email_file_replaces|a_policy_named_with_an_address|unreadable_policies_are_reported)"]
+- feature: "On the test box the bucket key must not list, read (HEAD and GET of a backup-shaped name) or write (a PUT that cannot be stored even where allowed; deleted at once if a provider stores it) under backups/; an unclear answer is not a pass (EXP-002)"
+  since: "0.57"
+  docs: docs/claude/deployment.md
+  match: ["^unit:core/tests/test_keys_d136\\.py::test_(on_the_test_box_a_key_that_reads_or_writes|the_reach_probes_use_backup_shaped|an_unclear_answer_is_not_a_pass)"]
+- feature: "The server agent stamps each run and each section of its host report; a value whose step keeps failing shows as stale on System status (and fails the outbound firewall and tunnel network health checks) instead of as the server's current state; reports_since starts again after the agent was stopped (EXP-003)"
+  since: "0.57"
+  docs: docs/claude/operations.md
+  match: ["^unit:core/tests/test_host_security_rows\\.py::test_(a_value_from_a_step_that_keeps_failing|a_section_never_stamped|an_older_agent_without_stamps|all_stale_is_still_shown|the_status_page_says_stale|the_firewall_health_check_fails_on_a_stale|the_agent_stamps_every_section)"]
+- feature: "The test box's masked copy replaces the welcome letter's subject and body with the default wording; a field masked to default wording must name it (EXP-005)"
+  since: "0.57"
+  docs: docs/claude/deployment.md
+  match: ["^unit:core/tests/test_maskcopy\\.py::test_(the_welcome_letter_wording_becomes|a_default_field_needs)"]

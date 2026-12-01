@@ -82,6 +82,22 @@ def online_payments_enabled(request=None) -> bool:
     return features.enabled("online_payments", request) and config().available
 
 
+ACCEPT_CHECKS_RULE = "payments.accept_checks"
+
+
+def checks_accepted(request=None) -> bool:
+    """Whether owners are told how to pay by check (owner, 2026-12-01).
+    Rule ``payments.accept_checks``: "yes" always, "no" never, "auto" (the
+    default) only while online payments are not usable. Presentation only:
+    a check that arrives anyway is still recorded by the treasurer."""
+    value = str(rule(ACCEPT_CHECKS_RULE) or "auto").strip().lower()
+    if value == "yes":
+        return True
+    if value == "no":
+        return False
+    return not online_payments_enabled(request)
+
+
 def fee_summary() -> str:
     """The fee rule in one line for printed statements (D43): bank and
     debit free, credit cards at the configured surcharge."""

@@ -30,6 +30,7 @@ from community.rule_input import (
 from community.rules import (
     BOOL,
     CENTS,
+    DATE,
     TEXT,
     choice_values,
     citation_problem,
@@ -144,6 +145,8 @@ class RuleStepForm(djforms.Form):
                 attrs = {"inputmode": "decimal" if spec.kind == CENTS else "numeric"}
                 if spec.kind == TEXT:
                     attrs = {}
+                elif spec.kind == DATE:
+                    attrs = {"type": "date"}
                 # Greyed: the default that applies when left empty, else an
                 # example of what goes there.
                 placeholder = _default_typed(spec) or example_value(spec)

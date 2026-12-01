@@ -666,6 +666,7 @@ def late_fee_candidates(on: datetime.date | None = None) -> list[dict]:
     done = set(SpecialAssessmentLateFee.objects.values_list("installment_id", "lot_id"))
     # D76 (BUG-005): no late fee while the home keeps a payment plan that
     # suspends them, as for the monthly assessment (ledger.services).
+    from ledger import go_live
     from ledger.payment_plans import late_fee_suspended
 
     # Per account (review BUG-004, 0.44.0): a seller's plan never stops the buyer's fee.
@@ -680,6 +681,8 @@ def late_fee_candidates(on: datetime.date | None = None) -> list[dict]:
     ):
         if (c.installment_id, c.lot_id) in done or (c.lot_id, c.entry.account_id) in suspended:
             continue
+        if go_live.is_held(c.entry.posted_on, on):
+            continue  # an opening balance in the go-live grace period
         if allocation.load_book(c.lot_id).remaining(c.entry_id) <= 0:
             continue
         out.append({"charge": c, "lot": c.lot, "account_id": c.entry.account_id})

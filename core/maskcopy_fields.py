@@ -34,6 +34,8 @@ The categories (core/maskcopy.py applies them):
 * ``PASSWORD``: an unusable password (test logins are set up fresh).
 * ``JSON_TEXT``: JSON whose text values people typed: every string that is
   not a plain code becomes placeholder text; keys and numbers are kept.
+* ``DEFAULT``: free text the portal has its own wording for: replaced by that
+  default wording (``DEFAULT_VALUES``), so the test box still reads sensibly.
 """
 
 from __future__ import annotations
@@ -59,6 +61,7 @@ CLEAR = "clear"
 LAST4 = "last4"
 PASSWORD = "password"  # noqa: S105  # nosec B105 - a category name, not a password
 JSON_TEXT = "json_text"
+DEFAULT = "default"
 
 CATEGORIES = frozenset(
     {
@@ -83,8 +86,16 @@ CATEGORIES = frozenset(
         LAST4,
         PASSWORD,
         JSON_TEXT,
+        DEFAULT,
     }
 )
+
+# ``DEFAULT`` fields: (model label, field) -> (module, constant) holding the
+# portal's own wording. Read when a copy is masked, never at import.
+DEFAULT_VALUES: dict[tuple[str, str], tuple[str, str]] = {
+    ("community.WelcomeLetterVersion", "subject"): ("community.welcome_letter", "DEFAULT_SUBJECT"),
+    ("community.WelcomeLetterVersion", "body"): ("community.welcome_letter", "DEFAULT_BODY"),
+}
 
 # Tables emptied in the copy: sign-in secrets, sessions, devices, queues,
 # every Keys-and-connections credential, source addresses, and the sealed
@@ -291,8 +302,9 @@ FIELDS: dict[str, dict[str, str]] = {
     },
     "community.RegisterImportScan": {"result": K, "scanner": K},
     "community.HelpText": {"topic": K, "body": K},
-    # The board's welcome letter wording (D157): placeholders, no owner data.
-    "community.WelcomeLetterVersion": {"subject": K, "body": K},
+    # The board's welcome letter wording (D157): free text that may carry a board
+    # member's name or a contact (EXP-005, 0.56.0 review): the default wording.
+    "community.WelcomeLetterVersion": {"subject": DEFAULT, "body": DEFAULT},
     "community.HelpMark": {"kind": K, "key": K},
     # --- comms ---------------------------------------------------------------------------
     "comms.Announcement": {"title": TEXT, "body": TEXT, "audience": K},

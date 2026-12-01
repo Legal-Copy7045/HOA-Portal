@@ -182,12 +182,20 @@ def notice_text(returned: ReturnedCheck) -> tuple[str, str]:
             f"A returned-check fee of {format_cents(returned.fee.amount_cents)} was added, "
             f"under {returned.fee_citation}."
         )
+    from payments.services import checks_accepted
+
+    how = (
+        "How to pay: see your account and pay online, or send a new check as your statement "
+        "says. Please do not deposit the same check again unless your bank tells you to."
+        if checks_accepted()
+        else "How to pay: see your account and pay online. Please do not deposit the same "
+        "check again unless your bank tells you to."
+    )
     lines += [
         "",
         f"Amount now due: {format_cents(owed)}",
         "",
-        "How to pay: see your account and pay online, or send a new check as your statement "
-        "says. Please do not deposit the same check again unless your bank tells you to.",
+        how,
         f"Your account: {base}{reverse('my_account')}",
         "",
         "If you think this is a mistake, tell the board: open a request (Billing question).",

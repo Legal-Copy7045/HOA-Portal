@@ -141,11 +141,15 @@ def _body(account, *, year, month, term, owed, line, may_pay, pay_url) -> str:
     v = term.variants()
     base = settings.PORTAL_BASE_URL
     month_name = datetime.date(year, month, 1).strftime("%B %Y")
+    from ledger import go_live
+
+    grace = go_live.owner_line(account.lot_id)
     lines = [
         f"Your {month_name} {v['term']} statement for {account.lot.street_address}.",
         "",
         f"Amount due now: {format_cents(max(owed, 0))}",
         line,
+        *([grace] if grace else []),
         "",
         "See your account (sign in first):",
         base + reverse("my_account"),

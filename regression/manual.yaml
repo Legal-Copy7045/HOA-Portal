@@ -828,3 +828,11 @@
   check: "On a demo ARC request in review, one reviewer votes Approve and the page says 1 of 2 and keeps it in review; a second reviewer's Approve decides it and the letter PDF names both. Another request: two reviewers Send back for changes with comments; the owner's email (Mailpit) has only a link; the owner's page shows Changes requested with the comments and Send it again, no votes or reviewer emails; after revising and sending it again the decision due date is a full review period away. A reviewer next door sees no vote form. On a phone the vote form and the owner's panel read without sideways scrolling."
   steps: "POC demo data; sign in as two ARC reviewers in turn and as the request's owner; Mailpit for the email; a phone for the layout."
   last: ""
+- key: printed statement without checks
+  check: "With online payments on (test keys) and Accept payments by check left on Automatic, a printed statement and a printed first notice show the Pay online QR code and no 'By check' paragraph, no mailing address for checks and no tear-off remittance slip, and the page still lays out cleanly (no empty slip area); with the setting on Yes the check paragraph and the slip come back; with online payments off (Automatic) the check paragraph and the slip are printed as before."
+  steps: "POC, fictional data; board: Community settings -> Online payments -> Accept payments by check; a demo owner's statement (Owner accounts -> the home -> Statement PDF) and a first notice from Collections; print both on paper for each setting."
+  last: ""
+- key: printed statement with the go-live grace line
+  check: "With a go-live grace period recorded (first day before a demo home's opening balance was due, last day a month ahead, each with its board resolution), that home's printed statement and My account (desktop and phone) say 'No late fees on your opening balance until <last day>' with the amount; a home that owed nothing before the first day shows no such line; the Collections page shows the home as Paused: go-live grace period."
+  steps: "POC, fictional data; board: setup wizard -> Collections -> Go-live grace period dates and citation; print the demo home's statement; open My account as its owner on a phone."
+  last: ""

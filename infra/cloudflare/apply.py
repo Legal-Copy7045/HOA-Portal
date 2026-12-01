@@ -393,6 +393,46 @@ def dns_item(cf, zone_id, hosts: list[str], production: tuple[str, ...] = ()) ->
     return item
 
 
+# Include rules that name one person; anything else (everyone, an email domain, a
+# group, an IP range, a service token, ...) lets in more than the named emails.
+PERSON_RULES = {"email"}
+# Decisions that never let anyone in more widely than the allow policies do.
+SAFE_DECISIONS = {"allow", "deny"}
+
+
+def open_policies(pols) -> list[str]:
+    """Lines naming each Access policy that lets in more than the named emails:
+    a decision other than allow/deny (bypass, non_identity, ...) or an allow
+    policy with an include rule other than one email. Names only, never an address."""
+    lines = []
+    for n, pol in enumerate(pols or [], start=1):
+        if not isinstance(pol, dict):
+            continue
+        name = str(pol.get("name") or "")[:60]
+        if not name or "@" in name:  # a name may carry an address: never print one
+            name = f"#{n}"
+        decision = str(pol.get("decision") or "").lower()
+        if decision not in SAFE_DECISIONS:
+            lines.append(
+                f"policy '{name}' lets people in without the email list: {decision or '?'}"
+            )
+            continue
+        if decision != "allow":
+            continue
+        kinds = sorted(
+            {
+                key
+                for rule in (pol.get("include") or [])
+                if isinstance(rule, dict)
+                for key in rule
+                if key not in PERSON_RULES
+            }
+        )
+        if kinds:
+            lines.append(f"policy '{name}' allows more than the named emails: {', '.join(kinds)}")
+    return lines
+
+
 def access_items(cf, account_id, args, policy) -> list[Item]:
     a = policy["access"]
     items: list[Item] = []
@@ -441,17 +481,22 @@ def access_items(cf, account_id, args, policy) -> list[Item]:
         changes = []
         if app.get("session_duration") != session:
             changes.append(f"session {app.get('session_duration')} -> {session}")
+        # The policies are always read (EXP-001, 0.56.0 review): one that lets anyone
+        # but the named emails in is drift, whether or not the email list was given.
+        try:
+            pols = cf.get(f"/accounts/{account_id}/access/apps/{app['id']}/policies") or []
+        except ApiError as exc:
+            if exc.denied:
+                item.status = "unreadable"
+                return item
+            raise
+        opening = open_policies(pols)
+        changes += opening
         if emails:
-            try:
-                pols = cf.get(f"/accounts/{account_id}/access/apps/{app['id']}/policies") or []
-            except ApiError as exc:
-                if exc.denied:
-                    item.status = "unreadable"
-                    return item
-                raise
             have = sorted(
                 str((rule.get("email") or {}).get("email", "")).lower()
                 for p in pols
+                if isinstance(p, dict) and str(p.get("decision") or "allow").lower() == "allow"
                 for rule in (p.get("include") or [])
                 if isinstance(rule, dict) and rule.get("email")
             )
@@ -464,6 +509,11 @@ def access_items(cf, account_id, args, policy) -> list[Item]:
         item.lines += changes
         if needs_emails and not emails:
             item.lines.append("(the email list is kept as it is: no --access-emails-file given)")
+        if opening and not emails:
+            item.lines.append(
+                "(--apply cannot remove that policy without --access-emails-file: "
+                "give the file to replace the policies, or remove it in the dashboard)"
+            )
 
         def apply_update():
             update = {k: v for k, v in body.items() if k != "policies"} if not emails else body

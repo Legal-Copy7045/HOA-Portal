@@ -17,7 +17,7 @@
       </div>
       <div class="form-actions account-actions">
         <a class="btn secondary" href="{% url 'my_statement_pdf' a.lot.pk %}">{% icon "download" %} Download statement (PDF)</a>
-        <a class="btn secondary" href="{% url 'my_payment_slips' a.lot.pk %}" data-testid="payment-slips-link">{% icon "download" %} Payment slips for paying by check (PDF)</a>
+        {% if checks_ok %}<a class="btn secondary" href="{% url 'my_payment_slips' a.lot.pk %}" data-testid="payment-slips-link">{% icon "download" %} Payment slips for paying by check (PDF)</a>{% endif %}
       </div>
       {% url 'my_statement_pdf' a.lot.pk as period_action %}{% include "ledger/_period_statement_form.html" with action=period_action years=a.period_years prefix=a.lot.pk limit_note="It covers your own time as owner, up to today." %}
       {% if a.autopay_line %}<p class="autopay-line" data-testid="autopay-line"><span class="status tone-{{ a.autopay_line.tone }}">{{ a.autopay_line.chip }}</span> Automatic payments: {{ a.autopay_line.text }}{% if a.autopay_line.fix_url %} <a href="{{ a.autopay_line.fix_url }}">Fix it</a>{% endif %}</p>{% endif %}
@@ -47,11 +47,12 @@
       {% include "ledger/_my_plans.html" %}
       <h3>How to pay</h3>
       {% if online and a.statement.balance > 0 and a.can_pay_online %}<div class="small pay-options" data-testid="pay-options">{% for p in a.pay_options %}<div>{{ p.label }}: {% if p.fee_cents %}{{ a.statement.balance|cents }} + {{ p.fee_cents|cents }} surcharge = <strong>{{ p.total_cents|cents }}</strong>{% else %}<strong>{{ p.total_cents|cents }}</strong>{% endif %}</div>{% endfor %}<p class="muted">{{ disclosure }}</p></div>{% endif %}
-      <div class="pay-by-check" data-testid="pay-by-check">
+      {% if a.grace %}<p class="alert info" role="note" data-testid="grace-line">{% icon "info" %}<span>{{ a.grace }}</span></p>{% endif %}
+      {% if checks_ok %}<div class="pay-by-check" data-testid="pay-by-check">
         <p>{% if online %}Or pay by check. {% elif a.statement.balance > 0 %}<span data-testid="online-off-note">Online payments are not turned on here, so pay by check. </span>{% endif %}Make checks payable to <strong>{{ payable_to }}</strong>{% if remit_lines %} and mail them to:{% else %}.{% endif %}</p>
         {% if remit_lines %}<address>{% for line in remit_lines %}{{ line }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</address>{% else %}<p class="small muted">Ask the board where to send checks.{% if can_set_remit %} <a class="remit-setting" href="{% url 'setup_step' 'community' %}" data-testid="remit-setting-link">Set where owners mail checks</a>{% endif %}</p>{% endif %}
         <p class="small muted">Write your address on the check so the payment reaches the right account.</p>
-      </div>
+      </div>{% elif not online %}<p class="small muted" data-testid="ask-how-to-pay">Ask the board how to pay.</p>{% endif %}
       {% if a.account %}<p class="small muted" data-testid="account-people-link">Account number {{ a.account.number }} · <a href="{% url 'my_lot' %}#people-{{ a.lot.pk }}">People on this account</a></p>{% endif %}
     </section>
   {% endfor %}

@@ -168,15 +168,29 @@ def _host_security(states, now=None):
     states = states if isinstance(states, dict) else {}
     if not states:
         return None
+    from core import host_report
+
     now = now or timezone.now()
     long_missing = _missing_for_long(states, now)
     rows = []
     for key, label in HOST_SECURITY_SERVICES:
         if key == "livepatch":
             state, ok = _kernel_live_patching(states, now)
+            # Both halves of the row must be current (EXP-003, 0.56.0 review).
+            stale = host_report.stale_minutes(states, "pro", now) or host_report.stale_minutes(
+                states, "livepatch", now
+            )
+            if stale and ok is not None:
+                state, ok = host_report.stale_words(stale, state), False
             rows.append((label, state, ok))
             continue
         value = str(states.get(key) or "")
+        stale = host_report.stale_minutes(states, key, now) if value else None
+        if stale:
+            # The last good value of a step that keeps failing (EXP-003): never
+            # shown as the server's current state.
+            rows.append((label, host_report.stale_words(stale, value), False))
+            continue
         if not value:
             rows.append(
                 (
@@ -189,7 +203,11 @@ def _host_security(states, now=None):
             rows.append((label, "not installed", False))
         else:
             rows.append((label, value[:20], value == "active"))
-    if not any(ok is not False for label, _, ok in rows if label != "Kernel live patching"):
+    if not any(
+        ok is not False or state.startswith("stale,")
+        for label, state, ok in rows
+        if label != "Kernel live patching"
+    ):
         return None
     return rows
 

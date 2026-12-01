@@ -2431,6 +2431,7 @@ def late_fee_candidates(*, year: int, month: int, on=None) -> list[dict]:
     out = []
     # D76: no late fee while the home keeps a payment plan (rule
     # payment_plan.suspend_late_fees, fixed on each plan).
+    from ledger import go_live
     from ledger.payment_plans import late_fee_suspended
 
     # Per account (review BUG-004, 0.44.0): a seller's plan never stops the buyer's fee.
@@ -2448,6 +2449,8 @@ def late_fee_candidates(*, year: int, month: int, on=None) -> list[dict]:
                 on < late_from
                 or entry.lot_id in already
                 or (entry.lot_id, entry.account_id) in suspended
+                # The go-live grace period holds dues owed before it began.
+                or go_live.is_held(entry.posted_on, on)
             ):
                 continue
             open_cents = _allocation().state_as_of(entry.lot_id, on).open.get(entry.pk, 0)
