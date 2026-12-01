@@ -299,6 +299,17 @@ PRODUCTION_ENV = {
 }
 
 
+def _restore_settings_modules(saved):
+    """Put the settings modules back in sys.modules and as attributes of their
+    packages (an import rebinds ``core.settings.base`` on ``core.settings``,
+    which a later ``import core.settings.base as base`` would read)."""
+    sys.modules.update(saved)
+    for name, module in saved.items():
+        parent, _, child = name.rpartition(".")
+        if parent in sys.modules:
+            setattr(sys.modules[parent], child, module)
+
+
 def _load_production(**env):
     saved = {k: sys.modules.pop(k) for k in list(sys.modules) if k.startswith("core.settings.")}
     try:
@@ -307,7 +318,7 @@ def _load_production(**env):
     finally:
         for k in [k for k in sys.modules if k.startswith("core.settings.")]:
             sys.modules.pop(k)
-        sys.modules.update(saved)
+        _restore_settings_modules(saved)
 
 
 @pytest.mark.parametrize("seed", ["true", "false"])
@@ -372,7 +383,7 @@ def test_local_development_keeps_the_normal_backend():
     finally:
         for k in [k for k in sys.modules if k.startswith("core.settings.")]:
             sys.modules.pop(k)
-        sys.modules.update(saved)
+        _restore_settings_modules(saved)
     assert module.SEED_DEMO_ALLOWED
     assert module.EMAIL_BACKEND == "core.email.RedirectingBackend"
     assert testmail.MIDDLEWARE not in module.MIDDLEWARE
