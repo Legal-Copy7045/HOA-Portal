@@ -98,14 +98,25 @@ def _live():
     return AssessmentRate.objects.filter(cancellation__isnull=True)
 
 
+def _live_rows() -> list[AssessmentRate]:
+    """Every live schedule row, newest first, read once per page (0.56.0: My
+    account asked once per upcoming month). Community-wide, the same for
+    everyone; a write in the page drops it (core.request_cache)."""
+    from core import request_cache
+
+    return request_cache.remember(
+        "dues.live_rows",
+        lambda: list(_live().order_by("-effective_month", "-created_at", "-id")),
+    )
+
+
 def rate_for(year: int, month: int) -> AssessmentRate | None:
     """The schedule row in effect for the month, or None before the first."""
-    return (
-        _live()
-        .filter(effective_month__lte=datetime.date(year, month, 1))
-        .order_by("-effective_month", "-created_at", "-id")
-        .first()
-    )
+    month_start = datetime.date(year, month, 1)
+    for row in _live_rows():
+        if row.effective_month <= month_start:
+            return row
+    return None
 
 
 def amount_with_citation(year: int, month: int) -> tuple[int | None, str]:

@@ -292,6 +292,30 @@ GUIDES: dict[str, Guide] = {
         "Not set by the Act.",
         "30 days to appeal to the board: Declaration §9.6 or ARC guidelines.",
     ),
+    "arc.approvals_required": Guide(
+        DECLARATION,
+        "Not set by the Act. Who decides architectural requests, and how many must agree, "
+        "comes from the Declaration and the committee's charter.",
+        "2 committee members must agree: ARC charter §3 (Board resolution).",
+    ),
+    "arc.appeal_approvals_required": Guide(
+        DECLARATION,
+        "Not set by the Act. Appeals go to the board as the Declaration or Bylaws provide; "
+        "board members who took part in the original decision do not decide the appeal.",
+        "2 board members who took no part: Declaration §9.5.",
+    ),
+    "arc.clock_on_resubmission": Guide(
+        BOARD,
+        "Not covered by the Act. The review period is the Declaration's; whether a revised "
+        "request starts a new period is the board's reading of it, recorded with a citation.",
+        "Restarts: a revised request is a new application (Board resolution).",
+    ),
+    "arc.resubmit_days": Guide(
+        BOARD,
+        "Not covered by the Act. A request sent back and not revised is closed as withdrawn, "
+        "never denied; the owner may apply again.",
+        "90 days to resubmit (ARC guidelines).",
+    ),
     "arc.signoff_auto_confirm": Guide(
         BOARD,
         "Not covered by the Act. Neighbor acknowledgements are information for the reviewers; the "
@@ -1317,4 +1341,27 @@ GUIDES["print_mail.provider"] = Guide(
     "Not covered by the Act. Which print-and-mail service sends the association's letters; the "
     "official notice rules (who gets paper, certified mail) are the same whichever is used.",
     "PostGrid: Board decision comparing the services, December 2026.",
+)
+
+# D158 (owner, 2026-12-01): board offices' duties, as the Bylaws record them.
+GROUP_NOTES["Board offices"] = (
+    "The Act leaves officers and their duties to the Bylaws (68 Pa.C.S. § 5303 for the board's "
+    "powers). Record each office's duties as the Bylaws word them, with the article. They are "
+    "shown on Who can do what for information only: every board member has the same powers "
+    "in the portal."
+)
+for _office in ("president", "vice_president", "treasurer", "secretary"):
+    GUIDES[f"office.{_office}_duties"] = Guide(
+        BYLAWS,
+        "Not set by the Act: officers and their duties come from the Bylaws (the officers "
+        "article). Shown for information; it changes no one's powers in the portal.",
+        "No default: copy the Bylaws' words, citing the article.",
+    )
+
+# D157 (owner, 2026-12-01): the welcome letter after a sale.
+GUIDES["welcome.after_sale"] = Guide(
+    BOARD,
+    "Not covered by the Act. A courtesy to a new owner; the resale certificate (§ 5407) is "
+    "the seller's statutory duty, not this letter.",
+    "Off: the board turns it on by resolution if it wants every new owner welcomed by email.",
 )

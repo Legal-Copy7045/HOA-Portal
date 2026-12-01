@@ -182,6 +182,7 @@ _TONES = {
         "input",  # server task: approved, waiting for the sysadmin (D136)
         "invited",  # vendor onboarding (D79)
         "approved_pending_permit",  # ARC: waiting for the township permit (D119)
+        "changes_requested",  # ARC: sent back to the owner (owner 2026-12-01)
         "permit_review",  # ARC: the permit is being checked (D119)
         "facts",  # President's letter (D128)
         "drafting",

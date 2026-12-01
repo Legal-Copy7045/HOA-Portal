@@ -16,6 +16,7 @@ from community import checklist
 from community import help as helpdocs
 from community.terms import term_text
 from core import features, policy
+from core.scoping import system_access
 
 
 def _topic_cards(request) -> list[dict]:
@@ -125,9 +126,35 @@ def welcome(request):
             "owner": bool(roles.groups & policy.ACCOUNT_VIEWERS),
             "tenant": policy.TENANT in roles.groups and not roles.groups & policy.ACCOUNT_VIEWERS,
             "board": policy.BOARD in roles.groups,
+            "welcome_letter": _own_welcome_letter(request.user),
             **_ask_context(request),
         },
     )
+
+
+def _own_welcome_letter(user) -> dict | None:
+    """The board's welcome letter (D157) for the signed-in owner's own first
+    home: an owner of record only, never another person's home."""
+    from community import welcome_letter
+    from community.models import Ownership, Person
+
+    if not policy.roles_for(user).groups & policy.ACCOUNT_VIEWERS:
+        return None
+    with system_access("welcome letter for the signed-in owner"):
+        person = Person.objects.filter(user=user).first()
+        own = (
+            Ownership.objects.active()
+            .filter(person=person)
+            .select_related("lot")
+            .order_by("start_date", "pk")
+            .first()
+            if person
+            else None
+        )
+    if own is None:
+        return None
+    subject, paras = welcome_letter.rendered(person, own.lot)
+    return {"subject": subject, "paragraphs": paras}
 
 
 def _refuse_switched_sysadmin(request):

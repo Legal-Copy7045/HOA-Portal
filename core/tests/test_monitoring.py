@@ -179,7 +179,7 @@ def test_status_page_shows_host_security(client):
     status.host_security = {
         "falco": "active",
         "auditd": "active",
-        "updates": "active",
+        "updates": "<b>x</b>",
         "integrity": "active",
         "alerts": "failed",
         "livepatch": "<b>x</b>",
@@ -249,7 +249,8 @@ def test_status_page_names_failed_job_kinds_but_not_their_arguments(client):
         host_security=dict.fromkeys(
             ("falco", "auditd", "updates", "integrity", "alerts", "livepatch", "egress"),
             "active",
-        ),
+        )
+        | {"pro": "attached", "livepatch_state": "enabled"},
     )
     page = client.get(reverse("system_status")).content.decode()
     assert "Failed: send_digest (1)" in page

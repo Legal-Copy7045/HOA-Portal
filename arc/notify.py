@@ -121,3 +121,35 @@ def late_acknowledgement(req) -> None:
     from comms import threads
 
     threads.notify_staff("arc", req)
+
+
+def notify_changes_requested(req) -> None:
+    """Owner 2026-12-01: the committee sent the request back for changes.
+    The applicant is emailed after commit (a link only; the comments are on
+    the request page), and the owner side's thread is told."""
+    from django.db import transaction
+
+    transaction.on_commit(lambda: send_changes_requested_email(req.pk))
+
+
+def send_changes_requested_email(request_id: int) -> int:
+    from arc.models import ArcRequest
+    from core.text import single_line
+
+    with system_access("ARC changes requested email"):
+        req = ArcRequest.objects.filter(pk=request_id).select_related("applicant").first()
+        if req is None:
+            return 0
+        addresses = _addresses(req.applicant)
+    link = settings.PORTAL_BASE_URL + reverse("arc_detail", args=[req.pk])
+    subject = f"[{short_name()}] Changes requested on your architectural request"
+    body = (
+        "The architectural committee has asked for changes to your request "
+        f'"{single_line(req.title)}". '
+        "Sign in to read their comments, revise the request and resubmit it:\n"
+        f"{link}\n\nThe review clock is paused until you resubmit.\n\n-- \n{settings.SITE_NAME}"
+    )
+    sent = 0
+    for address in addresses:
+        sent += send_mail(subject, body, None, [address])
+    return sent

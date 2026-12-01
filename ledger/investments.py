@@ -206,9 +206,18 @@ def total(fund: str, as_of: datetime.date | None = None) -> int:
 
 
 def holdings():
+    """Every holding, read once per page (0.56.0: the Finance overview and My
+    items each asked); a write in the page drops it."""
+    from core import request_cache
+
     return list(
-        Investment.objects.select_related("connection", "rolled_from", "recorded_by").order_by(
-            "fund", "matures_on", "purchased_on", "id"
+        request_cache.remember(
+            "investments.holdings",
+            lambda: list(
+                Investment.objects.select_related(
+                    "connection", "rolled_from", "recorded_by"
+                ).order_by("fund", "matures_on", "purchased_on", "id")
+            ),
         )
     )
 

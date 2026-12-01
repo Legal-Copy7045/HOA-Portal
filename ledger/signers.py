@@ -64,7 +64,15 @@ class Signer:
 
 
 def accounts() -> list[BankConnection]:
-    return list(BankConnection.objects.order_by("display_name", "id"))
+    from core import request_cache
+
+    # Read once per page (0.56.0): the dashboard, My items and the Finance
+    # overview each asked. The same for everyone; a write drops it.
+    return list(
+        request_cache.remember(
+            "signers.accounts", lambda: list(BankConnection.objects.order_by("display_name", "id"))
+        )
+    )
 
 
 def _newest(events) -> dict[tuple[int, int], BankSignerEvent]:
@@ -75,18 +83,35 @@ def _newest(events) -> dict[tuple[int, int], BankSignerEvent]:
 
 
 def _board_ids(on: datetime.date | None = None) -> set[int]:
-    with system_access("bank signers: board seats"):
-        return set(BoardSeat.objects.active(on).values_list("person_id", flat=True))
+    def read() -> set[int]:
+        with system_access("bank signers: board seats"):
+            return set(BoardSeat.objects.active(on).values_list("person_id", flat=True))
+
+    if on is not None:
+        return read()
+    from core import request_cache
+
+    return set(request_cache.remember("signers.board_ids", read))
 
 
 def current(connection_id: int | None = None) -> dict[int, list[Signer]]:
-    """Connection id -> its current signers (name order)."""
+    """Connection id -> its current signers (name order), read once per page
+    (0.56.0); each caller gets its own copy of the lists."""
+    from core import request_cache
+
+    cached = request_cache.remember(
+        f"signers.current:{connection_id}", lambda: _read_current(connection_id)
+    )
+    return {conn_id: list(rows) for conn_id, rows in cached.items()}
+
+
+def _read_current(connection_id: int | None) -> dict[int, list[Signer]]:
     with system_access("bank signers register"):
         qs = BankSignerEvent.objects.select_related("person", "resolution")
         if connection_id is not None:
             qs = qs.filter(connection_id=connection_id)
         newest = _newest(qs.order_by("on", "created_at", "id"))
-        board = _board_ids()
+        board = _board_ids() if newest else set()
         out: dict[int, list[Signer]] = {}
         for (conn_id, person_id), e in newest.items():
             if e.change == SignerChange.ADDED:
@@ -243,10 +268,13 @@ def remove(
 
 def off_board_signers() -> list[tuple[BankConnection, Signer]]:
     """Signers whose board seat has ended: the bank still lets them sign."""
+    signers = current()
+    if not any(not s.on_board for rows in signers.values() for s in rows):
+        return []  # no query for the accounts when nobody has left (0.56.0)
     conns = {c.pk: c for c in accounts()}
     out = []
-    for conn_id, signers in current().items():
-        for s in signers:
+    for conn_id, rows in signers.items():
+        for s in rows:
             if not s.on_board and conn_id in conns:
                 out.append((conns[conn_id], s))
     return out

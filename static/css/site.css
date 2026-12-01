@@ -1088,7 +1088,7 @@ details.more-items > summary { display: inline-flex; align-items: center; min-he
    as their words, the side you are on filled, each count beside its word. The same pill sits in
    the sidebar (desktop) and, compact, in the phone's top bar; the sidebar copy is hidden on a
    phone so each screen has one switch. Segments stay 40 px tall (the walkthrough's tap check). */
-.mode-switch { display: flex; gap: 2px; width: max-content; max-width: calc(100% - 1.8rem); margin: 0 .9rem .8rem; padding: 3px; border-radius: 99px; background: rgba(255, 255, 255, .1); }
+.mode-switch { display: flex; gap: 2px; width: max-content; max-width: calc(100% - 1.8rem); margin: 0 auto .8rem; padding: 3px; border-radius: 99px; background: rgba(255, 255, 255, .1); }
 .mode-seg { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; min-width: 40px; min-height: 40px; padding: 0 .75rem; border: 0; border-radius: 99px; background: transparent; color: #dbe9e1; font: inherit; font-weight: 700; font-size: .82rem; line-height: 1.2; white-space: nowrap; cursor: pointer; width: auto; margin: 0; }
 .mode-seg:focus-visible { outline: 3px solid #f2c14e; outline-offset: 1px; }
 .mode-seg.active.mode-seg-home { background: var(--green-600); color: #fff; }
@@ -1096,8 +1096,9 @@ details.more-items > summary { display: inline-flex; align-items: center; min-he
 .mode-seg .badge-count { margin: 0; background: #f2c14e; color: #3a2a00; font-size: .7rem; font-weight: 700; padding: 0 .38rem; border-radius: 99px; line-height: 1.5; }
 .mode-switch-compact { display: none; flex: none; margin: 0 0 0 auto; max-width: none; }
 .mode-switch-compact .mode-seg { padding: 0 .55rem; font-size: .78rem; gap: .25rem; }
+/* Phone: the compact pill in the top bar, and the full pill stays in the slide-out menu too
+   (owner 2026-12-01: the switch belongs in the menu on every screen). */
 @media (max-width: 820px) {
-  .sidebar .mode-switch { display: none; }
   .mode-switch-compact { display: flex; }
 }
 .mode-bar { height: 4px; background: var(--board); }
@@ -1511,3 +1512,8 @@ abbr.role-tag { text-decoration: none; cursor: help; font-size: .72rem; padding:
   .finance-links { grid-template-columns: minmax(0, 1fr); }
   .finance-links .fl-text strong { white-space: normal; }
 }
+/* A checkbox alone in a table cell gets a 44 px tap area (0.55.0 walkthrough WT-029, D48). */
+label.tap-check { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin: 0; cursor: pointer; }
+/* A hub tile's count sits at the right of its title on the same line (0.55.0 walkthrough WT-020). */
+.tiles .tile strong { display: flex; align-items: baseline; gap: .35rem; }
+.tiles .tile strong > .badge-count { flex: none; margin-left: auto; white-space: nowrap; }

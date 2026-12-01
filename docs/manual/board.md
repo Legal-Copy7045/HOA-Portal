@@ -40,6 +40,10 @@ A member whose own home or matter it is abstains and is named on the record. An 
 
 **Private items (executive session).** A topic from `board.executive_session_topics`. Board-only everywhere; owners see only "Executive session" and the topic. A private decision gets a board-only number `EX-<year>-<n>`. The board may write a public outcome, which becomes a public resolution when published. Collection referrals, items about one home and owners' own-account topics are private and locked.
 
+## Architectural requests at a meeting (owner 2026-12-01)
+
+ARC requests are decided by two matching votes of committee members not recused (`arc.approvals_required`), appeals by two board members who took no part in the original decision (`arc.appeal_approvals_required`); see [arc.md](arc.md). When too few people may decide (the others are recused or took part), the request goes on the Board agenda as an item "ARC request #N" or "ARC appeal #N" for the next meeting. At the meeting, board members who are not recused vote on the request's page and give the minutes or resolution reference; the decision letter names those who agreed and the meeting. A board member never votes on their own request or appeal, or on a neighboring home's.
+
 ## Meetings
 
 **Where:** Board Mode → Board tools → **Manage calendar** (meetings live on the Calendar, D49). Owners: Vote and meetings → Calendar. With the Calendar feature off, Community → Meetings returns.
@@ -159,3 +163,5 @@ With **Features → Print and mail service** on and PostGrid's key on Keys and c
 ### Choosing the print-and-mail service
 
 **Paper mail → Print and mail service** compares printing it yourself, PostGrid and DocuPost (Click2Mail is listed for later): what each can do, how each kind of mailing's cost reaches the books, and the pros and cons. The board chooses; the manager and the auditor can read the page. With **DocuPost**, a mailing's page first asks for **Get DocuPost's price**: DocuPost quotes the exact price and the expected delivery, and **Send through DocuPost** sends it only at that price and only if the DocuPost balance covers it. When DocuPost has accepted every letter the mailing is marked, the cost DocuPost actually charged is entered as its invoice for approval, and a collection notice's cost goes on the owner's account where the board's rule allows. A letter DocuPost did not send, and a low DocuPost balance, show on My items. Sandbox Mode is switched in DocuPost itself: those letters are never mailed or billed.
+
+**Welcome letter and board offices** (0.56). Finance → Letters and certificates → **Welcome letter**: write the letter once with placeholders such as {owner_names}, {home}, {dues} and {portal_address}; each save keeps the earlier version, and **Preview as PDF** shows a sample. Printed invitations print it with the sign-up code box below, and the first emailed invitation opens with it. To email it to new owners after a sale, switch on **Email the welcome letter to a new owner who already has a login** (Notices) in Community settings (off by default). Record what the Bylaws say each office does under **Board offices** in the setup wizard's Governance step or Community settings (with the citation); Who can do what shows it. Offices add no powers. On a test system, **View as this person** also shows the requests that person filed.

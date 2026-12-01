@@ -1,4 +1,4 @@
-"""Parallel test runs (D-XDIST): the suite runs under pytest-xdist, one test
+"""Parallel test runs (D160): the suite runs under pytest-xdist, one test
 database per worker; `--shard K/N` picks the shard first and the workers share
 it; run.py's unit stage and CI use the workers. No database needed."""
 
@@ -44,7 +44,7 @@ def test_pytest_workers_overrides_the_default(monkeypatch):
 
 def test_one_worker_is_a_plain_run():
     assert run.pytest_parallel_args(1) == []
-    assert run.pytest_parallel_args(3) == ["-n", "3"]
+    assert run.pytest_parallel_args(3) == ["-n", "3", "--dist", "worksteal"]
 
 
 def _unit_stage(tmp_path, monkeypatch, workers: str | None):
@@ -98,8 +98,8 @@ def test_ci_spreads_each_shard_over_the_runner_cores():
     ci = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
     job = ci["jobs"]["test-shard"]
     run_line = " ".join(s.get("run", "") for s in job["steps"])
-    assert re.search(r"--shard \$\{\{ matrix\.shard \}\}/2 -n auto", run_line)
-    assert len(job["strategy"]["matrix"]["shard"]) == 2
+    assert re.search(r'--shard "\$SHARD" -n auto --dist worksteal', run_line)
+    assert "test_shards" in job["strategy"]["matrix"]["shard"]  # 2 on GitHub, 1 on the PC
 
 
 def test_xdist_is_a_pinned_hashed_dev_requirement():

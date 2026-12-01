@@ -442,6 +442,9 @@ def preview(*, reminder: bool = False) -> dict:
         "link": settings.PORTAL_BASE_URL + "/invite/[a personal link, made when it is sent]/",
         "expires_at": timezone.now() + ttl,
     }
+    if not reminder:
+        # The welcome letter waits on the Welcome page (D157 amended, 0.56.0).
+        context["welcome_waiting"] = True
     if reminder:
         subject = f"A reminder: your invitation to the {settings.SITE_NAME} portal"
         body = render_to_string("accounts/email/invitation_reminder.txt", context)
@@ -480,21 +483,21 @@ def stale_person_ids(days: int | None = None, now=None) -> list[int]:
     now = now or timezone.now()
     cutoff = now - datetime.timedelta(days=days if days is not None else nudge_days())
     with system_access("roll-out stale count"):
-        owners = set(Ownership.objects.active().values_list("person_id", flat=True))
+        # One query (0.56.0): the owners and the signed-up people as subqueries.
+        owners = Ownership.objects.active().values("person_id")
+        enrolled = Authenticator.objects.filter(
+            type__in=[Authenticator.Type.TOTP, Authenticator.Type.WEBAUTHN]
+        ).values("user_id")
+        signed = Person.objects.filter(user__isnull=False, user_id__in=enrolled).values("pk")
         first = (
             Invitation.objects.filter(person_id__in=owners, revoked_at__isnull=True)
+            .exclude(person_id__in=signed)
             .values("person_id")
             .annotate(first=Min("created_at"))
             .filter(first__lte=cutoff)
             .values_list("person_id", flat=True)
         )
-        enrolled = Authenticator.objects.filter(
-            type__in=[Authenticator.Type.TOTP, Authenticator.Type.WEBAUTHN]
-        ).values("user_id")
-        signed = Person.objects.filter(user__isnull=False, user_id__in=enrolled).values_list(
-            "pk", flat=True
-        )
-        return sorted(set(first) - set(signed))
+        return sorted(set(first))
 
 
 def stale_title(n: int, days: int) -> str:
@@ -641,6 +644,7 @@ def _long(value) -> str:
 
 
 def letters_pdf(letters: list[dict]) -> bytes:
+    from community import welcome_letter
     from community.models import CommunityProfile
     from community.services import postal_address
     from core import pdf
@@ -667,13 +671,15 @@ def letters_pdf(letters: list[dict]) -> bytes:
             ("normal", _long(today)),
             ("gap", ""),
             ("normal", f"Dear {pdf.plain(person.display_name)},"),
+            # The board's formal welcome letter (owner 2026-12-01, D157),
+            # then the personal sign-up code below it.
+            *welcome_letter.letter_paragraphs(person, lot),
+            ("gap", ""),
             (
                 "normal",
-                "The association has a secure online portal where owners see their home's "
-                "account, documents, notices and meetings, and apply for architectural "
-                "approval. You are invited to create your login.",
+                "You are invited to create your login to the owner portal. "
+                "Your personal sign-up code:",
             ),
-            ("normal", "Your personal sign-up code:"),
             ("big", format_code(code)),
             (
                 "normal",

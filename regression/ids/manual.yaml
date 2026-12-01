@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-208
+# highest issued: MAN-211
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -208,3 +208,6 @@ MAN-205: "budget line form left to place"
 MAN-206: "pay ahead on a phone"
 MAN-207: "postgrid test letter"
 MAN-208: "docupost sandbox letter"
+MAN-209: "arc two votes and send back"
+MAN-210: "cloudflare edge plan against the live zone"
+MAN-211: "welcome letter print"

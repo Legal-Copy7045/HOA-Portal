@@ -77,17 +77,29 @@ def _render(request, *, resident_only: bool):
             "rules": None if resident_only else role_map.extra_rules(thresholds),
             "simple": resident_only,
             "heading": "Who can do what",
+            # Every viewer, owners too, reads what each office does (D158).
+            "offices": role_map.office_duties(),
         },
     )
 
 
 @login_required
 def role_map_page(request):
-    policy.require(request.user, "rolemap.view")
-    return _render(request, resident_only=False)
+    """The old address of the full role map: one page, one address since the
+    0.55.0 walkthrough (WT-009, WT-032: both reviewers found two pages answering
+    the same question). Keeps the filters."""
+    from django.http import HttpResponseRedirect
+    from django.urls import reverse
+
+    query = request.META.get("QUERY_STRING", "")
+    return HttpResponseRedirect(reverse("who_can_do_what") + (f"?{query}" if query else ""))
 
 
 @login_required
 def who_can_do_what(request):
+    """Who can do what: the full role map for those who may read it (board,
+    manager, auditor, sysadmin), the simplified page for everyone else;
+    ``?view=simple`` shows staff what residents see."""
     policy.require(request.user, "rolemap.view_simple")
-    return _render(request, resident_only=True)
+    full = policy.can(request.user, "rolemap.view") and request.GET.get("view") != "simple"
+    return _render(request, resident_only=not full)

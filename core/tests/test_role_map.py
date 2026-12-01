@@ -155,7 +155,9 @@ def people():
 
 
 def test_role_map_access_by_role(client, people):
-    url = reverse("role_map")
+    # One page since 0.56.0 (WT-009/WT-032): the full map for staff, the
+    # simplified page for everyone else; the old address forwards.
+    url = reverse("who_can_do_what")
     assert client.get(url).status_code == 302  # signed out
     for who in ("board", "manager", "auditor", "sysadmin"):
         client.force_login(people[who])
@@ -163,23 +165,26 @@ def test_role_map_access_by_role(client, people):
         assert page.status_code == 200, who
         assert b"Approve a vendor invoice" in page.content
     client.force_login(people["owner"])
-    assert client.get(url).status_code == 403
+    page = client.get(url)
+    assert page.status_code == 200 and b"Approve a vendor invoice" not in page.content
+    old = client.get(reverse("role_map") + "?role=owner")
+    assert old.status_code == 302 and old["Location"] == url + "?role=owner"
 
 
 def test_role_map_page_content(client, people):
     community.set_rule(key="invoice.dual_approval_cents", value="250000", actor=SYSTEM)
     client.force_login(people["board"])
-    page = client.get(reverse("role_map"))
+    page = client.get(reverse("who_can_do_what"))
     html = page.content.decode()
     assert "grant nothing extra" in html
     assert "$2,500.00" in html and "not own home" in html
     assert "rm-phone" in html and "rm-matrix" in html
     # A role filter keeps only that role's actions; phone view is one role.
-    page = client.get(reverse("role_map"), {"role": "auditor", "q": "tax"})
+    page = client.get(reverse("who_can_do_what"), {"role": "auditor", "q": "tax"})
     assert b"See the tax worksheet and 1099 files" in page.content
     assert b"Switch optional features on and off" not in page.content
     # Bad filter values are ignored, not errors.
-    assert client.get(reverse("role_map"), {"role": "x", "area": "y"}).status_code == 200
+    assert client.get(reverse("who_can_do_what"), {"role": "x", "area": "y"}).status_code == 200
 
 
 def test_simplified_page_is_for_everyone_signed_in_and_shows_no_staff_only_actions(client, people):
@@ -187,7 +192,8 @@ def test_simplified_page_is_for_everyone_signed_in_and_shows_no_staff_only_actio
     assert client.get(url).status_code == 302
     for who in people:
         client.force_login(people[who])
-        page = client.get(url)
+        # Staff read the simplified page with ?view=simple (0.56.0).
+        page = client.get(url, {"view": "simple"})
         assert page.status_code == 200, who
         for hidden in (
             b"Approve a vendor invoice",

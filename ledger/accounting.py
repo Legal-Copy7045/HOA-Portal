@@ -797,7 +797,14 @@ def export_csv(start, end, *, actor, request=None) -> bytes:
 def _deposited_ids() -> set[int]:
     """Payments in a (non-voided) deposit. A payment moved to another
     ownership account (D34-fixmoney-1) is the same check: its copy counts as
-    deposited when the original was."""
+    deposited when the original was. Read once per page (0.56.0); each caller
+    gets its own copy."""
+    from core import request_cache
+
+    return set(request_cache.remember("accounting.deposited_ids", _read_deposited_ids))
+
+
+def _read_deposited_ids() -> set[int]:
     with system_access("deposited payments"):
         deposited = set(
             DepositItem.objects.values("entry_id")
@@ -955,7 +962,15 @@ def _payouts(since, as_of) -> list[PayoutItem]:
 
 def book_balance(as_of: datetime.date) -> int:
     """Opening cash + deposits + Stripe payouts - vendor payments - bounced
-    deposited payments, through ``as_of``."""
+    deposited payments, through ``as_of``. Once per page and date (0.56.0)."""
+    from core import request_cache
+
+    return request_cache.remember(
+        f"accounting.book_balance:{as_of.isoformat()}", lambda: _read_book_balance(as_of)
+    )
+
+
+def _read_book_balance(as_of: datetime.date) -> int:
     from operations.models import InvoicePayment
 
     setup = AccountingSetup.get()

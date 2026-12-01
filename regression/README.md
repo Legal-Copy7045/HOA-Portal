@@ -37,7 +37,12 @@ python3 regression/run.py manual KEY pass|fail --note "..."    # manual-log.yaml
 Each stage prints one line (counts) and its failing checks; full output goes to
 `out/logs/`. Read the summary, and a log only when a failure needs it.
 
-## When a full check is due (D91, amended 2026-11-28)
+## When a full check is due (D91, amended 2026-11-28 and 2026-12-01, D159)
+
+Since 2026-12-01: weekly and on major releases; the every-5-releases rule is off (`every_releases: 0`); a security or
+accounting change (rule 3) needs a security review on its version instead (`run.py brief`, the three security
+reviewers, `run.py log --security-review`), or a full check on it.
+
 
 A release (`VERSION` without its `v<VERSION>` tag) needs a full check first,
 `/full-check` and then `python3 regression/run.py log --full-check`, when any
@@ -158,7 +163,7 @@ databases), and Node with Playwright and Chromium for the page stage
 
 Stages run side by side in three lanes: ci, unit (one pytest spread over
 pytest-xdist workers, cores - 1 or `PYTEST_WORKERS`, each with its own test
-database, D-XDIST) and page (plus the walkthrough as a fourth lane with `--with-walkthrough`).
+database, D160) and page (plus the walkthrough as a fourth lane with `--with-walkthrough`).
 Live runs last and only when asked. A run takes about 4-6 minutes on four
 cores.
 

@@ -200,6 +200,11 @@ _SPECS = [
         "person_ids",
     ),
     _spec("invite.letters_mailed", "Printed invitation letters recorded as mailed", "count"),
+    # The formal welcome letter (owner 2026-12-01, D157).
+    _spec("welcome.letter_saved", "Welcome letter wording saved"),
+    _spec(
+        "welcome.letter_sent", "Welcome letter emailed to a new owner", "person_id", "lot_id", "how"
+    ),
     _spec(
         "invite.code_refused",
         "Sign-up code or email check refused",
@@ -638,6 +643,8 @@ _SPECS = [
     _spec("arc.created", "ARC request started", "lot_id"),
     _spec("arc.affected_lots_set", "ARC affected homes recorded", "count", "added", "removed"),
     _spec("arc.position_recorded", "ARC reviewer position recorded"),
+    _spec("arc.decision_vote", "ARC decision vote recorded", "stage", "outcome", "round"),
+    _spec("arc.referred_to_meeting", "ARC request referred to the next board meeting", "stage"),
     _spec("arc.letter_downloaded", "ARC decision letter downloaded"),
     _spec("violation.reported", "Violation reported", "lot_id", "category"),
     _spec("violation.letter_downloaded", "Violation notice downloaded"),

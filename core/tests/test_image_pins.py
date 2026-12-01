@@ -235,7 +235,8 @@ def test_ci_is_economical():
     assert triggers["push"] == {"branches": ["main"]}
     assert triggers["schedule"] == [{"cron": "17 3 * * 0"}]  # Sunday 03:17 UTC
     jobs = ci["jobs"]
-    assert "draft" in jobs["changes"]["if"] and "draft" in jobs["ci-result"]["if"]
+    assert "draft" in jobs["changes"]["if"] and jobs["ci-result"]["if"] == "always()"
+    # ci-result runs on a draft and fails there (0.56.0): a skipped required check counts as passed.
     # Every other job waits for "changes", so a draft (changes skipped) runs nothing.
     for name, job in jobs.items():
         if name not in ("changes", "ci-result"):
@@ -248,7 +249,11 @@ def test_ci_is_economical():
         assert jobs[name]["if"] == f"needs.changes.outputs.{group} == 'true'", name
     assert "needs.changes.outputs.lockfiles" in jobs["audit"]["if"]
     assert jobs["release"]["if"] == "needs.changes.outputs.release == 'true'"
-    assert len(jobs["test-shard"]["strategy"]["matrix"]["shard"]) == 2
+    # At most two shards: two on GitHub's runners, one job on the owner's PC (D160).
+    from core.tests.test_ci_local_runner import where
+
+    assert len(where(own_branch=False, local_runner="")["test_shards"]) == 2
+    assert len(where(own_branch=True, local_runner="")["test_shards"]) == 1
     builds = [
         n for n, j in jobs.items() for s in j.get("steps", []) if "docker build" in s.get("run", "")
     ]

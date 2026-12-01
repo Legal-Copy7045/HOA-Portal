@@ -290,6 +290,11 @@ def send_invitation_email(invitation_id: int, reminder: bool = False) -> bool:
         else:
             subject = f"Your invitation to the {settings.SITE_NAME} portal"
             template = "accounts/email/invitation.txt"
+            # The board's welcome letter is not in the email (D157 amended, 0.56.0):
+            # an invitation email names no person, home or board member, since it may
+            # reach a mailbox the owner no longer reads (security review, invitations).
+            # The letter waits on the Welcome page after sign-up, and in a printed invitation.
+            context["welcome_waiting"] = True
         send_mail(
             subject=subject,
             message=render_to_string(template, context),

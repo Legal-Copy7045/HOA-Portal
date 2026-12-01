@@ -3,7 +3,7 @@
 -c base.txt
 pytest
 pytest-django
-# Parallel test runs (D-XDIST): one test database per worker.
+# Parallel test runs (D160): one test database per worker.
 pytest-xdist
 pytest-cov
 factory-boy

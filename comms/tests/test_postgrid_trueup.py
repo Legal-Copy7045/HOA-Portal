@@ -239,3 +239,30 @@ def test_a_correction_waits_until_its_journal_entry_is_refused(w, settings):  # 
     trueup.reverse(first, reason="Wrong total", actor=w["board"])
     again = trueup.record(month=_this_month(), bill_cents=90, actor=w["board"])
     assert again.journal_entry is not None and again.journal_entry != first.journal_entry
+
+
+def test_a_correction_works_once_its_approved_entry_is_reversed(w, settings):  # noqa: F811
+    # BUG-002 (0.56.0 review): an approved entry kept outcome "approved" for
+    # good, so the true-up could never be corrected even after the reversal.
+    from ledger.books import adjustments
+
+    _books(w)
+    _sent(w, settings)
+    first = trueup.record(month=_this_month(), bill_cents=100, actor=w["board"])
+    entry = first.journal_entry
+    adjustments.approve(entry, actor=w["board2"])
+    with pytest.raises(trueup.TrueUpError, match="Refuse its adjusting journal entry"):
+        trueup.reverse(first, reason="Wrong total", actor=w["board"])
+    reversal = adjustments.reverse(
+        entry, entry_on=entry.entry_on, reason="Wrong total", actor=w["board"]
+    )
+    # The reversal waits for a second member: the entry still stands.
+    with pytest.raises(trueup.TrueUpError, match="Refuse its adjusting journal entry"):
+        trueup.reverse(first, reason="Wrong total", actor=w["board"])
+    adjustments.approve(reversal, actor=w["board2"])
+    trueup.reverse(first, reason="Wrong total", actor=w["board"])
+    again = trueup.record(month=_this_month(), bill_cents=90, actor=w["board"])
+    assert again.journal_entry is not None and again.journal_entry != entry
+    # Nothing was edited: the original entry is still approved.
+    entry.refresh_from_db()
+    assert adjustments.status(entry) == "approved"

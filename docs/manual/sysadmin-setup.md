@@ -846,3 +846,53 @@ Work through it with the board before real owners, real data or live payments.
 - [ ] Stripe's own payment receipts off (the portal sends receipts).
 
 **Before the first real vote:** the deployed version is current (System status → Version) and the board has tested a secret ballot on a test portal.
+
+## Cloudflare edge: the token and the checklist
+
+The portal is reached only through Cloudflare. Whoever manages the Cloudflare account keeps its edge settings in line with the portal's plan (D156). They need an API token (Cloudflare dashboard → My Profile → API Tokens → Create Token → Custom token) limited to the association's zone and account, with these permissions:
+
+| Permission | Why |
+|---|---|
+| Zone → Zone: Read | find the zone |
+| Zone → Zone Settings: Edit | HTTPS, TLS, security level |
+| Zone → DNS: Edit | turn on DNSSEC (DNS records themselves are only read) |
+| Zone → Zone WAF: Edit | the managed ruleset, the custom rules and the rate limit |
+| Zone → Cache Rules: Edit | never cache the portal's pages |
+| Zone → Single Redirect: Edit | send www to the apex (older tokens call it Dynamic URL Redirects) |
+| Account → Cloudflare Tunnel: Edit | deployment day only: add the portal's hostnames to the production tunnel |
+| Account → Access: Apps and Policies: Edit | Access on the dev host and on the operations area |
+
+Checklist:
+
+1. Run the plan without changing anything and read it: every line says OK, CHANGE, CAN'T READ (with the permission missing), NOTE or NEEDS.
+2. Write the board members' and sysadmins' sign-in addresses, one a line, in a file kept off the repository (it controls who may open the operations area).
+3. Run it again with the apply option; it stops at the first error and says what was already done.
+4. If DNSSEC was turned on, add the DS record it prints at the domain's registrar.
+5. Run it in check mode now and then (or monthly): it reports any setting that has drifted.
+
+The portal lives on the domain itself, `oakcreekhoa.com`, and `www.oakcreekhoa.com` sends visitors there. Run the plan with the domain as the portal host and `www.oakcreekhoa.com` as an alias host. Deployment day, once the production server is installed and its tunnel is connected:
+
+1. Set the server's portal address to `https://oakcreekhoa.com` (allowed host and trusted origin the same).
+2. Run the plan in cutover mode with the production tunnel's name and a check address on a hostname that tunnel already serves (the portal's health page). Read what it will change: the two public hostnames it adds to the tunnel and the records it replaces. It refuses if the tunnel is not connected or the portal does not answer.
+3. Run it again with the apply option. It first saves a rollback file (keep it safe; it lists the old records), then makes the changes. From then on the domain and www show the portal, the old website stops being served, and email is not affected.
+4. If anything is wrong, run the plan with that rollback file and the apply option: it puts the old records and the tunnel's hostnames back. The test portal stays on `portal-dev.oakcreekhoa.com`.
+
+The portal's own sign-in, second factors and permissions apply as always; Cloudflare is an extra lock in front, never a replacement.
+
+## CI on your PC: the self-hosted test runner (D160)
+
+This is for the person who keeps the portal's code (the repository owner), not for running the portal. The test job of the repository's checks runs on your Windows PC, inside WSL (Ubuntu 24.04), through a GitHub Actions self-hosted runner with the label `hoa-local`. It runs the whole suite as one job spread over every core, instead of two halves on GitHub's smaller machines, and uses none of the repository's Actions minutes.
+
+**What runs there.** Pull requests from branches of this repository, the weekly full run (Sundays 03:17 UTC) and runs started by hand. Never a pull request from a fork, and never one from Dependabot (new package versions are tried on GitHub's machines, not on your PC). Everything else (lint, the image scan, the page crawl, the secret scans, the final `ci-result`) stays on GitHub.
+
+**The off-switch.** In the repository on GitHub: Settings → Secrets and variables → Actions → Variables → New repository variable, name `LOCAL_RUNNER`, value `off`. From the next run on (re-run a check to use it now) the tests go back to GitHub's runners in two shards. Delete the variable, or set it to anything else, to use the PC again. Use it when the PC will be off or busy: while the runner is not connected, a test job waits in the queue (GitHub cancels it after a day and `ci-result` then fails).
+
+**One setting you must have.** The repository is public, and a fork's pull request runs its own copy of the workflow file, so the rule "never a fork" in the workflow is not enough on its own. Settings → Actions → General → "Approval for running fork pull request workflows from contributors" → **Require approval for all external contributors**. Then nothing from outside runs anywhere until you have read it and approved it.
+
+**Installing the runner in WSL.**
+
+1. Put the runner in your WSL home, for example `~/actions-runner`, not under `/mnt/c` (the Windows drive is many times slower for the thousands of small files a test run reads and writes; the first trial ran from the Windows folder and took 21 minutes).
+2. Give it a WSL user of its own that has no copy of your personal files; it needs Docker (Docker Engine in WSL, or Docker Desktop with WSL integration on) and membership of the `docker` group.
+3. Install what the tests use, so none of them is skipped on your PC that would run on GitHub: `sudo apt-get install -y git curl postgresql-client shellcheck nodejs gnupg openssl util-linux coreutils python3`. Python 3.13 itself comes from the workflow (setup-python).
+4. Recommended: in the runner folder's `.env` file add `AGENT_TOOLSDIRECTORY=/opt/hostedtoolcache` (create that folder, owned by the runner's user) before the first run. setup-python's Python is built for that folder; elsewhere it starts only with the library path the workflow sets for it. The tests no longer depend on this (they pass the library path on to the scripts they run), but other tools may.
+5. Register the runner for this repository (Settings → Actions → Runners → New self-hosted runner, Linux x64) with the extra label `hoa-local`, and run it as a service so it starts with WSL. Only one runner with that label: the job's database listens on `127.0.0.1:55432` (never on your network, and not 5432, so a Postgres of your own is left alone).

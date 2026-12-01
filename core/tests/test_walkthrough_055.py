@@ -20,7 +20,7 @@ pytestmark = pytest.mark.django_db
 
 def test_the_role_map_is_headed_who_can_do_what_for_staff(client):
     client.force_login(make_member(board=True))
-    page = client.get(reverse("role_map")).content.decode()
+    page = client.get(reverse("who_can_do_what")).content.decode()
     assert "<h1>Who can do what</h1>" in page
     assert "Role map" not in page
 

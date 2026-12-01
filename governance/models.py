@@ -181,6 +181,13 @@ class RecordsRequest(ScopedModel):
     scope_person_path = "requester"
     conflict_noun = "records request"  # own matters (D65)
 
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        """The requester's own (in "View as a person", the previewed
+        person's, never the viewer's)."""
+        filer = roles.filer_person_id
+        return queryset.filter(requester_id=filer) if filer else queryset.none()
+
     class Meta:
         ordering = ["-submitted_at"]
 

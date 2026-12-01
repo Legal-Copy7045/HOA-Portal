@@ -27,6 +27,10 @@ def w():
         ("arc.review_days", "45", "Declaration §9.3"),
         ("arc.appeal_days", "30", "Declaration §9.5"),
         ("arc.deemed_approval", "true", "Declaration §9.4"),
+        # These tests are about the other steps: one vote decides here. The
+        # two-vote rule (owner 2026-12-01) is in test_two_votes_send_back.py.
+        ("arc.approvals_required", "1", "Declaration §9.3"),
+        ("arc.appeal_approvals_required", "1", "Declaration §9.5"),
     ):
         community.set_rule(key=key, value=value, citation=cite, actor=board)
     return {

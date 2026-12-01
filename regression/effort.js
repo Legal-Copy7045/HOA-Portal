@@ -81,7 +81,7 @@ const TASKS = {
     // The pass before this one (desktop) already approved the first; take the next.
     const links = page.locator('main a[href^="/finance/invoices/"]');
     await t.click(links.nth(Math.min(ctx.round, (await links.count()) - 1)));
-    await t.click(page.getByRole('button', { name: 'Approve for the board' }));
+    await t.click(page.getByRole('button', { name: /^Approve( for the board)?$/ }));
     return shows(page, /Approved|approvals? recorded|1 of \d+ approval|Your approval/i, 'no approval shown');
   },
   async decide_arc(t, page, ctx) {

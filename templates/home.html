@@ -19,7 +19,8 @@
   {% if user|can:"history.view_own" and not o and not s %}
     <section class="card"><h2>Your records</h2>
       <p class="muted">You no longer own a home here, so your login is read-only. You can still see your own account statements and requests from your time as an owner.</p>
-      <a class="btn" href="{% url 'my_history' %}">{% icon "clock" %} View my history</a></section>
+      <a class="btn" href="{% url 'my_history' %}">{% icon "clock" %} View my history</a>
+      <p class="small" data-testid="former-owner-contact">Questions about your time as an owner? {% if association_contact %}Contact the association: {{ association_contact }}.{% else %}Contact the association's board or manager.{% endif %}</p></section>
   {% endif %}
 
   {% if dash.system %}{% with sys=dash.system %}

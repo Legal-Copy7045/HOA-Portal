@@ -19,6 +19,8 @@ from pathlib import Path
 
 import pytest
 
+from core.tests.script_env import script_env
+
 POC = Path("infra/poc")
 BASH = shutil.which("bash")
 needs_bash = pytest.mark.skipif(BASH is None, reason="bash not installed")
@@ -111,15 +113,17 @@ def _seal(pem: str, text: str) -> str:
 
 def _run(vm, claim, **extra):
     root, key, _ = vm
-    env = {
-        "PATH": f"{root}/bin:/usr/bin:/bin",
-        "CLAIM": claim,
-        "HOA_AGENT_KEY": str(key),
-        "HOA_TASK_WORK_ROOT": str(root / "work"),
-        "HOA_HOST_PYTHON": sys.executable,
-        "HOA_BACKUP_KEY": str(root / "backup.key"),
-        **extra,
-    }
+    env = script_env(
+        {
+            "PATH": f"{root}/bin:/usr/bin:/bin",
+            "CLAIM": claim,
+            "HOA_AGENT_KEY": str(key),
+            "HOA_TASK_WORK_ROOT": str(root / "work"),
+            "HOA_HOST_PYTHON": sys.executable,
+            "HOA_BACKUP_KEY": str(root / "backup.key"),
+            **extra,
+        }
+    )
     result = subprocess.run(  # noqa: S603  # nosec B603
         [BASH, "-c", HARNESS, "agent", str(root), str(POC / "host-tasks.sh")],
         capture_output=True,
@@ -378,14 +382,16 @@ def test_the_key_is_kept_while_another_request_holds_sealed_input(vm):
             str(root),
             str(POC / "host-tasks.sh"),
         ],
-        env={
-            "PATH": f"{root}/bin:/usr/bin:/bin",
-            "CLAIM": "",
-            "HOA_AGENT_KEY": str(key),
-            "HOA_HOST_PYTHON": sys.executable,
-            "WAITING": "0",
-            "HOA_BACKUP_KEY": str(root / "backup.key"),
-        },
+        env=script_env(
+            {
+                "PATH": f"{root}/bin:/usr/bin:/bin",
+                "CLAIM": "",
+                "HOA_AGENT_KEY": str(key),
+                "HOA_HOST_PYTHON": sys.executable,
+                "WAITING": "0",
+                "HOA_BACKUP_KEY": str(root / "backup.key"),
+            }
+        ),
         capture_output=True,
         text=True,
         timeout=120,
@@ -414,13 +420,15 @@ def test_the_backup_key_id_is_published_never_the_key(vm):
             str(root),
             str(POC / "host-tasks.sh"),
         ],
-        env={
-            "PATH": f"{root}/bin:/usr/bin:/bin",
-            "CLAIM": "",
-            "HOA_AGENT_KEY": str(key),
-            "HOA_HOST_PYTHON": sys.executable,
-            "HOA_BACKUP_KEY": str(root / "backup.key"),
-        },
+        env=script_env(
+            {
+                "PATH": f"{root}/bin:/usr/bin:/bin",
+                "CLAIM": "",
+                "HOA_AGENT_KEY": str(key),
+                "HOA_HOST_PYTHON": sys.executable,
+                "HOA_BACKUP_KEY": str(root / "backup.key"),
+            }
+        ),
         capture_output=True,
         text=True,
         timeout=120,
@@ -520,17 +528,35 @@ def test_the_key_is_replaced_when_only_a_refused_row_held_sealed_input(vm):
             str(root),
             str(POC / "host-tasks.sh"),
         ],
-        env={
-            "PATH": f"{root}/bin:/usr/bin:/bin",
-            "CLAIM": "",
-            "HOA_AGENT_KEY": str(key),
-            "HOA_HOST_PYTHON": sys.executable,
-            "WAITING": "0",
-            "HOA_BACKUP_KEY": str(root / "backup.key"),
-        },
+        env=script_env(
+            {
+                "PATH": f"{root}/bin:/usr/bin:/bin",
+                "CLAIM": "",
+                "HOA_AGENT_KEY": str(key),
+                "HOA_HOST_PYTHON": sys.executable,
+                "WAITING": "0",
+                "HOA_BACKUP_KEY": str(root / "backup.key"),
+            }
+        ),
         capture_output=True,
         text=True,
         timeout=120,
         check=True,
     )
     assert ss.pubkey(str(key)) != pem and not (root / "agent-key.pem.rotate").exists()
+
+
+def test_the_scripts_environment_keeps_only_the_loaders_variables(monkeypatch):
+    """D160, the owner's runner: a Python from actions/setup-python outside
+    /opt/hostedtoolcache starts only with LD_LIBRARY_PATH, so the script tests
+    keep it (and nothing else from the test process); a Python that cannot
+    start fails the test with the reason, never as an empty result."""
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/fictional/toolcache/lib")
+    monkeypatch.setenv("HOA_NOT_FOR_SCRIPTS", "x")
+    env = script_env({"PATH": "/usr/bin:/bin"})
+    assert env == {"PATH": "/usr/bin:/bin", "LD_LIBRARY_PATH": "/fictional/toolcache/lib"}
+    monkeypatch.delenv("LD_LIBRARY_PATH")
+    assert script_env({"PATH": "/usr/bin:/bin"}) == {"PATH": "/usr/bin:/bin"}
+    monkeypatch.setattr(sys, "executable", "/bin/false")
+    with pytest.raises(AssertionError, match="cannot start in the scripts' environment"):
+        script_env({"PATH": "/usr/bin:/bin"})

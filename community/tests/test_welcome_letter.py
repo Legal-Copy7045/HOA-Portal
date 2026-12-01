@@ -1,0 +1,236 @@
+"""The formal welcome letter (owner 2026-12-01, D157): wording kept as
+versions in Letters and certificates, placeholders filled per owner, a PDF
+sample, the body of every printed invitation (code box below it) and the
+opening of the emailed invitation; optionally emailed after a sale."""
+
+from unittest import mock
+
+import pytest
+from django.core import mail
+from django.core.exceptions import PermissionDenied
+from django.urls import reverse
+
+from accounts import rollout
+from accounts import services as accounts
+from audit.models import AuditEvent
+from community import services as community
+from community import welcome_letter
+from community.models import CommunityProfile, GoverningRule, WelcomeLetterVersion
+from community.tests.factories import LotFactory, days_ago, make_member
+from core import features
+from core.policy import SYSTEM
+from core.scoping import system_access
+from core.tests.pdftext import pdf_text
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def board():
+    return make_member(board=True)
+
+
+def _owner(name, email, lot=None, days=30):
+    person = community.record_person(display_name=name, email=email, actor=SYSTEM)
+    lot = lot or LotFactory()
+    community.record_ownership(person=person, lot=lot, start_date=days_ago(days), actor=SYSTEM)
+    return person, lot
+
+
+def _set_rule(key, value):
+    with system_access("test"):
+        GoverningRule.objects.update_or_create(
+            key=key, defaults={"value": str(value), "citation": "Board resolution (test)"}
+        )
+
+
+# --- Wording and versions ------------------------------------------------------
+
+
+def test_the_default_wording_is_used_until_the_board_saves_one():
+    subject, body, row = welcome_letter.current()
+    assert row is None and "{association}" in subject and "{dues}" in body
+
+
+def test_each_save_is_a_new_version_and_audited(board):
+    welcome_letter.save(subject="Hello {owner_names}", body="First {home}.", actor=board)
+    second = welcome_letter.save(subject="Welcome", body="Second {portal_address}.", actor=board)
+    with system_access("test"):
+        assert WelcomeLetterVersion.objects.count() == 2
+    assert welcome_letter.current()[2] == second
+    bodies = [v.body for v in welcome_letter.history()]
+    assert bodies == ["Second {portal_address}.", "First {home}."]
+    events = AuditEvent.objects.filter(action="welcome.letter_saved", actor=board)
+    assert events.count() == 2
+    assert "Second" not in str(list(events.values_list("metadata", flat=True)))
+
+
+def test_versions_are_append_only(board):
+    row = welcome_letter.save(subject="A", body="B", actor=board)
+    with pytest.raises(Exception):  # noqa: B017 - model and trigger both refuse
+        row.body = "changed"
+        row.save()
+
+
+@pytest.mark.parametrize(
+    "body, message",
+    [("", "Write the letter"), ("Hi {nonsense}", "{nonsense}"), ("x" * 6001, "6,000")],
+)
+def test_bad_wording_is_refused(board, body, message):
+    with pytest.raises(welcome_letter.WelcomeLetterError, match=message):
+        welcome_letter.save(subject="", body=body, actor=board)
+
+
+def test_only_letter_managers_may_save_or_preview():
+    owner = make_member(lots=[LotFactory()])
+    with pytest.raises(PermissionDenied):
+        welcome_letter.save(subject="", body="x", actor=owner)
+    with pytest.raises(PermissionDenied):
+        welcome_letter.preview_pdf(owner)
+
+
+def test_placeholders_are_filled_for_one_owner(board):
+    profile = CommunityProfile.get()
+    profile.letter_contact = "the board at board@example.org"
+    profile.save()
+    welcome_letter.save(
+        subject="Welcome, {salutation}",
+        body="{owner_names} of {home}: {term} {dues} due day {due_day}; "
+        "see {portal_address}; read {documents}; ask {contact}.",
+        actor=board,
+    )
+    person, lot = _owner("Robin Fictional", "robin@example.org")
+    subject, paras = welcome_letter.rendered(person, lot)
+    assert subject == "Welcome, Robin Fictional"
+    text = paras[0]
+    assert "Robin Fictional of " + lot.street_address in text
+    assert "the board at board@example.org" in text
+    assert "{" not in text
+
+
+# --- PDF preview and the board page --------------------------------------------
+
+
+def test_the_board_previews_a_sample_pdf(client, board):
+    client.force_login(board)
+    page = client.get(reverse("letters_settings"))
+    assert b'data-testid="welcome-letter"' in page.content
+    response = client.get(reverse("welcome_letter_preview"))
+    assert response.status_code == 200 and response["Content-Type"] == "application/pdf"
+    assert "inline" in response["Content-Disposition"]
+    text = pdf_text(response.content)
+    assert "Pat & Sam Example" in text and "sign-up code" in text
+
+
+def test_an_owner_cannot_open_the_preview(client):
+    client.force_login(make_member(lots=[LotFactory()]))
+    assert client.get(reverse("welcome_letter_preview")).status_code in (403, 404)
+
+
+def test_saving_from_the_page(client, board):
+    client.force_login(board)
+    response = client.post(
+        reverse("letters_settings"),
+        {"section": "welcome", "subject": "Hello", "body": "Our new wording for {home}."},
+    )
+    assert response.status_code in (200, 302)
+    assert welcome_letter.current()[1] == "Our new wording for {home}."
+
+
+# --- Printed and emailed invitations -------------------------------------------
+
+
+@mock.patch("accounts.tasks.send_invitation.defer")
+def test_printed_invitations_carry_the_letter_and_the_code(_defer, board):
+    features.set_feature("paper_invitations", True, actor=board)
+    welcome_letter.save(subject="Welcome home", body="A printed welcome for {home}.", actor=board)
+    person, lot = _owner("Paper Owner", "")
+    data, n = rollout.print_letters([person.pk], actor=board)
+    assert n == 1
+    text = pdf_text(data)
+    assert "Welcome home" in text and f"A printed welcome for {lot.street_address}" in text
+    # The sign-up code box comes after the letter.
+    assert text.index("A printed welcome") < text.index("Your personal sign-up code")
+
+
+def test_the_emailed_invitation_points_to_the_letter_without_personal_details(board):
+    # D157 amended in 0.56.0: an invitation email names no person, home or board
+    # member (accounts test_only_the_token_hash_is_stored_and_email_says_little),
+    # so the letter waits on the Welcome page after sign-up.
+    welcome_letter.save(subject="", body="An emailed welcome for {home}.", actor=board)
+    person, lot = _owner("Mail Owner", "mail.owner@example.org")
+    with mock.patch("accounts.tasks.send_invitation.defer"):
+        invitation = accounts.create_invitation(person=person, actor=board)
+    mail.outbox = []
+    accounts.send_invitation_email(invitation.pk)
+    body = mail.outbox[-1].body
+    assert "Mail Owner" not in body and lot.street_address not in body
+    assert "An emailed welcome" not in body
+    assert "the Welcome page has the association's welcome letter" in body
+    assert "the Welcome page" not in rollout.preview(reminder=True)["body"]
+
+
+def test_the_welcome_page_shows_the_owners_own_letter(client, board):
+    welcome_letter.save(subject="Welcome home", body="Welcome to {home}.", actor=board)
+    lot = LotFactory()
+    _other_person, other_lot = _owner("Other Owner", "other.owner@example.org")
+    client.force_login(make_member(lots=[lot]))
+    html = client.get(reverse("welcome")).content.decode()
+    assert 'data-testid="welcome-letter"' in html and f"Welcome to {lot.street_address}" in html
+    assert other_lot.street_address not in html
+    # Someone with no home of record sees no letter.
+    client.force_login(make_member(board=True))
+    assert 'data-testid="welcome-letter"' not in client.get(reverse("welcome")).content.decode()
+
+
+# --- After a sale ---------------------------------------------------------------
+
+
+def _sale(django_capture_on_commit_callbacks, *, with_login=True):
+    _seller, lot = _owner("Seller Example", "seller@example.org", days=400)
+    buyer_user = make_member()
+    from community.models import Person
+
+    with system_access("test"):
+        buyer = Person.objects.get(user=buyer_user)
+    if not with_login:
+        buyer = community.record_person(display_name="No Login Buyer", email="", actor=SYSTEM)
+    mail.outbox = []
+    with django_capture_on_commit_callbacks(execute=True):
+        community.record_ownership(person=buyer, lot=lot, start_date=days_ago(1), actor=SYSTEM)
+    return buyer, lot
+
+
+def test_after_sale_is_off_by_default(django_capture_on_commit_callbacks):
+    _sale(django_capture_on_commit_callbacks)
+    assert not [m for m in mail.outbox if m.attachments]
+    assert not AuditEvent.objects.filter(action="welcome.letter_sent").exists()
+
+
+def test_after_sale_sends_the_letter_with_a_pdf(django_capture_on_commit_callbacks):
+    _set_rule("welcome.after_sale", "true")
+    buyer, lot = _sale(django_capture_on_commit_callbacks)
+    sent = [m for m in mail.outbox if m.attachments]
+    assert len(sent) == 1 and sent[0].attachments[0][0] == "welcome-letter.pdf"
+    event = AuditEvent.objects.get(action="welcome.letter_sent")
+    assert event.metadata == {"person_id": buyer.pk, "lot_id": lot.pk, "how": "after_sale"}
+
+
+def test_after_sale_skips_a_first_owner_and_someone_without_a_login(
+    django_capture_on_commit_callbacks,
+):
+    _set_rule("welcome.after_sale", "true")
+    with django_capture_on_commit_callbacks(execute=True):
+        _owner("First Owner", "first@example.org")
+    _sale(django_capture_on_commit_callbacks, with_login=False)
+    assert not AuditEvent.objects.filter(action="welcome.letter_sent").exists()
+
+
+def test_the_after_sale_setting_is_in_the_wizard():
+    from community import setup
+    from community.rules import REGISTRY
+
+    spec = REGISTRY["welcome.after_sale"]
+    assert spec.default == "false"
+    groups = {g for step in setup.STEPS for g in getattr(step, "groups", ())}
+    assert spec.group in groups

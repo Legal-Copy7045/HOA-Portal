@@ -7,7 +7,15 @@ from core import schedule
 @schedule.local("7 4 * * *")  # community time
 @app.task(queue="maintenance", queueing_lock="arc_deemed_approvals")
 def arc_deemed_approvals(timestamp: int) -> int:
-    return apply_deemed_approvals()
+    """Deemed approvals, then (owner 2026-12-01) requests sent back and not
+    resubmitted in time close as withdrawn, and requests too few people may
+    decide go onto the next board meeting's agenda."""
+    from arc.services import lapse_unresubmitted, refer_short_requests
+
+    done = apply_deemed_approvals()
+    lapse_unresubmitted()
+    refer_short_requests()
+    return done
 
 
 @app.task(queue="default", retry=1)

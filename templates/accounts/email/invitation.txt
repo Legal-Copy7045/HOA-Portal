@@ -7,7 +7,9 @@ To create your account, open this link:
 The link works once and expires on {{ expires_at|date:"F j, Y" }}. You'll choose a
 password and then set up a passkey or an authenticator app.
 
-If you weren't expecting this, you can ignore this email.
+{% if welcome_waiting %}Once you've signed in, the Welcome page has the association's welcome letter.
+
+{% endif %}If you weren't expecting this, you can ignore this email.
 
 -- 
 {{ site_name }}{% endautoescape %}

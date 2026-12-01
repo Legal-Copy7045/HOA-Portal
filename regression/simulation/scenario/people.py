@@ -436,6 +436,12 @@ def _arc_staff(sc, req, not_users=(), *, deciding=False):
     return None
 
 
+def _user(pk):
+    from django.contrib.auth import get_user_model
+
+    return get_user_model().objects.get(pk=pk)
+
+
 def _arc_accept(sc):
     def run():
         from arc import services as arc
@@ -462,16 +468,29 @@ def _arc_decide(sc, rng):
             outcome = (
                 "approved" if r < 0.6 else ("approved_with_conditions" if r < 0.85 else "denied")
             )
-            arc.decide(
-                req,
-                outcome=outcome,
-                reasons="" if outcome != "denied" else "Exceeds the height limit (simulation).",
-                conditions="Black finish only (simulation)."
-                if outcome == "approved_with_conditions"
-                else "",
-                citation="Declaration §9.3 (simulation)",
-                actor=_arc_staff(sc, req, deciding=True),
-            )
+            # Owner 2026-12-01: matching votes from enough reviewers (two by
+            # default); too few eligible, and the board votes at its meeting.
+            for _ in range(9):
+                arc.refer_if_short(req, arc.VoteStage.REVIEW)
+                req.refresh_from_db()
+                if req.state != "in_review":
+                    break
+                voted = {v.voter_id for v in arc.votes_now(req, arc.VoteStage.REVIEW)}
+                free = sorted(arc.eligible_ids(req, arc.VoteStage.REVIEW) - voted)
+                if not free:
+                    break
+                referred = req.referred_stage == arc.VoteStage.REVIEW
+                arc.decide(
+                    req,
+                    outcome=outcome,
+                    reasons="" if outcome != "denied" else "Exceeds the height limit (simulation).",
+                    conditions="Black finish only (simulation)."
+                    if outcome == "approved_with_conditions"
+                    else "",
+                    citation="Declaration §9.3 (simulation)",
+                    at_meeting="Board meeting minutes (simulation)" if referred else "",
+                    actor=_user(free[0]),
+                )
         return f"{len(waiting)} decided" if waiting else SKIP
 
     return run

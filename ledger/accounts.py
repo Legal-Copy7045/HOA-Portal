@@ -47,9 +47,17 @@ CURRENT = "current"
 MOVED_AWAY = Q(moved_to__isnull=False) | Q(reverses__moved_to__isnull=False)
 
 
-@internal("ledger accounts")
 def periods(lot_id: int) -> list[tuple[int, datetime.date, datetime.date | None]]:
-    """The lot's account periods as (id, opened_on, closed_on), oldest first."""
+    """The lot's account periods as (id, opened_on, closed_on), oldest first;
+    read once per page and home (0.56.0). Not per person: the same rows for
+    whoever asks (callers check their own permissions)."""
+    from core import request_cache
+
+    return list(request_cache.remember(f"ledger.periods:{lot_id}", lambda: _read_periods(lot_id)))
+
+
+@internal("ledger accounts")
+def _read_periods(lot_id: int) -> list[tuple[int, datetime.date, datetime.date | None]]:
     from community.models import Account
 
     return list(

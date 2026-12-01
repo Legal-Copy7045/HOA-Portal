@@ -101,10 +101,18 @@ def _has_decision(loan) -> bool:
     return True
 
 
+def _decision(loan: InterfundLoan) -> InterfundLoanDecision | None:
+    """The loan's one decision (OneToOne), or None: no query when the loan was
+    read with its decision (``loans()``)."""
+    try:
+        return loan.decision
+    except InterfundLoanDecision.DoesNotExist:
+        return None
+
+
 def is_approved(loan: InterfundLoan) -> bool:
-    return InterfundLoanDecision.objects.filter(
-        loan_id=loan.pk, outcome=InterfundLoanDecision.APPROVED
-    ).exists()
+    decision = _decision(loan)
+    return decision is not None and decision.outcome == InterfundLoanDecision.APPROVED
 
 
 def standing_movements(loan: InterfundLoan, as_of: datetime.date | None = None):
@@ -168,9 +176,18 @@ def next_due(loan: InterfundLoan) -> tuple[datetime.date, int] | None:
 
 
 def loans():
+    """Every loan with its decision, installments and movements, read once per
+    page (0.56.0: My items and the Finance overview each asked)."""
+    from core import request_cache
+
     return list(
-        InterfundLoan.objects.select_related("proposed_by").prefetch_related(
-            "installments", "movements"
+        request_cache.remember(
+            "interfund.loans",
+            lambda: list(
+                InterfundLoan.objects.select_related("proposed_by", "decision").prefetch_related(
+                    "installments", "movements"
+                )
+            ),
         )
     )
 
@@ -492,7 +509,8 @@ def board_items(user) -> list:
     out = []
     today = timezone.localdate()
     if can(user, ACTION):
-        for loan in InterfundLoan.objects.filter(decision__isnull=True).order_by("proposed_at"):
+        undecided = [loan for loan in loans() if _decision(loan) is None]
+        for loan in sorted(undecided, key=lambda loan: (loan.proposed_at, loan.pk)):
             if loan.proposed_by_id == user.pk:
                 continue
             link = url("interfund_loan", args=[loan.pk])

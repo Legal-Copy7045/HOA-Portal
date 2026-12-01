@@ -110,15 +110,25 @@ def standing_closes(kind: str = PeriodKind.MONTH) -> dict[str, PeriodClose]:
     against the closed months, always reads it)."""
     from core import request_cache
 
-    return dict(request_cache.remember(f"standing_closes.{kind}", lambda: _standing(kind)))
+    every_kind = request_cache.remember("standing_closes", _standing_all)
+    return dict(every_kind.get(kind, {}))
+
+
+def _standing_all() -> dict[str, dict[str, PeriodClose]]:
+    """kind -> period key -> its standing close: every kind in two queries
+    (0.56.0; months and years used to be read separately)."""
+    latest: dict[str, dict[str, PeriodClose]] = {}
+    for close in PeriodClose.objects.order_by("id"):
+        latest.setdefault(close.kind, {})[close.period] = close
+    reopened = _approved_reopens()
+    return {
+        kind: {k: c for k, c in closes.items() if c.pk not in reopened}
+        for kind, closes in latest.items()
+    }
 
 
 def _standing(kind: str) -> dict[str, PeriodClose]:
-    latest: dict[str, PeriodClose] = {}
-    for close in PeriodClose.objects.filter(kind=kind).order_by("id"):
-        latest[close.period] = close
-    reopened = _approved_reopens()
-    return {k: c for k, c in latest.items() if c.pk not in reopened}
+    return dict(_standing_all().get(kind, {}))
 
 
 def is_closed_period(key: str, kind: str = PeriodKind.MONTH) -> bool:

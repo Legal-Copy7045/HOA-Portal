@@ -55,6 +55,7 @@ STATES = [
             "denied",
             "appeal",
             "appeal_decided",
+            "changes_requested",
             "completed",
             "withdrawn",
         },

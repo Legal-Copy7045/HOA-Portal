@@ -63,7 +63,7 @@ def test_headers_match_the_vendored_standard():
 def test_settings_read_without_yaml_match_the_profile():
     data = yaml.safe_load((run.HERE / "profile.yaml").read_text())["full_check"]
     assert SETTINGS.max_age_days == data["max_age_days"] == 7
-    assert SETTINGS.every_releases == data["every_releases"] == 5
+    assert SETTINGS.every_releases == data["every_releases"] == 0  # off (owner 2026-12-01, D159)
     assert list(SETTINGS.material_paths) == data["material_paths"]
     assert list(SETTINGS.not_material) == data["not_material"]
     assert data["weekly_when_changed"] is True
@@ -145,6 +145,34 @@ def test_material_paths(changed, ok):
     assert (found == []) is ok, found
     if not ok:
         assert "(security or accounting change)" in found[0] and changed[0] in found[0]
+        assert "A security review is due" in found[0] and "--security-review" in found[0]
+
+
+def test_every_n_releases_switched_off_with_zero():
+    log = _changelog(*[(f"0.44.{n}", "2026-11-28") for n in range(9, -1, -1)])
+    off = release_logs.Settings(every_releases=0)
+    runs, walks = (
+        _runs(("2026-11-27", "abc1234", "0.44.0")),
+        _walks(("2026-11-27", "abc1234", "0.44.0")),
+    )
+    assert release_logs.problems("0.44.9", runs, walks, log, off, [], TODAY) == []
+
+
+def test_a_security_review_on_this_version_answers_the_material_rule():
+    log = _changelog(("0.45.0", "2026-11-28"), ("0.44.0", "2026-11-27"))
+    full = ("2026-11-27", "abc1234", "0.44.0")
+    review = "| 2026-11-28 09:00 | `bbb2222` | 0.45.0 | delta (security review) | - | - | - | - "
+    review += "| no stages run | none | x |\n"
+    plain = _runs(full)
+    runs = plain.replace("| 2026-11-27", review + "| 2026-11-27", 1)
+    assert release_logs.security_reviewed(runs, (0, 45, 0))
+    assert not release_logs.security_reviewed(runs, (0, 45, 1))
+    found = release_logs.problems(
+        "0.45.0", runs, _walks(full), log, FIXTURE_SETTINGS, ["core/policy.py"], TODAY
+    )
+    assert found == []
+    # A security review is not a full check: the weekly rule still counts from the full check.
+    assert release_logs.newest_full_check(runs, _walks(full)).version == (0, 44, 0)
 
 
 @pytest.mark.parametrize(
@@ -456,3 +484,34 @@ def test_full_check_due_is_answered_by_run_py(monkeypatch, capsys):
     assert "full check required before this release" in capsys.readouterr().out
     assert run.tooling(["full-check-due", "--maintenance"]) == 3
     assert "no full check required before this release" in capsys.readouterr().out
+
+
+def test_a_security_review_is_logged_only_when_all_three_reviewers_finished(tmp_path, monkeypatch):
+    import json as _json
+    import os
+
+    out = tmp_path / "out"
+    (out / "findings").mkdir(parents=True)
+    (out / "brief.json").write_text(_json.dumps({"audit": "delta"}))
+    monkeypatch.setattr(run.standard, "OUT", out)
+    rows = []
+    monkeypatch.setattr(run.standard, "add_row", lambda *a, **k: rows.append(a))
+    monkeypatch.setattr(run.standard, "git", lambda *a: "abc1234")
+    monkeypatch.setattr(run.standard, "version", lambda: "0.56.0")
+    for name in ("bugs", "claims"):
+        (out / "findings" / f"{name}.json").write_text(
+            _json.dumps({"reviewer": name, "status": "done", "findings": []})
+        )
+    assert run.log_security_review() == 1 and rows == []  # exposure missing
+    (out / "findings" / "exposure.json").write_text(
+        _json.dumps({"reviewer": "exposure", "status": "failed", "findings": []})
+    )
+    assert run.log_security_review() == 1 and rows == []  # exposure failed
+    (out / "findings" / "exposure.json").write_text(
+        _json.dumps({"reviewer": "exposure", "status": "done", "findings": []})
+    )
+    old = os.path.getmtime(out / "brief.json") - 60
+    os.utime(out / "findings" / "bugs.json", (old, old))
+    assert run.log_security_review() == 1 and rows == []  # bugs is from an earlier brief
+    os.utime(out / "findings" / "bugs.json")
+    assert run.log_security_review() == 0 and len(rows) == 1
