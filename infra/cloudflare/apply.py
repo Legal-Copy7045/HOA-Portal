@@ -7,6 +7,10 @@
     ... --apply                         # make exactly the changes the plan shows
     ... --check                         # exit 1 when the live zone differs, 2 when unreadable
     ... --access-emails-file emails.txt # one address a line: who may open /ops/
+    ... --alias-host www.example.org    # protected like the portal, redirected to it
+    ... --cutover --tunnel prod --check-url https://<host on prod>/healthz [--apply]
+                                        # deployment day; rollback file first
+    ... --rollback <file> --apply       # put back what a cutover changed
 
 Dry run by default: it only reads, then prints item by item what it would
 change and what it could not read (with the token permission that item needs).

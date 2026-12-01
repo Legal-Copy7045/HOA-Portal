@@ -805,6 +805,7 @@ The portal is reached only through Cloudflare. Whoever manages the Cloudflare ac
 | Zone → Zone WAF: Edit | the managed ruleset, the custom rules and the rate limit |
 | Zone → Cache Rules: Edit | never cache the portal's pages |
 | Zone → Single Redirect: Edit | send www to the apex (older tokens call it Dynamic URL Redirects) |
+| Account → Cloudflare Tunnel: Edit | deployment day only: add the portal's hostnames to the production tunnel |
 | Account → Access: Apps and Policies: Edit | Access on the dev host and on the operations area |
 
 Checklist:
@@ -815,6 +816,11 @@ Checklist:
 4. If DNSSEC was turned on, add the DS record it prints at the domain's registrar.
 5. Run it in check mode now and then (or monthly): it reports any setting that has drifted.
 
-The portal lives on the domain itself, `oakcreekhoa.com`, and `www.oakcreekhoa.com` sends visitors there. Run the plan with the domain as the portal host and `www.oakcreekhoa.com` as an alias host. When the production server is ready: on the production tunnel, add `oakcreekhoa.com` as a public hostname pointing at the portal (and `www.oakcreekhoa.com` too if you like; Cloudflare already redirects it), and set the server's portal address to `https://oakcreekhoa.com` (allowed host and trusted origin the same). That replaces the records that today point at the old website, so the old website stops being served from then on; email is not affected. The test portal stays on `portal-dev.oakcreekhoa.com`.
+The portal lives on the domain itself, `oakcreekhoa.com`, and `www.oakcreekhoa.com` sends visitors there. Run the plan with the domain as the portal host and `www.oakcreekhoa.com` as an alias host. Deployment day, once the production server is installed and its tunnel is connected:
+
+1. Set the server's portal address to `https://oakcreekhoa.com` (allowed host and trusted origin the same).
+2. Run the plan in cutover mode with the production tunnel's name and a check address on a hostname that tunnel already serves (the portal's health page). Read what it will change: the two public hostnames it adds to the tunnel and the records it replaces. It refuses if the tunnel is not connected or the portal does not answer.
+3. Run it again with the apply option. It first saves a rollback file (keep it safe; it lists the old records), then makes the changes. From then on the domain and www show the portal, the old website stops being served, and email is not affected.
+4. If anything is wrong, run the plan with that rollback file and the apply option: it puts the old records and the tunnel's hostnames back. The test portal stays on `portal-dev.oakcreekhoa.com`.
 
 The portal's own sign-in, second factors and permissions apply as always; Cloudflare is an extra lock in front, never a replacement.
