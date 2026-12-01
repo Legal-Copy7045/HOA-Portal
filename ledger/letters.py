@@ -274,12 +274,13 @@ def statement_paragraphs(
     dues_cents = dues_current_amount(as_of) or 0  # the amount in effect (D149)
     due_day = min(rule("dues.due_day") or 1, 28)
 
-    # House style (0.57.0): the owners at the envelope window, then the title.
+    # House style (0.57.0): the title between the letterhead and the window,
+    # then the owners at the envelope window.
     paras: list = [*_statement_letterhead(profile)]
+    paras += [("title", f"Account statement as of {_long(as_of)}")]
     paras += pdf.address_block(
         [pdf.plain(names), *[pdf.plain(x.strip()) for x in address.splitlines() if x.strip()]]
     )
-    paras += [("title", f"Account statement as of {_long(as_of)}")]
 
     # 1. The summary box.
     paras += [("gap", ""), ("box_start", "")]

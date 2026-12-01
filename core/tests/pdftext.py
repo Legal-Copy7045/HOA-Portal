@@ -12,3 +12,17 @@ def pdf_text(data: bytes) -> str:
         runs = re.findall(r"\(((?:\\.|[^\\)])*)\) Tj", block)
         lines.append("".join(re.sub(r"\\(.)", r"\1", r) for r in runs))
     return " ".join(" ".join(lines).split())
+
+
+def paragraph_text(payload) -> str:
+    """A core.pdf paragraph's payload as text (tests only): the letterhead's
+    name, an address block's lines (house style, 0.57.0), else the text."""
+    from core import pdf
+
+    if isinstance(payload, pdf.Letterhead):
+        return payload.name
+    if isinstance(payload, pdf.AddressBlock):
+        return "\n".join(payload.lines)
+    if isinstance(payload, pdf.QrBlock):
+        return "\n".join(payload.caption)
+    return payload

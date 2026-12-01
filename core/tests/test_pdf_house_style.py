@@ -265,7 +265,7 @@ def test_the_invitation_letter_is_in_the_house_style(_defer, house):
     assert first - second == pytest.approx(pdf.LEADING + pdf.PARA_SPACE)  # paragraphs
     assert first < street_y
     # The code box: shaded, with the code, the address to type it and the QR code.
-    assert "0.95 g" in page and re.search(r"\((?:[A-Z0-9]{2,4}-){2}[A-Z0-9]{2,4}\) Tj", page)
+    assert "0.95 g" in page and re.search(r"\((?:[A-Z0-9]{2,4}-){2,3}[A-Z0-9]{2,4}\) Tj", page)
     assert "Scan to sign up" in text and "expires on" in text
     assert text.index("A second paragraph") < text.index("Your personal sign-up code")
     assert CONTACT in text  # the footer

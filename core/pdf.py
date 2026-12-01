@@ -440,7 +440,7 @@ class AddressBlock:
 
     @property
     def box_height(self) -> float:
-        return max(len(self.lines) * ADDRESS_LEAD, WINDOW_H) + 12
+        return max(len(self.lines) * ADDRESS_LEAD, WINDOW_H) + 6
 
 
 def _address_ops(block: AddressBlock, top: float) -> list[str]:
@@ -768,7 +768,7 @@ def _qr_ops(block: QrBlock, x: float, top: float, width: float) -> list[str]:
     # White behind the symbol and its quiet zone, so it scans inside a shaded box.
     side = _num(block.side)
     ops = ["q", "1 g", f"{_num(x)} {_num(top - block.side)} {side} {side} re"]
-    ops += ["f", "0 0 0 rg"]
+    ops += ["f", "Q", "q", "0 0 0 rg"]
     for r, row in enumerate(block.modules):
         y = top - (q + r + 1) * m
         c = 0

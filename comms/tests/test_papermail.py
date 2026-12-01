@@ -253,7 +253,10 @@ def test_double_window_prints_the_return_address(w):
     papermail.save_settings(actor=w["board"], window="double")
     mailing = _mailing(w, lot_id=w["lots"][0].pk)
     text = pdf_text(papermail.letters_pdf(mailing, duplex=False)[0])
-    assert "c/o Example Management" in text and "info@example.com" not in text
+    # The return address in the upper window carries no email; the house-style
+    # footer (0.57.0) may, as it carries every contact line.
+    window = text[: text.index("Pat Alpha")]
+    assert "c/o Example Management" in window and "info@example.com" not in window
 
 
 def test_envelopes_and_labels(w):

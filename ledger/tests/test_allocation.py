@@ -15,6 +15,7 @@ from community.tests.factories import LotFactory, make_member
 from core.append_only import AppendOnlyError
 from core.policy import SYSTEM
 from core.scoping import UnscopedQueryError, system_access
+from core.tests.pdftext import paragraph_text
 from ledger import allocation, services
 from ledger.allocation import DASH
 from ledger.models import ChargeNumber, LedgerEntry, PaymentApplication
@@ -366,7 +367,7 @@ def test_statement_and_resale_certificate_list_open_charges(w):
 
     _charge(w, 3000, "Gate remote")
     paras, _bal = letters.statement_paragraphs(w["lot"])
-    text = "\n".join(getattr(t, "name", t) for _s, t in paras)
+    text = "\n".join(paragraph_text(t) for _s, t in paras)
     assert "What this amount is made of" in text and "Gate remote" in text
     resale = services.request_resale(lot=w["lot"], requester_name="Agent", actor=w["board"])
     pdf = services.resale_certificate(resale)
