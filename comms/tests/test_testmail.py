@@ -325,6 +325,43 @@ def test_the_poc_settings_load_it():
     assert module.PROCRASTINATE_ON_APP_READY == "comms.testmail.on_procrastinate_ready"
 
 
+def test_the_elevation_guard_runs_before_the_tester_routing(test_system):
+    """D164 and D163 together: on a test system role mail for a board member
+    whose powers the elevation guard holds off still becomes the content-free
+    notice first; the tester routing then delivers that notice only."""
+    from django.utils import timezone
+
+    from accounts.models import PhoneSignIn
+    from community import services
+    from community.models import SeatType
+    from community.tests.factories import days_ago
+    from core import elevation, policy
+    from core.email import BOARD, KIND_HEADER
+    from core.policy import SYSTEM
+    from core.scoping import system_access
+
+    user = make_member(lots=[LotFactory()], mfa=False, email="held.tester@example.com")
+    Tester.objects.create(email="held.tester@example.com", label="Held")
+    with system_access("t"):
+        PhoneSignIn.objects.create(user=user, number="+12155550142", usable_from=timezone.now())
+    services.record_board_seat(
+        person=user.person, seat_type=SeatType.OWNER_ELECTED, term_start=days_ago(1), actor=SYSTEM
+    )
+    policy.invalidate_roles()
+    mail.outbox.clear()
+    EmailMessage(
+        "Board business",
+        "Pond contractor dispute 4471",
+        None,
+        [user.email],
+        headers={KIND_HEADER: BOARD},
+    ).send()
+    assert [m.to for m in mail.outbox] == [["held.tester@example.com"]]
+    body = mail.outbox[0].body
+    assert elevation.ROLE_NOTICE_TEXT in body and "Pond contractor dispute" not in body
+    assert mail.outbox[0].subject.startswith("[TEST")
+
+
 def test_local_development_keeps_the_normal_backend():
     """Owner 2026-12-01: a developer's own machine sends only to Mailpit, so
     its mail is never routed to testers or dropped; the routing is the POC's."""

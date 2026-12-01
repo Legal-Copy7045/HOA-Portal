@@ -1,0 +1,17 @@
+{# D164: the code sent to the number being set up. #}
+{% extends "allauth/layouts/base.html" %}
+{% load portal %}
+{% block head_title %}Type the code{% endblock head_title %}
+{% block content %}
+  {% if signin_setup %}{% include "accounts/_setup_steps.html" with steps=signin_setup.steps %}{% endif %}
+  <h1>Type the code we sent</h1>
+  {% if error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
+  <form method="post" novalidate>{% csrf_token %}
+    <div class="field">
+      <label for="id_code">The code from the text or call<span class="required-mark" aria-hidden="true">*</span></label>
+      <input type="text" name="code" id="id_code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required>
+    </div>
+    <div class="form-actions"><button type="submit" class="block">Save this phone</button></div>
+  </form>
+  <p class="small muted">No code? <a href="{% url 'mfa_phone_setup' %}">Try again</a> in a minute.</p>
+{% endblock content %}

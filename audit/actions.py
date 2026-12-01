@@ -66,7 +66,21 @@ _SPECS = [
     ),
     _spec("role.ended", "Role ended", "person_id", "role", "end_date"),
     # sign-in (step 5)
-    _spec("auth.login", "Signed in", "method"),
+    # D164: which second factor too (totp, webauthn, recovery_codes,
+    # phone_sms, phone_call), never a number.
+    _spec("auth.login", "Signed in", "method", "factor"),
+    _spec("phone_signin.code_sent", "Sign-in code sent by phone", "channel", "purpose"),
+    _spec("phone_signin.code_failed", "Wrong sign-in code by phone", "purpose"),
+    _spec("phone_signin.refused", "Sign-in code by phone refused", "reason", "purpose"),
+    _spec("phone_signin.number_set", "Phone for sign-in codes set", "replaced", "wait_hours"),
+    _spec("phone_signin.removed", "Sign-in codes by phone removed", "reason"),
+    _spec(
+        "phone_signin.change_notice",
+        "Notice of changed contact or payment details",
+        "what",
+        "emails",
+        "text",
+    ),
     _spec("auth.logout", "Signed out"),
     _spec("auth.login_failed", "Failed sign-in"),
     _spec("auth.lockout", "Sign-in locked out after repeated failures"),

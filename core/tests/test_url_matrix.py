@@ -60,6 +60,10 @@ PUBLIC = {
     "recovery_request",
     "recovery_link",
     "recovery_continue",
+    # Phone sign-in codes (D164): the sign-in step after the password, open
+    # only while that sign-in is under way (allauth's stage), like
+    # mfa_authenticate; it shows no number (accounts/tests/test_phone_signin.py).
+    "mfa_phone_authenticate",
     # Vendor onboarding (D79, owner-approved exception): the public vendor
     # form. Only a valid emailed link opens a session, bound to one round;
     # that session reaches nothing else (operations/tests/
@@ -84,6 +88,10 @@ OWN_ACCOUNT = {
     "contact_method_add",
     # D44: the official notices step acts on the signed-in person only (no id).
     "notice_choice",
+    # D164: the signed-in login's own codes by phone (no id in the URL).
+    "mfa_phone_setup",
+    "mfa_phone_confirm",
+    "mfa_phone_remove",
     # Installable app and alerts (Milestone 4): the manifest and service
     # worker hold nothing personal; the rest act on the signed-in login only.
     "pwa_manifest",

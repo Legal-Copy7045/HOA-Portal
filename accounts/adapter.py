@@ -21,6 +21,12 @@ class AccountAdapter(DefaultAccountAdapter):
         # review 2026-11: otherwise one client could lock out everyone).
         return client_ip(request) or "unknown"
 
+    def get_login_stages(self) -> list[str]:
+        # D164: the phone-code step right after allauth's MFA step.
+        from accounts.phone_stage import stages_with_phone
+
+        return stages_with_phone(super().get_login_stages())
+
     def is_reauthentication_required(self, *, app: str, **kwargs) -> bool:
         """Demo mode (D97): while a board member views as a demo persona, the
         re-authentication before a vote is the real user's own; their recent

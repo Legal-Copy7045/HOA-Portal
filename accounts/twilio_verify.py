@@ -1,0 +1,238 @@
+"""Twilio Verify and Lookup for owner phone sign-in codes (D164).
+
+Only three calls, all on Twilio's own hosts, with a timeout, https only and
+redirects refused (urllib would carry the Basic credentials to another host):
+
+* ``POST /v2/Services/{sid}/Verifications`` (``To``, ``Channel`` sms or call):
+  Twilio makes a one-time code and texts or reads it to the number;
+* ``POST /v2/Services/{sid}/VerificationCheck`` (``To``, ``Code``): Twilio
+  says whether the code is right (``status`` approved). The portal never
+  sees or stores a code it did not receive from the person;
+* ``GET lookups /v2/PhoneNumbers/{number}`` with ``line_type_intelligence``,
+  ``sim_swap`` and ``reassigned_number``: the number is refused when Twilio
+  reports it as VoIP, a SIM change in its recent period, or a number given
+  to someone else since it was last verified. A package the account does not
+  have answers with an error code inside its field: no data, not a refusal.
+
+Keys come only from Keys and connections (``core.credentials.get``; the
+service ``twilio_verify``: Account SID, auth token, Verify Service SID); there
+is no ``.env`` fallback. Logs carry an HTTP status and Twilio's error code,
+never a number, a code or a key.
+
+Test mode off production (D132 and the owner's rule): unless this is the
+live portal (``ENVIRONMENT=production`` and ``DEPLOYMENT_STAGE=production``),
+every code goes to the test phone (``TEST_SMS_NUMBER``) instead of the
+number on file, and with none set nothing is sent. Tests replace
+``provider()`` with a fake; no test touches the network.
+"""
+
+from __future__ import annotations
+
+import base64
+import contextlib
+import json
+import logging
+import urllib.error
+import urllib.parse
+import urllib.request
+from dataclasses import dataclass
+
+from django.conf import settings
+
+logger = logging.getLogger(__name__)
+
+VERIFY_BASE = "https://verify.twilio.com"
+LOOKUP_BASE = "https://lookups.twilio.com"
+TIMEOUT_SECONDS = 10
+SMS, CALL = "sms", "call"
+CHANNELS = (SMS, CALL)
+VOIP_TYPES = frozenset({"nonFixedVoip", "fixedVoip"})
+
+
+class VerifyError(Exception):
+    """A send or check could not be made; ``code`` is a short word for the
+    audit and the page, never a value."""
+
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
+
+
+@dataclass(frozen=True)
+class LineCheck:
+    ok: bool
+    code: str = "ok"  # ok, voip, sim_swap, reassigned, invalid, unavailable
+    landline: bool = False  # texts cannot reach it: voice calls only
+
+
+class Provider:
+    """No phone codes (the keys are not set)."""
+
+    name = "none"
+    available = False
+
+    def start(self, to: str, channel: str) -> None:
+        raise VerifyError("not_configured")
+
+    def check(self, to: str, code: str) -> bool:
+        raise VerifyError("not_configured")
+
+    def lookup(self, number: str, *, last_verified=None) -> LineCheck:
+        return LineCheck(False, "unavailable")
+
+    def check_service(self) -> bool:
+        return False
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def live_portal() -> bool:
+    from core import environment
+
+    return environment.is_production() and settings.DEPLOYMENT_STAGE == "production"
+
+
+def target(number: str) -> str:
+    """Where a code for ``number`` really goes: the number itself on the live
+    portal, else the test phone, else "" (nothing is sent)."""
+    if live_portal():
+        return number
+    return (getattr(settings, "TEST_SMS_NUMBER", "") or "").strip()
+
+
+class TwilioVerify(Provider):
+    name = "twilio"
+
+    def __init__(self):
+        from core import credentials
+
+        self.account = credentials.get("TWILIO_VERIFY_ACCOUNT_SID") or ""
+        self.token = credentials.get("TWILIO_VERIFY_AUTH_TOKEN") or ""
+        self.service = credentials.get("TWILIO_VERIFY_SERVICE_SID") or ""
+        self.available = bool(self.account and self.token and self.service)
+
+    # -- HTTP ------------------------------------------------------------------------------
+
+    def _request(self, url: str, data: dict | None = None) -> tuple[int, dict]:
+        if not url.startswith("https://"):
+            raise VerifyError("not_https")
+        body = urllib.parse.urlencode(data).encode() if data is not None else None
+        auth = base64.b64encode(f"{self.account}:{self.token}".encode()).decode()
+        headers = {"Authorization": f"Basic {auth}"}
+        if body is not None:
+            headers["Content-Type"] = "application/x-www-form-urlencoded"
+        request = urllib.request.Request(  # noqa: S310 - https checked above
+            url, data=body, method="POST" if body is not None else "GET", headers=headers
+        )
+        opener = urllib.request.build_opener(_NoRedirect)
+        try:
+            with opener.open(request, timeout=TIMEOUT_SECONDS) as response:  # nosec B310
+                raw = response.read(65536)
+                status = response.status
+        except urllib.error.HTTPError as exc:
+            code = None
+            with contextlib.suppress(ValueError, AttributeError, OSError):
+                code = json.loads(exc.read(4096) or b"{}").get("code")
+            logger.warning("phone_signin.twilio_refused", extra={"status": exc.code, "code": code})
+            return exc.code, {"code": code}
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            logger.warning(
+                "phone_signin.twilio_unreachable", extra={"exc_type": type(exc).__name__}
+            )
+            raise VerifyError("unreachable") from None
+        try:
+            return status, json.loads(raw or b"{}")
+        except ValueError:
+            return status, {}
+
+    def _service_url(self, path: str = "") -> str:
+        sid = urllib.parse.quote(self.service, safe="")
+        return f"{VERIFY_BASE}/v2/Services/{sid}{path}"
+
+    # -- Calls -----------------------------------------------------------------------------
+
+    def start(self, to: str, channel: str) -> None:
+        if not self.available:
+            raise VerifyError("not_configured")
+        if channel not in CHANNELS:
+            raise VerifyError("channel")
+        real = target(to)
+        if not real:
+            raise VerifyError("test_number_missing")
+        status, _data = self._request(
+            self._service_url("/Verifications"), {"To": real, "Channel": channel}
+        )
+        if not 200 <= status < 300:
+            raise VerifyError("refused")
+
+    def check(self, to: str, code: str) -> bool:
+        if not self.available:
+            raise VerifyError("not_configured")
+        real = target(to)
+        if not real:
+            raise VerifyError("test_number_missing")
+        status, data = self._request(
+            self._service_url("/VerificationCheck"), {"To": real, "Code": code}
+        )
+        if status == 404:  # no pending verification (expired, used, or too many tries)
+            return False
+        if not 200 <= status < 300:
+            raise VerifyError("refused")
+        return data.get("status") == "approved" and data.get("valid") is not False
+
+    def lookup(self, number: str, *, last_verified=None) -> LineCheck:
+        if not self.available:
+            return LineCheck(False, "unavailable")
+        real = target(number)
+        if not real:
+            return LineCheck(False, "test_number_missing")
+        fields = ["line_type_intelligence", "sim_swap"]
+        params = {}
+        if last_verified is not None:
+            fields.append("reassigned_number")
+            params["LastVerifiedDate"] = last_verified.strftime("%Y%m%d")
+        # A package the account was not approved for can refuse the whole
+        # request: then ask for the line type alone.
+        for wanted in (fields, ["line_type_intelligence"]):
+            query = urllib.parse.urlencode({"Fields": ",".join(wanted), **params})
+            url = f"{LOOKUP_BASE}/v2/PhoneNumbers/{urllib.parse.quote(real, safe='')}?{query}"
+            status, data = self._request(url)
+            if 200 <= status < 300:
+                return read_lookup(data)
+            if status not in (400, 403):
+                break
+        return LineCheck(False, "unavailable")
+
+    def check_service(self) -> bool:
+        """The Keys and connections test: Twilio accepts the keys and knows
+        the Verify Service. Nothing is sent."""
+        if not self.available:
+            return False
+        status, data = self._request(self._service_url())
+        return 200 <= status < 300 and str(data.get("sid") or "").startswith("VA")
+
+
+def read_lookup(data: dict) -> LineCheck:
+    """Lookup's answer as a refusal or a pass (pure, for tests)."""
+    if data.get("valid") is False:
+        return LineCheck(False, "invalid")
+    line = data.get("line_type_intelligence") or {}
+    kind = line.get("type") if not line.get("error_code") else None
+    if kind in VOIP_TYPES:
+        return LineCheck(False, "voip")
+    swap = data.get("sim_swap") or {}
+    last = (swap.get("last_sim_swap") or {}) if not swap.get("error_code") else {}
+    if last.get("swapped_in_period") is True:
+        return LineCheck(False, "sim_swap")
+    reassigned = data.get("reassigned_number") or {}
+    if not reassigned.get("error_code") and reassigned.get("is_number_reassigned") == "yes":
+        return LineCheck(False, "reassigned")
+    return LineCheck(True, "ok", landline=kind == "landline")
+
+
+def provider() -> Provider:
+    found = TwilioVerify()
+    return found if found.available else Provider()

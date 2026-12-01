@@ -128,6 +128,7 @@
           <dt>Sysadmins</dt><dd>{{ people.sysadmins }}{% if not people.sysadmins %} (a sysadmin needs a nomination and a second board member's approval){% endif %}</dd>
           <dt>Managers</dt><dd>{{ people.managers }}</dd>
           <dt>Invitations waiting</dt><dd>{{ people.pending_invitations }}</dd>
+          <dt>Sign in with codes by phone</dt><dd data-testid="phone-signin-count">{{ people.phone_signin }} {% if people.phone_signin == 1 %}person{% else %}people{% endif %}</dd>
         </dl>
         <p class="small muted">Start by importing the list of homes, their addresses and their owners from a spreadsheet (Import homes and owners; there is a template). After that, owners are recorded on People and Homes and owners.</p>
         <ul class="setup-links">

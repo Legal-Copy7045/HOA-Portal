@@ -50,7 +50,7 @@ def test_password_then_authenticator_code_signs_in(client, owner):
     assert _session_user(client) == str(owner.pk)
     event = AuditEvent.objects.filter(action="auth.login").latest("id")
     assert event.actor == owner
-    assert event.metadata == {"method": "password"}
+    assert event.metadata == {"method": "password", "factor": "totp"}
 
 
 def test_wrong_authenticator_code_does_not_sign_in(client, owner):

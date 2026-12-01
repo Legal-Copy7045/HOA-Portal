@@ -457,3 +457,74 @@ class RecoveryLink(ScopedModel):
 
     def delete(self, *args, **kwargs):
         raise PermissionError("Recovery links expire, never deleted.")
+
+
+# --- Phone sign-in codes (D164, owner 2026-12-01) -----------------------------------
+
+
+class PhoneSignIn(ScopedModel):
+    """A one-time code by text or voice call (Twilio Verify) as the second
+    factor, an owner-approved exception to "strong authentication for
+    everyone": only for logins whose only roles are homeowner-side
+    (``accounts.phone_signin.eligible``), only while the board has the
+    ``phone_signin`` feature on, and only while the login has no passkey or
+    authenticator app. Board members and staff never enrol one.
+
+    ``number`` is E.164. A number added or changed by a login that already had
+    a way to sign in becomes usable only at ``usable_from`` (24 hours later);
+    meanwhile ``previous_number`` (if any) keeps working. No code is ever
+    stored: Twilio Verify makes and checks it."""
+
+    user = models.OneToOneField(User, on_delete=models.PROTECT, related_name="phone_signin")
+    number = models.CharField(max_length=16)
+    usable_from = models.DateTimeField()
+    previous_number = models.CharField(max_length=16, blank=True)
+    # The last time a code to this number was approved (Lookup's
+    # number-reassignment check asks "reassigned since?").
+    last_verified_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(default=timezone.now)
+
+    objects = ScopedQuerySet.as_manager()
+    scope_person_path = "user__person"
+
+    def __str__(self) -> str:
+        return f"Phone sign-in #{self.pk}"
+
+    def usable_number(self, now=None) -> str:
+        """The number codes go to now: the new one once its wait is over,
+        else the previous one (or none while a first number waits)."""
+        now = now or timezone.now()
+        if self.usable_from <= now:
+            return self.number
+        return self.previous_number
+
+
+class PhoneCodeEventKind(models.TextChoices):
+    SENT = "sent", "Code sent"
+    CHECK_FAILED = "check_failed", "Wrong code"
+    CHECK_OK = "check_ok", "Code accepted"
+    REFUSED = "refused", "Number refused by the line check"
+    # The daily "work waiting for your new role" notice (core/elevation.py).
+    ROLE_NOTICE = "role_notice", "Role mail notice sent"
+
+
+class PhoneCodeEvent(ScopedModel):
+    """The counters behind the send and retry limits (per person and per
+    client address). Never a number or a code; the client address only as a
+    keyed hash. Rows older than two days are deleted (they are counters, not
+    the audit, which records every send and sign-in separately)."""
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
+    kind = models.CharField(max_length=16, choices=PhoneCodeEventKind.choices)
+    ip_hash = models.CharField(max_length=64, blank=True)
+    at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    objects = ScopedQuerySet.as_manager()
+    scope_person_path = "user__person"
+
+    class Meta:
+        indexes = [models.Index(fields=["ip_hash", "at"], name="accounts_phone_ip_at")]
+
+    def __str__(self) -> str:
+        return f"Phone code event #{self.pk}"

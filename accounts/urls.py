@@ -3,6 +3,7 @@ from django.urls import path, re_path
 from accounts import (
     access_review,
     board_views,
+    phone_views,
     recovery_views,
     rollout_views,
     signin_help,
@@ -27,6 +28,11 @@ urlpatterns = [
         name="rollout_letters_mailed",
     ),
     path("account/enroll-code/", views.enroll_with_code, name="enroll_with_code"),
+    # Phone sign-in codes (D164): the sign-in step, then the person's own setup.
+    path("account/phone/code/", phone_views.phone_authenticate, name="mfa_phone_authenticate"),
+    path("account/phone/", phone_views.phone_setup, name="mfa_phone_setup"),
+    path("account/phone/confirm/", phone_views.phone_confirm, name="mfa_phone_confirm"),
+    path("account/phone/remove/", phone_views.phone_remove, name="mfa_phone_remove"),
     path("account/setup-expired/", views.account_setup_expired, name="account_setup_expired"),
     path("account/setup/done/", views.account_setup_done, name="account_setup_done"),
     # Can't sign in? (D62): the guided help, all sign-in steps.

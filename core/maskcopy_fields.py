@@ -121,6 +121,8 @@ DROPPED: frozenset[str] = frozenset(
         # Testers (D163): a test system's own list, never copied.
         "comms.Tester",
         "governance.PendingSecretChoice",
+        # D164: send and retry counters (keyed client-address hashes).
+        "accounts.PhoneCodeEvent",
     }
 )
 # Tables of apps that are installed only sometimes (the Django admin, behind
@@ -147,6 +149,7 @@ DROP_ORDER: tuple[str, ...] = (
     "comms.SmsVerification",
     "comms.Tester",
     "governance.PendingSecretChoice",
+    "accounts.PhoneCodeEvent",
 )
 
 K = KEEP
@@ -224,6 +227,8 @@ FIELDS: dict[str, dict[str, str]] = {
     "accounts.MfaReset": {"verification_method": K, "code_hash": HASH},
     "accounts.AccountRecovery": {"cancel_reason": K},
     "accounts.RecoveryLink": {"purpose": K, "token_hash": HASH},
+    # D164: the numbers sign-in codes go to become fictional 555-01xx numbers.
+    "accounts.PhoneSignIn": {"number": PHONE, "previous_number": PHONE},
     # --- audit: the structure is kept; ids only (CLAUDE.md), addresses dropped -----------
     "audit.AuditEvent": {
         "action": K,

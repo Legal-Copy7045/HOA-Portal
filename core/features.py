@@ -502,6 +502,26 @@ FEATURES: list[Feature] = [
         {"rollout_letters", "rollout_letters_mailed", "invite_code"},
         default=False,
     ),
+    # Phone sign-in codes (D164, owner 2026-12-01): an owner-only exception
+    # to "strong authentication for everyone", off by default. The pages are
+    # gated by the services (removing one's codes always works), so no URL
+    # names here.
+    _f(
+        "phone_signin",
+        "Sign-in codes by phone (homeowners only)",
+        "Homeowners and their account contacts who find passkeys and authenticator apps "
+        "hard may instead get a one-time code by text or phone call after their password "
+        "(Twilio Verify, set up on Keys and connections). Board members and staff always "
+        "use a passkey or an app. Trade-off: a phone number can be taken over by someone "
+        "who tricks the phone company (a SIM swap) or reused after it is given up, so it "
+        "is weaker than a passkey or an app; each text or call costs a few cents. The "
+        "portal limits codes per person and per address, checks the number with the phone "
+        "company first, waits 24 hours before a new number works and emails the owner when "
+        "their phone, email or payment details change. Switching it off stops these "
+        "sign-ins: owners who use only codes by phone then need account recovery.",
+        set(),
+        default=False,
+    ),
     # --- Finance options (D80-D85), all off by default ---
     _f(
         "overdue_interest",

@@ -439,6 +439,13 @@ class TestersOnlyBackend(RedirectingBackend):
     def _send(self, email_messages):
         if not active():  # never reached with production settings; a second guard
             return super()._send(email_messages)
+        # The elevation guard first (D164), as the normal backend does: role
+        # mail for a login whose role's powers are held off becomes its notice;
+        # then the tester routing below decides where what is left goes.
+        from core import elevation
+        from core.email import _kind_of
+
+        email_messages = elevation.guard_messages(list(email_messages), _kind_of)
         listed = set(testers())
         allowed = listed | ({fallback().lower()} - {""})
         ready, dropped = [], 0

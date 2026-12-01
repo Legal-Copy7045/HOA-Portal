@@ -43,6 +43,8 @@ OFF_BY_DEFAULT = {
     "insurance_claims",
     # Roll-out (0.55): printed invitation letters, pending the owner.
     "paper_invitations",
+    # D164: sign-in codes by phone for homeowners, off until the board opts in.
+    "phone_signin",
 }
 
 

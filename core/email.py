@@ -167,6 +167,16 @@ def tag(message):
     return tagged
 
 
+def _kind_of(message) -> str:
+    """The mail kind a message will be tagged with (its header, else the
+    ``mail_kind`` block it is sent in)."""
+    headers = getattr(message, "extra_headers", None) or {}
+    for key, value in headers.items():
+        if key.lower() == KIND_HEADER.lower():
+            return str(value)
+    return _kind.get()
+
+
 def _tagged(messages):
     out = []
     for message in messages:
@@ -315,6 +325,13 @@ class RedirectingBackend(BaseEmailBackend):
         # The test box (D132): everything to the one test inbox, nothing at
         # all without one (TestInboxMissing is an OSError: noted and refused).
         target = environment.email_target()
+        # D164: role mail never reaches a person whose role's powers the
+        # elevation guard holds off; they get one content-free notice a day.
+        from core import elevation
+
+        email_messages = elevation.guard_messages(list(email_messages), _kind_of)
+        if not email_messages:
+            return 0
         email_messages = _tagged(email_messages)
         if not target:
             return self._send_and_record(email_messages)

@@ -418,10 +418,12 @@ STEPS: list[Step] = [
         "pages. The roll-out settings say how many invitation emails go out a day, when a "
         "reminder is offered and when the board is told someone hasn't signed up; printed "
         "invitation letters for owners with no email or a bouncing one are an optional "
-        "feature.",
+        "feature. So are sign-in codes by phone for homeowners who find passkeys and apps "
+        "hard: weaker than a passkey or an app (a phone number can be taken over), a few "
+        "cents a code, never for the board or staff, and off until you switch them on.",
         kind=PEOPLE,
         groups=("Invitations",),
-        features=("paper_invitations",),
+        features=("paper_invitations", "phone_signin"),
     ),
     Step(
         "server",
@@ -455,6 +457,8 @@ KEY_SERVICES: dict[str, tuple[str, ...]] = {
     "notices": ("usps", "postgrid", "docupost"),
     # The seal on signed documents (D121).
     "governance": ("esign_seal",),
+    # Sign-in codes by phone (D164).
+    "people": ("twilio_verify",),
     "server": (
         "smtp2go",
         "smtp",
@@ -474,6 +478,7 @@ KEY_SERVICES: dict[str, tuple[str, ...]] = {
         "offsite_readonly",
         "file_store_r2",
         "sms",
+        "twilio_verify",
         "push",
         "payments_live",
         "livepatch",

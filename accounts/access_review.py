@@ -80,6 +80,13 @@ def rows(on: datetime.date | None = None) -> list[Row]:
             type__in=[Authenticator.Type.TOTP, Authenticator.Type.WEBAUTHN]
         ).values_list("user_id", flat=True)
     )
+    # D164: a second factor by phone counts as one here, and which method a
+    # person uses is not shown (the board sees only how many use phone codes).
+    from accounts.models import PhoneSignIn
+
+    mfa_users |= set(
+        PhoneSignIn.objects.unscoped("access review").values_list("user_id", flat=True)
+    )
     with system_access("access review"):
         users = list(User.objects.select_related("person").order_by("email"))
         lots: dict[int, list] = {}

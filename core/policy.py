@@ -722,6 +722,26 @@ def roles_for(user, on: datetime.date | None = None) -> Roles:
 
 
 def _compute_roles(user, on) -> Roles:
+    roles = held_roles(user, on)
+    if roles.groups & PRIVILEGED_GROUPS:
+        # Elevation guard (D164): a login that uses phone sign-in codes
+        # holds a privileged role's powers only once it has a passkey or an
+        # authenticator app and used it in this session (core/elevation.py).
+        # Until then it is homeowner-side only. Never waived, setup mode
+        # included (setup_mode.may_act_alone asks this map for "board").
+        from dataclasses import replace
+
+        from core import elevation
+
+        if elevation.held_back(user):
+            return replace(roles, groups=roles.groups - PRIVILEGED_GROUPS, offices=frozenset())
+    return roles
+
+
+def held_roles(user, on=None) -> Roles:
+    """The roles the records give this login, before the elevation guard
+    (who is appointed, not what they may do now). For the guard itself, phone
+    sign-in eligibility and the My items task; never for a permission."""
     from community.models import Person
     from core.scoping import system_access
 

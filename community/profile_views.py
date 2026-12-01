@@ -352,10 +352,10 @@ def notice_choice(request):
     passkey or authenticator app is set up (the MFA middleware sends anyone
     without one to enrollment first; this check repeats it), and only for the
     signed-in person: there is no id in the URL."""
-    from accounts.auth import has_strong_authenticator
+    from accounts.auth import has_second_factor
 
     user = request.user
-    if not has_strong_authenticator(user):
+    if not has_second_factor(user):
         return redirect("mfa_index")
     person = Person.objects.for_user(user).filter(user=user).first()
     if not _is_owner(person) or not policy.roles_for(user).owned_lot_ids:

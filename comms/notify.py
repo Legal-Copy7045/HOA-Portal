@@ -190,6 +190,13 @@ def send_update(
     from comms.models import DigestItem
 
     digest = _wants_digest(emails)
+    if board and digest:
+        # D164: board mail for someone the elevation guard holds back goes
+        # to the backend (which swaps it for the notice), never into the
+        # weekly summary's subject lines.
+        from core import elevation
+
+        digest = {e: u for e, u in digest.items() if not elevation.mail_held(u)}
     for user in digest.values():
         DigestItem.objects.create(user=user, subject=subject[:200], link=link[:500])
     now = [e for e in sorted(emails) if e not in digest]
@@ -212,9 +219,14 @@ def _push(emails, *, subject: str, link: str) -> None:
         return
     from accounts.models import User
 
-    user_ids = User.objects.filter(email__in=list(emails), is_active=True).values_list(
-        "pk", flat=True
-    )
+    users = User.objects.filter(email__in=list(emails), is_active=True)
+    if subject.startswith(BOARD_PREFIX):
+        # D164: no board subject on the phone of someone the guard holds back.
+        from core import elevation
+
+        user_ids = [u.pk for u in users if not elevation.mail_held(u)]
+    else:
+        user_ids = users.values_list("pk", flat=True)
     title = subject.removeprefix(f"[{short_name()}]").strip()
     push.queue_for_users(user_ids, title=title, link=link)
 

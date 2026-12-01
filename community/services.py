@@ -690,6 +690,7 @@ def add_contact_method(
     _audit(
         "contact.method_added", actor=actor, request=request, target=person, metadata={"kind": kind}
     )
+    _contact_change_notice(person.user_id, kind)
     return method
 
 
@@ -741,6 +742,19 @@ def remove_contact_method(
         target=method.person,
         metadata={"kind": method.kind},
     )
+    _contact_change_notice(method.person.user_id, method.kind)
+
+
+def _contact_change_notice(user_id, kind: str) -> None:
+    """D164: people who sign in with codes by phone hear of every added or
+    removed email or phone (accounts.services.notify_contact_change)."""
+    if not user_id:
+        return
+    from accounts.models import User
+    from accounts.services import notify_contact_change
+
+    user = User.objects.filter(pk=user_id).first()
+    notify_contact_change(user, "email" if kind == ContactMethodKind.EMAIL else "contact_phone")
 
 
 # --- Official notices and the mailing address for post (D44) ---------------------------

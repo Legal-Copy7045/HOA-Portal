@@ -1616,13 +1616,37 @@ def _signin_items(user) -> list[Item]:
     recovery codes when two or fewer are left."""
     from allauth.mfa.models import Authenticator
 
+    from core import elevation
+
+    out = []
+    # D164 elevation guard: an appointed person who signs in with codes by
+    # phone holds the role's powers only after a passkey or app is set up and
+    # used in this session.
+    guard = elevation.waiting(user)
+    if guard:
+        out.append(
+            Item(
+                "Sign-in and security",
+                "Set up a passkey or authenticator app for your new role"
+                if guard == "setup"
+                else "Confirm it's you with your passkey or app to use your role",
+                "Your board or staff role stays switched off until you "
+                + (
+                    "add a passkey or an authenticator app and sign in with it: codes by "
+                    "phone are for homeowners only"
+                    if guard == "setup"
+                    else "confirm it's you with your passkey or authenticator app"
+                ),
+                reverse("mfa_index") if guard == "setup" else _confirm_url(user),
+                "warning",
+            )
+        )
     rows = list(Authenticator.objects.filter(user=user).only("type", "data"))
     passkeys = sum(1 for a in rows if a.type == Authenticator.Type.WEBAUTHN)
     totp = any(a.type == Authenticator.Type.TOTP for a in rows)
     strong = passkeys + (1 if totp else 0)
     if strong == 0:
-        return []
-    out = []
+        return out
     if strong < 2:
         out.append(
             Item(
@@ -1649,6 +1673,15 @@ def _signin_items(user) -> list[Item]:
                 )
             )
     return out
+
+
+def _confirm_url(user) -> str:
+    from urllib.parse import urlencode
+
+    from core import fresh_mfa
+
+    name = "mfa_reauthenticate_webauthn" if fresh_mfa.has_passkey(user) else "mfa_reauthenticate"
+    return f"{reverse(name)}?{urlencode({'next': reverse('home')})}"
 
 
 def _recovery_items(user) -> list[Item]:
