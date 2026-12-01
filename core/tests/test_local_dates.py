@@ -42,6 +42,85 @@ def test_no_utc_or_server_dates_in_product_code():
     assert not offenders, "Use timezone.localdate():\n" + "\n".join(offenders)
 
 
+# --- Dates read when a test module is imported --------------------------------------------
+# A whole run takes long enough to cross midnight. A date read at import (a module
+# constant, a parametrize case, a default argument) is then yesterday's while the code
+# under test sees today: on the 1st, last month's. The one allowed form is
+# ``TODAY = timezone.localdate()`` (other constants derived from it), because the
+# root conftest keeps the clock on a module's TODAY for its tests; any other date
+# is built when the test runs (a fixture, a function or a lambda in the case).
+
+_CLOCK_CALLS = {"localdate", "now", "localtime", "today", "days_ago"}
+
+
+def _clock_calls(node):
+    import ast
+
+    found = []
+
+    def walk(n):
+        if isinstance(n, ast.Lambda | ast.FunctionDef | ast.AsyncFunctionDef):
+            return
+        if isinstance(n, ast.Call):
+            name = n.func.attr if isinstance(n.func, ast.Attribute) else getattr(n.func, "id", "")
+            if name in _CLOCK_CALLS:
+                found.append(n)
+        for child in ast.iter_child_nodes(n):
+            walk(child)
+
+    walk(node)
+    return found
+
+
+def _import_time_dates(tree):
+    import ast
+
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and _clock_calls(node.value):
+            names = [t.id for t in node.targets if isinstance(t, ast.Name)]
+            if names != ["TODAY"]:
+                yield node.lineno, "module constant " + ", ".join(names or ["?"])
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+            defs = [node] + [b for b in getattr(node, "body", []) if isinstance(b, ast.FunctionDef)]
+            for d in defs:
+                for decorator in d.decorator_list:
+                    if _clock_calls(decorator):
+                        yield d.lineno, f"decorator of {d.name}"
+
+
+def test_tests_read_the_date_when_they_run_not_at_import():
+    import ast
+
+    offenders = []
+    for path in Path(".").rglob("test*.py"):
+        if any(s in path.parts for s in (".venv", ".claude")):
+            continue
+        tree = ast.parse(path.read_text())
+        offenders += [f"{path}:{n}: {what}" for n, what in _import_time_dates(tree)]
+    assert not offenders, "Read the date when the test runs:\n" + "\n".join(offenders)
+
+
+def test_the_import_time_guard_finds_each_form():
+    import ast
+
+    bad = ast.parse(
+        "START = timezone.localdate()\n"
+        "@pytest.mark.parametrize('d', [today() + 1])\n"
+        "def test_x(d): pass\n"
+    )
+    good = ast.parse(
+        "TODAY = timezone.localdate()\n"
+        "START = TODAY\n"
+        "@pytest.mark.parametrize('d', [lambda: today() + 1])\n"
+        "def test_x(d): pass\n"
+    )
+    assert [what for _, what in _import_time_dates(bad)] == [
+        "module constant START",
+        "decorator of test_x",
+    ]
+    assert list(_import_time_dates(good)) == []
+
+
 # --- The community's own time zone (D125) -----------------------------------------------------
 
 import datetime  # noqa: E402

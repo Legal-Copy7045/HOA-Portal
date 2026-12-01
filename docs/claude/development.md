@@ -9,6 +9,7 @@ Moved from CLAUDE.md when it was cut to its essentials (D90): the same rules and
 - Every change includes tests. Authorization, ownership-transfer, recusal, and audit behaviors are mandatory test targets.
 - CI must pass: ruff, tests, bandit, pip-audit.
 - Prefer small, reviewable commits with clear messages. Do not commit generated secrets.
+- Tests pass on any day and at any hour (2026-12-01): build dates when the test runs, from the clock the code uses (`timezone.localdate()`); a date read at import is allowed only as `TODAY = timezone.localdate()` (and constants derived from it), because the root `conftest.py` keeps the clock on a module's `TODAY` for its tests when a run crosses midnight; parametrize cases that need a date take a lambda (`core/tests/test_local_dates.py` guards both). To prove a suite for a moment: `pytest --now 2026-12-01T00:30-05:00` (the 1st), `--now 2026-12-01T03:00Z` (the UTC date ahead of the community's), or `--now 2026-11-30T23:59-05:00 --now-after-collection 2026-12-01T00:30-05:00` (a run crossing into the 1st); also `HOA_TEST_NOW`, `HOA_TEST_NOW_AFTER_COLLECTION`
 - Add a migration for every model change; never edit applied migrations.
 
 - Agreed work not yet scheduled: `docs/backlog.md` (add to it when a review or the owner agrees something for later; remove a line when it ships).
