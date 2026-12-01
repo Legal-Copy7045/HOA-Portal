@@ -666,7 +666,7 @@ def test_allauth_and_invitation_mail_is_marked_as_sign_in_mail(test_system, peop
             AccountAdapter(req).send_mail(
                 "account/email/password_reset_key",
                 "carol.owner@example.com",
-                {"password_reset_url": "http://testserver/r/", "user": people["owner"]},
+                {"password_reset_url": "http://testserver/r/", "user": people["owner"]},  # nosec B105
             )
         from django.utils import timezone
 
