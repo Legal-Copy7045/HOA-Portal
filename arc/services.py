@@ -43,6 +43,19 @@ def _person_id(user) -> int | None:
     return None if user is SYSTEM else roles_for(user).person_id
 
 
+def letter_shows_mailing_address(user, req: ArcRequest) -> bool:
+    """Whether this viewer's decision letter may carry the applicant's own
+    mailing address (SEC-002): the applicant, or a board member not recused
+    from the request. ARC reviewers and everyone else get the home's address."""
+    from core import policy
+
+    with system_access("decision letter: applicant"):
+        applicant_user = req.applicant.user_id if req.applicant_id else None
+    if applicant_user and applicant_user == user.pk:
+        return True
+    return policy.roles_for(user).has(policy.BOARD) and not is_recused(user, req)
+
+
 def is_recused(user, req: ArcRequest) -> bool:
     """Applicant, or owner of the request's lot or an affected lot (CLAUDE.md);
     since D65 also anyone whose own matter it is (an account contact of the
@@ -1530,14 +1543,21 @@ def _names_for(user_ids) -> list[str]:
     return [names.get(uid) or "A committee member" for uid in user_ids]
 
 
-def decision_letter(req: ArcRequest, decision: Decision) -> bytes:
+def decision_letter(req: ArcRequest, decision: Decision, *, private_address: bool = False) -> bytes:
+    """The decision letter. The address block is the home's street address;
+    the applicant's own mailing address (D44) only with ``private_address``,
+    for the applicant themselves or the board (SEC-002: never ARC
+    reviewers, who get no owner contact data from their role)."""
     profile = CommunityProfile.get()
     with system_access("decision letter"):
         lot, applicant = req.lot, req.applicant
     outcome = dict(ArcState.choices)[decision.outcome]
-    from community.services import postal_address
+    if private_address:
+        from community.services import postal_address
 
-    address, _source = postal_address(applicant, lot)
+        address, _source = postal_address(applicant, lot)
+    else:
+        address = lot.street_address or ""
     # House style (0.58.0): the applicant at the envelope window.
     body = pdf.letter_opening(
         recipient=[
