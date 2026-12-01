@@ -35,6 +35,9 @@ Changed
   security, which now waits for the server's next report instead of flashing a warning; the Board /
   Owner switch stays in the phone's slide-out menu; Keys and connections and Incidents in a
   sysadmin's menu.
+- CI: the required check (ci-result) now runs on a draft and fails there; a skipped required check
+  counted as passed, which let this release's first merge go through without its tests running.
+- A made-up tunnel ID in a test changed to one the privacy check does not mistake for private data.
 
 ## 0.55.0 — 2026-11-30
 

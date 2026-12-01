@@ -357,14 +357,18 @@ jobs:
       title: "Oak Creek Farms HOA portal"
 
   # The only required check: fails when any needed job failed or was cancelled.
+  # Runs on drafts too and fails there (0.56.0): a skipped required check counts as passed, so a
+  # skipped ci-result let auto-merge merge a pull request whose last run had been a draft's.
   ci-result:
-    if: always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft)
+    if: always()
     needs: [changes, lint, audit, privacy, privacy-denylist, secrets, test-shard, test, docker, image-scan, pages, release]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
       - env:
           RESULTS: ${{ toJSON(needs.*.result) }}
+          IS_DRAFT: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft }}
         run: |
           echo "$RESULTS"
+          if [ "$IS_DRAFT" = "true" ]; then echo "A draft runs nothing: mark it ready for review to run CI."; exit 1; fi
           if echo "$RESULTS" | grep -qE '"(failure|cancelled)"'; then echo "A needed job failed or was cancelled."; exit 1; fi
