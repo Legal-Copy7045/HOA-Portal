@@ -644,17 +644,16 @@ def _long(value) -> str:
 
 
 def letters_pdf(letters: list[dict]) -> bytes:
+    """The printed invitations in the house style (0.57.0), one letter per
+    owner, each starting on a new sheet: the letterhead, the owner at the
+    envelope window, the date, the board's welcome letter (D157), then the
+    personal sign-up code in a box with its QR code, the closing and the
+    contact lines in the footer."""
     from community import welcome_letter
-    from community.models import CommunityProfile
     from community.services import postal_address
     from core import pdf
     from core.qr import matrix
 
-    profile = CommunityProfile.get()
-    head = [line for line in (profile.letterhead or "").splitlines() if line.strip()]
-    if not head:
-        head = [profile.legal_name or settings.SITE_NAME]
-    today = timezone.localdate()
     paras: list = []
     for i, letter in enumerate(letters):
         entry, inv, code = letter["entry"], letter["invitation"], letter["code"]
@@ -663,23 +662,22 @@ def letters_pdf(letters: list[dict]) -> bytes:
         address, _source = postal_address(person, lot)
         if i:
             paras.append(("pagebreak", ""))
-        paras += [*pdf.letterhead(head[0])] + [("small", pdf.plain(x)) for x in head[1:]]
-        paras += [("gap", ""), ("normal", pdf.plain(person.display_name))]
-        paras += [("normal", pdf.plain(x)) for x in (address or "").splitlines() if x.strip()]
+        # The board's formal welcome letter (owner 2026-12-01, D157), then
+        # the personal sign-up code below it.
+        paras += welcome_letter.letter_pdf_paragraphs(
+            names=person.display_name,
+            address_lines=[x for x in (address or "").splitlines() if x.strip()],
+            salutation=person.display_name,
+            person=person,
+            lot=lot,
+        )
         paras += [
-            ("gap", ""),
-            ("normal", _long(today)),
-            ("gap", ""),
-            ("normal", f"Dear {pdf.plain(person.display_name)},"),
-            # The board's formal welcome letter (owner 2026-12-01, D157),
-            # then the personal sign-up code below it.
-            *welcome_letter.letter_paragraphs(person, lot),
-            ("gap", ""),
             (
-                "normal",
+                "para",
                 "You are invited to create your login to the owner portal. "
                 "Your personal sign-up code:",
             ),
+            ("box_start", ""),
             ("big", format_code(code)),
             (
                 "normal",
@@ -693,27 +691,25 @@ def letters_pdf(letters: list[dict]) -> bytes:
                     caption=(
                         "**Scan to sign up**",
                         "Opens the sign-up page with your code filled in.",
+                        "",
+                        f"**The code works once and expires on {_long(inv.expires_at)}.**",
+                        "Keep this letter private: the code is for you only. It is not a "
+                        "password, and nobody from the association will ask you for it.",
                     ),
                 ),
             ),
+            ("box_end", ""),
+            ("space", ""),
             (
-                "normal",
-                f"The code works once and expires on {_long(inv.expires_at)}. "
+                "para",
                 "You will confirm an email address of your own (we email you a 6-digit "
                 "number to check it), choose a password, and set up a passkey or an "
-                "authenticator app.",
+                "authenticator app. You need an email address to use the portal. If you "
+                "would rather not, nothing changes: official notices keep coming by post.",
             ),
-            (
-                "normal",
-                "You need an email address to use the portal. If you would rather not, "
-                "nothing changes: official notices keep coming by post.",
-            ),
-            (
-                "small",
-                "Keep this letter private: the code is for you only. It is not a password, "
-                "and nobody from the association will ask you for it. If you weren't "
-                "expecting this letter, please tell the board.",
-            ),
+            *pdf.letter_closing(),
+            ("gap", ""),
+            ("small", "If you weren't expecting this letter, please tell the board."),
         ]
     return pdf.render(paras, title="Invitation letters")
 

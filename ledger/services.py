@@ -2096,6 +2096,7 @@ def resale_certificate(obj: ResaleRequest) -> bytes:
         if amount.strip() or project.strip():
             designations.append((amount.strip(), project.strip()))
     body = [
+        *pdf.letterhead(),
         ("heading", "HOMEOWNER ASSOCIATION RESALE CERTIFICATE"),
         ("normal", ""),
         (

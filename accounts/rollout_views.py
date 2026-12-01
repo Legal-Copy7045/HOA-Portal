@@ -45,6 +45,9 @@ def rollout_page(request):
         "sendable": sum(1 for e in ov.owners if e["can_email"]),
         "letter_count": sum(1 for e in ov.owners if e["can_letter"]),
         "letters_on": features.enabled("paper_invitations", request),
+        # Owner 2026-12-01: the welcome letter opens every invitation; a link
+        # to its wording for whoever may edit it.
+        "can_edit_welcome": policy.can(request.user, "letters.manage"),
         "to_mail": rollout.letters_to_mail()
         if features.enabled("paper_invitations", request)
         else [],

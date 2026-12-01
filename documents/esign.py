@@ -956,10 +956,12 @@ def new_version(envelope: SignatureEnvelope, *, actor, file, reason: str = "", r
 
 
 def _certificate(envelope: SignatureEnvelope, st: EnvelopeState, seal_sha: str) -> list:
-    from core.pdf import plain
+    from core.pdf import letterhead, plain
 
     v = envelope.version
     p = [
+        # House style (0.57.0); every page already carries the signing footer.
+        *letterhead(footer=False),
         ("title", "Certificate of completion"),
         ("normal", f"**Signing {envelope.ref}** · {settings.SITE_NAME}"),
         ("gap", ""),

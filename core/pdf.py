@@ -36,11 +36,20 @@ _TEXT = {
     "note": ("/F1", 8.5, 11.5),
     "row": ("/F3", 8.5, 11),
     "rowhead": ("/F4", 8.5, 13),
+    # House style (0.57.0): a body paragraph (11 pt, wrapped to the measured
+    # width, with space after) and a letter's bold subject line.
+    "para": ("/F1", SIZE, LEADING),
+    "subject": ("/F2", SIZE, LEADING),
 }
-_BOLD_MARKERS = {"normal", "small", "note"}  # **bold** spans allowed
+_BOLD_MARKERS = {"normal", "small", "note", "para"}  # **bold** spans allowed
+_MEASURED = {"para": False, "subject": True}  # wrapped by the font's real widths
+PARA_SPACE = 7  # the space after a "para" or "subject"
 _FIXED = {"mono", "row", "rowhead"}  # never re-wrapped, cut at the page edge
 # Shapes: line height only (they carry no text).
-_SHAPES = {"gap": 6, "rule": 10, "cut": 16, "box_start": 10, "box_end": 8, "bottom": 0}
+_SHAPES = {
+    "gap": 6, "rule": 10, "cut": 16, "box_start": 10, "box_end": 8, "bottom": 0,
+    "space": PARA_SPACE,
+}  # fmt: skip
 _CAPTION_SIZE, _CAPTION_LEADING = 9.5, 12.5
 
 
@@ -207,6 +216,15 @@ class Letterhead:
     logo: LogoBlock | VectorLogo | None = None
     height_pt: float = LETTERHEAD_PT
     name_pt: float = LETTERHEAD_NAME_PT
+    # The house style (0.57.0): the association's contact lines print in the
+    # footer of every page the letterhead heads (escaped when drawn).
+    footer: tuple = ()
+    # A letter for a double-window envelope (``letter_opening``): the
+    # letterhead sits in the upper window, its top-left corner ``place``
+    # (x, top) points from the page's bottom-left, with ``under`` (the return
+    # address) in small type below it; it then takes no room in the flow.
+    place: tuple | None = None
+    under: tuple = ()
 
     def __post_init__(self):
         if not isinstance(self.name, str):
@@ -215,6 +233,14 @@ class Letterhead:
             raise TypeError("A letterhead's logo is a LogoBlock or a VectorLogo.")
         _number(self.height_pt, 8, 120, "Letterhead height")
         _number(self.name_pt, 6, 36, "Letterhead name size")
+        for lines in (self.footer, self.under):
+            if not isinstance(lines, tuple) or any(not isinstance(x, str) for x in lines):
+                raise TypeError("A letterhead's footer and return lines are tuples of strings.")
+        if self.place is not None:
+            if not isinstance(self.place, tuple) or len(self.place) != 2:
+                raise TypeError("A letterhead's place is (x, top).")
+            _number(self.place[0], 0, PAGE_W, "x")
+            _number(self.place[1], 0, PAGE_H, "top")
 
     def logo_size(self) -> tuple[float, float]:
         """(width, height) the logo is drawn at: ``height_pt`` high unless that
@@ -236,8 +262,34 @@ class Letterhead:
         return self.height_pt
 
 
-def letterhead(name: str, *, height_pt: float = LETTERHEAD_PT, name_pt: float = LETTERHEAD_NAME_PT):
+def house_lines() -> tuple[str, list[str]]:
+    """(name, contact lines) from Letters and certificates: the first
+    letterhead line (else the legal name, else the site name) and the lines
+    after it (address, telephone, email)."""
+    from django.conf import settings
+
+    from community.models import CommunityProfile
+
+    profile = CommunityProfile.get()
+    lines = [x.strip() for x in (profile.letterhead or "").splitlines() if x.strip()]
+    name = lines[0] if lines else (profile.legal_name or settings.SITE_NAME)
+    return name, lines[1:]
+
+
+def letterhead(
+    name: str | None = None,
+    *,
+    height_pt: float = LETTERHEAD_PT,
+    name_pt: float = LETTERHEAD_NAME_PT,
+    footer=None,
+):
     """The one letterhead every PDF starts with: [("letterhead", Letterhead)].
+
+    House style (0.57.0): the logo and the name on one line at the top, the
+    association's contact lines (Letters and certificates) in the footer of
+    every page it heads, with "Page x of n" when that document runs to more
+    than one page. ``name`` defaults to the letterhead's first line;
+    ``footer`` to its other lines.
 
     The logo comes from ``community.branding.pdf_logo()`` (D126's sanitising
     rules): an SVG logo as vector drawing steps, any other as its stored
@@ -268,7 +320,13 @@ def letterhead(name: str, *, height_pt: float = LETTERHEAD_PT, name_pt: float = 
                 alpha = None  # fully opaque: no alpha channel needed
             logo = LogoBlock(width, height, rgb, alpha, min(max(height_pt, 8), 120))
         show_name = logo is None or not includes_name
-    block = Letterhead(name if show_name else "", logo, height_pt, name_pt)
+    if name is None or footer is None:
+        house_name, house_footer = house_lines()
+        name = house_name if name is None else name
+        footer = house_footer if footer is None else footer
+    # footer=False: a document with a footer of its own (signed copies).
+    footer = () if footer is False else tuple(x for x in map(str, footer) if x.strip()) or (name,)
+    block = Letterhead(name if show_name else "", logo, height_pt, name_pt, footer)
     return [("letterhead", block)]
 
 
@@ -347,6 +405,224 @@ class PlacedLetterhead:
             raise TypeError("A placed letterhead takes a Letterhead.")
 
 
+# --- House style for letters (0.57.0) -------------------------------------------------
+#
+# A mailed letter: the letterhead at the top, the recipient where a #10 window
+# envelope shows it (Paper mail's window settings), the date, a bold subject
+# line, paragraphs with space between them, the closing and signature, and the
+# association's contact lines with page numbers in the footer.
+
+ADDRESS_SIZE, ADDRESS_LEAD = 11, 13
+WINDOW_H = 1.125 * 72  # a #10 window's height: the letter goes on below it
+_RETURN_SIZE, _RETURN_LEAD = 8.5, 10
+
+
+@dataclass(frozen=True)
+class AddressBlock:
+    """The recipient's name and address at the envelope window: ``left``
+    points from the page's left edge, ``top`` points from its top edge (the
+    first line's cap height starts there). What follows starts below the
+    window. Lines are escaped when drawn and cut to the window's width."""
+
+    lines: tuple
+    left: float = 72.0
+    top: float = 2.13 * 72
+    width: float = 3.9 * 72
+
+    def __post_init__(self):
+        if not isinstance(self.lines, tuple) or any(not isinstance(x, str) for x in self.lines):
+            raise TypeError("An address is a tuple of lines.")
+        if len(self.lines) > 6:
+            raise ValueError("An address is at most six lines.")
+        _number(self.left, 18, PAGE_W / 2, "Address left")
+        _number(self.top, 36, PAGE_H / 2, "Address top")
+        _number(self.width, 72, PAGE_W, "Address width")
+
+    @property
+    def box_height(self) -> float:
+        return max(len(self.lines) * ADDRESS_LEAD, WINDOW_H) + 12
+
+
+def _address_ops(block: AddressBlock, top: float) -> list[str]:
+    ops: list[str] = []
+    y = top - ADDRESS_SIZE
+    for line in block.lines:
+        text = fit_text(line, ADDRESS_SIZE, block.width)
+        if text:
+            ops += ["BT", f"/F1 {ADDRESS_SIZE} Tf", f"{_num(block.left)} {_num(y)} Td"]
+            ops += [f"({_escape(text)}) Tj", "ET"]
+        y -= ADDRESS_LEAD
+    return ops
+
+
+def _placed_letterhead_ops(block: Letterhead, image: str) -> list[str]:
+    """A letterhead in the upper window of a double-window envelope, with
+    the return address below it."""
+    x, top = block.place
+    ops = _letterhead_ops(block, x, top - block.height, 3.4 * 72, image)
+    y = top - block.height - _RETURN_SIZE - 2
+    for line in block.under:
+        ops += ["BT", f"/F1 {_RETURN_SIZE} Tf", f"{_num(x)} {_num(y)} Td"]
+        ops += [f"({_escape(fit_text(line, _RETURN_SIZE, 3.4 * 72))}) Tj", "ET"]
+        y -= _RETURN_LEAD
+    return ops
+
+
+def _envelope_window() -> dict:
+    """Where Paper mail's settings put the window (comms.services)."""
+    from comms.services import address_window
+
+    return address_window()
+
+
+def address_block(lines) -> list:
+    """[("address", AddressBlock)]: the recipient at the window position the
+    board set on Paper mail (single window by default: 1 inch from the left,
+    2.13 inches from the top). Blank lines are dropped; at most six."""
+    window = _envelope_window()
+    clean = tuple(" ".join(str(x).split()) for x in lines if str(x or "").strip())[:6]
+    return [("address", AddressBlock(clean, window["left"], window["top"]))]
+
+
+def long_date(day) -> str:
+    """'December 1, 2026'."""
+    return f"{day:%B} {day.day}, {day.year}"
+
+
+def letter_opening(
+    *,
+    recipient,
+    date,
+    subject: str = "",
+    salutation: str = "",
+    before_subject=(),
+    name: str | None = None,
+    footer=None,
+) -> list:
+    """The top of a house-style letter: the letterhead, the recipient at the
+    envelope window (``recipient``: name and address lines; None for a
+    letter that is handed over, not mailed), the date, lines such as
+    "CERTIFIED AND REGULAR MAIL" (``before_subject``, bold), the subject in
+    bold and "Dear ...,". ``date`` is a date or text. Pass user-typed text
+    through ``plain`` first."""
+    head = letterhead(name, footer=footer)
+    out: list = []
+    window = _envelope_window() if recipient is not None else {}
+    if window.get("double"):
+        import re
+
+        (_s, block), *_ = head
+        returns = tuple(
+            x
+            for x in block.footer
+            if x != block.name and not re.search(r"@|https?:|www\.", x, re.I)
+        )[:3]
+        placed = Letterhead(
+            block.name,
+            block.logo,
+            min(block.height_pt, 30),
+            min(block.name_pt, 12),
+            block.footer,
+            (window["return_left"], PAGE_H - window["return_top"]),
+            returns,
+        )
+        out.append(("letterhead", placed))
+    else:
+        out += head
+    if recipient is not None:
+        out += address_block(recipient)
+    else:
+        out.append(("gap", ""))
+    out += [("normal", date if isinstance(date, str) else long_date(date)), ("space", "")]
+    for line in before_subject:
+        out.append(("normal", f"**{line}**"))
+    if before_subject:
+        out.append(("space", ""))
+    if subject:
+        out.append(("subject", subject))
+    if salutation:
+        out.append(("para", salutation))
+    return out
+
+
+def paragraphs(text_or_list) -> list:
+    """Body paragraphs with space between them: a list of paragraphs, or text
+    whose paragraphs are separated by a blank line. Line breaks inside a
+    paragraph are kept."""
+    if isinstance(text_or_list, str):
+        import re
+
+        parts = [x.strip() for x in re.split(r"\n\s*\n", text_or_list)]
+    else:
+        parts = [str(x).strip() for x in text_or_list]
+    return [("para", x) for x in parts if x]
+
+
+def signature_lines() -> list[str]:
+    """The signature under a letter (Letters and certificates), else the
+    association's name and "Board of Directors"."""
+    from django.conf import settings
+
+    from community.models import CommunityProfile
+
+    profile = CommunityProfile.get()
+    lines = [x for x in (profile.letter_signature or "").splitlines() if x.strip()]
+    return lines or [profile.legal_name or settings.SITE_NAME, "Board of Directors"]
+
+
+def letter_closing(signature=None, *, closing: str = "Sincerely,") -> list:
+    """The closing, room to sign, and the signature lines (default
+    ``signature_lines()``)."""
+    if signature is None:
+        signature = signature_lines()
+    out: list = [("normal", closing), ("gap", ""), ("gap", ""), ("gap", "")]
+    return out + [("normal", line) for line in signature if str(line).strip()]
+
+
+def _wrap_measured(
+    raw: str, size: float, width: float, all_bold: bool = False, *, balance: bool = True
+) -> list[str]:
+    """Wrap one paragraph to ``width`` points by Helvetica's real widths
+    (spaces inside the line kept), keeping ``**bold**`` spans balanced
+    across lines when ``balance``."""
+
+    def measure(text: str, bold: bool) -> tuple[float, bool]:
+        w = 0.0
+        for i, part in enumerate(text.split("**") if balance else [text]):
+            if i:
+                bold = not bold
+            table = _WIDTHS[bold or all_bold]
+            w += sum(table.get(c, 556) for c in part) * size / 1000
+        return w, bold
+
+    lines: list[str] = []
+    current: str | None = None
+    start_bold = False
+    for token in raw.split(" "):
+        candidate = token if current is None else f"{current} {token}"
+        full = current is not None and current.strip() and token
+        if full and measure(candidate, start_bold)[0] > width:
+            lines.append(current)
+            start_bold = measure(current, start_bold)[1]
+            current = token
+            continue
+        current = candidate
+    lines.append(current or "")
+    if not balance:
+        return lines
+    # Keep **bold** spans balanced across lines.
+    out, open_ = [], False
+    for line in lines:
+        line = ("**" if open_ else "") + line
+        if line.count("**") % 2:
+            line += "**"
+            open_ = True
+        else:
+            open_ = False
+        out.append(line)
+    return out
+
+
 def _resources(blocks: list[Letterhead]) -> tuple[list[LogoBlock], set[tuple[float, float]]]:
     """The pictures and opacities the letterheads need, each once."""
     images: list[LogoBlock] = []
@@ -398,6 +674,22 @@ def _lines(paragraphs: list, width: float = PAGE_W - 2 * MARGIN) -> list[tuple[s
                 raise TypeError("A letterhead paragraph takes a Letterhead (pdf.letterhead).")
             out.append((style, text))
             continue
+        if style == "address":
+            if not isinstance(text, AddressBlock):
+                raise TypeError("An address paragraph takes an AddressBlock (pdf.address_block).")
+            out.append((style, text))
+            continue
+        if style in _MEASURED:
+            if not isinstance(text, str):
+                raise TypeError("Paragraph text must be a string.")
+            size = _TEXT[style][1]
+            for raw in text.splitlines() or [""]:
+                lines = _wrap_measured(
+                    raw, size, width, _MEASURED[style], balance=style in _BOLD_MARKERS
+                )
+                out += [(style, line) for line in lines]
+            out.append(("space", ""))
+            continue
         if text is None:
             text = ""
         if not isinstance(text, str):
@@ -411,13 +703,19 @@ def _lines(paragraphs: list, width: float = PAGE_W - 2 * MARGIN) -> list[tuple[s
             out.append(("normal" if style in ("normal", "heading", "small", "mono") else style, ""))
             continue
         chars = _wrap_chars(style, width)
+        font, size, _lead = _TEXT[style]
         for raw in text.splitlines() or [""]:
             if style in _FIXED:  # tables: never re-wrapped, cut at the page edge
                 out.append((style, raw[:chars]))
-            elif style in _BOLD_MARKERS:
-                out += [(style, line) for line in _wrap_bold(raw, chars)]
-            else:
+            elif style == "mono":
                 out += [(style, w) for w in textwrap.wrap(raw, chars) or [""]]
+            else:
+                # House style (0.57.0): wrapped by Helvetica's real widths, so
+                # every line ends inside the right margin and none is short.
+                lines = _wrap_measured(
+                    raw, size, width, font == "/F2", balance=style in _BOLD_MARKERS
+                )
+                out += [(style, line) for line in lines]
     return out
 
 
@@ -437,7 +735,9 @@ def _caption(block: QrBlock, width: float) -> list[str]:
 
 def _height(style: str, payload, width: float) -> float:
     if style == "letterhead":
-        return payload.height + 6
+        return 0 if payload.place is not None else payload.height + 6
+    if style == "address":
+        return payload.box_height
     if style == "qr":
         lines = len(_caption(payload, width))
         return max(payload.side, lines * _CAPTION_LEADING + 4) + 8
@@ -465,7 +765,10 @@ def _text_ops(style: str, text: str, x: float, y: float) -> list[str]:
 
 def _qr_ops(block: QrBlock, x: float, top: float, width: float) -> list[str]:
     m, q = block.module_pt, 4
-    ops = ["q", "0 0 0 rg"]
+    # White behind the symbol and its quiet zone, so it scans inside a shaded box.
+    side = _num(block.side)
+    ops = ["q", "1 g", f"{_num(x)} {_num(top - block.side)} {side} {side} re"]
+    ops += ["f", "0 0 0 rg"]
     for r, row in enumerate(block.modules):
         y = top - (q + r + 1) * m
         c = 0
@@ -513,6 +816,10 @@ def _layout(items: list, margin: float) -> list[list[tuple[str, object, float]]]
                 y = start
             y = min(y, floor + rest)
             continue
+        if style == "address":
+            # The recipient at the envelope window: its top at the window's
+            # top (unless what came before already reaches below it).
+            y = min(y, PAGE_H - payload.top)
         h = heights[i]
         if y - h < floor and pages[-1]:
             pages.append([])
@@ -553,8 +860,13 @@ def _page_ops(lines: list, margin: float, open_box: float | None, images: dict |
             ops += _qr_ops(payload, margin, y + _height(style, payload, width) - 3, width)
         elif style == "letterhead":
             image = images.get(id(payload.logo), "/Im1")
-            ops += _letterhead_ops(payload, margin, y + 2, width, image)
-        elif style == "gap":
+            if payload.place is not None:
+                ops += _placed_letterhead_ops(payload, image)
+            else:
+                ops += _letterhead_ops(payload, margin, y + 2, width, image)
+        elif style == "address":
+            ops += _address_ops(payload, y + payload.box_height)
+        elif style in ("gap", "space"):
             continue
         elif payload or style in _TEXT:
             ops += _text_ops(style, payload, margin, y)
@@ -603,10 +915,64 @@ def render(
     pages = _layout(items, margin)
     streams = []
     open_box = None
-    for page_lines in pages:
+    for page_lines, footer in zip(pages, _footers(pages), strict=True):
         ops, open_box = _page_ops(page_lines, margin, open_box, names)
-        streams.append(ops)
+        streams.append(ops + _footer_ops(footer, margin))
     return _document(streams, PAGE_W, PAGE_H, title, images=images, alphas=alphas)
+
+
+def _footers(pages: list) -> list:
+    """Each page's footer: (contact lines, page number, pages) of the
+    document whose letterhead heads it, or None before any letterhead. A
+    letterhead starts a new document, so a batch of letters numbers each
+    letter's pages on its own."""
+    owner: list = []
+    current = None
+    for page_lines in pages:
+        head = next((p for s, p, _y in page_lines if s == "letterhead"), None)
+        if head is not None:
+            current = object()
+            owner.append((current, head))
+        else:
+            owner.append((current, owner[-1][1] if owner and current is not None else None))
+    out = []
+    for i, (doc, head) in enumerate(owner):
+        if doc is None or head is None or not head.footer:
+            out.append(None)
+            continue
+        same = [j for j, (d, _h) in enumerate(owner) if d is doc]
+        out.append((head.footer, same.index(i) + 1, len(same)))
+    return out
+
+
+FOOTER_SIZE = 8
+
+
+def footer_baseline(margin: float) -> float:
+    return max(margin - 36, 24)
+
+
+def footer_items(lines, number: int, total: int, margin: float = MARGIN) -> list:
+    """The house footer as placed items (``render_placed``): a hairline, the
+    association's contact lines (centred, joined by "  |  ") and, on a
+    document of more than one page, "Page x of n" at the right."""
+    y = footer_baseline(margin)
+    items: list = [Line(margin, y + 10, PAGE_W - margin, y + 10)]
+    page = f"Page {number} of {total}" if total > 1 else ""
+    room = PAGE_W - 2 * margin - (2 * text_width(page, FOOTER_SIZE) + 24 if page else 0)
+    text = fit_text("  |  ".join(str(x) for x in lines), FOOTER_SIZE, max(room, 40))
+    if text:
+        items.append(Text(PAGE_W / 2, y, text, size=FOOTER_SIZE, align="center"))
+    if page:
+        items.append(Text(PAGE_W - margin, y, page, size=FOOTER_SIZE, align="right"))
+    return items
+
+
+def _footer_ops(footer, margin: float) -> list[str]:
+    if footer is None:
+        return []
+    lines, number, total = footer
+    return _placed_ops(footer_items(lines, number, total, margin), PAGE_W, PAGE_H)
 
 
 def _document(

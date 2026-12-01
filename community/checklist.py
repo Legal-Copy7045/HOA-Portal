@@ -313,6 +313,9 @@ def steps(user, request=None) -> list[Step]:
     )
     if policy.BOARD in g:
         out.extend(_board_steps(user, marks))
+        letter = _welcome_letter_step(user, marks)
+        if letter:
+            out.append(letter)
     out.append(
         Step(
             "tour",
@@ -369,6 +372,31 @@ def _board_steps(user, marks) -> list[Step]:
             action_label="Got it",
         ),
     ]
+
+
+def _welcome_letter_step(user, marks) -> Step | None:
+    """For whoever edits Letters and certificates (owner 2026-12-01): review
+    the welcome letter before invitations go out, since it is the body of
+    every printed invitation and the opening of the emailed one. Done once
+    the board has saved its own wording or this person said it is reviewed."""
+    from community.models import HelpMark, WelcomeLetterVersion
+    from core.scoping import system_access
+
+    if not policy.can(user, "letters.manage"):
+        return None
+    with system_access("welcome letter saved"):
+        saved = WelcomeLetterVersion.objects.exists()
+    return Step(
+        "welcome_letter",
+        "Review the welcome letter",
+        "Every invitation, printed or emailed, opens with the board's welcome letter. Read it "
+        "and adjust the wording before invitations are sent.",
+        reverse("letters_settings") + "#welcome-letter",
+        saved or (HelpMark.Kind.OPENED, "welcome_letter") in marks,
+        "Welcome letter",
+        action="seen_welcome_letter",
+        action_label="Reviewed",
+    )
 
 
 def _holds_role_for(user, perm, request=None) -> bool:
@@ -446,7 +474,16 @@ def _sysadmin_steps(user, marks, request=None) -> list[Step]:
 
 # Steps whose button only says "seen" (an OPENED mark of this login).
 SEEN = frozenset(
-    {"tour", "board_role", "board_items", "board_decisions", "sys_status", "sys_keys", "sys_tasks"}
+    {
+        "tour",
+        "board_role",
+        "board_items",
+        "board_decisions",
+        "welcome_letter",
+        "sys_status",
+        "sys_keys",
+        "sys_tasks",
+    }
 )
 
 

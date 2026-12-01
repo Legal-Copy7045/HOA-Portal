@@ -132,9 +132,8 @@ def _estimate_lines(wo: WorkOrder) -> list[str]:
 def work_order_pdf(wo: WorkOrder, *, include_owner_contact: bool = False) -> bytes:
     profile = _profile()
     reqs = _requests(wo)
-    head = [line for line in (profile.letterhead or "").splitlines() if line.strip()]
-    paras: list = [*pdf.letterhead(head[0] if head else profile.legal_name)]
-    paras += [("note", pdf.plain(line)) for line in head[1:]]
+    # House style (0.57.0): the letterhead, its other lines in the footer.
+    paras: list = [*pdf.letterhead()]
     paras += [
         ("gap", ""),
         ("title", f"Work order WO-{wo.pk}"),

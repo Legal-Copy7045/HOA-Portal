@@ -55,7 +55,9 @@
   <div class="form-actions">
     <button type="submit">{% icon "mail" %} Preview and send to the chosen owners</button>
     {% if letters_on %}<button type="submit" class="secondary" formaction="{% url 'rollout_letters' %}" data-confirm="Print a letter with a new sign-up code for each chosen owner with no email or a bouncing one? Any earlier letter's code stops working.">{% icon "download" %} Print letters for the chosen owners ({{ letter_count }} can get one)</button>{% endif %}
+    {% if can_edit_welcome %}<a class="btn secondary" href="{% url 'letters_settings' %}#welcome-letter" data-testid="edit-welcome-letter">{% icon "pencil" %} Edit the welcome letter</a>{% endif %}
   </div>
+  {% if can_edit_welcome %}<p class="small muted">Every invitation, emailed or printed, opens with the board's welcome letter.</p>{% endif %}
   </form>
   {% if not letters_on and ov.counts.no_email|add:ov.counts.bounced %}<p class="small muted">Owners with no email or a bouncing one can get a printed letter with a sign-up code once the board switches on Printed invitation letters (Community setup, Features). Until then, the Sign-ups page's letters ask them for an email address.</p>{% endif %}
 {% endblock %}

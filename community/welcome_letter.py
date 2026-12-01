@@ -172,43 +172,54 @@ def rendered(person=None, lot=None) -> tuple[str, list[str]]:
 
 
 def letter_paragraphs(person=None, lot=None) -> list:
-    """The letter as core.pdf paragraphs (no letterhead, no address block)."""
+    """The letter's body as house-style core.pdf paragraphs (no letterhead,
+    address block or subject: ``letter_pdf_paragraphs`` adds those)."""
     from core import pdf
 
-    subject, paras = rendered(person, lot)
-    out: list = []
-    if subject:
-        out.append(("subheading", pdf.plain(subject)))
-    out += [("normal", pdf.plain(p)) for p in paras]
-    return out
+    _subject, paras = rendered(person, lot)
+    return pdf.paragraphs([pdf.plain(p) for p in paras])
+
+
+def letter_pdf_paragraphs(*, names: str, address_lines, salutation: str, person=None, lot=None):
+    """The whole letter in the house style (0.57.0): letterhead, the
+    recipient at the envelope window, the date, the subject in bold, "Dear
+    ...,", the paragraphs with space between them. The printed invitation adds
+    its code box after these; the copy after a sale adds the closing."""
+    from django.utils import timezone
+
+    from core import pdf
+
+    subject, _paras = rendered(person, lot)
+    return [
+        *pdf.letter_opening(
+            recipient=[pdf.plain(names), *[pdf.plain(x) for x in address_lines]],
+            date=timezone.localdate(),
+            subject=pdf.plain(subject),
+            salutation=f"Dear {pdf.plain(salutation)},",
+        ),
+        *letter_paragraphs(person, lot),
+    ]
 
 
 def preview_pdf(actor) -> bytes:
     """A sample letter with made-up owner details, for the board to check
     before printing (``letters.manage``)."""
-    from django.utils import timezone
-
-    from community.models import CommunityProfile
     from core import pdf
     from core.policy import require
 
     require(actor, "letters.manage")
-    profile = CommunityProfile.get()
-    head = [line for line in (profile.letterhead or "").splitlines() if line.strip()]
-    if not head:
-        head = [profile.legal_name or settings.SITE_NAME]
-    today = timezone.localdate()
-    paras: list = [*pdf.letterhead(head[0])] + [("small", pdf.plain(x)) for x in head[1:]]
+    paras = letter_pdf_paragraphs(
+        names="Pat & Sam Example",
+        address_lines=["1 Example Lane", "Example Town, PA 00000"],
+        salutation="Pat Example",
+    )
     paras += [
+        ("box_start", ""),
+        ("subheading", "Your personal sign-up code"),
+        ("normal", "(each printed letter shows its own code and QR code here)"),
+        ("box_end", ""),
         ("gap", ""),
-        ("normal", "Pat & Sam Example"),
-        ("normal", "1 Example Lane"),
-        ("gap", ""),
-        ("normal", f"{today:%B} {today.day}, {today.year}"),
-        ("gap", ""),
-        ("normal", "Dear Pat Example,"),
-        *letter_paragraphs(None, None),
-        ("normal", "Your personal sign-up code: (each printed letter shows its own code here)"),
+        *pdf.letter_closing(),
     ]
     return pdf.render(paras, title="Welcome letter (sample)")
 
@@ -252,25 +263,16 @@ def send_after_sale(person, lot) -> bool:
 
 
 def _owner_pdf(person, lot) -> bytes:
-    from django.utils import timezone
-
-    from community.models import CommunityProfile
+    from community.services import postal_address
     from core import pdf
 
-    profile = CommunityProfile.get()
-    head = [line for line in (profile.letterhead or "").splitlines() if line.strip()]
-    if not head:
-        head = [profile.legal_name or settings.SITE_NAME]
-    today = timezone.localdate()
-    paras: list = [*pdf.letterhead(head[0])] + [("small", pdf.plain(x)) for x in head[1:]]
-    paras += [
-        ("gap", ""),
-        ("normal", pdf.plain(person.display_name)),
-        ("normal", pdf.plain(lot.street_address)),
-        ("gap", ""),
-        ("normal", f"{today:%B} {today.day}, {today.year}"),
-        ("gap", ""),
-        ("normal", f"Dear {pdf.plain(person.display_name)},"),
-        *letter_paragraphs(person, lot),
-    ]
-    return pdf.render(paras, title="Welcome letter")
+    address, _source = postal_address(person, lot)
+    lines = [x for x in (address or lot.street_address).splitlines() if x.strip()]
+    paras = letter_pdf_paragraphs(
+        names=person.display_name,
+        address_lines=lines,
+        salutation=person.display_name,
+        person=person,
+        lot=lot,
+    )
+    return pdf.render([*paras, *pdf.letter_closing()], title="Welcome letter")

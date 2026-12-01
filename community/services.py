@@ -2819,3 +2819,21 @@ def person_and_homes(user) -> tuple[str, list[str]]:
         ids = set(roles.account_lot_ids) | {lot for lot, *_ in roles.former_periods}
         lots = list(Lot.objects.filter(pk__in=ids).order_by("number")) if ids else []
     return (person.display_name if person else "A login"), [lot.label for lot in lots]
+
+
+def lot_letter_recipient(lot: Lot) -> tuple[str, str, list[str]]:
+    """(names, salutation, address lines) for a letter about a home to its
+    current owners (the house style's address block, 0.57.0): everyone on the
+    deed, the first owner's postal address (D44), else the home's address."""
+    with system_access("letter recipient"):
+        people = [
+            o.person
+            for o in Ownership.objects.active()
+            .filter(lot=lot)
+            .select_related("person")
+            .order_by("start_date", "pk")
+        ]
+    names = " & ".join(p.display_name for p in people) or "The Owner"
+    salutation = people[0].display_name if people else "Owner"
+    address = postal_address(people[0], lot)[0] if people else (lot.street_address or "")
+    return names, salutation, [x.strip() for x in address.splitlines() if x.strip()]

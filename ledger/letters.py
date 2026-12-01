@@ -145,10 +145,9 @@ def _recipients(lot: Lot):
 
 
 def _letterhead(profile) -> list[tuple[str, str]]:
-    lines = [line for line in (profile.letterhead or "").splitlines() if line.strip()]
-    if not lines:
-        lines = [profile.legal_name]
-    return [*pdf.letterhead(lines[0])] + [("normal", line) for line in lines[1:]]
+    """The house letterhead (0.57.0): the first Letters and certificates line
+    beside the logo, the other lines in the footer."""
+    return pdf.letterhead()
 
 
 STATEMENT_MARGIN = 54  # 3/4 inch, so a typical statement fits on one page (D43)
@@ -275,16 +274,12 @@ def statement_paragraphs(
     dues_cents = dues_current_amount(as_of) or 0  # the amount in effect (D149)
     due_day = min(rule("dues.due_day") or 1, 28)
 
-    paras: list = [*_statement_letterhead(profile), ("gap", "")]
-    paras += [
-        ("title", f"Account statement as of {_long(as_of)}"),
-        ("normal", f"**{pdf.plain(names)}**"),
-    ]
-    paras += [
-        ("normal", f"**{pdf.plain(line.strip())}**")
-        for line in address.splitlines()
-        if line.strip()
-    ]
+    # House style (0.57.0): the owners at the envelope window, then the title.
+    paras: list = [*_statement_letterhead(profile)]
+    paras += pdf.address_block(
+        [pdf.plain(names), *[pdf.plain(x.strip()) for x in address.splitlines() if x.strip()]]
+    )
+    paras += [("title", f"Account statement as of {_long(as_of)}")]
 
     # 1. The summary box.
     paras += [("gap", ""), ("box_start", "")]
@@ -529,10 +524,7 @@ def statement_paragraphs(
 
 
 def _statement_letterhead(profile) -> list[tuple[str, str]]:
-    lines = [line for line in (profile.letterhead or "").splitlines() if line.strip()]
-    if not lines:
-        lines = [profile.legal_name]
-    return [*pdf.letterhead(lines[0])] + [("note", pdf.plain(line)) for line in lines[1:]]
+    return pdf.letterhead()
 
 
 def open_charges_paragraphs(lot: Lot, *, since=None, account=None) -> list[tuple[str, str]]:
@@ -798,30 +790,18 @@ def notice_pdf(lot: Lot, kind: str) -> bytes:
     values = _values(lot, _past_due(lot))
     tpl = template(kind)
     names, salutation, address, _account = _recipients(lot)
-    letter = [
-        *_letterhead(profile),
-        ("normal", ""),
-        ("normal", timezone.localdate().strftime("%m/%d/%Y")),
-        ("normal", ""),
-        ("normal", f"**{names}**"),
-    ]
-    letter += [("normal", f"**{line}**") for line in address.splitlines() if line.strip()]
-    if tpl.certified:
-        letter.append(("normal", " " * 60 + "CERTIFIED AND REGULAR MAIL"))
-    letter += [
-        ("normal", ""),
-        ("normal", f"RE:    **{fill(tpl.subject, values)}**") if tpl.subject else ("normal", ""),
-        ("normal", ""),
-        ("normal", f"Dear {salutation}:"),
-        ("normal", ""),
-    ]
-    for para in fill(tpl.body, values).split("\n\n"):
-        letter += [("normal", para.strip()), ("normal", "")]
-    letter.append(("normal", "Sincerely,"))
-    signature = list((profile.letter_signature or "").splitlines())
-    letter += [
-        ("normal", line) for line in (signature or [profile.legal_name, "Board of Directors"])
-    ]
+    letter = pdf.letter_opening(
+        recipient=[pdf.plain(names), *[pdf.plain(x) for x in address.splitlines() if x.strip()]],
+        date=timezone.localdate(),
+        before_subject=["CERTIFIED AND REGULAR MAIL"] if tpl.certified else [],
+        subject=f"RE: {fill(tpl.subject, values)}" if tpl.subject else "",
+        salutation=f"Dear {salutation}:",
+    )
+    letter += pdf.paragraphs(fill(tpl.body, values))
+    letter += pdf.letter_closing(
+        list((profile.letter_signature or "").splitlines())
+        or [profile.legal_name, "Board of Directors"]
+    )
     return pdf.render(
         [*letter, ("pagebreak", ""), *statement],
         title=f"{tpl.get_kind_display()} {lot.legal_label}",
@@ -843,29 +823,21 @@ def payment_plan_pdf(plan) -> bytes:
     lot = plan.lot
     names, salutation, address, account = _recipients(lot)
     facts = payment_plans.agreement_values(plan)
-    letter = [
-        *_letterhead(profile),
-        ("normal", ""),
-        ("normal", _long(timezone.localdate())),
-        ("normal", ""),
-        ("normal", f"**{names}**"),
-    ]
-    letter += [("normal", f"**{line}**") for line in address.splitlines() if line.strip()]
+    letter = pdf.letter_opening(
+        recipient=[pdf.plain(names), *[pdf.plain(x) for x in address.splitlines() if x.strip()]],
+        date=timezone.localdate(),
+        subject=f"RE: Payment plan agreement, {lot.legal_label}, account {account}",
+        salutation=f"Dear {salutation}:",
+    )
     letter += [
-        ("normal", ""),
-        ("normal", f"RE:    **Payment plan agreement, {lot.legal_label}, account {account}**"),
-        ("normal", ""),
-        ("normal", f"Dear {salutation}:"),
-        ("normal", ""),
         (
-            "normal",
+            "para",
             f"This letter sets out the payment plan for the {format_cents(plan.total_cents)} "
             f"that was open on your account on {_long(plan.start_on)}. Please pay these "
             "installments on or before their due dates, in addition to each new monthly "
             + term_text("{term}")
             + " as it falls due:",
         ),
-        ("normal", ""),
     ]
     for row in facts["schedule"]:
         inst = row["installment"]
@@ -875,38 +847,34 @@ def payment_plan_pdf(plan) -> bytes:
                 f"    {inst.number}.  {_long(inst.due_on)}    {format_cents(inst.amount_cents)}",
             )
         )
-    letter.append(("normal", ""))
+    letter.append(("space", ""))
     if plan.suspend_late_fees:
         letter.append(
-            ("normal", "While you keep to this plan, no late fees are charged on your account.")
+            ("para", "While you keep to this plan, no late fees are charged on your account.")
         )
     letter += [
         (
-            "normal",
+            "para",
             f"An installment not paid within {plan.grace_days} days of its due date is missed. If "
             f"it is still unpaid {plan.default_days} days after its due date, the plan ends and "
             "the association's normal collection steps resume. The association's lien for the "
             "unpaid amounts stays in place until they are paid.",
         ),
-        ("normal", ""),
     ]
     if plan.rule_citation:
-        letter += [("normal", f"Authority: {plan.rule_citation}."), ("normal", "")]
+        letter += [("para", f"Authority: {plan.rule_citation}.")]
     letter += [
         (
-            "normal",
+            "para",
             "You can also record your agreement on My account in the owners' portal. If you "
             "have questions, please contact us.",
         ),
-        ("normal", ""),
-        ("normal", "Sincerely,"),
     ]
     signature = list((profile.letter_signature or "").splitlines())
+    letter += pdf.letter_closing(signature or [profile.legal_name, "Board of Directors"])
     letter += [
-        ("normal", line) for line in (signature or [profile.legal_name, "Board of Directors"])
-    ]
-    letter += [
-        ("normal", ""),
+        ("gap", ""),
+        ("gap", ""),
         ("normal", "Agreed:  ______________________________    Date: ______________"),
         ("normal", f"         {names}"),
     ]
