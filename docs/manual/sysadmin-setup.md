@@ -896,7 +896,7 @@ The portal's own sign-in, second factors and permissions apply as always; Cloudf
 
 This is for the person who keeps the portal's code (the repository owner), not for running the portal. The test job of the repository's checks runs on your Windows PC, inside WSL (Ubuntu 24.04), through a GitHub Actions self-hosted runner with the label `hoa-local`. It runs the whole suite as one job spread over every core, instead of two halves on GitHub's smaller machines, and uses none of the repository's Actions minutes.
 
-**What runs there.** Pull requests from branches of this repository, the weekly full run (Sundays 03:17 UTC) and runs started by hand. Never a pull request from a fork, and never one from Dependabot (new package versions are tried on GitHub's machines, not on your PC). Everything else (lint, the image scan, the page crawl, the secret scans, the final `ci-result`) stays on GitHub.
+**What runs there.** Pull requests from branches of this repository, the weekly full run (Sundays 03:17 UTC) and runs started by hand. Never a pull request from a fork, never one from Dependabot, and never one that changes pinned dependencies (the requirements files, package files, a Dockerfile's base image or the workflows), whoever made it: new package versions are tried on GitHub's machines, not on your PC. Everything else (lint, the image scan, the page crawl, the secret scans, the final `ci-result`) stays on GitHub.
 
 **The off-switch.** In the repository on GitHub: Settings → Secrets and variables → Actions → Variables → New repository variable, name `LOCAL_RUNNER`, value `off`. From the next run on (re-run a check to use it now) the tests go back to GitHub's runners in two shards. Delete the variable, or set it to anything else, to use the PC again. Use it when the PC will be off or busy: while the runner is not connected, a test job waits in the queue (GitHub cancels it after a day and `ci-result` then fails).
 
@@ -905,7 +905,27 @@ This is for the person who keeps the portal's code (the repository owner), not f
 **Installing the runner in WSL.**
 
 1. Put the runner in your WSL home, for example `~/actions-runner`, not under `/mnt/c` (the Windows drive is many times slower for the thousands of small files a test run reads and writes; the first trial ran from the Windows folder and took 21 minutes).
-2. Give it a WSL user of its own that has no copy of your personal files; it needs Docker (Docker Engine in WSL, or Docker Desktop with WSL integration on) and membership of the `docker` group.
+2. Give it a WSL distribution of its own (recommended), not just a user of its own: in a default WSL install every Linux user can read and change your Windows drives under `/mnt/c` and start Windows programs (`powershell.exe`, `cmd.exe`) that run as you, and membership of the `docker` group is as good as root inside the distribution. So a separate Linux user alone does not keep code from a test run away from your Windows profile, browser data or SSH keys. Make the runner's distribution with no way out to Windows (see "A distribution of its own for the runner" below), give it a user that has no copy of your personal files, Docker (Docker Engine in that distribution; Docker Desktop's WSL integration would bring the Windows side back in, so leave it off for this distribution) and membership of the `docker` group.
 3. Install what the tests use, so none of them is skipped on your PC that would run on GitHub: `sudo apt-get install -y git curl postgresql-client shellcheck nodejs gnupg openssl util-linux coreutils python3`. Python 3.13 itself comes from the workflow (setup-python).
 4. Recommended: in the runner folder's `.env` file add `AGENT_TOOLSDIRECTORY=/opt/hostedtoolcache` (create that folder, owned by the runner's user) before the first run. setup-python's Python is built for that folder; elsewhere it starts only with the library path the workflow sets for it. The tests no longer depend on this (they pass the library path on to the scripts they run), but other tools may.
 5. Register the runner for this repository (Settings → Actions → Runners → New self-hosted runner, Linux x64) with the extra label `hoa-local`, and run it as a service so it starts with WSL. Only one runner with that label: the job's database listens on `127.0.0.1:55432` (never on your network, and not 5432, so a Postgres of your own is left alone).
+
+**A distribution of its own for the runner (EXP-002, 0.57.0 review).** The runner can reach whatever its WSL distribution can reach, so give it one that cannot reach Windows:
+
+1. In Windows PowerShell: `wsl --install -d Ubuntu-24.04 --name hoa-runner` (on older WSL versions without `--name`: export a fresh Ubuntu with `wsl --export` and bring it back with `wsl --import hoa-runner <folder> <file.tar>`). Do not use the distribution you work in.
+2. Inside it, as root, write `/etc/wsl.conf`:
+
+   ```ini
+   [automount]
+   enabled = false
+
+   [interop]
+   enabled = false
+   appendWindowsPath = false
+   ```
+
+   `[automount] enabled = false` stops your Windows drives appearing under `/mnt/c` (and `/mnt/d`...); `[interop] enabled = false` stops Linux programs starting Windows programs, and `appendWindowsPath = false` keeps Windows folders off the runner's `PATH`.
+3. Apply it: in PowerShell `wsl --terminate hoa-runner` (or `wsl --shutdown`, which stops every distribution), then start it again.
+4. Check it: `ls /mnt/c` shows nothing (or "No such file or directory") and `powershell.exe` is "command not found". Only then install Docker and the runner (steps 3 to 5 above) in this distribution.
+
+Why: the runner runs the code of every pull request it takes and keeps running between jobs, so anything a job can reach it could read, change or leave behind. With these settings a job reaches only this distribution, not your Windows files or programs. For extra care, register the runner with `--ephemeral` so each job starts with a fresh registration.

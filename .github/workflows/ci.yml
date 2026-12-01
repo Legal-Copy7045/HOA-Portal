@@ -41,6 +41,7 @@ jobs:
       image: ${{ steps.c.outputs.image }}
       pages: ${{ steps.c.outputs.pages }}
       lockfiles: ${{ steps.c.outputs.lockfiles }}
+      pins: ${{ steps.c.outputs.pins }}
       test_runner: ${{ steps.where.outputs.test_runner }}
       test_shards: ${{ steps.where.outputs.test_shards }}
     steps:
@@ -58,13 +59,19 @@ jobs:
       # runners, two shards, for a fork's pull request, Dependabot's, or when the repository variable
       # LOCAL_RUNNER is "off". Not a security boundary on its own: a fork's pull request runs its own
       # copy of this file, so fork workflows need approval (docs/manual/sysadmin-setup.md, "CI on your PC").
+      # A pull request that changes pinned dependencies (requirements, package files, Dockerfile base
+      # images, workflows: group "pins") also goes to GitHub's runners, whoever made it (EXP-001).
       - id: where
         env:
           OWN_BRANCH: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
           AUTHOR: ${{ github.event.pull_request.user.login }}
           LOCAL_RUNNER: ${{ vars.LOCAL_RUNNER }}
+          EVENT: ${{ github.event_name }}
+          PINS: ${{ steps.c.outputs.pins }}
         run: |
-          if [ "$OWN_BRANCH" = true ] && [ "$AUTHOR" != "dependabot[bot]" ] && [ "${LOCAL_RUNNER,,}" != off ]; then
+          if [ "$EVENT" = pull_request ] && [ "$PINS" = true ]; then
+            echo 'test_runner="ubuntu-24.04"'; echo 'test_shards=["0/2","1/2"]'
+          elif [ "$OWN_BRANCH" = true ] && [ "$AUTHOR" != "dependabot[bot]" ] && [ "${LOCAL_RUNNER,,}" != off ]; then
             echo 'test_runner=["self-hosted","hoa-local"]'; echo 'test_shards=["0/1"]'
           else
             echo 'test_runner="ubuntu-24.04"'; echo 'test_shards=["0/2","1/2"]'

@@ -27,7 +27,14 @@ def _where_step() -> dict:
     return next(s for s in _ci()["jobs"]["changes"]["steps"] if s.get("id") == "where")
 
 
-def where(*, own_branch: bool, local_runner: str, author: str = "a-maintainer") -> dict:
+def where(
+    *,
+    own_branch: bool,
+    local_runner: str,
+    author: str = "a-maintainer",
+    event: str = "pull_request",
+    pins: bool = False,
+) -> dict:
     """The where-step's outputs for one case, as the later jobs read them."""
     if BASH is None:
         pytest.skip("bash not installed")
@@ -44,6 +51,8 @@ def where(*, own_branch: bool, local_runner: str, author: str = "a-maintainer") 
                 "OWN_BRANCH": "true" if own_branch else "false",
                 "AUTHOR": author,
                 "LOCAL_RUNNER": local_runner,
+                "EVENT": event,
+                "PINS": "true" if pins else "false",
             },
             check=True,
             capture_output=True,
@@ -85,6 +94,8 @@ def test_the_step_reads_the_event_not_the_branch_name():
     )
     assert env["AUTHOR"] == "${{ github.event.pull_request.user.login }}"
     assert env["LOCAL_RUNNER"] == "${{ vars.LOCAL_RUNNER }}"
+    assert env["EVENT"] == "${{ github.event_name }}"
+    assert env["PINS"] == "${{ steps.c.outputs.pins }}"
     # Values reach the script only through the environment, never pasted into it.
     assert "${{" not in _where_step()["run"]
 
@@ -126,3 +137,70 @@ def test_the_owner_and_developer_docs_explain_the_runner():
     assert "LOCAL_RUNNER" in dev and "hoa-local" in dev and "template" in dev
     decision = Path("docs/decisions.md").read_text().split("## D160.", 1)[1]
     assert "LOCAL_RUNNER" in decision and "fork" in decision
+
+
+GITHUB = {"test_runner": "ubuntu-24.04", "test_shards": ["0/2", "1/2"]}
+
+
+@pytest.mark.parametrize("local_runner", ["", "on"])
+def test_a_pull_request_changing_pinned_dependencies_never_runs_on_the_pc(local_runner):
+    """EXP-001 (0.57.0 review): new package versions, base images or workflow
+    changes from this repository's own branches run on GitHub's disposable
+    runners, as Dependabot's do."""
+    got = where(own_branch=True, local_runner=local_runner, pins=True)
+    assert got == GITHUB
+    # Without such a change the own branch keeps the PC.
+    assert where(own_branch=True, local_runner=local_runner)["test_runner"] == LOCAL
+
+
+def test_weekly_and_manual_runs_keep_the_pc_although_every_group_is_on():
+    for event in ("schedule", "workflow_dispatch"):
+        got = where(own_branch=True, local_runner="", event=event, pins=True)
+        assert got["test_runner"] == LOCAL, event
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "requirements/base.txt",
+        "requirements/dev.in",
+        "Dockerfile",
+        "docker/web/Dockerfile.worker",
+        "package.json",
+        "frontend/package-lock.json",
+        ".github/workflows/ci.yml",
+    ],
+)
+def test_the_pins_group_covers_every_pinned_dependency_file(path):
+    import re
+
+    cfg = yaml.safe_load(Path(".github/changes.yaml").read_text())
+    assert any(re.search(p, path) for p in cfg["groups"]["pins"]), path
+    assert _ci()["jobs"]["changes"]["outputs"]["pins"] == "${{ steps.c.outputs.pins }}"
+
+
+def test_ordinary_code_changes_are_not_pins():
+    import re
+
+    cfg = yaml.safe_load(Path(".github/changes.yaml").read_text())
+    for path in ("accounts/phone_signin.py", "templates/base.html", "docs/claude/security.md"):
+        assert not any(re.search(p, path) for p in cfg["groups"]["pins"]), path
+
+
+def test_the_runner_guide_keeps_windows_out_of_reach():
+    """EXP-002 (0.57.0 review): a distribution of its own with no Windows
+    drives and no Windows programs, and why."""
+    manual = Path("docs/manual/sysadmin-setup.md").read_text()
+    section = manual.split("## CI on your PC", 1)[1].split("\n## ", 1)[0]
+    for words in (
+        "/etc/wsl.conf",
+        "[automount]",
+        "[interop]",
+        "appendWindowsPath = false",
+        "/mnt/c",
+        "powershell.exe",
+        "as good as root",
+        "wsl --shutdown",
+    ):
+        assert words in section, words
+    assert section.count("enabled = false") >= 2

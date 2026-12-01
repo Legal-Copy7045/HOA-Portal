@@ -296,11 +296,11 @@ def _groups(path: str) -> set[str]:
         ("ledger/services.py", {"tests"}),
         ("templates/base.html", {"tests", "pages"}),
         ("core/navigation.py", {"tests", "pages"}),
-        ("Dockerfile", {"tests", "image"}),
+        ("Dockerfile", {"tests", "image", "pins"}),
         ("docker-compose.yml", {"tests", "image"}),
-        ("requirements/base.txt", {"tests", "image", "pages", "lockfiles"}),
-        (".github/workflows/ci.yml", {"tests", "image", "pages", "lockfiles"}),
-        ("somewhere/new.unknown", {"tests", "image", "pages", "lockfiles"}),
+        ("requirements/base.txt", {"tests", "image", "pages", "lockfiles", "pins"}),
+        (".github/workflows/ci.yml", {"tests", "image", "pages", "lockfiles", "pins"}),
+        ("somewhere/new.unknown", {"tests", "image", "pages", "lockfiles", "pins"}),
     ],
 )
 def test_changes_start_the_right_groups(path, groups):
