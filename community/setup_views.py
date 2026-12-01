@@ -1175,6 +1175,14 @@ def _save(request, s, profile_form, rule_form, area_form, feature_keys, run, sta
     changes = _feature_changes(request, feature_keys)
     changed_rules = rule_form.changed_keys() if rule_form is not None else []
 
+    # EXP-004: a sign-in feature (codes by phone) needs a fresh passkey or
+    # app check before anything on the step is saved.
+    if any(features.needs_fresh_check(k, request) for k in changes):
+        from core import fresh_mfa
+
+        messages.info(request, str(features.FreshCheckNeeded()))
+        return redirect(fresh_mfa.prompt_url(request, reverse("setup_step", args=[s.key])))
+
     # Two-step confirmations, as on Community settings and Features.
     if request.POST.get("confirm") != "yes":
         dues = None

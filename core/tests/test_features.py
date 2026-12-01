@@ -102,3 +102,108 @@ def test_shared_endpoints_close_with_their_feature(client, w):
     assert client.post(url, {"text": "x"}).status_code == 404
     url = reverse("follow_up_set", kwargs={"kind": "violation", "pk": 1})
     assert client.post(url, {"on": "2027-01-01"}).status_code == 404
+
+
+# --- Sign-in features need a fresh check and tell the board (EXP-004, 0.57.0 review) --------
+
+
+def _fresh(client):
+    import time
+
+    session = client.session
+    session["account_authentication_methods"] = [
+        {"method": "mfa", "type": "totp", "at": time.time()}
+    ]
+    session.save()
+
+
+def _people_step(client, *, on: bool, **extra):
+    data = {"action": "save"}
+    if on:
+        data["feature__phone_signin"] = "on"
+    if features.enabled("paper_invitations"):
+        data["feature__paper_invitations"] = "on"
+    return client.post(reverse("setup_step", args=["people"]), {**data, **extra})
+
+
+def test_switching_phone_codes_needs_a_fresh_second_factor(client, w):
+    client.force_login(w["board"])
+    response = _people_step(client, on=True)
+    assert response.status_code == 302 and "reauthenticate" in response["Location"]
+    assert features.enabled("phone_signin") is False
+    assert AuditEvent.objects.filter(action="feature.switch_refused").exists() is False
+    # The service refuses too, whatever page asks.
+    from django.test import RequestFactory
+
+    request = RequestFactory().post("/x/")
+    request.user = w["board"]
+    request.session = client.session
+    with pytest.raises(features.FreshCheckNeeded):
+        features.set_feature("phone_signin", True, actor=w["board"], request=request)
+    assert AuditEvent.objects.filter(
+        action="feature.switch_refused", metadata__feature="phone_signin"
+    ).exists()
+    with pytest.raises(features.FreshCheckNeeded):
+        features.set_feature("phone_signin", True, actor=w["board"])
+    # The single-switch address never switches it.
+    client.post(reverse("feature_settings"), {"feature": "phone_signin", "enabled": "on"})
+    assert features.enabled("phone_signin") is False
+
+
+def test_switching_phone_codes_on_tells_the_board_by_count_and_is_audited(
+    client, w, django_capture_on_commit_callbacks
+):
+    from django.core import mail
+
+    other = make_member(board=True)
+    client.force_login(w["board"])
+    _fresh(client)
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        response = _people_step(client, on=True)
+    assert response.status_code == 302
+    assert features.enabled("phone_signin") is True
+    event = AuditEvent.objects.filter(action="feature.switched").latest("pk")
+    assert event.metadata == {"feature": "phone_signin", "enabled": True, "people": 0}
+    told = [m for m in mail.outbox if other.email in m.to]
+    assert told and "switched on" in told[0].subject
+    assert "Nobody uses it" in told[0].body
+
+
+def test_switching_phone_codes_off_shows_who_needs_recovery_and_asks_first(
+    client, w, django_capture_on_commit_callbacks
+):
+    import datetime
+
+    from django.core import mail
+    from django.utils import timezone
+
+    from accounts.models import PhoneSignIn
+    from core.models import FeatureSetting
+    from core.scoping import system_access
+
+    FeatureSetting.objects.create(key="phone_signin", enabled=True)
+    for _ in range(2):
+        owner = make_member(lots=[LotFactory()], mfa=False)
+        with system_access("t"):
+            PhoneSignIn.objects.create(
+                user=owner,
+                number="+12155550142",
+                usable_from=timezone.now() - datetime.timedelta(hours=1),
+            )
+    client.force_login(w["board"])
+    _fresh(client)
+    response = _people_step(client, on=False)
+    assert response.status_code == 200
+    page = response.content.decode()
+    assert "2 people sign in with codes by phone and will need" in page
+    assert features.enabled("phone_signin") is True
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        _people_step(client, on=False, confirm="yes")
+    assert features.enabled("phone_signin") is False
+    event = AuditEvent.objects.filter(action="feature.switched").latest("pk")
+    assert event.metadata["people"] == 2 and event.metadata["enabled"] is False
+    told = [m for m in mail.outbox if "switched off" in m.subject]
+    assert told and "2 people use it" in told[0].body
+    assert "+1215" not in told[0].body

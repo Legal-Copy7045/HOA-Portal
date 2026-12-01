@@ -868,6 +868,11 @@ def feature_settings(request):
         key = request.POST.get("feature", "")
         if key not in features.BY_KEY:
             messages.error(request, "Unknown feature.")
+        elif key in features.SECURITY_FEATURES:
+            # EXP-004: sign-in features are switched on their setup step, which
+            # asks for a fresh check and shows who would need a recovery.
+            messages.info(request, "Switch this on the People and access step.")
+            return redirect("setup_step", step="people")
         else:
             on = request.POST.get("enabled") == "on"
             features.set_feature(key, on, actor=request.user, request=request)
@@ -883,6 +888,7 @@ def feature_settings(request):
 def _feature_open_items() -> dict[str, tuple[int, str, str]]:
     """Open records each feature would hide, for the switch-off warning
     (counts only; cheap queries)."""
+    from accounts.phone_signin import count_users
     from compliance.models import Violation
     from core.scoping import system_access
     from governance.models import Election, RecordsRequest, Vote
@@ -890,6 +896,14 @@ def _feature_open_items() -> dict[str, tuple[int, str, str]]:
 
     with system_access("feature switch-off warning (counts only)"):
         return {
+            # EXP-004: who signs in with codes by phone needs another way in.
+            "phone_signin": (
+                count_users(),
+                "person signs in with codes by phone and will need a passkey, an "
+                "authenticator app or a recovery to sign in",
+                "people sign in with codes by phone and will need a passkey, an "
+                "authenticator app or a recovery to sign in",
+            ),
             "votes": (
                 Vote.objects.filter(status="open").count(),
                 "vote is open",

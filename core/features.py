@@ -756,6 +756,75 @@ class FeatureGateMiddleware:
             raise Http404
 
 
+# Features that change how people sign in (EXP-004, 0.57.0 review): switching
+# one needs a fresh passkey or authenticator-app check, the board is told by
+# email (counts only) and the audit records how many people it affects.
+SECURITY_FEATURES = frozenset({"phone_signin"})
+
+
+class FreshCheckNeeded(PermissionError):
+    """A sign-in feature was switched without a fresh second factor."""
+
+    def __str__(self) -> str:
+        return "Confirm it's you with your passkey or authenticator app first: nothing was changed."
+
+
+def needs_fresh_check(key: str, request) -> bool:
+    """Whether switching ``key`` from this request must first ask for a
+    fresh passkey or app check."""
+    if key not in SECURITY_FEATURES:
+        return False
+    from core import fresh_mfa
+
+    return request is None or not fresh_mfa.is_fresh(request)
+
+
+def security_switch_count(key: str) -> int:
+    """How many people a sign-in feature affects (phone codes: their users)."""
+    if key == "phone_signin":
+        from accounts.phone_signin import count_users
+
+        return count_users()
+    return 0
+
+
+def _tell_board_security_switch(key: str, on: bool, count: int) -> None:
+    from django.conf import settings
+    from django.db import transaction
+
+    label = BY_KEY[key].label
+    body = (
+        f"{label} {'was switched on' if on else 'was switched off'} by a board member. "
+        + (
+            f"{count} {'person uses' if count == 1 else 'people use'} it to sign in"
+            + (
+                " and will need a passkey, an authenticator app or a recovery to sign in."
+                if not on
+                else "."
+            )
+            if count
+            else "Nobody uses it to sign in yet."
+        )
+        + f"\n\nSign in to {settings.PORTAL_BASE_URL} to see the details. If you did not "
+        "expect this, check the audit log and talk to the other board members."
+        + f"\n\n-- \n{settings.SITE_NAME}"
+    )
+
+    def go():
+        from comms.notify import mail_board
+        from community.services import board_emails
+
+        mail_board(
+            board_emails(),
+            subject=f"{label} switched {'on' if on else 'off'}",
+            body=body,
+            urgent=True,
+            area="People and roles",
+        )
+
+    transaction.on_commit(go)
+
+
 def set_feature(key: str, enabled_: bool, *, actor, request=None) -> None:
     from django.utils import timezone
 
@@ -766,6 +835,17 @@ def set_feature(key: str, enabled_: bool, *, actor, request=None) -> None:
     require(actor, "features.manage")
     if key not in BY_KEY:
         raise ValueError("Unknown feature.")
+    security = key in SECURITY_FEATURES and actor is not SYSTEM
+    if security and needs_fresh_check(key, request):
+        record_event(
+            "feature.switch_refused",
+            actor=actor,
+            request=request,
+            outcome="denied",
+            metadata={"feature": key, "reason": "not_fresh"},
+        )
+        raise FreshCheckNeeded()
+    was = enabled(key)
     FeatureSetting.objects.update_or_create(
         key=key,
         defaults={
@@ -774,12 +854,17 @@ def set_feature(key: str, enabled_: bool, *, actor, request=None) -> None:
             "updated_at": timezone.now(),
         },
     )
+    metadata = {"feature": key, "enabled": bool(enabled_)}
+    if key in SECURITY_FEATURES:
+        metadata["people"] = security_switch_count(key)
     record_event(
         "feature.switched",
         actor=None if actor is SYSTEM else actor,
         request=request,
-        metadata={"feature": key, "enabled": bool(enabled_)},
+        metadata=metadata,
     )
+    if key in SECURITY_FEATURES and was != bool(enabled_):
+        _tell_board_security_switch(key, bool(enabled_), metadata["people"])
     if request is not None and hasattr(request, "_feature_states"):
         del request._feature_states
     from core import request_cache
