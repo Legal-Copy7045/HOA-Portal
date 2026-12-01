@@ -50,12 +50,12 @@ BUDGETS = {
     # 0.57.0 review (BUG-001): +1 on board pages, My items asks once whether a
     # new passkey or app of someone with a role waits for a second board
     # member's confirmation (owners pay nothing: no permission, no query).
-    ("board", "home"): 197,  # 0.56.0: 179, 0.57.0: 193 (D162); 0.58.0: 197
-    ("board", "my_items"): 154,  # 0.55.0: 162, 0.56.0: 149; 0.58.0: 154
-    ("board", "my_account"): 180,  # 0.55.0: 225, 0.56.0: 175; 0.58.0: 180
-    ("board", "finance_overview"): 200,  # 0.55.0: 217, 0.56.0: 195; 0.58.0: 200
-    ("board", "people"): 164,  # 0.55.0: 172, 0.56.0: 159; 0.58.0: 164
-    ("board", "my_lot"): 160,  # 0.55.0: 168, 0.56.0: 155; 0.58.0: 160
+    ("board", "home"): 198,  # 0.56.0: 179, 0.57.0: 193 (D162); 0.58.0: 197; 0.58.0 forwarding-address item: 198
+    ("board", "my_items"): 155,  # 0.55.0: 162, 0.56.0: 149; 0.58.0: 154; 0.58.0 forwarding-address item: 155
+    ("board", "my_account"): 181,  # 0.55.0: 225, 0.56.0: 175; 0.58.0: 180; 0.58.0 forwarding-address item: 181
+    ("board", "finance_overview"): 201,  # 0.55.0: 217, 0.56.0: 195; 0.58.0: 200; 0.58.0 forwarding-address item: 201
+    ("board", "people"): 165,  # 0.55.0: 172, 0.56.0: 159; 0.58.0: 164; 0.58.0 forwarding-address item: 165
+    ("board", "my_lot"): 161,  # 0.55.0: 168, 0.56.0: 155; 0.58.0: 160; 0.58.0 forwarding-address item: 161
     ("manager", "home"): 100,  # 0.56.0: 84, 0.57.0: 98 (D162)
     ("manager", "my_items"): 66,  # 0.55.0: 68, 0.56.0: 64
     ("manager", "finance_overview"): 111,  # 0.55.0: 120, 0.56.0: 109
@@ -63,13 +63,13 @@ BUDGETS = {
     ("sysadmin", "home"): 57,  # 0.55.0: 55, 0.56.0: 55
     ("sysadmin", "my_items"): 32,  # 0.55.0: 30, 0.56.0: 30
     ("sysadmin", "people"): 32,  # 0.55.0: 30, 0.56.0: 30
-    ("board", "lot_list"): 158,  # new budget in 0.56.0: 153; 0.58.0: 158
-    ("board", "paper_mail"): 165,  # new budget in 0.56.0: 160; 0.58.0: 165
-    ("board", "print_mail_choice"): 154,  # new budget in 0.56.0: 149; 0.58.0: 154
-    ("board", "chart_of_accounts"): 193,  # 0.55.0: 525 (merge choices), 0.56.0: 188; 0.58.0: 193
+    ("board", "lot_list"): 159,  # new budget in 0.56.0: 153; 0.58.0: 158; 0.58.0 forwarding-address item: 159
+    ("board", "paper_mail"): 166,  # new budget in 0.56.0: 160; 0.58.0: 165; 0.58.0 forwarding-address item: 166
+    ("board", "print_mail_choice"): 155,  # new budget in 0.56.0: 149; 0.58.0: 154; 0.58.0 forwarding-address item: 155
+    ("board", "chart_of_accounts"): 194,  # 0.55.0: 525 (merge choices), 0.56.0: 188; 0.58.0: 193; 0.58.0 forwarding-address item: 194
     # 0.57.0: +1, the elevation guard asks once whether a board member uses phone codes (D164).
-    ("board", "board_agenda"): 187,  # 0.56.0: 181, 183; 0.58.0: 187
-    ("board", "work_orders"): 157,  # new budget in 0.56.0: 152; 0.58.0: 157
+    ("board", "board_agenda"): 188,  # 0.56.0: 181, 183; 0.58.0: 187; 0.58.0 forwarding-address item: 188
+    ("board", "work_orders"): 158,  # new budget in 0.56.0: 152; 0.58.0: 157; 0.58.0 forwarding-address item: 158
     ("manager", "lot_list"): 70,  # new budget in 0.56.0: 68
     ("manager", "paper_mail"): 77,  # new budget in 0.56.0: 75
     ("manager", "print_mail_choice"): 66,  # new budget in 0.56.0: 64
