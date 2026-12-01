@@ -336,7 +336,7 @@ def test_letters_statements_and_reports_carry_the_letterhead(board):
     )
     paras, _balance = letters.statement_paragraphs(lot)
     assert paras[0][0] == "letterhead"
-    assert all(isinstance(t, str) for s_, t in paras if s_ not in ("qr", "letterhead"))
+    assert all(isinstance(t, str) for s_, t in paras if s_ not in ("qr", "letterhead", "address"))
     branding.set_logo(png_upload(), actor=board)
     statement = letters.statement_pdf(lot)
     notice = letters.notice_pdf(lot, LetterKind.FIRST)

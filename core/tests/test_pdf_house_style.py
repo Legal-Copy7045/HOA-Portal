@@ -327,3 +327,28 @@ def test_mailed_letters_put_the_owner_at_the_window(house):
         assert x == pytest.approx(win["left"]), label
         assert pdf.PAGE_H - win["top"] - pdf.WINDOW_H < y < pdf.PAGE_H - win["top"], label
         assert f"({NAME}) Tj" in page, label
+
+
+@pytest.mark.parametrize(("accept", "by_check"), [("yes", True), ("no", False)])
+@mock.patch("accounts.tasks.send_invitation.defer")
+def test_the_getting_started_page_names_checks_only_while_they_are_accepted(
+    _defer, house, accept, by_check
+):
+    """D161 with D166: the invitation's paying paragraph follows
+    payments.services.checks_accepted(); with neither checks nor online
+    payments the owner is told to contact the board."""
+    from accounts import rollout
+    from community import services as community
+
+    profile = CommunityProfile.get()
+    profile.remit_to = "PO Box 1, Exampletown, PA 00000"
+    profile.save()
+    community.set_rule(
+        key="payments.accept_checks", value=accept, citation="Board resolution", actor=SYSTEM
+    )
+    person, _lot = _paper_owner(house)
+    data, _n = rollout.print_letters([person.pk], actor=house)
+    text = pdf_text(data)
+    assert ("By check: payable to" in text) is by_check
+    assert ("PO Box 1, Exampletown" in text) is by_check
+    assert ("contact the board to arrange payment" in text) is not by_check

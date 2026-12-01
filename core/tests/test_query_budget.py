@@ -44,15 +44,18 @@ BUDGETS = {
     ("owner", "my_items"): 49,  # 0.55.0: 50, 0.56.0: 47
     ("owner", "my_account"): 75,  # 0.55.0: 113, 0.56.0: 73
     ("owner", "my_lot"): 55,  # 0.55.0: 56, 0.56.0: 53
+    # 0.58.0 (D166): +2 on board pages, the getting-started checklist's "Review
+    # the welcome letter" step asks whether the member may edit letters and
+    # whether the board saved its own wording (two real queries).
     # 0.57.0 review (BUG-001): +1 on board pages, My items asks once whether a
     # new passkey or app of someone with a role waits for a second board
     # member's confirmation (owners pay nothing: no permission, no query).
-    ("board", "home"): 195,  # 0.56.0: 179, 0.57.0: 193 (D162)
-    ("board", "my_items"): 152,  # 0.55.0: 162, 0.56.0: 149
-    ("board", "my_account"): 178,  # 0.55.0: 225, 0.56.0: 175
-    ("board", "finance_overview"): 198,  # 0.55.0: 217, 0.56.0: 195
-    ("board", "people"): 162,  # 0.55.0: 172, 0.56.0: 159
-    ("board", "my_lot"): 158,  # 0.55.0: 168, 0.56.0: 155
+    ("board", "home"): 197,  # 0.56.0: 179, 0.57.0: 193 (D162); 0.58.0: 197
+    ("board", "my_items"): 154,  # 0.55.0: 162, 0.56.0: 149; 0.58.0: 154
+    ("board", "my_account"): 180,  # 0.55.0: 225, 0.56.0: 175; 0.58.0: 180
+    ("board", "finance_overview"): 200,  # 0.55.0: 217, 0.56.0: 195; 0.58.0: 200
+    ("board", "people"): 164,  # 0.55.0: 172, 0.56.0: 159; 0.58.0: 164
+    ("board", "my_lot"): 160,  # 0.55.0: 168, 0.56.0: 155; 0.58.0: 160
     ("manager", "home"): 100,  # 0.56.0: 84, 0.57.0: 98 (D162)
     ("manager", "my_items"): 66,  # 0.55.0: 68, 0.56.0: 64
     ("manager", "finance_overview"): 111,  # 0.55.0: 120, 0.56.0: 109
@@ -60,13 +63,13 @@ BUDGETS = {
     ("sysadmin", "home"): 57,  # 0.55.0: 55, 0.56.0: 55
     ("sysadmin", "my_items"): 32,  # 0.55.0: 30, 0.56.0: 30
     ("sysadmin", "people"): 32,  # 0.55.0: 30, 0.56.0: 30
-    ("board", "lot_list"): 156,  # new budget in 0.56.0: 153
-    ("board", "paper_mail"): 163,  # new budget in 0.56.0: 160
-    ("board", "print_mail_choice"): 152,  # new budget in 0.56.0: 149
-    ("board", "chart_of_accounts"): 191,  # 0.55.0: 525 (merge choices per account), 0.56.0: 188
+    ("board", "lot_list"): 158,  # new budget in 0.56.0: 153; 0.58.0: 158
+    ("board", "paper_mail"): 165,  # new budget in 0.56.0: 160; 0.58.0: 165
+    ("board", "print_mail_choice"): 154,  # new budget in 0.56.0: 149; 0.58.0: 154
+    ("board", "chart_of_accounts"): 193,  # 0.55.0: 525 (merge choices), 0.56.0: 188; 0.58.0: 193
     # 0.57.0: +1, the elevation guard asks once whether a board member uses phone codes (D164).
-    ("board", "board_agenda"): 185,  # 0.56.0: 181, 183; 0.58.0: the welcome letter step
-    ("board", "work_orders"): 155,  # new budget in 0.56.0: 152
+    ("board", "board_agenda"): 187,  # 0.56.0: 181, 183; 0.58.0: 187
+    ("board", "work_orders"): 157,  # new budget in 0.56.0: 152; 0.58.0: 157
     ("manager", "lot_list"): 70,  # new budget in 0.56.0: 68
     ("manager", "paper_mail"): 77,  # new budget in 0.56.0: 75
     ("manager", "print_mail_choice"): 66,  # new budget in 0.56.0: 64

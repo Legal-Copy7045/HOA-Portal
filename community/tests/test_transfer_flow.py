@@ -625,3 +625,26 @@ def test_the_board_member_cannot_pick_themselves(client, w):
         {"action": "add_existing", "person": me.pk},
     )
     assert r.status_code == 200 and "Select a valid choice" in r.content.decode()
+
+
+def test_the_notice_asks_to_contact_the_board_when_checks_are_not_accepted(
+    client, w, django_capture_on_commit_callbacks
+):
+    """D161 with D167: former owners cannot pay in the portal, so without
+    checks the notice asks them to arrange payment with the board."""
+    from community import services as community
+    from core.policy import SYSTEM
+
+    community.set_rule(
+        key="payments.accept_checks", value="no", citation="Board resolution", actor=SYSTEM
+    )
+    _post(w, 4000, "Fictional test entry")
+    _consent(w["seller_person"])
+    mail.outbox = []
+    _walk(
+        client, w, owners=[BUYER_EMAIL], sale=TOMORROW, capture=django_capture_on_commit_callbacks
+    )
+    notice = next(m for m in mail.outbox if m.to == [w["seller"].email])
+    assert "$40.00 still owed as of" in notice.body
+    assert "by check" not in notice.body
+    assert "Please contact the board to arrange payment." in notice.body

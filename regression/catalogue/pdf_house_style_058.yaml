@@ -13,4 +13,4 @@
   match: ["^unit:community/tests/test_welcome_letter_findable.py::test_"]
 - feature: "Default welcome letter short and warm (Welcome to the neighborhood!, the assessment, its own Dear line); boards' saved wording kept; the printed invitation is two pages per owner kept together: the letter on one page, then Getting started (code box with QR, sign-up steps, paying online, by check with the account number while checks are accepted, else contact the board), numbered 1 of 2 and 2 of 2; the preview and the after-sale PDF are the letter page only"
   since: "0.58"
-  match: ["^unit:core/tests/test_pdf_house_style.py::test_with_the_default_wording", "^unit:community/tests/test_welcome_letter.py::test_(the_default_wording|the_board_previews)"]
+  match: ["^unit:core/tests/test_pdf_house_style.py::test_with_the_default_wording", "^unit:community/tests/test_welcome_letter.py::test_(the_default_wording|the_board_previews)", "^unit:core/tests/test_pdf_house_style.py::test_the_getting_started_page_names_checks"]
