@@ -313,37 +313,42 @@ def _later(make, *args):
     return lambda: make(*args)
 
 
-@pytest.mark.parametrize(
-    "closing,scans,outcomes,key,label",
-    [
-        (None, [], set(), "not_mailed", "Not marked as mailed"),
-        (_later(_event, 0, "discarded"), [], set(), "not_sent", "Not sent"),
-        (_later(_event, 1), [], set(), "mailed", "Mailed"),
-        (_later(_event, 4), [], set(), "mailed", "Mailed"),
-        (_later(_event, 5), [], set(), "missing", "No scans after 5 days"),
-        (_later(_event, 2), [_later(_s, "895")], set(), "processed", "Processed"),
-        (_later(_event, 9), [_later(_s, "895")], set(), "processed", "Processed"),
-        (
-            _later(_event, 3),
-            [_later(_s, "895"), _later(_s, "919")],
-            set(),
-            "sorted",
-            "Sorted for delivery on",
-        ),
-        (
-            _later(_event, 3),
-            [_later(_s, "918"), _later(_s, "517")],
-            set(),
-            "delivered",
-            "Delivered on",
-        ),
-        (_later(_event, 31), [], set(), "gave_up", "Gave up after 30 days"),
-        (_later(_event, 31), [_later(_s, "895", 25)], set(), "gave_up", "Gave up after 30 days"),
-        (_later(_event, 30), [], set(), "missing", "No scans after 5 days"),
-        (_later(_event, 40), [_later(_s, "919", 35)], set(), "sorted", "Sorted for delivery on"),
-        (_later(_event, 2), [], {"not_ours"}, "not_ours", "USPS would not show it"),
-    ],
-)
+STATUS_CASES = [
+    (None, [], set(), "not_mailed", "Not marked as mailed"),
+    (_later(_event, 0, "discarded"), [], set(), "not_sent", "Not sent"),
+    (_later(_event, 1), [], set(), "mailed", "Mailed"),
+    (_later(_event, 4), [], set(), "mailed", "Mailed"),
+    (_later(_event, 5), [], set(), "missing", "No scans after 5 days"),
+    (_later(_event, 2), [_later(_s, "895")], set(), "processed", "Processed"),
+    (_later(_event, 9), [_later(_s, "895")], set(), "processed", "Processed"),
+    (
+        _later(_event, 3),
+        [_later(_s, "895"), _later(_s, "919")],
+        set(),
+        "sorted",
+        "Sorted for delivery on",
+    ),
+    (
+        _later(_event, 3),
+        [_later(_s, "918"), _later(_s, "517")],
+        set(),
+        "delivered",
+        "Delivered on",
+    ),
+    (_later(_event, 31), [], set(), "gave_up", "Gave up after 30 days"),
+    (_later(_event, 31), [_later(_s, "895", 25)], set(), "gave_up", "Gave up after 30 days"),
+    (_later(_event, 30), [], set(), "missing", "No scans after 5 days"),
+    (_later(_event, 40), [_later(_s, "919", 35)], set(), "sorted", "Sorted for delivery on"),
+    (_later(_event, 2), [], {"not_ours"}, "not_ours", "USPS would not show it"),
+]
+# The ids pytest gave these cases before they were built lazily (regression/ids/unit.yaml).
+STATUS_IDS = [
+    f"{'None' if c is None else f'closing{i}'}-scans{i}-outcomes{i}-{key}-{label}"
+    for i, (c, _, _, key, label) in enumerate(STATUS_CASES)
+]
+
+
+@pytest.mark.parametrize("closing,scans,outcomes,key,label", STATUS_CASES, ids=STATUS_IDS)
 def test_status_derivation(closing, scans, outcomes, key, label):
     closing = closing() if closing else None
     scans = [make() for make in scans]
