@@ -56,34 +56,47 @@ def _holds():
     return AuthenticatorHold.objects.unscoped("new sign-in method holds")
 
 
-def waiting_ids(user, now=None) -> frozenset[int]:
-    """Authenticators of ``user`` still in their 24-hour wait."""
+def strong_rows(user) -> tuple:
+    """The login's passkeys and apps with their hold, if any, as
+    (authenticator id, hold id, active_from, confirmed_at): ONE query per
+    page (core.request_cache), the same one ``has_strong_authenticator``
+    always made, so a login without holds pays nothing extra for them."""
     if user is None or not getattr(user, "pk", None):
-        return frozenset()
+        return ()
+    from allauth.mfa.models import Authenticator
+
     from core import request_cache
 
-    now = now or timezone.now()
-
     def read():
-        return frozenset(
-            _holds()
-            .filter(user_id=user.pk, active_from__gt=now)
-            .values_list("authenticator_id", flat=True)
+        return tuple(
+            Authenticator.objects.filter(user_id=user.pk, type__in=STRONG_TYPES).values_list(
+                "pk", "phone_hold__pk", "phone_hold__active_from", "phone_hold__confirmed_at"
+            )
         )
 
-    return request_cache.remember(f"new_methods.waiting.{user.pk}", read)
+    return request_cache.remember(f"new_methods.strong.{user.pk}", read)
+
+
+def waiting_ids(user, now=None) -> frozenset[int]:
+    """Authenticators of ``user`` still in their 24-hour wait."""
+    now = now or timezone.now()
+    return frozenset(
+        pk for pk, hold, active_from, _c in strong_rows(user) if hold and active_from > now
+    )
 
 
 def unconfirmed_ids(user) -> frozenset[int]:
     """Authenticators of ``user`` added from a phone-code session that no
     second board member has confirmed (they never lift the elevation guard)."""
-    if user is None or not getattr(user, "pk", None):
-        return frozenset()
     return frozenset(
-        _holds()
-        .filter(user_id=user.pk, confirmed_at__isnull=True)
-        .values_list("authenticator_id", flat=True)
+        pk for pk, hold, _a, confirmed in strong_rows(user) if hold and confirmed is None
     )
+
+
+def has_active(user) -> bool:
+    """A passkey or app that works now (not in its 24-hour wait)."""
+    waiting = waiting_ids(user)
+    return any(pk not in waiting for pk, *_rest in strong_rows(user))
 
 
 def guard_excluded_ids(user) -> frozenset[int]:
@@ -204,6 +217,8 @@ def notify(user, row) -> None:
 
 def pending_for(user) -> list:
     """The person's own held methods still waiting (newest first)."""
+    if not waiting_ids(user):  # no query for the many logins without one
+        return []
     return list(
         _holds()
         .filter(user_id=user.pk, active_from__gt=timezone.now())
@@ -217,11 +232,12 @@ def cancel(user, hold_id: int, *, request=None) -> None:
     from allauth.mfa.base.internal.flows import delete_dangling_recovery_codes
     from allauth.mfa.models import Authenticator
 
+    from accounts.models import AuthenticatorHold
     from core import request_cache
 
     with transaction.atomic(), system_access("cancel new sign-in method"):
         row = (
-            _holds()
+            AuthenticatorHold.objects.unscoped("cancel new sign-in method")
             .select_for_update()
             .filter(pk=hold_id, user_id=user.pk, active_from__gt=timezone.now())
             .first()
@@ -273,6 +289,7 @@ def to_confirm(actor) -> list:
 def confirm(actor, hold_id: int, *, request) -> None:
     """A second board member (not the person, not their own matter, with a
     fresh passkey or app) confirms the person really added this method."""
+    from accounts.models import AuthenticatorHold
     from core import conflicts, fresh_mfa, policy
 
     policy.require(actor, "new_method.confirm")
@@ -294,7 +311,11 @@ def confirm(actor, hold_id: int, *, request) -> None:
         error=NewMethodError,
     )
     with transaction.atomic(), system_access("confirm new sign-in method"):
-        locked = _holds().select_for_update().get(pk=row.pk)
+        locked = (
+            AuthenticatorHold.objects.unscoped("confirm new sign-in method")
+            .select_for_update()
+            .get(pk=row.pk)
+        )
         if locked.confirmed_at is not None:
             raise NewMethodError("Another board member has already confirmed it.")
         locked.confirmed_by = actor
