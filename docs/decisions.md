@@ -1965,3 +1965,5 @@ Owner confirmed (2026-11-29): one acknowledgement per home (option a); the first
 **Review findings (oakcreekhoa.com, read only).** Always Use HTTPS off; DNSSEC off; the dev host's Access session 336 hours (now planned 24); no production portal host yet; WAF, rate-limit and cache rules unreadable with the current token. Nothing was changed.
 
 **Why.** The edge is where brute force and scanning are cheapest to stop, and a written plan that is diffed against the live zone keeps it from drifting. Access on `/ops/` puts a second, independent sign-in in front of the pages that change keys and run server tasks.
+
+**Addendum (owner, 2026-12-01): the portal on the apex.** Production is `oakcreekhoa.com` itself, with `www.oakcreekhoa.com` redirected to it (301, path and query kept) by a Single Redirect rule the tool manages; both are protected by the same rules. The website now on the apex and www stops being served at deployment, when the tunnel's public hostnames replace those records; the tool never changes DNS itself. Dev stays on `portal-dev`.

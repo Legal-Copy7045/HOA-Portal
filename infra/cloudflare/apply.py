@@ -37,6 +37,9 @@ PERM_DNSSEC = "Zone → DNS: Edit (DNSSEC)"
 PERM_DNS_READ = "Zone → DNS: Read"
 PERM_WAF = "Zone → Zone WAF: Edit"
 PERM_CACHE = "Zone → Cache Rules: Edit"
+# The dashboard label (older tokens call it "Dynamic URL Redirects"); not checked against
+# Cloudflare's docs from here (their site was not reachable when this was written).
+PERM_REDIRECT = "Zone → Single Redirect: Edit"
 PERM_ACCESS = "Account → Access: Apps and Policies: Edit"
 PERM_ZONE_READ = "Zone → Zone: Read"
 
@@ -180,6 +183,26 @@ def desired_cache_rule(policy: dict, hosts: list[str]) -> dict:
     }
 
 
+def desired_redirect_rule(portal_host: str, aliases: list[str]) -> dict:
+    """The alias hosts (www) answer with a permanent redirect to the portal host,
+    same path, query string kept (owner 2026-12-01: the portal on the apex)."""
+    return {
+        "description": f"{PREFIX} www to apex",
+        "action": "redirect",
+        "action_parameters": {
+            "from_value": {
+                "status_code": 301,
+                "target_url": {
+                    "expression": f'concat("https://{portal_host}", http.request.uri.path)'
+                },
+                "preserve_query_string": True,
+            }
+        },
+        "expression": host_expr(aliases),
+        "enabled": True,
+    }
+
+
 def _comparable(rule: dict) -> dict:
     keep = ("description", "action", "expression", "enabled", "ratelimit", "action_parameters")
     out = {k: rule.get(k) for k in keep if rule.get(k) is not None}
@@ -319,7 +342,7 @@ def dnssec_item(cf, zone_id) -> Item:
     return item
 
 
-def dns_item(cf, zone_id, hosts: list[str]) -> Item:
+def dns_item(cf, zone_id, hosts: list[str], production: tuple[str, ...] = ()) -> Item:
     item = Item("DNS for the portal hosts (checked, never changed)", PERM_DNS_READ)
     try:
         records = cf.get(f"/zones/{zone_id}/dns_records?per_page=500") or []
@@ -336,7 +359,13 @@ def dns_item(cf, zone_id, hosts: list[str]) -> Item:
             if r.get("type") == "CNAME" and str(r.get("content", "")).endswith(".cfargotunnel.com")
         ]
         exposed = [r for r in mine if r.get("type") in ("A", "AAAA")]
-        if exposed:
+        if exposed and host in production:
+            item.status = "note"
+            item.lines.append(
+                f"{host}: points at another host today; at deployment replace it with the "
+                "tunnel's public hostname (Cloudflare flattens the apex CNAME)"
+            )
+        elif exposed:
             item.status = "note"
             item.lines.append(
                 f"{host}: has an {exposed[0]['type']} record — publishes a server address; "
@@ -455,12 +484,12 @@ def build_plan(cf: Client, args) -> list[Item]:
     if not zones:
         return [Item(f"Zone {args.zone}", PERM_ZONE_READ, status="note", lines=["not found"])]
     zone_id, account_id = zones[0]["id"], zones[0]["account"]["id"]
-    hosts = [args.portal_host, *args.dev_host]
+    hosts = [args.portal_host, *args.alias_host, *args.dev_host]
     plan = [
         settings_item(cf, zone_id, policy["zone_settings"]),
         edge_hsts_item(cf, zone_id),
         dnssec_item(cf, zone_id),
-        dns_item(cf, zone_id, hosts),
+        dns_item(cf, zone_id, hosts, (args.portal_host, *args.alias_host)),
         ruleset_item(
             cf,
             zone_id,
@@ -502,6 +531,17 @@ def build_plan(cf: Client, args) -> list[Item]:
             [desired_cache_rule(policy, hosts)],
         ),
     ]
+    if args.alias_host:
+        plan.append(
+            ruleset_item(
+                cf,
+                zone_id,
+                "Redirect: " + ", ".join(args.alias_host) + f" to {args.portal_host}",
+                "http_request_dynamic_redirect",
+                PERM_REDIRECT,
+                [desired_redirect_rule(args.portal_host, args.alias_host)],
+            )
+        )
     plan += access_items(cf, account_id, args, policy)
     return plan
 
@@ -524,6 +564,12 @@ def parse(argv):
     p = argparse.ArgumentParser(description="Plan or apply the portal's Cloudflare edge.")
     p.add_argument("--zone", required=True)
     p.add_argument("--portal-host", required=True)
+    p.add_argument(
+        "--alias-host",
+        action="append",
+        default=[],
+        help="e.g. www.example.org: protected like the portal and redirected to it",
+    )
     p.add_argument("--dev-host", action="append", default=[])
     p.add_argument("--access-emails-file")
     p.add_argument("--country-allow", default="", help="e.g. US,CA: challenge everyone else")
@@ -546,7 +592,10 @@ def main(argv=None, transport=urllib_transport) -> int:
         return 2
     cf = Client(token, transport)
     plan = build_plan(cf, args)
-    hosts = f"portal {args.portal_host}, {len(args.dev_host)} dev host(s)"
+    hosts = (
+        f"portal {args.portal_host}, {len(args.alias_host)} alias(es), "
+        f"{len(args.dev_host)} dev host(s)"
+    )
     print(f"Cloudflare edge for {args.zone}: {hosts}")
     for item in plan:
         print(item.show())

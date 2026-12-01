@@ -73,6 +73,7 @@ class FakeCloudflare:
                     "proxied": True,
                 },
                 {"type": "A", "name": "dev.example.org", "content": "192.0.2.7", "proxied": True},
+                {"type": "A", "name": "www.example.org", "content": "192.0.2.8", "proxied": True},
             ]
             return 200, {"success": True, "result": rows}
         if "/rulesets/phases/" in path:
@@ -249,3 +250,49 @@ def test_the_token_and_the_emails_are_never_printed(capsys, emails_file):
 def test_no_token_no_run(monkeypatch, capsys):
     monkeypatch.delenv("CLOUDFLARE_API_TOKEN")
     assert cf_apply.main(["--zone", "z", "--portal-host", "p"], transport=FakeCloudflare()) == 2
+
+
+# --- The portal on the apex, www redirected (owner 2026-12-01) -----------------------------
+
+
+def test_alias_hosts_are_protected_and_redirected_to_the_portal(capsys, emails_file):
+    fake = FakeCloudflare(apps=[dict(DEV_APP)])
+    assert run(fake, "--alias-host", "www.example.org", emails_file=emails_file) == 0
+    assert fake.writes() == []
+    out = capsys.readouterr().out
+    assert "add: hoa-portal: www to apex" in out
+    # DNS is only reported: www still points at another host today.
+    assert "www.example.org: points at another host today" in out
+    assert "tunnel's public hostname" in out
+    assert (
+        cf_apply.desired_redirect_rule("portal.example.org", ["www.example.org"])["expression"]
+        == 'http.host in {"www.example.org"}'
+    )
+    # The alias is inside every host expression the tool writes.
+    policy = cf_apply.load_policy(cf_apply.parse(["--zone", "z", "--portal-host", "p"]))
+    hosts = ["portal.example.org", "www.example.org"]
+    assert '"www.example.org"' in cf_apply.desired_rate_limit(policy, hosts)["expression"]
+    assert '"www.example.org"' in cf_apply.desired_cache_rule(policy, hosts)["expression"]
+    for rule in cf_apply.desired_custom_rules(policy, hosts, []):
+        assert '"www.example.org"' in rule["expression"]
+
+
+def test_the_redirect_is_made_once_and_then_left_alone(capsys, emails_file):
+    fake = FakeCloudflare(apps=[dict(DEV_APP)])
+    assert run(fake, "--alias-host", "www.example.org", "--apply", emails_file=emails_file) == 0
+    redirect = fake.rules["http_request_dynamic_redirect"]
+    assert [r["description"] for r in redirect] == ["hoa-portal: www to apex"]
+    params = redirect[0]["action_parameters"]["from_value"]
+    assert params["status_code"] == 301 and params["preserve_query_string"] is True
+    assert "https://portal.example.org" in params["target_url"]["expression"]
+    # No DNS record is ever written.
+    assert not [p for m, p in fake.writes() if "dns_records" in p]
+    capsys.readouterr()
+    assert run(fake, "--alias-host", "www.example.org", "--check", emails_file=emails_file) == 0
+
+
+def test_a_refused_redirect_names_its_permission(capsys, emails_file):
+    fake = FakeCloudflare(apps=[dict(DEV_APP)], deny=["http_request_dynamic_redirect"])
+    run(fake, "--alias-host", "www.example.org", emails_file=emails_file)
+    out = capsys.readouterr().out
+    assert "Zone → Single Redirect: Edit" in out

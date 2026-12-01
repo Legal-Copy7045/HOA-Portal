@@ -804,6 +804,7 @@ The portal is reached only through Cloudflare. Whoever manages the Cloudflare ac
 | Zone → DNS: Edit | turn on DNSSEC (DNS records themselves are only read) |
 | Zone → Zone WAF: Edit | the managed ruleset, the custom rules and the rate limit |
 | Zone → Cache Rules: Edit | never cache the portal's pages |
+| Zone → Single Redirect: Edit | send www to the apex (older tokens call it Dynamic URL Redirects) |
 | Account → Access: Apps and Policies: Edit | Access on the dev host and on the operations area |
 
 Checklist:
@@ -813,5 +814,7 @@ Checklist:
 3. Run it again with the apply option; it stops at the first error and says what was already done.
 4. If DNSSEC was turned on, add the DS record it prints at the domain's registrar.
 5. Run it in check mode now and then (or monthly): it reports any setting that has drifted.
+
+The portal lives on the domain itself, `oakcreekhoa.com`, and `www.oakcreekhoa.com` sends visitors there. Run the plan with the domain as the portal host and `www.oakcreekhoa.com` as an alias host. When the production server is ready: on the production tunnel, add `oakcreekhoa.com` as a public hostname pointing at the portal (and `www.oakcreekhoa.com` too if you like; Cloudflare already redirects it), and set the server's portal address to `https://oakcreekhoa.com` (allowed host and trusted origin the same). That replaces the records that today point at the old website, so the old website stops being served from then on; email is not affected. The test portal stays on `portal-dev.oakcreekhoa.com`.
 
 The portal's own sign-in, second factors and permissions apply as always; Cloudflare is an extra lock in front, never a replacement.
