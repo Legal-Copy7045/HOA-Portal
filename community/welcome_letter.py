@@ -171,12 +171,6 @@ def rendered(person=None, lot=None) -> tuple[str, list[str]]:
     return fill(subject, vals), paras
 
 
-def email_opening(person=None, lot=None) -> str:
-    """The letter as plain text, for the top of the emailed invitation."""
-    _subject, paras = rendered(person, lot)
-    return "\n\n".join(paras)
-
-
 def letter_paragraphs(person=None, lot=None) -> list:
     """The letter as core.pdf paragraphs (no letterhead, no address block)."""
     from core import pdf

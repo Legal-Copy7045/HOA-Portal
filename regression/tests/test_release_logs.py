@@ -484,3 +484,34 @@ def test_full_check_due_is_answered_by_run_py(monkeypatch, capsys):
     assert "full check required before this release" in capsys.readouterr().out
     assert run.tooling(["full-check-due", "--maintenance"]) == 3
     assert "no full check required before this release" in capsys.readouterr().out
+
+
+def test_a_security_review_is_logged_only_when_all_three_reviewers_finished(tmp_path, monkeypatch):
+    import json as _json
+    import os
+
+    out = tmp_path / "out"
+    (out / "findings").mkdir(parents=True)
+    (out / "brief.json").write_text(_json.dumps({"audit": "delta"}))
+    monkeypatch.setattr(run.standard, "OUT", out)
+    rows = []
+    monkeypatch.setattr(run.standard, "add_row", lambda *a, **k: rows.append(a))
+    monkeypatch.setattr(run.standard, "git", lambda *a: "abc1234")
+    monkeypatch.setattr(run.standard, "version", lambda: "0.56.0")
+    for name in ("bugs", "claims"):
+        (out / "findings" / f"{name}.json").write_text(
+            _json.dumps({"reviewer": name, "status": "done", "findings": []})
+        )
+    assert run.log_security_review() == 1 and rows == []  # exposure missing
+    (out / "findings" / "exposure.json").write_text(
+        _json.dumps({"reviewer": "exposure", "status": "failed", "findings": []})
+    )
+    assert run.log_security_review() == 1 and rows == []  # exposure failed
+    (out / "findings" / "exposure.json").write_text(
+        _json.dumps({"reviewer": "exposure", "status": "done", "findings": []})
+    )
+    old = os.path.getmtime(out / "brief.json") - 60
+    os.utime(out / "findings" / "bugs.json", (old, old))
+    assert run.log_security_review() == 1 and rows == []  # bugs is from an earlier brief
+    os.utime(out / "findings" / "bugs.json")
+    assert run.log_security_review() == 0 and len(rows) == 1

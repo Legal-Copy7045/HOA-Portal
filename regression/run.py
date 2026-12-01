@@ -1173,7 +1173,24 @@ def log_security_review() -> int:
     date = datetime.now(UTC).strftime("%Y-%m-%d %H:%M")
     brief = standard.OUT / "brief.json"
     meta = json.loads(brief.read_text()) if brief.is_file() else {}
-    fc = standard.findings_counts(standard.load_findings(["bugs", "claims", "exposure"]))
+    reviews = standard.load_findings(["bugs", "claims", "exposure"])
+    # EXP-004 (0.56.0 review): a row only when all three reviewers finished on
+    # this brief: each findings file present, status done, written after the brief.
+    briefed = brief.stat().st_mtime if brief.is_file() else None
+    missing = []
+    for name, review in zip(("bugs", "claims", "exposure"), reviews, strict=True):
+        path = standard.OUT / "findings" / f"{name}.json"
+        stale = briefed is None or not path.is_file() or path.stat().st_mtime < briefed
+        if review.get("status") != "done" or stale:
+            missing.append(name)
+    if missing:
+        print(
+            "No security review logged: run `run.py brief`, then the reviewers; not finished "
+            "on this brief: " + ", ".join(missing),
+            file=sys.stderr,
+        )
+        return 1
+    fc = standard.findings_counts(reviews)
     audit = f"{meta.get('audit', 'delta')} (security review)"
     found = ", ".join(f"{n} {k}" for k, n in fc.items() if n) or "none"
     row = [
