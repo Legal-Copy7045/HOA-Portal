@@ -11,3 +11,9 @@
 - feature: "Send back for changes: comments required, owner emailed (link only), Changes requested, not appealable; the owner revises and resubmits the same request; the clock restarts (default) or continues; neighbors asked again only when ticked; withdrawn after arc.resubmit_days (90); deemed approval respects the pause; the owner's page shows the comments but never the votes"
   since: "0.56.0"
   match: ["^unit:arc/tests/test_two_votes_send_back.py::test_(send_back|resubmit|only_the_owner_resubmits|not_resubmitted|deemed_approval_respects|neighbors_|owner_sees|reviewer_page|votes_and_referrals)", "^unit:comms/tests/test_smtp2go.py::test_a_decision_emails_the_applicant_once"]
+- feature: "Votes match only on the same outcome and the same conditions (trimmed, whitespace collapsed, case-insensitive); different conditions wait for another reviewer and the reviewer page says \"Same decision, different conditions\"; the decision carries every matching voter's reasons once and the first citation, or each when they differ (0.56.0 review, BUG-001)"
+  since: "0.56.1"
+  match: ["^unit:arc/tests/test_vote_matching.py::test_(different_conditions|the_decision_carries|both_reasons|the_reviewer_page_says)"]
+- feature: "The owner reads only the send-back comments of the votes that sent it back, never a replaced vote's (BUG-003); Changes requested counts as open in the ARC list and own-matter coverage (BUG-004); a request referred to a board meeting asks the board members who may decide it for their vote in My items, not the reviewers (BUG-005)"
+  since: "0.56.1"
+  match: ["^unit:arc/tests/test_vote_matching.py::test_(the_owner_never_reads|changes_requested_is|conflicts_count|a_referred_request)"]

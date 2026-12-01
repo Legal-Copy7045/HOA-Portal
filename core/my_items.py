@@ -441,10 +441,19 @@ def items_for(user) -> list[Item]:
 
     # Architectural review: intake, and requests I must still take a position on.
     if can(user, "arc.view_all"):
+        from django.db.models import Q
+
         from arc.models import ArcRequest, DecisionVote
         from arc.services import is_recused
 
         arc = ArcRequest.objects.for_user(user)
+        # BUG-005: requests referred to a board meeting, for the board's vote
+        # (read with the intake query when both apply: one query, not two).
+        board_votes = can(user, "arc.appeal_decide")
+        referred_q = Q(state="in_review", referred_stage="review") | Q(
+            state="appeal", referred_stage="appeal"
+        )
+        referred = None
         if can(user, "arc.intake"):
             # 0.48.0: paper reminders for neighbors without a portal login.
             from arc.signoffs import paper_reminders
@@ -465,7 +474,12 @@ def items_for(user) -> list[Item]:
                         "info",
                     )
                 )
-            for r in arc.filter(state="submitted"):
+            batch = list(
+                arc.filter(Q(state="submitted") | (referred_q if board_votes else Q(pk__in=[])))
+            )
+            if board_votes:
+                referred = [r for r in batch if r.state != "submitted"]
+            for r in (r for r in batch if r.state == "submitted"):
                 if is_recused(user, r):
                     continue
                 out.append(
@@ -485,7 +499,13 @@ def items_for(user) -> list[Item]:
                     voter=user, stage="review", round=F("request__review_round")
                 ).values_list("request_id", flat=True)
             )
-            for r in arc.filter(state="in_review").order_by("review_due_on"):
+            # BUG-005: a request referred to a board meeting is the board's
+            # to decide; reviewers can no longer vote on it.
+            for r in (
+                arc.filter(state="in_review")
+                .exclude(referred_stage="review")
+                .order_by("review_due_on")
+            ):
                 if r.pk in taken or is_recused(user, r):
                     continue
                 out.append(
@@ -513,6 +533,32 @@ def items_for(user) -> list[Item]:
                         f"Request #{r.pk} · {r.title}",
                         "Check the township permit and give the full approval",
                         reverse("arc_detail", args=[r.pk]) + "#permit",
+                        "warning",
+                    )
+                )
+        if board_votes:
+            # BUG-005: referred to a board meeting, the board members who may
+            # decide it (eligible_ids: not recused) are asked for their vote
+            # until it is decided.
+            from arc.services import eligible_ids
+
+            if referred is None:
+                referred = list(arc.filter(referred_q))
+            referred.sort(key=lambda r: (r.referred_at is None, r.referred_at, r.pk))
+            for r in referred:
+                stage = "appeal" if r.state == "appeal" else "review"
+                voted = DecisionVote.objects.filter(
+                    request=r, voter=user, stage=stage, round=r.review_round
+                ).exists()
+                if voted or user.pk not in eligible_ids(r, stage):
+                    continue
+                out.append(
+                    Item(
+                        "Architectural review",
+                        f"Request #{r.pk} · {r.title}",
+                        "Your vote is needed at the board meeting"
+                        + (" (appeal)" if stage == "appeal" else ""),
+                        reverse("arc_detail", args=[r.pk]) + "#votes",
                         "warning",
                     )
                 )

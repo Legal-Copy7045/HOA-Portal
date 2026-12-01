@@ -931,8 +931,10 @@ APPEAL_OUTCOMES = (ArcState.APPROVED, ArcState.APPROVED_WITH_CONDITIONS, ArcStat
 class Pending:
     """A vote recorded; the decision waits for more matching votes."""
 
-    def __init__(self, outcome: str, have: int, need: int):
+    def __init__(self, outcome: str, have: int, need: int, conditions_differ: bool = False):
         self.outcome, self.have, self.need = outcome, have, need
+        # BUG-001: someone chose the same outcome with different conditions.
+        self.conditions_differ = conditions_differ
 
     def __bool__(self) -> bool:  # callers test "if decision:" for a Decision
         return False
@@ -1043,24 +1045,54 @@ def refer_if_short(req: ArcRequest, stage: str) -> bool:
 
 
 def changes_requested_comments(req: ArcRequest) -> str:
-    """The committee's comments for the owner when changes were requested
-    (the matching send-back votes of the current round)."""
-    with system_access("arc changes comments"):
-        notes = (
-            DecisionVote.objects.filter(
-                request=req,
-                stage=VoteStage.REVIEW,
-                round=req.review_round,
-                outcome=SEND_BACK,
-            )
-            .order_by("created_at", "id")
-            .values_list("reasons", flat=True)
-        )
-        seen = []
-        for n in notes:
-            if n and n not in seen:
-                seen.append(n)
+    """The committee's comments for the owner when changes were requested:
+    the reasons of the send-back votes that made the deciding match (each
+    voter's latest vote in the current round), never a comment a reviewer
+    later replaced with another vote (BUG-003)."""
+    seen = []
+    for v in votes_now(req, VoteStage.REVIEW):
+        if v.outcome == SEND_BACK and v.reasons and v.reasons not in seen:
+            seen.append(v.reasons)
     return "\n\n".join(seen)
+
+
+def normalized_conditions(text: str) -> str:
+    """Conditions as compared between votes (BUG-001): trimmed, whitespace
+    collapsed, case-insensitive; empty means no conditions."""
+    return " ".join((text or "").split()).casefold()
+
+
+def votes_match(a, b) -> bool:
+    """Two votes agree only on the same outcome AND the same conditions."""
+    return a.outcome == b.outcome and normalized_conditions(a.conditions) == normalized_conditions(
+        b.conditions
+    )
+
+
+def mark_condition_splits(votes: list) -> list:
+    """Flag each vote (``conditions_differ``) that has the same outcome as
+    another vote but different conditions, so the reviewer page can say why
+    the decision still waits."""
+    for v in votes:
+        v.conditions_differ = any(
+            o is not v and o.outcome == v.outcome and not votes_match(o, v) for o in votes
+        )
+    return votes
+
+
+def _combined(matching: list) -> tuple[str, str, str]:
+    """The decision's reasons, conditions and citation from the matching
+    votes (BUG-001): every voter's reasons (each once), the conditions they
+    agreed on (the first vote's wording), and the first citation unless they
+    differ, then each one."""
+    reasons, citations = [], []
+    for v in matching:
+        if v.reasons and v.reasons not in reasons:
+            reasons.append(v.reasons)
+        if v.citation and v.citation not in citations:
+            citations.append(v.citation)
+    conditions = matching[0].conditions if matching else ""
+    return "\n\n".join(reasons), conditions, "; ".join(citations)[:200]
 
 
 def votes_now(req: ArcRequest, stage: str) -> list:
@@ -1149,13 +1181,21 @@ def _vote(
             metadata={"stage": stage, "outcome": outcome, "round": locked.review_round},
         )
         eligible = eligible_ids(locked, stage)
+        this = DecisionVote(outcome=outcome, conditions=conditions)
+        # BUG-001: votes match only on the same outcome AND the same
+        # conditions; different conditions wait for another reviewer.
         matching = [
-            v for v in votes_now(locked, stage) if v.outcome == outcome and v.voter_id in eligible
+            v for v in votes_now(locked, stage) if votes_match(v, this) and v.voter_id in eligible
         ]
         need = required_votes(locked, stage)
         if len(matching) < need:
-            return Pending(outcome, len(matching), need)
+            differ = any(
+                v.outcome == outcome and not votes_match(v, this) and v.voter_id in eligible
+                for v in votes_now(locked, stage)
+            )
+            return Pending(outcome, len(matching), need, conditions_differ=differ)
         agreed = [v.voter_id for v in matching]
+        reasons, conditions, citation = _combined(matching)
         neighbors = any(v.affects_neighbors for v in matching)
         meeting = next((v.at_board_meeting for v in matching if v.at_board_meeting), "")
         action = "decide_appeal" if stage == VoteStage.APPEAL else OUTCOME_ACTIONS[outcome]

@@ -246,6 +246,7 @@ def arc_list(request):
             "submitted",
             "completeness_check",
             "in_review",
+            "changes_requested",
             "appeal",
         ),
     )
@@ -359,7 +360,7 @@ def arc_detail(request, pk):
     vote_tally = (
         {
             "need": services.required_votes(req, stage),
-            "votes": services.votes_now(req, stage),
+            "votes": services.mark_condition_splits(services.votes_now(req, stage)),
             "referred": req.referred_stage == stage,
         }
         if stage and staff_view
@@ -512,7 +513,13 @@ def arc_decide(request, pk, kind):
         messages.success(
             request,
             f"Your vote is recorded ({result.have} of {result.need}). The decision takes "
-            "effect when enough members not recused agree.",
+            "effect when enough members not recused agree"
+            + (
+                " (same decision, different conditions: votes agree only when the "
+                "conditions are the same)."
+                if result.conditions_differ
+                else "."
+            ),
         )
     return redirect("arc_detail", pk=req.pk)
 
