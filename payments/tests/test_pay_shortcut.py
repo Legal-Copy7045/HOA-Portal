@@ -3,6 +3,8 @@
 "Pay only some charges" is a link. Amounts are always worked out again on
 the server; the address only picks the step."""
 
+import re
+
 import pytest
 from django.urls import reverse
 
@@ -126,7 +128,12 @@ def test_balance_todo_has_pay_x_straight_to_the_payment_page(client, w):
     assert item.url == reverse("my_account")
     client.force_login(w["owner"])
     page = client.get(reverse("home")).content.decode()
-    assert f'href="{_pay_url(w, "?all=1")}">Pay $150.00</a>' in page
+    # D162: the step reads "Pay $150.00" with one Pay now button, to the Make a
+    # payment panel when there is one (WP-014), else straight to the payment page.
+    step = page.split('data-testid="what-you-need"')[1].split("</section>")[0]
+    assert "Pay $150.00" in step
+    target = (item.pay_url or item.action_url).replace("&", "&amp;")
+    assert re.search(rf'href="{re.escape(target)}"[^>]*data-testid="pay-now">Pay now</a>', step)
 
 
 def test_no_pay_shortcut_when_online_payments_are_off(w):

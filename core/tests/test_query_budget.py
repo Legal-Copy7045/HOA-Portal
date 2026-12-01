@@ -34,19 +34,23 @@ pytestmark = pytest.mark.django_db
 # closed periods, the retention list, the chart). A page a
 # role may not open (403) still draws the menu, so it has a budget too. If a
 # change needs more, find the query per entry or per row first; raise a
-# budget only for a page that really does more.
+# budget only for a page that really does more. 0.57.0 (D162): the dashboard's
+# Money at a glance reads the one money source (ledger.money.position, about 12
+# queries before the books start, once per page), the bills to pay and the ARC
+# clocks; Your home its open requests and the next charge (measured 63 -> 66
+# owner, 180 -> 193 board, 84 -> 98 manager).
 BUDGETS = {
-    ("owner", "home"): 64,  # 0.55.0: 66, 0.56.0: 62
+    ("owner", "home"): 68,  # 0.56.0: 62, 0.57.0: 66 (D162)
     ("owner", "my_items"): 49,  # 0.55.0: 50, 0.56.0: 47
     ("owner", "my_account"): 75,  # 0.55.0: 113, 0.56.0: 73
     ("owner", "my_lot"): 55,  # 0.55.0: 56, 0.56.0: 53
-    ("board", "home"): 181,  # 0.55.0: 193, 0.56.0: 179
+    ("board", "home"): 195,  # 0.56.0: 179, 0.57.0: 193 (D162)
     ("board", "my_items"): 151,  # 0.55.0: 162, 0.56.0: 149
     ("board", "my_account"): 177,  # 0.55.0: 225, 0.56.0: 175
     ("board", "finance_overview"): 197,  # 0.55.0: 217, 0.56.0: 195
     ("board", "people"): 161,  # 0.55.0: 172, 0.56.0: 159
     ("board", "my_lot"): 157,  # 0.55.0: 168, 0.56.0: 155
-    ("manager", "home"): 86,  # 0.55.0: 88, 0.56.0: 84
+    ("manager", "home"): 100,  # 0.56.0: 84, 0.57.0: 98 (D162)
     ("manager", "my_items"): 66,  # 0.55.0: 68, 0.56.0: 64
     ("manager", "finance_overview"): 111,  # 0.55.0: 120, 0.56.0: 109
     ("manager", "people"): 66,  # 0.55.0: 68, 0.56.0: 64

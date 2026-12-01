@@ -413,22 +413,31 @@ def test_what_you_owe_has_a_pay_now_to_the_make_a_payment_panel(client, monkeypa
     monkeypatch.setattr(my_items, "items_for", lambda user: [owe])
     client.force_login(owner)
     html = client.get(reverse("home")).content.decode()
-    card = html.split('data-testid="what-you-owe"', 1)[1].split("</section>", 1)[0]
-    button = re.search(r'<a class="btn"[^>]*data-testid="pay-now"[^>]*>', card).group(0)
+    # D162: the money owed is the first step of What you need to do.
+    card = html.split('data-testid="what-you-need"', 1)[1].split("</section>", 1)[0]
+    button = re.search(r'<a class="btn[^"]*"[^>]*data-testid="pay-now"[^>]*>', card).group(0)
     assert f'href="{url}"'.replace("&", "&amp;") in button
     assert "Pay now" in card
     assert url.endswith("#" + hub.anchor(lot.pk)) and "option=pay" in url
 
 
 def test_pay_now_needs_a_home_payable_online():
-    from core.dashboard_zones import _pay_now
+    # D162: each home's owed step has its own Pay now when it can be paid online.
+    import datetime
+
+    from core.dashboard_zones import WeekRow, _as_step
+
+    def step(item):
+        row = WeekRow(item=item, why="", when="", minutes=0, tone="info", rank=3)
+        _as_step(row, datetime.date(2026, 12, 1), frozenset())
+        return row
 
     plain = Item("My home", "$1.00 due for X", "", "/a/", kind="owe")
-    assert _pay_now([plain]) == ""
-    one = Item("My home", "$1.00 due for X", "", "/a/", kind="owe", pay_url="/acct/?option=pay")
-    assert _pay_now([one]) == "/acct/?option=pay"
-    two = Item("My home", "$1.00 due for Y", "", "/a/", kind="owe", pay_url="/acct/?o=2")
-    assert _pay_now([one, two]) == reverse("my_account")
+    one = Item("My home", "$1.00 due for Y", "", "/a/", kind="owe", pay_url="/acct/?option=pay")
+    rows = {r.detail: r for r in (step(plain), step(one))}
+    assert (rows["X"].label, rows["X"].url) == ("See account", "/a/")
+    assert (rows["Y"].label, rows["Y"].url) == ("Pay now", "/acct/?option=pay")
+    assert rows["Y"].title == "Pay $1.00"
 
 
 # --- 3f. Distinct menu icons -------------------------------------------------------------

@@ -872,11 +872,36 @@ def _owed_to_us(ctx) -> dict:
     }
 
 
+def approved_unpaid() -> list[tuple[int, int | None]]:
+    """Approved bills not yet paid in full: (cents left, reimbursement id or
+    None) each, in one query. What we owe on the Finance overview and the
+    dashboard's Money at a glance ("bills to pay") read it."""
+    from django.db.models import F, Sum, Value
+    from django.db.models.functions import Coalesce
+
+    from operations.models import Invoice
+
+    approved = (
+        Invoice.objects.filter(state="approved")
+        .annotate(paid=Coalesce(Sum("payments__amount_cents"), Value(0)))
+        .annotate(left=F("amount_cents") - F("paid"))
+        .filter(left__gt=0)
+    )
+    return list(approved.values_list("left", "reimbursement__id"))
+
+
+def bills_to_pay() -> tuple[int, int]:
+    """The "Bills to pay" tile: approved bills (not pay-backs) not yet paid,
+    as (cents, how many)."""
+    bills = [left for left, claim in approved_unpaid() if claim is None]
+    return sum(bills), len(bills)
+
+
 def _we_owe(ctx) -> dict:
     """What we owe: approved bills not yet paid (the payables), pay-backs
     approved and not yet paid, and bills still waiting for approval. Two
     queries, never one per bill."""
-    from django.db.models import Count, F, Sum, Value
+    from django.db.models import Count, Sum, Value
     from django.db.models.functions import Coalesce
 
     from core.templatetags.portal import cents
@@ -884,13 +909,7 @@ def _we_owe(ctx) -> dict:
 
     if not policy.can(ctx.user, "finance.view"):
         return {}
-    approved = (
-        Invoice.objects.filter(state="approved")
-        .annotate(paid=Coalesce(Sum("payments__amount_cents"), Value(0)))
-        .annotate(left=F("amount_cents") - F("paid"))
-        .filter(left__gt=0)
-    )
-    bills = list(approved.values_list("left", "reimbursement__id"))
+    bills = approved_unpaid()
     to_pay = sum(left for left, claim in bills if claim is None)
     to_pay_n = sum(1 for _left, claim in bills if claim is None)
     payback = sum(left for left, claim in bills if claim is not None)

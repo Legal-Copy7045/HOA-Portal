@@ -499,10 +499,9 @@ def test_owner_sees_the_published_letter_on_the_dashboard_and_in_documents(clien
 
     assert "dash-letter" in page and escape(published.title) in page
     assert client.get(reverse("document_download", args=[published.document_id])).status_code == 200
-    # In the home zone's What's happening (D133), once, never under the closed More.
+    # On the home hub (D162, was What's happening), once, never under the closed More.
     assert page.count('data-testid="dash-letter"') == 1
-    happening = page.split('data-testid="happening"', 1)[1].split("</section>", 1)[0]
-    assert 'data-testid="dash-letter"' in happening
+    assert page.index('data-testid="what-you-need"') < page.index('data-testid="dash-letter"')
     if 'data-testid="more-home"' in page:
         more = page.split('data-testid="more-home"', 1)[1].split("</details>", 1)[0]
         assert 'data-testid="dash-letter"' not in more

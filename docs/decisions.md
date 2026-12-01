@@ -2156,3 +2156,13 @@ Privacy: audit carries ids and counts only (`invite.opened`, `invite.batch_sent`
 5. *A referred ARC appeal (owner decision 2026-12-01)*: decided at a board meeting by every board member not recused, including those involved originally (D119 addendum, item 7). Kept as built.
 
 **Why.** Go-live is when owners are most confused and an old balance is most likely to be disputed; holding fees on what existed before the portal while keeping new charges on the normal rules avoids penalising the switch without opening a lasting hole in collections. Checks are a choice, not a default, so the portal never invites a payment the board no longer processes.
+
+## D162. The dashboard is the guided work hub (owner, 2026-12-01)
+
+**The owner's decision (2026-12-01):** the dashboard becomes the guided work hub: the board works from it, owners see what to do. The owner approved a mockup of four variants (board desktop and phone, homeowner desktop and phone with nothing to do); the section overviews (D145) stay as they are.
+
+1. *Built from the existing pieces, not parallel logic.* My items (`core/my_items.py`) stays the one source of "what needs you": Your next steps and What you need to do are its items, ordered by the D133 urgency order, and every count is `my_items.side_stats` (the same as the Board/Owner switch, D116). This week reads the calendar, the open votes and the ARC review clocks the dashboard already read; Money at a glance reads the one money source (`ledger.money.position`, D147) and the Finance overview's own figures, for `finance.view` only; Finish setting up is the getting-started checklist; Your home reads the person's accounts through the scoped managers.
+2. *One click to where it is done.* Each step has one button to the page where the step is taken. Approvals that Decisions waiting for you records in a batch can be ticked on the dashboard and sent there together; the confirmation with a passkey stays on that page (D134), so the dashboard adds no new way to decide.
+3. *Presentation only.* Board Mode or Homeowner Mode decides which hub is drawn; no permission changed and no URL was added. The earlier panels (Since you were last here, the groups per area, Finance at a glance, news, quick actions) stay one tap away under a closed "More".
+
+**Trade-off.** The D133 "about N minutes" estimate and the single Start button are no longer shown: one button per step replaces them (the mockup). The 30-day Coming up list and the one-line money summary of D133 gave way to This week (seven days, with a pointer to the next thing when the week is empty) and Money at a glance.

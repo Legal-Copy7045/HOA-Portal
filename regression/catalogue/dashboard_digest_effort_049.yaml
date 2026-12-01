@@ -8,7 +8,7 @@
   since: "0.49"
   docs: docs/decisions.md
   match: ["^unit:regression/tests/test_walkthrough_tooling.py::test_(effort|board_effort)", "^walkthrough:board effort:"]
-- feature: "The helpful dashboard (D133): the Board zone reads This week (the five things that need the person, ordered by urgency, with why, due date, estimated time and one Start), Since you were last here (scoped to what the person may see, per-user last visit), Coming up (30 days), Money in one line, and the earlier panels under More; the home zone reads What you owe, What needs you and What's happening; no empty panels; money owed before Getting started (WP-011); group links as tiles (WP-006)"
+- feature: "The helpful dashboard (D133, laid out as the guided work hub since 0.57.0, D162): the things that need the person ordered by urgency (overdue, due soon, someone waiting, value), Since you were last here (scoped to what the person may see, per-user last visit) and the earlier panels under More; no empty panels; money owed before Getting started (WP-011); group links as tiles (WP-006)"
   since: "0.49"
   docs: docs/decisions.md
   match: ["^unit:core/tests/test_dashboard_zones.py", "^unit:core/tests/test_layout_046.py::test_board_dashboard_summarises", "^manual:dashboard This week on a phone"]

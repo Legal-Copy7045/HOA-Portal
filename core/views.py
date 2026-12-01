@@ -40,6 +40,21 @@ def zone_order(parts: list[dict]) -> list[dict]:
     return [p for p in (board, home) if p]
 
 
+def hub_variant(dash: dict, mode: str, combined: bool) -> str:
+    """Which guided hub the dashboard draws (0.57.0): "combined" (both zones,
+    the first dashboard of a session for someone with both sides), "board"
+    (Board Mode, or staff with no home), "home" (Homeowner Mode, or an owner)
+    or "" (a sysadmin-only login, a former owner: their own cards). The mode
+    is presentation only (D116): it never decides what may be seen."""
+    if dash.get("parts"):
+        return "combined" if combined else mode
+    if dash.get("week") is not None:
+        return "board"
+    if dash.get("home"):
+        return "home"
+    return ""
+
+
 def home(request):
     if not request.user.is_authenticated:
         return render(request, "home.html", {})
@@ -58,6 +73,11 @@ def home(request):
             dash["parts"] = zone_order(dash["parts"])
         else:
             dash["parts"] = [p for p in dash["parts"] if p["key"] == mode]
+    dash["variant"] = hub_variant(dash, mode, bool(dash.get("parts")) and len(dash["parts"]) > 1)
+    # The heading's count (0.57.0): the side drawn, or everything for a login
+    # with one side or on the combined dashboard; My items' own numbers.
+    side = dash["variant"] if dash.get("parts") and dash["variant"] != "combined" else "all"
+    dash["head"] = (dash.get("need") or {}).get(side)
     # A former owner's dashboard says how to reach the association (0.55.0
     # walkthrough WT-035: no next step). The sign-in help contact is the
     # association's own public contact, else the letters' contact line.
