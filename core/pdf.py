@@ -422,6 +422,13 @@ class PlacedLetterhead:
 ADDRESS_SIZE, ADDRESS_LEAD = 11, 13
 WINDOW_H = 1.125 * 72  # a #10 window's height: the letter goes on below it
 _RETURN_SIZE, _RETURN_LEAD = 8.5, 10
+# Where the recipient block may sit (points). Wider than Paper mail's own
+# limits (left 0.25-4.50 in, top 0.50-5.00 in) so that every position the
+# settings allow renders; the block narrows to stay a quarter inch inside the
+# right edge (BUG-002, 0.58.0 review).
+ADDRESS_LEFT_MIN, ADDRESS_LEFT_MAX = 18.0, PAGE_W - 18 - 72
+ADDRESS_TOP_MIN, ADDRESS_TOP_MAX = 36.0, PAGE_H / 2
+ADDRESS_W = 3.9 * 72
 
 
 @dataclass(frozen=True)
@@ -441,9 +448,9 @@ class AddressBlock:
             raise TypeError("An address is a tuple of lines.")
         if len(self.lines) > 6:
             raise ValueError("An address is at most six lines.")
-        _number(self.left, 18, PAGE_W / 2, "Address left")
-        _number(self.top, 36, PAGE_H / 2, "Address top")
-        _number(self.width, 72, PAGE_W, "Address width")
+        _number(self.left, ADDRESS_LEFT_MIN, ADDRESS_LEFT_MAX, "Address left")
+        _number(self.top, ADDRESS_TOP_MIN, ADDRESS_TOP_MAX, "Address top")
+        _number(self.width, 72, PAGE_W - 18 - self.left, "Address width")
 
     @property
     def box_height(self) -> float:
@@ -488,7 +495,28 @@ def address_block(lines) -> list:
     2.13 inches from the top). Blank lines are dropped; at most six."""
     window = _envelope_window()
     clean = tuple(" ".join(str(x).split()) for x in lines if str(x or "").strip())[:6]
-    return [("address", AddressBlock(clean, window["left"], window["top"]))]
+    left = _clamped(window["left"], ADDRESS_LEFT_MIN, ADDRESS_LEFT_MAX, "left")
+    top = _clamped(window["top"], ADDRESS_TOP_MIN, ADDRESS_TOP_MAX, "top")
+    width = min(ADDRESS_W, PAGE_W - 18 - left)
+    return [("address", AddressBlock(clean, left, top, width))]
+
+
+def _clamped(value, low: float, high: float, what: str) -> float:
+    """A window position kept on the page: a value outside what the layout
+    supports is moved to the nearest edge with a warning, never an error
+    page (BUG-002)."""
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        value = low
+    if value != value:  # NaN
+        value = low
+    if not low <= value <= high:
+        import logging
+
+        logging.getLogger(__name__).warning("pdf.address_window_clamped", extra={"edge": what})
+        value = min(max(value, low), high)
+    return value
 
 
 def long_date(day) -> str:
