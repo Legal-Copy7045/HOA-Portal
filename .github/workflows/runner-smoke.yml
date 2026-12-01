@@ -1,0 +1,67 @@
+name: Runner smoke (temporary)
+
+# A one-off proof that the self-hosted runner on the owner's PC (label hoa-local, WSL Ubuntu)
+# can run the test suite: the same steps as CI's test job, the whole suite in one job.
+# Only for branches in this repository, never forks. Removed again before 0.57.0 (owner, 2026-12-01).
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths: [".github/workflows/runner-smoke.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, hoa-local]
+    timeout-minutes: 120
+    services:
+      postgres:
+        image: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+        env:
+          POSTGRES_PASSWORD: ci-superuser
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      PGHOST: localhost
+      PGPASSWORD: ci-superuser
+      POSTGRES_USER: postgres
+      HOA_DB_NAME: hoa
+      HOA_OWNER_DB_USER: hoa_owner
+      HOA_OWNER_DB_PASSWORD: ci-owner
+      HOA_APP_DB_USER: hoa_app
+      HOA_APP_DB_PASSWORD: ci-app
+      DATABASE_URL: postgres://hoa_owner:ci-owner@localhost:5432/hoa
+      DB_APP_ROLE: hoa_app
+      DB_APP_PASSWORD_FOR_TESTS: ci-app
+      DJANGO_SECRET_KEY: ci-only-not-a-secret
+      SIM_SMOKE: "0"
+    steps:
+      - name: The machine
+        run: |
+          echo "cores: $(nproc)"; free -g | head -2; df -h . | tail -1
+          docker --version; psql --version
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with: {python-version: "3.13", cache: pip, cache-dependency-path: requirements/*.txt}
+      - run: pip install --require-hashes -r requirements/base.txt -r requirements/dev.txt
+      - name: Create database roles
+        run: bash docker/postgres/init-roles.sh
+      - name: Throwaway database settings
+        run: |
+          psql -U postgres -c "ALTER SYSTEM SET fsync = off" \
+            -c "ALTER SYSTEM SET synchronous_commit = off" \
+            -c "ALTER SYSTEM SET full_page_writes = off" \
+            -c "ALTER SYSTEM SET log_min_messages = fatal" \
+            -c "ALTER SYSTEM SET log_min_error_statement = fatal" -c "SELECT pg_reload_conf()"
+      - name: pytest (whole suite, one process, for timing)
+        shell: bash
+        run: |
+          set -o pipefail
+          start=$(date +%s)
+          pytest -p no:cacheprovider -q -rfE 2>&1 | tail -n 60 | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "minutes: $(( ($(date +%s) - start) / 60 ))" | tee -a "$GITHUB_STEP_SUMMARY"
