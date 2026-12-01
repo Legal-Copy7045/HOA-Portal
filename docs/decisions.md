@@ -2114,3 +2114,14 @@ Privacy: audit carries ids and counts only (`invite.opened`, `invite.batch_sent`
 ## D158. Board offices on Who can do what; powers stay equal (owner, 2026-12-01)
 
 "Show office duties on the map." Who can do what (and the owners' simple view, read-only) lists the President, Vice president, Treasurer and Secretary, each with "everything a board member can do", the duties the board recorded from the Bylaws and the portal jobs routed to that office (the President's letter signer; the signers register). The duties are a new rule group **Board offices** (`office.<office>_duties`, text, **no defaults**, each with its citation), in the setup wizard's Governance step and Community settings; an office with none recorded says so. Offices grant no extra permission: `core/policy.py` is unchanged and a test checks a treasurer and a plain board member can do exactly the same. A narrowing office permissions matrix is a later, separate decision.
+
+## D159. A full check weekly; a security review for security or money changes in between (owner, 2026-12-01)
+
+**The owner's decision (2026-12-01):** "full check weekly", and for a release that changes security or money code, the lighter check (chosen over dropping the rule or keeping it). This amends D91 (2026-11-28):
+
+1. *Weekly*: unchanged. A release needs a full check (`/full-check`, logged with `run.py log --full-check`) when the newest one is more than 7 days older than the release date. Weekly maintenance still expects one whenever anything changed.
+2. *Every 5 releases*: off (`full_check.every_releases: 0`).
+3. *Security or accounting change*: a release that changes a `full_check.material_paths` file since the last release tag needs a **security review** on that version: `run.py brief` (the changes since the last logged run), the three security reviewers (bugs, claims, exposure) on their briefs, then `run.py log --security-review`, which writes a RUNS.md row whose Audit says "security review" (no stages ran; their columns say so). A full check on that version also counts. Owner waivers (`regression/waivers.yaml`) still apply.
+4. *Major release* (X.0.0): unchanged, a full check on that version itself.
+
+**Trade-off.** The walkthrough and the regression stages (pages, simulation, manual list) on a security or money change can now come up to a week after it ships; the security reviewers still see every such change before release, and CI runs the whole suite on every pull request. Taken to make releases quicker (a full check takes 2-3 hours on the build machine).

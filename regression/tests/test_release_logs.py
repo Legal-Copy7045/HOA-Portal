@@ -63,7 +63,7 @@ def test_headers_match_the_vendored_standard():
 def test_settings_read_without_yaml_match_the_profile():
     data = yaml.safe_load((run.HERE / "profile.yaml").read_text())["full_check"]
     assert SETTINGS.max_age_days == data["max_age_days"] == 7
-    assert SETTINGS.every_releases == data["every_releases"] == 5
+    assert SETTINGS.every_releases == data["every_releases"] == 0  # off (owner 2026-12-01, D159)
     assert list(SETTINGS.material_paths) == data["material_paths"]
     assert list(SETTINGS.not_material) == data["not_material"]
     assert data["weekly_when_changed"] is True
@@ -145,6 +145,34 @@ def test_material_paths(changed, ok):
     assert (found == []) is ok, found
     if not ok:
         assert "(security or accounting change)" in found[0] and changed[0] in found[0]
+        assert "A security review is due" in found[0] and "--security-review" in found[0]
+
+
+def test_every_n_releases_switched_off_with_zero():
+    log = _changelog(*[(f"0.44.{n}", "2026-11-28") for n in range(9, -1, -1)])
+    off = release_logs.Settings(every_releases=0)
+    runs, walks = (
+        _runs(("2026-11-27", "abc1234", "0.44.0")),
+        _walks(("2026-11-27", "abc1234", "0.44.0")),
+    )
+    assert release_logs.problems("0.44.9", runs, walks, log, off, [], TODAY) == []
+
+
+def test_a_security_review_on_this_version_answers_the_material_rule():
+    log = _changelog(("0.45.0", "2026-11-28"), ("0.44.0", "2026-11-27"))
+    full = ("2026-11-27", "abc1234", "0.44.0")
+    review = "| 2026-11-28 09:00 | `bbb2222` | 0.45.0 | delta (security review) | - | - | - | - "
+    review += "| no stages run | none | x |\n"
+    plain = _runs(full)
+    runs = plain.replace("| 2026-11-27", review + "| 2026-11-27", 1)
+    assert release_logs.security_reviewed(runs, (0, 45, 0))
+    assert not release_logs.security_reviewed(runs, (0, 45, 1))
+    found = release_logs.problems(
+        "0.45.0", runs, _walks(full), log, FIXTURE_SETTINGS, ["core/policy.py"], TODAY
+    )
+    assert found == []
+    # A security review is not a full check: the weekly rule still counts from the full check.
+    assert release_logs.newest_full_check(runs, _walks(full)).version == (0, 44, 0)
 
 
 @pytest.mark.parametrize(

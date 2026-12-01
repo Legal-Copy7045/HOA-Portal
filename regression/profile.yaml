@@ -77,14 +77,15 @@ walkthrough:
   ui_paths: ['^templates/', '^static/', '^core/navigation\.py$', '(^|/)(urls|views|[a-z_]*_views|forms)\.py$',
              '/templatetags/', '^core/features\.py$', '^core/policy\.py$', '^docs/glossary\.md$']
 
-# When a release needs a full check first (D91, owner decision 2026-11-28; regression/release_logs.py, CI-014): weekly
-# (the newest full check more than max_age_days older than the release date), every every_releases releases (patches
-# included), when a material security or accounting path changed since the last release tag (then the full check must be on this version), and on every major
+# When a release needs a full check first (D91, owner decisions 2026-11-28 and 2026-12-01, D159; regression/release_logs.py,
+# CI-014): weekly (the newest full check more than max_age_days older than the release date), every every_releases releases
+# (0: off), and on every major release (X.0.0). When a material security or accounting path changed since the last release
+# tag, a security review on this version (the three security reviewers, run.py log --security-review) or a full check on it. Every major
 # release (X.0.0). A path is material when it matches material_paths and none of not_material (layout and wording are
 # not: templates, static, CSS, docs, tests, regression). Globs: ** any directories, * within one name.
 full_check:
   max_age_days: 7
-  every_releases: 5
+  every_releases: 0  # off (owner 2026-12-01): a full check weekly, not every N releases
   # Weekly maintenance (/weekly-maintenance): a weekly full check is expected whenever anything changed since the
   # newest full check (a maintenance release then needs one under the weekly rule).
   weekly_when_changed: true
