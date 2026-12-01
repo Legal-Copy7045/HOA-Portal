@@ -893,6 +893,7 @@ def test_two_racing_confirms_with_one_token_record_once(client, w):
     with pytest.raises(transfer_flow.AlreadyConfirmed):
         transfer_flow.complete(lot, dict(data), **kwargs)
     with pytest.raises(transfer_flow.TransferFlowError):
-        transfer_flow.complete(lot, dict(data), **{**kwargs, "token": "stale"})
+        stale = {**kwargs, "token": transfer_flow.new_token()}
+        transfer_flow.complete(lot, dict(data), **stale)
     with system_access("test"):
         assert Person.objects.filter(display_name="Avery Buyer").count() == 1
