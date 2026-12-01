@@ -520,4 +520,14 @@ def test_ci_prints_the_short_summary_last_and_quiets_postgres():
     quiet = next(s for s in job["steps"] if "log_min_messages" in s.get("run", ""))
     assert "log_min_messages = fatal" in quiet["run"]
     assert "log_min_error_statement = fatal" in quiet["run"]
+    # 0.57.0: room for 14 workers' locks and connections; both need a restart,
+    # so the service container is restarted and waited for in the same step.
+    assert "ALTER SYSTEM SET max_locks_per_transaction = 512" in quiet["run"]
+    assert "ALTER SYSTEM SET max_connections = 300" in quiet["run"]
+    assert quiet["env"]["PG_CONTAINER"] == "${{ job.services.postgres.id }}"
+    restart = quiet["run"].index('docker restart "$PG_CONTAINER"')
+    assert quiet["run"].index("max_connections = 300") < restart
+    assert quiet["run"].index('pg_isready -h "$PGHOST" -p "$PGPORT"', restart) > restart
+    names = [s.get("name") for s in job["steps"]]
+    assert names.index(quiet["name"]) < names.index("pytest")
     assert job["timeout-minutes"] == 45

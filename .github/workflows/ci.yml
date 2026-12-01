@@ -182,13 +182,31 @@ jobs:
       # expected refusals (append-only triggers, runtime-role grants) would fill
       # it with ERROR lines and push pytest's summary out of sight (0.54.0), so
       # the server logs FATAL and worse only.
+      # Room for every worker (0.57.0, the owner's PC: 14 workers gave "out of
+      # shared memory"): each xdist worker has its own test database and the
+      # emptying and concurrency tests lock many relations at once, so the lock
+      # table (max_locks_per_transaction x max_connections) and the connection
+      # limit are raised. Both apply only at a server start, so the service
+      # container is restarted and the step waits until it accepts connections
+      # (the same on GitHub's runners and the self-hosted one).
       - name: Throwaway database, so skip durability and quiet the server log
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
         run: |
           psql -U postgres -c "ALTER SYSTEM SET fsync = off" \
             -c "ALTER SYSTEM SET synchronous_commit = off" \
             -c "ALTER SYSTEM SET full_page_writes = off" \
             -c "ALTER SYSTEM SET log_min_messages = fatal" \
-            -c "ALTER SYSTEM SET log_min_error_statement = fatal" -c "SELECT pg_reload_conf()"
+            -c "ALTER SYSTEM SET log_min_error_statement = fatal" \
+            -c "ALTER SYSTEM SET max_locks_per_transaction = 512" \
+            -c "ALTER SYSTEM SET max_connections = 300"
+          docker restart "$PG_CONTAINER"
+          for _ in $(seq 1 60); do
+            pg_isready -h "$PGHOST" -p "$PGPORT" -U postgres && break
+            sleep 2
+          done
+          pg_isready -h "$PGHOST" -p "$PGPORT" -U postgres
+          psql -U postgres -tAc "SHOW max_locks_per_transaction" | grep -qx 512
       - name: Missing migrations
         if: startsWith(matrix.shard, '0/')
         run: python manage.py makemigrations --check --dry-run --settings=core.settings.test
