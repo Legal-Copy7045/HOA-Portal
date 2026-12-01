@@ -642,14 +642,14 @@ def your_homes(user, accounts, *, today: datetime.date | None = None) -> list[di
 
     today = today or timezone.localdate()
     ids = [a["lot"].pk for a in accounts]
-    requests: dict[int, list] = {}
+    open_requests: dict[int, list] = {}
     for lot_id, subject, state in (
         own_records(OwnerRequest.objects.for_user(user), user)
         .filter(lot_id__in=ids, state__in=OPEN_REQUEST_STATES)
         .order_by("-created_at")
         .values_list("lot_id", "subject", "state")
     ):
-        requests.setdefault(lot_id, []).append((subject, state))
+        open_requests.setdefault(lot_id, []).append((subject, state))
     from community.terms import charge_term
 
     payable = _payable_online(user)
@@ -660,7 +660,7 @@ def your_homes(user, accounts, *, today: datetime.date | None = None) -> list[di
         lot, balance = a["lot"], a["balance"]
         # The next month's charge only: My account lists the installments too.
         dues = next(iter(upcoming_charges(balance, lot_id=lot.pk, months=1, on=today)), None)
-        mine = requests.get(lot.pk, [])
+        mine = open_requests.get(lot.pk, [])
         homes.append(
             {
                 "lot": lot,

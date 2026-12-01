@@ -31,7 +31,7 @@ def _real_backend(settings):
     settings.EMAIL_BACKEND = "core.email.RedirectingBackend"
 
 
-SECRET_WORDS = "Pond contractor dispute 4471"
+BOARD_ONLY_TEXT = "Pond contractor dispute 4471"
 
 
 def _guarded_board_member():
@@ -57,7 +57,7 @@ def _only_the_notice(user):
     message = got[0]
     assert elevation.ROLE_NOTICE_TEXT in message.body
     text = message.subject + message.body
-    assert SECRET_WORDS not in text and "[Board]" not in text
+    assert BOARD_ONLY_TEXT not in text and "[Board]" not in text
     return message
 
 
@@ -75,7 +75,7 @@ def test_a_board_digest_becomes_the_notice(other_board):
     with system_access("t"):
         ContactProfile.objects.create(person=user.person, board_email_mode="daily")
         BoardDigestItem.objects.create(
-            user=user, area="Finance", subject=SECRET_WORDS, link="http://testserver/finance/"
+            user=user, area="Finance", subject=BOARD_ONLY_TEXT, link="http://testserver/finance/"
         )
     mail.outbox.clear()
     board_digest.send_digests("daily")
@@ -90,10 +90,10 @@ def test_a_decision_waiting_email_becomes_the_notice(
     user = _guarded_board_member()
     mail.outbox.clear()
     with django_capture_on_commit_callbacks(execute=True):
-        delayed.tell_board(f"Approve or refuse: {SECRET_WORDS}", "A change waits for you.")
+        delayed.tell_board(f"Approve or refuse: {BOARD_ONLY_TEXT}", "A change waits for you.")
     _only_the_notice(user)
     # The other board member gets the real mail.
-    assert any(SECRET_WORDS in m.subject for m in _to(other_board))
+    assert any(BOARD_ONLY_TEXT in m.subject for m in _to(other_board))
 
 
 def test_an_arc_review_email_becomes_the_notice(django_capture_on_commit_callbacks):
@@ -119,7 +119,7 @@ def test_an_arc_review_email_becomes_the_notice(django_capture_on_commit_callbac
         req = ArcRequest.objects.create(
             lot=lot,
             applicant=applicant.person,
-            title=SECRET_WORDS,
+            title=BOARD_ONLY_TEXT,
             description="Fence",
         )
     mail.outbox.clear()
@@ -135,10 +135,10 @@ def test_at_most_one_notice_a_day(other_board, django_capture_on_commit_callback
     user = _guarded_board_member()
     mail.outbox.clear()
     for n in range(3):
-        mail_board(board_emails(), subject=f"{SECRET_WORDS} {n}", body="x")
+        mail_board(board_emails(), subject=f"{BOARD_ONLY_TEXT} {n}", body="x")
     _only_the_notice(user)
     PhoneCodeEvent.objects.unscoped("t").update(at=timezone.now() - datetime.timedelta(hours=25))
-    mail_board(board_emails(), subject=SECRET_WORDS, body="x")
+    mail_board(board_emails(), subject=BOARD_ONLY_TEXT, body="x")
     assert len(_to(user)) == 2
 
 
@@ -150,12 +150,12 @@ def test_homeowner_mail_is_unchanged(django_capture_on_commit_callbacks):
     with django_capture_on_commit_callbacks(execute=True):
         send_update(
             {user.email},
-            subject=f"[Oak] {SECRET_WORDS}",
+            subject=f"[Oak] {BOARD_ONLY_TEXT}",
             body="Your own request has an update.",
             link="http://testserver/",
         )
     got = _to(user)
-    assert len(got) == 1 and SECRET_WORDS in got[0].subject
+    assert len(got) == 1 and BOARD_ONLY_TEXT in got[0].subject
 
 
 def test_after_using_a_passkey_or_app_role_mail_is_normal(other_board):
@@ -167,14 +167,14 @@ def test_after_using_a_passkey_or_app_role_mail_is_normal(other_board):
     user = _guarded_board_member()
     enroll_totp(user)
     mail.outbox.clear()
-    mail_board(board_emails(), subject=SECRET_WORDS, body="x")
+    mail_board(board_emails(), subject=BOARD_ONLY_TEXT, body="x")
     _only_the_notice(user)  # set up, but never used yet
     Authenticator.objects.get(user=user, type=Authenticator.Type.TOTP).record_usage()
     policy.invalidate_roles()
     mail.outbox.clear()
-    mail_board(board_emails(), subject=SECRET_WORDS, body="x")
+    mail_board(board_emails(), subject=BOARD_ONLY_TEXT, body="x")
     got = _to(user)
-    assert len(got) == 1 and SECRET_WORDS in got[0].subject
+    assert len(got) == 1 and BOARD_ONLY_TEXT in got[0].subject
 
 
 def test_people_without_phone_codes_are_untouched(other_board):
@@ -182,6 +182,6 @@ def test_people_without_phone_codes_are_untouched(other_board):
     from community.services import board_emails
 
     mail.outbox.clear()
-    mail_board(board_emails(), subject=SECRET_WORDS, body="x")
-    assert [m.subject for m in _to(other_board)] == [f"[Board] {SECRET_WORDS}"]
+    mail_board(board_emails(), subject=BOARD_ONLY_TEXT, body="x")
+    assert [m.subject for m in _to(other_board)] == [f"[Board] {BOARD_ONLY_TEXT}"]
     assert not PhoneCodeEvent.objects.unscoped("t").exists()
