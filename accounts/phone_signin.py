@@ -293,7 +293,9 @@ def _send(user, number: str, channel: str, *, row, request, purpose: str) -> Non
         ):
             refused = "limit"
         else:
-            last_verified = row.last_verified_at.date() if row and row.last_verified_at else None
+            last_verified = (
+                timezone.localdate(row.last_verified_at) if row and row.last_verified_at else None
+            )
             check = provider().lookup(number, last_verified=last_verified)
             if not check.ok:
                 refused = check.code

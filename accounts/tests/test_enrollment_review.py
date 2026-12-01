@@ -122,9 +122,12 @@ def test_the_pages_open_without_an_authenticator_are_the_reviewed_ones():
     # Every "mfa_" page is allauth's own (or our subclass of it), about the
     # signed-in login's authenticators only. `accounts.recovery_codes` (D58)
     # shows, prints or downloads the signed-in login's own recovery codes.
+    # `accounts.phone_views` (D-PHONE): the signed-in login's own codes by
+    # phone (eligibility checked by its service), and the sign-in step that
+    # opens only while allauth's stage controller holds a sign-in.
     for name in allauth_mfa:
         assert resolve(_path_for(name)).func.__module__.startswith(
-            ("allauth.mfa", "accounts.mfa_views", "accounts.recovery_codes")
+            ("allauth.mfa", "accounts.mfa_views", "accounts.recovery_codes", "accounts.phone_views")
         ), name
 
 
