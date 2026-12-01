@@ -33,7 +33,7 @@ REAL = {
     "email": "margaret.realperson@realmail.example.org",
     "name2": "Bartholomew Quillfeather",
     "email2": "bart.quill@roofmail.example.org",
-    "phone": "215-398-4401",
+    "phone": "215-555-0141",
     "street": "Wintergreen Hollow Road",
     "mail_address": "77 Distantfarm Avenue\nFarawayburg, NJ 08001",
     "mail_city": "Farawayburg",
@@ -57,6 +57,14 @@ def _all_text() -> str:
             c.execute(f'SELECT t::text FROM "{table}" t')  # nosec B608
             out += [r[0] for r in c.fetchall()]
     return "\n".join(out)
+
+
+@pytest.fixture(autouse=True)
+def _fictional_exchange(monkeypatch):
+    """The repository may hold only fictional (555) phone numbers, so these tests
+    plant 555 numbers as the stand-ins for real ones and give the copy another
+    fictional exchange (owner 2026-12-01)."""
+    monkeypatch.setattr(maskcopy, "FICTIONAL_EXCHANGE", "556")
 
 
 @pytest.fixture
@@ -210,7 +218,7 @@ def test_people_map_consistently_within_a_copy(production):
     assert person.email.startswith("person-")
     assert signoff.name == other.display_name == vendor.contact_name
     assert signoff.email == other.email == vendor.email
-    assert profile.phone == vendor.phone and "555-01" in profile.phone
+    assert profile.phone == vendor.phone and f"-{maskcopy.FICTIONAL_EXCHANGE}-01" in profile.phone
     # The homes keep their numbers; their street is one fictional street.
     assert (lot1.number, lot2.number) == (12, 14)
     assert lot1.street_address.startswith("12 ") and lot2.street_address.startswith("14 ")
@@ -445,7 +453,7 @@ def test_the_verification_catches_a_planted_email_and_phone(production):
         requested_by=production["user"],
         state="succeeded",
         summary="Sent to planted.leak@realmail.example.org",
-        output_tail="Call (610) 398-2309 if it fails",
+        output_tail="Call (610) 555-0109 if it fails",
     )
     with pytest.raises(maskcopy.MaskError) as exc:
         maskcopy.mask("default")
@@ -463,11 +471,11 @@ def test_the_verification_passes_a_clean_copy_and_fails_a_later_leak(production)
     HostTask.objects.create(
         kind="backup", requested_by=production["user"], state="succeeded", summary="ok"
     )
-    HostTask.objects.filter(summary="ok").update(summary="owner 215.398.4402 called")
+    HostTask.objects.filter(summary="ok").update(summary="owner 215.555.0142 called")
     assert maskcopy.verify("default") == ["core_hosttask.summary (phone)"]
     # Fictional values pass: 555 numbers and example.invalid addresses.
     HostTask.objects.filter(summary__startswith="owner").update(
-        summary="person-3@example.invalid, 610-555-0103"
+        summary=f"person-3@example.invalid, 610-{maskcopy.FICTIONAL_EXCHANGE}-0103"
     )
     assert maskcopy.verify("default") == []
 
