@@ -17,6 +17,7 @@ from community.rules import (
     BASIS_POINTS,
     BOOL,
     CENTS,
+    DATE,
     DAYS,
     INT,
     PERCENT,
@@ -73,6 +74,7 @@ KIND_EXAMPLES = {
     DAYS: "e.g. 30",
     INT: "e.g. 3",
     TEXT: "e.g. Assessment",
+    DATE: "e.g. 2027-01-31",
 }
 _EXAMPLE_PATTERNS = {
     CENTS: r"\$([0-9][0-9,]*(?:\.[0-9]{2})?)",

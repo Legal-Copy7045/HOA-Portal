@@ -288,7 +288,10 @@ def _year(request) -> int:
 @login_required
 def payment_slips_page(request):
     policy.require(request.user, "payment_slips.print")
-    if request.GET.get("download"):
+    from payments.services import checks_accepted
+
+    checks_ok = checks_accepted(request)
+    if request.GET.get("download") and checks_ok:
         year = _year(request)
         which = request.GET.get("lot", "all")
         if which == "all":
@@ -307,6 +310,8 @@ def payment_slips_page(request):
         {
             "homes": payment_slips.homes(),
             "years": payment_slips.years(timezone.localdate()),
+            # Owner, 2026-12-01: no slips while checks are not accepted.
+            "checks_ok": checks_ok,
         },
     )
 
@@ -317,6 +322,10 @@ def my_payment_slips(request, lot_id):
     policy.require(request.user, "ledger.view_own")
     if lot_id not in policy.roles_for(request.user).account_lot_ids:
         raise Http404
+    from payments.services import checks_accepted
+
+    if not checks_accepted(request):
+        raise Http404  # checks are not accepted: no slips to mail (owner, 2026-12-01)
     lot = get_object_or_404(Lot.objects.for_user(request.user), pk=lot_id)
     year = _year(request)
     return _pdf(
