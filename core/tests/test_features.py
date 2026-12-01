@@ -22,6 +22,7 @@ def w():
 
 
 OFF_BY_DEFAULT = {
+    "petty_cash",  # finance extras (0.55): off until the board keeps a petty cash box
     "reservations",
     "vendor_reviews",
     "push",
@@ -30,6 +31,7 @@ OFF_BY_DEFAULT = {
     "online_payments",
     "autopay",
     "usps_tracking",
+    "print_mail_service",
     "bounce_tracking",
     "vendor_onboarding",
     # Finance options (D80-D85)
@@ -39,6 +41,8 @@ OFF_BY_DEFAULT = {
     "capital_projects",
     "owner_finance_dashboard",
     "insurance_claims",
+    # Roll-out (0.55): printed invitation letters, pending the owner.
+    "paper_invitations",
 }
 
 

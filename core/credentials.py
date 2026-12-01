@@ -23,8 +23,9 @@ entered in the browser, stored encrypted, read through one accessor.
   value, and the page says why.
 * Changes take effect without a restart: each process keeps what it read for
   ``CREDENTIALS_CACHE_SECONDS`` (15 s) and forgets it at once on its own saves.
-* Stripe and SimpleFIN changes wait for a board member other than the person who
-  entered them (48 hours), and their provider account is pinned: a key for a
+* Stripe and SimpleFIN changes (every bank connection's, D148) wait for a
+  board member other than the person who entered them (48 hours), and their
+  provider account is pinned: a key for a
   different account is refused, and moving the pin needs two board members
   plus a 72-hour wait, with the board told at every step.
 """
@@ -253,6 +254,50 @@ SERVICES: tuple[Service, ...] = (
         feature="usps_tracking",
         endpoint=("USPS_IV_ENVIRONMENT", "USPS_IV_USERNAME"),
     ),
+    # The print-and-mail service (D155): mails paper letters for the
+    # association. A test key (test_sk_...) mails nothing. A board member who
+    # did not make the change approves it, as for email: the service receives
+    # owners' names and postal addresses.
+    Service(
+        "postgrid",
+        "Print and mail service (PostGrid)",
+        "Mails the portal's paper letters, regular or certified. A test key mails nothing.",
+        (
+            Field(
+                "POSTGRID_API_KEY",
+                "PostGrid API key",
+                SECRET,
+                "PostGrid dashboard -> Settings -> API keys. test_sk_... mails nothing; "
+                "live_sk_... mails real letters.",
+                max_length=130,
+            ),
+        ),
+        approval=True,
+        feature="print_mail_service",
+    ),
+    # The second print-and-mail service (owner 2026-11-30): the board picks
+    # PostGrid or DocuPost (Community settings, Print and mail service).
+    # DocuPost quotes each send and charges a prepaid balance; its Sandbox
+    # Mode (set in DocuPost) mails nothing. Approved by a second board member,
+    # as for PostGrid: the service receives owners' names and postal addresses.
+    Service(
+        "docupost",
+        "Print and mail service (DocuPost)",
+        "Mails the portal's paper letters, regular or certified, from DocuPost's prepaid "
+        "balance. Sandbox Mode (set in DocuPost) mails nothing.",
+        (
+            Field(
+                "DOCUPOST_API_TOKEN",
+                "DocuPost API token",
+                SECRET,
+                "DocuPost: Account Settings -> API -> API token. Turn on Sandbox Mode there while "
+                "testing: nothing is printed or billed.",
+                max_length=200,
+            ),
+        ),
+        approval=True,
+        feature="print_mail_service",
+    ),
     Service(
         "bounce",
         "Bounce mailbox (IMAP)",
@@ -472,7 +517,120 @@ SERVICES: tuple[Service, ...] = (
         # D135 (the owner's rule): switching live payments on is one sysadmin's,
         # with the board told; no second board member.
     ),
+    Service(
+        "test_box",
+        "Test box (masked copy)",
+        "Public keys only, never a secret (D132). On production: the test box's key, "
+        "so masked copies are encrypted to it and its heartbeat is checked. On the test "
+        "box: production's copy-signing key, so only copies production signed load.",
+        (
+            Field(
+                "TEST_BOX_PUBLIC_KEY",
+                "The test box's public key (paste on production)",
+                TEXT,
+                "Shown on the test box's System status; starts with hoatest1:.",
+                required=False,
+                max_length=120,
+            ),
+            Field(
+                "PRODUCTION_COPY_PUBLIC_KEY",
+                "Production's copy-signing key (paste on the test box)",
+                TEXT,
+                "Shown on production's System status; starts with hoaprod1:.",
+                required=False,
+                max_length=120,
+            ),
+        ),
+        # Where the masked copy goes: a board member who did not make the change approves it.
+        approval=True,
+    ),
 )
+
+
+# --- Bank connections (D148): one credential entry per connection ------------------------
+# Several bank connections may be set up at once (two SimpleFIN logins and a
+# Stripe financial account, say). Each connection
+# (``ledger.bankfeeds.models.FeedConnection``) holds one of these entries:
+# ``simplefin`` (the first SimpleFIN connection, as before 0.55) or another
+# SimpleFIN or Stripe financial account entry. Every one follows the
+# SimpleFIN rules: a second board member approves each change (48 hours), the
+# provider login is pinned, and moving the pin takes two board members and
+# 72 hours. An entry not held by a connection is not offered on the page.
+SIMPLEFIN_EXTRA_CONNECTIONS = 4  # simplefin_2 .. simplefin_5
+STRIPE_FA_CONNECTIONS = 3  # stripe_fa_1 .. stripe_fa_3
+STRIPE_FA_HELP = (
+    "A Stripe restricted key (rk_...) with read rights only, as the manual says (Finance, "
+    "Stripe financial account): never the payments key and never a full secret key. "
+    "rk_test_... on the test server, rk_live_... in production."
+)
+
+
+def _bank_feed_services() -> tuple[Service, ...]:
+    out = []
+    for n in range(2, 2 + SIMPLEFIN_EXTRA_CONNECTIONS):
+        out.append(
+            Service(
+                f"simplefin_{n}",
+                f"Bank connection: SimpleFIN Bridge #{n}",
+                "Another SimpleFIN Bridge login (another bank). A Setup Token: the portal claims "
+                "it when you save and keeps only the access it returns, encrypted and never shown.",
+                (
+                    Field(
+                        f"SIMPLEFIN_{n}_ACCESS_URL",
+                        "Setup Token",
+                        SECRET,
+                        "SimpleFIN Bridge -> My account -> New connection -> Setup Token.",
+                        max_length=2000,
+                    ),
+                ),
+                approval=True,
+                pinned="SimpleFIN bank login",
+                feature="bank_feeds",
+            )
+        )
+    for n in range(1, 1 + STRIPE_FA_CONNECTIONS):
+        out.append(
+            Service(
+                f"stripe_fa_{n}",
+                f"Bank connection: Stripe financial account #{n}",
+                "Reads a Stripe financial account's balance and posted transactions. Its own "
+                "read-only key, so the payments key is never widened; the portal never moves "
+                "money with it.",
+                (
+                    Field(
+                        f"STRIPE_FA_{n}_KEY",
+                        "Stripe restricted key (read-only)",
+                        SECRET,
+                        STRIPE_FA_HELP,
+                        max_length=255,
+                    ),
+                ),
+                approval=True,
+                pinned="Stripe account",
+                feature="bank_feeds",
+            )
+        )
+    return tuple(out)
+
+
+SERVICES = SERVICES + _bank_feed_services()
+# Service key -> (provider, the name its secret is read by).
+BANK_FEED_CREDENTIALS: dict[str, tuple[str, str]] = {
+    "simplefin": ("simplefin", "SIMPLEFIN_ACCESS_URL")
+}
+for _service in SERVICES:
+    if _service.key.startswith(("simplefin_", "stripe_fa_")):
+        BANK_FEED_CREDENTIALS[_service.key] = (
+            "simplefin" if _service.key.startswith("simplefin") else "stripe_fa",
+            _service.fields[0].name,
+        )
+
+
+def bank_feed_secret_name(service_key: str) -> str:
+    """The name a bank connection's credential is read by ("" if none)."""
+    return BANK_FEED_CREDENTIALS.get(service_key, ("", ""))[1]
+
+
 BY_KEY: dict[str, Service] = {s.key: s for s in SERVICES}
 FIELDS: dict[str, Field] = {}
 for _service in SERVICES:

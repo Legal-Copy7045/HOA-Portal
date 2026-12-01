@@ -2,9 +2,13 @@
 auditor only; owners never see them. The optional feature "bank_feeds" gates
 every URL here (core/features.py).
 
-* Bank feed: the accounts, the SimpleFIN status, statement import, matching.
-* SimpleFIN accounts (``bank_connect``, board, fresh sign-in check): which
-  SimpleFIN account feeds which association account, by name and last four.
+* Bank feed: the accounts, each bank connection's status, statement import,
+  matching.
+* Bank connections (``bank_connect``, board, fresh sign-in check): which
+  account of which connection (SimpleFIN or a Stripe financial account,
+  D148) feeds which association account, by name and last four. An
+  association account has one source: one connection's account, or
+  statement files only.
 * Statement import (``bank_import`` -> ``bank_import_review``): upload,
   columns, preview with duplicates flagged, confirm (D123).
 """
@@ -22,10 +26,10 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from core import policy
-from ledger.bankfeeds import feed, imports, matching, services
+from ledger.bankfeeds import connections, feed, imports, matching, services
 from ledger.bankfeeds.base import BankFeedError
 from ledger.bankfeeds.models import ImportKind, ImportStatus, SimpleFINAccount, StatementImport
-from ledger.models import BankProvider
+from ledger.models import FEED_PROVIDERS
 
 
 def _requires(action):
@@ -72,9 +76,8 @@ def bank_feed(request):
             "can_import": policy.can(user, "bank_feed.import"),
             "can_match": policy.can(user, "bank_feed.match"),
             "simplefin_ready": feed.configured(),
-            "fed": [a for a in accounts if a.provider == BankProvider.SIMPLEFIN],
-            "last_sync": feed.last_sync(),
-            "requests_left": feed.requests_left(),
+            "fed": [a for a in accounts if a.provider in FEED_PROVIDERS],
+            "feeds": _feed_rows(),
             "requests_per_day": feed.REQUESTS_PER_DAY,
             "imports": imports.recent(),
             "ai_ready": imports.ai_ready(),
@@ -82,23 +85,49 @@ def bank_feed(request):
     )
 
 
+def _feed_rows() -> list[dict]:
+    """Each bank connection with its last sync, for the Bank feed page."""
+    connections.ensure_first_simplefin()
+    rows = []
+    for source in connections.live().order_by("name", "id"):
+        rows.append(
+            {
+                "conn": source,
+                "ready": feed.configured(source),
+                "fed": feed.mapped(source).count(),
+                "last_sync": feed.last_sync(source),
+                "requests_left": feed.requests_left(source),
+                "simplefin": source.provider == "simplefin",
+            }
+        )
+    return rows
+
+
 @login_required
 @_requires("bank_feed.connect")
 @reauthentication_required
 def bank_connect(request):
-    """SimpleFIN accounts: refresh the list from the bridge (one request) and
-    choose which association account each feeds. Board only, after a fresh
-    password or passkey check. Never shows the Access URL."""
+    """Bank connections: refresh a connection's account list (one request)
+    and choose which association account each of its accounts feeds. Board
+    only, after a fresh password or passkey check. Never shows a key."""
     policy.require(request.user, "bank_feed.connect")
     if request.method == "POST":
         action = request.POST.get("action", "")
         try:
             if action == "refresh":
-                snap = feed.refresh_accounts(actor=request.user, request=request)
-                messages.success(request, f"SimpleFIN lists {len(snap.accounts)} account(s).")
+                source = None
+                if request.POST.get("feed"):
+                    source = get_object_or_404(
+                        connections.live(), pk=_int(request.POST.get("feed")) or 0
+                    )
+                snap = feed.refresh_accounts(source, actor=request.user, request=request)
+                messages.success(request, f"The connection lists {len(snap.accounts)} account(s).")
             elif action == "map":
                 sf = get_object_or_404(
-                    SimpleFINAccount, pk=_int(request.POST.get("sf")) or 0, listed=True
+                    SimpleFINAccount,
+                    pk=_int(request.POST.get("sf")) or 0,
+                    listed=True,
+                    feed__removed_at__isnull=True,
                 )
                 target = request.POST.get("target", "")
                 conn = None
@@ -113,24 +142,37 @@ def bank_connect(request):
                 )
                 messages.success(
                     request,
-                    f"{made.label} is now fed by SimpleFIN. The daily sync reads it; put it in "
-                    "the books on Bank accounts and funds if it is new.",
+                    f"{made.label} is now fed by {sf.feed.name}. The daily sync reads it; put it "
+                    "in the books on Bank accounts and funds (its fund) if it is new.",
                 )
             else:
                 raise Http404
         except BankFeedError as exc:
             messages.error(request, str(exc))
         return redirect("bank_connect")
-    rows = [{"sf": sf, "mapped": feed.mapping_of(sf)} for sf in feed.simplefin_accounts()]
+    groups = []
+    connections.ensure_first_simplefin()
+    for source in connections.live().order_by("name", "id"):
+        groups.append(
+            {
+                "conn": source,
+                "ready": feed.configured(source),
+                "rows": [
+                    {"sf": sf, "mapped": feed.mapping_of(sf)}
+                    for sf in feed.simplefin_accounts(source)
+                ],
+                "requests_left": feed.requests_left(source),
+                "simplefin": source.provider == "simplefin",
+                "last_fetch": feed.last_fetch(source),
+            }
+        )
     return render(
         request,
         "ledger/bank_connect.html",
         {
             "ready": feed.configured(),
-            "rows": rows,
-            "targets": [c for c in services.connections() if c.provider != BankProvider.SIMPLEFIN],
-            "requests_left": feed.requests_left(),
-            "last_fetch": feed.last_fetch(),
+            "groups": groups,
+            "targets": [c for c in services.connections() if c.provider not in FEED_PROVIDERS],
         },
     )
 
@@ -162,9 +204,10 @@ def _connection(request, pk):
 @require_POST
 def bank_sync(request, pk):
     policy.require(request.user, "bank_feed.sync")
-    _connection(request, pk)
+    conn = _connection(request, pk)
     try:
-        result = services.sync(actor=request.user, request=request)
+        # The account's own connection (D148): one request to its provider.
+        result = services.sync(conn, actor=request.user, request=request)
     except BankFeedError as exc:
         messages.error(request, str(exc))
     else:
@@ -192,7 +235,7 @@ def bank_disconnect(request, pk):
             request,
             "The feed is stopped for this account; its lines and matches are kept and "
             "statement files can still be imported."
-            if conn.provider == BankProvider.SIMPLEFIN
+            if conn.provider in FEED_PROVIDERS
             else "Disconnected. Its imported lines and matches are kept.",
         )
     return redirect("bank_feed")

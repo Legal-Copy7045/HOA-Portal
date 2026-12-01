@@ -118,6 +118,25 @@ class IssueForm(forms.Form):
         label="First check number", max_length=12, help_text="Numbered in the order listed."
     )
     issued_on = _date(label="Date on the checks", initial=timezone.localdate)
+    # 0.55.0: who signed (the bank signers register); two at or above the
+    # rule checks.two_signatures_cents (ledger/signers.py).
+    signer1 = forms.ChoiceField(label="Signed by", required=False)
+    signer2 = forms.ChoiceField(label="Second signer", required=False)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        from ledger.signers import check_signer_choices, two_signatures_rule
+
+        choices = [("", "Not recorded")] + [(str(k), v) for k, v in check_signer_choices()]
+        self.fields["signer1"].choices = choices
+        self.fields["signer2"].choices = choices
+        threshold, citation = two_signatures_rule()
+        if threshold is not None:
+            self.fields["signer2"].help_text = (
+                f"Required for a check of {format_cents(threshold)} or more"
+                + (f" ({citation})" if citation else "")
+                + "."
+            )
 
 
 class ClearForm(forms.Form):
@@ -302,6 +321,15 @@ def _detail_context(request, batch, **forms_):
                 }
             )
         suggestions = disb.clearing_suggestions(checks)
+        from ledger import signers as signer_rules
+
+        all_checks = [c for r in rows for c in r["checks"]]
+        signed = signer_rules.signed_by("disbursement", [c.pk for c in all_checks])
+        for c in all_checks:
+            c.signers = signed.get(c.pk, [])
+        threshold, _cite = signer_rules.two_signatures_rule()
+        for r in rows:
+            r["two_signatures"] = signer_rules.needs_two(r["line"].amount_cents, threshold)
         recipients = disb.recipient_person_ids(batch)
         # Checks this person may not write, void or clear (their own account,
         # or a board member's when they are not on the board, D66).
@@ -500,6 +528,7 @@ def disbursement_action(request, pk, action):
                     first_number=form.cleaned_data["first_number"],
                     issued_on=form.cleaned_data["issued_on"],
                     line_ids=line_ids,
+                    signers=[form.cleaned_data["signer1"], form.cleaned_data["signer2"]],
                     actor=request.user,
                     request=request,
                 )

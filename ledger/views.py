@@ -16,12 +16,12 @@ from community.models import Lot
 from community.rules import rule, rule_with_citation
 from community.terms import term_text
 from core import conflicts, features, policy
-from core.money import MoneyField, format_cents
+from core.money import MoneyField, format_cents, parse_cents
 from core.workflow import WorkflowError
 from documents import attachments
 from documents.attachments import pdf_response
 from ledger import accounts as ledger_accounts
-from ledger import allocation, services
+from ledger import allocation, period_statements, services
 from ledger.accounts import CURRENT
 from ledger.models import (
     Budget,
@@ -192,6 +192,7 @@ def render_my_account(request, *, lot_id=None, option="", **state):
     by ``?option=`` and ``?home=``, or, after a posted payment form,
     ``option`` for ``lot_id`` with that form's quote or error (``state``)."""
     from community.models import CommunityProfile
+    from core import preview as owner_preview
     from payments import hub
     from payments.autopay import for_payer as autopay_for_payer
     from payments.autopay import status_line as autopay_status_line
@@ -208,23 +209,30 @@ def render_my_account(request, *, lot_id=None, option="", **state):
     for lot in Lot.objects.for_user(request.user).filter(pk__in=roles.account_lot_ids):
         since = _ownership_start(request.user, lot.pk)
         statement = services.owner_statement(lot.pk, since)
+        # Today's ownership account only (D33-acctfix-1).
+        open_charges = services.owner_open_charges(
+            allocation.open_charges(lot.pk, since=since, account=CURRENT)
+        )
         accounts.append(
             {
                 "lot": lot,
-                # Today's ownership account only (D33-acctfix-1).
-                "open_charges": services.owner_open_charges(
-                    allocation.open_charges(lot.pk, since=since, account=CURRENT)
-                ),
+                "open_charges": open_charges,
+                # U13: what the amount due is made of, under the amount.
+                "made_of": services.due_breakdown(open_charges, statement.balance),
                 "open_before": (
                     allocation.open_before(lot.pk, since, account=CURRENT) if since else 0
                 ),
                 "unapplied": allocation.unapplied_credit(lot.pk, account=CURRENT),
                 "statement": statement,
+                "period_years": period_statements.years(since or _account_opened(lot.pk)),
                 "rows": services.statement_rows(statement),
                 # Charge-backs on the statement, with their rule (0.54.0).
                 "chargebacks": _chargebacks_on(request.user, statement),
                 "due": services.amount_due(lot.pk),
-                "upcoming": services.upcoming_charges(statement.balance, lot_id=lot.pk),
+                # Dues at each month's amount, and installments due (D149).
+                "upcoming": services.upcoming_charges(
+                    statement.balance, lot_id=lot.pk, installments=True
+                ),
                 "pay_options": payment_options(statement.balance) if online else [],
                 "can_pay_online": lot.pk in payable,
                 # Resale certificates are asked for by an owner on the deed
@@ -260,6 +268,14 @@ def render_my_account(request, *, lot_id=None, option="", **state):
             )
             if a["can_pay_online"]
             else None
+        )
+        # Preview as owner (owner 2026-11-30): the preview cannot pay, so say
+        # where the owner's Make a Payment panel would be instead of hiding it.
+        a["preview_pay_note"] = bool(
+            online
+            and a["make_payment"] is None
+            and statement.balance > 0
+            and owner_preview.current_for(request.user) is not None
         )
         if a["make_payment"] is not None:
             # A payment already on its way: say so beside the form, never block.
@@ -315,6 +331,17 @@ def my_statement_pdf(request, lot_id):
     if lot_id not in policy.roles_for(request.user).account_lot_ids:
         raise Http404
     lot = get_object_or_404(Lot.objects.for_user(request.user), pk=lot_id)
+    since = _ownership_start(request.user, lot.pk)
+    if request.GET.get("period"):
+        # "Statement for..." (0.55): today's account, from this owner's
+        # ownership start to today, whatever dates were asked for.
+        return _period_statement(
+            request,
+            lot,
+            ledger_accounts.current_account_id(lot.pk),
+            lo=since or _account_opened(lot.pk),
+            back=reverse("my_account"),
+        )
     record_event(
         "ledger.statement_downloaded",
         request=request,
@@ -323,9 +350,35 @@ def my_statement_pdf(request, lot_id):
         metadata={"lot_id": lot.pk},
     )
     return pdf_response(
-        services.statement_pdf(lot, since=_ownership_start(request.user, lot.pk)),
+        services.statement_pdf(lot, since=since),
         f"statement-lot-{lot.number}.pdf",
     )
+
+
+def _account_opened(lot_id: int):
+    """When today's account of the home opened (an authorized contact has
+    no ownership start of their own)."""
+    from community.models import Account
+    from core.scoping import system_access
+
+    with system_access("period statement account"):
+        return (
+            Account.objects.filter(pk=ledger_accounts.current_account_id(lot_id))
+            .values_list("opened_on", flat=True)
+            .first()
+        )
+
+
+def _paper_statements(user, lot_id: int) -> list[dict]:
+    if not policy.can(user, "mail.print"):
+        return []
+    from comms.services import paper_statements_for_lot
+
+    return paper_statements_for_lot(lot_id)
+
+
+def _period_statement(request, lot, account_id, *, lo, hi=None, back: str):
+    return period_statements.download(request, lot, account_id, lo=lo, hi=hi, back=back)
 
 
 # --- Board ledger ----------------------------------------------------------------------------
@@ -377,7 +430,6 @@ def ledger_home(request):
     lots = sorted(Lot.objects.for_user(request.user), key=lambda lot: lot.sort_key)
     today = timezone.localdate()
     next_month = (today.replace(day=1) + datetime.timedelta(days=32)).replace(day=1)
-    dues = rule("dues.monthly_cents") or 0
     with_balance = request.GET.get("balance") == "1"
     # With automatic posting on, the card shows its status instead of the
     # picker, and the button only when this month's run looks missed (D48).
@@ -397,6 +449,11 @@ def ledger_home(request):
     if default_period not in open_months:
         later = [v for v in open_months if v > default_period]
         default_period = later[0] if later else (open_months[-1] if open_months else "")
+    # The amount in effect for the month shown (D149): each option names its own.
+    shown = auto["period"] if auto is not None else default_period
+    dues = services.dues_amount_for_period(shown) if shown else 0
+    if not dues:
+        dues = max((m["amount_cents"] for m in month_options), default=0)
     return render(
         request,
         "ledger/home.html",
@@ -441,8 +498,20 @@ def lot_ledger(request, pk):
         LedgerEntry.objects.for_user(request.user).filter(lot=lot).select_related("reversed_by")
     )
     notes = services.moved_notes(entries)
+    from ledger.returned_checks import RETURNABLE, method_of
+
+    running = 0
     for e in entries:
         e.moved_note = notes.get(e.pk, "")
+        # U10: the home's balance after each entry, as on the statement.
+        running += e.amount_cents
+        e.running_cents = running
+        # 0.55.0: "Check returned by the bank" on a paper or bank payment.
+        e.returnable = (
+            e.kind == EntryKind.PAYMENT
+            and method_of(e) in RETURNABLE
+            and getattr(e, "reversed_by", None) is None
+        )
     # D100: the entries a page at a time, newest first, so the first page holds
     # the recent activity and its Reverse / Move actions (review BUG-002,
     # 0.46.0). The balance and ages above use all of them; the Statement PDF
@@ -483,10 +552,19 @@ def lot_ledger(request, pk):
             "aging": (aging := services.aging(lot.pk)),
             "aging_columns": services.aging_columns(aging),
             "can_manage": policy.can(request.user, "ledger.manage") and not own,
+            # Bad-debt write-offs (0.55.0): propose from the account's open charges.
+            "can_write_off": policy.can(request.user, "writeoff.propose")
+            and not own
+            and _writeoff_candidates(lot.pk, open_charges),
             "can_reassign": policy.can(request.user, "ledger.reassign")
             and len(lot_accounts) > 1
             and not own,
             "lot_accounts": lot_accounts,
+            "period_years": period_statements.years(
+                min((a.opened_on for a in lot_accounts), default=None)
+            ),
+            # Paper statements mailed to this home (0.55, the paper mail log).
+            "paper_statements": _paper_statements(request.user, lot.pk),
             "open_charges": open_charges,
             # Former owners' accounts with money still owed either way.
             "former_accounts": [a for a in lot_accounts if not a.is_active and a.balance_cents],
@@ -500,6 +578,14 @@ def lot_ledger(request, pk):
             .first(),
         },
     )
+
+
+def _writeoff_candidates(lot_id, open_charges) -> bool:
+    """Open charges not already in a write-off waiting for the board."""
+    from ledger.writeoffs import pending_charge_ids
+
+    pending = pending_charge_ids(lot_id) if open_charges else set()
+    return any(c.entry.pk not in pending for c in open_charges)
 
 
 @login_required
@@ -803,6 +889,17 @@ def record_payments(request):
 def lot_statement_pdf(request, pk, kind):
     _finance(request)
     lot = get_object_or_404(Lot.objects.for_user(request.user), pk=pk)
+    if kind == "statement" and request.GET.get("period"):
+        # The board's "Statement for..." (0.55): any of this home's accounts
+        # (today's by default), any dates up to today.
+        account_id = request.GET.get("account") or ledger_accounts.current_account_id(lot.pk)
+        try:
+            account_id = int(account_id)
+        except (TypeError, ValueError):
+            raise Http404 from None
+        return _period_statement(
+            request, lot, account_id, lo=None, back=reverse("lot_ledger", args=[lot.pk])
+        )
     record_event(
         "ledger.statement_downloaded",
         request=request,
@@ -825,10 +922,22 @@ COLLECTIONS_PAGE_SIZE = 15
 def collections(request):
     _finance(request)
     from core.lists import paginate
+    from ledger import collection_policy as cp
 
-    delinquent = [
-        (lot, bal, services.aging_columns(a)) for lot, bal, a in services.delinquent_lots()
-    ]
+    # 0.55.0: with a collection policy recorded, every home past due is
+    # listed with its case status and next step (the policy may act before
+    # 30 days); without one, the homes over 30 days as before.
+    on = cp.active()
+    lines = cp.timelines() if on else {}
+    rows = services.delinquent_lots(min_age_days=1 if on else 30)
+    if on:
+        rows = [r for r in rows if r[0].pk in lines and lines[r[0].pk].past_due_cents > 0]
+    delinquent = []
+    for lot, bal, a in rows:
+        t = lines.get(lot.pk)
+        if t is not None:
+            t.may_take = cp.may_take(request.user, t)
+        delinquent.append((lot, bal, services.aging_columns(a), t))
     cases = list(CollectionCase.objects.for_user(request.user).select_related("lot"))
     # D100 (WT-021): the overdue homes a page at a time with the total on top,
     # open cases first and closed ones folded below them (every case stays
@@ -839,7 +948,10 @@ def collections(request):
         {
             "page": paginate(request, delinquent, COLLECTIONS_PAGE_SIZE),
             "delinquent_count": len(delinquent),
-            "delinquent_total": sum(bal for _lot, bal, _cols in delinquent),
+            "delinquent_total": sum(row[1] for row in delinquent),
+            "policy_on": on,
+            "policy_steps": cp.steps() if on else [],
+            "can_set_policy": policy.can(request.user, "community.manage_rules"),
             "open_cases": [c for c in cases if c.state != "closed"],
             "closed_cases": [c for c in cases if c.state == "closed"],
             "bucket_labels": list(services.BUCKET_LABELS.values()),
@@ -883,14 +995,26 @@ def collection_detail(request, pk):
             "history": services.COLLECTION.history(case),
             "next_letter": _next_letter(case),
             "letters": CollectionLetter.objects.for_user(request.user).filter(case=case),
+            **_mailing_costs(request, case, own["own_matter"]),
             "can_paper_copy": case.state not in ("closed", "referred")
             and not own["own_matter"]
             and policy.can(request.user, "collections.manage")
             and policy.can(request.user, "mail.print"),
             "action_url_name": "collection_action",
+            # 0.55.0: the packet for counsel and the policy's next step.
+            "can_packet": policy.can(request.user, "collections.refer") and not own["own_matter"],
+            "policy_step": _policy_step(case),
             **_case_plan(request, case, own["own_matter"]),
         },
     )
+
+
+def _policy_step(case):
+    from ledger import collection_policy as cp
+
+    if case.state == "closed" or not cp.active():
+        return None
+    return cp.timeline(case.lot, case=case)
 
 
 def _case_plan(request, case, own_matter: bool) -> dict:
@@ -1167,9 +1291,9 @@ def budget_detail(request, pk):
             # board.open_meeting_items says so), never by this button alone.
             policy.require(request.user, "budget.adopt")
             from governance import agenda
-            from ledger import budget_versions
+            from ledger import budget_versions, dues_cap
 
-            problem = budget_versions.balance_problem(budget)
+            problem = budget_versions.balance_problem(budget) or dues_cap.adoption_problem(budget)
             if budget.status != BudgetStatus.DRAFT:
                 messages.error(request, "Only a draft budget is adopted.")
             elif problem:
@@ -1204,6 +1328,14 @@ def budget_detail(request, pk):
             )
         return redirect("budget_detail", pk=budget.pk)
     return render(request, "ledger/budget_detail.html", _budget_detail_context(request, budget))
+
+
+def _increase_votes(budget) -> list:
+    from ledger import dues_cap
+
+    if budget.status != "adopted" or not dues_cap.check(1, 1).cap_bp:
+        return []
+    return dues_cap.vote_choices()
 
 
 def _budget_detail_context(request, budget, *, line_forms=None, form=None, restate=None) -> dict:
@@ -1250,12 +1382,51 @@ def _budget_049(request, budget, *, line_forms=None, restate=None) -> dict:
         # The restatement form (board), with what was typed after a refusal;
         # its "Add a line" rows (owner, 2026-11-30).
         "restate": restate or {},
+        # Over the assessment cap a restatement takes the owners' vote (owner 2026-11-30).
+        "increase_votes": _increase_votes(budget),
         "restate_amounts": [
             (x, (restate or {}).get("amounts", {}).get(str(x.pk), "")) for x in lines
         ],
         "restate_rows": budget_line_form.new_line_rows((restate or {}).get("rows")),
         "version_count": budget.versions.count(),
         "month_numbers": list(range(1, 13)),
+        **_budget_dues(budget),
+        **_budget_cap(request, budget),
+        "can_change_dues": policy.can(request.user, "community.manage_rules"),
+    }
+
+
+def _budget_dues(budget) -> dict:
+    """D149: what adopting the draft schedules, or what this budget scheduled
+    (cancelled or not), for the budget page."""
+    from ledger import dues
+    from ledger.models import AssessmentRate
+
+    if budget.status == "draft":
+        return {"dues_preview": dues.preview_for_budget(budget), "dues_rates": []}
+    rates = list(
+        AssessmentRate.objects.filter(budget=budget)
+        .select_related("cancellation")
+        .order_by("effective_month", "created_at")
+    )
+    return {
+        "dues_preview": None,
+        "dues_rates": [{"rate": r, "cancelled": hasattr(r, "cancellation")} for r in rates],
+    }
+
+
+def _budget_cap(request, budget) -> dict:
+    """0.55.0: the Declaration's cap on the yearly increase (ledger/dues_cap.py)."""
+    from ledger import dues_cap
+
+    cap = dues_cap.budget_check(budget)
+    approval = dues_cap.approval_for(budget, cap) if cap.over else None
+    return {
+        "cap": cap,
+        "cap_approval": approval,
+        "cap_votes": dues_cap.vote_choices()
+        if cap.over and approval is None and budget.status == "draft"
+        else [],
     }
 
 
@@ -1357,8 +1528,16 @@ def resale_detail(request, pk):
             "actions": services.RESALE.available(obj, request.user),
             "history": services.RESALE.history(obj),
             "action_url_name": "resale_action",
+            # 0.55.0: what the certificate states the buyer pays on the transfer.
+            "capital_contribution": _capital_contribution_text(),
         },
     )
+
+
+def _capital_contribution_text() -> str:
+    from ledger.capital_contribution import certificate_text
+
+    return certificate_text()
 
 
 @login_required
@@ -1479,11 +1658,15 @@ def owner_budget(request):
             progress = insights.budget_progress(year)
         if progress is not None and progress["source"] is None:
             progress = None
-    snapshot = None
+    snapshot = reserve_now = None
     if show_reserves:
-        from ledger import reserve_plan
+        from ledger import owner_finance, reserve_plan
 
         snapshot = reserve_plan.latest_snapshot()
+        if snapshot is not None and not past:
+            # D147: today's reserve and percent funded from the one money
+            # source; the plan's own figures are labelled "at adoption".
+            reserve_now = owner_finance.fund_balances()
     ctx.update(
         {
             "show_budget": show_budget,
@@ -1492,8 +1675,11 @@ def owner_budget(request):
             "summary": services.budget_summary(budget) if budget else historic_summary,
             "historic_summary": historic_summary,
             "progress": progress,
-            "dues": rule_with_citation("dues.monthly_cents"),
+            # The amount in effect today and a change scheduled (D149).
+            "dues": services.dues_current_with_citation(),
+            "dues_change": services.dues_next_change(),
             "snapshot": snapshot,
+            "reserve_now": reserve_now,
             # The annual accounting of closed fiscal years (D71): the figures
             # the Declaration has owners receive; nothing per home.
             "annual_accounting": _owner_annual_accounting(request),
@@ -1717,6 +1903,10 @@ def accounting(request):
     today = timezone.localdate()
     year = int(request.GET.get("year") or today.year - (1 if today.month < 4 else 0))
     undeposited = list(acc.undeposited_payments()) if can_manage else []
+    # U15: the Tax worksheet's 1099 section, when it can be opened, is the one copy.
+    tax_on = features.enabled("financial_statements", request) and policy.can(
+        request.user, "tax.view"
+    )
     return render(
         request,
         "ledger/accounting.html",
@@ -1735,14 +1925,22 @@ def accounting(request):
             "batches": DepositBatch.objects.all()[:20],
             "reconciliations": BankReconciliation.objects.all()[:12],
             "setup_summary": acc.setup_summary(AccountingSetup.get()),
-            "book_balance": acc.book_balance(today),
+            # D147: the one money source, its source named.
+            "money": _money_position(),
             "year": year,
-            "vendors_1099": acc.vendor_1099_totals(year),
+            "vendors_1099": [] if tax_on else acc.vendor_1099_totals(year),
+            "tax_worksheet_on": tax_on,
             "month_start": today.replace(day=1),
             "last_month_start": (today.replace(day=1) - datetime.timedelta(days=1)).replace(day=1),
             "today": today,
         },
     )
+
+
+def _money_position():
+    from ledger import money
+
+    return money.position()
 
 
 def _setup_initial() -> dict:
@@ -1857,106 +2055,130 @@ def accounting_1099(request, year):
 
 @login_required
 def reconcile(request):
-    from ledger import accounting as acc
+    """Accounting's "Reconcile a bank statement" (D147): one reconciliation
+    engine, the books' per-account reconciliation the month close uses
+    (``ledger.books.journal.reconcile_account``). With one bank account in
+    the books this goes straight to its page (Find the difference); with
+    several it lists each with the books' figure and links to its page.
+    Before the books start it says so and links to starting them. Nothing is
+    recorded here any more; earlier reconciliations stay readable on
+    Accounting."""
+    import datetime
 
-    policy.require(request.user, "accounting.manage")
-    statement_date = _date(request.GET.get("date") or request.POST.get("statement_date"))
-    if request.method == "POST" and statement_date:
-        evidence = _statement_import(request.POST.get("statement_import"))
-        try:
-            rec = acc.reconcile(
-                connection=evidence.connection if evidence else None,
-                statement_import=evidence,
-                statement_date=statement_date,
-                statement_balance_cents=_money(request.POST.get("statement_balance") or ""),
-                cleared_deposit_ids=request.POST.getlist("deposits"),
-                cleared_payment_ids=request.POST.getlist("payments"),
-                cleared_returned_ids=request.POST.getlist("returned"),
-                cleared_payout_ids=request.POST.getlist("payouts"),
-                cleared_check_ids=request.POST.getlist("checks"),
-                note=request.POST.get("note", ""),
-                actor=request.user,
-                request=request,
-            )
-        except acc.AccountingError as exc:
-            messages.error(request, str(exc))
-        except ValueError:
-            messages.error(request, "Enter the statement's ending balance, e.g. 12500.00.")
-        else:
-            if rec.difference_cents:
-                messages.warning(
-                    request, "Recorded, but it does not balance: see the difference below."
-                )
-            else:
-                messages.success(request, "Reconciled: the statement balances.")
-            return redirect("accounting")
-        return redirect(f"{request.path}?date={statement_date.isoformat()}")
-    feed = _bank_feed_for_statement(request, statement_date)
+    from ledger.books import close as books_close
+    from ledger.books import funds as books_funds
+    from ledger.books import journal, periods
+
+    # Reading it is the books' read permission (the auditor included, like
+    # the per-account pages it links to; 0.55.0 full check PAGE-2098).
+    policy.require(request.user, "books.view")
+    if request.method == "POST":
+        policy.require(request.user, "accounting.manage")
+        messages.error(
+            request,
+            "Bank statements are reconciled for each bank account on its own page in the books.",
+        )
+        return redirect("reconcile")
+    statement_date = _date(request.GET.get("date"))
+    today = timezone.localdate()
+    as_of = statement_date or (today.replace(day=1) - datetime.timedelta(days=1))
+    as_of = min(as_of, today)
+    in_use = books_close.books_in_use()
+    accounts = books_funds.accounts() if in_use else []
+    period = periods.month_key(as_of)
+    can_view_books = policy.can(request.user, "books.view")
+    if in_use and len(accounts) == 1 and can_view_books:
+        return redirect(
+            reverse("books_workbench", args=[accounts[0].connection_id]) + f"?period={period}"
+        )
+    rows = []
+    for setup in accounts:
+        rec = journal.reconcile_account(setup, as_of)
+        rows.append(
+            {
+                "setup": setup,
+                "rec": rec,
+                "url": reverse("books_workbench", args=[setup.connection_id]) + f"?period={period}",
+            }
+        )
     return render(
         request,
         "ledger/reconcile.html",
         {
-            "statement_date": statement_date,
-            "month_start": statement_date.replace(day=1) if statement_date else None,
-            "can_import": policy.can(request.user, "bank_feed.import"),
-            "open": acc.uncleared(statement_date) if statement_date else None,
-            "book": acc.book_balance(statement_date) if statement_date else None,
-            **feed,
+            "in_use": in_use,
+            "books_on": features.enabled("books", request),
+            "can_view_books": can_view_books,
+            "can_setup_books": policy.can(request.user, "books.setup"),
+            "as_of": as_of,
+            "rows": rows,
         },
     )
 
 
-def _bank_feed_for_statement(request, statement_date) -> dict:
-    """Bank feed help on the reconcile page (feature "bank_feeds"): items
-    matched to bank lines are ticked in advance, and the statement balance
-    can be filled in from a connected account."""
-    from ledger.bankfeeds import matching
-    from ledger.bankfeeds import services as bank
+def _mailing_costs(request, case, own_matter: bool) -> dict:
+    """D155: each letter's mailing cost on the owner's account, and
+    whether this person may enter the postage for a notice mailed by hand."""
+    from ledger import collection_costs
+    from ledger.models_collect import CollectionMailingCost
 
-    empty = {"ticked": {k: set() for k in ("deposit", "payment", "returned", "payout", "check")}}
-    if not statement_date or not bank.feature_on(request):
-        return empty
-    accounts = list(bank.connections())
-    uploaded = _statement_import(request.GET.get("import"))
-    chosen = next((a for a in accounts if str(a.pk) == request.GET.get("feed", "")), None)
-    if uploaded is not None:
-        chosen = uploaded.connection
-    if chosen is None and len(accounts) == 1:
-        chosen = accounts[0]
-    balance, source = (bank.feed_balance(chosen, statement_date) if chosen else None), ""
-    if chosen is not None and balance is not None:
-        source = f"the bank feed of {chosen.label}"
-    if uploaded is not None:
-        from ledger.bankfeeds.imports import evidence
-
-        row = bank.live_balances().filter(statement_import=uploaded).order_by("-as_of").first()
-        if row is not None:
-            balance = row.balance_cents
-            att = evidence(uploaded)
-            name = att.original_filename if att else "the uploaded statement"
-            source = f"the uploaded statement ({name}, {row.as_of:%b %-d, %Y})"
+    costs = {
+        c.letter_id: c
+        for c in CollectionMailingCost.objects.for_user(request.user).filter(letter__case=case)
+    }
+    ok, _citation = collection_costs.allowed()
     return {
-        "ticked": matching.matched_for_statement(statement_date),
-        "feed_accounts": accounts,
-        "feed_account": chosen,
-        "feed_balance": balance,
-        "balance_source": source,
-        "uploaded": uploaded,
+        "mailing_costs": costs,
+        "can_charge_postage": ok
+        and not own_matter
+        and case.state != "closed"
+        and policy.can(request.user, "ledger.manage")
+        and policy.can(request.user, "collections.manage"),
     }
 
 
-def _statement_import(value):
-    """A committed statement import named in the request (D123), or None."""
-    from ledger.bankfeeds.models import ImportStatus, StatementImport
+@login_required
+@require_POST
+def collection_mailing_cost(request, pk):
+    """D155: charge the postage paid for a notice the board mailed itself
+    to the owner's account (only with the board's cited rule)."""
+    from ledger import collection_costs
 
-    value = (value or "").strip()
-    if not value.isdigit():
-        return None
-    return (
-        StatementImport.objects.filter(pk=int(value), status=ImportStatus.COMMITTED)
-        .select_related("connection")
-        .first()
+    case = get_object_or_404(CollectionCase.objects.for_user(request.user), pk=pk)
+    policy.require(request.user, "collections.manage")
+    letter = get_object_or_404(
+        CollectionLetter.objects.for_user(request.user).filter(case=case),
+        pk=request.POST.get("letter") or 0,
     )
+    from comms import services as comms
+
+    if comms.case_letter_sent_by_service(letter):
+        messages.error(request, "This notice went through the print-and-mail service.")
+        return redirect("collection_detail", pk=case.pk)
+    try:
+        amount = parse_cents(request.POST.get("amount", ""))
+    except ValueError:
+        amount = 0
+    from core import conflicts
+
+    try:
+        conflicts.refuse(
+            request.user,
+            case,
+            area="collection",
+            action="mailing_cost",
+            request=request,
+            error=collection_costs.MailingCostError,
+        )
+        row = collection_costs.charge(
+            letter, amount, how="by_hand", actor=request.user, request=request
+        )
+    except collection_costs.MailingCostError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(
+            request, f"{format_cents(row.amount_cents)} postage charged to the owner's account."
+        )
+    return redirect("collection_detail", pk=case.pk)
 
 
 @login_required
@@ -1993,6 +2215,9 @@ def collection_letter(request, pk):
     except acc.AccountingError as exc:
         messages.error(request, str(exc))
         return redirect("collection_detail", pk=case.pk)
+    from ledger.collect_views import notice_emailed_message
+
+    messages.success(request, notice_emailed_message(case, kind))
     return pdf_response(data, f"{kind}-notice-lot-{case.lot.number}.pdf")
 
 

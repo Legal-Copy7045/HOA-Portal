@@ -56,7 +56,11 @@ async function crawl(browser, role) {
     } catch (e) { errors.push(String(e).slice(0, 200)); }
     const finalUrl = new URL(page.url());
     const finalPath = finalUrl.pathname + finalUrl.search;
-    const redirectedAway = pattern(finalPath) !== key && path !== '/';
+    // A page that asks for a fresh second factor first (Connect a bank, keys,
+    // server tasks) forwards to the reauthentication step by design (0.55.0
+    // full check, PAGE-2035): that is the page working, not a broken link.
+    const freshFactor = /\/reauthenticate\//.test(finalPath);
+    const redirectedAway = pattern(finalPath) !== key && path !== '/' && !freshFactor;
     add(`${role}: ${key} loads`, status === 200 && !redirectedAway,
       `HTTP ${status}${redirectedAway ? ` -> ${finalPath}` : ''}`);
     add(`${role}: ${key} has no console or CSP errors`, errors.length === 0, errors.join(' | '));

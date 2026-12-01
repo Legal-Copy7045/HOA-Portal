@@ -178,6 +178,25 @@ REGISTRY: dict[str, RuleSpec] = {
             "Two approvals at the security level's amount (Medium: $2,500) unless the board "
             "sets its own.",
         ),
+        # 0.55 (invoice UX): spending against approved estimates and contracts.
+        RuleSpec(
+            "workorder.estimate_over_percent",
+            "Flag an invoice this far over its work order's approved estimate (%)",
+            PERCENT,
+            "10",
+            "Invoices",
+            "The invoice page warns, and approving it needs a note saying why. The work "
+            "order with its approved estimate stands in for a purchase order.",
+        ),
+        RuleSpec(
+            "contract.missing_invoice_grace_days",
+            "Days past a contract's usual invoice interval before a missing invoice is flagged",
+            DAYS,
+            "15",
+            "Invoices",
+            "Added to the contract's month, quarter or year: 15 flags a monthly contract "
+            "with no invoice for 45 days on My items.",
+        ),
         RuleSpec(
             "arc.completeness_days",
             "Days to check an ARC request is complete",
@@ -313,6 +332,55 @@ REGISTRY: dict[str, RuleSpec] = {
         RuleSpec(
             "resale.deadline_days", "Days to provide a resale certificate", DAYS, None, "Resale"
         ),
+        # Capital contribution on a sale (0.55.0, ledger/capital_contribution.py):
+        # often called a working-capital or initiation fee; the buyer pays it.
+        RuleSpec(
+            "resale.capital_contribution_cents",
+            "Capital contribution a buyer pays on a sale (fixed amount)",
+            CENTS,
+            None,
+            "Resale",
+            "A fixed amount the buyer of a home pays to the association when the sale is "
+            "recorded (often called a working-capital or initiation fee). Leave empty to use "
+            "a number of months of the monthly {term} instead, or for none.",
+        ),
+        RuleSpec(
+            "resale.capital_contribution_months",
+            "Capital contribution a buyer pays on a sale (months of the {term})",
+            INT,
+            None,
+            "Resale",
+            "Used only when no fixed amount is set: the buyer pays this many months of the "
+            "monthly {term}. Empty or 0: no capital contribution.",
+            maximum=24,
+        ),
+        RuleSpec(
+            "resale.capital_contribution_fund",
+            "Fund the capital contribution goes to",
+            TEXT,
+            "reserve",
+            "Resale",
+            "reserve: it is income of the reserve fund (the usual case). operating: income of "
+            "the operating fund.",
+            choices=(("reserve", "Reserve fund"), ("operating", "Operating fund")),
+        ),
+        RuleSpec(
+            "resale.capital_contribution_exemptions",
+            "Transfers the board may exempt from the capital contribution",
+            TEXT,
+            "spouse,trust,estate",
+            "Resale",
+            "The kinds of transfer the Declaration exempts. For each sale the board may tick "
+            "one with a reason; a second board member approves the exemption.",
+            choices=(
+                ("spouse", "To a spouse or former spouse"),
+                ("trust", "To the owner's own trust"),
+                ("estate", "To heirs or the estate of a deceased owner"),
+                ("family", "To a child, parent or other close relative"),
+                ("lender", "To a lender by foreclosure or deed in lieu"),
+            ),
+            multiple=True,
+        ),
         RuleSpec(
             "vote.quorum_percent", "Quorum for formal votes (% of homes)", PERCENT, None, "Voting"
         ),
@@ -379,6 +447,38 @@ REGISTRY: dict[str, RuleSpec] = {
             "On: new owners choose email or post when they sign up, and owners who have not "
             "answered see a to-do. Official notices are always emailed only to owners who "
             "agreed; everyone else gets paper. Turning this off only stops asking.",
+        ),
+        # Paper statements (0.55): owners who never sign in, or who chose paper
+        # for official notices, get their periodic statement by post.
+        RuleSpec(
+            "statements.paper_frequency",
+            "Mail paper statements to owners who get no statement email",
+            TEXT,
+            "off",
+            "Notices",
+            "Owners on the deed with no portal login, or who chose post for official notices "
+            "and do not get the statement email, get their statement on paper; so does an owner "
+            'who ticked "Also mail me a paper statement" on My profile. The board or manager '
+            "prepares the batch on Paper mail (My items says when), prints and mails it. Owners "
+            "who get the email never also get paper unless they asked for both.",
+            choices=(
+                ("off", "Off: no paper statements"),
+                ("monthly", "Every month"),
+                ("quarterly", "Every quarter (January, April, July, October)"),
+            ),
+        ),
+        RuleSpec(
+            "statements.paper_only_due_or_activity",
+            "Which homes get a paper statement",
+            BOOL,
+            "true",
+            "Notices",
+            "Yes: only homes with an amount due or with activity on their account in the "
+            "statement period. No: every home whose owners get paper.",
+            bool_labels=(
+                "Only homes with an amount due or activity in the period",
+                "Every home whose owners get paper",
+            ),
         ),
         # Automatic payments (D47, replacing D46's percent ceiling): a review
         # limit, not a fee.
@@ -517,6 +617,18 @@ REGISTRY: dict[str, RuleSpec] = {
             minimum=2,
         ),
         # Year-end tax documents (D71-tax).
+        # Financial controls (0.55.0): the bank signers register and checks
+        # needing two signatures (ledger/signers.py).
+        RuleSpec(
+            "checks.two_signatures_cents",
+            "Checks needing two signatures (at or above)",
+            CENTS,
+            None,
+            "Books and close",
+            'A check for this amount or more is printed "Two signatures required" and is '
+            "recorded as issued only with two different signers from the bank signers "
+            "register. Leave empty when one signature is enough for any check.",
+        ),
         RuleSpec(
             "tax.hoa_rate_bp",
             "Federal tax rate on a homeowners association's taxable income (Form 1120-H)",
@@ -632,6 +744,20 @@ REGISTRY: dict[str, RuleSpec] = {
             "budget's net need divided by the homes and twelve months, rounded up to this "
             "(100 = whole dollars, 1 = to the cent).",
         ),
+        # Financial controls (0.55.0): the Declaration's cap on a yearly
+        # increase of the monthly charge (ledger/dues_cap.py).
+        RuleSpec(
+            "assessment.max_increase_bp",
+            "Largest yearly increase of the monthly {term} without an owners' vote (%)",
+            BASIS_POINTS,
+            None,
+            "Budget preparation",
+            "Many Declarations cap how much the {term} may rise in a year. Above this, a budget "
+            "(or a scheduled change of the {term}) is adopted only after the owners approve the "
+            "increase in a vote linked on the budget page. Leave empty when the Declaration sets "
+            "no cap.",
+            maximum=10000,
+        ),
         RuleSpec(
             "retention.former_owner_contact_days",
             "Days after someone leaves before their contact details are cleared",
@@ -711,6 +837,19 @@ REGISTRY: dict[str, RuleSpec] = {
             "sysadmins and the board get the result. A sysadmin can also run one from Server "
             "tasks.",
         ),
+        # D132: releases go to the test box first.
+        RuleSpec(
+            "releases.require_test_soak_hours",
+            "Hours a release must run on the test box before production installs it",
+            INT,
+            "0",
+            "Releases",
+            "0 (the default) switches this off. Above 0, Install update on production refuses "
+            "a release the test box has not reported running for this long (its signed "
+            "heartbeat). Off while no test box key is set on Keys and connections.",
+            maximum=720,
+            minimum=0,
+        ),
         # D73: how long a new login sees the getting-started checklist.
         RuleSpec(
             "help.welcome_days",
@@ -721,6 +860,52 @@ REGISTRY: dict[str, RuleSpec] = {
             "Counted from the day they accept their invitation. The checklist also goes once "
             "every step is done or they hide it. 0 turns the checklist off.",
             maximum=365,
+        ),
+        # Roll-out (0.55): inviting the owners in batches (accounts/rollout.py).
+        RuleSpec(
+            "invitations.daily_cap",
+            "Most invitation emails sent in one day from the roll-out",
+            INT,
+            "40",
+            "Invitations",
+            "Batches, reminders and Invite everyone stop at this many emails a day (community "
+            "time), so a burst of mail does not hurt the association's sending reputation. "
+            "An invitation sent from one person's page still counts. 1 to 500.",
+            maximum=500,
+            minimum=1,
+        ),
+        RuleSpec(
+            "invitations.reminder_days",
+            "Days before the roll-out offers a reminder to someone who hasn't signed up",
+            DAYS,
+            "7",
+            "Invitations",
+            "The reminder is a shorter, gentler email with a new link; the old link stops "
+            "working. 1 to 60.",
+            maximum=60,
+            minimum=1,
+        ),
+        RuleSpec(
+            "invitations.board_nudge_days",
+            "Days after an invitation before My items tells the board someone hasn't signed up",
+            DAYS,
+            "14",
+            "Invitations",
+            "One line on the board's My items and, once a week, in the board's email or "
+            "digest, with the count only. 1 to 90.",
+            maximum=90,
+            minimum=1,
+        ),
+        RuleSpec(
+            "invitations.letter_days",
+            "Days a printed invitation letter's sign-up code stays valid",
+            DAYS,
+            "30",
+            "Invitations",
+            "Only with the Printed invitation letters feature. Long enough for the post and a "
+            "few days' delay; printing the letter again replaces the code. 7 to 90.",
+            maximum=90,
+            minimum=7,
         ),
         # D79: vendor onboarding (board vendor policy).
         RuleSpec(
@@ -963,6 +1148,173 @@ REGISTRY.update(
                 CENTS,
                 "500000",
                 CLAIMS_GROUP,
+            ),
+        ]
+    }
+)
+
+# The collection policy (0.55.0, ledger/collection_policy.py): the days past
+# due at which each step of the board's adopted policy comes due, the smallest
+# past-due amount it acts on, and the returned-check fee. No defaults: the
+# board records its own policy with its citation. Nothing is sent or charged
+# by these rules alone; a person clicks each step.
+COLLECTION_POLICY_GROUP = "Collection policy"
+REGISTRY.update(
+    {
+        spec.key: spec
+        for spec in [
+            RuleSpec(
+                "collections.reminder_days",
+                "Days past due for a reminder email",
+                DAYS,
+                None,
+                COLLECTION_POLICY_GROUP,
+                "Blank: no reminder step. The reminder is an email to the owners with a login; "
+                "someone clicks Send (or the courtesy email day sends it).",
+            ),
+            RuleSpec(
+                "collections.first_notice_days",
+                "Days past due for the first delinquency notice",
+                DAYS,
+                None,
+                COLLECTION_POLICY_GROUP,
+                "Blank: no timeline. With a value, the Collections page shows each home's next "
+                "step and its date, and My items says when one is due.",
+            ),
+            RuleSpec(
+                "collections.second_notice_days",
+                "Days past due for the second notice",
+                DAYS,
+                None,
+                COLLECTION_POLICY_GROUP,
+                "Never sooner than the notice period after the first notice. Blank: as soon as "
+                "that period runs out.",
+            ),
+            RuleSpec(
+                "collections.final_notice_days",
+                "Days past due for the final notice (intent to lien or refer)",
+                DAYS,
+                None,
+                COLLECTION_POLICY_GROUP,
+                "Never sooner than the notice period after the second notice. Blank: as soon as "
+                "that period runs out.",
+            ),
+            RuleSpec(
+                "collections.refer_days",
+                "Days past due before the board may refer the account to counsel",
+                DAYS,
+                None,
+                COLLECTION_POLICY_GROUP,
+                "Never sooner than the notice period after the final notice. Referral is always "
+                "the board's decision.",
+            ),
+            RuleSpec(
+                "collections.min_balance_cents",
+                "Smallest past-due amount the collection policy acts on",
+                CENTS,
+                None,
+                COLLECTION_POLICY_GROUP,
+                "Below this, no step comes due. Blank: any past-due amount.",
+            ),
+            RuleSpec(
+                "collections.returned_check_fee_cents",
+                "Fee for a check the bank returns unpaid",
+                CENTS,
+                None,
+                COLLECTION_POLICY_GROUP,
+                "Only if the Declaration or a board collection policy allows it. Blank: no fee; "
+                "the returned check is still reversed and the owners told.",
+            ),
+            RuleSpec(
+                "collections.mailing_costs_chargeable",
+                "The cost of mailing collection notices can be charged to the owner",
+                BOOL,
+                None,
+                COLLECTION_POLICY_GROUP,
+                "Only where the Declaration or the board's collection policy allows it. Yes: "
+                "each notice's mailing cost (the print-and-mail service's price, or the postage "
+                "entered for a notice mailed by hand) goes on the owner's account when the "
+                "notice is sent, citing this rule. Blank or no: nothing is charged.",
+            ),
+        ]
+    }
+)
+
+# The print-and-mail service (D155, comms/postgrid.py): what each piece
+# costs, so a mailing's cost can be entered as the service's invoice and a
+# collection notice's cost charged where the rule above allows. PostGrid's
+# orders carry no price; the defaults are its published per-piece prices on
+# 2026-11-30 (www.postgrid.com/pricing-print-mail, Starter plan), checked
+# against its monthly bill.
+PRINT_MAIL_GROUP = "Print and mail service"
+REGISTRY.update(
+    {
+        spec.key: spec
+        for spec in [
+            RuleSpec(
+                "print_mail.letter_cents",
+                "Price of a black-and-white First-Class letter (first page)",
+                CENTS,
+                "106",
+                PRINT_MAIL_GROUP,
+                "Printing, envelope and postage, from the service's price list.",
+            ),
+            RuleSpec(
+                "print_mail.extra_page_cents",
+                "Price of each further black-and-white page",
+                CENTS,
+                "10",
+                PRINT_MAIL_GROUP,
+                "The service adds an address page to every letter; it counts here too.",
+            ),
+            RuleSpec(
+                "print_mail.certified_cents",
+                "Added for Certified Mail",
+                CENTS,
+                "694",
+                PRINT_MAIL_GROUP,
+                "Added to the letter's price for a certified copy without a return receipt "
+                "(on top of the letter price, confirmed by the owner 2026-11-30).",
+            ),
+            RuleSpec(
+                "print_mail.certified_receipt_cents",
+                "Added for Certified Mail with an electronic return receipt",
+                CENTS,
+                "985",
+                PRINT_MAIL_GROUP,
+                "Added to the letter's price for a certified copy with a return receipt (on top of "
+                "the letter price, confirmed by the owner 2026-11-30).",
+            ),
+            # Owner 2026-11-30: PostGrid or DocuPost, the board chooses. DocuPost
+            # quotes each send and reports each letter's actual cost and the
+            # account's prepaid balance, so its pieces need none of the prices
+            # above.
+            RuleSpec(
+                "print_mail.provider",
+                "Which print-and-mail service sends paper mail",
+                TEXT,
+                "postgrid",
+                PRINT_MAIL_GROUP,
+                "self: the portal makes the letters and someone posts them. postgrid: costs are "
+                "estimated from the prices above and checked against "
+                "PostGrid's monthly bill. docupost: DocuPost quotes the exact price before each "
+                "send, charges a prepaid balance, and reports each letter's actual cost, which "
+                "goes into the books. Letters already sent keep being followed with the service "
+                "that sent them.",
+                choices=(
+                    ("self", "Print it yourself"),
+                    ("postgrid", "PostGrid"),
+                    ("docupost", "DocuPost"),
+                ),
+            ),
+            RuleSpec(
+                "print_mail.docupost_low_balance_cents",
+                "Warn the board when the DocuPost balance falls below",
+                CENTS,
+                "2500",
+                PRINT_MAIL_GROUP,
+                "A My items reminder to add funds in DocuPost. Sending is refused when the "
+                "quote is more than the balance.",
             ),
         ]
     }
@@ -1260,6 +1612,8 @@ GOVCAL_TOPICS: tuple[tuple[str, str, str], ...] = (
     ("records_retention", "Yearly records retention review", "30"),
     # 0.48.0: the three year-end resolutions (minimum, sweep, owner credit).
     ("year_end_reserve", "Year-end reserve review (minimum, sweep, owner credit)", "30"),
+    # 0.54.0: a CD or Treasury maturing (also My items' reminder lead time).
+    ("investment_maturities", "Investments maturing (CDs and Treasuries)", "30"),
 )
 REGISTRY.update(
     {

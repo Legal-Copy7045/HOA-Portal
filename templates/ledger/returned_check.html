@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Check returned by the bank · {{ lot.label }} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  {% include "ledger/finance_nav.html" %}
+  <div class="crumbs"><a href="{% url 'ledger_home' %}">Owner accounts</a> / <a href="{% url 'lot_ledger' lot.pk %}">{{ lot.label }}</a> / Check returned by the bank</div>
+  <div class="page-head"><div><h1>Check returned by the bank</h1><div class="meta"><span>{{ lot.label }}</span><span>Payment of {{ entry.amount_cents|cents|cut:"-" }} on {{ entry.posted_on|short_date }}{% if entry.reference %} ({{ entry.reference }}){% endif %}</span></div></div></div>
+  {% if record %}
+    <section class="card" data-testid="returned-done"><h2>What happened</h2>
+      <ul class="list">
+        <li><span class="grow">The payment was reversed {{ record.reversal.posted_on|short_date }}; the charges it paid are open again.</span><span>{{ record.reversal.amount_cents|cents }}</span></li>
+        {% if record.fee %}<li><span class="grow">Returned check fee charged under {{ record.fee_citation }}</span><span>{{ record.fee.amount_cents|cents }}</span></li>{% else %}<li><span class="grow muted">No returned-check fee: the board has not set one.</span></li>{% endif %}
+        <li><span class="grow">{% if record.emailed %}Emailed to {{ record.emailed }} address{{ record.emailed|pluralize:"es" }} on the account: what happened, the amount now due and how to pay.{% else %}Nobody on the account has an email: send them a letter (the statement shows the amount now due).{% endif %}</span></li>
+      </ul>
+      <p class="small"><a href="{% url 'lot_ledger' lot.pk %}">Back to the home's account</a></p>
+    </section>
+    <section class="card" data-testid="returned-bank"><h2>The bank's returned-item line</h2>
+      {% if matched_line %}<p>Matched to the bank line of {{ matched_line.posted_on|short_date }} ({{ matched_line.amount_cents|cents }}).</p>
+      {% elif bank_lines %}<p class="small">These bank lines carry this check's number and amount. Match the right one; the reconciliation ticks it.</p>
+        <ul class="list">{% for line in bank_lines %}<li><span class="grow">{{ line.posted_on|short_date }} · {{ line.description }}</span><span>{{ line.amount_cents|cents }}</span><form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="do" value="match"><input type="hidden" name="line" value="{{ line.pk }}"><button type="submit" class="small">Match</button></form></li>{% endfor %}</ul>
+      {% elif can_match %}<p class="small muted">No bank line for it yet. When the bank's statement or feed brings it in, it is offered here and on Bank lines.</p>
+      {% else %}<p class="small muted">The returned item shows on the bank reconciliation, ready to tick against the statement.</p>{% endif %}
+    </section>
+  {% elif own_matter %}
+    <p class="board-note">This is your own home's account: another board member records it.</p>
+  {% else %}
+    <section class="card"><h2>What this does</h2>
+      <ol>
+        <li>Reverses the payment, so the charges it paid are open again (the payment stays on the record).</li>
+        <li>{% if fee_cents and fee_citation %}Charges the returned check fee of <strong>{{ fee_cents|cents }}</strong> under {{ fee_citation }}.{% elif fee_cents %}The fee rule has no citation, so this is refused until the board records it.{% else %}Charges no fee: the board has not set a returned-check fee (Community settings, Collection policy).{% endif %}</li>
+        <li>Emails {% if recipient_count %}the {{ recipient_count }} address{{ recipient_count|pluralize:"es" }} on the account{% else %}nobody (no email on the account){% endif %}: what happened, the amount now due and how to pay.</li>
+        <li>Offers the bank's returned-item line to match.</li>
+      </ol>
+      <form method="post" data-confirm="Record this check as returned by the bank? The payment is reversed{% if fee_cents %}, the fee is charged{% endif %} and the owners are emailed.">{% csrf_token %}<input type="hidden" name="do" value="record"><div class="form-actions"><button type="submit" class="danger">Check returned by the bank</button> <a class="btn secondary" href="{% url 'lot_ledger' lot.pk %}">Cancel</a></div></form>
+    </section>
+  {% endif %}
+{% endblock %}

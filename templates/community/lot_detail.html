@@ -13,6 +13,10 @@
     </li>{% endfor %}</ul>{% else %}<p class="muted">No current owner recorded.</p>{% endif %}
   </section>
   {% if can_manage_accounts %}{% include "community/_accounts.html" %}{% endif %}
+  {% for s in seller_credits %}<p class="notice" data-testid="seller-credit">Seller has {{ s.cents|cents }} credit on account {{ s.account.number }} — <a href="{% url 'disbursement_new' %}?kind=refund&amp;account={{ s.account.pk }}">Refund it</a></p>{% endfor %}
+  {% if contributions %}<section class="card" data-testid="capital-contributions"><h2>Capital contributions on sales</h2>
+    <ul class="list">{% for row in contributions %}<li><span class="grow"><a href="{% url 'capital_contribution_detail' row.c.pk %}">{{ row.c.transfer_date|date:"M j, Y" }} · account {{ row.c.account.number }}</a> · {{ row.c.amount_cents|cents }} to the {{ row.c.fund }} fund{% if row.c.citation %} ({{ row.c.citation }}){% endif %}</span><span class="small muted">{{ row.words }}</span></li>{% endfor %}</ul>
+  </section>{% endif %}
   {% if can_change %}
     <details class="panel"><summary>Transfer this home</summary><div class="panel-body">
       <p class="muted small">Ends every current ownership on the transfer date and records the new owners. Previous owners lose access from that date.</p>

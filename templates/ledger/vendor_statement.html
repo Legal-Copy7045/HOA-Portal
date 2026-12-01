@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}{{ vendor.name }} statement · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  {% include "ledger/finance_nav.html" %}
+  <div class="crumbs"><a href="{% url 'invoices' %}">Invoices</a> / <a href="{% url 'payables_aging' %}">What the association owes</a> / {{ vendor.name }}</div>
+  <div class="page-head"><div><h1>Statement: {{ vendor.name }}</h1>
+    <p class="subtitle">Owed now on approved invoices: <strong data-testid="vendor-balance">{{ balance_cents|cents }}</strong>{% if pending_cents %} · waiting for approval (not yet owed): {{ pending_cents|cents }}{% endif %} · invoiced {{ invoiced_cents|cents }} · paid {{ paid_cents|cents }}</p></div>
+    <div class="actions"><a class="btn secondary" href="{% url 'vendor_statement_csv' vendor.pk %}">{% icon "download" %} CSV</a><a class="btn secondary" href="{% url 'vendor_detail' vendor.pk %}">Vendor</a></div>
+  </div>
+  <div class="table-card"><div class="table-wrap"><table class="stack-sm">
+    <thead><tr><th scope="col">Date</th><th scope="col">Entry</th><th scope="col" class="num">Invoiced</th><th scope="col" class="num">Paid</th><th scope="col" class="num">Balance owed</th></tr></thead>
+    <tbody>{% for l in lines %}<tr><td class="nowrap muted-sm">{{ l.on|short_date }}</td>
+      <td class="cell-title">{% if l.kind == "payment" %}{{ l.text }}{% else %}<a href="{% url 'invoice_detail' l.invoice.pk %}">{{ l.text }}</a>{% endif %}{% if l.reference %} <span class="muted">({{ l.reference }})</span>{% endif %}{% if l.kind == "pending" or l.kind == "voided" %} <span class="status tone-neutral">Not owed</span>{% endif %}</td>
+      <td class="num" data-label="Invoiced">{% if l.charge_cents %}{{ l.charge_cents|cents }}{% endif %}</td>
+      <td class="num" data-label="Paid">{% if l.payment_cents %}{{ l.payment_cents|cents }}{% endif %}</td>
+      <td class="num" data-label="Balance owed">{{ l.balance_cents|cents }}</td></tr>
+    {% empty %}<tr><td colspan="5">{% include "partials/empty.html" with icon="receipt" title="No invoices from this vendor" %}</td></tr>{% endfor %}</tbody>
+  </table></div></div>
+{% endblock %}

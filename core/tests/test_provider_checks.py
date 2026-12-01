@@ -242,19 +242,89 @@ def test_test_providers_now_is_queued_audited_and_rate_limited(client):
     assert [e.metadata["queued"] for e in events.order_by("occurred_at")] == [True, False]
 
 
-def test_bank_feed_reads_sync_state_and_a_simplefin_check_if_present(frozen_providers):
-    from ledger.models import BankConnectionStatus
+def test_bank_feed_checks_each_connection(frozen_providers, settings, monkeypatch):
+    """D148: every bank connection is checked; a stale linked account fails
+    with its connection's name, and a Stripe financial account's key is
+    tried (GET requests only) and named when refused."""
+    from ledger.bankfeeds import connections, stripe_fa
+    from ledger.models import BankConnection
 
     _configure(frozen_providers, "bank_feed")
-    stale = mock.Mock(status=BankConnectionStatus.ACTIVE, last_synced_at=None)
-    stale.created_at = timezone.now() - datetime.timedelta(days=10)
-    qs = mock.Mock()
-    qs.exclude.return_value = [stale]
-    with mock.patch("ledger.bankfeeds.services.connections", return_value=qs):
-        (row,) = provider_checks.run_all()
-    assert not row.ok and row.code == "sync"
-    client = mock.Mock()
-    client.check.return_value = (False, "access URL refused")
-    with mock.patch.object(provider_checks, "_simplefin", return_value=client):
-        (row,) = provider_checks.run_all()
-    assert not row.ok and row.code == "access"
+    settings.SIMPLEFIN_ACCESS_URL = (
+        "https://TESTONLYuser:TESTONLYpass@beta-bridge.simplefin.org/simplefin"  # fictional
+    )
+    from core import credentials
+
+    credentials.forget()
+    first = connections.ensure_first_simplefin()
+    board = make_member(board=True)
+    BankConnection.objects.create(
+        provider="simplefin",
+        feed=first,
+        external_account_id="ACT-x",
+        display_name="Operating",
+        created_by=board,
+        created_at=timezone.now() - datetime.timedelta(days=10),
+    )
+    (row,) = provider_checks.run_all()
+    assert not row.ok and row.code == "sync" and row.words.startswith("SimpleFIN:")
+    settings.STRIPE_FA_1_KEY = "rk_" + "test_TESTONLYfictionalread0009"
+    credentials.forget()
+    fa = connections.add(
+        name="Stripe treasury", provider="stripe_fa", actor=make_member(roles=[Role.SYSADMIN])
+    )
+    calls = []
+
+    def refuse(url, headers):
+        calls.append(url)
+        return 401, b"", {}
+
+    monkeypatch.setattr(stripe_fa, "transport", refuse)
+    outcome = provider_checks.bank_connection_outcome(fa)
+    assert not outcome.ok and outcome.code == "access" and "Stripe treasury" in outcome.words
+    assert calls and "TESTONLYfictionalread0009" not in outcome.words
+
+
+# --- The compact history strip (owner request 2026-11-30) ------------------------------------
+
+
+def _history(n, failed_at=()):
+    import datetime as dt
+
+    from django.utils import timezone
+
+    start = timezone.make_aware(dt.datetime(2026, 11, 29, 6, 41))
+    for i in range(n):
+        ProviderCheck.objects.create(
+            provider="storage",
+            at=start + dt.timedelta(hours=i),
+            ok=i not in failed_at,
+            code="ok" if i not in failed_at else "write_failed",
+            words="t",
+        )
+
+
+def test_history_summary_words():
+    _history(24)
+    p = next(p for p in provider_checks.overview() if p["key"] == "storage")
+    assert p["summary"]["label"] == "Last 24 tests: 24 passed"
+    assert p["summary"]["text"] == "All 24 passed" and p["summary"]["hide_before"] == 12
+    ProviderCheck.objects.all().delete()
+    _history(24, failed_at=(2, 5))
+    p = next(p for p in provider_checks.overview() if p["key"] == "storage")
+    assert p["summary"]["label"] == "Last 24 tests: 22 passed, 2 failed"
+    assert p["summary"]["text"] == "2 of the last 24 failed — last failure Nov 29"
+
+
+def test_system_status_draws_one_line_of_marks(client):
+    _history(24, failed_at=(23,))
+    client.force_login(make_member(roles=[Role.SYSADMIN]))
+    page = client.get(reverse("system_status")).content.decode()
+    strip = page.split('data-testid="history-storage"')[1].split("</div>")[0]
+    assert 'role="group" aria-label="Last 24 tests: 23 passed, 1 failed"' in strip
+    assert strip.count('class="hs hs-ok') == 23 and strip.count('class="hs hs-fail') == 1
+    assert strip.count(" hs-old") == 12  # phones show the newest 12
+    assert 'aria-label="Nov 29, 6:41 AM: ok"' in strip and 'title="Nov 29, 6:41 AM: ok"' in strip
+    assert ">ok</span>" not in strip and ">fail</span>" not in strip  # marks, no text
+    assert "1 of the last 24 failed — last failure Nov 30" in strip
+    assert 'href="' + reverse("provider_checks") + '">History</a>' in page

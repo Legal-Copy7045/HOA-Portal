@@ -119,17 +119,42 @@ def _can_view_change(user) -> bool:
     return policy.can(user, "system.manage_keys") or policy.can(user, "system.approve_keys")
 
 
+def _bank_connections() -> list[dict]:
+    """Each bank connection (D148) with its key's state and health."""
+    from ledger.bankfeeds import services as bank_services
+
+    try:
+        rows = bank_services.connection_overview()
+    except Exception:  # a status read never breaks the page
+        return []
+    for row in rows:
+        row["info"] = credentials.overview(row["service"]) if row["service"] else None
+    return rows
+
+
 @login_required
 def keys_connections(request):
     """The overview: every service, Set / Not set, who and when, pending
-    changes, and the server-only settings with what to do."""
+    changes, the bank connections (D148), and the server-only settings with
+    what to do."""
     policy.require(request.user, "system.manage_keys")
     fresh = fresh_mfa.is_fresh(request, sensitive=True)
+    from ledger.bankfeeds.models import FeedProvider
+
     return render(
         request,
         "core/keys.html",
         {
-            "services": [credentials.overview(s) for s in credentials.SERVICES],
+            # A bank connection's key is shown with its connection (D148).
+            "services": [
+                credentials.overview(s)
+                for s in credentials.SERVICES
+                if s.key not in credentials.BANK_FEED_CREDENTIALS
+            ],
+            "bank_connections": _bank_connections(),
+            "bank_providers": FeedProvider.choices,
+            "can_manage_connections": policy.can(request.user, "bank_feed.manage_connections"),
+            "check_value": CONFIRM_VALUE,
             "server_only": _server_only_rows(),
             "kek": credentials.kek_configured(),
             "fresh": fresh,
@@ -216,7 +241,81 @@ def keys_service(request, service):
     svc = credentials.BY_KEY.get(service)
     if svc is None:
         raise Http404
+    if _bank_entry_unheld(svc.key):
+        raise Http404  # offered only for a bank connection that holds it (D148)
     return _keys_service(request, svc)
+
+
+def _bank_entry_unheld(key: str) -> bool:
+    """A bank connection's key entry no connection holds. The first
+    SimpleFIN entry stays offered: saving it makes its connection."""
+    if key not in credentials.BANK_FEED_CREDENTIALS or key == "simplefin":
+        return False
+    from ledger.bankfeeds import services as bank_services
+
+    return bank_services.connection_for_credential(key) is None
+
+
+def _bank_connection_of(key: str):
+    if key not in credentials.BANK_FEED_CREDENTIALS:
+        return None
+    from ledger.bankfeeds import services as bank_services
+
+    return bank_services.connection_for_credential(key)
+
+
+@sensitive_post_parameters()
+@login_required
+def keys_bank_connections(request):
+    """Add, rename or remove a bank connection (D148): sysadmins, after a
+    fresh passkey or authenticator check. Its key is entered on its own card."""
+    policy.require(request.user, "bank_feed.manage_connections")
+    return _keys_bank_connections(request)
+
+
+@fresh_mfa.required
+def _keys_bank_connections(request):
+    from ledger.bankfeeds import services as bank_services
+    from ledger.bankfeeds.base import BankFeedError
+
+    if request.method != "POST":
+        return redirect(reverse("keys_connections") + "#bank-connections")
+    if request.POST.get("check") != CONFIRM_VALUE:
+        raise PermissionDenied("keys form")
+    action = request.POST.get("action", "")
+    pk = request.POST.get("connection", "")
+    try:
+        if action == "add":
+            conn = bank_services.add_connection(
+                name=request.POST.get("name", ""),
+                provider=request.POST.get("provider", ""),
+                actor=request.user,
+                request=request,
+            )
+            messages.success(
+                request,
+                f"{conn.label} added. Enter its key next: it takes effect once another board "
+                "member approves it.",
+            )
+            return redirect("keys_service", service=conn.credential)
+        conn = get_object_or_404(
+            bank_services.live_connections(), pk=int(pk) if pk.isdigit() else 0
+        )
+        if action == "rename":
+            bank_services.rename_connection(
+                conn, name=request.POST.get("name", ""), actor=request.user, request=request
+            )
+            messages.success(request, "Connection renamed.")
+        elif action == "remove":
+            if request.POST.get("confirm") != "on":
+                raise BankFeedError("Tick the confirmation to remove the connection.")
+            bank_services.remove_connection(conn, actor=request.user, request=request)
+            messages.success(request, f"{conn.name} removed. Its lines and matches are kept.")
+        else:
+            raise Http404
+    except BankFeedError as exc:
+        messages.error(request, str(exc))
+    return redirect(reverse("keys_connections") + "#bank-connections")
 
 
 @fresh_mfa.required
@@ -266,6 +365,7 @@ def _keys_service(request, svc):
         "core/keys_service.html",
         {
             "svc": svc,
+            "bank_connection": _bank_connection_of(svc.key),
             "info": credentials.overview(svc),
             "form": form,
             "result": result if result != "saved" else None,

@@ -30,9 +30,12 @@ def scan_sweep(timestamp: int) -> int:
 @app.task(queue="email", queueing_lock="renewal_reminders")
 def renewal_reminders(timestamp: int) -> int:
     """Email the board about renewals that crossed a reminder threshold."""
+    from core import environment
     from core.features import enabled
     from documents import renewals
 
+    if environment.paused("renewal_reminders"):  # the test box (D132)
+        return 0
     if not enabled("renewals"):
         return 0
     return renewals.send_reminders()

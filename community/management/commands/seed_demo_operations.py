@@ -21,6 +21,7 @@ from community.models import BoardSeat, CommonArea, Lot, Ownership, Person, toda
 from core import pdf
 from core.policy import SYSTEM
 from core.scoping import system_access
+from operations.demo_files import attach_sample_invoice
 
 DEMO = "DEMO - replace"
 
@@ -32,6 +33,19 @@ def _login_for(person: Person) -> User:
     from community.demo.states import login_for
 
     return login_for(person)
+
+
+# The demo's expense lines: numbered to match the books' own categories
+# (5300 Insurance, 5600 Utilities), so the demo chart has no account
+# needing a number; under 5000 Operating expenses.
+DEMO_EXPENSE_LINES = (
+    ("5100", "Pond and stormwater"),
+    ("5200", "Landscaping"),
+    ("5300", "Insurance"),
+    ("5400", "Legal and professional"),
+    ("5500", "Management"),
+    ("5600", "Utilities"),
+)
 
 
 class Command(BaseCommand):
@@ -127,14 +141,7 @@ class Command(BaseCommand):
         pond = CommonArea.objects.get(name="North detention pond")
 
         cats = {}
-        for code, name in (
-            ("5100", "Pond and stormwater"),
-            ("5200", "Landscaping"),
-            ("5300", "Insurance"),
-            ("5400", "Legal and professional"),
-            ("5500", "Management"),
-            ("5600", "Utilities"),
-        ):
+        for code, name in DEMO_EXPENSE_LINES:
             cats[code] = ExpenseCategory.objects.get_or_create(code=code, name=name)[0]
 
         pond_pros = ops.save_vendor(
@@ -175,13 +182,14 @@ class Command(BaseCommand):
                 category=cats[code],
                 actor=b1,
             )
+            attach_sample_invoice(inv, b1)
             if state == "draft":
                 return inv
             ops.INVOICE.apply(inv, "submit", actor=b1)
             if state in ("approved", "paid"):
-                inv = ops.approve(inv, actor=b2)
+                inv = ops.approve(inv, note="Approved (demo)", actor=b2)
                 if inv.state != "approved" and len(board) > 2:
-                    inv = ops.approve(inv, actor=board[2])
+                    inv = ops.approve(inv, note="Approved (demo)", actor=board[2])
             if state == "paid" and inv.state == "approved":
                 ops.record_payment(
                     inv, paid_on=t, method="check", amount_cents=cents, reference="1001", actor=b1

@@ -19,6 +19,7 @@ from core.policy import SYSTEM
 from governance.tests.test_board_agenda import _fresh
 from ledger import disbursements as disb
 from operations import services as ops
+from operations.demo_files import attach_sample_invoice
 from operations.models import ExpenseCategory, InvoiceApproval, Vendor
 
 pytestmark = pytest.mark.django_db
@@ -47,6 +48,7 @@ def w():
         category=cat,
         actor=data["manager"],
     )
+    attach_sample_invoice(inv, data["manager"])
     data["invoice"] = ops.INVOICE.apply(inv, "submit", actor=data["manager"])
     data["batch"] = disb.propose_surplus(
         total_cents=1000, year=2026, resolution_ref="Resolution 2026-14", actor=data["b1"]

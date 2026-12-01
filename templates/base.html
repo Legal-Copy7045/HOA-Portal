@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="max-upload-bytes" content="{% max_upload_bytes %}">
-  <title>{% if nav.mode == "board" %}{{ nav.mode_label }} · {% endif %}{% block title %}{{ SHORT_NAME }}{% endblock %}</title>
+  <title>{% if test_environment_banner %}TEST · {% endif %}{% if nav.mode == "board" %}{{ nav.mode_label }} · {% endif %}{% block title %}{{ SHORT_NAME }}{% endblock %}</title>
   <link rel="icon" href="{{ brand.favicon_url }}" type="{{ brand.favicon_type }}">
   <link rel="stylesheet" href="{% static 'css/site.css' %}">
   {% if user.is_authenticated %}<link rel="manifest" href="{% url 'pwa_manifest' %}" crossorigin="use-credentials">
@@ -14,6 +14,7 @@
 </head>
 <body{% if user.is_authenticated %} data-sw="{% url 'pwa_service_worker' %}"{% endif %}{% if nav.mode %} data-ui-mode="{{ nav.mode }}"{% endif %}>
   <a class="skip-link" href="#main">Skip to content</a>
+  {% if test_environment_banner %}<div class="test-env-banner" role="status" data-testid="test-env-banner"><strong>{{ test_environment_banner }}</strong> <span>Masked copy of production: every person here is fictional, email goes to the test inbox and nothing is charged.</span></div>{% endif %}
 {% if user.is_authenticated and nav %}
   <div class="shell">
     <aside class="sidebar" id="sidebar" aria-label="Main navigation">
@@ -29,7 +30,7 @@
         {% if not nav.work_first %}{% for section in nav.own_sections %}{% include "partials/nav_section.html" %}{% endfor %}{% endif %}
         {% if nav.work_sections %}
         {# The work sections under one heading in the accent colour (D64). #}
-        <div class="nav-work" role="group" aria-labelledby="nav-work-h">
+        <div class="nav-work{% if nav.mode == 'board' %} nav-work-only{% endif %}" role="group" aria-labelledby="nav-work-h">
           <div class="nav-work-heading" id="nav-work-h">{{ nav.work_label }}</div>
           {% for section in nav.work_sections %}{% include "partials/nav_section.html" %}{% endfor %}
         </div>
@@ -51,8 +52,8 @@
       <header class="topbar">
         <button type="button" class="menu-button" data-nav-toggle aria-controls="sidebar" aria-expanded="false" aria-label="Menu">{% icon "menu" %}</button>
         <a class="brand" href="{% url 'home' %}" aria-label="{{ SHORT_NAME }}">{% site_logo_img 30 %}{% if not site_logo.includes_name %}<span class="topbar-name" data-testid="topbar-name" aria-hidden="true">{{ SHORT_NAME }}</span>{% endif %}</a>
-        {# WP-002: the phone chip names where it goes ("Switch to Board" / "Switch to Homeowner"), in that side's colour, with that side's count of items that need you. #}
-        {% if nav.mode_info %}{% with m=nav.mode_info %}<form method="post" action="{% url 'ui_mode' %}" class="mode-chip-form">{% csrf_token %}<input type="hidden" name="next" value="{{ m.next }}"><button type="submit" name="mode" value="{{ m.other_side }}" class="mode-chip{% if m.other_side == 'home' %} mode-chip-home{% endif %}" data-testid="mode-chip" title="Switch to {{ m.other_label }} Mode" aria-label="Switch to {{ m.other_label }} Mode{% if m.other_count %}: {{ m.other_count }} need{{ m.other_count|pluralize:'s,' }} you there{% endif %}. Now in {% if nav.mode == 'board' %}{{ m.board_label }}{% else %}Homeowner{% endif %} Mode.">{% if m.other_side == 'home' %}{% icon "home" %}{% else %}{% icon "shield" %}{% endif %}<span class="mode-chip-to">{{ m.other_label }}</span>{% if m.other_count %}<span class="mode-dot{% if m.other_urgent %} urgent{% endif %}" data-testid="mode-dot">{{ m.other_count }}</span>{% endif %}</button></form>{% endwith %}{% endif %}
+        {# Owner 2026-11-30: the phone top bar has the same slim Board / Owner pill as the sidebar (compact). #}
+        {% if nav.mode_info %}{% include "partials/mode_switch.html" with compact=True %}{% endif %}
       </header>
       <main id="main" class="content{% if nav.board_page and not own_matter %} board-page{% endif %} {% block content_class %}{% endblock %}">
         {% if nav.board_page and not own_matter %}{# D64: a work-section page; derived from the menu (core.navigation.build), never per template. static/js/app.js moves the badge beside the page's heading. D65: a page about the viewer's own matter (views pass own_matter) is the homeowner's context, so no badge. WP-004: the notice of items needing you on the other side joins this line, so a board page has one banner above its title. #}
@@ -62,7 +63,7 @@
           <div class="alert warning recovery-lock" role="status">{% icon "lock" %}<span><strong>Your sign-in was recently recovered.</strong> For your security, voting, proxies, contact details, notice and text choices, automatic payments and account change requests are available again on {{ nav.recovery_locked_until }}. <a href="{% url 'account_recovery_status' %}">Why?</a></span></div>
         {% endif %}
         {% if request.owner_preview %}
-          <div class="preview-banner" role="status">{% icon "home" %}<span><strong>Preview as owner:</strong> you're seeing what the owner of {{ request.owner_preview.lot_label }} sees. Read-only; personal pages are still yours.</span>
+          <div class="preview-banner" role="status">{% icon "home" %}<span>{% if request.owner_preview.person_id %}<strong>Viewing as {{ request.owner_preview.person_name }}</strong> ({{ request.owner_preview.roles_label }}). Read-only; your profile, sign-in, ballots and messages are still yours.{% if request.owner_preview.staff_left_out %} Their board or staff powers are not shown.{% endif %}{% else %}<strong>Preview as owner:</strong> you're seeing what the owner of {{ request.owner_preview.lot_label }} sees. Read-only; personal pages are still yours.{% endif %}</span>
             <form method="post" action="{% url 'owner_preview_stop' %}" class="inline">{% csrf_token %}<button type="submit" class="small">Exit the preview</button></form></div>
         {% endif %}
         {% if demo_banner %}{% include "partials/demo_banner.html" %}{% endif %}

@@ -526,6 +526,16 @@ class CommunityProfile(models.Model):
     resale_judgments = models.TextField(blank=True)
     resale_insurance_cents = models.BigIntegerField(null=True, blank=True)
     resale_insurance_company = models.CharField(max_length=200, blank=True)
+    # D147: § 5407(a)(11) and (12). Empty means "none" on the certificate.
+    resale_code_notices = models.TextField(
+        blank=True,
+        help_text="Uncorrected notices from a government agency of environmental, health or "
+        "building code violations.",
+    )
+    resale_leaseholds = models.TextField(
+        blank=True,
+        help_text="Any leasehold estate affecting the community: remaining term and renewal.",
+    )
     updated_at = models.DateTimeField(auto_now=True)
     history = HistoricalRecords()
 
@@ -634,6 +644,9 @@ class ContactProfile(ScopedModel):
     # The monthly statement by email when the month's charge posts (D42):
     # on unless the person unticks it (owner ruling); amount due and the PDF.
     statement_emails = models.BooleanField(default=True, db_default=True)
+    # Paper statements (0.55): an owner who gets the statement email may also
+    # ask for the paper one ("never both unless the owner asked for both").
+    statement_paper = models.BooleanField(default=False, db_default=False)
     # Urgent text messages (Milestone 4): opt-in, and only to a number the
     # owner proved by entering a texted code. Never shown in the directory.
     sms_number = models.CharField(max_length=20, blank=True)

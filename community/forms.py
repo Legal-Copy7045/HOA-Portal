@@ -82,6 +82,50 @@ class TransferForm(forms.Form):
     def __init__(self, *args, user, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["new_owners"].queryset = _people(user)
+        # Capital contribution on a sale (0.55.0): only when the governing
+        # rules set one.
+        from ledger.services import capital_contribution_terms
+
+        self.contribution_terms = terms = capital_contribution_terms()
+        if terms is None:
+            return
+        from core.money import format_cents
+
+        self.fields["contribution_method"] = forms.ChoiceField(
+            label=f"Capital contribution ({format_cents(terms.amount_cents)}, paid by the buyer)",
+            choices=[
+                ("charge", "Charge it to the buyer's new account"),
+                ("closing", "Collected at closing by the title company"),
+                ("exempt", "Exempt this transfer (a second board member approves)"),
+            ],
+            initial="charge",
+            help_text="Not asked when the same household carries on (a spouse or trust added).",
+        )
+        self.fields["check_reference"] = forms.CharField(
+            label="Title company's check number",
+            max_length=40,
+            required=False,
+            help_text="When collected at closing. Never a bank account number.",
+        )
+        self.fields["exemption"] = forms.ChoiceField(
+            label="Exempt because the transfer is",
+            choices=[("", "-"), *terms.exemptions],
+            required=False,
+        )
+        self.fields["exemption_reason"] = forms.CharField(
+            label="Reason for the exemption", max_length=300, required=False
+        )
+
+    def contribution(self) -> dict | None:
+        if self.contribution_terms is None:
+            return None
+        d = self.cleaned_data
+        return {
+            "method": d.get("contribution_method") or "charge",
+            "check_reference": d.get("check_reference") or "",
+            "exemption": d.get("exemption") or "",
+            "exemption_reason": d.get("exemption_reason") or "",
+        }
 
 
 class SeatForm(forms.Form):

@@ -233,6 +233,14 @@ def _tax_return(today):
     ]
 
 
+def _investment_maturities(today):
+    """Each held CD or Treasury maturing (0.54.0, ledger/investments.py): the
+    board decides to redeem or roll it over."""
+    from ledger import investments
+
+    return [Due(c, d, t, u) for c, d, t, u in investments.govcal_due(today)]
+
+
 def _yearly(month, day, title, url_name=""):
     def due(today):
         when = datetime.date(today.year, month, day)
@@ -280,6 +288,12 @@ for _key, _kind, _citation, _due in (
     ("contract_renewals", "contract", "The contract's own terms", _renewals("contract")),
     ("financial_review", "other", "68 Pa.C.S. § 5316; Bylaws (annual review)", _financial_review),
     ("tax_return", "other", "IRC § 528, § 6072(a)", _tax_return),
+    (
+        "investment_maturities",
+        "other",
+        "Board investment policy; 68 Pa.C.S. § 5302(a)",
+        _investment_maturities,
+    ),
     (
         "tax_1099",
         "other",

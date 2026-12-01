@@ -17,6 +17,7 @@ from core import navigation
 from core.policy import SYSTEM
 from core.scoping import system_access
 from core.tests.test_nav_streamline import role_users
+from operations.demo_files import attach_sample_invoice
 
 pytestmark = pytest.mark.django_db
 
@@ -131,6 +132,7 @@ def _invoice(manager):
         category=ExpenseCategory.objects.create(code="1", name="c"),
         actor=manager,
     )
+    attach_sample_invoice(inv, manager)
     ops.INVOICE.apply(inv, "submit", actor=manager)
     return inv
 
@@ -139,8 +141,10 @@ def test_invoice_approval_is_for_the_board(client, board):
     inv = _invoice(make_member(roles=[Role.MANAGER]))
     client.force_login(board)
     page = client.get(reverse("invoice_detail", args=[inv.pk])).content.decode()
-    assert "Approve for the board</button>" in page
-    assert "Reject for the board</button>" in page
+    # A board page already says who is acting (the strip): plain verbs (U7).
+    assert "Approve</button>" in page and "Reject</button>" in page
+    assert "Approve for the board" not in page
+    assert "You're acting for the association on this page." in page
     assert (
         'data-confirm="Approve this invoice for payment? You&#x27;re acting for the association."'
         in page
@@ -160,7 +164,7 @@ def test_arc_decision_is_for_the_board(client, board):
     reviewer = make_member(board=True, roles=[Role.ARC_REVIEWER])
     client.force_login(reviewer)
     page = client.get(reverse("arc_detail", args=[req.pk])).content.decode()
-    assert "Record decision for the board</button>" in page
+    assert "Record decision</button>" in page and "Record decision for the board" not in page
     assert "You&#x27;re acting for the association." in page
     client.force_login(make_member(roles=[Role.ARC_REVIEWER]))
     page = client.get(reverse("arc_detail", args=[req.pk])).content.decode()
@@ -176,7 +180,7 @@ def test_workflow_decisions_use_the_same_words(client, board):
     compliance.VIOLATION.apply(v, "send_notice", actor=board)
     client.force_login(board)
     page = client.get(reverse("violation_detail", args=[v.pk])).content.decode()
-    assert "Mark cured for the board</button>" in page
+    assert "Mark cured</button>" in page and "Mark cured for the board" not in page
     confirms = re.findall(r'data-confirm="([^"]*)"', page)
     assert any(c.endswith("You&#x27;re acting for the association.") for c in confirms)
     # A step that is not a decision keeps its plain label.
@@ -203,7 +207,7 @@ def test_account_change_about_ones_own_request_says_so_first(client, board):
         community.decide_account_change(change, approve=True, actor=board)
     client.force_login(other)
     page = client.get(reverse("lot_detail", args=[lot.pk])).content.decode()
-    assert "Approve for the board</button>" in page and 'data-testid="own-home-note"' not in page
+    assert "Approve</button>" in page and 'data-testid="own-home-note"' not in page
 
 
 def test_disbursement_refund_to_oneself_says_so_first(client, board):
@@ -225,7 +229,7 @@ def test_disbursement_refund_to_oneself_says_so_first(client, board):
     assert reverse("disbursement_action", args=[batch.pk, "approve"]) not in page
     client.force_login(make_member(board=True))
     page = client.get(reverse("disbursement_detail", args=[batch.pk])).content.decode()
-    assert "Approve for the board" in page and "You&#x27;re acting for the association." in page
+    assert "Approve" in page and "You&#x27;re acting for the association." in page
 
 
 # --- 4. The dashboard in two parts ----------------------------------------------------------
@@ -449,3 +453,20 @@ def test_acting_confirm_wording():
 
     assert workflow.acting_confirm("Approve?") == "Approve? You're acting for the association."
     assert workflow.acting_confirm() == workflow.ACTING
+
+
+def test_board_mode_draws_no_accent_line_beside_the_work_sections(client, board):
+    # Owner 2026-11-30: in Board Mode the menu is only the board's side, so the
+    # purple line that sets the work sections apart from one's own home goes.
+    client.force_login(board)
+    client.post(reverse("ui_mode"), {"mode": "board", "next": "/"})
+    assert 'class="nav-work nav-work-only"' in client.get(reverse("home")).content.decode()
+    client.post(reverse("ui_mode"), {"mode": "home", "next": "/"})
+    assert "nav-work-only" not in client.get(reverse("home")).content.decode()
+
+
+def test_the_work_only_rule_removes_the_line():
+    from pathlib import Path
+
+    css = (Path(__file__).resolve().parents[2] / "static/css/site.css").read_text()
+    assert ".nav-work.nav-work-only { border-left: 0;" in css

@@ -1,0 +1,6 @@
+# The outside security review pack for a penetration tester (docs/security-review/, 0.54).
+# `match` runs over "<stage>:<check>".
+- feature: "Outside security review pack: scope and rules template, trust boundaries and data flow, STRIDE threat model mapped to controls and CLM- claims, evidence index, test ideas, findings template; every quoted file path and claim ID exists and no real host is named"
+  since: "0.54"
+  docs: docs/security-review/README.md
+  match: ["^unit:core/tests/test_security_review_pack\\.py::"]

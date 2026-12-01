@@ -1,6 +1,17 @@
 from django.urls import path, re_path
 
-from ledger import chargeback_views, disbursement_views, reserve_views, views
+from ledger import (
+    capital_contribution_views,
+    chargeback_views,
+    collect_views,
+    controls_views,
+    disbursement_views,
+    investment_views,
+    reserve_views,
+    views,
+    views_finextras,
+    writeoff_views,
+)
 from ledger.bankfeeds import views as bank_views
 
 urlpatterns = [
@@ -53,12 +64,63 @@ urlpatterns = [
         views.collection_paper_copy,
         name="collection_paper_copy",
     ),
+    # D155: postage for a notice mailed by hand, charged to the owner.
+    path(
+        "finance/collections/<int:pk>/mailing-cost/",
+        views.collection_mailing_cost,
+        name="collection_mailing_cost",
+    ),
     re_path(
         r"^finance/collections/(?P<pk>[0-9]+)/reprint-(?P<kind>statement|first|second|final)\.pdf$",
         views.collection_notice_pdf,
         name="collection_notice_pdf",
     ),
+    # Bad-debt write-offs (0.55.0): under Collections.
+    path("finance/collections/write-offs/", writeoff_views.writeoffs_list, name="writeoffs"),
+    path(
+        "finance/collections/write-offs/home/<int:pk>/new/",
+        writeoff_views.writeoff_new,
+        name="writeoff_new",
+    ),
+    path(
+        "finance/collections/write-offs/<int:pk>/",
+        writeoff_views.writeoff_detail,
+        name="writeoff_detail",
+    ),
+    re_path(
+        r"^finance/collections/write-offs/(?P<pk>[0-9]+)/do/(?P<action>[a-z]+)/$",
+        writeoff_views.writeoff_action,
+        name="writeoff_action",
+    ),
+    # What the association owes, by age (0.55.0): under Invoices.
+    path("finance/invoices/payables/", writeoff_views.payables_aging, name="payables_aging"),
+    path(
+        "finance/invoices/payables/vendor/<int:pk>/",
+        writeoff_views.vendor_statement,
+        name="vendor_statement",
+    ),
+    path(
+        "finance/invoices/payables/vendor/<int:pk>/statement.csv",
+        writeoff_views.vendor_statement_csv,
+        name="vendor_statement_csv",
+    ),
     path("finance/collections/", views.collections, name="collections"),
+    # The collection policy timeline and returned checks (0.55.0).
+    path(
+        "finance/collections/home/<int:pk>/step/",
+        collect_views.collection_step,
+        name="collection_step",
+    ),
+    path(
+        "finance/collections/<int:pk>/referral-packet.pdf",
+        collect_views.collection_referral_packet,
+        name="collection_referral_packet",
+    ),
+    path(
+        "finance/ledger/entry/<int:pk>/returned-check/",
+        collect_views.returned_check,
+        name="returned_check",
+    ),
     path("finance/collections/<int:pk>/", views.collection_detail, name="collection_detail"),
     re_path(
         r"^finance/collections/(?P<pk>[0-9]+)/do/(?P<action>[a-z_]+)/$",
@@ -73,6 +135,13 @@ urlpatterns = [
         views.historic_budget,
         name="historic_budget",
     ),
+    # Investments (0.54.0): CDs, Treasuries, money market and brokerage.
+    path("finance/investments/", investment_views.investments, name="investments"),
+    path(
+        "finance/investments/<int:pk>/",
+        investment_views.investment_detail,
+        name="investment_detail",
+    ),
     # Reserve plan (reserves)
     path("finance/reserves/", reserve_views.reserve_plan_page, name="reserve_plan"),
     path(
@@ -86,6 +155,33 @@ urlpatterns = [
         name="reserve_component_action",
     ),
     path("finance/reserves/adopt/", reserve_views.reserve_adopt, name="reserve_adopt"),
+    # Finance extras (0.55).
+    path("finance/reserves/import/", views_finextras.reserve_import_page, name="reserve_import"),
+    path(
+        "finance/reserves/import/template.csv",
+        views_finextras.reserve_import_template,
+        name="reserve_import_template",
+    ),
+    path(
+        "finance/reserves/import/<int:pk>/",
+        views_finextras.reserve_import_detail,
+        name="reserve_import_detail",
+    ),
+    path("finance/accounting/loans/", views_finextras.interfund_loans, name="interfund_loans"),
+    path(
+        "finance/accounting/loans/<int:pk>/", views_finextras.interfund_loan, name="interfund_loan"
+    ),
+    path("finance/accounting/petty-cash/", views_finextras.petty_cash_page, name="petty_cash"),
+    path(
+        "finance/accounting/payment-slips/",
+        views_finextras.payment_slips_page,
+        name="payment_slips",
+    ),
+    path(
+        "my-account/<int:lot_id>/payment-slips.pdf",
+        views_finextras.my_payment_slips,
+        name="my_payment_slips",
+    ),
     path("finance/reserves/projection.csv", reserve_views.reserve_export, name="reserve_export"),
     path("reserves/", reserve_views.reserve_summary, name="reserve_summary"),
     path("resale/", views.resales, name="resales"),
@@ -238,6 +334,9 @@ urlpatterns += [
         views_049.audit_export_download,
         name="audit_export_download",
     ),
+    # Financial controls (0.55.0): bank signers and segregation of duties.
+    path("finance/bank-signers/", controls_views.bank_signers, name="bank_signers"),
+    path("finance/duties/", controls_views.finance_duties, name="finance_duties"),
     path("finance/anomalies/", views_049.anomalies_page, name="anomalies"),
     path("finance/anomalies/<int:pk>/", views_049.anomaly_detail, name="anomaly_detail"),
     path("finance/budgets/<int:pk>/do/", views_049.budget_action, name="budget_action"),
@@ -260,6 +359,20 @@ urlpatterns += [
         "finance/budgets/prepare-from-history/<int:fiscal_year>/",
         chart_views.budget_prepare_historic,
         name="budget_prepare_historic",
+    ),
+]
+
+# Capital contribution on a sale (0.55.0).
+urlpatterns += [
+    path(
+        "finance/capital-contributions/<int:pk>/",
+        capital_contribution_views.capital_contribution_detail,
+        name="capital_contribution_detail",
+    ),
+    path(
+        "finance/capital-contributions/<int:pk>/decide/",
+        capital_contribution_views.capital_contribution_decide,
+        name="capital_contribution_decide",
     ),
 ]
 

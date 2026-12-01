@@ -66,7 +66,7 @@ def test_charges_get_a_stable_number_and_dues_a_month_title(w):
     views = allocation.open_charges(w["lot"].pk)
     assert [v.title for v in views] == [f"Assessment {DASH} March 2026", "Pool key", "Pool key"]
     labels = [v.label for v in views]
-    assert labels[0].startswith("Invoice 2026-") and len(set(labels)) == 3
+    assert labels[0].startswith("Charge 2026-") and len(set(labels)) == 3
     with system_access("t"):
         a, b = ChargeNumber.objects.get(entry=first), ChargeNumber.objects.get(entry=second)
     assert b.seq == a.seq + 1
@@ -334,7 +334,7 @@ def test_owner_sees_open_charges_with_payments_applied(client, w):
     page = client.get(reverse("my_account")).content.decode()
     assert "Open charges" in page and "Gate remote" in page
     number = allocation.open_charges(w["lot"].pk)[0].number
-    assert f"Invoice {number}" in page and "Partly paid" in page
+    assert f"Charge {number}" in page and "Partly paid" in page
     other = make_member(lots=[LotFactory()])
     client.force_login(other)
     assert "Gate remote" not in client.get(reverse("my_account")).content.decode()

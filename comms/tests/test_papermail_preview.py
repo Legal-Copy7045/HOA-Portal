@@ -93,7 +93,8 @@ def test_preview_button_lands_on_the_preview(client, w):  # noqa: F811
     client.force_login(w["board"])
     url = reverse("paper_mail_new")
     buttons = _buttons(client.get(url).content.decode())
-    assert set(buttons) == {"preview", "create"}
+    assert set(buttons) == {"preview_pdf", "preview", "create"}
+    assert 'formtarget="_blank"' in buttons["preview_pdf"]
     assert f'formaction="{url}#preview"' in buttons["preview"]
     # Preparing posts without the fragment, so after a preview the mailing's
     # own page (it has a "#preview" card too) still opens at its top.
@@ -135,3 +136,32 @@ def test_only_those_who_prepare_mailings_can_preview(client, w):  # noqa: F811
     response = client.post(reverse("paper_mail_new"), {**FORM, "step": "preview"})
     assert response.status_code in (403, 404)
     assert b"letter-preview" not in response.content
+
+
+@pytest.mark.django_db
+def test_preview_pdf_shows_the_letters_and_records_nothing(client, w):  # noqa: F811
+    # Owner 2026-11-30: the preview on New mailing makes a PDF to review.
+    from audit.models import AuditEvent
+    from comms.models import MailPiece
+
+    client.force_login(w["board"])
+    from core.scoping import system_access
+
+    with system_access("test"):
+        before = AuditEvent.objects.count()
+    response = client.post(reverse("paper_mail_new"), {**FORM, "step": "preview_pdf"})
+    assert response.status_code == 200
+    assert response["Content-Type"] == "application/pdf"
+    assert response["Content-Disposition"].startswith("inline;")
+    assert response.content.startswith(b"%PDF")
+    with system_access("test"):
+        assert not Mailing.objects.exists() and not MailPiece.objects.exists()
+        assert AuditEvent.objects.count() == before
+
+
+@pytest.mark.django_db
+def test_preview_pdf_refused_to_owners_and_with_nobody_to_write_to(client, w):  # noqa: F811
+    client.force_login(w["owner"])
+    response = client.post(reverse("paper_mail_new"), {**FORM, "step": "preview_pdf"})
+    assert response.status_code in (403, 404)
+    assert not response.content.startswith(b"%PDF")

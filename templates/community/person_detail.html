@@ -4,7 +4,7 @@
 {% block content %}
   <div class="crumbs"><a href="{% url 'people' %}">People</a> / {{ person.display_name }}</div>
   <div class="page-head"><div><h1>{{ person.display_name }}</h1><div class="meta"><span>{% icon "mail" %}{{ person.email|default:"No email on file" }}</span>
-    {% if person.user_id %}{% if has_mfa %}<span class="status tone-success">MFA enrolled</span>{% else %}<span class="status tone-warning">MFA not enrolled</span>{% endif %}{% else %}<span class="status tone-neutral">No login yet</span>{% endif %}</div></div></div>
+    {% if person.user_id %}{% if has_mfa %}<span class="status tone-success">MFA enrolled</span>{% else %}<span class="status tone-warning">MFA not enrolled</span>{% endif %}{% else %}<span class="status tone-neutral">No login yet</span>{% endif %}</div></div>{% if can_view_as %}<div class="actions"><form method="post" action="{% url 'person_preview_start' person.pk %}">{% csrf_token %}<button type="submit" class="secondary" data-testid="view-as-person">{% icon "eye" %} View as this person</button></form></div>{% endif %}</div>
   <section class="card" id="person-homes" data-testid="person-homes"><h2>Homes and roles</h2>
     <div class="small"><strong>Homes:</strong> {% include "partials/person_homes.html" %}</div>
     <p class="small"><strong>Roles:</strong> {% include "partials/person_roles.html" %}</p>

@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Investments · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'finance_overview' %}">Finance overview</a> / Investments</div>
+  <div class="page-head"><div><h1>Investments</h1>
+    <p class="subtitle">The association's CDs, Treasury bills and notes, money market and brokerage holdings, each in the operating or reserve fund. Only the last four digits of an account are kept.</p></div></div>
+  {% if by_fund %}<div class="grid grid-3" data-testid="investment-totals">{% for f in by_fund %}<div class="stat"><div class="label">{{ f.label }}</div><div class="value">{{ f.cents|cents }}</div><div class="hint">{{ f.count }} holding{{ f.count|pluralize }}, at principal</div></div>{% endfor %}</div>{% endif %}
+  {% if awaiting %}<section class="card" data-testid="investments-awaiting"><h2>Waiting for a second board member</h2>
+    <p class="small muted">Buying with reserve money is always approved by a second board member. Nothing is posted until then.</p>
+    <ul class="list">{% for r in awaiting %}<li><span class="grow"><a href="{% url 'investment_detail' r.inv.pk %}">{{ r.inv.get_kind_display }} at {{ r.inv.institution }}{% if r.inv.last_four %} ··{{ r.inv.last_four }}{% endif %}</a> · {{ r.inv.principal_cents|cents }} · {{ r.inv.get_fund_display }}</span><span class="status tone-warning">Waiting</span></li>{% endfor %}</ul>
+  </section>{% endif %}
+  <section class="card" data-testid="investments-held"><h2>Held</h2>
+    {% if held %}<div class="table-wrap"><table class="stack-sm"><thead><tr><th>Holding</th><th>Fund</th><th class="num">Principal</th><th>Rate</th><th>Matures</th><th>Status</th></tr></thead><tbody>
+      {% for r in held %}<tr><td class="cell-title"><a href="{% url 'investment_detail' r.inv.pk %}">{{ r.inv.get_kind_display }} at {{ r.inv.institution }}{% if r.inv.last_four %} ··{{ r.inv.last_four }}{% endif %}</a></td>
+        <td data-label="Fund">{{ r.inv.get_fund_display }}</td>
+        <td class="num" data-label="Principal">{{ r.principal|cents }}</td>
+        <td data-label="Rate">{{ r.inv.rate_bp|bp_percent }}</td>
+        <td data-label="Matures">{% if r.inv.matures_on %}{{ r.inv.matures_on|date:"M j, Y" }}{% if r.inv.pk in maturing %} <span class="status tone-warning" data-testid="maturing-soon">{% if r.days_left < 0 %}matured{% else %}in {{ r.days_left }} day{{ r.days_left|pluralize }}{% endif %}</span>{% endif %}{% else %}No maturity{% endif %}</td>
+        <td data-label="Status">{{ r.status_label }}</td></tr>{% endfor %}
+    </tbody></table></div>{% else %}{% include "partials/empty.html" with icon="chart" title="No investments held" %}{% endif %}
+  </section>
+  {% if can_manage %}<details class="card" data-testid="record-purchase"><summary><h2>Record a purchase</h2></summary>
+    <form method="post" class="form-grid">{% csrf_token %}
+      <div><label for="ik">Kind</label><select id="ik" name="kind">{% for k, label in kinds %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select></div>
+      <div><label for="ii">Institution<span class="required-mark" aria-hidden="true">*</span></label><input id="ii" name="institution" required maxlength="80"></div>
+      <div><label for="il">Last four digits of the account</label><input id="il" name="last_four" maxlength="4" inputmode="numeric" pattern="[0-9]{0,4}" autocomplete="off"><p class="help">Never the full account number.</p></div>
+      <div><label for="if">Fund</label><select id="if" name="fund">{% for f, label in fund_choices %}<option value="{{ f }}"{% if f == "reserve" %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+      <div><label for="ip">Amount invested (dollars)<span class="required-mark" aria-hidden="true">*</span></label><input id="ip" name="principal" required inputmode="decimal"></div>
+      <div><label for="ir">Interest rate (percent a year)<span class="required-mark" aria-hidden="true">*</span></label><input id="ir" name="rate" required inputmode="decimal"></div>
+      <div><label for="id">Purchase date<span class="required-mark" aria-hidden="true">*</span></label><input id="id" name="purchased_on" type="date" required max="{{ today|date:'Y-m-d' }}"></div>
+      <div><label for="im">Maturity date</label><input id="im" name="matures_on" type="date"><p class="help">Required for a CD or Treasury.</p></div>
+      <div><label for="ih">Interest paid</label><select id="ih" name="interest_paid">{% for k, label in paid %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select></div>
+      {% if bank_accounts %}<div><label for="ic">Paid from</label><select id="ic" name="connection">{% for a in bank_accounts %}<option value="{{ a.id }}">{{ a.name }}{% if a.last_four %} ··{{ a.last_four }}{% endif %} ({{ a.fund }})</option>{% endfor %}</select></div>{% endif %}
+      {% if lines %}<div><label for="iln">Bank line (if it is already in)</label><select id="iln" name="line"><option value="">Not yet</option>{% for ln in lines %}<option value="{{ ln.pk }}">{{ ln.posted_on|date:"M j" }} · {{ ln.amount_cents|cents }} · {{ ln.connection.display_name }}</option>{% endfor %}</select></div>{% endif %}
+      <div><label for="in">Note</label><input id="in" name="note" maxlength="200"></div>
+      <div class="form-actions"><button type="submit">Record the purchase</button></div>
+    </form>
+    <p class="small muted">Reserve money: a second board member approves before anything is posted. Operating money: the same at or above the second-approval amount for disbursements.</p>
+  </details>{% endif %}
+  {% if past %}<section class="card"><h2>Earlier holdings</h2><ul class="list small">{% for r in past %}<li><span class="grow"><a href="{% url 'investment_detail' r.inv.pk %}">{{ r.inv.get_kind_display }} at {{ r.inv.institution }}{% if r.inv.last_four %} ··{{ r.inv.last_four }}{% endif %}</a> · {{ r.inv.get_fund_display }} · interest {{ r.interest|cents }}</span><span>{{ r.status_label }}</span></li>{% endfor %}</ul></section>{% endif %}
+{% endblock %}

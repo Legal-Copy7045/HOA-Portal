@@ -39,6 +39,10 @@ def email_announcement(announcement_id: int) -> int:
 @app.task(queue="email", queueing_lock="weekly_digest")
 def weekly_digest(timestamp: int) -> int:
     from comms.notify import send_digests
+    from core import environment
+
+    if environment.paused("weekly_digest"):  # the test box (D132)
+        return 0
 
     return send_digests()
 
@@ -76,6 +80,10 @@ def event_reminders(timestamp: int) -> int:
     """Remind people going to an event the day before (events that asked
     for it). Each event is reminded once."""
     from comms.rsvp import send_reminders
+    from core import environment
+
+    if environment.paused("event_reminders"):  # the test box (D132)
+        return 0
 
     return send_reminders()
 
@@ -96,6 +104,17 @@ def usps_tracking(timestamp: int) -> dict:
     from comms.usps_tracking import poll
 
     return poll()
+
+
+@app.periodic(cron="23 */3 * * *")  # every 3 hours; only with "print_mail_service" on and a key
+@app.task(queue="maintenance", queueing_lock="poll_print_mail")
+def poll_print_mail(timestamp: int) -> dict:
+    """Read the status of letters sent through PostGrid (D155): pull only."""
+    from comms import print_mail
+
+    if not print_mail.active():
+        return {"state": "off"}
+    return print_mail.poll()
 
 
 @app.periodic(cron="7,27,47 * * * *")  # every 20 minutes; only with "bounce_tracking" on and set up

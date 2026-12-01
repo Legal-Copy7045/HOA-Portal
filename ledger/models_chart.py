@@ -47,6 +47,12 @@ class ChartAccount(models.Model):
     # The books' own accounts (accounts payable, interfund...): their number
     # and name are read by the statements and cannot change.
     fixed = models.BooleanField(default=False)
+    # Merged into another account by the board (or matched to one by name when
+    # the chart was built): retired, and every label it had now finds the
+    # account it was merged into, so its earlier records follow (D152).
+    merged_into = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="merged"
+    )
     created_at = models.DateTimeField(default=timezone.now)
     updated_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"

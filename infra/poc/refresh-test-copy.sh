@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# Refresh the test box from the newest masked production copy (decision
+# D132). Run by the VM agent as the refresh_test_copy server task
+# (infra/poc/host-tasks.sh) on the test box only; it takes no arguments.
+# By hand:
+#
+#   sudo bash /opt/hoa-portal/infra/poc/refresh-test-copy.sh
+#
+# Steps, each stopping the refresh if it fails:
+#   1. refuse unless .env says ENVIRONMENT=test;
+#   2. find the newest copy under test-copies/ in the backup bucket, download
+#      it, check production's signature over the whole file and decrypt it
+#      with this test box's own key (manage.py testcopy_fetch in the worker;
+#      the private key never leaves this server) into a root-only folder;
+#   3. stop web and worker; empty the database (empty-database.sql); load the
+#      copy; migrate and re-apply the runtime grants;
+#   4. start web and worker; manage.py testcopy_finish writes placeholder
+#      files and emails a one-time sign-in link for a new test operator
+#      sysadmin to TEST_EMAIL_INBOX (every login in the copy has no password
+#      or second factor);
+#      Before step 3 this box's own Keys and connections are set aside (manage.py
+#      testcopy_credentials --export: sealed under a key derived from this box's
+#      CREDENTIALS_KEK into the root-only folder, never printed or sent) and put
+#      back after the load (--restore) before testcopy_finish, so the keys are
+#      set once in the browser; the loaded copy holds none of production's;
+#   5. the decrypted (masked) dump and the sealed keys file are deleted, whatever
+#      happened.
+# On a failure after the database was emptied the test box stays empty and
+# stopped-then-started; run the refresh again (no live data is ever here).
+set -euo pipefail
+trap 'echo "ERROR: refresh-test-copy.sh stopped at line $LINENO (exit $?)." >&2' ERR
+
+[ "$(id -u)" -eq 0 ] || { echo "Run with sudo." >&2; exit 1; }
+[ "$#" -eq 0 ] || { echo "Refusing: refresh-test-copy.sh takes no arguments." >&2; exit 1; }
+SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
+APP_DIR="$(cd "$(dirname "$SCRIPT_PATH")/../.." && pwd)"
+# shellcheck source=infra/poc/lib.sh
+source "$APP_DIR/infra/poc/lib.sh"
+cd "$APP_DIR"
+[ -f .env ] || { echo "No .env in $APP_DIR." >&2; exit 1; }
+
+COMPOSE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
+env_value() { grep -E "^$1=" .env | tail -1 | cut -d= -f2- | tr -d '"'"'"; }
+[ "$(env_value ENVIRONMENT)" = test ] \
+  || { echo "Refusing: this is not the test box (.env has no ENVIRONMENT=test)." >&2; exit 1; }
+DB_NAME="$(env_value HOA_DB_NAME)"; DB_NAME="${DB_NAME:-hoa}"
+OWNER_USER="$(env_value HOA_OWNER_DB_USER)"
+OWNER_PW="$(env_value HOA_OWNER_DB_PASSWORD)"
+APP_USER="$(env_value HOA_APP_DB_USER)"
+[ -n "$OWNER_USER" ] && [ -n "$APP_USER" ] || { echo "Refusing: the database roles are not in .env." >&2; exit 1; }
+psql_owner() {
+  PGPASSWORD="$OWNER_PW" "${COMPOSE[@]}" exec -T -e PGPASSWORD postgres \
+    psql -h 127.0.0.1 -U "$OWNER_USER" -d "$DB_NAME" -tAq -v ON_ERROR_STOP=1 "$@"
+}
+
+WORK="$(mktemp -d /root/hoa-testcopy.XXXXXX)"
+chmod 700 "$WORK"
+remove_work() {
+  if [[ "$WORK" == /root/hoa-testcopy.* ]] && [ -d "$WORK" ]; then
+    if command -v shred >/dev/null; then find "$WORK" -type f -exec shred -u {} + 2>/dev/null || true; fi
+    find "$WORK" -mindepth 1 -delete 2>/dev/null || true
+    rmdir "$WORK" 2>/dev/null || true
+  fi
+}
+STOPPED=0
+finish() {
+  local rc=$?
+  trap - ERR
+  if [ "$STOPPED" -eq 1 ]; then
+    echo "==> Restarting after a failure (exit $rc); the error is above"
+    "${COMPOSE[@]}" start web worker >/dev/null 2>&1 || true
+  fi
+  remove_work
+  exit "$rc"
+}
+trap finish EXIT
+trap 'exit 143' TERM INT
+
+echo "==> Finding the newest masked copy"
+STAMP="$("${COMPOSE[@]}" exec -T worker python manage.py testcopy_fetch --newest | LC_ALL=C tr -cd '0-9TZ-')"
+backup_stamp_ok "$STAMP" || { echo "Refusing: no test copy in the bucket." >&2; exit 1; }
+
+echo "==> Downloading $STAMP, checking production's signature and decrypting it"
+"${COMPOSE[@]}" exec -T worker python manage.py testcopy_fetch --stamp "$STAMP" >"$WORK/copy.dump"
+chmod 600 "$WORK/copy.dump"
+"${COMPOSE[@]}" exec -T postgres pg_restore -l <"$WORK/copy.dump" >/dev/null \
+  || { echo "Refusing: the copy does not read as a database dump." >&2; exit 1; }
+
+echo "==> Keeping this test box's own Keys and connections (sealed for transfer, never leaves this server)"
+umask 077
+"${COMPOSE[@]}" exec -T worker python manage.py testcopy_credentials --export >"$WORK/keys.sealed" \
+  || { echo "Refusing: this box's own keys could not be set aside; nothing was changed." >&2; exit 1; }
+chmod 600 "$WORK/keys.sealed"
+
+echo "==> Stopping the portal"
+STOPPED=1
+"${COMPOSE[@]}" stop web worker >/dev/null 2>&1
+echo "==> Emptying the database (table by table)"
+psql_owner -v app="$APP_USER" >/dev/null <"$APP_DIR/infra/poc/empty-database.sql"
+echo "==> Loading the masked copy"
+PGPASSWORD="$OWNER_PW" "${COMPOSE[@]}" exec -T -e PGPASSWORD postgres \
+  pg_restore -h 127.0.0.1 -U "$OWNER_USER" -d "$DB_NAME" --no-owner --role="$OWNER_USER" \
+  --exit-on-error <"$WORK/copy.dump"
+echo "==> Bringing it up to the installed release and the runtime grants"
+"${COMPOSE[@]}" run --rm -T --no-deps migrate >/dev/null
+"${COMPOSE[@]}" run --rm -T --no-deps migrate manage apply_db_grants >/dev/null
+
+echo "==> Starting the portal"
+"${COMPOSE[@]}" start web worker >/dev/null
+STOPPED=0
+cloudflared_edge_only
+for _ in $(seq 1 24); do
+  "${COMPOSE[@]}" exec -T web python manage.py check --database default >/dev/null 2>&1 && break
+  sleep 5
+done
+
+echo "==> Putting this test box's own Keys and connections back (sealed under its own CREDENTIALS_KEK)"
+"${COMPOSE[@]}" exec -T worker python manage.py testcopy_credentials --restore <"$WORK/keys.sealed"
+
+echo "==> Placeholder files and the test operator's one-time sign-in link"
+"${COMPOSE[@]}" exec -T worker python manage.py testcopy_finish --stamp "$STAMP"
+echo "Loaded the masked copy of $STAMP. The test operator's sign-in link is in the test inbox."

@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}{{ title }} · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'finance_overview' %}">Finance overview</a> / <a href="{% url 'investments' %}">Investments</a> / {{ title }}</div>
+  <div class="page-head"><div><h1>{{ title }}</h1>
+    <p class="subtitle">{{ inv.get_kind_display }} · {{ fund_label }} · <span data-testid="investment-status">{{ status_label }}</span></p></div></div>
+  <div class="grid grid-3">
+    <div class="stat"><div class="label">Principal held</div><div class="value" data-testid="investment-principal">{{ principal|cents }}</div><div class="hint">Bought for {{ inv.principal_cents|cents }} on {{ inv.purchased_on|date:"M j, Y" }}</div></div>
+    <div class="stat"><div class="label">Rate</div><div class="value">{{ inv.rate_bp|bp_percent }}</div><div class="hint">Interest {{ inv.get_interest_paid_display|lower }}</div></div>
+    <div class="stat"><div class="label">Matures</div><div class="value small-value">{% if inv.matures_on %}{{ inv.matures_on|date:"M j, Y" }}{% else %}No maturity date{% endif %}</div><div class="hint">Interest earned so far: {{ interest|cents }}</div></div>
+  </div>
+  {% if inv.rolled_from %}<p class="small">Rolled over from <a href="{% url 'investment_detail' inv.rolled_from.pk %}">the earlier holding</a>.</p>{% endif %}
+  {% if rolled_into %}<p class="small">Rolled over into <a href="{% url 'investment_detail' rolled_into.pk %}" data-testid="rolled-into">the new holding</a>.</p>{% endif %}
+  {% if inv.note %}<p class="small muted">{{ inv.note }}</p>{% endif %}
+  {% if status == "awaiting" %}<section class="card" data-testid="investment-decide"><h2>Waiting for a second board member</h2>
+    <p>{{ inv.principal_cents|cents }} of {{ fund_label|lower }} money{% if inv.connection %}, from {{ inv.connection.display_name }}{% endif %}. Nothing is posted until a board member other than the one who recorded it approves.</p>
+    {% if can_decide %}<form method="post" class="inline-form">{% csrf_token %}<div><label for="dn">Note</label><input id="dn" name="note" maxlength="500"></div>
+      {% if not own_record or setup_alone %}<button type="submit" name="action" value="approve">Approve{% if own_record %} alone (setup mode){% endif %}</button>{% endif %}<button type="submit" name="action" value="decline" class="danger">{% if own_record %}Withdraw{% else %}Decline{% endif %}</button></form>
+      {% if own_record and not setup_alone %}<p class="small muted">You recorded this purchase: another board member approves it.</p>{% endif %}{% endif %}
+  </section>{% elif decision and not decision.approved %}<p class="status tone-danger">Declined {{ decision.decided_at|date:"M j, Y" }}{% if decision.note %}: {{ decision.note }}{% endif %}</p>{% endif %}
+  <section class="card" data-testid="investment-history"><h2>History</h2>
+    {% if rows %}<div class="table-wrap"><table class="stack-sm"><thead><tr><th>Date</th><th>What</th><th class="num">Principal</th><th class="num">Interest</th><th class="num">Bank</th><th>Bank line</th></tr></thead><tbody>
+      {% for r in rows %}<tr><td class="cell-title">{{ r.e.posted_on|date:"M j, Y" }}</td>
+        <td data-label="What">{{ r.e.memo|default:r.e.get_kind_display }}{% if not r.standing and not r.e.reverses_id %} <span class="small muted">(reversed)</span>{% endif %}</td>
+        <td class="num" data-label="Principal">{% if r.e.principal_cents %}{{ r.e.principal_cents|cents }}{% endif %}</td>
+        <td class="num" data-label="Interest">{% if r.e.interest_cents %}{{ r.e.interest_cents|cents }}{% endif %}</td>
+        <td class="num" data-label="Bank">{% if r.e.cash_cents %}{{ r.e.cash_cents|cents }}{% if r.e.connection %} <span class="small muted">{{ r.e.connection.display_name }}</span>{% endif %}{% endif %}</td>
+        <td data-label="Bank line">{% if r.link %}<span data-testid="linked-line">{{ r.link.transaction.posted_on|date:"M j" }}</span>{% elif r.candidates %}<form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="link"><input type="hidden" name="event" value="{{ r.e.pk }}"><select name="line" aria-label="Bank line">{% for ln in r.candidates %}<option value="{{ ln.pk }}">{{ ln.posted_on|date:"M j" }} · {{ ln.amount_cents|cents }}</option>{% endfor %}</select><button type="submit" class="small secondary">Link</button></form>{% elif r.e.cash_cents and r.standing %}<span class="small muted">Not in from the bank yet</span>{% endif %}
+          {% if r.reversible %}<details class="small"><summary>Reverse</summary><form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="reverse"><input type="hidden" name="event" value="{{ r.e.pk }}"><div><label for="rr{{ r.e.pk }}">Why</label><input id="rr{{ r.e.pk }}" name="reason" required maxlength="150"></div><button type="submit" class="danger small">Reverse</button></form></details>{% endif %}</td></tr>{% endfor %}
+    </tbody></table></div>{% else %}<p class="muted">Nothing posted yet.</p>{% endif %}
+  </section>
+  {% if can_manage and open %}
+  <details class="card" data-testid="record-interest"><summary><h2>Record interest</h2></summary>
+    <form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="action" value="interest">
+      <div><label for="ion">Date</label><input id="ion" name="on" type="date" required max="{{ today|date:'Y-m-d' }}"></div>
+      <div><label for="iam">Interest (dollars)</label><input id="iam" name="amount" required inputmode="decimal"></div>
+      <div><label for="ihow">Paid</label><select id="ihow" name="how"><option value="cash"{% if inv.interest_paid != "reinvested" %} selected{% endif %}>To the bank account</option><option value="reinvested"{% if inv.interest_paid == "reinvested" %} selected{% endif %}>Reinvested in the holding</option></select></div>
+      {% if bank_accounts %}<div><label for="icn">Bank account</label><select id="icn" name="connection">{% for a in bank_accounts %}<option value="{{ a.id }}"{% if inv.connection_id == a.id %} selected{% endif %}>{{ a.name }}{% if a.last_four %} ··{{ a.last_four }}{% endif %}</option>{% endfor %}</select></div>{% endif %}
+      <div class="form-actions"><button type="submit">Record interest</button></div></form>
+  </details>
+  <details class="card" data-testid="record-redemption"><summary><h2>Record a maturity or redemption</h2></summary>
+    <form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="action" value="redeem">
+      <div><label for="ron">Date</label><input id="ron" name="on" type="date" required max="{{ today|date:'Y-m-d' }}"></div>
+      <div><label for="rpr">Principal redeemed (dollars)</label><input id="rpr" name="principal" inputmode="decimal"><p class="help">Leave blank for all of it ({{ principal|cents }}).</p></div>
+      <div><label for="rin">Interest paid with it (dollars)</label><input id="rin" name="interest" inputmode="decimal"></div>
+      {% if bank_accounts %}<div><label for="rcn">Into</label><select id="rcn" name="connection">{% for a in bank_accounts %}<option value="{{ a.id }}"{% if inv.connection_id == a.id %} selected{% endif %}>{{ a.name }}{% if a.last_four %} ··{{ a.last_four }}{% endif %}</option>{% endfor %}</select></div>{% endif %}
+      <div class="form-actions"><button type="submit">Record</button></div></form>
+  </details>
+  <details class="card" data-testid="record-rollover"><summary><h2>Record a rollover</h2></summary>
+    <p class="small muted">At maturity the holding is renewed: a new holding starts with this principal plus the interest rolled in. No money leaves the investment.</p>
+    <form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="action" value="rollover">
+      <div><label for="oon">Date</label><input id="oon" name="on" type="date" required max="{{ today|date:'Y-m-d' }}"></div>
+      <div><label for="oin">Interest rolled in (dollars)</label><input id="oin" name="interest" inputmode="decimal"></div>
+      <div><label for="ora">New rate (percent a year)</label><input id="ora" name="rate" required inputmode="decimal"></div>
+      <div><label for="oma">New maturity date</label><input id="oma" name="matures_on" type="date"></div>
+      <div><label for="ol4">Last four digits, if they changed</label><input id="ol4" name="last_four" maxlength="4" inputmode="numeric" pattern="[0-9]{0,4}" autocomplete="off"></div>
+      <div class="form-actions"><button type="submit">Roll over</button></div></form>
+  </details>
+  {% endif %}
+{% endblock %}

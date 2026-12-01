@@ -45,6 +45,7 @@ from operations.models import (
     OnboardingRound,
     RoundMode,
     RoundStatus,
+    TinType,
     Vendor,
     VendorFile,
     VendorType,
@@ -226,6 +227,20 @@ class VendorInfoForm(forms.Form):
         ),
         required=False,
     )
+    tin_type = forms.ChoiceField(
+        label="The number on your W-9 (Part I) is",
+        choices=[("", "Choose…"), *TinType.choices],
+        required=False,
+    )
+    tin_last4 = forms.CharField(
+        label="Last 4 digits of that number (only the last 4, never the whole number)",
+        max_length=4,
+        min_length=4,
+        required=False,
+        widget=forms.TextInput(
+            attrs={"inputmode": "numeric", "autocomplete": "off", "pattern": "[0-9]{4}"}
+        ),
+    )
     coi_gl_carrier = forms.CharField(
         label="General liability insurer", max_length=120, required=False
     )
@@ -295,7 +310,7 @@ class VendorInfoForm(forms.Form):
         "terms_accepted",
     )
     BY_ITEM = {
-        "w9": ("w9_revision_confirmed",),
+        "w9": ("w9_revision_confirmed", *vo.W9_FIELDS),
         "coi_gl": ("coi_gl_carrier", "coi_gl_amount_cents", "coi_gl_expires"),
         "coi_auto": ("coi_auto_carrier", "coi_auto_amount_cents", "coi_auto_expires"),
         "workers_comp": ("workers_comp_mode", "workers_comp_carrier", "workers_comp_expires"),
@@ -322,6 +337,11 @@ class VendorInfoForm(forms.Form):
                     vo.check_free_text(
                         self.fields[name].label, value, phone=name == "contact_phone"
                     )
+                except vo.OnboardingError as exc:
+                    self.add_error(name, str(exc))
+            if name == "tin_last4" and value:
+                try:
+                    data[name] = vo.clean_last4(value)
                 except vo.OnboardingError as exc:
                     self.add_error(name, str(exc))
         return data
@@ -602,6 +622,10 @@ def _render_review(request, rnd, *, reason_form=None, status=200):
             "profile": profile,
             "answers": answers,
             "entity_label": dict(EntityType.choices).get(entity, ""),
+            # The W-9's number: its kind and last four digits, board only.
+            "tin_masked": vo.masked_tin(answers.get("tin_type", ""), answers.get("tin_last4", ""))
+            if policy.can(request.user, "vendor.w9_view")
+            else "",
             "eligible_1099": vo.eligible_for_1099_types(entity, vtype),
             "citation_1099": vo.CITATION_1099,
             "preparer_caveat": vo.PREPARER_CAVEAT,
@@ -713,6 +737,12 @@ def file(request, pk, file_id):
         raise PermissionDenied("vendor.w9_view")
     try:
         data = vo.open_file(vf, actor=request.user, request=request)
+    except vo.FreshFactorNeeded:
+        from core import demo_mode, fresh_mfa
+
+        if demo_mode.switched(request):
+            raise PermissionDenied(demo_mode.SWITCHED_MESSAGE) from None
+        return redirect(fresh_mfa.prompt_url(request, request.get_full_path()))
     except vo.OnboardingError as exc:
         messages.error(request, str(exc))
         return redirect("vendor_onboarding_review", pk=rnd.pk)
@@ -727,7 +757,48 @@ def vendor_page(request, pk):
     return _render_vendor(request, vendor)
 
 
-def _render_vendor(request, vendor, error="", status=200):
+class W9RecordForm(forms.Form):
+    """A W-9 the association received (mail or email), recorded by the board
+    or manager: the PDF and what the W-9 says, never the whole number."""
+
+    legal_name = forms.CharField(label="Name on the W-9 (line 1)", max_length=200)
+    dba = forms.CharField(label="Business name (line 2, if any)", max_length=200, required=False)
+    entity_type = forms.ChoiceField(
+        label="Federal tax classification (line 3)", choices=[("", "Choose…"), *EntityType.choices]
+    )
+    entity_other = forms.CharField(label="If other, what kind", max_length=100, required=False)
+    tin_type = forms.ChoiceField(
+        label="Number in Part I", choices=[("", "Choose…"), *TinType.choices]
+    )
+    tin_last4 = forms.CharField(
+        label="Last 4 digits only",
+        min_length=4,
+        max_length=4,
+        widget=forms.TextInput(
+            attrs={"inputmode": "numeric", "autocomplete": "off", "pattern": "[0-9]{4}"}
+        ),
+    )
+    w9_revision_confirmed = forms.BooleanField(
+        label=f"Signed, and the current IRS revision ({vo.CURRENT_W9_REVISION})", required=False
+    )
+    file = forms.FileField(label="The W-9 (PDF)")
+
+    def clean(self):
+        data = super().clean()
+        for name in ("legal_name", "dba", "entity_other"):
+            try:
+                vo.check_free_text(self.fields[name].label, data.get(name) or "")
+            except vo.OnboardingError as exc:
+                self.add_error(name, str(exc))
+        if data.get("tin_last4"):
+            try:
+                data["tin_last4"] = vo.clean_last4(data["tin_last4"])
+            except vo.OnboardingError as exc:
+                self.add_error("tin_last4", str(exc))
+        return data
+
+
+def _render_vendor(request, vendor, error="", status=200, w9_form=None):
     profile = vo.profile_of(vendor)
     today = timezone.localdate()
     return render(
@@ -756,6 +827,12 @@ def _render_vendor(request, vendor, error="", status=200):
             "key_ready": vendor_crypto.configured(),
             "error": error,
             "active": vo.is_active(vendor),
+            # Vendor tax forms (0.55).
+            "tin_masked": vo.masked_tin_for(vendor, request.user),
+            "needs_w9": vo.needs_w9(vendor),
+            "w9_requested": vo.w9_requested(vendor),
+            "w9_form": w9_form or W9RecordForm(),
+            "may_record_w9": bool(profile is None or profile.approved_at),
         },
         status=status,
     )
@@ -771,6 +848,10 @@ def vendor_action(request, pk, action):
             rnd = vo.request_update(
                 vendor, items=request.POST.getlist("items"), actor=request.user, request=request
             )
+        elif action == "request_w9":
+            rnd = vo.request_w9(vendor, actor=request.user, request=request)
+            messages.success(request, f"W-9 request emailed to {vendor.email}.")
+            return redirect("vendor_onboarding_vendor", pk=vendor.pk)
         elif action == "complete":
             rnd = vo.complete_onboarding(
                 vendor,
@@ -783,6 +864,43 @@ def vendor_action(request, pk, action):
     except vo.OnboardingError as exc:
         return _render_vendor(request, vendor, error=str(exc), status=400)
     messages.success(request, f"Link sent to {vendor.email}.")
+    return redirect("vendor_onboarding_review", pk=rnd.pk)
+
+
+@csrf_exempt
+@login_required
+@require_POST
+def record_w9(request, pk):
+    """A W-9 the association received, uploaded on the vendor's onboarding
+    page. The size limit applies before the body is buffered, then CSRF is
+    checked (as the vendor's own upload)."""
+    from core.uploads import limit_uploads
+
+    policy.require(request.user, "vendor.onboarding_invite")
+    ok = limit_uploads(request, vo.MAX_FILE_BYTES)
+    return _record_w9_checked(request, pk, ok)
+
+
+@csrf_protect
+def _record_w9_checked(request, pk, ok):
+    vendor = get_object_or_404(Vendor, pk=pk)
+    too_big = f"Files must be {vo.MAX_FILE_BYTES // (1024 * 1024)} MB or smaller."
+    if not ok or getattr(request, "upload_too_large", False):
+        return _render_vendor(request, vendor, error=too_big, status=400)
+    form = W9RecordForm(request.POST, request.FILES)
+    if not form.is_valid():
+        return _render_vendor(request, vendor, status=400, w9_form=form)
+    data = dict(form.cleaned_data)
+    uploaded = data.pop("file")
+    try:
+        rnd = vo.record_w9(
+            vendor, uploaded=uploaded, answers=data, actor=request.user, request=request
+        )
+    except vo.OnboardingError as exc:
+        return _render_vendor(request, vendor, error=str(exc), status=400, w9_form=form)
+    messages.success(
+        request, "W-9 recorded. A board member other than you approves it before it counts."
+    )
     return redirect("vendor_onboarding_review", pk=rnd.pk)
 
 

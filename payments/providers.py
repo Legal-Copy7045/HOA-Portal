@@ -61,8 +61,13 @@ def config() -> Config:
     restricted = key.startswith("rk_")
     if key.startswith(("sk_test_", "sk_live_")):
         return Config(False, "stripe", key.startswith("sk_live_"), False, FULL_KEY_REFUSED)
+    from core import environment
+
+    if key.startswith(("sk_live_", "rk_live_")) and environment.stripe_live_refused():
+        # The test box (D132): never a live key, whatever the stage says.
+        return Config(False, "stripe", True, restricted, environment.LIVE_STRIPE_REFUSED)
     if key.startswith(("sk_test_", "rk_test_")):
-        if stage == "production":
+        if stage == "production" and not environment.is_test():
             return Config(
                 False, "stripe", False, restricted, "Test keys are refused in production."
             )

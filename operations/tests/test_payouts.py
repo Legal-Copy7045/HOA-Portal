@@ -22,6 +22,7 @@ from ledger import accounting, check_numbers
 from operations import reimbursements as rb
 from operations import services as ops
 from operations import vendor_checks as vc
+from operations.demo_files import attach_sample_invoice
 from operations.models import (
     ExpenseCategory,
     Invoice,
@@ -223,6 +224,7 @@ def _approved_invoice(w, number="INV-9", amount=30000):
         category=w["category"],
         actor=w["manager"],
     )
+    attach_sample_invoice(inv, w["manager"])
     ops.INVOICE.apply(inv, "submit", actor=w["manager"])
     ops.approve(inv, actor=w["board2"])
     inv.refresh_from_db()

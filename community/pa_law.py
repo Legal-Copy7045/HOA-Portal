@@ -41,6 +41,14 @@ class Guide:
 
 
 GROUP_NOTES: dict[str, str] = {
+    "Invitations": (
+        "Not covered by the Act: how the portal invites owners to sign up. Invitations go to the "
+        "email on the owner's record (a printed letter, when switched on, to the postal address "
+        "on the record); nobody is required to use the portal."
+    ),
+    "Releases": (
+        "Not covered by the Act: how the portal's own updates are installed on the server."
+    ),
     "Dues": (
         f"The board adopts budgets and collects assessments ({ACT} § 5302(a)), allocated among "
         "lots as the Declaration says (§ 5207, § 5314). Unpaid assessments, late charges, fines "
@@ -141,7 +149,9 @@ GROUP_NOTES: dict[str, str] = {
     "Budget preparation": (
         f"The board adopts the budget and the assessments that fund it ({ACT} § 5302(a)), "
         f"allocated among the lots as the Declaration says (§ 5314). Rounding the monthly "
-        f"amount is a board decision; owners must get the notices the Bylaws require."
+        f"amount is a board decision; owners must get the notices the Bylaws require. The Act "
+        f"sets no cap on increases; a Declaration's cap, and the owners' vote above it, are "
+        f"the Declaration's."
     ),
     "Account recovery": (
         "Not set by the Act; a board security policy. The Act does not regulate how owners "
@@ -249,6 +259,18 @@ GUIDES: dict[str, Guide] = {
         BOARD,
         "Not covered by the Act; an internal financial control.",
         "Two approvals at $500 and over: Board resolution 2026-07 (spending controls).",
+    ),
+    "workorder.estimate_over_percent": Guide(
+        BOARD,
+        "Not covered by the Act; an internal financial control.",
+        "Flag invoices more than 10% over the approved estimate: Board resolution 2026-07 "
+        "(spending controls).",
+    ),
+    "contract.missing_invoice_grace_days": Guide(
+        BOARD,
+        "Not covered by the Act; an internal financial control.",
+        "Chase a contract's invoice 15 days after it was due: Board resolution 2026-07 "
+        "(spending controls).",
     ),
     "arc.completeness_days": Guide(
         DECLARATION,
@@ -423,6 +445,32 @@ GUIDES["retention.former_owner_contact_days"] = Guide(
     "Not covered by the Act. Only contact details are cleared: ledger, ARC, violation, vote "
     f"and audit records stay, as the association must keep its records ({ACT} § 5316).",
     "730 days (two years after leaving): Board privacy policy, resolution 2027-11.",
+)
+
+GUIDES["resale.capital_contribution_cents"] = Guide(
+    DECLARATION,
+    f"The Act does not require a capital contribution; an association may collect one only "
+    f"if the Declaration provides for it. The resale certificate states the fees due on the "
+    f"sale ({ACT} § 5407).",
+    "$500.00: Declaration §8.12 (capital contribution on each transfer, paid by the buyer).",
+)
+GUIDES["resale.capital_contribution_months"] = Guide(
+    DECLARATION,
+    "As for the fixed amount: only where the Declaration provides for it. Many Declarations "
+    "set it as a number of months of the regular assessment.",
+    "2 months: Declaration §8.12 (two months of the regular assessment).",
+)
+GUIDES["resale.capital_contribution_fund"] = Guide(
+    DECLARATION,
+    "The Declaration usually says where the contribution goes; most put it in the reserves "
+    "and say it is not an advance payment of assessments.",
+    "Reserve fund: Declaration §8.12.",
+)
+GUIDES["resale.capital_contribution_exemptions"] = Guide(
+    DECLARATION,
+    "Exemptions come from the Declaration: commonly transfers between spouses, to the "
+    "owner's own trust, and to heirs or an estate.",
+    "Spouse, trust, estate: Declaration §8.12(b).",
 )
 
 GUIDES["disbursement.surplus_by_share_paid"] = Guide(
@@ -615,6 +663,23 @@ GUIDES["budget.assessment_rounding_cents"] = Guide(
     f"Not covered by the Act; the board adopts the budget and assessments ({ACT} § 5302(a)) "
     f"and may round the monthly amount, keeping the allocation of § 5314.",
     "Whole dollars: Board budget procedure, resolution 2026-10.",
+)
+
+# Financial controls (0.55.0).
+GUIDES["assessment.max_increase_bp"] = Guide(
+    DECLARATION,
+    f"The Act gives the board the power to adopt budgets and levy assessments "
+    f"({ACT} § 5302(a)) subject to the Declaration; it sets no cap on increases itself and "
+    f"does not require the owners to ratify the budget. A cap, and the owners' vote that "
+    f"lifts it, come from the Declaration or Bylaws.",
+    "10%: Declaration §8.3 (an increase of more than 10% over the previous year needs a "
+    "majority of the owners' votes).",
+)
+GUIDES["checks.two_signatures_cents"] = Guide(
+    BOARD,
+    "Not covered by the Act; an internal financial control the board sets by resolution "
+    "and gives the bank with the signers.",
+    "$2,500 and over: Board resolution 2026-07 (spending controls).",
 )
 
 GUIDES["recovery.wait_hours"] = Guide(
@@ -1084,6 +1149,12 @@ _GOVCAL_LAW = {
         f"surplus to reserve and any owner credit of reserve above the minimum ({ACT} "
         "§ 5313 for surpluses) are three board resolutions after the year is closed.",
     ),
+    "investment_maturities": (
+        BOARD,
+        f"A board policy: the board decides what to do with reserve and operating money "
+        f"invested when a CD or Treasury matures, as part of managing the association's "
+        f"funds ({ACT} § 5302(a)).",
+    ),
 }
 for _key, (_source, _law) in _GOVCAL_LAW.items():
     GUIDES[f"govcal.{_key}_days"] = Guide(
@@ -1111,4 +1182,139 @@ GUIDES["vendor_reviews.photo_quality"] = Guide(
     BOARD,
     "The Act says nothing about it; a storage and sharpness choice.",
     "Quality 80: board decision recorded in the minutes.",
+)
+
+# The collection policy (0.55.0, ledger/collection_policy.py).
+GROUP_NOTES["Collection policy"] = (
+    f"Unpaid assessments, late charges and fees are a lien on the home from the day they are due "
+    f"({ACT} § 5315(a)); the lien is extinguished unless proceedings begin within three years "
+    f"(§ 5315(d)). The Act sets no collection timeline: the board adopts a collection policy and "
+    f"should apply it the same way to every owner. Collection costs and attorney fees are charged "
+    f"only where the Declaration provides for them (§ 5315). Counsel or an agent collecting for "
+    f"the association follows the federal Fair Debt Collection Practices Act, and the "
+    f"Pennsylvania Fair Credit Extension Uniformity Act also reaches a creditor's own collection "
+    f"conduct. The association's attorney should confirm the policy and its letters."
+)
+for _key, _example in (
+    ("collections.reminder_days", "15 days: collection policy, Board resolution 2027-02."),
+    ("collections.first_notice_days", "30 days: collection policy, Board resolution 2027-02."),
+    ("collections.second_notice_days", "60 days: collection policy, Board resolution 2027-02."),
+    (
+        "collections.final_notice_days",
+        "90 days (notice of intent to lien): collection policy, Board resolution 2027-02.",
+    ),
+    ("collections.refer_days", "120 days: collection policy, Board resolution 2027-02."),
+    (
+        "collections.min_balance_cents",
+        "$100.00: no notices below this, collection policy, Board resolution 2027-02.",
+    ),
+):
+    GUIDES[_key] = Guide(
+        BOARD,
+        f"The Act sets no collection timeline; the lien arises under {ACT} § 5315. Apply the "
+        "board's adopted policy to every owner alike, and have counsel review it.",
+        _example,
+    )
+GUIDES["collections.returned_check_fee_cents"] = Guide(
+    DECLARATION,
+    f"The association may impose charges for late payment and other charges the Declaration "
+    f"provides ({ACT} § 5302(a)(11)), and such charges form part of its lien (§ 5315). "
+    "Pennsylvania also limits service charges on dishonored checks; have counsel confirm "
+    "the amount.",
+    "$35.00 per returned check: Declaration §6.5 and the collection policy, Board resolution "
+    "2027-02.",
+)
+
+
+# --- 0.55.0: paper statements, the roll-out and the test box -------------------------------
+
+GUIDES["statements.paper_frequency"] = Guide(
+    BOARD,
+    f"The Act does not require periodic statements; it requires the association to keep "
+    f"financial records ({ACT} § 5316) and to give a statement of unpaid assessments on "
+    f"request. A paper statement keeps owners without the portal informed the same way.",
+    "Quarterly: Board resolution on owner statements, 2027-02.",
+)
+GUIDES["statements.paper_only_due_or_activity"] = Guide(
+    BOARD,
+    "Not covered by the Act. A board choice of postage against completeness.",
+    "Yes (only homes with an amount due or activity): Board resolution 2027-02.",
+)
+GUIDES["invitations.daily_cap"] = Guide(
+    BOARD,
+    "Not covered by the Act. A safeguard of the portal's email sending reputation.",
+    "40 a day: Board roll-out plan, November 2026.",
+)
+GUIDES["invitations.reminder_days"] = Guide(
+    BOARD,
+    "Not covered by the Act.",
+    "7 days: Board roll-out plan, November 2026.",
+)
+GUIDES["invitations.board_nudge_days"] = Guide(
+    BOARD,
+    "Not covered by the Act.",
+    "14 days: Board roll-out plan, November 2026.",
+)
+GUIDES["invitations.letter_days"] = Guide(
+    BOARD,
+    "Not covered by the Act. A letter goes to the postal address on the owner's record, the "
+    "address official notices use.",
+    "30 days: Board roll-out plan, November 2026.",
+)
+GUIDES["releases.require_test_soak_hours"] = Guide(
+    BOARD,
+    "Not covered by the Act. How long an update runs on the test box before production.",
+    "24 hours: Board policy on portal updates.",
+)
+
+
+# D155: the cost of mailing collection notices charged to the owner.
+GUIDES["collections.mailing_costs_chargeable"] = Guide(
+    DECLARATION,
+    f"The association may impose charges for late payment and the costs of collection only as "
+    f"the Declaration provides ({ACT} § 5302(a)(10)-(12)); such charges form part of its lien "
+    f"(§ 5315). Charge the notices' mailing cost only if the Declaration or the board's "
+    "collection policy under it allows it, and apply it to every owner alike; have counsel "
+    "confirm.",
+    "Yes: Declaration §6.5 (costs of collection) and the collection policy, Board resolution "
+    "2027-02.",
+)
+# The print-and-mail service's price list (D155): not a governing rule
+# but the vendor's published price; the citation is where it came from.
+GROUP_NOTES["Print and mail service"] = (
+    "What the print-and-mail service (PostGrid) charges per piece, used to estimate a "
+    "mailing's cost, enter it as the service's invoice and, where the collection policy "
+    "allows, charge a notice's mailing cost to the owner. The defaults are PostGrid's "
+    "published prices on 2026-11-30; record the prices on your PostGrid plan, citing the "
+    "price list or your agreement, and compare with PostGrid's monthly bill."
+)
+
+
+# The print-and-mail service's prices and choice (D155): the vendor's terms, not law.
+_PRICE = "Not covered by the Act: {what}, from the service's published price list or the "
+for _key, _what, _example in (
+    (
+        "print_mail.letter_cents",
+        "the price of one letter",
+        "$1.25: PostGrid price list, 2026-11-30.",
+    ),
+    ("print_mail.extra_page_cents", "the price of each extra page", "$0.10: PostGrid price list."),
+    ("print_mail.certified_cents", "the certified mail fee", "$5.50: PostGrid price list."),
+    (
+        "print_mail.certified_receipt_cents",
+        "the return receipt fee",
+        "$3.75: PostGrid price list.",
+    ),
+    (
+        "print_mail.docupost_low_balance_cents",
+        "the balance below which the board is told to top up DocuPost",
+        "$25.00: Board decision on the print-and-mail service.",
+    ),
+):
+    GUIDES[_key] = Guide(BOARD, _PRICE.format(what=_what) + "association's agreement.", _example)
+GUIDES["print_mail.provider"] = Guide(
+    BOARD,
+    "Not covered by the Act. Which print-and-mail service sends the association's letters; the "
+    "official notice rules (who gets paper, certified mail) are the same whichever is used.",
+    "PostGrid: Board decision comparing the services, December 2026.",
 )

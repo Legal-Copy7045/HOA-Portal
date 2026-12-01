@@ -40,6 +40,9 @@ PUBLIC = {
     "healthz",
     "invite_landing",
     "invite_accept",
+    # Printed invitation letters (0.55): the letter's code is typed here; a
+    # sign-in step, rate limited, the same answer for every wrong code.
+    "invite_code",
     "account_setup_expired",
     "login_background_image",
     "branding_logo",
@@ -122,6 +125,8 @@ BOARD_ONLY_MARKERS = (
     # Board agenda (D124): a private item and owner B's topic request.
     b"Lot B agenda item",
     b"Lot B agenda topic",
+    # Bad-debt write-offs (0.55.0): the board's note on lot B's proposal.
+    b"Lot B write-off note",
 )
 # Pages any member may open; tests check board-only content never shows to owners.
 MEMBER_PAGES = {
@@ -278,6 +283,7 @@ PROTECTED = {
     "my_history_statement_pdf": ("GET", None),
     "board_home": ("GET", None),
     "owner_preview_start": ("POST", None),
+    "person_preview_start": ("POST", "person"),
     "branding_settings": ("GET", None),
     "feature_settings": ("GET", None),
     "approvals": ("GET", None),
@@ -295,6 +301,12 @@ PROTECTED = {
     "nomination_decide": ("POST", "nomination"),
     "invitations": ("GET", None),
     "invite_person": ("POST", "person"),
+    # Roll-out (0.55): board only; owners get 403.
+    "rollout": ("GET", None),
+    "rollout_send": ("GET", None),
+    "rollout_remind": ("POST", None),
+    "rollout_letters": ("POST", None),
+    "rollout_letters_mailed": ("POST", None),
     "invitation_action": ("POST", "invitation"),
     "reset_start": ("POST", "person"),
     "reset_decide": ("POST", "reset"),
@@ -319,10 +331,16 @@ PROTECTED = {
     "backup_restore": ("POST", None),
     # D118: Backup schedule and retention (the board reads, sysadmins change it).
     "backup_schedule": ("GET", None),
+    # D132: the test box page (board and sysadmins; steps need a fresh second
+    # factor) and paused jobs run by hand (sysadmins, test box only).
+    "test_copy": ("POST", None),
+    "paused_job_run": ("POST", None),
     # D93: Keys and connections (sysadmins; a key change also the board).
     "keys_connections": ("GET", None),
     "keys_service": ("POST", None),
     "keys_change": ("POST", None),
+    # D148: bank connections (sysadmins; then a fresh passkey or authenticator check).
+    "keys_bank_connections": ("POST", None),
     # D136: server set-up from the browser (sysadmins; then a fresh passkey or
     # authenticator check; a request's page also the board, who decide on it).
     "server_secret": ("POST", None),
@@ -401,6 +419,7 @@ PROTECTED = {
     "register_import_remove": ("POST", None),
     "register_import_file": ("GET", None),
     "community_rule_save": ("POST", None),
+    "dues_schedule_cancel": ("POST", "dues_rate"),
     "community_profile_save": ("POST", None),
     "common_area_save": ("POST", None),
     "announcement_detail": ("GET", "board_announcement"),
@@ -460,6 +479,9 @@ PROTECTED = {
     "work_orders": ("GET", None),
     "work_order_detail": ("GET", "work_order"),
     "work_order_action": ("POST", "work_order"),
+    "work_order_file": ("GET", "work_order"),
+    "work_order_send": ("POST", "work_order"),
+    "work_order_pdf": ("GET", "work_order"),
     "invoices": ("GET", None),
     "invoice_detail": ("GET", "invoice"),
     "invoice_action": ("POST", "invoice"),
@@ -477,11 +499,27 @@ PROTECTED = {
     "lot_notice_pdf": ("GET", "lot"),
     "letters_settings": ("GET", None),
     "collections": ("GET", None),
+    # Collection policy timeline and returned checks (0.55.0): staff pages;
+    # owners are refused before any lookup.
+    "collection_step": ("POST", "lot"),
+    "collection_referral_packet": ("GET", "collection"),
+    "returned_check": ("GET", None),
     "collection_detail": ("GET", "collection"),
     "collection_action": ("POST", "collection"),
     "collection_letter": ("POST", "collection"),
     "collection_paper_copy": ("POST", "collection"),
+    "collection_mailing_cost": ("POST", "collection"),
     "collection_notice_pdf": ("GET", "collection"),
+    # Bad-debt write-offs (0.55.0): board, manager, auditor; owners never
+    # see a proposal (404) and cannot propose (403).
+    "writeoffs": ("GET", None),
+    "writeoff_new": ("GET", "lot"),
+    "writeoff_detail": ("GET", "writeoff_b"),
+    "writeoff_action": ("POST", "writeoff_b"),
+    # What the association owes (0.55.0): finance readers only.
+    "payables_aging": ("GET", None),
+    "vendor_statement": ("GET", "vendor"),
+    "vendor_statement_csv": ("GET", "vendor"),
     "accounting": ("GET", None),
     "accounting_export": ("GET", None),
     "accounting_1099": ("GET", None),
@@ -525,6 +563,16 @@ PROTECTED = {
     "reserve_component_action": ("POST", "reserve_component"),
     "reserve_adopt": ("POST", None),
     "reserve_export": ("GET", None),
+    # Finance extras (0.55): board, manager and auditor pages; an owner's
+    # payment slips are their own home's only (lot B's is 404 for owner A).
+    "reserve_import": ("GET", None),
+    "reserve_import_template": ("GET", None),
+    "reserve_import_detail": ("GET", None),
+    "interfund_loans": ("GET", None),
+    "interfund_loan": ("GET", None),
+    "petty_cash": ("GET", None),
+    "payment_slips": ("GET", None),
+    "my_payment_slips": ("GET", "lot_id_b"),
     # Bank feed (bankfeeds; the feature is switched on in world()).
     "bank_feed": ("GET", None),
     "bank_connect": ("GET", None),
@@ -572,6 +620,9 @@ PROTECTED = {
     "special_assessment_action": ("POST", "special_assessment"),
     "payment_plans": ("GET", None),
     "payment_plan_new": ("GET", "collection"),
+    # Capital contribution on a sale (0.55.0): board, manager and auditor.
+    "capital_contribution_detail": ("GET", "contribution_b"),
+    "capital_contribution_decide": ("POST", "contribution_b"),
     "payment_plan_detail": ("GET", "plan_b"),
     "payment_plan_action": ("POST", "plan_b"),
     "payment_plan_letter": ("GET", "plan_b"),
@@ -591,7 +642,11 @@ PROTECTED = {
     # Paper mail (D55): board and manager only; owners get 403 everywhere.
     "paper_mail": ("GET", None),
     "paper_mail_new": ("POST", None),
+    # Paper statements (0.55): board and manager prepare the period's batch.
+    "paper_mail_statements": ("POST", None),
     "paper_mail_settings": ("POST", None),
+    "print_mail_choice": ("POST", None),
+    "postgrid_bill": ("POST", None),
     "paper_mail_test": ("GET", None),
     "paper_mail_detail": ("GET", "mailing"),
     "paper_mail_letters": ("GET", "mailing"),
@@ -599,6 +654,8 @@ PROTECTED = {
     "paper_mail_labels": ("GET", "mailing"),
     "paper_mail_mark": ("POST", "mailing"),
     "paper_mail_piece_checked": ("POST", "mailing"),
+    "paper_mail_send": ("POST", "mailing"),
+    "paper_mail_service_checked": ("POST", "mailing"),
     # Renewals and records retention (D72): board, manager and auditor pages
     # (disposal and holds board only); a document's date, access history and
     # version comparison are scoped like the document (lot B's is 404).
@@ -662,6 +719,7 @@ PROTECTED = {
     "vendor_onboarding_file": ("GET", "vendor_round"),
     "vendor_onboarding_vendor": ("GET", "vendor"),
     "vendor_onboarding_vendor_action": ("POST", "vendor"),
+    "vendor_onboarding_w9": ("POST", "vendor"),
     "vendor_file_summary": ("GET", "vendor"),
     "vendor_requirements": ("GET", None),
     "vendor_w9_retention": ("GET", None),
@@ -699,9 +757,18 @@ PROTECTED = {
     # auditor read; the board changes the chart. Owners get 403
     # (ledger/tests/test_chart_of_accounts.py).
     "chart_of_accounts": ("POST", None),
+    # Financial controls (0.55.0): the bank signers register (board records,
+    # manager and auditor read) and Duties and controls (board and auditor).
+    # Owners get 403 (ledger/tests/test_financial_controls.py).
+    "bank_signers": ("POST", None),
+    "finance_duties": ("GET", None),
     "general_ledger": ("GET", None),
     "general_ledger_csv": ("GET", None),
     "budget_prepare_historic": ("POST", None),
+    # Investments (0.54.0): board, manager and auditor read; the board
+    # records and approves. Owners get 403 (ledger/tests/test_investments.py).
+    "investments": ("POST", None),
+    "investment_detail": ("POST", None),
     # The President's letter (D128): board pages only; owners read the
     # published letter in Documents and on their dashboard.
     "presidents_letters": ("GET", None),
@@ -748,6 +815,8 @@ PK_ONE = {
     "historic_upload_action",
     "historic_upload_file",
     "historic_correction_decide",
+    # Investments (0.54.0): refused before the holding is looked up.
+    "investment_detail",
 }
 
 
@@ -786,6 +855,7 @@ def world():
             "sms",
             "bank_feeds",
             "usps_tracking",
+            "print_mail_service",
             "bounce_tracking",
             # Finance options (D80-D85)
             "overdue_interest",
@@ -794,8 +864,10 @@ def world():
             "capital_projects",
             "owner_finance_dashboard",
             "insurance_claims",
+            "petty_cash",
             "vendor_onboarding",
             "vendor_reviews",  # D140
+            "paper_invitations",  # 0.55
         ):
             FeatureSetting.objects.create(key=key, enabled=True)
         lot_a, lot_b = (
@@ -908,6 +980,7 @@ def world():
 
         vendor = operations.save_vendor(name="Pond Pros (demo)", actor=board)
         work_order = operations.create_work_order(title="Fix pond pump", actor=board)
+        work_order_quote = attach(work_order, pdf("quote.pdf"), actor=board, label="Quote")
         contract = operations.create_contract(
             vendor=vendor,
             title="Pond contract",
@@ -1192,6 +1265,21 @@ def world():
         installments=[(timezone.localdate() + timedelta(days=10), plan_total)],
         actor=board,
     )
+    from core.scoping import system_access
+    from ledger import writeoffs
+    from ledger.models import LedgerEntry
+
+    with system_access("matrix: lot B fee"):
+        fee_b = LedgerEntry.objects.filter(lot=lot_b, description="Lot B fee").first()
+    writeoff_b = writeoffs.propose(
+        lot=lot_b,
+        charge_ids=[fee_b.pk],
+        reason="small",
+        citation="Collection policy §6",
+        lien="none",
+        note="Lot B write-off note",
+        actor=board,
+    )
     claim_b = rb.submit(
         amount_cents=1200,
         spent_on=timezone.localdate(),
@@ -1240,11 +1328,28 @@ def world():
         review=review_b,
         uploaded=SimpleUploadedFile("p.jpg", jpeg.getvalue(), content_type="image/jpeg"),
     )
+    # Capital contribution on lot B's sale (0.55.0): an exemption waiting.
+    from ledger.models import CapitalContribution
+
+    contribution_b = CapitalContribution.objects.create(
+        lot=lot_b,
+        account=Account.objects.unscoped("test").get(lot=lot_b, closed_on__isnull=True),
+        transfer_date=timezone.localdate(),
+        amount_cents=50000,
+        fund="reserve",
+        basis="fixed amount",
+        method="exempt",
+        exemption="spouse",
+        exemption_reason="Lot B transfer to spouse",
+        recorded_by=board,
+    )
     targets = {
+        "contribution_b": contribution_b.pk,
         "special_assessment": special.pk,
         "agenda_item": agenda_item.pk,
         "agenda_topic_b": agenda_topic_b.pk,
         "plan_b": plan_b.pk,
+        "writeoff_b": writeoff_b.pk,
         "claim_b": claim_b.pk,
         "claim_b_file": claim_b_file.pk,
         "vendor_check": vendor_check.pk,
@@ -1299,6 +1404,7 @@ def world():
         "packet_meeting": packet_meeting.pk,
         "board_packet": board_packet.pk,
         "records_request_b": records_request_b.pk,
+        "dues_rate": _dues_rate().pk,
         "draft_vote": draft_vote.pk,
         "draft_survey": draft_survey.pk,
         "draft_survey_question": draft_survey_question.pk,
@@ -1312,6 +1418,7 @@ def world():
         "review_vendor": review_b.vendor_id,
         "vendor_round": OnboardingRound.objects.create(vendor=vendor, created_by=board).pk,
         "work_order": work_order.pk,
+        "work_order_quote": work_order_quote.pk,
         "invoice": invoice.pk,
         "invoice_file": invoice_file.pk,
         "lot_id_b": lot_b.pk,
@@ -1342,6 +1449,18 @@ def _recovery_for(user):
         lock_hours=48,
         ready_at=now + timedelta(hours=48),
         expires_at=now + timedelta(days=9),
+    )
+
+
+def _dues_rate():
+    """A monthly assessment scheduled for next year (D149)."""
+    import datetime
+
+    from ledger.models import AssessmentRate
+
+    year = timezone.localdate().year + 1
+    return AssessmentRate.objects.create(
+        amount_cents=5000, effective_month=datetime.date(year, 1, 1), source="rule"
     )
 
 
@@ -1424,13 +1543,22 @@ def _url(name, key, targets):
         kwargs["action"] = "submit"
     elif name == "invoice_file":
         kwargs["file_id"] = targets["invoice_file"]
-    elif name == "my_statement_pdf" or name in (
-        "pay_online",
-        "pay_checkout",
-        "autopay",
-        "autopay_start",
-        "autopay_cancel",
-        "autopay_schedule",
+    elif name == "work_order_file":
+        kwargs["file_id"] = targets["work_order_quote"]
+    elif name in ("interfund_loan", "reserve_import_detail"):
+        kwargs = {"pk": 1}
+    elif (
+        name == "my_payment_slips"
+        or name == "my_statement_pdf"
+        or name
+        in (
+            "pay_online",
+            "pay_checkout",
+            "autopay",
+            "autopay_start",
+            "autopay_cancel",
+            "autopay_schedule",
+        )
     ):
         kwargs = {"lot_id": targets["lot_id_b"]}
     elif name == "lot_ledger_action":
@@ -1439,7 +1567,7 @@ def _url(name, key, targets):
         kwargs["kind"] = "statement"
     elif name == "lot_notice_pdf" or name == "collection_notice_pdf":
         kwargs["kind"] = "first"
-    elif name in ("chargeback_detail", "journal_entry"):
+    elif name in ("chargeback_detail", "journal_entry", "returned_check"):
         kwargs = {"pk": 1}
     elif name in ("chargeback_file", "journal_entry_file"):
         kwargs = {"pk": 1, "file_id": 1}
@@ -1469,6 +1597,8 @@ def _url(name, key, targets):
         kwargs["action"] = "approve"
     elif name in ("collection_legal_file", "capital_project_file", "insurance_claim_file"):
         kwargs["file_id"] = 1
+    elif name == "writeoff_action":
+        kwargs["action"] = "approve"
     elif name in ("special_assessment_action", "payment_plan_action"):
         kwargs["action"] = "cancel" if name == "special_assessment_action" else "approve"
     elif name == "reimbursement_action":

@@ -466,6 +466,17 @@ FEATURES: list[Feature] = [
         {"paper_mail_piece_checked"},
         default=False,
     ),
+    # The print-and-mail service (D155): PostGrid mails paper letters;
+    # needs its key on Keys and connections (a test key mails nothing).
+    _f(
+        "print_mail_service",
+        "Print and mail service",
+        "Paper mail can be sent through PostGrid instead of printed here: regular or certified "
+        "mail, tracked, with the cost entered as PostGrid's invoice (needs a PostGrid key on "
+        "Keys and connections).",
+        {"paper_mail_send", "paper_mail_service_checked"},
+        default=False,
+    ),
     # Bounced email (D74): also needs the bounce mailbox's login on Keys and
     # connections.
     _f(
@@ -476,6 +487,19 @@ FEATURES: list[Feature] = [
         "through SMTP2Go, otherwise from the association's bounce mailbox every 20 minutes "
         "(needs the mailbox's login on Keys and connections).",
         {"person_email_bounce_clear", "bounce_paper_done"},
+        default=False,
+    ),
+    # Roll-out (0.55): printed invitation letters with a one-time sign-up code
+    # for owners with no email or a bouncing one (accounts/rollout.py).
+    _f(
+        "paper_invitations",
+        "Printed invitation letters",
+        "For owners with no email on record or whose email bounces: the board prints a "
+        "letter with a one-time sign-up code and a QR code, valid for the days set under "
+        "Invitations. The owner types the code at the sign-in page's invitation step, "
+        "confirms an email address of their own with an emailed code, chooses a password "
+        "and adds a passkey or app as with any invitation.",
+        {"rollout_letters", "rollout_letters_mailed", "invite_code"},
         default=False,
     ),
     # --- Finance options (D80-D85), all off by default ---
@@ -535,6 +559,15 @@ FEATURES: list[Feature] = [
         default=False,
     ),
     _f(
+        "petty_cash",
+        "Petty cash",
+        "A petty cash box with a custodian and a fixed float: receipts charged to expense "
+        "accounts, replenishment checks and a monthly count by someone other than the custodian "
+        "(board and manager).",
+        {"petty_cash"},
+        default=False,
+    ),
+    _f(
         "vendor_onboarding",
         "Vendor onboarding",
         "New vendors fill in an emailed form (W-9, insurance, licences, conflicts) and two board "
@@ -555,6 +588,7 @@ FEATURES: list[Feature] = [
             "vendor_onboarding_file",
             "vendor_onboarding_vendor",
             "vendor_onboarding_vendor_action",
+            "vendor_onboarding_w9",
             "vendor_file_summary",
             "vendor_requirements",
             "vendor_w9_retention",

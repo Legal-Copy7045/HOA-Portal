@@ -1,6 +1,6 @@
 # Feature index
 
-Every feature, where it is, its optional-feature switch (Settings → Features, or the wizard's Features step; board only) and who can use it. "Core" features cannot be switched off. Menu paths: **BM** = Board Mode, **HM** = Homeowner Mode (board members see both; owners see only the Homeowner side). In Homeowner Mode owners and contacts see the groups Pay and account, My home, Vote and meetings, Documents and More (D144; [owners](owners.md#the-menu)); tenants, staff without a home and the paths below marked "Community →" use the plain Community section. This index matches release 0.53.0.
+Every feature, where it is, its optional-feature switch (Settings → Features, or the wizard's Features step; board only) and who can use it. "Core" features cannot be switched off. Menu paths: **BM** = Board Mode, **HM** = Homeowner Mode (board members see both; owners see only the Homeowner side). In Homeowner Mode owners and contacts see the groups My home, Vote and meetings, Documents and More (D144; [owners](owners.md#the-menu)); tenants, staff without a home and the paths below marked "Community →" use the plain Community section. This index matches release 0.53.0.
 
 ## Optional features
 
@@ -67,12 +67,12 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Help, How it works, Getting started | Help | Help and getting started | community | [owners](owners.md#help) |
 | Who can do what / Role map | Help; Board and committees | core | everyone / board, manager, auditor, sysadmin | [security](security.md#who-can-do-what-d113) |
 | My home, account changes | HM → My home → My home | core | owners (contacts read) | [owners](owners.md#my-home) |
-| My account, statements, receipts (OP numbers) | HM → Pay and account → My account | core | owners, authorized and view-only contacts | [owners](owners.md#my-account-and-paying) |
+| My account, statements, receipts (OP numbers) | HM → My home → My account | core | owners, authorized and view-only contacts | [owners](owners.md#my-account-and-paying) |
 | One-time online payment, bank payments processing | My account → Make a payment → Make a one-time payment | Online payments | owners, authorized contacts | [owners](owners.md#my-account-and-paying), [finance](finance.md#payments-and-automatic-payments) |
 | Automatic payments | My account → Make a payment → monthly or annual auto-pay | Automatic payments | owners, authorized contacts; board reviews | same |
 | My ARC requests | HM → My home → My ARC requests | core | owners | [arc](arc.md) |
 | My violations | HM → My home → My violations | Violations | owners, contacts | [owners](owners.md#architectural-requests-and-violations) |
-| My requests, Ask for records, board meeting topics | HM → Pay and account → My requests | core / Records requests | owners, authorized contacts, tenants | [owners](owners.md#requests) |
+| My requests, Ask for records, board meeting topics | HM → My home → My requests | core / Records requests | owners, authorized contacts, tenants | [owners](owners.md#requests) |
 | My history | My history | core | former owners | [owners](owners.md#my-account-and-paying) |
 | My profile, notices, texts, push | account block → My profile | core / Urgent text messages / Push | everyone | [owners](owners.md#my-profile-and-notices) |
 | Sign-in and security | My profile → Sign-in and security | core | everyone | [security](security.md#sign-in-and-security-page) |
@@ -160,4 +160,4 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Contact retention | Settings → Contact retention | core | board | [operations](operations.md#contact-retention) |
 | Records retention | Settings → Records retention | Records retention | board | [operations](operations.md#records-retention-and-legal-holds) |
 | Demo data, demo mode | Settings → Demo data; banner | test portals only | sysadmins; board, sysadmins | [operations](operations.md#demo-mode-and-demo-data-test-portals-only) |
-| Preview as owner | a home's page | core | board, manager | [manager](manager.md) |
+| Preview as owner / View as a person | a home's page; People → the person → View as this person (test systems only) | core | board, manager | [manager](manager.md) |

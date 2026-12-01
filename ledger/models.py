@@ -43,6 +43,16 @@ class EntryKind(models.TextChoices):
     # The journal credits special assessment income in the levy's fund
     # (SpecialAssessment.fund, operating or reserve).
     SPECIAL_ASSESSMENT = "special_assess", "Special assessment"
+    # The buyer's capital contribution on a sale (0.55.0,
+    # ledger/capital_contribution.py): income of the fund the governing rule
+    # names (CapitalContribution.fund), owed in operating receivables.
+    CAPITAL_CONTRIBUTION = "capital_contrib", "Capital contribution"
+    # Bad-debt write-offs (0.55.0, ledger/writeoffs.py): a board-approved
+    # write-off closes what is open on one charge (negative, applied to that
+    # charge; the charge itself stays, it is never reversed). Money received
+    # later reinstates that much (positive) and pays it at once (recovery).
+    WRITE_OFF = "write_off", "Written off"
+    WRITE_OFF_RECOVERY = "wo_recovery", "Written-off charges recovered"
 
 
 CHARGE_KINDS = {
@@ -54,6 +64,8 @@ CHARGE_KINDS = {
     EntryKind.INTEREST,  # D80
     EntryKind.LEGAL_COST,  # D82
     EntryKind.SPECIAL_ASSESSMENT,  # D75
+    EntryKind.CAPITAL_CONTRIBUTION,  # 0.55.0
+    EntryKind.WRITE_OFF_RECOVERY,  # 0.55.0: reinstated, paid at once
 }
 
 
@@ -413,11 +425,23 @@ DISBURSEMENT_GL = {"surplus_fund": "3100 Reserve and surplus fund"}
 # Special assessments (D75): their income account, in the fund of
 # SpecialAssessment.fund (ledger.accounting.journal_lines).
 SPECIAL_ASSESSMENT_GL = {"special_assess": "4400 Special assessment income"}
+# Capital contribution on a sale (0.55.0): its income account, in the fund
+# recorded on CapitalContribution.fund (ledger.accounting.journal_lines).
+CAPITAL_GL = {"capital_contrib": "4600 Capital contributions"}
 # Finance options (D80, D82): interest charged on overdue balances and
 # collection costs recovered from owners, operating fund, member income.
 OWNER_FINANCE_GL = {
     "interest": "4150 Interest on overdue balances",
     "legal_cost": "4250 Collection costs recovered",
+}
+
+# Bad-debt write-offs (0.55.0, ledger/writeoffs.py): the expense a write-off
+# posts to, in the fund of the charge's income, and the income a recovery of
+# a charge written off in an earlier fiscal year posts to (accrual: the
+# receivable is reinstated, then paid).
+WRITE_OFF_GL = {
+    "bad_debt": "6800 Bad debt",
+    "bad_debt_recovered": "4960 Recovered bad debt",
 }
 
 
@@ -460,6 +484,8 @@ class AccountingSetup(models.Model):
             **DISBURSEMENT_GL,
             **SPECIAL_ASSESSMENT_GL,
             **OWNER_FINANCE_GL,
+            **CAPITAL_GL,
+            **WRITE_OFF_GL,
             **out,
         }
 
@@ -598,8 +624,9 @@ class StatementEmail(ScopedAppendOnlyModel):
 
 
 class CollectionLetter(ScopedAppendOnlyModel):
-    """A delinquency notice generated for a collection case (printed and
-    mailed by the board; nothing is sent from the portal)."""
+    """A delinquency notice generated for a collection case, printed and
+    mailed by the board; a copy is emailed to the owners who accepted email
+    notice (``emailed_to`` addresses, D153)."""
 
     scope_lot_path = "case__lot"
 
@@ -610,6 +637,7 @@ class CollectionLetter(ScopedAppendOnlyModel):
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
     generated_on = models.DateField(default=timezone.localdate)
+    emailed_to = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
@@ -797,6 +825,12 @@ class ReserveStudySnapshot(AppendOnlyModel):
 class BankProvider(models.TextChoices):
     FILE = "file", "Statement files"
     SIMPLEFIN = "simplefin", "SimpleFIN Bridge"
+    # A Stripe financial account, read-only (D148).
+    STRIPE_FA = "stripe_fa", "Stripe financial account"
+
+
+# The providers that feed an account from a bank connection (D148).
+FEED_PROVIDERS = ("simplefin", "stripe_fa")
 
 
 class BankConnectionStatus(models.TextChoices):
@@ -806,16 +840,27 @@ class BankConnectionStatus(models.TextChoices):
 
 
 class BankConnection(models.Model):
-    """One association bank account the portal reads. A SimpleFIN account
-    is mapped onto it by SimpleFIN's own account id; statement files can be
-    imported into any account. Stopping the feed keeps every line."""
+    """One association bank account the portal reads. It has exactly one
+    source (D148): a bank connection's account (``feed`` and the provider's
+    own account id), or statement import only (``feed`` empty). Statement
+    files can be imported into any account. Stopping the feed keeps every
+    line."""
 
     provider = models.CharField(max_length=10, choices=BankProvider.choices)
     display_name = models.CharField(max_length=80)
     institution_name = models.CharField(max_length=80, blank=True)
     account_last_four = models.CharField(max_length=4, blank=True)
-    # SimpleFIN's own opaque account id, not a bank number.
+    # The provider's own opaque account id (SimpleFIN's, or Stripe's fa_...),
+    # never a bank number.
     external_account_id = models.CharField(max_length=255, blank=True)
+    # The bank connection feeding it (D148); empty for statement import only.
+    feed = models.ForeignKey(
+        "ledger.FeedConnection",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="bank_accounts",
+    )
     status = models.CharField(
         max_length=14, choices=BankConnectionStatus.choices, default=BankConnectionStatus.ACTIVE
     )
@@ -836,7 +881,24 @@ class BankConnection(models.Model):
             models.CheckConstraint(
                 condition=models.Q(account_last_four__regex=r"^[0-9]{0,4}$"),
                 name="bank_connection_last_four_only",
-            )
+            ),
+            # Exactly one source (D148): a connection's account, or files only.
+            models.CheckConstraint(
+                condition=(
+                    models.Q(provider="file", feed__isnull=True)
+                    | (
+                        models.Q(provider__in=FEED_PROVIDERS, feed__isnull=False)
+                        & ~models.Q(external_account_id="")
+                    )
+                ),
+                name="bank_connection_one_source",
+            ),
+            # One association account per connection account, while fed.
+            models.UniqueConstraint(
+                fields=["feed", "external_account_id"],
+                condition=models.Q(feed__isnull=False) & ~models.Q(status="disconnected"),
+                name="bank_connection_fed_once",
+            ),
         ]
 
     def __str__(self) -> str:
@@ -852,6 +914,7 @@ class BankTransactionSource(models.TextChoices):
     # Lines imported through Teller before it shut down (kept, D123).
     TELLER = "teller", "Teller (retired feed)"
     SIMPLEFIN = "simplefin", "SimpleFIN Bridge"
+    STRIPE_FA = "stripe_fa", "Stripe financial account"
     OFX = "ofx", "OFX/QFX file"
     CSV = "csv", "CSV file"
     XLSX = "xlsx", "Excel file"
@@ -943,7 +1006,7 @@ class BankMatch(AppendOnlyModel):
 
 
 class ChargeNumber(ScopedAppendOnlyModel):
-    """The human number of a charge ("Invoice 2026-0142"): year and a
+    """The human number of a charge ("Charge 2026-0142"): year and a
     sequence within the year, given once when the charge posts."""
 
     scope_lot_path = "entry__lot"
@@ -1288,13 +1351,33 @@ from ledger.models_adjustments import *  # noqa: E402, F403
 from ledger.models_anomalies import *  # noqa: E402, F403
 from ledger.models_budget import *  # noqa: E402, F403
 
+# Capital contribution on a sale (0.55.0).
+from ledger.models_capital import *  # noqa: E402, F403
+
 # The chart of accounts (0.54.0): one row per account, renamed or renumbered
 # in place (ledger/chart.py).
 from ledger.models_chart import *  # noqa: E402, F403
 
+# Release 0.55.0: returned (bounced) checks as one action (ledger/returned_checks.py).
+from ledger.models_collect import CollectionMailingCost, ReturnedCheck  # noqa: E402, F401
+
+# Financial controls (0.55.0): bank signers, check signatures and owners'
+# approval of an assessment increase above the cap (append-only).
+from ledger.models_controls import *  # noqa: E402, F403
+
+# The monthly assessment per home, effective-dated (D149).
+from ledger.models_dues import *  # noqa: E402, F403
+
 # Special assessments (D75) and payment plans (D76): their own module, so the
 # models merge cleanly with other ledger work.
 from ledger.models_finance_gaps import *  # noqa: E402, F403
+
+# Finance extras (0.55): loans between funds, petty cash, the reserve study import.
+from ledger.models_finextras import *  # noqa: E402, F403
+
+# Reserve and operating investments (0.54.0): holdings and their append-only
+# history (ledger/investments.py).
+from ledger.models_investments import *  # noqa: E402, F403
 
 # Finance options (D80-D85): collections legal records live in their own
 # module; imported here so Django registers them with the ledger app.
@@ -1302,6 +1385,9 @@ from ledger.models_options import LegalEvent  # noqa: E402, F401
 
 # Reversing an owner's charge needs a board member's approval (D146).
 from ledger.models_reversals import *  # noqa: E402, F403
+
+# Bad-debt write-offs (0.55.0): ledger/writeoffs.py.
+from ledger.models_writeoff import *  # noqa: E402, F403
 
 # Release 0.48.0: the year-end reserve process as three board resolutions.
 from ledger.models_year_end import *  # noqa: E402, F403

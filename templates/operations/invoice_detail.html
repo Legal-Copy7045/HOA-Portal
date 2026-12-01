@@ -12,6 +12,7 @@
     <div class="amount-big">{{ obj.amount_cents|cents }}</div>
   </div>
   {% workflow_stages obj %}
+  {% if w9_warning %}<div class="alert warning" role="status" data-testid="invoice-w9-warning">{% icon "alert" %}<div>{{ w9_warning }} {% if user|can:"vendor.onboarding_invite" %}{% feature_on "vendor_onboarding_vendor" as vo_on %}{% if vo_on %}<a href="{% url 'vendor_onboarding_vendor' obj.vendor_id %}#w9">Request W-9</a>{% else %}<a href="{% url 'vendor_detail' obj.vendor_id %}">Vendor record</a>{% endif %}{% endif %}</div></div>{% endif %}
   <div class="split">
     <div>
       {% if obj.description %}<section class="card prose">{{ obj.description|linebreaks }}</section>{% endif %}
@@ -19,14 +20,17 @@
         <h2 id="invoice-file-h">Invoice file</h2>
         {% if files %}<p class="small muted">Open the invoice and check it before approving.</p><ul class="list">{% for f in files %}<li>{% icon "file" %}<a class="grow" href="{% url 'invoice_file' obj.pk f.pk %}">{{ f.original_filename }}</a><a class="btn secondary small" href="{% url 'invoice_file' obj.pk f.pk %}">Open</a></li>{% endfor %}</ul>
         {% else %}<p class="muted small">No file attached yet.{% if can_approve %} Ask for the invoice before approving.{% endif %}</p>{% endif %}
+        {% if files and not check.has_file %}<p class="small muted" data-testid="file-not-clean">No file has passed the malware scan yet.</p>{% endif %}
         {% if can_attach %}<form method="post" action="{% url 'invoice_action' obj.pk 'attach' %}" enctype="multipart/form-data">{% csrf_token %}<label for="invoice-upload">Attach a file</label> <input id="invoice-upload" type="file" name="file" required><div class="form-actions"><button type="submit" class="secondary small">Attach</button></div></form>{% endif %}
       </section>
+      {% include "operations/_invoice_checks.html" %}
       {% if can_approve %}
         <section class="card">
           <h2>Your approval</h2>
           <p class="muted">{{ approvals|length }} of {{ needed }} approval{{ needed|pluralize }} recorded.</p>
+          {% if not check.has_file %}<p class="alert warning small" role="status" data-testid="approve-needs-file">{% icon "alert" %}<span>Attach the invoice file first: Approve opens once a file has passed the upload checks and the malware scan.</span></p>{% endif %}
           <div class="wf-actions">
-            <form method="post" action="{% url 'invoice_action' obj.pk 'approve' %}" class="wf-action" data-confirm="{% acting_confirm "Approve this invoice for payment?" %}">{% csrf_token %}<label for="approve-note" class="wf-label">Note for &ldquo;Approve&rdquo; <span class="muted">(optional)</span></label><div class="wf-row"><input id="approve-note" name="note"><button type="submit">{% icon "check" %} {% for_board "Approve" %}</button></div></form>
+            {% if check.has_file %}<form method="post" action="{% url 'invoice_action' obj.pk 'approve' %}" class="wf-action" data-confirm="{% acting_confirm "Approve this invoice for payment?" %}">{% csrf_token %}{% if check.warnings %}<label for="approve-note" class="wf-label">Why you approve it anyway<span class="required-mark" aria-hidden="true">*</span><span class="sr-only"> (required)</span></label><div class="wf-row"><input id="approve-note" name="note" required aria-describedby="invoice-checks-h">{% else %}<label for="approve-note" class="wf-label">Note for &ldquo;Approve&rdquo; <span class="muted">(optional)</span></label><div class="wf-row"><input id="approve-note" name="note">{% endif %}<button type="submit">{% icon "check" %} {% for_board "Approve" %}</button></div></form>{% endif %}
             <form method="post" action="{% url 'invoice_action' obj.pk 'reject' %}" class="wf-action" data-confirm="{% acting_confirm "Reject this invoice? It will not be paid." %}">{% csrf_token %}<label for="reject-note" class="wf-label">Reason for rejecting<span class="required-mark" aria-hidden="true">*</span></label><div class="wf-row"><input id="reject-note" name="note" required><button type="submit" class="danger">{% for_board "Reject" %}</button></div></form>
           </div>
         </section>
@@ -38,7 +42,7 @@
       {% elif claim and obj.state == "approved" %}
         <section class="card"><p class="small">{% icon "wallet" %} This invoice pays <a href="{% url 'reimbursement_detail' claim.pk %}">expense reimbursement claim #{{ claim.pk }}</a>: pay it from the claim.</p></section>
       {% endif %}
-      {% if obj.contract %}<section class="card"><p class="small">{% icon "book" %} Under contract <a href="{% url 'contract_detail' obj.contract_id %}">{{ obj.contract.title }}</a>{% if obj.contract_period %}: pre-approved for {{ obj.contract_period }}{% elif obj.state != "draft" %}: outside the contract's cap or period, so it needs the usual approvals{% endif %}.</p></section>{% endif %}
+      {% if obj.contract %}<section class="card"><p class="small">{% icon "book" %} Under contract <a href="{% url 'contract_detail' obj.contract_id %}">{{ obj.contract.title }}</a>{% if obj.contract_period %}: pre-approved for {{ obj.contract_period }}{% elif obj.state != "draft" %}: outside the contract's cap, total or period, so it needs the usual approvals{% endif %}.</p></section>{% endif %}
       <section class="card" data-testid="invoice-books" aria-labelledby="invoice-books-h">
         <h2 id="invoice-books-h">In the books</h2>
         <p class="small">{{ obj.get_fund_display }}{% if obj.covers_from %} · covers {{ obj.covers_months }} month{{ obj.covers_months|pluralize }} from {{ obj.covers_from|date:"F Y" }} (spread evenly on the accrual basis; prepaid until then){% endif %}.</p>

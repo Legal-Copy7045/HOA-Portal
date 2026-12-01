@@ -476,7 +476,8 @@ def test_dues_form_uses_a_month_picker_and_previews_the_charge(client, w):
     # Months in words, not the browser's month grid (D48).
     assert 'type="month"' not in page and '<select id="dperiod" name="period"' in page
     nxt = (TODAY.replace(day=1) + datetime.timedelta(days=32)).replace(day=1)
-    assert f'value="{nxt:%Y-%m}" selected>{nxt:%B %Y}</option>' in page
+    # Each month names the amount in effect for it (D149).
+    assert f'value="{nxt:%Y-%m}" selected>{nxt:%B %Y} ($75.00 each)</option>' in page
     assert "Will charge <strong>2 homes $75.00 each</strong>" in page
 
 
@@ -570,7 +571,8 @@ def test_1099_table_scrolls_on_phones(client, w):
     InvoicePayment.objects.create(
         invoice=invoice, paid_on=TODAY, method="check", amount_cents=250000, recorded_by=w["board"]
     )
-    client.force_login(w["board"])
+    # The manager has no Tax worksheet, so the table is on Accounting (U15).
+    client.force_login(w["manager"])
     page = client.get(reverse("accounting") + f"?year={TODAY.year}").content.decode()
     section = page.split("<h2>1099 worksheet</h2>")[1]
     assert '<div class="table-wrap"><table class="stack-sm">' in section and "Mow Co" in section

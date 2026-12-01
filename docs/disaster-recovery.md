@@ -107,3 +107,61 @@ As A, with these changes:
   saved to 1Password or another store after each release).
 - **Cloudflare down:** the portal cannot be reached even on a healthy server; there
   is nothing to move. Wait for Cloudflare; the portal keeps its data.
+
+## Test box
+
+A second server that runs the same release on a **masked copy** of production
+(decision D132). Use it to try a release before production installs it, and to
+rehearse this procedure. Nothing real is on it: every person, address, phone and
+email is fictional, documents are placeholders, and there are no keys, tokens or
+sign-in factors from production.
+
+**Set it up once.**
+
+1. Install the portal on the second server as in A2–A4, with its own Cloudflare
+   hostname behind Cloudflare Access, and in its `.env` add
+   `ENVIRONMENT=test`, `TEST_EMAIL_INBOX=<your own test inbox>` and, if texts are
+   used, `TEST_SMS_NUMBER=<a test phone>`. Restart it. Every page now shows the red
+   TEST banner; all email goes to the test inbox and nothing is ever charged.
+2. Give it read and write access to the backup bucket's `test-copies/` folder
+   (`BACKUP_S3_*` in its `.env`; an access key limited to that folder is best).
+   The test box uses the bucket for the masked copy only: its own backups stay on
+   the test box and never go off-site.
+3. Exchange the two public keys (never a private one; each box makes its own when
+   it starts): on the test box, Server tasks → Test box shows **this test box's
+   public key** (`hoatest1:...`): paste it on production's Keys and connections →
+   Test box (a second board member approves it). Production's Server tasks → Test
+   box shows **production's copy-signing key** (`hoaprod1:...`): put it in the
+   test box's `.env` as `PRODUCTION_COPY_PUBLIC_KEY`.
+4. Set the test box's own keys (email relay, Stripe test key, SimpleFIN demo
+   bridge, ...) once in the browser on its Keys and connections page, never in
+   `.env`. A refresh keeps them: before the database is replaced they are set
+   aside, sealed under the box's own `CREDENTIALS_KEK` and never leaving the
+   server, and they are put back after the load (the production copy holds none of
+   production's keys). Keep the test box's `CREDENTIALS_KEK` unchanged.
+
+**Refresh it.**
+
+1. On production, a sysadmin opens Server tasks → Test box, types SEND and
+   chooses Ask for a masked copy (passkey or authenticator check). Another board
+   member opens the request (the link on that page, Server tasks → Waiting for a
+   decision, or My items) and approves it (their own check). The server masks a
+   copy of the newest backup in a temporary database on production itself and
+   sends only the encrypted, masked copy; it refuses if anything that looks like
+   real personal data would be left.
+2. On the test box, a sysadmin opens Server tasks → Test box → Refresh from
+   production copy, types REFRESH and confirms. A few minutes later the test inbox
+   receives a one-time sign-in link for "Test operator (test box)", a sysadmin:
+   open it and set up a passkey. Copied logins cannot sign in (they have no
+   password or second factor).
+3. Scheduled reminders, statements and automatic payments do not run on the test
+   box; Server tasks → Paused jobs runs one once when a test needs it.
+
+**Releases test-first.** Install a new release on the test box first. Production's
+Community setup → Server warnings → "Hours a release must run on the test box"
+(0 = off) makes production's Install update refuse a release until the test box
+has reported running it for that long.
+
+**If production is gone**, the test box is not a backup: it holds no real names,
+documents or keys. Recover production from the off-site backups (section A); the
+test box is where you rehearse that.

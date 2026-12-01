@@ -9,6 +9,7 @@ from community.tests.factories import LotFactory, make_member
 from core.append_only import AppendOnlyError
 from core.workflow import WorkflowError
 from operations import services
+from operations.demo_files import attach_sample_invoice
 from operations.models import ExpenseCategory, Vendor
 
 pytestmark = pytest.mark.django_db
@@ -36,6 +37,7 @@ def invoice(w, cents, by="manager", number="1001"):
         category=w["cat"],
         actor=w[by],
     )
+    attach_sample_invoice(inv, w[by])
     return services.INVOICE.apply(inv, "submit", actor=w[by])
 
 

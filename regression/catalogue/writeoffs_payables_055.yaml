@@ -1,0 +1,13 @@
+# Bad-debt write-offs and what the association owes by age (0.55.0, owner-approved). `match` runs over "<stage>:<check>".
+- feature: "Bad-debt write-offs: board or manager proposes writing off chosen open charges of one ownership account with a reason category, a citation and the lien's fate; a different board member approves or declines (never the manager, never one's own home or a former own account); approval closes what is open with write-off entries (the charges stay, never reversed), booked to bad debt in the charge's fund; collections stop and an open case with nothing past due closes; owners never see proposals and read Written off lines on their statement; write-offs and written-off charges are not reversed by hand; append-only and audited"
+  since: "0.55"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_writeoffs\\.py::test_(approval_closes|two_people|a_charge_sits|declined_write_off|recusal|a_sellers_account|the_journal_books|collections_stop|the_owner_statement|write_offs_and_written|rows_are_append|pages_for_board|proposing_through)"]
+- feature: "Recovery of written-off charges: money received later reinstates the debt (oldest write-off first) and pays it at once instead of becoming a credit; same fiscal year takes the bad debt expense back, an earlier year is Recovered bad debt income; owner credit is applied only by a board member; a kept lien stays until the debt is recovered; write-offs per fiscal year in the Write-offs report and on the tax worksheet (not counted as spending in the 90% test)"
+  since: "0.55"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_writeoffs\\.py::test_(money_received_later|credit_on_the_account|a_recovery_of_an_earlier|lien_stays|reports_and_tax)"]
+- feature: "What the association owes, by age: unpaid vendor invoices bucketed current, 1-30, 31-60, 61-90 and over 90 days past due with the owner-side buckets, approved apart from entered-but-unapproved, per vendor with totals and per fund, as of any date; a per-vendor statement (invoices, payments, running balance) with an audited CSV; an ap_aging report; board, manager and auditor read-only, owners refused"
+  since: "0.55"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_payables\\.py::test_"]

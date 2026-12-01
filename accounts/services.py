@@ -17,7 +17,7 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 
-from accounts.models import Invitation, User, normalize_email_address
+from accounts.models import Invitation, InvitationChannel, User, normalize_email_address
 from audit.models import Channel
 from audit.services import record_event
 from community import services as community
@@ -117,11 +117,16 @@ def _actor_user(actor):
     return None if actor is SYSTEM else actor
 
 
-def _enqueue_send(invitation: Invitation) -> None:
+def _enqueue_send(invitation: Invitation, *, reminder: bool = False) -> None:
     from accounts.tasks import send_invitation
 
     invitation_id = invitation.pk
-    transaction.on_commit(lambda: send_invitation.defer(invitation_id=invitation_id))
+    if reminder:
+        transaction.on_commit(
+            lambda: send_invitation.defer(invitation_id=invitation_id, reminder=True)
+        )
+    else:
+        transaction.on_commit(lambda: send_invitation.defer(invitation_id=invitation_id))
 
 
 def create_invitation(
@@ -130,20 +135,36 @@ def create_invitation(
     actor,
     request: HttpRequest | None = None,
     send_email: bool = True,
+    channel: str = InvitationChannel.EMAIL,
 ) -> Invitation:
     if actor is not SYSTEM:
         require(actor, "invite.send")
+    if channel not in InvitationChannel.values:
+        raise InvitationError("Unknown way to send an invitation.")
+    paper = channel == InvitationChannel.PAPER
     # Demo mode (D97; review SEC-002, 0.45.0): a persona invites demo people only.
     from core.demo_mode import refuse_real_target
 
     refuse_real_target(person_id=person.pk, error=InvitationError)
     # Always the address on the person's record: an invitation can never be
     # pointed at someone else's mailbox (security review 2026-11, finding A1).
+    # A printed letter (roll-out, feature paper_invitations) goes to the
+    # postal address on the record instead; the owner then confirms an
+    # address of their own before choosing a password.
     email = normalize_email_address(person.email or "")
-    if not email:
+    if not email and not paper:
         raise InvitationError("Add an email address to this person's record before inviting them.")
     setup_again = person.user_id is not None
-    if setup_again:
+    if paper:
+        from core import features
+
+        if not features.enabled("paper_invitations"):
+            raise InvitationError("Printed invitation letters are switched off.")
+        if setup_again:
+            raise InvitationError(
+                "This person already has a login; a letter is only for a first sign-up."
+            )
+    elif setup_again:
         # D59: a new setup link, only for a login that never finished setting up.
         refusal = setup_again_refusal(person)
         if refusal:
@@ -156,31 +177,46 @@ def create_invitation(
             old.revoked_at = now
             old.revoked_by = _actor_user(actor)
             old.save(update_fields=["revoked_at", "revoked_by"])
+        if paper:
+            from community.rules import rule
+
+            expires_at = now + timedelta(days=int(rule("invitations.letter_days") or 30))
+        else:
+            expires_at = now + timedelta(hours=settings.INVITE_TTL_HOURS)
         invitation = Invitation.objects.create(
             person=person,
             email=email,
             created_by=_actor_user(actor),
-            expires_at=now + timedelta(hours=settings.INVITE_TTL_HOURS),
+            expires_at=expires_at,
+            channel=channel,
         )
         record_event(
             "invite.created",
             actor=_actor_user(actor),
             request=request,
             target=invitation,
-            metadata={"person_id": person.pk, "setup_again": setup_again},
+            metadata={"person_id": person.pk, "setup_again": setup_again, "channel": channel},
             channel=Channel.WEB if request else Channel.CLI,
         )
-        if send_email:
+        if send_email and not paper:
             _enqueue_send(invitation)
     return invitation
 
 
-def resend_invitation(invitation: Invitation, *, actor, request=None) -> Invitation:
+def resend_invitation(
+    invitation: Invitation, *, actor, request=None, reminder: bool = False
+) -> Invitation:
+    """A new link by email; the old one stops working at once. ``reminder``
+    (the roll-out's gentle reminder) sends the shorter reminder text."""
     require(actor, "invite.resend")
     with transaction.atomic(), system_access("resend_invitation"):
         invitation = Invitation.objects.select_for_update().get(pk=invitation.pk)
         if invitation.accepted_at or invitation.revoked_at:
             raise InvitationError("Only an open invitation can be re-sent.")
+        if invitation.channel == InvitationChannel.PAPER:
+            raise InvitationError(
+                "This invitation was a printed letter: print a new letter from the roll-out."
+            )
         if not _matches_record(invitation):
             raise InvitationError(
                 "This invitation is not for the address on the person's record. "
@@ -189,15 +225,19 @@ def resend_invitation(invitation: Invitation, *, actor, request=None) -> Invitat
         invitation.expires_at = timezone.now() + timedelta(hours=settings.INVITE_TTL_HOURS)
         # The old link stops working now, not when the worker sends the new one.
         invitation.token_hash = ""  # nosec B105
-        invitation.save(update_fields=["expires_at", "token_hash"])
+        fields = ["expires_at", "token_hash"]
+        if reminder:
+            invitation.reminded_at = timezone.now()
+            fields.append("reminded_at")
+        invitation.save(update_fields=fields)
         record_event(
             "invite.resent",
             actor=actor,
             request=request,
             target=invitation,
-            metadata={"person_id": invitation.person_id},
+            metadata={"person_id": invitation.person_id, "reminder": reminder},
         )
-        _enqueue_send(invitation)
+        _enqueue_send(invitation, reminder=reminder)
     return invitation
 
 
@@ -221,15 +261,18 @@ def revoke_invitation(invitation: Invitation, *, actor, request=None) -> Invitat
     return invitation
 
 
-def send_invitation_email(invitation_id: int) -> bool:
+def send_invitation_email(invitation_id: int, reminder: bool = False) -> bool:
     """Worker side: mint a fresh token, store its hash, email the link.
 
     The raw token exists only in memory here and in the email itself.
+    ``reminder`` sends the roll-out's shorter reminder text.
     """
     token = secrets.token_urlsafe(32)
     with transaction.atomic(), system_access("send_invitation_email"):
         invitation = Invitation.objects.select_for_update().filter(pk=invitation_id).first()
         if invitation is None or invitation.status not in ("queued", "pending"):
+            return False
+        if invitation.channel != InvitationChannel.EMAIL:
             return False
         invitation.token_hash = _hash(token)
         invitation.sent_at = timezone.now()
@@ -241,9 +284,15 @@ def send_invitation_email(invitation_id: int) -> bool:
             "link": link,
             "expires_at": invitation.expires_at,
         }
+        if reminder:
+            subject = f"A reminder: your invitation to the {settings.SITE_NAME} portal"
+            template = "accounts/email/invitation_reminder.txt"
+        else:
+            subject = f"Your invitation to the {settings.SITE_NAME} portal"
+            template = "accounts/email/invitation.txt"
         send_mail(
-            subject=f"Your invitation to the {settings.SITE_NAME} portal",
-            message=render_to_string("accounts/email/invitation.txt", context),
+            subject=subject,
+            message=render_to_string(template, context),
             from_email=None,
             recipient_list=[invitation.email],
         )
@@ -251,14 +300,27 @@ def send_invitation_email(invitation_id: int) -> bool:
             "invite.sent",
             target=invitation,
             channel=Channel.WORKER,
-            metadata={"person_id": invitation.person_id, "send_count": invitation.send_count},
+            metadata={
+                "person_id": invitation.person_id,
+                "send_count": invitation.send_count,
+                "reminder": reminder,
+            },
         )
     return True
 
 
 def _matches_record(invitation: Invitation) -> bool:
     with system_access("invitation address check"):
-        on_file = normalize_email_address(invitation.person.email or "")
+        person = Person.objects.filter(pk=invitation.person_id).only("email", "user_id").first()
+    if person is None:
+        return False
+    if invitation.channel == InvitationChannel.PAPER:
+        # A printed letter went to the postal address on the record; it is
+        # good for a first sign-up only, while the feature is on.
+        from core import features
+
+        return person.user_id is None and features.enabled("paper_invitations")
+    on_file = normalize_email_address(person.email or "")
     return bool(on_file) and invitation.email == on_file
 
 
@@ -279,13 +341,44 @@ def find_open_invitation(token: str) -> Invitation | None:
     return invitation
 
 
-def accept_invitation(invitation: Invitation, *, password: str, request=None) -> User:
+def mark_opened(invitation: Invitation, request=None) -> None:
+    """The roll-out's "Opened": the first time the link (or the letter's
+    code) is used in a browser. Ids only in the audit."""
+    with transaction.atomic(), system_access("invitation opened"):
+        updated = Invitation.objects.filter(pk=invitation.pk, opened_at__isnull=True).update(
+            opened_at=timezone.now()
+        )
+        if updated:
+            record_event(
+                "invite.opened",
+                request=request,
+                target=invitation,
+                metadata={"person_id": invitation.person_id, "channel": invitation.channel},
+            )
+
+
+def accept_invitation(
+    invitation: Invitation, *, password: str, request=None, email: str = ""
+) -> User:
+    """``email``: only for a printed letter, the address the owner confirmed
+    with an emailed code during sign-up (never a second factor)."""
     with transaction.atomic(), system_access("accept_invitation"):
         invitation = Invitation.objects.select_for_update().get(pk=invitation.pk)
         if invitation.status != "pending" or not _matches_record(invitation):
             raise InvitationError("This invitation is no longer valid.")
         person = Person.objects.select_for_update().get(pk=invitation.person_id)
         setup_again = person.user_id is not None
+        paper = invitation.channel == InvitationChannel.PAPER
+        if paper:
+            email = normalize_email_address(email or "")
+            if setup_again or not email:
+                raise InvitationError("This invitation is no longer valid.")
+            if User.objects.filter(email=email).exists():
+                raise InvitationError("That email address already belongs to a login.")
+            invitation.email = email
+            community.set_email_from_signup(person, email, request=request)
+        elif email:
+            raise InvitationError("This invitation is no longer valid.")
         if setup_again:
             # D59: a new setup link for a login that never finished setting
             # up. Checked again here: the login may have enrolled, or been
@@ -310,15 +403,44 @@ def accept_invitation(invitation: Invitation, *, password: str, request=None) ->
         invitation.accepted_at = timezone.now()
         invitation.accepted_user = user
         invitation.token_hash = ""  # nosec B105 - clearing a hash, not a secret
-        invitation.save(update_fields=["accepted_at", "accepted_user", "token_hash"])
+        invitation.save(update_fields=["accepted_at", "accepted_user", "token_hash", "email"])
         record_event(
             "invite.accepted",
             actor=user,
             request=request,
             target=invitation,
-            metadata={"person_id": invitation.person_id, "setup_again": setup_again},
+            metadata={
+                "person_id": invitation.person_id,
+                "setup_again": setup_again,
+                "channel": invitation.channel,
+                # Who printed the letter, for a sign-up from a printed letter (BUG-004).
+                **({"printed_by": invitation.created_by_id} if paper else {}),
+            },
         )
+        if paper:
+            _tell_board_paper_signup(invitation)
     return user
+
+
+def _tell_board_paper_signup(invitation: Invitation) -> None:
+    """A login made from a printed letter chose its own email address, so
+    the whole board is told at once (BUG-004, 0.55.0 full check): one board
+    member prints the letters, and anyone holding a letter could sign up as
+    that owner. No name or address in the email: a link to the person."""
+    from django.urls import reverse
+
+    from core.delayed import tell_board
+
+    when = invitation.created_at.strftime("%b %-d, %Y") if invitation.created_at else ""
+    tell_board(
+        "A login was set up from a printed invitation letter",
+        "An owner set up their login from a printed invitation letter"
+        + (f" printed on {when}" if when else "")
+        + ". The email address was chosen at sign-up, not taken from the owner's record. "
+        "Please check with the owner that it was them; if it wasn't, end the login on the "
+        "person's page.",
+        reverse("person_detail", args=[invitation.person_id]),
+    )
 
 
 def issue_invitation_link(invitation: Invitation) -> str:
@@ -332,6 +454,8 @@ def issue_invitation_link(invitation: Invitation) -> str:
         invitation = Invitation.objects.select_for_update().get(pk=invitation.pk)
         if invitation.status not in ("queued", "pending"):
             raise InvitationError("This invitation is closed.")
+        if invitation.channel != InvitationChannel.EMAIL:
+            raise InvitationError("This invitation is a printed letter.")
         invitation.token_hash = _hash(token)
         invitation.sent_at = timezone.now()
         invitation.send_count += 1
@@ -411,28 +535,19 @@ def invite_everyone(*, actor, request=None) -> int:
     """Invite every owner with an email who has no login and no live invitation
     (expired ones get a fresh invitation)."""
     require(actor, "invite.send")
-    sent = 0
-    for row in onboarding_rows():
-        if row["status"] in ("not_invited", "expired"):
-            try:
-                create_invitation(person=row["person"], actor=actor, request=request)
-            except InvitationError:
-                continue
-            sent += 1
-    return sent
+    from accounts import rollout
+
+    people = [r["person"] for r in onboarding_rows() if r["status"] in ("not_invited", "expired")]
+    return rollout.send_capped(people, actor=actor, request=request, reminder=False).sent
 
 
 def remind_pending(*, actor, older_than_days: int = 3, request=None) -> int:
     """Re-send open invitations nobody has used for a few days (new link)."""
     require(actor, "invite.resend")
-    reminded = 0
-    for inv in reminder_due(older_than_days):
-        try:
-            resend_invitation(inv, actor=actor, request=request)
-        except InvitationError:
-            continue
-        reminded += 1
-    return reminded
+    from accounts import rollout
+
+    invitations = [inv for inv in reminder_due(older_than_days) if inv.channel == "email"]
+    return rollout.send_capped(invitations, actor=actor, request=request, reminder=True).sent
 
 
 def reminder_due(older_than_days: int = 3, rows=None) -> list:

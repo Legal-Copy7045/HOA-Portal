@@ -48,6 +48,9 @@ def autopay(timestamp: int) -> int:
     charges, this month's assessments on the due day, and the one retry. Does
     nothing unless the "autopay" and "online_payments" features are on and
     Stripe is set up."""
+    from core import environment
     from payments.autopay import run
 
+    if environment.paused("autopay"):  # the test box (D132): no charges unless by hand
+        return 0
     return run()

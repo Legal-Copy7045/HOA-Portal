@@ -1,0 +1,38 @@
+# Finance usability quick fixes (0.55, finance review U1-U15 effort S) and the
+# compact provider-test history strip on System status (owner request 2026-11-30).
+- feature: "Month close: one Post all N late fees button above the late-fee exceptions; a waived home keeps its waiver; only the board sees the button"
+  since: "0.55"
+  match: ["^unit:ledger/tests/test_finance_quickfix.py::test_late_fees_post_all"]
+- feature: "Month close: checks that read the books show Not started (neutral) with a Start the books link while the books are not set up, never a green OK"
+  since: "0.55"
+  match: ["^unit:ledger/tests/test_finance_quickfix.py::test_checks_(read_not_started|are_ok_once)"]
+- feature: "Payments to deposit start unticked with Select all and a running ticked total; nothing ticked records nothing"
+  since: "0.55"
+  match: ["^unit:ledger/tests/test_finance_quickfix.py::test_payments_to_deposit_start_unticked"]
+- feature: "Ticked amounts add up as they are ticked (deposits); the reconcile page itself is the books' per-account reconciliation (D147)"
+  since: "0.55"
+  match: ["^unit:ledger/tests/test_finance_quickfix.py::test_app_js_adds_up"]
+- feature: "Decision buttons on a board page keep the plain verb (the Board strip says who acts); elsewhere they still say for the board; confirmations still end You're acting for the association"
+  since: "0.55"
+  match: ["^unit:ledger/tests/test_finance_quickfix.py::test_(decision_buttons|deposit_void_button)", "^unit:core/tests/test_board_cues.py::"]
+- feature: "Owner charges read Charge <number> on My account, the Home account and statements; invoice means a vendor bill only"
+  since: "0.55"
+  match: ["^unit:ledger/tests/test_finance_quickfix.py::test_owner_charges_are_called_charge", "^unit:ledger/tests/test_allocation.py::"]
+- feature: "New interest charges read in plain words (overdue assessments, how late, the yearly rate, the citation)"
+  since: "0.55"
+  match: ["^unit:ledger/tests/test_finance_options.py::test_interest_(posts_once|is_an_open_charge)"]
+- feature: "Home account: one Record a payment control with a link for several homes, and the balance after each entry"
+  since: "0.55"
+  match: ["^unit:ledger/tests/test_finance_quickfix.py::test_home_account_has_one_payment_control"]
+- feature: "Finance overview tax card: the next 1120-H due date, or filed / not marked filed from Recurring deadlines, never a passed date"
+  since: "0.55"
+  match: ["^unit:ledger/tests/test_finance_quickfix.py::test_tax_card"]
+- feature: "My account says what the amount due is made of when it mixes kinds of charges"
+  since: "0.55"
+  match: ["^unit:ledger/tests/test_finance_quickfix.py::test_(due_breakdown|my_account_says)"]
+- feature: "Percent funded labelled at adoption or today; Accounting's 1099 card links to the Tax worksheet's 1099s when it is on"
+  since: "0.55"
+  match: ["^unit:ledger/tests/test_finance_quickfix.py::test_(accounting_1099_card|percent_funded)"]
+- feature: "System status provider tests: one line of small marks (newest 12 on phones, 24 on desktop), each with its time and result, a screen-reader summary and a short text summary"
+  since: "0.55"
+  match: ["^unit:core/tests/test_provider_checks.py::test_(history_summary|system_status_draws)"]

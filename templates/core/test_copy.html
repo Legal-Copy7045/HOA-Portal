@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Test box · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'server_tasks' %}">Server tasks</a> / Test box</div>
+  <div class="page-head"><div><h1>Test box</h1>
+    <p class="subtitle">{% if test %}This is the test box. It runs on a masked copy of production: every person is fictional, email goes to the test inbox and nothing is charged (decision D132).{% else %}Releases are tried on a test box that runs on a masked copy of this portal: every person fictional, no keys, tokens or sign-in factors, amounts and states kept (decision D132).{% endif %}</p></div></div>
+
+  <section class="card" id="test-box-keys" data-testid="test-box-keys"><h2>Keys</h2>
+    <p class="small muted">Public keys only: each box keeps its private key on its own server and never sends it anywhere.</p>
+    <dl class="kv">
+      {% if test %}
+      <dt>This test box's public key</dt><dd>{% if state.box_public_key %}<code class="key-text">{{ state.box_public_key }}</code><div class="small muted">Paste it on production: System status, Keys and connections, Test box.</div>{% else %}Not reported yet (the worker publishes it within 10 minutes of start).{% endif %}</dd>
+      <dt>Production's copy-signing key</dt><dd>{% if production_key_set %}Set{% else %}<span class="status tone-warning">Not set</span> Enter it on Keys and connections{% endif %}</dd>
+      {% else %}
+      <dt>Production's copy-signing key</dt><dd>{% if state.production_public_key %}<code class="key-text">{{ state.production_public_key }}</code><div class="small muted">Enter it on the test box's Keys and connections (a public key, not a secret).</div>{% else %}Not reported yet (the worker publishes it within 10 minutes of start).{% endif %}</dd>
+      <dt>The test box's public key</dt><dd>{% if box_key_set %}Set on Keys and connections{% else %}<span class="status tone-warning">Not set</span> <a href="{% url 'keys_connections' %}">Keys and connections</a>, Test box{% endif %}</dd>
+      <dt>Last copy sent</dt><dd>{% if state.last_sent_at %}{{ state.last_sent_at|date:"M j, Y g:i A" }} (backup of {{ state.last_sent_stamp }}){% else %}Never{% endif %}</dd>
+      {% endif %}
+    </dl></section>
+
+  {% if test %}
+  <section class="card" id="refresh"><h2>Refresh from production copy</h2>
+    <p>{% if state.loaded_at %}Loaded {{ state.loaded_at|date:"M j, Y g:i A" }}: production's backup of {{ state.loaded_stamp }}{% if state.loaded_release %}, release {{ state.loaded_release }}{% endif %}.{% else %}No production copy loaded yet.{% endif %}</p>
+    <div class="alert warning" role="note">{% icon "alert" %}<span>{{ spec.effect }}</span></div>
+    {% if problem %}<p class="small"><span class="status tone-warning">Not ready</span> {{ problem }}</p>{% endif %}
+    {% if can_run %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="refresh">
+      <label for="refresh-confirm">Type {{ spec.word }} to confirm</label>
+      <div class="inline-form"><input id="refresh-confirm" name="confirm" autocomplete="off" spellcheck="false" maxlength="20" required>
+      <button type="submit" class="danger"{% if problem or current %} disabled{% endif %}>Refresh now</button></div>
+      <p class="small muted">{% if fresh %}Your passkey or authenticator check is fresh.{% else %}You confirm with your passkey or authenticator app first.{% endif %}</p>
+    </form>{% endif %}
+  </section>
+  {% else %}
+  <section class="card" id="send"><h2>Send a masked copy to test</h2>
+    <div class="alert info" role="note">{% icon "info" %}<span>{{ spec.effect }}</span></div>
+    {% if problem %}<p class="small"><span class="status tone-warning">Not ready</span> {{ problem }}</p>{% endif %}
+    {% if waiting %}
+      {% for w in waiting %}<p data-testid="test-copy-waiting"><strong>Waiting for a board member:</strong> asked {{ w.row.task.requested_at|timesince }} ago. <a href="{% url 'host_task_detail' w.row.task.pk %}">{% if w.can_decide %}Approve or refuse it{% else %}Open the request{% endif %}</a></p>{% endfor %}
+      <p class="small muted">A board member who did not ask approves it with their passkey or authenticator app; it lapses after 48 hours. The person who asked can cancel it there.</p>
+    {% elif can_run %}
+      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="request">
+        <label for="send-confirm">Type {{ spec.word }} to confirm</label>
+        <div class="inline-form"><input id="send-confirm" name="confirm" autocomplete="off" spellcheck="false" maxlength="20" required>
+        <button type="submit"{% if problem %} disabled{% endif %}>Ask for a masked copy</button></div>
+      </form>
+      <p class="small muted">A board member other than you approves it. Both of you confirm with a passkey or authenticator app{% if fresh %} (yours is fresh){% endif %}.</p>
+    {% else %}<p class="muted">Nothing is waiting. A sysadmin asks for a copy; a board member who did not ask approves it.</p>{% endif %}
+  </section>
+  {% endif %}
+
+  <section class="card" id="runs"><h2>History</h2>
+    {% if runs %}<ul class="list">{% for r in runs %}<li><div class="grow"><div class="title">{{ r.label }} · {% status r.task.state r.task.get_state_display %}</div>
+      <div class="small muted">{{ r.task.requested_at|date:"M j, Y g:i A" }}{% if r.summary %} · {{ r.summary }}{% endif %}</div>
+      {% if r.tail %}<details><summary>Last lines of output</summary><pre class="small task-output">{{ r.tail }}</pre></details>{% endif %}</div></li>{% endfor %}</ul>
+    {% else %}<p class="muted">Nothing has run yet.</p>{% endif %}
+  </section>
+{% endblock %}

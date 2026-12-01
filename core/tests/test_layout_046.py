@@ -89,14 +89,13 @@ def test_the_current_pages_section_is_the_one_open(rf, w):
     ]
     nav = _nav(rf, w["board"], reverse("my_account"), mode="home")
     opened = [s["title"] for s in nav["sections"] if s["title"] and s["open"]]
-    assert "Pay and account" in opened  # Homeowner Mode draws and opens what an owner sees
+    assert "My home" in opened  # Homeowner Mode draws and opens what an owner sees
 
 
 def test_owner_sections_are_unchanged(rf, w):
     nav = _nav(rf, w["owner"])
     # The owner's groups (D144): every one open but More.
     assert {s["title"]: s["open"] for s in nav["sections"] if s["title"]} == {
-        "Pay and account": True,
         "My home": True,
         "Votes and meetings": True,
         "Documents": True,
@@ -425,7 +424,10 @@ def test_a_homes_ledger_pages_its_entries_and_keeps_the_actions(client, w):
     url = reverse("lot_ledger", args=[lot.pk])
     page1 = _html(client, w["manager"], url)
     assert page1.count('name="entry"') >= LEDGER_PAGE_SIZE  # each row keeps Reverse
-    assert f"(newest first; {LEDGER_PAGE_SIZE + 5}; 1\u2013{LEDGER_PAGE_SIZE} shown)" in page1
+    assert (
+        f"(newest first, with the balance after each; {LEDGER_PAGE_SIZE + 5}; "
+        f"1\u2013{LEDGER_PAGE_SIZE} shown)" in page1
+    )
     # Newest first (review BUG-002, 0.46.0): today's payment ($1.00) opens the
     # page, the oldest ($1.29, 29 days ago) is on the last page.
     assert "1.00" in page1 and "1.29" not in page1

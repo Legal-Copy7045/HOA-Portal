@@ -54,7 +54,7 @@ from community.rules import (
     rule,
     rule_with_citation,
 )
-from core import conflicts, pdf
+from core import conflicts, pdf, setup_mode
 from core.policy import SYSTEM, can, require, roles_for
 from core.scoping import system_access
 from core.text import single_line
@@ -787,6 +787,25 @@ def _refuse_own(actor, item, action, request):
         )
 
 
+def has_login(person) -> bool:
+    """A portal login that can sign: active, with a passkey or authenticator
+    app (setup mode's written consents, owner 2026-11-30)."""
+    from accounts.auth import has_strong_authenticator
+
+    user = person.user if person.user_id else None
+    return bool(user is not None and user.is_active and has_strong_authenticator(user))
+
+
+def setup_note(decision) -> str:
+    """The setup-mode note on a consent's citation and minutes, or ""."""
+    if not decision.setup_seated:
+        return ""
+    return (
+        "in initial setup mode on a test system by the board members with portal logins "
+        f"({len(decision.eligible)} of {decision.setup_seated} seated)"
+    )
+
+
 def voters(item) -> tuple[list[Person], list[Person]]:
     """(eligible, excluded): serving board members, and those whose own
     matter it is (they abstain and are left out of the count)."""
@@ -917,6 +936,21 @@ def _send_consent(item, text, actor, request):
     eligible, excluded = voters(item)
     if not eligible:
         raise AgendaError("No serving board member can vote on this item.")
+    setup_seated = 0
+    if setup_mode.on() and setup_mode.reentry_allowed():
+        # Initial setup mode on a test system only (owner, 2026-11-30: "just
+        # for testing purposes"; the same test as re-entering setup mode:
+        # demo data allowed, never production): only the board members who
+        # have a portal login with a second factor sign; the list is fixed
+        # now, so someone signing up later or setup mode ending changes
+        # nothing for this consent. On production every seated member signs.
+        setup_seated = len(eligible) + len(excluded)
+        eligible = [p for p in eligible if has_login(p)]
+        if not eligible:
+            raise AgendaError(
+                "No board member who may vote on this has a portal login yet: invite one, "
+                "or put it on a meeting's agenda."
+            )
     days = int(rule("board.consent_days") or 7)
     with transaction.atomic():
         AgendaItem.objects.unscoped("lock").select_for_update().filter(pk=item.pk).first()
@@ -931,6 +965,7 @@ def _send_consent(item, text, actor, request):
             closes_at=timezone.now() + datetime.timedelta(days=days),
             eligible=[p.pk for p in eligible],
             excluded=[p.pk for p in excluded],
+            setup_seated=setup_seated,
             documents=_doc_hashes(item),
             sent_by=actor,
         )
@@ -943,7 +978,16 @@ def _send_consent(item, text, actor, request):
             actor=actor,
             request=request,
             target=item,
-            metadata={"item_id": item.pk, "path": "consent", "rule": mode},
+            metadata={
+                "item_id": item.pk,
+                "path": "consent",
+                "rule": mode,
+                **(
+                    {"setup_mode": True, "signers": len(eligible), "seated": setup_seated}
+                    if setup_seated
+                    else {}
+                ),
+            },
         )
         from comms.notify import send_now
 
@@ -1001,6 +1045,112 @@ def _send_to_meeting(item, text, meeting, actor, request):
         )
     item.meeting = meeting
     return meeting
+
+
+SENDABLE_STATES = (AgendaState.PROPOSED, AgendaState.FAILED, AgendaState.LAPSED)
+
+
+def waiting_for_a_meeting(user) -> list:
+    """Items the board can put on a meeting now (owner 2026-11-30, Board
+    agenda: schedule a meeting and pick its items): open, not on a meeting,
+    not sent for written consent or decided."""
+    if not can(user, "agenda.view"):
+        return []
+    return list(
+        AgendaItem.objects.for_user(user)
+        .filter(state__in=SENDABLE_STATES, meeting__isnull=True)
+        .order_by("due_on", "pk")
+    )
+
+
+def executive_allowed(item) -> bool:
+    """Whether the item may go on an executive session (a private item whose
+    kind the governing rule does not keep for an open meeting)."""
+    return MeetingKind.EXECUTIVE in meeting_kinds_for(item)
+
+
+def _check_for_meeting(item, meeting, actor, request) -> None:
+    """Every refusal ``send`` to a meeting would give, before anything is
+    saved or anyone emailed, so a batch is all or nothing."""
+    if item.state not in SENDABLE_STATES:
+        raise AgendaError(f"\u201c{item.title}\u201d has already been sent or decided.")
+    _refuse_own(actor, item, "send", request)
+    try:
+        refuse_public_on_executive(item.private, meeting)
+        refuse_closed_meeting(item.kind, meeting)
+    except AgendaError as exc:
+        raise AgendaError(f"\u201c{item.title}\u201d: {exc}") from exc
+    source = agenda_sources.source_for(item)
+    obj = agenda_sources.source_object(item)
+    if source is not None and obj is not None:
+        reason = source.blocked(obj)
+        if reason:
+            raise AgendaError(f"\u201c{item.title}\u201d: {reason}")
+
+
+def send_many_to_meeting(item_ids, meeting, *, actor, request=None) -> list:
+    """Put several waiting items on one meeting, each exactly as ``send``
+    does one (same checks, same audit events); every item is checked first,
+    so one refusal puts none of them on. Board only."""
+    require(actor, "agenda.send")
+    if meeting.kind not in (MeetingKind.BOARD, MeetingKind.EXECUTIVE):
+        raise AgendaError("Choose a board meeting.")
+    _check_meeting_open(meeting)
+    if timezone.now() >= meeting.starts_at:
+        raise AgendaError("This meeting has already started: add items to it one at a time.")
+    ids = sorted({int(i) for i in item_ids})
+    if not ids:
+        raise AgendaError("Tick at least one item to put on the meeting.")
+    items = list(AgendaItem.objects.for_user(actor).filter(pk__in=ids).order_by("due_on", "pk"))
+    if len(items) != len(ids):
+        raise AgendaError("One of the ticked items is not on the board agenda.")
+    for item in items:
+        _check_for_meeting(item, meeting, actor, request)
+    with transaction.atomic():
+        for item in items:
+            send(item, path=DecisionPath.MEETING, meeting=meeting, actor=actor, request=request)
+    return items
+
+
+def schedule_with_items(
+    *, meeting_data: dict, item_ids, send_notice: bool = False, actor, request=None
+):
+    """Schedule a board meeting from the Board agenda and put the chosen
+    waiting items on it, in one go (owner 2026-11-30). The meeting is made by
+    ``governance.services.create_meeting`` (calendar, audit) and each item put
+    on it by ``send``; all or nothing. With ``send_notice`` the owners'
+    notice goes out once everything is saved (``services.send_notice``).
+    Returns (meeting, items, notice result or None)."""
+    from governance import services as gov
+
+    require(actor, "agenda.send")
+    require(actor, "meeting.manage")
+    kind = meeting_data.get("kind")
+    if kind not in (MeetingKind.BOARD, MeetingKind.EXECUTIVE):
+        raise AgendaError("Choose a board meeting or an executive session.")
+    starts_at = meeting_data.get("starts_at")
+    if starts_at is None or starts_at <= timezone.now():
+        raise AgendaError("Choose a date and time still ahead.")
+    ids = sorted({int(i) for i in item_ids})
+    items = list(AgendaItem.objects.for_user(actor).filter(pk__in=ids))
+    if len(items) != len(ids):
+        raise AgendaError("One of the ticked items is not on the board agenda.")
+    # Check every item against the meeting as it will be, before anything is
+    # saved or any owner emailed.
+    probe = Meeting(kind=kind, starts_at=starts_at, status=MeetingStatus.SCHEDULED)
+    for item in items:
+        _check_for_meeting(item, probe, actor, request)
+    with transaction.atomic():
+        try:
+            meeting = gov.create_meeting(actor=actor, request=request, **meeting_data)
+        except gov.GovernanceError as exc:
+            raise AgendaError(str(exc)) from exc
+        for item in items:
+            send(item, path=DecisionPath.MEETING, meeting=meeting, actor=actor, request=request)
+    notice = None
+    if send_notice and kind == MeetingKind.BOARD:
+        notice = gov.send_notice(meeting, actor=actor, request=request)
+    return meeting, items, notice
 
 
 def remove_from_meeting(item, *, actor, request=None):
@@ -1080,6 +1230,7 @@ def tally(decision) -> dict:
         "absent": count["absent"],
         "excluded": len(decision.excluded),
         "eligible": len(decision.eligible),
+        "setup_note": setup_note(decision),
     }
 
 
@@ -1292,8 +1443,28 @@ def _close(decision, outcome, how, actor, request) -> None:
         actor=_user(actor),
         request=request,
         target=item,
-        metadata={"decision_id": decision.pk, "outcome": outcome, "how": how},
+        metadata={
+            "decision_id": decision.pk,
+            "outcome": outcome,
+            "how": how,
+            **(
+                {
+                    "setup_mode": True,
+                    "signers": len(decision.eligible),
+                    "seated": decision.setup_seated,
+                }
+                if decision.setup_seated
+                else {}
+            ),
+        },
     )
+    if decision.setup_seated and outcome == DecisionOutcome.ADOPTED:
+        # Told to the whole board, as setup mode tells it of approvals alone.
+        setup_mode.tell_board(
+            "A board decision was made in initial setup mode",
+            f"A written consent was adopted {setup_note(decision)}. Board members without "
+            "a portal login were not asked.",
+        )
     if outcome == DecisionOutcome.ADOPTED:
         label = f"Resolution {resolution.number}" if resolution else executive_number
         _set_state(item, AgendaState.ADOPTED, f"Adopted, {label}", resolution=resolution)
@@ -1323,6 +1494,9 @@ def _close(decision, outcome, how, actor, request) -> None:
 def _citation(decision) -> str:
     if decision.path == DecisionPath.CONSENT:
         word = "Majority" if decision.rule == MAJORITY else "Unanimous"
+        note = setup_note(decision)
+        if note:
+            return f"{word} written consent of the board {note} ({decision.rule_citation})"[:200]
         return f"{word} written consent of the board ({decision.rule_citation})"[:200]
     when = timezone.localtime(decision.meeting.starts_at)
     return f"Board meeting of {when:%B} {when.day}, {when.year}"

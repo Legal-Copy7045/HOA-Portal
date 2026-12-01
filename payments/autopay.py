@@ -294,17 +294,21 @@ def _customer(account, livemode: bool) -> str:
     return customer_id
 
 
-def _monthly_cents() -> int:
-    from community.rules import rule
+def _monthly_cents(period: str = "") -> int:
+    """The monthly assessment in effect for ``period`` ("YYYY-MM"; this
+    month when blank), from the effective-dated schedule (D149)."""
+    from ledger.services import dues_amount_for_period
 
-    return rule("dues.monthly_cents") or 0
+    return dues_amount_for_period(period or _period(_today()))
 
 
-def yearly_cents() -> int:
-    """A year of dues as annual automatic payments name it: twelve times the
-    monthly assessment (before any credit). The one-time payment's limit
-    uses the same figure (owner, 2026-11-29)."""
-    return _monthly_cents() * ANNUAL_MONTHS
+def yearly_cents(first: str = "") -> int:
+    """A year of dues as annual automatic payments name it: the next twelve
+    months' assessments from ``first`` (this month when blank), each at the
+    amount in effect for its month (before any credit). The one-time
+    payment's limit uses the same figure (owner, 2026-11-29)."""
+    first = first or _period(_today())
+    return sum(_monthly_cents(p) for p in periods_between(first, _add(first, ANNUAL_MONTHS - 1)))
 
 
 def _day_text(day: int) -> str:
@@ -320,7 +324,12 @@ def authorization_text(schedule: str, annual_month: int | None, method_type: str
     from community.terms import term_text
 
     if schedule == ANNUAL:
-        amount = yearly_cents()
+        first = ""
+        if annual_month:
+            today = _today()
+            year = today.year if annual_month >= today.month else today.year + 1
+            first = f"{year:04d}-{annual_month:02d}"
+        amount = yearly_cents(first)
         text = term_text(
             f"{format_cents(amount)} once a year in "
             f"{month_name(annual_month)} (on the {_day_text(_due_day())}), for the next "
@@ -332,6 +341,12 @@ def authorization_text(schedule: str, annual_month: int | None, method_type: str
             f"{format_cents(amount)} each month on the {_day_text(_due_day())}, for "
             "that month's {term}, less any credit on the account"
         )
+        # A change the board already scheduled is named with its month (D149).
+        from ledger.services import dues_next_change
+
+        change = dues_next_change()
+        if change:
+            text += f" ({format_cents(change['amount_cents'])} from {change['month']:%B %Y})"
     if method_type != AutopayType.BANK and fees.surcharge_bp():
         extra = fees.surcharge(amount, fees.CREDIT)
         text += (
@@ -993,7 +1008,6 @@ def annual_amount(lot_id: int, account_id: int, first: str, through: str = "") -
 
     periods = periods_between(first, through or _add(first, ANNUAL_MONTHS - 1))
     held = _monthly_held(account_id)
-    monthly = _monthly_cents()
     posted: dict[str, int] = {}
     views = []
     for view in allocation.charges(lot_id, open_only=False, account=account_id):
@@ -1006,7 +1020,7 @@ def annual_amount(lot_id: int, account_id: int, first: str, through: str = "") -
         posted[entry.period] = posted.get(entry.period, 0) + open_
         if open_ > 0:
             views.append(view)
-    need = sum(0 if p in held else posted.get(p, monthly) for p in periods)
+    need = sum(0 if p in held else posted.get(p, _monthly_cents(p)) for p in periods)
     credit = allocation.unapplied_credit(lot_id, account=account_id)
     views.sort(key=lambda v: (v.entry.period, v.entry.pk))
     return views, max(need - max(credit, 0), 0)
@@ -1790,7 +1804,7 @@ def _next_monthly(account, st: State) -> tuple[datetime.date, int, int] | None:
             view is not None or _posted(account, period)  # posted and already paid or covered
         )
         if not posted:
-            base = _monthly_after_credit(account, _monthly_cents())
+            base = _monthly_after_credit(account, _monthly_cents(period))
         if view is not None or not posted:
             when = max(due_on, today)
             return when, base, fees.surcharge(base, _surcharge_method(st.method))
@@ -1799,7 +1813,7 @@ def _next_monthly(account, st: State) -> tuple[datetime.date, int, int] | None:
         when = datetime.date(year, month, due_day)
         if covered_by_annual(account.pk, _period(when), st):
             continue
-        base = _monthly_after_credit(account, _monthly_cents())
+        base = _monthly_after_credit(account, _monthly_cents(_period(when)))
         return when, base, fees.surcharge(base, _surcharge_method(st.method))
     return None
 
@@ -1853,10 +1867,15 @@ def prepaid_through(account) -> datetime.date | None:
         year, month = _shift(today.year, today.month, -1)
     else:
         year, month = (int(x) for x in latest.split("-"))
-    monthly = _monthly_cents()
     credit = allocation.unapplied_credit(account.lot_id, account=account.pk)
-    if monthly > 0 and credit > 0:
-        year, month = _shift(year, month, credit // monthly)
+    # Whole months of credit, each at the amount in effect for it (D149).
+    for _ in range(120):
+        nxt = _shift(year, month, 1)
+        monthly = _monthly_cents("{:04d}-{:02d}".format(*nxt))
+        if monthly <= 0 or credit < monthly:
+            break
+        credit -= monthly
+        year, month = nxt
     last = datetime.date(year, month, 1)
     if last < today.replace(day=1):
         return None

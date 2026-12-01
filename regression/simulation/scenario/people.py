@@ -14,6 +14,7 @@ import datetime
 from django.utils import timezone
 
 from core.scoping import system_access
+from operations.demo_files import attach_sample_invoice
 from regression.simulation.scenario import setup
 from regression.simulation.scenario.money import SKIP, _lot, _receipt, due_now
 
@@ -1229,6 +1230,7 @@ def _probe_manager(sc):
                 category=setup._cats()["5800"],
                 actor=sc.world.manager,
             )
+            attach_sample_invoice(inv, sc.world.manager)
             ops.INVOICE.apply(inv, "submit", actor=sc.world.manager)
         ops.approve(inv, note="Manager approving (must be refused)", actor=sc.world.manager)
 

@@ -326,3 +326,26 @@ def test_new_services_are_on_the_setup_wizard():
 
     for key in ("offsite_backup", "file_store_r2", "sms", "push", "payments_live"):
         assert key in setup.KEY_SERVICES["server"]
+
+
+def test_on_the_test_box_the_bucket_key_must_not_reach_backups(settings):
+    # EXP-003 (0.55.0 full check): the test box's key is limited to test-copies/.
+    from botocore.exceptions import ClientError
+
+    settings.ENVIRONMENT = "test"
+    wide = mock.Mock()
+    result = credential_checks.test_box_reach_problem(wide, "b")
+    assert result is not None and "test-copies/" in result.words
+    assert wide.list_objects_v2.call_args.kwargs["Prefix"] == offsite.PREFIX
+    narrow = mock.Mock()
+    narrow.list_objects_v2.side_effect = ClientError(
+        {"Error": {"Code": "AccessDenied"}}, "ListObjectsV2"
+    )
+    assert credential_checks.test_box_reach_problem(narrow, "b") is None
+    # The connection test's probe stays inside test-copies/ there.
+    client = mock.Mock()
+    client.get_object.return_value = {"Body": mock.Mock(read=lambda: credential_checks.PROBE_BODY)}
+    assert credential_checks._bucket_round_trip(client, "b") is None
+    assert client.put_object.call_args.kwargs["Key"].startswith("test-copies/connection-test/")
+    settings.ENVIRONMENT = "production"
+    assert credential_checks.test_box_reach_problem(wide, "b") is None

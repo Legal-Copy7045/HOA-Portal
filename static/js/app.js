@@ -8,10 +8,10 @@
   if (goNow && /^https:\/\/checkout\.stripe\.com\//.test(goNow.href)) {
     window.location.assign(goNow.href);
   }
-  // Homeowner / Board Mode switch (D116): a radio group; the arrow keys move
-  // the choice (the form then submits, which reloads in the new mode).
-  var modeSwitch = document.querySelector("[data-mode-switch]");
-  if (modeSwitch) {
+  // Board / Owner switch (D116): a radio group; the arrow keys move the
+  // choice (the form then submits, which reloads in the new mode). The
+  // sidebar and the phone's top bar each have one (only one is shown).
+  Array.prototype.forEach.call(document.querySelectorAll("[data-mode-switch]"), function (modeSwitch) {
     modeSwitch.addEventListener("keydown", function (event) {
       var keys = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
       if (!(event.key in keys)) { return; }
@@ -21,7 +21,7 @@
       event.preventDefault();
       radios[(at + keys[event.key] + radios.length) % radios.length].click();
     });
-  }
+  });
   var shell = document.querySelector(".shell");
   var sidebar = document.getElementById("sidebar");
   var button = document.querySelector("[data-nav-toggle]");
@@ -498,5 +498,44 @@ portalButtonConfirm();
     }
     box.addEventListener("change", sync);
     sync();
+  });
+})();
+
+// Finance review U4: ticked amounts added up as you tick.
+//   <div data-tick-sum> holds checkboxes with data-cents, a [data-tick-total]
+//   that reads "N ticked, $X" and a <button data-tick-all> that ticks or
+//   unticks them all.
+(function () {
+  "use strict";
+  function money(cents) {
+    var sign = cents < 0 ? "-" : "";
+    cents = Math.abs(cents);
+    var dollars = Math.floor(cents / 100).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    var rest = cents % 100;
+    return sign + "$" + dollars + "." + (rest < 10 ? "0" : "") + rest;
+  }
+  Array.prototype.forEach.call(document.querySelectorAll("[data-tick-sum]"), function (box) {
+    var boxes = box.querySelectorAll("input[type=checkbox][data-cents]");
+    var out = box.querySelector("[data-tick-total]");
+    var all = box.querySelector("[data-tick-all]");
+    function update() {
+      var n = 0, sum = 0;
+      Array.prototype.forEach.call(boxes, function (b) {
+        if (b.checked) { n += 1; sum += parseInt(b.getAttribute("data-cents"), 10) || 0; }
+      });
+      if (out) out.textContent = n + " ticked, " + money(sum);
+      if (all) all.textContent = n === boxes.length ? "Untick all" : "Select all";
+    }
+    if (all) {
+      all.hidden = false;
+      all.addEventListener("click", function (e) {
+        e.preventDefault();
+        var tick = box.querySelectorAll("input[type=checkbox][data-cents]:checked").length !== boxes.length;
+        Array.prototype.forEach.call(boxes, function (b) { b.checked = tick; });
+        update();
+      });
+    }
+    box.addEventListener("change", update);
+    update();
   });
 })();

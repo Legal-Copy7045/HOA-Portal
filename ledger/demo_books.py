@@ -50,9 +50,15 @@ def seed(today: datetime.date | None = None) -> dict:
             return {"skipped": True}
         # The operating account is fed by a fictional SimpleFIN Bridge account
         # (D123); the reserve account by statement files.
-        from ledger.bankfeeds.models import BankFeedFetch, SimpleFINAccount
+        from ledger.bankfeeds.models import BankFeedFetch, FeedConnection, SimpleFINAccount
 
+        demo_feed, _ = FeedConnection.objects.get_or_create(
+            credential="simplefin",
+            removed_at=None,
+            defaults={"name": "SimpleFIN (demo)", "provider": "simplefin"},
+        )
         SimpleFINAccount.objects.get_or_create(
+            feed=demo_feed,
             external_id="DEMO-ACT-operating",
             defaults={
                 "name": "Operating checking (demo)",
@@ -63,6 +69,7 @@ def seed(today: datetime.date | None = None) -> dict:
         )
         op = BankConnection.objects.create(
             provider="simplefin",
+            feed=demo_feed,
             display_name="Operating checking (demo)",
             institution_name="Example Community Bank",
             account_last_four="0101",
@@ -70,7 +77,7 @@ def seed(today: datetime.date | None = None) -> dict:
             last_synced_at=timezone.now(),
             created_by=board_user,
         )
-        BankFeedFetch.objects.create(kind="sync", ok=True, accounts=1, code="")
+        BankFeedFetch.objects.create(kind="sync", ok=True, accounts=1, code="", feed=demo_feed)
         rs = BankConnection.objects.create(
             provider="file",
             display_name="Reserve savings (demo)",

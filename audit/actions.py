@@ -170,11 +170,49 @@ _SPECS = [
     # invitations (step 6)
     _spec("person.login_linked", "Login linked to a person", "person_id", "user_id"),
     # setup_again: a new setup link for a login that never enrolled (D59).
-    _spec("invite.created", "Invitation created", "person_id", "setup_again"),
-    _spec("invite.resent", "Invitation re-sent", "person_id"),
+    _spec("invite.created", "Invitation created", "person_id", "setup_again", "channel"),
+    _spec("invite.resent", "Invitation re-sent", "person_id", "reminder"),
     _spec("invite.revoked", "Invitation revoked", "person_id"),
-    _spec("invite.sent", "Invitation email sent", "person_id", "send_count"),
-    _spec("invite.accepted", "Invitation accepted", "person_id", "setup_again"),
+    _spec("invite.sent", "Invitation email sent", "person_id", "send_count", "reminder"),
+    _spec(
+        "invite.accepted",
+        "Invitation accepted",
+        "person_id",
+        "setup_again",
+        "channel",
+        "printed_by",
+    ),
+    # Roll-out (0.55): ids and counts only, never a name, address or code.
+    _spec("invite.opened", "Invitation link or code first opened", "person_id", "channel"),
+    _spec(
+        "invite.batch_sent",
+        "Roll-out batch of invitations or reminders",
+        "count",
+        "skipped",
+        "capped",
+        "reminder",
+    ),
+    _spec(
+        "invite.letters_printed",
+        "Printed invitation letters made",
+        "count",
+        "skipped",
+        "person_ids",
+    ),
+    _spec("invite.letters_mailed", "Printed invitation letters recorded as mailed", "count"),
+    _spec(
+        "invite.code_refused",
+        "Sign-up code or email check refused",
+        "reason",
+    ),
+    _spec("invite.email_code_sent", "Sign-up email check code sent", "person_id"),
+    _spec("invite.rollout_nudge", "Roll-out reminder to the board", "count", "days"),
+    _spec(
+        "person.email_set_at_signup",
+        "Email set by the owner while signing up from a printed letter",
+        "person_id",
+        "replaced",
+    ),
     # two-person flows (step 7)
     _spec("role.sysadmin_nominated", "Sysadmin nominated", "person_id"),
     _spec("role.sysadmin_approved", "Sysadmin nomination approved", "person_id"),
@@ -205,7 +243,10 @@ _SPECS = [
         "mailing",
     ),
     _spec("export.own_data", "Downloaded own data"),
-    _spec("preview.owner_started", "Preview as owner started", "lot_id"),
+    _spec("preview.owner_started", "Preview as owner started", "lot_id", "person_id"),
+    # View as a person (owner 2026-11-30): the person's id only, never a name.
+    _spec("preview.person_started", "View as a person started", "person_id"),
+    _spec("preview.person_stopped", "View as a person ended", "person_id"),
     # Demo mode (D97): the actor is the real user; ids and persona keys only.
     _spec(
         "demo.switched",
@@ -264,7 +305,9 @@ _SPECS = [
     _spec("register.file_rescanned", "Register file checked again", "scan"),
     _spec("register.file_downloaded", "Register file downloaded", "kind"),
     _spec("register.file_removed", "Register file removed", "reason"),
-    _spec("contract.entered", "Contract entered", "amount_cap_cents", "schedule"),
+    _spec(
+        "contract.entered", "Contract entered", "amount_cap_cents", "total_cap_cents", "schedule"
+    ),
     _spec("contract.ended", "Contract end date set", "ends_on"),
     _spec(
         "invoice.contract_preapproved",
@@ -319,7 +362,16 @@ _SPECS = [
     ),
     _spec("agenda.item_changed", "Board agenda item changed", "item_id", "private"),
     _spec("agenda.item_withdrawn", "Board agenda item withdrawn", "item_id"),
-    _spec("agenda.sent", "Board agenda item sent for approval", "item_id", "path", "rule"),
+    _spec(
+        "agenda.sent",
+        "Board agenda item sent for approval",
+        "item_id",
+        "path",
+        "rule",
+        "setup_mode",
+        "signers",
+        "seated",
+    ),
     _spec("agenda.moved_to_meeting", "Board agenda item put on a meeting", "item_id", "meeting_id"),
     _spec(
         "agenda.vote_signed",
@@ -338,7 +390,16 @@ _SPECS = [
         "absent",
         "excluded",
     ),
-    _spec("agenda.decided", "Board decision closed", "decision_id", "outcome", "how"),
+    _spec(
+        "agenda.decided",
+        "Board decision closed",
+        "decision_id",
+        "outcome",
+        "how",
+        "setup_mode",
+        "signers",
+        "seated",
+    ),
     _spec("agenda.source_applied", "Board decision applied to its source", "item_id", "ok"),
     _spec("agenda.reordered", "Meeting agenda reordered", "meeting_id"),
     _spec("agenda.minutes_notes_saved", "Minutes notes saved", "meeting_id"),
@@ -374,6 +435,29 @@ _SPECS = [
     _spec("accounting.reconciled", "Bank statement reconciled", "difference_cents"),
     _spec("accounting.1099_exported", "1099 vendor totals exported", "year"),
     _spec("collections.courtesy_sent", "Courtesy payment reminders sent", "count"),
+    # 0.55.0: the collection policy's one-click reminder and the referral
+    # packet; a returned (bounced) check. Ids and counts only.
+    _spec("collections.reminder_sent", "Collection reminder emailed", "lot_id", "count"),
+    _spec("collections.packet_downloaded", "Referral packet downloaded", "case_id"),
+    _spec(
+        "ledger.check_returned",
+        "Check returned by the bank recorded",
+        "lot_id",
+        "payment_id",
+        "reversal_id",
+        "fee_id",
+        "emailed",
+    ),
+    # D155: a collection notice's mailing cost charged to the owner.
+    _spec(
+        "collections.mailing_cost_charged",
+        "Collection notice mailing cost charged",
+        "case_id",
+        "letter_id",
+        "entry_id",
+        "amount_cents",
+        "how",
+    ),
     _spec("system.test_email_sent", "Test email sent", "ok"),
     _spec("system.host_alert", "Host security alert emailed", "kind", "lines", "sent"),
     # Bounced email (D74): counts and ids only, never an address.
@@ -433,7 +517,7 @@ _SPECS = [
     _spec("feature.switched", "Feature switched on or off", "feature", "enabled"),
     _spec("community.letters_changed", "Letter and certificate settings changed"),
     _spec("ledger.letter_template_saved", "Letter wording saved", "kind"),
-    _spec("ledger.notice_generated", "Statement or notice generated", "kind", "lot_id"),
+    _spec("ledger.notice_generated", "Statement or notice generated", "kind", "lot_id", "emailed"),
     _spec("committee.created", "Committee created"),
     _spec("committee.retired", "Committee retired"),
     _spec("committee.reactivated", "Committee reactivated"),
@@ -455,7 +539,7 @@ _SPECS = [
         "has_raster",
     ),
     _spec("branding.logo_removed", "Logo removed (the default is used)"),
-    _spec("preview.owner_stopped", "Preview as owner ended", "lot_id"),
+    _spec("preview.owner_stopped", "Preview as owner ended", "lot_id", "person_id"),
     _spec("announcement.published", "Announcement published", "audience", "urgent"),
     _spec("event.created", "Calendar event created", "audience"),
     _spec("event.cancelled", "Calendar event cancelled"),
@@ -485,6 +569,47 @@ _SPECS = [
     _spec("mailing.printed", "Paper mailing printed", "format", "letters", "pages", "barcode"),
     _spec("mailing.mailed", "Paper mailing marked mailed", "kind", "letters", "homes"),
     _spec("mailing.settings_changed", "Paper mail settings changed", "window", "barcode"),
+    # D155: sent through the print-and-mail service; counts only.
+    _spec(
+        "mailing.service_sent",
+        "Paper mailing sent through the print-and-mail service",
+        "letters",
+        "pieces",
+        "live",
+        "estimated_cents",
+        "invoice_id",
+        "provider",
+        "quoted_cents",
+        "charge_on_accept",
+    ),
+    _spec("mailing.service_checked", "Returned service letter: address checked", "piece_id"),
+    # Owner 2026-11-30: DocuPost's letters settled with its actual costs.
+    _spec(
+        "mailing.service_settled",
+        "DocuPost mailing settled at the cost it charged",
+        "provider",
+        "live",
+        "sandbox",
+        "failed",
+        "actual_cents",
+        "invoice_id",
+        "charged_cents",
+    ),
+    _spec("mailing.service_chosen", "Print-and-mail service chosen", "provider"),
+    # PostGrid's monthly bill against the estimates (owner 2026-11-30).
+    _spec(
+        "mailing.postgrid_trued_up",
+        "PostGrid's monthly bill entered",
+        "month",
+        "bill_cents",
+        "estimated_cents",
+        "difference_cents",
+        "invoice_id",
+        "journal_entry_id",
+    ),
+    _spec(
+        "mailing.postgrid_true_up_reversed", "PostGrid bill entry corrected", "reverses_id", "month"
+    ),
     # USPS tracking (D60): counts only, never a barcode, address or name.
     _spec(
         "usps.polled",
@@ -520,8 +645,32 @@ _SPECS = [
     _spec("category.created", "Expense category created"),
     _spec("work_order.created", "Work order created", "priority"),
     _spec("work_order.vendor_set", "Work order vendor set"),
+    # 0.55 (D150): the vendor's quote and its approval; ids and amounts only.
+    _spec(
+        "work_order.estimate_recorded",
+        "Work order estimate recorded",
+        "estimate_id",
+        "amount_cents",
+    ),
+    _spec(
+        "work_order.estimate_approved",
+        "Work order estimate approved",
+        "estimate_id",
+        "amount_cents",
+    ),
+    _spec(
+        "work_order.sent_to_vendor",
+        "Work order sent to vendor",
+        "work_order_id",
+        "vendor_id",
+        "send_id",
+        "owner_contact_included",
+        "typed_address",
+        "address_hash",
+        "saved_to_vendor",
+    ),
     _spec("invoice.entered", "Invoice entered", "amount_cents"),
-    _spec("invoice.approval_given", "Invoice approval given", "have", "need"),
+    _spec("invoice.approval_given", "Invoice approval given", "have", "need", "warnings"),
     _spec("invoice.payment_recorded", "Invoice payment recorded", "amount_cents", "method"),
     _spec(
         "ledger.assessments_posted", "Monthly assessments posted", "period", "lots", "amount_cents"
@@ -565,7 +714,7 @@ _SPECS = [
         "how",
         "reversal_id",
     ),
-    _spec("ledger.statement_downloaded", "Statement downloaded", "lot_id"),
+    _spec("ledger.statement_downloaded", "Statement downloaded", "lot_id", "period"),
     # D42: one per account and month; counts only, never addresses.
     _spec(
         "ledger.statement_emailed",
@@ -791,7 +940,17 @@ _SPECS = [
     ),
     _spec("reserves.exported", "Reserve plan projection exported (CSV)", "rows", "start_year"),
     # --- Bank feed (bankfeeds): ids and counts only, never descriptions ---
-    _spec("bank_feed.connected", "Bank account connected", "connection_id", "provider"),
+    _spec("bank_feed.connected", "Bank account connected", "connection_id", "provider", "feed_id"),
+    # Bank connections (D148): ids, provider and credential entry only, never a key.
+    _spec(
+        "bank_feed.connection_added",
+        "Bank connection added",
+        "feed_id",
+        "provider",
+        "credential",
+    ),
+    _spec("bank_feed.connection_renamed", "Bank connection renamed", "feed_id"),
+    _spec("bank_feed.connection_removed", "Bank connection removed", "feed_id", "credential"),
     _spec("bank_feed.disconnected", "Bank account disconnected", "connection_id"),
     _spec("bank_feed.synced", "Bank feed synced", "connection_id", "new", "seen"),
     _spec("bank_feed.sync_failed", "Bank feed sync failed", "connection_id", "status"),
@@ -807,7 +966,13 @@ _SPECS = [
         "duplicates",
     ),
     # SimpleFIN and statement import (D123): ids, kinds and counts only.
-    _spec("bank_feed.accounts_listed", "SimpleFIN account list read", "accounts", "bridge_errors"),
+    _spec(
+        "bank_feed.accounts_listed",
+        "Bank connection account list read",
+        "accounts",
+        "bridge_errors",
+        "feed_id",
+    ),
     _spec(
         "bank_feed.import_started",
         "Bank statement uploaded for import",
@@ -1422,6 +1587,27 @@ _SPECS = [
     _spec("esign.standing_changed", "Standing acknowledgement changed", "standing_id", "active"),
     _spec("esign.verified", "Signed document checked", "outcome", "envelope_id"),
     _spec("esign.seal_certificate_saved", "Document seal certificate saved", "change_id", "source"),
+    # The test box and the masked production copy (D132). Ids, stamps and
+    # job names only.
+    _spec(
+        "system.install_refused",
+        "Portal update refused: not run on the test box long enough",
+        "reason",
+        "requested",
+    ),
+    _spec("system.paused_job_run", "Paused scheduled job run by hand on the test box", "job"),
+    _spec("testcopy.loaded", "Masked production copy loaded on the test box", "stamp", "release"),
+    _spec(
+        "testcopy.credentials_kept",
+        "The test box's own Keys and connections put back after a refresh",
+        "services",
+        "values",
+    ),
+    _spec(
+        "testcopy.operator_link",
+        "One-time sysadmin sign-in link made for the test box operator",
+        "person_id",
+    ),
 ]
 
 ACTIONS: dict[str, ActionSpec] = {spec.name: spec for spec in _SPECS}

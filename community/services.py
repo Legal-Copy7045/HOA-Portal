@@ -289,6 +289,7 @@ def transfer_lot(
     new_owners: Sequence[Person],
     transfer_date: datetime.date | None = None,
     ownership_type: str | None = None,
+    contribution: dict | None = None,
     actor,
     request: HttpRequest | None = None,
 ) -> list[Ownership]:
@@ -296,6 +297,12 @@ def transfer_lot(
 
     Previous owners lose access from ``transfer_date`` (today by default, so
     immediately). History stays on the lot.
+
+    A sale (the buyers get a new ownership account) keeps the capital
+    contribution the governing rules set (0.55.0): ``contribution`` says how
+    it is settled (``method``: charge, closing or exempt, with
+    ``check_reference``, ``exemption`` and ``exemption_reason``), in the same
+    transaction (``ledger.services.record_capital_contribution``).
     """
     _authorize(actor, "ownership.manage")
     _refuse_own_account(actor, lot, "transfer", request)
@@ -306,6 +313,33 @@ def transfer_lot(
         raise CommunityError("Each new owner may be listed only once.")
     if ownership_type is None:
         ownership_type = OwnershipType.SOLE if len(new_owners) == 1 else OwnershipType.JOINT
+    with transaction.atomic():
+        created, current, continuing = _transfer(
+            lot, new_owners, transfer_date, ownership_type, actor=actor, request=request
+        )
+        if not continuing and created:
+            from ledger.services import LedgerError, record_capital_contribution
+
+            try:
+                record_capital_contribution(
+                    lot=lot,
+                    account=created[0].account,
+                    seller_account=Account.objects.unscoped("transfer: seller account")
+                    .filter(pk=current[0].account_id)
+                    .first()
+                    if current
+                    else None,
+                    transfer_date=transfer_date,
+                    **(contribution or {}),
+                    actor=actor,
+                    request=request,
+                )
+            except LedgerError as exc:
+                raise CommunityError(str(exc)) from exc
+    return created
+
+
+def _transfer(lot, new_owners, transfer_date, ownership_type, *, actor, request):
     with (
         transaction.atomic(),
         system_access("transfer_lot"),
@@ -343,7 +377,7 @@ def transfer_lot(
                 "new_owner_count": len(created),
             },
         )
-    return created
+    return created, current, continuing
 
 
 # --- Accounts (Milestone 3) -------------------------------------------------------
@@ -1348,6 +1382,29 @@ def link_login(person: Person, user, *, actor, request: HttpRequest | None = Non
     return person
 
 
+def set_email_from_signup(person: Person, email: str, *, request: HttpRequest | None = None):
+    """A printed invitation letter (roll-out, 0.55): the owner confirmed an
+    address of their own with an emailed code while signing up, so it becomes
+    the email on their record. Only for a person with no login yet; called by
+    ``accounts.services.accept_invitation`` inside its transaction. Audited
+    with ids only (never the address)."""
+    with transaction.atomic(), system_access("email from sign-up"):
+        person = Person.objects.select_for_update().get(pk=person.pk)
+        if person.user_id is not None:
+            raise CommunityError("This person already has a login.")
+        had_email = bool(person.email)
+        person.email = email
+        person.save(update_fields=["email"])
+        _audit(
+            "person.email_set_at_signup",
+            actor=None,
+            request=request,
+            target=person,
+            metadata={"person_id": person.pk, "replaced": had_email},
+        )
+    return person
+
+
 # --- Sysadmin: two board members to grant, one to revoke (D4) ------------------
 
 
@@ -1492,7 +1549,12 @@ def set_rule(
     notes: str = "",
     actor,
     request: HttpRequest | None = None,
+    effective_month=None,
 ):
+    """Record a rule's value and citation. The monthly {term} amount
+    (``dues.monthly_cents``) is also scheduled (D149): from
+    ``effective_month`` (the 1st of a month, this month or later; this month
+    when not given), read by ``ledger.services.dues_amount_for``."""
     from community.models import GoverningRule
     from community.rules import REGISTRY, citation_problem, validate_value
 
@@ -1511,6 +1573,23 @@ def set_rule(
         row.value, row.citation, row.notes = value, citation.strip()[:200], notes.strip()
         row.updated_by = _user(actor)
         row.save()
+        if key == "dues.monthly_cents":
+            # Blank or 0 records "no amount" from that month (posting stops).
+            from django.utils import timezone
+
+            from ledger.dues import DuesError
+            from ledger.services import dues_schedule_from_rule
+
+            try:
+                dues_schedule_from_rule(
+                    amount_cents=max(int(value or 0), 0),
+                    citation=row.citation,
+                    effective_month=effective_month or timezone.localdate().replace(day=1),
+                    actor=actor,
+                    request=request,
+                )
+            except DuesError as exc:
+                raise CommunityError(str(exc)) from exc
         _audit(
             "community.rule_changed",
             actor=actor,
@@ -1664,6 +1743,7 @@ def update_my_profile(
     weekly_digest: bool | None = None,
     statement_emails: bool | None = None,
     board_email_mode: str | None = None,
+    statement_paper: bool | None = None,
     request: HttpRequest | None = None,
 ):
     """Anyone with a linked Person edits only their own profile: the
@@ -1683,19 +1763,30 @@ def update_my_profile(
         raise CommunityError("Choose immediately, a daily digest or a weekly digest.")
     if board_email_mode is not None and not has_board_work(user):
         raise CommunityError("Board email choices are for board members and staff.")
-    if weekly_digest is not None or statement_emails is not None or board_email_mode is not None:
+    if (
+        weekly_digest is not None
+        or statement_emails is not None
+        or board_email_mode is not None
+        or statement_paper is not None
+    ):
         # Statement emails and the weekly digest decide what reaches the
         # owner's inbox: locked after an account recovery too (D87).
         with system_access("email choices before the lock check"):
             current = (
                 ContactProfile.objects.filter(person__user=user)
-                .values("weekly_digest", "statement_emails", "board_email_mode")
+                .values("weekly_digest", "statement_emails", "board_email_mode", "statement_paper")
                 .first()
-            ) or {"weekly_digest": False, "statement_emails": True, "board_email_mode": "now"}
+            ) or {
+                "weekly_digest": False,
+                "statement_emails": True,
+                "board_email_mode": "now",
+                "statement_paper": False,
+            }
         if (
             (weekly_digest is not None and weekly_digest != current["weekly_digest"])
             or (statement_emails is not None and statement_emails != current["statement_emails"])
             or (board_email_mode is not None and board_email_mode != current["board_email_mode"])
+            or (statement_paper is not None and statement_paper != current["statement_paper"])
         ):
             _refuse_if_locked(user, "email choices")
 
@@ -1725,6 +1816,8 @@ def update_my_profile(
             profile.statement_emails = statement_emails
         if board_email_mode is not None:
             profile.board_email_mode = board_email_mode
+        if statement_paper is not None:
+            profile.statement_paper = statement_paper
         profile.save()
         _audit(
             "profile.updated",
@@ -2548,6 +2641,65 @@ def paper_mail_letters(groups: list[dict]) -> list[dict]:
     return out
 
 
+def statement_by_post(person, profile) -> bool:
+    """Whether an owner on the deed gets the periodic statement on paper
+    (0.55). The statement email is unchanged: it goes to owners with an
+    active login who did not untick it (ledger.statement_email). Paper goes
+    to an owner who gets no statement email and either has no portal login
+    (never signs in) or chose post for official notices (D44); an owner who
+    gets the email gets paper too only when they ticked "Also mail me a
+    paper statement" on My profile. Never both unless asked."""
+    if profile is not None and profile.statement_paper:
+        return True
+    user = person.user if person.user_id else None
+    has_login = bool(user is not None and user.is_active and user.email)
+    emailed = has_login and (profile is None or profile.statement_emails)
+    if emailed:
+        return False
+    consent = bool(profile is not None and profile.electronic_notice_consent)
+    return not has_login or not consent
+
+
+def paper_statement_groups(lot_ids=None) -> list[dict]:
+    """Who gets a paper statement now: one letter per home and postal
+    address, like paper_mail_groups, for the owners on the deed that
+    ``statement_by_post`` picks (tenants, contacts and former owners never).
+    ``lot_ids`` limits it to those homes. Internal: the caller checks
+    ``mail.print``. Returns dicts with lot, people (ids), names, address."""
+    from community.models import ContactProfile
+
+    with system_access("paper statement recipients"):
+        ownerships = Ownership.objects.active().select_related("person", "person__user", "lot")
+        if lot_ids is not None:
+            ownerships = ownerships.filter(lot_id__in=list(lot_ids))
+        ownerships = list(ownerships.order_by("lot_id", "start_date", "pk"))
+        profiles = {
+            p.person_id: p
+            for p in ContactProfile.objects.filter(person_id__in={o.person_id for o in ownerships})
+        }
+    groups: dict[tuple, dict] = {}
+    seen: set[tuple[int, int]] = set()
+    for own in ownerships:
+        person, lot = own.person, own.lot
+        if (lot.pk, person.pk) in seen:
+            continue
+        seen.add((lot.pk, person.pk))
+        if not statement_by_post(person, profiles.get(person.pk)):
+            continue
+        address, _source = postal_address(person, lot)
+        key = (lot.pk, _address_key(address))
+        group = groups.setdefault(
+            key, {"lot": lot, "people": [], "names": [], "address": address.strip()}
+        )
+        group["people"].append(person.pk)
+        group["names"].append(person.display_name)
+    out = list(groups.values())
+    out.sort(key=lambda g: (g["lot"].sort_key, g["names"]))
+    for g in out:
+        g["owner_names"] = _names(g["names"])
+    return out
+
+
 # --- Letters and resale certificate settings (Milestone 4) ----------------------------
 
 LETTER_FIELDS = ("letterhead", "remit_to", "letter_contact", "letter_signature")
@@ -2558,6 +2710,8 @@ RESALE_TEXT_FIELDS = (
     "resale_reserve_designations",
     "resale_judgments",
     "resale_insurance_company",
+    "resale_code_notices",
+    "resale_leaseholds",
 )
 RESALE_MONEY_FIELDS = ("resale_reserves_cents", "resale_insurance_cents")
 

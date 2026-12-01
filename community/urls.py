@@ -240,6 +240,11 @@ urlpatterns = [
     path("board/", views.board_home, name="board_home"),
     path("board/community/", views.community_settings, name="community_settings"),
     path("board/community/rules/", views.community_rule_save, name="community_rule_save"),
+    path(
+        "board/community/dues-schedule/<int:pk>/cancel/",
+        views.dues_schedule_cancel,
+        name="dues_schedule_cancel",
+    ),
     path("board/community/profile/", views.community_profile_save, name="community_profile_save"),
     path("board/community/areas/", views.common_area_save, name="common_area_save"),
     path("board/approvals/", views.approvals, name="approvals"),

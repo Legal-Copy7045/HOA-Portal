@@ -288,18 +288,43 @@ Only a restricted key (`rk_test_...` or `rk_live_...`) is accepted; a full secre
 
 Costs (confirm on Stripe's pricing page): cards about 2.9% + 30 cents; ACH 0.8% capped at $5; disputes $15; failed ACH $4. The association pays all of them except the credit card surcharge.
 
-### 5.4 Bank feed: SimpleFIN Bridge (D123)
+### 5.4 Add a bank connection (D123, D148)
 
-Read-only: nothing is paid or moved. The portal keeps an account's name and last four digits only.
+Read-only: nothing is paid or moved. The portal keeps an account's name and last four digits only. Several bank connections can be set up at once, for example two SimpleFIN Bridge logins (two banks) and a Stripe financial account. Each is a named **connection** with its own key, and each follows the same rules: **another board member approves** every change of its key within 48 hours (always, at every level; alone only in setup mode), its bank login or Stripe account is **pinned**, and moving the pin needs two board members and a 72-hour wait.
 
-1. Sign up at SimpleFIN Bridge with the association's shared email; connect the association's bank there; create a **Setup Token** (My account → New connection → Setup Token).
-2. Keys and connections → **Bank feed (SimpleFIN Bridge)** → **Setup Token**. **Test** only reads the token (it works once, so the test never uses it). **Test and save** claims it on the server and keeps only the Access URL it returns, sealed. A claimed token whose accounts cannot be listed is not saved.
-3. **Another board member approves** within 48 hours (always, at every level; alone only in setup mode).
-4. The pin is the bank login (the bridge host and a fingerprint of the accounts). Reconnecting the same login is a normal change; another login is a pin move (two board members, 72 hours).
-5. In setup mode only SimpleFIN's demo bridge (`beta-bridge.simplefin.org`) is accepted.
-6. A board member: Features → **Bank feed**; then Finance overview → Bank feed → **SimpleFIN accounts** (asks for your sign-in again) → Read the account list → map each account. See [finance.md](finance.md#bank-feeds-and-statement-imports).
+1. Keys and connections → **Bank connections** → **Add a bank connection**: a name ("Operating bank", "Stripe reserve") and its kind (SimpleFIN Bridge or Stripe financial account). The board is told. You land on the connection's key page.
+2. Enter its key (below for each kind), **Test**, then **Test and save**.
+3. Another board member approves it.
+4. A board member: Features → **Bank feed**; then Finance overview → Bank feed → **Bank connections** (asks for your sign-in again) → for each connection, Read the account list → link each account to an association bank account (each association account has one source: one connection's account, or statement files only). Put a new account in the books with its fund on Bank accounts and funds. See [finance.md](finance.md#bank-feeds-and-statement-imports).
 
-The portal makes at most 4 requests a day (the page says how many are left). Statement files (CSV, Excel, OFX, QFX, PDF) work without SimpleFIN.
+Each connection's card on Keys and connections shows its key (set or not, never the value), the pin, the last test, how many bank accounts it feeds and its health. **Rename or remove**: a connection can be removed only once its key is removed (a board member approves that) and no association account is fed by it; its lines and matches are kept.
+
+An install that had the single SimpleFIN feed keeps it: it is the connection named **SimpleFIN**, with the key already saved. Nothing is typed again.
+
+#### SimpleFIN Bridge
+
+1. Sign up at SimpleFIN Bridge with the association's shared email; connect one bank login there; create a **Setup Token** (My account → New connection → Setup Token). A second bank is a second login and a second connection.
+2. On the connection's key page paste the **Setup Token**. **Test** only reads the token (it works once, so the test never uses it). **Test and save** claims it on the server and keeps only the Access URL it returns, sealed. A claimed token whose accounts cannot be listed is not saved.
+3. The pin is the bank login (the bridge host and a fingerprint of the accounts). Reconnecting the same login is a normal change; another login is a pin move.
+4. In setup mode only SimpleFIN's demo bridge (`beta-bridge.simplefin.org`) is accepted.
+
+The portal makes at most 4 requests a day per SimpleFIN connection (the page says how many are left). Statement files (CSV, Excel, OFX, QFX, PDF) work without any connection.
+
+#### Stripe financial account
+
+Reads a Stripe financial account (Stripe's money management, a storage account holding the association's money) like a bank account: its balance, its posted transactions and whether Stripe reports it eligible for deposit insurance (shown as a note). It may be in the same Stripe account as online payments, but it uses **its own key**, so the payments key is never widened. The portal never moves money with it: it only reads.
+
+1. In the Stripe Dashboard: Developers → API keys → **Create restricted key**, named "HOA portal, bank feed (read only)". Grant **Read** and nothing else on:
+   - **Financial accounts** (money management; v2 Financial Accounts),
+   - **Financial addresses** (the account's bank details; the portal keeps only the bank's name and the last four digits),
+   - **Transactions** (money management; v2 Transactions),
+   - **Account** (to read which Stripe account the key belongs to: the pin).
+   Leave every other right at **None**, above all outbound payments, outbound transfers, payouts, transfers and payment methods: never **Write** anywhere. Stripe's restricted-key guide says only that a `GET` needs **Read** on its resource; it does not list the money management labels, so if one is named differently, grant read on the financial accounts, their addresses and their transactions only. If a read is missing, the key's **View request logs** in the Dashboard (and the portal's test) shows which: Stripe answers that call with a permission error naming the right to add.
+2. On the connection's key page paste the key: `rk_test_...` on the test server (also in setup mode), `rk_live_...` only in production and never in setup mode. A full secret key (`sk_...`) is refused.
+3. **Test** reads the account id (the pin) and lists the financial accounts with their balances; nothing is moved, created or changed.
+4. Another board member approves it. A key for another Stripe account is refused; moving the pin needs two board members and 72 hours.
+
+Only open US-dollar financial accounts are listed. Pending transactions are stored once Stripe posts them.
 
 ### 5.5 Off-site backups (bucket with object lock) and the read-only key (D31, D136, D137)
 
@@ -397,6 +422,8 @@ Real register files never go into the repository.
 
 **Where:** Board Mode → Association → **Homes and owners** → **Sign-ups** view. Use **Invite everyone not yet invited**, then **Remind those who haven't signed up** a few days later. Do this once email works (section 5.2) and the wizard is done, so owners arrive at a finished portal. Invitations go only to the email on the person's record; owners with no email get a printable letter. An invitation grants nothing by itself: it only links a login to an existing person.
 
+For a go-live, use the **Roll-out** (Sign-ups → Roll-out, board only): send invitations in batches of 10 or 20 after previewing the email, under the daily limit set in Community setup → People and access (*Most invitation emails sent in one day*, default 40), and remind those who haven't signed up with one click after *invitations.reminder_days* (default 7). Owners with no email or a bouncing one get a printed letter with a one-time sign-up code and a QR code once the board switches on **Printed invitation letters** (Community setup → Features or People and access); record the letters as mailed after posting them. My items and a Monday board email say how many owners haven't signed up after *invitations.board_nudge_days* (default 14). A sysadmin who is not on the board keeps the plain Invitations page (re-send and cancel) and never sees the roll-out (D9). Before a batch, check that outgoing email works (section 5.2): a failed relay leaves invitations queued, not lost.
+
 ### 6.3 A second board member, a second sysadmin
 
 - **Board seat:** Board Mode → Association → **People** → the person → add a board seat (and an office). The start-up exemption lets the first seat be recorded alone; after that a seat needs a second board member (D66), which setup mode lets you complete alone.
@@ -472,6 +499,22 @@ Shows the logo (a default leaf until you upload one) and the sign-in page pictur
 
 Letter wording and resale certificate facts are on **Letters and certificates** (linked).
 
+### Step 5a. Collections (0.55.0)
+
+The board's adopted collection policy, each with its citation. Nothing has a default: until the first notice's days are recorded, Collections shows no timeline.
+
+| Setting | Default | Notes |
+|---|---|---|
+| Days past due for a reminder email | blank (no reminder step) | An email to owners with a login, one click (or the courtesy email day). |
+| Days past due for the first notice | blank (no timeline) | Turns the timeline on. |
+| Days past due for the second notice | blank | Never sooner than the notice period after the first; blank: as soon as it runs out. |
+| Days past due for the final notice (intent to lien) | blank | As above, after the second notice. |
+| Days past due before referral to counsel | blank | After the final notice's notice period; always the board's decision. |
+| Smallest past-due amount the policy acts on | blank (any) | Below it no step comes due. |
+| Fee for a check the bank returns | blank (no fee) | Charged by "Check returned by the bank" only with a citation. |
+
+The step shows the Act's lien rule (§ 5315, three years) and the Fair Debt Collection Practices Act and Fair Credit Extension Uniformity Act notes; have counsel review the policy and letters.
+
 ### Step 6. Surplus and refunds (feature: Disbursements)
 
 How a year's surplus is returned (68 Pa.C.S. § 5313 applies unless the Declaration says otherwise; confirm with counsel): split in proportion to what each owner paid (default) or equally per home; the credit stays with the home (default) or goes to the account that paid (a seller); whether shares may be paid by check (default no); the disbursement total needing a second approval (preset); and the year-end reserve rules (propose crediting the reserve above the board's minimum to the homes, default yes; the operating cash floor kept back from the sweep; the margin above the minimum before a credit is proposed, default 10%).
@@ -527,7 +570,7 @@ Equal shares per home (yes), the total above which owners must vote and the shar
 | Credit card surcharge (%) | 3% | Credit cards only, at most 3%, shown before the owner pays; bank and debit card payments never carry a fee. Record it with its citation (board resolution). See section 5.3 for the card-network notice before charging a surcharge live. |
 | Automatic payments above this wait for the board's review | preset (Medium: $1,000) | Surcharge included. |
 
-The step's keys card shows whether Stripe, the bank feed and Allow live payments are set up. Keys are entered on Keys and connections (section 5), never here. (The step's introduction still says "a sysadmin puts them on the server"; in this release the sysadmin enters them on Keys and connections.)
+The step's keys card shows whether Stripe, the bank feed and Allow live payments are set up, and a **Bank connections** row listing each bank connection (its kind, whether its key is set, how many accounts it feeds and its health). Several bank connections can be set up at once (section 5.4): each is added and named by a sysadmin on Keys and connections with its own key. Keys are entered on Keys and connections (section 5), never here. (The step's introduction still says "a sysadmin puts them on the server"; in this release the sysadmin enters them on Keys and connections.)
 
 ### Step 14. Statements and notices (features: Push notifications, Urgent text messages)
 
@@ -685,6 +728,17 @@ Each from its own page; sysadmin, fresh check, a typed word and **a board member
 **Where:** Admin → System status → **Check now**, then **Install now** or **Install tonight at 4:00** (the hour is `UPDATE_NIGHTLY_HOUR`, community time). Only release tags are offered (never unreleased code, D90).
 
 Both buttons first open **Review the release notes**: the installed and the new version and the changelog of every release between, newest first, with any "Action needed:" lines in a box at the top. Read them, tick **I've read the release notes for these versions**, then **Install now** or **Install at ... tonight**. The portal restarts at the end (a few seconds down; migrations run by themselves). **Cancel tonight's update** is on System status. You and the sysadmins are emailed the result. If the notes are "not available yet", read them on the GitHub Releases page (linked).
+
+### 8.9 The test box: a masked copy of production (D132)
+
+A **test box** is a second server running the same release on a **masked copy** of this portal: every person, email, phone and street is fictional, typed text is placeholder text, files are placeholders, and no keys, sign-in factors or sessions are copied. Amounts, dates, balances, budgets, the books, votes and every link between records are kept, so you can try a release or a procedure on realistic data. Setting one up is in [docs/disaster-recovery.md](../disaster-recovery.md) ("Test box"): its `.env` has `ENVIRONMENT=test` and `TEST_EMAIL_INBOX`, and the two boxes exchange public keys once.
+
+**Refresh the test box** (two steps, a few minutes each):
+
+1. **On production**, Server tasks → **Test box**: type **SEND** and choose **Ask for a masked copy** (fresh check). It waits for **a board member who did not ask** (they open the request from the link on that page, Server tasks → Waiting for a decision, or My items, and approve with their own check; it lapses after 48 hours). The server then restores the newest backup into a temporary database on production (never the live one), masks it there, **checks the result** (no original name, email, phone or street left anywhere, and no email that is not `@example.invalid` or phone that is not a 555 number), encrypts it to the test box's key, puts it in the backup bucket and deletes the temporary database. If the check finds anything, nothing is sent and the task's result names the table and column (never the value): tell whoever maintains the portal.
+2. **On the test box**, Server tasks → **Test box** → **Refresh from production copy**: type **REFRESH** (fresh check; no second person, it changes nothing live). Everything on the test box is replaced; its own Keys and connections are kept. A one-time sign-in link for **Test operator (test box)**, a sysadmin, arrives in the test inbox: open it and set up a passkey. The copied logins cannot sign in (no password or second factor).
+
+The test box sends email only to its test inbox and texts only to its test number, never charges a card (Stripe test keys only), and reads only the SimpleFIN demo bridge. Scheduled statements and reminders are paused there; **Server tasks → Paused jobs** runs one once when a test needs it.
 
 ---
 

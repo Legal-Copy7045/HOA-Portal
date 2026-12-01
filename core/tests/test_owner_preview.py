@@ -73,3 +73,25 @@ def test_preview_ends_if_the_viewer_loses_the_role(client, w):
         )
     page = client.get(reverse("home"))
     assert b"Preview as owner:" not in page.content
+
+
+def test_preview_says_where_the_owners_pay_panel_would_be(client, w, monkeypatch):
+    # Owner 2026-11-30: in the preview My account showed no way to pay; the
+    # preview cannot pay, so a note stands where Make a payment would be.
+    from ledger import services as ledger_services
+    from ledger import views as ledger_views
+
+    monkeypatch.setattr(ledger_views, "online_payments_enabled", lambda request=None: True)
+    from core.policy import SYSTEM
+
+    ledger_services.post_charge(
+        lot=w["lot"], kind="other_charge", amount_cents=4600, description="Test", actor=SYSTEM
+    )
+    _start(client, w["board"], w["lot"])
+    page = client.get(reverse("my_account")).content.decode()
+    assert 'data-testid="preview-pay-note"' in page
+    client.post(reverse("owner_preview_stop"))
+    client.force_login(w["owner"])
+    assert (
+        'data-testid="preview-pay-note"' not in client.get(reverse("my_account")).content.decode()
+    )

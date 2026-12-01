@@ -6,6 +6,7 @@ from django.urls import reverse
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from compliance import services as compliance
+from operations.demo_files import attach_sample_invoice
 
 pytestmark = pytest.mark.django_db
 
@@ -44,6 +45,7 @@ def test_board_dashboard_lists_invoice_waiting_for_me(client):
         category=ExpenseCategory.objects.create(code="1", name="c"),
         actor=manager,
     )
+    attach_sample_invoice(inv, manager)
     ops.INVOICE.apply(inv, "submit", actor=manager)
     client.force_login(board)
     assert "Needs your approval" in client.get(reverse("home")).content.decode()

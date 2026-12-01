@@ -16,6 +16,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
 
 from core.scoping import system_access
+from operations.demo_files import attach_sample_invoice
 from regression.simulation.scenario import setup
 
 PDF = b"%PDF-1.7\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n"
@@ -489,6 +490,7 @@ def _contract_invoices(sc):
                 contract=c,
                 actor=actor,
             )
+            attach_sample_invoice(inv, actor)
             ops.INVOICE.apply(inv, "submit", actor=actor)
             made += 1
         return f"{made} contract invoice(s)" if made else SKIP
@@ -513,6 +515,7 @@ def _invoice(sc, vendor_name, code, cents, rng):
             description=f"{cats[code].name} (simulation)",
             actor=actor,
         )
+        attach_sample_invoice(inv, actor)
         ops.INVOICE.apply(inv, "submit", actor=actor)
         return f"invoice {amount}"
 
@@ -946,6 +949,7 @@ def _reserve_spend(sc, rng):
             description="Entrance lighting replacement (reserve component, simulation)",
             actor=sc.world.manager,
         )
+        attach_sample_invoice(inv, sc.world.manager)
         ops.INVOICE.apply(inv, "submit", actor=sc.world.manager)
         sc.notes.setdefault("reserve_invoices", set()).add(inv.pk)
         return f"reserve invoice {inv.amount_cents}"

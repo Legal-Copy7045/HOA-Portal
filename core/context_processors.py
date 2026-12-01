@@ -2,10 +2,15 @@ from django.conf import settings
 from django.http import HttpRequest
 
 
-def site(request: HttpRequest) -> dict[str, str]:
+def site(request: HttpRequest) -> dict:
+    from core import environment
     from core.site_name import short_name
 
-    return {"SITE_NAME": settings.SITE_NAME, "SHORT_NAME": short_name()}
+    # The test box (D132): every page, signed in or not, carries the banner.
+    data = {"SITE_NAME": settings.SITE_NAME, "SHORT_NAME": short_name()}
+    if environment.is_test():
+        data["test_environment_banner"] = environment.BANNER_TEXT
+    return data
 
 
 def branding(request):

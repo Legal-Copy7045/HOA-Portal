@@ -416,10 +416,13 @@ def test_owner_summary_shows_only_adopted_figures(client, w):
     _settings(w["board"], starting_balance_cents=2500000)
     _component(w["board"])
     reserve_plan.adopt(actor=w["board"])
-    _settings(w["board"], starting_balance_cents=9900000)  # draft change after adoption
+    _settings(w["board"], starting_balance_cents=9900000)  # a newer typed balance
     client.force_login(w["owner"])
     page = client.get(reverse("owner_budget")).content.decode()
-    assert "$25,000.00" in page and "$99,000.00" not in page
+    # D147: the reserve balance is the one money figure (before the books,
+    # the typed balance, so labelled); the plan's own figures say "at adoption".
+    assert "$99,000.00" in page and "Typed, before the books started" in page
+    assert "at adoption on" in page
 
 
 def test_summary_is_on_budget_and_reserves(client, w):

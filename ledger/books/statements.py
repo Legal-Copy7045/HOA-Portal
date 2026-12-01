@@ -365,8 +365,12 @@ def tax_worksheet(fiscal_year: int, basis: str | None = None) -> dict:
             # assessments, interest on their overdue balances and collection
             # costs recovered. Bank interest (a bank category) is not.
             "special_assess",
+            "capital_contrib",  # the buyer's capital contribution (0.55.0)
             "interest",
             "legal_cost",
+            # A recovery of member charges written off in an earlier year
+            # (0.55.0) is those charges' income, late.
+            "bad_debt_recovered",
         )
         if k in gl
     }
@@ -455,6 +459,7 @@ def statement_set(period: dict, basis: str | None = None) -> dict:
         "official_basis": official,
         "supplementary": basis != official,
         "balance_sheet": balance_sheet(end, basis),
+        "loans": _loans(end),
         "income": income_statement(period["start"], end, basis=basis),
         "income_by_fund": {f: income_statement(period["start"], end, f, basis) for f in FUNDS},
         "year_to_date": income_statement(fy_start, end, basis=basis),
@@ -465,6 +470,14 @@ def statement_set(period: dict, basis: str | None = None) -> dict:
         "annual": annual_accounting(fy, basis) if year else None,
         "tax": tax_worksheet(fy, basis) if year else None,
     }
+
+
+def _loans(as_of: datetime.date) -> list[str]:
+    """The disclosure of loans between funds (0.55): "The reserve fund is
+    owed $X by the operating fund (...)", one line per loan with a balance."""
+    from ledger import interfund
+
+    return [d["text"] for d in interfund.disclosure(as_of)]
 
 
 # --- From the accrual balance sheet to the bank ---------------------------------------------------
@@ -547,6 +560,8 @@ def csv_rows(s: dict) -> list[list[str]]:
             for account, cents in f[key]:
                 rows.append([heading, account, f["label"], _cents(cents)])
         rows.append(["Fund balance", "", f["label"], _cents(f["fund_balance"])])
+    for text in s.get("loans") or []:
+        rows.append(["Loan between funds", safe_cell(text)])
     if s.get("reconciling"):
         rows += [[], ["From the accrual balance sheet to the bank", f"at {p['end']:%Y-%m-%d}"]]
         for f in s["reconciling"]["funds"].values():
@@ -647,12 +662,19 @@ def _row(label: str, *values: str, width: int = 44) -> str:
     return pdf.plain(label)[:width].ljust(width) + "".join(v.rjust(14) for v in values)
 
 
-def pdf_paragraphs(s: dict) -> list[tuple[str, str]]:
+def pdf_paragraphs(
+    s: dict, *, letterhead: bool = True, totals_only: bool = False
+) -> list[tuple[str, str]]:
+    """The statement set as PDF paragraphs. ``letterhead=False`` for a set
+    appended to another document (the meeting packet, the resale
+    certificate: ``ledger.money.statement_paragraphs``); ``totals_only``
+    leaves out the unpaid balances by age (homes owing), for owners and
+    buyers."""
     from community.models import CommunityProfile
 
     p = s["period"]
     out: list[tuple[str, str]] = [
-        *pdf.letterhead(CommunityProfile.get().legal_name),
+        *(pdf.letterhead(CommunityProfile.get().legal_name) if letterhead else []),
         ("heading", f"Financial statements: {p['label']}"),
         ("normal", "Closed" if p["closed"] else "NOT CLOSED: figures may still change."),
         (
@@ -672,6 +694,8 @@ def pdf_paragraphs(s: dict) -> list[tuple[str, str]]:
         out.append(("row", _row("  Fund balance", format_cents(f["fund_balance"]))))
     bs = s["balance_sheet"]
     out.append(("rowhead", _row("All funds", format_cents(bs["total_fund_balance"]))))
+    for text in s.get("loans") or []:
+        out.append(("small", f"Loan between funds: {text}"))
     if s.get("reconciling"):
         out += [("normal", ""), ("subheading", "From the accrual balance sheet to the bank")]
         for f in s["reconciling"]["funds"].values():
@@ -750,10 +774,13 @@ def pdf_paragraphs(s: dict) -> list[tuple[str, str]]:
     ):
         out.append(("row", _row(label, format_cents(rs[key]))))
     ag = s["aging"]
-    out += [("normal", ""), ("subheading", "Unpaid balances by age")]
-    for label, cents in ag["rows"]:
-        out.append(("row", _row(label, format_cents(cents))))
-    out.append(("row", _row(f"Homes with a balance due: {ag['homes']}", format_cents(ag["total"]))))
+    if not totals_only:
+        out += [("normal", ""), ("subheading", "Unpaid balances by age")]
+        for label, cents in ag["rows"]:
+            out.append(("row", _row(label, format_cents(cents))))
+        out.append(
+            ("row", _row(f"Homes with a balance due: {ag['homes']}", format_cents(ag["total"])))
+        )
     if s["annual"]:
         a = s["annual"]
         out += [

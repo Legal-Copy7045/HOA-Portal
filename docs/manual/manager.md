@@ -17,7 +17,7 @@ The manager's menu has no homeowner side unless the manager also owns a home; wo
 | Paper mail | Association → Paper mail | Prepare, print, mark as mailed | Paper mail settings |
 | Board agenda | Board tools → Board agenda | Add and prepare items | Send for approval, decide, publish |
 | Announcements, calendar, documents | Board tools → Manage announcements, Manage calendar, Manage documents | Publish news, manage events and meetings, manage documents, build meeting packets | Minutes approval |
-| Work orders, vendors, contracts | Maintenance | Create and manage; invite vendors to onboarding and review their submissions | Approve vendors and contracts |
+| Work orders, vendors, contracts | Maintenance | Create and manage; record quotes (estimates); invite vendors to onboarding and review their submissions | Approve vendors, contracts and estimates |
 | Renewals, capital projects, insurance claims | Maintenance | Record | Decide |
 | Invoices | Finance → Invoices | Enter, submit, record payment | Approve |
 | Owner accounts | Finance → Owner accounts | Record payments, charges and credits | Late fees, moves, waivers |
@@ -31,7 +31,7 @@ The manager's menu has no homeowner side unless the manager also owns a home; wo
 | Anomaly checks | Finance overview → Anomaly checks | Read and run | Decide each finding |
 | Reports and statements | Finance → Reports | Read and export | — |
 | Vendor reviews | Board tools → Review moderation | Read the queue | Approve, decline, merge |
-| Preview as owner | a home's page | See the portal as that home's owner sees it (read-only) | — |
+| Preview as owner / View as a person | a home's page; People → the person (test systems only) | See the portal as that home's owner sees it (read-only); on a test system, also as any owner, contact, tenant or former owner, sees it: all their homes, read-only, never their board or staff powers; your profile, ballots and messages stay yours | — |
 
 ## Daily routine
 

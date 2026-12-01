@@ -80,9 +80,14 @@ GL_LABELS = {
     "surplus_fund": "Surplus distributions paid from (reserve or surplus fund)",
     # Special assessments (D75)
     "special_assess": "Special assessment income",
+    # Capital contribution on a sale (0.55.0)
+    "capital_contrib": "Capital contributions from buyers",
     # Finance options (D80, D82)
     "interest": "Interest charged on overdue balances",
     "legal_cost": "Collection costs and attorney fees recovered",
+    # Bad-debt write-offs (0.55.0)
+    "bad_debt": "Bad debt (charges written off)",
+    "bad_debt_recovered": "Recovered bad debt",
 }
 
 
@@ -105,6 +110,11 @@ GL_GROUPS = [
             ("resale_fee", "Fees for resale certificates when a home is sold."),
             ("other_charge", "Any other charge posted to an owner's account."),
             ("special_assess", "Special assessment installments (D75)."),
+            (
+                "capital_contrib",
+                "The capital contribution a buyer pays on a sale, in the fund the governing "
+                "rule names (reserve by default).",
+            ),
             ("interest", "Interest posted on overdue balances (D80)."),
             ("legal_cost", "Collection costs and attorney fees charged to owners (D82)."),
             ("card_surcharge", "The surcharge owners pay when they pay by credit card."),
@@ -115,6 +125,14 @@ GL_GROUPS = [
         [
             ("receivable", "What owners owe: every charge until it is paid."),
             ("credit", "Credits and adjustments given to owners."),
+            (
+                "bad_debt",
+                "Charges the board wrote off as uncollectible, in the fund of the charge.",
+            ),
+            (
+                "bad_debt_recovered",
+                "Money later received for charges written off in an earlier fiscal year.",
+            ),
         ],
     ),
     (
@@ -140,18 +158,28 @@ GL_GROUPS = [
 def standard_accounts() -> dict[str, str]:
     """The account each key uses when its box is left empty."""
     from ledger.models import (
+        CAPITAL_GL,
         DEFAULT_GL,
         DISBURSEMENT_GL,
         ONLINE_GL,
         OWNER_FINANCE_GL,
         SPECIAL_ASSESSMENT_GL,
+        WRITE_OFF_GL,
     )
 
     defaults = {
         k.strip(): v.strip()
         for k, _, v in (line.partition("=") for line in DEFAULT_GL.splitlines())
     }
-    return {**defaults, **ONLINE_GL, **DISBURSEMENT_GL, **SPECIAL_ASSESSMENT_GL, **OWNER_FINANCE_GL}
+    return {
+        **defaults,
+        **ONLINE_GL,
+        **DISBURSEMENT_GL,
+        **SPECIAL_ASSESSMENT_GL,
+        **OWNER_FINANCE_GL,
+        **CAPITAL_GL,
+        **WRITE_OFF_GL,
+    }
 
 
 def setup_groups(setup: AccountingSetup, values: dict[str, str] | None = None) -> list[dict]:
@@ -372,10 +400,15 @@ def journal_lines(start: datetime.date, end: datetime.date, basis: str = "modifi
                 "entry_id", "installment__assessment__fund"
             )
         )
+    from ledger import capital_contribution
+
+    capital_funds = capital_contribution.fund_of_entries(end)
     from payments.services import journal_items, online_entry_ids
 
     online = online_entry_ids()
-    from ledger import disbursements
+    from ledger import disbursements, writeoffs
+
+    written_off = writeoffs.JournalRoles(entries)
 
     paid_out = disbursements.journal_roles()
     for e in entries:
@@ -440,6 +473,38 @@ def journal_lines(start: datetime.date, end: datetime.date, basis: str = "modifi
                 memo + " (online)",
                 e.lot,
             )
+        elif kind == EntryKind.WRITE_OFF:
+            # A board-approved write-off (0.55.0): bad debt expense in the
+            # fund of the charge's income, against owner receivables.
+            fund = written_off.fund_of(e)
+            pair(
+                e.posted_on,
+                "Owner write-offs",
+                ref,
+                gl["bad_debt"],
+                gl["receivable"],
+                -e.amount_cents,
+                memo,
+                e.lot,
+                dfund=fund,
+            )
+        elif kind == EntryKind.WRITE_OFF_RECOVERY:
+            # Money received for written-off charges: the receivable is
+            # reinstated (the money that came with it then pays it, as any
+            # payment). Written off this fiscal year: the expense is taken
+            # back; an earlier year: income, recovered bad debt.
+            fund, method = written_off.recovery_of(e)
+            pair(
+                e.posted_on,
+                "Owner write-offs",
+                ref,
+                gl["receivable"],
+                gl["bad_debt"] if method == "expense" else gl["bad_debt_recovered"],
+                e.amount_cents,
+                memo,
+                e.lot,
+                cfund=fund,
+            )
         elif kind == EntryKind.CREDIT:
             pair(
                 e.posted_on,
@@ -467,6 +532,8 @@ def journal_lines(start: datetime.date, end: datetime.date, basis: str = "modifi
                 e.lot,
                 cfund=special_funds.get(e.reverses_id or e.pk, OP)
                 if kind == EntryKind.SPECIAL_ASSESSMENT
+                else capital_funds.get(e.reverses_id or e.pk, OP)
+                if kind == EntryKind.CAPITAL_CONTRIBUTION
                 else OP,
             )
     stripe = journal_items(start, end)
@@ -650,6 +717,42 @@ def journal_lines(start: datetime.date, end: datetime.date, basis: str = "modifi
             cfund=cfund,
             dkind=dkind,
             ckind=ckind,
+        )
+    # Petty cash receipts (0.55): each is spent out of the petty cash asset,
+    # charged to its expense account, operating fund.
+    from ledger import petty_cash
+
+    for day, ref, account, kind, cents, memo in petty_cash.journal_items(start, end):
+        pair(
+            day,
+            "Petty cash",
+            ref,
+            account,
+            books_funds.PETTY_CASH_ACCOUNT,
+            cents,
+            memo,
+            dfund="operating",
+            cfund="operating",
+            dkind=kind or "expense",
+            ckind="asset",
+        )
+    # Investments (0.54.0): purchases, interest, redemptions and rollovers of
+    # the association's CDs, Treasuries, money market and brokerage holdings.
+    from ledger import investments as books_investments
+
+    for day, ref, debit, dfund, credit, cfund, cents, memo in books_investments.journal_items(
+        start, end
+    ):
+        pair(
+            day,
+            "Investments",
+            ref,
+            debit,
+            credit,
+            cents,
+            memo,
+            dfund=dfund,
+            cfund=cfund,
         )
     # The chart of accounts (0.54.0): a renamed or renumbered account's earlier
     # records (coded bank lines, accruals) carry its old label; the journal
@@ -911,6 +1014,16 @@ def uncleared(as_of: datetime.date) -> dict:
     }
 
 
+def _outstanding(open_items, dep_ids, pay_ids, ret_ids, po_ids, ck_ids) -> tuple[int, int]:
+    """The unticked deposits (in) and payments (out) of a statement."""
+    dep = sum(d.total_cents for d in open_items["deposits"] if d.pk not in dep_ids)
+    dep += sum(p.amount_cents for p in open_items["payouts"] if p.pk not in po_ids)
+    pay = sum(p.amount_cents for p in open_items["payments"] if p.pk not in pay_ids)
+    pay += sum(e.amount_cents for e in open_items["returned"] if e.pk not in ret_ids)
+    pay += sum(c.amount_cents for c in open_items["checks"] if c.pk not in ck_ids)
+    return dep, pay
+
+
 def reconcile(
     *,
     statement_date,
@@ -935,8 +1048,19 @@ def reconcile(
     board's ticks.
 
     ``cleared_check_ids``: the owner checks ticked (D52). Left out (None),
-    checks recorded as cleared on or before the statement date clear."""
+    checks recorded as cleared on or before the statement date clear.
+
+    D147: no page records these any more (one reconciliation engine, the
+    books' per-account ``journal.reconcile_account``); the records made
+    earlier stay readable on Accounting. Once the books are in use this is
+    refused outright."""
     require(actor, "accounting.manage")
+    from ledger.books import close as books_close
+
+    if books_close.books_in_use():
+        raise AccountingError(
+            "The books are in use: reconcile each bank account on its own page in the books."
+        )
     with transaction.atomic():
         AccountingSetup.objects.select_for_update().get(pk=AccountingSetup.get().pk)
         open_items = uncleared(statement_date)
@@ -966,11 +1090,9 @@ def reconcile(
             and ck_ids <= set(checks)
         ):
             raise AccountingError("Some ticked items are not open on this date.")
-        outstanding_dep = sum(d.total_cents for k, d in deposits.items() if k not in dep_ids)
-        outstanding_dep += sum(p.amount_cents for k, p in payouts.items() if k not in po_ids)
-        outstanding_pay = sum(p.amount_cents for k, p in payments.items() if k not in pay_ids)
-        outstanding_pay += sum(e.amount_cents for k, e in returned.items() if k not in ret_ids)
-        outstanding_pay += sum(c.amount_cents for k, c in checks.items() if k not in ck_ids)
+        outstanding_dep, outstanding_pay = _outstanding(
+            open_items, dep_ids, pay_ids, ret_ids, po_ids, ck_ids
+        )
         book = book_balance(statement_date)
         adjusted_bank = statement_balance_cents + outstanding_dep - outstanding_pay
         rec = BankReconciliation.objects.create(
@@ -1031,29 +1153,47 @@ def reconcile(
 
 
 def vendor_1099_totals(year: int) -> list[dict]:
-    """Payments to each vendor in a calendar year, flagged at the threshold
-    (a rule, since the IRS changes it). Corporations are generally exempt:
-    the treasurer decides; this is a worksheet, not a filing."""
-    from operations.models import InvoicePayment, Vendor
+    """Payments to each vendor in a calendar year (by paid date), flagged at
+    the threshold (a rule, since the IRS changes it). Left out: expense
+    reimbursements (D77) and card payments (the card processor reports them
+    on Form 1099-K; IRS Instructions for Forms 1099-MISC and 1099-NEC).
+    ``reportable`` is vendor onboarding's answer for the entity type
+    (corporations generally not, attorneys always; unknown counts as yes);
+    ``listed`` = over the threshold and reportable. The treasurer decides;
+    this is a worksheet, not a filing."""
+    from ledger.books import tax
+    from operations.models import InvoicePayment, PaymentMethod, Vendor
 
     threshold = rule("accounting.1099_threshold_cents") or 0
-    totals = dict(
+    paid = (
         InvoicePayment.objects.filter(paid_on__year=year)
         # Expense reimbursements (D77) repay a volunteer, not a vendor: not 1099.
         .filter(invoice__reimbursement__isnull=True)
-        .values("invoice__vendor_id")
-        .annotate(t=Sum("amount_cents"))
-        .values_list("invoice__vendor_id", "t")
     )
+
+    def by_vendor(qs) -> dict:
+        return dict(
+            qs.values("invoice__vendor_id")
+            .annotate(t=Sum("amount_cents"))
+            .values_list("invoice__vendor_id", "t")
+        )
+
+    totals = by_vendor(paid.exclude(method=PaymentMethod.CARD))
+    card = by_vendor(paid.filter(method=PaymentMethod.CARD))
     out = []
-    for vendor in Vendor.objects.filter(pk__in=totals).order_by("name"):
-        total = totals[vendor.pk] or 0
+    for vendor in Vendor.objects.filter(pk__in=set(totals) | set(card)).order_by("name"):
+        total = totals.get(vendor.pk) or 0
+        over = bool(threshold) and total >= threshold
+        reportable = tax.needs_1099(vendor)
         out.append(
             {
                 "vendor": vendor,
                 "total_cents": total,
-                "over": bool(threshold) and total >= threshold,
-                "w9": vendor.w9_on_file,
+                "card_cents": card.get(vendor.pk) or 0,
+                "over": over,
+                "reportable": reportable,
+                "listed": over and reportable,
+                "w9": tax.w9_on_file(vendor),
             }
         )
     return out
@@ -1063,7 +1203,17 @@ def vendor_1099_csv(year: int, *, actor, request=None) -> bytes:
     require(actor, "finance.view")
     buf = io.StringIO()
     writer = csv.writer(buf)
-    writer.writerow(["Vendor", "Paid in year", "At or over threshold", "W-9 on file"])
+    writer.writerow(
+        [
+            "Vendor",
+            "Paid in year",
+            "At or over threshold",
+            "W-9 on file",
+            "Paid by card (left out: reported by the card processor)",
+            "Reportable entity type",
+            "On the 1099 list",
+        ]
+    )
     for row in vendor_1099_totals(year):
         name = safe_cell(row["vendor"].name)
         writer.writerow(
@@ -1072,6 +1222,9 @@ def vendor_1099_csv(year: int, *, actor, request=None) -> bytes:
                 _cents(row["total_cents"]),
                 "yes" if row["over"] else "",
                 "yes" if row["w9"] else "no",
+                _cents(row["card_cents"]) if row["card_cents"] else "",
+                "yes" if row["reportable"] else "no",
+                "yes" if row["listed"] else "",
             ]
         )
     record_event(
@@ -1161,8 +1314,9 @@ def letter_due_on(case: CollectionCase) -> datetime.date | None:
 
 def generate_case_letter(case: CollectionCase, *, actor, request=None) -> tuple[bytes, str]:
     """The next notice in the sequence, as a PDF to print and mail; logged,
-    and the case moves to the matching step."""
-    from ledger import letters
+    and the case moves to the matching step. A copy is emailed to the owners
+    who accepted email notice (D153)."""
+    from ledger import letters, notice_email
     from ledger.services import COLLECTION, past_due
 
     require(actor, "collections.manage")
@@ -1189,13 +1343,18 @@ def generate_case_letter(case: CollectionCase, *, actor, request=None) -> tuple[
         if owed <= 0:
             raise AccountingError("This account is not past due.")
         data = letters.notice_pdf(case.lot, kind)
+        # A copy by email to the owners who accepted email notice
+        # (D153); the mailed letter stays the official notice.
+        to = notice_email.recipients(case.lot_id)
         CollectionLetter.objects.create(
             case=case,
             kind=kind,
             amount_cents=owed,
             generated_by=actor,
             generated_on=timezone.localdate(),
+            emailed_to=len(to),
         )
+        notice_email.send_after_commit(kind=kind, owed_cents=owed, pdf=data, to=to)
         action = _TRANSITION_FOR[kind]
         if action in [t.action for t in COLLECTION.available(case, actor)]:
             COLLECTION.apply(case, action, actor=actor, request=request)
@@ -1204,7 +1363,7 @@ def generate_case_letter(case: CollectionCase, *, actor, request=None) -> tuple[
         actor=actor,
         request=request,
         target=case.lot,
-        metadata={"kind": kind, "lot_id": case.lot_id},
+        metadata={"kind": kind, "lot_id": case.lot_id, "emailed": len(to)},
     )
     return data, kind
 

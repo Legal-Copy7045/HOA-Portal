@@ -12,15 +12,19 @@ import datetime
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from comms import papermail
+from audit.services import record_event
+from comms import paper_statements, papermail
 from comms.models import Mailing, MailingAudience, MailingKind, WindowStyle
 from community.home_picker import HomeField
 from core import policy
+from core.money import format_cents
 from documents.attachments import pdf_response
 
 
@@ -172,6 +176,7 @@ def paper_mail(request):
             "homes": _homes(request.user),
             "settings": papermail.settings(),
             "bounced": _bounced(),
+            "statements": paper_statements.status(),
         },
     )
 
@@ -184,6 +189,23 @@ def _bounced() -> list[dict]:
     if not bounces.feature_on():
         return []
     return [{"copy": c, "url": bounces.paper_url(c.lot)} for c in bounces.paper_copies_needed()]
+
+
+@login_required
+@require_POST
+def paper_mail_statements(request):
+    """Prepare this period's paper statements (0.55)."""
+    _require(request)
+    try:
+        mailing = paper_statements.prepare(actor=request.user, request=request)
+    except papermail.PaperMailError as exc:
+        messages.error(request, str(exc))
+        return redirect(reverse("paper_mail") + "#statements")
+    messages.success(
+        request,
+        f"Paper statements prepared: {mailing.letters_count} statement(s). Print them below.",
+    )
+    return redirect("paper_mail_detail", pk=mailing.pk)
 
 
 @login_required
@@ -219,6 +241,13 @@ def paper_mail_new(request):
                         f"Mailing prepared: {mailing.letters_count} letter(s). Print them below.",
                     )
                     return redirect("paper_mail_detail", pk=mailing.pk)
+                if request.POST.get("step") == "preview_pdf":
+                    # The letters as they would print, to review (owner
+                    # 2026-11-30); opens in a new tab, nothing is recorded.
+                    data, _pages = papermail.preview_pdf(**args)
+                    response = pdf_response(data, "paper-mail-preview.pdf")
+                    response["Content-Disposition"] = 'inline; filename="paper-mail-preview.pdf"'
+                    return response
                 preview = papermail.preview(**args)
                 preview_at = timezone.localtime()
             except papermail.PaperMailError as exc:
@@ -267,7 +296,8 @@ def paper_mail_detail(request, pk):
 
     closing = papermail.closing_event(mailing)
     letters = papermail._letters(mailing)
-    first = papermail.rendered_text(mailing, letters[0]) if letters else None
+    statements = mailing.kind == MailingKind.STATEMENT
+    first = papermail.rendered_text(mailing, letters[0]) if letters and not statements else None
     meeting_title = (
         papermail.meeting_titles([mailing.meeting_id]).get(mailing.meeting_id)
         if mailing.meeting_id
@@ -282,6 +312,7 @@ def paper_mail_detail(request, pk):
         request,
         "comms/paper_mail_detail.html",
         {
+            "service": _service_context(request, mailing, closing),
             "tracking": tracking,
             "sorted_meaning": usps_tracking.SORTED_MEANING,
             "m": mailing,
@@ -293,6 +324,11 @@ def paper_mail_detail(request, pk):
             "settings": papermail.settings(),
             "pieces": MailPiece.objects.for_user(request.user).filter(mailing=mailing).count(),
             "today": timezone.localdate().isoformat(),
+            # Paper statements (0.55): the homes in the batch, not a letter.
+            "statement_letters": letters if statements else None,
+            "statement_period": paper_statements.label_of(mailing.statement_period)
+            if statements
+            else "",
         },
     )
 
@@ -441,4 +477,327 @@ def paper_mail_test(request):
         return redirect("paper_mail_settings")
     return pdf_response(
         data, f"alignment-test-{kind if kind in ('envelope', 'labels') else 'letter'}.pdf"
+    )
+
+
+# --- The print-and-mail service (D155) ---------------------------------------------
+
+
+def _service_context(request, mailing, closing) -> dict | None:
+    """What the mailing page shows about PostGrid: the send form while the
+    mailing is open, the letters' status once sent; None with the feature off."""
+    from comms import print_mail
+    from comms.models import ProviderSettlement
+    from core.scoping import system_access
+
+    if not print_mail.feature_on(request):
+        return None
+    sent = print_mail.provider_mailing(mailing)
+    letter = print_mail.case_letter(mailing)
+    # A mailing already sent stays with the service that sent it.
+    which = sent.provider if sent else print_mail.provider()
+    if which == print_mail.SELF:
+        return None
+    ok, problem = print_mail.configured(which)
+    settlement = None
+    if sent is not None and sent.provider == print_mail.DOCUPOST:
+        with system_access("service settlement"):
+            settlement = ProviderSettlement.objects.filter(provider_mailing=sent).first()
+    out = {
+        "sent": sent,
+        "settlement": settlement,
+        "rows": print_mail.piece_rows(sent) if sent else [],
+        "provider": which,
+        "name": print_mail.provider_name(which),
+        "docupost": which == print_mail.DOCUPOST,
+        "test_mode": print_mail.test_mode(which),
+        "configured": ok,
+        "problem": problem,
+        "balance": print_mail.balance_summary() if which == print_mail.DOCUPOST else None,
+        "case_letter": letter,
+    }
+    if sent is None and closing is None:
+        from operations.models import ExpenseCategory
+
+        receipt = request.GET.get("receipt", "1") == "1"
+        double_sided = request.GET.get("double_sided") == "1"
+        the_plan = print_mail.plan(mailing, receipt=receipt)
+        out.update(
+            {
+                "plan": the_plan,
+                "receipt": receipt,
+                "double_sided": double_sided,
+                "categories": ExpenseCategory.objects.filter(active=True).order_by("code"),
+                "default_category": print_mail.default_category(),
+            }
+        )
+        # DocuPost: the exact price, asked only when the person asks for it
+        # ("Get DocuPost's price"), never on every page view.
+        if which == print_mail.DOCUPOST and ok and request.GET.get("quote") == "1":
+            try:
+                out["quote"] = print_mail.quote(mailing, receipt=receipt, double_sided=double_sided)
+            except print_mail.PrintMailError as exc:
+                out["quote_problem"] = str(exc)
+        if letter is not None:
+            from ledger import collection_costs
+
+            out["charge_note"] = collection_costs.explanation()
+    return out
+
+
+@login_required
+@require_POST
+def paper_mail_send(request, pk):
+    """Send a prepared mailing through PostGrid (board or manager)."""
+    from comms import print_mail
+    from operations.models import ExpenseCategory
+
+    mailing = _mailing(request, pk)
+    category = None
+    raw = _int(request.POST.get("category"))
+    if raw:
+        category = ExpenseCategory.objects.filter(active=True, pk=raw).first()
+        if category is None:
+            messages.error(request, "Choose an expense line from the list.")
+            return redirect("paper_mail_detail", pk=mailing.pk)
+    try:
+        result = print_mail.send(
+            mailing,
+            actor=request.user,
+            category=category,
+            receipt=request.POST.get("receipt") == "1",
+            double_sided=request.POST.get("double_sided") == "1",
+            quoted_cents=_int(request.POST.get("quoted_cents")),
+            request=request,
+        )
+    except print_mail.PrintMailError as exc:
+        messages.error(request, str(exc))
+        return redirect("paper_mail_detail", pk=mailing.pk)
+    if result.provider == print_mail.DOCUPOST:
+        text = (
+            f"Queued {result.pieces} piece(s) at DocuPost for "
+            f"{format_cents(result.estimated_cents)}"
+            + (f", expected {result.estimated_delivery}" if result.estimated_delivery else "")
+            + ". When DocuPost accepts them, the mailing is marked, the cost DocuPost charged is "
+            "entered as its invoice for approval"
+            + (
+                " and the notice's cost goes on the owner's account"
+                if result.provider_mailing.charge_on_accept
+                else ""
+            )
+            + "."
+        )
+        messages.success(request, text)
+        return redirect(reverse("paper_mail_detail", args=[mailing.pk]) + "#service")
+    if result.live:
+        text = (
+            f"Sent {result.pieces} piece(s) to PostGrid for printing and mailing; estimated "
+            f"cost {format_cents(result.estimated_cents)}, entered as PostGrid's invoice for "
+            "approval."
+        )
+    else:
+        text = (
+            f"Test mode: PostGrid accepted {result.pieces} piece(s) and will not mail them. "
+            "The mailing is closed as not sent."
+        )
+    if result.charged_cents:
+        text += (
+            f" {format_cents(result.charged_cents)} mailing cost charged to the owner's account."
+        )
+    messages.success(request, text)
+    if result.charge_problem and result.live:
+        messages.warning(request, result.charge_problem)
+    return redirect("paper_mail_detail", pk=mailing.pk)
+
+
+@login_required
+@require_POST
+def paper_mail_service_checked(request, pk):
+    """A letter USPS returned: the address was checked (ends its My item)."""
+    from comms import print_mail
+    from comms.models import ProviderPiece
+
+    mailing = _mailing(request, pk)
+    sent = print_mail.provider_mailing(mailing)
+    if sent is None:
+        raise Http404
+    piece = get_object_or_404(
+        ProviderPiece.objects.for_user(request.user).filter(provider_mailing=sent),
+        pk=_int(request.POST.get("piece")) or 0,
+    )
+    try:
+        print_mail.mark_checked(piece, actor=request.user, request=request)
+    except print_mail.PrintMailError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Recorded that the address was checked.")
+    return redirect(reverse("paper_mail_detail", args=[mailing.pk]) + "#service")
+
+
+# --- Choosing the print-and-mail service (owner 2026-11-30) ------------------------------
+
+
+@login_required
+def print_mail_choice(request):
+    """ "Print and mail service": the board picks print-it-yourself, PostGrid or
+    DocuPost, with what each can do, how each kind of mailing's cost reaches
+    the books, and the pros and cons (comms/print_mail_providers.py). The
+    manager and the auditor read it; owners never see it."""
+    from comms import print_mail
+    from comms import print_mail_providers as choices
+
+    user = request.user
+    roles = policy.roles_for(user)
+    if not (policy.can(user, "mail.print") or policy.AUDITOR in roles.groups):
+        raise Http404
+    can_choose = policy.can(user, "community.manage_rules")
+    if request.method == "POST":
+        if not can_choose:
+            raise PermissionDenied
+        chosen = (request.POST.get("provider") or "").strip()
+        if chosen not in choices.SELECTABLE:
+            messages.error(request, "Choose one of the services that can be selected.")
+            return redirect("print_mail_choice")
+        from community import services as community
+
+        try:
+            community.set_rule(
+                key="print_mail.provider",
+                value=chosen,
+                notes="Chosen on Print and mail service.",
+                actor=user,
+                request=request,
+            )
+        except community.CommunityError as exc:
+            messages.error(request, str(exc))
+            return redirect("print_mail_choice")
+        record_event(
+            "mailing.service_chosen", actor=user, request=request, metadata={"provider": chosen}
+        )
+        how = "printed here" if chosen == "self" else f"through {choices.BY_KEY[chosen].name}"
+        messages.success(
+            request,
+            f"Paper mail is now sent {how}. Letters already sent are still followed with the "
+            "service that sent them.",
+        )
+        return redirect("print_mail_choice")
+    from community.rules import rule
+
+    current = print_mail.provider()
+    cards = []
+    for c in choices.CHOICES:
+        key_state = ""
+        if c.credential:
+            ok, _problem = print_mail.configured(c.key)
+            key_state = "set" if ok else "not set"
+        cards.append({"c": c, "current": c.key == current, "key_state": key_state})
+    price_rules = [
+        (label, int(rule(key) or 0))
+        for key, label in (
+            ("print_mail.letter_cents", "Letter, first page"),
+            ("print_mail.extra_page_cents", "Each further page"),
+            ("print_mail.certified_cents", "Added for certified"),
+            ("print_mail.certified_receipt_cents", "Added for certified with return receipt"),
+        )
+    ]
+    return render(
+        request,
+        "comms/print_mail_choice.html",
+        {
+            "cards": cards,
+            "current": current,
+            "table": choices.cost_table(),
+            "choices": choices.CHOICES,
+            "last_reviewed": choices.LAST_REVIEWED,
+            "can_choose": can_choose,
+            "feature_on": print_mail.feature_on(request),
+            "price_rules": price_rules,
+        },
+    )
+
+
+# --- PostGrid's monthly bill (owner 2026-11-30) ------------------------------------------
+
+
+@login_required
+def postgrid_bill(request):
+    """ "PostGrid's monthly bill": enter PostGrid's bill total for a month; the
+    portal shows that month's estimates and enters the difference as one more
+    PostGrid invoice for the normal approval (comms/postgrid_trueup.py). Board
+    and manager; owners, the auditor and the sysadmin never see it."""
+    from comms import postgrid_trueup as trueup
+    from comms.models import PostGridTrueUp
+    from core.money import parse_cents
+    from core.scoping import system_access
+
+    user = request.user
+    if not (policy.can(user, "mail.print") and policy.can(user, "invoice.enter")):
+        raise Http404
+    today = timezone.localdate()
+    default_month = trueup.first_of(today.replace(day=1) - datetime.timedelta(days=1))
+    if request.method == "POST":
+        action = request.POST.get("action") or "record"
+        try:
+            if action == "reverse":
+                with system_access("postgrid true-up"):
+                    row = get_object_or_404(PostGridTrueUp, pk=_int(request.POST.get("row")) or 0)
+                trueup.reverse(
+                    row, reason=request.POST.get("reason", ""), actor=user, request=request
+                )
+                messages.success(request, f"{row.month:%B %Y} can be entered again.")
+            else:
+                raw = (request.POST.get("month") or "").strip()
+                try:
+                    month = datetime.date.fromisoformat(raw + "-01")
+                except ValueError as exc:
+                    raise trueup.TrueUpError("Choose the month of PostGrid's bill.") from exc
+                try:
+                    cents = parse_cents(request.POST.get("bill", ""))
+                except ValueError as exc:
+                    raise trueup.TrueUpError("Enter PostGrid's bill total, e.g. 41.25.") from exc
+                row = trueup.record(
+                    month=month,
+                    bill_cents=cents,
+                    bill_file=request.FILES.get("bill_file"),
+                    actor=user,
+                    request=request,
+                )
+                if row.invoice_id:
+                    messages.success(
+                        request,
+                        f"The difference, {format_cents(row.difference_cents)}, is entered as "
+                        "PostGrid's invoice for approval.",
+                    )
+                elif row.difference_cents < 0 and row.journal_entry_id:
+                    messages.success(
+                        request,
+                        f"PostGrid billed {format_cents(-row.difference_cents)} less than the "
+                        "estimates: an adjusting journal entry for the difference is prepared and "
+                        "waits for a second board member. Pay PostGrid's bill amount.",
+                    )
+                elif row.difference_cents < 0:
+                    messages.warning(
+                        request,
+                        f"PostGrid billed {format_cents(-row.difference_cents)} less than the "
+                        f"estimates. {row.journal_problem}",
+                    )
+                else:
+                    messages.success(request, "PostGrid's bill matches the estimates.")
+        except trueup.TrueUpError as exc:
+            messages.error(request, str(exc))
+        return redirect("postgrid_bill")
+    month_raw = request.GET.get("month") or f"{default_month:%Y-%m}"
+    try:
+        shown = datetime.date.fromisoformat(month_raw + "-01")
+    except ValueError:
+        shown = default_month
+    return render(
+        request,
+        "comms/postgrid_bill.html",
+        {
+            "month": shown,
+            "estimate_cents": trueup.estimated_cents(shown),
+            "rows": trueup.history(),
+            "this_month": f"{today:%Y-%m}",
+        },
     )

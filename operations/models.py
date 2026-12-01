@@ -139,6 +139,11 @@ class Contract(models.Model):
     amount_cap_cents = models.PositiveBigIntegerField(
         help_text="Most that one invoice may be and still be pre-approved."
     )
+    # The contract's total value for its whole term, not to exceed (0.55,
+    # invoice UX): spend is tracked against it (80% and 100% warnings) and an
+    # invoice that would take the contract past it is never pre-approved.
+    # Blank on contracts entered before it, or with no stated total.
+    total_cap_cents = models.PositiveBigIntegerField(null=True, blank=True)
     starts_on = models.DateField()
     ends_on = models.DateField(null=True, blank=True)
     # The board resolution or minutes that approved it.
@@ -165,6 +170,11 @@ class Contract(models.Model):
                 condition=models.Q(ends_on__isnull=True)
                 | models.Q(ends_on__gte=models.F("starts_on")),
                 name="contract_ends_after_start",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(total_cap_cents__isnull=True)
+                | models.Q(total_cap_cents__gte=models.F("amount_cap_cents")),
+                name="contract_total_covers_one_invoice",
             ),
         ]
 
@@ -292,6 +302,8 @@ class ContractApproval(AppendOnlyModel):
     )
     # The cap the approver saw.
     amount_cap_cents = models.PositiveBigIntegerField()
+    # The total (not to exceed) the approver saw, if the contract has one.
+    total_cap_cents = models.PositiveBigIntegerField(null=True, blank=True)
     note = models.TextField(blank=True)
     created_at = models.DateTimeField(default=timezone.now)
 
@@ -305,6 +317,80 @@ class ContractApproval(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"contract approval #{self.pk}"
+
+
+class WorkOrderEstimate(AppendOnlyModel):
+    """The vendor's quoted amount for a work order, with the quote file
+    attached to the work order (label "Quote"). Never edited: a revised quote
+    is a new estimate, and the newest one is the work order's estimate. Once
+    a board member other than the person who entered it approves it, the work
+    order with its approved estimate is the association's spending
+    authorization (no separate purchase orders, D150); invoices for the work
+    order are compared with it."""
+
+    work_order = models.ForeignKey(WorkOrder, on_delete=models.PROTECT, related_name="estimates")
+    amount_cents = models.PositiveBigIntegerField()
+    note = models.CharField(max_length=500, blank=True)
+    entered_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(amount_cents__gt=0), name="workorder_estimate_positive"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"estimate #{self.pk}"
+
+    # D65: a board member the vendor's conflict disclosure names takes no
+    # step on the estimate (operations.services.approve_estimate).
+    conflict_noun = "work order estimate"
+
+    def conflict_of_interest(self, user) -> bool:
+        vendor_id = self.work_order.vendor_id
+        if not vendor_id:
+            return False
+        from operations.vendor_onboarding import person_conflicted
+
+        return person_conflicted(user, vendor_id)
+
+    def conflict_message(self, actor) -> str:
+        return (
+            "You are named in this vendor's conflict-of-interest disclosure: another board "
+            "member approves its estimate."
+        )
+
+
+class WorkOrderEstimateApproval(AppendOnlyModel):
+    """A board member's approval of one estimate (never its entrant, never
+    the manager). Never edited."""
+
+    estimate = models.ForeignKey(
+        WorkOrderEstimate, on_delete=models.PROTECT, related_name="approvals"
+    )
+    approver = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    # The amount the approver saw.
+    amount_cents = models.PositiveBigIntegerField()
+    note = models.CharField(max_length=500, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["estimate", "approver"], name="workorder_estimate_approval_once"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"estimate approval #{self.pk}"
 
 
 class PaymentMethod(models.TextChoices):
@@ -506,3 +592,32 @@ from operations.models_payouts import *  # noqa: E402, F403
 
 # --- Vendor onboarding (D79): models in their own module -----------------------------
 from operations.onboarding_models import *  # noqa: E402, F403
+
+
+class WorkOrderSend(AppendOnlyModel):
+    """One "Send Work Order to Vendor" (owner 2026-11-30): the work order PDF
+    emailed to the vendor's address on record. Append-only: sending again is
+    a new row. No address, body or owner detail is kept, only whether the
+    homeowner's name and phone were included."""
+
+    work_order = models.ForeignKey(WorkOrder, on_delete=models.PROTECT, related_name="sends")
+    vendor = models.ForeignKey(Vendor, on_delete=models.PROTECT, related_name="+")
+    sent_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    sent_by_role = models.CharField(max_length=24)
+    included_owner_contact = models.BooleanField(default=False)
+    # Sent to an address typed for this send (the vendor had none, or "Send to
+    # a different address"); the address itself is not kept here (the email's
+    # delivery record holds only its keyed hash).
+    typed_address = models.BooleanField(default=False)
+    # The keyed hash of a typed address (EXP-002, 0.55.0 full check): where a
+    # work order went can be checked later without keeping the address.
+    address_hash = models.CharField(max_length=64, blank=True)
+    saved_to_vendor = models.BooleanField(default=False)
+    # The Message-ID the email went out with (matches its delivery record).
+    message_id = models.CharField(max_length=200, blank=True)
+    sent_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-sent_at", "-pk"]

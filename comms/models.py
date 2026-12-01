@@ -451,6 +451,7 @@ class MailingKind(models.TextChoices):
     BUDGET = "budget", "Budget notice"
     LETTER = "letter", "Letter"
     TEMPLATE = "template", "Letter from Letters and certificates"
+    STATEMENT = "statement", "Paper statements"
 
 
 class MailingAudience(models.TextChoices):
@@ -473,6 +474,8 @@ class Mailing(ScopedAppendOnlyModel):
     budget_id = models.PositiveBigIntegerField(null=True, blank=True)
     budget_stage = models.CharField(max_length=10, blank=True)
     template_kind = models.CharField(max_length=10, blank=True)
+    # Paper statements (0.55): the statement period, "2026-11" or "2026-Q4".
+    statement_period = models.CharField(max_length=7, blank=True, default="", db_default="")
     # Meeting or budget facts as they were when the mailing was made.
     shared_values = models.JSONField(default=dict, blank=True)
     # [{"lot": id, "people": [person ids]}], one entry per letter.
@@ -901,3 +904,255 @@ class EmailProviderState(models.Model):
 
     def delete(self, *args, **kwargs):
         raise PermissionError("The email provider status is kept.")
+
+
+# --- Print and mail service: PostGrid (D155) ---------------------------------
+
+
+class ProviderMailing(ScopedAppendOnlyModel):
+    """A paper mailing sent through the print-and-mail service instead of
+    being printed here: once per mailing, append-only. ``live`` is False for
+    a test key (nothing is mailed). The estimated cost is the board's price
+    rules applied to each piece; ``invoice`` is the vendor invoice entered
+    for it, which goes through the normal invoice approval."""
+
+    mailing = models.OneToOneField(Mailing, on_delete=models.PROTECT, related_name="+")
+    provider = models.CharField(max_length=20, default="postgrid")
+    live = models.BooleanField(default=False)
+    certified_receipt = models.BooleanField(default=True)
+    double_sided = models.BooleanField(default=False)
+    pieces_count = models.PositiveIntegerField(default=0)
+    estimated_cents = models.PositiveBigIntegerField(default=0)
+    category = models.ForeignKey(
+        "operations.ExpenseCategory",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    invoice = models.ForeignKey(
+        "operations.Invoice", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    sent_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    sent_at = models.DateTimeField(default=timezone.now)
+    # DocuPost (owner 2026-11-30): ``estimated_cents`` holds DocuPost's exact
+    # quote; the actual cost is known only once DocuPost accepts each letter
+    # (``ProviderSettlement``). ``charge_on_accept``: a collection notice's
+    # cost goes on the owner's account then, because the person who clicked
+    # Send did so with the board's rule set.
+    charge_on_accept = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-sent_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"Service mailing #{self.pk}"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return queryset.none()
+
+
+class ProviderPiece(ScopedAppendOnlyModel):
+    """One letter of a service mailing as the service holds it: one order
+    (a certified notice is two: certified and regular). The idempotency key
+    makes a retried send return the first order, never a second letter."""
+
+    REGULAR, CERTIFIED = "regular", "certified"
+
+    provider_mailing = models.ForeignKey(
+        ProviderMailing, on_delete=models.PROTECT, related_name="+"
+    )
+    group = models.PositiveIntegerField()  # index into Mailing.groups
+    lot_id = models.PositiveBigIntegerField()
+    copy = models.CharField(max_length=10, default=REGULAR)
+    mailing_class = models.CharField(max_length=30)
+    idempotency_key = models.CharField(max_length=64, unique=True)
+    order_id = models.CharField(max_length=90, unique=True)
+    pages = models.PositiveSmallIntegerField(default=1)
+    cost_cents = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["provider_mailing", "group", "copy"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["provider_mailing", "group", "copy"], name="provider_piece_once"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"Service piece #{self.pk}"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return queryset.none()
+
+
+class ProviderPieceEvent(ScopedAppendOnlyModel):
+    """A status the service reported for a piece (order status, USPS
+    Intelligent Mail status, carrier status for certified mail), stored once
+    each: reading the same status again adds nothing."""
+
+    STATUS, IMB, CARRIER, CHECKED = "status", "imb", "carrier", "checked"
+    # DocuPost: the actual cost in cents and the Sandbox Mode flag of an
+    # accepted letter, and the reason a letter failed.
+    COST, SANDBOX, ERROR = "cost", "sandbox", "error"
+
+    piece = models.ForeignKey(ProviderPiece, on_delete=models.PROTECT, related_name="+")
+    field = models.CharField(max_length=10)
+    value = models.CharField(max_length=40)
+    tracking_number = models.CharField(max_length=40, blank=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    recorded_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["recorded_at", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["piece", "field", "value"], name="provider_piece_event_once"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.field}: {self.value}"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return queryset.none()
+
+
+class ProviderSettlement(ScopedAppendOnlyModel):
+    """When every letter of a DocuPost mailing is accepted, failed or
+    cancelled (owner 2026-11-30): what was really mailed and what it cost, from
+    DocuPost's own figures. Once per mailing, append-only. ``invoice`` is
+    DocuPost's invoice for the actual cost of the letters mailed outside
+    Sandbox Mode, entered for the normal approval; ``charge_problem`` says why
+    a collection notice's cost could not go on the owner's account."""
+
+    provider_mailing = models.OneToOneField(
+        ProviderMailing, on_delete=models.PROTECT, related_name="+"
+    )
+    live_pieces = models.PositiveIntegerField(default=0)
+    sandbox_pieces = models.PositiveIntegerField(default=0)
+    failed_pieces = models.PositiveIntegerField(default=0)
+    actual_cents = models.PositiveBigIntegerField(default=0)
+    invoice = models.ForeignKey(
+        "operations.Invoice", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    charged_cents = models.PositiveIntegerField(default=0)
+    charge_problem = models.CharField(max_length=300, blank=True)
+    settled_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-settled_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"Service settlement #{self.pk}"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return queryset.none()
+
+
+class CaseLetterCopy(ScopedAppendOnlyModel):
+    """Which paper mailing carries which collection-case letter (the copy
+    "Prepare the letter" makes), so its mailing cost can follow the case."""
+
+    letter = models.ForeignKey(
+        "ledger.CollectionLetter", on_delete=models.PROTECT, related_name="+"
+    )
+    mailing = models.OneToOneField(Mailing, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+
+    def __str__(self) -> str:
+        return f"Case letter copy #{self.pk}"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return queryset.none()
+
+
+class PrintMailState(models.Model):
+    """How the last status read went (one row; no personal data), for
+    System status and the health check."""
+
+    last_poll_at = models.DateTimeField(null=True, blank=True)
+    last_success_at = models.DateTimeField(null=True, blank=True)
+    last_failure_at = models.DateTimeField(null=True, blank=True)
+    last_failure = models.CharField(max_length=20, blank=True)
+    last_checked = models.PositiveIntegerField(default=0)
+    # DocuPost's prepaid balance as last read (cents; None = not read or not
+    # reported), for System status, Paper mail and the low-balance reminder.
+    docupost_balance_cents = models.BigIntegerField(null=True, blank=True)
+    docupost_balance_at = models.DateTimeField(null=True, blank=True)
+    # The newest accepted DocuPost letter was sent in Sandbox Mode.
+    docupost_sandbox = models.BooleanField(null=True, blank=True)
+
+    def __str__(self) -> str:
+        return "Print and mail status"
+
+    @classmethod
+    def get(cls) -> "PrintMailState":
+        found, _ = cls.objects.get_or_create(pk=1)
+        return found
+
+    def delete(self, *args, **kwargs):
+        raise PermissionError("The print and mail status is kept.")
+
+
+class PostGridTrueUp(ScopedAppendOnlyModel):
+    """PostGrid's monthly bill against the portal's estimates (owner
+    2026-11-30): PostGrid's orders carry no price, so each mailing's invoice is
+    an estimate from the price rules; once a month the board or the manager
+    enters PostGrid's bill total and the difference is entered as one more
+    PostGrid invoice (when the bill is higher) for the normal approval, or an
+    adjusting journal entry is prepared for it (when the bill is lower),
+    waiting for a second board member.
+    Append-only: one per month; a mistake is put right by a new row that
+    ``reverses`` it (its amounts negated), after which the month may be
+    entered again. Owners' collection charges are never re-adjusted (they
+    paid the estimate shown when the notice was sent)."""
+
+    month = models.DateField()  # the first day of the month
+    bill_cents = models.BigIntegerField()
+    estimated_cents = models.BigIntegerField()
+    difference_cents = models.BigIntegerField()  # bill - estimated
+    invoice = models.ForeignKey(
+        "operations.Invoice", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    reverses = models.OneToOneField(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="reversed_by"
+    )
+    # A lower bill (owner 2026-11-30): the adjusting journal entry prepared
+    # for the difference, waiting for a second board member; or why none was.
+    journal_entry = models.ForeignKey(
+        "ledger.JournalEntry", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    journal_problem = models.CharField(max_length=300, blank=True)
+    reason = models.CharField(max_length=300, blank=True)
+    entered_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    entered_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-month", "-entered_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"PostGrid bill {self.month:%B %Y}"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        return queryset.none()

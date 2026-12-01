@@ -15,12 +15,63 @@ from django.utils import timezone
 from core.append_only import AppendOnlyError, AppendOnlyModel
 
 
-class SimpleFINAccount(models.Model):
-    """An account SimpleFIN Bridge reports, as last seen: what the board
-    chooses from when mapping it to an association bank account. A mirror of
-    the bridge (refreshed on every fetch), never money."""
+class FeedProvider(models.TextChoices):
+    """The kinds of bank connection (D148): each reads bank lines, never
+    moves money."""
 
-    external_id = models.CharField(max_length=255, unique=True)
+    SIMPLEFIN = "simplefin", "SimpleFIN Bridge"
+    STRIPE_FA = "stripe_fa", "Stripe financial account"
+
+
+class FeedConnection(models.Model):
+    """A named bank connection (D148): one provider login (a SimpleFIN Setup
+    Token's bank login, or a Stripe account's read-only key) whose credential
+    is its own entry on Keys and connections (``credential``: the service
+    key, e.g. ``simplefin`` or ``stripe_fa_1``). Several may be set up at
+    once; each association bank account (``BankConnection``) is fed by at
+    most one account of one connection. The credential itself is never here."""
+
+    name = models.CharField(max_length=80)
+    provider = models.CharField(max_length=10, choices=FeedProvider.choices)
+    credential = models.CharField(max_length=40)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+    removed_at = models.DateTimeField(null=True, blank=True)
+    removed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["name", "id"]
+        constraints = [
+            # One live connection per credential entry on Keys and connections.
+            models.UniqueConstraint(
+                fields=["credential"],
+                condition=models.Q(removed_at__isnull=True),
+                name="feed_connection_one_live_per_credential",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"bank connection #{self.pk}"
+
+    @property
+    def label(self) -> str:
+        return f"{self.name} ({self.get_provider_display()})"
+
+
+class SimpleFINAccount(models.Model):
+    """An account a bank connection reports (SimpleFIN Bridge, or a Stripe
+    financial account since D148), as last seen: what the board chooses from
+    when linking it to an association bank account. A mirror of the
+    provider (refreshed on every fetch), never money."""
+
+    feed = models.ForeignKey(
+        FeedConnection, null=True, blank=True, on_delete=models.PROTECT, related_name="accounts"
+    )
+    external_id = models.CharField(max_length=255)
     name = models.CharField(max_length=80)
     org_name = models.CharField(max_length=80, blank=True)
     last_four = models.CharField(max_length=4, blank=True)
@@ -31,6 +82,9 @@ class SimpleFINAccount(models.Model):
     last_seen_at = models.DateTimeField(default=timezone.now)
     # False once the bridge stops listing it.
     listed = models.BooleanField(default=True)
+    # What the provider says about the account that the board should know,
+    # e.g. a Stripe financial account's deposit-insurance eligibility.
+    note = models.CharField(max_length=120, blank=True)
 
     class Meta:
         ordering = ["org_name", "name", "id"]
@@ -38,7 +92,10 @@ class SimpleFINAccount(models.Model):
             models.CheckConstraint(
                 condition=models.Q(last_four__regex=r"^[0-9]{0,4}$"),
                 name="simplefin_account_last_four_only",
-            )
+            ),
+            models.UniqueConstraint(
+                fields=["feed", "external_id"], name="feed_account_once_per_connection"
+            ),
         ]
 
     def __str__(self) -> str:
@@ -49,6 +106,10 @@ class SimpleFINAccount(models.Model):
         tail = f" ··{self.last_four}" if self.last_four else ""
         org = f" ({self.org_name})" if self.org_name else ""
         return f"{self.name}{tail}{org}"
+
+
+# The account a connection reports, whatever its provider (D148).
+FeedAccount = SimpleFINAccount
 
 
 class FetchKind(models.TextChoices):
@@ -82,6 +143,11 @@ class BankFeedFetch(AppendOnlyModel):
     message = models.CharField(max_length=200, blank=True)
     by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    # The connection asked (D148); empty on rows from before 0.55, which were
+    # all the first SimpleFIN connection's.
+    feed = models.ForeignKey(
+        FeedConnection, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
 
     class Meta:

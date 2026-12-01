@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Print and mail service · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'paper_mail' %}">Paper mail</a> / Print and mail service</div>
+  <div class="page-head"><div><h1>Print and mail service</h1><p class="subtitle">How the association's paper letters go out: printed here, or printed and mailed by a service. What each can do, how each kind of mailing's cost reaches the books, and the pros and cons. Last reviewed {{ last_reviewed }}.</p></div></div>
+  {% if not feature_on %}<p class="alert info" role="note" data-testid="print-mail-feature-off">{% icon "info" %}<span>The print-and-mail service is switched off (Settings, Features): letters are printed here whatever is chosen below.</span></p>{% endif %}
+
+  <section class="card" data-testid="print-mail-cost-table"><h2>How the cost reaches the books</h2>
+    <div class="table-wrap"><table class="stack-sm">
+      <thead><tr><th>Kind of mailing</th>{% for c in choices %}<th>{{ c.name }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for row in table %}<tr><td class="cell-title">{{ row.label }}</td>{% for cell in row.cells %}<td data-label="{{ cell.name }}" data-how="{{ cell.how }}">{{ cell.words }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+    </table></div>
+    <p class="small muted">A collection notice's mailing cost goes on the owner's account only where the board has recorded, with its citation, that the Declaration or the collection policy allows it.</p>
+  </section>
+
+  <form method="post" data-testid="print-mail-choice-form">{% csrf_token %}
+  <div class="grid grid-2">
+  {% for card in cards %}{% with c=card.c %}
+    <section class="card{% if card.current %} is-current{% endif %}" data-testid="print-mail-choice-{{ c.key }}">
+      <div class="card-head"><h2>{{ c.name }}</h2>{% if card.current %}<span class="badge tone-success">Chosen</span>{% elif c.not_yet %}<span class="badge">{{ c.not_yet }}</span>{% endif %}</div>
+      <p class="small">{{ c.summary }}</p>
+      {% if c.credential %}<p class="small" data-testid="print-mail-key-{{ c.key }}">Key: {% if card.key_state == "set" %}set{% else %}not set — a sysadmin sets it on Keys and connections{% endif %}.</p>{% endif %}
+      <h3>What it can do</h3>
+      <ul class="list small">{% for feature, answer, note in c.can_do %}<li><span class="grow">{{ feature }}</span> <span class="badge {% if answer == 'yes' %}tone-success{% elif answer == 'partly' %}tone-warning{% endif %}">{% if answer == "yes" %}Yes{% elif answer == "partly" %}Partly{% else %}No{% endif %}</span>{% if note %}<div class="muted">{{ note }}</div>{% endif %}</li>{% endfor %}</ul>
+      <p class="small"><strong>Collection notice cost on the owner's account:</strong> {{ c.owner_charge }}</p>
+      <p class="small"><strong>Prices:</strong> {{ c.prices }}</p>
+      {% if c.key == "postgrid" %}<ul class="small muted" data-testid="print-mail-price-rules">{% for label, cents_value in price_rules %}<li>{{ label }}: {{ cents_value|cents }}</li>{% endfor %}</ul><p class="small"><a href="{% url 'postgrid_bill' %}" data-testid="postgrid-bill-link">Enter PostGrid's monthly bill</a> to bring the books to what PostGrid charged.</p>{% endif %}
+      <h3>Pros</h3><ul class="small">{% for p in c.pros %}<li>{{ p }}</li>{% endfor %}</ul>
+      <h3>Cons</h3><ul class="small">{% for p in c.cons %}<li>{{ p }}</li>{% endfor %}</ul>
+      {% if can_choose %}<div class="field"><label class="choice"><input type="radio" name="provider" value="{{ c.key }}"{% if card.current %} checked{% endif %}{% if not c.selectable %} disabled{% endif %}> Use {{ c.name }}</label></div>{% endif %}
+    </section>
+  {% endwith %}{% endfor %}
+  </div>
+  {% if can_choose %}<div class="form-actions"><button type="submit">Save the choice</button><span class="small muted">Letters already sent keep being followed with the service that sent them.</span></div>
+  {% else %}<p class="small muted" data-testid="print-mail-read-only">Only the board chooses the service.</p>{% endif %}
+  </form>
+{% endblock %}

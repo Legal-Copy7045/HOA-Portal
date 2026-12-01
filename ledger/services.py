@@ -25,6 +25,14 @@ from core.site_name import short_name
 from core.workflow import Stages, Transition, Workflow, outcome, stage
 from ledger import accounts
 from ledger.accounts import ALL, CURRENT, MOVED_AWAY, account_q
+from ledger.dues import amount_for as dues_amount_for
+from ledger.dues import amount_for_period as dues_amount_for_period  # noqa: F401  (other apps)
+from ledger.dues import amount_with_citation as dues_amount_with_citation
+from ledger.dues import current_amount as dues_current_amount  # noqa: F401  (other apps)
+from ledger.dues import current_with_citation as dues_current_with_citation
+from ledger.dues import default_effective as dues_default_effective  # noqa: F401  (other apps)
+from ledger.dues import next_change as dues_next_change  # noqa: F401  (other apps)
+from ledger.dues import schedule_from_rule as dues_schedule_from_rule  # noqa: F401  (other apps)
 from ledger.models import (
     CHARGE_KINDS,
     Budget,
@@ -209,21 +217,33 @@ class UpcomingCharge:
     description: str
     amount_cents: int
     covered_by_credit: bool
+    # "dues", "special" (a special assessment installment not posted yet) or
+    # "plan" (a payment plan installment: it pays charges already on the
+    # account, so it adds nothing to the balance).
+    kind: str = "dues"
 
 
 @internal("ledger service")
 def upcoming_charges(
-    balance_cents: int, *, lot_id: int | None = None, months: int = 3, on=None
+    balance_cents: int,
+    *,
+    lot_id: int | None = None,
+    months: int = 3,
+    on=None,
+    installments: bool = False,
 ) -> list[UpcomingCharge]:
-    """The next monthly dues, from the dues rule. A credit on the account is
-    shown being used up month by month (nothing here posts anything).
+    """The next monthly dues, each at the amount in effect for its month
+    (D149). A credit on the account is shown being used up month by month
+    (nothing here posts anything).
 
     A month whose assessment is already posted (posted ahead of time) is in
     the balance already, so it is not listed again (review BUG-005). Prepaid
-    credit is drawn down only as each month posts (owner ruling 2026-11-26)."""
-    amount = rule("dues.monthly_cents") or 0
-    if not amount:
-        return []
+    credit is drawn down only as each month posts (owner ruling 2026-11-26).
+
+    With ``installments`` (the owner's My account), special assessment
+    installments not posted yet and payment plan installments not yet met,
+    due before the end of the last month listed, are included too, in date
+    order (finance review P8)."""
     on = on or timezone.localdate()
     day = min(rule("dues.due_day") or 1, 28)
     credit = -balance_cents if balance_cents < 0 else 0
@@ -232,6 +252,7 @@ def upcoming_charges(
         month += 1
     if month > 12:
         year, month = year + 1, 1
+    first_year, first_month = year, month
     posted: set[str] = set()
     if lot_id is not None:
         posted = set(
@@ -243,22 +264,87 @@ def upcoming_charges(
             ).values_list("period", flat=True)
         )
     term = charge_term()
-    out = []
-    while len(out) < months:
+    dues: list[UpcomingCharge] = []
+    # The next ``months`` months not posted yet (a month with no amount set
+    # is skipped; the bound stops the search when none is set at all).
+    for _ in range(months + 24):
+        if len(dues) >= months:
+            break
         if month > 12:
             year, month = year + 1, 1
-        if _period(year, month) not in posted:
-            covered = credit >= amount
-            credit = max(credit - amount, 0)
-            out.append(
+        amount = dues_amount_for(year, month) or 0
+        if amount and _period(year, month) not in posted:
+            dues.append(
                 UpcomingCharge(
                     datetime.date(year, month, day),
                     term.monthly_title(datetime.date(year, month, 1)),
                     amount,
-                    covered,
+                    False,
                 )
             )
         month += 1
+    extra: list[UpcomingCharge] = []
+    if installments and lot_id is not None:
+        # Up to the end of the last month listed (three months without dues).
+        last = dues[-1].due_on if dues else None
+        index = (
+            (last.year * 12 + last.month) if last else (first_year * 12 + first_month - 1 + months)
+        )
+        horizon = datetime.date(index // 12, index % 12 + 1, 1)
+        extra = _upcoming_installments(lot_id, on, horizon)
+    out = sorted(dues + extra, key=lambda c: (c.due_on, c.kind != "dues"))
+    for c in out:
+        if c.kind == "plan":
+            continue
+        c.covered_by_credit = credit >= c.amount_cents
+        credit = max(credit - c.amount_cents, 0)
+    return out
+
+
+def _upcoming_installments(
+    lot_id: int, on: datetime.date, horizon: datetime.date
+) -> list[UpcomingCharge]:
+    """Special assessment installments not posted yet and payment plan
+    installments not met, due from ``on`` to before ``horizon``, on today's
+    ownership account (features on or off: a levy or a plan that exists is
+    owed either way)."""
+    from ledger import payment_plans, special_assessments
+
+    out: list[UpcomingCharge] = []
+    for sa in special_assessments.for_lot(lot_id):
+        for row in sa["installments"]:
+            if row["status"] == "upcoming" and on <= row["due_on"] < horizon:
+                out.append(
+                    UpcomingCharge(
+                        row["due_on"],
+                        special_assessments.describe(sa["assessment"], row["number"]),
+                        row["amount_cents"],
+                        False,
+                        "special",
+                    )
+                )
+    for plan in payment_plans.active_on_current_account(lot_id):
+        paid = payment_plans.paid_cents(plan, on)
+        rows = payment_plans.schedule(plan, on)
+        previous = 0
+        count = len(rows)
+        for row in rows:
+            inst = row["installment"]
+            left = row["cumulative_cents"] - max(paid, previous)
+            previous = row["cumulative_cents"]
+            if row["status"] == "met" or left <= 0 or inst.due_on >= horizon:
+                continue
+            if row["status"] == "missed":
+                continue  # past due: in the amount due already
+            out.append(
+                UpcomingCharge(
+                    inst.due_on,
+                    f"Payment plan installment {inst.number} of {count}",
+                    min(left, inst.amount_cents),
+                    False,
+                    "plan",
+                )
+            )
     return out
 
 
@@ -293,6 +379,8 @@ def assessment_months(today: datetime.date, *, back: int = 3, ahead: int = 3) ->
             {
                 "value": period,
                 "label": f"{month:%B %Y}",
+                # The amount in effect that month (D149).
+                "amount_cents": dues_amount_for(month.year, month.month) or 0,
                 "posted": bool(lot_count) and n >= lot_count,
                 "partly": 0 < n < lot_count,
             }
@@ -333,7 +421,7 @@ def auto_post_status(now: datetime.datetime | None = None) -> dict:
 @internal("ledger service")
 def post_monthly_assessments(*, year: int, month: int, actor, request=None) -> int:
     _authorize(actor, "ledger.manage")
-    amount = rule("dues.monthly_cents")
+    amount = dues_amount_for(year, month)  # the amount in effect that month (D149)
     term = charge_term()
     if not amount:
         raise LedgerError(
@@ -626,6 +714,19 @@ def _approved_chargeback(chargeback, actor) -> bool:
     return not ChargeBackDecision.objects.filter(chargeback_id=chargeback.pk).exists()
 
 
+# Fees priced by a governing rule with its citation that post as other charges
+# (a fee the rule sets is not a free-form charge, D146 addendum A).
+RULE_PRICED_FEES = frozenset({"collections.returned_check_fee_cents"})
+
+
+def _priced_by_rule(key: str, amount_cents: int) -> bool:
+    """True when ``amount_cents`` is exactly the fee a cited rule sets."""
+    if key not in RULE_PRICED_FEES:
+        return False
+    value, citation = rule_with_citation(key)
+    return bool(citation) and value is not None and int(value) == amount_cents
+
+
 @internal("ledger service")
 def post_charge(
     *,
@@ -635,9 +736,11 @@ def post_charge(
     description: str,
     posted_on=None,
     account_id: int | None = None,
+    collection_cost_citation: str = "",
     actor,
     request=None,
     chargeback=None,
+    by_rule: str = "",
 ) -> LedgerEntry:
     """A charge typed on one home's account: a late fee (the board) or a
     fee priced by rule (a resale certificate fee). A free-form other charge
@@ -646,7 +749,14 @@ def post_charge(
     or as the system (imports, demo data), never typed by one person."""
     _authorize(actor, "ledger.manage")
     _refuse_own(actor, lot, "post_charge", request)
-    if kind not in (EntryKind.OTHER_CHARGE, EntryKind.LATE_FEE, EntryKind.RESALE_FEE):
+    if kind == EntryKind.LEGAL_COST:
+        # A collection cost (owner 2026-11-30): only a collection notice's
+        # mailing cost comes this way (ledger.collection_costs), and only
+        # under the board's cited rule; legal costs keep ledger/legal.py.
+        # Taking one back stays the board's (reverse_entry, D146).
+        if not collection_cost_citation.strip():
+            raise LedgerError("A collection cost needs the rule that allows it, with its citation.")
+    elif kind not in (EntryKind.OTHER_CHARGE, EntryKind.LATE_FEE, EntryKind.RESALE_FEE):
         raise LedgerError(term_text("Use the monthly {term} posting for the {term}."))
     if kind == EntryKind.LATE_FEE:
         _authorize(actor, "late_fee.post")  # a board decision, not the manager's
@@ -666,6 +776,7 @@ def post_charge(
         kind == EntryKind.OTHER_CHARGE
         and actor is not SYSTEM
         and not _approved_chargeback(chargeback, actor)
+        and not _priced_by_rule(by_rule, amount_cents)
     ):
         raise LedgerError(
             "Another cost charged to a home is a charge-back: use Charge back a cost, with the "
@@ -872,6 +983,9 @@ def reverse_entry(
         raise LedgerError("Give the reason for the reversal.")
     if entry.kind == EntryKind.REVERSAL:
         raise LedgerError("A reversal cannot itself be reversed; post a new entry instead.")
+    from ledger.writeoffs import refuse_reversal
+
+    refuse_reversal(entry, error=LedgerError)  # 0.55.0: the write-off page only
     try:
         with transaction.atomic():
             # The entry's advisory lock (entries are append-only, so never a
@@ -1193,6 +1307,41 @@ def owner_open_charges(charges) -> list:
     return out
 
 
+# Finance review U13: what an amount due is made of, by kind of charge.
+_DUE_PARTS = [
+    (EntryKind.ASSESSMENT, "{terms}"),
+    (EntryKind.SPECIAL_ASSESSMENT, "special assessment installments"),
+    (EntryKind.LATE_FEE, "late fees"),
+    (EntryKind.INTEREST, "interest"),
+    (EntryKind.LEGAL_COST, "collection costs"),
+    (EntryKind.RESALE_FEE, "resale certificate fee"),
+    (EntryKind.OTHER_CHARGE, "other charges"),
+]
+
+
+def due_breakdown(charges, balance_cents: int) -> dict | None:
+    """ "$306.38 = $6.38 interest + $300.00 special assessment installments;
+    your assessments are paid." for owners, or None when the open charges do
+    not add up to the amount due (a credit not yet used) or there is one kind
+    of charge only (the amount says it already)."""
+    totals: dict[str, int] = {}
+    for c in charges:
+        if c.open_cents > 0:
+            kind = c.entry.kind if c.entry.kind in dict(_DUE_PARTS) else EntryKind.OTHER_CHARGE
+            totals[kind] = totals.get(kind, 0) + c.open_cents
+    if balance_cents <= 0 or sum(totals.values()) != balance_cents:
+        return None
+    if list(totals) == [EntryKind.ASSESSMENT]:
+        return None
+    parts = [
+        f"{format_cents(totals[k])} {term_text(label)}" for k, label in _DUE_PARTS if k in totals
+    ]
+    return {
+        "text": f"{format_cents(balance_cents)} = " + " + ".join(parts),
+        "terms_paid": EntryKind.ASSESSMENT not in totals,
+    }
+
+
 def open_move_notices(lot_id: int, *, user) -> list:
     """The lot's move notices the board has not checked yet, each with its
     copies (``notice.moved``: list of (entry, note))."""
@@ -1383,6 +1532,12 @@ def _plan_approved(obj, actor):
     return NotForYou("Set up the payment plan on its own page; its approval moves the case.")
 
 
+def _after_refer(obj, actor):
+    from ledger import collection_policy
+
+    collection_policy.attach_referral_packet(obj, actor)
+
+
 def _plan_service_only(obj, actor):
     from core.workflow import NotForYou
 
@@ -1441,6 +1596,8 @@ COLLECTION = Workflow(
             "collections.refer",
             "Referred for legal collection (board)",
             note_required=True,
+            # 0.55.0: the referral packet goes with the case's legal files.
+            after=_after_refer,
         ),
         Transition(
             "close",
@@ -1579,7 +1736,9 @@ def add_line(
     return line
 
 
-def adopt_budget(budget: Budget, *, actor, request=None, expected_fingerprint: str = "") -> Budget:
+def adopt_budget(
+    budget: Budget, *, actor, request=None, expected_fingerprint: str = "", resolution=None
+) -> Budget:
     """Adopt a draft (board only, D115): its figures are kept as version 1
     (append-only) and the reserve contribution line becomes the reserve
     plan's annual contribution. Refused unless it balances to zero (0.48.0)
@@ -1593,6 +1752,14 @@ def adopt_budget(budget: Budget, *, actor, request=None, expected_fingerprint: s
     problem = budget_versions.balance_problem(budget)
     if problem:
         raise LedgerError(problem)
+    # 0.55.0: the Declaration's cap on a yearly increase of the monthly
+    # charge; above it only with the owners' vote linked (ledger/dues_cap.py).
+    from ledger import dues_cap
+
+    try:
+        dues_cap.refuse_over_cap(budget, actor=actor, request=request)
+    except dues_cap.CapError as exc:
+        raise LedgerError(str(exc)) from exc
     if expected_fingerprint and budget_versions.fingerprint(budget) != expected_fingerprint:
         raise LedgerError(
             "The draft changed after the board was asked to adopt it: send it for board "
@@ -1604,6 +1771,12 @@ def adopt_budget(budget: Budget, *, actor, request=None, expected_fingerprint: s
         )
         budget.refresh_from_db()
         budget_versions.record_adopted(budget, actor=actor, request=request)
+        # The new monthly amount per home from the budget's first month,
+        # citing the adoption resolution (D149); the board may cancel it
+        # before it starts.
+        from ledger import dues
+
+        dues.schedule_from_budget(budget, resolution=resolution, actor=actor, request=request)
     record_event(
         "budget.adopted",
         actor=actor,
@@ -1691,6 +1864,50 @@ def budget_vs_actual(budget: Budget) -> dict:
             }
         )
     return {"months": months, "rows": rows}
+
+
+def budget_position(category_id: int | None, on: datetime.date, *, exclude_invoice_id=None):
+    """The budget for an expense category in the fiscal year of ``on``
+    (0.55, invoice UX): the adopted budget's lines coded to it (their names
+    and annual total) and what is spent so far that year by the same measure
+    as Budget vs actual (approved and paid invoices dated in the year, so
+    approved-but-unpaid count), leaving out ``exclude_invoice_id`` (the
+    invoice being looked at). None when the category has no line in an
+    adopted budget for that year."""
+    from operations.models import Invoice
+
+    if not category_id:
+        return None
+    first_year, first_month = fiscal_months(on.year)[0]
+    fiscal_year = on.year if (on.year, on.month) >= (first_year, first_month) else on.year - 1
+    budget = Budget.objects.filter(fiscal_year=fiscal_year, status=BudgetStatus.ADOPTED).first()
+    if budget is None:
+        return {"fiscal_year": fiscal_year, "adopted": False, "lines": [], "budget_cents": 0}
+    lines = list(budget.lines.filter(kind=LineKind.EXPENSE, category_id=category_id))
+    if not lines:
+        return {"fiscal_year": fiscal_year, "adopted": True, "lines": [], "budget_cents": 0}
+    months = fiscal_months(fiscal_year)
+    start = datetime.date(*months[0], 1)
+    last_year, last_month = months[-1]
+    end = datetime.date(
+        last_year + (last_month == 12), last_month % 12 + 1, 1
+    ) - datetime.timedelta(days=1)
+    spent = Invoice.objects.filter(
+        category_id=category_id,
+        state__in=["approved", "paid"],
+        invoice_date__gte=start,
+        invoice_date__lte=end,
+    )
+    if exclude_invoice_id:
+        spent = spent.exclude(pk=exclude_invoice_id)
+    return {
+        "fiscal_year": fiscal_year,
+        "adopted": True,
+        "budget_id": budget.pk,
+        "lines": [line.name for line in lines],
+        "budget_cents": sum(line.annual_cents for line in lines),
+        "spent_cents": spent.aggregate(s=Sum("amount_cents"))["s"] or 0,
+    }
 
 
 # --- Resale certificates ----------------------------------------------------------------------
@@ -1795,6 +2012,27 @@ def request_resale(
     return obj
 
 
+def _capital_contribution_paragraph(b) -> list[tuple[str, str]]:
+    """The capital contribution the buyer pays on the transfer (0.55.0), as
+    the governing rules set it today; nothing when they set none."""
+    from ledger import capital_contribution
+
+    t = capital_contribution.terms()
+    if t is None:
+        return []
+    exempt = ", ".join(label.lower() for _k, label in t.exemptions)
+    return [
+        (
+            "normal",
+            "Capital contribution: on the transfer of title the buyer pays the Association a "
+            f"capital contribution of {b(format_cents(t.amount_cents))} ({t.basis}) to the "
+            f"{b(t.fund_words)}" + (f" ({b(t.citation)})" if t.citation else "") + ". It is "
+            "not an advance payment of assessments."
+            + (f" Transfers the board may exempt: {exempt}." if exempt else ""),
+        )
+    ]
+
+
 @internal("ledger service")
 def resale_certificate(obj: ResaleRequest) -> bytes:
     """The resale certificate under 68 Pa.C.S. § 5407, in the layout of the
@@ -1811,7 +2049,11 @@ def resale_certificate(obj: ResaleRequest) -> bytes:
             .exclude(state__in=["closed", "dismissed", "cured"])
             .exclude(noticed_at__isnull=True)
         )
-    dues, dues_cite = rule_with_citation("dues.monthly_cents")
+    # The amount in effect today, and a change already scheduled (D149).
+    from ledger import dues as dues_schedule
+
+    dues, dues_cite = dues_current_with_citation()
+    change = dues_schedule.next_change()
     due_day = min(rule("dues.due_day") or 1, 28)
     # The selling owners' account only (D33-acctfix-1): what a buyer takes on.
     bal = balance(lot.pk, as_of=timezone.localdate(), account=CURRENT)
@@ -1836,6 +2078,18 @@ def resale_certificate(obj: ResaleRequest) -> bytes:
         violations_text = (violations_text + "; " if violations_text else "") + (
             obj.other_disclosures.strip()
         )
+    # D147: reserves from the one money source (the books, else the typed
+    # figure, so labelled); capital expenditures from capital projects and
+    # the reserve plan, with anything the board typed.
+    from ledger import money
+
+    pos = money.position(today)
+    reserves_text = _resale_reserves_text(pos, b)
+    capital = resale_capital_expenditures(today)
+    capital_parts = [f"{label}: {format_cents(cents)}" for label, cents in capital]
+    if (profile.resale_capital_expenditures or "").strip():
+        capital_parts.append(" ".join(profile.resale_capital_expenditures.split()))
+    capital_text = b("; ".join(capital_parts)) if capital_parts else b("None")
     designations = []
     for line in (profile.resale_reserve_designations or "").splitlines():
         amount, _, project = line.partition("|")
@@ -1863,7 +2117,16 @@ def resale_certificate(obj: ResaleRequest) -> bytes:
             "2. The regular monthly common expense assessment of the Unit is "
             + (b(format_cents(dues)) if dues else b("not set"))
             + f", payable in {b('monthly')} installments, due on or before day {b(due_day)} of "
-            "each month" + (f" ({b(dues_cite)})" if dues_cite else "") + ".",
+            "each month"
+            + (f" ({b(dues_cite)})" if dues_cite else "")
+            + (
+                f"; from {b(change['month'].strftime('%B %Y'))} it is "
+                f"{b(format_cents(change['amount_cents']))}"
+                + (f" ({b(change['citation'])})" if change["citation"] else "")
+                if change
+                else ""
+            )
+            + ".",
         ),
         ("normal", ""),
         (
@@ -1887,6 +2150,7 @@ def resale_certificate(obj: ResaleRequest) -> bytes:
             "3. No other fees are presently due to the Association by the Unit owner(s) except as "
             f"otherwise stated here: {stated(profile.resale_other_fees)}",
         ),
+        *_capital_contribution_paragraph(b),
         ("normal", ""),
         (
             "normal",
@@ -1898,16 +2162,12 @@ def resale_certificate(obj: ResaleRequest) -> bytes:
             "normal",
             "4. As of the date of this certificate no capital expenditures are proposed by the "
             "Association for the current or the two next succeeding fiscal years unless otherwise "
-            f"stated here: {stated(profile.resale_capital_expenditures)}",
+            f"stated here: {capital_text}",
         ),
         (
             "normal",
             "5. The Association has "
-            + (
-                b(format_cents(profile.resale_reserves_cents))
-                if profile.resale_reserves_cents is not None
-                else b("not stated")
-            )
+            + reserves_text
             + " reserved for capital expenditures. Those reserves have not been specifically "
             "designated by the Association for specified projects unless otherwise stated here:"
             + ("" if designations else f" {b('None')}"),
@@ -1915,7 +2175,10 @@ def resale_certificate(obj: ResaleRequest) -> bytes:
     ]
     for amount, project in designations:
         body.append(("normal", f"     Amount {b(amount)}     Project: {b(project)}"))
-    budget = Budget.objects.filter(status=BudgetStatus.ADOPTED).first()
+    # D147: the current fiscal year's adopted budget, chosen by date (the
+    # newest adopted may already be next year's).
+    budget = money.current_budget(today)
+    statements = money.latest_closed_statements(today)
     # D72: the current general liability policy (Renewals) when one is
     # recorded, else the amounts typed on Letters and certificates.
     from documents.renewals import resale_insurance
@@ -1925,14 +2188,22 @@ def resale_certificate(obj: ResaleRequest) -> bytes:
         (
             "normal",
             "6. The most recent regularly prepared balance sheet and income and expense "
-            "statement, if any, of the Association is attached hereto and incorporated herein "
-            "by reference.",
+            "statement, if any, of the Association"
+            + (
+                f" ({b(statements['period']['label'])}, from the books)"
+                if statements
+                else f" ({b('the books have not started: typed figures attached')})"
+            )
+            + " is attached hereto and incorporated herein by reference.",
         ),
         (
             "normal",
             "7. The current operating budget of the Association"
-            + (f" ({b(budget)})" if budget else "")
-            + " is attached hereto and incorporated herein by reference.",
+            + (
+                f" ({b(budget)}) is attached hereto and incorporated herein by reference."
+                if budget
+                else f": {b('not applicable: no budget is adopted for the current fiscal year')}."
+            ),
         ),
         (
             "normal",
@@ -1957,6 +2228,30 @@ def resale_certificate(obj: ResaleRequest) -> bytes:
             "thereto that are in violation of any provision of the Declaration unless otherwise "
             f"stated here: {stated(violations_text)}",
         ),
+        (
+            "normal",
+            "11. The Executive Board has received no notice from a governmental agency of any "
+            "violation of environmental, health or building codes with respect to the Unit, the "
+            "limited common facilities assigned thereto or any other portion of the planned "
+            "community which has not been corrected unless otherwise stated here: "
+            f"{stated(profile.resale_code_notices)}",
+        ),
+        (
+            "normal",
+            "12. No leasehold estate affects the planned community unless otherwise stated here "
+            "(with its remaining term and the provisions governing any extension or renewal): "
+            + (
+                stated(profile.resale_leaseholds)
+                if (profile.resale_leaseholds or "").strip()
+                else b("None (not applicable)")
+            ),
+        ),
+        (
+            "normal",
+            "13. A copy of the Declaration (other than the plats and plans), the Bylaws and the "
+            "Rules and Regulations of the Association is furnished with this certificate: "
+            + stated(_governing_titles()),
+        ),
         ("normal", ""),
         ("normal", f"Requested by: {b(obj.requester_name)}"),
         ("normal", ""),
@@ -1975,7 +2270,107 @@ def resale_certificate(obj: ResaleRequest) -> bytes:
 
     body += [("pagebreak", ""), ("heading", f"Account of {lot.legal_label}")]
     body += open_charges_paragraphs(lot)
+    # Items 6 and 7, attached (D147): the books' statements of the last closed
+    # month (totals only), else the typed figures so labelled; the current
+    # fiscal year's adopted budget.
+    body += [("pagebreak", ""), ("heading", "Attachment: balance sheet and income statement")]
+    if statements:
+        body += money.statement_paragraphs(statements)
+    else:
+        body += _typed_statement_paragraphs(pos, budget)
+    if budget is not None:
+        body += [("pagebreak", ""), ("heading", "Attachment: current operating budget")]
+        body += money.budget_paragraphs(budget)
     return pdf.render(body, title=f"Resale certificate {obj.pk}")
+
+
+def _resale_reserves_text(pos, b) -> str:
+    """Item 5's figure: the books' reserve, or the typed one so labelled."""
+    from ledger import reserve_plan
+
+    if pos.from_books:
+        return b(format_cents(pos.reserve)) + f" ({pos.label.lower()})"
+    if reserve_plan.starting_balance().source == "none":
+        return b("not stated")
+    return b(format_cents(pos.reserve)) + f" ({pos.label.lower()})"
+
+
+@internal("resale capital expenditures")
+def resale_capital_expenditures(today: datetime.date) -> list[tuple[str, int]]:
+    """§ 5407(a)(4): capital expenditures proposed for the current and the two
+    next succeeding fiscal years: approved and in-progress capital projects
+    (what is left of each budget) and the reserve plan's replacements due in
+    those years (each while its feature is on). Totals and titles only."""
+    from core import features
+    from ledger.books import periods
+
+    out: list[tuple[str, int]] = []
+    if features.enabled("capital_projects"):
+        from operations import capital_projects
+
+        for row in capital_projects.proposed_spending():
+            out.append((f"{row['title']} (capital project, {row['status']})", row["left"]))
+    if features.enabled("reserves"):
+        from ledger import reserve_plan
+
+        fy = periods.fiscal_year_of(today)
+        projection, _balance = reserve_plan.current_projection()
+        for row in projection.rows:
+            if fy <= row.year <= fy + 2:
+                for name, cents in row.items:
+                    out.append((f"{name} (reserve plan, {row.year})", cents))
+    return out
+
+
+def _governing_titles() -> str:
+    """The owners' governing documents and rules on file, by title."""
+    from documents.models import Category, Document, Visibility
+
+    with system_access("resale: governing documents"):
+        titles = list(
+            Document.objects.filter(
+                category__in=[Category.GOVERNING, Category.POLICIES],
+                visibility=Visibility.OWNERS,
+            )
+            .order_by("title")
+            .values_list("title", flat=True)[:20]
+        )
+    return "; ".join(titles)
+
+
+def _typed_statement_paragraphs(pos, budget) -> list[tuple[str, str]]:
+    """Before the books start: the typed figures, so labelled, and the
+    budget against actual from the cash book."""
+    from ledger.books.statements import _row
+
+    out: list[tuple[str, str]] = [
+        ("small", f"{pos.label}. The books have not started in the portal."),
+        ("subheading", "Cash by fund"),
+        ("row", _row("Operating fund", format_cents(pos.operating))),
+        ("row", _row("Reserve fund", format_cents(pos.reserve))),
+        ("rowhead", _row("Total", format_cents(pos.total))),
+    ]
+    if budget is not None:
+        data = budget_vs_actual(budget)
+        out += [
+            ("normal", ""),
+            ("subheading", f"Income and expenses against the budget, {budget}"),
+            ("rowhead", _row("", "Budget", "Actual")),
+        ]
+        for row in data["rows"]:
+            out.append(
+                (
+                    "row",
+                    _row(
+                        row["line"].name,
+                        format_cents(row["planned_total"]),
+                        format_cents(sum(row["actual"])),
+                    ),
+                )
+            )
+    else:
+        out.append(("small", "No budget is adopted for the current fiscal year."))
+    return out
 
 
 def issued_certificate(obj: ResaleRequest):
@@ -2071,9 +2466,12 @@ def late_fee_candidates(*, year: int, month: int, on=None) -> list[dict]:
 
 
 @internal("ledger service")
-def post_late_fees(*, year: int, month: int, actor, request=None, on=None) -> int:
+def post_late_fees(
+    *, year: int, month: int, actor, request=None, on=None, skip_lots=frozenset()
+) -> int:
     """Post the late fee to each late lot for the month (once per lot and month).
-    The board does this by button; SYSTEM only when automatic posting is on."""
+    The board does this by button; SYSTEM only when automatic posting is on.
+    ``skip_lots``: lot ids whose fee for the month was waived on Month close."""
     if actor is SYSTEM:
         if not rule("late_fee.auto_apply"):
             return 0
@@ -2089,6 +2487,8 @@ def post_late_fees(*, year: int, month: int, actor, request=None, on=None) -> in
     period = _period(year, month)
     created = 0
     for row in late_fee_candidates(year=year, month=month, on=on):
+        if row["lot"].pk in skip_lots:
+            continue
         try:
             with transaction.atomic():
                 LedgerEntry.objects.create(
@@ -2156,7 +2556,7 @@ def send_budget_notice(budget: Budget, *, stage: str, actor, request=None) -> di
         raise LedgerError("Unknown notice.")
     summary = budget_summary(budget)
     link = settings.PORTAL_BASE_URL + reverse("owner_budget")
-    dues, cite = rule_with_citation("dues.monthly_cents")
+    dues, cite, start = _budget_dues(budget)
     if stage == "proposed":
         subject = f"[{short_name()}] Proposed budget for {budget}"
         body = (
@@ -2169,7 +2569,7 @@ def send_budget_notice(budget: Budget, *, stage: str, actor, request=None) -> di
         body = (
             f"The board adopted the {budget} on {budget.adopted_on:%B %-d, %Y}.\n"
             + (
-                f"Monthly {term['term']}: {format_cents(dues)}"
+                f"Monthly {term['term']}: {format_cents(dues)} from {start:%B %Y}"
                 + (f" ({cite})" if cite else "")
                 + "\n"
                 if dues
@@ -2196,6 +2596,20 @@ def send_budget_notice(budget: Budget, *, stage: str, actor, request=None) -> di
     return {"emailed": len(emails), "paper": paper}
 
 
+def _budget_dues(budget: Budget) -> tuple[int | None, str, datetime.date]:
+    """The monthly {term} in effect from the budget's first month (or, for a
+    budget whose year has begun, next month), with its citation (D149)."""
+    from ledger import dues
+
+    start = dues.budget_start(budget)
+    if budget.status == BudgetStatus.DRAFT:
+        preview = dues.preview_for_budget(budget)
+        if preview is not None:
+            return preview["amount_cents"], "proposed", start
+    amount, cite = dues_amount_with_citation(start.year, start.month)
+    return amount, cite, start
+
+
 def budget_notice_values(budget: Budget, stage: str) -> dict:
     """The budget notice's facts and default wording for a paper copy (D55),
     the same figures as the notice email. The caller checks ``mail.print``."""
@@ -2204,13 +2618,17 @@ def budget_notice_values(budget: Budget, stage: str) -> dict:
     if stage == "adopted" and budget.status != BudgetStatus.ADOPTED:
         raise LedgerError("Adopt the budget first.")
     summary = budget_summary(budget)
-    dues, cite = rule_with_citation("dues.monthly_cents")
+    dues, cite, start = _budget_dues(budget)
     term = charge_term().variants()
     values = {
         "budget": str(budget),
         "budget_income": format_cents(summary["income"]),
         "budget_expense": format_cents(summary["expense"]),
-        "monthly_amount": (format_cents(dues) + (f" ({cite})" if cite else "")) if dues else "",
+        "monthly_amount": (
+            (format_cents(dues) + f" from {start:%B %Y}" + (f" ({cite})" if cite else ""))
+            if dues
+            else ""
+        ),
         "budget_link": settings.PORTAL_BASE_URL + reverse("owner_budget"),
         "adopted_on": (
             f"{budget.adopted_on:%B} {budget.adopted_on.day}, {budget.adopted_on.year}"
@@ -2361,3 +2779,135 @@ def chart_claim(
     except chart.ChartError as exc:
         return str(exc)
     return ""
+
+
+# --- Insurance claim proceeds (0.55) ------------------------------------------------------
+
+
+def insurance_deposit_lines(limit: int = 60) -> list:
+    """Bank deposits in the books neither matched nor coded, newest first:
+    the lines a claim's payment received can be."""
+    from ledger.books import coding
+
+    lines = [x for x in coding.unhandled_lines() if x.amount_cents > 0]
+    return sorted(lines, key=lambda x: (x.posted_on, x.pk), reverse=True)[:limit]
+
+
+def code_insurance_proceeds(line_id: int, *, fund: str, memo: str, actor, request=None):
+    """Code one bank deposit to Insurance claim proceeds (4850) in ``fund``,
+    the fund that pays the repair (the journal adds the due to / due from
+    lines when the money lands in the other fund's account). Returns the GL
+    entry; raises ``LedgerError`` with a message to show."""
+    from ledger.books import coding
+    from ledger.books.funds import BooksError
+    from ledger.books.models import GLCategory
+    from ledger.models import BankTransaction
+
+    line = BankTransaction.objects.filter(pk=line_id).first()
+    if line is None:
+        raise LedgerError("Choose the bank deposit.")
+    if line.amount_cents <= 0:
+        raise LedgerError("Choose a deposit (money in), not a payment out.")
+    category = GLCategory.objects.filter(key="insurance_proceeds").first()
+    if category is None:
+        raise LedgerError("The Insurance claim proceeds category is missing from the books.")
+    try:
+        return coding.code_line(line, category, actor=actor, memo=memo, fund=fund, request=request)
+    except BooksError as exc:
+        raise LedgerError(str(exc)) from exc
+
+
+# --- The monthly assessment (0.55) --------------------------------------------------------
+
+
+def monthly_assessment_cents(month: datetime.date) -> int:
+    """The monthly assessment per home for the month of ``month``: one
+    function for every page that shows a future month's amount (payment
+    slips first), so a dues schedule by effective date plugs in here. Today
+    the dues schedule (``ledger.dues``, D149)."""
+    from ledger import dues
+
+    return int(dues.amount_for(month.year, month.month) or 0)
+
+
+# --- Capital contribution on a sale (0.55.0) -------------------------------------------
+
+
+@internal("ledger service")
+def record_capital_contribution(**kwargs):
+    """The sale's capital contribution, kept with the transfer (called by
+    community.services.transfer_lot). See ledger/capital_contribution.py."""
+    from ledger import capital_contribution
+
+    try:
+        return capital_contribution.record_on_transfer(**kwargs)
+    except capital_contribution.ContributionError as exc:
+        raise LedgerError(str(exc)) from exc
+
+
+def capital_contribution_terms():
+    """What a sale's capital contribution is today, or None."""
+    from ledger import capital_contribution
+
+    return capital_contribution.terms()
+
+
+def capital_contribution_problem(method: str, check_reference: str = "") -> str:
+    """A check of the transfer form's contribution fields, or ""."""
+    from ledger import capital_contribution
+
+    if method == "closing":
+        try:
+            capital_contribution.clean_reference(check_reference)
+        except capital_contribution.ContributionError as exc:
+            return str(exc)
+    return ""
+
+
+# --- Paper statements (0.55) -------------------------------------------------------------
+
+
+@internal("ledger service")
+def paper_statement_paragraphs(lot: Lot, *, names: str, address: str) -> tuple[list, int]:
+    """One home's statement for a paper batch (comms.paper_statements): the
+    same statement as the email's PDF (letterhead, amount due, How to pay
+    with the mailing address, activity, tear-off slip), addressed to the
+    owners on that letter at the address it is mailed to."""
+    from ledger import letters
+
+    return letters.statement_paragraphs(lot, recipient=(names, address))
+
+
+@internal("ledger service")
+def homes_due_or_active(lot_ids, since: datetime.date) -> set[int]:
+    """Of ``lot_ids``, the homes whose current account has an amount due
+    now or any entry posted on or after ``since`` (paper statements' "only
+    homes with an amount due or activity" rule)."""
+    out = set()
+    with system_access("paper statement homes"):
+        for lot_id in lot_ids:
+            if balance(lot_id, account=CURRENT) > 0:
+                out.add(lot_id)
+                continue
+            if (
+                LedgerEntry.objects.filter(lot_id=lot_id, posted_on__gte=since)
+                .filter(account_q(lot_id, CURRENT))
+                .exists()
+            ):
+                out.add(lot_id)
+    return out
+
+
+@internal("ledger service")
+def month_charge_posted(year: int, month: int) -> bool:
+    """Whether the monthly charge for the month is posted on any home (a
+    paper statement batch waits for it, so the statement shows it), or
+    there is no monthly charge to post."""
+    from ledger import dues
+
+    if not dues.amount_for(year, month):
+        return True
+    with system_access("month charge posted"):
+        return LedgerEntry.objects.filter(
+            kind=EntryKind.ASSESSMENT, period=_period(year, month)
+        ).exists()

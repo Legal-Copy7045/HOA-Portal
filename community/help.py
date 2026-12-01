@@ -216,13 +216,22 @@ NOT_SET = "The board has not recorded this yet; ask the board if you need it."
 
 def _paying(request=None) -> list[Section]:
     out = []
-    amount, amount_cite = _rule("dues.monthly_cents")
+    from ledger.services import dues_current_with_citation, dues_next_change
+
+    amount, amount_cite = dues_current_with_citation()  # in effect today (D149)
+    amount_cite = _cite(amount_cite)
+    change = dues_next_change()
     due_day, due_cite = _rule("dues.due_day")
     first = Section(term_text("Your {term}"))
     if amount:
         first.paras.append(
             term_text("The {term} is ") + f"{_money(amount)} a month for every home{amount_cite}."
         )
+        if change:
+            first.paras.append(
+                f"From {change['month']:%B %Y} it is {_money(change['amount_cents'])} a month"
+                f"{_cite(change['citation'])}."
+            )
     else:
         first.paras.append(term_text("The monthly {term}: ") + NOT_SET)
     if due_day:
@@ -260,6 +269,38 @@ def _paying(request=None) -> list[Section]:
             "If an account stays behind, the board sends a written notice giving "
             f"{_days(notice)} to bring it up to date{notice_cite}. Ask the board early if "
             "you need a payment plan: it is easier for everyone."
+        )
+    # 0.55.0: the board's collection policy, step by step, the same for every home.
+    first_days, first_cite = _rule("collections.first_notice_days")
+    if first_days is not None:
+        steps = []
+        for key, words in (
+            ("collections.reminder_days", "a reminder email"),
+            ("collections.first_notice_days", "a first written notice"),
+            ("collections.second_notice_days", "a second notice"),
+            ("collections.final_notice_days", "a final notice"),
+            ("collections.refer_days", "the board may refer the account to its attorney"),
+        ):
+            days, _step_cite = _rule(key)
+            if days is not None:
+                steps.append(f"{words} at {_days(days)} past due")
+        late.paras.append(
+            "The association follows the same collection policy for every home"
+            f"{first_cite}: " + "; ".join(steps) + ". A payment plan kept up to date pauses it. "
+            "Notices are mailed; if you chose official notices by email on My profile, you also "
+            "get a copy by email the same day."
+        )
+    returned_fee, returned_cite = _rule("collections.returned_check_fee_cents")
+    if returned_fee:
+        late.paras.append(
+            f"If your bank returns a check unpaid, the payment comes off your account and a "
+            f"returned-check fee of {_money(returned_fee)} is charged{returned_cite}."
+        )
+    mailing_cost, mailing_cite = _rule("collections.mailing_costs_chargeable")
+    if mailing_cost and mailing_cite:
+        late.paras.append(
+            "The cost of mailing a collection notice (printing and postage, or certified mail "
+            f"where the notice says so) is added to your account{mailing_cite}."
         )
     order, order_cite = _rule("ledger.assessments_before_fees")
     late.paras.append(

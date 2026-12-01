@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Duties and controls · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'finance_overview' %}">Finance overview</a> / Duties and controls</div>
+  <div class="page-head"><div><h1>Duties and controls</h1>
+    <p class="subtitle">Who can enter, approve, sign and reconcile the association's money, and who holds duties that are better kept apart. Read-only, from the board seats, offices, staff roles and the bank signers register today. Offices grant nothing extra in the portal: every board member can take every board step, so the last {{ days_back }} days show who actually did each one.</p></div>
+    <div class="actions"><a class="btn secondary" href="{% url 'bank_signers' %}">Bank signers</a><a class="btn secondary" href="{% url 'who_can_do_what' %}">Who can do what</a></div></div>
+  {% if did_both %}<div class="alert danger" data-testid="did-both">{% icon "alert" %}<span>In the last {{ days_back }} days, {% for r in did_both %}{{ r.name }}{% if not forloop.last %}, {% endif %}{% endfor %} did both sides of a pair below. Consider giving one side to another board member (for example, someone other than the treasurer reconciles the bank).</span></div>
+  {% elif flagged %}<div class="alert warning">{% icon "info" %}<span>{{ flagged|length }} {{ flagged|length|pluralize:"person holds,people hold" }} duties that are better kept apart; nobody did both sides in the last {{ days_back }} days.</span></div>{% endif %}
+  {% if no_signers %}<p class="small">No bank signers are recorded: <a href="{% url 'bank_signers' %}">record them</a> to include signing.</p>{% endif %}
+  <div class="table-card"><div class="table-wrap"><table class="stack-sm" data-testid="duties-table">
+    <thead><tr><th scope="col">Person</th>{% for d in duties %}<th scope="col" title="{{ d.blurb }}">{{ d.label }}</th>{% endfor %}<th scope="col">Duties to keep apart</th></tr></thead>
+    <tbody>{% for r in rows %}<tr data-testid="duty-row">
+      <td class="cell-title">{{ r.name }}<div class="small muted">{{ r.holds|join:", " }}</div></td>
+      {% for d in duties %}<td data-label="{{ d.label }}">{% if r.can|get_item:d.key %}Can{% with n=r.did|get_item:d.key %}{% if n %} <span class="small">· did {{ n }}</span>{% endif %}{% endwith %}{% else %}<span class="muted">-</span>{% endif %}</td>{% endfor %}
+      <td data-label="Duties to keep apart">{% for c in r.conflicts %}<div class="small"><span class="status {% if c.control %}tone-info{% elif c.did_both %}tone-danger{% else %}tone-warning{% endif %}">{{ c.first }} + {{ c.second }}</span> {{ c.why }}{% if c.did_both %} (did both){% endif %}{% if c.control %}. {{ c.control }}{% endif %}</div>{% empty %}<span class="status tone-success">None</span>{% endfor %}</td>
+    </tr>{% empty %}<tr><td colspan="6">{% include "partials/empty.html" with icon="users" title="Nobody yet" text="Board members, the manager, the auditor and bank signers appear here." %}</td></tr>{% endfor %}</tbody>
+  </table></div></div>
+  <section class="card"><h2>What each duty covers</h2><ul class="list small">{% for d in duties %}<li><span class="grow"><strong>{{ d.label }}:</strong> {{ d.blurb }}</span></li>{% endfor %}</ul></section>
+  <section class="card" data-testid="controls"><h2>Controls the portal enforces</h2><ul class="list small">{% for c in controls %}<li><span class="grow">{{ c }}</span></li>{% endfor %}</ul></section>
+{% endblock %}

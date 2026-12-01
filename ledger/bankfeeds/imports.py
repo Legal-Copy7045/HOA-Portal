@@ -524,7 +524,7 @@ def _store_preview(imp: StatementImport, lines: list[Parsed], skipped: int) -> N
         .values_list("pk", "posted_on", "amount_cents", "description", "check_number", "source")
     ):
         by_text[(day, cents, (text or "").casefold(), check or "")].append(pk)
-        if source == BankTransactionSource.SIMPLEFIN:
+        if source in (BankTransactionSource.SIMPLEFIN, BankTransactionSource.STRIPE_FA):
             by_feed[(day, cents)].append(pk)
     taken: set[int] = set()
 

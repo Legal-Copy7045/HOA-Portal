@@ -208,8 +208,11 @@ def this_week(user, items, *, today: datetime.date | None = None, total: int = 0
 def touch_visit(user, now: datetime.datetime | None = None) -> datetime.datetime | None:
     """Remember this load and return when the person's previous visit ended
     (None the first time, and while this visit is still the same one)."""
+    from core import preview
     from core.models import DashboardVisit
 
+    if preview.current_for(user) is not None:
+        return None  # a preview leaves the viewer's own visit as it was
     now = now or timezone.now()
     row, created = DashboardVisit.objects.get_or_create(user=user, defaults={"seen_at": now})
     if created:
@@ -355,14 +358,14 @@ def money_line(user) -> dict | None:
     parts: list[str] = []
     operating = reserve = None
     if features.enabled("books") and policy.can(user, "books.view"):
-        from core.scoping import system_access
+        from ledger import money
         from ledger.books import close
 
+        # D147: the one money source (the books' last closed month, else today);
+        # this line shows the books' figures only.
         if close.books_in_use():
-            with system_access("dashboard money line"):
-                pos = close.fund_positions(timezone.localdate())
-            operating = pos.get("operating", {}).get("cash")
-            reserve = pos.get("reserve", {}).get("cash")
+            pos = money.position()
+            operating, reserve = pos.operating, pos.reserve
     if operating is not None:
         parts.append(f"Operating {format_cents(operating)}")
     status = None

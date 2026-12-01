@@ -352,20 +352,24 @@ def test_phone_header_fits_the_full_name_beside_the_chip():
     block = CSS.split("@media (max-width: 420px) {", 1)[1].split("\n}\n", 1)[0]
     assert ".topbar .topbar-name { font-size: .9rem;" in block
     assert ".topbar { gap: .3rem;" in block
-    assert ".mode-chip { padding: .2rem .45rem;" in block
+    # Owner 2026-11-30: the chip is now the compact Board / Owner pill; below 420 px only
+    # the other side's count shows (the side you are on is filled; its count is My items').
+    assert ".mode-switch-compact .mode-seg { padding: 0 .4rem; font-size: .7rem; }" in block
+    assert ".mode-switch-compact .mode-seg.active .badge-count { display: none; }" in block
     narrow = CSS.split("@media (max-width: 380px) {\n  .topbar .topbar-name", 1)[1].split("\n}\n")[
         0
     ]
-    assert ".mode-chip-to { display: none; }" in narrow  # icon and count only
-    assert ".mode-chip > svg { display: inline-block; }" in narrow
-    # Rough fit at 390 px for "Oak Creek Farms HOA" and "Homeowner 10": 0.9rem bold is
-    # about 0.56 em a character; the bar's fixed parts are the 44 px menu button, the
-    # 30 px logo, the gaps, the padding and the chip.
+    assert ".mode-switch-compact .mode-seg { padding: 0 .32rem; font-size: .68rem; }" in narrow
+    # Rough fit at 390 px for "Oak Creek Farms HOA" beside "Board | Owner 10": 0.9rem bold
+    # is about 0.56 em a character; the pill's words 0.7rem at about 0.6 em, one count
+    # about 20 px, four segment paddings of .4rem, the pill 2 px padding and 2 px gap; the
+    # bar's fixed parts are the 44 px menu button, the 30 px logo, the gaps and padding.
+    # Measured in Chromium with site.css (two-digit counts): fits at 390 and 375 px.
     rem = 16
     name = len("Oak Creek Farms HOA") * 0.9 * rem * 0.56
-    chip = len("Homeowner") * 0.8 * rem * 0.6 + 22 + 0.2 * rem + 0.9 * rem
+    pill = len("BoardOwner") * 0.7 * rem * 0.6 + 20 + 4 * 0.4 * rem + 4 + 2
     fixed = 44 + 30 + 0.35 * rem + 2 * 0.3 * rem + 2 * 0.6 * rem
-    assert name + chip + fixed <= 390
+    assert name + pill + fixed <= 390
     js = (ROOT / "regression/walkthrough.js").read_text()
     assert "nameFits" in js
 
@@ -381,7 +385,7 @@ def test_my_requests_is_in_my_home_and_votes_and_meetings_is_plural(client):
         for s in client.get(reverse("home")).context["nav"]["sections"]
     }
     assert "My requests" in sections["My home"]
-    assert "My requests" not in sections.get("Pay and account", [])
+    assert "Pay and account" not in sections  # owner 2026-11-30: My account is under My home
     assert "Votes and meetings" in sections and "Vote and meetings" not in sections
     doc = (ROOT / "docs/claude/ui-navigation.md").read_text()
     assert "Votes and meetings" in doc and "Vote and meetings" not in doc

@@ -1,0 +1,1230 @@
+"""Paper mail through the print-and-mail service (D155, optional feature
+``print_mail_service``).
+
+A prepared Paper mail mailing (comms/papermail.py) can be sent through
+PostGrid (comms/postgrid.py) instead of printed here:
+
+* ``plan(mailing)``: each letter as the service would print it (the
+  portal's own letter, without the barcode, plus the service's address page),
+  its copies (a notice whose wording says "certified and regular mail" goes
+  as two: certified, with an electronic return receipt unless switched off,
+  and First-Class) and the estimated cost from the board's price rules
+  (``print_mail.*``).
+* ``send(mailing, ...)``: board or manager (``mail.print``), never on a
+  collection letter about one's own home (D65). Every letter is sent first;
+  if one fails, the ones already accepted are cancelled (PostGrid can cancel
+  before printing) and nothing is recorded. Then, in one transaction: the
+  append-only ``ProviderMailing`` and its ``ProviderPiece`` rows, the
+  mailing's "mailed" record (so it cannot also be marked mailed by hand),
+  and, with a live key, the service's invoice for the estimated cost on the
+  expense line the person chose; it goes through the normal invoice approval
+  (the manager never approves). Last, outside that transaction, a collection
+  notice's cost is charged to the owner's account where the board's rule
+  allows (ledger/collection_costs.py); a refusal there leaves the mailing
+  sent and says why. A test key mails nothing: no invoice, no charge.
+* ``poll()``: the worker reads the status of letters not yet final (pull
+  only); each new status is stored once (``ProviderPieceEvent``). A letter
+  USPS returns to the association is a My item until someone records that
+  the address was checked.
+
+Audit: counts, ids and amounts only. Nothing here logs a name or address.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import datetime
+import re
+import uuid
+from dataclasses import dataclass, field
+
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+
+from audit.services import record_event
+from comms import docupost, papermail, postgrid
+from comms.models import (
+    CaseLetterCopy,
+    Mailing,
+    PrintMailState,
+    ProviderMailing,
+    ProviderPiece,
+    ProviderPieceEvent,
+    ProviderSettlement,
+)
+from core import locks
+from core.policy import require
+from core.scoping import system_access
+
+FEATURE = "print_mail_service"
+POLL_DAYS = 60  # a letter not final after this long is no longer read
+
+
+class PrintMailError(ValueError):
+    """A refusal with a message safe to show."""
+
+
+def feature_on(request=None) -> bool:
+    from core import features
+
+    return features.enabled(FEATURE, request)
+
+
+SELF, POSTGRID, DOCUPOST = "self", postgrid.PROVIDER, docupost.PROVIDER
+PROVIDER_NAMES = {SELF: "Print it yourself", POSTGRID: "PostGrid", DOCUPOST: "DocuPost"}
+
+
+def provider() -> str:
+    """The service the board chose (``print_mail.provider``, owner 2026-11-30)."""
+    from community.rules import rule
+
+    chosen = str(rule("print_mail.provider") or POSTGRID).strip().lower()
+    return chosen if chosen in PROVIDER_NAMES else POSTGRID
+
+
+def provider_name(which: str | None = None) -> str:
+    return PROVIDER_NAMES[which or provider()]
+
+
+def configured(which: str | None = None) -> tuple[bool, str]:
+    """(the service can be used, why not in plain words)."""
+    which = which or provider()
+    if which == SELF:
+        return False, "the board chose to print paper mail itself (Print and mail service)"
+    cfg = docupost.config() if which == DOCUPOST else postgrid.config()
+    return cfg.configured, cfg.problem
+
+
+def test_mode(which: str | None = None) -> bool | None:
+    """True when nothing is mailed. PostGrid: from its key. DocuPost: Sandbox
+    Mode is set in DocuPost's own settings, so it is known only from the
+    newest letter DocuPost accepted (None before the first)."""
+    which = which or provider()
+    if which == SELF:
+        return None
+    if which == DOCUPOST:
+        return PrintMailState.get().docupost_sandbox
+    return postgrid.test_mode()
+
+
+def active() -> bool:
+    """Read statuses while the feature is on and either service has its key:
+    letters already sent keep being followed after the board switches."""
+    return feature_on() and (postgrid.config().configured or docupost.config().configured)
+
+
+# --- Prices -------------------------------------------------------------------------------
+
+
+def price(pages: int, copy: str, *, receipt: bool) -> int:
+    """Cents for one piece of ``pages`` pages (plus the service's address
+    page), from the board's price rules."""
+    from community.rules import rule
+
+    letter = int(rule("print_mail.letter_cents") or 0)
+    extra = int(rule("print_mail.extra_page_cents") or 0)
+    cents = letter + extra * max(pages, 1)  # pages after the address page
+    if copy == ProviderPiece.CERTIFIED:
+        key = "print_mail.certified_receipt_cents" if receipt else "print_mail.certified_cents"
+        cents += int(rule(key) or 0)
+    return cents
+
+
+# --- Plan ---------------------------------------------------------------------------------
+
+
+@dataclass
+class PlannedPiece:
+    group: int
+    lot: object
+    copy: str
+    mailing_class: str
+    pages: int
+    cost_cents: int
+
+
+@dataclass
+class Plan:
+    pieces: list[PlannedPiece] = field(default_factory=list)
+    letters: int = 0
+    problems: list[str] = field(default_factory=list)
+    certified: bool = False
+
+    @property
+    def total_cents(self) -> int:
+        return sum(p.cost_cents for p in self.pieces)
+
+
+def _copies(certified: bool, receipt: bool) -> list[tuple[str, str]]:
+    if not certified:
+        return [(ProviderPiece.REGULAR, postgrid.FIRST_CLASS)]
+    return [
+        (
+            ProviderPiece.CERTIFIED,
+            postgrid.CERTIFIED_RECEIPT if receipt else postgrid.CERTIFIED,
+        ),
+        (ProviderPiece.REGULAR, postgrid.FIRST_CLASS),
+    ]
+
+
+def sender_address() -> postgrid.Address | None:
+    name, lines = papermail.return_lines()
+    body = lines[1:] if len(lines) > 1 else lines
+    for end in range(len(body), 0, -1):
+        found = postgrid.parse_address(name, body[max(0, end - 3) : end], company=True)
+        if found:
+            return found
+    return None
+
+
+def _recipient(letter: dict) -> postgrid.Address | None:
+    return postgrid.parse_address(letter["owner_names"], letter["address"].splitlines())
+
+
+def plan(mailing: Mailing, *, receipt: bool = True, render: bool = False) -> Plan:
+    """What sending ``mailing`` through the service would mail and cost.
+    ``render`` makes each letter's PDF to count its pages (otherwise one page
+    is assumed per letter for the estimate)."""
+    certified = papermail.certified(mailing)
+    out = Plan(certified=certified)
+    letters = papermail.letters(mailing)
+    out.letters = len(letters)
+    if sender_address() is None:
+        out.problems.append(
+            "The association's return address could not be read: on Letters and certificates, "
+            'put the street and the "City, ST 12345" line in the letterhead or the remit-to '
+            "address."
+        )
+    for letter in letters:
+        if _recipient(letter) is None:
+            out.problems.append(
+                f"The mailing address for {letter['lot'].label} does not read as a US address "
+                '(street, then "City, ST 12345"): fix it on the home\'s page, or print this '
+                "mailing instead."
+            )
+            continue
+        pages = papermail.one_letter_pdf(mailing, letter)[1] if render else 1
+        for copy, mailing_class in _copies(certified, receipt):
+            out.pieces.append(
+                PlannedPiece(
+                    group=letter["index"],
+                    lot=letter["lot"],
+                    copy=copy,
+                    mailing_class=mailing_class,
+                    pages=pages,
+                    cost_cents=price(pages, copy, receipt=receipt),
+                )
+            )
+    return out
+
+
+def provider_mailing(mailing: Mailing) -> ProviderMailing | None:
+    with system_access("service mailing"):
+        return ProviderMailing.objects.filter(mailing=mailing).first()
+
+
+def case_letter(mailing: Mailing):
+    """The collection-case letter this mailing carries, if any."""
+    with system_access("case letter copy"):
+        row = CaseLetterCopy.objects.filter(mailing=mailing).select_related("letter").first()
+    return row.letter if row else None
+
+
+def default_category():
+    """An active expense line named for postage, printing or mail, if any."""
+    from operations.models import ExpenseCategory
+
+    for c in ExpenseCategory.objects.filter(active=True).order_by("code"):
+        if re.search(r"postage|printing|mail", c.name, re.I):
+            return c
+    return None
+
+
+def _vendor(*, actor, request, which: str = POSTGRID):
+    from operations import services as ops
+    from operations.models import Vendor
+
+    name = PROVIDER_NAMES[which]
+    found = Vendor.objects.filter(name__iexact=name).order_by("id").first()
+    if found:
+        return found
+    return ops.save_vendor(
+        actor=actor,
+        request=request,
+        name=name,
+        services="Print and mail service",
+        notes=f"Added by the portal when paper mail was first sent through {name}.",
+    )
+
+
+# --- Send ---------------------------------------------------------------------------------
+
+
+@dataclass
+class Result:
+    provider_mailing: ProviderMailing
+    live: bool | None  # None: DocuPost, known when it accepts the letters
+    pieces: int
+    estimated_cents: int
+    invoice: object = None
+    charged_cents: int = 0
+    charge_problem: str = ""
+    provider: str = POSTGRID
+    estimated_delivery: str = ""
+
+
+def _refuse_own(mailing: Mailing, actor, request) -> None:
+    letter = case_letter(mailing)
+    if letter is None:
+        return
+    from core import conflicts
+
+    with system_access("own matter: case of the letter"):
+        case = letter.case
+    conflicts.refuse(
+        actor, case, area="collection", action="service_send", request=request, error=PrintMailError
+    )
+
+
+def send(
+    mailing: Mailing,
+    *,
+    actor,
+    category=None,
+    receipt: bool = True,
+    double_sided: bool = False,
+    quoted_cents: int | None = None,
+    request=None,
+) -> Result:
+    """Send ``mailing`` through the service the board chose. For DocuPost,
+    ``quoted_cents`` is the total the person saw on the confirmation; the
+    letters are sent only if DocuPost still quotes exactly that."""
+    if provider() == SELF:
+        raise PrintMailError(
+            "The board chose to print paper mail itself (Print and mail service): print this "
+            "mailing."
+        )
+    if provider() == DOCUPOST:
+        return _send_docupost(
+            mailing,
+            actor=actor,
+            category=category,
+            receipt=receipt,
+            double_sided=double_sided,
+            quoted_cents=quoted_cents,
+            request=request,
+        )
+    return _send_postgrid(
+        mailing,
+        actor=actor,
+        category=category,
+        receipt=receipt,
+        double_sided=double_sided,
+        request=request,
+    )
+
+
+def _send_postgrid(
+    mailing: Mailing,
+    *,
+    actor,
+    category=None,
+    receipt: bool = True,
+    double_sided: bool = False,
+    request=None,
+) -> Result:
+    require(actor, "mail.print")
+    if not feature_on(request):
+        raise PrintMailError("The print and mail service is switched off (Features).")
+    cfg = postgrid.config()
+    if not cfg.configured:
+        raise PrintMailError(f"PostGrid cannot be used: {cfg.problem}.")
+    _refuse_own(mailing, actor, request)
+    if papermail.closing_event(mailing) is not None:
+        raise PrintMailError("This mailing is already marked as mailed or not sent.")
+    if provider_mailing(mailing) is not None:
+        raise PrintMailError("This mailing was already sent through the service.")
+    live = cfg.live
+    if live and category is None:
+        raise PrintMailError("Choose the expense line for the service's invoice.")
+    sender = sender_address()
+    the_plan = plan(mailing, receipt=receipt, render=False)
+    if the_plan.problems:
+        raise PrintMailError(" ".join(the_plan.problems))
+    if not the_plan.pieces:
+        raise PrintMailError("This mailing has no letters to send.")
+    letters = {letter["index"]: letter for letter in papermail.letters(mailing)}
+
+    # 1. Every letter to the service; on a failure, cancel what was accepted.
+    sent: list[tuple[PlannedPiece, str, str]] = []
+    try:
+        for piece in the_plan.pieces:
+            letter = letters[piece.group]
+            pdf_bytes, pages = papermail.one_letter_pdf(mailing, letter)
+            piece.pages = pages
+            piece.cost_cents = price(pages, piece.copy, receipt=receipt)
+            key = uuid.uuid4().hex
+            order = _create_with_retry(
+                to=_recipient(letter),
+                sender=sender,
+                pdf_bytes=pdf_bytes,
+                mailing_class=piece.mailing_class,
+                double_sided=double_sided,
+                idempotency_key=key,
+                description=f"Paper mail {mailing.pk}, letter {piece.group + 1} ({piece.copy})",
+                metadata={"mailing": str(mailing.pk), "letter": str(piece.group)},
+            )
+            if order.live != live:
+                raise postgrid.PostGridError("mode")
+            sent.append((piece, key, order.id))
+    except postgrid.PostGridError as exc:
+        cancelled = _cancel_all([order_id for _p, _k, order_id in sent])
+        note = ""
+        if sent:
+            note = (
+                f" {cancelled} of {len(sent)} letter(s) already accepted were cancelled"
+                + ("" if cancelled == len(sent) else "; cancel the rest on PostGrid's dashboard")
+                + "."
+            )
+        raise PrintMailError(f"PostGrid: {exc.words}.{note} Nothing was recorded.") from exc
+
+    estimated = sum(p.cost_cents for p, _k, _o in sent)
+    # 2. Record it all at once.
+    with transaction.atomic():
+        locks.lock(Mailing, mailing.pk)
+        if papermail.closing_event(mailing) is not None or provider_mailing(mailing):
+            raise PrintMailError("This mailing was marked meanwhile; cancel on PostGrid.")
+        invoice = None
+        if live and estimated > 0:
+            from operations import services as ops
+
+            invoice = ops.create_invoice(
+                vendor=_vendor(actor=actor, request=request),
+                number=f"PG-{mailing.pk}",
+                invoice_date=timezone.localdate(),
+                amount_cents=estimated,
+                category=category,
+                description=(
+                    f"Print and mail: {len(sent)} piece(s) of paper mail {mailing.pk}, "
+                    "estimated from the price rules; check against PostGrid's monthly bill."
+                ),
+                actor=actor,
+                request=request,
+            )
+        row = ProviderMailing.objects.create(
+            mailing=mailing,
+            live=live,
+            certified_receipt=receipt,
+            double_sided=double_sided,
+            pieces_count=len(sent),
+            estimated_cents=estimated,
+            category=category,
+            invoice=invoice,
+            sent_by=actor,
+        )
+        for piece, key, order_id in sent:
+            created = ProviderPiece.objects.create(
+                provider_mailing=row,
+                group=piece.group,
+                lot_id=piece.lot.pk,
+                copy=piece.copy,
+                mailing_class=piece.mailing_class,
+                idempotency_key=key,
+                order_id=order_id,
+                pages=piece.pages,
+                cost_cents=piece.cost_cents,
+            )
+            ProviderPieceEvent.objects.create(
+                piece=created, field=ProviderPieceEvent.STATUS, value="ready"
+            )
+        if live:
+            papermail.record_mailed(
+                mailing,
+                actor=actor,
+                mailed_on=timezone.localdate(),
+                request=request,
+                by_service=True,
+            )
+        else:
+            # Test mode: nothing was mailed, so the mailing is closed as not sent.
+            papermail.record_mailed(
+                mailing, actor=actor, discard=True, request=request, by_service=True
+            )
+        record_event(
+            "mailing.service_sent",
+            actor=actor,
+            request=request,
+            target=mailing,
+            metadata={
+                "letters": the_plan.letters,
+                "pieces": len(sent),
+                "live": live,
+                "estimated_cents": estimated,
+                "invoice_id": invoice.pk if invoice else None,
+            },
+        )
+    result = Result(row, live, len(sent), estimated, invoice)
+
+    # 3. A collection notice's cost on the owner's account, where allowed.
+    letter = case_letter(mailing)
+    if letter is not None and live:
+        from ledger import collection_costs
+
+        ok, _citation = collection_costs.allowed()
+        if ok:
+            try:
+                collection_costs.charge(
+                    letter,
+                    estimated,
+                    how="service",
+                    mailing_id=mailing.pk,
+                    actor=actor,
+                    request=request,
+                )
+                result.charged_cents = estimated
+            except collection_costs.MailingCostError as exc:
+                result.charge_problem = str(exc)
+        else:
+            result.charge_problem = collection_costs.explanation()
+    return result
+
+
+def _create_with_retry(**kwargs) -> postgrid.Order:
+    """One retry with the same idempotency key after a network or server
+    error: PostGrid answers it with the first order, never a second one."""
+    try:
+        return postgrid.create_letter(**kwargs)
+    except postgrid.PostGridError as exc:
+        if not exc.transient:
+            raise
+        return postgrid.create_letter(**kwargs)
+
+
+def _cancel_all(order_ids: list[str]) -> int:
+    done = 0
+    for order_id in order_ids:
+        try:
+            postgrid.cancel_letter(order_id)
+            done += 1
+        except postgrid.PostGridError:
+            continue
+    return done
+
+
+# --- DocuPost (owner 2026-11-30) ---------------------------------------------------------
+
+
+def _paragraphs(text: str) -> str:
+    from django.utils.html import escape
+
+    blocks = [b.strip() for b in (text or "").replace("\r", "").split("\n\n") if b.strip()]
+    return "".join(
+        "<p>" + "<br>".join(escape(line) for line in block.split("\n")) + "</p>" for block in blocks
+    )
+
+
+LOGO_HEIGHT_PX = 44
+
+
+def _logo_html(budget: int) -> str:
+    """The association's logo for an HTML letter (owner 2026-11-30): the
+    sanitised SVG inline (community.branding keeps only safe elements), else
+    the PNG as a data URI, sized to the letterhead; "" when there is none or
+    it would not fit in ``budget`` characters (the letter then has the name
+    only, never refused for its logo)."""
+    import base64
+    import re
+
+    from community import branding
+
+    info = branding.logo("lockup")
+    try:
+        data = branding.logo_bytes()
+    except OSError:  # a missing logo file means no logo, not no letter
+        return ""
+    if info.content_type == "image/svg+xml":
+        svg = data.decode("utf-8", "replace")
+        svg = re.sub(r"<\?xml[^>]*\?>", "", svg).strip()
+        svg = re.sub(r"\s(width|height)=\"[^\"]*\"", "", svg, count=2)
+        svg = svg.replace("<svg", f'<svg height="{LOGO_HEIGHT_PX}"', 1)
+        html = svg
+    else:
+        png = branding.logo_png()
+        if not png:
+            return ""
+        uri = "data:image/png;base64," + base64.b64encode(png).decode()
+        html = f'<img src="{uri}" height="{LOGO_HEIGHT_PX}" alt="">'
+    return html if len(html) <= budget else ""
+
+
+def letter_html(mailing: Mailing, letter: dict) -> str:
+    """One letter as DocuPost prints it: the portal's own words, escaped, as
+    HTML (DocuPost's upload links are for a person in a browser and a PDF link
+    would have to be public, D79), under an HTML letterhead like the PDFs'
+    (Helvetica, black, 11 pt; owner 2026-11-30): the logo at the left, the
+    association's name and return address beside it, a rule beneath. DocuPost
+    addresses the envelope itself."""
+    from django.utils.html import escape
+
+    from community import branding
+
+    name, lines = papermail.return_lines()
+    text = papermail.rendered_text(mailing, letter)
+    address = "<br>".join(escape(line) for line in lines[1:] if line)
+    signature = "<br>".join(escape(line) for line in text["signature"])
+    show_name = branding.logo("lockup").show_name
+    name_html = f'<div style="font-size:14pt;font-weight:bold">{escape(name)}</div>'
+    body = (
+        f"<p>{escape(text['date'])}</p>"
+        f"<p><strong>RE: {escape(text['subject'])}</strong></p>"
+        f"<p>Dear {escape(text['salutation'])}:</p>"
+        f"{_paragraphs(text['body'])}"
+        f"<p>{signature}</p></div>"
+    )
+
+    def page(logo: str) -> str:
+        # The name is printed unless the logo shown already contains it.
+        title = name_html if (show_name or not logo) else ""
+        logo_cell = (
+            f'<td style="vertical-align:middle;padding:0 12px 0 0;width:1%">{logo}</td>'
+            if logo
+            else ""
+        )
+        return (
+            '<div style="font-family:Helvetica,Arial,sans-serif;font-size:11pt;'
+            'line-height:1.36;color:#000;margin:0 0.25in">'
+            '<table style="border-collapse:collapse;width:100%;margin:0 0 6px"><tr>'
+            f"{logo_cell}"
+            f'<td style="vertical-align:middle">{title}'
+            f'<div style="font-size:9pt">{address}</div></td>'
+            "</tr></table>"
+            '<hr style="border:0;border-top:1px solid #000;margin:0 0 14px">'
+            f"{body}"
+        )
+
+    plain = page("")
+    budget = docupost.MAX_HTML - len(plain) - 200  # the logo cell's own markup
+    return page(_logo_html(budget)) if budget > 0 else plain
+
+
+def _extra_service(copy: str, mailing_class: str) -> str:
+    if copy != ProviderPiece.CERTIFIED:
+        return ""
+    return (
+        docupost.CERTIFIED_RECEIPT
+        if mailing_class == postgrid.CERTIFIED_RECEIPT
+        else docupost.CERTIFIED
+    )
+
+
+@dataclass
+class Quote:
+    """DocuPost's exact prices for a mailing, per kind of piece."""
+
+    pieces: list[PlannedPiece]
+    unit_cents: dict[tuple[int, str], int]
+    total_cents: int
+    estimated_delivery: str
+    balance_cents: int | None
+
+
+def quote(mailing: Mailing, *, receipt: bool = True, double_sided: bool = False) -> Quote:
+    """Ask DocuPost what sending ``mailing`` costs (sends nothing). Raises
+    PrintMailError in plain words when it cannot be quoted."""
+    the_plan = plan(mailing, receipt=receipt, render=True)
+    if the_plan.problems:
+        raise PrintMailError(" ".join(the_plan.problems))
+    if not the_plan.pieces:
+        raise PrintMailError("This mailing has no letters to send.")
+    counts: dict[tuple[int, str], int] = {}
+    for piece in the_plan.pieces:
+        key = (piece.pages, _extra_service(piece.copy, piece.mailing_class))
+        counts[key] = counts.get(key, 0) + 1
+    units: dict[tuple[int, str], int] = {}
+    total = 0
+    delivery = ""
+    try:
+        for (pages, extra), quantity in sorted(counts.items()):
+            q = docupost.quote_letter(
+                pages=pages, extra_service=extra, double_sided=double_sided, quantity=quantity
+            )
+            units[(pages, extra)] = q.unit_cents
+            total += q.total_cents
+            delivery = delivery or q.estimated_delivery
+        balance = refresh_balance()
+    except docupost.DocuPostError as exc:
+        raise PrintMailError(f"DocuPost could not price this mailing: {exc.words}.") from exc
+    for piece in the_plan.pieces:
+        piece.cost_cents = units[(piece.pages, _extra_service(piece.copy, piece.mailing_class))]
+    return Quote(the_plan.pieces, units, total, delivery, balance)
+
+
+def refresh_balance() -> int | None:
+    """Read DocuPost's prepaid balance now and keep it for the pages."""
+    balance = docupost.balance_cents()
+    state = PrintMailState.get()
+    state.docupost_balance_cents = balance
+    state.docupost_balance_at = timezone.now()
+    state.save(update_fields=["docupost_balance_cents", "docupost_balance_at"])
+    return balance
+
+
+def low_balance_cents() -> int:
+    from community.rules import rule
+
+    return int(rule("print_mail.docupost_low_balance_cents") or 0)
+
+
+def _send_docupost(
+    mailing: Mailing,
+    *,
+    actor,
+    category=None,
+    receipt: bool = True,
+    double_sided: bool = False,
+    quoted_cents: int | None = None,
+    request=None,
+) -> Result:
+    require(actor, "mail.print")
+    if not feature_on(request):
+        raise PrintMailError("The print and mail service is switched off (Features).")
+    cfg = docupost.config()
+    if not cfg.configured:
+        raise PrintMailError(f"DocuPost cannot be used: {cfg.problem}.")
+    from core import environment
+
+    if environment.mail_live_refused():
+        raise PrintMailError(environment.DOCUPOST_REFUSED)
+    _refuse_own(mailing, actor, request)
+    if papermail.closing_event(mailing) is not None:
+        raise PrintMailError("This mailing is already marked as mailed or not sent.")
+    if provider_mailing(mailing) is not None:
+        raise PrintMailError("This mailing was already sent through the service.")
+    if category is None:
+        raise PrintMailError("Choose the expense line for DocuPost's invoice.")
+    sender = sender_address()
+    letters = {letter["index"]: letter for letter in papermail.letters(mailing)}
+    the_quote = quote(mailing, receipt=receipt, double_sided=double_sided)
+    if quoted_cents is None or quoted_cents != the_quote.total_cents:
+        raise PrintMailError(
+            "DocuPost's price for this mailing is now "
+            f"{_dollars(the_quote.total_cents)}: look at it again and send."
+        )
+    if the_quote.balance_cents is not None and the_quote.total_cents > the_quote.balance_cents:
+        raise PrintMailError(
+            f"The DocuPost balance ({_dollars(the_quote.balance_cents)}) is less than this "
+            f"mailing's price ({_dollars(the_quote.total_cents)}): add funds in DocuPost, then "
+            "send again."
+        )
+    htmls = {}
+    for index, letter in letters.items():
+        htmls[index] = letter_html(mailing, letter)
+        if len(htmls[index]) > docupost.MAX_HTML:
+            raise PrintMailError(
+                f"The letter to {letter['lot'].label} is too long for DocuPost (it takes letters "
+                "up to about two pages of text): print this mailing instead."
+            )
+    collection_letter = case_letter(mailing)
+    charge_on_accept = False
+    if collection_letter is not None:
+        from ledger import collection_costs
+
+        charge_on_accept = collection_costs.allowed()[0]
+
+    # 1. Every letter queued at DocuPost; on a failure, cancel what was queued
+    # (a queued letter can always be cancelled, and is never charged).
+    sent: list[tuple[PlannedPiece, str, str]] = []
+    try:
+        for piece in the_quote.pieces:
+            key = uuid.uuid4().hex
+            queued = _docupost_create_with_retry(
+                to=_recipient(letters[piece.group]),
+                sender=sender,
+                html=htmls[piece.group],
+                extra_service=_extra_service(piece.copy, piece.mailing_class),
+                double_sided=double_sided,
+                idempotency_key=key,
+                description=f"Paper mail {mailing.pk}, letter {piece.group + 1} ({piece.copy})",
+            )
+            sent.append((piece, key, queued.id))
+    except docupost.DocuPostError as exc:
+        cancelled = _docupost_cancel_all([letter_id for _p, _k, letter_id in sent])
+        note = ""
+        if sent:
+            note = (
+                f" {cancelled} of {len(sent)} letter(s) already queued were cancelled"
+                + ("" if cancelled == len(sent) else "; cancel the rest on DocuPost's dashboard")
+                + "."
+            )
+        raise PrintMailError(f"DocuPost: {exc.words}.{note} Nothing was recorded.") from exc
+
+    # 2. Record it; the mailing is marked, the invoice entered and a notice's
+    # cost charged once DocuPost has accepted every letter (``settle``).
+    with transaction.atomic():
+        locks.lock(Mailing, mailing.pk)
+        if papermail.closing_event(mailing) is not None or provider_mailing(mailing):
+            raise PrintMailError("This mailing was marked meanwhile; cancel on DocuPost.")
+        row = ProviderMailing.objects.create(
+            mailing=mailing,
+            provider=DOCUPOST,
+            live=False,
+            certified_receipt=receipt,
+            double_sided=double_sided,
+            pieces_count=len(sent),
+            estimated_cents=the_quote.total_cents,
+            category=category,
+            sent_by=actor,
+            charge_on_accept=charge_on_accept,
+        )
+        for piece, key, letter_id in sent:
+            created = ProviderPiece.objects.create(
+                provider_mailing=row,
+                group=piece.group,
+                lot_id=piece.lot.pk,
+                copy=piece.copy,
+                mailing_class=_extra_service(piece.copy, piece.mailing_class)
+                or docupost.FIRST_CLASS,
+                idempotency_key=key,
+                order_id=letter_id,
+                pages=piece.pages,
+                cost_cents=piece.cost_cents,
+            )
+            ProviderPieceEvent.objects.create(
+                piece=created, field=ProviderPieceEvent.STATUS, value="queued"
+            )
+        record_event(
+            "mailing.service_sent",
+            actor=actor,
+            request=request,
+            target=mailing,
+            metadata={
+                "provider": DOCUPOST,
+                "letters": len(letters),
+                "pieces": len(sent),
+                "quoted_cents": the_quote.total_cents,
+                "charge_on_accept": charge_on_accept,
+            },
+        )
+    return Result(
+        row,
+        None,
+        len(sent),
+        the_quote.total_cents,
+        provider=DOCUPOST,
+        estimated_delivery=the_quote.estimated_delivery,
+    )
+
+
+def _dollars(value: int | None) -> str:
+    from core.money import format_cents
+
+    return format_cents(value or 0)
+
+
+def _docupost_create_with_retry(**kwargs) -> docupost.Piece:
+    """One retry with the same idempotency key after a network or server
+    error: DocuPost answers it with the first letter, never a second one."""
+    try:
+        return docupost.create_letter(**kwargs)
+    except docupost.DocuPostError as exc:
+        if not exc.transient:
+            raise
+        return docupost.create_letter(**kwargs)
+
+
+def _docupost_cancel_all(letter_ids: list[str]) -> int:
+    done = 0
+    for letter_id in letter_ids:
+        try:
+            docupost.cancel_letter(letter_id)
+            done += 1
+        except docupost.DocuPostError:
+            continue
+    return done
+
+
+# --- Status -------------------------------------------------------------------------------
+
+
+def _record(
+    piece: ProviderPiece, field_: str, value: str, tracking: str = "", recorded_by=None
+) -> bool:
+    if not value:
+        return False
+    if ProviderPieceEvent.objects.filter(piece=piece, field=field_, value=value).exists():
+        return False
+    try:
+        with transaction.atomic():
+            ProviderPieceEvent.objects.create(
+                piece=piece,
+                field=field_,
+                value=value[:40],
+                tracking_number=tracking[:40],
+                recorded_by=recorded_by,
+            )
+    except IntegrityError:
+        return False
+    return True
+
+
+def open_pieces() -> list[ProviderPiece]:
+    since = timezone.now() - datetime.timedelta(days=POLL_DAYS)
+    with system_access("service pieces"):
+        final = ProviderPieceEvent.objects.filter(
+            field=ProviderPieceEvent.STATUS,
+            value__in=(*postgrid.FINAL_STATUSES, *docupost.FINAL_STATUSES),
+        ).values("piece_id")
+        return list(
+            ProviderPiece.objects.filter(created_at__gte=since)
+            .exclude(pk__in=final)
+            .select_related("provider_mailing")
+        )
+
+
+def poll() -> dict:
+    """Read every letter not yet final once; store each new status once. A
+    DocuPost mailing whose letters are all accepted, failed or cancelled is
+    then settled (``settle``)."""
+    state = PrintMailState.get()
+    state.last_poll_at = timezone.now()
+    new = checked = 0
+    failure = ""
+    stopped: set[str] = set()
+    with system_access("service status"):
+        for piece in open_pieces():
+            which = piece.provider_mailing.provider
+            if which in stopped:
+                continue
+            try:
+                if which == DOCUPOST:
+                    new += _read_docupost(piece, state)
+                else:
+                    order = postgrid.get_letter(piece.order_id)
+                    new += _record(piece, ProviderPieceEvent.STATUS, order.status)
+                    new += _record(piece, ProviderPieceEvent.IMB, order.imb_status)
+                    new += _record(
+                        piece,
+                        ProviderPieceEvent.CARRIER,
+                        order.carrier_status,
+                        order.tracking_number,
+                    )
+            except (postgrid.PostGridError, docupost.DocuPostError) as exc:
+                failure = exc.code
+                if exc.code in ("auth", "bad_key", "not_configured"):
+                    stopped.add(which)
+                continue
+            checked += 1
+    state.last_checked = checked
+    if failure:
+        state.last_failure_at, state.last_failure = timezone.now(), failure
+    else:
+        state.last_success_at = timezone.now()
+    state.save()
+    settled = 0
+    if docupost.config().configured:
+        with system_access("service settlement"):
+            for row in unsettled():
+                settled += settle(row) is not None
+        with contextlib.suppress(docupost.DocuPostError):
+            refresh_balance()
+    return {"checked": checked, "new": new, "failure": failure, "settled": settled}
+
+
+def _read_docupost(piece: ProviderPiece, state: PrintMailState) -> int:
+    letter = docupost.get_letter(piece.order_id)
+    new = _record(piece, ProviderPieceEvent.STATUS, letter.status)
+    if letter.status == "accepted" or letter.delivery_status:
+        if letter.cost_cents is not None:
+            new += _record(piece, ProviderPieceEvent.COST, str(letter.cost_cents))
+        if letter.sandbox is not None:
+            new += _record(piece, ProviderPieceEvent.SANDBOX, "true" if letter.sandbox else "false")
+            state.docupost_sandbox = letter.sandbox
+    if letter.delivery_status:
+        new += _record(
+            piece, ProviderPieceEvent.CARRIER, letter.delivery_status, letter.tracking_number
+        )
+        if letter.delivery_status == docupost.DELIVERED:
+            new += _record(piece, ProviderPieceEvent.STATUS, docupost.DELIVERED)
+    if letter.status == "failed":
+        new += _record(piece, ProviderPieceEvent.ERROR, letter.error_code or "failed")
+    return new
+
+
+def _events(pieces: list[ProviderPiece]) -> dict[int, dict[str, list[str]]]:
+    out: dict[int, dict[str, list[str]]] = {p.pk: {} for p in pieces}
+    for e in ProviderPieceEvent.objects.filter(piece__in=[p.pk for p in pieces]).order_by(
+        "recorded_at", "id"
+    ):
+        out[e.piece_id].setdefault(e.field, []).append(e.value)
+    return out
+
+
+def unsettled() -> list[ProviderMailing]:
+    with system_access("service settlement"):
+        done = ProviderSettlement.objects.values("provider_mailing_id")
+        return list(ProviderMailing.objects.filter(provider=DOCUPOST).exclude(pk__in=done))
+
+
+def settle(row: ProviderMailing) -> ProviderSettlement | None:
+    """Once every letter of a DocuPost mailing is accepted, failed or
+    cancelled: mark the mailing (mailed, or not sent when DocuPost mailed
+    nothing for real), enter DocuPost's invoice for the actual cost of the
+    letters mailed outside Sandbox Mode, and charge a collection notice's
+    actual cost to the owner's account when the person who clicked Send did
+    so with the board's rule set. All in the name of that person."""
+    with system_access("service settlement"):
+        pieces = list(ProviderPiece.objects.filter(provider_mailing=row))
+        events = _events(pieces)
+    live = sandbox = failed = 0
+    actual = 0
+    for p in pieces:
+        own = events.get(p.pk, {})
+        statuses = set(own.get(ProviderPieceEvent.STATUS, []))
+        if statuses & {"failed", "canceled"}:
+            failed += 1
+            continue
+        if not statuses & {"accepted", docupost.DELIVERED}:
+            return None  # still on its way
+        if "true" in own.get(ProviderPieceEvent.SANDBOX, []):
+            sandbox += 1
+            continue
+        cost = own.get(ProviderPieceEvent.COST, [])
+        if not cost:
+            return None  # accepted, its cost not read yet
+        live += 1
+        actual += int(cost[-1])
+    mailing = row.mailing
+    actor = row.sent_by
+    invoice = None
+    charged = 0
+    problem = ""
+    with transaction.atomic():
+        locks.lock(Mailing, mailing.pk)
+        if ProviderSettlement.objects.filter(provider_mailing=row).exists():
+            return None
+        if papermail.closing_event(mailing) is None and (live or sandbox):
+            if live:
+                papermail.record_mailed(
+                    mailing, actor=actor, mailed_on=timezone.localdate(), by_service=True
+                )
+            else:
+                papermail.record_mailed(mailing, actor=actor, discard=True, by_service=True)
+        if live and actual > 0 and row.category_id:
+            from operations import services as ops
+
+            invoice = ops.create_invoice(
+                vendor=_vendor(actor=actor, request=None, which=DOCUPOST),
+                number=f"DP-{mailing.pk}",
+                invoice_date=timezone.localdate(),
+                amount_cents=actual,
+                category=row.category,
+                description=(
+                    f"Print and mail: {live} piece(s) of paper mail {mailing.pk}, the cost "
+                    "DocuPost charged to the prepaid balance."
+                ),
+                actor=actor,
+                request=None,
+            )
+        letter = case_letter(mailing)
+        if letter is not None and live and row.charge_on_accept and actual > 0:
+            from ledger import collection_costs
+
+            # Its own savepoint: a refusal (rule since withdrawn, case
+            # closed) leaves the mailing settled and says why.
+            try:
+                collection_costs.charge(
+                    letter, actual, how="service", mailing_id=mailing.pk, actor=actor
+                )
+                charged = actual
+            except collection_costs.MailingCostError as exc:
+                problem = str(exc)[:300]
+        settlement = ProviderSettlement.objects.create(
+            provider_mailing=row,
+            charged_cents=charged,
+            charge_problem=problem,
+            live_pieces=live,
+            sandbox_pieces=sandbox,
+            failed_pieces=failed,
+            actual_cents=actual,
+            invoice=invoice,
+        )
+    record_event(
+        "mailing.service_settled",
+        actor=actor,
+        target=mailing,
+        metadata={
+            "provider": DOCUPOST,
+            "live": live,
+            "sandbox": sandbox,
+            "failed": failed,
+            "actual_cents": actual,
+            "invoice_id": invoice.pk if invoice else None,
+            "charged_cents": charged,
+        },
+    )
+    return settlement
+
+
+def piece_rows(row: ProviderMailing) -> list[dict]:
+    """For the mailing page: each piece with its latest words and tracking."""
+    from community.models import Lot
+
+    with system_access("service pieces"):
+        pieces = list(ProviderPiece.objects.filter(provider_mailing=row))
+        events = list(
+            ProviderPieceEvent.objects.filter(piece__in=[p.pk for p in pieces]).order_by(
+                "recorded_at", "id"
+            )
+        )
+        lots = {lot.pk: lot for lot in Lot.objects.filter(pk__in={p.lot_id for p in pieces})}
+    by_piece: dict[int, list] = {}
+    for e in events:
+        by_piece.setdefault(e.piece_id, []).append(e)
+    out = []
+    for p in pieces:
+        own = by_piece.get(p.pk, [])
+        status = [e for e in own if e.field == ProviderPieceEvent.STATUS]
+        imb = [e for e in own if e.field == ProviderPieceEvent.IMB]
+        tracking = next((e.tracking_number for e in reversed(own) if e.tracking_number), "")
+        checked = any(e.field == ProviderPieceEvent.CHECKED for e in own)
+        if row.provider == DOCUPOST:
+            carrier = [e for e in own if e.field == ProviderPieceEvent.CARRIER]
+            latest = (carrier or status)[-1].value if (carrier or status) else ""
+            errors = [e.value for e in own if e.field == ProviderPieceEvent.ERROR]
+            costs = [e.value for e in own if e.field == ProviderPieceEvent.COST]
+            words = docupost.STATUS_WORDS.get(latest, latest or "Sent")
+            if errors:
+                words = f"Not sent: {docupost.PIECE_ERROR_WORDS.get(errors[-1], errors[-1])}"
+            out.append(
+                {
+                    "piece": p,
+                    "lot": lots.get(p.lot_id),
+                    "words": words,
+                    "returned": False,
+                    "failed": bool(errors),
+                    "checked": checked,
+                    "tracking": tracking,
+                    "cost_cents": int(costs[-1]) if costs else None,
+                }
+            )
+            continue
+        latest = (imb or status)[-1].value if (imb or status) else ""
+        out.append(
+            {
+                "piece": p,
+                "lot": lots.get(p.lot_id),
+                "words": postgrid.STATUS_WORDS.get(latest, latest or "Sent"),
+                "returned": any(e.value == postgrid.RETURNED for e in imb),
+                "failed": False,
+                "checked": checked,
+                "tracking": tracking,
+                "cost_cents": None,
+            }
+        )
+    return out
+
+
+def failed_pieces() -> list[dict]:
+    """DocuPost letters that were not sent (failed), not yet marked checked."""
+    with system_access("service pieces"):
+        failed = set(
+            ProviderPieceEvent.objects.filter(field=ProviderPieceEvent.ERROR).values_list(
+                "piece_id", flat=True
+            )
+        )
+        checked = set(
+            ProviderPieceEvent.objects.filter(
+                field=ProviderPieceEvent.CHECKED, piece_id__in=failed
+            ).values_list("piece_id", flat=True)
+        )
+        pieces = list(
+            ProviderPiece.objects.filter(pk__in=failed - checked).select_related("provider_mailing")
+        )
+    from community.models import Lot
+
+    with system_access("homes of letters not sent"):
+        lots = {lot.pk: lot for lot in Lot.objects.filter(pk__in={p.lot_id for p in pieces})}
+    return [{"piece": p, "lot": lots.get(p.lot_id)} for p in pieces]
+
+
+def balance_summary() -> dict | None:
+    """DocuPost's balance as last read, for the pages (None unless DocuPost
+    is the board's choice and has its token)."""
+    if provider() != DOCUPOST or not docupost.config().configured:
+        return None
+    state = PrintMailState.get()
+    balance = state.docupost_balance_cents
+    return {
+        "cents": balance,
+        "at": state.docupost_balance_at,
+        "low": balance is not None and balance < low_balance_cents(),
+        "threshold_cents": low_balance_cents(),
+    }
+
+
+def returned_pieces() -> list[dict]:
+    """Letters USPS returned to the association, not yet marked checked."""
+    with system_access("service pieces"):
+        returned = set(
+            ProviderPieceEvent.objects.filter(
+                field=ProviderPieceEvent.IMB, value=postgrid.RETURNED
+            ).values_list("piece_id", flat=True)
+        )
+        checked = set(
+            ProviderPieceEvent.objects.filter(
+                field=ProviderPieceEvent.CHECKED, piece_id__in=returned
+            ).values_list("piece_id", flat=True)
+        )
+        pieces = list(
+            ProviderPiece.objects.filter(pk__in=returned - checked).select_related(
+                "provider_mailing"
+            )
+        )
+    from community.models import Lot
+
+    with system_access("homes of returned letters"):
+        lots = {lot.pk: lot for lot in Lot.objects.filter(pk__in={p.lot_id for p in pieces})}
+    return [{"piece": p, "lot": lots.get(p.lot_id)} for p in pieces]
+
+
+def mark_checked(piece: ProviderPiece, *, actor, request=None) -> None:
+    require(actor, "mail.print")
+    with system_access("service pieces"):
+        returned = ProviderPieceEvent.objects.filter(
+            piece=piece, field=ProviderPieceEvent.IMB, value=postgrid.RETURNED
+        ).exists()
+        failed = ProviderPieceEvent.objects.filter(
+            piece=piece, field=ProviderPieceEvent.ERROR
+        ).exists()
+        if not (returned or failed):
+            raise PrintMailError("This letter was not returned.")
+        if not _record(piece, ProviderPieceEvent.CHECKED, "address_checked", recorded_by=actor):
+            raise PrintMailError("Already marked.")
+    record_event(
+        "mailing.service_checked",
+        actor=actor,
+        request=request,
+        target=piece.provider_mailing.mailing,
+        metadata={"piece_id": piece.pk},
+    )
+
+
+def status_summary() -> dict:
+    """Counts only, for System status."""
+    state = PrintMailState.get()
+    with system_access("service status"):
+        sent = ProviderMailing.objects.count()
+    ok, _problem = configured()
+    return {
+        "provider": provider_name(),
+        "configured": ok,
+        "test_mode": test_mode(),
+        "balance": balance_summary(),
+        "mailings": sent,
+        "open": len(open_pieces()),
+        "returned": len(returned_pieces()),
+        "last_success_at": state.last_success_at,
+        "last_failure_at": state.last_failure_at,
+        "last_failure": postgrid.FAILURE_WORDS.get(state.last_failure)
+        or docupost.FAILURE_WORDS.get(state.last_failure, state.last_failure),
+    }

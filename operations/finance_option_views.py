@@ -383,6 +383,19 @@ def insurance_claim_detail(request, pk):
                     actor=user,
                     request=request,
                 )
+            elif action == "proceeds":
+                try:
+                    line_id = int(request.POST.get("line") or 0)
+                except ValueError as exc:
+                    raise ic.ClaimError("Choose the bank deposit.") from exc
+                ic.record_proceeds(
+                    claim,
+                    line_id=line_id,
+                    fund=request.POST.get("fund", ""),
+                    reference=request.POST.get("reference", ""),
+                    actor=user,
+                    request=request,
+                )
             elif action == "upload":
                 policy.require(user, "insurance.record")
                 uploads = request.FILES.getlist("file")
@@ -402,6 +415,11 @@ def insurance_claim_detail(request, pk):
         for o in claim.offers.prefetch_related("approvals").select_related("recorded_by")
     ]
     latest = offers[-1][0] if offers else None
+    can_proceeds = (
+        policy.can(user, "insurance.record")
+        and policy.can(user, "books.code")
+        and claim.state in ("under_review", "approved", "paid")
+    )
     initial = {f: getattr(claim, f) for f in ic.FIELDS}
     for key in ("estimate_cents", "deductible_cents"):
         if initial[key] is not None:
@@ -415,7 +433,14 @@ def insurance_claim_detail(request, pk):
             "obj": claim,
             "policy_label": ic.policy_label(claim),
             "totals": ic.money_totals(claim),
-            "money": claim.money.select_related("recorded_by"),
+            "money": [
+                (m, ic.books_status(m))
+                for m in claim.money.select_related("recorded_by", "gl_entry")
+            ],
+            "can_proceeds": can_proceeds,
+            "books": ic.books_totals(claim),
+            "deposits": ic.deposit_choices() if can_proceeds else [],
+            "funds": [("operating", "Operating"), ("reserve", "Reserve")],
             "offers": offers,
             "latest_offer": latest,
             "deadlines": ic.deadlines(claim),

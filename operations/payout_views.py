@@ -208,6 +208,7 @@ def vendor_checks(request):
                 request.POST.getlist("invoice"),
                 first_number=request.POST.get("first_number", ""),
                 issued_on=issued_on,
+                signers=request.POST.getlist("signer"),
                 actor=user,
                 request=request,
             )
@@ -228,11 +229,24 @@ def vendor_checks(request):
     for row in register:
         row["suggestion"] = suggestions.get(row["check"].pk)
     outstanding = vc.outstanding_checks(timezone.localdate())
+    # 0.55.0: who signed each check, and checks needing two signatures.
+    from ledger import signers as signer_rules
+
+    signed = signer_rules.signed_by("vendor", [r["check"].pk for r in register])
+    for row in register:
+        row["signers"] = signed.get(row["check"].pk, [])
+    threshold, citation = signer_rules.two_signatures_rule()
+    payables = vc.payables(user) if can_issue else []
+    for p in payables:
+        p.two_signatures = signer_rules.needs_two(p.remaining_cents, threshold)
     return render(
         request,
         "operations/vendor_checks.html",
         {
-            "payables": vc.payables(user) if can_issue else [],
+            "payables": payables,
+            "signer_choices": signer_rules.check_signer_choices() if can_issue else [],
+            "two_threshold": threshold,
+            "two_citation": citation,
             "register": register,
             "outstanding_cents": sum(c.amount_cents for c in outstanding if c.cleared_on is None),
             "can_issue": can_issue,

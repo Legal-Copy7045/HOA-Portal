@@ -1,11 +1,31 @@
 from django.urls import path, re_path
 
-from accounts import access_review, board_views, recovery_views, signin_help, views
+from accounts import (
+    access_review,
+    board_views,
+    recovery_views,
+    rollout_views,
+    signin_help,
+    views,
+)
 
 urlpatterns = [
     path("invite/accept/", views.invite_accept, name="invite_accept"),
     path("board/onboarding/", views.onboarding, name="onboarding"),
+    # Printed invitation letters (0.55, feature paper_invitations): a sign-in
+    # step where the letter's code is typed. Before the token route.
+    path("invite/code/", views.invite_code, name="invite_code"),
     path("invite/<str:token>/", views.invite_landing, name="invite_landing"),
+    # Roll-out (0.55): the board's batches, reminders and letters.
+    path("board/rollout/", rollout_views.rollout_page, name="rollout"),
+    path("board/rollout/send/", rollout_views.rollout_send, name="rollout_send"),
+    path("board/rollout/remind/", rollout_views.rollout_remind, name="rollout_remind"),
+    path("board/rollout/letters/", rollout_views.rollout_letters, name="rollout_letters"),
+    path(
+        "board/rollout/letters/mailed/",
+        rollout_views.rollout_letters_mailed,
+        name="rollout_letters_mailed",
+    ),
     path("account/enroll-code/", views.enroll_with_code, name="enroll_with_code"),
     path("account/setup-expired/", views.account_setup_expired, name="account_setup_expired"),
     path("account/setup/done/", views.account_setup_done, name="account_setup_done"),

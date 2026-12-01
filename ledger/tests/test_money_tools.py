@@ -136,6 +136,11 @@ def test_owner_cannot_record_deposits(w):
 
 
 def test_reconciliation_with_outstanding_items_balances(w):
+    from core import features
+    from core.policy import SYSTEM
+
+    # The cash-book engine before the books (D147: refused once they are in use).
+    features.set_feature("books", False, actor=SYSTEM)
     acc.save_setup(
         gl_accounts="",
         opening_cash_cents=1_000_000,
@@ -181,9 +186,18 @@ def test_reconciliation_with_outstanding_items_balances(w):
 
 def test_reconcile_page(client, w):
     client.force_login(w["manager"])
-    assert client.get(reverse("reconcile") + f"?date={TODAY}").status_code == 200
+    page = client.get(reverse("reconcile") + f"?date={TODAY}")
+    assert page.status_code == 200  # D147: the books' reconciliation, or how to start them
     client.force_login(w["owner"])
     assert client.get(reverse("reconcile")).status_code == 403
+    # The auditor reads it, like the books' pages it links to, and changes
+    # nothing (0.55.0 full check, PAGE-2098).
+    from community.models import Role
+    from community.tests.factories import make_member
+
+    client.force_login(make_member(roles=[Role.AUDITOR]))
+    assert client.get(reverse("reconcile")).status_code == 200
+    assert client.post(reverse("reconcile"), {"statement_date": str(TODAY)}).status_code == 403
 
 
 # --- 1099 ------------------------------------------------------------------------------------

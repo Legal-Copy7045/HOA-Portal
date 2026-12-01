@@ -311,7 +311,9 @@ def activity(start: datetime.date, end: datetime.date, basis: str = "modified_ca
 
 @dataclass(frozen=True)
 class CashItem:
-    kind: str  # deposit, payout, payment, returned, check, check_void, gl, opening_fix
+    # deposit, payout, payment, returned, check, check_void, gl, opening_fix,
+    # investment
+    kind: str
     object_id: int
     on: datetime.date
     amount_cents: int  # positive into the account
@@ -447,6 +449,11 @@ def cash_items(through: datetime.date) -> list[CashItem]:
         out.append(
             CashItem("opening_fix", c.pk, c.posted_on, c.amount_cents, c.connection_id, c.posted_on)
         )
+    # Investments (0.54.0): money into and out of the bank for a holding,
+    # cleared on the bank line it is linked to.
+    from ledger import investments
+
+    out.extend(investments.cash_items(start, through))
     return out
 
 

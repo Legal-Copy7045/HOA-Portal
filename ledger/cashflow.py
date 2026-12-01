@@ -4,10 +4,10 @@ The next 12 months by month and by fund (operating, reserve). ``project`` is
 pure integer-cents arithmetic on ``Inputs`` (unit tested); ``build`` gathers
 the inputs from what the portal holds through small adapters:
 
-* opening cash: ``opening_balances``, each fund's cash in the books at the
-  end of the last closed month (D70); while the books are not in use or no
-  month is closed, the cash book for operating and the reserve plan's
-  balance for reserve, marked not closed;
+* opening cash: ``opening_balances``, the one money source
+  (``ledger.money.position``, D147): each fund's cash in the books at the
+  end of the last closed month (D70), the books today while no month is
+  closed, and before the books start the typed figures, so labelled;
 * assessments expected: the monthly {term} x homes billed, times the
   collection rate (rule ``cashflow.collection_rate_percent``, or worked out
   from the last 12 months);
@@ -223,53 +223,23 @@ class Opening:
     as_of: datetime.date
     closed: bool  # from a closed month (the books) or today's open figures
     source: str
+    label: str = ""  # ledger.money.Position.label: the small source text
 
 
 def opening_balances(today: datetime.date) -> Opening:
-    """The operating and reserve funds' cash in the books at the end of the
-    last closed month (``ledger.books.close.closed_fund_positions``,
-    ``closed=True``). While the books are in use and no month is closed yet,
-    the books' cash today (``close.fund_positions(today)``: the opening
-    balances plus everything posted since the books' start, not closed).
-    Without the books, today's open figures: for operating, the cash book
-    (ledger.accounting.book_balance) plus owner payments received and not yet
-    deposited; for reserve, the reserve plan's own path from its starting
-    balance's own date (the months after it only, never from January) to the
-    end of this month, or its starting balance when the plan is not in use."""
-    from ledger import accounting, reserve_plan
-    from ledger.books import close
+    """Each fund's money from the one money source (``ledger.money.position``,
+    D147): the books at the end of the last closed month (``closed=True``);
+    while no month is closed, the books today, not closed; before the books
+    start, the typed figures (the cash book for operating, the reserve plan's
+    typed balance for reserve), labelled "typed, before the books started"."""
+    from ledger import money
 
-    closed = close.closed_fund_positions()
-    if closed is not None:
-        as_of, positions = closed
-        return Opening(
-            positions["operating"]["cash"],
-            positions["reserve"]["cash"],
-            as_of,
-            True,
-            "books (last closed month)",
-        )
-    if close.books_in_use():
-        positions = close.fund_positions(today)
-        return Opening(
-            positions["operating"]["cash"],
-            positions["reserve"]["cash"],
-            today,
-            False,
-            "books (not closed yet)",
-        )
-
-    undeposited = -sum(e.amount_cents for e in accounting.undeposited_payments())
-    operating = accounting.book_balance(today) + undeposited
-    reserve = reserve_plan.starting_balance().cents
-    source = "cash book and reserve plan"
-    rows = _plan_rows()
-    row = rows.get(today.year) if rows else None
-    if row is not None:
-        reserve = row.begin_cents + sum(
-            sum(part[m] for part in _plan_parts(row)) for m in range(today.month)
-        )
-    return Opening(operating, reserve, today, False, source)
+    pos = money.position(today)
+    if pos.from_books:
+        source = "books (last closed month)" if pos.closed else "books (not closed yet)"
+    else:
+        source = money.TYPED_LABEL
+    return Opening(pos.operating, pos.reserve, pos.as_of, pos.closed, source, pos.label)
 
 
 def _plan_rows() -> dict:
@@ -331,17 +301,18 @@ def collection_rate_bp(today: datetime.date) -> tuple[int, str]:
     return min(round_half_up(Fraction(paid * 10000, billed)), 10000), "last 12 months"
 
 
-def _billed_per_month() -> int:
+def _billed_per_month(months: list[datetime.date]) -> list[int]:
+    """Each month's assessments billed: the amount in effect that month
+    (D149) times the homes with an owner."""
     from community.models import Account
-    from community.rules import rule
     from core.scoping import system_access
+    from ledger.dues import amount_for
 
-    monthly = rule("dues.monthly_cents") or 0
     with system_access("cash-flow homes billed"):
         with_owner = (
             Account.objects.filter(closed_on__isnull=True).values("lot_id").distinct().count()
         )
-    return monthly * with_owner
+    return [(amount_for(m.year, m.month) or 0) * with_owner for m in months]
 
 
 def _interest_income(today: datetime.date) -> int:
@@ -424,13 +395,13 @@ def build(today: datetime.date | None = None, scenario: Scenario | None = None) 
     opening = opening_balances(today)
     rate, rate_source = collection_rate_bp(today)
     transfer, reserve_interest, reserve_out, targets = _reserve_plan_parts(months)
-    billed = _billed_per_month()
+    billed = _billed_per_month(months)
     interest = _interest_income(today)
     inputs = Inputs(
         start=start,
         opening_operating=opening.operating,
         opening_reserve=opening.reserve,
-        billed=tuple([billed] * MONTHS),
+        billed=tuple(billed),
         collection_rate_bp=rate,
         special=tuple(special_installments(months, "reserve")),
         special_operating=tuple(special_installments(months, "operating")),
@@ -445,8 +416,12 @@ def build(today: datetime.date | None = None, scenario: Scenario | None = None) 
     if scenario is not None and scenario.active:
         inputs = apply_scenario(inputs, scenario)
     notes = (
-        f"Opening cash from the {opening.source} on {opening.as_of:%B} {opening.as_of.day}, "
-        f"{opening.as_of.year}" + ("." if opening.closed else " (not a closed month)."),
+        (
+            f"Opening cash from the {opening.source} on {opening.as_of:%B} {opening.as_of.day}, "
+            f"{opening.as_of.year}" + ("." if opening.closed else " (not a closed month).")
+        )
+        if opening.source.startswith("books")
+        else f"Opening cash: {opening.label} (not a closed month).",
         f"Collection rate {inputs.collection_rate_bp / 100:g}% ({rate_source}).",
     )
     return Forecast(inputs, tuple(project(inputs)), notes)

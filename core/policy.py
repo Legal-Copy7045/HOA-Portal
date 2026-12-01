@@ -240,6 +240,14 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "reserves.view": frozenset({BOARD, AUDITOR, MANAGER}),
     "reserves.manage": frozenset({BOARD}),
     "reserves.view_summary": ACCOUNT_VIEWERS | {BOARD, MANAGER, AUDITOR},
+    # --- Investments (0.54.0): CDs, Treasuries, money market, brokerage ---
+    # Finance readers see the holdings (last four digits only); the board
+    # records purchases, interest, maturities and rollovers; a second board
+    # member approves a purchase with reserve money (always two, D111).
+    # Owners see only the fund totals in the reserve figure.
+    "investments.view": frozenset({BOARD, AUDITOR, MANAGER}),
+    "investments.manage": frozenset({BOARD}),
+    "investments.approve": frozenset({BOARD}),
     # --- Bank feed (bankfeeds, optional feature "bank_feeds") ---
     # Seeing the bank lines: finance readers. Connecting a bank or ending a
     # connection: the board only. Syncing, importing statement files and
@@ -283,6 +291,9 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # (after a fresh passkey or authenticator check). Stripe and SimpleFIN
     # changes wait for a board member who did not enter them.
     "system.manage_keys": frozenset({SYSADMIN}),
+    # Bank connections (D148): naming, adding and removing a connection is the
+    # sysadmin's, next to its key; its key follows the SimpleFIN rules above.
+    "bank_feed.manage_connections": frozenset({SYSADMIN}),
     "system.approve_keys": frozenset({BOARD}),
     # --- Security level (D111) and initial setup mode (D112) ---
     # Seeing the level and setup mode: every staff role. Raising the level is
@@ -303,6 +314,11 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "disbursement.approve": frozenset({BOARD}),
     "disbursement.issue": frozenset({BOARD, MANAGER}),
     "disbursement.void": frozenset({BOARD}),
+    # --- Capital contribution on a sale (0.55.0) ---
+    # Recorded with the transfer (ownership.manage); an exemption is a board
+    # decision by a second board member; board, manager and auditor read them.
+    "capital_contribution.view": frozenset({BOARD, MANAGER, AUDITOR}),
+    "capital_contribution.decide": frozenset({BOARD}),
     # --- Renewals and records retention (D72) ---
     # Renewals: board, manager and auditor see them; recording a policy, a
     # vendor certificate or a contract's renewal terms is data entry (manager
@@ -331,6 +347,12 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # and reopening are board decisions, and a reopen or a money difference
     # needs a second board member.
     "books.view": frozenset({BOARD, MANAGER, AUDITOR}),
+    # Financial controls (0.55.0): the bank signers register (board records
+    # changes by resolution; the manager and the auditor read it) and the
+    # segregation-of-duties view (board and auditor, read-only).
+    "signers.view": frozenset({BOARD, MANAGER, AUDITOR}),
+    "signers.manage": frozenset({BOARD}),
+    "controls.view": frozenset({BOARD, AUDITOR}),
     "books.setup": frozenset({BOARD}),
     # The chart of accounts (0.54.0): the board adds, renames, renumbers and
     # retires accounts; the manager and auditor read it (books.view).
@@ -363,6 +385,24 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # approves; never on one's own home (core.conflicts).
     "chargeback.propose": frozenset({BOARD}),
     "chargeback.approve": frozenset({BOARD}),
+    # Finance extras (0.55). Loans between funds: a board member proposes one
+    # under a resolution with its repayment schedule, a different board member
+    # approves (always two); recording the transfers is coding bank lines.
+    "interfund.view": frozenset({BOARD, MANAGER, AUDITOR}),
+    "interfund.propose": frozenset({BOARD}),
+    "interfund.approve": frozenset({BOARD}),
+    "interfund.record": frozenset({BOARD, MANAGER}),
+    # Petty cash (optional feature "petty_cash"): the board sets the fund up
+    # and records replenishment checks; the custodian (or a board member)
+    # records receipts; someone other than the custodian counts the box.
+    "petty_cash.view": frozenset({BOARD, MANAGER, AUDITOR}),
+    "petty_cash.manage": frozenset({BOARD}),
+    "petty_cash.record": frozenset({BOARD, MANAGER}),
+    # Annual payment slips for every home (owners print their own home's).
+    "payment_slips.print": frozenset({BOARD, MANAGER}),
+    # Reserve study import: the manager or a board member uploads and
+    # previews; applying it to the plan is the board's (reserves.manage).
+    "reserves.import": frozenset({BOARD, MANAGER}),
     "statements.view": frozenset({BOARD, MANAGER, AUDITOR}),
     "books.package": frozenset({BOARD, AUDITOR}),
     # The on-demand audit export (D105): board and auditor, like the package.
@@ -407,6 +447,14 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "payment_plan.prepare": frozenset({BOARD, MANAGER}),
     "payment_plan.approve": frozenset({BOARD}),
     "payment_plan.acknowledge": frozenset({OWNER}),
+    # Bad-debt write-offs (0.55.0): the manager may propose; a board member
+    # other than the proposer approves (never the manager). Recording money
+    # received for written-off charges is data entry; applying an owner's
+    # existing credit to a written-off debt is a board decision.
+    "writeoff.propose": frozenset({BOARD, MANAGER}),
+    "writeoff.approve": frozenset({BOARD}),
+    "writeoff.recover": frozenset({BOARD, MANAGER}),
+    "writeoff.apply_credit": frozenset({BOARD}),
     # Expense reimbursements: claims are board and committee work (owner
     # decision 0.44.0, D95), so board members and committee members claim;
     # an owner on neither does not. A board member other than the claimant
@@ -555,9 +603,29 @@ class Roles:
 NO_ROLES = Roles()
 
 
+# The groups "View as a person" (owner 2026-11-30) shows: the community side
+# only. Board, manager, ARC reviewer, auditor and sysadmin powers are never
+# previewed, so a preview can never reach a page the viewer could not open.
+COMMUNITY_SIDE = frozenset({OWNER, AUTHORIZED, VIEW_ONLY, TENANT, FORMER_OWNER, COMMITTEE_MEMBER})
+
+
+def community_roles_of(person, on=None) -> Roles:
+    """The person's community-side roles (staff groups and offices dropped),
+    as no login (``user_id`` None, so nothing can be paid or cast)."""
+    from dataclasses import replace
+
+    roles = _roles_of_person(person, on, user_id=None)
+    return replace(roles, groups=roles.groups & COMMUNITY_SIDE, offices=frozenset())
+
+
 def _preview_roles(preview, on) -> Roles:
-    """Preview as owner (core.preview): the owner of one lot's permissions and
-    scope, with the viewer's own person (no impersonation of the owner)."""
+    """Preview (core.preview): a person's community-side permissions and
+    scope ("View as a person"), or the owner of one lot's ("Preview as
+    owner" of a home with nobody on the deed), always with the viewer's own
+    person (no impersonation: personal pages, ballots and messages stay the
+    viewer's)."""
+    from dataclasses import replace
+
     from community.models import Ownership, Person
     from core.scoping import system_access
 
@@ -565,6 +633,10 @@ def _preview_roles(preview, on) -> Roles:
         person_id = (
             Person.objects.filter(user_id=preview.user_id).values_list("pk", flat=True).first()
         )
+        target = Person.objects.filter(pk=preview.person_id).first() if preview.person_id else None
+    if target is not None:
+        return replace(community_roles_of(target, on), person_id=person_id)
+    with system_access("policy: owner preview"):
         starts = list(
             Ownership.objects.filter(lot_id=preview.lot_id)
             .active(on)
@@ -599,7 +671,17 @@ def roles_for(user, on: datetime.date | None = None) -> Roles:
 
     preview = current_for(user)
     if preview is not None:
-        return _preview_roles(preview, on)
+        if on is not None:
+            return _preview_roles(preview, on)
+        # Once per request and preview, like the viewer's own roles below.
+        key = (_ROLES_GENERATION[0], timezone.localdate(), preview)
+        cached = getattr(user, "_preview_roles_cache", None)
+        if cached is not None and cached[0] == key:
+            return cached[1]
+        roles = _preview_roles(preview, None)
+        with contextlib.suppress(AttributeError):
+            user._preview_roles_cache = (key, roles)
+        return roles
     if on is not None:
         return _compute_roles(user, on)
     cached = getattr(user, "_roles_cache", None)
@@ -613,13 +695,22 @@ def roles_for(user, on: datetime.date | None = None) -> Roles:
 
 
 def _compute_roles(user, on) -> Roles:
-    from community.models import BoardSeat, OfficeHolding, Ownership, Person, RoleAssignment
+    from community.models import Person
     from core.scoping import system_access
 
     with system_access("policy: compute roles"):
         person = Person.objects.filter(user=user).only("pk").first()
-        if person is None:
-            return NO_ROLES
+    if person is None:
+        return NO_ROLES
+    return _roles_of_person(person, on, user_id=user.pk)
+
+
+def _roles_of_person(person, on, *, user_id: int | None) -> Roles:
+    """Every role this person holds on ``on`` (today by default)."""
+    from community.models import BoardSeat, OfficeHolding, Ownership, RoleAssignment
+    from core.scoping import system_access
+
+    with system_access("policy: compute roles"):
         lots = frozenset(
             Ownership.objects.filter(person=person).active(on).values_list("lot_id", flat=True)
         )
@@ -661,7 +752,7 @@ def _compute_roles(user, on) -> Roles:
         authorized_lot_ids=frozenset(contacts["authorized"]),
         former_periods=tuple(sorted(former["periods"])),
         former_account_ids=frozenset(former["accounts"]),
-        user_id=user.pk,
+        user_id=user_id,
         committee_ids=frozenset(committees),
         chair_committee_ids=frozenset(k for k, v in committees.items() if v == "chair"),
     )

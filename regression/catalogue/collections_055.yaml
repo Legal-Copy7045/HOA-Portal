@@ -1,0 +1,34 @@
+# Collection policy timeline and returned checks (0.55.0). `match` runs over "<stage>:<check>".
+- feature: "Finance → Collections: the board's collection policy as cited rules (reminder, first, second and final notice, referral to counsel, minimum balance) gives every home past due its case status and next step with the due date (letters never before the notice period after the one before; a payment plan in good standing pauses; referred cases are with counsel); one click sends the reminder email or prepares the notice letter (case opened, letter logged, paper copy prepared); My items when a step is due (referral for the board only); referral stores a packet (statement, notices sent, ledger) with the case's legal files; nothing sent or charged without a click; own homes and other owners refused"
+  since: "0.55"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_collection_policy\\.py::test_"]
+- feature: "Owner accounts → a home's account → a payment's Actions → Check returned by the bank: reverses the payment, charges the returned-check fee of the cited rule (none without the rule; refused without a citation), emails the owners what happened, the amount now due and how to pay, offers the bank's returned-item line to match; append-only record; never one's own home; owners refused"
+  since: "0.55"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_returned_checks\\.py::test_"]
+- feature: "Collection notices emailed to consenting owners (D153): each first, second and final notice, from the case page or the one-click step, also emails a copy with the PDF attached to the current owners who accepted email notice (and their extra notice addresses); never tenants, authorized or view-only contacts, former owners or owners who chose paper; the letter records how many were emailed and the page says so (or that paper is the only copy); audit carries the count, never an address; own homes and owners refused"
+  since: "0.55"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_notice_email\\.py::test_"]
+# The print-and-mail service (D155, owner 2026-11-30).
+- feature: "Paper mail → a mailing → Send through PostGrid (optional feature print_mail_service, key on Keys and connections): each letter printed and mailed by PostGrid (certified and First-Class for certified wording, electronic return receipt by default); test key mails nothing (no invoice, no charge, mailing closed as not sent); live send enters PostGrid's invoice for the estimated cost on the chosen expense line (normal approval); a failure cancels accepted letters and records nothing; once per mailing, never also marked mailed by hand; status read by polling and stored once; a returned letter is a My item until the address is checked; no key, name or address in logs; owners, auditor and sysadmin refused"
+  since: "0.55"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_print_mail\\.py::test_(?!postage)"]
+- feature: "Collections → a collection notice's mailing cost on the owner's account: only with the cited rule collections.mailing_costs_chargeable; charged as part of the Send click through PostGrid (the price rules' cost) or as postage a person enters for a notice mailed by hand (Charge postage paid on the case); once per letter; never one's own home; reverses like any charge"
+  since: "0.55"
+  docs: docs/claude/finance.md
+  match: ["^unit:comms/tests/test_print_mail\\.py::test_(live_send|without_the_rule|postage|own_home|owners_cannot)"]
+- feature: "Paper mail → Print and mail service: the board chooses print-it-yourself, PostGrid or DocuPost (Click2Mail listed, not selectable), with what each can do, how each kind of mailing's cost reaches the books and pros and cons; manager and auditor read only; owners 404; choice audited. DocuPost: exact quote before sending, refused above the prepaid balance or at a changed price, letters queued once each (idempotency key), a failure cancels what was queued; settled when every letter is accepted, failed or cancelled: mailing marked, invoice at the actual cost, collection notice charged at the actual cost with the cited rule; Sandbox Mode closes the mailing as not sent; letters not sent and a low balance on My items; never marked by hand; no token or address in logs"
+  since: "0.55"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_print_mail_docupost\\.py::test_"]
+- feature: "A collection notice's mailing cost is a collection cost on the owner's account (legal_cost, 'Collection cost: mailing of …' with its citation), by hand or through a service; the direct path needs the citation; only the board takes it back; never one's own home (owner 2026-11-30)"
+  since: "0.55"
+  docs: docs/claude/finance.md
+  match: ["^unit:comms/tests/test_collection_cost_kind\\.py::test_"]
+- feature: "Paper mail → Print and mail service → PostGrid's monthly bill: the month's estimates against PostGrid's bill; a higher bill enters the difference as PostGrid's invoice PG-BILL-YYYY-MM for approval, a lower one posts nothing; one entry per month until corrected by a reversing row; the bill file checked and scanned; board and manager only (owners, auditor, sysadmin 404); audited (owner 2026-11-30)"
+  since: "0.55"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_postgrid_trueup\\.py::test_"]

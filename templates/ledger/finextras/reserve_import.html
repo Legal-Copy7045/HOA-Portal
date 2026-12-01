@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Import a reserve study · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "finance_overview" %}<a href="{% url 'reserve_plan' %}">Reserve plan</a> / Import a reserve study</nav>
+  <div class="page-head"><div><h1>Import a reserve study</h1>
+    <p class="subtitle">Copy the study's component list into the template and upload it. You will see what would be added and changed before anything happens; a board member then applies it to the reserve plan or discards it. Only the components are imported, never the file.</p></div>
+    <div class="actions"><a class="btn secondary" href="{% url 'reserve_import_template' %}">{% icon "download" %} CSV template</a></div></div>
+  <section class="card"><h2>Upload the component list</h2>
+    <form method="post" enctype="multipart/form-data" class="form-grid">{% csrf_token %}
+      <div class="field full"><label for="ri-name">The study</label><input id="ri-name" name="study_name" maxlength="160" required placeholder="e.g. Example Reserve Consultants, 2026 update"></div>
+      <div class="field full"><label for="ri-file">Component list (CSV)</label><input id="ri-file" type="file" name="file" accept=".csv" required></div>
+      <div class="form-actions"><button type="submit">Preview the changes</button></div></form>
+    <p class="small muted">Columns: {{ header|join:", " }}. Category is one of roads, stormwater, signs, landscaping, fencing, lighting or other. Give the years left or the year last replaced. Components are matched to the plan by name.</p></section>
+  {% if imports %}<section class="card"><h2>Earlier imports</h2><ul class="list">{% for s in imports %}<li><a class="grow" href="{% url 'reserve_import_detail' s.pk %}">{{ s.study_name }}</a><span class="muted small">{{ s.rows|length }} components · {{ s.uploaded_at|date:"M j, Y" }}</span></li>{% endfor %}</ul></section>{% endif %}
+{% endblock %}

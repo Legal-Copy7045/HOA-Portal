@@ -15,7 +15,7 @@ from django.shortcuts import redirect, render
 from django.utils.html import escape
 
 from community import demo
-from core import backup_points, demo_reseed, fresh_mfa, host_tasks, offsite, policy
+from core import backup_points, demo_reseed, environment, fresh_mfa, host_tasks, offsite, policy
 from core.models import HostTask
 
 HISTORY_ROWS = 50
@@ -33,6 +33,9 @@ def server_tasks(request):
         if kind == HostTask.Kind.RESTART_APP:
             # Needs its confirmation step and a fresh sign-in check (D91).
             return redirect("system_restart")
+        if kind in (HostTask.Kind.SEND_TEST_COPY, HostTask.Kind.REFRESH_TEST_COPY):
+            # The test box (D132): its own page, approvals and a fresh second factor.
+            return redirect("test_copy")
         if kind == HostTask.Kind.RESTORE_BACKUP:
             # Needs a backup point, the typed word and a fresh second factor (D98).
             return redirect("backup_restore")
@@ -83,8 +86,13 @@ def server_tasks(request):
             "guarded": [
                 {"spec": g, "page": browser_ops.page_for(g.kind)}
                 for g in browser_ops.GUARDED.values()
+                # The test box's two tasks (D132) only where they apply.
+                if not (g.production_only and environment.is_test())
+                and not (g.test_only and not environment.is_test())
             ],
             "waiting": [HistoryRow(t) for t in browser_ops.pending()],
+            "environment": environment.summary(),
+            "paused_jobs": environment.PEOPLE_FACING_JOBS if environment.is_test() else (),
         },
     )
 

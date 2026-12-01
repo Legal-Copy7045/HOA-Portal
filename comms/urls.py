@@ -6,6 +6,11 @@ urlpatterns = [
     # Paper mail (D55): board and manager only.
     path("paper-mail/", papermail_views.paper_mail, name="paper_mail"),
     path("paper-mail/new/", papermail_views.paper_mail_new, name="paper_mail_new"),
+    path(
+        "paper-mail/statements/",
+        papermail_views.paper_mail_statements,
+        name="paper_mail_statements",
+    ),
     # Bounced email (D74): a bounced official notice's paper copy went another way.
     path(
         "paper-mail/bounced/<int:pk>/sent/",
@@ -18,6 +23,8 @@ urlpatterns = [
         name="person_email_bounce_clear",
     ),
     path("paper-mail/settings/", papermail_views.paper_mail_settings, name="paper_mail_settings"),
+    path("paper-mail/service/", papermail_views.print_mail_choice, name="print_mail_choice"),
+    path("paper-mail/postgrid-bill/", papermail_views.postgrid_bill, name="postgrid_bill"),
     path("paper-mail/settings/test.pdf", papermail_views.paper_mail_test, name="paper_mail_test"),
     path("paper-mail/<int:pk>/", papermail_views.paper_mail_detail, name="paper_mail_detail"),
     path(
@@ -36,6 +43,13 @@ urlpatterns = [
         name="paper_mail_labels",
     ),
     path("paper-mail/<int:pk>/mailed/", papermail_views.paper_mail_mark, name="paper_mail_mark"),
+    # The print-and-mail service (D155): optional feature print_mail_service.
+    path("paper-mail/<int:pk>/send/", papermail_views.paper_mail_send, name="paper_mail_send"),
+    path(
+        "paper-mail/<int:pk>/service-checked/",
+        papermail_views.paper_mail_service_checked,
+        name="paper_mail_service_checked",
+    ),
     path(
         "paper-mail/<int:pk>/checked/",
         papermail_views.paper_mail_piece_checked,

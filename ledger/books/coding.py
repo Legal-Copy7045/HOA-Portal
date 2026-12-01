@@ -54,7 +54,10 @@ def matched_line_ids() -> set[int]:
 
 
 def handled_line_ids() -> set[int]:
-    return coded_line_ids() | matched_line_ids()
+    """Matched, coded, or linked to an investment entry (0.54.0)."""
+    from ledger.investments import linked_line_ids
+
+    return coded_line_ids() | matched_line_ids() | linked_line_ids()
 
 
 def books_connection_ids() -> set[int]:
@@ -98,6 +101,8 @@ def code_line(
     memo="",
     request=None,
     automatic: str = "",
+    fund: str = "",
+    reserved_ok: bool = False,
 ) -> GLEntry:
     """Code ``line`` to ``category``: a GL entry dated like the line, or
     today with a reference when the line's month is closed. ``automatic``:
@@ -110,6 +115,10 @@ def code_line(
         require(actor, "books.code")
     if not category.active:
         raise BooksError("That category is switched off.")
+    if category.key in funds.RESERVED_CATEGORIES and not reserved_ok:
+        raise BooksError("Record a loan between funds on its own page (Loans between funds).")
+    if fund and fund not in funds.FUNDS:
+        raise BooksError("Choose the fund.")
     setup = funds.setup_for(line.connection_id)
     if setup is None:
         raise BooksError(
@@ -135,7 +144,7 @@ def code_line(
             transaction=line,
             posted_on=posted_on,
             category=category,
-            fund=category.fund or setup.fund,
+            fund=fund or category.fund or setup.fund,
             cash_fund=setup.fund,
             cash_account=setup.gl_account,
             category_account=category.account,
@@ -278,6 +287,8 @@ def save_rule(
         raise BooksError("Choose money in, money out, or either.")
     if not category.active:
         raise BooksError("That category is switched off.")
+    if category.key in funds.RESERVED_CATEGORIES:
+        raise BooksError("Loans between funds are recorded on their own page, never by a rule.")
     if min_cents is not None and max_cents is not None and min_cents > max_cents:
         raise BooksError("The smallest amount is above the largest.")
     if category.kind == CategoryKind.TRANSFER and sign == LineSign.ANY:

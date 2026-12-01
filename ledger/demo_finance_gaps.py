@@ -12,6 +12,7 @@ from django.utils import timezone
 
 from core.policy import SYSTEM
 from core.scoping import system_access
+from operations.demo_files import attach_sample_invoice
 
 DEMO = "DEMO - replace"
 _PDF = b"%PDF-1.7\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n"
@@ -190,10 +191,11 @@ def _reimbursements_and_checks(board, staff_for) -> tuple[int, int]:
             description="Monthly pond care (demo)",
             actor=b1,
         )
+        attach_sample_invoice(inv, b1)
         ops.INVOICE.apply(inv, "submit", actor=b1)
-        ops.approve(inv, actor=b2)
+        ops.approve(inv, note="Approved (demo)", actor=b2)
         if ops.approvals_required(inv) > 1:
-            ops.approve(inv, actor=b3)
+            ops.approve(inv, note="Approved (demo)", actor=b3)
         invoices.append(inv)
     issued = vc.issue(
         [i.pk for i in invoices],

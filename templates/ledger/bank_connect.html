@@ -1,20 +1,21 @@
 {% extends "base.html" %}
 {% load portal %}
-{% block title %}SimpleFIN accounts · {{ SHORT_NAME }}{% endblock %}
+{% block title %}Bank connections · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {% include "ledger/finance_nav.html" %}
-  <div class="crumbs"><a href="{% url 'accounting' %}">Accounting</a> / <a href="{% url 'bank_feed' %}">Bank feed</a> / SimpleFIN accounts</div>
-  <div class="page-head"><div><h1>SimpleFIN accounts</h1><p class="subtitle">Choose which account SimpleFIN Bridge reports feeds which association bank account. Accounts are shown by name and the last four digits only. The daily sync then reads every chosen account in one request.</p></div></div>
-  {% if not ready %}<div class="alert warning">{% icon "alert" %}<span>SimpleFIN is not set up: a sysadmin pastes a Setup Token from SimpleFIN Bridge on System status, Keys and connections (a board member approves it).</span></div>{% endif %}
-  <section class="card"><h2>Accounts at SimpleFIN</h2>
-    {% if rows %}<ul class="list">{% for r in rows %}<li><div class="grow"><strong>{{ r.sf.label }}</strong>{% if r.sf.balance_cents is not None %}<br><span class="small muted">Balance {{ r.sf.balance_cents|cents }}{% if r.sf.balance_on %} on {{ r.sf.balance_on|short_date }}{% endif %}</span>{% endif %}
+  <div class="crumbs"><a href="{% url 'accounting' %}">Accounting</a> / <a href="{% url 'bank_feed' %}">Bank feed</a> / Bank connections</div>
+  <div class="page-head"><div><h1>Bank connections</h1><p class="subtitle">Choose which account of which bank connection (a SimpleFIN Bridge login or a Stripe financial account) feeds which association bank account. An association account has one source: one connection's account, or statement files only. Accounts are shown by name and the last four digits only. The daily sync then reads every connection.</p></div></div>
+  {% if not groups %}<div class="alert warning">{% icon "alert" %}<span>No bank connection is set up: a sysadmin adds one on System status, Keys and connections, Bank connections, and enters its key there (a board member approves it).</span></div>{% endif %}
+  {% for g in groups %}<section class="card" data-feed="{{ g.conn.pk }}"><h2>{{ g.conn.name }} <span class="small muted">({{ g.conn.get_provider_display }})</span></h2>
+    {% if not g.ready %}<p class="small">{% icon "alert" %} Its key is not set up yet: a sysadmin enters it on Keys and connections (a board member approves it).</p>{% endif %}
+    {% if g.rows %}<ul class="list">{% for r in g.rows %}<li><div class="grow"><strong>{{ r.sf.label }}</strong>{% if r.sf.balance_cents is not None %}<br><span class="small muted">Balance {{ r.sf.balance_cents|cents }}{% if r.sf.balance_on %} on {{ r.sf.balance_on|short_date }}{% endif %}</span>{% endif %}{% if r.sf.note %}<br><span class="small muted" data-testid="feed-account-note">{{ r.sf.note }}</span>{% endif %}
       {% if r.mapped %}<p class="small">Feeds <strong>{{ r.mapped.label }}</strong>. Stop it on the Bank feed page.</p>
       {% else %}<form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="map"><input type="hidden" name="sf" value="{{ r.sf.pk }}">
         <div><label for="t{{ r.sf.pk }}">Feeds</label><select id="t{{ r.sf.pk }}" name="target">{% for c in targets %}<option value="{{ c.pk }}">{{ c.label }}</option>{% endfor %}<option value="new">A new association account</option></select></div>
         <div><label for="n{{ r.sf.pk }}">Name, if new</label><input id="n{{ r.sf.pk }}" name="display_name" maxlength="80" placeholder="{{ r.sf.name }}"></div>
         <button type="submit" class="small">Use this account</button></form>{% endif %}</div></li>{% endfor %}</ul>
-    {% else %}<p class="small muted">No account listed yet. Read the list from SimpleFIN below.</p>{% endif %}
-    {% if ready %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="refresh"><div class="form-actions"><button type="submit" class="secondary">Read the account list from SimpleFIN</button></div></form>
-    <p class="small muted">{{ requests_left }} request{{ requests_left|pluralize }} left today. {% if last_fetch %}Last request {{ last_fetch.at|short_date }}: {% if last_fetch.ok %}succeeded{% else %}failed ({{ last_fetch.code }}){% endif %}.{% endif %}</p>{% endif %}
-  </section>
+    {% else %}<p class="small muted">No account listed yet. Read the list below.</p>{% endif %}
+    {% if g.ready %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="refresh"><input type="hidden" name="feed" value="{{ g.conn.pk }}"><div class="form-actions"><button type="submit" class="secondary">Read the account list from {{ g.conn.name }}</button></div></form>
+    <p class="small muted">{% if g.simplefin %}{{ g.requests_left }} request{{ g.requests_left|pluralize }} left today. {% endif %}{% if g.last_fetch %}Last request {{ g.last_fetch.at|short_date }}: {% if g.last_fetch.ok %}succeeded{% else %}failed ({{ g.last_fetch.code }}){% endif %}.{% endif %}</p>{% endif %}
+  </section>{% endfor %}
 {% endblock %}

@@ -29,6 +29,7 @@ from ledger.models import (
     BankTransaction,
 )
 from operations import services as ops
+from operations.demo_files import attach_sample_invoice
 from operations.models import BoardTask, ExpenseCategory, InvoiceApproval, InvoicePayment
 
 pytestmark = pytest.mark.django_db
@@ -75,6 +76,7 @@ def _invoice(w, number, cents, *, days_ago=3, approve=True):
         category=w["cat"],
         actor=w["manager"],
     )
+    attach_sample_invoice(inv, w["manager"])
     if approve:
         ops.INVOICE.apply(inv, "submit", actor=w["manager"])
         ops.approve(inv, actor=w["board2"])
@@ -347,6 +349,7 @@ def test_approval_by_the_person_who_set_up_the_vendor(w):
         category=w["cat"],
         actor=w["manager"],
     )
+    attach_sample_invoice(inv, w["manager"])
     ops.INVOICE.apply(inv, "submit", actor=w["manager"])
     ops.approve(inv, actor=w["board"])
     f = _by(anomalies.detect(), "self_approved_vendor")

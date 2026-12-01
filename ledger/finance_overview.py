@@ -136,8 +136,24 @@ def _reserve_plan(ctx) -> str:
     snap = ReserveStudySnapshot.objects.order_by("-adopted_on", "-id").first()
     if snap is None:
         return "No plan adopted yet."
-    funded = "" if snap.percent_funded is None else f", {snap.percent_funded}% funded"
+    # D147: the plan's figure at adoption, named so; today's is on the plan.
+    funded = "" if snap.percent_funded is None else f", {snap.percent_funded}% funded at adoption"
     return f"Adopted {snap.adopted_on:%b %-d, %Y}{funded}."
+
+
+def _investments(ctx) -> str:
+    from core.money import format_cents
+    from ledger import investments
+
+    held = [r for r in investments.rows(ctx.today) if r.open]
+    if not held:
+        return "None held."
+    soon = investments.maturing(ctx.today)
+    total = format_cents(sum(r.principal for r in held))
+    text = f"{_n(len(held), 'holding')}, {total}"
+    if soon:
+        text += f"; {_n(len(soon), 'maturity', 'maturities')} soon"
+    return text + "."
 
 
 def _historic(ctx) -> str:
@@ -225,9 +241,25 @@ def _year_end(ctx) -> str:
 
 
 def _tax(ctx) -> str:
+    """Finance review U12: the next 1120-H due date, never a passed one. From
+    Recurring deadlines when the filing is there (filed, overdue or due);
+    otherwise the first due date still ahead."""
     from ledger.books import periods, tax
+    from operations.models import ComplianceItem
 
+    item = ComplianceItem.objects.filter(title=tax.DEADLINES[0][0], active=True).first()
+    if item is not None:
+        if item.due_on < ctx.today:
+            return f"Form 1120-H was due {item.due_on:%b %-d, %Y}: not marked filed."
+        if item.last_done_on:
+            return (
+                f"Form 1120-H filed {item.last_done_on:%b %-d, %Y}; "
+                f"next due {item.due_on:%b %-d, %Y}."
+            )
+        return f"Form 1120-H due {item.due_on:%b %-d, %Y}."
     year = periods.fiscal_year_of(ctx.today) - 1
+    if tax.filing_due(year) < ctx.today:
+        year += 1
     return f"Form 1120-H for fiscal year {year} due {tax.filing_due(year):%b %-d, %Y}."
 
 
@@ -315,6 +347,20 @@ def _audit_export(ctx) -> str:
     if last is None:
         return "Any period, for the accountant or auditor."
     return f"Last asked for {last.label}."
+
+
+def _bank_signers(ctx) -> str:
+    from ledger import signers
+
+    left = signers.off_board_signers()
+    if left:
+        return f"{_n(len(left), 'signer')} left the board: update the bank."
+    n = sum(len(v) for v in signers.current().values())
+    return f"{_n(n, 'signer')} on the bank accounts." if n else "No signers recorded yet."
+
+
+def _duties(ctx) -> str:
+    return "Who can enter, approve, sign and reconcile."
 
 
 @dataclass(frozen=True)
@@ -531,6 +577,25 @@ CARDS: tuple[Card, ...] = (
         _anomalies,
         ("anomalies",),
     ),
+    # 0.55.0: financial controls.
+    Card(
+        BOOKS,
+        "Bank signers",
+        "bank_signers",
+        "shield",
+        "signers.view",
+        _bank_signers,
+        (),
+    ),
+    Card(
+        BOOKS,
+        "Duties and controls",
+        "finance_duties",
+        "users",
+        "controls.view",
+        _duties,
+        (),
+    ),
     Card(
         BOOKS,
         "Historic data",
@@ -549,6 +614,17 @@ CARDS: tuple[Card, ...] = (
         "reserves.view",
         _reserve_plan,
         ("reserve_plan",),
+    ),
+    # Investments (0.54.0): the association's CDs, Treasuries, money market
+    # and brokerage holdings, each in a fund.
+    Card(
+        PLANS,
+        "Investments",
+        "investments",
+        "chart",
+        "investments.view",
+        _investments,
+        ("investments",),
     ),
     Card(
         PLANS,
@@ -691,10 +767,24 @@ def build(request) -> dict:
                 "is_bank": g == IN_BANK,
             }
         )
+    # The layout (owner 2026-11-30, "all over the place"): every section's
+    # figures share one row of equal columns (1-4 across, three per row past
+    # four), so no figure sits alone at a third of the width.
+    for sec in sections:
+        n = len(sec["tiles"]) + (1 if sec["working"] else 0)
+        if sec["is_bank"]:
+            n += len(fund["funds"] or [])
+            n += len((bank or {}).get("accounts") or [])
+            n += 1 if (bank or {}).get("total") else 0
+        sec["figure_count"] = n
+        sec["fig_cols"] = n if n <= 4 else (4 if n % 4 == 0 else 3)
     return {
+        "we_owe_shown": any(sec["title"] == WE_OWE for sec in sections),
         **fund,
         # The owner: "show the amount in the bank accounts here" (0.53).
         "bank": bank,
+        # Investments under the bank tiles (0.54.0): totals per fund.
+        "invested": _invested_tile(request),
         "groups": sections,
         "tiles": [t for sec in sections for t in sec["tiles"]],
         "waiting": sum(r["count"] for r in rows),
@@ -707,12 +797,23 @@ def _in_bank_summary(bank, fund, reserve_tile, request) -> dict:
     the fund strip and the reserve against its minimum; one sentence."""
     from core.templatetags.portal import cents
 
+    rows = (bank or {}).get("accounts") or []
+    known = [a for a in rows if a["bank"]]
+    every_from_bank = bool(known) and all(a["from_bank"] for a in known)
     if bank and bank.get("total"):
-        sentence = f"The bank reports {cents(bank['total']['cents'])} across our accounts."
-    elif bank and bank.get("accounts"):
-        known = [a for a in bank["accounts"] if a["bank"]]
-        if known:
+        total = cents(bank["total"]["cents"])
+        sentence = (
+            f"The bank reports {total} across our accounts."
+            if every_from_bank
+            else f"{total} across our accounts, each from its newest figure."
+        )
+    elif rows:
+        if known and every_from_bank:
             sentence = f"The bank reports {cents(known[0]['bank'].cents)} in {known[0]['name']}."
+        elif known:
+            sentence = (
+                f"{cents(known[0]['bank'].cents)} in {known[0]['name']}: {known[0]['bank_label']}."
+            )
         else:
             sentence = "No balance from the bank yet: connect the feed or import a statement."
     elif policy.can(request.user, "books.view") and features.enabled("books", request):
@@ -921,6 +1022,24 @@ def _year_so_far(ctx) -> dict:
     }
 
 
+def _invested_tile(request) -> dict:
+    """The investments held per fund at principal, for a small tile under
+    the bank tiles (``templates/ledger/_investment_tile.html``); empty when
+    none are held or the person may not see them."""
+    if not policy.can(request.user, "investments.view"):
+        return {}
+    from ledger import investments
+
+    by_fund = investments.fund_totals_rows()
+    if not by_fund:
+        return {}
+    return {
+        "by_fund": by_fund,
+        "total": sum(f["cents"] for f in by_fund),
+        "soon": len(investments.maturing()),
+    }
+
+
 def _reserve_minimum_tile(request) -> list[dict]:
     """D115: the reserve balance against the board's minimum."""
     from core.templatetags.portal import cents
@@ -942,27 +1061,37 @@ def _reserve_minimum_tile(request) -> list[dict]:
                 else f"{cents(st['above_cents'])} above the minimum of "
             )
             + cents(st["minimum"].amount_cents),
+            "source": st["label"],
             "url": reverse("reserve_plan") + "#minimum",
         }
     ]
 
 
 def _fund_strip(request) -> dict:
-    """Each fund's cash at the end of the last closed month, when the books
-    are set up (D69-D71): the same figures the forecast and the owners'
-    summary read (``closed_fund_positions``)."""
-    if not features.enabled("books", request) or not policy.can(request.user, "books.view"):
-        return {"funds": [], "funds_as_of": None}
-    from ledger.books import close, funds
+    """Each fund's money from the one money source (``ledger.money.position``,
+    D147): the same figures the forecast and the owners' summary read, with
+    the source named under each ("From the books, end of October 2026
+    (closed)", or "Typed, before the books started")."""
+    if not policy.can(request.user, "finance.view"):
+        return {"funds": [], "funds_as_of": None, "funds_label": ""}
+    from ledger import money
+    from ledger.books import funds
 
-    found = close.closed_fund_positions()
-    if found is None:
-        return {"funds": [], "funds_as_of": None}
-    end, positions = found
+    pos = money.position()
+    if pos.from_books and features.url_name_enabled("financial_statements", request):
+        url = reverse("financial_statements")
+    else:
+        url = reverse("accounting")
     return {
         "funds": [
-            {"label": funds.FUND_LABELS.get(fund, fund), "cash": pos["cash"]}
-            for fund, pos in positions.items()
+            {
+                "label": funds.FUND_LABELS.get(f.fund, f.fund),
+                "cash": f.total,
+                "url": url,
+            }
+            for f in pos.funds.values()
         ],
-        "funds_as_of": end,
+        "funds_as_of": pos.as_of,
+        "funds_label": pos.label,
+        "funds_from_books": pos.from_books,
     }

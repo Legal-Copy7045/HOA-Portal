@@ -52,6 +52,11 @@ def public_key() -> str:
 
 
 def configured() -> bool:
+    from core import environment
+
+    # Never on the test box (D132).
+    if not environment.push_allowed():
+        return False
     return bool(_key("VAPID_PUBLIC_KEY") and _key("VAPID_PRIVATE_KEY"))
 
 

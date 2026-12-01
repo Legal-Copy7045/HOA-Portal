@@ -32,7 +32,8 @@ account (with its 72-hour wait);
 any payment, check, refund, disbursement or reimbursement that benefits a
 board member or their own home (D66 own matters); reopening a closed
 accounting period; changing the official reporting basis (D138); starting
-the books where the historic import ends (owner, 2026-11-29); lowering
+the books where the historic import ends (owner, 2026-11-29); buying an
+investment with reserve money (0.54.0); lowering
 the security level itself; keeping fewer backups than the defaults (``core/backup_schedule.py``).
 
 Changing the level: raising is one board member, at once. Lowering needs the
@@ -148,7 +149,11 @@ ALWAYS_TWO: tuple[str, ...] = (
     "other than the one who entered them (ledger.books.adjustments)",
     "Charging an association cost to an owner's account (a charge-back), approved by a second "
     "board member (ledger.chargebacks)",
+    "A loan between funds (usually the operating fund borrowing from the reserve), approved by "
+    "a board member other than the one who proposed it (ledger.interfund)",
     "Lowering the security level itself",
+    "Buying an investment (a CD, Treasury, money market or brokerage holding) with reserve "
+    "money (ledger.investments.decide_purchase)",
     "Keeping fewer backups than the defaults (7 daily, 4 weekly, 12 monthly), then a 48-hour "
     "notice; never below 7 daily, 4 weekly and 3 monthly (core.backup_schedule)",
 )

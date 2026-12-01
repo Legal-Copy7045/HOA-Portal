@@ -4,16 +4,17 @@ from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from community.models import CommonArea
-from core import phones, policy
+from core import conflicts, phones, policy
 from core.money import MoneyField
 from core.workflow import WorkflowError
 from documents import attachments
 from documents.services import DocumentError
-from operations import services, vendor_crypto
+from operations import services, spending, vendor_crypto
 from operations import vendor_onboarding as vo
 from operations.models import (
     Contract,
@@ -165,11 +166,25 @@ class ContractForm(forms.Form):
     category = forms.ModelChoiceField(queryset=ExpenseCategory.objects.filter(active=True))
     schedule = forms.ChoiceField(choices=Schedule.choices, label="Invoiced")
     amount_cap_cents = MoneyField(label="Most per invoice ($)")
+    total_cap_cents = MoneyField(
+        label="Contract total, not to exceed ($)",
+        required=False,
+        help_text=(
+            "The most the contract may cost over its whole term. Spend is tracked against "
+            "it, with warnings at 80% and 100%; an invoice past it is not pre-approved."
+        ),
+    )
     starts_on = _date()
     ends_on = _date(required=False)
     citation = forms.CharField(
         max_length=200, label="Approved by", help_text="Board resolution or minutes, e.g. 2027-08"
     )
+
+
+class EstimateForm(forms.Form):
+    amount_cents = MoneyField(label="Quoted amount ($)")
+    quote = forms.FileField(label="The vendor's quote (PDF or photo)")
+    note = forms.CharField(max_length=500, required=False, label="Note (optional)")
 
 
 class PaymentForm(forms.Form):
@@ -263,6 +278,7 @@ def _onboarding_card(request, vendor) -> dict:
             "may_send": open_round is None and not (profile and profile.approved_at),
             "vendor_types": VendorType.choices,
             "current_type": profile.vendor_type if profile else "",
+            "needs_w9": vo.needs_w9(vendor),
         }
     }
 
@@ -354,11 +370,20 @@ def work_order_detail(request, pk):
     if request.method == "POST":
         vendor = get_object_or_404(Vendor, pk=request.POST.get("vendor"))
         services.set_work_order_vendor(wo, vendor, actor=request.user, request=request)
+        # "Assign and send to vendor" (owner 2026-11-30): the send's own form
+        # opens next, ready to send.
+        if request.POST.get("then") == "send":
+            return redirect(reverse("work_order_detail", args=[wo.pk]) + "#send")
         return redirect("work_order_detail", pk=wo.pk)
+    from operations import work_order_send as wos
+
     return render(
         request,
         "operations/work_order_detail.html",
         {
+            "sends": wos.history(wo),
+            "may_save_email": wos.may_save_email(request.user, wo.vendor),
+            "own_matter": any(conflicts.own_matter(request.user, r) for r in wos._requests(wo)),
             "obj": wo,
             "actions": services.WORK_ORDER.available(wo, request.user),
             "history": services.WORK_ORDER.history(wo),
@@ -367,14 +392,63 @@ def work_order_detail(request, pk):
             "invoices": wo.invoices.all(),
             "from_requests": OwnerRequest.objects.for_user(request.user).filter(work_order=wo),
             "can_manage": policy.can(request.user, "workorder.manage"),
+            **_estimate_context(request, wo),
         },
     )
+
+
+def _estimate_context(request, wo) -> dict:
+    """The work order's estimate and quote (0.55): the approved estimate is
+    the spending authorization (no purchase orders, D150)."""
+    from documents.attachments import attachments_for
+
+    view = spending.estimate_view(wo)
+    latest = spending.latest_estimate(wo)
+    unapproved = latest if latest is not None and latest != view["estimate"] else None
+    block = spending.estimate_block_reason(unapproved, request.user) if unapproved else None
+    return {
+        "estimate": view,
+        "estimate_pending": unapproved,
+        "quotes": attachments_for(wo).filter(label=spending.QUOTE_LABEL),
+        "can_estimate": policy.can(request.user, "workorder.manage")
+        and wo.state not in ("closed", "cancelled"),
+        "can_approve_estimate": unapproved is not None
+        and block is None
+        and wo.state not in ("closed", "cancelled"),
+        "estimate_block": block
+        if unapproved is not None and policy.can(request.user, "invoice.approve")
+        else "",
+        "estimate_form": EstimateForm(),
+    }
 
 
 @login_required
 @require_POST
 def work_order_action(request, pk, action):
     wo = get_object_or_404(WorkOrder, pk=pk)
+    if action in ("estimate", "approve_estimate"):
+        _view_finance(request)
+        try:
+            if action == "estimate":
+                form = EstimateForm(request.POST, request.FILES)
+                if not form.is_valid():
+                    raise spending.SpendingError("Enter the quoted amount and attach the quote.")
+                spending.record_estimate(
+                    wo, actor=request.user, request=request, **form.cleaned_data
+                )
+                messages.success(request, "Estimate recorded. A board member approves it.")
+            else:
+                estimate = spending.latest_estimate(wo)
+                if estimate is None or str(estimate.pk) != request.POST.get("estimate", ""):
+                    raise spending.SpendingError("This estimate changed: look at it again.")
+                spending.approve_estimate(
+                    estimate, note=request.POST.get("note", ""), actor=request.user,
+                    request=request,
+                )  # fmt: skip
+                messages.success(request, "Estimate approved.")
+        except spending.SpendingError as exc:
+            messages.error(request, str(exc))
+        return redirect("work_order_detail", pk=wo.pk)
     try:
         if action not in services.WORK_ORDER.transitions:
             raise WorkflowError("Unknown action.")
@@ -384,6 +458,47 @@ def work_order_action(request, pk, action):
     except WorkflowError as exc:
         messages.error(request, str(exc))
     return redirect("work_order_detail", pk=wo.pk)
+
+
+@login_required
+@require_POST
+def work_order_send(request, pk):
+    """Send Work Order to Vendor (owner 2026-11-30)."""
+    _view_finance(request)
+    wo = get_object_or_404(WorkOrder.objects.select_related("vendor", "common_area"), pk=pk)
+    from operations import work_order_send as wos
+
+    try:
+        sent = wos.send_to_vendor(
+            wo,
+            actor=request.user,
+            include_owner_contact=request.POST.get("include_owner") == "1",
+            to_address=request.POST.get("to_address", ""),
+            save_to_vendor=request.POST.get("save_email") == "1",
+            request=request,
+        )
+    except wos.SendError as exc:
+        messages.error(request, str(exc))
+    else:
+        note = " The email is saved on the vendor's record." if sent.saved_to_vendor else ""
+        messages.success(request, f"Work order WO-{wo.pk} sent to {sent.vendor.name}.{note}")
+    return redirect(reverse("work_order_detail", args=[wo.pk]) + "#send")
+
+
+@login_required
+def work_order_pdf(request, pk):
+    """The work order PDF as the vendor gets it, to check before sending."""
+    _view_finance(request)
+    policy.require(request.user, "workorder.manage")
+    wo = get_object_or_404(WorkOrder.objects.select_related("vendor", "common_area"), pk=pk)
+    from documents.attachments import pdf_response
+    from operations import work_order_send as wos
+
+    response = pdf_response(
+        wos.work_order_pdf(wo, include_owner_contact=False), f"work-order-WO-{wo.pk}.pdf"
+    )
+    response["Content-Disposition"] = f'inline; filename="work-order-WO-{wo.pk}.pdf"'
+    return response
 
 
 # --- Invoices ------------------------------------------------------------------------------
@@ -477,6 +592,9 @@ def invoice_detail(request, pk):
                 if t.action in ("submit", "void", "void_approved")
             ],
             "accrual": _accrual_view(inv),
+            # 0.55: budget line, contract and work order estimate before approval.
+            "check": spending.approval_view(inv),
+            "w9_warning": vo.invoice_w9_warning(inv),
             "fund_hint": _fund_hint(inv) if inv.state in ("draft", "pending_approval") else "",
             "can_books": policy.can(user, "invoice.enter")
             and inv.state in ("draft", "pending_approval")
@@ -579,6 +697,13 @@ def _accrual_view(inv) -> dict | None:
 
 
 @login_required
+def work_order_file(request, pk, file_id):
+    """A quote on a work order (board, manager, auditor), after the check."""
+    _view_finance(request)
+    return attachments.serve(request, get_object_or_404(WorkOrder, pk=pk), file_id)
+
+
+@login_required
 def invoice_file(request, pk, file_id):
     _view_finance(request)
     return attachments.serve(request, get_object_or_404(Invoice, pk=pk), file_id)
@@ -604,7 +729,7 @@ def contracts(request):
                 messages.success(request, "Contract entered. Another board member approves it.")
                 return redirect("contract_detail", pk=contract.pk)
     rows = [
-        (c, services.contract_status(c))
+        (c, services.contract_status(c), spending.contract_view(c))
         for c in Contract.objects.select_related("vendor").exclude(state="discarded")
     ]
     return render(
@@ -636,6 +761,7 @@ def contract_detail(request, pk):
         {
             "obj": contract,
             "status": services.contract_status(contract),
+            "spend": spending.contract_view(contract),
             "invoices": contract.invoices.order_by("-invoice_date"),
             "actions": [
                 t

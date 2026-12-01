@@ -25,7 +25,11 @@ Functions other areas call (stable):
 
 Never stored or logged: a taxpayer identification number (the portal never
 asks for one as a field and refuses text that looks like one), bank account
-numbers (vendors are paid by check to the remit address only).
+numbers (vendors are paid by check to the remit address only). Vendor tax
+forms (0.55): the W-9 round also records the kind of number (SSN or EIN) and
+its last four digits, to match the W-9 when the 1099s are filed; the full
+number exists only inside the encrypted W-9 PDF, which only a board member
+with a fresh second factor opens (audited as ``vendor.w9_viewed``).
 """
 
 from __future__ import annotations
@@ -63,6 +67,7 @@ from operations.models import (
     ProfileStatus,
     RoundMode,
     RoundStatus,
+    TinType,
     Vendor,
     VendorConflict,
     VendorFile,
@@ -108,6 +113,11 @@ CURRENT_W9_REVISION = "Rev. March 2024"
 
 class OnboardingError(ValueError):
     """A refusal whose message is safe to show."""
+
+
+class FreshFactorNeeded(OnboardingError):
+    """Opening a W-9 (it holds the vendor's full taxpayer number) needs a
+    passkey or authenticator check within the window (core/fresh_mfa.py)."""
 
 
 # --- Audit actions (ids and counts only; never names, emails or numbers) ---------------
@@ -170,6 +180,11 @@ for _spec in (
         frozenset({"file_id", "kind", "scan"}),
     ),
     ActionSpec("vendor.w9_viewed", "Vendor W-9 opened", frozenset({"file_id", "scan"})),
+    ActionSpec(
+        "vendor.w9_recorded",
+        "W-9 received by the association recorded for approval",
+        frozenset({"round_id", "file_id"}),
+    ),
     ActionSpec("vendor.file_summary_downloaded", "Vendor file summary downloaded"),
     ActionSpec(
         "vendor.document_disposal",
@@ -725,6 +740,25 @@ def resend_link(rnd: OnboardingRound, *, actor, request=None) -> OnboardingLink:
         return _new_link(rnd, actor=actor, request=request)
 
 
+def _ensure_profile(vendor, actor) -> VendorProfile:
+    """The profile an update round needs. An older vendor's profile starts
+    active (grandfathered); one still onboarding is refused."""
+    profile = profile_of(vendor)
+    if profile is None:
+        return VendorProfile.objects.create(
+            vendor=vendor,
+            status=ProfileStatus.ACTIVE,
+            vendor_type=VendorType.OTHER,
+            approved_at=vendor.created_at,
+            w9_received_on=None,
+            coi_expires_on=vendor.insurance_expires_on,
+            invited_by=_user(actor),
+        )
+    if profile.approved_at is None:
+        raise OnboardingError("This vendor hasn't finished onboarding yet.")
+    return profile
+
+
 def request_update(vendor, *, items: list[str], actor, request=None) -> OnboardingRound:
     """Ask an onboarded (or older) vendor for new documents only: an expired
     certificate, a new W-9 (update mode: the form shows only these items)."""
@@ -742,20 +776,7 @@ def request_update(vendor, *, items: list[str], actor, request=None) -> Onboardi
             raise OnboardingError(
                 "This vendor already has an onboarding request open; finish or cancel it first."
             )
-        profile = profile_of(vendor)
-        if profile is None:
-            # An older vendor: its profile starts active (grandfathered).
-            profile = VendorProfile.objects.create(
-                vendor=vendor,
-                status=ProfileStatus.ACTIVE,
-                vendor_type=VendorType.OTHER,
-                approved_at=vendor.created_at,
-                w9_received_on=None,
-                coi_expires_on=vendor.insurance_expires_on,
-                invited_by=_user(actor),
-            )
-        elif profile.approved_at is None:
-            raise OnboardingError("This vendor hasn't finished onboarding yet.")
+        _ensure_profile(vendor, actor)
         rnd = OnboardingRound.objects.create(
             vendor=vendor, mode=RoundMode.UPDATE, items=items, created_by=actor
         )
@@ -957,10 +978,50 @@ SNAPSHOT_FIELDS = (
     "workers_comp_mode",
     "workers_comp_expires",
     "w9_revision_confirmed",
+    "tin_type",
+    "tin_last4",
     "conflict",
     "terms_accepted",
     "terms_version",
 )
+# The W-9 round asks for these with the upload (vendor tax forms, 0.55): who
+# the W-9 names and how it is taxed, and only the last four digits of the
+# number (never the whole number).
+W9_FIELDS = ("legal_name", "dba", "entity_type", "entity_other", "tin_type", "tin_last4")
+_LAST4 = re.compile(r"\d{4}")
+
+
+def clean_last4(value) -> str:
+    """Exactly four digits, or blank. Anything longer is refused, never kept
+    (it may be a whole taxpayer number)."""
+    text = re.sub(r"[\s-]", "", str(value or ""))
+    if text and not _LAST4.fullmatch(text):
+        raise OnboardingError(
+            "Enter only the last 4 digits of the number on your W-9, never the whole number."
+        )
+    return text
+
+
+def masked_tin(tin_type: str, last4: str) -> str:
+    """The number as the board sees it: its kind and last four digits only."""
+    if not last4:
+        return ""
+    if tin_type == TinType.EIN:
+        return f"EIN ••-•••{last4}"
+    if tin_type == TinType.SSN:
+        return f"SSN •••-••-{last4}"
+    return f"••••• {last4}"
+
+
+def masked_tin_for(vendor, user) -> str:
+    """The vendor's masked number for a reader who may open W-9s (board
+    only, ``vendor.w9_view``); blank for anyone else."""
+    if not policy.can(user, "vendor.w9_view"):
+        return ""
+    profile = profile_of(vendor)
+    if profile is None:
+        return ""
+    return masked_tin(profile.tin_type, profile.tin_last4)
 
 
 def save_answers(rnd: OnboardingRound, data: dict) -> OnboardingRound:
@@ -981,11 +1042,15 @@ def save_answers(rnd: OnboardingRound, data: dict) -> OnboardingRound:
                     value = phones.normalize(value)
                 except phones.PhoneError as exc:
                     raise OnboardingError(str(exc)) from exc
+        elif key == "tin_last4":
+            value = clean_last4(value)
         elif isinstance(value, datetime.date):
             value = value.isoformat()
         clean[key] = value
     if clean.get("entity_type") and clean["entity_type"] not in EntityType.values:
         raise OnboardingError("Choose how the business is taxed.")
+    if clean.get("tin_type") and clean["tin_type"] not in TinType.values:
+        raise OnboardingError("Choose the kind of number on your W-9.")
     with transaction.atomic():
         rnd = OnboardingRound.objects.select_for_update().get(pk=rnd.pk)
         if rnd.status not in VENDOR_EDITABLE_STATES:
@@ -1158,6 +1223,16 @@ def _missing(rnd: OnboardingRound) -> list[str]:
             problems.append(
                 f"Confirm your W-9 is the current IRS revision ({CURRENT_W9_REVISION})."
             )
+        if key == "w9":
+            if rnd.mode == RoundMode.UPDATE:
+                if not a.get("legal_name"):
+                    problems.append("Enter the name on the W-9 (line 1).")
+                if not a.get("entity_type"):
+                    problems.append("Choose the tax classification on the W-9.")
+            if a.get("tin_type") not in TinType.values:
+                problems.append("Say whether the W-9 gives an SSN or an EIN.")
+            if not _LAST4.fullmatch(a.get("tin_last4") or ""):
+                problems.append("Enter the last 4 digits of the number on the W-9.")
         if key in ("coi_gl", "coi_auto") and not (
             a.get(f"{key}_carrier") and a.get(f"{key}_amount_cents") and a.get(f"{key}_expires")
         ):
@@ -1404,7 +1479,14 @@ def _activate(rnd, submission, *, request=None) -> None:
             w9_file_id=files["w9"],
             w9_received_on=timezone.localdate(submission.submitted_at),
             w9_revision=CURRENT_W9_REVISION,
+            tin_type=a.get("tin_type", "") if a.get("tin_type") in TinType.values else "",
+            tin_last4=a.get("tin_last4", "") if _LAST4.fullmatch(a.get("tin_last4") or "") else "",
         )
+        if rnd.mode == RoundMode.UPDATE:
+            # A new W-9 says who the vendor is and how it is taxed now.
+            for field in ("legal_name", "dba", "entity_type"):
+                if a.get(field) or field == "dba":
+                    changes[field] = a.get(field, "")
     if "coi_gl" in items and _date(a.get("coi_gl_expires")):
         changes["coi_expires_on"] = _date(a.get("coi_gl_expires"))
     if a.get("hic_registration"):
@@ -1627,6 +1709,14 @@ def may_view_file(user, vf: VendorFile) -> bool:
     return policy.can(user, "vendor.onboarding_review")
 
 
+def w9_factor_fresh(request) -> bool:
+    """A W-9 opens only for a session whose passkey or authenticator check
+    is fresh (never while demo-switched, never by password or emailed code)."""
+    from core import fresh_mfa
+
+    return request is not None and fresh_mfa.is_fresh(request)
+
+
 def open_file(vf: VendorFile, *, actor, request=None) -> bytes:
     """Decrypt a vendor document for an authorised download. Audited (ids
     only); refused unless the latest scan allows downloads."""
@@ -1643,6 +1733,11 @@ def open_file(vf: VendorFile, *, actor, request=None) -> bytes:
     scan = latest_scan(vf)
     if not scan_allows_download(scan):
         raise OnboardingError("This file can't be opened until the malware scan passes.")
+    if vf.kind == "w9" and not w9_factor_fresh(request):
+        raise FreshFactorNeeded(
+            "A W-9 shows the vendor's full taxpayer number: confirm it's you with your "
+            "passkey or authenticator app first."
+        )
     with vf.file.open("rb") as fh:
         try:
             data = vendor_crypto.decrypt(fh.read(), vf.storage_name)
@@ -2038,6 +2133,144 @@ def _status_text(vendor) -> str:
 
 def status_text(vendor) -> str:
     return _status_text(_vendor(vendor))
+
+
+# --- Vendor tax forms (0.55): W-9s the association receives, missing W-9s -----------
+
+
+def record_w9(vendor, *, uploaded, answers: dict, actor, request=None) -> OnboardingRound:
+    """A W-9 the association received by mail or email, uploaded on the
+    vendor's onboarding page: the same checks, scan and encryption as the
+    vendor's own upload, as a W-9 update round that the board approves like
+    any other (never the person who recorded it, D79)."""
+    require(actor, "vendor.onboarding_invite")
+    _require_key()
+    vendor = _vendor(vendor)
+    data = {k: answers.get(k, "") for k in W9_FIELDS}
+    data["w9_revision_confirmed"] = bool(answers.get("w9_revision_confirmed"))
+    with transaction.atomic():
+        Vendor.objects.select_for_update().filter(pk=vendor.pk).exists()
+        if OnboardingRound.objects.filter(vendor=vendor, status__in=OPEN_ROUND_STATES).exists():
+            raise OnboardingError(
+                "This vendor already has an onboarding request open; record the W-9 there "
+                "or cancel it first."
+            )
+        _ensure_profile(vendor, actor)
+        rnd = OnboardingRound.objects.create(
+            vendor=vendor, mode=RoundMode.UPDATE, items=["w9"], created_by=actor
+        )
+        rnd = save_answers(rnd, data)
+        vf = upload_file(rnd, "w9", uploaded, request=request)
+        rnd.refresh_from_db()
+        submit(rnd, request=request)
+        record_event(
+            "vendor.w9_recorded",
+            actor=_user(actor),
+            request=request,
+            target=vendor,
+            metadata={"round_id": rnd.pk, "file_id": vf.pk},
+        )
+    rnd.refresh_from_db()
+    return rnd
+
+
+def request_w9(vendor, *, actor, request=None) -> OnboardingRound:
+    """One click: email the vendor a link to the onboarding form asking for
+    its W-9 only (an update round)."""
+    return request_update(vendor, items=["w9"], actor=actor, request=request)
+
+
+def w9_requested(vendor) -> OnboardingRound | None:
+    """An open round that asks this vendor for its W-9, if any."""
+    for rnd in OnboardingRound.objects.filter(
+        vendor_id=vendor if isinstance(vendor, int) else vendor.pk,
+        status__in=OPEN_ROUND_STATES,
+    ):
+        if rnd.mode == RoundMode.FULL or "w9" in (rnd.items or []):
+            return rnd
+    return None
+
+
+def _reimbursement_payee(vendor) -> bool:
+    from operations.reimbursements import PAYEE_NAME
+
+    return vendor.name == PAYEE_NAME and vendor.services == "reimbursements"
+
+
+def needs_w9(vendor) -> bool:
+    """A W-9 is wanted and none is held: a vendor that may get a 1099
+    (eligible, or not yet known) other than the reimbursements payee (D77)."""
+    vendor = _vendor(vendor)
+    if _reimbursement_payee(vendor) or w9_on_file(vendor):
+        return False
+    return eligible_for_1099(vendor) is not False
+
+
+W9_WARNING_STATES = ("pending_approval", "approved", "paid")
+
+
+def invoice_w9_warning(invoice) -> str:
+    """The warning an invoice shows while it is up for approval, approved or
+    paid and its vendor has no W-9 (blank otherwise)."""
+    if invoice.state not in W9_WARNING_STATES or not needs_w9(invoice.vendor_id):
+        return ""
+    name = invoice.vendor.name
+    asked = w9_requested(invoice.vendor_id)
+    text = (
+        f"{name} has no W-9 on file. The association needs one to prepare the year-end "
+        "Form 1099 (IRS Form W-9 instructions)."
+    )
+    if asked is not None:
+        text += f" A W-9 was requested on {timezone.localdate(asked.created_at):%b %-d, %Y}."
+    return text
+
+
+def vendors_missing_w9(today: datetime.date | None = None) -> list[Vendor]:
+    """Vendors with an approved invoice, or paid this year or last, that
+    need a W-9 and have none."""
+    from operations.models import Invoice, InvoicePayment
+
+    today = today or timezone.localdate()
+    ids = set(Invoice.objects.filter(state="approved").values_list("vendor_id", flat=True))
+    ids |= set(
+        InvoicePayment.objects.filter(
+            paid_on__year__gte=today.year - 1, amount_cents__gt=0
+        ).values_list("invoice__vendor_id", flat=True)
+    )
+    return [v for v in Vendor.objects.filter(pk__in=ids).order_by("name") if needs_w9(v)]
+
+
+def w9_my_items(user, today: datetime.date | None = None) -> list:
+    """ "Request W-9 from <vendor>" for the board and the manager: the
+    vendor's onboarding page, where one button emails the W-9 link (with
+    vendor onboarding off: the vendor record, to tick W-9 on file)."""
+    from core.my_items import Item
+
+    if not policy.can(user, "vendor.onboarding_invite"):
+        return []
+    onboarding = _feature_on()
+    out = []
+    for vendor in vendors_missing_w9(today):
+        if onboarding and w9_requested(vendor) is not None:
+            continue
+        if onboarding:
+            url = reverse("vendor_onboarding_vendor", args=[vendor.pk]) + "#request-w9"
+            detail = "Approved or paid invoices, no W-9 on file: email the vendor the W-9 form"
+        else:
+            url = reverse("vendor_detail", args=[vendor.pk])
+            detail = "Approved or paid invoices, no W-9 on file: ask for one, then tick W-9 on file"
+        out.append(
+            Item(
+                "Vendors",
+                f"Request W-9 from {vendor.name}",
+                detail,
+                url,
+                "warning",
+                action_label="Request W-9",
+                action_url=url,
+            )
+        )
+    return out
 
 
 # --- My items ----------------------------------------------------------------------------

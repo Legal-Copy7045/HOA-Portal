@@ -293,6 +293,21 @@ def budget_action(request, pk):
                     )
                 else:
                     messages.success(request, "Line saved.")
+        elif action == "link_increase_vote":
+            # 0.55.0: the owners' vote approving an increase above the cap.
+            policy.require(request.user, "budget.adopt")
+            from governance.models import Vote
+            from ledger import dues_cap
+
+            vote = get_object_or_404(
+                Vote, pk=request.POST.get("vote") or 0, status="closed", kind="formal"
+            )
+            try:
+                dues_cap.link_vote(budget, vote, actor=request.user, request=request)
+            except dues_cap.CapError as exc:
+                messages.error(request, str(exc))
+            else:
+                messages.success(request, "The owners' vote approving the increase is linked.")
         elif action == "balance":
             r = budget_versions.balance_to_zero(
                 budget,
@@ -322,6 +337,18 @@ def budget_action(request, pk):
             effective = _date(request.POST.get("effective_on"))
             if effective is None:
                 raise budget_versions.BudgetError("Enter the date the restatement takes effect.")
+            # Over the assessment cap, the owners' approving vote (owner
+            # 2026-11-30): a closed formal vote chosen on the form.
+            increase_vote = None
+            raw_vote = (request.POST.get("increase_vote") or "").strip()
+            if raw_vote:
+                from ledger import dues_cap
+
+                increase_vote = next(
+                    (v for v in dues_cap.vote_choices() if str(v.pk) == raw_vote), None
+                )
+                if increase_vote is None:
+                    raise budget_versions.BudgetError("Choose a closed formal owners' vote.")
             budget_versions.restate(
                 budget,
                 annual=annual,
@@ -330,6 +357,7 @@ def budget_action(request, pk):
                 resolution_ref=request.POST.get("resolution_ref", ""),
                 effective_on=effective,
                 reason=request.POST.get("reason", ""),
+                increase_vote=increase_vote,
                 actor=request.user,
                 request=request,
             )
@@ -371,6 +399,7 @@ def budget_action(request, pk):
                 "ref": request.POST.get("resolution_ref", ""),
                 "effective_on": request.POST.get("effective_on", ""),
                 "reason": request.POST.get("reason", ""),
+                "increase_vote": request.POST.get("increase_vote", ""),
                 "rows": budget_line_form.parse_new_lines(request.POST)[1],
                 "error": str(exc) or "Check the amounts.",
             }

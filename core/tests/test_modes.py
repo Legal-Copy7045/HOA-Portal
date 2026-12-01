@@ -72,7 +72,9 @@ def test_every_board_or_staff_role_gets_the_switch_with_its_label(client, kwargs
     client.force_login(make_member(lots=[LotFactory()], **kwargs))
     html = client.get(reverse("home")).content.decode()
     assert SWITCH in html and 'role="radiogroup"' in html
-    assert f"<span>{label}</span>" in html and "<span>Homeowner</span>" in html
+    # Owner 2026-11-30: the slim pill reads "Board" (or "Staff") / "Owner".
+    assert f'<span class="mode-seg-label">{label}</span>' in html
+    assert '<span class="mode-seg-label">Owner</span>' in html
     assert 'role="status" aria-live="polite"' in html
 
 

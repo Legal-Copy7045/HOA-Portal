@@ -9,7 +9,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET
 
 from community import site_time
-from core import policy
+from core import environment, policy
 from core.health import CLEARABLE as health_clearable
 from core.health import SCAN_ALERT_MINUTES, SCAN_STUCK_MINUTES, run_checks
 from core.health import resources as health_resources
@@ -146,6 +146,24 @@ def _update_action(request, action, review=None):
     from core.models import UpdateStatus
 
     demo_mode.refuse_switched(request)
+    if action in ("install_update", "schedule_update"):
+        # Releases test-first (D132): with releases.require_test_soak_hours
+        # set, a release the test box has not run for that long is refused
+        # (the VM agent checks again just before installing).
+        from core import testcopy
+
+        offered = UpdateStatus.objects.filter(pk=1).values_list("latest_version", flat=True)
+        refusal = testcopy.soak_refusal((offered.first() or "").strip())
+        if refusal:
+            messages.error(request, refusal)
+            record_event(
+                "system.install_refused",
+                actor=request.user,
+                request=request,
+                outcome="denied",
+                metadata={"reason": "test_soak", "requested": action},
+            )
+            return redirect("system_status")
     if action in ("install_update", "schedule_update") and review is None:
         return redirect("system_update_review")
     metadata: dict = {}
@@ -496,8 +514,17 @@ def system_status(request):
             "providers": _providers(),
             "incidents": _open_incidents(request.user),
             **_browser_ops_context(request),
+            "environment": environment.summary(),
+            "test_copy": _test_copy_state(),
         },
     )
+
+
+def _test_copy_state():
+    """The masked copy's state for the Environment card (D132): times only."""
+    from core.models import TestCopyState
+
+    return TestCopyState.objects.filter(pk=1).first()
 
 
 def _providers() -> list:

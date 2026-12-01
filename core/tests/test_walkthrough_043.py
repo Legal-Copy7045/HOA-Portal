@@ -84,7 +84,9 @@ def test_interest_card_shows_a_percent_a_month(monkeypatch):
 
 
 def test_overview_count_bubbles_stay_on_the_title_line():
-    assert ".tiles .finance-card strong > .badge-count { flex: none;" in CSS
+    # Since the owner's layout of 2026-11-30 the count sits at the row's right
+    # end, after the name and status, never below the title.
+    assert ".finance-links .badge-count { flex: none; margin-left: auto;" in CSS
 
 
 # --- WT-010: My items groups named after the menu ----------------------------------------

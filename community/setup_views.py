@@ -517,7 +517,11 @@ def _server_status():
         )
     except Exception:  # shown as not run
         provider_tests = None
+    from core import environment
+
     return {
+        # The test box (D132): which environment, and what is redirected.
+        "environment": environment.summary(),
         "provider_tests": provider_tests,
         "canary": bool(settings.PROVIDER_CANARY_EMAIL),
         "egress": egress,
@@ -599,6 +603,28 @@ def _key_services(step_key: str) -> list[dict]:
         info["key"] = key
         out.append(info)
     return out
+
+
+def _bank_connections() -> list[dict]:
+    """The bank connections (D148): names, kinds and states only."""
+    from ledger.bankfeeds import services as bank_services
+
+    try:
+        rows = bank_services.connection_overview()
+    except Exception:  # a status read never breaks the wizard
+        return []
+    return [
+        {
+            "name": r["conn"].name,
+            "kind": r["conn"].get_provider_display(),
+            "configured": r["configured"],
+            "pending": bool(r["status"].get("pending")),
+            "ok": r["health_ok"],
+            "health": r["health"],
+            "accounts": r["accounts"],
+        }
+        for r in rows
+    ]
 
 
 def _vendor_key_ready() -> bool:
@@ -813,7 +839,7 @@ def setup_step(request, step):
     profile_form = rule_form = area_form = None
     if s.kind == setup.PROFILE:
         profile_form = _profile_form(data)
-    specs = setup.rules_for(step) if s.kind in (setup.RULES, setup.SECURITY) else []
+    specs = setup.rules_for(step) if s.kind in (setup.RULES, setup.SECURITY, setup.PEOPLE) else []
     if specs:
         rule_form = RuleStepForm(specs, _rule_rows(), data)
     if step == "common_areas":
@@ -935,6 +961,8 @@ def _render_step(
         extra["sms_ready"] = _server_status()["sms"]
     if s.key in setup.KEY_SERVICES:
         extra["key_services"] = _key_services(s.key)
+    if s.key in setup.BANK_CONNECTION_STEPS:
+        extra["bank_connections"] = _bank_connections()
     if s.key == "books":
         # D138: the official reporting basis, changed on its own page by two
         # board members (never one of this step's rule boxes).
@@ -1084,6 +1112,12 @@ def _profile_form(data):
     return CommunityDetailsForm(initial=initial)
 
 
+def _dues_default():
+    from ledger.services import dues_default_effective
+
+    return dues_default_effective()
+
+
 def _save(request, s, profile_form, rule_form, area_form, feature_keys, run, states, since):
     from community.models import CommunityProfile
     from community.views import _big_dues_change
@@ -1176,6 +1210,9 @@ def _save(request, s, profile_form, rule_form, area_form, feature_keys, run, sta
                     notes=row.notes if row else "",
                     actor=request.user,
                     request=request,
+                    # D149: a new monthly {term} starts next month (this
+                    # month while none is in effect).
+                    effective_month=_dues_default() if key == "dues.monthly_cents" else None,
                 )
             if adding_area:
                 services.save_common_area(
@@ -1585,7 +1622,7 @@ def _proposal_action(request, s, run, states):
 
 def _proposal_error(request, s, run, states, proposal, message):
     """Show the step again with the refusal beside the proposal."""
-    specs = setup.rules_for(s.key) if s.kind == setup.RULES else []
+    specs = setup.rules_for(s.key) if s.kind in (setup.RULES, setup.SECURITY, setup.PEOPLE) else []
     rule_form = RuleStepForm(specs, _rule_rows()) if specs else None
     profile_form = _profile_form(None) if s.kind == setup.PROFILE else None
     area_form = _area_form(None) if s.key == "common_areas" else None

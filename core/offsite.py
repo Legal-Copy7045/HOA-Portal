@@ -51,6 +51,13 @@ def region() -> str:
 
 
 def configured() -> bool:
+    from core import environment
+
+    # The test box (D132) reaches the bucket only for test-copies/ (the masked
+    # copy and its heartbeat): its own backups, drills and DR tests never go
+    # off-site, so nothing of the test box lands next to production's backups.
+    if environment.is_test():
+        return False
     return bool(bucket())
 
 
@@ -68,6 +75,19 @@ def _client(read_only: bool = False):
     which listing and downloading use whenever it is saved."""
     if not configured():
         raise OffsiteError("No off-site bucket configured (Keys and connections).")
+    return _make_client(read_only)
+
+
+def test_copy_client():
+    """The bucket's client for the masked copy's ``test-copies/`` folder
+    (D132): on production and on the test box alike (where ``configured()``
+    is False, so its backups never go off-site)."""
+    if not bucket():
+        raise OffsiteError("No bucket configured for the masked copy.")
+    return _make_client(False)
+
+
+def _make_client(read_only: bool):
     import boto3
     from botocore.config import Config
 

@@ -112,8 +112,15 @@ def test_every_service_key_is_on_a_step_with_its_state(client, board):
     from core import credentials
 
     mapped = {k for keys in setup.KEY_SERVICES.values() for k in keys}
-    assert mapped == set(credentials.BY_KEY), "Map every service in community/setup.py"
-    assert set(setup.KEY_SERVICES["server"]) == set(credentials.BY_KEY)
+    # A bank connection's own key entry (D148) shows in its connection's
+    # "Bank connections" row on the Banking (payments) and server steps.
+    bank = set(setup.bank_connection_entries())
+    assert bank and not (bank & mapped)
+    assert mapped | bank == set(credentials.BY_KEY), "Map every service in community/setup.py"
+    assert set(setup.KEY_SERVICES["server"]) | bank == set(credentials.BY_KEY)
+    for step_key in setup.BANK_CONNECTION_STEPS:
+        page = _page(client, step_key)
+        assert 'data-key-service="bank_connections"' in page, step_key
     for step_key, services in setup.KEY_SERVICES.items():
         assert step_key in setup.BY_KEY, step_key
         page = _page(client, step_key)
@@ -215,3 +222,13 @@ def test_starting_the_books_from_history_is_on_the_history_step(client, board):
     page = _page(client, "history")
     assert reverse("books_start_from_history") in page
     assert "Start the books where the history ends" in page
+
+
+def test_the_server_step_shows_the_environment(client, board, settings):
+    """D132: production or the test box, and what the test box redirects."""
+    page = _page(client, "server")
+    assert 'data-testid="setup-environment"' in page and "Production" in page
+    settings.ENVIRONMENT = "test"
+    settings.TEST_EMAIL_INBOX = ""
+    page = _page(client, "server")
+    assert "This is the test box" in page and "TEST_EMAIL_INBOX is not set" in page

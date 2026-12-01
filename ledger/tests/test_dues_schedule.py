@@ -1,0 +1,646 @@
+"""The monthly assessment per home, effective-dated (D149; owner decision
+2026-11-30, finance review M1 and P8).
+
+Adopting a budget schedules its per-home amount from the budget's first
+month, citing the adoption resolution; posting, Upcoming charges, autopay,
+statements and the resale certificate read the amount in effect for the
+month; the board sees and cancels a scheduled change before it starts (one
+board member, the rule-change pattern; a new append-only row); a typed
+change on Community settings starts next month unless the board picks this
+month; a restatement that changes the need schedules from its effective
+month; Upcoming charges include special assessment and payment plan
+installments; the existing single amount is carried over on upgrade."""
+
+from __future__ import annotations
+
+import datetime
+import importlib
+
+import pytest
+import time_machine
+from django.apps import apps
+from django.core.exceptions import PermissionDenied
+from django.urls import reverse
+
+from audit.models import AuditEvent
+from community import services as community
+from community.models import CommunityProfile, GoverningRule, Role
+from community.tests.factories import LotFactory, make_member
+from core.append_only import AppendOnlyError
+from core.policy import SYSTEM
+from core.scoping import system_access
+from governance.models import Resolution
+from ledger import budget_prep, dues, payment_plans
+from ledger import budget_versions as bv
+from ledger import services as ledger
+from ledger import special_assessments as sa_service
+from ledger.models import (
+    AssessmentRate,
+    AssessmentRateCancel,
+    EntryKind,
+    LedgerEntry,
+    RateSource,
+)
+from operations.models import ExpenseCategory
+
+pytestmark = pytest.mark.django_db
+NOW = datetime.datetime(2026, 11, 30, 15, tzinfo=datetime.UTC)
+CITE = "Declaration §8.1 (test)"
+D = datetime.timedelta
+
+
+@pytest.fixture
+def clock():
+    with time_machine.travel(NOW, tick=False) as traveller:
+        yield traveller
+
+
+@pytest.fixture
+def w(clock):
+    profile = CommunityProfile.get()
+    profile.fiscal_year_start_month = 1
+    profile.save()
+    lots = [LotFactory(street_address=f"{n} Alpha Way") for n in (1, 2, 3)]
+    owners = [make_member(lots=[lot]) for lot in lots]
+    board = make_member(board=True)
+    board2 = make_member(board=True)
+    manager = make_member(roles=[Role.MANAGER])
+    community.set_rule(key="dues.monthly_cents", value="4500", citation=CITE, actor=SYSTEM)
+    return {"lots": lots, "owners": owners, "board": board, "board2": board2, "manager": manager}
+
+
+def _budget(w, year=2027, grounds=600000):
+    cat = ExpenseCategory.objects.get_or_create(code="5100", defaults={"name": "Grounds"})[0]
+    budget = ledger.create_budget(fiscal_year=year, actor=w["manager"])
+    income = ledger.add_line(
+        budget,
+        kind="income",
+        name="Assessments",
+        annual_cents=grounds * 2,
+        income_source="assessments",
+        actor=w["manager"],
+    )
+    line = ledger.add_line(
+        budget,
+        kind="expense",
+        name="Grounds",
+        annual_cents=grounds,
+        category=cat,
+        actor=w["manager"],
+    )
+    bv.ensure_balanced(budget, actor=w["manager"])
+    return budget, income, line
+
+
+def _resolution(w, number="2026-12"):
+    return Resolution.objects.create(
+        number=number,
+        kind="resolution",
+        title="Adopt the FY2027 budget",
+        text="Resolved, that the board adopts the FY2027 budget.",
+        adopted_on=datetime.date(2026, 11, 30),
+        recorded_by=w["board"],
+    )
+
+
+def _assessments(period):
+    with system_access("t"):
+        return sorted(
+            LedgerEntry.objects.filter(kind=EntryKind.ASSESSMENT, period=period).values_list(
+                "amount_cents", flat=True
+            )
+        )
+
+
+# --- Adoption ----------------------------------------------------------------------------
+
+
+def test_adoption_schedules_the_per_home_amount_from_january_with_the_resolution(w):
+    budget, _income, _line = _budget(w)
+    expected = budget_prep.per_home(budget)["monthly_cents"]
+    assert expected != 4500
+    assert dues.preview_for_budget(budget)["month"] == datetime.date(2027, 1, 1)
+    ledger.adopt_budget(budget, actor=w["board"], resolution=_resolution(w))
+    rate = AssessmentRate.objects.get(budget=budget)
+    assert rate.source == RateSource.BUDGET
+    assert rate.effective_month == datetime.date(2027, 1, 1)
+    assert rate.amount_cents == expected
+    assert rate.citation == "Budget FY2027, resolution 2026-12"
+    assert dues.amount_for(2026, 12) == 4500
+    assert dues.amount_with_citation(2027, 1) == (expected, "Budget FY2027, resolution 2026-12")
+    event = AuditEvent.objects.get(action="ledger.assessment_scheduled", metadata__source="budget")
+    assert event.metadata["amount_cents"] == expected and event.metadata["source"] == "budget"
+    # The board sees it as the next change.
+    assert dues.next_change()["amount_cents"] == expected
+
+
+def test_adoption_through_the_board_agenda_cites_the_resolution(w):
+    from governance import agenda_sources
+
+    budget, _income, _line = _budget(w)
+    agenda_sources._adopt_budget(budget, _resolution(w, "2026-14"), w["board"], None)
+    rate = AssessmentRate.objects.get(budget=budget)
+    assert rate.citation == "Budget FY2027, resolution 2026-14"
+
+
+def test_december_posts_the_old_amount_and_january_the_new(w, clock):
+    budget, _income, _line = _budget(w)
+    ledger.adopt_budget(budget, actor=w["board"])
+    new = AssessmentRate.objects.get(budget=budget).amount_cents
+    ledger.post_monthly_assessments(year=2026, month=12, actor=w["board"])
+    ledger.post_monthly_assessments(year=2027, month=1, actor=w["board"])
+    assert _assessments("2026-12") == [4500] * 3
+    assert _assessments("2027-01") == [new] * 3
+
+
+def test_a_budget_adopted_after_its_first_month_starts_next_month(w):
+    budget, _income, _line = _budget(w, year=2026)
+    ledger.adopt_budget(budget, actor=w["board"])
+    rate = AssessmentRate.objects.get(budget=budget)
+    assert rate.effective_month == datetime.date(2026, 12, 1)
+    assert dues.amount_for(2026, 11) == 4500
+
+
+def test_adopting_a_budget_with_the_same_amount_schedules_nothing(w):
+    budget, _income, _line = _budget(w)
+    same = budget_prep.per_home(budget)["monthly_cents"]
+    community.set_rule(key="dues.monthly_cents", value=str(same), citation=CITE, actor=SYSTEM)
+    ledger.adopt_budget(budget, actor=w["board"])
+    assert not AssessmentRate.objects.filter(budget=budget).exists()
+
+
+def test_budget_page_says_what_adoption_schedules_and_what_it_scheduled(client, w):
+    budget, _income, _line = _budget(w)
+    client.force_login(w["board"])
+    url = reverse("budget_detail", args=[budget.pk])
+    page = client.get(url).content.decode()
+    assert 'data-testid="dues-preview-budget"' in page and "January 2027" in page
+    ledger.adopt_budget(budget, actor=w["board"], resolution=_resolution(w))
+    page = client.get(url).content.decode()
+    assert 'data-testid="dues-scheduled-budget"' in page
+    assert "resolution 2026-12" in page
+
+
+def test_the_adopted_notice_names_the_new_amount_and_its_month(w):
+    budget, _income, _line = _budget(w)
+    ledger.adopt_budget(budget, actor=w["board"])
+    new = AssessmentRate.objects.get(budget=budget).amount_cents
+    values = ledger.budget_notice_values(budget, "adopted")["values"]
+    assert values["monthly_amount"].startswith(f"${new // 100:,}.{new % 100:02d} from January 2027")
+
+
+# --- Cancel --------------------------------------------------------------------------------
+
+
+def test_board_cancels_a_scheduled_change_before_it_starts(w):
+    budget, _income, _line = _budget(w)
+    ledger.adopt_budget(budget, actor=w["board"])
+    rate = AssessmentRate.objects.get(budget=budget)
+    with pytest.raises(dues.DuesError):
+        dues.cancel(rate, reason="  ", actor=w["board2"])
+    for who in ("manager", "owner"):
+        actor = w["manager"] if who == "manager" else w["owners"][0]
+        with pytest.raises(PermissionDenied):
+            dues.cancel(rate, reason="no", actor=actor)
+    dues.cancel(rate, reason="Board decision: restating first", actor=w["board2"])
+    assert dues.amount_for(2027, 1) == 4500
+    assert dues.next_change() is None
+    assert AuditEvent.objects.filter(action="ledger.assessment_schedule_cancelled").exists()
+    with pytest.raises(dues.DuesError):
+        dues.cancel(rate, reason="again", actor=w["board"])
+    # Append-only: the cancellation is a new row; nothing is edited.
+    with pytest.raises(AppendOnlyError):
+        rate.save()
+    with pytest.raises(AppendOnlyError):
+        AssessmentRateCancel.objects.get(rate=rate).delete()
+
+
+def test_a_change_that_has_started_cannot_be_cancelled(w, clock):
+    budget, _income, _line = _budget(w)
+    ledger.adopt_budget(budget, actor=w["board"])
+    rate = AssessmentRate.objects.get(budget=budget)
+    clock.move_to(datetime.datetime(2027, 1, 3, 15, tzinfo=datetime.UTC))
+    with pytest.raises(dues.DuesError):
+        dues.cancel(rate, reason="too late", actor=w["board"])
+
+
+def test_cancel_from_community_settings(client, w):
+    budget, _income, _line = _budget(w)
+    ledger.adopt_budget(budget, actor=w["board"], resolution=_resolution(w))
+    rate = AssessmentRate.objects.get(budget=budget)
+    client.force_login(w["board"])
+    page = client.get(reverse("community_settings")).content.decode()
+    assert 'data-testid="dues-scheduled"' in page
+    assert "a month from January 2027" in page and "resolution 2026-12" in page
+    url = reverse("dues_schedule_cancel", args=[rate.pk])
+    client.post(url, {"reason": "Restating the budget"})
+    assert AssessmentRateCancel.objects.filter(rate=rate).exists()
+    page = client.get(reverse("community_settings")).content.decode()
+    assert 'data-testid="dues-scheduled"' not in page
+
+
+def test_owners_and_the_manager_cannot_cancel(client, w):
+    budget, _income, _line = _budget(w)
+    ledger.adopt_budget(budget, actor=w["board"])
+    rate = AssessmentRate.objects.get(budget=budget)
+    url = reverse("dues_schedule_cancel", args=[rate.pk])
+    for user in (w["owners"][0], w["manager"]):
+        client.force_login(user)
+        assert client.post(url, {"reason": "x"}).status_code == 403
+    assert not AssessmentRateCancel.objects.exists()
+    client.force_login(w["board"])
+    missing = reverse("dues_schedule_cancel", args=[rate.pk + 999])
+    assert client.post(missing, {"reason": "x"}).status_code == 404
+
+
+# --- Manual change on Community settings ------------------------------------------------------
+
+
+def test_a_typed_change_starts_next_month_by_default(client, w):
+    client.force_login(w["board"])
+    client.post(
+        reverse("community_rule_save"),
+        {"key": "dues.monthly_cents", "value": "50.00", "citation": "Board minutes 2026-11"},
+    )
+    assert dues.amount_for(2026, 11) == 4500
+    assert dues.amount_with_citation(2026, 12) == (5000, "Board minutes 2026-11")
+    rate = AssessmentRate.objects.order_by("-id").first()
+    assert rate.source == RateSource.RULE
+
+
+def test_the_board_may_pick_this_month(client, w):
+    client.force_login(w["board"])
+    client.post(
+        reverse("community_rule_save"),
+        {
+            "key": "dues.monthly_cents",
+            "value": "47.00",
+            "citation": "Board minutes 2026-11",
+            "starts": "this",
+        },
+    )
+    assert dues.amount_for(2026, 11) == 4700
+
+
+def test_a_month_gone_by_is_refused(w):
+    with pytest.raises(dues.DuesError):
+        dues.schedule_from_rule(
+            amount_cents=5000,
+            citation=CITE,
+            effective_month=datetime.date(2026, 10, 1),
+            actor=w["board"],
+        )
+    with pytest.raises(PermissionDenied):
+        dues.schedule_from_rule(amount_cents=5000, citation=CITE, actor=w["manager"])
+
+
+# --- Restatement ----------------------------------------------------------------------------
+
+
+@pytest.fixture
+def june(clock):
+    clock.move_to(datetime.datetime(2026, 6, 10, 15, tzinfo=datetime.UTC))
+
+
+def test_a_restatement_that_raises_the_need_schedules_from_its_month(june, w):
+    budget, income, line = _budget(w, year=2026)
+    ledger.adopt_budget(budget, actor=w["board"])
+    base = dues.amount_for(2026, 7)
+    bv.restate(
+        budget,
+        annual={line.pk: line.annual_cents + 72000, income.pk: income.annual_cents + 72000},
+        resolution_ref="Resolution 2026-07",
+        effective_on=datetime.date(2026, 7, 15),
+        reason="New mowing contract",
+        actor=w["board"],
+    )
+    rate = AssessmentRate.objects.filter(source=RateSource.RESTATED).get()
+    assert rate.effective_month == datetime.date(2026, 7, 1)
+    # $720 more over 3 homes and the 6 months July-December: $40 each, on top.
+    assert rate.amount_cents == base + 4000
+    assert rate.citation == "Budget FY2026, Resolution 2026-07"
+    assert dues.amount_for(2026, 6) == 4500  # June unchanged
+    assert dues.amount_for(2026, 7) == base + 4000
+
+
+def test_a_restatement_that_keeps_the_need_schedules_nothing(june, w):
+    budget, _income, line = _budget(w, year=2026)
+    ledger.adopt_budget(budget, actor=w["board"])
+    reserve = budget.lines.get(role="reserve")
+    before = AssessmentRate.objects.count()
+    bv.restate(
+        budget,
+        annual={line.pk: line.annual_cents + 12000, reserve.pk: reserve.annual_cents - 12000},
+        resolution_ref="Resolution 2026-08",
+        effective_on=datetime.date(2026, 7, 1),
+        reason="Moved money",
+        actor=w["board"],
+    )
+    assert AssessmentRate.objects.count() == before
+
+
+# --- Upcoming charges -----------------------------------------------------------------------
+
+
+def test_upcoming_charges_use_each_months_amount(w):
+    budget, _income, _line = _budget(w)
+    ledger.adopt_budget(budget, actor=w["board"])
+    new = AssessmentRate.objects.get(budget=budget).amount_cents
+    rows = ledger.upcoming_charges(0, lot_id=w["lots"][0].pk)
+    assert [(r.due_on, r.amount_cents) for r in rows] == [
+        (datetime.date(2026, 12, 1), 4500),
+        (datetime.date(2027, 1, 1), new),
+        (datetime.date(2027, 2, 1), new),
+    ]
+
+
+def test_upcoming_charges_include_special_and_plan_installments(client, w):
+    today = datetime.date(2026, 11, 30)
+    sa_service.levy(
+        title="Pond dredging",
+        purpose="Dredge the pond",
+        total_cents=30000,
+        due_dates=[datetime.date(2026, 12, 30), datetime.date(2027, 6, 30)],
+        resolution_ref="Resolution 2026-20",
+        actor=w["board"],
+    )
+    lot = w["lots"][0]
+    ledger.post_charge(
+        lot=lot,
+        kind="other_charge",
+        amount_cents=30000,
+        description="Arrears",
+        posted_on=today - D(days=90),
+        actor=SYSTEM,  # free-form charges only by the system or a charge-back (D146)
+    )
+    case = ledger.open_case(lot=lot, actor=w["board"])
+    plan = payment_plans.prepare(
+        case,
+        installments=[(today + D(days=5), 10000), (today + D(days=35), 20000)],
+        start_on=today,
+        actor=w["manager"],
+    )
+    payment_plans.approve(plan, actor=w["board"])
+    rows = ledger.upcoming_charges(30000, lot_id=lot.pk, installments=True)
+    kinds = [(r.due_on, r.kind, r.amount_cents) for r in rows]
+    assert (datetime.date(2026, 12, 30), "special", 5000) in kinds
+    assert (datetime.date(2026, 12, 5), "plan", 10000) in kinds
+    assert (datetime.date(2027, 1, 4), "plan", 20000) in kinds
+    # The June installment is beyond the three months shown.
+    assert not any(r.due_on.year == 2027 and r.due_on.month == 6 for r in rows)
+    assert [r.due_on for r in rows] == sorted(r.due_on for r in rows)
+    # Statements and letters keep dues only (the default).
+    assert {r.kind for r in ledger.upcoming_charges(0, lot_id=lot.pk)} == {"dues"}
+    # The owner's My account lists them; another owner's home shows none of it.
+    client.force_login(w["owners"][0])
+    page = client.get(reverse("my_account")).content.decode()
+    assert "Pond dredging" in page and "Payment plan installment 1 of 2" in page
+    client.force_login(w["owners"][1])
+    page = client.get(reverse("my_account")).content.decode()
+    assert "Payment plan installment" not in page
+
+
+def test_credit_covers_installments_in_date_order(w):
+    sa_service.levy(
+        title="Pond dredging",
+        purpose="Dredge the pond",
+        total_cents=15000,
+        due_dates=[datetime.date(2026, 12, 15)],
+        resolution_ref="Resolution 2026-20",
+        actor=w["board"],
+    )
+    rows = ledger.upcoming_charges(-9600, lot_id=w["lots"][0].pk, installments=True)
+    assert [(r.kind, r.covered_by_credit) for r in rows[:3]] == [
+        ("dues", True),
+        ("special", True),
+        ("dues", False),
+    ]
+
+
+# --- Autopay, resale certificate, help ---------------------------------------------------------
+
+
+def test_autopay_amounts_use_the_scheduled_amount(w):
+    from payments import autopay
+
+    budget, _income, _line = _budget(w)
+    ledger.adopt_budget(budget, actor=w["board"])
+    new = AssessmentRate.objects.get(budget=budget).amount_cents
+    assert autopay._monthly_cents() == 4500
+    assert autopay._monthly_cents("2027-01") == new
+    # Twelve months from this month: November and December at the old amount.
+    assert autopay.yearly_cents() == 2 * 4500 + 10 * new
+    assert autopay.yearly_cents("2027-01") == 12 * new
+    text = autopay.authorization_text("monthly", None, "us_bank_account")
+    assert "from January 2027" in text
+
+
+def test_owner_help_names_the_scheduled_change(w):
+    from community.help import _paying
+
+    budget, _income, _line = _budget(w)
+    ledger.adopt_budget(budget, actor=w["board"], resolution=_resolution(w))
+    words = " ".join(p for s in _paying() for p in s.paras)
+    assert "$45.00 a month" in words and "From January 2027" in words
+
+
+# --- Upgrade --------------------------------------------------------------------------------
+
+
+def test_the_migration_carries_todays_amount(clock):
+    GoverningRule.objects.create(key="dues.monthly_cents", value="4500", citation=CITE)
+    migration = importlib.import_module("ledger.migrations.0048_dues_assessment_rates")
+    migration.carry_today(apps, None)
+    rate = AssessmentRate.objects.get()
+    assert (rate.amount_cents, rate.source, rate.citation) == (4500, "carried", CITE)
+    assert rate.effective_month == datetime.date(2000, 1, 1)
+    assert dues.amount_for(2026, 11) == 4500
+    # A typed change afterwards starts next month; this month keeps today's amount.
+    board = make_member(board=True)
+    community.set_rule(
+        key="dues.monthly_cents",
+        value="5000",
+        citation=CITE,
+        actor=board,
+        effective_month=dues.default_effective(),
+    )
+    assert dues.amount_for(2026, 11) == 4500 and dues.amount_for(2026, 12) == 5000
+
+
+def test_without_any_amount_the_first_typed_one_starts_this_month(clock):
+    assert dues.default_effective() == datetime.date(2026, 11, 1)
+    assert dues.current_amount() is None
+
+
+# --- The Declaration's cap on the yearly increase (financial controls, 0.55.0) ----------
+
+
+def _cap(bp: str):
+    community.set_rule(
+        key="assessment.max_increase_bp", value=bp, citation="Declaration §8.4 (test)", actor=SYSTEM
+    )
+
+
+def test_a_typed_change_above_the_cap_is_refused_and_audited(w):
+    from community.services import CommunityError
+
+    _cap("1000")  # 10% a year
+    month = datetime.date(2027, 1, 1)
+    with pytest.raises(CommunityError, match="above the 10% a year"):
+        community.set_rule(
+            key="dues.monthly_cents",
+            value="5000",  # $45.00 -> $50.00 is 11%
+            citation=CITE,
+            actor=w["board"],
+            effective_month=month,
+        )
+    assert dues.amount_for(2027, 1) == 4500
+    assert GoverningRule.objects.get(key="dues.monthly_cents").value == "4500"
+    assert not AssessmentRate.objects.filter(source=RateSource.RULE, amount_cents=5000).exists()
+    # Within the cap it is scheduled as before.
+    community.set_rule(
+        key="dues.monthly_cents",
+        value="4950",
+        citation=CITE,
+        actor=w["board"],
+        effective_month=month,
+    )
+    assert dues.amount_for(2027, 1) == 4950
+
+
+def test_a_refused_typed_increase_names_the_cap_in_the_audit(w):
+    from ledger.dues import DuesError
+
+    _cap("500")
+    with pytest.raises(DuesError):
+        dues.schedule_from_rule(
+            amount_cents=6000,
+            citation=CITE,
+            effective_month=datetime.date(2027, 1, 1),
+            actor=w["board"],
+        )
+    event = AuditEvent.objects.filter(action="ledger.assessment_increase_over_cap_refused").get()
+    assert event.outcome == "denied"
+    assert event.metadata["old_cents"] == 4500 and event.metadata["amount_cents"] == 6000
+    assert event.metadata["cap_bp"] == 500 and event.metadata["source"] == RateSource.RULE
+
+
+def test_a_restatement_above_the_cap_restates_nothing(june, w):
+    budget, income, line = _budget(w, year=2026)
+    ledger.adopt_budget(budget, actor=w["board"])
+    _cap("500")  # 5%: the $40 rise below is more
+    versions_before = budget.versions.count() if hasattr(budget, "versions") else None
+    with pytest.raises(bv.BudgetError, match="above the 5% a year"):
+        bv.restate(
+            budget,
+            annual={line.pk: line.annual_cents + 72000, income.pk: income.annual_cents + 72000},
+            resolution_ref="Resolution 2026-07",
+            effective_on=datetime.date(2026, 7, 15),
+            reason="New mowing contract",
+            actor=w["board"],
+        )
+    assert not AssessmentRate.objects.filter(source=RateSource.RESTATED).exists()
+    if versions_before is not None:
+        assert budget.versions.count() == versions_before
+
+
+def test_the_budget_cap_compares_with_the_amount_scheduled_for_its_first_month(w):
+    from ledger import dues_cap
+
+    community.set_rule(
+        key="dues.monthly_cents",
+        value="4700",
+        citation=CITE,
+        actor=w["board"],
+        effective_month=datetime.date(2027, 1, 1),
+    )
+    budget, _income, _line = _budget(w)
+    # Measured from the lowest amount of the twelve months before its first
+    # month (BUG-002, 0.55.0 full check): $45.00, not the scheduled $47.00.
+    assert dues_cap.budget_check(budget).old_cents == 4500
+    # And against the amount adoption schedules, rounded to the step (BUG-003).
+    assert dues_cap.budget_check(budget).new_cents == dues.budget_amount(budget)
+
+
+def test_stacked_typed_increases_count_together_against_the_yearly_cap(w):
+    # BUG-002 (0.55.0 full check): 45 -> 49.50 -> 54.45 each passed a 10% cap.
+    from ledger.dues import DuesError
+
+    _cap("1000")
+    dues.schedule_from_rule(
+        amount_cents=4950,
+        citation=CITE,
+        effective_month=datetime.date(2027, 1, 1),
+        actor=w["board"],
+    )
+    with pytest.raises(DuesError, match="above the 10% a year"):
+        dues.schedule_from_rule(
+            amount_cents=5445,
+            citation=CITE,
+            effective_month=datetime.date(2027, 2, 1),
+            actor=w["board"],
+        )
+    with pytest.raises(DuesError, match="above the 10% a year"):
+        dues.schedule_from_rule(
+            amount_cents=5445,
+            citation=CITE,
+            effective_month=datetime.date(2027, 1, 1),
+            actor=w["board"],
+        )
+    # A year after the last change the next one is measured from it again.
+    dues.schedule_from_rule(
+        amount_cents=5445,
+        citation=CITE,
+        effective_month=datetime.date(2028, 1, 1),
+        actor=w["board"],
+    )
+
+
+def _approving_vote(w, title):
+    from governance.models import Ballot, Vote, VoteOption
+
+    vote = Vote.objects.create(
+        title=title,
+        status="closed",
+        created_by=w["board"],
+        kind="formal",
+        quorum_percent=50,
+        pass_percent=50,
+        eligible_lots=len(w["lots"]),
+    )
+    yes = VoteOption.objects.create(vote=vote, label="Yes", position=0)
+    VoteOption.objects.create(vote=vote, label="No", position=1)
+    for user, lot in zip(w["owners"], w["lots"], strict=True):
+        Ballot.objects.create(vote=vote, option=yes, person=user.person, lot=lot, cast_by=user)
+    return vote
+
+
+def test_a_restatement_above_the_cap_goes_ahead_with_the_owners_vote(june, w):
+    # Owner 2026-11-30: a restated budget over the cap may go to an owners'
+    # vote, as an adopted budget may.
+    import re
+
+    from ledger.models_controls import AssessmentIncreaseApproval
+
+    budget, income, line = _budget(w, year=2026)
+    ledger.adopt_budget(budget, actor=w["board"])
+    _cap("500")
+    kwargs = {
+        "annual": {line.pk: line.annual_cents + 72000, income.pk: income.annual_cents + 72000},
+        "resolution_ref": "Resolution 2026-07",
+        "effective_on": datetime.date(2026, 7, 15),
+        "reason": "New mowing contract",
+        "actor": w["board"],
+    }
+    with pytest.raises(bv.BudgetError) as refused:
+        bv.restate(budget, **kwargs)
+    new_amount = re.search(r"to (\$[\d,.]+)", str(refused.value)).group(1)
+    wrong = _approving_vote(w, "Raise the monthly assessment to $1.00")
+    with pytest.raises(bv.BudgetError, match="names the new monthly"):
+        bv.restate(budget, increase_vote=wrong, **kwargs)
+    vote = _approving_vote(w, f"Raise the monthly assessment to {new_amount}")
+    bv.restate(budget, increase_vote=vote, **kwargs)
+    assert AssessmentRate.objects.filter(source=RateSource.RESTATED).exists()
+    approval = AssessmentIncreaseApproval.objects.get(budget=budget, vote=vote)
+    assert approval.recorded_by == w["board"]
+    assert AuditEvent.objects.filter(action="budget.increase_vote_linked").exists()

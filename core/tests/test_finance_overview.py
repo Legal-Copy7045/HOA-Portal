@@ -246,6 +246,7 @@ def test_fund_strip_when_the_books_have_a_closed_month(client, board, monkeypatc
     from ledger.books import close
 
     features.set_feature("books", True, actor=board)
+    monkeypatch.setattr(close, "books_in_use", lambda: True)
     monkeypatch.setattr(
         close,
         "closed_fund_positions",
@@ -260,10 +261,13 @@ def test_fund_strip_when_the_books_have_a_closed_month(client, board, monkeypatc
     client.force_login(board)
     html = client.get(reverse("finance_overview")).content.decode()
     assert 'data-testid="fund-strip"' in html and "$12,345.00" in html
-    assert "October 2026" in html
+    assert "From the books, end of October 2026 (closed)" in html
+    # D147: before the books start the strip shows the typed figures, so labelled.
+    monkeypatch.setattr(close, "books_in_use", lambda: False)
     monkeypatch.setattr(close, "closed_fund_positions", lambda: None)
     html = client.get(reverse("finance_overview")).content.decode()
-    assert 'data-testid="fund-strip"' not in html
+    assert 'data-testid="fund-strip"' in html and "$12,345.00" not in html
+    assert "Typed, before the books started" in html
 
 
 def test_overview_queries_are_bounded(client, board):
@@ -387,3 +391,44 @@ def test_historic_data_and_insights_cards_link_for_the_board_not_owners(client, 
     assert f'href="{reverse("historic_import")}"' not in page
     assert f'href="{reverse("finance_insights")}"' not in page
     assert client.get(reverse("historic_import")).status_code in (403, 404)
+
+
+# --- Layout (owner 2026-11-30: "the layout is a bit all over the place") -----------------
+
+
+def test_each_section_is_one_band_of_figures_and_a_list_of_pages(client):
+    import re
+
+    board = make_member(board=True)
+    client.force_login(board)
+    response = client.get(reverse("finance_overview"))
+    html = response.content.decode()
+    sections = html.split('data-testid="finance-section"')[1:]
+    assert sections
+    for chunk in sections:
+        chunk = chunk.split("</section>", 1)[0]
+        # The pages are a list (one row each), never loose tiles.
+        assert 'class="tiles finance-cards"' not in chunk
+        if 'data-testid="finance-card"' in chunk:
+            assert 'class="finance-links"' in chunk
+        # The figures are one row whose columns match how many there are.
+        m = re.search(r'finance-figures fig-cols-(\d)[^"]*"[^>]*data-figures="(\d+)"', chunk)
+        if m:
+            cols, n = int(m[1]), int(m[2])
+            assert cols == (n if n <= 4 else (4 if n % 4 == 0 else 3))
+            assert len(re.findall(r'class="stat[ "]', chunk)) == n
+    # "What's left so far" is a figure of its band, not a loose paragraph.
+    assert '<p class="finance-working"' not in html
+    for g in response.context["groups"]:
+        if g["working"]:
+            assert g["figure_count"] == len(g["tiles"]) + 1
+
+
+def test_my_reimbursements_is_listed_with_what_we_owe(client):
+    board = make_member(board=True)
+    client.force_login(board)
+    html = client.get(reverse("finance_overview")).content.decode()
+    owe = html.split('id="fo-what-we-owe"', 1)[1].split("</section>", 1)[0]
+    assert 'data-testid="my-reimbursements-link"' in owe
+    head = html.split('class="page-head"', 1)[1].split("<section", 1)[0]
+    assert "my-reimbursements-link" not in head

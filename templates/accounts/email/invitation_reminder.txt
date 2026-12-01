@@ -1,0 +1,14 @@
+{% autoescape off %}A friendly reminder: your invitation to the {{ site_name }} owner portal is still waiting.
+
+When you have a few minutes, open this new link to create your account:
+
+{{ link }}
+
+It works once and expires on {{ expires_at|date:"F j, Y" }}; any earlier link no longer
+works. You'll choose a password and then set up a passkey or an authenticator app.
+
+If you'd rather not, or need help, just reply to the board. If you weren't expecting
+this, you can ignore this email.
+
+-- 
+{{ site_name }}{% endautoescape %}

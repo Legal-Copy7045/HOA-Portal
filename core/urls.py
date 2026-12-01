@@ -10,7 +10,7 @@ from core import demo_mode, hub_views, preview
 from core.decisions_views import decisions_page
 from core.followups import set_follow_up
 from core.incident_views import incident_detail, incident_list
-from core.keys_views import keys_change, keys_connections, keys_service
+from core.keys_views import keys_bank_connections, keys_change, keys_connections, keys_service
 from core.mode_views import dismiss_notice, set_mode
 from core.my_items_views import my_items_page
 from core.role_map_views import role_map_page, who_can_do_what
@@ -28,6 +28,7 @@ from core.server_task_views import (
     server_tasks,
     system_restart,
 )
+from core.testcopy_views import paused_job_run, test_copy
 from core.views import (
     export_my_data,
     feature_settings,
@@ -56,6 +57,12 @@ urlpatterns = [
     # Keys and connections (D93): sysadmins; Stripe and SimpleFIN changes also the board.
     path("ops/status/keys/", keys_connections, name="keys_connections"),
     path("ops/status/keys/change/<int:pk>/", keys_change, name="keys_change"),
+    # Bank connections (D148): before the service pattern below.
+    path(
+        "ops/status/keys/bank-connections/",
+        keys_bank_connections,
+        name="keys_bank_connections",
+    ),
     path("ops/status/keys/<slug:service>/", keys_service, name="keys_service"),
     path("ops/tasks/", server_tasks, name="server_tasks"),
     # Restore from a backup (D98): sysadmins, fresh passkey or authenticator, RESTORE typed.
@@ -84,6 +91,9 @@ urlpatterns = [
     path("ops/tasks/dr-test/", ops_views.dr_test_page, name="dr_test"),
     # 0.52.0: Back up now (the scheduled backup, started by a sysadmin).
     path("ops/tasks/back-up-now/", ops_views.backup_now_page, name="backup_now"),
+    # The test box (D132): the masked copy, and paused jobs run by hand.
+    path("ops/tasks/test-box/", test_copy, name="test_copy"),
+    path("ops/tasks/paused-jobs/", paused_job_run, name="paused_job_run"),
     path("ops/timeline/", ops_timeline, name="ops_timeline"),
     # Security level (D111) and initial setup mode (D112).
     path("settings/security/", security_level_page, name="security_level"),
@@ -118,6 +128,7 @@ urlpatterns = [
     path("directory/", directory, name="directory"),
     path("board/homeowner-view/", preview.start, name="owner_preview_start"),
     path("homeowner-view/exit/", preview.stop, name="owner_preview_stop"),
+    path("board/people/<int:pk>/view-as/", preview.start_person, name="person_preview_start"),
     path("board/sysadmin-activity/", sysadmin_activity, name="sysadmin_activity"),
     path("my-items/", my_items_page, name="my_items"),
     # D134: every decision waiting on a board member, one page.

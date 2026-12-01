@@ -33,6 +33,7 @@ __all__ = [
     "ProfileStatus",
     "RoundMode",
     "RoundStatus",
+    "TinType",
     "VendorConflict",
     "VendorFile",
     "VendorFileDisposal",
@@ -69,6 +70,14 @@ class EntityType(models.TextChoices):
     OTHER = "other", "Other"
 
 
+class TinType(models.TextChoices):
+    """Which kind of taxpayer number the vendor's W-9 gives (Form 1099 and
+    IRIS ask for the type). The number itself is never stored (D71-tax)."""
+
+    SSN = "ssn", "Social security number (SSN or ITIN)"
+    EIN = "ein", "Employer identification number (EIN)"
+
+
 class ProfileStatus(models.TextChoices):
     INVITED = "invited", "Invited"
     SUBMITTED = "submitted", "Waiting for board review"
@@ -92,6 +101,11 @@ class VendorProfile(models.Model):
     remit_address = models.TextField(blank=True)
     w9_received_on = models.DateField(null=True, blank=True)
     w9_revision = models.CharField(max_length=40, blank=True)
+    # From the approved W-9 (vendor tax forms, 0.55): the kind of number and
+    # its last four digits only, to match the W-9 when filing. The full TIN
+    # stays only inside the encrypted W-9 PDF (D71-tax, D79).
+    tin_type = models.CharField(max_length=3, choices=TinType.choices, blank=True)
+    tin_last4 = models.CharField(max_length=4, blank=True)
     w9_file = models.ForeignKey(
         "operations.VendorFile", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )

@@ -39,6 +39,9 @@ code { font-family: var(--mono); font-size: .88em; background: var(--line-2); pa
 hr { border: 0; border-top: 1px solid var(--line); margin: 1.5rem 0; }
 img, svg { max-width: 100%; }
 :focus-visible { outline: 3px solid var(--green-700); outline-offset: 2px; border-radius: 4px; }
+/* A folded card's heading (Finish setting up, panels): a light ring only for the keyboard, none after a click (owner 2026-11-30: "this is heavy"). */
+summary:focus:not(:focus-visible) { outline: none; }
+details.card > summary:focus-visible, details.panel > summary:focus-visible { outline: 2px solid var(--green-600); outline-offset: -2px; border-radius: var(--radius); }
 .skip-link { position: absolute; left: -9999px; top: .5rem; background: var(--surface); padding: .5rem .75rem; z-index: 100; border-radius: var(--radius-sm); }
 .skip-link:focus { left: .5rem; }
 .muted { color: var(--muted); }
@@ -205,7 +208,7 @@ label, .field-label { display: block; font-weight: 600; font-size: .9rem; margin
 label.choice, .checkbox label { font-weight: 500; display: flex; gap: .5rem; align-items: center; margin: .25rem 0; }
 .required-mark { color: var(--danger); margin-left: .15rem; }
 input[type=text], input[type=email], input[type=password], input[type=number], input[type=date], input[type=datetime-local],
-input[type=tel], input[type=search], input[type=url], input:not([type]), select, textarea {
+input[type=month], input[type=time], input[type=tel], input[type=search], input[type=url], input:not([type]), select, textarea {
   font: inherit; font-size: 1rem; width: 100%; max-width: 32rem; min-height: 44px; padding: .5rem .65rem; border: 1px solid #8a8f88; border-radius: 8px; background: #fff; color: var(--ink); }
 textarea { max-width: 44rem; min-height: 5.5rem; }
 /* A unit after the box (percent rules: "51 %"): the box and the unit on one line. */
@@ -437,6 +440,10 @@ details.coverage ul { columns: 2; column-gap: 2rem; }
 .preview-banner { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; padding: .7rem 1rem; margin: 0 0 1.25rem; border-radius: 10px; background: var(--warning-bg); color: var(--ink); border: 1px solid var(--warning); }
 .preview-banner > span { flex: 1 1 16rem; }
 .preview-banner form { margin: 0; }
+/* The test box (D132): a red banner on every page */
+.test-env-banner { position: sticky; top: 0; z-index: 1000; padding: .45rem 1rem; text-align: center; background: #b3261e; color: #fff; font-size: .95rem; }
+.key-text { overflow-wrap: anywhere; word-break: break-all; }
+.test-env-banner strong { letter-spacing: .02em; margin-right: .4rem; }
 /* Demo mode (D97): who you are viewing as, and the persona picker */
 .demo-banner { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; padding: .7rem 1rem; margin: 0 0 1.25rem; border-radius: 10px; background: var(--warning-bg); color: var(--ink); border: 1px dashed var(--warning); }
 .demo-banner > span { flex: 1 1 16rem; }
@@ -660,10 +667,10 @@ input[type=file]:focus-visible { outline: 3px solid var(--green-700); outline-of
 select { max-width: 100%; }
 /* Native date fields look like the portal's other inputs (owner feedback, D48);
    the browser's own date picker is left as it is. */
-input[type=date], input[type=datetime-local], input[type=time] { -webkit-appearance: none; appearance: none; display: block; line-height: 1.3; min-width: 10rem; text-align: left; }
-.inline-form input[type=date], .inline-fields input[type=date] { display: inline-block; }
-input[type=date]::-webkit-date-and-time-value, input[type=datetime-local]::-webkit-date-and-time-value { text-align: left; }
-input[type=date]::-webkit-calendar-picker-indicator, input[type=datetime-local]::-webkit-calendar-picker-indicator { cursor: pointer; opacity: .7; }
+input[type=date], input[type=datetime-local], input[type=time], input[type=month] { -webkit-appearance: none; appearance: none; display: block; line-height: 1.3; min-width: 10rem; text-align: left; }
+.inline-form input[type=date], .inline-fields input[type=date], .inline-form input[type=month], .inline-fields input[type=month] { display: inline-block; }
+input[type=date]::-webkit-date-and-time-value, input[type=datetime-local]::-webkit-date-and-time-value, input[type=month]::-webkit-date-and-time-value { text-align: left; }
+input[type=date]::-webkit-calendar-picker-indicator, input[type=datetime-local]::-webkit-calendar-picker-indicator, input[type=month]::-webkit-calendar-picker-indicator { cursor: pointer; opacity: .7; }
 @media (max-width: 820px) {
   input[type=file] { max-width: 100%; white-space: normal; }
   input[type=file]::file-selector-button { min-height: 44px; display: block; margin: 0 0 .4rem; }
@@ -909,6 +916,8 @@ details.row-more > p { margin: .4rem 0 .2rem; }
 .board-badge-head { margin: 0 0 .3rem; }
 .board-badge-moved .board-strip .board-badge { display: none; }
 .nav-work { margin-top: 1.1rem; padding: .35rem 0 .2rem .4rem; border-left: 3px solid var(--board-line); border-radius: 2px; }
+/* Board Mode draws only the work side: no line is needed to set it apart. */
+.nav-work.nav-work-only { border-left: 0; padding-left: 0; }
 .nav-work-heading { font-size: .74rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--board-nav); padding: 0 .55rem .1rem; }
 .nav-work details.nav-group:not(.panel) { margin-top: .5rem; }
 .board-note { border-left: 4px solid var(--board); background: var(--board-bg); color: var(--board-ink); padding: .4rem .7rem; border-radius: var(--radius-sm); font-size: .87rem; }
@@ -1075,42 +1084,32 @@ details.more-items > summary { display: inline-flex; align-items: center; min-he
 /* Homeowner Mode / Board Mode switch (D116). A two-segment radio group at the top
    of the menu; the active segment is filled (green for Homeowner, the board
    purple for Board / Staff). 44px tap targets, visible focus. */
-/* WD-001: two equal columns that may shrink (minmax(0, 1fr)); each segment
-   stacks its label over its count, so "Homeowner" and its count stay inside
-   the 248px sidebar and the phone's slide-out menu. */
-.mode-switch { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2px; margin: 0 .9rem .8rem; padding: 3px; border-radius: 12px; background: rgba(255, 255, 255, .1); }
-.mode-seg { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1rem; min-width: 0; min-height: 44px; padding: .25rem .25rem; border: 0; border-radius: 9px; background: transparent; color: #dbe9e1; font: inherit; font-weight: 700; font-size: .84rem; line-height: 1.2; cursor: pointer; width: auto; margin: 0; }
-.mode-seg-label { display: block; max-width: 100%; white-space: nowrap; }
-.mode-seg-meta { display: inline-flex; align-items: center; gap: .3rem; }
-.mode-seg svg { width: .95rem; height: .95rem; flex: none; }
+/* D116, owner 2026-11-30: the Board / Owner switch is a slim one-line pill: segments as wide
+   as their words, the side you are on filled, each count beside its word. The same pill sits in
+   the sidebar (desktop) and, compact, in the phone's top bar; the sidebar copy is hidden on a
+   phone so each screen has one switch. Segments stay 40 px tall (the walkthrough's tap check). */
+.mode-switch { display: flex; gap: 2px; width: max-content; max-width: calc(100% - 1.8rem); margin: 0 .9rem .8rem; padding: 3px; border-radius: 99px; background: rgba(255, 255, 255, .1); }
+.mode-seg { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; min-width: 40px; min-height: 40px; padding: 0 .75rem; border: 0; border-radius: 99px; background: transparent; color: #dbe9e1; font: inherit; font-weight: 700; font-size: .82rem; line-height: 1.2; white-space: nowrap; cursor: pointer; width: auto; margin: 0; }
 .mode-seg:focus-visible { outline: 3px solid #f2c14e; outline-offset: 1px; }
 .mode-seg.active.mode-seg-home { background: var(--green-600); color: #fff; }
 .mode-seg.active.mode-seg-board { background: var(--board); color: #fff; }
 .mode-seg .badge-count { margin: 0; background: #f2c14e; color: #3a2a00; font-size: .7rem; font-weight: 700; padding: 0 .38rem; border-radius: 99px; line-height: 1.5; }
+.mode-switch-compact { display: none; flex: none; margin: 0 0 0 auto; max-width: none; }
+.mode-switch-compact .mode-seg { padding: 0 .55rem; font-size: .78rem; gap: .25rem; }
+@media (max-width: 820px) {
+  .sidebar .mode-switch { display: none; }
+  .mode-switch-compact { display: flex; }
+}
 .mode-bar { height: 4px; background: var(--board); }
-.mode-chip-form { display: none; margin: 0; }
-.mode-chip { display: inline-flex; align-items: center; gap: .3rem; min-height: 44px; padding: .2rem .7rem; border: 0; border-radius: 99px; background: var(--board); color: #fff; font: inherit; font-weight: 700; font-size: .85rem; cursor: pointer; width: auto; }
-.mode-chip svg { width: 1rem; height: 1rem; flex: none; }
-/* The chip is one line: the side it switches to and its count; "Switch to ..." is its title and aria-label. */
-.mode-chip { white-space: nowrap; flex: none; }
-.mode-chip-to { font-size: .85rem; }
-
-/* The top bar fits a 390px phone with the chip (WP-002): tighter gaps, no icon on the chip
-   (its colour and words say where it goes). */
+/* The top bar fits a 390px phone with the compact pill: tighter gaps. */
 @media (max-width: 480px) {
   .topbar { gap: .4rem; padding-left: .75rem; padding-right: .75rem; }
-  .mode-chip { padding: .2rem .5rem; gap: .25rem; }
-  .mode-chip > svg { display: none; }
 }
-.mode-chip:focus-visible { outline: 3px solid #f2c14e; outline-offset: 2px; }
-@media (max-width: 820px) { .mode-chip-form { display: block; margin-left: auto; } }
 /* Homeowner Mode shows an owner's pages: a board member's create-and-manage panels are Board Mode's. */
 body[data-ui-mode="home"] .board-panel, body[data-ui-mode="home"] [data-board-only] { display: none; }
 
-/* The other side has waiting items (D116): an urgent badge, a dot on the phone chip and a slim notice. */
-.mode-seg .badge-count.urgent, .mode-dot.urgent { background: #b3261e; color: #fff; }
-.mode-dot { display: inline-block; min-width: 1.15rem; padding: 0 .3rem; border-radius: 99px; background: #f2c14e; color: #3a2a00; font-size: .7rem; font-weight: 700; line-height: 1.4; text-align: center; }
-.mode-chip-home { background: var(--green-600); }
+/* The other side has waiting items (D116): an urgent badge on its count and a slim notice. */
+.mode-seg .badge-count.urgent { background: #b3261e; color: #fff; }
 .cross-notice { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .9rem; margin: 0 0 1rem; padding: .45rem .8rem; border-left: 4px solid #b3261e; background: #fdecea; color: #5c1410; border-radius: var(--radius-sm); font-size: .9rem; }
 .cross-notice form { margin: 0; display: inline; }
 /* WP-004: on a board page the notice is part of the board strip, one line above the title. */
@@ -1398,21 +1397,24 @@ table.budget-compare th, table.budget-compare td { padding-left: .55rem; padding
 .badge.role-board { background: var(--board-bg); color: var(--board-ink); border: 1px solid var(--board-line); }
 .badge.role-neutral { background: var(--line-2); color: var(--ink-2); border: 1px solid var(--line); }
 
-/* WP-012 (0.54.0): the full site name ("Oak Creek Farms HOA") fits beside the widest chip
-   ("Homeowner 10", "Board 12") at 390 px, never an ellipsis there: below 420 px a smaller name,
-   tighter gaps and a slimmer chip; below 380 px the chip is its icon and count only (its words
-   stay in its title and aria-label). */
+/* WP-012 (0.54.0), pill 2026-11-30: the full site name ("Oak Creek Farms HOA") fits beside the
+   compact Board / Owner pill with two-digit counts at 390 px, never an ellipsis there: below
+   420 px a smaller name, tighter gaps and a slimmer pill; below 380 px slimmer still (the
+   words stay). */
 @media (max-width: 420px) {
   .topbar { gap: .3rem; padding-left: .6rem; padding-right: .6rem; }
   .topbar .brand { gap: .35rem; }
   .topbar .topbar-name { font-size: .9rem; letter-spacing: -.01em; }
-  .mode-chip { padding: .2rem .45rem; gap: .2rem; font-size: .8rem; }
-  .mode-chip-to { font-size: .8rem; }
+  .mode-switch-compact .mode-seg { padding: 0 .4rem; font-size: .7rem; }
+  .mode-switch-compact { padding: 2px; }
+  .mode-switch-compact .badge-count { font-size: .65rem; padding: 0 .3rem; }
+  /* The side you are on is filled; its count is My items' (the tab bar), so only the other
+     side's count is shown here. */
+  .mode-switch-compact .mode-seg.active .badge-count { display: none; }
 }
 @media (max-width: 380px) {
-  .topbar .topbar-name { font-size: .88rem; }
-  .mode-chip-to { display: none; }
-  .mode-chip > svg { display: inline-block; }
+  .topbar .topbar-name { font-size: .84rem; }
+  .mode-switch-compact .mode-seg { padding: 0 .32rem; font-size: .68rem; }
 }
 
 
@@ -1438,6 +1440,14 @@ table.budget-compare th, table.budget-compare td { padding-left: .55rem; padding
 .chart-depth-2 { padding-left: 2.5rem; }
 .chart-depth-3 { padding-left: 3.75rem; }
 .chart-depth-4 { padding-left: 5rem; }
+/* Each type is a section of the table; the buttons of an account's Change
+   panel sit in one row under its fields, normal height, wrapping on a phone. */
+.chart-section th { background: var(--line-2); font-size: .85rem; text-transform: uppercase; letter-spacing: .04em; padding: .4rem .6rem; }
+.chart-actions button { align-self: auto; }
+.chart-needs { flex-wrap: wrap; }
+.chart-needs > .grow { flex: 1 1 14rem; }
+.chart-needs .inline-form { margin: .25rem 0; }
+.chart-needs .inline-form > .form-actions { margin-top: 0; }
 
 /* Getting started, one step per screen (owner, 2026-11-30): big buttons, phone-first. */
 .flow-step h2 { font-size: 1.3rem; }
@@ -1450,3 +1460,54 @@ table.budget-compare th, table.budget-compare td { padding-left: .55rem; padding
 }
 .flow-return { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
 .flow-return .btn { min-height: 44px; }
+
+/* System status → Provider tests: one line of small marks per provider, oldest
+   first (owner request 2026-11-30); phones show the newest 12. */
+.history-line { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .6rem; margin-top: .25rem; }
+.history-strip { display: inline-flex; gap: 2px; align-items: center; }
+.history-strip .hs { display: inline-block; width: 8px; height: 8px; border-radius: 2px; }
+.history-strip .hs-ok { background: var(--success); }
+.history-strip .hs-fail { background: var(--danger); }
+.history-summary.is-failing { color: var(--danger); }
+@media (max-width: 480px) { .history-strip .hs-old { display: none; } }
+/* Roles against owners on Homes and owners (owner 2026-11-30). */
+abbr.role-tag { text-decoration: none; cursor: help; font-size: .72rem; padding: 0 .35rem; margin-left: .2rem; vertical-align: middle; }
+/* Settings: a gap between the "Change one thing" tiles and the Community setup card (owner 2026-11-30). */
+.setup-card { margin-top: 1.75rem; }
+/* Tick lists of agenda items (Board agenda: schedule a meeting; a meeting: add waiting items). */
+.check-list li label { display: flex; gap: .5rem; align-items: baseline; flex-wrap: wrap; min-height: 44px; cursor: pointer; }
+.check-list li label input { flex: none; }
+/* Finance overview layout (owner 2026-11-30: "all over the place"): each
+   section is one band. Its figures share one row of equal columns
+   (fig-cols-N from ledger.finance_overview.build); its pages are a compact
+   two-column list, one row each: icon, name and status, count on the right. */
+.finance-group { padding-bottom: .25rem; border-bottom: 1px solid var(--line-2); }
+.finance-group:last-of-type { border-bottom: 0; }
+.finance-intro { margin: 0 0 .75rem; }
+.finance-figures { align-items: stretch; }
+.finance-figures > .stat { min-width: 0; height: 100%; }
+.fig-cols-1 { grid-template-columns: minmax(0, 1fr); }
+.fig-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.fig-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.fig-cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.fig-cols-1 > .stat { max-width: 26rem; }
+.stat-result { border-color: #b9d3c4; background: var(--green-50, #f1f7f3); }
+.finance-links { list-style: none; margin: 0 0 1.25rem; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem .75rem; }
+.finance-links > li { min-width: 0; }
+/* An odd last page takes the whole row: no half-empty last row. */
+.finance-links > li:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.finance-links a.finance-card { display: flex; align-items: center; gap: .7rem; height: 100%; min-height: 52px; padding: .55rem .8rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); text-decoration: none; color: inherit; }
+.finance-links a.finance-card:hover { border-color: #b9d3c4; }
+.finance-links a.finance-card > svg { flex: none; color: var(--green-700); }
+.finance-links .fl-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.finance-links .fl-text strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.finance-links .fl-status { color: var(--muted); font-size: .85rem; line-height: 1.35; overflow-wrap: anywhere; }
+.finance-links .badge-count { flex: none; margin-left: auto; background: #f2c14e; color: #3a2a00; font-size: .72rem; font-weight: 700; padding: 0 .45rem; border-radius: 99px; line-height: 1.5rem; min-width: 1.5rem; text-align: center; }
+@media (max-width: 900px) {
+  .fig-cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .finance-figures.fig-cols-2, .finance-figures.fig-cols-3, .finance-figures.fig-cols-4 { grid-template-columns: minmax(0, 1fr); }
+  .finance-links { grid-template-columns: minmax(0, 1fr); }
+  .finance-links .fl-text strong { white-space: normal; }
+}

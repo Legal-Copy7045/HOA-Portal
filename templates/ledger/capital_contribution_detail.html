@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Capital contribution · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'lot_detail' c.lot_id %}">{{ c.lot.label }}</a> / Capital contribution</div>
+  <div class="page-head"><div><h1>Capital contribution: {{ c.lot.label }}</h1>
+    <p class="subtitle">{{ c.amount_cents|cents }} to the {{ fund_words }} · sale of {{ c.transfer_date|date:"M j, Y" }} · <span class="status {% if status == 'awaiting' %}tone-warning{% else %}tone-info{% endif %}" data-testid="contribution-status">{{ status_words }}</span></p></div></div>
+  <section class="card"><h2>As recorded with the transfer</h2><ul class="list small">
+    <li><span class="grow">Paid by the buyers, on their account {{ c.account.number }}</span></li>
+    <li><span class="grow">Amount: {{ c.basis }}{% if c.citation %} ({{ c.citation }}){% endif %}</span></li>
+    {% if c.check_reference %}<li><span class="grow">Collected at closing: title company's check {{ c.check_reference }}</span></li>{% endif %}
+    {% if c.exemption %}<li><span class="grow" data-testid="exemption">Exemption asked: {{ exemption_words }}. {{ c.exemption_reason }}</span></li>{% endif %}
+    <li><span class="grow">Recorded by {{ c.recorded_by.email }}</span><span class="muted">{{ c.created_at|short_date }}</span></li>
+    {% if decision %}<li><span class="grow">{% if decision.approve %}Exemption approved{% else %}Exemption declined{% endif %} by {{ decision.decided_by.email }}{% if decision.note %}: {{ decision.note }}{% endif %}</span><span class="muted">{{ decision.created_at|short_date }}</span></li>{% endif %}
+  </ul></section>
+  {% if entries %}<section class="card"><h2>Posted to the buyers' account</h2>
+    <div class="table-wrap"><table class="stack-sm"><thead><tr><th>Date</th><th>Description</th><th class="num">Amount</th></tr></thead>
+    <tbody>{% for e in entries %}<tr><td class="nowrap">{{ e.posted_on|date:"M j, Y" }}</td><td>{{ e.description }}{% if e.reference %} #{{ e.reference }}{% endif %}</td><td class="num" data-label="Amount">{{ e.amount_cents|cents }}</td></tr>{% endfor %}</tbody></table></div>
+  </section>{% endif %}
+  {% if own_matter %}<p class="board-note" data-testid="own-home-note">{{ own_note }}</p>{% endif %}
+  {% if can_decide %}
+    {% if recorded_by_you %}<p class="small muted">You recorded this transfer; another board member decides the exemption{% if alone_possible %} (in initial setup mode you may decide it alone after confirming it's you){% endif %}.</p>{% endif %}
+    <div class="actions">
+      <form method="post" action="{% url 'capital_contribution_decide' c.pk %}" class="inline-form" data-confirm="{% acting_confirm "Approve this exemption? Nothing is charged to the buyers." %}">{% csrf_token %}<input type="hidden" name="decision" value="approve"><button type="submit">{% icon "check" %} {% for_board "Approve exemption" %}</button></form>
+      <form method="post" action="{% url 'capital_contribution_decide' c.pk %}" class="inline-form" data-confirm="{% acting_confirm "Decline this exemption? The contribution is charged to the buyers' account." %}">{% csrf_token %}<input type="hidden" name="decision" value="decline"><div><label for="decline-note">Reason</label><input id="decline-note" name="note" maxlength="300" required></div><button type="submit" class="secondary">{% for_board "Decline" %}</button></form>
+    </div>
+  {% endif %}
+{% endblock %}

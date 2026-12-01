@@ -188,6 +188,26 @@ def owner_summaries() -> list[dict]:
     return out
 
 
+def proposed_spending() -> list[dict]:
+    """Capital expenditures the association has approved and not finished
+    (approved or in progress): title, status and what is left of the budget,
+    for the resale certificate (68 Pa.C.S. § 5407(a)(4), D147). Totals only."""
+    out = []
+    for project in CapitalProject.objects.filter(
+        state__in=[ProjectState.APPROVED, ProjectState.IN_PROGRESS]
+    ).order_by("created_at", "id"):
+        f = figures(project)
+        if f["left"] > 0:
+            out.append(
+                {
+                    "title": project.title,
+                    "status": project.get_state_display().lower(),
+                    "left": f["left"],
+                }
+            )
+    return out
+
+
 def spend_by_project() -> list[dict]:
     """Each project's fund and the invoices it paid (capital spending by
     project and fund)."""

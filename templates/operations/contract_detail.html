@@ -13,6 +13,15 @@
         {% if invoices %}<ul class="list">{% for i in invoices %}<li><a class="grow" href="{% url 'invoice_detail' i.pk %}">#{{ i.number }} · {{ i.invoice_date|date:"M j, Y" }}{% if i.contract_period %} · {{ i.contract_period }} (pre-approved){% endif %}</a><span class="num">{{ i.amount_cents|cents }}</span>{% status i.state i.get_state_display %}</li>{% endfor %}</ul>{% else %}<p class="muted small">None yet.</p>{% endif %}
         <p class="small muted">{{ status.count }} invoice{{ status.count|pluralize }}, {{ status.total_cents|cents }} in total.</p>
       </section>
+      <section class="card" data-testid="contract-spend" aria-labelledby="contract-spend-h"><h2 id="contract-spend-h">Spent against the contract</h2>
+        {% if spend.has_total %}
+          <p class="small">{{ spend.spent_cents|cents }} of {{ spend.total_cents|cents }} not to exceed (approved invoices, paid or not) <span class="badge{% if spend.level == "over" or spend.level == "reached" %} tone-danger{% elif spend.level == "near" %} tone-warning{% endif %}">{{ spend.percent }}%</span></p>
+          <meter class="bar" min="0" max="100" low="80" high="99" optimum="0" value="{{ spend.bar_percent }}" aria-label="Share of the contract total spent">{{ spend.percent }}%</meter>
+          {% if spend.level == "over" %}<p class="alert danger small" role="alert">{% icon "alert" %}<span>Over the contract's total by {{ spend.left_cents|cents|cut:"-" }}. Further invoices need the usual approvals, with a note.</span></p>
+          {% elif spend.level == "reached" %}<p class="alert danger small" role="alert">{% icon "alert" %}<span>The contract's total is used up: further invoices are not pre-approved.</span></p>
+          {% elif spend.level == "near" %}<p class="alert warning small" role="status">{% icon "alert" %}<span>80% or more of the contract's total is spent; {{ spend.left_cents|cents }} left.</span></p>{% endif %}
+        {% else %}<p class="small muted">{{ spend.spent_cents|cents }} spent. No total (not to exceed) was set for this contract{% if obj.state == "draft" %}{% else %}; a new term is a new contract, where one can be set{% endif %}.</p>{% endif %}
+      </section>
       {% if can_approve %}
         <section class="card">
           <h2>Your approval</h2>
@@ -27,6 +36,8 @@
     <aside>
       <section class="card"><h3>Terms</h3><dl class="kv small">
         <dt>Category</dt><dd>{{ obj.category }}</dd>
+        <dt>Most per invoice</dt><dd>{{ obj.amount_cap_cents|cents }}</dd>
+        <dt>Total, not to exceed</dt><dd>{% if obj.total_cap_cents %}{{ obj.total_cap_cents|cents }}{% else %}not set{% endif %}</dd>
         <dt>Covers</dt><dd>{{ obj.starts_on|date:"M j, Y" }} – {{ obj.ends_on|date:"M j, Y"|default:"open-ended" }}</dd>
         <dt>Approved by</dt><dd>{{ obj.citation }}</dd></dl>
         {% feature_on "renewal_contract" as renewals_on %}{% if renewals_on and user|can:"renewals.view" %}<p class="small"><a href="{% url 'renewal_contract' obj.pk %}">Renewal and notice deadline</a></p>{% endif %}</section>

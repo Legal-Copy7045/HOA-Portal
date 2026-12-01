@@ -69,13 +69,24 @@ class ProfileForm(djforms.Form):
         help_text="The amount due, a link to your account and your statement (PDF). "
         "Untick to stop these emails.",
     )
+    # Paper statements (0.55): owners only (the field is removed for others).
+    statement_paper = djforms.BooleanField(
+        required=False,
+        label="Also mail me a paper statement",
+        widget=djforms.CheckboxInput(attrs=_described("statement_paper")),
+        help_text="Owners who never sign in, or who chose post for official notices and get "
+        "no statement email, get their statement by post anyway. Tick this to get the paper "
+        "statement as well as the email.",
+    )
 
-    def __init__(self, *args, board_member: bool = False, **kwargs):
+    def __init__(self, *args, board_member: bool = False, owner: bool = False, **kwargs):
         from community.terms import term_text
 
         super().__init__(*args, **kwargs)
         if not board_member:
             del self.fields["board_email_mode"]
+        if not owner:
+            del self.fields["statement_paper"]
         field = self.fields["statement_emails"]
         field.label = term_text(field.label)
 
@@ -211,6 +222,7 @@ def my_profile(request):
             posted if section == "prefs" else None,
             initial=initial,
             board_member=services.has_board_work(user),
+            owner=_is_owner(person),
         ),
     }
     if section:

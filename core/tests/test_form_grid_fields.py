@@ -57,3 +57,36 @@ def test_wrapped_fields_and_other_forms_pass():
         '<form class="inline">{{ form.x.label_tag }}{{ form.x }}</form>'
     )
     assert bare_labels(good) == []
+
+
+def test_month_and_time_boxes_look_like_the_other_boxes():
+    # Owner 2026-11-30: "Covers a period from (month)" on Enter an invoice was
+    # drawn as a bare browser box: month (and time) inputs share the field style.
+    from pathlib import Path
+
+    css = (Path(__file__).resolve().parents[2] / "static/css/site.css").read_text()
+    base = css.split("select, textarea {", 1)[0].rsplit("\n\n", 1)[-1]
+    assert "input[type=month]" in base and "input[type=time]" in base
+
+
+def test_a_folded_cards_heading_has_a_light_focus_ring():
+    # Owner 2026-11-30: the focus ring around "Finish setting up" looked heavy.
+    from pathlib import Path
+
+    css = (Path(__file__).resolve().parents[2] / "static/css/site.css").read_text()
+    assert "summary:focus:not(:focus-visible) { outline: none; }" in css
+    assert (
+        "details.card > summary:focus-visible, details.panel > summary:focus-visible { outline: 2px"
+        in css
+    )
+
+
+def test_settings_setup_card_sits_apart_from_the_tiles():
+    # Owner 2026-11-30: the Community setup card touched the tiles above it.
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    css = (root / "static/css/site.css").read_text()
+    tpl = (root / "templates/community/setup/home.html").read_text()
+    assert ".setup-card { margin-top: 1.75rem; }" in css
+    assert 'class="card setup-card" id="setup"' in tpl

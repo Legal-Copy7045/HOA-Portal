@@ -46,8 +46,14 @@ def w():
     setup.opening_cash_on = START
     setup.opening_cash_cents = 600000
     setup.save()
+    from ledger.bankfeeds.models import FeedConnection
+
+    source = FeedConnection.objects.create(
+        name="SimpleFIN", provider="simplefin", credential="simplefin"
+    )
     op = BankConnection.objects.create(
         provider="simplefin",
+        feed=source,
         display_name="Operating checking",
         account_last_four="0101",
         external_account_id=EXTERNAL_ID,
@@ -65,7 +71,10 @@ def w():
 
 
 def _feed(cents, day=FEED_DAY):
+    from ledger.bankfeeds.models import FeedConnection
+
     SimpleFINAccount.objects.update_or_create(
+        feed=FeedConnection.objects.get(credential="simplefin"),
         external_id=EXTERNAL_ID,
         defaults={
             "name": "Checking",
@@ -227,12 +236,135 @@ def test_authorization_is_unchanged(client, w):
         assert client.get(reverse("finance_overview")).status_code in (403, 404)
 
 
-def test_switched_off_books_shows_no_bank_tiles(client, w):
+def test_switched_off_books_still_shows_each_bank_account_without_book_figures(client, w):
+    # Owner 2026-11-30: a tile for every bank account; with the books off the
+    # bank's own figure shows and nothing from the books.
+    _feed(100000)
     features.set_feature("books", False, actor=w["board"])
-    client.force_login(w["board"])
+    response, rows = _tiles(client, w["board"])
+    assert rows["Operating checking"]["bank"].source == bank_position.FEED
+    assert rows["Operating checking"]["books"] is None
+    assert 'data-testid="books-value"' not in response.content.decode()
+
+
+# --- Every bank account, and history when nothing newer (owner 2026-11-30) ---------------
+
+HIST_END = (TODAY.replace(day=1) - datetime.timedelta(days=1)).replace(day=1) - datetime.timedelta(
+    days=1
+)
+
+
+def _history(monkeypatch, **by_fund):
+    figs = {
+        f: bank_position.BankFigure(c, HIST_END, bank_position.HISTORIC, f"{f} fund")
+        for f, c in by_fund.items()
+    }
+    monkeypatch.setattr(bank_position, "historic_closing", lambda: figs)
+
+
+def _hist_label():
+    return f"From historic data (operating fund), {HIST_END:%b} {HIST_END.day}, {HIST_END.year}"
+
+
+def test_historic_closing_reads_the_newest_month_per_fund(monkeypatch):
+    from ledger.historic import services
+
+    rows = [
+        {"month": "2026-09-01", "account": "operating", "bank_balance": 1000},
+        {"month": "2026-10-01", "account": "operating", "bank_balance": 2500},
+        {"month": "2026-10-01", "account": "reserve", "bank_balance": 9000},
+        {"month": "2026-10-01", "account": "unknown", "bank_balance": 1},
+    ]
+    monkeypatch.setattr(services, "current_values", lambda file: rows if file == "balances" else [])
+    out = bank_position.historic_closing()
+    assert set(out) == {"operating", "reserve"}
+    assert out["operating"].cents == 2500 and out["operating"].on == datetime.date(2026, 10, 31)
+    assert out["operating"].source == bank_position.HISTORIC
+    assert out["operating"].label(TODAY) == "From historic data (operating fund), Oct 31, 2026"
+
+
+def test_an_account_known_only_from_history_shows_its_closing_balance(client, monkeypatch):
+    board = make_member(board=True)
+    _history(monkeypatch, operating=4321000)
+    response, rows = _tiles(client, board)
+    tile = rows["Operating fund"]
+    assert tile["bank"].cents == 4321000 and tile["bank"].source == bank_position.HISTORIC
+    html = response.content.decode()
+    assert "$43,210.00" in html and _hist_label() in html
+    assert "In the bank: From historic" not in html
+
+
+def test_history_fills_an_account_with_nothing_newer(client, w, monkeypatch):
+    _history(monkeypatch, operating=77700)
+    response, rows = _tiles(client, w["board"])
+    op = rows["Operating checking"]
+    assert op["bank"].source == bank_position.HISTORIC and op["bank"].cents == 77700
+    assert _hist_label() in response.content.decode()
+    # No separate history tile for a fund that has its account.
+    assert "Operating fund" not in rows
+
+
+def test_feed_supersedes_statement_and_history(client, w, monkeypatch):
+    _history(monkeypatch, operating=1)
+    _statement(w, w["op"], 2, day=STATEMENT_DAY)
+    _feed(100000)
+    _response, rows = _tiles(client, w["board"])
+    assert rows["Operating checking"]["bank"].source == bank_position.FEED
+    assert rows["Operating checking"]["bank"].cents == 100000
+
+
+def test_statement_supersedes_history_and_nothing_is_added_together(client, w, monkeypatch):
+    _history(monkeypatch, operating=1000, reserve=2000)
+    _statement(w, w["rs"], 500000)
+    _response, rows = _tiles(client, w["board"])
+    rs = rows["Reserve savings"]
+    assert rs["bank"].source == bank_position.STATEMENT and rs["bank"].cents == 500000
+    # Operating has only history; each tile shows one figure, never a sum.
+    assert rows["Operating checking"]["bank"].cents == 1000
+
+
+def test_a_fund_with_two_accounts_takes_no_fund_level_history(client, w, monkeypatch):
+    third = BankConnection.objects.create(
+        provider="file", display_name="Operating money market", created_by=w["board"]
+    )
+    funds.save_account(third, fund=Fund.OPERATING, opening_balance_cents=0, actor=SYSTEM)
+    _history(monkeypatch, operating=999)
+    _response, rows = _tiles(client, w["board"])
+    assert rows["Operating checking"]["bank"] is None
+    assert rows["Operating money market"]["bank"] is None
+
+
+def test_every_account_a_tile_and_all_accounts_from_two(client, w, monkeypatch):
+    BankConnection.objects.create(
+        provider="file", display_name="Petty cash account", created_by=w["board"]
+    )
+    _history(monkeypatch, operating=100)
+    _feed(100000)
+    response, rows = _tiles(client, w["board"])
+    assert set(rows) == {"Operating checking", "Reserve savings", "Petty cash account"}
+    assert rows["Petty cash account"]["fund_label"] == "Not in the books yet"
+    html = response.content.decode()
+    assert html.count('data-testid="bank-tile"') == 3
+    assert 'data-testid="bank-total"' in html and ">All accounts<" in html
+
+
+def test_one_account_has_no_all_accounts_figure(client, monkeypatch):
+    board = make_member(board=True)
+    _history(monkeypatch, reserve=5)
+    response, rows = _tiles(client, board)
+    assert list(rows) == ["Reserve fund"]
+    assert 'data-testid="bank-total"' not in response.content.decode()
+
+
+def test_no_accounts_and_no_history_keeps_the_empty_state(client, monkeypatch):
+    board = make_member(board=True)
+    _history(monkeypatch)
+    client.force_login(board)
     response = client.get(reverse("finance_overview"))
     assert response.context["bank"] == {}
-    assert 'data-testid="bank-tiles"' not in response.content.decode()
+    html = response.content.decode()
+    assert 'data-testid="bank-tile"' not in html
+    assert "No bank account is set up in the books yet." in html
 
 
 def test_bank_tiles_stack_on_phones_with_44px_links():

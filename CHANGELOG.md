@@ -6,6 +6,90 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.55.0 — 2026-11-30
+
+Action needed: after installing, (1) check that next month's monthly assessment is the amount you
+expect (the current amount is carried over as the first entry of the new schedule); (2) an existing
+SimpleFIN login becomes the first named bank connection on Keys and connections, nothing to re-enter;
+(3) if the Declaration caps yearly increases, set the cap with its citation (Community settings,
+Budget preparation), and set the amount above which checks need two signatures (Books and close).
+
+New
+- One money source: every page that says how much money the association has reads the books (or,
+  before the books start, the typed figures, labelled so), investments included; bank statements are
+  reconciled per bank account in the books (D147).
+- Several bank connections at once, and Stripe financial accounts as a read-only feed (D148).
+- The monthly assessment follows the adopted budget from its first month, effective-dated, cancellable
+  before it starts; Upcoming charges show special assessment and payment plan installments (D149).
+- Invoice approval checks the budget line, the contract total and the work order's approved estimate;
+  a file is required; missing invoices and contract totals are My items (D150).
+- Financial controls: bank signers register by resolution, two signatures on checks above a set
+  amount, the Declaration's cap on yearly assessment increases (above it only with the owners' vote,
+  for adoption, typed changes and restatements alike), and a duties view of who can do what.
+- Investments (CDs, Treasuries, money market): holdings by fund, two-person reserve purchases, books
+  postings and maturity reminders.
+- Bad-debt write-offs with recovery; what the association owes by age.
+- Capital contribution on a sale, kept with the transfer; the seller's credit links to their refund.
+- Collections: the policy's timeline per home; a returned check as one action.
+- Vendor tax forms: W-9 with TIN kind and last four digits, missing-W-9 warnings, 1099 list and
+  filing file, January checklist.
+- Finance extras: insurance claim proceeds in the books, loans between funds, petty cash, payment
+  slips, reserve study import, Form 1120-H comparison.
+- Paper statements by post, and owner statements for any period or year.
+- Roll-out: invite owners in batches with a daily cap, reminders, and optional printed letters with a
+  one-time code (off by default; the owner approved it, D151).
+- Masked copy of production for the test box; the test box keeps its own keys and only the SimpleFIN
+  demo bridge.
+- A pack for an outside penetration tester.
+- Print and mail: PostGrid or DocuPost can print and post letters for you (off by default; the board
+  compares and chooses). Mailing costs go into the books; a collection notice's mailing cost goes on
+  the owner's account only where the collection policy allows it; PostGrid's monthly bill is compared
+  with the estimates, and a lower bill prepares an adjusting journal entry for approval (D155).
+- Collection notices: a copy is also emailed to owners who accepted email notice; the mailed letter
+  stays the official notice (D153).
+- Chart of accounts: merge one account into another, and add the standard expense headings (D152).
+- Work orders: Send Work Order to Vendor, a PDF by email, with every send kept.
+- Board agenda: schedule a board meeting with the ticked items in one step.
+- View as a person: on a test system, the board and manager see one person's side of the portal,
+  read-only (D154). Preview as owner on production is unchanged.
+- Elections: nominate named owners with their home, one row per co-owner.
+- New mailing: Preview makes a PDF of the letters to check before printing.
+
+Changed
+- Finance usability: one "Post all late fees" button at month close, unticked deposits with a running
+  total, "Charge 2026-0142" names, plain interest wording, a
+  balance column on the home account, what the amount due is made of on My account.
+- System status: a compact strip of provider test results.
+- Walkthrough fixes: "Who can do what" is one name for staff and owners; nobody is offered a link to
+  Keys and connections unless they can open it; each waiting count says what it counts; the chart of
+  accounts folds by type on a phone with Add an account at the top.
+- Reconcile a bank statement opens the books' reconciliation for each bank account (the one the
+  month close uses); the older single-total reconciliation page is gone.
+- Finance overview: one band per section with equal figure rows; In the bank shows every bank account,
+  newest figure first.
+- Menus and pages: My account under My home; BM and ARC tags beside owners on Homes and owners; month
+  and time boxes look like the other fields; a lighter keyboard focus ring; a slim Board / Owner
+  switch; Preview as owner says where the owner's payment panel would be; spacing on Settings.
+- Setup mode on a test system: written consents count only board members who have logins.
+- The full check's unit lanes have no tight time limit any more (one 4-hour limit for a stuck job).
+
+Fixes (from the 0.55.0 full check)
+- The assessment cap is measured over a rolling year, so several smaller increases can't add up past
+  it; a mid-year restated budget over the cap goes ahead only with the owners' approving vote.
+- A returned-check email states the balance of the account the payment was on (not a later owner's).
+- The budget's cap check uses the amount adoption actually schedules.
+- A sign-up from a printed letter tells the whole board and is recorded with who printed the letter.
+- The collection timeline never counts a seller's letters against the buyer.
+- Correcting a PostGrid monthly true-up needs its invoice or journal entry withdrawn first; the month
+  can then be entered again.
+- A reversed investment rollover can be rolled over again; a write-off recovery can't be dated before
+  the write-off.
+- The test box refuses live mail-service keys and sends nothing through DocuPost; its backup-bucket key
+  must not reach production's backups.
+- A work order sent to a typed address records a protected fingerprint of that address.
+- The printed-letter sign-up page answers the same way whether or not an address already has a login.
+- The auditor can read Reconcile (read-only).
+
 ## 0.54.0 — 2026-11-30
 
 Action needed: after installing, (1) open Finance → Accounting → Chart of accounts and give any account

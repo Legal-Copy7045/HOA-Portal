@@ -13,8 +13,9 @@ now, plus a few of their own:
   the bounce mailbox's IMAP sign-in;
 * Stripe: the key (account and balance read) and the age of the last daily
   reconciliation; the portal is pull-only (D74), it has no webhook endpoint;
-* the bank feed (SimpleFIN, replacing Teller): the client's own check when
-  it has one, and each connected account's last sync and reconnect state;
+* the bank feed: every bank connection (D148), a Stripe financial account's
+  key tried with GET requests only, a SimpleFIN login by its syncs, and each
+  linked account's last sync and reconnect state;
 * the file store: write, read back and delete a probe object under
   ``PROBE_PREFIX``;
 * ClamAV: PING and a scan of a harmless probe that must come back clean;
@@ -63,6 +64,7 @@ STALE_HOURS = 3
 STRIPE_SYNC_STALE_HOURS = 36
 CANARY_EVERY_HOURS = 24
 HISTORY_SHOWN = 24
+HISTORY_SHOWN_PHONE = 12  # the older ones are hidden under 480px (site.css .hs-old)
 HEALTH_PREFIX = "provider_"
 
 
@@ -115,25 +117,15 @@ def _stripe_on() -> bool:
     return providers.config().available
 
 
-def _simplefin():
-    """The SimpleFIN client (b-banking, replacing Teller) when present.
-    STUB until it lands: the provider test then reads only the connected
-    accounts' sync state, provider-neutral."""
-    try:
-        from ledger.bankfeeds import simplefin  # type: ignore[attr-defined]
-    except ImportError:
-        return None
-    return simplefin
-
-
 def _bank_feed_on() -> bool:
+    """Any bank connection set up (D148), or an account fed by one."""
+    from ledger.bankfeeds import feed
     from ledger.bankfeeds.services import connections, feature_on
     from ledger.models import BankProvider
 
     if not feature_on():
         return False
-    client = _simplefin()
-    if client is not None and getattr(client, "configured", lambda: False)():
+    if feed.configured():
         return True
     return connections().exclude(provider=BankProvider.FILE).exists()
 
@@ -142,6 +134,18 @@ def _usps_on() -> bool:
     from comms import usps_iv
 
     return usps_iv.config().configured
+
+
+def _docupost_on() -> bool:
+    from comms import docupost
+
+    return docupost.config().configured
+
+
+def _postgrid_on() -> bool:
+    from comms import postgrid
+
+    return postgrid.config().configured
 
 
 def _ai_on() -> bool:
@@ -243,28 +247,43 @@ def _stripe() -> Outcome:
     return ok(f"{result.words} Last daily check {hours} h ago.")
 
 
-def _bank_feed() -> Outcome:
-    """The bank feed (SimpleFIN): the client's own harmless check when it
-    offers one (``check() -> (ok, words)``, nothing imported or moved), then
-    every connected account's last sync and reconnect state."""
-    from ledger.bankfeeds.services import connections, needs_attention
-    from ledger.models import BankConnectionStatus, BankProvider
+def bank_connection_outcome(conn) -> Outcome:
+    """One bank connection (D148): a Stripe financial account's key is tried
+    (GET requests only: the account and the financial accounts' balances);
+    a SimpleFIN connection is judged by its syncs (the bridge allows only a
+    few requests a day, kept for the sync). Then its accounts' sync state."""
+    from core import credential_checks
+    from ledger.bankfeeds import connections, feed
+    from ledger.bankfeeds.models import FeedProvider
 
-    client = _simplefin()
     words = ""
-    if client is not None and hasattr(client, "check"):
-        passed, said = client.check()
-        if not passed:
-            return bad("access", f"SimpleFIN: {str(said)[:150]}")
-        words = f"{str(said)[:100]} "
-    linked = list(connections().exclude(provider=BankProvider.FILE))
-    if not linked:
-        return ok(f"{words}No bank account connected.".strip())
-    if any(c.status == BankConnectionStatus.NEEDS_REAUTH for c in linked):
-        return bad("reconnect", "A bank account needs reconnecting.")
-    if any(needs_attention(c) for c in linked):
-        return bad("sync", "A bank account has not synced for more than 3 days.")
-    return ok(f"{words}{len(linked)} account(s) synced in the last 3 days.")
+    if conn.provider == FeedProvider.STRIPE_FA and connections.configured(conn):
+        result = credential_checks.run(conn.credential, {})
+        if not result.ok:
+            return bad("access", f"{conn.name}: {result.words[:150]}")
+        words = "Key works. "
+    passed, said = feed.connection_health(conn)
+    if not passed:
+        return bad("sync", f"{conn.name}: {said}")
+    return ok(f"{conn.name}: {words}{said}")
+
+
+def _bank_feed() -> Outcome:
+    """Every bank connection (D148), each by ``bank_connection_outcome``;
+    the first problem is the result, naming its connection."""
+    from ledger.bankfeeds import connections
+    from ledger.bankfeeds.services import connections as accounts
+
+    connections.ensure_first_simplefin()
+    conns = list(connections.live().order_by("id"))
+    if not conns:
+        linked = accounts().exclude(provider="file").count()
+        return ok(f"{linked} account(s) linked; no bank connection set up.")
+    results = [bank_connection_outcome(c) for c in conns]
+    for r in results:
+        if not r.ok:
+            return r
+    return ok(" ".join(r.words for r in results)[:240])
 
 
 def _storage() -> Outcome:
@@ -343,6 +362,8 @@ PROVIDERS = [
     Provider("clamav", "Malware scanner", _clamav_on, _clamav),
     Provider("gemini", "Gemini", _ai_on, lambda: _from_test("ai")),
     Provider("usps", "USPS", _usps_on, lambda: _from_test("usps")),
+    Provider("postgrid", "Print and mail (PostGrid)", _postgrid_on, lambda: _from_test("postgrid")),
+    Provider("docupost", "Print and mail (DocuPost)", _docupost_on, lambda: _from_test("docupost")),
     Provider("offsite", "Off-site backup bucket", _offsite_on, _offsite),
 ]
 BY_KEY = {p.key: p for p in PROVIDERS}
@@ -426,9 +447,33 @@ def overview(*, now=None) -> list[dict]:
                 "stale": row is None or now - row.at > datetime.timedelta(hours=STALE_HOURS),
                 "configured": _configured(provider),
                 "history": history,
+                "summary": history_summary(history),
             }
         )
     return out
+
+
+def history_summary(history: list) -> dict:
+    """The compact history strip's words (owner request 2026-11-30): the
+    screen-reader label, the short text beside the marks and which marks
+    phones hide (all but the newest ``HISTORY_SHOWN_PHONE``; ``history`` is
+    oldest first)."""
+    total = len(history)
+    failed = [h for h in history if not h.ok]
+    passed = total - len(failed)
+    label = f"Last {total} test{'s' if total != 1 else ''}: {passed} passed"
+    if failed:
+        label += f", {len(failed)} failed"
+    if not failed:
+        text = f"All {total} passed" if total > 1 else "Passed"
+    else:
+        last = timezone.localtime(failed[-1].at)
+        text = f"{len(failed)} of the last {total} failed — last failure {last:%b} {last.day}"
+    return {
+        "label": label,
+        "text": text,
+        "hide_before": max(0, total - HISTORY_SHOWN_PHONE),
+    }
 
 
 def health_results(*, now=None) -> list:

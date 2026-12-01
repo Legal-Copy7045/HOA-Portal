@@ -8,7 +8,11 @@ from core import schedule
 @schedule.local("29 8 * * *")  # community time
 @app.task(queue="email", queueing_lock="compliance_reminders")
 def compliance_reminders(timestamp: int) -> int:
+    from core import environment
     from operations.services import send_compliance_reminders
+
+    if environment.paused("compliance_reminders"):  # the test box (D132)
+        return 0
 
     return send_compliance_reminders()
 

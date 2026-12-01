@@ -53,6 +53,11 @@ for _name, _text, _fields in (
         ("claim_id", "approvals", "required"),
     ),
     ("insurance.money_recorded", "Insurance money recorded", ("claim_id", "kind", "amount_cents")),
+    (
+        "insurance.proceeds_recorded",
+        "Insurance payment received into the books",
+        ("claim_id", "amount_cents", "fund", "line_id", "entry_id"),
+    ),
 ):
     audit_actions.register(audit_actions.ActionSpec(_name, _text, frozenset(_fields)))
 
@@ -114,6 +119,34 @@ def money_totals(claim: InsuranceClaim) -> dict[str, int]:
         claim.money.values_list("kind").annotate(s=Sum("amount_cents")).values_list("kind", "s")
     )
     return {"expected": rows.get("expected", 0) or 0, "received": rows.get("received", 0) or 0}
+
+
+def books_totals(claim: InsuranceClaim) -> dict[str, int]:
+    """Money received in the books (its deposit coded to insurance claim
+    proceeds and not undone) against money received but not linked."""
+    received = money_totals(claim)["received"]
+    in_books = sum(
+        m.amount_cents
+        for m in claim.money.filter(kind=InsuranceMoney.RECEIVED, gl_entry__isnull=False)
+        if books_status(m) == "in_books"
+    )
+    return {"in_books": in_books, "not_in_books": received - in_books}
+
+
+def books_status(m: InsuranceMoney) -> str:
+    """Where a money row stands in the books: "in_books" (its bank deposit
+    is coded to insurance claim proceeds), "undone" (that coding was undone
+    since), "not_linked" (a received row typed without its deposit) or ""
+    (expected money)."""
+    if m.kind != InsuranceMoney.RECEIVED:
+        return ""
+    if m.gl_entry_id is None:
+        return "not_linked"
+    from ledger.books.models import GLEntry
+
+    if GLEntry.objects.filter(reverses_id=m.gl_entry_id).exists():
+        return "undone"
+    return "in_books"
 
 
 def offer_status(offer: SettlementOffer) -> str:
@@ -422,17 +455,89 @@ def record_money(
             reference=reference.strip()[:80],
             recorded_by=actor,
         )
-        if kind == InsuranceMoney.RECEIVED and claim.state == ClaimState.APPROVED:
-            InsuranceClaim.objects.filter(pk=claim.pk).update(
-                state=ClaimState.PAID, state_changed_at=timezone.now()
-            )
-            _event(claim, "paid", actor, from_state=claim.state, to_state=ClaimState.PAID)
+        if kind == InsuranceMoney.RECEIVED:
+            _mark_paid(claim, actor)
     record_event(
         "insurance.money_recorded",
         actor=actor,
         request=request,
         target=claim,
         metadata={"claim_id": claim.pk, "kind": kind, "amount_cents": amount_cents},
+    )
+    claim.refresh_from_db()
+    return row
+
+
+def _mark_paid(claim: InsuranceClaim, actor) -> None:
+    """The first receipt on an approved claim marks it paid."""
+    if claim.state == ClaimState.APPROVED:
+        InsuranceClaim.objects.filter(pk=claim.pk).update(
+            state=ClaimState.PAID, state_changed_at=timezone.now()
+        )
+        _event(claim, "paid", actor, from_state=claim.state, to_state=ClaimState.PAID)
+
+
+def deposit_choices() -> list:
+    """Bank deposits not yet in the books, for "Received into the bank"."""
+    from ledger import services as ledger_services
+
+    return ledger_services.insurance_deposit_lines()
+
+
+def record_proceeds(
+    claim: InsuranceClaim,
+    *,
+    line_id: int,
+    fund: str,
+    reference: str = "",
+    actor,
+    request=None,
+) -> InsuranceMoney:
+    """A payment received, linked to its bank deposit: the deposit is coded
+    to Insurance claim proceeds (4850) in ``fund``, the fund that pays the
+    repair, and the claim's "received" row carries that coding, so the claim
+    and the books cannot drift apart. Undoing the coding in the books shows
+    on the claim."""
+    from ledger import services as ledger_services
+
+    require(actor, "insurance.record")
+    if claim.state == ClaimState.CLOSED:
+        raise ClaimError("Reopen the claim to record money on it.")
+    if claim.state in (ClaimState.REPORTED, ClaimState.DENIED):
+        raise ClaimError("Record a payment once the claim is under review or approved.")
+    with transaction.atomic():
+        try:
+            entry = ledger_services.code_insurance_proceeds(
+                line_id,
+                fund=fund,
+                memo=f"Insurance claim C{claim.pk}",
+                actor=actor,
+                request=request,
+            )
+        except ledger_services.LedgerError as exc:
+            raise ClaimError(str(exc)) from exc
+        row = InsuranceMoney.objects.create(
+            claim=claim,
+            kind=InsuranceMoney.RECEIVED,
+            amount_cents=entry.amount_cents,
+            on=entry.transaction.posted_on,
+            reference=(reference or "").strip()[:80],
+            gl_entry=entry,
+            recorded_by=actor,
+        )
+        _mark_paid(claim, actor)
+    record_event(
+        "insurance.proceeds_recorded",
+        actor=actor,
+        request=request,
+        target=claim,
+        metadata={
+            "claim_id": claim.pk,
+            "amount_cents": entry.amount_cents,
+            "fund": entry.fund,
+            "line_id": entry.transaction_id,
+            "entry_id": entry.pk,
+        },
     )
     claim.refresh_from_db()
     return row

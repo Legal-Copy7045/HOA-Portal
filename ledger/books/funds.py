@@ -45,6 +45,18 @@ OPENING_EQUITY = "3000 Fund balance at the start of the books"
 PAYABLE_ACCOUNT = "2100 Accounts payable"
 PREPAID_ACCOUNT = "1400 Prepaid expenses"
 
+# Finance extras (0.55). Insurance claim proceeds are income in the fund that
+# pays the repair (shown gross, beside the repair expense). A loan between
+# funds is a receivable in the lending fund and a payable in the borrowing
+# fund, so neither fund balance moves; only the loan's own pages code to
+# those two (``RESERVED_CATEGORIES``). Petty cash is an asset: the float and
+# each replenishment check are coded to it, receipts are spent out of it.
+INSURANCE_PROCEEDS_ACCOUNT = "4850 Insurance claim proceeds"
+LOAN_RECEIVABLE_ACCOUNT = "1950 Loans to other funds"
+LOAN_PAYABLE_ACCOUNT = "2950 Loans from other funds"
+PETTY_CASH_ACCOUNT = "1060 Petty cash"
+RESERVED_CATEGORIES = frozenset({"interfund_loan_receivable", "interfund_loan_payable"})
+
 # key, name, account, kind, exempt-function income (Form 1120-H)
 DEFAULT_CATEGORIES = [
     ("interest_income", "Interest income", "4500 Interest income", "income", False),
@@ -74,6 +86,28 @@ DEFAULT_CATEGORIES = [
         "Transfer between the association's accounts",
         TRANSFER_ACCOUNT,
         "transfer",
+        False,
+    ),
+    (
+        "insurance_proceeds",
+        "Insurance claim proceeds",
+        INSURANCE_PROCEEDS_ACCOUNT,
+        "income",
+        False,
+    ),
+    ("petty_cash", "Petty cash (float or replenishment)", PETTY_CASH_ACCOUNT, "asset", False),
+    (
+        "interfund_loan_receivable",
+        "Loan to another fund",
+        LOAN_RECEIVABLE_ACCOUNT,
+        "asset",
+        False,
+    ),
+    (
+        "interfund_loan_payable",
+        "Loan from another fund",
+        LOAN_PAYABLE_ACCOUNT,
+        "liability",
         False,
     ),
 ]
@@ -299,6 +333,12 @@ def cash_account_of(connection_id) -> tuple[str, str]:
 
 def active_categories():
     return list(GLCategory.objects.filter(active=True))
+
+
+def codable_categories():
+    """The categories a person codes a bank line to by hand: the loan
+    accounts are coded only from a loan's page (``ledger.interfund``)."""
+    return [c for c in active_categories() if c.key not in RESERVED_CATEGORIES]
 
 
 _KEY_RE = re.compile(r"[^a-z0-9]+")

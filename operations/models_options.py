@@ -295,6 +295,15 @@ class InsuranceMoney(AppendOnlyModel):
     amount_cents = models.BigIntegerField(help_text="Negative corrects an earlier line")
     on = models.DateField()
     reference = models.CharField(max_length=80, blank=True)
+    # A payment received into the books (0.55): the bank deposit coded to
+    # insurance claim proceeds in the fund that pays the repair.
+    gl_entry = models.OneToOneField(
+        "ledger.GLEntry",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="insurance_money",
+    )
     recorded_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )

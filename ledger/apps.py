@@ -15,7 +15,16 @@ class LedgerConfig(AppConfig):
         from ledger.historic.audit_actions import register_all as historic_actions
 
         historic_actions()  # historic data and finance insights (D129, D130)
-        from ledger import chart_audit  # noqa: F401  (the chart of accounts, 0.54.0)
+        # Investments count in the one money source (D147, ledger/money.py).
+        from ledger import (
+            chart_audit,  # noqa: F401  (the chart of accounts, 0.54.0)
+            controls_audit,  # noqa: F401  (financial controls, 0.55.0)
+            investments,
+            money,
+            writeoff_audit,  # noqa: F401  (bad-debt write-offs, 0.55.0)
+        )
+
+        money.register_investments(investments.totals)
         from ledger.allocation import on_entry_saved
         from ledger.models import LedgerEntry
 

@@ -321,6 +321,12 @@ MEMBER_READS = {
             "auditor",
             MEMBER_READS
             | {
+                # 0.55.0 read-only finance views: investments, capital
+                # contributions, bank signers, duties and controls.
+                "investments.view",
+                "capital_contribution.view",
+                "signers.view",
+                "controls.view",
                 "lot.view_all",
                 "audit.view_sysadmin_activity",
                 "document.view_board",
@@ -366,6 +372,9 @@ MEMBER_READS = {
                 "historic.view",
                 "insights.view",
                 "insights.view_owner",
+                # 0.55: loans between funds and petty cash, read only.
+                "interfund.view",
+                "petty_cash.view",
             },
         ),
         ("arc", MEMBER_READS | {"arc.view_all", "arc.intake", "arc.decide"}),
@@ -373,6 +382,8 @@ MEMBER_READS = {
             "sysadmin",
             {
                 "system.view_status",
+                # Bank connections and their keys (D148), on Keys and connections.
+                "bank_feed.manage_connections",
                 "invite.resend",
                 "invite.revoke",
                 "branding.manage",

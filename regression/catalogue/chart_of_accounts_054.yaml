@@ -11,3 +11,7 @@
   since: "0.54"
   docs: docs/claude/finance.md
   match: ["^unit:ledger/tests/test_chart_of_accounts\\.py::test_(a_historic_row|prepare_next|choosing_an_existing|preparing_from_history)"]
+- feature: "Merge an account into another (D152): board only, same type and a fund that fits, never the books' own accounts or two bank accounts; every place holding it now holds the other, its expense line taken or switched off, accounts under it moved, its earlier postings and mappings report under the other with no record edited; retired as merged, never brought back; audited; from Needs a number and each account's Change panel. Accounts found with a taken number match an account of the same name and type instead of needing one. Standard expense headings (5000, 6000, 7000, 8000) on a new chart and by the board's idempotent Group under the standard headings, which never renumbers or overrides a parent; the demo and simulation lines need no number"
+  since: "0.55"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_chart_of_accounts\\.py::test_(merge|the_chart_matches|a_new_chart_has|grouping_adds|the_demo_and_simulation)", "^unit:ledger/tests/test_chart_codes\\.py::"]

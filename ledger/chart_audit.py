@@ -21,6 +21,17 @@ _spec(
     "old_name",
     "what",
 )
+_spec(
+    "chart.account_merged",
+    "Chart of accounts: account merged into another",
+    *_FIELDS,
+    "into_id",
+    "into_number",
+    "into_name",
+)
+_spec(
+    "chart.grouped", "Chart of accounts grouped under the standard headings", "headings", "accounts"
+)
 _spec("chart.account_retired", "Chart of accounts: account retired", *_FIELDS)
 _spec("chart.account_reactivated", "Chart of accounts: account brought back", *_FIELDS)
 _spec(

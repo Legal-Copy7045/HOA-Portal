@@ -7,8 +7,9 @@ the board adopted reserve."
 
 * The board adopts a minimum reserve balance under a resolution
   (append-only ``ReserveMinimum``; the latest is in force).
-* The reserve balance is the books' reserve fund cash when the books are set
-  up (D69), else the reserve plan's typed balance.
+* The reserve balance is the books' reserve fund cash plus its investments
+  at principal when the books are set up (D69; investments 0.54.0), else
+  the reserve plan's typed balance.
 * After each fiscal year ends, the daily task records the year's balance,
   the minimum and the amount above it (``ReserveExcess``, once per year) and
   puts "Propose crediting $X" on the board's My items. Proposing uses the
@@ -30,7 +31,6 @@ from community.rules import rule
 from core import features
 from core.money import format_cents
 from core.policy import SYSTEM, can, require
-from core.scoping import system_access
 from ledger.models import ReserveExcess, ReserveExcessProposal, ReserveMinimum
 
 
@@ -83,18 +83,12 @@ def adopt(
 
 
 def balance(as_of: datetime.date | None = None) -> tuple[int, str, datetime.date | None]:
-    """(reserve balance, where it comes from, as of)."""
-    from ledger.books import close
-    from ledger.reserve_plan import starting_balance
+    """(reserve balance, where it comes from, as of): the one money source
+    (``ledger.money.position``, D147), "books" or "typed"."""
+    from ledger import money
 
-    as_of = as_of or timezone.localdate()
-    if close.books_in_use():
-        with system_access("reserve balance"):
-            pos = close.fund_positions(as_of).get("reserve")
-        if pos is not None:
-            return pos["cash"], "books", as_of
-    b = starting_balance()
-    return b.cents, "typed", b.as_of
+    pos = money.position(as_of)
+    return pos.reserve, pos.source, pos.reserve_as_of
 
 
 def status() -> dict | None:
@@ -103,12 +97,16 @@ def status() -> dict | None:
     minimum = current()
     if minimum is None:
         return None
-    cents, source, as_of = balance()
+    from ledger import money
+
+    pos = money.position()
+    cents, source, as_of = pos.reserve, pos.source, pos.reserve_as_of
     return {
         "minimum": minimum,
         "balance_cents": cents,
         "source": source,
         "as_of": as_of,
+        "label": pos.label,
         "above_cents": cents - minimum.amount_cents,
         "below": cents < minimum.amount_cents,
     }

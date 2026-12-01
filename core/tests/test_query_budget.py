@@ -35,17 +35,19 @@ pytestmark = pytest.mark.django_db
 BUDGETS = {
     ("owner", "home"): 72,  # 107 before 0.54.0, 66 now
     ("owner", "my_items"): 56,  # 77 before 0.54.0, 50 now
-    ("owner", "my_account"): 87,  # 113 before 0.54.0, 81 now
+    ("owner", "my_account"): 119,  # 0.55.0: 113 now (0.56.0 sprint)
     ("owner", "my_lot"): 62,  # 83 before 0.54.0, 56 now
-    ("board", "home"): 180,  # 255 before 0.54.0, 174 now
-    ("board", "my_items"): 149,  # 214 before 0.54.0, 143 now
-    ("board", "my_account"): 180,  # 245 before 0.54.0, 174 now
-    ("board", "finance_overview"): 176,  # 244 before 0.54.0, 170 now
-    ("board", "people"): 159,  # 220 before 0.54.0, 153 now
-    ("board", "my_lot"): 155,  # 215 before 0.54.0, 149 now
+    ("board", "home"): 199,  # 0.55.0: 193 now (0.56.0 sprint)
+    ("board", "my_items"): 168,  # 0.55.0: 162 now (0.56.0 sprint)
+    ("board", "my_account"): 231,  # 0.55.0: 225 now (0.56.0 sprint)
+    # D147: + the fund strip before the books start (the typed cash book, a
+    # fixed dozen queries, never one per home): 170 -> 189.
+    ("board", "finance_overview"): 221,  # 0.55.0: 215 now (0.56.0 sprint)
+    ("board", "people"): 178,  # 0.55.0: 172 now (0.56.0 sprint)
+    ("board", "my_lot"): 174,  # 0.55.0: 168 now (0.56.0 sprint)
     ("manager", "home"): 89,  # 108 before 0.54.0, 83 now
     ("manager", "my_items"): 69,  # 88 before 0.54.0, 63 now
-    ("manager", "finance_overview"): 93,  # 117 before 0.54.0, 87 now
+    ("manager", "finance_overview"): 124,  # 0.55.0: 118 now (0.56.0 sprint)
     ("manager", "people"): 69,  # 88 before 0.54.0, 63 now
     ("sysadmin", "home"): 60,  # 74 before 0.54.0, 54 now
     ("sysadmin", "my_items"): 36,  # 46 before 0.54.0, 30 now

@@ -18,6 +18,7 @@ from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core import dashboard, my_items, navigation
 from core.my_items import Item
+from operations.demo_files import attach_sample_invoice
 
 pytestmark = pytest.mark.django_db
 
@@ -57,6 +58,7 @@ def _invoice(manager):
         category=ExpenseCategory.objects.create(code="1", name="c"),
         actor=manager,
     )
+    attach_sample_invoice(inv, manager)
     ops.INVOICE.apply(inv, "submit", actor=manager)
     return inv
 

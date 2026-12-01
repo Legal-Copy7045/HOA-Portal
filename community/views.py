@@ -7,10 +7,13 @@ community.services, which re-checks permission and writes the audit event.
 
 from __future__ import annotations
 
+import datetime
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from community import forms, services, site_time
@@ -140,6 +143,30 @@ def lot_list(request):
     owners: dict[int, list] = {}
     for ownership in current:
         owners.setdefault(ownership.lot_id, []).append(ownership.person)
+    # Roles against the owners (owner 2026-11-30): short tags, BM for a board
+    # member, ARC for an ARC reviewer, with the full name on hover.
+    from community.models import BoardSeat, RoleAssignment
+    from community.models import Role as StaffRole
+
+    board_ids = set(
+        BoardSeat.objects.for_user(request.user).active().values_list("person_id", flat=True)
+    )
+    arc_ids = set(
+        RoleAssignment.objects.for_user(request.user)
+        .active()
+        .filter(role=StaffRole.ARC_REVIEWER)
+        .values_list("person_id", flat=True)
+    )
+    for people in owners.values():
+        for person in people:
+            person.role_tags = [
+                tag
+                for tag, ids in (
+                    (("BM", "Board member"), board_ids),
+                    (("ARC", "ARC reviewer"), arc_ids),
+                )
+                if person.pk in ids
+            ]
     rows = [(lot, owners.get(lot.pk, [])) for lot in lots]
     # Find one home without scrolling every row (WT-029): number, address or
     # an owner's name. Never logged or audited, like portal search.
@@ -195,8 +222,35 @@ def lot_detail(request, pk):
             "can_manage": can_manage,
             "can_change": can_manage and not own["own_matter"],
             "transfer_form": forms.TransferForm(user=request.user) if can_manage else None,
+            **_sale_money(request.user, lot),
         },
     )
+
+
+def _sale_money(user, lot) -> dict:
+    """Money around a sale on the home's page (0.55.0): the capital
+    contributions recorded with its transfers, and each dormant (sellers')
+    account left with a credit, with a link to refund it through the owner
+    refund disbursement (D52)."""
+    from core import features
+
+    out: dict = {"contributions": [], "seller_credits": []}
+    if policy.can(user, "capital_contribution.view"):
+        from ledger.capital_contribution import for_lot
+
+        out["contributions"] = for_lot(lot.pk)
+    if policy.can(user, "disbursement.propose") and features.enabled("disbursements"):
+        from community.models import Account
+        from core.scoping import system_access
+        from ledger.disbursements import account_credit, reserved_cents
+
+        with system_access("sellers' credits on the home page"):
+            dormant = list(Account.objects.filter(lot=lot, closed_on__isnull=False))
+            for account in dormant:
+                available = account_credit(account) - reserved_cents(account.pk)
+                if available > 0:
+                    out["seller_credits"].append({"account": account, "cents": available})
+    return out
 
 
 @login_required
@@ -214,6 +268,7 @@ def lot_transfer(request, pk):
             new_owners=list(form.cleaned_data["new_owners"]),
             transfer_date=form.cleaned_data["transfer_date"],
             ownership_type=form.cleaned_data["ownership_type"] or None,
+            contribution=form.contribution(),
             actor=request.user,
             request=request,
         )
@@ -345,6 +400,8 @@ def person_detail(request, pk):
     from accounts.auth import has_strong_authenticator
     from accounts.board_forms import StartResetForm
     from accounts.models import Invitation
+    from core.preview import person_preview_allowed
+    from core.preview import previewable as preview_refusal
 
     person = _scoped(Person, request, pk)
     user = request.user
@@ -362,6 +419,11 @@ def person_detail(request, pk):
         {
             "person": person,
             "is_me": person.user_id == user.pk,
+            # View as this person (owner 2026-11-30): those who may preview,
+            # for someone with a homeowner side who is not themselves.
+            "can_view_as": person_preview_allowed()
+            and policy.can(user, "portal.preview_as_owner")
+            and not preview_refusal(person, user),
             "has_mfa": has_mfa,
             "setup_again": setup_again,
             "summary": _person_summary(user, person),
@@ -604,6 +666,8 @@ def community_settings(request):
                 "needs_attention": spec.key in needing,
                 "unit": MONEY_UNITS.get(spec.key, ""),
                 "preset_note": preset_note(spec.key, row.value if row else None),
+                # D149: the amount in effect and the changes scheduled.
+                "dues": _dues_panel() if spec.key == "dues.monthly_cents" else None,
                 # D124: choice rules show a list or tick boxes.
                 "choices": [
                     {"key": k, "label": label, "on": k in chosen}
@@ -707,22 +771,37 @@ def community_rule_save(request):
     back = reverse("community_settings")
     if not form.is_valid():
         return _invalid(request, form, back)
+    starts = None
+    if form.cleaned_data.get("key") == "dues.monthly_cents":
+        # D149: the new amount starts next month unless the board picks this
+        # month (or none is in effect yet).
+        starts = _dues_starts(request.POST.get("starts", ""))
     big = _big_dues_change(form.cleaned_data)
     if big and request.POST.get("confirm") != "yes":
         # Dues changing by more than a quarter is asked about first (UX review).
         return render(
             request,
             "community/settings_confirm.html",
-            {"change": big, "post": form.cleaned_data, "typed": request.POST.get("value", "")},
+            {
+                "change": big,
+                "post": form.cleaned_data,
+                "typed": request.POST.get("value", ""),
+                "starts": starts,
+                "starts_value": request.POST.get("starts", ""),
+            },
         )
     try:
-        services.set_rule(actor=request.user, request=request, **form.cleaned_data)
+        services.set_rule(
+            actor=request.user, request=request, effective_month=starts, **form.cleaned_data
+        )
     except CommunityError as exc:
         return _failed(request, exc, back)
     saved = "Rule saved."
     if spec is not None and spec.kind == "cents" and form.cleaned_data["value"]:
         unit = f" {MONEY_UNITS[spec.key]}" if spec.key in MONEY_UNITS else ""
         saved = f"Saved: {spec.shown_label} = {_money(form.cleaned_data['value'])}{unit}."
+        if starts is not None:
+            saved = saved[:-1] + f", from {starts:%B %Y}."
     return _done(request, saved, back + f"#rule-{spec.key}" if spec else back)
 
 
@@ -730,6 +809,59 @@ def community_rule_save(request):
 MONEY_UNITS = {"dues.monthly_cents": "per month"}
 # Ask before dues change by more than this share of the current amount.
 DUES_CONFIRM_RATIO = 0.25
+
+
+def _dues_starts(choice: str):
+    """The month a typed monthly {term} starts (D149): "this" or "next";
+    blank is the default (next month, or this month when none is in effect)."""
+    from ledger.services import dues_default_effective
+
+    today = timezone.localdate().replace(day=1)
+    if choice == "this":
+        return today
+    if choice == "next":
+        return (today + datetime.timedelta(days=32)).replace(day=1)
+    return dues_default_effective()
+
+
+def _dues_panel() -> dict:
+    """Community settings, monthly {term} row (D149): the amount in effect
+    and the changes scheduled, each with Cancel."""
+    from ledger.dues import scheduled
+    from ledger.services import dues_current_with_citation, dues_default_effective
+
+    amount, citation = dues_current_with_citation()
+    today = timezone.localdate().replace(day=1)
+    return {
+        "current": amount,
+        "citation": citation,
+        "scheduled": [r for r in scheduled() if r["applies"]],
+        "this_month": today,
+        "next_month": (today + datetime.timedelta(days=32)).replace(day=1),
+        "default_next": dues_default_effective() > today,
+    }
+
+
+@login_required
+@require_POST
+def dues_schedule_cancel(request, pk):
+    """Cancel a scheduled monthly {term} amount before it starts (D149): one
+    board member with the rule-change permission, with a reason."""
+    from ledger.dues import DuesError, cancel
+    from ledger.models import AssessmentRate
+
+    policy.require(request.user, "community.manage_rules")
+    rate = get_object_or_404(AssessmentRate, pk=pk)
+    back = reverse("community_settings") + "#rule-dues.monthly_cents"
+    try:
+        cancel(rate, reason=request.POST.get("reason", ""), actor=request.user, request=request)
+    except DuesError as exc:
+        messages.error(request, str(exc))
+        return redirect(back)
+    messages.success(
+        request, f"Cancelled: {_money(str(rate.amount_cents))} from {rate.effective_month:%B %Y}."
+    )
+    return redirect(back)
 
 
 def _money(cents_text: str) -> str:
@@ -740,7 +872,6 @@ def _money(cents_text: str) -> str:
 
 def _big_dues_change(cleaned: dict) -> dict | None:
     """Old and new dues when the change is more than DUES_CONFIRM_RATIO."""
-    from community.rules import rule
 
     if cleaned.get("key") != "dues.monthly_cents" or not (cleaned.get("value") or "").strip():
         return None
@@ -748,7 +879,9 @@ def _big_dues_change(cleaned: dict) -> dict | None:
         new = int(cleaned["value"])
     except ValueError:
         return None
-    old = int(rule("dues.monthly_cents") or 0)
+    from ledger.services import dues_current_amount
+
+    old = int(dues_current_amount() or 0)  # the amount in effect today (D149)
     if old <= 0 or abs(new - old) <= old * DUES_CONFIRM_RATIO:
         return None
     return {

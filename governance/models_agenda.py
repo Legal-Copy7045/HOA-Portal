@@ -177,6 +177,11 @@ class BoardDecision(AppendOnlyModel):
     # matter (excluded from the count, noted on the record).
     eligible = models.JSONField(default=list)
     excluded = models.JSONField(default=list)
+    # Initial setup mode (D112 addendum, owner 2026-11-30): a written consent
+    # proposed in setup mode is signed only by the board members who had a
+    # portal login with a second factor then (``eligible``); this is how many
+    # were seated at that moment (0: not proposed in setup mode).
+    setup_seated = models.PositiveSmallIntegerField(default=0)
     # [{"document_id", "version", "sha256"}] as they were when it was sent.
     documents = models.JSONField(default=list)
     sent_by = models.ForeignKey(

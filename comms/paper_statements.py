@@ -1,0 +1,323 @@
+"""Paper statements (0.55, finance review M3): the periodic statement by post.
+
+Owners on the deed who get no statement email and either never sign in (no
+portal login) or chose post for official notices (D44) get their statement
+on paper, and so does an owner who asked for paper as well as the email
+(My profile, "Also mail me a paper statement"); who exactly is decided in
+``community.services.statement_by_post``. Never both unless asked.
+
+How often is the rule ``statements.paper_frequency`` (off, monthly or
+quarterly); ``statements.paper_only_due_or_activity`` limits a batch to
+homes with an amount due or activity on their account in the period. When a
+period's batch is due, My items says so (once the period's first monthly
+charge is posted, so the statement shows it); the board or manager prepares
+it on Paper mail. It is an ordinary append-only ``Mailing`` (kind
+"statement", one letter per home and postal address, so the paper mail log
+records each home), printed on demand as one PDF: a cover list of every
+letter, then each home's statement (the same statement as the email's PDF,
+with the letterhead and the How to pay block with the mailing address and
+the tear-off slip), never stored. Envelopes and labels come from the same
+mailing; marking it mailed closes it. One batch per period, unless the
+earlier one was marked not sent.
+
+Board and manager only (``mail.print``). Audit events carry counts only.
+"""
+
+from __future__ import annotations
+
+import datetime
+
+from django.db import transaction
+from django.utils import timezone
+
+from audit.services import record_event
+from comms.models import Mailing, MailingAudience, MailingEvent, MailingEventKind, MailingKind
+from comms.papermail import PaperMailError
+from core import pdf
+from core.locks import lock
+from core.money import format_cents
+from core.policy import require
+from core.scoping import system_access
+
+OFF, MONTHLY, QUARTERLY = "off", "monthly", "quarterly"
+BODY = (
+    "Your account statement is enclosed. It shows the amount due, how to pay and your "
+    "account's recent activity. Please send the slip at its foot with a check."
+)
+
+
+def frequency() -> str:
+    from community.rules import rule
+
+    value = (rule("statements.paper_frequency") or OFF).strip()
+    return value if value in (MONTHLY, QUARTERLY) else OFF
+
+
+def only_due_or_activity() -> bool:
+    from community.rules import rule
+
+    value = rule("statements.paper_only_due_or_activity")
+    return True if value is None else bool(value)
+
+
+def _month_end(year: int, month: int) -> datetime.date:
+    nxt = datetime.date(year + (month == 12), month % 12 + 1, 1)
+    return nxt - datetime.timedelta(days=1)
+
+
+def period_for(on: datetime.date, freq: str) -> dict | None:
+    """The statement period containing ``on``: key ("2026-11" or "2026-Q4"),
+    first and last day and a label. None when paper statements are off."""
+    if freq == MONTHLY:
+        start = on.replace(day=1)
+        return {
+            "key": f"{on.year:04d}-{on.month:02d}",
+            "start": start,
+            "end": _month_end(on.year, on.month),
+            "label": f"{start:%B %Y}",
+        }
+    if freq == QUARTERLY:
+        q = (on.month - 1) // 3
+        start = datetime.date(on.year, 3 * q + 1, 1)
+        end = _month_end(on.year, 3 * q + 3)
+        return {
+            "key": f"{on.year:04d}-Q{q + 1}",
+            "start": start,
+            "end": end,
+            "label": f"{start:%B} to {end:%B %Y}",
+        }
+    return None
+
+
+def label_of(key: str) -> str:
+    """ "2026-11" -> "November 2026"; "2026-Q4" -> "October to December 2026"."""
+    try:
+        year, rest = key.split("-")
+        if rest.startswith("Q"):
+            month = 3 * (int(rest[1:]) - 1) + 1
+            return period_for(datetime.date(int(year), month, 1), QUARTERLY)["label"]
+        return period_for(datetime.date(int(year), int(rest), 1), MONTHLY)["label"]
+    except (ValueError, TypeError, KeyError):
+        return key
+
+
+def current(on: datetime.date | None = None) -> dict | None:
+    return period_for(on or timezone.localdate(), frequency())
+
+
+def batch_for(key: str) -> Mailing | None:
+    """This period's batch, unless it was marked not sent."""
+    with system_access("paper statement batches"):
+        discarded = MailingEvent.objects.filter(kind=MailingEventKind.DISCARDED).values(
+            "mailing_id"
+        )
+        return (
+            Mailing.objects.filter(kind=MailingKind.STATEMENT, statement_period=key)
+            .exclude(pk__in=discarded)
+            .order_by("-created_at")
+            .first()
+        )
+
+
+def recipients(period: dict) -> list[dict]:
+    """The letters this period's batch would hold now: one per home and
+    postal address (``community.services.paper_statement_groups``), only
+    homes with an amount due or activity since the period began when the
+    rule says so. Internal: the caller checks ``mail.print``."""
+    from community.services import paper_statement_groups
+    from ledger.services import homes_due_or_active
+
+    groups = paper_statement_groups()
+    if groups and only_due_or_activity():
+        keep = homes_due_or_active({g["lot"].pk for g in groups}, period["start"])
+        groups = [g for g in groups if g["lot"].pk in keep]
+    return groups
+
+
+def ready(period: dict) -> bool:
+    """The period's first monthly charge is posted (or there is none)."""
+    from ledger.services import month_charge_posted
+
+    return month_charge_posted(period["start"].year, period["start"].month)
+
+
+def status(on: datetime.date | None = None) -> dict | None:
+    """For the Paper mail page: this period, its batch if prepared, whether
+    the month's charge is posted, and how many letters a batch would hold.
+    None when paper statements are off."""
+    period = current(on)
+    if period is None:
+        return None
+    batch = batch_for(period["key"])
+    letters = None if batch else len(recipients(period))
+    return {**period, "batch": batch, "ready": ready(period), "letters": letters}
+
+
+def due_item(on: datetime.date | None = None) -> dict | None:
+    """For My items (board and manager): this period's batch is not
+    prepared yet, the charge is posted and some owner gets paper."""
+    from community.services import paper_statement_groups
+
+    period = current(on)
+    if period is None or batch_for(period["key"]) is not None or not ready(period):
+        return None
+    if not paper_statement_groups():
+        return None
+    return period
+
+
+def prepare(*, actor, request=None, on: datetime.date | None = None) -> Mailing:
+    """Record this period's batch (append-only) with who it goes to now."""
+    require(actor, "mail.print")
+    from community.notices import CONSENT_VERSION
+
+    period = current(on)
+    if period is None:
+        raise PaperMailError("Paper statements are off (Community settings, Notices).")
+    with transaction.atomic():
+        # One batch per period: serialise on the period without a row lock.
+        lock("comms_mailing_statement", period["key"])
+        if batch_for(period["key"]) is not None:
+            raise PaperMailError(f"The statements for {period['label']} are already prepared.")
+        groups = recipients(period)
+        if not groups:
+            raise PaperMailError(
+                f"No home gets a paper statement for {period['label']}: no owner who gets "
+                "paper has an amount due or activity in the period."
+                if only_due_or_activity()
+                else f"No home gets a paper statement for {period['label']}."
+            )
+        mailing = Mailing.objects.create(
+            kind=MailingKind.STATEMENT,
+            subject=f"Statements for {period['label']}",
+            body=BODY,
+            audience=MailingAudience.PAPER,
+            statement_period=period["key"],
+            groups=[{"lot": g["lot"].pk, "people": list(g["people"])} for g in groups],
+            homes_count=len({g["lot"].pk for g in groups}),
+            letters_count=len(groups),
+            consent_version=CONSENT_VERSION,
+            letter_date=timezone.localdate(),
+            created_by=actor,
+        )
+        record_event(
+            "mailing.created",
+            actor=actor,
+            request=request,
+            target=mailing,
+            metadata={
+                "kind": mailing.kind,
+                "audience": mailing.audience,
+                "letters": mailing.letters_count,
+                "homes": mailing.homes_count,
+                "consent_version": mailing.consent_version,
+            },
+        )
+    return mailing
+
+
+# --- The printable batch --------------------------------------------------------------
+
+_COVER = "{:>3}  {:<26}{:<30}{:>14}"
+BLANK = "This page is left blank so the next statement starts on a front side."
+
+
+def _one_line(text: str) -> str:
+    return ", ".join(" ".join(line.split()) for line in (text or "").splitlines() if line.strip())
+
+
+def batch_pdf(mailing: Mailing, *, duplex: bool, first_only: bool = False) -> tuple[bytes, int]:
+    """(PDF, pages): a cover list, then one statement per letter, each on a
+    new sheet (with ``duplex``, a blank back after an odd page count)."""
+    from comms.papermail import _letters
+    from ledger.services import paper_statement_paragraphs
+
+    letters = _letters(mailing)
+    if first_only:
+        letters = letters[:1]
+    statements = []
+    for letter in letters:
+        paras, amount = paper_statement_paragraphs(
+            letter["lot"], names=letter["owner_names"], address=letter["address"]
+        )
+        statements.append((letter, paras, amount))
+    cover: list = [
+        ("title", mailing.subject),
+        (
+            "normal",
+            f"Prepared {mailing.letter_date:%B} {mailing.letter_date.day}, "
+            f"{mailing.letter_date.year}: {len(statements)} statement"
+            f"{'s' if len(statements) != 1 else ''} to {len({s[0]['lot'].pk for s in statements})}"
+            " home(s).",
+        ),
+        (
+            "note",
+            "Fold each statement into a #10 envelope with its envelope or label from Paper mail "
+            "(the address is on each statement too), mail them, then mark this batch as mailed "
+            "on Paper mail. This cover list stays with the association; do not mail it.",
+        ),
+        ("gap", ""),
+        ("rowhead", _COVER.format("#", "Home", "Owners", "Amount due")),
+    ]
+    for n, (letter, _paras, amount) in enumerate(statements, start=1):
+        cover.append(
+            (
+                "row",
+                _COVER.format(
+                    n,
+                    _one_line(letter["lot"].street_address)[:25],
+                    letter["owner_names"][:29],
+                    format_cents(max(amount, 0)),
+                ),
+            )
+        )
+        cover.append(("row", f"{'':<5}Mail to: {_one_line(letter['address'])[:80]}"))
+    if not statements:
+        cover.append(("row", f"{'':<5}No statements in this batch."))
+    out = list(cover)
+
+    def pad(part: list) -> None:
+        if duplex and pdf.page_count(part, margin=_margin()) % 2:
+            out.extend([("pagebreak", ""), ("note", BLANK)])
+
+    pad(cover)
+    for _letter, paras, _amount in statements:
+        out.append(("pagebreak", ""))
+        out.extend(paras)
+        pad(paras)
+    data = pdf.render(out, title=f"Paper mail {mailing.pk}", margin=_margin())
+    return data, pdf.page_count(out, margin=_margin())
+
+
+def _margin() -> float:
+    from ledger.letters import STATEMENT_MARGIN
+
+    return STATEMENT_MARGIN
+
+
+# --- The paper mail log per home ------------------------------------------------------
+
+
+def for_lot(lot_id: int, limit: int = 12) -> list[dict]:
+    """The paper statement batches that included this home, newest first,
+    with when each was mailed (or not sent). For the board's home account
+    page; the caller checks the reader may see that home's account."""
+    with system_access("paper statements for a home"):
+        mailings = list(
+            Mailing.objects.filter(
+                kind=MailingKind.STATEMENT, groups__contains=[{"lot": int(lot_id)}]
+            ).order_by("-created_at")[:limit]
+        )
+        events = {
+            e.mailing_id: e
+            for e in MailingEvent.objects.filter(mailing__in=[m.pk for m in mailings])
+        }
+    return [
+        {
+            "mailing": m,
+            "label": label_of(m.statement_period),
+            "prepared_on": timezone.localdate(m.created_at),
+            "event": events.get(m.pk),
+        }
+        for m in mailings
+    ]

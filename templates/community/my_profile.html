@@ -125,6 +125,8 @@
             <div class="help" id="id_board_email_mode_help">{{ form.board_email_mode.help_text }}</div>{% endif %}
             <label class="choice" for="{{ form.statement_emails.auto_id }}">{{ form.statement_emails }} {{ form.statement_emails.label }}</label>
             <div class="help" id="id_statement_emails_help">{{ form.statement_emails.help_text }}</div>
+            {% if form.statement_paper %}<label class="choice" for="{{ form.statement_paper.auto_id }}">{{ form.statement_paper }} {{ form.statement_paper.label }}</label>
+            <div class="help" id="id_statement_paper_help">{{ form.statement_paper.help_text }}</div>{% endif %}
           </fieldset>
           <div class="form-actions"><button type="submit">Save choices</button></div>
         </form>

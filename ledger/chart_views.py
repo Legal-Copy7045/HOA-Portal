@@ -22,6 +22,11 @@ from ledger.books.models import Fund
 from ledger.models_chart import ChartAccount
 
 
+def _kind_rank(kind: str) -> int:
+    order = list(chart.KIND_ORDER)
+    return order.index(kind) if kind in order else len(order)
+
+
 def _suggest(number: str | None) -> str:
     """A free number near the one wanted: the next hundred, then the next ten,
     then the next one (5300 taken -> 5400)."""
@@ -67,6 +72,16 @@ def chart_of_accounts(request):
                     request=request,
                 )
                 messages.success(request, f"{account.label} added.")
+            elif action == "group":
+                added, placed = chart.group(actor=user, request=request)
+                if added or placed:
+                    messages.success(
+                        request,
+                        f"Grouped: {added} heading{'s' if added != 1 else ''} added, "
+                        f"{placed} account{'s' if placed != 1 else ''} placed under one.",
+                    )
+                else:
+                    messages.success(request, "Every account is already under a heading.")
             else:
                 account = get_object_or_404(ChartAccount, pk=request.POST.get("account") or 0)
                 if action == "update":
@@ -89,6 +104,15 @@ def chart_of_accounts(request):
                         )
                     else:
                         messages.success(request, f"{account.label} saved.")
+                elif action == "merge":
+                    into = get_object_or_404(ChartAccount, pk=request.POST.get("into") or 0)
+                    before = account.label
+                    chart.merge(account, into, actor=user, request=request)
+                    messages.success(
+                        request,
+                        f"{before} is merged into {into.label}: its postings, categories and "
+                        "historic mapping now report there.",
+                    )
                 elif action == "retire":
                     chart.retire(account, actor=user, request=request)
                     messages.success(
@@ -116,32 +140,47 @@ def chart_of_accounts(request):
     }
     index = chart._index()
     with_line = {a.pk for label, a in index.items() if label in expense_labels}
+    can_manage = policy.can(user, "books.manage")
     rows = []
+    previous_kind = None
     for account, depth in chart.tree():
         rows.append(
             {
                 "a": account,
                 "depth": depth,
+                "section": chart.KINDS[account.kind]
+                if depth == 0 and account.active and account.kind != previous_kind
+                else "",
                 "depth_class": min(depth, 4),
                 "uses": uses.get(account.pk, []),
                 "expense_line": account.pk in with_line,
+                "merge_into": chart.merge_choices(account)
+                if account.active and can_manage and not account.fixed
+                else [],
             }
         )
+        if depth == 0 and account.active:
+            previous_kind = account.kind
     needs = chart.needs_number()
     for n in needs:
         n["suggest"] = _suggest(n["wanted"])
+        n["merge_into"] = chart.merge_choices(n["account"]) if can_manage else []
     accounts = [r["a"] for r in rows]
     return render(
         request,
         "ledger/chart_of_accounts.html",
         {
-            "active_rows": [r for r in rows if r["a"].active],
+            # WT-020: grouped by type on the page (one folded group each), in
+            # the type order and, within a type, the chart's own tree order.
+            "active_rows": sorted(
+                (r for r in rows if r["a"].active), key=lambda r: _kind_rank(r["a"].kind)
+            ),
             "retired_rows": [r for r in rows if not r["a"].active],
             "needs": needs,
             "kind_pairs": [(k, chart.KINDS[k]) for k in chart.KIND_ORDER],
             "funds": Fund.choices,
             "parents": [a for a in accounts if a.active],
-            "can_manage": policy.can(user, "books.manage"),
+            "can_manage": can_manage,
         },
     )
 

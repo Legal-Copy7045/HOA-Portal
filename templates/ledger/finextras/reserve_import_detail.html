@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Reserve study import · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "finance_overview" %}<a href="{% url 'reserve_plan' %}">Reserve plan</a> / <a href="{% url 'reserve_import' %}">Import a reserve study</a> / Preview</nav>
+  <div class="page-head"><div><h1>Reserve study import</h1>
+    <p class="subtitle">{{ study.study_name }} · {{ study.rows|length }} components · uploaded by {{ study.uploaded_by }} on {{ study.uploaded_at|date:"M j, Y" }}</p></div></div>
+  {% if decision %}<p data-testid="import-decision">{{ decision.get_outcome_display }} by {{ decision.decided_by }} on {{ decision.decided_at|date:"M j, Y" }}{% if decision.outcome == "applied" %}: {{ decision.added }} added, {{ decision.changed }} changed{% endif %}.</p>
+  {% else %}
+  <section class="card" data-testid="import-add"><h2>To add ({{ diff.add|length }})</h2>{% if diff.add %}<div class="table-wrap"><table class="stack-sm"><thead><tr><th>Component</th><th class="num">Cost</th><th class="num">Life</th><th>Years left / last replaced</th></tr></thead><tbody>{% for r in diff.add %}<tr><td class="cell-title">{{ r.name }}</td><td class="num" data-label="Cost">{{ r.replacement_cost_cents|cents }}</td><td class="num" data-label="Life">{{ r.useful_life_years }}</td><td data-label="Years left">{% if r.remaining_life_years is not None %}{{ r.remaining_life_years }}{% else %}-{% endif %} / {{ r.last_replaced_year|default:"-" }}</td></tr>{% endfor %}</tbody></table></div>{% else %}<p class="muted">None.</p>{% endif %}</section>
+  <section class="card" data-testid="import-change"><h2>To change ({{ diff.change|length }})</h2>{% if diff.change %}<ul class="list">{% for c, row, changes in diff.change %}<li><span class="grow"><strong>{{ c.name }}</strong>{% for label, old, new in changes %}<br><span class="small">{{ label }}: {{ old }} → <strong>{{ new }}</strong></span>{% endfor %}</span></li>{% endfor %}</ul>{% else %}<p class="muted">None.</p>{% endif %}</section>
+  {% if diff.same %}<p class="small muted">Unchanged: {% for c in diff.same %}{{ c.name }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
+  {% if diff.not_in_study %}<p class="small" data-testid="import-not-in-study">In the plan but not in the study (left as they are; archive them on the plan if the study dropped them): {% for c in diff.not_in_study %}{{ c.name }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
+  <form method="post" class="wf-actions">{% csrf_token %}{% if can_apply and not diff.empty %}<button type="submit" name="do" value="apply" data-confirm="Apply these changes to the reserve plan?">Apply to the reserve plan</button>{% endif %}<button type="submit" name="do" value="discard" class="secondary">Discard</button></form>
+  {% if not can_apply %}<p class="small muted">A board member applies the import.</p>{% endif %}
+  {% endif %}
+{% endblock %}

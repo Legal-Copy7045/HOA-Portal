@@ -32,6 +32,7 @@ from django.utils import timezone
 
 from audit.services import record_event
 from comms.models import (
+    CaseLetterCopy,
     ImbSerial,
     Mailing,
     MailingAudience,
@@ -326,6 +327,25 @@ def preview(
     return {"groups": groups, "counts": counts(groups), "first": first}
 
 
+def preview_pdf(
+    *, actor, defaults: dict, subject: str, body: str, everyone: bool, lot_id: int | None
+) -> tuple[bytes, int]:
+    """(PDF, pages) of the letters as they would print, for review before the
+    mailing is prepared (owner 2026-11-30): nothing is recorded, no barcodes
+    are given out. Board and manager."""
+    require(actor, "mail.print")
+    subject, body = _clean(subject, body)
+    groups = who_gets_paper(everyone=everyone, lot_id=lot_id)
+    if not groups:
+        raise PaperMailError("Nobody to write to: no owner here gets paper.")
+    draft = _unsaved(defaults, subject, body, everyone, lot_id, groups)
+    conf, profile = settings(), _profile()
+    pages: list = []
+    for letter in _letters(draft):
+        pages += _letter_pages(draft, letter, conf, profile, None)
+    return pdf.render_placed(pages, title="Paper mail preview"), max(len(pages), 1)
+
+
 def _unsaved(defaults, subject, body, everyone, lot_id, groups) -> Mailing:
     from community.notices import CONSENT_VERSION
 
@@ -394,15 +414,20 @@ def prepare_case_copy(letter, *, actor, request=None) -> Mailing:
     if case.state in ("closed", "referred"):
         raise PaperMailError("This case is closed or referred.")
     defaults = source_defaults(template=letter.kind)
-    return create_mailing(
-        actor=actor,
-        defaults=defaults,
-        subject=defaults["subject"],
-        body=defaults["body"],
-        everyone=True,
-        lot_id=case.lot_id,
-        request=request,
-    )
+    with transaction.atomic():
+        mailing = create_mailing(
+            actor=actor,
+            defaults=defaults,
+            subject=defaults["subject"],
+            body=defaults["body"],
+            everyone=True,
+            lot_id=case.lot_id,
+            request=request,
+        )
+        # Which case letter this copy carries (D155: its mailing cost
+        # can then follow the case).
+        CaseLetterCopy.objects.create(letter=letter, mailing=mailing)
+    return mailing
 
 
 def closing_event(mailing: Mailing) -> MailingEvent | None:
@@ -411,10 +436,29 @@ def closing_event(mailing: Mailing) -> MailingEvent | None:
 
 
 def record_mailed(
-    mailing: Mailing, *, actor, mailed_on: datetime.date | None = None, discard=False, request=None
+    mailing: Mailing,
+    *,
+    actor,
+    mailed_on: datetime.date | None = None,
+    discard=False,
+    request=None,
+    by_service: bool = False,
 ) -> MailingEvent:
-    """Mailed on a date (not in the future), or not sent: once, append-only."""
+    """Mailed on a date (not in the future), or not sent: once, append-only.
+    A mailing sent through the print-and-mail service is closed by the
+    service's own record (``by_service``), never by hand: DocuPost letters are
+    still on their way to being accepted when the person clicks Send."""
     require(actor, "mail.print")
+    if not by_service:
+        from comms.models import ProviderMailing
+
+        with system_access("service mailing"):
+            sent = ProviderMailing.objects.filter(mailing=mailing).exists()
+        if sent:
+            raise PaperMailError(
+                "This mailing was sent through the print-and-mail service; it is marked when "
+                "the service reports it."
+            )
     if not discard:
         if mailed_on is None:
             raise PaperMailError("Enter the date it was mailed.")
@@ -695,6 +739,11 @@ def letters_pdf(mailing: Mailing, *, duplex: bool, first_only: bool = False) -> 
     """(PDF, pages): one letter per recipient group, each starting on a new
     sheet; with ``duplex``, a blank back page after any letter with an odd
     number of pages, so every letter starts on a front side."""
+    if mailing.kind == MailingKind.STATEMENT:
+        # Paper statements (0.55): a cover list and each home's statement.
+        from comms import paper_statements
+
+        return paper_statements.batch_pdf(mailing, duplex=duplex, first_only=first_only)
     conf, profile = settings(), _profile()
     letters = _letters(mailing)
     if first_only:
@@ -707,6 +756,31 @@ def letters_pdf(mailing: Mailing, *, duplex: bool, first_only: bool = False) -> 
         if duplex and len(own) % 2:
             pages.append([])
     return pdf.render_placed(pages, title=f"Paper mail {mailing.pk}"), max(len(pages), 1)
+
+
+def one_letter_pdf(mailing: Mailing, letter: dict) -> tuple[bytes, int]:
+    """(PDF, pages) of one letter alone, without the tracking barcode: what
+    the print-and-mail service prints (it adds its own address page and
+    barcode)."""
+    conf, profile = settings(), _profile()
+    pages = _letter_pages(mailing, letter, conf, profile, None)
+    return pdf.render_placed(pages, title=f"Paper mail {mailing.pk}"), max(len(pages), 1)
+
+
+def letters(mailing: Mailing) -> list[dict]:
+    """The mailing's letters as they would print now (for the service)."""
+    return _letters(mailing)
+
+
+def return_lines() -> tuple[str, list[str]]:
+    """(the association's name, its return address lines)."""
+    profile = _profile()
+    return profile.legal_name, _return_lines(profile)
+
+
+def certified(mailing: Mailing) -> bool:
+    """Is this mailing's wording sent certified and regular mail?"""
+    return mailing.kind == MailingKind.TEMPLATE and _certified(mailing.template_kind)
 
 
 ENV_W, ENV_H = 9.5 * IN, 4.125 * IN

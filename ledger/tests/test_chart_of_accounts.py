@@ -15,6 +15,7 @@ import datetime
 
 import pytest
 import time_machine
+from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.urls import reverse
 
@@ -215,10 +216,12 @@ def test_numbers_follow_the_type(w):
 
 def test_parents_nest_and_cannot_loop(w):
     board = w["board"]
-    top = chart.add(number="5000", name="Operating expenses", kind="expense", actor=board)
+    chart.sync()
+    top = _number("5000")  # a new install's standard heading
     admin = chart.add(number="5500", name="Administration", kind="expense", parent=top, actor=board)
     postage = chart.add(number="5510", name="Postage", kind="expense", parent=admin, actor=board)
-    assert chart.descendant_ids(top) == {top.pk, admin.pk, postage.pk}
+    assert {top.pk, admin.pk, postage.pk} <= chart.descendant_ids(top)
+    assert chart.descendant_ids(admin) == {admin.pk, postage.pk}
     depth = {a.number: d for a, d in chart.tree()}
     assert (depth["5000"], depth["5500"], depth["5510"]) == (0, 1, 2)
     with pytest.raises(chart.ChartError, match="under itself"):
@@ -450,7 +453,7 @@ def test_general_ledger_running_balance_filters_and_totals(w):
     fees = next(b for b in later["blocks"] if b.number == "6100")
     assert (fees.opening, [r.balance for r in fees.rows]) == (1500, [4000])
     # The account and its children.
-    top = chart.add(number="6000", name="Bank and finance costs", kind="expense", actor=board)
+    top = _number("6000")  # the standard heading
     chart.update(_number("6100"), number="6100", name="Bank fees", parent=top, actor=board)
     only = general_ledger.build(
         start=datetime.date(2026, 10, 1),
@@ -677,3 +680,177 @@ def test_general_ledger_csv_text_cells_never_run_as_formulas():
 def test_general_ledger_refuses_a_non_number_account(client, w):
     client.force_login(w["board"])
     assert client.get(reverse("general_ledger"), {"account": "abc"}).status_code == 404
+
+
+# --- Merging an account into another, and the standard headings (D152) ---------------
+
+
+def _code_insurance(w, cents):
+    coding.save_rule(
+        name="INSURANCE CO",
+        contains="INSURANCE CO",
+        sign=LineSign.OUT,
+        category=GLCategory.objects.get(key="old_insurance"),
+        actor=w["board"],
+        apply_now=False,
+    )
+    _bank(w["op"], datetime.date(2026, 10, 9), -cents, "INSURANCE CO PREMIUM")
+    coding.apply_rules()
+
+
+def _owners_case(w):
+    """The owner's case: an account found in the books with a number another
+    account already has (here a category written before the chart, "6100
+    Insurance claims", while 6100 is Bank fees) needs a number; the board
+    would rather fold it into its own insurance account, 5450."""
+    chart.sync()
+    GLCategory.objects.create(
+        key="old_insurance", name="Insurance (old)", account="6100 Insurance claims", kind="expense"
+    )
+    chart.sync()
+    source = ChartAccount.objects.get(found_as="6100 Insurance claims")
+    target = chart.add(
+        number="5450",
+        name="Property insurance",
+        kind="expense",
+        for_expenses=True,
+        actor=w["board"],
+    )
+    return source, target
+
+
+def test_merge_moves_every_place_and_its_history(w):
+    source, target = _owners_case(w)
+    _code_insurance(w, 120000)
+    assert [n["account"].pk for n in chart.needs_number()] == [source.pk]
+    chart.merge(source, target, actor=w["board"])
+    source.refresh_from_db()
+    assert source.merged_into_id == target.pk and not source.active
+    assert chart.needs_number() == []
+    assert GLCategory.objects.get(key="old_insurance").account == "5450 Property insurance"
+    assert chart.resolve("6100 Insurance claims").pk == target.pk
+    # The lines coded before the merge report under the account merged into.
+    built = general_ledger.build(
+        start=datetime.date(2026, 10, 1), end=datetime.date(2026, 10, 31), basis="accrual"
+    )
+    block = next(b for b in built["blocks"] if b.number == "5450")
+    assert block.debit == 120000
+    assert not any(b.label == "6100 Insurance claims" for b in built["blocks"])
+    # Nothing is offered under the old account any more.
+    assert source.pk not in {a.pk for a in chart.choices("expense")}
+    event = AuditEvent.objects.get(action="chart.account_merged")
+    assert event.metadata["into_number"] == "5450" and event.metadata["account_id"] == source.pk
+    with pytest.raises(chart.ChartError, match="merged into"):
+        chart.reactivate(source, actor=w["board"])
+
+
+def test_merge_takes_or_switches_off_the_expense_line(w):
+    board = w["board"]
+    chart.sync()
+    roof = chart.add(
+        number="5710", name="Roof repairs", kind="expense", for_expenses=True, actor=board
+    )
+    repairs = chart.add(number="5720", name="Repairs", kind="expense", actor=board)
+    # The target has no expense line: the source's becomes its line.
+    chart.merge(roof, repairs, actor=board)
+    line = ExpenseCategory.objects.get(code="5720")
+    assert (line.name, line.active) == ("Repairs", True)
+    # Both have one: the source's is switched off, its invoices keep it.
+    paint = chart.add(number="5730", name="Paint", kind="expense", for_expenses=True, actor=board)
+    chart.merge(paint, repairs, actor=board)
+    assert not ExpenseCategory.objects.get(code="5730").active
+    assert ExpenseCategory.objects.get(code="5720").active
+    assert chart.expense_category_of(repairs).code == "5720"
+
+
+def test_merge_refusals(w):
+    board = w["board"]
+    chart.sync()
+    with pytest.raises(chart.ChartError, match="same type"):
+        chart.merge(_number("4500"), _number("6100"), actor=board)
+    other = chart.add(number="2200", name="Other payables", kind="liability", actor=board)
+    with pytest.raises(chart.ChartError, match="books' own"):
+        chart.merge(ChartAccount.objects.get(number="2100"), other, actor=board)
+    with pytest.raises(chart.ChartError, match="another account"):
+        chart.merge(other, other, actor=board)
+    for who in ("manager", "auditor", "owner"):
+        with pytest.raises(PermissionDenied):
+            chart.merge(_number("6400"), _number("6100"), actor=w[who])
+    assert not AuditEvent.objects.filter(action="chart.account_merged").exists()
+
+
+def test_merge_from_the_page_is_the_boards(w):
+    source, target = _owners_case(w)
+    post = {"action": "merge", "account": source.pk, "into": target.pk}
+    page = _client(w["board"]).get(reverse("chart_of_accounts")).content.decode()
+    assert f'data-testid="needs-merge-{source.pk}"' in page and "Merge into it" in page
+    assert _client(w["manager"]).post(reverse("chart_of_accounts"), post).status_code == 403
+    assert _client(w["owner"]).post(reverse("chart_of_accounts"), post).status_code in (403, 404)
+    assert ChartAccount.objects.get(pk=source.pk).merged_into_id is None
+    assert _client(w["board"]).post(reverse("chart_of_accounts"), post).status_code == 302
+    page = _client(w["board"]).get(reverse("chart_of_accounts")).content.decode()
+    assert "Needs a number" not in page and "merged into 5450 Property insurance" in page
+
+
+def test_the_chart_matches_a_books_default_to_the_same_name_instead_of_a_duplicate():
+    """The owner's request: the books' Insurance links to the existing
+    Insurance account rather than asking for a number."""
+    funds.ensure_default_categories()
+    ExpenseCategory.objects.create(code="5300", name="Administration")
+    ExpenseCategory.objects.create(code="5400", name="Insurance")
+    ExpenseCategory.objects.create(code="5600", name="Lawn Care")
+    ExpenseCategory.objects.create(code="5700", name="Utilities")
+    chart.sync()
+    assert chart.needs_number() == []
+    assert chart.resolve("5300 Insurance").label == "5400 Insurance"
+    assert chart.resolve("5600 Utilities").label == "5700 Utilities"
+    assert chart.canonical("5300 Insurance") == "5400 Insurance"
+
+
+def test_a_new_chart_has_the_standard_headings(w):
+    chart.sync()
+    heads = {
+        a.number: a
+        for a in ChartAccount.objects.filter(number__in=["5000", "6000", "7000", "8000"])
+    }
+    assert sorted(heads) == ["5000", "6000"]  # a heading only where an account needs one
+    for a in ChartAccount.objects.filter(kind="expense", active=True).exclude(number__in=heads):
+        assert a.parent_id == heads[a.number[0] + "000"].pk, a.label
+    page = _client(w["board"]).get(reverse("chart_of_accounts")).content.decode()
+    # One folded group per type (WT-020), headed by the type.
+    assert 'data-testid="chart-type-group"' in page and "<strong>Income</strong>" in page
+
+
+def test_grouping_adds_headings_keeps_the_boards_parents_and_is_idempotent(w):
+    board = w["board"]
+    chart.sync()
+    roof = chart.add(number="7100", name="Roof replacement", kind="expense", actor=board)
+    mine = chart.add(
+        number="5150", name="Pond pumps", kind="expense", parent=_number("6000"), actor=board
+    )
+    loose = chart.add(number="5160", name="Fountain", kind="expense", actor=board)
+    r = _client(board).post(reverse("chart_of_accounts"), {"action": "group"})
+    assert r.status_code == 302
+    roof.refresh_from_db()
+    mine.refresh_from_db()
+    loose.refresh_from_db()
+    assert roof.parent.label == "7000 Reserve expenditures"
+    assert mine.parent.number == "6000"  # the board's choice stays
+    assert loose.parent.number == "5000"
+    assert chart.group(actor=board) == (0, 0)
+    assert AuditEvent.objects.filter(action="chart.grouped").count() == 2
+    assert (
+        _client(w["manager"]).post(reverse("chart_of_accounts"), {"action": "group"}).status_code
+        == 403
+    )
+
+
+def test_the_demo_and_simulation_expense_lines_need_no_number():
+    from community.management.commands.seed_demo_operations import DEMO_EXPENSE_LINES
+    from regression.simulation.scenario.setup import CATEGORIES
+
+    funds.ensure_default_categories()
+    for code, name in (*DEMO_EXPENSE_LINES, *CATEGORIES):
+        ExpenseCategory.objects.get_or_create(code=code, defaults={"name": name})
+    chart.sync()
+    assert chart.needs_number() == []

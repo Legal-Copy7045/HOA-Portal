@@ -9,6 +9,7 @@ Stripe and SimpleFIN, the provider account or host the key belongs to (the pin).
 from __future__ import annotations
 
 import base64
+import functools
 import ipaddress
 import logging
 import re
@@ -18,7 +19,7 @@ from dataclasses import dataclass
 from django.conf import settings
 from django.views.decorators.debug import sensitive_variables
 
-from core import credentials
+from core import credentials, environment
 
 logger = logging.getLogger(__name__)
 
@@ -213,6 +214,20 @@ def validate(service_key: str, values: dict, *, merged: dict) -> list[str]:
             problems.append(f"{f.label} is too long.")
         if isinstance(v, str) and ("\n" in v or "\r" in v) and typed:
             problems.append(f"{f.label} may not contain a line break.")
+    docupost_token = values.get("DOCUPOST_API_TOKEN")
+    if docupost_token:
+        from comms.docupost import TOKEN_RE as DOCUPOST_TOKEN_RE
+
+        if not DOCUPOST_TOKEN_RE.match(docupost_token):
+            problems.append("That is not a DocuPost API token (letters, digits and - _ . only).")
+    postgrid_key = values.get("POSTGRID_API_KEY")
+    if postgrid_key:
+        from comms.postgrid import KEY_RE as POSTGRID_KEY_RE
+
+        if not POSTGRID_KEY_RE.match(postgrid_key):
+            problems.append("That is not a PostGrid API key (test_sk_... or live_sk_...).")
+        elif postgrid_key.startswith("live_") and environment.mail_live_refused():
+            problems.append(environment.LIVE_MAIL_REFUSED)
     key = values.get("SMTP2GO_API_KEY")
     if key:
         from comms.smtp2go import KEY_RE
@@ -237,13 +252,32 @@ def validate(service_key: str, values: dict, *, merged: dict) -> list[str]:
             )
         elif not re.match(r"^rk_(test|live)_[A-Za-z0-9]{10,}$", stripe):
             problems.append("That is not a Stripe restricted key (rk_...).")
+        elif stripe.startswith("rk_live_") and environment.stripe_live_refused():
+            problems.append(environment.LIVE_STRIPE_REFUSED)
         elif stripe.startswith("rk_live_") and settings.DEPLOYMENT_STAGE != "production":
             problems.append("This is not the production portal: use a test key (rk_test_...).")
-        elif stripe.startswith("rk_test_") and settings.DEPLOYMENT_STAGE == "production":
+        elif (
+            stripe.startswith("rk_test_")
+            and settings.DEPLOYMENT_STAGE == "production"
+            and not environment.is_test()
+        ):
             problems.append("Test keys are refused in production.")
-    sfin = values.get("SIMPLEFIN_ACCESS_URL")
-    if sfin:
-        problems += _simplefin_format(sfin)
+    for entry, (provider, name) in credentials.BANK_FEED_CREDENTIALS.items():
+        typed = values.get(name)
+        if not typed or entry != service_key:
+            continue
+        if provider == "simplefin":
+            problems += _simplefin_format(typed)
+            from ledger.bankfeeds import simplefin
+
+            # The test box (D132): only the SimpleFIN demo bridge.
+            if not environment.bank_environment_allowed(simplefin.host_of(typed)):
+                problems.append(environment.LIVE_BANK_REFUSED)
+        else:
+            problems += _stripe_fa_format(typed)
+            # The test box (D132): Stripe test keys only, financial accounts too.
+            if environment.stripe_live_refused() and "_live_" in typed:
+                problems.append(environment.LIVE_STRIPE_REFUSED)
     problems += _d136_problems(service_key, values, merged)
     model = values.get("GEMINI_MODEL")
     if model:
@@ -273,6 +307,19 @@ def _simplefin_format(value: str) -> list[str]:
     return []
 
 
+@sensitive_variables("value")
+def _stripe_fa_format(value: str) -> list[str]:
+    """A Stripe financial account key (D148): a restricted key, in the mode
+    this server allows (test keys off production, live keys in production
+    and never in setup mode)."""
+    from ledger.bankfeeds import stripe_fa
+
+    code = stripe_fa.key_problem(value)
+    if code == "live_in_setup_mode":
+        return []  # refused on save by setup_mode, with its own words
+    return [stripe_fa.WORDS[code]] if code else []
+
+
 def pem_upload_b64(upload, *, max_bytes: int = 20_000) -> str:
     """A small uploaded PEM file as base64 (for a FILE setting).
     Read in the request, never stored as a file."""
@@ -300,6 +347,35 @@ def _smtp2go() -> TestResult:
     except smtp2go.Smtp2goError as exc:
         return failed(exc.code, f"SMTP2Go: {exc.words}.")
     return passed(f"SMTP2Go ({cfg.host}) accepted the key; no email was sent.")
+
+
+def _docupost() -> TestResult:
+    from comms import docupost
+    from core.money import format_cents
+
+    cfg = docupost.config()
+    if not cfg.configured:
+        return failed(cfg.code or "not_configured", cfg.problem)
+    try:
+        balance = docupost.check_key()
+    except docupost.DocuPostError as exc:
+        return failed(exc.code, f"DocuPost: {exc.words}.")
+    shown = "not reported" if balance is None else format_cents(balance)
+    return passed(f"DocuPost accepted the token (balance {shown}); nothing was sent.")
+
+
+def _postgrid() -> TestResult:
+    from comms import postgrid
+
+    cfg = postgrid.config()
+    if not cfg.configured:
+        return failed(cfg.code or "not_configured", cfg.problem)
+    try:
+        postgrid.check_key()
+    except postgrid.PostGridError as exc:
+        return failed(exc.code, f"PostGrid: {exc.words}.")
+    mode = "live: letters are mailed" if cfg.live else "test: nothing is mailed"
+    return passed(f"PostGrid accepted the key ({mode}); nothing was sent.")
 
 
 def _smtp() -> TestResult:
@@ -395,15 +471,25 @@ def _usps() -> TestResult:
     return passed(f"Signed in to {cfg.label}; no mail piece was looked up.")
 
 
+def _bank_feed_source(service_key: str):
+    """The bank connection holding ``service_key`` (D148), if any."""
+    from ledger.bankfeeds import connections
+
+    # Never made here: a test runs on typed values (``credentials.candidate``).
+    # Requests of the first SimpleFIN entry without a connection count as its.
+    return connections.for_credential(service_key)
+
+
 @sensitive_variables("value")
-def _simplefin() -> TestResult:
+def _simplefin(service_key: str = "simplefin") -> TestResult:
     """A Setup Token is only read (claiming it uses it up, so that happens
     on save, see ``prepare_save``); an Access URL is tried with one
-    balances-only request, counted against the day's SimpleFIN budget."""
+    balances-only request, counted against the connection's daily SimpleFIN
+    budget."""
     from ledger.bankfeeds import feed, simplefin
     from ledger.bankfeeds.models import FetchKind
 
-    value = credentials.get("SIMPLEFIN_ACCESS_URL") or ""
+    value = credentials.get(credentials.bank_feed_secret_name(service_key)) or ""
     if not value:
         return failed("not_configured", "Paste the Setup Token from SimpleFIN Bridge.")
     host = simplefin.host_of(value)
@@ -415,14 +501,17 @@ def _simplefin() -> TestResult:
             "claimed only when you save.",
             host,
         )
-    if feed.requests_left() <= 0:
+    source = _bank_feed_source(service_key)
+    if feed.requests_left(source) <= 0:
         return failed("too_many", str(simplefin.SimpleFINError("too_many")))
     try:
         snap = simplefin.fetch(value, balances_only=True)
     except simplefin.SimpleFINError as exc:
-        feed.note_request(FetchKind.TEST, ok=False, code=exc.code, http_status=exc.status)
+        feed.note_request(
+            FetchKind.TEST, source=source, ok=False, code=exc.code, http_status=exc.status
+        )
         return failed(exc.code, str(exc))
-    feed.note_request(FetchKind.TEST, ok=True, accounts=len(snap.accounts))
+    feed.note_request(FetchKind.TEST, source=source, ok=True, accounts=len(snap.accounts))
     ref = simplefin.login_ref(host, snap.accounts)
     if not ref:
         return failed(
@@ -438,31 +527,79 @@ def _simplefin() -> TestResult:
     )
 
 
+@sensitive_variables("value")
+def _stripe_fa(service_key: str) -> TestResult:
+    """A Stripe financial account key (D148): which Stripe account it is
+    (the pin) and the financial accounts it can read, balances only. Only
+    GET requests: nothing is moved, created or changed."""
+    from ledger.bankfeeds import feed, stripe_fa
+    from ledger.bankfeeds.models import FetchKind
+
+    value = credentials.get(credentials.bank_feed_secret_name(service_key)) or ""
+    code = stripe_fa.key_problem(value)
+    if code:
+        return failed(code, stripe_fa.WORDS[code])
+    source = _bank_feed_source(service_key)
+    try:
+        acct = stripe_fa.account_id(value)
+        snap = stripe_fa.fetch(value, balances_only=True)
+    except stripe_fa.StripeFAError as exc:
+        feed.note_request(
+            FetchKind.TEST, source=source, ok=False, code=exc.code, http_status=exc.status
+        )
+        return failed(exc.code, str(exc))
+    feed.note_request(FetchKind.TEST, source=source, ok=True, accounts=len(snap.accounts))
+    mode = "live" if stripe_fa.livemode_of(value) else "test mode"
+    if not snap.accounts:
+        return passed(
+            f"Stripe accepted the key ({mode}; account ending {acct[-4:]}) but lists no open "
+            "US-dollar financial account yet.",
+            stripe_fa.login_ref(acct),
+        )
+    names = ", ".join(
+        a.name + (f" ending {a.last_four}" if a.last_four else "") for a in snap.accounts[:6]
+    )
+    return passed(
+        f"Stripe accepted the key ({mode}; account ending {acct[-4:]}): "
+        f"{len(snap.accounts)} financial account(s): {names}. Nothing was moved or changed.",
+        stripe_fa.login_ref(acct),
+    )
+
+
 @sensitive_variables("values", "token", "access")
-def _simplefin_claim(values: dict) -> dict:
+def _simplefin_claim(values: dict, service_key: str = "simplefin") -> dict:
     """On save: claim the Setup Token (once) and keep only the Access URL.
     Raises CredentialError; nothing is saved when the claim fails."""
     from ledger.bankfeeds import feed, simplefin
     from ledger.bankfeeds.models import FetchKind
 
-    token = values.get("SIMPLEFIN_ACCESS_URL") or ""
+    name = credentials.bank_feed_secret_name(service_key)
+    token = values.get(name) or ""
     if not token or simplefin.looks_like_access_url(token):
         raise credentials.CredentialError("Paste a new Setup Token from SimpleFIN Bridge.")
     from core import setup_mode
 
     setup_mode.refuse_live_simplefin(token)  # before the claim, which uses the token up
+    source = _bank_feed_source(service_key)
     try:
         access = simplefin.claim(token)
     except simplefin.SimpleFINError as exc:
-        feed.note_request(FetchKind.CLAIM, ok=False, code=exc.code, http_status=exc.status)
+        feed.note_request(
+            FetchKind.CLAIM, source=source, ok=False, code=exc.code, http_status=exc.status
+        )
         raise credentials.CredentialError(f"Nothing was saved: {exc}") from None
-    feed.note_request(FetchKind.CLAIM, ok=True)
-    return {**values, "SIMPLEFIN_ACCESS_URL": access}
+    feed.note_request(FetchKind.CLAIM, source=source, ok=True)
+    return {**values, name: access}
 
 
 # Services whose typed value is exchanged for the one that is stored, on save
-# only (after the confirmation): a SimpleFIN Setup Token for its Access URL.
-PREPARE_SAVE = {"simplefin": _simplefin_claim}
+# only (after the confirmation): a SimpleFIN Setup Token for its Access URL,
+# for every SimpleFIN connection (D148).
+PREPARE_SAVE = {
+    key: functools.partial(_simplefin_claim, service_key=key)
+    for key, (provider, _name) in credentials.BANK_FEED_CREDENTIALS.items()
+    if provider == "simplefin"
+}
 
 
 @sensitive_variables("values")
@@ -476,7 +613,8 @@ def after_prepare(service_key: str, values: dict, before: TestResult) -> TestRes
         return result
     from ledger.bankfeeds import simplefin
 
-    host = simplefin.host_of(values.get("SIMPLEFIN_ACCESS_URL", "")) or before.account_ref
+    name = credentials.bank_feed_secret_name(service_key) or "SIMPLEFIN_ACCESS_URL"
+    host = simplefin.host_of(values.get(name, "")) or before.account_ref
     return failed(
         result.code,
         f"The Setup Token was claimed at {host}, but its accounts could not be read just now "
@@ -654,12 +792,16 @@ PROBE_BODY = b"connection test: no data\n"
 
 def _bucket_round_trip(client, bucket: str) -> TestResult | None:
     """List, then write, read and delete a probe outside backups/ (never
-    under the lock). None when it all worked."""
+    under the lock). None when it all worked. On the test box, inside
+    test-copies/, the only folder its key may reach (EXP-003)."""
     import uuid
 
-    key = f"connection-test/probe-{uuid.uuid4().hex}.txt"
+    from core import environment
+
+    folder = "test-copies/" if environment.is_test() else ""
+    key = f"{folder}connection-test/probe-{uuid.uuid4().hex}.txt"
     try:
-        client.list_objects_v2(Bucket=bucket, MaxKeys=1)
+        client.list_objects_v2(Bucket=bucket, MaxKeys=1, **({"Prefix": folder} if folder else {}))
     except Exception as exc:
         return failed("list", f"Listing the bucket failed ({s3_code(exc)}).")
     try:
@@ -705,9 +847,36 @@ def offsite_client():
     )
 
 
+TEST_BOX_REACH_WORDS = (
+    "This is the test box, and this key can read production's backups/ folder. Make a key "
+    "in the provider's dashboard limited to the test-copies/ folder of this bucket, and "
+    "enter that one here: the test box must never reach production's backups."
+)
+
+
+def test_box_reach_problem(client, bucket: str) -> TestResult | None:
+    """On the test box the bucket key must not reach production's backups
+    (EXP-003, 0.55.0 full check): listing backups/ has to be refused. None
+    when it is (or off the test box)."""
+    from core import environment, offsite
+
+    if not environment.is_test():
+        return None
+    try:
+        client.list_objects_v2(Bucket=bucket, Prefix=offsite.PREFIX, MaxKeys=1)
+    except Exception as exc:
+        if s3_code(exc) in _DENIED:
+            return None
+        return failed("reach", f"Could not check what the key reaches ({s3_code(exc)}).")
+    return failed("reach", TEST_BOX_REACH_WORDS)
+
+
 def _offsite_backup() -> TestResult:
     client = offsite_client()
     bucket = credentials.get("BACKUP_S3_BUCKET")
+    problem = test_box_reach_problem(client, bucket)
+    if problem:
+        return problem
     problem = _bucket_round_trip(client, bucket)
     if problem:
         return problem
@@ -909,6 +1078,25 @@ def _livepatch() -> TestResult:
     )
 
 
+def _test_box() -> TestResult:
+    from core import testcopy
+
+    box, prod = (
+        credentials.get("TEST_BOX_PUBLIC_KEY"),
+        credentials.get("PRODUCTION_COPY_PUBLIC_KEY"),
+    )
+    try:
+        if box:
+            testcopy.parse_box_public(box)
+        if prod:
+            testcopy.parse_production_public(prod)
+    except testcopy.CopyError as exc:
+        return failed("format", str(exc))
+    if not box and not prod:
+        return failed("not_configured", "No key entered.")
+    return passed("The key is well formed. Nothing was sent anywhere.")
+
+
 TESTERS = {
     "livepatch": _livepatch,
     "offsite_backup": _offsite_backup,
@@ -918,6 +1106,8 @@ TESTERS = {
     "push": _push,
     "payments_live": _payments_live,
     "smtp2go": _smtp2go,
+    "postgrid": _postgrid,
+    "docupost": _docupost,
     "smtp": _smtp,
     "stripe": _stripe,
     "usps": _usps,
@@ -927,7 +1117,14 @@ TESTERS = {
     "ai_model": _ai_model,
     "vendor_key": _vendor_key,
     "esign_seal": _esign_seal,
+    "test_box": _test_box,
 }
+# Every bank connection's entry (D148): its provider's test, for that entry.
+for _key, (_provider, _name) in credentials.BANK_FEED_CREDENTIALS.items():
+    if _key not in TESTERS:
+        TESTERS[_key] = functools.partial(
+            _simplefin if _provider == "simplefin" else _stripe_fa, _key
+        )
 
 
 @sensitive_variables("values", "merged")

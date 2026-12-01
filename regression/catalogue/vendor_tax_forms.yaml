@@ -1,0 +1,16 @@
+# Vendor tax forms (0.55): W-9 collection, TIN kept as kind + last 4 only, missing-W-9 warning and My item, the year-end 1099 list.
+- feature: "W-9 with the onboarding form and recorded by the board or manager on the vendor's page: PDF checked, scanned, encrypted, private; becomes a W-9 update round two other board members approve; name, classification, TIN kind and last 4 only"
+  since: "0.55"
+  match: ["^unit:operations/tests/test_vendor_tax_forms.py::test_(the_w9_round_keeps|a_whole_number|submitting_a_w9|the_board_or_manager_records|whoever_records|recording_refuses)", "^unit:core/tests/test_url_matrix.py::"]
+- feature: "TIN protection: no full TIN stored, masked number for the board only, W-9 opens only for a board member with a fresh passkey or authenticator check, audited and listed by name"
+  since: "0.55"
+  match: ["^unit:operations/tests/test_vendor_tax_forms.py::test_(the_masked_number|a_w9_opens_only)", "^unit:operations/tests/test_vendor_onboarding.py::test_w9_view_is_board_only"]
+- feature: "Missing W-9: warning on an invoice up for approval, approved or paid; My item Request W-9 with a one-click W-9-only link to the onboarding form; none for corporations, held W-9s or reimbursements"
+  since: "0.55"
+  match: ["^unit:operations/tests/test_vendor_tax_forms.py::test_(an_approved_invoice|no_warning|with_onboarding_off)"]
+- feature: "Vendor onboarding form stays the one anonymous page besides sign-in (D79); new board pages need sign-in"
+  since: "0.55"
+  match: ["^unit:operations/tests/test_vendor_tax_forms.py::test_the_vendor_form_stays", "^unit:operations/tests/test_vendor_onboarding_public.py::"]
+- feature: "Year-end 1099 list: threshold rule with citation, by paid date, card payments, reimbursements and non-reportable entity types left out; filing CSV for an accountant or filing service; IRIS TIN type; January checklist and My item; board, auditor read, manager and owners refused"
+  since: "0.55"
+  match: ["^unit:ledger/tests/test_1099_list.py::", "^unit:ledger/tests/test_money_tools.py::test_1099", "^unit:ledger/tests/test_books.py::"]

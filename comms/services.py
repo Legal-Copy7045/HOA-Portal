@@ -50,6 +50,10 @@ def publish_announcement(
 
 
 def mark_read(announcement: Announcement, user) -> None:
+    from core import preview
+
+    if preview.current_for(user) is not None:
+        return  # a preview marks nothing read (read-only)
     try:
         with transaction.atomic():
             AnnouncementRead.objects.create(announcement=announcement, user=user)
@@ -258,3 +262,22 @@ def paper_homes_count(user) -> int | None:
     from comms import papermail
 
     return len({g["lot"].pk for g in papermail.who_gets_paper()})
+
+
+def paper_statements_for_lot(lot_id: int) -> list[dict]:
+    """Paper statement batches that included this home (0.55), for the
+    board's home account page; the caller checked access to that home."""
+    from comms import paper_statements
+
+    return paper_statements.for_lot(lot_id)
+
+
+def case_letter_sent_by_service(letter) -> bool:
+    """Collections hook (D155): was a paper copy of this case letter sent
+    through the print-and-mail service (its cost is then charged from there)?"""
+    from comms.models import CaseLetterCopy, ProviderMailing
+    from core.scoping import system_access
+
+    with system_access("case letter copies"):
+        mailings = CaseLetterCopy.objects.filter(letter=letter).values("mailing_id")
+        return ProviderMailing.objects.filter(mailing_id__in=mailings).exists()

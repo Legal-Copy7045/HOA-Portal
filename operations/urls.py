@@ -48,10 +48,11 @@ urlpatterns = [
     ),
     path("finance/vendors/<int:pk>/onboarding/", ov.vendor_page, name="vendor_onboarding_vendor"),
     re_path(
-        r"^finance/vendors/(?P<pk>[0-9]+)/onboarding/(?P<action>update|complete)/$",
+        r"^finance/vendors/(?P<pk>[0-9]+)/onboarding/(?P<action>update|complete|request_w9)/$",
         ov.vendor_action,
         name="vendor_onboarding_vendor_action",
     ),
+    path("finance/vendors/<int:pk>/onboarding/w9/", ov.record_w9, name="vendor_onboarding_w9"),
     path("finance/vendors/<int:pk>/file.pdf", ov.vendor_file_summary, name="vendor_file_summary"),
     path("finance/vendors/requirements/", ov.requirements, name="vendor_requirements"),
     path("finance/vendors/w9-retention/", ov.w9_retention, name="vendor_w9_retention"),
@@ -62,6 +63,8 @@ urlpatterns = [
     ),
     path("finance/work-orders/", fv.work_orders, name="work_orders"),
     path("finance/work-orders/<int:pk>/", fv.work_order_detail, name="work_order_detail"),
+    path("finance/work-orders/<int:pk>/send/", fv.work_order_send, name="work_order_send"),
+    path("finance/work-orders/<int:pk>/pdf/", fv.work_order_pdf, name="work_order_pdf"),
     re_path(
         r"^finance/work-orders/(?P<pk>[0-9]+)/do/(?P<action>[a-z_]+)/$",
         fv.work_order_action,
@@ -82,6 +85,11 @@ urlpatterns = [
         name="invoice_action",
     ),
     path("finance/invoices/<int:pk>/files/<int:file_id>/", fv.invoice_file, name="invoice_file"),
+    path(
+        "finance/work-orders/<int:pk>/files/<int:file_id>/",
+        fv.work_order_file,
+        name="work_order_file",
+    ),
 ]
 
 # Finance options (D83 capital projects, D85 insurance claims), each an

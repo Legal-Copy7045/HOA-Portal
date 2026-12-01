@@ -306,7 +306,9 @@ def test_month_to_charge_is_a_list_of_months_in_words(client, w):
     today = timezone.localdate().replace(day=1)
     nxt = (today + datetime.timedelta(days=32)).replace(day=1)
     chosen = [m for m in months if "selected" in m[1]]
-    assert chosen == [(f"{nxt:%Y-%m}", " selected", f"{nxt:%B %Y}")]
+    # The month in words, then the amount scheduled for it (D149).
+    assert len(chosen) == 1 and chosen[0][:2] == (f"{nxt:%Y-%m}", " selected")
+    assert chosen[0][2].startswith(f"{nxt:%B %Y}")
 
 
 def test_posted_months_are_marked_and_the_default_moves_on(client, w):
@@ -397,7 +399,10 @@ def test_site_css_fixes_at_the_source(rule):
 
 def test_file_inputs_and_date_fields_are_styled():
     assert "min-height: 44px; display: block; margin: 0 0 .4rem;" in CSS
-    assert "input[type=date], input[type=datetime-local], input[type=time] {" in CSS
+    # Owner 2026-11-30: month boxes share the date style (invoice "Covers a period from").
+    assert (
+        "input[type=date], input[type=datetime-local], input[type=time], input[type=month] {" in CSS
+    )
 
 
 def test_committee_forms_have_visible_labels(client, w):

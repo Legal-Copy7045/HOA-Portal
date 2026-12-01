@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}What the association owes · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  {% include "ledger/finance_nav.html" %}
+  <div class="crumbs"><a href="{% url 'invoices' %}">Invoices</a> / What the association owes</div>
+  <div class="page-head"><div><h1>What the association owes</h1>
+    <p class="subtitle">Vendor invoices not yet paid on {{ as_of|short_date }}, by how long past their due date (the invoice date when no due date was entered). Approved invoices are what the association owes; invoices still waiting for approval are listed apart and not added in.</p></div>
+    <div class="actions"><a class="btn secondary" href="{% url 'report_run' 'ap_aging' %}?as_of={{ as_of|date:'Y-m-d' }}">{% icon "download" %} Report (CSV or PDF)</a></div>
+  </div>
+  <form method="get" class="inline-form" data-testid="payables-as-of"><div><label for="as-of">As of</label><input id="as-of" type="date" name="as_of" value="{{ as_of|date:'Y-m-d' }}"></div><button type="submit" class="secondary">Show</button></form>
+  {% for g in groups %}
+  <section class="card" data-testid="payables-{{ g.key }}"><h2>{{ g.label }} <span class="small muted">{{ g.total|cents }}</span></h2>
+    {% if g.vendors %}<div class="table-wrap"><table class="stack-sm">
+      <thead><tr><th scope="col">Vendor</th>{% for label in bucket_labels %}<th scope="col" class="num">{{ label }}</th>{% endfor %}<th scope="col" class="num">Total</th></tr></thead>
+      <tbody>{% for r in g.vendors %}<tr class="row-link"><td class="cell-title"><a class="row-main" href="{% url 'vendor_statement' r.vendor.pk %}">{{ r.vendor.name }}</a> <span class="small muted">{{ r.lines|length }} invoice{{ r.lines|length|pluralize }}</span></td>
+        {% for label, cents in r.cells %}<td class="num" data-label="{{ label }}">{{ cents|cents }}</td>{% endfor %}<td class="num" data-label="Total"><strong>{{ r.total|cents }}</strong></td></tr>{% endfor %}</tbody>
+      <tfoot><tr><th scope="row">Total</th>{% for label, cents in g.cells %}<td class="num" data-label="{{ label }}">{{ cents|cents }}</td>{% endfor %}<td class="num" data-label="Total"><strong>{{ g.total|cents }}</strong></td></tr>
+      {% for fund, cells, total in g.funds %}<tr data-testid="payables-fund"><th scope="row" class="small">{{ fund }}</th>{% for label, cents in cells %}<td class="num small" data-label="{{ label }}">{{ cents|cents }}</td>{% endfor %}<td class="num small" data-label="Total">{{ total|cents }}</td></tr>{% endfor %}</tfoot>
+    </table></div>{% else %}<p class="small muted">None.</p>{% endif %}
+  </section>{% endfor %}
+{% endblock %}

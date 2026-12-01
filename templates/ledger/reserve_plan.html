@@ -9,6 +9,7 @@
       <p class="subtitle">What the association will need to replace, when, and whether the reserve fund keeps up. A simple in-house reserve study: the board keeps the list current and records the plan as adopted, usually with the budget.</p></div>
     <div class="actions">
       <a class="btn secondary" href="{% url 'reserve_export' %}">{% icon "download" %} Download CSV</a>
+      {% if user|can:"reserves.import" %}<a class="btn secondary" href="{% url 'reserve_import' %}" data-testid="reserve-import-link">{% icon "plus" %} Import a reserve study</a>{% endif %}
       {% if can_manage %}<form method="post" action="{% url 'reserve_adopt' %}" data-confirm="Record this plan as adopted by the board today? Its figures are kept exactly as they are now and owners see its summary; later changes need a new adoption.">{% csrf_token %}<button type="submit">{% icon "check" %} Record as adopted</button></form>{% endif %}
     </div>
   </div>
@@ -19,7 +20,7 @@
 
   {# D115: a minimum reserve balance; components are optional. #}
   <section class="card" id="minimum" data-testid="reserve-minimum"><h2>Minimum reserve balance</h2>
-    {% if minimum %}<p>The board holds at least <strong>{{ minimum.minimum.amount_cents|cents }}</strong> in reserve ({% if minimum.minimum.resolution %}Resolution {{ minimum.minimum.resolution.number }}{% else %}{{ minimum.minimum.resolution_ref }}{% endif %}, from {{ minimum.minimum.effective_on|date:"M j, Y" }}). The reserve holds <strong>{{ minimum.balance_cents|cents }}</strong>{% if minimum.source == "books" %} (the books' reserve fund){% else %} (the balance typed below){% endif %}: {% if minimum.below %}<span class="status tone-danger">{{ minimum.above_cents|cents }} below the minimum</span>{% else %}<span class="status tone-success">{{ minimum.above_cents|cents }} above it</span>{% endif %}.</p>
+    {% if minimum %}<p>The board holds at least <strong>{{ minimum.minimum.amount_cents|cents }}</strong> in reserve ({% if minimum.minimum.resolution %}Resolution {{ minimum.minimum.resolution.number }}{% else %}{{ minimum.minimum.resolution_ref }}{% endif %}, from {{ minimum.minimum.effective_on|date:"M j, Y" }}). The reserve holds <strong>{{ minimum.balance_cents|cents }}</strong>{% if minimum.source == "books" %} (the books' reserve fund, cash and investments at principal){% else %} (the balance typed below, before the books started){% endif %}: {% if minimum.below %}<span class="status tone-danger">{{ minimum.above_cents|cents }} below the minimum</span>{% else %}<span class="status tone-success">{{ minimum.above_cents|cents }} above it</span>{% endif %}.</p>
       <p class="small muted">After each fiscal year ends, the amount above the minimum is put on My items to propose as statement credits to the homes (split as Community settings say for a surplus); the credits post only after the board approves them on Disbursements.</p>
     {% else %}<p class="muted">No minimum is set. A reserve plan needs no components: the board may simply hold a minimum balance.</p>{% endif %}
     {% if budget_contribution %}<p class="small">FY{{ budget_contribution.fiscal_year }} budget's reserve contribution: <strong>{{ budget_contribution.cents|cents }}</strong> (from the adopted budget's Balance to Zero).</p>{% endif %}
@@ -46,7 +47,7 @@
   {% if not in_plan_count %}<p class="muted" data-testid="reserve-nothing-in-plan">No components are in the plan, so there is nothing to fund yet: add one or put one in the plan.</p>{% endif %}
   <div class="grid grid-4">
     <div class="stat"><div class="label">Percent funded today</div><div class="value">{% if result.percent_funded is None %}-{% else %}{{ result.percent_funded }}%{% endif %}</div><div class="hint">Balance compared with the fully funded balance of {{ result.fully_funded_cents|cents }}</div></div>
-    <div class="stat"><div class="label">Reserve balance</div><div class="value">{{ balance.cents|cents }}</div><div class="hint">{% if balance.source == "books" %}From the books (the reserve fund's cash today){% elif balance.source == "typed" %}Typed by the board{% elif balance.source == "letters" %}From Letters and certificates (resale certificate){% else %}Not entered yet{% endif %}{% if balance.as_of %}, as of {{ balance.as_of|short_date }}{% endif %}</div></div>
+    <div class="stat"><div class="label">Reserve balance</div><div class="value">{{ balance.cents|cents }}</div><div class="hint">{% if balance.source == "books" %}From the books (the reserve fund's cash{% if balance.investments_cents %} plus <a href="{% url 'investments' %}" data-testid="plan-invested">{{ balance.investments_cents|cents }} in investments</a> at principal{% endif %}){% elif balance.source == "typed" %}Typed by the board, before the books started{% elif balance.source == "letters" %}From Letters and certificates (resale certificate), typed before the books started{% else %}Not entered yet{% endif %}{% if balance.as_of %}, as of {{ balance.as_of|short_date }}{% endif %}</div></div>
     <div class="stat"><div class="label">Contribution per year</div><div class="value">{{ plan.annual_contribution_cents|cents }}</div><div class="hint">Current plan setting</div></div>
     <div class="stat"><div class="label">Needed per year</div><div class="value">{{ result.needed_contribution_cents|cents }}</div><div class="hint">Smallest level amount that never goes below zero{% if lots %}; about {{ needed_per_lot_month|cents }} per home per month ({{ lots }} homes){% endif %}</div></div>
   </div>
@@ -73,7 +74,7 @@
     </div></details>
     <details class="panel"{% if open_settings %} open{% endif %}><summary>Plan settings</summary><div class="panel-body">
       {% include "partials/form_errors.html" with form=settings_form %}
-      <p class="muted small">{% if balance.source == "books" %}The plan starts from the books' reserve fund today; the balance typed here is used only while the books are not in use.{% else %}Type the reserve fund's balance from the bank statement and its date: the plan adds only the months after that date.{% endif %} Rates are percents per year, e.g. 3 or 2.5.</p>
+      <p class="muted small">{% if balance.source == "books" %}The plan starts from the books' reserve fund (the last closed month, else today); the balance typed here is used only while the books are not in use.{% else %}Type the reserve fund's balance from the bank statement (with any CDs or Treasuries it holds, at what was paid) and its date: the plan adds only the months after that date.{% endif %} Rates are percents per year, e.g. 3 or 2.5.</p>
       <form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="section" value="settings">{{ settings_form }}<div class="form-actions"><button type="submit">Save settings</button></div></form>
     </div></details>
   {% endif %}
@@ -90,8 +91,8 @@
 
   <h2>Adopted plans</h2>
   {% if snapshots %}<details class="panel" id="adopted-plans" data-testid="reserve-adopted"><summary>{{ snapshots|length }} adopted plan{{ snapshots|length|pluralize }} · latest {{ snapshots.0.adopted_on|short_date }}, {{ snapshots.0.starting_balance_cents|cents }} balance</summary><div class="panel-body"><div class="table-card"><div class="table-wrap"><table class="stack-sm">
-    <thead><tr><th scope="col">Adopted</th><th scope="col" class="num">Balance</th><th scope="col" class="num">Percent funded</th><th scope="col" class="num">Contribution</th><th scope="col" class="num">Needed</th><th scope="col">Below zero from</th></tr></thead>
-    <tbody>{% for s in snapshots %}<tr><td class="cell-title">{{ s.adopted_on|short_date }}</td><td class="num" data-label="Balance">{{ s.starting_balance_cents|cents }}</td><td class="num" data-label="Percent funded">{% if s.percent_funded is None %}-{% else %}{{ s.percent_funded }}%{% endif %}</td><td class="num" data-label="Contribution">{{ s.annual_contribution_cents|cents }}</td><td class="num" data-label="Needed">{{ s.needed_contribution_cents|cents }}</td><td data-label="Below zero from">{{ s.first_negative_year|default:"Never" }}</td></tr>{% endfor %}</tbody>
+    <thead><tr><th scope="col">Adopted</th><th scope="col" class="num">Balance</th><th scope="col" class="num">Funded at adoption</th><th scope="col" class="num">Contribution</th><th scope="col" class="num">Needed</th><th scope="col">Below zero from</th></tr></thead>
+    <tbody>{% for s in snapshots %}<tr><td class="cell-title">{{ s.adopted_on|short_date }}</td><td class="num" data-label="Balance">{{ s.starting_balance_cents|cents }}</td><td class="num" data-label="Funded at adoption">{% if s.percent_funded is None %}-{% else %}{{ s.percent_funded }}%{% endif %}</td><td class="num" data-label="Contribution">{{ s.annual_contribution_cents|cents }}</td><td class="num" data-label="Needed">{{ s.needed_contribution_cents|cents }}</td><td data-label="Below zero from">{{ s.first_negative_year|default:"Never" }}</td></tr>{% endfor %}</tbody>
   </table></div></div></div></details>
   {% else %}<p class="muted">None yet.</p>{% endif %}
 {% endblock %}

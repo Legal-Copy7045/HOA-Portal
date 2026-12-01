@@ -458,6 +458,11 @@ def test_a_reversal_cannot_be_reversed_and_an_entry_only_once(client, w, books):
 
 
 def test_bounced_check_reopens_charges_and_reconciles_as_a_returned_item(w, books):
+    from core import features as _features
+    from core.policy import SYSTEM as _SYSTEM
+
+    # The cash-book engine before the books (D147: refused once they are in use).
+    _features.set_feature("books", False, actor=_SYSTEM)
     FeatureSetting.objects.create(key="bank_feeds", enabled=True)
     acc.save_setup(
         gl_accounts="", opening_cash_cents=100_000, opening_cash_on=ago(30), actor=w["board"]

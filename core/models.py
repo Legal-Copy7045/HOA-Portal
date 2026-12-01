@@ -263,6 +263,10 @@ class HostTask(models.Model):
         # D137: the quarterly disaster recovery test (or on demand): the newest
         # off-site backup restored with the read-only key into a throwaway copy.
         DR_TEST = "dr_test", "Disaster recovery test"
+        # The test box (D132): production sends a masked copy (after a second
+        # board member approved it); the test box loads the newest one.
+        SEND_TEST_COPY = "send_test_copy", "Send a masked copy to test"
+        REFRESH_TEST_COPY = "refresh_test_copy", "Refresh from production copy"
 
     class State(models.TextChoices):
         # D136: waiting for a second board member's approval, then (a
@@ -1011,3 +1015,31 @@ class DrTest(AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"DR test #{self.pk} ({self.outcome})"
+
+
+class TestCopyState(models.Model):
+    """The masked production copy (D132), one row. On production: when a copy
+    was last sent, and production's copy-signing public key (shown to paste on
+    the test box). On the test box: its own public key (to paste on
+    production), which copy is loaded, and the heartbeat it last wrote. Public
+    keys, stamps and times only: never a private key."""
+
+    box_public_key = models.CharField(max_length=120, blank=True)
+    production_public_key = models.CharField(max_length=120, blank=True)
+    keys_seen_at = models.DateTimeField(null=True, blank=True)
+    last_sent_at = models.DateTimeField(null=True, blank=True)
+    last_sent_stamp = models.CharField(max_length=20, blank=True)
+    loaded_at = models.DateTimeField(null=True, blank=True)
+    loaded_stamp = models.CharField(max_length=20, blank=True)
+    loaded_release = models.CharField(max_length=40, blank=True)
+    operator_link_at = models.DateTimeField(null=True, blank=True)
+    heartbeat_at = models.DateTimeField(null=True, blank=True)
+    heartbeat_version = models.CharField(max_length=40, blank=True)
+    heartbeat_since = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self) -> str:
+        return "test copy state"
+
+    @classmethod
+    def get(cls) -> TestCopyState:
+        return cls.objects.get_or_create(pk=1)[0]

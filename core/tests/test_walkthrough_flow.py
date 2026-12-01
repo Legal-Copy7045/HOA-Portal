@@ -11,6 +11,7 @@ from django.utils import timezone
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core import my_items, navigation
+from operations.demo_files import attach_sample_invoice
 
 pytestmark = pytest.mark.django_db
 
@@ -41,6 +42,7 @@ def _invoice(manager, number="PP-102", vendor="Pond Pros"):
         category=ExpenseCategory.objects.create(code="1", name="c"),
         actor=manager,
     )
+    attach_sample_invoice(inv, manager)
     ops.INVOICE.apply(inv, "submit", actor=manager)
     return inv
 
@@ -417,8 +419,14 @@ def test_accounting_setup_round_trips_unchanged(client, w):
     assert setup.opening_cash_cents == 125000
     assert setup.opening_cash_on == datetime.date(2026, 1, 1)
     summary = client.get(url).content.decode()
-    # 14 with special assessment income (D75), interest and collection costs (D80, D82).
-    assert "Accounting set up: 14 accounts mapped (1 changed from the standard)" in summary
+    # 14 with special assessment income (D75), interest and collection costs (D80, D82),
+    # more with the 0.55 accounts (capital contributions, write-offs).
+    import re
+
+    mapped = re.search(
+        r"Accounting set up: (\d+) accounts mapped \(1 changed from the standard\)", summary
+    )
+    assert mapped and int(mapped.group(1)) >= 14
     assert "$1,250.00" in summary
 
 

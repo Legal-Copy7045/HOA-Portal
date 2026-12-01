@@ -75,6 +75,13 @@ RESTORE_CONFIRM_TEXT = (
 )
 
 
+# The test box (D132): the masked copy. Both are guarded server tasks
+# (core/guarded_tasks.py) started from Server tasks -> Test box; sending
+# waits for a board member who did not ask (D136 approvals).
+REFRESH_WORD = "REFRESH"
+SEND_WORD = "SEND"
+
+
 class HostTaskRefused(Exception):
     """A request the portal will not pass on (shown to the person as is)."""
 
@@ -92,6 +99,9 @@ class TaskSpec:
     # Started from its own page (a URL name) after a confirmation step, never
     # with the plain Start button (restart_app, D91).
     own_page: str = ""
+    # The test box (D132): offered only on production, or only on the test box.
+    production_only: bool = False
+    test_only: bool = False
 
 
 TASKS = [
@@ -189,7 +199,15 @@ def _guarded_specs() -> list[TaskSpec]:
     from core import guarded_tasks
 
     return [
-        TaskSpec(g.kind, g.label, g.effect, g.effect, own_page=guarded_tasks.page_for(g.kind))
+        TaskSpec(
+            g.kind,
+            g.label,
+            g.effect,
+            g.effect,
+            own_page=guarded_tasks.page_for(g.kind),
+            production_only=g.production_only,
+            test_only=g.test_only,
+        )
         for g in guarded_tasks.GUARDED.values()
     ]
 
@@ -207,14 +225,18 @@ BY_KIND = {spec.kind: spec for spec in TASKS}
 def offered() -> list[TaskSpec]:
     """The tasks this server offers (off-site ones only once it is set up,
     the demo reseed only where demo data is allowed)."""
-    from core import demo_reseed, offsite
+    from core import demo_reseed, environment, offsite
 
     has_offsite = offsite.configured()
     demo = demo_reseed.allowed()
+    test = environment.is_test()
     return [
         spec
         for spec in TASKS
-        if (has_offsite or not spec.offsite_only) and (demo or not spec.demo_only)
+        if (has_offsite or not spec.offsite_only)
+        and (demo or not spec.demo_only)
+        and not (spec.production_only and test)
+        and not (spec.test_only and not test)
     ]
 
 

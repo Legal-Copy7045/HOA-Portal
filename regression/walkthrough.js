@@ -355,15 +355,17 @@ async function modePass(views, role, add, inv) {
         await page.waitForTimeout(300);
       }
     };
-    await open();
+    // Owner 2026-11-30: one Board / Owner pill per screen (the sidebar on a desktop, the top
+    // bar on a phone; the other copy is hidden), so only the visible segments count.
     const seg = await page.evaluate((tap) => {
-      const b = [...document.querySelectorAll('[data-mode-switch] [role=radio]')].map((el) => {
+      const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+      const b = [...document.querySelectorAll('[data-mode-switch] [role=radio]')].filter(shown).map((el) => {
         const r = el.getBoundingClientRect();
         return { label: (el.textContent || '').replace(/\s+/g, ' ').trim(), w: Math.round(r.width), h: Math.round(r.height), checked: el.getAttribute('aria-checked') };
       });
       return b;
     }, TAP);
-    add(`${role} ${width}: the mode switch has two segments, at least ${TAP} px tall`, seg.length === 2 && seg.every((x) => x.h >= TAP),
+    add(`${role} ${width}: the mode switch has two visible segments, at least ${TAP} px tall`, seg.length === 2 && seg.every((x) => x.h >= TAP),
       JSON.stringify(seg));
     if (width === 'phone') {
       const bar = await page.evaluate((tap) => {
@@ -384,7 +386,7 @@ async function modePass(views, role, add, inv) {
         bar.menuIcon && bar.nameFits && bar.noSearchHelp && bar.chipOneLine && !bar.overflow, JSON.stringify(bar));
     }
     // Switch to Homeowner Mode with the pill.
-    await page.locator('[data-mode-switch] .mode-seg-home').click();
+    await page.locator('[data-mode-switch] .mode-seg-home:visible').click();
     await page.waitForLoadState('load');
     await open();
     const dir = path.join(shotsDir, `${role}-homeowner`, width);
@@ -407,8 +409,7 @@ async function modePass(views, role, add, inv) {
     inv[width].homeowner_mode = homeInv;
     // And back to Board Mode through the pill (the staff default).
     await page.goto(base + '/', { waitUntil: 'load' });
-    await open();
-    await page.locator('[data-mode-switch] .mode-seg-board').click();
+    await page.locator('[data-mode-switch] .mode-seg-board:visible').click();
     await page.waitForLoadState('load');
     const back = await page.evaluate(() => document.body.getAttribute('data-ui-mode'));
     add(`${role} ${width}: the pill switches back to Board Mode`, back === 'board', `mode ${back}`);

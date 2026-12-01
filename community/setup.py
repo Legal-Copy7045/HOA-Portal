@@ -101,6 +101,21 @@ STEPS: list[Step] = [
         groups=("Dues", "Invoices"),
         links=(("Letters and certificates", "letters_settings", "letters.manage"),),
     ),
+    # The collection policy (0.55.0, ledger/collection_policy.py).
+    Step(
+        "collections",
+        "Collections",
+        "Your collection policy as steps: how many days past due a reminder email, the first "
+        "notice, the second notice, the final notice (intent to lien) and a referral to counsel "
+        "come due, the smallest past-due amount the policy acts on, and the fee for a check the "
+        "bank returns. The portal shows each home's next step and its date; a person clicks "
+        "every step, and nothing is charged without a rule you record here.",
+        groups=("Collection policy",),
+        links=(
+            ("Collections", "collections", "collections.manage"),
+            ("Letters and certificates", "letters_settings", "letters.manage"),
+        ),
+    ),
     Step(
         "surplus",
         "Surplus and refunds",
@@ -141,7 +156,8 @@ STEPS: list[Step] = [
         "Books and close",
         "The association's own books: whether months and years close by themselves when "
         "everything balances, the close day, the deposit and check limits, the monthly "
-        "reserve contribution and how bank lines are coded, and the official reporting basis "
+        "reserve contribution and how bank lines are coded, the amount at which a check needs "
+        "two signatures, and the official reporting basis "
         "(accrual unless the board changes it). Bank accounts, their funds, the categories "
         "and the basis are set on the linked pages, and so are the accounts owners' charges "
         "post to (a new install posts other owner charges to 4910 Other owner charges, apart "
@@ -160,6 +176,9 @@ STEPS: list[Step] = [
             # 0.52.0: the accounts owners' charges post to (Accounting, Setup).
             ("Accounts for owner charges", "accounting", "accounting.manage"),
             ("Audit export", "audit_exports", "books.audit_export"),
+            # 0.55.0: who signs on each bank account, and who holds which duty.
+            ("Bank signers", "bank_signers", "signers.view"),
+            ("Duties and controls", "finance_duties", "controls.view"),
         ),
     ),
     # Financial anomaly checks (D106).
@@ -202,12 +221,17 @@ STEPS: list[Step] = [
         "Vendors",
         "How vendors are onboarded (D79): the emailed form's link life, the insurance the "
         "board expects, how long W-9s are kept, which documents each kind of vendor provides "
-        "and the association's vendor terms. Two board members approve every new vendor.",
+        "and the association's vendor terms. Two board members approve every new vendor. "
+        "Vendor tax forms: the W-9 comes with the form (or the board records one received by "
+        "mail), with only the last 4 digits of the vendor's number; a vendor without one gets "
+        'a "Request W-9" item, and in January the 1099 list (threshold on the Dues step, '
+        "card payments and corporations left out) is on the Tax worksheet.",
         groups=("Vendors",),
         features=("vendor_onboarding",),
         links=(
             ("Vendor requirements and terms", "vendor_requirements", "vendor.onboarding_configure"),
             ("W-9 retention", "vendor_w9_retention", "vendor.w9_dispose"),
+            ("Year-end 1099 list", "tax_worksheet", "tax.view"),
         ),
     ),
     # Finance gaps (D75-D78).
@@ -216,8 +240,9 @@ STEPS: list[Step] = [
         "Special assessments, payment plans and reimbursements",
         "How a special assessment is split and when the owners must vote on it, whether its "
         "installments carry late fees; how payment plans treat late fees and missed "
-        "installments; when an expense reimbursement needs a second approval; and how next "
-        "year's monthly charge is rounded when the budget is prepared.",
+        "installments; when an expense reimbursement needs a second approval; how next "
+        "year's monthly charge is rounded when the budget is prepared, and the Declaration's "
+        "cap on a yearly increase (above it the owners vote).",
         groups=("Special assessments", "Payment plans", "Reimbursements", "Budget preparation"),
         features=("special_assessments", "payment_plans", "reimbursements", "vendor_checks"),
     ),
@@ -234,10 +259,18 @@ STEPS: list[Step] = [
     Step(
         "notices",
         "Statements and notices",
-        "How official notices reach owners, the monthly statement email, the weekly "
-        "summary and text alerts.",
-        groups=("Notices",),
-        features=("sms", "push"),
+        "How official notices reach owners, the monthly statement email, paper statements "
+        "by post for owners who get no statement email (how often, and which homes), the "
+        "weekly summary and text alerts. Also the print-and-mail service (PostGrid or "
+        "DocuPost, compared on the Print and mail service page) that can mail paper letters "
+        "for you, what each piece costs, and PostGrid's monthly bill against the estimates.",
+        groups=("Notices", "Print and mail service"),
+        features=("sms", "push", "print_mail_service"),
+        links=(
+            ("Paper mail (paper statements)", "paper_mail", "mail.print"),
+            ("Compare the print-and-mail services", "print_mail_choice", "mail.print"),
+            ("Enter PostGrid's monthly bill", "postgrid_bill", "invoice.enter"),
+        ),
     ),
     Step(
         "arc",
@@ -283,7 +316,8 @@ STEPS: list[Step] = [
         "meeting (unanimous, or a majority where the Bylaws allow it), how long a written "
         "consent stays open, which items need a meeting owners may attend and which topics "
         "may be private (executive session); which yearly governance topics the portal puts on "
-        "the board agenda and how far ahead; records requests and resale certificates.",
+        "the board agenda and how far ahead; records requests and resale certificates, and the "
+        "capital contribution a buyer pays on a sale (amount, fund, exemptions).",
         groups=(
             "Meetings",
             "Voting",
@@ -342,10 +376,11 @@ STEPS: list[Step] = [
     Step(
         "monitoring",
         "Server warnings",
-        "How early the sysadmins are warned that the server's disk is filling up (D74), and "
-        "whether the disaster recovery test runs once a quarter (D137). Everything else "
-        "about the server is on the Server and email step.",
-        groups=("Server warnings",),
+        "How early the sysadmins are warned that the server's disk is filling up (D74), "
+        "whether the disaster recovery test runs once a quarter (D137) and how long a "
+        "release runs on the test box before production installs it (D132). Everything "
+        "else about the server is on the Server and email step.",
+        groups=("Server warnings", "Releases"),
     ),
     Step(
         "features",
@@ -375,8 +410,13 @@ STEPS: list[Step] = [
         "People and access",
         "Who holds board seats and offices, whether every action can be done by two people "
         "with two-step sign-in, sysadmins and invitations. Changes are made on the linked "
-        "pages.",
+        "pages. The roll-out settings say how many invitation emails go out a day, when a "
+        "reminder is offered and when the board is told someone hasn't signed up; printed "
+        "invitation letters for owners with no email or a bouncing one are an optional "
+        "feature.",
         kind=PEOPLE,
+        groups=("Invitations",),
+        features=("paper_invitations",),
     ),
     Step(
         "server",
@@ -407,7 +447,7 @@ KEY_SERVICES: dict[str, tuple[str, ...]] = {
     # The AI model is its own setting (0.52.0), next to the key.
     "arc": ("ai", "ai_model"),
     "vendors": ("vendor_key",),
-    "notices": ("usps",),
+    "notices": ("usps", "postgrid", "docupost"),
     # The seal on signed documents (D121).
     "governance": ("esign_seal",),
     "server": (
@@ -417,6 +457,8 @@ KEY_SERVICES: dict[str, tuple[str, ...]] = {
         "stripe",
         "simplefin",
         "usps",
+        "postgrid",
+        "docupost",
         "ai",
         "ai_model",
         "vendor_key",
@@ -430,8 +472,22 @@ KEY_SERVICES: dict[str, tuple[str, ...]] = {
         "push",
         "payments_live",
         "livepatch",
+        # The test box's public key (D132).
+        "test_box",
     ),
 }
+# Bank connections (D148): every connection's own key entry beyond the first
+# SimpleFIN one is shown on these steps as one "Bank connections" row listing
+# each connection (the entries exist only once a connection holds them).
+BANK_CONNECTION_STEPS = ("payments", "server")
+
+
+def bank_connection_entries() -> tuple[str, ...]:
+    from core import credentials
+
+    return tuple(k for k in credentials.BANK_FEED_CREDENTIALS if k not in ("simplefin",))
+
+
 KEYS = [s.key for s in STEPS]
 # Steps a run must complete (or skip) before Finish; Review is the finish.
 WORK_STEPS = [k for k in KEYS if k != "review"]

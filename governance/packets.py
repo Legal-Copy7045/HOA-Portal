@@ -11,6 +11,11 @@ Two variants, built on a meeting page by the board or the manager:
   delinquency, violations or collections of any kind. Filed in the
   owner-visible "Meeting packets" folder, which publishes it.
 
+Money figures come from the one money source (``ledger.money.position``,
+D147) with their source named, and both variants end with the last closed
+month's financial statements from the books (balance sheet, income and
+expenses against the budget; totals only, no unpaid balances by age).
+
 The PDF comes from core/pdf.py and is saved through the documents service as
 a new version of one document per meeting and variant, so it is immutable,
 scanned and access-controlled like any document. Attachments are library
@@ -161,15 +166,27 @@ def _fiscal_year(day: datetime.date) -> int:
 
 def financial_summary(as_of: datetime.date, *, board: bool) -> dict:
     """Totals only. Receivables aging is included for the board packet only."""
-    from community.models import CommunityProfile, Lot
-    from ledger import accounting
+    from community.models import Lot
+    from ledger import money
     from ledger import services as ledger
     from ledger.models import Budget, BudgetStatus
 
+    # D147: the one money source (the books, else the typed figures so
+    # labelled), the same figure as the Finance overview and the forecast.
+    pos = money.position(as_of)
+    statements = money.latest_closed_statements(as_of)
     out: dict = {
         "as_of": as_of,
-        "cash": accounting.book_balance(as_of),
-        "reserves": CommunityProfile.get().resale_reserves_cents,
+        "money_as_of": pos.as_of,
+        "money_label": pos.label,
+        "operating": pos.operating,
+        "reserves": pos.reserve,
+        "investments": pos.investments,
+        "total": pos.total,
+        # The last closed month's statements (balance sheet, income and
+        # expenses against the budget), appended to the packet.
+        "statements": money.statement_paragraphs(statements) if statements else None,
+        "statements_label": statements["period"]["label"] if statements else "",
     }
     fy = _fiscal_year(as_of)
     budget = Budget.objects.filter(fiscal_year=fy).first()
@@ -305,6 +322,8 @@ def render_packet(
     if board:
         contents.append(f"Open items ({CONFIDENTIAL.lower()})")
     contents.append("Attachment index")
+    if finance.get("statements"):
+        contents.append(f"Financial statements: {finance['statements_label']}")
     p += [("normal", ""), ("normal", "**Contents**")]
     p += [("normal", f"{i}. {c}") for i, c in enumerate(contents, start=1)]
 
@@ -325,17 +344,12 @@ def render_packet(
 
     p += [("pagebreak", ""), ("heading", "3. Financial summary")]
     p.append(("small", f"As of {_day(finance['as_of'])}. Totals only."))
-    p.append(("mono", _row("Operating cash (cash book)", format_cents(finance["cash"]))))
-    reserves = finance["reserves"]
-    p.append(
-        (
-            "mono",
-            _row(
-                "Reserve funds (board's figure)",
-                format_cents(reserves) if reserves is not None else "not recorded",
-            ),
-        )
-    )
+    p.append(("small", pdf.plain(f"Money: {finance['money_label']}.")))
+    p.append(("mono", _row("Operating fund", format_cents(finance["operating"]))))
+    p.append(("mono", _row("Reserve fund", format_cents(finance["reserves"]))))
+    if finance.get("investments"):
+        p.append(("mono", _row("  of which investments", format_cents(finance["investments"]))))
+    p.append(("mono", _row("Total", format_cents(finance["total"]))))
     p.append(("normal", ""))
     budget = finance.get("budget")
     if budget:
@@ -421,6 +435,16 @@ def render_packet(
                 p.append(("small", f"    Not included: {item['skipped_reason']}."))
     else:
         p.append(("normal", "No attachments."))
+    if finance.get("statements"):
+        # D147: the last closed month's statements from the books, generated
+        # here (totals only: no unpaid balances by age).
+        p += [("pagebreak", ""), ("heading", f"{section + 1}. Financial statements")]
+        p += finance["statements"]
+    else:
+        p += [
+            ("normal", ""),
+            ("small", "No closed month in the books yet: no financial statements attached."),
+        ]
     return pdf.render(p, title=f"{name}: {meeting.title}")
 
 

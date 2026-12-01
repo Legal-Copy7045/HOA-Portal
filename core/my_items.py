@@ -285,17 +285,31 @@ def items_for(user) -> list[Item]:
             .exclude(pk__in=done)
             .select_related("vendor")
         ):
+            # 0.55: an invoice without its file, or over budget, contract or
+            # estimate, is approved from its page (with a note), not in a batch.
+            from operations import spending
+
+            check = spending.approval_view(inv)
+            detail = (
+                "Needs your approval"
+                if check["has_file"] and not check["warnings"]
+                else "Needs your approval: no invoice file yet"
+                if not check["has_file"]
+                else "Needs your approval: " + check["warnings"][0]
+            )
             out.append(
                 Item(
                     "Invoices",
                     # The vendor's own invoice number, not a portal record number (WT-005).
                     f"Invoice {inv.number} · {inv.vendor}",
-                    "Needs your approval",
+                    detail,
                     reverse("invoice_detail", args=[inv.pk]),
                     "warning",
                     inv.due_date,
                     nav="invoices",
-                    decision=("invoice", inv.pk),
+                    decision=("invoice", inv.pk)
+                    if check["has_file"] and not check["warnings"]
+                    else (),
                 )
             )
     if can(user, "seat.manage"):
@@ -397,6 +411,10 @@ def items_for(user) -> list[Item]:
                     nav="invoices",
                 )
             )
+    # 0.55: a contract's expected invoice missing, a contract near its total.
+    from operations import spending
+
+    out.extend(spending.my_items(user, today))
 
     if can(user, "account.approve_change"):
         from community.models import AccountChangeRequest
@@ -595,6 +613,11 @@ def items_for(user) -> list[Item]:
                     c.follow_up_on,
                 )
             )
+    if can(user, "collections.manage") or can(user, "collections.refer"):
+        # 0.55.0: a step of the collection policy due on a home.
+        from ledger import collection_policy
+
+        out.extend(collection_policy.my_items(user, today))
     if can(user, "workorder.manage"):
         from operations.models import WorkOrder
 
@@ -652,6 +675,12 @@ def items_for(user) -> list[Item]:
     from operations.vendor_onboarding import my_items as vendor_onboarding_items
 
     out.extend(vendor_onboarding_items(user))
+    # Vendor tax forms (0.55): W-9s to request, and in January the 1099s.
+    from ledger.books.tax import my_items as tax_items
+    from operations.vendor_onboarding import w9_my_items
+
+    out.extend(w9_my_items(user, today))
+    out.extend(tax_items(user, today))
     # Recurring deadlines (Board tasks tab): hidden with the "compliance" feature.
     from core.features import enabled as feature_on
 
@@ -756,6 +785,11 @@ def items_for(user) -> list[Item]:
                     nav="people",
                 )
             )
+        # Roll-out (0.55): owners who haven't signed up some days after
+        # their first invitation (count only).
+        from accounts.rollout import board_items as rollout_items
+
+        out.extend(rollout_items(user))
     if can(user, "access_review.record"):
         from accounts.access_review import REVIEW_EVERY_DAYS, is_due
 
@@ -790,6 +824,11 @@ def items_for(user) -> list[Item]:
         from ledger.charge_reversals import board_items as reversal_items
 
         out.extend(reversal_items(user))
+    # Capital contribution exemptions waiting for a second board member (0.55.0).
+    if can(user, "capital_contribution.decide"):
+        from ledger.capital_contribution import board_items as contribution_items
+
+        out.extend(contribution_items(user))
     # Books and close (D70): exceptions, second agreements and reopens.
     if can(user, "anomaly.decide"):
         from ledger.anomalies import board_items as anomaly_items
@@ -799,6 +838,12 @@ def items_for(user) -> list[Item]:
         from ledger.reserve_minimum import board_items as reserve_items
 
         out.extend(reserve_items(user))
+    # Investments (0.54.0): a purchase waiting for a second board member, and
+    # holdings maturing within the board's lead time.
+    if can(user, "investments.manage") or can(user, "investments.approve"):
+        from ledger.investments import board_items as investment_items
+
+        out.extend(investment_items(user))
     if can(user, "books.code") or can(user, "books.close"):
         from ledger.books.close import board_items as books_items
 
@@ -817,6 +862,20 @@ def items_for(user) -> list[Item]:
         from ledger.chargebacks import board_items as chargeback_items
 
         out.extend(chargeback_items(user))
+    # Finance extras (0.55): a loan between funds to approve or a repayment
+    # due, the petty cash count and replenishment, a reserve study to apply.
+    if can(user, "interfund.approve") or can(user, "interfund.record"):
+        from ledger.interfund import board_items as loan_items
+
+        out.extend(loan_items(user))
+    if can(user, "petty_cash.manage"):
+        from ledger.petty_cash import board_items as petty_items
+
+        out.extend(petty_items(user))
+    if can(user, "reserves.manage"):
+        from ledger.reserve_import import board_items as study_items
+
+        out.extend(study_items(user))
     # Starting the books where the history ends: a request waiting for a second board member.
     if can(user, "books.start_from_history"):
         from ledger.books.start_history import board_items as start_items
@@ -1170,6 +1229,9 @@ def items_for(user) -> list[Item]:
     # Paper mail (D55): mailings prepared but not marked as mailed.
     if can(user, "mail.print"):
         out.extend(_paper_mail_items())
+    # DocuPost's prepaid balance running low (owner 2026-11-30): the board.
+    if policy.BOARD in policy.roles_for(user).groups:
+        out.extend(_docupost_balance_items())
     if can(user, "ledger.view_own"):
         out.extend(_balance_items(user, roles))
     # D76, D77: the owner's payment plan; the claimant's own reimbursements.
@@ -1190,6 +1252,11 @@ def items_for(user) -> list[Item]:
         from community import checklist
 
         out.extend(checklist.my_items(user))
+    # 0.55.0: a bank signer who left the board (update the bank).
+    if can(user, "signers.manage"):
+        from ledger.signers import my_items as signer_items
+
+        out.extend(signer_items(user))
     if can(user, "account_recovery.cancel"):
         out.extend(_recovery_items(user))
     # An automatic payment that didn't go through (D46).
@@ -1334,12 +1401,87 @@ def _paper_mail_items() -> list[Item]:
                 "warning",
             )
         )
+    # Paper statements (0.55): this period's batch is due and not prepared.
+    from comms import paper_statements
+
+    due = paper_statements.due_item()
+    if due is not None:
+        out.append(
+            Item(
+                "Paper mail",
+                f"Prepare the paper statements for {due['label']}",
+                "Owners who get no statement email get theirs by post",
+                reverse("paper_mail") + "#statements",
+                "warning",
+            )
+        )
     out.extend(_usps_missing_items())
+    out.extend(_print_mail_returned_items())
     # Official notices that bounced (D74): a paper copy is needed.
     from comms.bounces import paper_items
 
     out.extend(paper_items())
     return out
+
+
+def _print_mail_returned_items() -> list[Item]:
+    """The print-and-mail service (D155): a letter USPS returned to the
+    association, until someone records that the address was checked."""
+    from comms import print_mail
+
+    if not print_mail.feature_on():
+        return []
+    out = []
+    for row in print_mail.returned_pieces():
+        place = row["lot"].label if row["lot"] is not None else "a home"
+        out.append(
+            Item(
+                "Paper mail",
+                f"Letter to {place} sent through PostGrid was returned — check the address",
+                "USPS returned it to the association",
+                reverse("paper_mail_detail", args=[row["piece"].provider_mailing.mailing_id])
+                + "#service",
+                "warning",
+            )
+        )
+    # DocuPost letters that were not sent (owner 2026-11-30), until someone
+    # records that they saw it.
+    for row in print_mail.failed_pieces():
+        place = row["lot"].label if row["lot"] is not None else "a home"
+        out.append(
+            Item(
+                "Paper mail",
+                f"Letter to {place} was not sent by DocuPost — print it or send it again",
+                "DocuPost did not mail it",
+                reverse("paper_mail_detail", args=[row["piece"].provider_mailing.mailing_id])
+                + "#service",
+                "warning",
+            )
+        )
+    return out
+
+
+def _docupost_balance_items() -> list[Item]:
+    """DocuPost's prepaid balance, as last read, below the board's threshold
+    (``print_mail.docupost_low_balance_cents``)."""
+    from comms import print_mail
+    from core.money import format_cents
+
+    if not print_mail.feature_on():
+        return []
+    balance = print_mail.balance_summary()
+    if not balance or not balance["low"]:
+        return []
+    return [
+        Item(
+            "Paper mail",
+            f"DocuPost balance is {format_cents(balance['cents'])} — add funds in DocuPost",
+            f"Below {format_cents(balance['threshold_cents'])}; letters are refused when the "
+            "price is more than the balance",
+            reverse("paper_mail"),
+            "warning",
+        )
+    ]
 
 
 def _usps_missing_items() -> list[Item]:

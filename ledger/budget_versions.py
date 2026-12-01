@@ -506,6 +506,7 @@ def restate(
     resolution_ref: str = "",
     effective_on: datetime.date,
     reason: str,
+    increase_vote=None,
     actor,
     request=None,
 ) -> BudgetVersion:
@@ -524,6 +525,9 @@ def restate(
     if not (reason or "").strip():
         raise BudgetError("Say why the budget is restated.")
     start = _effective_index(budget, effective_on)
+    from ledger import budget_prep, dues
+
+    need_before = budget_prep.per_home(budget)["need_cents"]
     lines = {x.pk: x for x in lines_of(budget)}
     changed = 0
     token = BUDGET_RESTATING.set(True)
@@ -598,6 +602,20 @@ def restate(
         },
     )
     _to_reserve_plan(budget, version, actor=actor, request=request)
+    # A changed need changes the monthly {term} from the effective month (D149).
+    try:
+        dues.schedule_from_restatement(
+            budget,
+            need_before=need_before,
+            effective_on=effective_on,
+            resolution=resolution,
+            resolution_ref=ref,
+            increase_vote=increase_vote,
+            actor=actor,
+            request=request,
+        )
+    except dues.DuesError as exc:  # over the assessment cap: nothing is restated
+        raise BudgetError(str(exc)) from exc
     return version
 
 

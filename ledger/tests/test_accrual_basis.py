@@ -35,6 +35,7 @@ from ledger.books.models import (
 )
 from ledger.models import AccountingSetup, BankBalance, BankConnection
 from operations import services as ops
+from operations.demo_files import attach_sample_invoice
 from operations.models import ExpenseCategory
 
 pytestmark = pytest.mark.django_db
@@ -122,6 +123,7 @@ def _invoice(w, number, cents, day, *, category=None, approve=True, **books):
         actor=w.manager,
         **books,
     )
+    attach_sample_invoice(inv, w.manager)
     if approve:
         ops.INVOICE.apply(inv, "submit", actor=w.manager)
         ops.approve(inv, actor=w.board)
@@ -754,6 +756,7 @@ def test_a_board_member_cannot_void_an_invoice_they_entered(w):
         category=w.cat,
         actor=w.board,
     )
+    attach_sample_invoice(inv, w.board)
     ops.INVOICE.apply(inv, "submit", actor=w.board)
     ops.approve(inv, actor=w.board2)
     inv.refresh_from_db()
