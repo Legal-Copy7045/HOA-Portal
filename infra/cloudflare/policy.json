@@ -61,11 +61,15 @@
   "access": {
     "dev_session": "24h",
     "_dev": "Each dev or test host is behind Access as a whole site. 24 hours, not 14 days: a lost laptop stays signed in for a day at most.",
-    "admin_paths": ["ops"],
+    "admin_paths": [
+      "ops"
+    ],
     "_admin_paths": "On the production host only the operations area is behind Access as well as the portal's own sign-in: System status, Keys and connections (/ops/status/keys/) and Server tasks (/ops/tasks/) all sit under /ops/. Owners never use it. The allowed emails (board members and sysadmins) are given at run time with --access-emails-file and never written to the repository.",
     "admin_session": "12h"
   },
   "dns": {
     "_rule": "Each portal host is a proxied CNAME to <tunnel id>.cfargotunnel.com and nothing else: no A or AAAA record, so the server's address is never published. Checked, never changed."
-  }
+  },
+  "tunnel_service": "http://web:8000",
+  "_tunnel_service": "Cutover: where the tunnel sends the portal's hostnames (docker-compose.tunnel.yml: cloudflared reaches web on the edge network, port 8000)."
 }

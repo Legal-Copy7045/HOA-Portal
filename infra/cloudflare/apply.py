@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import datetime
 import json
 import os
 import sys
@@ -42,6 +43,9 @@ PERM_CACHE = "Zone → Cache Rules: Edit"
 PERM_REDIRECT = "Zone → Single Redirect: Edit"
 PERM_ACCESS = "Account → Access: Apps and Policies: Edit"
 PERM_ZONE_READ = "Zone → Zone: Read"
+PERM_TUNNEL = "Account → Cloudflare Tunnel: Edit"
+PERM_DNS_EDIT = "Zone → DNS: Edit"
+TUNNEL_SUFFIX = ".cfargotunnel.com"
 
 
 class ApiError(Exception):
@@ -113,6 +117,7 @@ class Item:
             "unreadable": "CAN'T READ",
             "note": "NOTE      ",
             "needs-input": "NEEDS     ",
+            "refused": "REFUSED   ",
         }[self.status]
         head = f"[{mark}] {self.name}"
         if self.status == "unreadable":
@@ -546,6 +551,242 @@ def build_plan(cf: Client, args) -> list[Item]:
     return plan
 
 
+# --- Cutover: the portal's hostnames move to the tunnel (owner 2026-12-01) -------------
+#
+# A separate mode, never part of the normal plan. The dry run shows the exact DNS and
+# tunnel changes; --apply first writes a rollback file, then adds the public hostnames to
+# the tunnel's ingress and replaces the hosts' A/AAAA records with proxied CNAMEs to the
+# tunnel. Only A, AAAA and CNAME records on the portal and alias names are ever touched
+# (never MX, TXT or DKIM). Record contents are never printed, only counts and types.
+
+PORTAL_TYPES = ("A", "AAAA", "CNAME")
+
+
+def default_fetch(url: str) -> int:
+    """The HTTP status of a GET to ``url`` (https only, no redirects followed)."""
+    if not url.startswith("https://"):
+        return 0
+
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *a, **k):
+            return None
+
+    opener = urllib.request.build_opener(NoRedirect)
+    try:
+        with opener.open(url, timeout=20) as resp:  # nosec B310 - https only, checked above
+            return resp.status
+    except urllib.error.HTTPError as exc:
+        return exc.code
+    except (urllib.error.URLError, OSError):
+        return 0
+
+
+def find_tunnel(cf, account_id: str, ref: str):
+    rows = cf.get(f"/accounts/{account_id}/cfd_tunnel?is_deleted=false&per_page=100") or []
+    for row in rows:
+        if row.get("id") == ref or row.get("name") == ref:
+            return row
+    return None
+
+
+def _record_view(r: dict) -> dict:
+    return {k: r.get(k) for k in ("type", "name", "content", "proxied", "ttl") if k in r}
+
+
+def cutover_plan(cf, args, policy, fetch=default_fetch):
+    """(items, state): the cutover's items and what --apply needs (rollback data)."""
+    hosts = [args.portal_host, *args.alias_host]
+    zones = cf.get(f"/zones?name={args.zone}") or []
+    if not zones:
+        return [Item(f"Zone {args.zone}", PERM_ZONE_READ, status="note", lines=["not found"])], {}
+    zone_id, account_id = zones[0]["id"], zones[0]["account"]["id"]
+    items: list[Item] = []
+    state = {"zone": args.zone, "zone_id": zone_id, "account_id": account_id}
+
+    gate = Item("Tunnel and portal ready", PERM_TUNNEL)
+    items.append(gate)
+    try:
+        tunnel = find_tunnel(cf, account_id, args.tunnel)
+    except ApiError as exc:
+        if exc.denied:
+            gate.status = "unreadable"
+            return items, state
+        raise
+    if tunnel is None:
+        gate.status = "refused"
+        gate.lines.append(f"no tunnel named or numbered {args.tunnel!r}")
+        return items, state
+    tid = tunnel["id"]
+    state["tunnel_id"] = tid
+    conns = len(tunnel.get("connections") or [])
+    if not conns:
+        gate.status = "refused"
+        gate.lines.append("the tunnel has no active connections: start the portal's cloudflared")
+        return items, state
+    gate.lines.append(f"tunnel {tunnel.get('name')}: {conns} connection(s)")
+    if not args.check_url:
+        gate.status = "refused"
+        gate.lines.append(
+            "give --check-url: the portal's /healthz on a hostname already on this tunnel"
+        )
+        return items, state
+    code = fetch(args.check_url)
+    if code != 200:
+        gate.status = "refused"
+        gate.lines.append(f"the check URL answered {code or 'nothing'}, not 200")
+        return items, state
+    gate.lines.append("the portal answers on the check URL (200)")
+
+    # (a) The tunnel's ingress.
+    service = policy.get("tunnel_service", "http://web:8000")
+    ingress_item = Item("Tunnel public hostnames", PERM_TUNNEL)
+    items.append(ingress_item)
+    conf_path = f"/accounts/{account_id}/cfd_tunnel/{tid}/configurations"
+    try:
+        conf = (cf.get(conf_path) or {}).get("config") or {}
+    except ApiError as exc:
+        if exc.denied:
+            ingress_item.status = "unreadable"
+            return items, state
+        raise
+    ingress = list(conf.get("ingress") or [])
+    state["ingress"] = copy.deepcopy(conf)
+    named = [r for r in ingress if r.get("hostname")]
+    catch_all = [r for r in ingress if not r.get("hostname")] or [{"service": "http_status:404"}]
+    have = {r["hostname"]: r.get("service") for r in named}
+    new_named = [r for r in named if r["hostname"] not in hosts]
+    for host in hosts:
+        new_named.append({"hostname": host, "service": service})
+        if have.get(host) == service:
+            ingress_item.lines.append(f"{host} -> {service} (already)")
+        else:
+            ingress_item.status = "change"
+            ingress_item.lines.append(f"add: {host} -> {service}")
+    if ingress_item.status == "change":
+        new_conf = {**conf, "ingress": new_named + catch_all[-1:]}
+
+        def apply_ingress():
+            cf.call("PUT", conf_path, {"config": new_conf})
+
+        ingress_item.apply = apply_ingress
+
+    # (b) DNS: A/AAAA (or another CNAME) -> proxied CNAME to the tunnel.
+    target = f"{tid}{TUNNEL_SUFFIX}"
+    dns_item_ = Item("DNS: portal hostnames to the tunnel", PERM_DNS_EDIT)
+    items.append(dns_item_)
+    try:
+        records = cf.get(f"/zones/{zone_id}/dns_records?per_page=500") or []
+    except ApiError as exc:
+        if exc.denied:
+            dns_item_.status = "unreadable"
+            return items, state
+        raise
+    old = [r for r in records if r.get("name") in hosts and r.get("type") in PORTAL_TYPES]
+    state["records"] = [_record_view(r) for r in old]
+    steps = []
+    for host in hosts:
+        mine = [r for r in old if r["name"] == host]
+        good = [
+            r
+            for r in mine
+            if r["type"] == "CNAME" and r.get("content") == target and r.get("proxied")
+        ]
+        stale = [r for r in mine if r not in good]
+        if good and not stale:
+            dns_item_.lines.append(f"{host}: proxied CNAME to the tunnel (already)")
+            continue
+        dns_item_.status = "change"
+        kinds = ", ".join(sorted({r["type"] for r in stale})) or "none"
+        dns_item_.lines.append(
+            f"{host}: replace {len(stale)} record(s) ({kinds}) with a proxied CNAME to the tunnel"
+        )
+        steps.append((host, stale, bool(good)))
+    if steps:
+
+        def apply_dns():
+            base = f"/zones/{zone_id}/dns_records"
+            for host, stale, has_good in steps:
+                cname = {
+                    "type": "CNAME",
+                    "name": host,
+                    "content": target,
+                    "proxied": True,
+                    "ttl": 1,
+                    "comment": f"{PREFIX} cutover",
+                }
+                created = has_good
+                if not created:
+                    try:
+                        cf.call("POST", base, cname)
+                        created = True
+                    except ApiError as exc:
+                        if exc.denied:
+                            raise
+                        # Cloudflare refuses a CNAME beside an A/AAAA on the same name:
+                        # remove them first, then create, in this one step.
+                        print(f"  {host}: removing the old record(s) first, then the CNAME")
+                for r in stale:
+                    cf.call("DELETE", f"{base}/{r['id']}")
+                if not created:
+                    cf.call("POST", base, cname)
+
+        dns_item_.apply = apply_dns
+    return items, state
+
+
+def write_rollback(path: str, state: dict) -> None:
+    data = {k: state[k] for k in ("zone", "zone_id", "account_id", "tunnel_id") if k in state}
+    data["records"] = state.get("records", [])
+    data["ingress"] = state.get("ingress", {})
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w") as fh:
+        json.dump(data, fh, indent=1)
+
+
+def rollback_plan(cf, args) -> list[Item]:
+    data = json.loads(Path(args.rollback).read_text())
+    zone_id, account_id, tid = data["zone_id"], data["account_id"], data.get("tunnel_id")
+    hosts = sorted({r["name"] for r in data.get("records", [])})
+    items: list[Item] = []
+    if tid and data.get("ingress"):
+        ing = Item("Tunnel public hostnames: put back", PERM_TUNNEL, status="change")
+        ing.lines.append(f"{len(data['ingress'].get('ingress') or [])} ingress rule(s) restored")
+
+        def apply_ingress():
+            cf.call(
+                "PUT",
+                f"/accounts/{account_id}/cfd_tunnel/{tid}/configurations",
+                {"config": data["ingress"]},
+            )
+
+        ing.apply = apply_ingress
+        items.append(ing)
+    dns = Item("DNS: put back the records from before the cutover", PERM_DNS_EDIT)
+    try:
+        records = cf.get(f"/zones/{zone_id}/dns_records?per_page=500") or []
+    except ApiError as exc:
+        if exc.denied:
+            dns.status = "unreadable"
+            return [*items, dns]
+        raise
+    now = [r for r in records if r.get("name") in hosts and r.get("type") in PORTAL_TYPES]
+    dns.status = "change"
+    dns.lines.append(
+        f"remove {len(now)} record(s), restore {len(data.get('records', []))} record(s) "
+        f"on {len(hosts)} name(s)"
+    )
+
+    def apply_dns():
+        base = f"/zones/{zone_id}/dns_records"
+        for r in now:
+            cf.call("DELETE", f"{base}/{r['id']}")
+        for r in data.get("records", []):
+            cf.call("POST", base, r)
+
+    dns.apply = apply_dns
+    return [*items, dns]
+
+
 # --- Command line -----------------------------------------------------------------------
 
 
@@ -575,23 +816,38 @@ def parse(argv):
     p.add_argument("--country-allow", default="", help="e.g. US,CA: challenge everyone else")
     p.add_argument("--ssl-strict", action="store_true")
     p.add_argument("--security-high", action="store_true")
+    p.add_argument("--cutover", action="store_true", help="move the portal hosts to the tunnel")
+    p.add_argument("--tunnel", help="the production tunnel's name or id (cutover)")
+    p.add_argument("--check-url", help="https://<host on that tunnel>/healthz (cutover)")
+    p.add_argument("--rollback-file", help="where cutover --apply writes the old state")
+    p.add_argument("--rollback", help="a rollback file: put that state back (with --apply)")
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--apply", action="store_true")
     mode.add_argument("--check", action="store_true")
     args = p.parse_args(argv)
+    if args.cutover and not args.tunnel:
+        p.error("--cutover needs --tunnel")
+    if args.cutover and args.rollback:
+        p.error("--cutover and --rollback are separate runs")
     args.countries = [c.strip().upper() for c in args.country_allow.split(",") if c.strip()]
     args.emails = read_emails(args.access_emails_file)
     return args
 
 
-def main(argv=None, transport=urllib_transport) -> int:
+def main(argv=None, transport=urllib_transport, fetch=default_fetch) -> int:
     args = parse(argv)
     token = os.environ.get("CLOUDFLARE_API_TOKEN", "")
     if not token:
         print("Set CLOUDFLARE_API_TOKEN (it is never printed).", file=sys.stderr)
         return 2
     cf = Client(token, transport)
-    plan = build_plan(cf, args)
+    state: dict = {}
+    if args.rollback:
+        plan = rollback_plan(cf, args)
+    elif args.cutover:
+        plan, state = cutover_plan(cf, args, load_policy(args), fetch)
+    else:
+        plan = build_plan(cf, args)
     hosts = (
         f"portal {args.portal_host}, {len(args.alias_host)} alias(es), "
         f"{len(args.dev_host)} dev host(s)"
@@ -604,13 +860,25 @@ def main(argv=None, transport=urllib_transport) -> int:
     if unreadable:
         perms = sorted({i.permission for i in unreadable})
         print("Missing token permissions: " + "; ".join(perms))
+    refused = [i for i in plan if i.status == "refused"]
     if args.check:
         return 1 if changes else (2 if unreadable else 0)
+    if refused:
+        print("Cutover refused: nothing changed.")
+        return 1
     if not args.apply:
         print(
             f"Dry run: {len(changes)} change(s) shown, nothing changed. Add --apply to make them."
         )
         return 0
+    if args.cutover:
+        if unreadable:
+            print("Cutover needs every item readable first: nothing changed.")
+            return 1
+        stamp = datetime.datetime.now(datetime.UTC).strftime("%Y%m%dT%H%M%SZ")
+        path = args.rollback_file or f"cloudflare-rollback-{args.zone}-{stamp}.json"
+        write_rollback(path, state)
+        print(f"rollback file written: {path} (mode 600; --rollback {path} --apply restores)")
     done = 0
     for item in changes:
         print(f"applying: {item.name}")
