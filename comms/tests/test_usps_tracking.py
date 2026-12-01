@@ -308,26 +308,45 @@ def _s(opcode, day=1):
     return MailPieceScan(opcode=opcode, scanned_at=timezone.now() - datetime.timedelta(days=day))
 
 
+def _later(make, *args):
+    """A case built when the test runs, not at import (a run may cross midnight)."""
+    return lambda: make(*args)
+
+
 @pytest.mark.parametrize(
     "closing,scans,outcomes,key,label",
     [
         (None, [], set(), "not_mailed", "Not marked as mailed"),
-        (_event(0, "discarded"), [], set(), "not_sent", "Not sent"),
-        (_event(1), [], set(), "mailed", "Mailed"),
-        (_event(4), [], set(), "mailed", "Mailed"),
-        (_event(5), [], set(), "missing", "No scans after 5 days"),
-        (_event(2), [_s("895")], set(), "processed", "Processed"),
-        (_event(9), [_s("895")], set(), "processed", "Processed"),
-        (_event(3), [_s("895"), _s("919")], set(), "sorted", "Sorted for delivery on"),
-        (_event(3), [_s("918"), _s("517")], set(), "delivered", "Delivered on"),
-        (_event(31), [], set(), "gave_up", "Gave up after 30 days"),
-        (_event(31), [_s("895", 25)], set(), "gave_up", "Gave up after 30 days"),
-        (_event(30), [], set(), "missing", "No scans after 5 days"),
-        (_event(40), [_s("919", 35)], set(), "sorted", "Sorted for delivery on"),
-        (_event(2), [], {"not_ours"}, "not_ours", "USPS would not show it"),
+        (_later(_event, 0, "discarded"), [], set(), "not_sent", "Not sent"),
+        (_later(_event, 1), [], set(), "mailed", "Mailed"),
+        (_later(_event, 4), [], set(), "mailed", "Mailed"),
+        (_later(_event, 5), [], set(), "missing", "No scans after 5 days"),
+        (_later(_event, 2), [_later(_s, "895")], set(), "processed", "Processed"),
+        (_later(_event, 9), [_later(_s, "895")], set(), "processed", "Processed"),
+        (
+            _later(_event, 3),
+            [_later(_s, "895"), _later(_s, "919")],
+            set(),
+            "sorted",
+            "Sorted for delivery on",
+        ),
+        (
+            _later(_event, 3),
+            [_later(_s, "918"), _later(_s, "517")],
+            set(),
+            "delivered",
+            "Delivered on",
+        ),
+        (_later(_event, 31), [], set(), "gave_up", "Gave up after 30 days"),
+        (_later(_event, 31), [_later(_s, "895", 25)], set(), "gave_up", "Gave up after 30 days"),
+        (_later(_event, 30), [], set(), "missing", "No scans after 5 days"),
+        (_later(_event, 40), [_later(_s, "919", 35)], set(), "sorted", "Sorted for delivery on"),
+        (_later(_event, 2), [], {"not_ours"}, "not_ours", "USPS would not show it"),
     ],
 )
 def test_status_derivation(closing, scans, outcomes, key, label):
+    closing = closing() if closing else None
+    scans = [make() for make in scans]
     status = usps_tracking.status_for(closing=closing, scans=scans, outcomes=outcomes)
     assert status.key == key and status.label.startswith(label)
     if scans:

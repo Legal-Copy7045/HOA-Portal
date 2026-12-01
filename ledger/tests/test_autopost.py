@@ -7,6 +7,7 @@ failing health check and one email to the board a month."""
 import datetime
 
 import pytest
+import time_machine
 from django.core import mail
 from django.urls import reverse
 from django.utils import timezone
@@ -26,6 +27,10 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture
 def w():
+    return _world()
+
+
+def _world():
     board = make_member(board=True, lots=[LotFactory()])
     community.set_rule(
         key="dues.monthly_cents", value="7500", citation="Declaration §7.2 (demo)", actor=board
@@ -60,6 +65,19 @@ def _this_month():
 def _post_this_month():
     m = _this_month()
     ledger.post_monthly_assessments(year=m.year, month=m.month, actor=SYSTEM)
+
+
+@pytest.fixture
+def after_the_run():
+    """Past the 1st's run (AUTO_POST_DEADLINE_HOUR) this month. Before it, on the
+    1st itself, a month not yet posted is not missed
+    (test_not_missed_on_the_1st_before_the_run)."""
+    now = timezone.localtime()
+    first = datetime.datetime.combine(
+        now.date().replace(day=1), datetime.time(ledger.AUTO_POST_DEADLINE_HOUR + 3), now.tzinfo
+    )
+    with time_machine.travel(max(now, first), tick=True):
+        yield
 
 
 def _missed_items(user):
@@ -101,7 +119,7 @@ def test_manager_sees_status_without_the_settings_link(client, w):
     assert "Posted automatically" in card and "Community settings → change" not in card
 
 
-def test_on_but_missed_shows_the_warning_and_a_button_for_this_month(client, w):
+def test_on_but_missed_shows_the_warning_and_a_button_for_this_month(client, w, after_the_run):
     _auto(w)
     card = _card(client, w["board"])
     month = _this_month()
@@ -115,7 +133,27 @@ def test_on_but_missed_shows_the_warning_and_a_button_for_this_month(client, w):
 # --- The safety net ------------------------------------------------------------------------
 
 
-def test_missed_month_emails_once_and_shows_everywhere(w, django_capture_on_commit_callbacks):
+def test_not_missed_on_the_1st_before_the_run():
+    now = timezone.localtime()
+    first = now.date().replace(day=1)
+    before = datetime.datetime.combine(
+        first, datetime.time(ledger.AUTO_POST_DEADLINE_HOUR - 1), now.tzinfo
+    )
+    with time_machine.travel(before, tick=False):
+        w = _world()
+        _auto(w)
+        assert autopost.missed() is None and autopost.check_and_alert() is False
+        assert not mail.outbox and not _missed_items(w["board"])
+    after = datetime.datetime.combine(
+        first, datetime.time(ledger.AUTO_POST_DEADLINE_HOUR), now.tzinfo
+    )
+    with time_machine.travel(after, tick=False):
+        assert autopost.missed() is not None  # the same month, once the run is due
+
+
+def test_missed_month_emails_once_and_shows_everywhere(
+    w, django_capture_on_commit_callbacks, after_the_run
+):
     _auto(w)
     with django_capture_on_commit_callbacks(execute=True):
         assert autopost.check_and_alert() is True
