@@ -28,8 +28,9 @@ Changed
 - Letters and certificates: the welcome letter and the statement and notice wording are full-width
   editors.
 - Notice dates are written in full; the ARC decision letter names the home instead of "To:".
-- The Board / Owner switch works on board detail pages (a collection case, an invoice): switching to
-  Owner now leaves the page for your owner dashboard.
+- The Board / Owner switch lands in the mode you pick on every page, in both directions, including
+  your own matters and other people's (ARC requests, collection cases, homes, requests, violations,
+  payment plans, write-offs); a test switches on every page.
 - Security review fixes: a violation notice is addressed to the owners of record on its date, never
   later owners; ARC decision letters show the home's address, the applicant's mailing address only
   to the applicant and the board; the sellers' notice is never mailed to the sold home (a forwarding
