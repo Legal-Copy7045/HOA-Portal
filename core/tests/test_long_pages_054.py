@@ -313,7 +313,7 @@ def test_reserve_later_tables_fold_with_totals(client, w):
 def test_role_map_one_folded_section_per_role(client, w):
     from core import role_map
 
-    html = _html(client, w["board"], reverse("role_map"))
+    html = _html(client, w["board"], reverse("who_can_do_what"))
     _tables_ok(html)
     sections = re.findall(r'data-testid="rm-role-section" data-role="([a-z_]+)"( open)?', html)
     columns = [c.key for c in role_map.build(thresholds={})["columns"]]
@@ -323,14 +323,15 @@ def test_role_map_one_folded_section_per_role(client, w):
     assert len(opened) == 1 and opened[0] in ("owner", "board")
     assert 'data-testid="rm-extra-rules"' in html and "grant nothing extra" in html
     # A role filter keeps just that role, open.
-    html = _html(client, w["board"], reverse("role_map") + "?role=auditor")
+    html = _html(client, w["board"], reverse("who_can_do_what") + "?role=auditor")
     assert re.findall(r'data-testid="rm-role-section" data-role="([a-z_]+)" open', html) == [
         "auditor"
     ]
 
 
 def test_role_map_and_finance_pages_access_unchanged(client, w):
-    assert _get(client, w["owner"], reverse("role_map")).status_code == 403
-    assert _get(client, w["auditor"], reverse("role_map")).status_code == 200
+    owner_page = _get(client, w["owner"], reverse("who_can_do_what"))
+    assert owner_page.status_code == 200 and b"Approve a vendor invoice" not in owner_page.content
+    assert _get(client, w["auditor"], reverse("who_can_do_what")).status_code == 200
     assert _get(client, w["owner"], reverse("reserve_plan")).status_code in (403, 404)
     assert _get(client, w["owner"], reverse("interest")).status_code in (403, 404)

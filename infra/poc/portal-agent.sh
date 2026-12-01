@@ -60,8 +60,16 @@ HOST_SECURITY="$(printf '{"falco":"%s","auditd":"%s","updates":"%s","integrity":
   "$(host_state falco-modern-bpf.service)" "$(host_state auditd.service)" \
   "$(host_state apt-daily-upgrade.timer)" "$(host_state hoa-integrity-check.timer)" \
   "$(host_state hoa-host-alerts.timer)" "$(host_state snap.canonical-livepatch.canonical-livepatchd.service)")"
+# Merged into the last report, never replacing it: a replaced object lost the
+# Ubuntu Pro and firewall words until later in the run, and System status
+# showed them missing for a moment (owner report 2026-12-01). reports_since
+# (epoch seconds, kept) lets the portal tell a value that has never come from
+# one still on its way.
 psql_run -v hs="$HOST_SECURITY" >/dev/null <<'SQL'
-UPDATE core_updatestatus SET host_security = :'hs'::jsonb WHERE id = 1;
+UPDATE core_updatestatus
+   SET host_security = jsonb_build_object('reports_since', extract(epoch from now())::bigint::text)
+                       || host_security || :'hs'::jsonb
+ WHERE id = 1;
 SQL
 
 # The tunnel's networks (D91): cloudflared belongs on the edge network only

@@ -50,7 +50,9 @@ const DOWNLOADS = [{ re: /\/meetings\/\d+\/packets\/\d+\/zip\/?$/, type: 'applic
 // /accounts/2fa/reauthenticate/ (WD-010), so it is not counted as a redirect.
 const REAUTH_EXPECTED = [/^\/ops\/tasks\//, /^\/ops\/status\/keys\//, /^\/ops\/status\/repair\//];
 const REAUTH_LANDING = /\/accounts\/2fa\/reauthenticate(\/webauthn)?\//;
-const MAX_PAGES = Number(process.env.WALK_MAX_PAGES || 200);
+// High enough for every page type of the busiest roles (board, officer stopped at 200 in
+// the 0.55.0 run); a full check has no time pressure (one 4-hour dead-task limit).
+const MAX_PAGES = Number(process.env.WALK_MAX_PAGES || 1000);
 const CONCURRENCY = Number(process.env.WALK_CONCURRENCY || 3);
 const TAP = 40;
 
@@ -512,7 +514,15 @@ async function walkRole(browser, role) {
       add(`${role} ${width}: ${e.kind} "${e.label}" (${pattern(e.href)}) matches its page heading`, ok,
         ok ? '' : `${e.kind} "${e.label}" (${e.where}) opens a page titled "${rec.h1 || '(no h1)'}"`, rec.screenshot);
     }
-    const dups = [...seen.entries()].filter(([, v]) => v.length > 1);
+    // A duplicate is one label used for two different destinations, or one label twice in
+    // the sidebar itself. An overview's tile for a page the sidebar also lists (same label,
+    // same address) is the owner's design (D145: an overview lists every page of its
+    // section), not a duplicate (0.55.0 walkthrough WALK-4049 and siblings).
+    const dests = (v) => new Set(v.map((x) => x.split(' -> ').pop()));
+    const dups = [...seen.entries()].filter(([, v]) => {
+      const menuTimes = v.filter((x) => x.startsWith('menu ')).length;
+      return menuTimes > 1 || dests(v).size > 1;
+    });
     add(`${role} ${width}: no duplicate labels in the menu`, dups.length === 0,
       dups.map(([k, v]) => `"${k}": ${v.join(', ')}`).join('; '), menu.screenshot);
     inv[width].menu.item_count = menu.sections.reduce((n, s) => n + s.items.length, 0);

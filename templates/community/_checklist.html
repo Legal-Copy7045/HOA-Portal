@@ -1,5 +1,5 @@
 {% load portal %}{# The getting-started steps (D73). compact: the dashboard card and Welcome (waiting steps only, links only). #}
-<ul class="list checklist">{% for s in checklist.steps %}{% if not compact or not s.done %}
+<ul class="list checklist">{% for s in steps|default:checklist.steps %}{% if not compact or not s.done %}
   <li class="checklist-step{% if s.done %} is-done{% endif %}">
     <span class="todo-icon{% if s.done %} tone-success{% endif %}" aria-hidden="true">{% if s.done %}{% icon "check" %}{% else %}{% icon "arrow-right" %}{% endif %}</span>
     <span class="grow"><span class="title">{% if s.done %}<span class="sr-only">Done: </span>{% endif %}{{ s.title }}</span> <span class="small muted todo-detail">{{ s.detail }}</span></span>
@@ -9,4 +9,4 @@
       {% if s.dismissible and not compact %}<form method="post" action="{% url 'getting_started' %}" class="inline">{% csrf_token %}<button type="submit" name="action" value="dismiss_{{ s.key }}" class="small link">No thanks</button></form>{% endif %}
     </span>{% endif %}
   </li>{% endif %}{% endfor %}
-</ul>
+</ul>{% if steps and checklist.more_waiting %}<p class="small muted" data-testid="checklist-more">And {{ checklist.more_waiting }} more step{{ checklist.more_waiting|pluralize }}: See all steps.</p>{% endif %}

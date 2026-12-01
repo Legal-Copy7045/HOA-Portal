@@ -180,6 +180,9 @@ COVERED_BY_SETUP = frozenset(
 # Hub pages that exist only on some deployments: listed only while the check
 # passes (the page itself answers 404 otherwise). Demo data: D53.
 ONLY_WHEN = {"demo_data": _demo_data_allowed}
+# Hub tiles whose address picks one optional kind of a shared page: shown only
+# while that feature is on.
+QUERY_FEATURES = {"voting_manage?type=surveys": "surveys"}
 # Hubs whose own page is where every child lands (votes, elections and
 # surveys all open the Voting list), so a single child keeps the hub's label
 # and links to the hub's own page filtered by this query parameter (the
@@ -272,6 +275,8 @@ SUBPAGES = {
     # The board reads server task history on Sysadmin activity (WT-007);
     # sysadmins, who cannot open that page, keep Server tasks in the menu.
     "sysadmin_activity": ["server_tasks", "incidents", "incident_detail"],
+    # Keys and connections' own pages (a sysadmin's menu entry since 0.56.0).
+    "keys_connections": ["keys_service", "keys_change", "keys_bank_connections"],
     # Restore from a backup opens from Server tasks (D98).
     "server_tasks": ["backup_restore", "backup_schedule", "backup_now"],
     # Board Mode's voting tools (D116): the lists and detail pages of each kind.
@@ -693,6 +698,12 @@ SECTIONS = [
             # sit on the board and see Sysadmin activity (owner's report,
             # 0.48.0: "server tasks page is really hard to find").
             ("Server tasks", "server_tasks", "server", "system.run_task"),
+            # A sysadmin's daily jobs (0.55.0 walkthrough WT-012): before, both
+            # opened only from System status's tiles. system.manage_keys and
+            # system.run_task are sysadmins' own; the board keeps Incidents
+            # under Sysadmin activity (SUBPAGES) and never sees Keys.
+            ("Keys and connections", "keys_connections", "key", "system.manage_keys"),
+            ("Incidents", "incidents", "alert", "system.run_task"),
             # For a board member who is not a sysadmin it holds the task
             # history (SUBPAGES), so Server tasks is not a second entry (WT-007).
             ("Sysadmin activity", "sysadmin_activity", "terminal", "audit.view_sysadmin_activity"),
@@ -732,6 +743,11 @@ def _section_pages(request, hub: str, groups: frozenset[str]) -> list[tuple]:
         if not features.url_name_enabled(name.partition("?")[0], request):
             continue
         if name in ONLY_WHEN and not ONLY_WHEN[name]():
+            continue
+        # A tile that filters a page to one optional kind follows that
+        # feature too (WT-004, 0.55.0 walkthrough: with surveys off, the
+        # Surveys tile opened the votes list headed "Votes and elections").
+        if name in QUERY_FEATURES and not features.enabled(QUERY_FEATURES[name], request):
             continue
         out.append(row)
     # A page that is a tab of another open page (Records requests under

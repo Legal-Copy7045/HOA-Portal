@@ -48,7 +48,7 @@
       <h3>How to pay</h3>
       {% if online and a.statement.balance > 0 and a.can_pay_online %}<div class="small pay-options" data-testid="pay-options">{% for p in a.pay_options %}<div>{{ p.label }}: {% if p.fee_cents %}{{ a.statement.balance|cents }} + {{ p.fee_cents|cents }} surcharge = <strong>{{ p.total_cents|cents }}</strong>{% else %}<strong>{{ p.total_cents|cents }}</strong>{% endif %}</div>{% endfor %}<p class="muted">{{ disclosure }}</p></div>{% endif %}
       <div class="pay-by-check" data-testid="pay-by-check">
-        <p>{% if online %}Or pay by check. {% endif %}Make checks payable to <strong>{{ payable_to }}</strong>{% if remit_lines %} and mail them to:{% else %}.{% endif %}</p>
+        <p>{% if online %}Or pay by check. {% elif a.statement.balance > 0 %}<span data-testid="online-off-note">Online payments are not turned on here, so pay by check. </span>{% endif %}Make checks payable to <strong>{{ payable_to }}</strong>{% if remit_lines %} and mail them to:{% else %}.{% endif %}</p>
         {% if remit_lines %}<address>{% for line in remit_lines %}{{ line }}{% if not forloop.last %}<br>{% endif %}{% endfor %}</address>{% else %}<p class="small muted">Ask the board where to send checks.{% if can_set_remit %} <a class="remit-setting" href="{% url 'setup_step' 'community' %}" data-testid="remit-setting-link">Set where owners mail checks</a>{% endif %}</p>{% endif %}
         <p class="small muted">Write your address on the check so the payment reaches the right account.</p>
       </div>

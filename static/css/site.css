@@ -1511,3 +1511,8 @@ abbr.role-tag { text-decoration: none; cursor: help; font-size: .72rem; padding:
   .finance-links { grid-template-columns: minmax(0, 1fr); }
   .finance-links .fl-text strong { white-space: normal; }
 }
+/* A checkbox alone in a table cell gets a 44 px tap area (0.55.0 walkthrough WT-029, D48). */
+label.tap-check { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin: 0; cursor: pointer; }
+/* A hub tile's count sits at the right of its title on the same line (0.55.0 walkthrough WT-020). */
+.tiles .tile strong { display: flex; align-items: baseline; gap: .35rem; }
+.tiles .tile strong > .badge-count { flex: none; margin-left: auto; white-space: nowrap; }
