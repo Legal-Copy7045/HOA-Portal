@@ -180,9 +180,11 @@ def test_agent_reports_the_tunnel_networks_through_psql_variables():
     agent = (POC / "portal-agent.sh").read_text()
     assert 'TUNNEL_LINES="$(cloudflared_networks)"' in agent
     assert 'psql_run -v ts="$TUNNEL_STATE" -v te=' in agent
-    assert "jsonb_build_object('tunnel', :'ts', 'tunnel_extra', :'te')" in agent
+    # Stamped per run since 0.57.0 (EXP-003, tunnel_at).
+    stamped = "jsonb_build_object('tunnel', :'ts', 'tunnel_extra', :'te', 'tunnel_at', :'now')"
+    assert stamped in agent
     # After the host security services are merged in.
-    assert agent.index("|| host_security || :'hs'::jsonb") < agent.index("'tunnel_extra'")
+    assert agent.index("|| :'hs'::jsonb") < agent.index("'tunnel_extra'")
 
 
 # --- The "Tunnel network" health check -------------------------------------------------------
