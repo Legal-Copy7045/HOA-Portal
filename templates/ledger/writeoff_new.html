@@ -14,7 +14,7 @@
     <fieldset class="field"><legend>Open charges to write off</legend>
       {% if charges %}<div class="table-wrap"><table class="stack-sm">
         <thead><tr><th scope="col"><span class="sr-only">Choose</span></th><th scope="col">Charge</th><th scope="col">Due</th><th scope="col" class="num">Open</th></tr></thead>
-        <tbody>{% for c in charges %}<tr><td><input type="checkbox" id="charge-{{ c.entry.pk }}" name="charge" value="{{ c.entry.pk }}"{% if c.entry.pk|stringformat:"s" in chosen %} checked{% endif %}></td>
+        <tbody>{% for c in charges %}<tr><td><label class="tap-check"><input type="checkbox" id="charge-{{ c.entry.pk }}" name="charge" value="{{ c.entry.pk }}"{% if c.entry.pk|stringformat:"s" in chosen %} checked{% endif %}></label></td>
           <td class="cell-title"><label for="charge-{{ c.entry.pk }}">{{ c.title }}</label> <span class="small muted">{{ c.label }}</span></td>
           <td data-label="Due">{{ c.due_on|short_date }}</td><td class="num" data-label="Open">{{ c.open_cents|cents }}</td></tr>{% endfor %}</tbody>
       </table></div>{% else %}<p class="small muted">Nothing is open on this account (or every open charge is already in a proposal waiting for the board).</p>{% endif %}

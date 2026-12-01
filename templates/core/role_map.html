@@ -4,19 +4,19 @@
 {% block content %}
   <div class="page-head"><div><h1>Who can do what</h1>
     <p class="subtitle">{% if simple %}What each kind of access allows here. Board members and the manager do the rest on your behalf.{% else %}Who can do what in the portal, read live from the permission table: when a permission changes, this page changes with it.{% endif %}
-      {% if not simple and user|can:"rolemap.view_simple" %}<a href="{% url 'who_can_do_what' %}">The simplified page everyone sees</a>.{% endif %}</p></div></div>
+      {% if not simple %}<a href="{% url 'who_can_do_what' %}?view=simple">The simplified page everyone sees</a>.{% elif user|can:"rolemap.view" %}<a href="{% url 'who_can_do_what' %}">The full role map</a>.{% endif %}</p></div></div>
 
   <div class="alert info">{% icon "info" %}<span>✓ means the role can do it; — means it cannot. A small note under a ✓ is an extra rule that still applies.
     {% if not simple %}Offices (president, treasurer and so on) grant nothing extra today: every board member can do every board action.{% endif %}</span></div>
 
-  <form method="get" class="rm-filters" role="search" aria-label="Filter the map">
+  <form method="get" class="rm-filters" role="search" aria-label="Filter the map">{% if simple and user|can:"rolemap.view" %}<input type="hidden" name="view" value="simple">{% endif %}
     {# WP-013: one role control: this select on a desktop; on a phone the role chips below (the select is hidden there and carries the chosen chip's role, so Show keeps it). #}
     <div class="field rm-role-field"><label for="rm-role">Role</label>
       <select id="rm-role" name="role"><option value="">All roles</option>{% for c in map.columns %}<option value="{{ c.key }}"{% if map.role == c.key %} selected{% endif %}>{{ c.label }}</option>{% endfor %}</select></div>
     {% if area_names %}<div class="field"><label for="rm-area">Area</label>
       <select id="rm-area" name="area"><option value="">All areas</option>{% for a in area_names %}<option value="{{ a }}"{% if map.area == a %} selected{% endif %}>{{ a }}</option>{% endfor %}</select></div>{% endif %}
     <div class="field"><label for="rm-q">Search</label><input id="rm-q" type="search" name="q" value="{{ map.query }}" maxlength="80" placeholder="e.g. invoice"></div>
-    <div class="form-actions"><button type="submit">Show</button>{% if map.role or map.area or map.query %}<a class="btn secondary" href="{% if simple %}{% url 'who_can_do_what' %}{% else %}{% url 'role_map' %}{% endif %}">Clear</a>{% endif %}</div>
+    <div class="form-actions"><button type="submit">Show</button>{% if map.role or map.area or map.query %}<a class="btn secondary" href="{% url 'who_can_do_what' %}{% if simple and user|can:"rolemap.view" %}?view=simple{% endif %}">Clear</a>{% endif %}</div>
   </form>
 
   <div id="results">
@@ -33,7 +33,7 @@
 
   {# Desktop: the whole map. #}
   <section class="rm-matrix" aria-label="All roles">
-    {% if map.role %}<p class="small muted">Showing what a {{ map.role_label|lower }} can do. <a href="{% if simple %}{% url 'who_can_do_what' %}{% else %}{% url 'role_map' %}{% endif %}">Show every role</a>.</p>{% endif %}
+    {% if map.role %}<p class="small muted">Showing what a {{ map.role_label|lower }} can do. <a href="{% url 'who_can_do_what' %}{% if simple and user|can:"rolemap.view" %}?view=simple{% endif %}">Show every role</a>.</p>{% endif %}
     {% for a in map.areas %}<section class="card rm-area"><h2>{{ a.name }}</h2>
       {# data-wide: the whole map on a desktop; a phone shows one role at a time instead (rm-phone) #}
       <div class="table-wrap"><table class="rm-table" data-wide>

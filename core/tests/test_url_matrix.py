@@ -195,6 +195,10 @@ VOTING_REDIRECTS = {
     "votes": "/voting/?type=votes",
     "elections": "/voting/?type=elections",
     "surveys": "/voting/?type=surveys",
+    # One Who can do what page since 0.56.0 (walkthrough WT-009/WT-032): the
+    # old role-map address forwards to it; the full map shows only to the
+    # board, manager, auditor and sysadmin.
+    "role_map": "/who-can-do-what/",
 }
 
 # Detail pages every member may open by design (community-wide, not lot
@@ -219,9 +223,6 @@ NAMES_AND_OFFICES = {"board_and_committees"}
 # name -> (method, kwargs builder key). Every one must refuse owner A when
 # pointed at owner B's data, and send anonymous visitors to sign in.
 PROTECTED = {
-    # Who can do what (D113): the full role map is for the board, manager,
-    # auditor and sysadmin.
-    "role_map": ("GET", None),
     "my_lot": ("GET", None),
     "lot_list": ("GET", None),
     "lot_detail": ("GET", "lot"),

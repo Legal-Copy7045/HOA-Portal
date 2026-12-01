@@ -336,9 +336,7 @@ def _board_steps(user, marks) -> list[Step]:
     from community.models import HelpMark
 
     K = HelpMark.Kind
-    role_url = (
-        reverse("role_map") if policy.can(user, "rolemap.view") else reverse("who_can_do_what")
-    )
+    role_url = reverse("who_can_do_what")  # one page for every role since 0.56.0
     return [
         Step(
             "board_role",
@@ -513,6 +511,16 @@ class Checklist:
     @property
     def waiting(self) -> list[Step]:
         return [s for s in self.steps if not s.done]
+
+    @property
+    def next_two(self) -> list[Step]:
+        """The dashboard shows the next two waiting steps, the rest behind See
+        all steps (0.55.0 walkthrough WT-027: nine cards above Quick actions)."""
+        return self.waiting[:2]
+
+    @property
+    def more_waiting(self) -> int:
+        return max(len(self.waiting) - 2, 0)
 
     @property
     def percent(self) -> int:
