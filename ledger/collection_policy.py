@@ -100,10 +100,17 @@ class Timeline:
 
 
 def _past_due(lot_id: int, today: datetime.date) -> tuple[int, datetime.date | None]:
-    from ledger import allocation
+    """What is past due and since when, leaving out the opening balances the
+    go-live grace period holds (ledger/go_live.py)."""
+    from ledger import allocation, go_live
 
     charges, _credit = allocation.open_items_as_of(lot_id, today, account=CURRENT)
-    late = [(on, cents) for on, cents in charges if cents > 0 and on < today]
+    held_before = go_live.held_before(today)
+    late = [
+        (on, cents)
+        for on, cents in charges
+        if cents > 0 and on < today and (held_before is None or on >= held_before)
+    ]
     if not late:
         return 0, None
     return sum(c for _on, c in late), min(on for on, _c in late)
@@ -198,6 +205,15 @@ def timeline(lot: Lot, *, today: datetime.date | None = None, case=None, policy=
     if case is not None and case.state == "payment_plan":
         t.status = "Payment plan behind: the daily check ends it"
         return t
+    if owed <= 0:
+        from ledger import go_live
+
+        held = go_live.held_cents(lot.pk, today, account=CURRENT)
+        if held > 0:
+            w = go_live.window()
+            t.past_due_cents, t.paused = held, True
+            t.status = f"Paused: go-live grace period until {w[1]:%B} {w[1].day}, {w[1].year}"
+            return t
     if owed <= 0 or not policy or not active():
         return t
     minimum = rule(MIN_RULE) or 0
@@ -337,12 +353,18 @@ def send_reminder(lot: Lot, *, actor, request=None) -> int:
     a month (the same record, so the automatic day never repeats it)."""
     from comms.notify import send_now
     from core.site_name import short_name
+    from ledger import go_live
     from ledger.services import past_due
 
     today = timezone.localdate()
     owed = past_due(lot.pk, today, account=CURRENT)
     if owed <= 0:
         raise CollectionPolicyError("This account is not past due.")
+    if go_live.past_due_not_held(lot.pk, today, account=CURRENT) <= 0:
+        raise CollectionPolicyError(
+            "Only the opening balance is past due, and the go-live grace period holds it: "
+            "no reminder until it ends."
+        )
     emails = reminder_emails(lot)
     if not emails:
         raise CollectionPolicyError(
