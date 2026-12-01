@@ -106,6 +106,16 @@ TOPICS: list[Topic] = [
         ("My requests", "requests?mine=1"),
         ("Requests", "requests"),
     ),
+    # Owner, 2026-12-01: moving owners' payments to the portal at go-live.
+    Topic(
+        "switching-to-the-portal",
+        "Switching to the portal",
+        "Moving your payments to the portal: set up the new way first, then stop the old one.",
+        ("ledger.view_own", "finance.view"),
+        ("My account", "my_account"),
+        ("Owner accounts", "ledger_home"),
+        ask_about="billing",
+    ),
 ]
 BY_SLUG = {t.slug: t for t in TOPICS}
 
@@ -328,9 +338,13 @@ def _paying(request=None) -> list[Section]:
             f"fee, {card}. Payment happens on Stripe's secure page; the portal never sees your "
             "card or bank numbers."
         )
-    ways.paras.append(
-        "You can also pay by check: your statement says who to make it out to and where to send it."
-    )
+    from payments.services import checks_accepted
+
+    if checks_accepted(request):
+        ways.paras.append(
+            "You can also pay by check: your statement says who to make it out to and where "
+            "to send it."
+        )
     from payments.autopay import autopay_enabled, review_cents
 
     if autopay_enabled(request):
@@ -571,8 +585,108 @@ def _requests(request=None) -> list[Section]:
     return out
 
 
+def _switching(request=None) -> list[Section]:
+    """Switching to the portal (owner, 2026-12-01): set up the new way to pay
+    first, then stop the old one. Labels are the ones My account shows
+    (templates/payments/_make_payment.html, payments/hub.py)."""
+    from payments.autopay import autopay_enabled
+    from payments.services import checks_accepted, online_payments_enabled
+
+    out = []
+    online = online_payments_enabled(request)
+    autopay = online and autopay_enabled(request)
+    order = Section("First set up the new way, then stop the old one")
+    order.paras.append(
+        "Set up your new way to pay on the portal before you stop the old one, so no month "
+        "is missed. Then stop the old payment the same week, so you never pay twice. If you "
+        "do pay twice, nothing is lost: the extra is a credit on your account that pays the "
+        "next charges."
+    )
+    out.append(order)
+
+    if online:
+        pay = Section("Paying on the portal")
+        pay.items.append(
+            "To pay once: open My account, choose Make a one-time payment, type the amount and "
+            "choose Continue. You pay on Stripe's secure page; the portal never sees your card "
+            "or bank numbers."
+        )
+        if autopay:
+            pay.items.append(
+                term_text(
+                    "To pay automatically: on My account choose Set up monthly auto-pay (each "
+                    "month's {term} on its due day) or Set up annual auto-pay (once a year)."
+                )
+            )
+            pay.items.append(
+                "To turn automatic payments off: on My account open your auto-pay (the button "
+                'reads "Monthly auto-pay: on (change or stop)" or "Annual auto-pay: on (change '
+                'or stop)") and choose Turn off automatic payments. From the other schedule, '
+                'the link "Change the payment method or turn automatic payments off" takes you '
+                "there."
+            )
+        out.append(pay)
+
+    bank = Section("If your bank pays the association (bank bill pay)")
+    bank.items.append(
+        "Sign in to your bank's website or app and open Bill pay (some banks call it Pay bills)."
+    )
+    bank.items.append(
+        "Find the association as a payee and cancel or delete the scheduled or recurring "
+        "payment, or end it after the last payment you want it to make."
+    )
+    if checks_accepted(request):
+        bank.items.append(
+            "If you would rather keep bank bill pay, change the payee's mailing address to the "
+            "one on your statement and put your account number in the memo."
+        )
+    bank.items.append("Keep the confirmation your bank gives you.")
+    out.append(bank)
+
+    old = Section("Drafts by the old management company")
+    old.paras.append(
+        "The association stops any automatic draft the old management company set up; you do "
+        "not need to do anything. If a draft for the association still comes out of your bank "
+        "account after the portal goes live, tell the board (Ask the board, Billing question) "
+        "with the date and amount: it will be refunded to you or credited to your account."
+    )
+    out.append(old)
+
+    card = Section("A card saved with the old company")
+    card.paras.append(
+        "A card you saved with the old management company is not moved to the portal: card "
+        "numbers are never copied. If you want to pay by card, add it on the portal when you "
+        "pay or set up auto-pay. You may also ask your card company to stop any recurring "
+        "charge from the old company."
+    )
+    out.append(card)
+
+    if checks_accepted(request):
+        checks = Section("Paying by check")
+        checks.paras.append(
+            "You can still pay by check: My account and your statement say who to make it out "
+            "to and where to send it. Write your account number on the check."
+        )
+        out.append(checks)
+
+    from ledger import go_live
+
+    w = go_live.window()
+    if w is not None:
+        grace = Section("If you owe a balance from before")
+        grace.paras.append(
+            f"A balance owed before {w[0]:%B} {w[0].day}, {w[0].year} carries no late fee or "
+            f"interest and gets no collection notice until {w[1]:%B} {w[1].day}, {w[1].year}"
+            f"{_cite(w[2])}. New charges are due as usual. Pay the old balance when you can, "
+            "or ask the board about a payment plan."
+        )
+        out.append(grace)
+    return out
+
+
 BUILDERS = {
     "paying": _paying,
+    "switching-to-the-portal": _switching,
     "architectural-review": _arc,
     "violations": _violations,
     "voting-and-meetings": _voting,
