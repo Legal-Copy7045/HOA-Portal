@@ -2182,6 +2182,8 @@ Privacy: audit carries ids and counts only (`invite.opened`, `invite.batch_sent`
 
 **Addendum (owner, 2026-12-01): not on a developer's own machine.** Local development keeps the normal email backend (`core/settings/local.py`): its mail already goes only to the local Mailpit catcher, and the testers-only routing must never drop mail there. The testers-only email routing is set only by the POC's settings (`core/settings/production.py`, stage `poc` with demo data).
 
+**Addendum (0.57.0 review, EXP-005): sign-in mail never to the tester who caused it.** Invitations, password and recovery links, sign-in and email codes and email confirmations (`core.email.signin_mail`) skip rules 1 and 2: they go only to the addressed person when they are a tester, else to the fallback inbox. A tester who invites or resets another persona no longer receives that login's way in.
+
 ## D164. Owner-only phone sign-in codes and the elevation guard (owner, 2026-12-01)
 
 **The owner's decision (2026-12-01), an approved exception to "strong authentication for everyone":** owners who struggle with passkeys and authenticator apps (elderly residents) may use a one-time code sent by Twilio Verify, by text or voice call, as their second factor.

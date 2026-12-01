@@ -9,6 +9,7 @@ systems only, sysadmins with a fresh second factor, audited by count."""
 
 from __future__ import annotations
 
+import datetime
 import importlib
 import inspect
 import sys
@@ -28,6 +29,7 @@ from comms.models import Tester
 from community.models import Role
 from community.tests.factories import LotFactory, PersonFactory, make_member
 from core import environment, fresh_mfa
+from core.scoping import system_access
 
 pytestmark = pytest.mark.django_db
 
@@ -618,3 +620,65 @@ def test_server_tasks_and_the_setup_wizard_show_testers_on_test_systems_only(
     assert 'data-testid="setup-testers"' not in page
     _mfa(client, sysadmin)
     assert 'data-testid="testers-link"' not in client.get(reverse("server_tasks")).content.decode()
+
+
+# --- Sign-in mail never goes to the tester who caused it (EXP-005, 0.57.0 review) ---------
+
+
+def test_sign_in_mail_never_goes_to_the_tester_who_caused_it(test_system, people):
+    """A tester who causes an invitation, a reset link or a code for another
+    login does not get that login's way in: it goes to the addressed tester,
+    else the fallback inbox."""
+    from core.email import signin_mail
+
+    request = RequestFactory().post("/x/")
+    request.user = people["bob"]
+
+    def view(req):
+        with signin_mail():
+            send_mail("Your invitation", "link", None, ["carol.owner@example.com"])
+            send_mail("Your sign-in code", "123456", None, ["alice.tester@example.com"])
+        send_mail("An ordinary notice", "B", None, ["carol.owner@example.com"])
+        return "ok"
+
+    testmail.TesterCauseMiddleware(view)(request)
+    assert [m.to for m in mail.outbox] == [
+        [FALLBACK],  # not Bob, who clicked
+        ["alice.tester@example.com"],  # the addressed tester
+        ["bob.tester@example.com"],  # ordinary mail still follows the click
+    ]
+
+
+def test_allauth_and_invitation_mail_is_marked_as_sign_in_mail(test_system, people):
+    from accounts.adapter import AccountAdapter
+    from accounts.models import Invitation
+    from accounts.services import send_invitation_email
+
+    request = RequestFactory().post("/x/")
+    request.user = people["bob"]
+    request.session = {}
+    invitee = PersonFactory(email="dana.invitee@example.com")
+
+    def view(req):
+        from allauth.core import context
+
+        with context.request_context(req):
+            AccountAdapter(req).send_mail(
+                "account/email/password_reset_key",
+                "carol.owner@example.com",
+                {"password_reset_url": "http://testserver/r/", "user": people["owner"]},
+            )
+        from django.utils import timezone
+
+        with system_access("t"):
+            invitation = Invitation.objects.create(
+                person=invitee,
+                email=invitee.email,
+                created_by=people["bob"],
+                expires_at=timezone.now() + datetime.timedelta(days=7),
+            )
+        send_invitation_email(invitation.pk)
+        return "ok"
+
+    testmail.TesterCauseMiddleware(view)(request)
+    assert mail.outbox and all(m.to == [FALLBACK] for m in mail.outbox)

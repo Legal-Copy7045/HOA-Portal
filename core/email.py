@@ -47,6 +47,25 @@ REF_HEADER = "X-Portal-Ref"
 NOTICE, STATEMENT, DIGEST, BOARD, ACCOUNT = "notice", "statement", "digest", "board", "account"
 _kind: ContextVar[str] = ContextVar("portal_mail_kind", default="")
 _about: ContextVar[str] = ContextVar("portal_mail_about", default="")
+# Sign-in mail (EXP-005, 0.57.0 review): invitations, password and recovery
+# links, sign-in and email codes, email confirmations. On a test system it is
+# never routed to the tester who caused it (comms/testmail.py), only to the
+# addressed tester or the fallback inbox.
+_signin: ContextVar[bool] = ContextVar("portal_signin_mail", default=False)
+
+
+@contextlib.contextmanager
+def signin_mail(on: bool = True):
+    """Mark the emails sent inside the block as sign-in mail."""
+    token = _signin.set(bool(on))
+    try:
+        yield
+    finally:
+        _signin.reset(token)
+
+
+def is_signin_mail() -> bool:
+    return _signin.get()
 
 
 @contextlib.contextmanager

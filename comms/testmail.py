@@ -23,6 +23,11 @@ sends may reach anyone but a tester:
      (:data:`ABOUT_ITEMS`, :data:`TASK_ITEMS`; the item's ``created_by``,
      ``requested_by``, applicant... see :data:`CREATOR_FIELDS`);
   3. else a tester it was addressed to (their own sign-in or recovery mail);
+     sign-in mail (invitations, password and recovery links, sign-in and
+     email codes, email confirmations: ``core.email.signin_mail``) skips
+     1 and 2 (EXP-005, 0.57.0 review): a link that lets someone into a login
+     goes only to that login's own address when it is a tester's, else to
+     the fallback inbox, never to the tester who caused it;
   4. else the fallback inbox (``EMAIL_REDIRECT_ALL_TO``; on the test box
      ``TEST_EMAIL_INBOX``);
   5. else it is dropped and logged by count (never an address).
@@ -308,10 +313,15 @@ def fallback() -> str:
         return ""
 
 
-def route(intended) -> tuple[str, str]:
-    """(the one address this message goes to, why), or ("", "") to drop it."""
+def route(intended, *, signin: bool | None = None) -> tuple[str, str]:
+    """(the one address this message goes to, why), or ("", "") to drop it.
+    Sign-in mail never goes to the tester who caused it (EXP-005)."""
+    from core.email import is_signin_mail
+
     listed = testers()
-    for user_id, why in ((clicked_user_id(), CLICKED), (item_creator_id(), CREATED)):
+    signin = is_signin_mail() if signin is None else signin
+    causes = () if signin else ((clicked_user_id(), CLICKED), (item_creator_id(), CREATED))
+    for user_id, why in causes:
         address = _address_of_user(user_id)
         if address and address in listed:
             return listed[address].email, why

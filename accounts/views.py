@@ -233,13 +233,16 @@ def _paper_email_step(request, invitation):
                     "and never a way to sign in. If you didn't ask for it, ignore "
                     "this email."
                 )
+            from core.email import signin_mail
+
             try:
-                send_mail(
-                    subject=subject,
-                    message=message,
-                    from_email=None,
-                    recipient_list=[email],
-                )
+                with signin_mail():  # EXP-005
+                    send_mail(
+                        subject=subject,
+                        message=message,
+                        from_email=None,
+                        recipient_list=[email],
+                    )
             except Exception:  # the relay's error is not the owner's
                 error = "The email could not be sent just now. Try again in a few minutes."
             else:

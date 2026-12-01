@@ -12,8 +12,13 @@ class AccountAdapter(DefaultAccountAdapter):
         return False
 
     def send_mail(self, template_prefix: str, email: str, context: dict) -> None:
+        from core.email import signin_mail
+
         context = {**context, "site_name": settings.SITE_NAME}
-        super().send_mail(template_prefix, email, context)
+        # Every allauth email is sign-in mail (codes, reset and confirmation
+        # links): on a test system only its own addressee or the fallback (EXP-005).
+        with signin_mail():
+            super().send_mail(template_prefix, email, context)
 
     def get_client_ip(self, request: HttpRequest) -> str:
         # Rate limits must key on the real client, as established by

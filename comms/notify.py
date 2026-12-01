@@ -252,10 +252,14 @@ def send_now(
             emails, subject=subject, body=body, area=area, urgent=urgent, due=due
         )
     emails = sorted(emails)
+    from core.email import is_signin_mail, signin_mail
+
+    signin = is_signin_mail()  # kept for the send after the commit (EXP-005)
 
     def go():
-        for email in emails:
-            send_mail(subject, body, None, [email], fail_silently=True)
+        with signin_mail(signin):
+            for email in emails:
+                send_mail(subject, body, None, [email], fail_silently=True)
 
     if emails:
         transaction.on_commit(go)

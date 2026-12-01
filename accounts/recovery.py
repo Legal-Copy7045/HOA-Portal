@@ -241,8 +241,13 @@ def _refuse(user: User, reason: str) -> None:
 
 def _mail(emails, subject: str, body: str, board: bool = False) -> None:
     from comms.notify import send_now
+    from core.email import signin_mail
 
-    send_now(emails, subject=f"[{short_name()}] {subject}", body=body, board=board, urgent=board)
+    # Recovery links and notices are sign-in mail (EXP-005); the board's copy is not.
+    with signin_mail(not board):
+        send_now(
+            emails, subject=f"[{short_name()}] {subject}", body=body, board=board, urgent=board
+        )
 
 
 def _status_url() -> str:

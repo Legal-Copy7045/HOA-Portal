@@ -301,12 +301,15 @@ def send_invitation_email(invitation_id: int, reminder: bool = False) -> bool:
             # reach a mailbox the owner no longer reads (security review, invitations).
             # The letter waits on the Welcome page after sign-up, and in a printed invitation.
             context["welcome_waiting"] = True
-        send_mail(
-            subject=subject,
-            message=render_to_string(template, context),
-            from_email=None,
-            recipient_list=[invitation.email],
-        )
+        from core.email import signin_mail
+
+        with signin_mail():  # EXP-005: a setup link, never to the tester who caused it
+            send_mail(
+                subject=subject,
+                message=render_to_string(template, context),
+                from_email=None,
+                recipient_list=[invitation.email],
+            )
         record_event(
             "invite.sent",
             target=invitation,
