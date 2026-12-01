@@ -22,6 +22,10 @@
   </section>
   {% if sellers %}<section class="card" data-testid="done-sellers"><h2>Previous owners</h2>
     <ul class="list">{% for s in sellers %}<li><div class="todo-icon">{% icon "user" %}</div><div class="grow"><div class="title"><a href="{% url 'person_detail' s.person.pk %}">{{ s.person.display_name }}</a></div><div class="small" data-testid="done-seller-how">{{ s.text }}.</div></div></li>{% endfor %}</ul>
-    {% if mailing_id %}<p><a class="btn secondary" href="{% url 'paper_mail_detail' mailing_id %}" data-testid="done-mailing">Open the letter in Paper mail</a></p>{% endif %}
+    <div class="flow-actions">{% if mailing_id %}<a class="btn secondary" href="{% url 'paper_mail_detail' mailing_id %}" data-testid="done-mailing">Open the letter in Paper mail</a>{% endif %}
+      {% if seller_account_id %}<a class="btn secondary" href="{% url 'lot_transfer_statement' lot.pk %}" data-testid="done-statement">{% icon "download" %} Settlement statement (PDF)</a>{% endif %}</div>
+    {% if mailing_id %}<p class="small muted">Print the settlement statement and put it in the envelope with the letter.</p>{% endif %}
+    {% if seller_credit %}<p class="notice" data-testid="done-credit">The previous owners have a credit of {{ seller_credit|cents }}: the notice says the board will refund it. <a href="{% url 'disbursement_new' %}?kind=refund&amp;account={{ seller_account_id }}">Refund it</a></p>{% endif %}
+    {% if told %}<p class="small muted" data-testid="done-copies">A copy went to the board as board mail{% if agent_copy %}, and to the closing agent{% endif %}.</p>{% endif %}
   </section>{% endif %}
 {% endblock %}

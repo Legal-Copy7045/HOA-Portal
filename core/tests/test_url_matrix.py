@@ -232,6 +232,7 @@ PROTECTED = {
     "lot_transfer_owners": ("POST", "lot"),
     "lot_transfer_review": ("POST", "lot"),
     "lot_transfer_done": ("GET", "lot"),
+    "lot_transfer_statement": ("GET", "lot"),
     "my_items": ("GET", None),
     "settings_hub": ("GET", None),
     # D145: the work sections' overviews (board and staff only).

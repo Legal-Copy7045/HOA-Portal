@@ -4,6 +4,7 @@ sellers. Fictional data only."""
 
 from __future__ import annotations
 
+import datetime
 from unittest import mock
 
 import pytest
@@ -25,6 +26,7 @@ from ledger.models import CapitalContribution
 
 pytestmark = pytest.mark.django_db
 TODAY = timezone.localdate()
+TOMORROW = {"transfer_date": (TODAY + datetime.timedelta(days=1)).isoformat()}
 
 
 def _rule(key, value):
@@ -69,7 +71,7 @@ def _send_now(invitation_id, reminder=False):
     accounts.send_invitation_email(invitation_id, reminder=reminder)
 
 
-def _walk(client, w, *, owners, sale=None, invite=True, tell=True, capture=None):
+def _walk(client, w, *, owners, sale=None, invite=True, tell=True, agent_copy=False, capture=None):
     """Steps 1 to 3 through the pages, then Confirm."""
     lot = w["lot"]
     client.force_login(w["board"])
@@ -101,6 +103,8 @@ def _walk(client, w, *, owners, sale=None, invite=True, tell=True, capture=None)
         post["invite"] = "1"
     if tell:
         post["tell"] = "1"
+    if agent_copy:
+        post["agent_copy"] = "1"
     with (
         mock.patch("accounts.tasks.send_invitation.defer", side_effect=_send_now),
         mock.patch("community.tasks.notify_board.defer"),
@@ -188,6 +192,9 @@ def test_happy_path_two_buyers_one_with_email_one_without(
     assert "access to this home in the owner portal ends on" in notice[0].body
     assert "Automatic payments for this home have been stopped" in notice[0].body
     assert "My history" in notice[0].body
+    assert "Thank you for being part of" in notice[0].body
+    assert "Your account is settled: nothing is owed" in notice[0].body
+    assert notice[0].attachments[0][0] == "settlement-statement.pdf"
     with system_access("test"):
         assert not Mailing.objects.exists()
 
@@ -471,3 +478,133 @@ def test_audit_has_one_event_per_step_and_no_personal_data(
         assert secret not in text, secret
     invitations = AuditEvent.objects.get(action="transfer_flow.invitations").metadata
     assert invitations["email"] == str(_person("Avery Buyer").pk)
+
+
+# --- The sellers' settlement (owner decision 2026-12-01) ---------------------------
+
+
+def _post(w, cents, description):
+    """A fictional charge (positive) or credit (negative) on the seller's account."""
+    from core.policy import SYSTEM
+    from ledger import services as ledger
+    from ledger.models import EntryKind
+
+    if cents > 0:
+        ledger.post_charge(
+            lot=w["lot"],
+            kind=EntryKind.OTHER_CHARGE,
+            amount_cents=cents,
+            description=description,
+            actor=SYSTEM,
+        )
+    else:
+        ledger.post_credit(lot=w["lot"], amount_cents=-cents, description=description, actor=SYSTEM)
+
+
+@pytest.mark.parametrize(
+    ("cents", "words"),
+    [
+        (-2500, "a credit of $25.00 as of"),
+        (4000, "$40.00 still owed as of"),
+        (0, "Your account is settled"),
+    ],
+)
+def test_the_notice_states_the_balance(client, w, cents, words, django_capture_on_commit_callbacks):
+    if cents:
+        _post(w, cents, "Fictional test entry")
+    _consent(w["seller_person"])
+    mail.outbox = []
+    # Entries on the transfer date are the buyers' (account periods), so the
+    # sale is recorded for tomorrow.
+    _walk(
+        client, w, owners=[BUYER_EMAIL], sale=TOMORROW, capture=django_capture_on_commit_callbacks
+    )
+    notice = next(m for m in mail.outbox if m.to == [w["seller"].email])
+    assert words in notice.body
+    if cents < 0:
+        assert "The board will refund it to you." in notice.body
+    if cents > 0:
+        assert "Please pay it by check payable to" in notice.body
+    event = AuditEvent.objects.get(action="transfer_flow.sellers_told").metadata
+    assert event["balance_kind"] == {-2500: "credit", 4000: "owed", 0: "settled"}[cents]
+
+
+def test_the_settlement_statement_is_attached_with_the_contribution_noted(
+    client, w, django_capture_on_commit_callbacks
+):
+    from core.tests.pdftext import pdf_text
+
+    _consent(w["seller_person"])
+    mail.outbox = []
+    _walk(
+        client,
+        w,
+        owners=[BUYER_EMAIL],
+        sale={"contribution_method": "closing", "check_reference": "7781"},
+        capture=django_capture_on_commit_callbacks,
+    )
+    notice = next(m for m in mail.outbox if m.to == [w["seller"].email])
+    name, data, kind = notice.attachments[0]
+    assert name == "settlement-statement.pdf" and kind == "application/pdf"
+    text = pdf_text(data)
+    assert "Account statement" in text and "Capital contribution on this sale: $500.00" in text
+    assert "7781" in text
+    # The board downloads the same statement from the finish page (paper path).
+    r = client.get(reverse("lot_transfer_statement", args=[w["lot"].pk]))
+    assert r.status_code == 200 and r["Content-Type"] == "application/pdf"
+    assert AuditEvent.objects.filter(action="transfer_flow.statement_downloaded").exists()
+
+
+def test_the_board_gets_a_copy_as_board_mail(client, w, django_capture_on_commit_callbacks):
+    _consent(w["seller_person"])
+    mail.outbox = []
+    _walk(client, w, owners=[BUYER_EMAIL], capture=django_capture_on_commit_callbacks)
+    copies = [m for m in mail.outbox if "Copy: notice to the previous owners" in m.subject]
+    assert {m.to[0] for m in copies} >= {w["board"].email, w["board2"].email}
+    assert all(m.subject.startswith("[Board] ") for m in copies)
+    assert "1 by email" in copies[0].body
+    assert AuditEvent.objects.get(action="transfer_flow.sellers_told").metadata["board_copy"]
+
+
+@pytest.mark.parametrize("ticked", [True, False])
+def test_the_closing_agent_gets_a_copy_only_when_ticked(
+    client, w, ticked, django_capture_on_commit_callbacks
+):
+    _consent(w["seller_person"])
+    mail.outbox = []
+    review, _q = _walk(
+        client,
+        w,
+        owners=[BUYER_EMAIL],
+        sale={"agent_name": "Quinn Closer", "agent_email": "closer@example.net"},
+        agent_copy=ticked,
+        capture=django_capture_on_commit_callbacks,
+    )
+    # Off by default: the box is there, not ticked.
+    assert 'name="agent_copy" value="1" data-testid="transfer-agent-copy">' in review
+    to_agent = [m for m in mail.outbox if m.to == ["closer@example.net"]]
+    assert len(to_agent) == (1 if ticked else 0)
+    if ticked:
+        assert "Dear Quinn Closer" in to_agent[0].body
+        assert to_agent[0].attachments[0][0] == "settlement-statement.pdf"
+    told = AuditEvent.objects.get(action="transfer_flow.sellers_told").metadata
+    assert told["agent_copy"] is ticked
+    text = " ".join(str(m) for m in AuditEvent.objects.values_list("metadata", flat=True))
+    assert "closer@example.net" not in text and "Quinn" not in text
+
+
+def test_paper_sellers_get_the_balance_and_the_statement_to_enclose(
+    client, w, django_capture_on_commit_callbacks
+):
+    _post(w, -1500, "Fictional overpayment")
+    _consent(w["seller_person"], yes=False)
+    mail.outbox = []
+    _walk(
+        client, w, owners=[BUYER_EMAIL], sale=TOMORROW, capture=django_capture_on_commit_callbacks
+    )
+    with system_access("test"):
+        mailing = Mailing.objects.get()
+    assert "a credit of $15.00" in mailing.body and "is enclosed" in mailing.body
+    assert "Thank you for being part of" in mailing.body
+    done = client.get(reverse("lot_transfer_done", args=[w["lot"].pk])).content.decode()
+    assert reverse("lot_transfer_statement", args=[w["lot"].pk]) in done

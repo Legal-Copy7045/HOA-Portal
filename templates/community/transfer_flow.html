@@ -54,7 +54,9 @@
   <section class="card" data-testid="transfer-tell"><h2>Telling the previous owners</h2>
     {% if plan.sellers %}<label class="choice"><input type="checkbox" name="tell" value="1" checked data-testid="transfer-tell-box"> Tell the previous owners</label>
     <ul class="list">{% for s in plan.sellers %}<li><div class="todo-icon">{% icon "user" %}</div><div class="grow"><div class="title">{{ s.name }}</div><div class="small" data-testid="transfer-seller-how">{{ s.text }}.</div></div></li>{% endfor %}</ul>
-    <p class="small muted">A short notice: their portal access ends on {{ plan.date|date:"F j, Y" }}, automatic payments have stopped, and how to get their final statement.</p>
+    <p class="small muted">A short notice with a thank-you: their portal access ends on {{ plan.date|date:"F j, Y" }}, automatic payments have stopped, their balance on that date (a credit the board refunds, or what is still owed and how to pay it), with their settlement statement (attached to the email, or to print with the letter). The board gets a copy as board mail.</p>
+    {% if plan.agent_email %}<label class="choice"><input type="checkbox" name="agent_copy" value="1" data-testid="transfer-agent-copy"> Send the closing agent a copy ({{ plan.agent_name|default:"closing agent" }}, {{ plan.agent_email }})</label>
+    <p class="small muted">Off unless you tick it: the copy shares the previous owners' balance and settlement statement with the closing agent.</p>{% endif %}
     {% else %}<p class="muted">Nobody leaves the deed.</p>{% endif %}
   </section>
   <div class="flow-nav">

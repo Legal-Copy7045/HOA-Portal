@@ -345,6 +345,16 @@ class TransferSaleForm(TransferForm):
         initial="sale",
     )
 
+    agent_name = forms.CharField(
+        label="Closing agent's name (optional)", max_length=150, required=False
+    )
+    agent_email = forms.EmailField(
+        label="Closing agent's email (optional)",
+        required=False,
+        help_text="Gets a copy of the notice to the previous owners only if you tick it on "
+        "the review step.",
+    )
+
     field_order = [
         "transfer_date",
         "kind",
@@ -353,6 +363,8 @@ class TransferSaleForm(TransferForm):
         "check_reference",
         "exemption",
         "exemption_reason",
+        "agent_name",
+        "agent_email",
     ]
 
     def __init__(self, *args, user, **kwargs):
@@ -387,6 +399,8 @@ class TransferSaleForm(TransferForm):
             "kind": d.get("kind") or "sale",
             "ownership_type": d.get("ownership_type") or "",
             "contribution": self.contribution(),
+            "agent_name": " ".join((d.get("agent_name") or "").split()),
+            "agent_email": (d.get("agent_email") or "").strip(),
         }
 
 

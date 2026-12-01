@@ -103,6 +103,8 @@ def lot_transfer_sale(request, pk):
                 "check_reference": contribution.get("check_reference"),
                 "exemption": contribution.get("exemption"),
                 "exemption_reason": contribution.get("exemption_reason"),
+                "agent_name": sale.get("agent_name"),
+                "agent_email": sale.get("agent_email"),
             }
         form = forms.TransferSaleForm(initial=initial, user=request.user)
     from community.models import Ownership, today
@@ -235,6 +237,7 @@ def lot_transfer_review(request, pk):
                 data,
                 invite=request.POST.get("invite") == "1",
                 tell=request.POST.get("tell") == "1",
+                agent_copy=request.POST.get("agent_copy") == "1",
                 actor=request.user,
                 request=request,
             )
@@ -264,4 +267,46 @@ def lot_transfer_done(request, pk):
             "lot": lot,
             "paper_on": features.enabled("paper_invitations", request),
         },
+    )
+
+
+@never_cache
+@login_required
+def lot_transfer_statement(request, pk):
+    """The sellers' settlement statement from the finish page, to print with
+    the Paper mail letter: board only, never one's own home, only for the
+    transfer this session just recorded. Audited (ids only)."""
+    from django.http import Http404
+
+    from community.models import Person
+    from community.services import _names
+    from documents.attachments import pdf_response
+
+    lot, refused = _lot(request, pk)
+    if refused:
+        return refused
+    result = request.session.get(transfer_flow.DONE_PREFIX + str(lot.pk)) or {}
+    on = result.get("transfer_date")
+    if not result.get("seller_account_id") or not on:
+        raise Http404
+    import datetime
+
+    day = datetime.date.fromisoformat(on)
+    account, statement = transfer_flow.settlement(lot, result["seller_account_id"], day)
+    if account is None:
+        raise Http404
+    ids = [r["person_id"] for r in result["sellers"]]
+    names = _names(
+        list(
+            Person.objects.for_user(request.user)
+            .filter(pk__in=ids)
+            .values_list("display_name", flat=True)
+        )
+    )
+    transfer_flow.audit_step(
+        "statement_downloaded", actor=request.user, lot=lot, request=request, metadata={}
+    )
+    return pdf_response(
+        transfer_flow.settlement_pdf(lot, account, statement, day, names),
+        f"settlement-statement-{account.number}.pdf",
     )

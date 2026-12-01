@@ -15,3 +15,7 @@
   since: "0.58"
   docs: docs/claude/authorization.md
   match: ["^unit:community/tests/test_transfer_flow\\.py::test_(own_home|non_board|an_unknown_home|audit_has)", "^unit:core/tests/test_url_matrix\\.py::test_(owner_a_cannot_reach_owner_b_data|anonymous_visitors_are_sent_to_sign_in)\\[lot_transfer_"]
+- feature: "The previous owners' notice (owner decision 2026-12-01): their balance on the transfer date (credit the board refunds, amount owed and how to pay, or settled), the settlement statement PDF (account through the transfer date, the capital contribution noted) attached or enclosed with the Paper mail letter, a short thank-you; a board copy as board mail; the closing agent's copy only when ticked (off by default, address never in the audit)"
+  since: "0.58"
+  docs: docs/claude/authorization.md
+  match: ["^unit:community/tests/test_transfer_flow\\.py::test_(the_notice_states|the_settlement_statement|the_board_gets|the_closing_agent|paper_sellers)"]

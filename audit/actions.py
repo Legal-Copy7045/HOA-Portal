@@ -255,6 +255,9 @@ _SPECS = [
         "Transfer to new owner: how each previous owner was told",
         "lot_id",
         "mailing_id",
+        "board_copy",
+        "agent_copy",
+        "balance_kind",
         "email",
         "paper",
         "not_told",
@@ -264,6 +267,11 @@ _SPECS = [
         "transfer_flow.notice_emailed",
         "Transfer to new owner: notice emailed to a previous owner",
         "person_id",
+        "lot_id",
+    ),
+    _spec(
+        "transfer_flow.statement_downloaded",
+        "Transfer to new owner: the sellers' settlement statement downloaded",
         "lot_id",
     ),
     _spec(

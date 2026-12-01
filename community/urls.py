@@ -255,6 +255,11 @@ urlpatterns = [
     path(
         "lots/<int:pk>/transfer/done/", transfer_views.lot_transfer_done, name="lot_transfer_done"
     ),
+    path(
+        "lots/<int:pk>/transfer/statement.pdf",
+        transfer_views.lot_transfer_statement,
+        name="lot_transfer_statement",
+    ),
     path("board/", views.board_home, name="board_home"),
     path("board/community/", views.community_settings, name="community_settings"),
     path("board/community/rules/", views.community_rule_save, name="community_rule_save"),
