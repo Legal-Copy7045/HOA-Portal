@@ -28,6 +28,8 @@ Changed
 - Letters and certificates: the welcome letter and the statement and notice wording are full-width
   editors.
 - Notice dates are written in full; the ARC decision letter names the home instead of "To:".
+- The Board / Owner switch works on board detail pages (a collection case, an invoice): switching to
+  Owner now leaves the page for your owner dashboard.
 
 ## 0.57.0 — 2026-12-01
 
