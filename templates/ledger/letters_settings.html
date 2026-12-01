@@ -36,6 +36,16 @@
           {% if t.kind != "statement" %}<p><label><input type="checkbox" name="certified"{% if t.certified %} checked{% endif %}> Sent certified and regular mail</label></p>{% endif %}
           <div class="form-actions"><button type="submit" class="secondary">Save wording</button><span class="small status tone-warning" data-unsaved-note hidden>Unsaved changes</span>{% if t.is_default %}<span class="small muted">Default wording</span>{% else %}<span class="small muted">Saved {{ t.updated_at|date:"M j, Y" }}</span>{% endif %}</div>
         </form></section>{% endfor %}
+      <section class="card" id="welcome-letter" data-testid="welcome-letter"><h2>Welcome letter</h2>
+        <p class="small muted">The formal welcome to new owners. It is the body of every printed invitation letter (the personal sign-up code is printed below it) and the opening of the emailed invitation{% if welcome_after_sale %}, and it is emailed to a new owner who already has a login after a sale{% endif %}. Every save is kept as a new version.</p>
+        <form method="post" data-warn-unsaved="Welcome letter">{% csrf_token %}<input type="hidden" name="section" value="welcome">
+          <p><label>Subject (the "RE:" line) <input type="text" name="subject" value="{{ welcome_subject }}" maxlength="200"></label></p>
+          <p><label>Letter <textarea name="body" rows="10">{{ welcome_body }}</textarea></label></p>
+          <div class="form-actions"><button type="submit" class="secondary">Save wording</button><a class="btn secondary" href="{% url 'welcome_letter_preview' %}" target="_blank" rel="noopener" data-testid="welcome-preview">{% icon "file" %} Preview as PDF</a><span class="small status tone-warning" data-unsaved-note hidden>Unsaved changes</span>{% if welcome_version %}<span class="small muted">Saved {{ welcome_version.saved_at|date:"M j, Y" }}</span>{% else %}<span class="small muted">Default wording</span>{% endif %}</div>
+        </form>
+        <details class="small"><summary>Placeholders for the welcome letter</summary><dl class="kv small">{% for k, v in welcome_placeholders.items %}<dt>{{ "{" }}{{ k }}{{ "}" }}</dt><dd>{{ v }}</dd>{% endfor %}</dl></details>
+        {% if welcome_history %}<details class="small"><summary>Earlier versions ({{ welcome_history|length }})</summary><ul class="list small">{% for v in welcome_history %}<li>{{ v.saved_at|date:"M j, Y g:i A" }}{% if v.saved_by %} · {{ v.saved_by.get_full_name|default:"a board member" }}{% endif %}</li>{% endfor %}</ul></details>{% endif %}
+      </section>
       <section class="card"><h3>Placeholders</h3><p class="small muted">Write these in the wording; they are filled in for each letter.</p>
         <dl class="kv small">{% for k, v in placeholders.items %}<dt>{{ "{" }}{{ k }}{{ "}" }}</dt><dd>{{ v }}</dd>{% endfor %}</dl></section>
     </div>

@@ -21,6 +21,9 @@ class ArcState(models.TextChoices):
     APPROVED_PENDING_PERMIT = "approved_pending_permit", "Approved pending township permit"
     PERMIT_REVIEW = "permit_review", "Permit submitted (committee to confirm)"
     DENIED = "denied", "Denied"
+    # Owner 2026-12-01: the committee sent it back for changes; the owner
+    # revises and resubmits the same request (the review clock is paused).
+    CHANGES_REQUESTED = "changes_requested", "Changes requested"
     APPEAL = "appeal", "Under appeal"
     APPEAL_DECIDED = "appeal_decided", "Appeal decided"
     COMPLETED = "completed", "Completed"
@@ -74,6 +77,19 @@ class ArcRequest(ScopedModel):
     review_due_on = models.DateField(null=True, blank=True)
     decided_at = models.DateTimeField(null=True, blank=True)
     appeal_due_on = models.DateField(null=True, blank=True)
+    # Owner 2026-12-01: decisions need matching votes (DecisionVote); a send
+    # back opens a new review round, so earlier votes no longer count.
+    review_round = models.PositiveIntegerField(default=1)
+    changes_requested_at = models.DateTimeField(null=True, blank=True)
+    paused_days_left = models.IntegerField(
+        null=True, blank=True, help_text="Review days left when sent back (rule: continue)."
+    )
+    neighbors_again = models.BooleanField(
+        default=False, help_text="The changes asked for affect the neighbors: ask them again."
+    )
+    # Too few people could decide: referred to the next board meeting.
+    referred_stage = models.CharField(max_length=10, blank=True)
+    referred_at = models.DateTimeField(null=True, blank=True)
 
     objects = ArcRequestQuerySet.as_manager()
     scope_lot_path = "lot"
@@ -87,8 +103,8 @@ class ArcRequest(ScopedModel):
 
         # The applicant keeps their own request only while they still own the lot.
         mine = (
-            models.Q(applicant_id=roles.person_id, lot_id__in=roles.owned_lot_ids)
-            if roles.person_id
+            models.Q(applicant_id=roles.filer_person_id, lot_id__in=roles.owned_lot_ids)
+            if roles.filer_person_id
             else models.Q(pk__in=[])
         )
         return queryset.filter(owner_era_q(roles) | mine)
@@ -189,12 +205,52 @@ class Decision(AppendOnlyModel):
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     decided_at = models.DateTimeField(default=timezone.now)
+    # Owner 2026-12-01: the people whose matching votes made the decision
+    # (user ids, in the order they voted); empty for deemed approvals.
+    agreed_by = models.JSONField(default=list, blank=True)
+    at_board_meeting = models.CharField(
+        max_length=200, blank=True, help_text="Minutes or resolution, when referred to a meeting."
+    )
 
     class Meta:
         ordering = ["decided_at", "id"]
 
     def __str__(self) -> str:
         return f"decision #{self.pk}"
+
+
+SEND_BACK = "send_back"
+
+
+class VoteStage(models.TextChoices):
+    REVIEW = "review", "Committee review"
+    APPEAL = "appeal", "Appeal"
+
+
+class DecisionVote(AppendOnlyModel):
+    """One person's vote toward a decision (owner 2026-12-01): the decision
+    takes effect when enough people not recused record the same outcome in
+    the same round. A changed mind is a new row; the latest counts. Never
+    shown to the applicant."""
+
+    request = models.ForeignKey(ArcRequest, on_delete=models.PROTECT, related_name="+")
+    stage = models.CharField(max_length=10, choices=VoteStage.choices)
+    round = models.PositiveIntegerField(default=1)
+    voter = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    # An ArcState decision value, or SEND_BACK.
+    outcome = models.CharField(max_length=32)
+    conditions = models.TextField(blank=True)
+    reasons = models.TextField(blank=True)
+    citation = models.CharField(max_length=200, blank=True)
+    affects_neighbors = models.BooleanField(default=False)
+    at_board_meeting = models.CharField(max_length=200, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+
+    def __str__(self) -> str:
+        return f"ARC vote #{self.pk}"
 
 
 class ArcProjectType(models.Model):

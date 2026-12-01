@@ -251,4 +251,4 @@ Owners see the reserve summary on Budget and money.
 | Resale certificates (on) | Finance overview → Resale certificates | Fee and deadline from the rules; manager prepares and issues. |
 | Owners' finance summary (off) | Community → Budget and reserves | Owners see operating vs reserve and budget vs actual only. |
 | Capital contribution on a sale | Homes and owners → the home → Transfer this home | Rules `resale.capital_contribution_*` (wizard: Resale); charged to the buyer's account or collected at closing, posted to 4600 Capital contributions in the reserve fund by default; an exemption needs a second board member. |
-| Letters and certificates | Settings → Letters and certificates (board) | Collection letter and resale certificate wording, where to send checks. |
+| Letters and certificates | Settings → Letters and certificates (board) | Collection letter and resale certificate wording, where to send checks; the **Welcome letter** (placeholders, earlier versions, Preview as PDF) that every printed invitation and the first emailed invitation start with. |

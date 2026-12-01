@@ -1,0 +1,34 @@
+# 0.55.0 walkthrough findings fixed in 0.56.0.
+- feature: "One Who can do what page for every role (full map for staff, simplified for residents); the old role-map address forwards with its filters"
+  since: "0.56"
+  match: ["^unit:core/tests/test_walkthrough_056.py::test_one_who_can_do_what_page"]
+- feature: "No link to a page the reader cannot open: Bank signers links Duties and controls only for those who may read it"
+  since: "0.56"
+  match: ["^unit:core/tests/test_walkthrough_056.py::test_the_signers_page_links_duties"]
+- feature: "The Surveys overview tile shows only while surveys are switched on"
+  since: "0.56"
+  match: ["^unit:core/tests/test_walkthrough_056.py::test_the_surveys_tile_follows"]
+- feature: "A sysadmin's menu has Keys and connections and Incidents; the board's does not"
+  since: "0.56"
+  match: ["^unit:core/tests/test_walkthrough_056.py::test_a_sysadmin_has_keys"]
+- feature: "My account says when online payments are off, so the page does not look broken"
+  since: "0.56"
+  match: ["^unit:core/tests/test_walkthrough_056.py::test_my_account_says_when_online"]
+- feature: "The dashboard's Finish setting up shows the next two steps and how many more"
+  since: "0.56"
+  match: ["^unit:core/tests/test_walkthrough_056.py::test_the_dashboard_shows_the_next_two"]
+- feature: "Phone tap areas: a lone checkbox in a table cell is 44 px; hub tile counts stay on the title line"
+  since: "0.56"
+  match: ["^unit:core/tests/test_walkthrough_056.py::test_(a_lone_checkbox|hub_tile_counts)"]
+- feature: "A former owner's dashboard gives the association's contact"
+  since: "0.56"
+  match: ["^unit:core/tests/test_walkthrough_056.py::test_a_former_owners_dashboard"]
+- feature: "The walkthrough reaches every page type, counts only real duplicate labels, and the invoice walk finds the Approve button"
+  since: "0.56"
+  match: ["^unit:core/tests/test_walkthrough_056.py::test_the_walkthrough_reaches"]
+- feature: "System status shows one Kernel live patching row (Ubuntu Pro and Livepatch combined)"
+  since: "0.56"
+  match: ["^unit:core/tests/test_host_security_rows.py::test_one_kernel_live_patching_row", "^unit:core/tests/test_host_security_rows.py::test_livepatch_running_without"]
+- feature: "A host security value missing from the agent's latest report waits neutrally; Needs attention and the Re-apply host security hint only for a real problem"
+  since: "0.56"
+  match: ["^unit:core/tests/test_host_security_rows.py::test_a_missing_value_waits", "^unit:core/tests/test_host_security_rows.py::test_the_status_page_shows_a_partial", "^unit:core/tests/test_host_security_rows.py::test_the_firewall_hint", "^unit:core/tests/test_host_security_rows.py::test_the_agent_merges"]

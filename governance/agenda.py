@@ -120,10 +120,20 @@ def _user(actor):
 
 
 def _person(actor) -> Person | None:
+    """The actor's person, read once per page and login (0.56.0; shared with
+    governance.elections, the same lookup)."""
     if actor is SYSTEM or actor is None:
         return None
-    with system_access("agenda: person of actor"):
-        return Person.objects.filter(user=actor).first()
+    from core import request_cache
+
+    def read():
+        with system_access("agenda: person of actor"):
+            return Person.objects.filter(user=actor).first()
+
+    pk = getattr(actor, "pk", None)
+    if pk is None:
+        return read()
+    return request_cache.remember(f"person_of_user:{pk}", read)
 
 
 def serving_people() -> list[Person]:

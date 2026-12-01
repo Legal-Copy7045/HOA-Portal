@@ -137,12 +137,49 @@ class DecisionForm(forms.Form):
             # D119: conditional on the township permit(s) named in conditions.
             (ArcState.APPROVED_PENDING_PERMIT, "Approve pending township permit"),
             (ArcState.DENIED, "Deny"),
+            # Owner 2026-12-01: back to the owner for changes (not a decision).
+            (services.SEND_BACK, "Send back for changes"),
         ]
     )
     conditions = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 3}))
-    reasons = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 3}))
+    reasons = forms.CharField(
+        required=False,
+        label="Reasons or comments",
+        widget=forms.Textarea(attrs={"rows": 3}),
+        help_text="Required to deny or to send back (the owner reads them).",
+    )
     citation = forms.CharField(
         max_length=200, required=False, help_text="Governing section, e.g. Declaration §9.3"
+    )
+    affects_neighbors = forms.BooleanField(
+        required=False,
+        label="The changes asked for affect the neighbors (ask them again)",
+    )
+    at_meeting = forms.CharField(
+        max_length=200,
+        required=False,
+        label="Board meeting minutes or resolution",
+        help_text="Only when the request was referred to a board meeting.",
+    )
+
+
+class AppealForm(forms.Form):
+    outcome = forms.ChoiceField(
+        choices=[
+            (ArcState.APPROVED, "Approve"),
+            (ArcState.APPROVED_WITH_CONDITIONS, "Approve with conditions"),
+            (ArcState.DENIED, "Deny"),
+        ]
+    )
+    reasons = forms.CharField(widget=forms.Textarea(attrs={"rows": 3}))
+    citation = forms.CharField(
+        max_length=200, required=False, help_text="Governing section, e.g. Declaration §9.3"
+    )
+    at_meeting = forms.CharField(
+        max_length=200,
+        required=False,
+        label="Board meeting minutes or resolution",
+        help_text="Only when the appeal was referred to a board meeting.",
     )
 
 
@@ -209,6 +246,7 @@ def arc_list(request):
             "submitted",
             "completeness_check",
             "in_review",
+            "changes_requested",
             "appeal",
         ),
     )
@@ -308,25 +346,37 @@ def arc_detail(request, pk):
     actions = [
         t for t in services.ARC.available(req, user) if t.action not in services.DECISION_ACTIONS
     ]
-    can_decide = (
-        req.state == ArcState.IN_REVIEW
-        and policy.can(user, "arc.decide")
-        and not services.is_recused(user, req)
+    # Owner 2026-12-01: decisions need matching votes; too few people who may
+    # decide refers the request to the next board meeting.
+    stage = (
+        services.VoteStage.APPEAL
+        if req.state == ArcState.APPEAL
+        else services.VoteStage.REVIEW
+        if req.state == ArcState.IN_REVIEW
+        else None
     )
+    staff_view = policy.can(user, "arc.view_all") and not services.is_recused(user, req)
+    eligible = services.eligible_ids(req, stage) if stage and staff_view else set()
+    vote_tally = (
+        {
+            "need": services.required_votes(req, stage),
+            "votes": services.mark_condition_splits(services.votes_now(req, stage)),
+            "referred": req.referred_stage == stage,
+        }
+        if stage and staff_view
+        else None
+    )
+    can_decide = req.state == ArcState.IN_REVIEW and user.pk in eligible
     can_decide_permit = (
         req.state == ArcState.PERMIT_REVIEW
         and policy.can(user, "arc.decide")
         and not services.is_recused(user, req)
     )
-    can_decide_appeal = (
-        req.state == ArcState.APPEAL
-        and policy.can(user, "arc.appeal_decide")
-        and not services.is_recused(user, req)
-    )
+    can_decide_appeal = req.state == ArcState.APPEAL and user.pk in eligible
     # Own matters (D65): a recused person (their own home's request, or an
     # affected neighbor's) sees the homeowner's page, without the Board badge.
     own = conflicts.page_context(user, req)
-    can_attach = (services.owns_lot(user, req) and req.state == ArcState.DRAFT) or (
+    can_attach = (services.owns_lot(user, req) and req.state in services.OWNER_EDIT_STATES) or (
         policy.can(user, "arc.intake")
         and not own["own_matter"]
         and req.state not in (ArcState.COMPLETED, ArcState.WITHDRAWN)
@@ -365,8 +415,16 @@ def arc_detail(request, pk):
             "deliberation": services.deliberation(req, user),
             "recused": services.is_recused(user, req) and policy.can(user, "arc.view_all"),
             "can_decide": can_decide,
+            "vote_tally": vote_tally,
+            "can_resubmit": req.state == ArcState.CHANGES_REQUESTED
+            and services.may_resubmit(req, user),
+            "resubmit_by": services.resubmit_by(req),
+            "changes_comments": services.changes_requested_comments(req)
+            if req.state == ArcState.CHANGES_REQUESTED
+            else "",
             "can_decide_appeal": can_decide_appeal,
             "can_decide_permit": can_decide_permit,
+            "appeal_form": AppealForm(),
             "permit_form": PermitDecisionForm(),
             "can_upload_permit": req.state == ArcState.APPROVED_PENDING_PERMIT
             and services.owns_lot(user, req)
@@ -409,12 +467,16 @@ def arc_edit(request, pk):
 def arc_action(request, pk, action):
     req = _get(request, pk)
     try:
-        services.assert_decision_action_not_generic(action)
-        if action not in services.ARC.transitions:
-            raise WorkflowError("Unknown action.")
-        services.ARC.apply(
-            req, action, actor=request.user, note=request.POST.get("note", ""), request=request
-        )
+        if action == "resubmit":
+            # Owner 2026-12-01: back into review, or to the neighbors first.
+            services.resubmit(req, actor=request.user, request=request)
+        else:
+            services.assert_decision_action_not_generic(action)
+            if action not in services.ARC.transitions:
+                raise WorkflowError("Unknown action.")
+            services.ARC.apply(
+                req, action, actor=request.user, note=request.POST.get("note", ""), request=request
+            )
     except WorkflowError as exc:
         messages.error(request, str(exc))
     else:
@@ -429,27 +491,36 @@ def arc_action(request, pk, action):
 @require_POST
 def arc_decide(request, pk, kind):
     req = _get(request, pk)
-    form = DecisionForm(request.POST)
+    form = (AppealForm if kind == "appeal" else DecisionForm)(request.POST)
     if not form.is_valid():
         messages.error(request, "Check the decision form.")
         return redirect("arc_detail", pk=req.pk)
     data = form.cleaned_data
     try:
         if kind == "appeal":
-            services.decide_appeal(
-                req,
-                outcome=data["outcome"],
-                reasons=data["reasons"],
-                citation=data["citation"],
-                actor=request.user,
-                request=request,
-            )
+            result = services.decide_appeal(req, actor=request.user, request=request, **data)
         else:
-            services.decide(req, actor=request.user, request=request, **data)
+            result = services.decide(req, actor=request.user, request=request, **data)
     except (services.ArcError, WorkflowError) as exc:
         messages.error(request, str(exc))
+        return redirect("arc_detail", pk=req.pk)
+    req.refresh_from_db()
+    if result:
+        messages.success(request, "Decision made. The decision letter is ready.")
+    elif req.state == ArcState.CHANGES_REQUESTED:
+        messages.success(request, "Sent back to the owner with your comments.")
     else:
-        messages.success(request, "Decision recorded. The decision letter is ready.")
+        messages.success(
+            request,
+            f"Your vote is recorded ({result.have} of {result.need}). The decision takes "
+            "effect when enough members not recused agree"
+            + (
+                " (same decision, different conditions: votes agree only when the "
+                "conditions are the same)."
+                if result.conditions_differ
+                else "."
+            ),
+        )
     return redirect("arc_detail", pk=req.pk)
 
 
@@ -523,7 +594,7 @@ def arc_attach(request, pk):
     req = _get(request, pk)
     # The owner adds files to their draft; intake adds them while the request
     # is open, and never to a request they are recused from (review A5).
-    by_owner = services.owns_lot(request.user, req) and req.state == ArcState.DRAFT
+    by_owner = services.owns_lot(request.user, req) and req.state in services.OWNER_EDIT_STATES
     allowed = by_owner or (
         policy.can(request.user, "arc.intake")
         and req.state in services.AFFECTED_LOTS_STATES

@@ -7,8 +7,8 @@ The Architectural Review Committee (ARC) decides owners' requests to change the 
 | Role | Can |
 |---|---|
 | Owner on the deed | Draft, submit and follow their own requests (My home → **My ARC requests**); answer acknowledgement requests about neighbors' projects (the **Asked of me** tab); upload a township permit; appeal a decision. |
-| ARC reviewer | Read all requests, check completeness, record a position, **decide** (`arc.decide`: ARC reviewers only). |
-| Board | Read all requests and intake steps; **decide appeals** (`arc.appeal_decide`); configure request types and home neighbors. |
+| ARC reviewer | Read all requests, check completeness, record a position, **vote on the decision** (`arc.decide`: ARC reviewers only); two matching votes decide. |
+| Board | Read all requests and intake steps; **decide appeals** (`arc.appeal_decide`: two board members who took no part); decide at a board meeting a request too few reviewers may decide; configure request types and home neighbors. |
 | Manager | Read and do intake steps (completeness, sending acknowledgement requests); never decides. |
 | Auditor | Read. |
 
@@ -28,6 +28,10 @@ The Architectural Review Committee (ARC) decides owners' requests to change the 
 | Days neighbors are asked to respond within | 14 | 1 to 90. |
 | First / last reminder (days before the deadline) | 7 / 2 | 0 for none. By email to neighbors with a login, else a paper reminder on My items. |
 | At the deadline, if some neighbors have not answered | proceed | proceed: silent neighbors are recorded as "no response" and the request goes on; wait: it waits for every answer. |
+| Committee members who must agree to decide an ARC request | 2 | 1 to 9. Matching votes from members not recused. |
+| Board members who must agree to decide an ARC appeal | 2 | 1 to 9. Only board members who took no part in the original decision. |
+| When an owner resubmits after changes were requested, the review clock | restarts | restart: a full review period again; continue: the days that were left. |
+| Days an owner has to resubmit after changes were requested | 90 | After this the request closes as withdrawn (never denied). |
 
 1. **ARC request types**: the kinds of project and what each must include (required submittals).
 2. **Home neighbors**: record each home's neighbors once, from the development plan. They are pre-selected on every request.
@@ -36,7 +40,7 @@ The Architectural Review Committee (ARC) decides owners' requests to change the 
 
 ## The stages
 
-Draft → Neighbor acknowledgements → Submitted → In review → Decided (approved, approved with conditions, approved pending a township permit, or denied) → Appeal (if any) → Completed. The stage strip on the request's page shows where it is and whose step is next (D99).
+Draft → Neighbor acknowledgements → Submitted → In review (→ Changes requested → In review again, if sent back) → Decided (approved, approved with conditions, approved pending a township permit, or denied) → Appeal (if any) → Completed. The stage strip on the request's page shows where it is and whose step is next (D99).
 
 ### 1. Draft (owner)
 
@@ -62,11 +66,17 @@ When no acknowledgement is waiting, the request moves to the committee by itself
 
 The review clock runs (`arc.review_days`). Each reviewer who is not recused records a **position** with a comment. Owners never see positions.
 
-### 5. Decision (ARC reviewer)
+### 5. Decision (two ARC reviewers agree; owner 2026-12-01)
 
-Approve, Approve with conditions (state them), **Approve pending permit** (name the township permits, D119), or Deny (give reasons). Every decision cites the governing section (for example "Declaration §9.3"); the default citation is the one on the review-days rule. The portal generates a **decision letter PDF** citing it and emails it as an official notice; the request shows "Delivered / Bounced / Pending" per decision to reviewers who are not recused.
+Each reviewer not recused **votes**: Approve, Approve with conditions (state them), **Approve pending permit** (name the township permits, D119), Deny (give reasons), or **Send back for changes** (comments required). The decision takes effect when `arc.approvals_required` (default 2) members vote the same way; the vote that makes the second match decides. If they disagree, the request waits for another reviewer. Nobody votes on their own home, a neighboring or affected home, or a matter they are recused from; such a vote is refused and recorded. The page shows reviewers "1 of 2 agreed" and who voted; owners never see the votes.
 
-**Deemed approval.** If `arc.deemed_approval` is on and a request in review is not decided in time, the daily job approves it as deemed, with a letter. The permit stages are never deemed approved.
+Every decision cites the governing section (for example "Declaration §9.3"); the default citation is the one on the review-days rule. The portal generates a **decision letter PDF** citing it and **naming the reviewers who agreed**, and emails it as an official notice; the request shows "Delivered / Bounced / Pending" per decision to reviewers who are not recused.
+
+**Too few reviewers.** If fewer people may decide than the rule asks for (the others are recused), the request goes on the **next board meeting's agenda** (once; the daily job checks too). The board members not recused then vote on the request's page, giving the minutes or resolution reference; as many must agree as the rule asks for, up to the number who may vote.
+
+**Send back for changes.** When the reviewers agree to send it back, the owner is emailed, the state becomes **Changes requested** and the review clock pauses. The owner revises the same request (every earlier version is kept), may add files, and presses **Send it again**. The clock then restarts with a full review period, or continues with the days that were left (`arc.clock_on_resubmission`). Neighbors are asked again only if a reviewer ticked "The changes asked for affect the neighbors". Sending back is not a decision and cannot be appealed. A request not sent again within `arc.resubmit_days` (90) closes as withdrawn.
+
+**Deemed approval.** If `arc.deemed_approval` is on and a request in review is not decided in time, the daily job approves it as deemed, with a letter. A request sent back for changes is never deemed approved while it waits for the owner (the clock is paused), and the permit stages are never deemed approved.
 
 ### 6. Township permit (D119)
 
@@ -74,7 +84,7 @@ After "approved pending permit", the owner uploads the permit ("Township permit"
 
 ### 7. Appeal (board)
 
-Within `arc.appeal_days` the applicant may appeal; the **board** decides the appeal, with a letter.
+Within `arc.appeal_days` the applicant may appeal. **Two board members** (`arc.appeal_approvals_required`) who took no part in the original decision and are not recused must agree; the applicant never decides their own appeal. If too few board members may decide, it goes on the next board meeting's agenda. The appeal letter names the board members who agreed.
 
 ### 8. Completed
 
@@ -82,4 +92,4 @@ Within `arc.appeal_days` the applicant may appeal; the **board** decides the app
 
 ## Records
 
-Every version of every submitted document is kept. Decisions, positions and acknowledgements are append-only. Owners see only requests from their own ownership era of a home. The request's page links its full history (D110).
+Every version of every submitted document is kept. Decisions, votes, positions and acknowledgements are append-only. Owners see only requests from their own ownership era of a home. The request's page links its full history (D110).

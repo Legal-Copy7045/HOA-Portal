@@ -11,14 +11,19 @@ of these is true, otherwise not:
 
 1. Weekly: the newest full check is more than ``max_age_days`` (7) older than
    the release date (the CHANGELOG.md section date of VERSION, else today).
-2. Every 5 releases: ``every_releases`` (5) or more releases (CHANGELOG.md
+2. Every N releases: ``every_releases`` or more releases (CHANGELOG.md
    sections, patches included, the one being released counted) since the
-   version on the newest full check.
-3. Material security or accounting change: since the commit of the newest
-   full check, a file matching ``full_check.material_paths`` in
-   regression/profile.yaml changed and matches none of
-   ``full_check.not_material`` (templates, static, docs, tests, regression).
-   Needs the git history; skipped, and said so, in a shallow clone.
+   version on the newest full check. 0 switches the rule off (the owner,
+   2026-12-01: a full check weekly, not every N releases).
+3. Material security or accounting change: since the last release tag, a file
+   matching ``full_check.material_paths`` in regression/profile.yaml changed
+   and matches none of ``full_check.not_material`` (templates, static, docs,
+   tests, regression). Since 2026-12-01 (owner) this needs a *security review*
+   on the version being released, not a whole full check: the three security
+   reviewers (bugs, claims, exposure) on the release's changes, logged with
+   ``run.py log --security-review`` (a RUNS.md row whose Audit says
+   "security review"); a full check on that version also counts. Needs the
+   git history; skipped, and said so, in a shallow clone.
 4. Major release: X.0.0 (X >= 1) always needs a full check on that version.
 
 A dependency-only maintenance release (``--maintenance``, standard 1.4.0,
@@ -54,6 +59,10 @@ WALKS_HEADER = (
     "| Date (UTC) | Commit | Version | Roles | Pages | UX checks failing | Findings | Report |"
 )
 HOW = "run /full-check and `python3 regression/run.py log --full-check`."
+HOW_REVIEW = (
+    "run `python3 regression/run.py brief`, the three security reviewers (bugs, claims, "
+    "exposure) on its briefs, then `python3 regression/run.py log --security-review`."
+)
 _SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)")
 _DATE = re.compile(r"(\d{4}-\d{2}-\d{2})")
 
@@ -109,6 +118,18 @@ def newest_full_check(runs_md: str, walks_md: str) -> Entry | None:
         if commit in walked and version and date:
             return Entry(dt.date.fromisoformat(date.group(1)), commit, version)
     return None
+
+
+def security_reviewed(runs_md: str, version: Version) -> bool:
+    """A RUNS.md row on exactly ``version`` whose Audit names a security review or
+    a full check (rule 3 since 2026-12-01)."""
+    for cells in rows(runs_md, RUNS_HEADER):
+        reviewed = (
+            "security review" in cells[3] or "full check" in cells[3] if len(cells) >= 4 else False
+        )
+        if reviewed and parse(cells[2]) == version:
+            return True
+    return False
 
 
 def changelog(text: str) -> dict[Version, dt.date | None]:
@@ -238,7 +259,7 @@ def problems(
         )
     # 2. Every N releases, patches included; the one being released counts.
     since = sorted(v for v in set(released) | {current} if entry.version < v <= current)
-    if len(since) >= settings.every_releases and not maintenance:
+    if settings.every_releases and len(since) >= settings.every_releases and not maintenance:
         out.append(
             f"A full check is due (every {settings.every_releases} releases): "
             f"{len(since)} releases since the last one ({last}) — {HOW}"
@@ -246,13 +267,14 @@ def problems(
     # 3. A material security or accounting change in this release (files changed
     #    since the last release tag): it needs a full check on this version itself.
     #    Fixes made after that full check (often its own findings) are covered by it.
-    if changed is not None and entry.version != current:
+    if changed is not None and entry.version != current and not security_reviewed(runs_md, current):
         hits = material(changed, settings)
         if hits:
             shown = ", ".join(hits[:5]) + (f" and {len(hits) - 5} more" if len(hits) > 5 else "")
             out.append(
-                f"A full check is due (security or accounting change): {shown} changed "
-                f"in this release, and the last full check was on {last}, not {version} — {HOW}"
+                f"A security review is due (security or accounting change): {shown} changed "
+                f"in this release, and no security review or full check is logged on {version} "
+                f"— {HOW_REVIEW}"
             )
     return out
 

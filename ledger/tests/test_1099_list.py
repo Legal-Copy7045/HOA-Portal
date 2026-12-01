@@ -30,7 +30,8 @@ from operations.models import (
 )
 
 pytestmark = pytest.mark.django_db
-YEAR = timezone.localdate().year - 1
+TODAY = timezone.localdate()  # the clock stays on this day (conftest)
+YEAR = TODAY.year - 1
 
 
 @pytest.fixture

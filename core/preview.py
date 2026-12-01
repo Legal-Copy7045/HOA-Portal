@@ -19,7 +19,10 @@ community sees it, for testing and for helping owners, read-only.
 - The viewer stays the viewer: profile, sign-in, ballots and messages are
   the viewer's own (``roles.person_id`` is the viewer's); only the
   *permissions and scope* become the person's. Access logs and audit name
-  the real viewer.
+  the real viewer. In "View as a person" the person's own filed requests
+  (owner requests, bookings, ARC and records requests) read as theirs
+  (``roles.filer_person_id``/``filer_user_id``), read-only; the viewer's
+  own filings never show in the preview.
 - Audited when it starts and stops; a banner shows on every page.
 """
 

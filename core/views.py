@@ -58,7 +58,22 @@ def home(request):
             dash["parts"] = zone_order(dash["parts"])
         else:
             dash["parts"] = [p for p in dash["parts"] if p["key"] == mode]
-    return render(request, "home.html", {"dash": dash, "greeting": greeting})
+    # A former owner's dashboard says how to reach the association (0.55.0
+    # walkthrough WT-035: no next step). The sign-in help contact is the
+    # association's own public contact, else the letters' contact line.
+    contact = ""
+    if (
+        policy.can(request.user, "history.view_own")
+        and not dash.get("owner")
+        and not dash.get("staff")
+    ):
+        from community.models import CommunityProfile
+
+        profile = CommunityProfile.get()
+        contact = profile.signin_help_contact or profile.letter_contact
+    return render(
+        request, "home.html", {"dash": dash, "greeting": greeting, "association_contact": contact}
+    )
 
 
 def _update_status():
@@ -77,33 +92,115 @@ def _update_status():
         "agent_ok": agent_ok,
         "changes": status.changes.splitlines()[:10],
         "host": host,
-        "host_problem": bool(host) and not all(ok for _, _, ok in host),
+        "host_problem": bool(host) and any(ok is False for _, _, ok in host),
+        "host_hint": _host_hint(host),
+        "host_waiting": bool(host) and any(ok is None for _, _, ok in host),
     }
 
 
 # Host security services the VM agent reports (infra/poc/harden-host.sh).
+# Livepatch is folded into the "Kernel live patching" row with Ubuntu Pro
+# (one row for one thing, owner report 2026-12-01).
 HOST_SECURITY_SERVICES = [
     ("updates", "Security updates"),
-    ("livepatch", "Livepatch"),
+    ("livepatch", "Kernel live patching"),
     ("auditd", "Audit log"),
     ("integrity", "File integrity check"),
     ("falco", "Falco monitoring"),
     ("alerts", "Alert emails"),
     ("egress", "Outbound firewall"),
 ]
+HOST_WAITING = "Waiting for the server's next report"
+# A value missing from the agent's report is usually a report caught half
+# written (right after a restart or an update); it counts as a problem only
+# once the agent has been reporting this long without it.
+HOST_MISSING_GRACE_MINUTES = 10
 
 
-def _host_security(states):
+def _reports_since(states):
+    """When the agent started keeping its report (epoch seconds, written by
+    infra/poc/portal-agent.sh), or None."""
+    import datetime
+
+    raw = str(states.get("reports_since") or "")
+    if not raw.isdigit():
+        return None
+    return datetime.datetime.fromtimestamp(int(raw), tz=datetime.UTC)
+
+
+def _missing_for_long(states, now):
+    import datetime
+
+    since = _reports_since(states)
+    return bool(since and now - since > datetime.timedelta(minutes=HOST_MISSING_GRACE_MINUTES))
+
+
+def _kernel_live_patching(states, now):
+    """One row for Ubuntu Pro and the Livepatch service (D136)."""
+    import re
+
+    def word(key):
+        value = str(states.get(key) or "")
+        return value if re.fullmatch(r"[a-z-]{1,30}", value) else ""
+
+    pro, live, service = word("pro"), word("livepatch_state"), word("livepatch")
+    if pro == "attached" and live == "enabled":
+        return "on", True
+    if pro == "attached":
+        return "off", False
+    if pro:
+        return "not attached", False
+    if not _missing_for_long(states, now):
+        return HOST_WAITING, None
+    if service == "active":
+        return (
+            "Livepatch running, Ubuntu Pro status not reported yet — re-apply host security",
+            False,
+        )
+    return "not reported", False
+
+
+def _host_security(states, now=None):
     """[(label, state, ok)] for the System status card; None before the
-    hardening script has run (nothing reported active)."""
+    hardening script has run (nothing reported active). ``ok`` is True (on),
+    False (needs attention) or None (waiting for the server's next report:
+    the value is missing from the agent's latest report, shown neutrally)."""
     states = states if isinstance(states, dict) else {}
-    rows = [
-        (label, str(states.get(key) or "not installed")[:20], states.get(key) == "active")
-        for key, label in HOST_SECURITY_SERVICES
-    ]
-    if not any(ok for _, _, ok in rows):
+    if not states:
+        return None
+    now = now or timezone.now()
+    long_missing = _missing_for_long(states, now)
+    rows = []
+    for key, label in HOST_SECURITY_SERVICES:
+        if key == "livepatch":
+            state, ok = _kernel_live_patching(states, now)
+            rows.append((label, state, ok))
+            continue
+        value = str(states.get(key) or "")
+        if not value:
+            rows.append(
+                (
+                    label,
+                    "not reported" if long_missing else HOST_WAITING,
+                    False if long_missing else None,
+                )
+            )
+        elif value == "absent":
+            rows.append((label, "not installed", False))
+        else:
+            rows.append((label, value[:20], value == "active"))
+    if not any(ok is not False for label, _, ok in rows if label != "Kernel live patching"):
         return None
     return rows
+
+
+def _host_hint(rows):
+    """What fixes the card's problems (D117: a page, never a command), or ""."""
+    if not rows or not any(ok is False for _, _, ok in rows):
+        return ""
+    if ("Outbound firewall", "not installed", False) in rows:
+        return "installs"
+    return "repairs"
 
 
 def host_security_rows():

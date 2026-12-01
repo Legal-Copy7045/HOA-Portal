@@ -184,16 +184,15 @@ def waiting() -> list[ReserveExcess]:
     the year-end resolution (0.48.0, on the board agenda) does not handle."""
     from ledger.models import YearEndProposal
 
-    on_agenda = set(
-        YearEndProposal.objects.filter(step="credit", excess__isnull=False).values_list(
-            "excess_id", flat=True
+    # One query (0.56.0): the agenda's credit proposals as a subquery.
+    on_agenda = YearEndProposal.objects.filter(step="credit", excess__isnull=False).values(
+        "excess_id"
+    )
+    return list(
+        ReserveExcess.objects.filter(excess_cents__gt=0, proposal__isnull=True).exclude(
+            pk__in=on_agenda
         )
     )
-    return [
-        r
-        for r in ReserveExcess.objects.filter(excess_cents__gt=0, proposal__isnull=True)
-        if r.excess_cents > 0 and r.pk not in on_agenda
-    ]
 
 
 def propose(

@@ -1,0 +1,9 @@
+# The Cloudflare edge as a reviewed plan (D156, owner 2026-11-30).
+- feature: "Cloudflare edge plan and tool: dry run only reads and shows OK/CHANGE/CAN'T READ/NOTE/NEEDS per item, --apply makes exactly the shown changes one item at a time and stops at the first error, --check for drift, Free-plan limits (5 custom rules, 1 rate-limit rule of 10 s), other people's rules kept, unreadable items name the token permission, never the token or an email address printed"
+  since: "0.55.0"
+  docs: docs/claude/deployment.md
+  match: ["^unit:core/tests/test_cloudflare_edge\\.py::test_"]
+- feature: "Cloudflare cutover and rollback: rollback file first (mode 600), DNS and tunnel hostnames moved, rollback puts back the saved records and removes the cutover's records on names that had none before; an older rollback file restores the saved names and says which it cannot tell about (D156, BUG-006 0.56.0 review)"
+  since: "0.56.0"
+  docs: docs/claude/deployment.md
+  match: ["^unit:core/tests/test_cloudflare_cutover\\.py::test_"]

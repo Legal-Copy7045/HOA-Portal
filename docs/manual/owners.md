@@ -67,6 +67,7 @@ You see only the entries that apply to you and that the board has switched on. T
 ## Architectural requests and violations
 
 - **My ARC requests**: apply for exterior changes and track decisions; **Asked of me**: neighbors' projects you are asked to acknowledge. See [arc.md](arc.md).
+- Two committee members must agree before a request is decided; the decision letter names them. If the committee **sends your request back for changes**, you get an email; open the request to read their comments, revise it (your earlier versions are kept), add plans or photos if needed and press **Send it again**. The review clock is paused meanwhile. Not sent again within 90 days (or your Declaration's period), it closes as withdrawn. A request sent back is not denied and has nothing to appeal.
 - **My violations**: notices about your home, the time to fix it, your response, a hearing. Respond on the violation's page.
 
 ## Community pages
@@ -98,7 +99,7 @@ These are under Vote and meetings, Documents and More in the owners' menu (Commu
 
 ## Help
 
-**Where:** **Help** (top of the menu). Plain-language **How it works** pages built from today's rules, with citations: How paying works, How architectural review works, How violation notices work, How voting and meetings work, How requests work. Help is the one place for guidance: its first tiles are **Getting started** (one step per screen, "Step 2 of 6", Back / Skip for now / Continue; it opens once after your first sign-in and you can pick it up again from here or the dashboard's **Finish setting up** card), **Welcome**, **Frequently asked questions** and **Who can do what**. Then search and **Ask the board**.
+**Where:** **Help** (top of the menu). Plain-language **How it works** pages built from today's rules, with citations: How paying works, How architectural review works, How violation notices work, How voting and meetings work, How requests work. Help is the one place for guidance: its first tiles are **Getting started** (one step per screen, "Step 2 of 6", Back / Skip for now / Continue; it opens once after your first sign-in and you can pick it up again from here or the dashboard's **Finish setting up** card), **Welcome**, **Frequently asked questions** and **Who can do what** (which also lists each board office and the duties the Bylaws give it; every board member has the same powers). Then search and **Ask the board**.
 
 ## My profile and notices
 

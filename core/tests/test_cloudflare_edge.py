@@ -1,0 +1,298 @@
+"""infra/cloudflare/apply.py (D156, owner 2026-11-30): a dry run only
+reads, --apply makes exactly the planned changes, unreadable items name the
+token permission they need, and neither the token nor an email address is ever
+printed. A fake Cloudflare API: nothing here reaches the network."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+SPEC = importlib.util.spec_from_file_location("cf_apply", ROOT / "infra/cloudflare/apply.py")
+cf_apply = importlib.util.module_from_spec(SPEC)
+sys.modules["cf_apply"] = cf_apply
+SPEC.loader.exec_module(cf_apply)
+
+TOKEN = "cf-test-token-never-printed"  # nosec B105 - a test value
+ZONE, ACCOUNT = "z1", "a1"
+EMAILS = ["board.one@example.org", "sysadmin@example.org"]
+DEV_APP = {"id": "d1", "domain": "dev.example.org", "session_duration": "336h"}
+
+
+class FakeCloudflare:
+    def __init__(self, *, deny=(), settings=None, dnssec="disabled", apps=None, rules=None):
+        self.deny = set(deny)
+        self.settings = settings or {
+            "always_use_https": "off",
+            "min_tls_version": "1.2",
+            "automatic_https_rewrites": "on",
+            "browser_check": "on",
+            "security_level": "medium",
+            "ssl": "full",
+        }
+        self.dnssec = dnssec
+        self.apps = apps if apps is not None else []
+        self.rules = rules or {}
+        self.calls: list[tuple[str, str, dict | None]] = []
+
+    def __call__(self, method, url, headers, body):
+        assert headers["Authorization"] == f"Bearer {TOKEN}"
+        path = url.removeprefix(cf_apply.API)
+        data = json.loads(body) if body else None
+        self.calls.append((method, path, data))
+        for prefix in self.deny:
+            if path.startswith(prefix) or prefix in path:
+                return 403, {"success": False, "errors": [{"code": 10000, "message": "Auth"}]}
+        if path.startswith("/zones?name="):
+            return 200, {"success": True, "result": [{"id": ZONE, "account": {"id": ACCOUNT}}]}
+        if path == f"/zones/{ZONE}/settings":
+            rows = [{"id": k, "value": v} for k, v in self.settings.items()]
+            return 200, {"success": True, "result": rows}
+        if path.startswith(f"/zones/{ZONE}/settings/"):
+            key = path.rsplit("/", 1)[1]
+            if method == "PATCH":
+                self.settings[key] = data["value"]
+                return 200, {"success": True, "result": {"id": key, "value": data["value"]}}
+            return 200, {"success": True, "result": {"value": {"strict_transport_security": {}}}}
+        if path == f"/zones/{ZONE}/dnssec":
+            if method == "PATCH":
+                self.dnssec = "pending"
+                return 200, {"success": True, "result": {"status": "pending", "ds": "DS 2371 13 2"}}
+            return 200, {"success": True, "result": {"status": self.dnssec}}
+        if path.startswith(f"/zones/{ZONE}/dns_records"):
+            rows = [
+                {
+                    "type": "CNAME",
+                    "name": "portal.example.org",
+                    "content": "abc.cfargotunnel.com",
+                    "proxied": True,
+                },
+                {"type": "A", "name": "dev.example.org", "content": "192.0.2.7", "proxied": True},
+                {"type": "A", "name": "www.example.org", "content": "192.0.2.8", "proxied": True},
+            ]
+            return 200, {"success": True, "result": rows}
+        if "/rulesets/phases/" in path:
+            phase = path.split("/phases/")[1].split("/")[0]
+            if method == "PUT":
+                self.rules[phase] = data["rules"]
+                return 200, {"success": True, "result": {"rules": data["rules"]}}
+            if phase not in self.rules:
+                return 404, {"success": False, "errors": [{"code": 10003}]}
+            return 200, {"success": True, "result": {"rules": self.rules[phase]}}
+        if path.startswith(f"/accounts/{ACCOUNT}/access/apps"):
+            if method == "POST":
+                self.apps.append({**data, "id": f"app{len(self.apps)}"})
+                return 200, {"success": True, "result": data}
+            if method == "PUT":
+                app_id = path.rsplit("/", 1)[1]
+                for app in self.apps:
+                    if app["id"] == app_id:
+                        app.update(data)
+                return 200, {"success": True, "result": data}
+            if path.endswith("/policies"):
+                app_id = path.split("/apps/")[1].split("/")[0]
+                app = next(a for a in self.apps if a["id"] == app_id)
+                return 200, {"success": True, "result": app.get("policies", [])}
+            return 200, {"success": True, "result": self.apps}
+        return 404, {"success": False, "errors": [{"code": 7003}]}
+
+    def writes(self):
+        return [(m, p) for m, p, _ in self.calls if m != "GET"]
+
+
+def run(fake, *extra, emails_file=None, monkeypatch=None):
+    args = [
+        "--zone",
+        "example.org",
+        "--portal-host",
+        "portal.example.org",
+        "--dev-host",
+        "dev.example.org",
+        *extra,
+    ]
+    if emails_file:
+        args += ["--access-emails-file", str(emails_file)]
+    return cf_apply.main(args, transport=fake)
+
+
+@pytest.fixture(autouse=True)
+def token(monkeypatch):
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", TOKEN)
+
+
+@pytest.fixture
+def emails_file(tmp_path):
+    path = tmp_path / "emails.txt"
+    path.write_text("# board and sysadmins\n" + "\n".join(EMAILS) + "\n")
+    return path
+
+
+def test_a_dry_run_only_reads_and_shows_the_plan(capsys, emails_file):
+    fake = FakeCloudflare(
+        apps=[{"id": "d1", "domain": "dev.example.org", "session_duration": "336h"}]
+    )
+    assert run(fake, emails_file=emails_file) == 0
+    assert fake.writes() == []
+    out = capsys.readouterr().out
+    assert "always_use_https: off -> on" in out
+    assert "DNSSEC" in out and "disabled -> active" in out
+    assert "session 336h -> 24h" in out
+    assert "dev.example.org: has an A record" in out  # a published server address
+    assert "portal.example.org: proxied tunnel CNAME only" in out
+    assert "add: hoa-portal: only GET, HEAD and POST" in out
+    assert "Dry run:" in out and "nothing changed" in out
+
+
+def test_apply_makes_exactly_the_planned_changes_and_then_nothing_is_left(capsys, emails_file):
+    fake = FakeCloudflare(
+        apps=[{"id": "d1", "domain": "dev.example.org", "session_duration": "336h"}]
+    )
+    assert run(fake, "--apply", emails_file=emails_file) == 0
+    writes = fake.writes()
+    assert ("PATCH", f"/zones/{ZONE}/settings/always_use_https") in writes
+    assert ("PATCH", f"/zones/{ZONE}/dnssec") in writes
+    phases = {p.split("/phases/")[1].split("/")[0] for m, p in writes if "/phases/" in p}
+    assert phases == {
+        "http_request_firewall_managed",
+        "http_request_firewall_custom",
+        "http_ratelimit",
+        "http_request_cache_settings",
+    }
+    assert ("POST", f"/accounts/{ACCOUNT}/access/apps") in writes  # the /ops/ app
+    assert ("PUT", f"/accounts/{ACCOUNT}/access/apps/d1") in writes  # dev session
+    # Settings the zone already has are not written again.
+    assert not any(p.endswith("/settings/min_tls_version") for _m, p in writes)
+    # A second run finds nothing left to do.
+    fake.calls.clear()
+    assert run(fake, "--check", emails_file=emails_file) == 0
+    assert fake.writes() == []
+
+
+def test_the_free_plan_limits_hold():
+    policy = json.loads((ROOT / "infra/cloudflare/policy.json").read_text())
+    args = cf_apply.parse(
+        ["--zone", "z", "--portal-host", "p.example.org", "--country-allow", "US,CA"]
+    )
+    custom = cf_apply.desired_custom_rules(policy, ["p.example.org"], args.countries)
+    assert len(custom) <= 5
+    rl = cf_apply.desired_rate_limit(policy, ["p.example.org"])
+    assert rl["ratelimit"]["period"] == 10 and rl["ratelimit"]["mitigation_timeout"] == 10
+    for path in ("/accounts/login/", "/invite/", "/vendor-form/", "/sign-in-help/"):
+        assert json.dumps(path) in rl["expression"]
+    # The country rule is off unless countries are given.
+    assert len(cf_apply.desired_custom_rules(policy, ["p.example.org"], [])) == len(custom) - 1
+
+
+def test_rules_not_made_by_this_tool_are_kept(emails_file):
+    theirs = {"description": "someone else's rule", "action": "block", "expression": "true"}
+    fake = FakeCloudflare(rules={"http_request_firewall_custom": [dict(theirs, id="r9")]})
+    assert run(fake, "--apply", emails_file=emails_file) == 0
+    kept = fake.rules["http_request_firewall_custom"]
+    assert theirs in [{k: r[k] for k in theirs} for r in kept]
+    assert any(r["description"].startswith("hoa-portal:") for r in kept)
+
+
+def test_unreadable_items_name_the_permission_and_check_says_so(capsys, emails_file):
+    fake = FakeCloudflare(deny={"/rulesets/"})
+    assert run(fake, "--check", emails_file=emails_file) == 1  # other changes exist too
+    out = capsys.readouterr().out
+    assert "CAN'T READ] WAF: custom rules  (the token needs: Zone → Zone WAF: Edit)" in out
+    assert "Missing token permissions:" in out and "Cache Rules: Edit" in out
+
+
+def test_apply_stops_at_the_first_error(capsys, emails_file):
+    fake = FakeCloudflare(deny={"/dnssec"})
+    # DNSSEC unreadable is skipped; make a later write fail instead.
+    real = fake.__call__
+
+    def failing(method, url, headers, body):
+        if method == "PUT" and "http_ratelimit" in url:
+            return 400, {"success": False, "errors": [{"code": 20120, "message": "plan"}]}
+        return real(method, url, headers, body)
+
+    assert (
+        cf_apply.main(
+            [
+                "--zone",
+                "example.org",
+                "--portal-host",
+                "portal.example.org",
+                "--apply",
+                "--access-emails-file",
+                str(emails_file),
+            ],
+            transport=failing,
+        )
+        == 1
+    )
+    out = capsys.readouterr().out
+    assert "stopped at Rate limit: sign-in steps" in out
+    assert not any("cache_settings" in p for _m, p, _d in fake.calls if _m == "PUT")
+
+
+def test_the_token_and_the_emails_are_never_printed(capsys, emails_file):
+    fake = FakeCloudflare()
+    run(fake, emails_file=emails_file)
+    run(fake, "--apply", emails_file=emails_file)
+    out = capsys.readouterr()
+    text = out.out + out.err
+    assert TOKEN not in text
+    for email in EMAILS:
+        assert email not in text
+    assert "2 allowed email(s)" in text
+
+
+def test_no_token_no_run(monkeypatch, capsys):
+    monkeypatch.delenv("CLOUDFLARE_API_TOKEN")
+    assert cf_apply.main(["--zone", "z", "--portal-host", "p"], transport=FakeCloudflare()) == 2
+
+
+# --- The portal on the apex, www redirected (owner 2026-12-01) -----------------------------
+
+
+def test_alias_hosts_are_protected_and_redirected_to_the_portal(capsys, emails_file):
+    fake = FakeCloudflare(apps=[dict(DEV_APP)])
+    assert run(fake, "--alias-host", "www.example.org", emails_file=emails_file) == 0
+    assert fake.writes() == []
+    out = capsys.readouterr().out
+    assert "add: hoa-portal: www to apex" in out
+    # DNS is only reported: www still points at another host today.
+    assert "www.example.org: points at another host today" in out
+    assert "tunnel's public hostname" in out
+    assert (
+        cf_apply.desired_redirect_rule("portal.example.org", ["www.example.org"])["expression"]
+        == 'http.host in {"www.example.org"}'
+    )
+    # The alias is inside every host expression the tool writes.
+    policy = cf_apply.load_policy(cf_apply.parse(["--zone", "z", "--portal-host", "p"]))
+    hosts = ["portal.example.org", "www.example.org"]
+    assert '"www.example.org"' in cf_apply.desired_rate_limit(policy, hosts)["expression"]
+    assert '"www.example.org"' in cf_apply.desired_cache_rule(policy, hosts)["expression"]
+    for rule in cf_apply.desired_custom_rules(policy, hosts, []):
+        assert '"www.example.org"' in rule["expression"]
+
+
+def test_the_redirect_is_made_once_and_then_left_alone(capsys, emails_file):
+    fake = FakeCloudflare(apps=[dict(DEV_APP)])
+    assert run(fake, "--alias-host", "www.example.org", "--apply", emails_file=emails_file) == 0
+    redirect = fake.rules["http_request_dynamic_redirect"]
+    assert [r["description"] for r in redirect] == ["hoa-portal: www to apex"]
+    params = redirect[0]["action_parameters"]["from_value"]
+    assert params["status_code"] == 301 and params["preserve_query_string"] is True
+    assert "https://portal.example.org" in params["target_url"]["expression"]
+    # No DNS record is ever written.
+    assert not [p for m, p in fake.writes() if "dns_records" in p]
+    capsys.readouterr()
+    assert run(fake, "--alias-host", "www.example.org", "--check", emails_file=emails_file) == 0
+
+
+def test_a_refused_redirect_names_its_permission(capsys, emails_file):
+    fake = FakeCloudflare(apps=[dict(DEV_APP)], deny=["http_request_dynamic_redirect"])
+    run(fake, "--alias-host", "www.example.org", emails_file=emails_file)
+    out = capsys.readouterr().out
+    assert "Zone → Single Redirect: Edit" in out

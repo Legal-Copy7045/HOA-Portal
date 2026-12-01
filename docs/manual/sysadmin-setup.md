@@ -846,3 +846,35 @@ Work through it with the board before real owners, real data or live payments.
 - [ ] Stripe's own payment receipts off (the portal sends receipts).
 
 **Before the first real vote:** the deployed version is current (System status → Version) and the board has tested a secret ballot on a test portal.
+
+## Cloudflare edge: the token and the checklist
+
+The portal is reached only through Cloudflare. Whoever manages the Cloudflare account keeps its edge settings in line with the portal's plan (D156). They need an API token (Cloudflare dashboard → My Profile → API Tokens → Create Token → Custom token) limited to the association's zone and account, with these permissions:
+
+| Permission | Why |
+|---|---|
+| Zone → Zone: Read | find the zone |
+| Zone → Zone Settings: Edit | HTTPS, TLS, security level |
+| Zone → DNS: Edit | turn on DNSSEC (DNS records themselves are only read) |
+| Zone → Zone WAF: Edit | the managed ruleset, the custom rules and the rate limit |
+| Zone → Cache Rules: Edit | never cache the portal's pages |
+| Zone → Single Redirect: Edit | send www to the apex (older tokens call it Dynamic URL Redirects) |
+| Account → Cloudflare Tunnel: Edit | deployment day only: add the portal's hostnames to the production tunnel |
+| Account → Access: Apps and Policies: Edit | Access on the dev host and on the operations area |
+
+Checklist:
+
+1. Run the plan without changing anything and read it: every line says OK, CHANGE, CAN'T READ (with the permission missing), NOTE or NEEDS.
+2. Write the board members' and sysadmins' sign-in addresses, one a line, in a file kept off the repository (it controls who may open the operations area).
+3. Run it again with the apply option; it stops at the first error and says what was already done.
+4. If DNSSEC was turned on, add the DS record it prints at the domain's registrar.
+5. Run it in check mode now and then (or monthly): it reports any setting that has drifted.
+
+The portal lives on the domain itself, `oakcreekhoa.com`, and `www.oakcreekhoa.com` sends visitors there. Run the plan with the domain as the portal host and `www.oakcreekhoa.com` as an alias host. Deployment day, once the production server is installed and its tunnel is connected:
+
+1. Set the server's portal address to `https://oakcreekhoa.com` (allowed host and trusted origin the same).
+2. Run the plan in cutover mode with the production tunnel's name and a check address on a hostname that tunnel already serves (the portal's health page). Read what it will change: the two public hostnames it adds to the tunnel and the records it replaces. It refuses if the tunnel is not connected or the portal does not answer.
+3. Run it again with the apply option. It first saves a rollback file (keep it safe; it lists the old records), then makes the changes. From then on the domain and www show the portal, the old website stops being served, and email is not affected.
+4. If anything is wrong, run the plan with that rollback file and the apply option: it puts the old records and the tunnel's hostnames back. The test portal stays on `portal-dev.oakcreekhoa.com`.
+
+The portal's own sign-in, second factors and permissions apply as always; Cloudflare is an extra lock in front, never a replacement.

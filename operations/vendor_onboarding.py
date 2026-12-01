@@ -2228,16 +2228,18 @@ def invoice_w9_warning(invoice) -> str:
 def vendors_missing_w9(today: datetime.date | None = None) -> list[Vendor]:
     """Vendors with an approved invoice, or paid this year or last, that
     need a W-9 and have none."""
+    from django.db.models import Q
+
     from operations.models import Invoice, InvoicePayment
 
     today = today or timezone.localdate()
-    ids = set(Invoice.objects.filter(state="approved").values_list("vendor_id", flat=True))
-    ids |= set(
-        InvoicePayment.objects.filter(
-            paid_on__year__gte=today.year - 1, amount_cents__gt=0
-        ).values_list("invoice__vendor_id", flat=True)
-    )
-    return [v for v in Vendor.objects.filter(pk__in=ids).order_by("name") if needs_w9(v)]
+    # One query (0.56.0): both vendor lists as subqueries.
+    approved = Invoice.objects.filter(state="approved").values("vendor_id")
+    paid = InvoicePayment.objects.filter(
+        paid_on__year__gte=today.year - 1, amount_cents__gt=0
+    ).values("invoice__vendor_id")
+    vendors = Vendor.objects.filter(Q(pk__in=approved) | Q(pk__in=paid)).order_by("name")
+    return [v for v in vendors if needs_w9(v)]
 
 
 def w9_my_items(user, today: datetime.date | None = None) -> list:

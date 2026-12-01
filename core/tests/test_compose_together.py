@@ -181,8 +181,8 @@ def test_agent_reports_the_tunnel_networks_through_psql_variables():
     assert 'TUNNEL_LINES="$(cloudflared_networks)"' in agent
     assert 'psql_run -v ts="$TUNNEL_STATE" -v te=' in agent
     assert "jsonb_build_object('tunnel', :'ts', 'tunnel_extra', :'te')" in agent
-    # After the host security object is written (which replaces it).
-    assert agent.index("SET host_security = :'hs'::jsonb") < agent.index("'tunnel_extra'")
+    # After the host security services are merged in.
+    assert agent.index("|| host_security || :'hs'::jsonb") < agent.index("'tunnel_extra'")
 
 
 # --- The "Tunnel network" health check -------------------------------------------------------

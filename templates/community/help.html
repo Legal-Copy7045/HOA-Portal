@@ -13,7 +13,7 @@
       {% if checklist %}<li id="getting-started"><a class="tile" href="{% url 'getting_started_flow' %}" data-testid="help-tile-getting-started">{% icon "check-circle" %}<div><strong>Getting started</strong><span>{% if checklist.complete %}All {{ checklist.total }} steps done.{% else %}{{ checklist.done }} of {{ checklist.total }} done: one step at a time.{% endif %}</span></div></a></li>{% endif %}
       <li><a class="tile" href="{% url 'welcome' %}" data-testid="help-tile-welcome">{% icon "leaf" %}<div><strong>Welcome</strong><span>What the portal does for you.</span></div></a></li>
       {% if faq_on and user|can:"announcement.view" %}<li><a class="tile" href="{% url 'faq' %}" data-testid="help-tile-faq">{% icon "info" %}<div><strong>Frequently asked questions</strong><span>Quick answers about living here.</span></div></a></li>{% endif %}
-      {% if user|can:"rolemap.view_simple" %}<li><a class="tile" href="{% if user|can:"rolemap.view" %}{% url 'role_map' %}{% else %}{% url 'who_can_do_what' %}{% endif %}" data-testid="help-tile-who">{% icon "users" %}<div><strong>Who can do what</strong><span>What each kind of access allows here.</span></div></a></li>{% endif %}
+      {% if user|can:"rolemap.view_simple" %}<li><a class="tile" href="{% url 'who_can_do_what' %}" data-testid="help-tile-who">{% icon "users" %}<div><strong>Who can do what</strong><span>What each kind of access allows here.</span></div></a></li>{% endif %}
     </ul>
   </section>
 

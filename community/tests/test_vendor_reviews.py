@@ -34,10 +34,11 @@ from core.scoping import UnscopedQueryError, system_access
 
 pytestmark = pytest.mark.django_db
 
+TODAY = timezone.localdate()  # the clock stays on this day (conftest)
 WORK = {
     "rating": 5,
     "work_kind": "Replaced a water heater",
-    "worked_on": timezone.localdate().replace(day=1),
+    "worked_on": TODAY.replace(day=1),
     "cost_band": "500_2000",
     "text": "They came on time, explained everything and cleaned up afterwards.",
     "hire_again": True,

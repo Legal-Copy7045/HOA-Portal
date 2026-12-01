@@ -17,7 +17,7 @@ project's own code; everything after them goes through regression/standard.py
     LIVE_HOST=portal-dev.example.org python3 regression/run.py --stage live
     python3 regression/run.py brief [--full] [--walkthrough]    # reviewer briefs (standard.py)
     python3 regression/run.py report [--walkthrough | --simulation]   # the HTML reports
-    python3 regression/run.py log [--walkthrough | --full-check | --simulation]  # the log rows
+    python3 regression/run.py log [--walkthrough | --full-check | --simulation | --security-review]  # the log rows
     python3 regression/run.py summary         # at most 40 lines (standard.py)
     python3 regression/run.py manual KEY pass|fail --note "..."   # manual-log.yaml (standard.py)
 
@@ -1133,9 +1133,12 @@ def log(argv: list[str]) -> int:
     parser.add_argument("--walkthrough", action="store_true")
     parser.add_argument("--full-check", action="store_true")
     parser.add_argument("--simulation", action="store_true")
+    parser.add_argument("--security-review", action="store_true")
     args = parser.parse_args(argv)
     if args.simulation:
         return log_simulation()
+    if args.security_review:
+        return log_security_review()
     if not args.walkthrough or args.full_check:
         # standard.cmd_log writes its own WALKTHROUGHS.md row on a full check, from an
         # inventory shape this project does not use (5 roles, 0 pages); this project
@@ -1158,6 +1161,53 @@ def log(argv: list[str]) -> int:
         row = [date, f"`{sha}`", ver, str(roles), str(pages), str(failing), str(findings), rep]
         standard.add_row(HERE / "WALKTHROUGHS.md", standard.WALKS_HEADER, "Walkthroughs", row)
         print("logged in regression/WALKTHROUGHS.md")
+    return 0
+
+
+def log_security_review() -> int:
+    """`run.py log --security-review` (owner, 2026-12-01): the lighter check a
+    release that changes security or money code needs between weekly full checks
+    (release_logs.py rule 3): the three security reviewers on the changes since
+    the last logged run. One RUNS.md row; no stages ran, so their columns say so."""
+    sha, ver = standard.git("rev-parse", "--short", "HEAD"), standard.version()
+    date = datetime.now(UTC).strftime("%Y-%m-%d %H:%M")
+    brief = standard.OUT / "brief.json"
+    meta = json.loads(brief.read_text()) if brief.is_file() else {}
+    reviews = standard.load_findings(["bugs", "claims", "exposure"])
+    # EXP-004 (0.56.0 review): a row only when all three reviewers finished on
+    # this brief: each findings file present, status done, written after the brief.
+    briefed = brief.stat().st_mtime if brief.is_file() else None
+    missing = []
+    for name, review in zip(("bugs", "claims", "exposure"), reviews, strict=True):
+        path = standard.OUT / "findings" / f"{name}.json"
+        stale = briefed is None or not path.is_file() or path.stat().st_mtime < briefed
+        if review.get("status") != "done" or stale:
+            missing.append(name)
+    if missing:
+        print(
+            "No security review logged: run `run.py brief`, then the reviewers; not finished "
+            "on this brief: " + ", ".join(missing),
+            file=sys.stderr,
+        )
+        return 1
+    fc = standard.findings_counts(reviews)
+    audit = f"{meta.get('audit', 'delta')} (security review)"
+    found = ", ".join(f"{n} {k}" for k, n in fc.items() if n) or "none"
+    row = [
+        date,
+        f"`{sha}`",
+        ver,
+        audit,
+        "-",
+        "-",
+        "-",
+        "-",
+        "no stages run",
+        found,
+        standard.link("regression"),
+    ]
+    standard.add_row(HERE / "RUNS.md", standard.RUNS_HEADER, "Regression runs", row)
+    print("logged in regression/RUNS.md (security review)")
     return 0
 
 

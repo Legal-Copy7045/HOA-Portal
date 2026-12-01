@@ -6,6 +6,36 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.56.0 — 2026-12-01
+
+Action needed: (1) ARC requests now need 2 matching committee votes, and appeals 2 board members not
+involved: check the two new rules (ARC approvals required, appeal approvals required) in Community
+settings; (2) record each board office's duties from the Bylaws (setup wizard, Governance step) if you
+want them shown on Who can do what; (3) read and, if you like, reword the welcome letter (Letters and
+certificates).
+
+New
+- ARC: a request is decided when 2 committee members who are not recused vote the same way; appeals by
+  2 board members who took no part; too few eligible goes to the board agenda (D119 addendum).
+- ARC: Send back for changes, with comments; the owner revises the same request and sends it again;
+  the review clock restarts by default; withdrawn if not sent again in 90 days.
+- A formal welcome letter written in the portal: the body of every printed invitation, on the owner's
+  Welcome page after sign-up, and optionally emailed to a new owner after a sale (D157). Invitation
+  emails stay impersonal: they point to the Welcome page.
+- Who can do what lists each board office's duties from the Bylaws; powers stay equal (D158).
+- View as a person (test systems only) shows the person's own requests.
+- Cloudflare edge plan and deploy tool: dry run, apply, check, apex and www, and a DNS cutover with a
+  rollback file (D156).
+- A full check weekly; between them, a release that changes security or money code gets a security
+  review (D159).
+
+Changed
+- Faster pages: fewer database queries per page, with lower query budgets in the tests.
+- Walkthrough fixes: the role map is one page, Who can do what; one Kernel live patching row on Host
+  security, which now waits for the server's next report instead of flashing a warning; the Board /
+  Owner switch stays in the phone's slide-out menu; Keys and connections and Incidents in a
+  sysadmin's menu.
+
 ## 0.55.0 — 2026-11-30
 
 Action needed: after installing, (1) check that next month's monthly assessment is the amount you

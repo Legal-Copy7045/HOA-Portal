@@ -231,7 +231,14 @@ MENUS = {
     # WD-010: Help for the sysadmin too.
     "sysadmin": {
         "": ["Dashboard", "Help"],
-        "Admin": ["System status", "Server tasks", "Invitations", "Branding"],
+        "Admin": [
+            "System status",
+            "Server tasks",
+            "Keys and connections",
+            "Incidents",
+            "Invitations",
+            "Branding",
+        ],
     },
 }
 
@@ -346,6 +353,8 @@ def test_sysadmin_settings_goes_straight_to_branding(client):
     assert sections["Admin"] == [
         "System status",
         "Server tasks",
+        "Keys and connections",
+        "Incidents",
         "Invitations",
         "Branding",
     ]

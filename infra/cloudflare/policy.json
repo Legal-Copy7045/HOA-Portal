@@ -1,0 +1,75 @@
+{
+  "_about": "The portal's Cloudflare edge (D156, owner 2026-11-30). Read by infra/cloudflare/apply.py, which fills in the host names and the Access email list at run time; no host name, email address or token is stored here. Free-plan aware: at most 5 custom WAF rules, 1 rate-limit rule with a 10 s period, the Free Managed Ruleset.",
+  "zone_settings": {
+    "always_use_https": "on",
+    "min_tls_version": "1.2",
+    "automatic_https_rewrites": "on",
+    "browser_check": "on",
+    "security_level": "medium",
+    "ssl": "full"
+  },
+  "_ssl": "Full, not Full (strict), by default: the zone's apex and www records point at a separate website host whose certificate is not checked here. The portal itself is served through the tunnel, which is encrypted end to end whatever this setting says. Pass --ssl-strict once every proxied origin in the zone has a valid certificate.",
+  "dnssec": "active",
+  "edge_hsts": "off",
+  "_edge_hsts": "Off at the edge: in production the portal sends HSTS itself (a year, the production settings' default, D57), for its own host only. An edge HSTS header would apply to every proxied host in the zone, including the separate website.",
+  "managed_ruleset": {
+    "id": "77454fe2d30c4220b5701f6fdfb893ba",
+    "name": "Cloudflare Free Managed Ruleset"
+  },
+  "custom_rules": [
+    {
+      "key": "methods",
+      "description": "hoa-portal: only GET, HEAD and POST",
+      "action": "block",
+      "expression": "({hosts}) and not (http.request.method in {\"GET\" \"HEAD\" \"POST\"})"
+    },
+    {
+      "key": "bad-paths",
+      "description": "hoa-portal: probes for other software",
+      "action": "block",
+      "expression": "({hosts}) and (starts_with(http.request.uri.path, \"/wp-\") or http.request.uri.path contains \"xmlrpc.php\" or http.request.uri.path contains \"/.env\" or http.request.uri.path contains \"/.git\" or http.request.uri.path contains \"phpmyadmin\")"
+    },
+    {
+      "key": "country",
+      "description": "hoa-portal: challenge outside the allowed countries",
+      "action": "managed_challenge",
+      "expression": "({hosts}) and not (ip.geoip.country in {{countries}})",
+      "optional": true
+    }
+  ],
+  "rate_limit": {
+    "description": "hoa-portal: sign-in steps",
+    "_paths_from": "core/urls.py (allauth under accounts/), accounts/urls.py, operations/urls.py (vendor onboarding, the one other anonymous page, D79)",
+    "paths": [
+      "/accounts/login/",
+      "/accounts/password/reset/",
+      "/accounts/2fa/authenticate/",
+      "/invite/",
+      "/account/enroll-code/",
+      "/sign-in-help/",
+      "/vendor-form/"
+    ],
+    "requests_per_period": 10,
+    "period": 10,
+    "mitigation_timeout": 10,
+    "action": "block"
+  },
+  "cache_rule": {
+    "description": "hoa-portal: never cache pages, only /static/",
+    "_why": "The portal marks signed-in pages private already; this is a second lock so one person's page can never be served to another."
+  },
+  "access": {
+    "dev_session": "24h",
+    "_dev": "Each dev or test host is behind Access as a whole site. 24 hours, not 14 days: a lost laptop stays signed in for a day at most.",
+    "admin_paths": [
+      "ops"
+    ],
+    "_admin_paths": "On the production host only the operations area is behind Access as well as the portal's own sign-in: System status, Keys and connections (/ops/status/keys/) and Server tasks (/ops/tasks/) all sit under /ops/. Owners never use it. The allowed emails (board members and sysadmins) are given at run time with --access-emails-file and never written to the repository.",
+    "admin_session": "12h"
+  },
+  "dns": {
+    "_rule": "Each portal host is a proxied CNAME to <tunnel id>.cfargotunnel.com and nothing else: no A or AAAA record, so the server's address is never published. Checked, never changed."
+  },
+  "tunnel_service": "http://web:8000",
+  "_tunnel_service": "Cutover: where the tunnel sends the portal's hostnames (docker-compose.tunnel.yml: cloudflared reaches web on the edge network, port 8000)."
+}

@@ -191,6 +191,10 @@ def seed(c) -> None:
         overpay(n, 9000)
     refund(own, 9000)  # waiting; own matter for the vice president
     refund(32, 9000)  # waiting, fresh: any board member may approve
+    # Lot 9's refund comes from its own overpayment: its older prepaid credit is drawn down
+    # by each month's assessment, so on some seed dates (e.g. the 1st) nothing is left and the
+    # refund would be $0 (0.56.0: the page stage failed seeding the demo on December 1).
+    overpay(9, 4500)
     batch = refund(9, 4500)
     disbursements.approve(batch, actor=pres)
     numbers = iter(range(5001, 5100))

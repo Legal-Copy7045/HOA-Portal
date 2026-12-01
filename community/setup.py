@@ -317,7 +317,8 @@ STEPS: list[Step] = [
         "consent stays open, which items need a meeting owners may attend and which topics "
         "may be private (executive session); which yearly governance topics the portal puts on "
         "the board agenda and how far ahead; records requests and resale certificates, and the "
-        "capital contribution a buyer pays on a sale (amount, fund, exemptions).",
+        "capital contribution a buyer pays on a sale (amount, fund, exemptions); and what the "
+        "Bylaws say each board office does (shown on Who can do what; powers stay equal).",
         groups=(
             "Meetings",
             "Voting",
@@ -325,6 +326,7 @@ STEPS: list[Step] = [
             "Governance calendar",
             "Records",
             "Resale",
+            "Board offices",
         ),
         # Catch-all only as a safety net: every group in community/rules.py
         # must be named by a step (a guard test fails otherwise).

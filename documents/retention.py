@@ -238,8 +238,15 @@ def _contract_ends(today) -> dict[int, datetime.date]:
 
 def due(today: datetime.date | None = None) -> list[DueVersion]:
     """Versions past their retention period and not yet disposed of
-    (held ones included, marked ``held``)."""
+    (held ones included, marked ``held``). Once per page and day (0.56.0: the
+    dashboard and My items each asked); a write drops it."""
+    from core import request_cache
+
     today = today or timezone.localdate()
+    return list(request_cache.remember(f"retention.due:{today.isoformat()}", lambda: _due(today)))
+
+
+def _due(today: datetime.date) -> list[DueVersion]:
     out: list[DueVersion] = []
     if keep_forever():
         return out  # kept by the board's choice (D127)
