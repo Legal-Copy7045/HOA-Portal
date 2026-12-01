@@ -1,0 +1,42 @@
+{% load portal %}{# Board Mode's guided hub (owner decision 2026-12-01, mockup approved): Your next steps (My items, most urgent first, one button each; batch decisions ticked and approved together with one passkey check), This week, Money at a glance (finance viewers only), Finish setting up. #}
+{% with w=dash.week %}
+<section class="card hub-card hub-steps" id="next-steps" aria-labelledby="next-steps-h" data-testid="next-steps">
+  <div class="card-head"><h2 id="next-steps-h">Your next steps</h2>{% if w.total %}<span class="count-pill" data-testid="next-steps-count"><span class="sr-only">Waiting: </span>{{ w.total }}</span>{% endif %}</div>
+  {% if w.rows %}
+    {% if w.ticks %}<form method="post" action="{% url 'decisions' %}" class="hub-batch-form" id="hub-batch" data-batch-form>{% csrf_token %}<input type="hidden" name="action" value="review">{% endif %}
+    <ol class="hub-list">{% for r in w.rows %}{% include "partials/hub_step.html" with ticks=w.ticks %}{% endfor %}</ol>
+    {% if w.ticks %}</form>{% endif %}
+  {% else %}
+    <p class="hub-ok" data-testid="caught-up">{% icon "check-circle" %} You're all caught up</p>
+  {% endif %}
+  {# WP-013 / WD-001: Decisions waiting for you always in sight for a board member who decides. #}
+  {% if w.ticks or dash.decisions is not None %}<div class="hub-batch" data-testid="dash-decisions-top">
+      {% if w.ticks %}<span class="hub-batch-text">Tick several approvals and confirm once with your passkey</span><button type="submit" class="btn secondary small" form="hub-batch" data-testid="approve-ticked">Approve ticked <span data-batch-count>(0)</span></button>{% endif %}
+      {% if dash.decisions is not None %}<a class="small" href="{% url 'decisions' %}" data-testid="dash-decisions-link">Decisions waiting for you ({{ dash.decisions }})</a>{% endif %}
+  </div>{% endif %}
+  {% if dash.can_open_queue and w.total %}<a class="see-all-link" href="{% url 'my_items' %}" data-testid="next-steps-all">See all {{ w.total }} {% icon "arrow-right" %}</a>{% endif %}
+</section>
+{% endwith %}
+<div class="hub-grid">
+  <section class="card hub-card" id="this-week" aria-labelledby="this-week-h" data-testid="this-week">
+    <h2 id="this-week-h">This week</h2>
+    {% if dash.ahead.rows %}
+      <ul class="hub-rows">{% for r in dash.ahead.rows %}<li data-testid="week-row"><a href="{{ r.url }}">{{ r.title }}</a> <span class="muted">· {{ r.when }}</span></li>{% endfor %}</ul>
+    {% else %}
+      <p class="muted" data-testid="week-empty">Nothing is on this week. {{ dash.ahead.empty }}</p>
+    {% endif %}
+    {% if user|can:"calendar.view" %}<a class="see-all-link" href="{% url 'calendar' %}">Calendar {% icon "arrow-right" %}</a>{% endif %}
+  </section>
+  {% if dash.glance %}{% with m=dash.glance %}
+  <section class="card hub-card hub-money" id="money-glance" aria-labelledby="money-glance-h" data-testid="money-glance">
+    <h2 id="money-glance-h"><span class="hide-narrow">Money at a glance</span><span class="show-narrow">Money</span></h2>
+    <div class="hub-figs">
+      <a class="hub-fig" href="{{ m.url }}" data-testid="glance-bank"><b>{{ m.bank|cents }}</b><span>in the bank</span></a>
+      <a class="hub-fig fig-owed" href="{% url 'ledger_home' %}" data-testid="glance-owed"><b>{{ m.owed|cents }}</b><span>owed by owners</span></a>
+      <a class="hub-fig" href="{% url 'invoices' %}?state=approved" data-testid="glance-bills"><b>{{ m.bills|cents }}</b><span>bills to pay</span></a>
+    </div>
+    <p class="small muted hide-narrow" data-testid="glance-source">{{ m.source }}</p>
+    <a class="see-all-link" href="{{ m.url }}">Finance overview {% icon "arrow-right" %}</a>
+  </section>
+  {% endwith %}{% endif %}
+</div>

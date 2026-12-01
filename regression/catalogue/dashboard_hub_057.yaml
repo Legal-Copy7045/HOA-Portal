@@ -1,0 +1,22 @@
+# The guided work hub (D160, owner decision 2026-12-01, mockup approved), 0.57.0.
+# `match` runs over "<stage>:<check>".
+- feature: "Board Mode's dashboard: a greeting with how many things need you and how many are overdue (on a phone the count is the heading); Your next steps = the board side of My items, most urgent first, five at most (three on a phone), each with its due words and one button to the page where it is done, See all N to My items; This week (meetings, votes closing, deadlines, ARC clocks); Finish setting up until the checklist is done or dismissed; everything else under a closed More"
+  since: "0.57"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_dashboard_hub.py::test_board_mode_", "^unit:core/tests/test_dashboard_hub.py::test_empty_board_hub", "^unit:core/tests/test_dashboard_hub.py::test_this_week_", "^unit:core/tests/test_dashboard_hub.py::test_finish_setting_up", "^unit:core/tests/test_dashboard_hub.py::test_due_words", "^unit:core/tests/test_dashboard_hub.py::test_step_actions", "^manual:dashboard guided hub on a phone"]
+- feature: "Approvals that Decisions waiting for you records in a batch can be ticked on the dashboard and sent there together (its own field names, review, one passkey confirmation there); no tick boxes for anyone who may not open that page"
+  since: "0.57"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_dashboard_hub.py::test_a_batch_decision", "^unit:core/tests/test_dashboard_hub.py::test_tick_fields", "^unit:core/tests/test_dashboard_hub.py::test_who_may_not_open_decisions"]
+- feature: "Money at a glance (in the bank from the one money source with its source named, owed by owners, bills to pay) only for those who may see finance"
+  since: "0.57"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_dashboard_hub.py::test_money_"]
+- feature: "Homeowner Mode's dashboard: Hello with the home's address and how many things to do; What you need to do (money owed first with Pay now, every item for an owner), Your home (balance, next charge, Pay ahead, open requests, scoped), Coming up (meetings, votes closing, installments); a friendly all caught up when nothing waits; owner A never sees owner B's home, balance or requests"
+  since: "0.57"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_dashboard_hub.py::test_homeowner_", "^unit:core/tests/test_dashboard_hub.py::test_your_home_", "^unit:core/tests/test_dashboard_hub.py::test_owner_a_never_sees", "^unit:core/tests/test_dashboard_hub.py::test_a_board_member_in_homeowner_mode"]
+- feature: "One definition of waiting on the hub: every count is My items' own (side_stats), the same as the Board/Owner switch; the mode only decides which hub is drawn (never a permission); the phone layout follows the mockup"
+  since: "0.57"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_dashboard_hub.py::test_every_hub_count", "^unit:core/tests/test_dashboard_hub.py::test_phone_heading", "^unit:core/tests/test_dashboard_hub.py::test_the_variant_follows", "^unit:core/tests/test_dashboard_hub.py::test_a_sysadmin_only_login", "^unit:core/tests/test_modes.py::test_the_combined_dashboard"]

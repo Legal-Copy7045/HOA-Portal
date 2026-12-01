@@ -1,0 +1,6 @@
+{% load portal %}{# Frequent tasks (WT-041). #}{% if dash.quick %}
+    <nav class="card quick-row" id="quick-actions" aria-labelledby="quick-actions-h">
+      <h2 id="quick-actions-h">Quick actions</h2>
+      <div class="form-actions">{% for q in dash.quick %}<a class="btn secondary" href="{{ q.url }}">{% icon q.icon %} {{ q.label }}</a>{% endfor %}</div>
+    </nav>
+{% endif %}

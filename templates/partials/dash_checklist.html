@@ -1,9 +1,6 @@
-{% load portal %}{# Getting started (D73) on the dashboard, "Finish setting up (n of m done)" (owner, 2026-11-30), gone when done or dismissed: after what needs the person (WP-011, D133), there as one line without the steps for board and staff (compact_card, WT-001, D100), and folded to its heading once half of it is done. #}
-{% with checklist=dash.checklist %}{% if dash.checklist_mostly and not compact_card %}<details class="card checklist-line" id="getting-started"><summary><strong>Finish setting up</strong> <span class="small muted">({{ checklist.done }} of {{ checklist.total }} done)</span></summary>
-    {% include "community/_checklist.html" with compact=True steps=checklist.next_two %}
-    <div class="form-actions"><a class="btn" href="{% url 'getting_started_flow' %}" data-testid="dash-flow">{% icon "check-circle" %} Continue setting up</a><a class="btn secondary" href="{% url 'getting_started' %}">See all steps</a><form method="post" action="{% url 'getting_started' %}" class="inline">{% csrf_token %}<button type="submit" name="action" value="hide_all" class="small link">Dismiss</button></form></div>
-  </details>{% else %}<section class="card{% if compact_card %} checklist-line{% endif %}" id="getting-started" aria-labelledby="getting-started-h">
-    <div class="card-head"><h2 id="getting-started-h">Finish setting up</h2><span class="small muted">({{ checklist.done }} of {{ checklist.total }} done)</span></div>
-    {% if not compact_card %}{% include "community/_checklist.html" with compact=True steps=checklist.next_two %}{% endif %}
-    <div class="form-actions"><a class="btn" href="{% url 'getting_started_flow' %}" data-testid="dash-flow">{% icon "check-circle" %} Continue setting up</a><a class="btn secondary" href="{% url 'getting_started' %}">See all steps</a><form method="post" action="{% url 'getting_started' %}" class="inline">{% csrf_token %}<button type="submit" name="action" value="hide_all" class="small link">Dismiss</button></form></div>
-  </section>{% endif %}{% endwith %}
+{% load portal %}{# Finish setting up (owner, 2026-11-30; the guided hub 2026-12-01): the getting-started checklist (community/checklist.py) as one line, "Next: <step>" and Continue, how many are done, See all steps and Dismiss; gone when done or dismissed. #}
+{% with checklist=dash.checklist %}<section class="card hub-card checklist-line" id="getting-started" aria-labelledby="getting-started-h">
+  <div class="card-head"><h2 id="getting-started-h">Finish setting up</h2><span class="muted" data-testid="checklist-progress">{{ checklist.done }} of {{ checklist.total }}</span></div>
+  {% with nxt=checklist.waiting.0 %}<div class="hub-row"><span class="grow">Next: {{ nxt.title }}</span><a class="btn secondary small" href="{% url 'getting_started_flow' %}" data-testid="dash-flow">Continue</a></div>{% endwith %}
+  <div class="small hub-foot"><a href="{% url 'getting_started' %}">See all steps</a><form method="post" action="{% url 'getting_started' %}" class="inline">{% csrf_token %}<button type="submit" name="action" value="hide_all" class="small link">Dismiss</button></form></div>
+</section>{% endwith %}

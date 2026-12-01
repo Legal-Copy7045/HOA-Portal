@@ -538,4 +538,17 @@ portalButtonConfirm();
     box.addEventListener("change", update);
     update();
   });
+  // The dashboard's "Approve ticked (N)" (0.57.0): how many steps are ticked; the form
+  // goes to Decisions waiting for you, which shows the choices and asks once for a passkey.
+  Array.prototype.forEach.call(document.querySelectorAll("[data-batch-form]"), function (form) {
+    // The button sits beside the Decisions waiting link, tied to the form by form="<id>".
+    var out = form.querySelector("[data-batch-count]") ||
+      document.querySelector('[form="' + form.id + '"] [data-batch-count]');
+    function update() {
+      var n = form.querySelectorAll("input[data-batch-tick]:checked").length;
+      if (out) out.textContent = "(" + n + ")";
+    }
+    form.addEventListener("change", update);
+    update();
+  });
 })();

@@ -34,7 +34,8 @@ def test_board_dashboard_shows_the_work_before_the_checklist(client):
     board = make_member(board=True, lots=[LotFactory(street_address="1 Alpha Way")])
     html = _page(client, board, reverse("home"))
     assert 'id="getting-started"' in html
-    assert html.index('id="part-board"') < html.index('id="getting-started"')
+    # D160: the hub's Your next steps come before Finish setting up.
+    assert html.index('data-testid="next-steps"') < html.index('id="getting-started"')
 
 
 def test_owner_dashboard_puts_what_needs_you_before_the_checklist(client):

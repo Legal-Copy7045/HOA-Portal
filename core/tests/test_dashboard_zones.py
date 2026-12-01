@@ -1,6 +1,6 @@
 """D133: the helpful dashboard (This week, Since you were last here, Coming
-up, the money line, More; the home zone's what you owe / needs you /
-happening)."""
+up, More), as the guided work hub of 0.57.0 (D160) draws it; the hub itself
+is core/tests/test_dashboard_hub.py."""
 
 from __future__ import annotations
 
@@ -130,7 +130,8 @@ def test_start_opens_decisions_waiting_for_the_decidable_first_item(w, monkeypat
     assert not week.start_batch and week.start_url == "/r/"
 
 
-def test_board_dashboard_page_has_this_week_first_and_more_collapsed(client, w, monkeypatch):
+def test_board_dashboard_page_has_next_steps_first_and_more_collapsed(client, w, monkeypatch):
+    # 0.57.0 (D160): the guided hub's Your next steps replaces This week's list.
     _items(
         monkeypatch,
         [
@@ -139,22 +140,21 @@ def test_board_dashboard_page_has_this_week_first_and_more_collapsed(client, w, 
         ],
     )
     html = _page(client, w["board"], mode="board")
-    assert html.index('data-testid="this-week"') < html.index('data-testid="more-board"')
-    week = html.split('data-testid="this-week"')[1].split("</section>")[0]
-    assert "Pay the roofer" in week and "Reply to Sam" in week
-    assert 'data-testid="week-start"' in week and "Start" in week
-    assert "2 things need you" in week and "minutes" in week
+    assert html.index('data-testid="next-steps"') < html.index('data-testid="more-board"')
+    steps = html.split('data-testid="next-steps"')[1].split("</section>")[0]
+    assert "Pay the roofer" in steps and "Reply to Sam" in steps
+    assert "Due today" in steps and ">Approve</a>" in steps and ">Reply</a>" in steps
     # The existing panels are under "More", closed.
     more_tag = html.split('data-testid="more-board"')[0].rsplit("<details", 1)[1]
     assert " open" not in more_tag
     assert 'id="finance-glance"' in html.split('data-testid="more-board"')[1]
 
 
-def test_empty_week_says_so_and_what_is_coming(client, w, monkeypatch):
+def test_empty_hub_says_so_and_what_is_coming(client, w, monkeypatch):
     _items(monkeypatch, [])
     html = _page(client, w["board"], mode="board")
-    assert "Nothing needs you this week" in html
-    assert 'data-testid="week-start"' not in html
+    assert "You're all caught up" in html
+    assert 'data-testid="next-step"' not in html
     assert "Nothing is scheduled in the next 30 days." in html
 
 
@@ -274,82 +274,15 @@ def test_coming_up_includes_meetings_from_the_calendar(w):
 # --- Money in one line -----------------------------------------------------------------
 
 
-def test_money_line_counts_homes_behind_and_links_to_finance(w):
-    from community.models import Lot
-    from core.policy import SYSTEM
-    from ledger import services as ledger
-
-    with system_access("test"):
-        lot = Lot.objects.get(street_address="2 Zone Way")
-    ledger.post_charge(
-        lot=lot, kind="other_charge", amount_cents=10000, description="Dues", actor=SYSTEM
-    )
-    line = zones.money_line(w["manager"])
-    assert line["url"] == reverse("finance_overview")
-    assert line["text"] == "1 home behind"
-
-
-def test_money_line_text_with_books_and_a_reserve_below_its_minimum(w, monkeypatch):
-    from ledger import reserve_minimum
-    from ledger.books import close
-
-    monkeypatch.setattr(close, "books_in_use", lambda: True)
-    monkeypatch.setattr(
-        close,
-        "fund_positions",
-        lambda on: {"operating": {"cash": 1234500}, "reserve": {"cash": 900000}},
-    )
-    monkeypatch.setattr(
-        reserve_minimum,
-        "status",
-        lambda: {"balance_cents": 900000, "below": True, "above_cents": -100000, "minimum": None},
-    )
-    from core import features
-
-    monkeypatch.setattr(features, "enabled", lambda *a, **k: True)
-    line = zones.money_line(w["manager"])
-    assert line["text"].startswith("Operating $12,345.00 · Reserve $9,000.00 (below minimum) · ")
-    assert line["below"]
-    status = lambda: {"balance_cents": 5, "below": False, "above_cents": 5, "minimum": None}  # noqa: E731
-    monkeypatch.setattr(reserve_minimum, "status", status)
-    assert "(above minimum)" in zones.money_line(w["manager"])["text"]
-
-
-def test_money_line_is_for_finance_viewers_only(w):
-    assert zones.money_line(w["owner"]) is None
-    assert zones.money_line(w["manager"]) is not None
-
-
-def test_money_line_on_the_page_between_coming_up_and_more(client, w, monkeypatch):
+def test_money_at_a_glance_on_the_page_before_more(client, w, monkeypatch):
+    # 0.57.0 (D160): Money at a glance replaces the one-line money summary.
     _items(monkeypatch, [])
     html = _page(client, w["manager"])
-    assert 'data-testid="money-line"' in html
-    assert html.index('data-testid="money-line"') < html.index('data-testid="more-board"')
+    assert 'data-testid="money-glance"' in html
+    assert html.index('data-testid="money-glance"') < html.index('data-testid="more-board"')
 
 
 # --- Your home ---------------------------------------------------------------------------
-
-
-def test_home_zone_lists_owe_needs_and_happening_and_omits_empty_parts(w):
-    owe = Item(
-        "My home",
-        "$150.00 due for Lot 2",
-        "See your account",
-        "/account/",
-        "warning",
-        timezone.localdate() - datetime.timedelta(days=3),
-        kind="owe",
-        action_label="Pay $150.00",
-        action_url="/pay/",
-    )
-    need = Item("Voting", "Cast your ballot", "x", "/v/", side="home")
-    zone = zones.home_zone(w["owner"], None, [owe, need], [])
-    assert zone["owe"][0]["amount"] == "$150.00" and zone["owe"][0]["home"] == "Lot 2"
-    assert zone["owe"][0]["when"].startswith("Overdue")
-    assert [i.title for i in zone["needs"]] == ["Cast your ballot"]
-    empty = zones.home_zone(w["owner"], None, [], [])
-    assert empty["owe"] == [] and empty["needs"] == [] and empty["happening"] == []
-    assert empty["any"] is False and zone["any"] is True
 
 
 def test_owner_page_puts_money_owed_first_and_draws_no_empty_panels(client, w, monkeypatch):
@@ -364,14 +297,16 @@ def test_owner_page_puts_money_owed_first_and_draws_no_empty_panels(client, w, m
         action_label="Pay $150.00",
         action_url="/pay/",
     )
-    _items(monkeypatch, [owe])
+    need = Item("Voting", "Cast your ballot", "x", "/v/", side="home")
+    _items(monkeypatch, [need, owe])
     html = _page(client, w["owner"])
-    assert 'data-testid="what-you-owe"' in html and "Pay $150.00" in html
-    assert html.index('id="what-you-owe"') < html.index('id="todos"')
-    # Nothing at all: no owe card and no happening card.
+    todo = html.split('data-testid="what-you-need"')[1].split("</section>")[0]
+    assert todo.index("Pay $150.00") < todo.index("Cast your ballot")
+    assert 'data-testid="pay-now"' in todo and 'href="/pay/"' in todo
+    # Nothing at all: no Pay now, the friendly empty state.
     _items(monkeypatch, [])
     html = _page(client, w["owner"])
-    assert 'data-testid="what-you-owe"' not in html
+    assert 'data-testid="pay-now"' not in html and "You're all caught up" in html
 
 
 def test_getting_started_comes_after_what_needs_the_owner(client, w, monkeypatch):
@@ -379,10 +314,11 @@ def test_getting_started_comes_after_what_needs_the_owner(client, w, monkeypatch
     _items(monkeypatch, [owe])
     html = _page(client, w["owner"])
     if 'id="getting-started"' in html:
-        assert html.index('id="what-you-owe"') < html.index('id="getting-started"')
+        assert html.index('data-testid="what-you-need"') < html.index('id="getting-started"')
 
 
-def test_happening_shows_next_meeting_open_votes_and_latest_announcement(client, w):
+def test_coming_up_shows_meetings_and_votes_closing_news_under_more(client, w):
+    # 0.57.0 (D160): the home hub's Coming up; the latest news is under More.
     from comms.models import Announcement
     from governance.models import Meeting, Vote, VoteStatus
 
@@ -398,12 +334,14 @@ def test_happening_shows_next_meeting_open_votes_and_latest_announcement(client,
             title="Paving",
             kind="formal",
             status=VoteStatus.OPEN,
+            closes_at=timezone.now() + datetime.timedelta(days=5),
             created_by=w["board"],
         )
     Announcement.objects.create(title="Pool opens", body="x", published_by=w["board"])
     html = _page(client, w["owner"])
-    block = html.split('data-testid="happening"')[1].split("</section>")[0]
-    assert "Annual meeting" in block and "1 vote is open" in block and "Pool opens" in block
+    block = html.split('data-testid="home-coming"')[1].split("</section>")[0]
+    assert "Annual meeting" in block and "Vote closes · Paving" in block
+    assert "Pool opens" in html.split('data-testid="more-home"')[1]
 
 
 # --- Authorization is unchanged ---------------------------------------------------------
@@ -425,10 +363,12 @@ def test_week_counts_come_from_my_items(w, monkeypatch):
 
 
 def test_owner_home_zone_has_one_your_home_heading(client, w):
-    # The two-zone dashboard is for an owner who also holds an office.
+    # One mode chosen: its hub without the zone band (0.57.0, D160); the
+    # hub's own "Your home" card is the one heading of that name.
     html = _page(client, w["board"], mode="home")
-    zone = html.split('class="dash-zone dash-zone-home"')[1]
-    assert zone.count("Your home</span>") == 1  # the band
+    zone = html.split('class="dash-zone dash-zone-home zone-plain"')[1]
+    assert "zone-band" not in zone
+    assert zone.count(">Your home</h2>") == 1
     assert "dash-part-title" not in zone and 'id="part-home-h"' not in zone
     assert 'class="zone-body zone-stack"' in zone
 

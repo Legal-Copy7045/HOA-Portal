@@ -670,8 +670,8 @@
   steps: "POC with a real mailbox, fictional data: set Board emails to Daily digest in My profile, cause two board emails (an agenda note, a vendor onboarding), wait for 07:05 community time, compare; then record an incident and see it arrive at once."
   last: ""
 - key: dashboard This week on a phone
-  check: "On a real phone the board dashboard shows This week first with its Start button, then Since you were last here, Coming up and the money line, in a compact layout with 44 px buttons, and More is closed (D133)."
-  steps: "Sign in as a demo board member on a phone; read the first screen; tap Start; open More."
+  check: "On a real phone the board dashboard (Board Mode) is headed with how many things need you, shows Your next steps (three, each with one button), This week and Money in a compact layout with 44 px buttons, and More (with Since you were last here) is closed (D133, D160)."
+  steps: "Sign in as a demo board member on a phone; read the first screen; tap a step's button; open More."
   last: ""
 - key: decisions waiting for you on a phone
   check: "With a board seat proposal, a sysadmin nomination, a sign-in reset, a security level lowering and an invoice waiting, Decisions waiting for you (from the dashboard, My items and the board agenda) shows each under its kind with the same count as the dashboard; choosing approve or decline and confirming once with a passkey records the batch kinds, granting sysadmin asks for a new check when the last one is older than 5 minutes; the sign-in reset has its own Approve and show code button and the code shows once; the nominee and the person whose sign-in is reset see their item as Recused; the page reads well on a phone (D134)."
@@ -827,4 +827,8 @@
 - key: arc two votes and send back
   check: "On a demo ARC request in review, one reviewer votes Approve and the page says 1 of 2 and keeps it in review; a second reviewer's Approve decides it and the letter PDF names both. Another request: two reviewers Send back for changes with comments; the owner's email (Mailpit) has only a link; the owner's page shows Changes requested with the comments and Send it again, no votes or reviewer emails; after revising and sending it again the decision due date is a full review period away. A reviewer next door sees no vote form. On a phone the vote form and the owner's panel read without sideways scrolling."
   steps: "POC demo data; sign in as two ARC reviewers in turn and as the request's owner; Mailpit for the email; a phone for the layout."
+  last: ""
+- key: dashboard guided hub on a phone
+  check: "The guided work hub matches the approved mockup on a real phone and a laptop: Board Mode heading '<N> things need you' on the phone and 'Good evening, <name>' with '<N> things need you · <M> overdue' on the laptop, the same N as the Board segment of the switch; ticking two approvals and pressing Approve ticked opens Decisions waiting for you with both chosen and one passkey check records them; Homeowner Mode says Hello with the home's address, What you need to do (Pay now first), Your home and Coming up, and an owner with nothing waiting sees You're all caught up; no sideways scroll (D160)."
+  steps: "POC, fictional data; a demo board member with a passkey on a phone and a laptop in both modes; a demo owner; tick two invoices on the laptop and confirm."
   last: ""

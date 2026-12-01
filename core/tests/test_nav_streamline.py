@@ -494,7 +494,9 @@ def test_owner_dashboard_keeps_only_the_balance_tile(client, board):
     owner = make_member(lots=[lot])
     client.force_login(owner)
     page = client.get(reverse("home")).content.decode()
-    assert f'<div class="label">{lot.label}</div>' in page  # the balance tile
+    # The balance is the hub's Your home card (D160), under the home's address.
+    assert 'data-testid="home-balances"' in page and "Balance · " in page
+    assert lot.label in page.split('data-testid="hub-subtitle"')[1].split("</p>")[0]
     for gone in ("Open votes", "waiting for your ballot", '<div class="hint">open</div>'):
         assert gone not in page, gone
 
@@ -521,8 +523,8 @@ def test_balance_todo_stays_visible_with_the_balance_tile(client, board):
     client.force_login(owner)
     page = client.get(reverse("home")).content.decode()
     todos = page.split('id="todos"')[1].split("</section>")[0]
-    assert f"$42.00 due for {lot.label}" in todos
-    assert f'<div class="label">{lot.label}</div>' in page
+    assert "Pay $42.00" in todos and lot.label in todos  # What you need to do (D160)
+    assert "$42.00 due" in page.split('data-testid="home-balances"')[1]
 
 
 def test_record_checks_quick_action_on_the_dashboard(client, board):

@@ -56,7 +56,7 @@ def test_resumable_from_help_and_the_dashboard_card(client, w):
     home = client.get(reverse("home")).content.decode()
     found = checklist.for_user(w["owner"])
     assert "Finish setting up" in home
-    assert f"({found.done} of {found.total} done)" in home
+    assert f"{found.done} of {found.total}</span>" in home  # D160: "n of m" by the title
     assert f'href="{FLOW}"' in home and 'data-testid="dash-flow"' in home
     # The card's list link is Getting started itself.
     assert f'href="{reverse("getting_started")}"' in home

@@ -2133,3 +2133,14 @@ Privacy: audit carries ids and counts only (`invite.opened`, `invite.batch_sent`
 4. *Major release* (X.0.0): unchanged, a full check on that version itself.
 
 **Trade-off.** The walkthrough and the regression stages (pages, simulation, manual list) on a security or money change can now come up to a week after it ships; the security reviewers still see every such change before release, and CI runs the whole suite on every pull request. Taken to make releases quicker (a full check takes 2-3 hours on the build machine).
+
+## D160. The dashboard is the guided work hub (owner, 2026-12-01)
+
+**The owner's decision (2026-12-01):** the dashboard becomes the guided work hub: the board works from it, owners see what to do. The owner approved a mockup of four variants (board desktop and phone, homeowner desktop and phone with nothing to do); the section overviews (D145) stay as they are.
+
+1. *Built from the existing pieces, not parallel logic.* My items (`core/my_items.py`) stays the one source of "what needs you": Your next steps and What you need to do are its items, ordered by the D133 urgency order, and every count is `my_items.side_stats` (the same as the Board/Owner switch, D116). This week reads the calendar, the open votes and the ARC review clocks the dashboard already read; Money at a glance reads the one money source (`ledger.money.position`, D147) and the Finance overview's own figures, for `finance.view` only; Finish setting up is the getting-started checklist; Your home reads the person's accounts through the scoped managers.
+2. *One click to where it is done.* Each step has one button to the page where the step is taken. Approvals that Decisions waiting for you records in a batch can be ticked on the dashboard and sent there together; the confirmation with a passkey stays on that page (D134), so the dashboard adds no new way to decide.
+3. *Presentation only.* Board Mode or Homeowner Mode decides which hub is drawn; no permission changed and no URL was added. The earlier panels (Since you were last here, the groups per area, Finance at a glance, news, quick actions) stay one tap away under a closed "More".
+
+**Trade-off.** The D133 "about N minutes" estimate and the single Start button are no longer shown: one button per step replaces them (the mockup). The 30-day Coming up list and the one-line money summary of D133 gave way to This week (seven days, with a pointer to the next thing when the week is empty) and Money at a glance.
+

@@ -1,12 +1,17 @@
 """The helpful dashboard (D133, owner: "make the dashboard as helpful as
-possible and not just a bunch of panels").
+possible and not just a bunch of panels"), the guided work hub since 0.57.0
+(owner decision 2026-12-01: the board works from the dashboard; owners see
+what to do).
 
-The board zone reads, in order: **This week** (the few things that need this
-person, most urgent first, each with why it matters and when, an estimated
-time and one Start button), **Since you were last here**, **Coming up** (30
-days), and **Money in one line**; every other panel sits under "More". The
-home zone says what you owe, what needs you and what is happening in the
-community. A part with nothing to say is not drawn at all.
+Board Mode reads **Your next steps** (My items on the board side, most urgent
+first, each with its due words and one button to the page where it is done;
+batch decisions can be ticked and approved together on Decisions waiting for
+you), **This week** (meetings, votes closing, deadlines, ARC clocks), **Money
+at a glance** (finance viewers only, from the one money source) and **Finish
+setting up**. Homeowner Mode reads **What you need to do**, **Your home** and
+**Coming up**. The earlier panels (Since you were last here, the groups, the
+finance tiles, the news) sit under "More". A part with nothing to say is not
+drawn at all.
 
 Authorization is unchanged: the to-dos are ``core.my_items`` (the same list as
 My items and the sidebar counts), and every other figure comes from the
@@ -107,6 +112,16 @@ class WeekRow:
     minutes: int
     tone: str
     rank: int
+    # The guided hub's step (0.57.0): what it says, its due words ("Overdue
+    # 2 days", "Due Thu"), its one button and, for a decision that Decisions
+    # waiting for you records in a batch, the tick box's field name there.
+    title: str = ""
+    detail: str = ""
+    words: str = ""
+    overdue: bool = False
+    label: str = "Open"
+    url: str = ""
+    tick: str = ""
 
 
 @dataclass
@@ -118,6 +133,11 @@ class Week:
     start_url: str = ""
     start_batch: bool = False
     empty_text: str = ""
+
+    @property
+    def ticks(self) -> bool:
+        """Any step that can be ticked and approved with the others."""
+        return any(r.tick for r in self.rows)
 
 
 # --- This week ---------------------------------------------------------------
@@ -167,29 +187,40 @@ def due_text(item, today: datetime.date) -> str:
     return f"Due {short_date(item.due, today)}"
 
 
-def this_week(user, items, *, today: datetime.date | None = None, total: int = 0) -> Week:
-    """The things that need this person on the board side, most urgent first."""
+def this_week(
+    user,
+    items,
+    *,
+    today: datetime.date | None = None,
+    total: int = 0,
+    side: str | None = "board",
+    limit: int | None = WEEK_LIMIT,
+) -> Week:
+    """The things that need this person, most urgent first: the board side
+    by default ("Your next steps" in Board Mode), ``side="home"`` for "What
+    you need to do", ``side=None`` for everything (a login with one side
+    only). ``limit=None`` lists them all."""
     from core import batch_decisions
-    from core.my_items import BOARD_SIDE
 
     today = today or timezone.localdate()
-    mine = [i for i in items if i.side == BOARD_SIDE]
+    mine = [i for i in items if side is None or i.side == side]
     ranked = sorted(mine, key=lambda i: urgency(i, today))
     # "Waiting" is the side's count from my_items.side_stats when the page has one
     # (the same number as the mode switch, the phone chip and My items, WD-003).
     week = Week(total=max(len(mine), total))
-    for item in ranked[:WEEK_LIMIT]:
+    ticks = _tick_fields(user)
+    for item in ranked if limit is None else ranked[:limit]:
         step = urgency(item, today)[0]
-        week.rows.append(
-            WeekRow(
-                item=item,
-                why=WHY.get(item.area) or item.detail,
-                when=due_text(item, today),
-                minutes=estimate(item),
-                tone="danger" if step == 0 else "warning" if step == 1 else "info",
-                rank=step,
-            )
+        row = WeekRow(
+            item=item,
+            why=WHY.get(item.area) or item.detail,
+            when=due_text(item, today),
+            minutes=estimate(item),
+            tone="danger" if step == 0 else "warning" if step == 1 else "info",
+            rank=step,
         )
+        _as_step(row, today, ticks)
+        week.rows.append(row)
     week.minutes = sum(r.minutes for r in week.rows)
     week.minutes_text = minutes_text(week.minutes) if week.rows else ""
     if week.rows:
@@ -300,23 +331,42 @@ def since_lines(user, since: datetime.datetime | None) -> list[dict]:
 # --- Coming up ---------------------------------------------------------------
 
 
-def coming_up(user, items, *, today: datetime.date | None = None, limit: int = 6) -> list[dict]:
-    """The next 30 days: meetings and events from the calendar, and the
-    deadlines in My items (governance calendar, agenda, filings), soonest
-    first."""
+def calendar_rows(user) -> list[dict]:
+    """The Calendar page's rows this person may see (meetings and events),
+    read once per page: This week, Coming up and the home side all ask."""
+    if not policy.can(user, "calendar.view"):
+        return []
+    from comms.views import _calendar_rows
+    from core import request_cache
+
+    return request_cache.remember(
+        f"dashboard.calendar.{getattr(user, 'pk', None)}", lambda: _calendar_rows(user, "all")
+    )
+
+
+def coming_up(
+    user,
+    items,
+    *,
+    today: datetime.date | None = None,
+    limit: int = 6,
+    days: int = HORIZON_DAYS,
+) -> list[dict]:
+    """The next 30 days (or ``days``): meetings and events from the
+    calendar, and the deadlines in My items (governance calendar, agenda,
+    filings), soonest first."""
     today = today or timezone.localdate()
-    end = today + datetime.timedelta(days=HORIZON_DAYS)
+    end = today + datetime.timedelta(days=days)
     rows: list[dict] = []
     if policy.can(user, "calendar.view"):
-        from comms.views import _calendar_rows
-
-        for r in _calendar_rows(user, "all"):
+        for r in calendar_rows(user):
             day = timezone.localtime(r["starts_at"]).date()
             if r["cancelled"] or not today <= day <= end:
                 continue
             rows.append(
                 {
                     "day": day,
+                    "at": r["starts_at"],
                     "title": r["title"],
                     "url": r["url"],
                     "icon": "calendar",
@@ -342,131 +392,337 @@ def coming_up(user, items, *, today: datetime.date | None = None, limit: int = 6
     return rows[:limit]
 
 
-# --- Money in one line -------------------------------------------------------
+# --- The guided work hub (0.57.0) ----------------------------------------------
+#
+# Owner decision (2026-12-01): the dashboard is the place the board works
+# from and where owners see what to do. Board Mode: "Your next steps" (My
+# items, most urgent first, one button each), "This week" (meetings, votes
+# closing, deadlines, ARC clocks), "Money at a glance" (finance viewers only)
+# and "Finish setting up". Homeowner Mode: "What you need to do", "Your home"
+# and "Coming up". Everything is read from the same sources as before: My
+# items (core.my_items), the calendar, the one money source (ledger.money,
+# D147) and the person's own accounts (scoped querysets).
+
+WEEK_AHEAD_DAYS = 7  # This week
+HOME_AHEAD_DAYS = 60  # the homeowner's Coming up
+AHEAD_LIMIT = 5
+
+# Each step's one button, by My items group (a decision by its kind). The
+# item's own shortcut comes first (``Item.action_label``/``action_url``).
+VERBS = {
+    "Invoices": "Approve",
+    "Second approvals": "Approve",
+    "Owner requests": "Reply",
+    "Signatures": "Sign",
+    "Architectural review": "Review",
+    "Resolutions and policies": "Vote",
+    "Board agenda": "Decide",
+    "Voting": "Vote",
+    "Violations": "Review",
+    "Collections": "Review",
+    "Records requests": "Answer",
+    "Work orders": "Update",
+    "Vendors": "Review",
+    "Renewals": "Review",
+    "Paper mail": "Print",
+    "Sign-in and security": "Fix",
+    "Setup": "Fix",
+}
+DECISION_VERBS = {
+    "board_consent": "Sign",
+    "resolution_consent": "Sign",
+    "invoice": "Approve",
+    "disbursement": "Approve",
+    "reimbursement": "Approve",
+    "payment_plan": "Approve",
+    "delayed_agree": "Agree",
+    "delayed_agree_sensitive": "Agree",
+    "agenda_reply": "Reply",
+}
+DEFAULT_VERB = "Open"
 
 
-def money_line(user) -> dict | None:
-    """ "Operating $X · Reserve $Y (above/below minimum) · N homes behind",
-    linking to Finance. Only for those who may see finance; the parts that
-    need books or a reserve minimum appear only when those exist."""
+def due_words(due: datetime.date | None, today: datetime.date, *, owe: bool = False) -> str:
+    """ "Overdue 2 days", "Due today", "Due tomorrow", "Due Thu", "Due Dec 14";
+    money owed reads "Past due since Nov 1" or "Due by Dec 1"."""
+    if due is None:
+        return ""
+    days = (due - today).days
+    if owe:
+        return (
+            f"Past due since {short_date(due, today)}"
+            if days < 0
+            else f"Due by {short_date(due, today)}"
+        )
+    if days < 0:
+        return f"Overdue {-days} day{'s' if days != -1 else ''}"
+    if days == 0:
+        return "Due today"
+    if days == 1:
+        return "Due tomorrow"
+    if days < 7:
+        return f"Due {due:%a}"
+    return f"Due {short_date(due, today)}"
+
+
+def step_action(item) -> tuple[str, str]:
+    """The step's one button: (label, URL of the page where it is done)."""
+    if item.action_label and item.action_url:
+        return item.action_label, item.action_url
+    if item.decision:
+        return DECISION_VERBS.get(item.decision[0], "Decide"), item.url
+    return VERBS.get(item.area, DEFAULT_VERB), item.url
+
+
+def _tick_fields(user) -> frozenset[str]:
+    """The decision kinds this person may tick and approve together on
+    Decisions waiting for you (batch kinds only; none without the page)."""
+    from core import batch_decisions, decisions
+
+    if not decisions.may_open(user):
+        return frozenset()
+    batch_decisions._load()
+    return frozenset(k for k, spec in batch_decisions.KINDS.items() if spec.batch)
+
+
+def tick_field(item, kinds) -> str:
+    """The field Decisions waiting for you reads for this item's choice."""
+    if not item.decision or item.decision[0] not in kinds:
+        return ""
+    kind, target = item.decision[0], item.decision[1]
+    return f"choice_{target}" if kind == "board_consent" else f"choice_{kind}_{target}"
+
+
+def _as_step(row: WeekRow, today: datetime.date, ticks) -> None:
+    item = row.item
+    row.overdue = bool(item.due and item.due < today)
+    if item.kind == "owe":
+        amount, _sep, home = item.title.partition(" due for ")
+        row.title, row.detail = f"Pay {amount}", home
+        row.words = due_words(item.due, today, owe=True)
+        # WP-014: straight to the Make a payment panel when it can be paid online.
+        url = item.pay_url or item.action_url
+        row.label, row.url = ("Pay now", url) if url else ("See account", item.url)
+        return
+    row.title, row.detail = item.title, item.detail
+    row.words = due_words(item.due, today)
+    row.label, row.url = step_action(item)
+    row.tick = tick_field(item, ticks)
+
+
+def _time_words(at: datetime.datetime) -> str:
+    """ "7 pm", "6:30 pm"."""
+    at = timezone.localtime(at)
+    minutes = f":{at:%M}" if at.minute else ""
+    return f"{at.hour % 12 or 12}{minutes} {'am' if at.hour < 12 else 'pm'}"
+
+
+def _day_words(day: datetime.date, today: datetime.date) -> str:
+    if day == today:
+        return "Today"
+    if day == today + datetime.timedelta(days=1):
+        return "Tomorrow"
+    if 0 < (day - today).days < 7:
+        return f"{day:%a}"
+    return short_date(day, today)
+
+
+def _open_votes(user, today: datetime.date, days: int) -> list[dict]:
+    """Open votes closing within ``days``, for those who may see votes."""
+    if not policy.can(user, "vote.view"):
+        return []
+    from core import request_cache
+    from governance.models import Vote, VoteStatus
+
+    end = today + datetime.timedelta(days=days)
+    votes = request_cache.remember(
+        "dashboard.open_votes",
+        lambda: list(
+            Vote.objects.filter(status=VoteStatus.OPEN, closes_at__isnull=False).order_by(
+                "closes_at"
+            )[:20]
+        ),
+    )
+    rows = []
+    for v in votes:
+        day = timezone.localtime(v.closes_at).date()
+        if today <= day <= end:
+            rows.append(
+                {
+                    "day": day,
+                    "at": v.closes_at,
+                    "title": f"Vote closes · {v.title}",
+                    "url": reverse("vote_detail", args=[v.pk]),
+                    "kind": "Vote",
+                }
+            )
+    return rows
+
+
+def week_ahead(user, items, *, today: datetime.date | None = None) -> dict:
+    """This week (Board Mode): the next seven days of meetings and events,
+    votes closing, My items deadlines and ARC review clocks, soonest first;
+    when nothing is on, the next thing in the coming 30 days."""
+    today = today or timezone.localdate()
+    end = today + datetime.timedelta(days=WEEK_AHEAD_DAYS)
+    rows = coming_up(user, items, today=today, limit=50, days=WEEK_AHEAD_DAYS)
+    rows += _open_votes(user, today, WEEK_AHEAD_DAYS)
+    if policy.can(user, "arc.view_all"):
+        from arc.models import ArcRequest
+
+        for r in (
+            ArcRequest.objects.for_user(user)
+            .filter(state="in_review", review_due_on__gte=today, review_due_on__lte=end)
+            .select_related("lot")
+            .order_by("review_due_on")[:AHEAD_LIMIT]
+        ):
+            rows.append(
+                {
+                    "day": r.review_due_on,
+                    "title": f"ARC decision due · {r.lot.label} · {r.title}",
+                    "url": reverse("arc_detail", args=[r.pk]),
+                    "kind": "ARC clock",
+                }
+            )
+    seen: set[str] = set()
+    out = []
+    for r in sorted(rows, key=lambda r: (r["day"], r["title"])):
+        if r["url"] in seen:
+            continue
+        seen.add(r["url"])
+        r["when"] = _day_words(r["day"], today) + (
+            f" {_time_words(r['at'])}" if r.get("at") else ""
+        )
+        out.append(r)
+    empty = ""
+    if not out:
+        later = coming_up(user, items, today=today, limit=1)
+        empty = (
+            f"Next: {later[0]['title']}, {later[0]['when']}."
+            if later
+            else "Nothing is scheduled in the next 30 days."
+        )
+    return {"rows": out[:AHEAD_LIMIT], "more": max(0, len(out) - AHEAD_LIMIT), "empty": empty}
+
+
+def money_glance(user) -> dict | None:
+    """Money at a glance (finance viewers only): the money in the bank from
+    the one money source (``ledger.money.position``, D147, with its source
+    named), what owners owe and the approved bills not yet paid (the Finance
+    overview's own figures)."""
     if not policy.can(user, "finance.view"):
         return None
-    from core import features
-    from core.money import format_cents
+    from ledger import money
+    from ledger.finance_overview import bills_to_pay
     from ledger.services import balances
 
-    parts: list[str] = []
-    operating = reserve = None
-    if features.enabled("books") and policy.can(user, "books.view"):
-        from ledger import money
-        from ledger.books import close
-
-        # D147: the one money source (the books' last closed month, else today);
-        # this line shows the books' figures only.
-        if close.books_in_use():
-            pos = money.position()
-            operating, reserve = pos.operating, pos.reserve
-    if operating is not None:
-        parts.append(f"Operating {format_cents(operating)}")
-    status = None
-    if features.enabled("reserves") and policy.can(user, "reserves.view"):
-        from ledger import reserve_minimum
-
-        status = reserve_minimum.status()
-    if status is not None:
-        side = "below" if status["below"] else "above"
-        parts.append(f"Reserve {format_cents(status['balance_cents'])} ({side} minimum)")
-    elif reserve is not None:
-        parts.append(f"Reserve {format_cents(reserve)}")
-    behind = sum(1 for v in balances().values() if v > 0)
-    parts.append(f"{_plural(behind, 'home', 'homes')} behind")
+    pos = money.position()
+    owed = [v for v in balances().values() if v > 0]
+    bills, bills_n = bills_to_pay()
     return {
-        "text": " · ".join(parts),
+        "bank": pos.cash,
+        "source": pos.label,
+        "owed": sum(owed),
+        "behind": len(owed),
+        "bills": bills,
+        "bills_n": bills_n,
         "url": reverse("finance_overview"),
-        "below": bool(status and status["below"]),
-        "behind": behind,
     }
 
 
-# --- Your home -----------------------------------------------------------------
+def your_homes(user, accounts, *, today: datetime.date | None = None) -> list[dict]:
+    """Your home: each of the person's accounts (``dashboard.owner_panel``,
+    scoped) with its balance, the next charge and its open requests."""
+    if not accounts:
+        return []
+    from core.my_items import _pay_panel_url, _payable_online
+    from core.scoping import own_records
+    from ledger.services import upcoming_charges
+    from operations.models import OPEN_REQUEST_STATES, OwnerRequest, RequestState
 
+    today = today or timezone.localdate()
+    ids = [a["lot"].pk for a in accounts]
+    requests: dict[int, list] = {}
+    for lot_id, subject, state in (
+        own_records(OwnerRequest.objects.for_user(user), user)
+        .filter(lot_id__in=ids, state__in=OPEN_REQUEST_STATES)
+        .order_by("-created_at")
+        .values_list("lot_id", "subject", "state")
+    ):
+        requests.setdefault(lot_id, []).append((subject, state))
+    from community.terms import charge_term
 
-def _pay_now(owe) -> str:
-    urls = [i.pay_url for i in owe if i.pay_url]
-    if not urls:
-        return ""
-    return urls[0] if len(urls) == 1 else reverse("my_account")
-
-
-def home_zone(user, roles, items, news, next_meeting=None, letter=None) -> dict:
-    """What you owe, what needs you and what is happening: only the parts
-    that have something in them. ``letter``: the published President's letter
-    (D128, ``presidents_letter.dashboard_letter``), shown in What's happening
-    only while one is published for the dashboard."""
-    from core.my_items import HOME
-
-    mine = [i for i in items if i.side == HOME]
-    owe = [i for i in mine if i.kind == "owe"]
-    needs = [i for i in mine if i.kind != "owe"]
-    happening: list[dict] = []
-    if policy.can(user, "calendar.view") and next_meeting is None:
-        from comms.views import _calendar_rows
-
-        for r in _calendar_rows(user, "meetings"):
-            if not r["cancelled"]:
-                next_meeting = r
-                break
-    if next_meeting:
-        happening.append(
+    payable = _payable_online(user)
+    labels = dict(RequestState.choices)
+    term = charge_term().variants()["term"]
+    homes = []
+    for a in accounts:
+        lot, balance = a["lot"], a["balance"]
+        # The next month's charge only: My account lists the installments too.
+        dues = next(iter(upcoming_charges(balance, lot_id=lot.pk, months=1, on=today)), None)
+        mine = requests.get(lot.pk, [])
+        homes.append(
             {
-                "icon": "calendar",
-                "label": "Next meeting",
-                "text": f"{next_meeting['title']}, "
-                f"{timezone.localtime(next_meeting['starts_at']):%a %b %-d}",
-                "url": next_meeting["url"],
+                "lot": lot,
+                "balance": balance,
+                "next": dues,
+                "next_when": short_date(dues.due_on, today) if dues else "",
+                "next_label": f"Next {term}",
+                "pay_ahead": _pay_panel_url(lot) if lot.pk in payable and balance <= 0 else "",
+                "requests": len(mine),
+                "request_text": (
+                    f"{mine[0][0]}, {labels.get(mine[0][1], mine[0][1]).lower()}"
+                    if len(mine) == 1
+                    else ""
+                ),
             }
         )
-    if policy.can(user, "vote.view"):
-        from governance.models import Vote, VoteStatus
+    return homes
 
-        n = Vote.objects.filter(status=VoteStatus.OPEN).count()
-        if n:
-            happening.append(
-                {
-                    "icon": "vote",
-                    "label": "Open votes",
-                    "text": _plural(n, "vote is open", "votes are open"),
-                    "url": reverse("voting"),
-                }
-            )
-    if news:
-        latest = news[0][0]
-        happening.append(
+
+def home_coming(user, *, today: datetime.date | None = None) -> list[dict]:
+    """Coming up (Homeowner Mode): the person's meetings and events and the
+    votes closing, soonest first (the next charge is on Your home)."""
+    today = today or timezone.localdate()
+    end = today + datetime.timedelta(days=HOME_AHEAD_DAYS)
+    rows: list[dict] = []
+    for r in calendar_rows(user):
+        day = timezone.localtime(r["starts_at"]).date()
+        if r["cancelled"] or not today <= day <= end:
+            continue
+        rows.append(
             {
-                "icon": "megaphone",
-                "label": "Latest announcement",
-                "text": latest.title,
-                "url": reverse("announcement_detail", args=[latest.pk]),
+                "day": day,
+                "at": r["starts_at"],
+                "title": r["title"],
+                "url": r["url"],
+                "kind": "Meeting" if r["kind"] == "meeting" else "Event",
             }
         )
+    rows += _open_votes(user, today, HOME_AHEAD_DAYS)
+    rows.sort(key=lambda r: (r["day"], r["title"]))
+    for r in rows:
+        r["when"] = short_date(r["day"], today)
+    return rows[:4]
+
+
+def need_counts(request, items) -> dict[str, dict[str, int]]:
+    """How many things wait on the person, per side and in all, with how many
+    are overdue: My items' own counts (``my_items.side_stats``, the same as
+    the Board/Owner switch and the menu, D116), so the dashboard's numbers
+    never disagree with them."""
+    from core import my_items
+
+    if request is not None:
+        stats = my_items.side_stats(request)
+    else:
+        stats = {}
+        for side in (my_items.HOME, my_items.BOARD_SIDE):
+            mine = [i for i in items if i.side == side]
+            stats[side] = {"n": len(mine), "overdue": sum(i.overdue for i in mine)}
+    home, board = stats[my_items.HOME], stats[my_items.BOARD_SIDE]
     return {
-        "any": bool(owe or needs or happening or letter),
-        "owe": [
-            {
-                "item": i,
-                "amount": i.title.split(" due for ")[0],
-                "home": i.title.split(" due for ")[-1],
-                "when": due_text(i, timezone.localdate()),
-            }
-            for i in owe
-        ],
-        # WP-014: one primary "Pay now" on the card, straight to My account's
-        # Make a payment panel (one home payable online: that home's panel;
-        # several: My account, which has a panel per home).
-        "pay_now": _pay_now(owe),
-        "needs": needs[:3],
-        "needs_more": max(0, len(needs) - 3),
-        "needs_total": len(needs),
-        "happening": happening,
-        "letter": letter,
+        "home": {"n": home["n"], "overdue": home["overdue"]},
+        "board": {"n": board["n"], "overdue": board["overdue"]},
+        "all": {"n": home["n"] + board["n"], "overdue": home["overdue"] + board["overdue"]},
     }
