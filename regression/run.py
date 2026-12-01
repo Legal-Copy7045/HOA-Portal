@@ -370,8 +370,11 @@ def pytest_workers() -> int:
 
 
 def pytest_parallel_args(workers: int) -> list[str]:
-    """The pytest arguments for `workers` workers: none for one (a plain run)."""
-    return ["-n", str(workers)] if workers > 1 else []
+    """The pytest arguments for `workers` workers: none for one (a plain run).
+    worksteal (D160): an idle worker takes tests queued for a busy one, so a long
+    file (the URL matrix) does not leave the others waiting; measured faster than
+    the default `load` (16 min against 20 on a sample)."""
+    return ["-n", str(workers), "--dist", "worksteal"] if workers > 1 else []
 
 
 def stage_unit(st: Stage) -> None:

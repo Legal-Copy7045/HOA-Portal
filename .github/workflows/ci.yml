@@ -197,14 +197,15 @@ jobs:
       # run summary, so a failing test is readable without scrolling.
       # -n auto (D160): the shard's tests are spread over one pytest-xdist
       # worker per core (four on a GitHub runner, every core on the PC), each
-      # with its own copy of one migrated test database (core/tests/template_db.py).
+      # with its own copy of one migrated test database (core/tests/template_db.py);
+      # worksteal: idle workers take queued tests from busy ones (measured faster than load).
       - name: pytest
         shell: bash
         env:
           SHARD: ${{ matrix.shard }}
         run: |
           set -o pipefail
-          pytest -p no:cacheprovider -rfE --shard "$SHARD" -n auto 2>&1 | tee pytest-output.txt
+          pytest -p no:cacheprovider -rfE --shard "$SHARD" -n auto --dist worksteal 2>&1 | tee pytest-output.txt
       - name: Test summary
         if: always()
         shell: bash
