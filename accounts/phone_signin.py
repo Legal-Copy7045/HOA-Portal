@@ -296,12 +296,23 @@ def _send(user, number: str, channel: str, *, row, request, purpose: str) -> Non
             last_verified = (
                 timezone.localdate(row.last_verified_at) if row and row.last_verified_at else None
             )
-            check = provider().lookup(number, last_verified=last_verified)
-            if not check.ok:
+            try:
+                check = provider().lookup(number, last_verified=last_verified)
+            except VerifyError as exc:
+                # BUG-003: the line check could not be reached: the usual
+                # "try again" words, audited and counted like any refusal.
+                check = None
+                refused = exc.code or "unreachable"
+                _note(PhoneCodeEventKind.REFUSED, user, ip_hash)
+            if check is None:
+                pass
+            elif not check.ok:
                 refused = check.code
                 _note(PhoneCodeEventKind.REFUSED, user, ip_hash)
             elif check.landline and channel == SMS:
+                # BUG-004: counted too, so paid Lookups cannot repeat without limit.
                 refused = "landline"
+                _note(PhoneCodeEventKind.REFUSED, user, ip_hash)
             else:
                 # Counted before the call, so a failing provider cannot be
                 # hammered either.

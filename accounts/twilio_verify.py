@@ -199,7 +199,10 @@ class TwilioVerify(Provider):
         for wanted in (fields, ["line_type_intelligence"]):
             query = urllib.parse.urlencode({"Fields": ",".join(wanted), **params})
             url = f"{LOOKUP_BASE}/v2/PhoneNumbers/{urllib.parse.quote(real, safe='')}?{query}"
-            status, data = self._request(url)
+            try:
+                status, data = self._request(url)
+            except VerifyError as exc:  # BUG-003: unreachable is a refusal, not a 500
+                return LineCheck(False, exc.code or "unreachable")
             if 200 <= status < 300:
                 return read_lookup(data)
             if status not in (400, 403):

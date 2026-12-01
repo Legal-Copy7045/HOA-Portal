@@ -820,3 +820,70 @@ def test_the_client_posts_to_verify_with_a_timeout_and_no_redirects(monkeypatch,
     assert b"Channel=call" in seen["data"] and seen["timeout"] == twilio_verify.TIMEOUT_SECONDS
     assert seen["handlers"] == (twilio_verify._NoRedirect,)
     assert client.check(NUMBER, CODE) is True
+
+
+# --- 0.57.0 review: line-check failures and landline refusals (BUG-003, BUG-004) ------------
+
+
+def test_an_unreachable_line_check_is_the_try_again_path_audited_and_counted(
+    client, feature_on, fake
+):
+    """BUG-003: a network failure of Twilio Lookup is the usual "try again"
+    words (no server error), audited and counted like any refusal."""
+
+    def boom(number, *, last_verified=None):
+        raise twilio_verify.VerifyError("unreachable")
+
+    owner = _owner()
+    _plant(owner)
+    fake.lookup = boom
+    with pytest.raises(phone_signin.PhoneSignInError) as exc:
+        phone_signin.send_signin_code(owner, "sms", request=_request(owner))
+    assert exc.value.code == "unreachable" and fake.sent == []
+    assert "try again" in str(exc.value)
+    assert AuditEvent.objects.filter(
+        action="phone_signin.refused", metadata__reason="unreachable"
+    ).exists()
+    assert PhoneCodeEvent.objects.unscoped("t").filter(user=owner, kind="refused").count() == 1
+    # Through the sign-in page: the words, never a server error.
+    response = client.post(reverse("account_login"), {"login": owner.email, "password": PASSWORD})
+    assert response["Location"] == reverse("mfa_phone_authenticate")
+    page = client.post(reverse("mfa_phone_authenticate"), {"action": "send", "channel": "sms"})
+    assert page.status_code == 200 and b"could not be reached" in page.content
+
+
+def test_the_twilio_client_reads_a_lookup_network_failure_as_a_refusal(monkeypatch, settings):
+    settings.DEPLOYMENT_STAGE = "production"
+    settings.ENVIRONMENT = "production"
+
+    def unreachable(self, url, data=None):
+        raise twilio_verify.VerifyError("unreachable")
+
+    monkeypatch.setattr(twilio_verify.TwilioVerify, "_request", unreachable)
+    client = twilio_verify.TwilioVerify()
+    client.account, client.token, client.service, client.available = "AC1", "t", "VA1", True
+    check = client.lookup(NUMBER)
+    assert check.ok is False and check.code == "unreachable"
+
+
+def test_landline_refusals_count_toward_the_line_check_limit(feature_on, fake):
+    """BUG-004: each refused landline text is counted, so the paid Lookup
+    stops after the per-person limit instead of repeating without end."""
+    owner = _owner()
+    _plant(owner)
+    fake.line = LineCheck(True, landline=True)
+    looked = []
+    real = fake.lookup
+
+    def counting(number, *, last_verified=None):
+        looked.append(number)
+        return real(number, last_verified=last_verified)
+
+    fake.lookup = counting
+    codes = []
+    for _ in range(8):
+        with pytest.raises(phone_signin.PhoneSignInError) as exc:
+            phone_signin.send_signin_code(owner, "sms", request=_request(owner))
+        codes.append(exc.value.code)
+    assert codes[:5] == ["landline"] * 5 and set(codes[5:]) == {"limit"}
+    assert len(looked) == 5 and fake.sent == []
