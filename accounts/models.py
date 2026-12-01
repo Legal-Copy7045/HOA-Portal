@@ -505,6 +505,8 @@ class PhoneCodeEventKind(models.TextChoices):
     CHECK_FAILED = "check_failed", "Wrong code"
     CHECK_OK = "check_ok", "Code accepted"
     REFUSED = "refused", "Number refused by the line check"
+    # The daily "work waiting for your new role" notice (core/elevation.py).
+    ROLE_NOTICE = "role_notice", "Role mail notice sent"
 
 
 class PhoneCodeEvent(ScopedModel):

@@ -20,3 +20,6 @@
 - feature: "Twilio Verify keys only on Keys and connections (the text-messages approval rule, no server fallback), shapes checked, the test reads the Verify Service and sends nothing, a saved key audited by name only; off the live portal codes go only to the test phone; the client posts with a timeout and refuses redirects"
   since: "0.57.0"
   match: ["^unit:accounts/tests/test_phone_signin.py::test_(the_keys_live_on|key_shapes|the_key_test_asks|a_saved_key_is_audited|off_the_live_portal|the_client_posts)", "^manual:phone sign-in codes with twilio test mode"]
+- feature: "Role mail while the elevation guard holds: a board digest, a decision waiting and an ARC review update become one content-free notice (no subject, names or counts), at most once a day; homeowner mail unchanged; normal mail once a passkey or app has been used; people without phone codes untouched"
+  since: "0.57.0"
+  match: ["^unit:accounts/tests/test_phone_role_mail.py::test_"]

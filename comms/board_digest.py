@@ -79,6 +79,12 @@ def send_digests(mode: str) -> int:
             user = items[0].user
             ids = [i.pk for i in items]
             visible = [i for i in items if user.is_active and still_visible(user, i.link)]
+            from core import elevation
+
+            if user.is_active and elevation.mail_held(user):
+                # D-PHONE: the guard holds their role back; the backend swaps
+                # this digest for the content-free notice (core/elevation.py).
+                visible = items
             if visible:
                 try:
                     with mail_kind(BOARD):

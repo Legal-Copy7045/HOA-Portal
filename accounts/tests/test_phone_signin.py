@@ -590,12 +590,17 @@ def test_every_privileged_role_is_held_back(client, fake, feature_on, role):
     assert roles.has(policy.OWNER) and not roles.offices
 
 
-def test_outside_a_request_only_a_strong_authenticator_lifts_the_guard(feature_on):
+def test_outside_a_request_only_a_used_passkey_or_app_lifts_the_guard(feature_on):
     owner = _owner()
     _plant(owner)
     _appoint_board(owner)
     assert policy.can(owner, "seat.manage") is False
     enroll_totp(owner)
+    policy.invalidate_roles()
+    assert policy.can(owner, "seat.manage") is False  # set up, never used
+    from allauth.mfa.models import Authenticator
+
+    Authenticator.objects.get(user=owner, type=Authenticator.Type.TOTP).record_usage()
     policy.invalidate_roles()
     assert policy.can(owner, "seat.manage") is True
 
