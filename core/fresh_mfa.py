@@ -70,10 +70,21 @@ SESSION_KEY = "account_authentication_methods"
 PASSKEY, APP = "webauthn", "totp"
 
 
+def _waiting(user) -> frozenset:
+    """Passkeys and apps still in their 24-hour wait never count (BUG-001)."""
+    from accounts.new_methods import waiting_ids
+
+    return waiting_ids(user)
+
+
 def has_passkey(user) -> bool:
     from allauth.mfa.models import Authenticator
 
-    return Authenticator.objects.filter(user=user, type=Authenticator.Type.WEBAUTHN).exists()
+    return (
+        Authenticator.objects.filter(user=user, type=Authenticator.Type.WEBAUTHN)
+        .exclude(pk__in=list(_waiting(user)))
+        .exists()
+    )
 
 
 def accepted_types(user) -> frozenset[str]:
@@ -88,11 +99,12 @@ def last_factor_at(request) -> float | None:
     if user is None or not user.is_authenticated:
         return None
     wanted = accepted_types(user)
+    waiting = _waiting(user)
     best = None
     for entry in request.session.get(SESSION_KEY) or []:
         if not isinstance(entry, dict) or entry.get("method") != "mfa":
             continue
-        if entry.get("type") not in wanted:
+        if entry.get("type") not in wanted or entry.get("id") in waiting:
             continue
         try:
             at = float(entry.get("at"))
@@ -125,11 +137,12 @@ def fresh_type(request, now: float | None = None) -> str | None:
     if not is_fresh(request, now):
         return None
     wanted = accepted_types(request.user)
+    waiting = _waiting(request.user)
     best = None
     for entry in request.session.get(SESSION_KEY) or []:
         if not isinstance(entry, dict) or entry.get("method") != "mfa":
             continue
-        if entry.get("type") not in wanted:
+        if entry.get("type") not in wanted or entry.get("id") in waiting:
             continue
         try:
             at = float(entry.get("at"))

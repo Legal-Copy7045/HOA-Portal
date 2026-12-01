@@ -123,6 +123,8 @@ DROPPED: frozenset[str] = frozenset(
         "governance.PendingSecretChoice",
         # D164: send and retry counters (keyed client-address hashes).
         "accounts.PhoneCodeEvent",
+        # BUG-001: holds on new passkeys and apps (their authenticators are dropped).
+        "accounts.AuthenticatorHold",
     }
 )
 # Tables of apps that are installed only sometimes (the Django admin, behind
@@ -140,6 +142,7 @@ DROP_ORDER: tuple[str, ...] = (
     "core.CredentialChange",
     "sessions.Session",
     "account.EmailConfirmation",
+    "accounts.AuthenticatorHold",
     "mfa.Authenticator",
     "axes.AccessFailureLog",
     "axes.AccessAttempt",

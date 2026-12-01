@@ -377,6 +377,25 @@ def items_for(user) -> list[Item]:
                     )
                 )
 
+    if can(user, "new_method.confirm"):
+        # BUG-001: a passkey or app added from a phone-code session by someone
+        # with a role lifts the elevation guard only once another board
+        # member confirms it (never one's own).
+        from accounts import new_methods
+
+        waiting = len(new_methods.to_confirm(user))
+        if waiting:
+            out.append(
+                Item(
+                    "Second approvals",
+                    f"{waiting} new sign-in method{'' if waiting == 1 else 's'} to confirm",
+                    "Someone with a role added a passkey or app after a code by phone; check "
+                    "with them directly, then confirm",
+                    reverse("new_method_confirmations"),
+                    "warning",
+                    nav="approvals",
+                )
+            )
     if can(user, "mfa_reset.approve"):
         from accounts.models import MfaReset
 
@@ -1622,8 +1641,33 @@ def _signin_items(user) -> list[Item]:
     # D164 elevation guard: an appointed person who signs in with codes by
     # phone holds the role's powers only after a passkey or app is set up and
     # used in this session.
+    from accounts import new_methods
+
+    held = new_methods.pending_for(user)
+    if held:
+        out.append(
+            Item(
+                "Sign-in and security",
+                "A new sign-in method is waiting",
+                "A passkey or app added after a code by phone works after 24 hours. If you "
+                "didn't add it, cancel it now",
+                reverse("mfa_new_method"),
+                "warning",
+            )
+        )
     guard = elevation.waiting(user)
-    if guard:
+    if guard == "confirm":
+        out.append(
+            Item(
+                "Sign-in and security",
+                "Your new passkey or app needs a second board member",
+                "Your role stays switched off until it has waited 24 hours and another board "
+                "member confirms it was you",
+                reverse("mfa_index"),
+                "warning",
+            )
+        )
+    elif guard:
         out.append(
             Item(
                 "Sign-in and security",

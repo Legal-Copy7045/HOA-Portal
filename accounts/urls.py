@@ -33,6 +33,15 @@ urlpatterns = [
     path("account/phone/", phone_views.phone_setup, name="mfa_phone_setup"),
     path("account/phone/confirm/", phone_views.phone_confirm, name="mfa_phone_confirm"),
     path("account/phone/remove/", phone_views.phone_remove, name="mfa_phone_remove"),
+    # EXP-003: a new code to the current number before sign-in details change.
+    path("account/phone/check/", phone_views.phone_reconfirm, name="mfa_phone_reconfirm"),
+    # BUG-001/002: a passkey or app added from a phone-code session waits 24 hours.
+    path("account/new-sign-in-method/", phone_views.new_method, name="mfa_new_method"),
+    path(
+        "board/new-sign-in-methods/",
+        phone_views.new_method_confirmations,
+        name="new_method_confirmations",
+    ),
     path("account/setup-expired/", views.account_setup_expired, name="account_setup_expired"),
     path("account/setup/done/", views.account_setup_done, name="account_setup_done"),
     # Can't sign in? (D62): the guided help, all sign-in steps.

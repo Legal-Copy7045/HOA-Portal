@@ -33,25 +33,65 @@ STRONG_TYPES = frozenset({"webauthn", "totp"})
 SESSION_KEY = "account_authentication_methods"
 
 # (user id, whether this session used a passkey or authenticator app)
-_session: contextvars.ContextVar[tuple[int, bool] | None] = contextvars.ContextVar(
+_session: contextvars.ContextVar[tuple | None] = contextvars.ContextVar(
     "elevation_session", default=None
 )
 
 
-def strong_used(session) -> bool:
+def strong_used(session, user=None) -> bool:
     """Whether a passkey or an authenticator app was used in this session
     (sign-in or re-authentication). A recovery code, a password, an emailed
-    code or a phone code never counts."""
+    code or a phone code never counts; nor (``user`` given) a passkey or app
+    added from a phone-code session that is still waiting or that no second
+    board member has confirmed (BUG-001)."""
     if not isinstance(session, SessionBase | dict):
         return False
+    excluded = None
     for entry in session.get(SESSION_KEY) or []:
         if (
             isinstance(entry, dict)
             and entry.get("method") == "mfa"
             and entry.get("type") in STRONG_TYPES
         ):
-            return True
+            if user is None:
+                return True
+            if excluded is None:
+                excluded = _excluded(user)
+            if entry.get("id") not in excluded:
+                return True
     return False
+
+
+def _excluded(user) -> frozenset:
+    from accounts.new_methods import guard_excluded_ids
+
+    return guard_excluded_ids(user)
+
+
+def lifting_authenticator(user) -> bool:
+    """A passkey or app that may lift the guard: not one added from a
+    phone-code session unless its wait is over and a second board member
+    confirmed it (BUG-001)."""
+    from allauth.mfa.models import Authenticator
+
+    return (
+        Authenticator.objects.filter(
+            user_id=user.pk, type__in=[Authenticator.Type.TOTP, Authenticator.Type.WEBAUTHN]
+        )
+        .exclude(pk__in=list(_excluded(user)))
+        .exists()
+    )
+
+
+def _guarded(user) -> bool:
+    """The guard applies to logins with phone codes, and to logins with a
+    passkey or app added from a phone-code session that a board member has
+    not confirmed (removing the phone codes never lifts it)."""
+    if uses_phone_codes(user):
+        return True
+    from accounts.new_methods import unconfirmed_ids
+
+    return bool(unconfirmed_ids(user))
 
 
 def uses_phone_codes(user) -> bool:
@@ -72,14 +112,14 @@ def uses_phone_codes(user) -> bool:
 
 def held_back(user) -> bool:
     """True while ``user``'s privileged roles must stay switched off."""
-    if not uses_phone_codes(user):
+    if not _guarded(user):
         return False
-    from accounts.auth import has_strong_authenticator
-
-    if not has_strong_authenticator(user):
+    if not lifting_authenticator(user):
         return True
     state = _session.get()
     if state is not None and state[0] == user.pk:
+        if state[1] and len(state) > 2:
+            return not strong_used(state[2], user)
         return not state[1]
     # No session of theirs (the worker, or another person's request): only a
     # passkey or app they have actually used lifts it.
@@ -91,11 +131,15 @@ def strong_used_ever(user) -> bool:
     once (allauth records each use on the authenticator)."""
     from allauth.mfa.models import Authenticator
 
-    return Authenticator.objects.filter(
-        user_id=user.pk,
-        type__in=[Authenticator.Type.TOTP, Authenticator.Type.WEBAUTHN],
-        last_used_at__isnull=False,
-    ).exists()
+    return (
+        Authenticator.objects.filter(
+            user_id=user.pk,
+            type__in=[Authenticator.Type.TOTP, Authenticator.Type.WEBAUTHN],
+            last_used_at__isnull=False,
+        )
+        .exclude(pk__in=list(_excluded(user)))
+        .exists()
+    )
 
 
 # --- Role mail (D164, coordinator 2026-12-01) ------------------------------------------
@@ -120,7 +164,7 @@ def mail_held(user) -> bool:
     has been used yet. Durable facts only (an email has no session)."""
     from core import policy
 
-    if not uses_phone_codes(user):
+    if not _guarded(user):
         return False
     if not (policy.held_roles(user).groups & policy.PRIVILEGED_GROUPS):
         return False
@@ -132,7 +176,7 @@ def role_could(user, action: str) -> bool:
     ``action`` but the guard holds it off (their mail becomes the notice)."""
     from core import policy
 
-    if not uses_phone_codes(user):
+    if not _guarded(user):
         return False
     return bool(policy.PERMISSIONS[action] & policy.held_roles(user).groups) and mail_held(user)
 
@@ -145,8 +189,14 @@ def held_mail_addresses() -> dict[str, object]:
     from core.scoping import system_access
 
     with system_access("role mail guard"):
+        from accounts.models import AuthenticatorHold
+
         ids = list(
             PhoneSignIn.objects.unscoped("role mail guard").values_list("user_id", flat=True)
+        ) + list(
+            AuthenticatorHold.objects.unscoped("role mail guard")
+            .filter(confirmed_at__isnull=True)
+            .values_list("user_id", flat=True)
         )
         if not ids:
             return {}
@@ -257,15 +307,18 @@ def waiting(user) -> str:
     or "use" (one exists but was not used in this session)."""
     from core import policy
 
-    if not getattr(user, "is_authenticated", False) or not uses_phone_codes(user):
+    if not getattr(user, "is_authenticated", False) or not _guarded(user):
         return ""
     if not (policy.held_roles(user).groups & policy.PRIVILEGED_GROUPS):
         return ""
     if not held_back(user):
         return ""
-    from accounts.auth import has_strong_authenticator
+    if lifting_authenticator(user):
+        return "use"
+    from accounts.new_methods import guard_excluded_ids
 
-    return "use" if has_strong_authenticator(user) else "setup"
+    # BUG-001: a new one waits 24 hours, then a second board member confirms it.
+    return "confirm" if guard_excluded_ids(user) else "setup"
 
 
 class ElevationSessionMiddleware:
@@ -281,7 +334,9 @@ class ElevationSessionMiddleware:
         session = getattr(request, "session", None)
         state = None
         if user is not None and getattr(user, "is_authenticated", False):
-            state = (user.pk, strong_used(session))
+            # The session itself rides along: the guard checks which passkey
+            # or app was used only for the few people it applies to.
+            state = (user.pk, strong_used(session), session)
         token = _session.set(state)
         try:
             return self.get_response(request)

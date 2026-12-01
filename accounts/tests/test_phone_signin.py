@@ -113,6 +113,13 @@ def _sign_in(client, user, *, channel="sms", code=CODE):
     return client.post(reverse("mfa_phone_authenticate"), {"action": "verify", "code": code})
 
 
+def _reconfirmed(client):
+    """EXP-003: a new code to the current number was typed back just now."""
+    session = client.session
+    session[phone_signin.RECONFIRM_KEY] = time.time()
+    session.save()
+
+
 def _signed_in(client):
     return client.session.get("_auth_user_id")
 
@@ -303,6 +310,7 @@ def test_a_number_added_by_someone_who_can_sign_in_waits_24_hours(client, fake, 
     owner = _owner()
     enroll_totp(owner)
     client.force_login(owner)
+    _strong_session(client, owner)  # EXP-003: a fresh check with the app
     client.post(reverse("mfa_phone_setup"), {"number": NUMBER_TYPED, "channel": "sms"})
     client.post(reverse("mfa_phone_confirm"), {"code": CODE})
     row = PhoneSignIn.objects.unscoped("t").get(user=owner)
@@ -315,6 +323,7 @@ def test_a_changed_number_waits_and_the_old_one_keeps_working(client, fake, feat
     _plant(owner, NUMBER)
     session_user = _sign_in(client, owner)
     assert _signed_in(client) == str(owner.pk), session_user
+    _reconfirmed(client)
     _cool_down()
     client.post(reverse("mfa_phone_setup"), {"number": "215-555-0143", "channel": "sms"})
     client.post(reverse("mfa_phone_confirm"), {"code": CODE})
@@ -441,6 +450,7 @@ def test_a_changed_number_tells_the_owner_by_email(client, fake, feature_on):
     owner = _owner()
     _plant(owner)
     _sign_in(client, owner)
+    _reconfirmed(client)
     _cool_down()
     mail.outbox.clear()
     client.post(reverse("mfa_phone_setup"), {"number": "215-555-0143", "channel": "sms"})
@@ -498,6 +508,7 @@ def test_the_only_way_in_cannot_be_removed(client, fake, feature_on):
     client.post(reverse("mfa_phone_remove"))
     assert PhoneSignIn.objects.unscoped("t").filter(user=owner).exists()
     enroll_totp(owner)
+    _strong_session(client, owner)  # EXP-003: a fresh check with the app
     client.post(reverse("mfa_phone_remove"))
     assert not PhoneSignIn.objects.unscoped("t").filter(user=owner).exists()
 
@@ -664,6 +675,7 @@ def test_one_owner_cannot_see_or_change_another_owners_phone(client, fake, featu
     _plant(b, OTHER)
     _plant(a, NUMBER)
     _sign_in(client, a)
+    _reconfirmed(client)
     for name in ("mfa_index", "mfa_phone_setup"):
         page = client.get(reverse(name)).content.decode()
         assert "0143" not in page and "0142" not in page

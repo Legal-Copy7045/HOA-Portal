@@ -611,10 +611,26 @@ def email_request_letters_pdf(rows) -> bytes:
     )
 
 
-def notify_contact_change(user, what: str) -> bool:
+def notify_contact_change(user, what: str, *, also_emails=()) -> bool:
     """D164: a notice to a person who uses sign-in codes by phone that
     their contact or payment details changed (``what``: email,
-    contact_phone, payment). Nothing for anyone else. For other apps."""
+    contact_phone, payment). Nothing for anyone else. For other apps.
+    ``also_emails``: an address as it was before the change (EXP-003)."""
     from accounts.phone_signin import notify_change
 
-    return notify_change(user, what)
+    return notify_change(user, what, also_emails=also_emails)
+
+
+def email_change_needs_fresh(request, user_id) -> bool:
+    """EXP-003: a login that uses phone codes changes its own emails only
+    after a fresh check (a new code to the current number, or the passkey or
+    app). For other apps."""
+    from accounts.phone_signin import needs_fresh_for_email
+
+    return needs_fresh_for_email(request, user_id)
+
+
+def fresh_check_url(request, next_url: str) -> str:
+    from accounts.phone_signin import reconfirm_url
+
+    return reconfirm_url(request, next_url)

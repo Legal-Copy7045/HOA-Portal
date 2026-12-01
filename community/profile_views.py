@@ -230,6 +230,12 @@ def my_profile(request):
         if form.is_valid():
             try:
                 ok, anchor = _save(request, section, form.cleaned_data, person)
+            except services.FreshCheckNeeded as exc:
+                # EXP-003: a phone-code login confirms it's them first.
+                from accounts.services import fresh_check_url
+
+                messages.info(request, str(exc))
+                return redirect(fresh_check_url(request, reverse("my_profile") + "#email"))
             except services.CommunityError as exc:
                 form.add_error(None, str(exc))
             else:

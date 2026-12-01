@@ -124,6 +124,7 @@ WORDS = {
     "waiting": "Your new number can be used from {when}.",
     "pending_missing": "Start again: enter your phone number.",
     "wrong_code": "That code didn't work. Check it and try again.",
+    "not_fresh": "Confirm it's you first: nothing was changed.",
     "last_method": (
         "This is your only way to sign in, so it can't be removed. Add a passkey or an "
         "authenticator app first."
@@ -383,6 +384,98 @@ def check_signin_code(user, code: str, *, request) -> bool:
     return ok
 
 
+# --- A fresh check before sign-in material changes (EXP-003, 0.57.0 review) ------------
+
+RECONFIRM_KEY = "phone_signin_reconfirmed_at"
+
+
+def _window(request) -> int:
+    from core import fresh_mfa
+
+    return fresh_mfa.window_seconds(request)
+
+
+def fresh(request) -> bool:
+    """Whether this session may change the person's sign-in phone or emails
+    now: a passkey or app used within the confirm window (when the login has
+    one), else a code sent to the CURRENT sign-in number and typed back
+    within the window, else (no way to sign in yet) the session that opened
+    the setup window. A phone code from the sign-in itself never counts."""
+    import time
+
+    from accounts import enrollment
+    from core import fresh_mfa
+
+    user = getattr(request, "user", None)
+    if user is None or not getattr(user, "is_authenticated", False):
+        return False
+    if fresh_mfa.is_fresh(request):
+        return True
+    if _has_strong(user):
+        return False
+    with system_access("phone sign-in fresh check"):
+        row = method_of(user)
+    if row is not None and row.usable_number():
+        try:
+            at = float(request.session.get(RECONFIRM_KEY) or 0)
+        except (TypeError, ValueError):
+            at = 0
+        return 0 <= time.time() - at < _window(request)
+    return enrollment.allowed(request)
+
+
+def reconfirm_url(request, next_url: str) -> str:
+    """Where to send a session that must confirm it's them first."""
+    from urllib.parse import urlencode
+
+    from core import fresh_mfa
+
+    if _has_strong(request.user):
+        return fresh_mfa.prompt_url(request, next_url)
+    return f"{reverse('mfa_phone_reconfirm')}?{urlencode({'next': next_url})}"
+
+
+def needs_fresh_for_email(request, person_user_id) -> bool:
+    """Changing the emails of a login that uses phone codes, from that
+    login's own session, needs a fresh check (EXP-003)."""
+    user = getattr(request, "user", None) if request is not None else None
+    if user is None or not getattr(user, "is_authenticated", False):
+        return False
+    if person_user_id != user.pk:
+        return False
+    with system_access("phone sign-in fresh check"):
+        if method_of(user) is None:
+            return False
+    return not fresh(request)
+
+
+def send_reconfirm_code(user, channel: str, *, request) -> None:
+    """A code to the number codes go to now (never a new one)."""
+    with system_access("phone sign-in check"):
+        row = method_of(user)
+        reason = signin_refusal(user, row)
+        if reason:
+            raise _refuse(user, request, reason, "reconfirm")
+        _send(user, row.usable_number(), channel, row=row, request=request, purpose="reconfirm")
+
+
+def check_reconfirm_code(user, code: str, *, request) -> bool:
+    import time
+
+    with system_access("phone sign-in check"):
+        row = method_of(user)
+        reason = signin_refusal(user, row)
+        if reason:
+            raise _refuse(user, request, reason, "reconfirm")
+        ok = _check(user, row.usable_number(), code, request=request, purpose="reconfirm")
+    if ok:
+        request.session[RECONFIRM_KEY] = time.time()
+        record_event(
+            "phone_signin.reconfirmed", request=request, actor=user, target=user, metadata={}
+        )
+    return ok
+
+
 # --- Setting it up ----------------------------------------------------------------------
 
 
@@ -404,6 +497,8 @@ def start_enrolment(user, raw_number: str, channel: str, *, request) -> str:
     reason = enrol_refusal(user)
     if reason:
         raise _refuse(user, request, reason, "setup")
+    if not fresh(request):
+        raise _refuse(user, request, "not_fresh", "setup")
     try:
         number = phones.normalize(raw_number, what="phone number")
     except phones.PhoneError as exc:
@@ -433,6 +528,8 @@ def confirm_enrolment(user, code: str, *, request) -> PhoneSignIn:
     reason = enrol_refusal(user)
     if reason:
         raise _refuse(user, request, reason, "setup")
+    if not fresh(request):
+        raise _refuse(user, request, "not_fresh", "setup")
     number = pending_number(request)
     if not number:
         raise PhoneSignInError("pending_missing")
@@ -476,7 +573,9 @@ def confirm_enrolment(user, code: str, *, request) -> PhoneSignIn:
 
 def remove(user, *, request) -> None:
     """The person removes their phone codes; only with a passkey or app in
-    place, so nobody locks themselves out."""
+    place, so nobody locks themselves out, and only after a fresh check."""
+    if not fresh(request):
+        raise _refuse(user, request, "not_fresh", "remove")
     with transaction.atomic(), system_access("phone sign-in removal"):
         _lock(user)
         row = method_of(user)
@@ -511,26 +610,40 @@ CHANGE_WORDS = {
     "email": "an email address on your profile was added or removed",
     "contact_phone": "a phone number on your profile was added or removed",
     "payment": "the bank account or card for your automatic payments was changed",
+    "authenticator": "a passkey or authenticator app was added to your sign-in",
 }
 
 
-def notify_change(user, what: str, *, old_number: str = "") -> bool:
+def notify_change(
+    user,
+    what: str,
+    *,
+    old_number: str = "",
+    also_emails=(),
+    extra_text: str = "",
+    what_words: str = "",
+) -> bool:
     """For people who use phone codes (their phone is easier to take over
-    than a passkey): tell them by email, and by text to the old number when
-    urgent texts are set up, that their contact or payment details changed.
-    The message carries no number, address or amount. Returns whether a
-    notice went."""
+    than a passkey): tell them by email, and by text to the old number and
+    the sign-in number when urgent texts are set up, that their contact or
+    payment details changed. Every email on file gets it, plus
+    ``also_emails`` (an address as it was before the change, EXP-003). The
+    message carries no number, address or amount. Returns whether a notice
+    went."""
     if user is None or not getattr(user, "pk", None):
         return False
     with system_access("contact change notice"):
-        if what not in ("phone_removed",) and method_of(user) is None:
+        row = method_of(user)
+        if what not in ("phone_removed",) and row is None:
             return False
+        signin_number = row.usable_number() if row is not None else ""
     from comms.notify import send_now
     from community.services import recovery_contacts
     from core.site_name import short_name
 
     emails, _texts = recovery_contacts(user)
-    words = CHANGE_WORDS.get(what, "your details were changed")
+    emails = sorted(set(emails) | {e.strip().lower() for e in also_emails if e and "@" in e})
+    words = what_words or CHANGE_WORDS.get(what, "your details were changed")
     link = f"{settings.PORTAL_BASE_URL}{reverse('mfa_index')}"
     if emails:
         send_now(
@@ -538,6 +651,7 @@ def notify_change(user, what: str, *, old_number: str = "") -> bool:
             subject=f"[{short_name()}] Your account details changed",
             body=(
                 f"On {timezone.localtime().strftime('%B %-d, %Y at %-I:%M %p')}, {words}.\n\n"
+                f"{extra_text}"
                 "If this was you, there is nothing to do.\n\n"
                 "If it wasn't you, contact the board right away and check your sign-in "
                 "settings:\n"
@@ -545,8 +659,8 @@ def notify_change(user, what: str, *, old_number: str = "") -> bool:
             ),
         )
     texted = False
-    if old_number:
-        texted = _text_old_number(old_number, words)
+    for number in dict.fromkeys(n for n in (old_number, signin_number) if n):
+        texted = _text_old_number(number, words) or texted
     record_event(
         "phone_signin.change_notice",
         actor=None,

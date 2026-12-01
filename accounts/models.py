@@ -528,3 +528,42 @@ class PhoneCodeEvent(ScopedModel):
 
     def __str__(self) -> str:
         return f"Phone code event #{self.pk}"
+
+
+class AuthenticatorHold(ScopedModel):
+    """A passkey or authenticator app added from a session whose second
+    factor was a phone code (BUG-001/BUG-002, owner 2026-12-01; D164
+    addendum). It does nothing for ``active_from`` (24 hours): it cannot be
+    used to sign in, never counts as a second factor or for fresh checks, and
+    never lifts the elevation guard; the person is told at once by email and
+    text and may cancel it (which deletes the authenticator). For anyone
+    holding (or held back from) a privileged role it lifts the elevation
+    guard only once a second board member has confirmed it
+    (``confirmed_by``). Never a secret: the authenticator holds those."""
+
+    user = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
+    authenticator = models.OneToOneField(
+        "mfa.Authenticator", on_delete=models.CASCADE, related_name="phone_hold"
+    )
+    kind = models.CharField(max_length=20)
+    created_at = models.DateTimeField(default=timezone.now)
+    active_from = models.DateTimeField()
+    confirmed_by = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+
+    objects = ScopedQuerySet.as_manager()
+    scope_person_path = "user__person"
+    conflict_user_fields = ("user",)
+
+    def __str__(self) -> str:
+        return f"New sign-in method #{self.pk}"
+
+    def conflict_of_interest(self, actor) -> bool:
+        """Own matters (D65): a board member on the deed or account of the
+        person's home never confirms their new sign-in method."""
+        from core import conflicts, policy
+
+        lots = conflicts._roles_lots(policy.held_roles(self.user))
+        return bool(lots) and conflicts.party_to_lots(actor, lots)

@@ -116,6 +116,11 @@ def connect_optional_signals() -> None:
     authenticator_added.connect(
         _mfa("mfa.authenticator_added"), weak=False, dispatch_uid="audit_mfa_added"
     )
+    # BUG-001/002: a passkey or app added from a phone-code session waits
+    # 24 hours, the person is told, and the board confirms it for a role.
+    from accounts.new_methods import on_authenticator_added
+
+    authenticator_added.connect(on_authenticator_added, weak=False, dispatch_uid="new_method_hold")
     authenticator_removed.connect(
         _mfa("mfa.authenticator_removed"), weak=False, dispatch_uid="audit_mfa_removed"
     )

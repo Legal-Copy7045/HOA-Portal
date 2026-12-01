@@ -74,6 +74,7 @@ _SPECS = [
     _spec("phone_signin.refused", "Sign-in code by phone refused", "reason", "purpose"),
     _spec("phone_signin.number_set", "Phone for sign-in codes set", "replaced", "wait_hours"),
     _spec("phone_signin.removed", "Sign-in codes by phone removed", "reason"),
+    _spec("phone_signin.reconfirmed", "Confirmed it's them with a new phone code"),
     _spec(
         "phone_signin.change_notice",
         "Notice of changed contact or payment details",
@@ -97,6 +98,22 @@ _SPECS = [
         "user_id",
     ),
     _spec("mfa.authenticator_added", "Authenticator added", "type"),
+    # BUG-001/002: a passkey or app added from a phone-code session.
+    _spec(
+        "mfa.new_method_held",
+        "New passkey or app waits 24 hours (added from a phone-code session)",
+        "type",
+        "hold_id",
+        "wait_hours",
+    ),
+    _spec("mfa.new_method_cancelled", "New passkey or app cancelled", "type", "hold_id"),
+    _spec(
+        "mfa.new_method_confirmed",
+        "New passkey or app confirmed by a second board member",
+        "type",
+        "hold_id",
+    ),
+    _spec("mfa.new_method_refused", "Waiting passkey or app refused at sign-in", "step"),
     _spec("mfa.authenticator_removed", "Authenticator removed", "type"),
     _spec("mfa.recovery_codes_regenerated", "Recovery codes regenerated", "type"),
     _spec("password.changed", "Password changed or set"),

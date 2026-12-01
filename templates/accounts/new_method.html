@@ -1,0 +1,23 @@
+{# BUG-001/002 (owner 2026-12-01): passkeys and apps added from a session that signed in with a phone code wait 24 hours; the person may cancel them here. #}
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}New sign-in method · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <div class="crumbs"><a href="{% url 'mfa_index' %}">Sign-in and security</a> / New sign-in method</div>
+  <div class="page-head"><div><h1>New sign-in method</h1><p class="subtitle">For your safety, a passkey or authenticator app added after signing in with a code by phone works only after 24 hours.</p></div></div>
+  {% if rows %}
+  <section class="card">
+    <p>If you didn't add it, cancel it now and contact the board. Until it works, sign in the way you do now.</p>
+    <ul class="plain">
+    {% for row in rows %}
+      <li>
+        <strong>{% if row.kind == "totp" %}Authenticator app{% else %}Passkey{% endif %}</strong>, added {{ row.created_at|date:"N j, P" }}, works from {{ row.active_from|date:"N j, P" }}.
+        <form method="post" class="inline">{% csrf_token %}<input type="hidden" name="hold" value="{{ row.pk }}"><button type="submit" class="danger">Cancel it</button></form>
+      </li>
+    {% endfor %}
+    </ul>
+  </section>
+  {% else %}
+  <p class="muted">Nothing is waiting. New passkeys and apps you add after signing in with a code by phone appear here for 24 hours.</p>
+  {% endif %}
+{% endblock content %}

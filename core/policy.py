@@ -81,6 +81,9 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "invite.revoke": frozenset({BOARD, SYSADMIN}),
     "mfa_reset.start": frozenset({BOARD}),
     "mfa_reset.approve": frozenset({BOARD}),
+    # BUG-001 (owner 2026-12-01): a second board member confirms a passkey or
+    # app added from a phone-code session before it lifts the elevation guard.
+    "new_method.confirm": frozenset({BOARD}),
     # Self-service account recovery (D58): any board member may cancel one
     # that looks wrong; the person cancels their own from a signed-in page.
     "account_recovery.cancel": frozenset({BOARD}),

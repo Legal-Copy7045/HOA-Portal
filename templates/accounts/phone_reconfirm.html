@@ -1,0 +1,29 @@
+{# EXP-003 (0.57.0 review): confirm it's you with a new code to your current sign-in phone before your sign-in phone or emails change. No number shown. #}
+{% extends "allauth/layouts/base.html" %}
+{% load portal %}
+{% block head_title %}Confirm it's you{% endblock head_title %}
+{% block content %}
+  <h1>Confirm it's you</h1>
+  <p>Before your sign-in phone or your email addresses change, we'll send a new one-time code to the phone you sign in with now.</p>
+  {% if error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
+  <form method="post" novalidate>{% csrf_token %}
+    <input type="hidden" name="action" value="send">
+    <input type="hidden" name="next" value="{{ next }}">
+    <div class="stack-actions">
+      <button type="submit" name="channel" value="sms"{% if sent %} class="secondary"{% endif %}>{% if sent %}Text me a new code{% else %}Text me a code{% endif %}</button>
+      <button type="submit" name="channel" value="call" class="secondary">{% if sent %}Call me again{% else %}Call me with a code{% endif %}</button>
+    </div>
+  </form>
+  {% if sent %}
+  <form method="post" novalidate>{% csrf_token %}
+    <input type="hidden" name="action" value="verify">
+    <input type="hidden" name="next" value="{{ next }}">
+    <div class="field">
+      <label for="id_code">Type the code{% if channel == "call" %} you heard{% else %} from the text{% endif %}<span class="required-mark" aria-hidden="true">*</span></label>
+      <input type="text" name="code" id="id_code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required>
+    </div>
+    <div class="form-actions"><button type="submit">Confirm</button></div>
+  </form>
+  {% endif %}
+  <p><a href="{% url 'mfa_index' %}">Back to Sign-in and security</a></p>
+{% endblock content %}

@@ -14,6 +14,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import Http404
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
@@ -83,6 +84,65 @@ def _back_url(request) -> str:
     return "mfa_index"
 
 
+def _ask_fresh(request, next_name: str):
+    """EXP-003: a fresh check first (a new code to the current number, or the
+    passkey or app); nothing is changed until then."""
+    messages.info(request, phone_signin.WORDS["not_fresh"])
+    return redirect(phone_signin.reconfirm_url(request, reverse(next_name)))
+
+
+def _safe_next(request, value: str) -> str:
+    from django.utils.http import url_has_allowed_host_and_scheme
+
+    if value and url_has_allowed_host_and_scheme(
+        value, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        return value
+    return reverse("mfa_index")
+
+
+@login_required
+@never_cache
+@sensitive_post_parameters("code")
+def phone_reconfirm(request):
+    """EXP-003: confirm it's you with a new code to the CURRENT sign-in number
+    before the sign-in phone or an email changes. Shows no number."""
+    from core.scoping import system_access
+
+    user = request.user
+    next_url = _safe_next(request, request.POST.get("next") or request.GET.get("next") or "")
+    if phone_signin._has_strong(user):
+        return redirect(phone_signin.reconfirm_url(request, next_url))
+    with system_access("phone sign-in page"):
+        row = phone_signin.method_of(user)
+    if row is None or not row.usable_number():
+        return redirect(next_url)
+    error = ""
+    sent = bool(request.session.get("phone_reconfirm_channel"))
+    channel = request.session.get("phone_reconfirm_channel") or ""
+    if request.method == "POST":
+        try:
+            if request.POST.get("action") == "send":
+                channel = CALL if request.POST.get("channel") == CALL else SMS
+                phone_signin.send_reconfirm_code(user, channel, request=request)
+                request.session["phone_reconfirm_channel"] = channel
+                sent = True
+            elif request.POST.get("action") == "verify":
+                if phone_signin.check_reconfirm_code(
+                    user, request.POST.get("code", ""), request=request
+                ):
+                    request.session.pop("phone_reconfirm_channel", None)
+                    return redirect(next_url)
+                error = phone_signin.WORDS["wrong_code"]
+        except PhoneSignInError as exc:
+            error = str(exc)
+    return render(
+        request,
+        "accounts/phone_reconfirm.html",
+        {"sent": sent, "error": error, "channel": channel, "next": next_url},
+    )
+
+
 @login_required
 @never_cache
 def phone_setup(request):
@@ -93,6 +153,8 @@ def phone_setup(request):
         row = phone_signin.method_of(request.user)
     if refusal in ("off", "not_eligible"):
         raise Http404
+    if request.method == "POST" and not refusal and not phone_signin.fresh(request):
+        return _ask_fresh(request, "mfa_phone_setup")
     error = ""
     if request.method == "POST" and not refusal:
         channel = CALL if request.POST.get("channel") == CALL else SMS
@@ -129,6 +191,8 @@ def phone_confirm(request):
     if not phone_signin.pending_number(request):
         messages.info(request, phone_signin.WORDS["pending_missing"])
         return redirect("mfa_phone_setup")
+    if request.method == "POST" and not phone_signin.fresh(request):
+        return _ask_fresh(request, "mfa_phone_confirm")
     error = ""
     if request.method == "POST":
         try:
@@ -153,6 +217,8 @@ def phone_confirm(request):
 @login_required
 @require_POST
 def phone_remove(request):
+    if not phone_signin.fresh(request):
+        return _ask_fresh(request, "mfa_index")
     try:
         phone_signin.remove(request.user, request=request)
     except PhoneSignInError as exc:
@@ -160,3 +226,66 @@ def phone_remove(request):
     else:
         messages.success(request, "Codes by phone are turned off for your sign-in.")
     return redirect("mfa_index")
+
+
+# --- New passkeys and apps from a phone-code session (BUG-001, BUG-002) -------------------
+
+
+@login_required
+@never_cache
+def new_method(request):
+    """The person's own passkeys and apps still in their 24-hour wait, with
+    Cancel. Reachable from a phone-code session (no id in the URL)."""
+    from accounts import new_methods
+
+    if request.method == "POST":
+        try:
+            new_methods.cancel(request.user, int(request.POST.get("hold") or 0), request=request)
+        except (new_methods.NewMethodError, ValueError) as exc:
+            messages.error(request, str(exc) or "Nothing to cancel.")
+        else:
+            messages.success(
+                request,
+                "Cancelled: it was removed and can never be used. If you didn't add it, "
+                "contact the board.",
+            )
+        return redirect("mfa_new_method")
+    rows = new_methods.pending_for(request.user)
+    return render(request, "accounts/new_method.html", {"rows": rows})
+
+
+@login_required
+@never_cache
+def new_method_confirmations(request):
+    """Board: passkeys and apps of people with a role, added from a
+    phone-code session, waiting for a second board member to confirm them."""
+    from accounts import new_methods
+    from core import fresh_mfa, policy
+    from core.people import display_name
+
+    policy.require(request.user, "new_method.confirm")
+    if request.method == "POST":
+        if not fresh_mfa.is_fresh(request):
+            messages.info(
+                request,
+                "Confirm it's you with your passkey or authenticator app: nothing was saved.",
+            )
+            return redirect(fresh_mfa.prompt_url(request, reverse("new_method_confirmations")))
+        try:
+            new_methods.confirm(request.user, int(request.POST.get("hold") or 0), request=request)
+        except (new_methods.NewMethodError, ValueError) as exc:
+            messages.error(request, str(exc) or "Nothing to confirm.")
+        else:
+            messages.success(request, "Confirmed. Their role works once they sign in with it.")
+        return redirect("new_method_confirmations")
+    return render(
+        request,
+        "accounts/board/new_method_confirmations.html",
+        {
+            "rows": [
+                {"hold": row, "name": display_name(row.user)}
+                for row in new_methods.to_confirm(request.user)
+            ],
+            "now": timezone.now(),
+        },
+    )

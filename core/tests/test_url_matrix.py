@@ -92,6 +92,10 @@ OWN_ACCOUNT = {
     "mfa_phone_setup",
     "mfa_phone_confirm",
     "mfa_phone_remove",
+    # 0.57.0 review: a new code to the current number (EXP-003) and the
+    # person's own waiting passkeys and apps (BUG-001/002), no id in the URL.
+    "mfa_phone_reconfirm",
+    "mfa_new_method",
     # Installable app and alerts (Milestone 4): the manifest and service
     # worker hold nothing personal; the rest act on the signed-in login only.
     "pwa_manifest",
@@ -309,6 +313,8 @@ PROTECTED = {
     "role_end": ("POST", "role"),
     "nomination_decide": ("POST", "nomination"),
     "invitations": ("GET", None),
+    # BUG-001: the board confirms new passkeys and apps of people with a role.
+    "new_method_confirmations": ("GET", None),
     "invite_person": ("POST", "person"),
     # Roll-out (0.55): board only; owners get 403.
     "rollout": ("GET", None),
