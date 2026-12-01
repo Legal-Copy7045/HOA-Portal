@@ -264,14 +264,30 @@ def choices(kind: str | Iterable[str] | None = None, fund: str | None = None) ->
     ``kind``: one type ("expense") or several; ``fund``: "operating" or
     "reserve" keeps accounts of that fund and those of any fund. Each item is
     a ``ChartAccount`` (``pk``, ``number``, ``name``, ``label`` the text the
-    journal writes, ``kind``, ``fund``, ``parent_id``)."""
+    journal writes, ``kind``, ``fund``, ``parent_id``).
+
+    Read once per page and question (0.56.0: the chart page asked once per
+    account for its merge choices, about 500 queries); the chart is synced
+    once per page. A write in the page drops both (core.request_cache)."""
+    from core import request_cache
+
+    request_cache.remember("chart.synced", _sync_marker)
+    kinds = (kind,) if isinstance(kind, str) else tuple(sorted(kind or ()))
+
+    def read() -> list:
+        qs = ChartAccount.objects.filter(active=True)
+        if kinds:
+            qs = qs.filter(kind__in=list(kinds))
+        if fund:
+            qs = qs.filter(Q(fund="") | Q(fund=fund))
+        return sorted(qs, key=_sort_key)
+
+    return list(request_cache.remember(f"chart.choices:{','.join(kinds)}:{fund or ''}", read))
+
+
+def _sync_marker() -> bool:
     sync()
-    qs = ChartAccount.objects.filter(active=True)
-    if kind:
-        qs = qs.filter(kind__in=[kind] if isinstance(kind, str) else list(kind))
-    if fund:
-        qs = qs.filter(Q(fund="") | Q(fund=fund))
-    return sorted(qs, key=_sort_key)
+    return True
 
 
 def get(pk) -> ChartAccount | None:

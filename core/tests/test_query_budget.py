@@ -28,30 +28,43 @@ from core import request_cache
 pytestmark = pytest.mark.django_db
 
 # (role, page) -> the most queries the page may take in the fixture below
-# (six homes): the count measured when the budget was set, plus 6. A page a
+# (six homes): the count measured when the budget was set, plus 2 (0.56.0;
+# plus 6 before). The 0.56.0 sprint read once per page what several parts of
+# a page each asked (the dues schedule, signers, holdings, loans, deposits,
+# closed periods, the retention list, the chart). A page a
 # role may not open (403) still draws the menu, so it has a budget too. If a
 # change needs more, find the query per entry or per row first; raise a
 # budget only for a page that really does more.
 BUDGETS = {
-    ("owner", "home"): 72,  # 107 before 0.54.0, 66 now
-    ("owner", "my_items"): 56,  # 77 before 0.54.0, 50 now
-    ("owner", "my_account"): 119,  # 0.55.0: 113 now (0.56.0 sprint)
-    ("owner", "my_lot"): 62,  # 83 before 0.54.0, 56 now
-    ("board", "home"): 199,  # 0.55.0: 193 now (0.56.0 sprint)
-    ("board", "my_items"): 168,  # 0.55.0: 162 now (0.56.0 sprint)
-    ("board", "my_account"): 231,  # 0.55.0: 225 now (0.56.0 sprint)
-    # D147: + the fund strip before the books start (the typed cash book, a
-    # fixed dozen queries, never one per home): 170 -> 189.
-    ("board", "finance_overview"): 221,  # 0.55.0: 215 now (0.56.0 sprint)
-    ("board", "people"): 178,  # 0.55.0: 172 now (0.56.0 sprint)
-    ("board", "my_lot"): 174,  # 0.55.0: 168 now (0.56.0 sprint)
-    ("manager", "home"): 89,  # 108 before 0.54.0, 83 now
-    ("manager", "my_items"): 69,  # 88 before 0.54.0, 63 now
-    ("manager", "finance_overview"): 124,  # 0.55.0: 118 now (0.56.0 sprint)
-    ("manager", "people"): 69,  # 88 before 0.54.0, 63 now
-    ("sysadmin", "home"): 60,  # 74 before 0.54.0, 54 now
-    ("sysadmin", "my_items"): 36,  # 46 before 0.54.0, 30 now
-    ("sysadmin", "people"): 36,  # 46 before 0.54.0, 30 now
+    ("owner", "home"): 64,  # 0.55.0: 66, 0.56.0: 62
+    ("owner", "my_items"): 49,  # 0.55.0: 50, 0.56.0: 47
+    ("owner", "my_account"): 75,  # 0.55.0: 113, 0.56.0: 73
+    ("owner", "my_lot"): 55,  # 0.55.0: 56, 0.56.0: 53
+    ("board", "home"): 181,  # 0.55.0: 193, 0.56.0: 179
+    ("board", "my_items"): 151,  # 0.55.0: 162, 0.56.0: 149
+    ("board", "my_account"): 177,  # 0.55.0: 225, 0.56.0: 175
+    ("board", "finance_overview"): 197,  # 0.55.0: 217, 0.56.0: 195
+    ("board", "people"): 161,  # 0.55.0: 172, 0.56.0: 159
+    ("board", "my_lot"): 157,  # 0.55.0: 168, 0.56.0: 155
+    ("manager", "home"): 86,  # 0.55.0: 88, 0.56.0: 84
+    ("manager", "my_items"): 66,  # 0.55.0: 68, 0.56.0: 64
+    ("manager", "finance_overview"): 111,  # 0.55.0: 120, 0.56.0: 109
+    ("manager", "people"): 66,  # 0.55.0: 68, 0.56.0: 64
+    ("sysadmin", "home"): 57,  # 0.55.0: 55, 0.56.0: 55
+    ("sysadmin", "my_items"): 32,  # 0.55.0: 30, 0.56.0: 30
+    ("sysadmin", "people"): 32,  # 0.55.0: 30, 0.56.0: 30
+    ("board", "lot_list"): 155,  # new budget in 0.56.0: 153
+    ("board", "paper_mail"): 162,  # new budget in 0.56.0: 160
+    ("board", "print_mail_choice"): 151,  # new budget in 0.56.0: 149
+    ("board", "chart_of_accounts"): 190,  # 0.55.0: 525 (merge choices per account), 0.56.0: 188
+    ("board", "board_agenda"): 183,  # new budget in 0.56.0: 181
+    ("board", "work_orders"): 154,  # new budget in 0.56.0: 152
+    ("manager", "lot_list"): 70,  # new budget in 0.56.0: 68
+    ("manager", "paper_mail"): 77,  # new budget in 0.56.0: 75
+    ("manager", "print_mail_choice"): 66,  # new budget in 0.56.0: 64
+    ("manager", "chart_of_accounts"): 90,  # new budget in 0.56.0: 88
+    ("manager", "board_agenda"): 98,  # new budget in 0.56.0: 96
+    ("manager", "work_orders"): 69,  # new budget in 0.56.0: 67
 }
 
 

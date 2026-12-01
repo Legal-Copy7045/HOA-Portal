@@ -944,13 +944,19 @@ def notice_choice_due(user) -> bool:
         return False
     if rule("notices.electronic_consent_required") is False:
         return False
-    with system_access("notice choice due"):
-        if not Ownership.objects.active().filter(person_id=roles.person_id).exists():
-            return False
-        answered = ContactProfile.objects.filter(
-            person_id=roles.person_id, consent_changed_at__isnull=False
-        ).exists()
-    return not answered
+    from core import request_cache
+
+    def read() -> bool:
+        with system_access("notice choice due"):
+            if not Ownership.objects.active().filter(person_id=roles.person_id).exists():
+                return False
+            answered = ContactProfile.objects.filter(
+                person_id=roles.person_id, consent_changed_at__isnull=False
+            ).exists()
+        return not answered
+
+    # Asked by the banner and the dashboard: once per page and person (0.56.0).
+    return request_cache.remember(f"notice_choice_due:{roles.person_id}", read)
 
 
 def notice_choice_counts() -> dict[str, int]:

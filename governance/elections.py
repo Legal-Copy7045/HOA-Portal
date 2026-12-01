@@ -53,8 +53,17 @@ class ElectionError(ValueError):
 
 
 def _person(actor) -> Person | None:
-    with system_access("person of actor"):
-        return Person.objects.filter(user=actor).first()
+    """The actor's person, read once per page and login (0.56.0)."""
+    from core import request_cache
+
+    def read():
+        with system_access("person of actor"):
+            return Person.objects.filter(user=actor).first()
+
+    pk = getattr(actor, "pk", None)
+    if pk is None:
+        return read()
+    return request_cache.remember(f"person_of_user:{pk}", read)
 
 
 CANDIDATE_REFUSAL = "A candidate takes no step on the timing of their own election."
