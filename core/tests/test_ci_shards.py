@@ -26,11 +26,21 @@ def test_ci_runs_every_shard():
 
     import yaml
 
+    from core.tests.test_ci_local_runner import where
+
     ci = yaml.safe_load(Path(".github/workflows/ci.yml").read_text())
-    shards = ci["jobs"]["test-shard"]["strategy"]["matrix"]["shard"]
-    run = " ".join(s.get("run", "") for s in ci["jobs"]["test-shard"]["steps"])
-    assert "--shard ${{ matrix.shard }}/" + str(len(shards)) in run
-    assert sorted(shards) == list(range(len(shards)))
+    job = ci["jobs"]["test-shard"]
+    shards = "${{ fromJSON(needs.changes.outputs.test_shards) }}"
+    assert job["strategy"]["matrix"]["shard"] == shards
+    pytest_step = next(s for s in job["steps"] if s.get("name") == "pytest")
+    assert pytest_step["env"]["SHARD"] == "${{ matrix.shard }}"
+    assert '--shard "$SHARD"' in pytest_step["run"]
+    # Every shard list the workflow can choose covers every test once (D160).
+    for own, local in ((True, ""), (False, "")):
+        shards = where(own_branch=own, local_runner=local)["test_shards"]
+        parsed = [parse_shard(s) for s in shards]
+        assert sorted(k for k, _ in parsed) == list(range(len(shards)))
+        assert {n for _, n in parsed} == {len(shards)}
     # The summary job keeps the "test" line and fails if any shard failed; the
     # required check is ci-result (D90), which needs both.
     assert ci["jobs"]["test"]["needs"] == ["changes", "test-shard"]

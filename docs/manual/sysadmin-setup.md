@@ -878,3 +878,21 @@ The portal lives on the domain itself, `oakcreekhoa.com`, and `www.oakcreekhoa.c
 4. If anything is wrong, run the plan with that rollback file and the apply option: it puts the old records and the tunnel's hostnames back. The test portal stays on `portal-dev.oakcreekhoa.com`.
 
 The portal's own sign-in, second factors and permissions apply as always; Cloudflare is an extra lock in front, never a replacement.
+
+## CI on your PC: the self-hosted test runner (D160)
+
+This is for the person who keeps the portal's code (the repository owner), not for running the portal. The test job of the repository's checks runs on your Windows PC, inside WSL (Ubuntu 24.04), through a GitHub Actions self-hosted runner with the label `hoa-local`. It runs the whole suite as one job spread over every core, instead of two halves on GitHub's smaller machines, and uses none of the repository's Actions minutes.
+
+**What runs there.** Pull requests from branches of this repository, the weekly full run (Sundays 03:17 UTC) and runs started by hand. Never a pull request from a fork, and never one from Dependabot (new package versions are tried on GitHub's machines, not on your PC). Everything else (lint, the image scan, the page crawl, the secret scans, the final `ci-result`) stays on GitHub.
+
+**The off-switch.** In the repository on GitHub: Settings → Secrets and variables → Actions → Variables → New repository variable, name `LOCAL_RUNNER`, value `off`. From the next run on (re-run a check to use it now) the tests go back to GitHub's runners in two shards. Delete the variable, or set it to anything else, to use the PC again. Use it when the PC will be off or busy: while the runner is not connected, a test job waits in the queue (GitHub cancels it after a day and `ci-result` then fails).
+
+**One setting you must have.** The repository is public, and a fork's pull request runs its own copy of the workflow file, so the rule "never a fork" in the workflow is not enough on its own. Settings → Actions → General → "Approval for running fork pull request workflows from contributors" → **Require approval for all external contributors**. Then nothing from outside runs anywhere until you have read it and approved it.
+
+**Installing the runner in WSL.**
+
+1. Put the runner in your WSL home, for example `~/actions-runner`, not under `/mnt/c` (the Windows drive is many times slower for the thousands of small files a test run reads and writes; the first trial ran from the Windows folder and took 21 minutes).
+2. Give it a WSL user of its own that has no copy of your personal files; it needs Docker (Docker Engine in WSL, or Docker Desktop with WSL integration on) and membership of the `docker` group.
+3. Install what the tests use, so none of them is skipped on your PC that would run on GitHub: `sudo apt-get install -y git curl postgresql-client shellcheck nodejs gnupg openssl util-linux coreutils python3`. Python 3.13 itself comes from the workflow (setup-python).
+4. Recommended: in the runner folder's `.env` file add `AGENT_TOOLSDIRECTORY=/opt/hostedtoolcache` (create that folder, owned by the runner's user) before the first run. setup-python's Python is built for that folder; elsewhere it starts only with the library path the workflow sets for it. The tests no longer depend on this (they pass the library path on to the scripts they run), but other tools may.
+5. Register the runner for this repository (Settings → Actions → Runners → New self-hosted runner, Linux x64) with the extra label `hoa-local`, and run it as a service so it starts with WSL. Only one runner with that label: the job's database listens on `127.0.0.1:55432` (never on your network, and not 5432, so a Postgres of your own is left alone).

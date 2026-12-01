@@ -98,8 +98,8 @@ def test_ci_spreads_each_shard_over_the_runner_cores():
     ci = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
     job = ci["jobs"]["test-shard"]
     run_line = " ".join(s.get("run", "") for s in job["steps"])
-    assert re.search(r"--shard \$\{\{ matrix\.shard \}\}/2 -n auto", run_line)
-    assert len(job["strategy"]["matrix"]["shard"]) == 2
+    assert re.search(r'--shard "\$SHARD" -n auto', run_line)
+    assert "test_shards" in job["strategy"]["matrix"]["shard"]  # 2 on GitHub, 1 on the PC
 
 
 def test_xdist_is_a_pinned_hashed_dev_requirement():
