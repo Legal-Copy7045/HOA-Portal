@@ -492,7 +492,7 @@ def test_the_test_box_sends_nothing_through_docupost(d, settings):
 
     settings.ENVIRONMENT = "test"
     _case, _letter, mailing = _case_copy(d)
-    with pytest.raises(print_mail.PrintMailError, match="test box"):
+    with pytest.raises(print_mail.PrintMailError, match="test system"):
         print_mail.send(mailing, actor=d["board"], category=d["postage"], quoted_cents=1)
     assert not d["dp"].sent()
     assert environment.DOCUPOST_REFUSED
