@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-8995
+# highest issued: UNIT-9006
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -8921,3 +8921,14 @@ UNIT-996: "governance/tests/test_elections.py::test_one_ballot_per_lot_and_choic
 UNIT-997: "governance/tests/test_elections.py::test_too_many_choices_are_refused"
 UNIT-998: "governance/tests/test_elections.py::test_proxy_holder_votes_for_the_lot_and_counts_for_quorum"
 UNIT-999: "governance/tests/test_elections.py::test_only_the_lot_owner_grants_a_proxy"
+UNIT-8996: "arc/tests/test_vote_matching.py::test_different_conditions_wait_for_another_reviewer"
+UNIT-8997: "arc/tests/test_vote_matching.py::test_the_decision_carries_every_matching_voters_reasons_once"
+UNIT-8998: "arc/tests/test_vote_matching.py::test_both_reasons_and_both_citations_when_they_differ"
+UNIT-8999: "arc/tests/test_vote_matching.py::test_the_reviewer_page_says_why_it_still_waits"
+UNIT-9000: "arc/tests/test_vote_matching.py::test_the_owner_never_reads_a_comment_that_was_replaced"
+UNIT-9001: "arc/tests/test_vote_matching.py::test_changes_requested_is_in_the_open_list"
+UNIT-9002: "arc/tests/test_vote_matching.py::test_conflicts_count_changes_requested_as_open"
+UNIT-9003: "arc/tests/test_vote_matching.py::test_a_referred_request_asks_the_board_not_the_reviewers"
+UNIT-9004: "comms/tests/test_postgrid_trueup.py::test_a_correction_works_once_its_approved_entry_is_reversed"
+UNIT-9005: "core/tests/test_cloudflare_cutover.py::test_rollback_removes_a_record_the_cutover_created_on_a_new_name"
+UNIT-9006: "core/tests/test_cloudflare_cutover.py::test_an_older_rollback_file_restores_the_saved_names_and_says_what_it_cannot_tell"

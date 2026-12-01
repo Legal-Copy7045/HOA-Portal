@@ -1,0 +1,150 @@
+"""0.56.0 review fixes: votes match on the outcome AND the conditions
+(BUG-001); the owner reads only the send-back comments that prevailed
+(BUG-003); "changes requested" is open (BUG-004); a referred request asks the
+board, not the reviewers, for a vote (BUG-005)."""
+
+import pytest
+from django.urls import reverse
+
+from arc import services
+from arc.models import ArcState, Decision, DecisionVote
+from arc.tests.test_two_votes_send_back import _send_back, in_review, w  # noqa: F401
+from community import services as community
+from core.my_items import items_for
+
+pytestmark = pytest.mark.django_db
+
+REVIEW = services.VoteStage.REVIEW
+
+
+def _conditional(req, who, conditions, **kw):
+    kw.setdefault("citation", "Decl §9.3")
+    return services.decide(
+        req, outcome=ArcState.APPROVED_WITH_CONDITIONS, conditions=conditions, actor=who, **kw
+    )
+
+
+# --- BUG-001: the same decision on the same terms -------------------------------------------
+
+
+def test_different_conditions_wait_for_another_reviewer(w):  # noqa: F811
+    req = in_review(w)
+    _conditional(req, w["r1"], "Fence no taller than 4 ft")
+    pending = _conditional(req, w["r2"], "Fence no taller than 6 ft")
+    assert not pending and pending.conditions_differ and (pending.have, pending.need) == (1, 2)
+    req.refresh_from_db()
+    assert req.state == ArcState.IN_REVIEW and not req.decisions.exists()
+    decision = _conditional(req, w["r3"], "  fence NO taller   than 4 ft ")
+    assert isinstance(decision, Decision)
+    assert sorted(decision.agreed_by) == sorted([w["r1"].pk, w["r3"].pk])
+    assert decision.conditions == "Fence no taller than 4 ft"  # the first vote's wording
+    # Every vote stays as it was cast.
+    assert DecisionVote.objects.filter(request=req).count() == 3
+
+
+def test_the_decision_carries_every_matching_voters_reasons_once(w):  # noqa: F811
+    req = in_review(w)
+    services.decide(
+        req, outcome=ArcState.DENIED, reasons="Too tall", citation="Decl §9.3", actor=w["r1"]
+    )
+    decision = services.decide(
+        req, outcome=ArcState.DENIED, reasons="Too tall", citation="Decl §9.3", actor=w["r2"]
+    )
+    assert decision.reasons == "Too tall" and decision.citation == "Decl §9.3"
+
+
+def test_both_reasons_and_both_citations_when_they_differ(w):  # noqa: F811
+    req = in_review(w)
+    services.decide(
+        req, outcome=ArcState.DENIED, reasons="Too tall", citation="Decl §9.3", actor=w["r1"]
+    )
+    decision = services.decide(
+        req, outcome=ArcState.DENIED, reasons="Wrong color", citation="Rule 4.2", actor=w["r2"]
+    )
+    assert "Too tall" in decision.reasons and "Wrong color" in decision.reasons
+    assert decision.citation == "Decl §9.3; Rule 4.2"
+
+
+def test_the_reviewer_page_says_why_it_still_waits(client, w):  # noqa: F811
+    req = in_review(w)
+    _conditional(req, w["r1"], "Fence no taller than 4 ft")
+    _conditional(req, w["r2"], "Fence no taller than 6 ft")
+    client.force_login(w["r3"])
+    page = client.get(reverse("arc_detail", args=[req.pk])).content.decode()
+    assert "Same decision, different conditions" in page
+
+
+# --- BUG-003: only the comments that sent it back --------------------------------------------
+
+
+def test_the_owner_never_reads_a_comment_that_was_replaced(w):  # noqa: F811
+    req = in_review(w)
+    _send_back(req, w["r1"], comments="Withdrawn comment.")
+    services.decide(req, outcome=ArcState.DENIED, reasons="No", citation="x", actor=w["r1"])
+    _send_back(req, w["r2"], comments="Add the height.")
+    _send_back(req, w["r3"], comments="Show the gate.")
+    req.refresh_from_db()
+    assert req.state == ArcState.CHANGES_REQUESTED
+    comments = services.changes_requested_comments(req)
+    assert "Add the height." in comments and "Show the gate." in comments
+    assert "Withdrawn comment." not in comments
+
+
+# --- BUG-004: changes requested is open -------------------------------------------------------
+
+
+def test_changes_requested_is_in_the_open_list(client, w):  # noqa: F811
+    req = in_review(w)
+    _send_back(req, w["r1"])
+    _send_back(req, w["r2"])
+    req.refresh_from_db()
+    assert req.state == ArcState.CHANGES_REQUESTED
+    for who in (w["owner"], w["manager"]):
+        client.force_login(who)
+        page = client.get(reverse("arc_list") + "?show=open").content.decode()
+        assert reverse("arc_detail", args=[req.pk]) in page
+        page = client.get(reverse("arc_list") + "?show=closed").content.decode()
+        assert reverse("arc_detail", args=[req.pk]) not in page
+
+
+def test_conflicts_count_changes_requested_as_open():
+    from core import conflicts
+
+    (arc_row,) = [m for m in conflicts._open_matters() if m[0] == "architectural request"]
+    assert "changes_requested" in arc_row[2]["state__in"]
+
+
+# --- BUG-005: referred to the board meeting ---------------------------------------------------
+
+
+def _vote_items(user, req):
+    return [
+        i
+        for i in items_for(user)
+        if f"#{req.pk} " in i.title and "vote is needed" in (i.detail or "")
+    ]
+
+
+def test_a_referred_request_asks_the_board_not_the_reviewers(w):  # noqa: F811
+    from community.tests.factories import make_member
+
+    neighbor_board = make_member(lots=[w["neighbor_lot"]], board=True)
+    req = in_review(w)
+    assert _vote_items(w["r1"], req)
+    community.set_rule(key="arc.approvals_required", value="4", citation="Decl §9.3", actor=w["b1"])
+    services.refer_if_short(req, REVIEW)
+    req.refresh_from_db()
+    assert req.referred_stage == REVIEW
+    assert not _vote_items(w["r1"], req)
+    for b in (w["b1"], w["b2"], w["b3"]):
+        assert _vote_items(b, req)
+    assert not _vote_items(neighbor_board, req)  # recused: their neighbor's request
+    # Once a board member votes, their item goes; a recused one never gets one.
+    services.decide(
+        req,
+        outcome=ArcState.APPROVED,
+        citation="Decl §9.3",
+        at_meeting="Minutes item 3",
+        actor=w["b1"],
+    )
+    assert not _vote_items(w["b1"], req) and _vote_items(w["b2"], req)

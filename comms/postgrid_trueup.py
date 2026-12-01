@@ -287,10 +287,15 @@ def reverse(row: PostGridTrueUp, *, reason: str, actor, request=None) -> PostGri
             from ledger.models_adjustments import JournalEntry
 
             entry = JournalEntry.objects.get(pk=row.journal_entry_id)  # its decision now
-            if adjustments.status(entry) not in ("refused", "withdrawn"):
+            # BUG-002: an approved entry whose reversal is approved no longer
+            # stands either; while it stands (or its reversal waits), refuse.
+            if adjustments.status(entry) not in (
+                "refused",
+                "withdrawn",
+            ) and not adjustments.is_reversed(entry):
                 raise TrueUpError(
                     "Refuse its adjusting journal entry first (or reverse it if it was "
-                    "approved), then correct this entry."
+                    "approved, and have the reversal approved), then correct this entry."
                 )
         reversal = PostGridTrueUp.objects.create(
             month=row.month,
