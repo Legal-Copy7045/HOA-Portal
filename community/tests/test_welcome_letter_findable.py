@@ -62,3 +62,49 @@ def test_the_review_step_is_done_once_the_board_saves_its_wording(w):
     assert not _step(w["board"]).done
     welcome_letter.save(subject="Welcome", body="Welcome to {association}.", actor=w["board"])
     assert _step(w["board"]).done
+
+
+# --- The editor is full width (owner 2026-12-01) ----------------------------------------------
+
+
+def _tree(client, user):
+    from lxml import html
+
+    client.force_login(user)
+    return html.fromstring(client.get(reverse("letters_settings")).content.decode())
+
+
+def test_the_welcome_letter_has_its_own_full_width_card_outside_the_split(client, w):
+    tree = _tree(client, w["board"])
+    card = tree.get_element_by_id("welcome-letter")
+    assert "letter-wording" in card.get("class")
+    assert not card.xpath("ancestor::*[contains(concat(' ', @class, ' '), ' split ')]")
+    body = card.xpath(".//textarea[@name='body']")[0]
+    assert "wording" in body.get("class") and int(body.get("rows")) >= 18
+    assert "wording" in card.xpath(".//input[@name='subject']")[0].get("class")
+    # The placeholders beside the editor; Save, Preview and the unsaved note kept.
+    assert card.xpath(
+        ".//*[contains(@class, 'letter-editor')]//aside[@data-testid='welcome-placeholders']"
+    )
+    assert card.xpath(".//a[@data-testid='welcome-preview']")
+    assert card.xpath(".//*[@data-unsaved-note]") and card.xpath(".//form[@data-warn-unsaved]")
+
+
+def test_statement_and_notice_wording_are_full_width_too(client, w):
+    tree = _tree(client, w["board"])
+    cards = tree.xpath(
+        "//section[contains(@class, 'letter-wording')][starts-with(@data-testid, 'wording-')]"
+    )
+    assert cards
+    for card in cards:
+        assert not card.xpath("ancestor::*[contains(concat(' ', @class, ' '), ' split ')]")
+        assert "wording" in card.xpath(".//textarea[@name='body']")[0].get("class")
+
+
+def test_the_wide_wording_style_lifts_the_textarea_limit():
+    from pathlib import Path
+
+    css = (Path(__file__).resolve().parents[2] / "static/css/site.css").read_text()
+    assert ".letter-wording textarea.wording { max-width: none; width: 100%; }" in css.replace(
+        ".letter-wording input.wording, ", ""
+    )
