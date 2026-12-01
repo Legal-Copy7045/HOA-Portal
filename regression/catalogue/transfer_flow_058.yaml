@@ -19,3 +19,24 @@
   since: "0.58"
   docs: docs/claude/authorization.md
   match: ["^unit:community/tests/test_transfer_flow\\.py::test_(the_notice_states|the_notice_asks|the_settlement_statement|the_board_gets|the_closing_agent|paper_sellers)"]
+# 0.58.0 security review fixes (D167 addendum). IDs are assigned by the integrator.
+- feature: "The previous owners' Paper mail notice goes only to a forwarding address typed on the review (prefilled from their own mailing address when not the sold home) and kept with the letter; never the sold home: without one no letter, the finish page says so and My items asks for the address until added or dismissed (BUG-001)"
+  since: "0.58"
+  docs: docs/claude/authorization.md
+  match: ["^unit:community/tests/test_transfer_flow\\.py::test_(a_paper_notice_never_goes|the_forwarding_reminder|the_review_prefills|seller_without|paper_sellers)", "^unit:core/tests/test_url_matrix\\.py::test_(owner_a_cannot_reach_owner_b_data|anonymous_visitors_are_sent_to_sign_in)\\[lot_transfer_forward"]
+- feature: "A co-owner leaving a continuing household is told their name comes off the home and the account continues with the remaining owners: no balance, refund, autopay or settlement statement (BUG-003)"
+  since: "0.58"
+  docs: docs/claude/authorization.md
+  match: ["^unit:community/tests/test_transfer_flow\\.py::test_a_coowner_leaving"]
+- feature: "A future-dated transfer's notice, agent copy and settlement statement state the balance as of today and say charges before the transfer date are still theirs (BUG-004)"
+  since: "0.58"
+  docs: docs/claude/authorization.md
+  match: ["^unit:community/tests/test_transfer_flow\\.py::test_a_future_transfer"]
+- feature: "Confirm is single-use: a one-time token from the review, the home's row locked; a double post records the sale once and shows the first finish page (BUG-005)"
+  since: "0.58"
+  docs: docs/claude/authorization.md
+  match: ["^unit:community/tests/test_transfer_flow\\.py::test_(a_double_confirm|two_racing_confirms)"]
+- feature: "The closing agent's copy is audited by the address's domain and a keyed hash, never the address; the full address shows on the review and the finish page (EXP-001)"
+  since: "0.58"
+  docs: docs/claude/authorization.md
+  match: ["^unit:community/tests/test_transfer_flow\\.py::test_the_closing_agent_gets"]

@@ -265,6 +265,7 @@ _SPECS = [
         "seller_count",
         "invite",
         "tell",
+        "confirm_ref",
     ),
     _spec(
         "transfer_flow.invitations",
@@ -288,11 +289,28 @@ _SPECS = [
         "mailing_id",
         "board_copy",
         "agent_copy",
+        # EXP-001: the agent's address as its domain and a keyed hash only.
+        "agent_domain",
+        "agent_ref",
         "balance_kind",
+        "transfer_date",
+        "seller_account_id",
+        "continuing",
         "email",
         "paper",
         "not_told",
         "email_failed",
+        "no_address",
+        "no_letter",
+    ),
+    _spec(
+        "transfer_flow.forwarding_done",
+        "Transfer to new owner: a previous owner's notice sent to a forwarding address, or "
+        "the reminder dismissed",
+        "lot_id",
+        "person_id",
+        "outcome",
+        "mailing_id",
     ),
     _spec(
         "transfer_flow.notice_emailed",

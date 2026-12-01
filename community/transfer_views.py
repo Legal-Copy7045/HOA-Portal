@@ -223,6 +223,13 @@ def lot_transfer_review(request, pk):
     lot, refused = _lot(request, pk)
     if refused:
         return refused
+    token = request.POST.get("confirm_token", "") if request.method == "POST" else ""
+    if token and request.POST.get("action") == "confirm":
+        # A second post of a Confirm already recorded (BUG-005): the finish
+        # page of the first, with nothing recorded again.
+        done = request.session.get(transfer_flow.DONE_PREFIX + str(lot.pk)) or {}
+        if done.get("confirm_ref") and done["confirm_ref"] == transfer_flow.token_ref(token):
+            return redirect("lot_transfer_done", pk=lot.pk)
     data = transfer_flow.draft(request, lot)
     if not data["sale"]:
         return redirect("lot_transfer_sale", pk=lot.pk)
@@ -231,6 +238,24 @@ def lot_transfer_review(request, pk):
     if request.method == "POST":
         if request.POST.get("action") == "cancel":
             return _cancel(request, lot)
+        forwarding = {}
+        for s in transfer_flow.plan(lot, data)["sellers"]:
+            if s["how"] != "paper":
+                continue
+            address, problem = transfer_flow.clean_forwarding(
+                request.POST.get(f"forward_{s['person'].pk}", "")
+            )
+            if problem:
+                messages.error(request, f"{s['name']}: {problem}")
+                return redirect("lot_transfer_review", pk=lot.pk)
+            if address and transfer_flow.is_sold_home(address, lot):
+                messages.error(
+                    request,
+                    f"{s['name']}: that is the home being sold. Enter where they will get mail, "
+                    "or leave it empty.",
+                )
+                return redirect("lot_transfer_review", pk=lot.pk)
+            forwarding[s["person"].pk] = address
         try:
             result = transfer_flow.complete(
                 lot,
@@ -240,14 +265,26 @@ def lot_transfer_review(request, pk):
                 agent_copy=request.POST.get("agent_copy") == "1",
                 actor=request.user,
                 request=request,
+                token=token,
+                forwarding=forwarding,
             )
+        except transfer_flow.AlreadyConfirmed:
+            # Recorded by a request that raced this one: leave the session to it.
+            return redirect("lot_transfer_done", pk=lot.pk)
         except (CommunityError, transfer_flow.TransferFlowError) as exc:
             messages.error(request, str(exc))
             return redirect("lot_transfer_review", pk=lot.pk)
         transfer_flow.clear(request, lot)
         request.session[transfer_flow.DONE_PREFIX + str(lot.pk)] = result
         return redirect("lot_transfer_done", pk=lot.pk)
-    return _page(request, lot, "review", {"plan": transfer_flow.plan(lot, data)})
+    plan = transfer_flow.plan(lot, data)
+    # A fresh one-time Confirm token and the owners this review shows (BUG-005).
+    data["token"] = transfer_flow.new_token()
+    data["owners_seen"] = sorted(
+        {s["person"].pk for s in plan["sellers"]} | {p.pk for p in plan["continuing"]}
+    )
+    transfer_flow.save_draft(request, lot, data)
+    return _page(request, lot, "review", {"plan": plan, "confirm_token": data["token"]})
 
 
 @never_cache
@@ -286,12 +323,15 @@ def lot_transfer_statement(request, pk):
     if refused:
         return refused
     result = request.session.get(transfer_flow.DONE_PREFIX + str(lot.pk)) or {}
-    on = result.get("transfer_date")
+    # The statement through the day the notice states (today for a future
+    # transfer, BUG-004).
+    on = result.get("as_of") or result.get("transfer_date")
     if not result.get("seller_account_id") or not on:
         raise Http404
     import datetime
 
     day = datetime.date.fromisoformat(on)
+    transfer_on = datetime.date.fromisoformat(result["transfer_date"])
     account, statement = transfer_flow.settlement(lot, result["seller_account_id"], day)
     if account is None:
         raise Http404
@@ -307,6 +347,54 @@ def lot_transfer_statement(request, pk):
         "statement_downloaded", actor=request.user, lot=lot, request=request, metadata={}
     )
     return pdf_response(
-        transfer_flow.settlement_pdf(lot, account, statement, day, names),
+        transfer_flow.settlement_pdf(lot, account, statement, day, names, transfer_on=transfer_on),
         f"settlement-statement-{account.number}.pdf",
+    )
+
+
+@never_cache
+@login_required
+@require_http_methods(["GET", "POST"])
+def lot_transfer_forward(request, pk, person_id):
+    """A previous owner's notice waiting for a forwarding address (BUG-001):
+    the board adds the address (a Paper mail letter is prepared) or
+    dismisses the reminder. Board with Paper mail, never one's own home;
+    only for a notice that waits (else 404)."""
+    from django.http import Http404
+
+    from community.models import Person
+
+    policy.require(request.user, "mail.print")
+    lot, refused = _lot(request, pk)
+    if refused:
+        return refused
+    meta = transfer_flow.waiting_forwarding(lot.pk).get((lot.pk, int(person_id)))
+    person = Person.objects.for_user(request.user).filter(pk=person_id).first()
+    if meta is None or person is None:
+        raise Http404
+    address = transfer_flow.forwarding_prefill(person, lot)
+    if request.method == "POST":
+        if request.POST.get("action") == "dismiss":
+            transfer_flow.dismiss_forwarding(lot, person, actor=request.user, request=request)
+            messages.info(request, "Dismissed: no letter is sent. Tell them another way.")
+            return redirect("lot_detail", pk=lot.pk)
+        address, problem = transfer_flow.clean_forwarding(request.POST.get("address", ""))
+        if not address and not problem:
+            problem = "Enter the forwarding address."
+        if not problem:
+            try:
+                mailing_id = transfer_flow.send_forwarded(
+                    lot, person, address, meta, actor=request.user, request=request
+                )
+            except transfer_flow.TransferFlowError as exc:
+                problem = str(exc)
+            else:
+                messages.success(request, "The letter is ready to print in Paper mail.")
+                return redirect("paper_mail_detail", pk=mailing_id)
+        messages.error(request, problem)
+        address = request.POST.get("address", "")
+    return render(
+        request,
+        "community/transfer_forward.html",
+        {"lot": lot, "person": person, "address": address},
     )

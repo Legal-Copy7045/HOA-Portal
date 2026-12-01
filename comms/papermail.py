@@ -360,7 +360,17 @@ def _unsaved(defaults, subject, body, everyone, lot_id, groups) -> Mailing:
         budget_stage=defaults.get("budget_stage", ""),
         template_kind=defaults.get("template_kind", ""),
         shared_values=defaults.get("values") or {},
-        groups=[{"lot": g["lot"].pk, "people": list(g["people"])} for g in groups],
+        groups=[
+            {
+                "lot": g["lot"].pk,
+                "people": list(g["people"]),
+                # A forwarding address typed for this letter (the previous
+                # owners' notice, BUG-001) is kept with it: printing never
+                # falls back to the home they sold.
+                **({"address": g["address"]} if g.get("fixed") else {}),
+            }
+            for g in groups
+        ],
         homes_count=len({g["lot"].pk for g in groups}),
         letters_count=len(groups),
         consent_version=CONSENT_VERSION,

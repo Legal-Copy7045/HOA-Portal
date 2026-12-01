@@ -26,6 +26,8 @@
       {% if seller_account_id %}<a class="btn secondary" href="{% url 'lot_transfer_statement' lot.pk %}" data-testid="done-statement">{% icon "download" %} Settlement statement (PDF)</a>{% endif %}</div>
     {% if mailing_id %}<p class="small muted">Print the settlement statement and put it in the envelope with the letter.</p>{% endif %}
     {% if seller_credit %}<p class="notice" data-testid="done-credit">The previous owners have a credit of {{ seller_credit|cents }}: the notice says the board will refund it. <a href="{% url 'disbursement_new' %}?kind=refund&amp;account={{ seller_account_id }}">Refund it</a></p>{% endif %}
-    {% if told %}<p class="small muted" data-testid="done-copies">A copy went to the board as board mail{% if agent_copy %}, and to the closing agent{% endif %}.</p>{% endif %}
+    {% if no_address %}<p class="notice" data-testid="done-no-address">No letter was prepared for {% for s in no_address %}{{ s.person.display_name }}{% if not forloop.last %}, {% endif %}{% endfor %}: there is no forwarding address, and the notice is never mailed to the home they sold. My items reminds you to add their forwarding address ({% for s in no_address %}<a href="{% url 'lot_transfer_forward' lot.pk s.person.pk %}">add it now</a>{% if not forloop.last %}, {% endif %}{% endfor %}), or dismiss it there and tell them another way.</p>{% endif %}
+    {% if as_of < date and seller_account_id %}<p class="small muted" data-testid="done-as-of">The notice and the statement give the balance as of {{ as_of|date:"F j, Y" }} and say that charges posted before the transfer date are still theirs.</p>{% endif %}
+    {% if told or agent_copy %}<p class="small muted" data-testid="done-copies">{% if told %}A copy went to the board as board mail{% if agent_copy %}, and to the closing agent at {{ agent_email }}{% endif %}.{% else %}A copy went to the closing agent at {{ agent_email }}.{% endif %}</p>{% endif %}
   </section>{% endif %}
 {% endblock %}

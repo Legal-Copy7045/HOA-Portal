@@ -260,6 +260,11 @@ urlpatterns = [
         transfer_views.lot_transfer_statement,
         name="lot_transfer_statement",
     ),
+    path(
+        "lots/<int:pk>/transfer/forward/<int:person_id>/",
+        transfer_views.lot_transfer_forward,
+        name="lot_transfer_forward",
+    ),
     path("board/", views.board_home, name="board_home"),
     path("board/community/", views.community_settings, name="community_settings"),
     path("board/community/rules/", views.community_rule_save, name="community_rule_save"),
