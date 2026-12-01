@@ -11,6 +11,7 @@ from community import services as community
 from community.tests.factories import LotFactory, make_member
 from core.policy import SYSTEM
 from core.scoping import system_access
+from core.tests.pdftext import paragraph_text
 from ledger import allocation, services
 from ledger.models import LedgerEntry, PaymentApplication
 
@@ -151,7 +152,7 @@ def _notice_text(fn, *args, **kw):
     rendered = []
     with mock.patch.object(letters.pdf, "render", side_effect=lambda p, **k: rendered.append(p)):
         fn(*args, **kw)
-    return "\n".join(getattr(t, "name", t) for _s, t in rendered[0])
+    return "\n".join(paragraph_text(t) for _s, t in rendered[0])
 
 
 def test_every_notice_path_states_only_the_past_due_amount(w):
@@ -183,7 +184,7 @@ def test_statement_message_amount_placeholder_is_the_past_due_amount(w):
     _charge(w, 4500, TODAY - datetime.timedelta(days=40), "Old dues")
     _charge(w, 1000, TODAY, "Not yet due")
     paras, balance = letters.statement_paragraphs(w["lot"])
-    text = "\n".join(getattr(t, "name", t) for _s, t in paras)
+    text = "\n".join(paragraph_text(t) for _s, t in paras)
     assert balance == 5500 and "Past due: $45.00." in text
 
 
@@ -335,7 +336,7 @@ def test_statement_resale_certificate_and_letters_use_the_current_account(w):
     _sell(w, _ago(20))
     _charge(w, 1500, _ago(10), "Buyer fine")
     paras, balance = letters.statement_paragraphs(w["lot"])
-    text = "\n".join(getattr(t, "name", t) for _s, t in paras)
+    text = "\n".join(paragraph_text(t) for _s, t in paras)
     assert balance == 1500 and "Buyer fine" in text and "Seller dues" not in text
     assert services.past_due(w["lot"].pk) == 6000
     assert letters._past_due(w["lot"]) == 1500

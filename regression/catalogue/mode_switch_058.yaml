@@ -1,0 +1,5 @@
+# The Board / Owner switch on every page (owner 2026-12-01: "won't toggle back" on /finance/collections/1/ and more). `match` runs over "<stage>:<check>".
+- feature: "The Board / Owner switch lands in the mode asked from every page a board member with a home opens, both ways, query views included: one rule for a page's side (navigation.side_of) shared by the page and the switch; the switch form sends the side the page was drawn with, so own matters (Homeowner) and someone else's (Board) are left for that side's dashboard instead of pulling the switch back; a page that belongs to one side is left for the equivalent page or the dashboard"
+  since: "0.58"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_mode_switch_sweep\\.py::test_", "^unit:core/tests/test_modes_review\\.py::test_switching_to_owner_from_a_board_detail_page_leaves_it"]

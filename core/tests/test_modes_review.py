@@ -253,3 +253,17 @@ def test_disbursement_reason_belongs_to_decline():
         ".decision-form input:not([type=hidden]) { width: 100%; }"
         in Path("static/css/site.css").read_text()
     )
+
+
+def test_switching_to_owner_from_a_board_detail_page_leaves_it(client, board):
+    """Owner 2026-12-01: on /finance/collections/1/ the switch "won't toggle back":
+    a detail page under a board-only entry is always drawn in Board Mode, so the
+    switch to Homeowner Mode must not send the person back to it."""
+    switch(client, "board")
+    for path in ("/finance/collections/1/", "/finance/invoices/6/", "/board/approvals/"):
+        response = client.post(reverse("ui_mode"), {"mode": "home", "next": path})
+        assert response.status_code == 302
+        assert response["Location"] != path, path
+    # A page both sides share keeps its address.
+    response = client.post(reverse("ui_mode"), {"mode": "home", "next": reverse("my_items")})
+    assert response["Location"] == reverse("my_items")

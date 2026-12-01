@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-216
+# highest issued: MAN-218
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -216,3 +216,5 @@ MAN-213: "printed statement with the go-live grace line"
 MAN-214: "dashboard guided hub on a phone"
 MAN-215: "testers receive test-system mail"
 MAN-216: "phone sign-in codes with twilio test mode"
+MAN-217: "printed letters match the house style"
+MAN-218: "transfer to new owner"

@@ -260,3 +260,42 @@ def test_decision_letter_names_the_address_with_the_lot_number(w):
     lot = w["lot"]
     text = pdf_text(services.decision_letter(req, decision))
     assert f"{lot.street_address} (Lot {lot.number})" in text
+
+
+def test_decision_letter_mailing_address_only_for_the_applicant_and_the_board(client, w):
+    """SEC-002 (0.58.0 review): ARC reviewers (and a recused neighbor, who
+    sees the homeowner's page) get the home's street address on the letter;
+    the applicant's own mailing address only for the applicant or the board."""
+    from community.models import ContactProfile, Person
+
+    with system_access("test"):
+        applicant = Person.objects.get(user=w["owner"])
+        ContactProfile.objects.update_or_create(
+            person=applicant,
+            defaults={
+                "mail_to_home": False,
+                "mail_street": "77 Distant Avenue",
+                "mail_city": "Farville",
+                "mail_state": "NJ",
+                "mail_zip": "08000",
+            },
+        )
+    req = submitted(w)
+    decision = services.decide(
+        req, outcome=ArcState.APPROVED, reasons="Fits the guidelines", actor=w["reviewer"]
+    )
+    url = reverse("arc_letter", args=[req.pk, decision.pk])
+
+    def text_for(user):
+        client.force_login(user)
+        r = client.get(url)
+        assert r.status_code == 200
+        return pdf_text(b"".join(r.streaming_content) if r.streaming else r.content)
+
+    for who in ("reviewer", "neighbor_reviewer", "manager"):
+        text = text_for(w[who])
+        assert "Distant Avenue" not in text, who
+        assert w["lot"].street_address in text, who
+    assert services.is_recused(w["neighbor_reviewer"], req)
+    for who in ("owner", "board"):
+        assert "77 Distant Avenue" in text_for(w[who]), who

@@ -1,0 +1,17 @@
+# 0.58.0 security review findings fixed before the release (BUG-002, SEC-001, SEC-002) and the owner's collection case layout request. IDs are assigned by the integrator. `match` runs over "<stage>:<check>".
+- feature: "House-style letters and statements render at every Paper mail recipient window position the settings allow (left 0.25-4.50 in, top 0.50-5.00 in, single and double window); the address block narrows to stay on the page and a position outside the layout is clamped with a warning, never an error (BUG-002)"
+  since: "0.58"
+  docs: docs/claude/comms.md
+  match: ["^unit:core/tests/test_pdf_house_style\\.py::test_(every_window_position_paper_mail_allows|a_window_outside_the_layout)"]
+- feature: "A violation notice is addressed to the owners of record when it was sent; a former owner downloading their era's notice again never sees the buyers' names or mailing address (SEC-001)"
+  since: "0.58"
+  docs: docs/claude/comms.md
+  match: ["^unit:compliance/tests/test_violations\\.py::test_a_former_owners_notice_never_names"]
+- feature: "An ARC decision letter prints the home's address; the applicant's own mailing address only for the applicant and the board (not recused), never for ARC reviewers, recused neighbors or the manager (SEC-002)"
+  since: "0.58"
+  docs: docs/claude/comms.md
+  match: ["^unit:arc/tests/test_arc\\.py::test_decision_letter_mailing_address_only"]
+- feature: "Collection case page: history rows with the title full width and date and actor below; each letter's title, meta line and buttons stacked (scoped classes case-history and case-letters)"
+  since: "0.58"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:ledger/tests/test_notice_email\\.py::test_case_page_history_and_letters"]

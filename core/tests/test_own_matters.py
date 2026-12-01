@@ -468,11 +468,11 @@ def test_people_on_own_account_change_only_through_another_board_member(client, 
     client.force_login(w["bm"])
     page = _page(client, reverse("lot_detail", args=[w["lot"].pk]))
     assert BADGE not in page and NOTE in page
-    assert reverse("lot_transfer", args=[w["lot"].pk]) not in page
+    assert reverse("lot_transfer_sale", args=[w["lot"].pk]) not in page
     assert reverse("lot_account_contact_add", args=[account.pk]) not in page
     client.force_login(w["board2"])
     page = _page(client, reverse("lot_detail", args=[w["lot"].pk]))
-    assert BADGE in page and reverse("lot_transfer", args=[w["lot"].pk]) in page
+    assert BADGE in page and reverse("lot_transfer_sale", args=[w["lot"].pk]) in page
     community.add_account_contact(
         account, person=tenant, kind=ContactKind.TENANT, actor=w["board2"]
     )

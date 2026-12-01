@@ -1838,8 +1838,8 @@ def register_pdf(batch: DisbursementBatch, *, actor, request=None) -> bytes:
     rows = register_rows(batch)
     state = batch_state(batch)
     paras = [
+        *pdf.letterhead(CommunityProfile.get().legal_name),
         ("title", "Check register / check requests"),
-        ("normal", pdf.plain(CommunityProfile.get().legal_name or "")),
         ("normal", f"**{pdf.plain(batch.title)}** · total {format_cents(batch.total_cents)}"),
         (
             "small",

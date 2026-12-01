@@ -155,13 +155,15 @@ def record_imported_contact(
     *,
     phone: str = "",
     mailing: dict | None = None,
+    via: str = "register_import",
     actor,
     request: HttpRequest | None = None,
 ) -> None:
-    """Contact details from the register import (D54) for a person the import
-    has just recorded: a phone on their Phone list, and a mailing address for
-    post when the register gives one. Never overwrites a choice the person
-    made: a mailing address is set only while they have none."""
+    """Contact details from the register import (D54), or from Transfer to
+    new owner (``via="transfer"``), for a person just recorded: a phone on
+    their Phone list, and a mailing address for post when one is given.
+    Never overwrites a choice the person made: a mailing address is set only
+    while they have none."""
     from community.models import ContactProfile
 
     _authorize(actor, "person.manage")
@@ -196,7 +198,10 @@ def record_imported_contact(
                     actor=actor,
                     request=request,
                     target=profile,
-                    metadata={"mailing": "other", "via": "register_import"},
+                    metadata={
+                        "mailing": "other",
+                        "via": "transfer" if via == "transfer" else "register_import",
+                    },
                 )
 
 
@@ -2705,7 +2710,10 @@ def paper_mail_letters(groups: list[dict]) -> list[dict]:
         members = [people[int(p)] for p in g["people"] if int(p) in people]
         if lot is None or not members:
             continue
-        address, _source = postal_address(members[0], lot)
+        if g.get("address"):
+            address = str(g["address"])  # a forwarding address kept with the letter
+        else:
+            address, _source = postal_address(members[0], lot)
         names = [p.display_name for p in members]
         out.append(
             {
@@ -2859,3 +2867,33 @@ def person_and_homes(user) -> tuple[str, list[str]]:
         ids = set(roles.account_lot_ids) | {lot for lot, *_ in roles.former_periods}
         lots = list(Lot.objects.filter(pk__in=ids).order_by("number")) if ids else []
     return (person.display_name if person else "A login"), [lot.label for lot in lots]
+
+
+def lot_letter_recipient(lot: Lot, on: datetime.date | None = None) -> tuple[str, str, list[str]]:
+    """(names, salutation, address lines) for a letter about a home to its
+    owners (the house style's address block, 0.58.0): everyone on the deed,
+    the first owner's postal address (D44), else the home's address.
+
+    ``on``: the owners of record on that day (a letter regenerated later,
+    such as a violation notice, SEC-001), never later owners. When those
+    owners have since left the deed, the home's address is printed rather
+    than anyone's current mailing address (data from after their ownership)."""
+    from community.models import today as _today
+
+    day = on or _today()
+    with system_access("letter recipient"):
+        owners = list(
+            Ownership.objects.active(day)
+            .filter(lot=lot)
+            .select_related("person")
+            .order_by("start_date", "pk")
+        )
+    people = [o.person for o in owners]
+    names = " & ".join(p.display_name for p in people) or "The Owner"
+    salutation = people[0].display_name if people else "Owner"
+    ended = any(o.end_date is not None and o.end_date <= _today() for o in owners)
+    if people and not ended:
+        address = postal_address(people[0], lot)[0]
+    else:
+        address = lot.street_address or ""
+    return names, salutation, [x.strip() for x in address.splitlines() if x.strip()]

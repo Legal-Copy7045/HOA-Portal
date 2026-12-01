@@ -18,9 +18,8 @@
     <ul class="list">{% for row in contributions %}<li><span class="grow"><a href="{% url 'capital_contribution_detail' row.c.pk %}">{{ row.c.transfer_date|date:"M j, Y" }} · account {{ row.c.account.number }}</a> · {{ row.c.amount_cents|cents }} to the {{ row.c.fund }} fund{% if row.c.citation %} ({{ row.c.citation }}){% endif %}</span><span class="small muted">{{ row.words }}</span></li>{% endfor %}</ul>
   </section>{% endif %}
   {% if can_change %}
-    <details class="panel"><summary>Transfer this home</summary><div class="panel-body">
-      <p class="muted small">Ends every current ownership on the transfer date and records the new owners. Previous owners lose access from that date.</p>
-      <form method="post" action="{% url 'lot_transfer' lot.pk %}" data-confirm="Record this transfer? Current owners lose access from the transfer date.">{% csrf_token %}{{ transfer_form }}<div class="form-actions"><button type="submit">Record transfer</button></div></form></div></details>
+    <p class="flow-actions" data-testid="transfer-start"><a class="btn" href="{% url 'lot_transfer_sale' lot.pk %}">{% icon "users" %} Transfer to new owner</a>
+      <span class="small muted">Step by step: the sale, the new owners, then a review. The new owners are invited and the previous owners told.</span></p>
     <section class="card"><h2>Ownership history</h2>
       {% if history %}<ul class="list">{% for o in history %}<li><span class="grow">{{ o.person.display_name }}</span><span class="small muted">{{ o.start_date|date:"M j, Y" }} – {{ o.end_date|date:"M j, Y"|default:"present" }}</span></li>{% endfor %}</ul>{% else %}<p class="muted">No earlier owners recorded.</p>{% endif %}
     </section>

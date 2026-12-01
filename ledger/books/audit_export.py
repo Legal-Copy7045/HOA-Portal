@@ -670,6 +670,7 @@ def _document_index(start, end, docs: list) -> bytes:
 def _summary_pdf(export, s, files, skipped) -> bytes:
     bs = s["balance_sheet"]
     p = [
+        *pdf.letterhead(),
         ("heading", "Financial audit export"),
         ("small", f"{export.label}: {export.starts_on:%B %-d, %Y} to {export.ends_on:%B %-d, %Y}"),
         ("small", s["basis"]),

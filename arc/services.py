@@ -43,6 +43,19 @@ def _person_id(user) -> int | None:
     return None if user is SYSTEM else roles_for(user).person_id
 
 
+def letter_shows_mailing_address(user, req: ArcRequest) -> bool:
+    """Whether this viewer's decision letter may carry the applicant's own
+    mailing address (SEC-002): the applicant, or a board member not recused
+    from the request. ARC reviewers and everyone else get the home's address."""
+    from core import policy
+
+    with system_access("decision letter: applicant"):
+        applicant_user = req.applicant.user_id if req.applicant_id else None
+    if applicant_user and applicant_user == user.pk:
+        return True
+    return policy.roles_for(user).has(policy.BOARD) and not is_recused(user, req)
+
+
 def is_recused(user, req: ArcRequest) -> bool:
     """Applicant, or owner of the request's lot or an affected lot (CLAUDE.md);
     since D65 also anyone whose own matter it is (an account contact of the
@@ -1530,42 +1543,53 @@ def _names_for(user_ids) -> list[str]:
     return [names.get(uid) or "A committee member" for uid in user_ids]
 
 
-def decision_letter(req: ArcRequest, decision: Decision) -> bytes:
+def decision_letter(req: ArcRequest, decision: Decision, *, private_address: bool = False) -> bytes:
+    """The decision letter. The address block is the home's street address;
+    the applicant's own mailing address (D44) only with ``private_address``,
+    for the applicant themselves or the board (SEC-002: never ARC
+    reviewers, who get no owner contact data from their role)."""
     profile = CommunityProfile.get()
     with system_access("decision letter"):
         lot, applicant = req.lot, req.applicant
     outcome = dict(ArcState.choices)[decision.outcome]
-    body = [
-        *pdf.letterhead(profile.legal_name),
-        (
-            "normal",
+    if private_address:
+        from community.services import postal_address
+
+        address, _source = postal_address(applicant, lot)
+    else:
+        address = lot.street_address or ""
+    # House style (0.58.0): the applicant at the envelope window.
+    body = pdf.letter_opening(
+        recipient=[
+            pdf.plain(applicant.display_name),
+            *[pdf.plain(x) for x in (address or "").splitlines() if x.strip()],
+        ],
+        date=timezone.localtime(decision.decided_at).date(),
+        name=profile.legal_name,
+        before_subject=[
             "Architectural Review Committee"
             if not decision.is_appeal
-            else "Board of Directors - appeal decision",
-        ),
-        ("normal", ""),
-        ("normal", timezone.localtime(decision.decided_at).strftime("%B %-d, %Y")),
-        ("normal", ""),
-        ("normal", f"To: {applicant.display_name}"),
-        ("normal", lot.legal_label),
-        ("normal", ""),
-        ("heading", f"Re: {req.title} (request #{req.pk})"),
-        ("normal", ""),
+            else "Board of Directors - appeal decision"
+        ],
+        subject=f"Re: {req.title} (request #{req.pk})",
+        salutation=f"Dear {pdf.plain(applicant.display_name)},",
+    )
+    body += [
+        ("para", f"Home: {pdf.plain(lot.legal_label)}"),
         (
-            "normal",
-            f"Decision: {outcome}"
+            "para",
+            f"Decision: **{outcome}**"
             + (" (deemed approval: the review period expired)" if decision.deemed else ""),
         ),
     ]
     if decision.conditions:
-        body += [("normal", ""), ("normal", "Conditions:"), ("normal", decision.conditions)]
+        body += [("normal", "**Conditions:**"), *pdf.paragraphs(pdf.plain(decision.conditions))]
     if decision.reasons:
-        body += [("normal", ""), ("normal", "Reasons:"), ("normal", decision.reasons)]
+        body += [("normal", "**Reasons:**"), *pdf.paragraphs(pdf.plain(decision.reasons))]
     if decision.outcome == ArcState.APPROVED_PENDING_PERMIT:
         body += [
-            ("normal", ""),
             (
-                "normal",
+                "para",
                 "This approval is conditional. Before any work starts, upload the township "
                 "permit(s) named above on the request in the owner portal; the committee "
                 "checks that they match the approved project and then sends the full approval.",
@@ -1577,17 +1601,15 @@ def decision_letter(req: ArcRequest, decision: Decision) -> bytes:
     if answers:
         # D142: each neighbor's name and the address they acknowledged for,
         # as recorded when they signed.
-        body += [("normal", ""), ("normal", "Neighbor acknowledgements:")]
+        body += [("normal", "**Neighbor acknowledgements:**")]
         body += [("small", answer_line(a)) for a in answers]
+        body.append(("space", ""))
     if decision.agreed_by:
         # Owner 2026-12-01: the letter names the reviewers who agreed.
-        body += [
-            ("normal", ""),
-            ("normal", "Decided by: " + "; ".join(_names_for(decision.agreed_by))),
-        ]
+        body += [("para", "Decided by: " + "; ".join(_names_for(decision.agreed_by)))]
     if decision.at_board_meeting:
-        body += [("normal", f"At the board meeting: {decision.at_board_meeting}")]
-    body += [("normal", ""), ("normal", f"Governing provision: {decision.citation}")]
+        body += [("para", f"At the board meeting: {decision.at_board_meeting}")]
+    body += [("para", f"Governing provision: {decision.citation}")]
     if (
         req.appeal_due_on
         and not decision.is_appeal
@@ -1595,14 +1617,19 @@ def decision_letter(req: ArcRequest, decision: Decision) -> bytes:
     ):
         # The deadline fixed when the decision was made, not today's rule.
         body += [
-            ("normal", ""),
             (
-                "normal",
+                "para",
                 f"You may appeal this decision to the board through the owner portal "
                 f"until {req.appeal_due_on:%B} {req.appeal_due_on.day}, {req.appeal_due_on.year}.",
             ),
         ]
-    body += [("normal", ""), ("small", "Generated by the association's owner portal.")]
+    body += pdf.letter_closing(
+        [
+            "Architectural Review Committee" if not decision.is_appeal else "Board of Directors",
+            profile.legal_name,
+        ]
+    )
+    body += [("gap", ""), ("small", "Generated by the association's owner portal.")]
     return pdf.render(body, title=f"ARC decision {req.pk}")
 
 

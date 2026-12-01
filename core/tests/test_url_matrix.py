@@ -239,6 +239,14 @@ PROTECTED = {
     "lot_list": ("GET", None),
     "lot_detail": ("GET", "lot"),
     "lot_transfer": ("POST", "lot"),
+    # Transfer to new owner (owner 2026-12-01): board only, the guided steps.
+    "lot_transfer_sale": ("GET", "lot"),
+    "lot_transfer_owners": ("POST", "lot"),
+    "lot_transfer_review": ("POST", "lot"),
+    "lot_transfer_done": ("GET", "lot"),
+    "lot_transfer_statement": ("GET", "lot"),
+    # BUG-001 (0.58.0 review): a previous owner's notice waiting for an address.
+    "lot_transfer_forward": ("GET", "lot"),
     "my_items": ("GET", None),
     "settings_hub": ("GET", None),
     # D145: the work sections' overviews (board and staff only).
@@ -1529,6 +1537,8 @@ def _url(name, key, targets):
         kwargs["file_id"] = targets["arc_b_file"]
     elif name == "arc_letter":
         kwargs["decision_id"] = 1
+    elif name == "lot_transfer_forward":
+        kwargs["person_id"] = targets["person"]
     elif name == "violation_action":
         kwargs["action"] = "send_notice"
     elif name == "violation_file":
@@ -1742,7 +1752,7 @@ def test_owner_sees_own_lot_detail(client, world):
     response = client.get(reverse("lot_detail", args=[world["lot_a"].pk]))
     assert response.status_code == 200
     assert b"1 Alpha Way" in response.content
-    assert b"Transfer this home" not in response.content  # board-only controls
+    assert b"Transfer to new owner" not in response.content  # board-only controls
 
 
 @pytest.mark.parametrize(

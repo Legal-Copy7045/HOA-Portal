@@ -1136,20 +1136,26 @@ def _side_tables() -> tuple[frozenset[str], frozenset[str]]:
     return board - both, home - both
 
 
-def page_side(request) -> str | None:
-    """Which side the current page belongs to: "board", "home" or None for a
-    page both modes share (a detail page, My items, the dashboard)."""
-    match = getattr(request, "resolver_match", None)
-    name = getattr(match, "url_name", "") or ""
+def _page_key(name: str, get) -> str:
+    """The side-table key of a page: its url name, with the menu's query
+    ("arc_list?mine=1", "documents?manage=1") when it has one."""
+    if get("manage") == "1":
+        return f"{name}?manage=1"
+    if get("mine") == "1":
+        return f"{name}?mine=1"
+    return name
+
+
+def side_of(name: str, get, path: str, own: bool | None) -> str | None:
+    """The one rule for a page's side (D116, WD-002), shared by page_side (the
+    page being drawn) and switch_target (where a switch lands), so the two
+    can never disagree. ``get`` reads a query parameter; ``own`` is whether
+    the page is the viewer's own matter (core.conflicts.page_context), None
+    when the view did not say."""
     if not name:
         return None
-    query = request.GET
-    key = name
-    if query.get("manage") == "1":
-        key = f"{name}?manage=1"
-    elif query.get("mine") == "1":
-        key = f"{name}?mine=1"
     board, home = _side_tables()
+    key = _page_key(name, get)
     if key in board:
         return BOARD_MODE
     if key in home:
@@ -1159,15 +1165,23 @@ def page_side(request) -> str | None:
     # (WD-002), unless it is the viewer's own matter. Under entries of both
     # sides (an ARC request under Architectural review and My ARC requests):
     # the viewer's own matter is the homeowner's page, someone else's matter
-    # is opened acting for the association. The view tells which through
-    # core.conflicts.page_context; without it the remembered mode applies.
-    own = getattr(getattr(request, "user", None), "_page_own_matter", None)
-    under = BOARD_MODE if name in BOARD_ONLY_PAGES else _hangs_under(request.path)
+    # is opened acting for the association. Without the view's word the
+    # remembered mode applies.
+    under = BOARD_MODE if name in BOARD_ONLY_PAGES else _hangs_under(path)
     if own is True and under:
         return HOME_MODE
     if under == BOARD_MODE or (under == "both" and own is False):
         return BOARD_MODE
     return None
+
+
+def page_side(request) -> str | None:
+    """Which side the current page belongs to: "board", "home" or None for a
+    page both modes share (a detail page, My items, the dashboard)."""
+    match = getattr(request, "resolver_match", None)
+    name = getattr(match, "url_name", "") or ""
+    own = getattr(getattr(request, "user", None), "_page_own_matter", None)
+    return side_of(name, request.GET.get, request.path, own)
 
 
 # Detail pages under these list pages stay neutral: a vote, an election or a
@@ -1313,10 +1327,19 @@ def _cross_side(request, mode: str, label: str) -> dict:
     return out
 
 
-def switch_target(request, mode: str, next_url: str) -> str:
-    """Where a switch to ``mode`` lands: the equivalent page on the new side
-    when there is one, the page itself when both modes share it, otherwise the
-    dashboard."""
+def switch_target(request, mode: str, next_url: str, drawn_side: str = "") -> str:
+    """Where a switch to ``mode`` lands: the page itself when it would be drawn
+    in ``mode`` (or both modes share it), else the equivalent page on the new
+    side, else that side's dashboard (owner 2026-12-01: the switch "won't
+    toggle back" when it lands on a page that pulls it back to its own side).
+
+    The side comes from side_of, page_side's own rule. Whether a detail page
+    is the viewer's own matter is known only to its view, so the switch form
+    sends the side the page was drawn with (``drawn_side``, page_side's answer
+    when it was drawn); it is used only when side_of allows it, and without it
+    a page whose side depends on that is left for the dashboard."""
+    from urllib.parse import parse_qs
+
     from django.urls import Resolver404, resolve
     from django.utils.http import url_has_allowed_host_and_scheme
 
@@ -1331,16 +1354,22 @@ def switch_target(request, mode: str, next_url: str) -> str:
     except Resolver404:
         return home_url
     name = match.url_name or ""
-    from urllib.parse import parse_qs
-
     params = parse_qs(query)
-    key = name
-    if params.get("manage") == ["1"]:
-        key = f"{name}?manage=1"
-    elif params.get("mine") == ["1"]:
-        key = f"{name}?mine=1"
-    board, home = _side_tables()
-    side = BOARD_MODE if key in board else HOME_MODE if key in home else None
+
+    def get(key):
+        values = params.get(key)
+        return values[-1] if values else None
+
+    possible = {side_of(name, get, path, own) for own in (True, False, None)}
+    drawn = {BOARD_MODE: BOARD_MODE, HOME_MODE: HOME_MODE, "neutral": None}.get(drawn_side, "")
+    if drawn != "" and drawn in possible:
+        side = drawn
+    elif len(possible) == 1:
+        side = possible.pop()
+    else:
+        side = "unknown"  # decided by the view; leave unless it cannot pull back
+        if possible <= {mode, None}:
+            side = None
     if side is None or side == mode:
         return next_url
     equivalent = EQUIVALENT_PAGES.get(name, {}).get(mode)
@@ -1440,6 +1469,9 @@ def build(request) -> dict:
             "home_count": stats[HOME_MODE]["n"],
             "board_count": stats[BOARD_MODE]["n"],
             "next": request.get_full_path(),
+            # The side this page is drawn with (page_side), sent with the
+            # switch so switch_target knows a view-decided side (own matters).
+            "page_side": page_side(request) or "neutral",
             # The other side's waiting items (D116): the chip's count, the
             # urgent badge and the notice under the page header.
             "other_count": cross["count"],

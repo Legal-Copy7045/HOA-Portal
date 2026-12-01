@@ -252,9 +252,10 @@ def batch_pdf(mailing: Mailing, *, duplex: bool, first_only: bool = False) -> tu
         ),
         (
             "note",
-            "Fold each statement into a #10 envelope with its envelope or label from Paper mail "
-            "(the address is on each statement too), mail them, then mark this batch as mailed "
-            "on Paper mail. This cover list stays with the association; do not mail it.",
+            "Fold each statement in thirds into a #10 window envelope (the address sits where "
+            "Paper mail's window settings put it), or use its envelope or label from Paper mail; "
+            "mail them, then mark this batch as mailed on Paper mail. This cover list stays "
+            "with the association; do not mail it.",
         ),
         ("gap", ""),
         ("rowhead", _COVER.format("#", "Home", "Owners", "Amount due")),

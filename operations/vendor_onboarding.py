@@ -2038,6 +2038,7 @@ def vendor_file_pdf(vendor, *, actor, request=None) -> bytes:
         else "-"
     )
     lines = [
+        *pdf.letterhead(),
         ("heading", f"Vendor file: {vendor.name}"),
         (
             "small",

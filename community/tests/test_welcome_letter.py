@@ -49,7 +49,8 @@ def _set_rule(key, value):
 
 def test_the_default_wording_is_used_until_the_board_saves_one():
     subject, body, row = welcome_letter.current()
-    assert row is None and "{association}" in subject and "{dues}" in body
+    assert row is None and subject == "Welcome to the neighborhood!"
+    assert "{association}" in body and "{dues}" in body and "{salutation}" in body
 
 
 def test_each_save_is_a_new_version_and_audited(board):
@@ -119,7 +120,10 @@ def test_the_board_previews_a_sample_pdf(client, board):
     assert response.status_code == 200 and response["Content-Type"] == "application/pdf"
     assert "inline" in response["Content-Disposition"]
     text = pdf_text(response.content)
-    assert "Pat & Sam Example" in text and "sign-up code" in text
+    # Just the letter page (owner 2026-12-01): the sign-up code and payments
+    # are on the printed invitation's second page.
+    assert "Pat & Sam Example" in text and "Welcome to the neighborhood!" in text
+    assert "sign-up code" not in text and "Sincerely," in text
 
 
 def test_an_owner_cannot_open_the_preview(client):
@@ -234,3 +238,16 @@ def test_the_after_sale_setting_is_in_the_wizard():
     assert spec.default == "false"
     groups = {g for step in setup.STEPS for g in getattr(step, "groups", ())}
     assert spec.group in groups
+
+
+def test_the_default_wording_is_short_and_warm_with_the_assessment(board):
+    person, lot = _owner("Warm Owner", "")
+    subject, paras = welcome_letter.rendered(person, lot)
+    assert subject == "Welcome to the neighborhood!"
+    assert paras[0] == "Dear Warm Owner,"
+    text = " ".join(paras)
+    assert f"welcome home to {lot.street_address}!" in text and "due on day" in text
+    assert "{" not in text and "portal_address" not in welcome_letter.DEFAULT_BODY
+    # A board's own saved wording is kept; only the default changed.
+    welcome_letter.save(subject="Ours", body="Our own words.", actor=board)
+    assert welcome_letter.rendered(person, lot) == ("Ours", ["Our own words."])

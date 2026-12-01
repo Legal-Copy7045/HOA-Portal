@@ -1,0 +1,1342 @@
+"""Transfer to new owner (owner request 2026-12-01): one guided flow that
+records the sale and gets the buyers into the portal.
+
+Three steps kept in the board member's session (plain values, nothing
+recorded until Confirm): the sale details, the new owners (people already
+in the portal or new people), and a review in plain words. Confirm records
+everything in one transaction through the existing services
+(``record_person``, ``record_imported_contact``, ``transfer_lot``, so the
+transfer rules, the capital contribution, the end of the sellers' access and
+of their automatic payments are unchanged), then, after the commit:
+
+* each new owner with no login gets an invitation (``accounts.rollout.
+  send_capped`` under the daily cap; those over it wait for tomorrow in the
+  job queue), or, with no email, a printed letter the board prints from the
+  finish page (feature ``paper_invitations``), or nothing, and My items says
+  so; a new owner who already has a login gets the welcome letter by email;
+* each previous owner who is leaving gets a short notice: by email when they
+  chose email for official notices (D44), otherwise a letter prepared in
+  Paper mail (one mailing for the home, grouped by postal address).
+
+Board only (``ownership.manage``), never on one's own home (D65, the same
+refusal as the transfer itself). Audit: one event per step outcome, ids and
+counts only, never a name, address or email.
+"""
+
+from __future__ import annotations
+
+import datetime
+import logging
+
+from django.conf import settings
+from django.db import transaction
+from django.urls import reverse
+from django.utils import timezone
+
+from audit.services import record_event
+from community import services
+from community.models import Account, Lot, Ownership, Person, today
+from core.policy import can, require
+from core.scoping import system_access
+
+logger = logging.getLogger(__name__)
+
+SESSION_PREFIX = "transfer_flow:"
+DONE_PREFIX = "transfer_flow_done:"
+# Invitations held back by the daily cap try again each day for this long.
+QUEUE_DAYS = 7
+# My items look back this far for new owners who could not be invited.
+ITEMS_DAYS = 60
+
+# How a new owner hears about the portal.
+HOW_BUYER = {
+    "email": "Invitation email to {email}",
+    "queued": "Invitation email to {email}, tomorrow: today's limit of invitation emails "
+    "is reached",
+    "letter": "No email: a printed invitation letter with the welcome letter, to print on "
+    "the next page",
+    "none": "No email and printed invitations are off: no invitation can be sent. Add their "
+    "email to their record (or switch on printed invitations), then invite them from Roll-out",
+    "login": "Already has a login: the welcome letter is emailed to them",
+    "login_off": "Has a login that is switched off: nothing is sent",
+    "not_invited": "Not invited now (you can invite them later from Roll-out)",
+    "skipped": "Not invited: their email already belongs to another login, or they were "
+    "invited already",
+    "welcome_failed": "The welcome letter email could not be sent; it is on their Welcome page",
+}
+# How a previous owner is told.
+HOW_SELLER = {
+    "email": "By email: they chose email for official notices",
+    "paper": "By post: a letter is prepared in Paper mail for you to print and mail (they "
+    "chose post, or haven't chosen)",
+    "not_told": "Not told (you unticked it)",
+    "email_failed": "The email could not be sent; tell them another way",
+    "no_address": "No letter: no forwarding address, and the notice never goes to the home "
+    "they sold. Add their forwarding address from My items to send it, or tell them another "
+    "way",
+    "no_letter": "No letter: Paper mail could not prepare it; tell them another way",
+}
+FORWARD_MAX_LINES, FORWARD_MAX_LINE = 5, 80
+
+
+class AlreadyConfirmed(Exception):
+    """This Confirm was already recorded (a double post, BUG-005)."""
+
+
+class TransferFlowError(ValueError):
+    """Safe to show to the board."""
+
+
+# --- The draft in the session -----------------------------------------------------
+
+
+def draft(request, lot) -> dict:
+    data = request.session.get(SESSION_PREFIX + str(lot.pk)) or {}
+    data.setdefault("sale", None)
+    data.setdefault("existing", [])
+    data.setdefault("new", [])
+    return data
+
+
+def save_draft(request, lot, data: dict) -> None:
+    request.session[SESSION_PREFIX + str(lot.pk)] = data
+
+
+def clear(request, lot) -> None:
+    request.session.pop(SESSION_PREFIX + str(lot.pk), None)
+
+
+def guard(actor, lot, request=None) -> None:
+    """Board only, never one's own home (raises PermissionDenied or
+    CommunityError, audited like the transfer itself)."""
+    require(actor, "ownership.manage")
+    services._refuse_own_account(actor, lot, "transfer", request)
+
+
+def audit_step(action: str, *, actor, lot, request, metadata: dict) -> None:
+    record_event(
+        f"transfer_flow.{action}",
+        actor=actor,
+        request=request,
+        target=lot,
+        metadata={"lot_id": lot.pk, **metadata},
+    )
+
+
+def email_taken(email: str, data: dict) -> bool:
+    """A new person's email that someone in the portal (or another new
+    person in this draft) already has: pick them from the list instead."""
+    email = (email or "").strip().lower()
+    if not email:
+        return False
+    if any((n.get("email") or "").lower() == email for n in data["new"]):
+        return True
+    from accounts.models import User
+
+    with system_access("transfer: email already on a record"):
+        return (
+            Person.objects.filter(email__iexact=email).exists()
+            or User.objects.filter(email__iexact=email).exists()
+        )
+
+
+def new_token() -> str:
+    import secrets
+
+    return secrets.token_urlsafe(18)
+
+
+def token_ref(token: str) -> str:
+    """A keyed reference to a one-time Confirm token (BUG-005): stored with
+    the confirmed event so a second post of the same token is recognised."""
+    import hashlib
+
+    try:
+        from audit.services import hash_identifier
+
+        return hash_identifier(f"transfer-confirm:{token}")[:32]
+    except Exception:  # no audit key configured (tests of other parts)
+        return hashlib.sha256(f"transfer-confirm:{token}".encode()).hexdigest()[:32]
+
+
+def agent_reference(email: str) -> tuple[str, str]:
+    """(domain, keyed hash) of the closing agent's address for the audit
+    (EXP-001): enough to check later where a copy went, never the address."""
+    email = (email or "").strip().lower()
+    if not email:
+        return "", ""
+    domain = email.rsplit("@", 1)[-1][:120]
+    try:
+        from audit.services import hash_identifier
+
+        ref = hash_identifier(f"email:{email}")
+    except Exception:
+        ref = ""
+    return domain, ref
+
+
+# --- Forwarding addresses for the previous owners' letter (BUG-001) ----------------
+
+_SUFFIXES = {
+    "street": "st",
+    "avenue": "ave",
+    "road": "rd",
+    "lane": "ln",
+    "court": "ct",
+    "drive": "dr",
+    "circle": "cir",
+    "place": "pl",
+    "boulevard": "blvd",
+    "terrace": "ter",
+    "way": "way",
+    "trail": "trl",
+}
+
+
+def _street_key(line: str) -> str:
+    import re
+
+    words = re.sub(r"[^0-9a-z ]+", " ", (line or "").casefold()).split()
+    return " ".join(_SUFFIXES.get(w, w) for w in words)
+
+
+def is_sold_home(address: str, lot) -> bool:
+    """Whether a postal address is the sold home's street address (its first
+    line, or any line, matching the home's street ignoring case,
+    punctuation and the usual abbreviations)."""
+    home = _street_key((lot.street_address or "").splitlines()[0] if lot.street_address else "")
+    if not home:
+        return False
+    return any(_street_key(line) == home for line in (address or "").splitlines() if line.strip())
+
+
+def clean_forwarding(text: str) -> tuple[str, str]:
+    """(address, problem): a typed forwarding address as letter lines, or a
+    problem to show. Empty is allowed (no letter)."""
+    lines = [" ".join(x.split()) for x in (text or "").splitlines() if x.strip()]
+    if not lines:
+        return "", ""
+    if len(lines) < 2:
+        return "", "A forwarding address needs at least the street and the town lines."
+    if len(lines) > FORWARD_MAX_LINES or any(len(x) > FORWARD_MAX_LINE for x in lines):
+        return "", (
+            f"A forwarding address is at most {FORWARD_MAX_LINES} lines of "
+            f"{FORWARD_MAX_LINE} characters."
+        )
+    return "\n".join(lines), ""
+
+
+def forwarding_prefill(person, lot) -> str:
+    """Their own mailing address when it is not the sold home (structured, or
+    one typed before D44); otherwise empty."""
+    address, source = services.postal_address(person, lot)
+    if source in ("structured", "old") and address.strip() and not is_sold_home(address, lot):
+        return address.strip()
+    return ""
+
+
+# --- Who gets what ----------------------------------------------------------------
+
+
+def _date(data: dict) -> datetime.date:
+    return datetime.date.fromisoformat(data["sale"]["transfer_date"])
+
+
+def _paper_on() -> bool:
+    from core import features
+
+    return features.enabled("paper_invitations")
+
+
+def _bouncing(person) -> bool:
+    if not person.email:
+        return False
+    from comms import bounces
+
+    return bool(bounces.bouncing(person))
+
+
+def buyer_how(person: Person | None, email: str = "") -> str:
+    """How a new owner hears about the portal (before the daily cap)."""
+    if person is not None and person.user_id:
+        return "login" if person.user.is_active else "login_off"
+    email = person.email if person is not None else email
+    usable = bool(email) and not (person is not None and _bouncing(person))
+    if usable:
+        return "email"
+    return "letter" if _paper_on() else "none"
+
+
+def seller_how(person: Person) -> tuple[str, list[str]]:
+    """("email", addresses) for a previous owner who chose email notices
+    (D44, as the notice emails decide), else ("paper", [])."""
+    from community.models import ContactProfile
+
+    with system_access("transfer: how the previous owner is told"):
+        consent = ContactProfile.objects.filter(
+            person=person, electronic_notice_consent=True
+        ).exists()
+    address = person.user.email if person.user_id else person.email
+    if consent and address:
+        extra = [e for e in services.notice_emails(person) if e != address]
+        return "email", [address, *extra]
+    return "paper", []
+
+
+def _current(lot, on) -> list[Ownership]:
+    with system_access("transfer: current owners"):
+        return list(
+            Ownership.objects.filter(lot=lot)
+            .active(on)
+            .select_related("person", "person__user")
+            .order_by("start_date", "pk")
+        )
+
+
+def _existing(ids) -> list[Person]:
+    with system_access("transfer: chosen people"):
+        found = {p.pk: p for p in Person.objects.filter(pk__in=ids).select_related("user")}
+    return [found[i] for i in ids if i in found]
+
+
+def plan(lot, data: dict) -> dict:
+    """The review: who loses access and is told how, who is invited and how.
+    Nothing is recorded."""
+    from accounts import rollout
+    from community import welcome_letter
+
+    on = _date(data)
+    current = _current(lot, on)
+    chosen = _existing(data["existing"])
+    current_ids = {o.person_id for o in current}
+    continuing = [p for p in chosen if p.pk in current_ids]
+    buyers = [
+        {"name": p.display_name, "person": p, "email": p.email, "how": buyer_how(p)}
+        for p in chosen
+        if p.pk not in current_ids
+    ]
+    buyers += [
+        {"name": n["name"], "person": None, "email": n["email"], "how": buyer_how(None, n["email"])}
+        for n in data["new"]
+    ]
+    left = rollout.remaining_today()
+    for row in buyers:
+        if row["how"] == "email":
+            if left <= 0:
+                row["how"] = "queued"
+            left -= 1
+        row["text"] = HOW_BUYER[row["how"]].format(email=row["email"])
+    sellers = []
+    seen = set()
+    for o in current:
+        if o.person_id in seen or o.person_id in {p.pk for p in continuing}:
+            continue
+        seen.add(o.person_id)
+        how, _addresses = seller_how(o.person)
+        sellers.append(
+            {
+                "name": o.person.display_name,
+                "person": o.person,
+                "how": how,
+                "text": HOW_SELLER[how],
+                "has_login": bool(o.person.user_id),
+                "forwarding": forwarding_prefill(o.person, lot) if how == "paper" else "",
+            }
+        )
+    from ledger.services import capital_contribution_terms
+
+    terms = capital_contribution_terms()
+    contribution = data["sale"].get("contribution") or {}
+    return {
+        "date": on,
+        "future": on > today(),
+        "sale": not continuing,
+        "kind": data["sale"].get("kind") or "sale",
+        "sellers": sellers,
+        "continuing": continuing,
+        "buyers": buyers,
+        "terms": terms if not continuing else None,
+        "method": contribution.get("method") or "",
+        "check_reference": contribution.get("check_reference") or "",
+        "welcome_rule": welcome_letter.after_sale_enabled(),
+        "cap": rollout.daily_cap(),
+        "remaining": rollout.remaining_today(),
+        "paper_on": _paper_on(),
+        "agent_name": data["sale"].get("agent_name") or "",
+        "agent_email": data["sale"].get("agent_email") or "",
+        "as_of": min(on, today()),
+    }
+
+
+# --- Confirm ----------------------------------------------------------------------
+
+
+def _create_new(n: dict, *, actor, request) -> Person:
+    person = services.record_person(
+        display_name=n["name"], email=n["email"], actor=actor, request=request
+    )
+    mailing = None
+    if n.get("street"):
+        street = n["street"] + (f", {n['unit']}" if n.get("unit") else "")
+        mailing = {"street": street, "city": n["city"], "state": n["state"], "zip": n["zip"]}
+    if n.get("phone") or mailing:
+        services.record_imported_contact(
+            person,
+            phone=n.get("phone") or "",
+            mailing=mailing,
+            via="transfer",
+            actor=actor,
+            request=request,
+        )
+    return person
+
+
+def complete(
+    lot,
+    data: dict,
+    *,
+    invite: bool,
+    tell: bool,
+    agent_copy: bool = False,
+    actor,
+    request=None,
+    token: str = "",
+    forwarding: dict | None = None,
+) -> dict:
+    """Record the transfer (one transaction), then invite the new owners and
+    tell the previous ones. Returns the finish page's summary (ids only).
+
+    ``token``: the review page's one-time Confirm token (BUG-005). The lot's
+    row is locked for the transfer and the token is consumed with it, so a
+    double post records the sale once (the second raises
+    ``AlreadyConfirmed``). ``forwarding``: {person id: forwarding address}
+    for previous owners told by post (BUG-001)."""
+    guard(actor, lot, request)
+    if not data.get("sale"):
+        raise TransferFlowError("Start with the sale details.")
+    if not data["existing"] and not data["new"]:
+        raise TransferFlowError("Add at least one new owner.")
+    if data.get("token") and token != data["token"]:
+        raise TransferFlowError("This review is out of date: check it and confirm again.")
+    sale = data["sale"]
+    on = _date(data)
+    ref = token_ref(token) if token else ""
+    with transaction.atomic():
+        from audit.models import AuditEvent
+
+        with system_access("transfer: lock the home"):
+            Lot.objects.select_for_update().filter(pk=lot.pk).first()
+        if (
+            ref
+            and AuditEvent.objects.filter(
+                action="transfer_flow.confirmed", metadata__confirm_ref=ref
+            ).exists()
+        ):
+            raise AlreadyConfirmed()
+        current = _current(lot, on)
+        seen = data.get("owners_seen")
+        if seen is not None and sorted({o.person_id for o in current}) != sorted(seen):
+            raise TransferFlowError(
+                "The owners of this home changed since you opened the review: check it again."
+            )
+        if any(_email_on_record(n.get("email")) for n in data["new"]):
+            raise TransferFlowError(
+                "Someone in the portal now has a new owner's email: go back and choose them "
+                "from the list instead."
+            )
+        new_people = [_create_new(n, actor=actor, request=request) for n in data["new"]]
+        owners = _existing(data["existing"]) + new_people
+        if len(owners) != len(data["existing"]) + len(new_people):
+            raise TransferFlowError("Someone you chose is no longer in the portal: go back.")
+        created = services.transfer_lot(
+            lot,
+            new_owners=owners,
+            transfer_date=on,
+            ownership_type=sale.get("ownership_type") or None,
+            contribution=sale.get("contribution"),
+            actor=actor,
+            request=request,
+        )
+        owner_ids = {p.pk for p in owners}
+        continuing = {o.person_id for o in current} & owner_ids
+        account_id = created[0].account_id if created else None
+        audit_step(
+            "confirmed",
+            actor=actor,
+            lot=lot,
+            request=request,
+            metadata={
+                "transfer_date": on.isoformat(),
+                "kind": sale.get("kind") or "sale",
+                "new_people": len(new_people),
+                "buyer_ids": ",".join(str(p.pk) for p in owners if p.pk not in continuing),
+                "seller_count": len({o.person_id for o in current} - owner_ids),
+                "invite": bool(invite),
+                "tell": bool(tell),
+                "confirm_ref": ref,
+            },
+        )
+    # After the commit: mail trouble never undoes the transfer.
+    buyers = [p for p in _existing([p.pk for p in owners]) if p.pk not in continuing]
+    buyer_rows = _invite(lot, buyers, invite=invite, actor=actor, request=request)
+    leaving = []
+    seller_account_id = None
+    for o in current:
+        if o.person_id not in owner_ids and o.person not in leaving:
+            leaving.append(o.person)
+            seller_account_id = seller_account_id or o.account_id
+    if continuing:
+        # The household carries on (BUG-003): the account is the remaining
+        # owners' live account, never the leaving owner's settlement.
+        seller_account_id = None
+    as_of = min(on, today())
+    agent = {
+        "name": sale.get("agent_name") or "",
+        "email": sale.get("agent_email") or "",
+        "copy": bool(agent_copy and sale.get("agent_email")),
+    }
+    seller_rows, mailing_id = _tell(
+        lot,
+        leaving,
+        on,
+        seller_account_id,
+        tell=tell,
+        agent=agent,
+        actor=actor,
+        request=request,
+        continuing=bool(continuing),
+        forwarding=forwarding or {},
+    )
+    agent_sent = agent["copy"] and tell and bool(leaving)
+    return {
+        "lot_id": lot.pk,
+        "transfer_date": on.isoformat(),
+        "as_of": as_of.isoformat(),
+        "account_id": account_id,
+        "seller_account_id": seller_account_id if leaving else None,
+        "continuing": bool(continuing),
+        "buyers": buyer_rows,
+        "sellers": seller_rows,
+        "mailing_id": mailing_id,
+        "agent_copy": agent_sent,
+        # Shown on the finish page only (kept in the session, never audited).
+        "agent_email": agent["email"] if agent_sent else "",
+        "confirm_ref": ref,
+    }
+
+
+def _email_on_record(email) -> bool:
+    email = (email or "").strip()
+    if not email:
+        return False
+    from accounts.models import User
+
+    with system_access("transfer: email already on a record"):
+        return (
+            Person.objects.filter(email__iexact=email).exists()
+            or User.objects.filter(email__iexact=email).exists()
+        )
+
+
+def _invite(lot, buyers, *, invite: bool, actor, request) -> list[dict]:
+    from accounts import rollout
+    from community import welcome_letter
+
+    rows = {p.pk: {"person_id": p.pk, "how": "not_invited"} for p in buyers}
+    if invite:
+        to_email = []
+        for p in buyers:
+            how = buyer_how(p)
+            rows[p.pk]["how"] = how
+            if how == "email":
+                to_email.append(p)
+            elif how == "login" and not welcome_letter.after_sale_enabled():
+                # With welcome.after_sale on, recording the ownership sent it.
+                try:
+                    if not welcome_letter.send_after_sale(p, lot, always=True):
+                        rows[p.pk]["how"] = "welcome_failed"
+                except Exception as exc:  # mail trouble never undoes the sale
+                    logger.warning(
+                        "transfer.welcome_failed", extra={"exc_type": type(exc).__name__}
+                    )
+                    rows[p.pk]["how"] = "welcome_failed"
+        if to_email:
+            result = rollout.send_capped(to_email, actor=actor, request=request)
+            for pid in result.capped_ids:
+                rows[pid]["how"] = "queued"
+            for pid in result.skipped_ids:
+                rows[pid]["how"] = "skipped"
+            if result.capped_ids:
+                _queue(lot.pk, result.capped_ids, actor.pk, attempt=1)
+    out = list(rows.values())
+    by_how: dict[str, list[str]] = {}
+    for row in out:
+        by_how.setdefault(row["how"], []).append(str(row["person_id"]))
+    audit_step(
+        "invitations",
+        actor=actor,
+        lot=lot,
+        request=request,
+        metadata={"invite": bool(invite), **{k: ",".join(v) for k, v in sorted(by_how.items())}},
+    )
+    return out
+
+
+# --- The previous owners: notice, settlement statement, copies ---------------------
+
+
+def settlement(lot, account_id: int | None, on: datetime.date):
+    """(account, statement) of the sellers' ownership account from its
+    opening through the transfer date (inclusive); (None, None) without one."""
+    from ledger.services import period_statement
+
+    if account_id is None:
+        return None, None
+    with system_access("transfer: the sellers' settlement"):
+        account = Account.objects.filter(pk=account_id, lot_id=lot.pk).first()
+        if account is None:
+            return None, None
+        statement = period_statement(
+            lot.pk, account.opened_on, on + datetime.timedelta(days=1), account=account.pk
+        )
+    return account, statement
+
+
+def _contribution_note(account) -> str:
+    """The capital contribution on this sale for the settlement statement:
+    it is the buyer's, so it is a note, never a line on the seller's account."""
+    from core.money import format_cents
+    from ledger.models import CapitalContribution
+
+    with system_access("transfer: contribution note"):
+        c = CapitalContribution.objects.filter(seller_account=account).order_by("-id").first()
+    if c is None:
+        return ""
+    how = {
+        "charge": "charged to the buyer's new account",
+        "closing": "collected at closing by the title company"
+        + (f" (check {c.check_reference})" if c.check_reference else ""),
+        "exempt": "exemption requested; nothing is charged unless the board declines it",
+    }.get(c.method, "")
+    return (
+        f"Capital contribution on this sale: {format_cents(c.amount_cents)}, paid by the "
+        f"buyer, {how}. It is not part of this account."
+    )
+
+
+def settlement_pdf(lot, account, statement, on, names: str, *, transfer_on=None) -> bytes:
+    """The sellers' settlement statement (house-style account statement
+    through ``on``, the capital contribution noted). For a future transfer
+    ``on`` is today and ``transfer_on`` the transfer date: the note says that
+    charges posted before it are still theirs (BUG-004)."""
+    from ledger.letters import period_statement_pdf
+
+    note = _contribution_note(account)
+    later = later_charges_sentence(on, transfer_on)
+    return period_statement_pdf(
+        name=names,
+        lot=lot,
+        account_number=account.number,
+        start=account.opened_on,
+        end=on,
+        statement=statement,
+        totals=True,
+        note=" ".join(x for x in (later, note) if x),
+    )
+
+
+def later_charges_sentence(as_of, transfer_on) -> str:
+    """For a transfer dated after today (BUG-004)."""
+    if transfer_on is None or transfer_on <= as_of:
+        return ""
+    return (
+        f"This balance is as of {_long(as_of)}. Charges that post before the transfer date, "
+        f"{_long(transfer_on)} (such as the next assessment), will still be on your account."
+    )
+
+
+def _association() -> str:
+    from community.models import CommunityProfile
+
+    return CommunityProfile.get().legal_name or settings.SITE_NAME
+
+
+def balance_paragraph(
+    balance_cents: int | None, on, *, has_login: bool | None, transfer_on=None
+) -> str:
+    """Their balance as of ``on`` (the transfer date, or today for a future
+    transfer, BUG-004) in plain words: a credit (the board refunds it), an
+    amount still owed (how to pay it) or settled."""
+    text = _balance_words(balance_cents, on, has_login=has_login)
+    later = later_charges_sentence(on, transfer_on)
+    return f"{text} {later}" if text and later else text
+
+
+def _balance_words(balance_cents: int | None, on, *, has_login: bool | None) -> str:
+    from core.money import format_cents
+    from ledger.letters import balance_questions
+
+    if balance_cents is None:
+        return ""
+    if balance_cents < 0:
+        return (
+            f"Your account shows a credit of {format_cents(-balance_cents)} as of "
+            f"{_long(on)}. The board will refund it to you."
+        )
+    if balance_cents > 0:
+        from payments.services import checks_accepted
+
+        # Former owners keep read-only access and cannot pay in the portal, so
+        # by check only while checks are accepted (D161); otherwise the board
+        # arranges it.
+        if checks_accepted():
+            q = balance_questions()
+            where = ", ".join(q["remit_lines"])
+            pay = f"Please pay it by check payable to {q['payable_to']}" + (
+                f", mailed to {where}" if where else ""
+            )
+        else:
+            pay = "Please contact the board to arrange payment"
+        seen = {
+            True: " You can see it in My history when you sign in.",
+            False: "",
+            None: " With a portal login you can also see it in My history.",
+        }[has_login]
+        return (
+            f"Your account shows {format_cents(balance_cents)} still owed as of "
+            f"{_long(on)}. {pay}.{seen}"
+        )
+    return f"Your account is settled: nothing is owed as of {_long(on)}."
+
+
+def notice_paragraphs(
+    lot,
+    on: datetime.date,
+    *,
+    has_login: bool | None,
+    balance_cents: int | None = None,
+    statement: bool = False,
+    continuing: bool = False,
+    as_of: datetime.date | None = None,
+) -> list[str]:
+    """The previous owners' notice, in plain words (``has_login`` None: a
+    letter that may reach either). ``continuing``: only some owners leave and
+    the household carries on (BUG-003): their name comes off the home, the
+    account continues with the remaining owners, and nothing is said about a
+    balance, a refund, autopay or a settlement statement. ``as_of``: the day
+    the balance is stated for (today for a future transfer, BUG-004)."""
+    from ledger.letters import balance_questions
+
+    contact = balance_questions()["contact"] or "the association's management office"
+    if continuing:
+        return _removed_paragraphs(lot, on, has_login=has_login, contact=contact)
+    as_of = as_of or on
+    paras = [
+        f"The association has recorded the transfer of {lot.street_address} to its new "
+        f"owners on {_long(on)}.",
+        f"Your access to this home in the owner portal ends on {_long(on)}.",
+        "Automatic payments for this home have been stopped: nothing more is charged "
+        "automatically.",
+    ]
+    balance = balance_paragraph(balance_cents, as_of, has_login=has_login, transfer_on=on)
+    if balance:
+        paras.append(balance)
+    if statement:
+        through = "the transfer date" if as_of >= on else _long(as_of)
+        paras.append(
+            f"Your settlement statement, your account through {through}, is "
+            + ("attached." if has_login is not None else "enclosed.")
+        )
+    login = (
+        "After that date you can still sign in with your login: the portal then shows My "
+        "history, your statements and requests from your time as an owner (read only), "
+        "where you can download your final statement."
+    )
+    ask = f"For your final statement or any question about your balance, contact {contact}."
+    if has_login is True:
+        paras += [login, f"Questions about your balance: {contact}."]
+    elif has_login is False:
+        paras.append(ask)
+    else:
+        paras += [
+            "If you have a portal login, you can still sign in after that date: the portal "
+            "then shows My history, your statements and requests from your time as an owner "
+            "(read only), where you can download your final statement.",
+            ask,
+        ]
+    paras.append(
+        f"Thank you for being part of {_association()}. We wish you all the best in your new home."
+    )
+    return paras
+
+
+def _removed_paragraphs(lot, on, *, has_login: bool | None, contact: str) -> list[str]:
+    paras = [
+        f"The association has recorded that your name is removed from {lot.street_address} "
+        f"on {_long(on)}. The home stays with its remaining owners.",
+        f"Your access to this home in the owner portal ends on {_long(on)}.",
+        "The home's account continues with the remaining owners, with its balance and any "
+        "automatic payments.",
+    ]
+    if has_login is not False:
+        paras.append(
+            ("If you have a portal login, you" if has_login is None else "You")
+            + " can still sign in after that date: the portal then shows My history, your "
+            "statements and requests from your time as an owner (read only)."
+        )
+    paras.append(f"For any question, contact {contact}.")
+    paras.append(f"Thank you for being part of {_association()}.")
+    return paras
+
+
+def notice_facts(lot, on, seller_account_id, leaving, *, continuing: bool) -> dict:
+    """What the notice says, computed when it is sent: the balance as of
+    today for a future transfer (BUG-004), none when the household carries
+    on (BUG-003)."""
+    as_of = min(on, today())
+    if continuing:
+        return {"as_of": as_of, "balance": None, "pdf": None, "continuing": True}
+    account, statement = settlement(lot, seller_account_id, as_of)
+    balance = statement.balance if statement is not None else None
+    names = services._names([p.display_name for p in leaving])
+    data = (
+        settlement_pdf(lot, account, statement, as_of, names, transfer_on=on)
+        if account is not None
+        else None
+    )
+    return {"as_of": as_of, "balance": balance, "pdf": data, "continuing": False}
+
+
+def _paras(lot, on, facts: dict, *, has_login: bool | None) -> list[str]:
+    return notice_paragraphs(
+        lot,
+        on,
+        has_login=has_login,
+        balance_cents=facts["balance"],
+        statement=facts["pdf"] is not None,
+        continuing=facts["continuing"],
+        as_of=facts["as_of"],
+    )
+
+
+def _tell(
+    lot,
+    leaving,
+    on,
+    seller_account_id,
+    *,
+    tell: bool,
+    agent: dict,
+    actor,
+    request,
+    continuing: bool = False,
+    forwarding: dict | None = None,
+) -> tuple[list[dict], int | None]:
+    rows = []
+    paper = []
+    forwarding = forwarding or {}
+    if not tell or not leaving:
+        rows = [{"person_id": p.pk, "how": "not_told"} for p in leaving]
+        if leaving:
+            _audit_told(lot, rows, None, actor=actor, request=request)
+        return rows, None
+    facts = notice_facts(lot, on, seller_account_id, leaving, continuing=continuing)
+    data, balance = facts["pdf"], facts["balance"]
+    for person in leaving:
+        how, addresses = seller_how(person)
+        if how == "email":
+            try:
+                _send_notice(person, lot, on, addresses, facts=facts)
+            except Exception as exc:  # mail trouble never undoes the sale
+                logger.warning("transfer.notice_failed", extra={"exc_type": type(exc).__name__})
+                how = "email_failed"
+        else:
+            address = (forwarding.get(person.pk) or forwarding.get(str(person.pk)) or "").strip()
+            if address and not is_sold_home(address, lot):
+                paper.append((person, address))
+            else:
+                # Never to the home they sold (BUG-001): no letter, My items.
+                how = "no_address"
+        rows.append({"person_id": person.pk, "how": how})
+    mailing_id = None
+    if paper:
+        mailing_id = _prepare_letters(lot, paper, on, facts=facts, actor=actor, request=request)
+        if mailing_id is None:
+            for row in rows:
+                if row["how"] == "paper":
+                    row["how"] = "no_letter"
+    copy = _paras(lot, on, facts, has_login=None)
+    board = _board_copy(lot, copy, rows)
+    agent_sent = False
+    if agent["copy"]:
+        try:
+            _agent_copy(agent, lot, copy, data)
+            agent_sent = True
+        except Exception as exc:  # mail trouble never undoes the sale
+            logger.warning("transfer.agent_copy_failed", extra={"exc_type": type(exc).__name__})
+    domain, ref = agent_reference(agent["email"]) if agent_sent else ("", "")
+    _audit_told(
+        lot,
+        rows,
+        mailing_id,
+        board_copy=board,
+        agent_copy=agent_sent,
+        # EXP-001: where the agent's copy went, without the address.
+        agent_domain=domain,
+        agent_ref=ref,
+        balance_kind="none"
+        if balance is None
+        else ("credit" if balance < 0 else "owed" if balance > 0 else "settled"),
+        transfer_date=on.isoformat(),
+        seller_account_id=seller_account_id,
+        continuing=bool(continuing),
+        actor=actor,
+        request=request,
+    )
+    return rows, mailing_id
+
+
+def _audit_told(lot, rows, mailing_id, *, actor, request, **extra) -> None:
+    by_how: dict[str, list[str]] = {}
+    for row in rows:
+        by_how.setdefault(row["how"], []).append(str(row["person_id"]))
+    audit_step(
+        "sellers_told",
+        actor=actor,
+        lot=lot,
+        request=request,
+        metadata={
+            "mailing_id": mailing_id,
+            **extra,
+            **{k: ",".join(v) for k, v in sorted(by_how.items())},
+        },
+    )
+
+
+def _long(day: datetime.date) -> str:
+    return f"{day:%B} {day.day}, {day.year}"
+
+
+def _send_notice(person, lot, on, addresses: list[str], *, facts: dict) -> None:
+    from django.core.mail import EmailMessage
+
+    pdf_data = facts["pdf"]
+    paras = _paras(lot, on, facts, has_login=bool(person.user_id))
+    body = "\n\n".join([f"Dear {person.display_name},", *paras, f"-- \n{settings.SITE_NAME}"])
+    message = EmailMessage(
+        subject=f"{settings.SITE_NAME}: your home's transfer is recorded",
+        body=body,
+        to=addresses,
+    )
+    if pdf_data is not None:
+        message.attach("settlement-statement.pdf", pdf_data, "application/pdf")
+    message.send()
+    record_event(
+        "transfer_flow.notice_emailed",
+        target=person,
+        metadata={"person_id": person.pk, "lot_id": lot.pk},
+    )
+
+
+def _board_copy(lot, paras: list[str], rows: list[dict]) -> bool:
+    """A copy to the board as board mail ("[Board] ", digest-aware, D64)."""
+    from comms.notify import mail_board
+
+    told = {
+        "email": sum(1 for r in rows if r["how"] == "email"),
+        "paper": sum(1 for r in rows if r["how"] == "paper"),
+    }
+    head = (
+        f"Copy of the notice to the previous owners of {lot.street_address} "
+        f"({told['email']} by email, {told['paper']} by post from Paper mail). "
+        f"The home's page: {settings.PORTAL_BASE_URL}{reverse('lot_detail', args=[lot.pk])}"
+    )
+    body = "\n\n".join([head, "---", *paras, f"-- \n{settings.SITE_NAME}"])
+    try:
+        mail_board(
+            services.board_emails(),
+            subject=f"Copy: notice to the previous owners of {lot.street_address}",
+            body=body,
+            area="People",
+        )
+    except Exception as exc:  # mail trouble never undoes the sale
+        logger.warning("transfer.board_copy_failed", extra={"exc_type": type(exc).__name__})
+        return False
+    return True
+
+
+def _agent_copy(agent: dict, lot, paras: list[str], pdf_data) -> None:
+    """The closing agent's copy, only when the board ticked it (it shares the
+    sellers' balance with a third party). The address is never recorded."""
+    from django.core.mail import EmailMessage
+
+    greeting = f"Dear {agent['name']}," if agent["name"] else "Hello,"
+    body = "\n\n".join(
+        [
+            greeting,
+            f"For your file: the association has recorded the transfer of "
+            f"{lot.street_address}. This is a copy of the notice sent to the previous "
+            "owners" + (", with their settlement statement attached." if pdf_data else "."),
+            "---",
+            *paras,
+            f"-- \n{settings.SITE_NAME}",
+        ]
+    )
+    message = EmailMessage(
+        subject=f"{settings.SITE_NAME}: transfer of {lot.street_address} recorded",
+        body=body,
+        to=[agent["email"]],
+    )
+    if pdf_data is not None:
+        message.attach("settlement-statement.pdf", pdf_data, "application/pdf")
+    message.send()
+
+
+def _prepare_letters(lot, people, on, *, facts: dict, actor, request) -> int | None:
+    """One Paper mail mailing for this home's previous owners who get post
+    (one letter per forwarding address, ``people`` as (person, address)), to
+    print and mail from Paper mail with the settlement statement (the finish
+    page's download). The address is kept with the letter: never the sold
+    home (BUG-001)."""
+    from comms import papermail
+
+    if not can(actor, "mail.print"):
+        return None
+    groups: dict[tuple, dict] = {}
+    for person, address in people:
+        if not address.strip() or is_sold_home(address, lot):
+            continue
+        key = services._address_key(address)
+        group = groups.setdefault(
+            key,
+            {"lot": lot, "people": [], "names": [], "address": address.strip(), "fixed": True},
+        )
+        group["people"].append(person.pk)
+        group["names"].append(person.display_name)
+    letters = list(groups.values())
+    for g in letters:
+        g["owner_names"] = services._names(g["names"])
+    if not letters:
+        return None
+    body = "\n\n".join(_paras(lot, on, facts, has_login=None))
+    try:
+        mailing = papermail.create_mailing(
+            actor=actor,
+            defaults=papermail.source_defaults(),
+            subject="Your home's transfer is recorded",
+            body=body,
+            lot_id=lot.pk,
+            groups=letters,
+            request=request,
+        )
+    except papermail.PaperMailError:
+        return None
+    return mailing.pk
+
+
+# --- The daily cap: invitations that wait for tomorrow ----------------------------
+
+
+def _tomorrow() -> datetime.datetime:
+    day = timezone.localdate() + datetime.timedelta(days=1)
+    return timezone.make_aware(datetime.datetime.combine(day, datetime.time(0, 10)))
+
+
+def _queue(lot_id: int, person_ids, actor_id: int, *, attempt: int) -> None:
+    from community.tasks import send_queued_transfer_invitations
+
+    ids = [int(x) for x in person_ids]
+
+    def defer():
+        send_queued_transfer_invitations.configure(schedule_at=_tomorrow()).defer(
+            lot_id=lot_id, person_ids=ids, actor_id=actor_id, attempt=attempt
+        )
+
+    transaction.on_commit(defer)
+
+
+def send_queued(lot_id: int, person_ids, actor_id: int, attempt: int = 1) -> int:
+    """Worker: send the invitations the daily cap held back, as the board
+    member who confirmed the transfer (still on the board), to the new owners
+    who still have no login, an email and no open invitation. Those over
+    the cap again wait one more day, for up to ``QUEUE_DAYS``."""
+    from accounts import rollout
+    from accounts.models import Invitation, User
+
+    ids = [int(x) for x in person_ids]
+    with system_access("queued transfer invitations"):
+        actor = User.objects.filter(pk=actor_id, is_active=True).first()
+    if actor is None or not can(actor, "invite.send"):
+        record_event("transfer_flow.queue_dropped", metadata={"lot_id": lot_id, "count": len(ids)})
+        return 0
+    with system_access("queued transfer invitations"):
+        owners = set(
+            Ownership.objects.filter(
+                lot_id=lot_id, person_id__in=ids, end_date__isnull=True
+            ).values_list("person_id", flat=True)
+        )
+        waiting = set(
+            Invitation.objects.pending()
+            .filter(person_id__in=ids)
+            .values_list("person_id", flat=True)
+        )
+        people = [
+            p
+            for p in Person.objects.filter(pk__in=ids, user__isnull=True).exclude(email="")
+            if p.pk in owners and p.pk not in waiting
+        ]
+    result = rollout.send_capped(people, actor=actor)
+    if result.capped_ids and attempt < QUEUE_DAYS:
+        _queue(lot_id, result.capped_ids, actor_id, attempt=attempt + 1)
+    record_event(
+        "transfer_flow.queued_sent",
+        actor=actor,
+        metadata={
+            "lot_id": lot_id,
+            "sent": result.sent,
+            "capped": result.capped,
+            "skipped": result.skipped,
+            "attempt": attempt,
+        },
+    )
+    return result.sent
+
+
+# --- The finish page and My items -------------------------------------------------
+
+
+def summary(result: dict, *, actor) -> dict:
+    """The finish page from the stored result (ids) and today's records."""
+    from accounts.models import Invitation
+
+    lot = Lot.objects.for_user(actor).filter(pk=result["lot_id"]).first()
+    if lot is None:
+        return {}
+    ids = [r["person_id"] for r in result["buyers"] + result["sellers"]]
+    people = {p.pk: p for p in Person.objects.for_user(actor).filter(pk__in=ids)}
+    with system_access("transfer finish: invitations"):
+        latest = {}
+        for inv in Invitation.objects.filter(person_id__in=ids).order_by("created_at", "id"):
+            latest[inv.person_id] = inv
+        account_id = result["account_id"]
+        account = Account.objects.filter(pk=account_id).first() if account_id else None
+
+    def rows(items, words):
+        out = []
+        for r in items:
+            person = people.get(r["person_id"])
+            if person is None:
+                continue
+            inv = latest.get(person.pk)
+            out.append(
+                {
+                    "person": person,
+                    "how": r["how"],
+                    "text": words[r["how"]].format(email=person.email),
+                    "invitation": inv.status if inv is not None else "",
+                }
+            )
+        return out
+
+    buyers = rows(result["buyers"], HOW_BUYER)
+    sellers = rows(result["sellers"], HOW_SELLER)
+    return {
+        "lot": lot,
+        "date": datetime.date.fromisoformat(result["transfer_date"]),
+        "account": account,
+        "buyers": buyers,
+        "sellers": sellers,
+        "mailing_id": result.get("mailing_id"),
+        "letter_ids": [b["person"].pk for b in buyers if b["how"] == "letter"],
+        "rollout_url": reverse("rollout"),
+        "seller_account_id": result.get("seller_account_id"),
+        "seller_credit": _refundable(actor, result.get("seller_account_id")),
+        "told": any(r["how"] in ("email", "paper") for r in result["sellers"]),
+        "agent_copy": bool(result.get("agent_copy")),
+        "agent_email": result.get("agent_email") or "",
+        "no_address": [s for s in sellers if s["how"] == "no_address"],
+        "continuing": bool(result.get("continuing")),
+        "as_of": datetime.date.fromisoformat(result.get("as_of") or result["transfer_date"]),
+    }
+
+
+def _refundable(actor, account_id) -> int:
+    """The sellers' credit the board can refund now (the existing owner
+    refund, D52), for the finish page's link; 0 when none or not allowed."""
+    from core import features
+
+    if not account_id or not (
+        can(actor, "disbursement.propose") and features.enabled("disbursements")
+    ):
+        return 0
+    from ledger.disbursements import account_credit, reserved_cents
+
+    with system_access("transfer finish: sellers' credit"):
+        account = Account.objects.filter(pk=account_id, closed_on__isnull=False).first()
+        if account is None:
+            return 0
+        return max(0, account_credit(account) - reserved_cents(account.pk))
+
+
+def board_items(user) -> list:
+    return _invitation_items(user) + forwarding_items(user)
+
+
+def waiting_forwarding(lot_id: int | None = None) -> dict[tuple[int, int], dict]:
+    """{(lot id, person id): the sellers_told metadata} for previous owners
+    whose notice waits for a forwarding address (BUG-001), not yet sent or
+    dismissed, from the last ``ITEMS_DAYS`` days."""
+    from audit.models import AuditEvent
+
+    since = timezone.now() - datetime.timedelta(days=ITEMS_DAYS)
+    told = AuditEvent.objects.filter(action="transfer_flow.sellers_told", occurred_at__gte=since)
+    if lot_id is not None:
+        told = told.filter(metadata__lot_id=lot_id)
+    wanted: dict[tuple[int, int], dict] = {}
+    for meta in told.order_by("occurred_at", "id").values_list("metadata", flat=True):
+        for pid in (meta.get("no_address") or "").split(","):
+            if pid.isdigit():
+                wanted[(int(meta.get("lot_id") or 0), int(pid))] = meta
+    if not wanted:
+        return {}
+    done = AuditEvent.objects.filter(action="transfer_flow.forwarding_done", occurred_at__gte=since)
+    for meta in done.values_list("metadata", flat=True):
+        wanted.pop((int(meta.get("lot_id") or 0), int(meta.get("person_id") or 0)), None)
+    return wanted
+
+
+def forwarding_items(user) -> list:
+    """My items: "Add a forwarding address for <home>'s previous owner to
+    send their notice", until it is sent or dismissed (BUG-001). Board with
+    Paper mail; never on one's own home (D65)."""
+    from core import conflicts
+    from core.my_items import Item
+
+    if not (can(user, "ownership.manage") and can(user, "mail.print")):
+        return []
+    wanted = waiting_forwarding()
+    if not wanted:
+        return []
+    with system_access("transfer: notices waiting for an address"):
+        lots = {lot.pk: lot for lot in Lot.objects.filter(pk__in={k[0] for k in wanted})}
+    out = []
+    for lot_id, pid in sorted(wanted):
+        lot = lots.get(lot_id)
+        if lot is None or conflicts.own_matter(user, lot):
+            continue
+        out.append(
+            Item(
+                "People",
+                f"Add a forwarding address for {lot.street_address}'s previous owner to send "
+                "their notice",
+                "The notice of the transfer is never mailed to the home they sold.",
+                reverse("lot_transfer_forward", args=[lot_id, pid]),
+                "warning",
+            )
+        )
+    return out
+
+
+def send_forwarded(lot, person, address: str, meta: dict, *, actor, request=None) -> int | None:
+    """The previous owner's notice to the forwarding address the board added
+    later (BUG-001): a Paper mail letter, as at Confirm. Returns the mailing
+    id (None when nothing could be prepared)."""
+    guard(actor, lot, request)
+    require(actor, "mail.print")
+    if is_sold_home(address, lot):
+        raise TransferFlowError("That is the home they sold: enter where they get mail now.")
+    on = datetime.date.fromisoformat(meta["transfer_date"])
+    facts = notice_facts(
+        lot,
+        on,
+        meta.get("seller_account_id"),
+        [person],
+        continuing=bool(meta.get("continuing")),
+    )
+    mailing_id = _prepare_letters(
+        lot, [(person, address)], on, facts=facts, actor=actor, request=request
+    )
+    if mailing_id is None:
+        raise TransferFlowError("Paper mail could not prepare the letter.")
+    audit_step(
+        "forwarding_done",
+        actor=actor,
+        lot=lot,
+        request=request,
+        metadata={"person_id": person.pk, "outcome": "letter", "mailing_id": mailing_id},
+    )
+    return mailing_id
+
+
+def dismiss_forwarding(lot, person, *, actor, request=None) -> None:
+    guard(actor, lot, request)
+    audit_step(
+        "forwarding_done",
+        actor=actor,
+        lot=lot,
+        request=request,
+        metadata={"person_id": person.pk, "outcome": "dismissed"},
+    )
+
+
+def _invitation_items(user) -> list:
+    """My items: a new owner recorded by Transfer to new owner who could not
+    be invited (no email, printed invitations off) or whose printed letter
+    still waits, while they have no login and no open invitation. Never on
+    one's own home (D65)."""
+    from accounts.models import Invitation
+    from audit.models import AuditEvent
+    from core import conflicts
+    from core.my_items import Item
+
+    if not can(user, "invite.send"):
+        return []
+    since = timezone.now() - datetime.timedelta(days=ITEMS_DAYS)
+    wanted: dict[int, tuple[int, str]] = {}
+    for meta in AuditEvent.objects.filter(
+        action="transfer_flow.invitations", occurred_at__gte=since
+    ).values_list("metadata", flat=True):
+        for how in ("none", "letter"):
+            for pid in (meta.get(how) or "").split(","):
+                if pid.isdigit():
+                    wanted[int(pid)] = (int(meta.get("lot_id") or 0), how)
+    if not wanted:
+        return []
+    with system_access("transfer: owners not invited"):
+        open_ = set(
+            Invitation.objects.pending()
+            .filter(person_id__in=list(wanted))
+            .values_list("person_id", flat=True)
+        )
+        owned = {
+            (o.person_id, o.lot_id): o
+            for o in Ownership.objects.filter(
+                person_id__in=list(wanted), end_date__isnull=True
+            ).select_related("person", "lot")
+        }
+    out = []
+    for pid, (lot_id, how) in sorted(wanted.items()):
+        own = owned.get((pid, lot_id))
+        if own is None or own.person.user_id or pid in open_:
+            continue
+        if conflicts.own_matter(user, own.lot):
+            continue
+        if how == "letter" and _paper_on():
+            detail = "No email on record: print their invitation letter from Roll-out"
+            url = reverse("rollout") + "?status=paper"
+        else:
+            detail = (
+                "No email on record and printed invitations are off: add their email, or "
+                "switch on printed invitations, then invite them from Roll-out"
+            )
+            url = reverse("person_detail", args=[pid])
+        out.append(
+            Item(
+                "People",
+                f"New owner {own.person.display_name} ({own.lot.label}) has no invitation",
+                detail,
+                url,
+                "warning",
+            )
+        )
+    return out

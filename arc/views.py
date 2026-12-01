@@ -629,7 +629,12 @@ def arc_letter(request, pk, decision_id):
         raise Http404
     record_event("arc.letter_downloaded", request=request, actor=request.user, target=req)
     return attachments.pdf_response(
-        services.decision_letter(req, decision), f"arc-decision-{req.pk}-{decision.pk}.pdf"
+        services.decision_letter(
+            req,
+            decision,
+            private_address=services.letter_shows_mailing_address(request.user, req),
+        ),
+        f"arc-decision-{req.pk}-{decision.pk}.pdf",
     )
 
 

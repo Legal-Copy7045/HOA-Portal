@@ -83,3 +83,39 @@ def test_notice_letter_names_the_address_with_the_lot_number(w):
     v = services.VIOLATION.apply(w["v"], "send_notice", actor=w["manager"])
     lot = w["lot"]
     assert f"{lot.street_address} (Lot {lot.number})" in pdf_text(services.notice_letter(v))
+
+
+def test_a_former_owners_notice_never_names_the_buyers_or_their_address(client, w):
+    """SEC-001 (0.58.0 review): the notice is addressed to the owners of
+    record when it was sent, so a former owner downloading their era's notice
+    again after the sale sees no buyer name or mailing address."""
+    import datetime
+
+    from community.models import ContactProfile, Person
+    from community.tests.factories import PersonFactory, days_ago
+    from core.policy import SYSTEM
+    from core.scoping import system_access
+
+    v = services.VIOLATION.apply(w["v"], "send_notice", actor=w["manager"])
+    with system_access("test"):
+        ten = timezone.now() - datetime.timedelta(days=10)
+        Violation.objects.filter(pk=v.pk).update(noticed_at=ten, created_at=ten)
+        seller = Person.objects.get(user=w["owner"])
+        buyer = PersonFactory(display_name="Quinn Buyer")
+        ContactProfile.objects.create(
+            person=buyer,
+            mail_to_home=False,
+            mail_street="88 Faraway Road",
+            mail_city="Elsewhere",
+            mail_state="PA",
+            mail_zip="19999",
+        )
+    community.transfer_lot(
+        lot=w["lot"], new_owners=[buyer], transfer_date=days_ago(1), actor=SYSTEM
+    )
+    client.force_login(w["owner"])
+    r = client.get(reverse("violation_letter", args=[v.pk]))
+    assert r.status_code == 200
+    text = pdf_text(b"".join(r.streaming_content) if r.streaming else r.content)
+    assert "Quinn Buyer" not in text and "Faraway" not in text
+    assert seller.display_name in text and w["lot"].street_address in text

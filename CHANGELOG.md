@@ -6,6 +6,39 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.58.0 — 2026-12-01
+
+Action needed: (1) read the new default welcome letter (Letters and certificates, now full width); a
+wording you saved earlier is kept; (2) print one invitation letter and check the address sits in your
+envelope window (Paper mail settings set the position).
+
+New
+- Transfer to new owner: a guided flow on the home's page (sale details, new owners, review) that
+  records the transfer, invites the buyers (email, or a printed letter), sends a buyer who already has
+  a login the welcome letter, and tells the previous owners: access and autopay ending, final balance,
+  a settlement statement PDF and a thank-you; copies to the board and, only when ticked, the closing
+  agent (D167).
+- Every PDF on one house style: letterhead, footer with page numbers, 11 pt paragraphs, a closing
+  with the signature, and the address where the envelope window is for every mailed letter (D166).
+- The welcome letter's new warm default; the printed invitation is two pages: the letter, then
+  "Getting started with the owner portal" with the sign-up code and how to pay (D166).
+- An "Edit the welcome letter" link on Roll-out and a "Review the welcome letter" setup step.
+
+Changed
+- Letters and certificates: the welcome letter and the statement and notice wording are full-width
+  editors.
+- Notice dates are written in full; the ARC decision letter names the home instead of "To:".
+- The Board / Owner switch lands in the mode you pick on every page, in both directions, including
+  your own matters and other people's (ARC requests, collection cases, homes, requests, violations,
+  payment plans, write-offs); a test switches on every page.
+- Security review fixes: a violation notice is addressed to the owners of record on its date, never
+  later owners; ARC decision letters show the home's address, the applicant's mailing address only
+  to the applicant and the board; the sellers' notice is never mailed to the sold home (a forwarding
+  address is asked for); every envelope-window position Paper mail allows prints correctly; a
+  double-click on Confirm records a transfer once; future-dated and co-owner transfers word the notice
+  correctly; where the closing agent's copy went is recorded without the address.
+- The collection case page: history and letters laid out in full-width rows.
+
 ## 0.57.0 — 2026-12-01
 
 Action needed: (1) on Settings, decide whether to accept payments by check (Automatic, Yes or No) and,

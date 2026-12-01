@@ -23,7 +23,9 @@ def set_mode(request):
     if mode not in (navigation.HOME_MODE, navigation.BOARD_MODE):
         raise Http404
     navigation.store_mode(request, mode)
-    target = navigation.switch_target(request, mode, request.POST.get("next", ""))
+    target = navigation.switch_target(
+        request, mode, request.POST.get("next", ""), request.POST.get("page_side", "")
+    )
     return redirect(target)
 
 

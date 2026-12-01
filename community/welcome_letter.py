@@ -4,8 +4,8 @@ The board writes it once (Letters and certificates), with a few fixed
 {placeholders} filled for each owner, the way the delinquency letters work
 (plain string substitution, never str.format). It is used:
 
-* as the body of every printed invitation letter, with the personal sign-up
-  code box below it (accounts.rollout.letters_pdf; a sign-up from a letter
+* as page 1 of every printed invitation letter, with the personal sign-up
+  code and payment details on page 2 (accounts.rollout.letters_pdf; a sign-up from a letter
   still tells the whole board, BUG-004);
 * as the opening of the emailed invitation (accounts.services);
 * optionally (rule ``welcome.after_sale``, off by default) emailed with a PDF
@@ -36,16 +36,20 @@ PLACEHOLDERS = {
     "documents": "The governing documents in the library, by title",
 }
 
-DEFAULT_SUBJECT = "Welcome to {association}"
+# The default wording (owner 2026-12-01): short, warm, a welcome to the
+# neighborhood and the assessment; sign-up and payment details go on the
+# printed invitation's second page. Boards that saved their own keep it.
+DEFAULT_SUBJECT = "Welcome to the neighborhood!"
 DEFAULT_BODY = (
-    "Welcome to {association}. This letter introduces the association and the owner "
-    "portal for {home}.\n\n"
-    "The monthly {term} is {dues}, due on day {due_day} of each month. You can see your "
-    "account, pay online, read notices and meeting papers, and apply for architectural "
-    "approval at {portal_address}.\n\n"
-    "The association's governing documents ({documents}) are in the portal's Documents. "
-    "Please take a few minutes to read them.\n\n"
-    "If you have any questions, please contact {contact}."
+    "Dear {salutation},\n\n"
+    "Welcome to {association}, and welcome home to {home}! We're so glad you're here, and "
+    "we hope you'll soon feel part of the neighborhood.\n\n"
+    "The association looks after the things we all share and keeps our community a lovely "
+    "place to live. Every home contributes a monthly {term} of {dues}, due on day {due_day} "
+    "of each month. It pays for upkeep, insurance and our savings for future repairs.\n\n"
+    "Our governing documents ({documents}) explain how the community runs, and they are "
+    "always in the owner portal. If you ever have a question, {contact} is happy to help.\n\n"
+    "We look forward to meeting you. Welcome to the neighborhood!"
 )
 
 _TOKEN = re.compile(r"\{([a-z_]+)\}")
@@ -172,45 +176,52 @@ def rendered(person=None, lot=None) -> tuple[str, list[str]]:
 
 
 def letter_paragraphs(person=None, lot=None) -> list:
-    """The letter as core.pdf paragraphs (no letterhead, no address block)."""
+    """The letter's body as house-style core.pdf paragraphs (no letterhead,
+    address block or subject: ``letter_pdf_paragraphs`` adds those)."""
+    from core import pdf
+
+    _subject, paras = rendered(person, lot)
+    return pdf.paragraphs([pdf.plain(p) for p in paras])
+
+
+def letter_pdf_paragraphs(*, names: str, address_lines, salutation: str, person=None, lot=None):
+    """The whole letter in the house style (0.58.0): letterhead, the
+    recipient at the envelope window, the date, the subject in bold, "Dear
+    ...,", the paragraphs with space between them. The printed invitation adds
+    its code box after these; the copy after a sale adds the closing."""
+    from django.utils import timezone
+
     from core import pdf
 
     subject, paras = rendered(person, lot)
-    out: list = []
-    if subject:
-        out.append(("subheading", pdf.plain(subject)))
-    out += [("normal", pdf.plain(p)) for p in paras]
-    return out
+    # The wording may open with its own "Dear {salutation}," (the default does).
+    own_greeting = bool(paras) and paras[0].lower().startswith("dear ")
+    return [
+        *pdf.letter_opening(
+            recipient=[pdf.plain(names), *[pdf.plain(x) for x in address_lines]],
+            date=timezone.localdate(),
+            subject=pdf.plain(subject),
+            salutation="" if own_greeting else f"Dear {pdf.plain(salutation)},",
+        ),
+        *letter_paragraphs(person, lot),
+    ]
 
 
 def preview_pdf(actor) -> bytes:
     """A sample letter with made-up owner details, for the board to check
     before printing (``letters.manage``)."""
-    from django.utils import timezone
-
-    from community.models import CommunityProfile
     from core import pdf
     from core.policy import require
 
     require(actor, "letters.manage")
-    profile = CommunityProfile.get()
-    head = [line for line in (profile.letterhead or "").splitlines() if line.strip()]
-    if not head:
-        head = [profile.legal_name or settings.SITE_NAME]
-    today = timezone.localdate()
-    paras: list = [*pdf.letterhead(head[0])] + [("small", pdf.plain(x)) for x in head[1:]]
-    paras += [
-        ("gap", ""),
-        ("normal", "Pat & Sam Example"),
-        ("normal", "1 Example Lane"),
-        ("gap", ""),
-        ("normal", f"{today:%B} {today.day}, {today.year}"),
-        ("gap", ""),
-        ("normal", "Dear Pat Example,"),
-        *letter_paragraphs(None, None),
-        ("normal", "Your personal sign-up code: (each printed letter shows its own code here)"),
-    ]
-    return pdf.render(paras, title="Welcome letter (sample)")
+    paras = letter_pdf_paragraphs(
+        names="Pat & Sam Example",
+        address_lines=["1 Example Lane", "Example Town, PA 00000"],
+        salutation="Pat Example",
+    )
+    # Just the letter page: a printed invitation adds its "Getting started"
+    # page (sign-up code, payments) after it.
+    return pdf.render([*paras, *pdf.letter_closing()], title="Welcome letter (sample)")
 
 
 def after_sale_enabled() -> bool:
@@ -219,16 +230,18 @@ def after_sale_enabled() -> bool:
     return bool(rule("welcome.after_sale"))
 
 
-def send_after_sale(person, lot) -> bool:
+def send_after_sale(person, lot, *, always: bool = False) -> bool:
     """Email the welcome letter (PDF attached) to a new owner who already has a
-    login, when the board switched ``welcome.after_sale`` on. Owners without a
-    login get it inside their invitation instead. Returns whether one was sent."""
+    login, when the board switched ``welcome.after_sale`` on, or ``always``
+    (Transfer to new owner, where the board ticked "Invite the new owners
+    now"). Owners without a login get it inside their invitation instead.
+    Returns whether one was sent."""
     from django.core.mail import EmailMessage
 
     from audit.models import Channel
     from audit.services import record_event
 
-    if not after_sale_enabled():
+    if not (always or after_sale_enabled()):
         return False
     user = getattr(person, "user", None)
     if user is None or not user.is_active or not user.email:
@@ -237,7 +250,11 @@ def send_after_sale(person, lot) -> bool:
     data = _owner_pdf(person, lot)
     message = EmailMessage(
         subject=subject or "Welcome",
-        body="\n\n".join([f"Dear {person.display_name},", *paras]),
+        body="\n\n".join(
+            paras
+            if paras and paras[0].lower().startswith("dear ")
+            else [f"Dear {person.display_name},", *paras]
+        ),
         to=[user.email],
     )
     message.attach("welcome-letter.pdf", data, "application/pdf")
@@ -246,31 +263,26 @@ def send_after_sale(person, lot) -> bool:
         "welcome.letter_sent",
         target=person,
         channel=Channel.WORKER,
-        metadata={"person_id": person.pk, "lot_id": lot.pk, "how": "after_sale"},
+        metadata={
+            "person_id": person.pk,
+            "lot_id": lot.pk,
+            "how": "transfer" if always else "after_sale",
+        },
     )
     return True
 
 
 def _owner_pdf(person, lot) -> bytes:
-    from django.utils import timezone
-
-    from community.models import CommunityProfile
+    from community.services import postal_address
     from core import pdf
 
-    profile = CommunityProfile.get()
-    head = [line for line in (profile.letterhead or "").splitlines() if line.strip()]
-    if not head:
-        head = [profile.legal_name or settings.SITE_NAME]
-    today = timezone.localdate()
-    paras: list = [*pdf.letterhead(head[0])] + [("small", pdf.plain(x)) for x in head[1:]]
-    paras += [
-        ("gap", ""),
-        ("normal", pdf.plain(person.display_name)),
-        ("normal", pdf.plain(lot.street_address)),
-        ("gap", ""),
-        ("normal", f"{today:%B} {today.day}, {today.year}"),
-        ("gap", ""),
-        ("normal", f"Dear {pdf.plain(person.display_name)},"),
-        *letter_paragraphs(person, lot),
-    ]
-    return pdf.render(paras, title="Welcome letter")
+    address, _source = postal_address(person, lot)
+    lines = [x for x in (address or lot.street_address).splitlines() if x.strip()]
+    paras = letter_pdf_paragraphs(
+        names=person.display_name,
+        address_lines=lines,
+        salutation=person.display_name,
+        person=person,
+        lot=lot,
+    )
+    return pdf.render([*paras, *pdf.letter_closing()], title="Welcome letter")
