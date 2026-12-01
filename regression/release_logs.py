@@ -306,6 +306,47 @@ def changed_since(root: Path, commit: str) -> list[str] | None:
     return out.splitlines() if code == 0 else None
 
 
+# What a full check writes after it ran (run.py log, run.py manual): a commit that changes
+# only these leaves the code the full check tested as it was (the weekly scheduled full
+# check, .github/workflows/full-check.yml, skips then).
+RUN_RECORDS = (
+    "regression/RUNS.md",
+    "regression/WALKTHROUGHS.md",
+    "regression/SIMULATIONS.md",
+    "regression/published.yaml",
+    "regression/manual-log.yaml",
+)
+
+
+def full_check_covers_head(root: Path = ROOT) -> tuple[bool, str]:
+    """(covered, why): whether the newest logged full check already tested what HEAD
+    holds. Covered when its commit is HEAD, or when everything that differs between
+    its commit and HEAD is a run record (RUN_RECORDS). The comparison is by content,
+    so a full check on a pull request's commit covers the squash-merged main. Not
+    covered (run it) when no full check is logged or its commit is not in this clone."""
+
+    def read(rel: str) -> str:
+        path = root / rel
+        return path.read_text(encoding="utf-8") if path.is_file() else ""
+
+    entry = newest_full_check(read("regression/RUNS.md"), read("regression/WALKTHROUGHS.md"))
+    if entry is None:
+        return False, "no full check is logged in regression/RUNS.md"
+    changed = changed_since(root, entry.commit)
+    if changed is None:
+        return False, f"the newest full check's commit {entry.commit} is not in this clone"
+    code = [path for path in changed if path not in RUN_RECORDS]
+    if code:
+        return False, (
+            f"{len(code)} file(s) changed since the full check on {entry.commit} "
+            f"({entry.date.isoformat()})"
+        )
+    return True, (
+        f"nothing but run records changed since the full check on {entry.commit} "
+        f"({entry.date.isoformat()})"
+    )
+
+
 def check(root: Path = ROOT, today: dt.date | None = None) -> list[str]:
     return report(root, today)[0]
 
