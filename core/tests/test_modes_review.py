@@ -221,8 +221,8 @@ def test_the_switch_fits_the_sidebar():
     rule = css.split(".mode-seg {", 1)[1].split("}", 1)[0]
     assert "flex-direction: column" not in rule and "nowrap" in rule
     assert "min-height: 40px" in rule and "min-width: 40px" in rule
-    phone = css.split(".mode-switch-compact { display: none;", 1)[1].split("\n}\n", 1)[0]
-    assert ".sidebar .mode-switch { display: none; }" in phone  # one switch per screen
+    # Owner 2026-12-01: the switch stays in the menu on a phone as well as in the top bar.
+    assert ".sidebar .mode-switch { display: none; }" not in css
 
 
 def test_agenda_tabs_are_separate_tabs_and_add_has_one_plus(client, board):

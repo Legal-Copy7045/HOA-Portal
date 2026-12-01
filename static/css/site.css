@@ -1096,8 +1096,9 @@ details.more-items > summary { display: inline-flex; align-items: center; min-he
 .mode-seg .badge-count { margin: 0; background: #f2c14e; color: #3a2a00; font-size: .7rem; font-weight: 700; padding: 0 .38rem; border-radius: 99px; line-height: 1.5; }
 .mode-switch-compact { display: none; flex: none; margin: 0 0 0 auto; max-width: none; }
 .mode-switch-compact .mode-seg { padding: 0 .55rem; font-size: .78rem; gap: .25rem; }
+/* Phone: the compact pill in the top bar, and the full pill stays in the slide-out menu too
+   (owner 2026-12-01: the switch belongs in the menu on every screen). */
 @media (max-width: 820px) {
-  .sidebar .mode-switch { display: none; }
   .mode-switch-compact { display: flex; }
 }
 .mode-bar { height: 4px; background: var(--board); }
