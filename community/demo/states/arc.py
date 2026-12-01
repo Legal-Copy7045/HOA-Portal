@@ -19,11 +19,27 @@ def seed(c) -> None:
     A = arc.ARC
     manager = c.u("manager")
 
-    def reviewer(req):
-        """Decisions are the ARC reviewers' (never the board's or manager's)."""
-        return next(
-            u for u in (c.u("arc_reviewer"), c.u("arc_reviewer_2")) if not arc.is_recused(u, req)
-        )
+    def votes_until_decided(req, stage, **kw):
+        """Owner 2026-12-01: matching votes from enough people who may decide
+        (two by default); too few, and the board votes at its meeting."""
+        from django.contrib.auth import get_user_model
+
+        req.refresh_from_db()
+        open_state = req.state
+        for _ in range(9):
+            arc.refer_if_short(req, stage)
+            req.refresh_from_db()
+            if req.state != open_state:
+                return req
+            voted = {v.voter_id for v in arc.votes_now(req, stage)}
+            uid = min(arc.eligible_ids(req, stage) - voted)
+            at = "Board meeting minutes, item 4 (demo)" if req.referred_stage == stage else ""
+            user = get_user_model().objects.get(pk=uid)
+            if stage == arc.VoteStage.APPEAL:
+                arc.decide_appeal(req, actor=user, at_meeting=at, **kw)
+            else:
+                arc.decide(req, actor=user, at_meeting=at, **kw)
+        raise DemoError(f"{req.title}: not decided")
 
     def new(key, lot, title, project_type="Other"):
         return arc.create_request(
@@ -65,8 +81,7 @@ def seed(c) -> None:
 
     def decided(key, lot, title, outcome, **kw):
         req = in_review(key, lot, title)
-        arc.decide(req, outcome=outcome, actor=reviewer(req), **kw)
-        req.refresh_from_db()
+        votes_until_decided(req, arc.VoteStage.REVIEW, outcome=outcome, **kw)
         return req
 
     # The first part's lot 3 request went into review today: let its review
@@ -134,11 +149,19 @@ def seed(c) -> None:
     A.apply(req, "appeal", actor=c.u("owner"), note="We reduced the size (demo).")
     req = decided("owner_b", 12, "Hot tub (demo)", ArcState.DENIED, reasons="Too close.")
     A.apply(req, "appeal", actor=c.u("owner_b"), note="Moved it 10 ft (demo).")
-    arc.decide_appeal(
+    votes_until_decided(
         req,
+        arc.VoteStage.APPEAL,
         outcome=ArcState.APPROVED,
         reasons="Now within the setback (demo).",
-        actor=staff(c, req, decide=True),
+    )
+    # Sent back for changes (owner 2026-12-01): the owner revises and resubmits.
+    req = in_review("owner_b", 12, "Garage door replacement (demo)")
+    votes_until_decided(
+        req,
+        arc.VoteStage.REVIEW,
+        outcome=arc.SEND_BACK,
+        reasons="Please add the door's color and a photo of the house front (demo).",
     )
     # Completed, and withdrawn.
     req = decided("owner", 3, "New roof shingles (demo)", ArcState.APPROVED)

@@ -44,11 +44,16 @@ def test_two_arc_requests_to_decide_show_2(client, w):
     assert _bubble(html, "My items") >= 2
 
 
-def test_bubble_goes_away_once_you_take_a_position(client, w):
+def test_bubble_goes_away_once_you_vote(client, w):
+    """Owner 2026-12-01: a position is discussion; the vote is the reviewer's
+    step, so the bubble stays until they vote."""
     from arc.models import ArcRequest
 
     req = ArcRequest.objects.for_user(w["reviewer"]).filter(state="in_review").first()
     arc.record_position(req, position="approve", comment="ok", actor=w["reviewer"])
+    assert my_items.nav_counts(w["reviewer"]).get("arc_list") == 2
+    make_member(roles=[Role.ARC_REVIEWER])  # two may decide, so it is not referred
+    arc.decide(req, outcome="approved", citation="Decl §9.3", actor=w["reviewer"])
     assert my_items.nav_counts(w["reviewer"]).get("arc_list") == 1
 
 

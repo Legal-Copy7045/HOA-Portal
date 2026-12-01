@@ -1,0 +1,13 @@
+# ARC: two matching decisions, appeals by board members who took no part, too few eligible to the board meeting, send back for changes (owner 2026-12-01, D119 addendum).
+- feature: "An ARC request is decided by arc.approvals_required (2) matching votes of committee members not recused; one vote waits, a disagreement waits for another reviewer, a repeat vote counts once; votes are append-only; the letter names those who agreed; manager and owner never vote"
+  since: "0.56.0"
+  match: ["^unit:arc/tests/test_two_votes_send_back.py::test_(two_approvals|a_disagreement|the_same_reviewer|votes_are_append_only|the_manager_and_owner)", "^unit:core/tests/test_append_only_coverage.py::test_append_only_model_is_fully_protected\\[arc.DecisionVote\\]", "^manual:arc two votes and send back"]
+- feature: "Recusal: a recused reviewer's vote is refused, audited and never counted; a board member's own request needs two others; the applicant never decides their own appeal"
+  since: "0.56.0"
+  match: ["^unit:arc/tests/test_two_votes_send_back.py::test_(a_recused_reviewer|a_board_member_reviewers_own|the_applicant_never|a_recused_board_member)"]
+- feature: "Appeals are decided by arc.appeal_approvals_required (2) board members who took no part in the original decision; too few eligible puts the request or appeal on the next board meeting's agenda once, where board members not recused vote with the minutes reference"
+  since: "0.56.0"
+  match: ["^unit:arc/tests/test_two_votes_send_back.py::test_(an_appeal_is_decided|too_few_eligible)"]
+- feature: "Send back for changes: comments required, owner emailed (link only), Changes requested, not appealable; the owner revises and resubmits the same request; the clock restarts (default) or continues; neighbors asked again only when ticked; withdrawn after arc.resubmit_days (90); deemed approval respects the pause; the owner's page shows the comments but never the votes"
+  since: "0.56.0"
+  match: ["^unit:arc/tests/test_two_votes_send_back.py::test_(send_back|resubmit|only_the_owner_resubmits|not_resubmitted|deemed_approval_respects|neighbors_|owner_sees|reviewer_page|votes_and_referrals)", "^unit:comms/tests/test_smtp2go.py::test_a_decision_emails_the_applicant_once"]

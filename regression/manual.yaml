@@ -824,3 +824,7 @@
   check: "On Letters and certificates the board edits the Welcome letter, saves it (an earlier version appears in the list), opens Preview as PDF and the sample reads well on the letterhead with no stray {placeholders}; a printed invitation for a demo owner with no email shows the letter, then the sign-up code box and QR, on one page where the wording allows."
   steps: "POC, fictional data; board: Finance -> Letters and certificates -> Welcome letter -> Save -> Preview as PDF; Features -> Printed invitations on; Roll-out -> print a letter for one demo owner with no email."
   last: ""
+- key: arc two votes and send back
+  check: "On a demo ARC request in review, one reviewer votes Approve and the page says 1 of 2 and keeps it in review; a second reviewer's Approve decides it and the letter PDF names both. Another request: two reviewers Send back for changes with comments; the owner's email (Mailpit) has only a link; the owner's page shows Changes requested with the comments and Send it again, no votes or reviewer emails; after revising and sending it again the decision due date is a full review period away. A reviewer next door sees no vote form. On a phone the vote form and the owner's panel read without sideways scrolling."
+  steps: "POC demo data; sign in as two ARC reviewers in turn and as the request's owner; Mailpit for the email; a phone for the layout."
+  last: ""

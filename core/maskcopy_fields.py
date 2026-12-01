@@ -570,6 +570,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "location_detail": TEXT,
         "materials": TEXT,
         "state": K,
+        "referred_stage": K,
     },
     "arc.ArcRequestRevision": {
         "title": TEXT,
@@ -580,7 +581,22 @@ FIELDS: dict[str, dict[str, str]] = {
         "materials": TEXT,
     },
     "arc.ReviewerVote": {"position": K, "comment": TEXT},
-    "arc.Decision": {"outcome": K, "conditions": TEXT, "reasons": TEXT, "citation": K},
+    "arc.Decision": {
+        "outcome": K,
+        "conditions": TEXT,
+        "reasons": TEXT,
+        "citation": K,
+        "agreed_by": K,
+        "at_board_meeting": TEXT,
+    },
+    "arc.DecisionVote": {
+        "stage": K,
+        "outcome": K,
+        "conditions": TEXT,
+        "reasons": TEXT,
+        "citation": K,
+        "at_board_meeting": TEXT,
+    },
     "arc.ArcProjectType": {"name": K, "guidance": K, "citation": K},
     "arc.LotNeighbor": {"side": K},
     "arc.SignoffRequest": {
