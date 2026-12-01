@@ -13,7 +13,7 @@ import pytest
 
 from core.tests.test_cloudflare_edge import ACCOUNT, TOKEN, ZONE, cf_apply
 
-TID = "11111111-2222-3333-4444-555555555555"
+TID = "deadbeef-cafe-4bad-8ace-facefeedbead"
 OLD_IP = "192.0.2.44"  # documentation range (RFC 5737)
 
 

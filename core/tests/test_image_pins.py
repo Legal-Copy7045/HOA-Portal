@@ -235,7 +235,8 @@ def test_ci_is_economical():
     assert triggers["push"] == {"branches": ["main"]}
     assert triggers["schedule"] == [{"cron": "17 3 * * 0"}]  # Sunday 03:17 UTC
     jobs = ci["jobs"]
-    assert "draft" in jobs["changes"]["if"] and "draft" in jobs["ci-result"]["if"]
+    assert "draft" in jobs["changes"]["if"] and jobs["ci-result"]["if"] == "always()"
+    # ci-result runs on a draft and fails there (0.56.0): a skipped required check counts as passed.
     # Every other job waits for "changes", so a draft (changes skipped) runs nothing.
     for name, job in jobs.items():
         if name not in ("changes", "ci-result"):

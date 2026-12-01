@@ -35,3 +35,18 @@ def test_ci_runs_every_shard():
     # required check is ci-result (D90), which needs both.
     assert ci["jobs"]["test"]["needs"] == ["changes", "test-shard"]
     assert {"test", "test-shard"} <= set(ci["jobs"]["ci-result"]["needs"])
+
+
+def test_ci_result_runs_and_fails_on_a_draft():
+    """0.56.0: a skipped required check counts as passed, so ci-result must never be
+    skipped: on a draft it runs and fails, so auto-merge cannot merge a draft's run."""
+    from pathlib import Path
+
+    import yaml as _yaml
+
+    ci = _yaml.safe_load(Path(".github/workflows/ci.yml").read_text())
+    gate = ci["jobs"]["ci-result"]
+    assert gate["if"] == "always()"
+    step = gate["steps"][0]
+    assert "pull_request.draft" in step["env"]["IS_DRAFT"]
+    assert 'if [ "$IS_DRAFT" = "true" ]' in step["run"] and "exit 1" in step["run"]
