@@ -72,8 +72,9 @@ check whenever anything changed since the newest one
 
 - **Databases and ports** (Postgres with the two roles from
   `docker/postgres/init-roles.sh`; the owner role creates databases): unit
-  lanes `hoa_reg0..2` (from `REGRESSION_DATABASE_URL`, default
-  `postgres://hoa_owner:hoa_owner@localhost:5432/hoa`, plus `_reg<lane>`); page
+  stage `hoa_reg` (from `REGRESSION_DATABASE_URL`, default
+  `postgres://hoa_owner:hoa_owner@localhost:5432/hoa`, plus `_reg`), one test
+  database per pytest-xdist worker (`PYTEST_WORKERS`, default cores - 1); page
   stage `hoa_reg_pages` on port 8011 (`REGRESSION_PAGES_DB`,
   `REGRESSION_PAGE_PORT`); walkthrough `hoa_reg_walk` on port 8012
   (`REGRESSION_WALK_DB`, `REGRESSION_WALK_PORT`). Move them when another
@@ -160,9 +161,9 @@ Needs the project venv (`.venv`), Postgres with the two roles from
 databases), and Node with Playwright and Chromium for the page stage
 (preinstalled in cloud sessions). `--stage NAME` (repeatable) runs some stages.
 
-Stages run side by side in three lanes: ci, unit (itself three pytest lanes, the
-cross-owner URL matrix in a lane of its own, each with its own test database)
-and page (plus the walkthrough as a fourth lane with `--with-walkthrough`).
+Stages run side by side in three lanes: ci, unit (one pytest spread over
+pytest-xdist workers, cores - 1 or `PYTEST_WORKERS`, each with its own test
+database, D160) and page (plus the walkthrough as a fourth lane with `--with-walkthrough`).
 Live runs last and only when asked. A run takes about 4-6 minutes on four
 cores.
 

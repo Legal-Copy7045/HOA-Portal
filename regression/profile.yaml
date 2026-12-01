@@ -31,9 +31,10 @@ stages:
     prefix: UNIT
     runner: regression/run.py (stage_unit)
     commands:
-      # Three pytest lanes, each on its own database (<REGRESSION_DATABASE_URL>_reg0..2, default
-      # postgres://hoa_owner:hoa_owner@localhost:5432/hoa); the cross-owner URL matrix has a lane of its own.
-      - {key: pytest, run: "pytest -q -p no:cacheprovider --junitxml <lane> <test files>", junit: true}
+      # One pytest over max(1, cores - 1) pytest-xdist workers (PYTEST_WORKERS overrides, D160), each on
+      # its own database (test_<REGRESSION_DATABASE_URL name>_reg_gw<N>, default
+      # postgres://hoa_owner:hoa_owner@localhost:5432/hoa).
+      - {key: pytest, run: "pytest -q -p no:cacheprovider -n <workers> --junitxml out/unit.xml <test files>", junit: true}
   page:
     prefix: PAGE
     runner: regression/run.py (stage_page)

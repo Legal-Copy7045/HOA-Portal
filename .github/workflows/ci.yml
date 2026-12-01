@@ -41,6 +41,8 @@ jobs:
       image: ${{ steps.c.outputs.image }}
       pages: ${{ steps.c.outputs.pages }}
       lockfiles: ${{ steps.c.outputs.lockfiles }}
+      test_runner: ${{ steps.where.outputs.test_runner }}
+      test_shards: ${{ steps.where.outputs.test_shards }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with: {fetch-depth: 0, persist-credentials: false}
@@ -51,6 +53,22 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
           RELEASE_INPUT: ${{ inputs.release }}
         run: python3 .github/scripts/changes.py
+      # Where the suite runs (D160): the owner's PC (self-hosted runner labelled hoa-local) for this
+      # repository's own branches and the weekly and manual runs, as one job over every core; GitHub's
+      # runners, two shards, for a fork's pull request, Dependabot's, or when the repository variable
+      # LOCAL_RUNNER is "off". Not a security boundary on its own: a fork's pull request runs its own
+      # copy of this file, so fork workflows need approval (docs/manual/sysadmin-setup.md, "CI on your PC").
+      - id: where
+        env:
+          OWN_BRANCH: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          LOCAL_RUNNER: ${{ vars.LOCAL_RUNNER }}
+        run: |
+          if [ "$OWN_BRANCH" = true ] && [ "$AUTHOR" != "dependabot[bot]" ] && [ "${LOCAL_RUNNER,,}" != off ]; then
+            echo 'test_runner=["self-hosted","hoa-local"]'; echo 'test_shards=["0/1"]'
+          else
+            echo 'test_runner="ubuntu-24.04"'; echo 'test_shards=["0/2","1/2"]'
+          fi | tee -a "$GITHUB_OUTPUT"
 
   # The standard's "quick" job, under the name people know: lint, bandit, versions.
   lint:
@@ -108,33 +126,35 @@ jobs:
     uses: Legal-Copy7045/project-standards/.github/workflows/gitleaks.yml@5fca57a96adefe408cd1ed0f72d1f23abf76f21b  # v1.5.3
     with: {full-history: "${{ needs.changes.outputs.full == 'true' }}"}
 
-  # The suite runs in two parallel shards (conftest.py --shard): each job
-  # takes every second test, so the slow cross-owner URL matrix is shared out
-  # too. Two rather than four (D86): each shard repeats about a minute and a
-  # half of set-up, which is billed; the wait is a few minutes longer.
+  # The suite (D160): on the owner's PC one job, every core (--shard 0/1 -n auto); on GitHub's
+  # runners two parallel shards (conftest.py --shard): each job takes every second test, so the slow
+  # cross-owner URL matrix is shared out too. Two rather than four (D86): each shard repeats about a
+  # minute and a half of set-up, which is billed; the wait is a few minutes longer. Where: job "changes".
   test-shard:
     name: test (shard ${{ matrix.shard }})
     needs: changes
     if: needs.changes.outputs.tests == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(needs.changes.outputs.test_runner) }}
     # 45, not 30 (0.51.0): a shard of the 7,000-test suite takes about 27 minutes.
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1]
+        shard: ${{ fromJSON(needs.changes.outputs.test_shards) }}
     services:
       postgres:
         image: postgres:16.16-alpine@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d  # the docker-compose.yml pin (review SEC-001, 0.47.0)
         env:
           POSTGRES_PASSWORD: ci-superuser
-        ports: ["5432:5432"]
+        # Loopback only, and not 5432, so a Postgres of your own on the PC is left alone.
+        ports: ["127.0.0.1:55432:5432"]
         options: >-
           --health-cmd "pg_isready -U postgres"
           --health-interval 5s --health-timeout 5s --health-retries 20
     env:
       # CI-only throwaway credentials for a disposable database.
       PGHOST: localhost
+      PGPORT: "55432"
       PGPASSWORD: ci-superuser
       POSTGRES_USER: postgres
       HOA_DB_NAME: hoa
@@ -142,7 +162,7 @@ jobs:
       HOA_OWNER_DB_PASSWORD: ci-owner
       HOA_APP_DB_USER: hoa_app
       HOA_APP_DB_PASSWORD: ci-app
-      DATABASE_URL: postgres://hoa_owner:ci-owner@localhost:5432/hoa
+      DATABASE_URL: postgres://hoa_owner:ci-owner@localhost:55432/hoa
       DB_APP_ROLE: hoa_app
       DB_APP_PASSWORD_FOR_TESTS: ci-app
       DJANGO_SECRET_KEY: ci-only-not-a-secret
@@ -170,16 +190,22 @@ jobs:
             -c "ALTER SYSTEM SET log_min_messages = fatal" \
             -c "ALTER SYSTEM SET log_min_error_statement = fatal" -c "SELECT pg_reload_conf()"
       - name: Missing migrations
-        if: matrix.shard == 0
+        if: startsWith(matrix.shard, '0/')
         run: python manage.py makemigrations --check --dry-run --settings=core.settings.test
       # -rfE: the short summary lists only failures and errors; the next step
       # repeats it (and the final counts) at the end of the log and in the
       # run summary, so a failing test is readable without scrolling.
+      # -n auto (D160): the shard's tests are spread over one pytest-xdist
+      # worker per core (four on a GitHub runner, every core on the PC), each
+      # with its own copy of one migrated test database (core/tests/template_db.py);
+      # worksteal: idle workers take queued tests from busy ones (measured faster than load).
       - name: pytest
         shell: bash
+        env:
+          SHARD: ${{ matrix.shard }}
         run: |
           set -o pipefail
-          pytest -p no:cacheprovider -rfE --shard ${{ matrix.shard }}/2 2>&1 | tee pytest-output.txt
+          pytest -p no:cacheprovider -rfE --shard "$SHARD" -n auto --dist worksteal 2>&1 | tee pytest-output.txt
       - name: Test summary
         if: always()
         shell: bash
