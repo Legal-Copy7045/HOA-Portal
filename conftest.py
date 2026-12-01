@@ -39,6 +39,81 @@ def pytest_addoption(parser):
         default="",
         help="Run only shard K of N (K/N, 0-based), e.g. --shard 1/4 (CI).",
     )
+    parser.addoption(
+        "--now",
+        default=os.environ.get("HOA_TEST_NOW", ""),
+        help=(
+            "Run the whole session with the clock starting at this ISO time (UTC unless it "
+            "says otherwise), e.g. --now 2026-12-01T04:30Z: the first of a month in UTC "
+            "while it is still the last evening of the month in the community's time zone. "
+            "Also HOA_TEST_NOW. Tests must pass at any time; this proves it for one."
+        ),
+    )
+    parser.addoption(
+        "--now-after-collection",
+        default=os.environ.get("HOA_TEST_NOW_AFTER_COLLECTION", ""),
+        help=(
+            "Move the clock to this ISO time once the tests are collected, e.g. "
+            "--now 2026-11-30T12:00-05:00 --now-after-collection 2026-12-01T00:30-05:00: "
+            "a run that crosses midnight into the 1st after reading the date at import."
+        ),
+    )
+
+
+# --- A chosen "now" for the whole run (`pytest --now ...`) -------------------------------
+# Date-dependent tests have failed only on the 1st of a month or in the evening hours
+# when the UTC date is already tomorrow. Running a suite at such a moment proves it
+# does not depend on the day it runs. The clock ticks from the chosen time.
+
+_session_clock = None
+
+
+def parse_now(value: str):
+    import datetime
+
+    text = value.strip().replace("Z", "+00:00")
+    try:
+        moment = datetime.datetime.fromisoformat(text)
+    except ValueError as exc:
+        raise pytest.UsageError(
+            f"--now must be an ISO date and time, e.g. 2026-12-01T04:30Z: {exc}"
+        ) from exc
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=datetime.UTC)
+    return moment
+
+
+def pytest_configure(config):
+    global _session_clock
+    value = config.getoption("--now", default="")
+    if config.getoption("--now-after-collection", default="") and not value:
+        raise pytest.UsageError("--now-after-collection needs --now (the time at collection)")
+    if not value:
+        return
+    import time_machine
+
+    _session_clock = time_machine.travel(parse_now(value), tick=True)
+    _session_clock.start()
+
+
+def pytest_collection_finish(session):
+    global _session_clock
+    value = session.config.getoption("--now-after-collection", default="")
+    if not value:
+        return
+    import time_machine
+
+    if _session_clock is not None:
+        _session_clock.stop()
+    _session_clock = time_machine.travel(parse_now(value), tick=True)
+    _session_clock.start()
+
+
+def pytest_unconfigure(config):
+    global _session_clock
+    if _session_clock is not None:
+        _session_clock.stop()
+        _session_clock = None
 
 
 def shard_items(items, k: int, n: int):
@@ -99,3 +174,32 @@ def _fresh_community_settings():
     yield
     site_time.reset()
     branding._forget_logo()
+
+
+@pytest.fixture(autouse=True)
+def _clock_on_the_modules_today(request):
+    """Many test modules read the date once, at import (``TODAY = timezone.localdate()``),
+    and build every date in their tests from it. A run that crosses midnight in the
+    community's time zone (05:00 UTC in winter) then runs those tests on the next day:
+    an approval "today" falls after a check issued on ``TODAY``, a reminder 30 days out
+    is 29 days away, and on the 1st the month is a different one. For such a module,
+    when the date has moved on since import, the clock is put back to the same time of
+    day on the module's ``TODAY`` (and keeps ticking), so its tests see one day. A run
+    that stays on one day is untouched (core/tests/test_local_dates.py)."""
+    import datetime
+
+    today = getattr(request.module, "TODAY", None)
+    if type(today) is not datetime.date:
+        yield
+        return
+    from django.utils import timezone
+
+    now = timezone.localtime()
+    if now.date() == today:
+        yield
+        return
+    import time_machine
+
+    moment = datetime.datetime.combine(today, now.time(), tzinfo=now.tzinfo)
+    with time_machine.travel(moment, tick=True):
+        yield

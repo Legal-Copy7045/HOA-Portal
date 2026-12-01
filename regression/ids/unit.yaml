@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-9006
+# highest issued: UNIT-9009
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -8932,3 +8932,6 @@ UNIT-9003: "arc/tests/test_vote_matching.py::test_a_referred_request_asks_the_bo
 UNIT-9004: "comms/tests/test_postgrid_trueup.py::test_a_correction_works_once_its_approved_entry_is_reversed"
 UNIT-9005: "core/tests/test_cloudflare_cutover.py::test_rollback_removes_a_record_the_cutover_created_on_a_new_name"
 UNIT-9006: "core/tests/test_cloudflare_cutover.py::test_an_older_rollback_file_restores_the_saved_names_and_says_what_it_cannot_tell"
+UNIT-9007: "core/tests/test_local_dates.py::test_tests_read_the_date_when_they_run_not_at_import"
+UNIT-9008: "core/tests/test_local_dates.py::test_the_import_time_guard_finds_each_form"
+UNIT-9009: "ledger/tests/test_autopost.py::test_not_missed_on_the_1st_before_the_run"

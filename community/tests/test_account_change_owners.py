@@ -268,21 +268,27 @@ def test_owner_asks_to_add_a_co_owner_with_the_recorded_deed(client, w):
     )
 
 
+# Each case builds its overrides when the test runs, not at import: a run that
+# crosses midnight would otherwise compare against yesterday's dates.
+ADD_OWNER_CASES = [
+    (lambda: {"deed": None}, "Attach a copy of the recorded deed"),
+    (lambda: {"deed_date": today() + datetime.timedelta(days=1)}, "cannot be in the future"),
+    (lambda: {"deed_date": None}, "Enter the date on the recorded deed"),
+    (lambda: {"ownership_type": "sole"}, "joint owner, trust or entity"),
+    (lambda: {"email": ""}, "they sign in with it"),
+    (lambda: {"deed_date": days_ago(400)}, "before your account began"),
+    (lambda: {"deed": pdf("deed.exe", body=b"MZ")}, "file types"),
+]
+
+
 @pytest.mark.parametrize(
     ("overrides", "message"),
-    [
-        ({"deed": None}, "Attach a copy of the recorded deed"),
-        ({"deed_date": today() + datetime.timedelta(days=1)}, "cannot be in the future"),
-        ({"deed_date": None}, "Enter the date on the recorded deed"),
-        ({"ownership_type": "sole"}, "joint owner, trust or entity"),
-        ({"email": ""}, "they sign in with it"),
-        ({"deed_date": days_ago(400)}, "before your account began"),
-        ({"deed": pdf("deed.exe", body=b"MZ")}, "file types"),
-    ],
+    ADD_OWNER_CASES,
+    ids=[f"overrides{i}-{message}" for i, (_, message) in enumerate(ADD_OWNER_CASES)],
 )
 def test_add_owner_requests_are_checked(w, overrides, message):
     with pytest.raises(services.CommunityError, match=message):
-        _add_owner(w, **overrides)
+        _add_owner(w, **overrides())
 
 
 def test_an_add_owner_form_with_a_future_date_comes_back(client, w):
