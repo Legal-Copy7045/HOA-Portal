@@ -238,6 +238,15 @@ def classify(model, fld) -> str | None:
     return None
 
 
+def default_value(model, fld) -> str:
+    """The portal's own wording for a ``DEFAULT`` field (EXP-005)."""
+    import importlib
+
+    label = _base_label(model) or model._meta.label
+    module, name = F.DEFAULT_VALUES[(label, fld.name)]
+    return str(getattr(importlib.import_module(module), name))
+
+
 def dropped(model) -> bool:
     return model._meta.label in F.DROPPED or model._meta.db_table in F.DROPPED_TABLES
 
@@ -258,6 +267,15 @@ def unclassified() -> list[str]:
                 missing.append(f"{model._meta.label}.{fld.name}")
             elif cat not in F.CATEGORIES:
                 missing.append(f"{model._meta.label}.{fld.name} (unknown category {cat})")
+            elif (
+                cat == F.DEFAULT
+                and (
+                    (_base_label(model) or model._meta.label),
+                    fld.name,
+                )
+                not in F.DEFAULT_VALUES
+            ):
+                missing.append(f"{model._meta.label}.{fld.name} (no default wording)")
     return sorted(missing)
 
 
@@ -597,6 +615,8 @@ class _Masker:
                 out = self.mac(raw, "hash")[: max(16, min(64, len(raw)))]
         elif cat == F.LAST4:
             out = "0000"
+        elif cat == F.DEFAULT:
+            out = default_value(fld.model, fld)
         else:  # pragma: no cover - every category is handled above
             raise MaskError(f"Unknown category {cat}")
         max_length = getattr(fld, "max_length", None)

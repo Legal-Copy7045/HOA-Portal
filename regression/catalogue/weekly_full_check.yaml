@@ -1,0 +1,15 @@
+# The weekly full check on a schedule (owner, 2026-12-01; docs/claude/development.md): GitHub computes
+# every stage, the simulation and the walkthrough on Sundays 04:17 UTC (.github/workflows/full-check.yml);
+# a scheduled Claude session reviews from the artifact. `match` runs over "<stage>:<check>".
+- feature: "Weekly full check on GitHub: Sundays 04:17 UTC and by hand, main only, GitHub's own runner (never self-hosted), contents: read, actions pinned by commit, CI's page-crawl database and browser set-up, every stage plus the simulation and the walkthrough, the reviewer briefs, one artifact full-check-<sha> kept one day"
+  since: "0.57"
+  docs: docs/claude/development.md
+  match: ["^unit:core/tests/test_full_check_workflow\\.py::test_(runs_weekly|one_job|actions_are_pinned|same_database|every_stage|one_artifact|every_step_after)"]
+- feature: "Weekly full check skips quietly when main has not changed since the newest logged full check (only run records changed; a full check on a squash-merged branch commit covers main; a commit missing from the clone or a regression-only row runs it)"
+  since: "0.57"
+  docs: docs/claude/development.md
+  match: ["^unit:core/tests/test_full_check_workflow\\.py::test_(no_logged|only_run_records|head_is_the|a_code_change|a_suite_change|a_full_check_on_a_squash|a_full_check_commit_missing|a_regression_only|due_writes)"]
+- feature: "Weekly full check artifact (public repository): sign-in material of the demo sites and the simulation's snapshots removed, only expected file types, no links or binaries in text files, the privacy guard over every text file and the screenshots' metadata, uploaded only when that check passes"
+  since: "0.57"
+  docs: docs/claude/development.md
+  match: ["^unit:core/tests/test_full_check_workflow\\.py::test_(a_clean_output|sign_in_material|unexpected_file_types|the_privacy_guard|image_metadata|the_artifact_command)"]

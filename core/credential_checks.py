@@ -745,6 +745,12 @@ def _d136_problems(service_key: str, values: dict, merged: dict) -> list[str]:
     sid = values.get("SMS_ACCOUNT_SID")
     if sid and not re.match(r"^AC[0-9a-f]{32}$", sid):
         problems.append("A Twilio Account SID is AC and 32 letters and digits (0-9, a-f).")
+    sid = values.get("TWILIO_VERIFY_ACCOUNT_SID")
+    if sid and not re.match(r"^AC[0-9a-f]{32}$", sid):
+        problems.append("A Twilio Account SID is AC and 32 letters and digits (0-9, a-f).")
+    sid = values.get("TWILIO_VERIFY_SERVICE_SID")
+    if sid and not re.match(r"^VA[0-9a-f]{32}$", sid):
+        problems.append("A Verify Service SID is VA and 32 letters and digits (0-9, a-f).")
     if values.get("SMS_FROM") and not _E164.match(values["SMS_FROM"]):
         problems.append("The sending number must be in +1... form.")
     if values.get("SMS_TEST_TO") and not _E164.match(values["SMS_TEST_TO"]):
@@ -848,7 +854,8 @@ def offsite_client():
 
 
 TEST_BOX_REACH_WORDS = (
-    "This is the test box, and this key can read production's backups/ folder. Make a key "
+    "This is the test box, and this key can reach production's backups/ folder (list, read "
+    "or write). Make a key "
     "in the provider's dashboard limited to the test-copies/ folder of this bucket, and "
     "enter that one here: the test box must never reach production's backups."
 )
@@ -856,8 +863,23 @@ TEST_BOX_REACH_WORDS = (
 
 def test_box_reach_problem(client, bucket: str) -> TestResult | None:
     """On the test box the bucket key must not reach production's backups
-    (EXP-003, 0.55.0 full check): listing backups/ has to be refused. None
-    when it is (or off the test box)."""
+    (EXP-003, 0.55.0 full check; EXP-002, 0.56.0 review): listing backups/,
+    reading a backup by its name and writing under backups/ all have to be
+    refused. None when they are (or off the test box).
+
+    Read: a HEAD and a one-byte GET of a name shaped like a real backup file
+    (``backups/<stamp>-db.dump.enc``); a key that may read is told the name is
+    missing (or gets the file), one that may not is refused. Write: a PUT under
+    backups/ that cannot succeed even when it is allowed (a Content-MD5 that does
+    not match the body, and If-Match on a name that does not exist), so a key
+    that may write is told so by the bucket and nothing is stored; should a
+    provider store it anyway, it is deleted again at once."""
+    import base64
+    import hashlib
+    import uuid
+
+    from django.utils import timezone
+
     from core import environment, offsite
 
     if not environment.is_test():
@@ -865,10 +887,54 @@ def test_box_reach_problem(client, bucket: str) -> TestResult | None:
     try:
         client.list_objects_v2(Bucket=bucket, Prefix=offsite.PREFIX, MaxKeys=1)
     except Exception as exc:
-        if s3_code(exc) in _DENIED:
+        if s3_code(exc) not in _DENIED:
+            return failed("reach", f"Could not check what the key reaches ({s3_code(exc)}).")
+    else:
+        return failed("reach", TEST_BOX_REACH_WORDS)
+    name = f"{offsite.PREFIX}{timezone.now():%Y-%m-%dT%H%MZ}-{offsite.BACKUP_FILES[0]}"
+    for read in (
+        lambda: client.head_object(Bucket=bucket, Key=name),
+        lambda: client.get_object(Bucket=bucket, Key=name, Range="bytes=0-0")["Body"].read(),
+    ):
+        try:
+            read()
+        except Exception as exc:
+            code = s3_code(exc)
+            if code in _DENIED:
+                continue
+            if code in _MISSING:
+                return failed("reach", TEST_BOX_REACH_WORDS)
+            return failed("reach", f"Could not check what the key reaches ({code}).")
+        return failed("reach", TEST_BOX_REACH_WORDS)
+    probe = f"{offsite.PREFIX}test-box-reach-probe-{uuid.uuid4().hex}.txt"
+    wrong_md5 = base64.b64encode(hashlib.md5(b"not the body", usedforsecurity=False).digest())
+    try:
+        client.put_object(
+            Bucket=bucket,
+            Key=probe,
+            Body=PROBE_BODY,
+            ContentMD5=wrong_md5.decode(),
+            IfMatch='"00000000000000000000000000000000"',
+        )
+    except Exception as exc:
+        code = s3_code(exc)
+        if code in _DENIED:
             return None
-        return failed("reach", f"Could not check what the key reaches ({s3_code(exc)}).")
+        if code in _WRITE_REFUSED_AFTER_AUTH:
+            return failed("reach", TEST_BOX_REACH_WORDS)
+        return failed("reach", f"Could not check what the key reaches ({code}).")
+    import contextlib
+
+    with contextlib.suppress(Exception):
+        client.delete_object(Bucket=bucket, Key=probe)
     return failed("reach", TEST_BOX_REACH_WORDS)
+
+
+# What a bucket answers a write the key IS allowed to make but whose checks fail:
+# the key could have written there.
+_WRITE_REFUSED_AFTER_AUTH = frozenset(
+    {"BadDigest", "InvalidDigest", "PreconditionFailed", "412", "NoSuchKey", "404"}
+)
 
 
 def _offsite_backup() -> TestResult:
@@ -1018,6 +1084,23 @@ def _sms() -> TestResult:
     return failed("refused", "Twilio refused the test text (check the credentials and number).")
 
 
+def _twilio_verify() -> TestResult:
+    from accounts import twilio_verify
+
+    client = twilio_verify.TwilioVerify()
+    if not client.available:
+        return failed(
+            "not_configured", "The Account SID, auth token and Verify Service SID are needed."
+        )
+    try:
+        ok = client.check_service()
+    except twilio_verify.VerifyError:
+        return failed("unreachable", "Twilio could not be reached.")
+    if ok:
+        return passed("Twilio accepted the keys and found the Verify Service; nothing was sent.")
+    return failed("refused", "Twilio refused the keys or does not know that Verify Service.")
+
+
 def _push() -> TestResult:
     from comms import webpush
 
@@ -1103,6 +1186,7 @@ TESTERS = {
     "offsite_readonly": _offsite_readonly,
     "file_store_r2": _file_store_r2,
     "sms": _sms,
+    "twilio_verify": _twilio_verify,
     "push": _push,
     "payments_live": _payments_live,
     "smtp2go": _smtp2go,

@@ -47,6 +47,25 @@ REF_HEADER = "X-Portal-Ref"
 NOTICE, STATEMENT, DIGEST, BOARD, ACCOUNT = "notice", "statement", "digest", "board", "account"
 _kind: ContextVar[str] = ContextVar("portal_mail_kind", default="")
 _about: ContextVar[str] = ContextVar("portal_mail_about", default="")
+# Sign-in mail (EXP-005, 0.57.0 review): invitations, password and recovery
+# links, sign-in and email codes, email confirmations. On a test system it is
+# never routed to the tester who caused it (comms/testmail.py), only to the
+# addressed tester or the fallback inbox.
+_signin: ContextVar[bool] = ContextVar("portal_signin_mail", default=False)
+
+
+@contextlib.contextmanager
+def signin_mail(on: bool = True):
+    """Mark the emails sent inside the block as sign-in mail."""
+    token = _signin.set(bool(on))
+    try:
+        yield
+    finally:
+        _signin.reset(token)
+
+
+def is_signin_mail() -> bool:
+    return _signin.get()
 
 
 @contextlib.contextmanager
@@ -165,6 +184,16 @@ def tag(message):
     tagged.portal_about = _about.get()
     tagged.portal_intended = list(message.recipients())
     return tagged
+
+
+def _kind_of(message) -> str:
+    """The mail kind a message will be tagged with (its header, else the
+    ``mail_kind`` block it is sent in)."""
+    headers = getattr(message, "extra_headers", None) or {}
+    for key, value in headers.items():
+        if key.lower() == KIND_HEADER.lower():
+            return str(value)
+    return _kind.get()
 
 
 def _tagged(messages):
@@ -315,6 +344,13 @@ class RedirectingBackend(BaseEmailBackend):
         # The test box (D132): everything to the one test inbox, nothing at
         # all without one (TestInboxMissing is an OSError: noted and refused).
         target = environment.email_target()
+        # D164: role mail never reaches a person whose role's powers the
+        # elevation guard holds off; they get one content-free notice a day.
+        from core import elevation
+
+        email_messages = elevation.guard_messages(list(email_messages), _kind_of)
+        if not email_messages:
+            return 0
         email_messages = _tagged(email_messages)
         if not target:
             return self._send_and_record(email_messages)

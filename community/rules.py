@@ -9,10 +9,13 @@ as needing attention on the board dashboard.
 
 from __future__ import annotations
 
+import datetime
 import re
 from dataclasses import dataclass
 
 CENTS, DAYS, INT, PERCENT, BOOL, TEXT = "cents", "days", "int", "percent", "bool", "text"
+# A calendar date, stored as YYYY-MM-DD (the go-live grace period, 2026-12-01).
+DATE = "date"
 # Stored as whole hundredths of a percent (basis points), typed and shown as a
 # percent: "3" or "2.5" on the page is 300 or 250 in the database (WT-007).
 BASIS_POINTS = "bp"
@@ -40,6 +43,8 @@ class RuleSpec:
     # For a yes/no rule whose two answers are a clear choice (D127): the labels
     # the setup wizard shows for "true" and "false".
     bool_labels: tuple[str, str] | None = None
+    # Every value needs a citation (a board resolution), not only some values.
+    citation_required: bool = False
 
     # Labels and help may name the monthly charge with {term}/{Terms}
     # placeholders (community/terms.py, D42); people always see these.
@@ -532,6 +537,26 @@ REGISTRY: dict[str, RuleSpec] = {
             "Online payments",
             "An automatic payment (monthly or once a year, surcharge included) above this is "
             "not charged until a board member approves it; the payer sees that it is waiting.",
+        ),
+        # Owner, 2026-12-01: paying by check is a setting. Automatic (the
+        # default) accepts checks only while online payments are off, so the
+        # statements, letters and My account stop inviting checks once Stripe
+        # is set up and switched on, unless the board says yes here.
+        RuleSpec(
+            "payments.accept_checks",
+            "Accept payments by check",
+            TEXT,
+            "auto",
+            "Online payments",
+            "Automatic: owners are told how to pay by check only while online payments are "
+            "off. Yes: statements, letters, payment slips and My account always say how to "
+            "pay by check. No: they never do. A check that arrives anyway can still be "
+            "recorded on the owner's account.",
+            choices=(
+                ("auto", "Automatic: only while online payments are off"),
+                ("yes", "Yes, always"),
+                ("no", "No"),
+            ),
         ),
         # Disbursements (D52): money paid back to owners.
         RuleSpec(
@@ -1282,6 +1307,44 @@ REGISTRY.update(
     }
 )
 
+# The go-live grace period (owner, 2026-12-01): while the association moves
+# owners to the portal, balances that were already owed when it went live
+# carry no late fees or interest and get no new collection notice or stage
+# until the end date. Charges posted from the start date follow the normal
+# rules. Both dates need the board resolution as their citation
+# (ledger/go_live.py).
+GO_LIVE_GROUP = "Go-live grace period"
+REGISTRY.update(
+    {
+        spec.key: spec
+        for spec in [
+            RuleSpec(
+                "golive.grace_start",
+                "Go-live grace period: first day (balances owed before it are held)",
+                DATE,
+                None,
+                GO_LIVE_GROUP,
+                "Usually the day the portal's books start. Balances already owed before this day "
+                "get no late fee, no interest and no new collection notice or step until the last "
+                "day below. Charges posted from this day follow the normal rules. Blank: no grace "
+                "period.",
+                citation_required=True,
+            ),
+            RuleSpec(
+                "golive.grace_end",
+                "Go-live grace period: last day",
+                DATE,
+                None,
+                GO_LIVE_GROUP,
+                "After this day the opening balances follow the normal late fee, interest and "
+                "collection rules again. Owners with an opening balance see the date on My "
+                "account and on their statements.",
+                citation_required=True,
+            ),
+        ]
+    }
+)
+
 # The print-and-mail service (D155, comms/postgrid.py): what each piece
 # costs, so a mailing's cost can be entered as the service's invoice and a
 # collection notice's cost charged where the rule above allows. PostGrid's
@@ -1715,6 +1778,13 @@ def _choice_stored(spec: RuleSpec, raw: str) -> str:
 def citation_problem(key: str, value: str, citation: str) -> str:
     """Why this value may not be saved with this citation, or "" (D124)."""
     spec = REGISTRY.get(key)
+    if spec is not None and spec.citation_required and (value or "") != "":
+        if not (citation or "").strip():
+            return (
+                f"{spec.shown_label}: enter the citation, the board resolution that sets it "
+                "(for example Board resolution 2026-12)."
+            )
+        return ""
     if spec is None or not spec.citation_required_for:
         return ""
     if (value or "") in spec.citation_required_for and not (citation or "").strip():
@@ -1748,6 +1818,11 @@ def _parse(spec: RuleSpec, raw: str | None):
         return int(raw)
     if spec.kind == BOOL:
         return raw.strip().lower() in ("1", "true", "yes")
+    if spec.kind == DATE:
+        try:
+            return datetime.date.fromisoformat(raw.strip())
+        except ValueError:
+            return None
     return raw
 
 
@@ -1773,6 +1848,8 @@ def validate_value(key: str, raw: str) -> str:
             raise ValueError(f"{spec.shown_label}: at least {spec.minimum}.")
     if spec.kind == BOOL and raw.lower() not in ("true", "false", "yes", "no", "1", "0"):
         raise ValueError(f"{spec.shown_label}: enter yes or no.")
+    if spec.kind == DATE:
+        return _date_stored(spec, raw)
     if spec.kind == TEXT and spec.choices:
         return _choice_stored(spec, raw)
     if spec.kind == TEXT:
@@ -1784,6 +1861,24 @@ def validate_value(key: str, raw: str) -> str:
                 "or Levy / Levies."
             )
     return raw
+
+
+def _date_stored(spec: RuleSpec, raw: str) -> str:
+    """A typed date as YYYY-MM-DD: "2027-01-31" or "1/31/2027"."""
+    text = raw.strip()
+    m = re.fullmatch(r"([0-9]{1,2})/([0-9]{1,2})/([0-9]{4})", text)
+    try:
+        if m:
+            day = datetime.date(int(m.group(3)), int(m.group(1)), int(m.group(2)))
+        elif re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", text):
+            day = datetime.date.fromisoformat(text)
+        else:
+            raise ValueError
+    except ValueError:
+        raise ValueError(f"{spec.shown_label}: enter a date, e.g. 2027-01-31.") from None
+    if not 2000 <= day.year <= 2100:
+        raise ValueError(f"{spec.shown_label}: enter a date between 2000 and 2100.")
+    return day.isoformat()
 
 
 def default_of(spec: RuleSpec) -> str | None:
@@ -1916,6 +2011,12 @@ def value_display(spec: RuleSpec, raw: str | int | None) -> str:
         return f"{int(text)}%"
     if spec.kind == BOOL:
         return "Yes" if text.lower() in ("1", "true", "yes") else "No"
+    if spec.kind == DATE:
+        try:
+            day = datetime.date.fromisoformat(text)
+        except ValueError:
+            return text
+        return f"{day:%B} {day.day}, {day.year}"
     if spec.choices:
         if text == "none":
             return "None"

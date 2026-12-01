@@ -214,6 +214,26 @@ def _pay_online(lot: Lot):
     )
 
 
+def _checks_accepted() -> bool:
+    from payments.services import checks_accepted
+
+    return checks_accepted()
+
+
+def _no_check_how_to_pay(profile) -> str:
+    """How to pay when checks are not accepted and no QR code is printed."""
+    from payments.services import online_payments_enabled
+
+    if online_payments_enabled():
+        return "**Pay online:** sign in to the owner portal and open My account."
+    contact = (profile.letter_contact or "").strip()
+    return (
+        f"Please contact {pdf.plain(contact)} to arrange payment."
+        if contact
+        else ("Please contact the board to arrange payment.")
+    )
+
+
 def statement_paragraphs(
     lot: Lot, *, since=None, as_of=None, recipient: tuple[str, str] | None = None
 ) -> tuple[list, int]:
@@ -441,15 +461,24 @@ def statement_paragraphs(
     qr = _pay_online(lot)
     if qr is not None:
         paras.append(("qr", qr))
-    paras.append(
-        (
-            "note",
-            f"**By check:** payable to **{pdf.plain(profile.legal_name)}**, mailed to "
-            f"{pdf.plain(', '.join(remit))}. Write your account number "
-            f"**{pdf.plain(account_number)}** on the check and send the slip below with it. "
-            "Allow 10 to 15 business days for processing.",
+    checks = _checks_accepted()
+    if checks:
+        paras.append(
+            (
+                "note",
+                f"**By check:** payable to **{pdf.plain(profile.legal_name)}**, mailed to "
+                f"{pdf.plain(', '.join(remit))}. Write your account number "
+                f"**{pdf.plain(account_number)}** on the check and send the slip below with "
+                "it. Allow 10 to 15 business days for processing.",
+            )
         )
-    )
+    elif qr is None:
+        paras.append(("note", _no_check_how_to_pay(profile)))
+    from ledger import go_live
+
+    grace = go_live.owner_line(lot.pk)
+    if grace:
+        paras.append(("note", pdf.plain(grace)))
     if profile.letter_contact.strip() and not past_due_amount:  # else in the box
         paras.append(
             (
@@ -509,6 +538,8 @@ def statement_paragraphs(
         due_text = _short(pay_by)
     else:
         due_text = "Nothing due"
+    # The tear-off slip is for mailing a check: none while checks are not
+    # accepted (owner, 2026-12-01).
     slip = [
         ("bottom", ""),
         ("cut", ""),
@@ -519,6 +550,8 @@ def statement_paragraphs(
         ("row", _SLIP.format(street[:48], "Amount enclosed:", "$__________")),
         ("row", f"Mail to: {', '.join(remit)}"),
     ]
+    if not checks:
+        slip = []
     # One page when it fits; otherwise page 1 keeps the summary, how to pay
     # and the slip, and the activity follows on its own page(s).
     whole = [*paras, *activity, *slip]
@@ -619,7 +652,10 @@ def balance_questions(profile=None) -> dict:
     return {
         "contact": (profile.letter_contact or profile.signin_help_contact or "").strip(),
         "payable_to": profile.legal_name,
-        "remit_lines": [line for line in (profile.remit_to or "").splitlines() if line.strip()],
+        # No mailing address for checks while checks are not accepted.
+        "remit_lines": [line for line in (profile.remit_to or "").splitlines() if line.strip()]
+        if _checks_accepted()
+        else [],
     }
 
 

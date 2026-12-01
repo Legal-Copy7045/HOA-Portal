@@ -155,6 +155,7 @@ def _staff_recently(user: User) -> bool:
 def eligible(user: User | None) -> bool:
     """May this login recover itself? Ordinary roles only (D58)."""
     from accounts.auth import has_strong_authenticator
+    from accounts.phone_signin import method_of
     from core import policy
 
     if user is None or not user.is_active or user.is_staff or user.is_superuser:
@@ -165,8 +166,10 @@ def eligible(user: User | None) -> bool:
     if not groups or not groups <= policy.SELF_SERVICE | {policy.COMMITTEE_MEMBER}:
         return False
     # Only an enrolled login recovers; one that never set up a passkey or app
-    # needs a new invitation from the board.
-    return has_strong_authenticator(user)
+    # (or phone codes, D164) needs a new invitation from the board.
+    # Phone codes count even while the board has them switched off: those
+    # owners then recover this way.
+    return has_strong_authenticator(user) or method_of(user) is not None
 
 
 # --- Requests -----------------------------------------------------------------------
@@ -238,8 +241,13 @@ def _refuse(user: User, reason: str) -> None:
 
 def _mail(emails, subject: str, body: str, board: bool = False) -> None:
     from comms.notify import send_now
+    from core.email import signin_mail
 
-    send_now(emails, subject=f"[{short_name()}] {subject}", body=body, board=board, urgent=board)
+    # Recovery links and notices are sign-in mail (EXP-005); the board's copy is not.
+    with signin_mail(not board):
+        send_now(
+            emails, subject=f"[{short_name()}] {subject}", body=body, board=board, urgent=board
+        )
 
 
 def _status_url() -> str:
@@ -561,6 +569,10 @@ def complete(link: RecoveryLink, *, request) -> User:
             _refuse(user, "ineligible")
             raise RecoveryError(INELIGIBLE)
         removed, _ = Authenticator.objects.filter(user=user).delete()
+        # D164: phone sign-in codes go too (a lost phone is why many recover).
+        from accounts.phone_signin import remove_for_reset
+
+        remove_for_reset(user, reason="recovery")
         user.session_generation += 1
         user.save(update_fields=["session_generation"])
         recovery.completed_at = timezone.now()

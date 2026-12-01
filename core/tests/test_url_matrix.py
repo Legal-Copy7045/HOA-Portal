@@ -60,6 +60,10 @@ PUBLIC = {
     "recovery_request",
     "recovery_link",
     "recovery_continue",
+    # Phone sign-in codes (D164): the sign-in step after the password, open
+    # only while that sign-in is under way (allauth's stage), like
+    # mfa_authenticate; it shows no number (accounts/tests/test_phone_signin.py).
+    "mfa_phone_authenticate",
     # Vendor onboarding (D79, owner-approved exception): the public vendor
     # form. Only a valid emailed link opens a session, bound to one round;
     # that session reaches nothing else (operations/tests/
@@ -84,6 +88,14 @@ OWN_ACCOUNT = {
     "contact_method_add",
     # D44: the official notices step acts on the signed-in person only (no id).
     "notice_choice",
+    # D164: the signed-in login's own codes by phone (no id in the URL).
+    "mfa_phone_setup",
+    "mfa_phone_confirm",
+    "mfa_phone_remove",
+    # 0.57.0 review: a new code to the current number (EXP-003) and the
+    # person's own waiting passkeys and apps (BUG-001/002), no id in the URL.
+    "mfa_phone_reconfirm",
+    "mfa_new_method",
     # Installable app and alerts (Milestone 4): the manifest and service
     # worker hold nothing personal; the rest act on the signed-in login only.
     "pwa_manifest",
@@ -301,6 +313,8 @@ PROTECTED = {
     "role_end": ("POST", "role"),
     "nomination_decide": ("POST", "nomination"),
     "invitations": ("GET", None),
+    # BUG-001: the board confirms new passkeys and apps of people with a role.
+    "new_method_confirmations": ("GET", None),
     "invite_person": ("POST", "person"),
     # Roll-out (0.55): board only; owners get 403.
     "rollout": ("GET", None),
@@ -734,6 +748,9 @@ PROTECTED = {
     "delayed_action": ("POST", None),
     "setup_mode": ("POST", None),
     "setup_mode_reenter": ("POST", None),
+    # Testers (D163): test systems only (404 elsewhere), sysadmins with
+    # a fresh second factor (comms/tests/test_testmail.py).
+    "testers": ("POST", None),
     # Electronic signatures (D121): board pages and the signer's own slot;
     # everyone else gets 404 before any record is looked up.
     "signatures": ("GET", None),

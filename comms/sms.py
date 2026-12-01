@@ -169,6 +169,12 @@ def provider() -> SmsProvider:
         inner = TwilioProvider()
     else:
         inner = SmsProvider()
+    from comms import testmail
+
+    if testmail.active():
+        # Test systems (D163): a tester's phone only, else none (the
+        # test box's TEST_SMS_NUMBER is the fallback there).
+        return testmail.wrap_sms(inner)
     target = environment.sms_target()
     if target is None:
         return inner

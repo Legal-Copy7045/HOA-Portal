@@ -36,7 +36,12 @@ from ledger.models import (
 )
 from payments.checkout import payable_lot_ids
 from payments.providers import config as payments_config
-from payments.services import disclosure, online_payments_enabled, payment_options
+from payments.services import (
+    checks_accepted,
+    disclosure,
+    online_payments_enabled,
+    payment_options,
+)
 
 
 def _date(**kw):
@@ -193,6 +198,7 @@ def render_my_account(request, *, lot_id=None, option="", **state):
     ``option`` for ``lot_id`` with that form's quote or error (``state``)."""
     from community.models import CommunityProfile
     from core import preview as owner_preview
+    from ledger import go_live
     from payments import hub
     from payments.autopay import for_payer as autopay_for_payer
     from payments.autopay import status_line as autopay_status_line
@@ -252,6 +258,8 @@ def render_my_account(request, *, lot_id=None, option="", **state):
         a["bank_processing"] = bank_processing(request.user, lot.pk, since) if online else []
         # Automatic payments (D46): payers only, feature on.
         a["autopay"] = autopay_for_payer(request.user, lot) if online else None
+        # The go-live grace period's line (owner, 2026-12-01).
+        a["grace"] = go_live.owner_line(lot.pk)
         # The one-line status, for everyone who sees the account (2026-11-29).
         a["autopay_line"] = autopay_status_line(lot.pk) if online else None
         if a["autopay_line"] and a["autopay_line"]["fix"] and a["autopay"]:
@@ -295,6 +303,8 @@ def render_my_account(request, *, lot_id=None, option="", **state):
             # No mailing address yet: those who may set it get a link to it.
             "can_set_remit": policy.can(request.user, "community.manage_rules"),
             "remit_lines": [line for line in profile.remit_to.splitlines() if line.strip()],
+            # Owner, 2026-12-01: check instructions only while checks are accepted.
+            "checks_ok": checks_accepted(request),
         },
     )
 

@@ -1,0 +1,25 @@
+# 0.57.0 security review fixes (BUG-001..004, EXP-001..005, SEC-001..002; owner 2026-12-01, D164 addendum). IDs left for the integrator.
+- feature: "A passkey or app added from a phone-code session waits 24 hours: no sign-in with it (also passwordless), no second factor, no fresh check, the phone keeps working; every email and the sign-in phone are told at once with a cancel page a phone-code session can use (audited); another owner cannot cancel it; new recovery codes and adds from a strong session are not held; afterwards it replaces the phone"
+  since: "0.57.0"
+  match: ["^unit:accounts/tests/test_new_methods.py::test_(an_app_added_from_a_phone_code_session|the_sign_in_phone_is_texted|a_waiting_app_cannot_be_used|a_waiting_method_used_in_a_session|a_waiting_app_never_makes|the_owner_cancels|one_owner_cannot_cancel|an_app_added_with_a_passkey|new_recovery_codes_are_not|after_the_wait)"]
+- feature: "Elevation guard after BUG-001: a passkey or app from a phone-code session lifts it only after the wait and a second board member's confirmation (never the person, a co-owner recused, fresh second factor, My items, audited); removing phone codes never lifts it; homeowners need no confirmation"
+  since: "0.57.0"
+  match: ["^unit:accounts/tests/test_new_methods.py::test_(the_attack_in_bug_001|a_second_board_member_confirms|confirming_needs_a_fresh|nobody_confirms_their_own|a_board_member_on_the_same_deed|homeowners_need_no_board)"]
+- feature: "A fresh check (a new code to the current number, or the passkey or app) before the sign-in phone is added, confirmed or removed, or a phone-code user's emails change; notices to every email including a removed one"
+  since: "0.57.0"
+  match: ["^unit:accounts/tests/test_new_methods.py::test_(changing_the_sign_in_phone|a_stale_reconfirmation|the_service_refuses_without|a_login_with_an_app_confirms|a_phone_code_users_email_change|people_without_phone_codes)"]
+- feature: "Line-check network failures are the try-again words, audited and counted; landline refusals count toward the limits"
+  since: "0.57.0"
+  match: ["^unit:accounts/tests/test_phone_signin.py::test_(an_unreachable_line_check|the_twilio_client_reads_a_lookup|landline_refusals_count)"]
+- feature: "Switching sign-in codes by phone needs a fresh passkey or app check, tells the board by count, is audited with the count, and switching it off shows who needs a recovery and asks first"
+  since: "0.57.0"
+  match: ["^unit:core/tests/test_features.py::test_switching_phone_codes"]
+- feature: "Pull requests changing pinned dependencies run tests on GitHub's runners, never the owner's PC; the runner guide keeps Windows drives and programs out of reach"
+  since: "0.57.0"
+  match: ["^unit:core/tests/test_ci_local_runner.py::test_(a_pull_request_changing_pinned|weekly_and_manual_runs_keep|the_pins_group_covers|ordinary_code_changes_are_not_pins|the_runner_guide_keeps)"]
+- feature: "On a test system sign-in mail never goes to the tester who caused it, only the addressed tester or the fallback inbox"
+  since: "0.57.0"
+  match: ["^unit:comms/tests/test_testmail.py::test_(sign_in_mail_never_goes|allauth_and_invitation_mail_is_marked)"]
+- feature: "The claims register names the D164 exception, the elevation guard and test-system mail"
+  since: "0.57.0"
+  match: ["^unit:regression/tests/test_standard_contract.py::test_claims_cover_the_d164"]

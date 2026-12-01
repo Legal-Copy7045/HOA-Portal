@@ -363,34 +363,45 @@ def build(user, request=None) -> dict:
 
 
 def _zones(data, user, roles, items, request) -> None:
-    """The helpful dashboard's parts (D133, core/dashboard_zones.py): the
-    board zone's This week, Since you were last here, Coming up and the money
-    line, and the home zone's what you owe / needs you / happening."""
+    """The guided work hub (0.57.0, core/dashboard_zones.py): Board Mode's
+    Your next steps, This week and Money at a glance; Homeowner Mode's What
+    you need to do, Your home and Coming up; the counts are My items' own
+    (``my_items.side_stats``, the same as the Board/Owner switch)."""
     from core import dashboard_zones as zones
+    from core.my_items import BOARD_SIDE, HOME
 
+    data["need"] = zones.need_counts(request, items)
+    # Someone with both a home and board work has two sides; everyone else
+    # one, which holds every item (the switch is not drawn for them).
+    both = bool(roles.groups & policy.RESIDENTS and roles.groups & WORK_GROUPS)
     if roles.groups & WORK_GROUPS:
-        from core import my_items
-
-        board_total = (
-            my_items.side_stats(request)[my_items.BOARD_SIDE]["n"] if request is not None else 0
+        side = BOARD_SIDE if both else None
+        data["week"] = zones.this_week(
+            user,
+            items,
+            total=data["need"]["board" if both else "all"]["n"] if request is not None else 0,
+            side=side,
         )
-        data["week"] = zones.this_week(user, items, total=board_total)
         # The visit is remembered when the page itself is drawn, not for tests
         # or code that only builds the data.
         since = zones.touch_visit(user) if request is not None else None
         data["since"] = zones.since_lines(user, since)
         data["since_at"] = since
-        data["coming"] = zones.coming_up(user, items)
-        data["money"] = zones.money_line(user)
-        data["week_empty"] = ""
-        if not data["week"].rows:
-            first = data["coming"][0] if data["coming"] else None
-            data["week_empty"] = (
-                f"Next: {first['title']}, {first['when']}."
-                if first
-                else "Nothing is scheduled in the next 30 days."
-            )
+        data["ahead"] = zones.week_ahead(user, items)
+        data["glance"] = zones.money_glance(user)
     if roles.groups & policy.ACCOUNT_VIEWERS or roles.groups & policy.RESIDENTS:
-        data["home"] = zones.home_zone(
-            user, roles, items, data.get("news") or [], letter=data.get("letter")
-        )
+        side = HOME if both else None
+        homes = zones.your_homes(user, (data.get("owner") or {}).get("accounts", []))
+        data["home"] = {
+            "steps": zones.this_week(
+                user,
+                items,
+                total=data["need"]["home" if both else "all"]["n"] if request is not None else 0,
+                side=side,
+                limit=TODO_LIMIT if data["can_open_queue"] else None,
+            ),
+            "homes": homes,
+            "coming": zones.home_coming(user),
+            "letter": data.get("letter"),
+            "address": ", ".join(h["lot"].label for h in homes),
+        }

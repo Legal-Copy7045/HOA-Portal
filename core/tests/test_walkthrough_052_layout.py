@@ -22,8 +22,8 @@ def test_dashboard_titles_are_40px_tap_targets_on_phones():
 def test_label_and_value_pairs_stack_below_480px():
     block = CSS.split("@media (max-width: 480px) {\n  a.title.dash-pair", 1)[1].split("\n}\n", 1)[0]
     assert "flex-wrap: wrap" in block and ".dash-pair .dash-label { flex: 1 0 100%" in block
-    template = Path("templates/partials/dash_home_zone.html").read_text()
-    assert '<a class="title dash-pair"' in template and 'class="dash-value"' in template
+    # 0.57.0 (D162): the home hub's rows replaced What's happening's pairs; the
+    # rule stays for any label and value pair.
 
 
 def test_where_our_money_stands_is_part_of_the_budget_page():

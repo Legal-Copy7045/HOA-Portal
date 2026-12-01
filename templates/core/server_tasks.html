@@ -36,6 +36,8 @@
   {% if waiting %}<section class="card" id="waiting"><h2>Waiting for a decision</h2>{% include "core/partials/task_rows.html" with rows=waiting link=True %}</section>{% endif %}
   <section class="card" id="test-box-link" data-testid="test-box-link"><h2>Test box</h2>
     <p class="small">{% if environment.test %}This is the test box (a masked copy of production).{% else %}A masked copy of this portal for trying releases first: a sysadmin asks, another board member approves.{% endif %} <a href="{% url 'test_copy' %}">Open Test box</a></p></section>
+  {% if testers %}<section class="card" id="testers-link" data-testid="testers-link"><h2>Testers</h2>
+    <p class="small">This is a test system: email, push notifications and texts reach only testers ({{ testers.count }} on the list{% if not testers.fallback %}, no fallback inbox{% endif %}). <a href="{% url 'testers' %}">Open Testers</a></p></section>{% endif %}
   {% if environment.test %}<section class="card" id="paused-jobs" data-testid="paused-jobs"><h2>Paused jobs</h2>
     <p class="small muted">On the test box these scheduled jobs do not run by themselves. Run one once, now, when a test needs it: its email goes to the test inbox{% if environment.email_inbox %} ({{ environment.email_inbox }}){% endif %}.</p>
     <ul class="list task-rows">{% for j in paused_jobs %}<li><div class="grow"><div class="title">{{ j.label }}</div></div>

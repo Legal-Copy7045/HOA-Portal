@@ -1,0 +1,488 @@
+"""0.57.0 security review: a passkey or app added from a phone-code session
+(BUG-001, BUG-002; owner decision 2026-12-01, the D164 addendum) and the
+fresh check before the sign-in phone or emails change (EXP-003).
+
+No test touches the network: Twilio is the fake of test_phone_signin."""
+
+from __future__ import annotations
+
+import datetime
+import time
+
+import pytest
+from allauth.mfa.models import Authenticator
+from django.core import mail
+from django.urls import reverse
+from django.utils import timezone
+
+from accounts import new_methods, phone_signin
+from accounts.models import AuthenticatorHold, PhoneSignIn
+from accounts.tests.helpers import PASSWORD, totp_code
+from accounts.tests.test_phone_signin import (
+    CODE,
+    NUMBER,
+    FakeVerify,
+    _appoint_board,
+    _cool_down,
+    _owner,
+    _plant,
+    _sign_in,
+    _signed_in,
+)
+from audit.models import AuditEvent
+from community.tests.factories import LotFactory, enroll_totp, make_member
+from core import elevation, fresh_mfa, policy
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def fake(monkeypatch):
+    double = FakeVerify()
+    monkeypatch.setattr(phone_signin, "provider", lambda: double)
+    return double
+
+
+@pytest.fixture
+def feature_on():
+    from core.models import FeatureSetting
+
+    return FeatureSetting.objects.create(key="phone_signin", enabled=True)
+
+
+def _activate_totp(client):
+    page = client.get(reverse("mfa_activate_totp"))
+    if page.status_code == 302 and "reauthenticate" in page["Location"]:
+        # allauth asks for the password again: whoever has the session and
+        # the password (the BUG-001 attacker) can give it.
+        client.post(reverse("account_reauthenticate"), {"password": PASSWORD})
+        page = client.get(reverse("mfa_activate_totp"))
+    secret = page.context["form"].secret
+    with pytest.MonkeyPatch.context() as mp:
+        # allauth sends the added signal after the commit.
+        mp.setattr("django.db.transaction.on_commit", lambda fn, *a, **k: fn())
+        response = client.post(reverse("mfa_activate_totp"), {"code": totp_code(secret)})
+    return response, secret
+
+
+def _phone_owner_signed_in(client):
+    owner = _owner()
+    _plant(owner)
+    _sign_in(client, owner)
+    assert _signed_in(client) == str(owner.pk)
+    return owner
+
+
+def _held(owner):
+    return AuthenticatorHold.objects.unscoped("t").filter(user=owner)
+
+
+def _end_wait(owner):
+    _held(owner).update(active_from=timezone.now() - datetime.timedelta(minutes=1))
+
+
+# --- BUG-001/002: the 24-hour wait and the notices ------------------------------------------
+
+
+def test_an_app_added_from_a_phone_code_session_waits_24_hours(client, fake, feature_on):
+    owner = _phone_owner_signed_in(client)
+    mail.outbox.clear()
+    response, _secret = _activate_totp(client)
+    assert response.status_code == 302
+    totp = Authenticator.objects.get(user=owner, type="totp")
+    hold = _held(owner).get()
+    assert hold.authenticator_id == totp.pk
+    assert hold.active_from > timezone.now() + datetime.timedelta(hours=23)
+    # It does nothing yet: no second factor of its own, no fresh check, and
+    # the phone keeps working (the owner is not locked out).
+    from accounts.auth import has_second_factor, has_strong_authenticator
+
+    assert has_strong_authenticator(owner) is False
+    assert has_second_factor(owner) is True  # through the phone codes
+    assert phone_signin.signin_refusal(owner) == ""
+    assert fresh_mfa.has_passkey(owner) is False
+    # BUG-002: the owner is told at once, by every email on file, with how to cancel.
+    told = [m for m in mail.outbox if owner.email in m.to]
+    assert told and "authenticator app was added" in told[-1].body
+    assert reverse("mfa_new_method") in told[-1].body
+    assert NUMBER[-4:] not in told[-1].body
+    held = AuditEvent.objects.get(action="mfa.new_method_held")
+    assert held.metadata == {"type": "totp", "hold_id": hold.pk, "wait_hours": 24}
+
+
+def test_the_sign_in_phone_is_texted_when_texts_are_set_up(client, fake, feature_on, monkeypatch):
+    from comms import sms
+
+    sent = []
+
+    class Texts:
+        def send(self, number, body):
+            sent.append((number, body))
+
+    monkeypatch.setattr(sms, "available", lambda: True)
+    monkeypatch.setattr(sms, "can_send", lambda: True)
+    monkeypatch.setattr(sms, "provider", lambda: Texts())
+    _phone_owner_signed_in(client)
+    _activate_totp(client)
+    assert sent and sent[0][0] == NUMBER and "was added to your sign-in" in sent[0][1]
+
+
+def test_a_waiting_app_cannot_be_used_to_sign_in(client, fake, feature_on):
+    owner = _phone_owner_signed_in(client)
+    _response, secret = _activate_totp(client)
+    client.logout()
+    _cool_down()
+    # The password leads to the phone step, never the app's.
+    response = client.post(reverse("account_login"), {"login": owner.email, "password": PASSWORD})
+    assert response["Location"] == reverse("mfa_phone_authenticate")
+    # After the wait, the app is asked for, as for anyone with one.
+    client.get(reverse("account_logout"))
+    client.logout()
+    _end_wait(owner)
+    response = client.post(reverse("account_login"), {"login": owner.email, "password": PASSWORD})
+    assert response["Location"] == reverse("mfa_authenticate")
+    assert totp_code(secret)
+
+
+def test_a_waiting_method_used_in_a_session_is_refused_at_the_phone_step(fake, feature_on, rf):
+    """A passwordless passkey or any record of a waiting method never
+    completes a sign-in."""
+    from accounts.phone_stage import _used_a_waiting_method
+
+    owner = _owner()
+    _plant(owner)
+    passkey = Authenticator.objects.create(user=owner, type="webauthn", data={})
+    new_methods.hold(owner, passkey)
+    request = rf.get("/")
+    request.session = {
+        "account_authentication_methods": [
+            {"method": "mfa", "type": "webauthn", "id": passkey.pk, "at": time.time()}
+        ]
+    }
+    assert _used_a_waiting_method(request, owner) is True
+    _end_wait(owner)
+    from core import request_cache
+
+    request_cache.forget_all()
+    assert _used_a_waiting_method(request, owner) is False
+
+
+def test_a_waiting_app_never_makes_a_check_fresh(client, fake, feature_on):
+    owner = _phone_owner_signed_in(client)
+    _activate_totp(client)
+    totp = Authenticator.objects.get(user=owner, type="totp")
+    session = client.session
+    session["account_authentication_methods"] = [
+        *session.get("account_authentication_methods", []),
+        {"method": "mfa", "type": "totp", "id": totp.pk, "at": time.time()},
+    ]
+    session.save()
+    response = client.get(reverse("home"))
+    assert fresh_mfa.is_fresh(response.wsgi_request) is False
+
+
+def test_the_owner_cancels_a_waiting_app_from_a_phone_code_session(client, fake, feature_on):
+    owner = _phone_owner_signed_in(client)
+    _activate_totp(client)
+    hold = _held(owner).get()
+    page = client.get(reverse("mfa_new_method"))
+    assert page.status_code == 200 and b"Cancel it" in page.content
+    # My items says so too.
+    assert "A new sign-in method is waiting" in client.get(reverse("home")).content.decode()
+    client.post(reverse("mfa_new_method"), {"hold": hold.pk})
+    assert not Authenticator.objects.filter(user=owner).exists()  # recovery codes too
+    assert not _held(owner).exists()
+    assert AuditEvent.objects.filter(
+        action="mfa.new_method_cancelled", metadata__hold_id=hold.pk
+    ).exists()
+
+
+def test_one_owner_cannot_cancel_anothers_waiting_method(client, fake, feature_on):
+    other = _owner()
+    _plant(other, "+12155550143")
+    passkey = Authenticator.objects.create(user=other, type="webauthn", data={})
+    hold = new_methods.hold(other, passkey)
+    _phone_owner_signed_in(client)
+    client.post(reverse("mfa_new_method"), {"hold": hold.pk})
+    assert Authenticator.objects.filter(pk=passkey.pk).exists()
+    assert b"Passkey" not in client.get(reverse("mfa_new_method")).content
+
+
+def test_an_app_added_with_a_passkey_or_in_the_setup_window_is_not_held(client, fake, feature_on):
+    owner = make_member(lots=[LotFactory()])  # has an app already
+    client.force_login(owner)
+    session = client.session
+    session["account_authentication_methods"] = [
+        {"method": "password", "at": time.time()},
+        {"method": "mfa", "type": "totp", "at": time.time()},
+    ]
+    session.save()
+    passkey = Authenticator.objects.create(user=owner, type="webauthn", data={})
+    from django.test import RequestFactory
+
+    request = RequestFactory().get("/")
+    request.session = client.session
+    new_methods.on_authenticator_added(None, request=request, user=owner, authenticator=passkey)
+    assert not _held(owner).exists()
+
+
+def test_new_recovery_codes_are_not_a_new_method(client, fake, feature_on):
+    owner = _phone_owner_signed_in(client)
+    codes = Authenticator.objects.create(user=owner, type="recovery_codes", data={})
+    request = client.get(reverse("home")).wsgi_request
+    new_methods.on_authenticator_added(None, request=request, user=owner, authenticator=codes)
+    assert not _held(owner).exists()
+
+
+def test_after_the_wait_the_app_replaces_the_phone_for_a_homeowner(client, fake, feature_on):
+    owner = _phone_owner_signed_in(client)
+    _activate_totp(client)
+    _end_wait(owner)
+    from accounts.auth import has_strong_authenticator
+    from core import request_cache
+
+    request_cache.forget_all()
+    assert has_strong_authenticator(owner) is True
+    assert phone_signin.signin_refusal(owner) == "has_strong"
+
+
+# --- BUG-001: the elevation guard needs the wait and a second board member ---------------
+
+
+def _strong_with(client, authenticator):
+    session = client.session
+    session["account_authentication_methods"] = [
+        *session.get("account_authentication_methods", []),
+        {"method": "mfa", "type": authenticator.type, "id": authenticator.pk, "at": time.time()},
+    ]
+    session.save()
+
+
+def test_the_attack_in_bug_001_no_longer_lifts_the_guard(client, fake, feature_on):
+    """Password plus a phone code (a SIM swap), then an app of the
+    attacker's: the board powers stay off, during the wait and after it,
+    until another board member confirms."""
+    owner = _phone_owner_signed_in(client)
+    _appoint_board(owner)
+    _activate_totp(client)
+    totp = Authenticator.objects.get(user=owner, type="totp")
+    totp.record_usage()
+    _strong_with(client, totp)
+    assert client.get(reverse("rollout")).status_code == 403
+    _end_wait(owner)
+    policy.invalidate_roles()
+    assert client.get(reverse("rollout")).status_code == 403
+    assert policy.can(owner, "seat.manage") is False  # outside a request too
+    assert "needs a second board member" in client.get(reverse("home")).content.decode()
+    # Removing the phone codes never lifts it either.
+    PhoneSignIn.objects.unscoped("t").filter(user=owner).delete()
+    policy.invalidate_roles()
+    assert client.get(reverse("rollout")).status_code == 403
+
+
+def _fresh_board(client, board):
+    client.force_login(board)
+    session = client.session
+    session["account_authentication_methods"] = [
+        {"method": "mfa", "type": "totp", "at": time.time()}
+    ]
+    session.save()
+
+
+def test_a_second_board_member_confirms_then_the_guard_lifts(client, fake, feature_on):
+    from django.test import Client
+
+    owner = _phone_owner_signed_in(client)
+    _appoint_board(owner)
+    _activate_totp(client)
+    totp = Authenticator.objects.get(user=owner, type="totp")
+    _end_wait(owner)
+    other = make_member(board=True)
+    board = Client()
+    _fresh_board(board, other)
+    assert "1 new sign-in method to confirm" in board.get(reverse("my_items")).content.decode()
+    page = board.get(reverse("new_method_confirmations")).content.decode()
+    assert "Confirm it was them" in page
+    hold = _held(owner).get()
+    board.post(reverse("new_method_confirmations"), {"hold": hold.pk})
+    hold.refresh_from_db()
+    assert hold.confirmed_by_id == other.pk and hold.confirmed_at
+    event = AuditEvent.objects.get(action="mfa.new_method_confirmed")
+    assert event.metadata == {"type": "totp", "hold_id": hold.pk}
+    policy.invalidate_roles()
+    _strong_with(client, totp)
+    assert client.get(reverse("rollout")).status_code == 200
+
+
+def test_confirming_needs_a_fresh_second_factor(client, fake, feature_on):
+    owner = _owner()
+    _plant(owner)
+    _appoint_board(owner)
+    passkey = Authenticator.objects.create(user=owner, type="webauthn", data={})
+    hold = new_methods.hold(owner, passkey)
+    other = make_member(board=True)
+    client.force_login(other)
+    response = client.post(reverse("new_method_confirmations"), {"hold": hold.pk})
+    assert "reauthenticate" in response["Location"]
+    hold.refresh_from_db()
+    assert hold.confirmed_at is None
+
+
+def test_nobody_confirms_their_own_or_without_the_board_permission(client, fake, feature_on, rf):
+    owner = _owner()
+    _plant(owner)
+    _appoint_board(owner)
+    passkey = Authenticator.objects.create(user=owner, type="webauthn", data={})
+    hold = new_methods.hold(owner, passkey)
+    request = rf.post("/")
+    request.session = {
+        "account_authentication_methods": [{"method": "mfa", "type": "totp", "at": time.time()}]
+    }
+    request.user = owner
+    # The person: the guard holds their board powers, and it is their own.
+    from django.core.exceptions import PermissionDenied
+
+    with pytest.raises((PermissionDenied, new_methods.NewMethodError)):
+        new_methods.confirm(owner, hold.pk, request=request)
+    # An owner without a seat, and the page for them.
+    neighbour = make_member(lots=[LotFactory()])
+    with pytest.raises(PermissionDenied):
+        new_methods.confirm(neighbour, hold.pk, request=request)
+    client.force_login(neighbour)
+    assert client.get(reverse("new_method_confirmations")).status_code == 403
+    hold.refresh_from_db()
+    assert hold.confirmed_at is None
+
+
+def test_a_board_member_on_the_same_deed_is_recused(fake, feature_on, rf):
+    """Own matters (D65): a co-owner of the person's home never confirms."""
+    lot = LotFactory()
+    owner = make_member(lots=[lot], mfa=False)
+    _plant(owner)
+    _appoint_board(owner)
+    co_owner = make_member(board=True, lots=[lot])
+    passkey = Authenticator.objects.create(user=owner, type="webauthn", data={})
+    hold = new_methods.hold(owner, passkey)
+    from core import conflicts
+
+    assert conflicts.own_matter(co_owner, hold) is True
+    assert hold not in new_methods.to_confirm(co_owner)
+    request = rf.post("/")
+    request.session = {
+        "account_authentication_methods": [{"method": "mfa", "type": "totp", "at": time.time()}]
+    }
+    request.user = co_owner
+    with pytest.raises(new_methods.NewMethodError):
+        new_methods.confirm(co_owner, hold.pk, request=request)
+    assert AuditEvent.objects.filter(action="policy.own_matter_refused").exists()
+
+
+def test_homeowners_need_no_board_confirmation(client, fake, feature_on):
+    owner = _phone_owner_signed_in(client)
+    _activate_totp(client)
+    other = make_member(board=True)
+    assert new_methods.to_confirm(other) == []
+    assert elevation.waiting(owner) == ""  # nothing to lift: no role
+
+
+# --- EXP-003: a fresh check before the sign-in phone or emails change ---------------------
+
+
+def test_changing_the_sign_in_phone_needs_a_new_code_to_the_current_number(
+    client, fake, feature_on
+):
+    _phone_owner_signed_in(client)
+    _cool_down()
+    fake.sent.clear()
+    response = client.post(reverse("mfa_phone_setup"), {"number": "215-555-0143", "channel": "sms"})
+    assert reverse("mfa_phone_reconfirm") in response["Location"]
+    assert fake.sent == []  # nothing sent to the new number
+    # The check: a code to the CURRENT number.
+    client.post(reverse("mfa_phone_reconfirm"), {"action": "send", "channel": "sms"})
+    assert fake.sent == [(NUMBER, "sms")]
+    response = client.post(
+        reverse("mfa_phone_reconfirm"),
+        {"action": "verify", "code": CODE, "next": reverse("mfa_phone_setup")},
+    )
+    assert response["Location"] == reverse("mfa_phone_setup")
+    assert AuditEvent.objects.filter(action="phone_signin.reconfirmed").exists()
+    _cool_down()
+    response = client.post(reverse("mfa_phone_setup"), {"number": "215-555-0143", "channel": "sms"})
+    assert response["Location"] == reverse("mfa_phone_confirm")
+
+
+def test_a_stale_reconfirmation_is_asked_again(client, fake, feature_on):
+    _phone_owner_signed_in(client)
+    session = client.session
+    session[phone_signin.RECONFIRM_KEY] = time.time() - 3600
+    session.save()
+    response = client.post(reverse("mfa_phone_remove"))
+    assert reverse("mfa_phone_reconfirm") in response["Location"]
+
+
+def test_the_service_refuses_without_a_fresh_check(client, fake, feature_on):
+    owner = _phone_owner_signed_in(client)
+    request = client.get(reverse("home")).wsgi_request
+    with pytest.raises(phone_signin.PhoneSignInError) as exc:
+        phone_signin.start_enrolment(owner, "215-555-0143", "sms", request=request)
+    assert exc.value.code == "not_fresh"
+    with pytest.raises(phone_signin.PhoneSignInError):
+        phone_signin.remove(owner, request=request)
+
+
+def test_a_login_with_an_app_confirms_with_the_app(client, fake, feature_on):
+    owner = _owner()
+    enroll_totp(owner)
+    client.force_login(owner)
+    response = client.post(reverse("mfa_phone_setup"), {"number": "215-555-0143", "channel": "sms"})
+    assert "reauthenticate" in response["Location"]
+    assert client.get(reverse("mfa_phone_reconfirm"))["Location"].startswith(
+        reverse("mfa_reauthenticate")
+    )
+
+
+def test_a_phone_code_users_email_change_needs_a_fresh_check_and_tells_every_email(
+    client, fake, feature_on, django_capture_on_commit_callbacks
+):
+    from community import services
+    from community.models import ContactMethod, ContactMethodKind
+    from core.scoping import system_access
+
+    owner = _phone_owner_signed_in(client)
+    with system_access("t"):
+        old = ContactMethod.objects.create(
+            person=owner.person, kind=ContactMethodKind.EMAIL, value="old.extra@example.com"
+        )
+    response = client.post(reverse("contact_method_remove", args=[old.pk]))
+    assert reverse("mfa_phone_reconfirm") in response["Location"]
+    with system_access("t"):
+        assert ContactMethod.objects.filter(pk=old.pk).exists()
+    response = client.post(
+        reverse("contact_method_add"), {"kind": "email", "value": "new.extra@example.com"}
+    )
+    assert reverse("mfa_phone_reconfirm") in response["Location"]
+    with system_access("t"):
+        assert not ContactMethod.objects.filter(value="new.extra@example.com").exists()
+    # After a new code to the current number, it goes, and the removed
+    # address hears of it too.
+    session = client.session
+    session[phone_signin.RECONFIRM_KEY] = time.time()
+    session.save()
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        client.post(reverse("contact_method_remove", args=[old.pk]))
+    told = {a for m in mail.outbox if "account details changed" in m.subject for a in m.to}
+    assert {"old.extra@example.com", owner.email} <= told
+    assert services  # the service itself refuses too (above, through the view)
+
+
+def test_people_without_phone_codes_change_emails_as_before(client):
+    from community.models import ContactMethod
+
+    owner = make_member(lots=[LotFactory()])
+    client.force_login(owner)
+    client.post(reverse("contact_method_add"), {"kind": "email", "value": "x.extra@example.com"})
+    from core.scoping import system_access
+
+    with system_access("t"):
+        assert ContactMethod.objects.filter(value="x.extra@example.com").exists()

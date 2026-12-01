@@ -81,6 +81,9 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "invite.revoke": frozenset({BOARD, SYSADMIN}),
     "mfa_reset.start": frozenset({BOARD}),
     "mfa_reset.approve": frozenset({BOARD}),
+    # BUG-001 (owner 2026-12-01): a second board member confirms a passkey or
+    # app added from a phone-code session before it lifts the elevation guard.
+    "new_method.confirm": frozenset({BOARD}),
     # Self-service account recovery (D58): any board member may cancel one
     # that looks wrong; the person cancels their own from a signed-in page.
     "account_recovery.cancel": frozenset({BOARD}),
@@ -306,6 +309,9 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "delayed.cancel": frozenset({BOARD}),
     "setup_mode.end": frozenset({BOARD}),
     "setup_mode.reenter": frozenset({SYSADMIN}),
+    # Testers (D163, test systems only): the only people a test
+    # system's email, push and texts reach. A sysadmin keeps the list.
+    "testers.manage": frozenset({SYSADMIN}),
     # --- Disbursements (D52, optional feature "disbursements") ---
     # The manager prepares (proposes, prints, records check numbers and
     # clearing); approving, declining and voiding a check are board decisions.
@@ -719,6 +725,26 @@ def roles_for(user, on: datetime.date | None = None) -> Roles:
 
 
 def _compute_roles(user, on) -> Roles:
+    roles = held_roles(user, on)
+    if roles.groups & PRIVILEGED_GROUPS:
+        # Elevation guard (D164): a login that uses phone sign-in codes
+        # holds a privileged role's powers only once it has a passkey or an
+        # authenticator app and used it in this session (core/elevation.py).
+        # Until then it is homeowner-side only. Never waived, setup mode
+        # included (setup_mode.may_act_alone asks this map for "board").
+        from dataclasses import replace
+
+        from core import elevation
+
+        if elevation.held_back(user):
+            return replace(roles, groups=roles.groups - PRIVILEGED_GROUPS, offices=frozenset())
+    return roles
+
+
+def held_roles(user, on=None) -> Roles:
+    """The roles the records give this login, before the elevation guard
+    (who is appointed, not what they may do now). For the guard itself, phone
+    sign-in eligibility and the My items task; never for a permission."""
     from community.models import Person
     from core.scoping import system_access
 

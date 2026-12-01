@@ -109,8 +109,10 @@ STEPS: list[Step] = [
         "notice, the second notice, the final notice (intent to lien) and a referral to counsel "
         "come due, the smallest past-due amount the policy acts on, and the fee for a check the "
         "bank returns. The portal shows each home's next step and its date; a person clicks "
-        "every step, and nothing is charged without a rule you record here.",
-        groups=("Collection policy",),
+        "every step, and nothing is charged without a rule you record here. Also an optional "
+        "go-live grace period: from its first to its last day, balances owed before the "
+        "first day carry no late fees or interest and get no new collection notice.",
+        groups=("Collection policy", "Go-live grace period"),
         links=(
             ("Collections", "collections", "collections.manage"),
             ("Letters and certificates", "letters_settings", "letters.manage"),
@@ -250,9 +252,10 @@ STEPS: list[Step] = [
         "payments",
         "Online payments and automatic payments",
         "Whether owners can pay online (Stripe's hosted page) and set up automatic "
-        "payments, the credit card surcharge, and the amount above which an automatic "
-        "payment waits for the board's review. Keys are never typed here: a sysadmin "
-        "enters them on System status, Keys and connections.",
+        "payments, the credit card surcharge, the amount above which an automatic payment "
+        "waits for the board's review, and whether owners are told they can pay by check "
+        "(by default only while online payments are off). Keys are never typed here: a "
+        "sysadmin enters them on System status, Keys and connections.",
         groups=("Online payments",),
         features=("online_payments", "autopay", "bank_feeds"),
     ),
@@ -415,10 +418,12 @@ STEPS: list[Step] = [
         "pages. The roll-out settings say how many invitation emails go out a day, when a "
         "reminder is offered and when the board is told someone hasn't signed up; printed "
         "invitation letters for owners with no email or a bouncing one are an optional "
-        "feature.",
+        "feature. So are sign-in codes by phone for homeowners who find passkeys and apps "
+        "hard: weaker than a passkey or an app (a phone number can be taken over), a few "
+        "cents a code, never for the board or staff, and off until you switch them on.",
         kind=PEOPLE,
         groups=("Invitations",),
-        features=("paper_invitations",),
+        features=("paper_invitations", "phone_signin"),
     ),
     Step(
         "server",
@@ -452,6 +457,8 @@ KEY_SERVICES: dict[str, tuple[str, ...]] = {
     "notices": ("usps", "postgrid", "docupost"),
     # The seal on signed documents (D121).
     "governance": ("esign_seal",),
+    # Sign-in codes by phone (D164).
+    "people": ("twilio_verify",),
     "server": (
         "smtp2go",
         "smtp",
@@ -471,6 +478,7 @@ KEY_SERVICES: dict[str, tuple[str, ...]] = {
         "offsite_readonly",
         "file_store_r2",
         "sms",
+        "twilio_verify",
         "push",
         "payments_live",
         "livepatch",

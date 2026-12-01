@@ -29,6 +29,10 @@ class CoreConfig(AppConfig):
             "community.AccountContact",
             "governance.CommitteeMembership",
             "accounts.User",
+            # D164: the elevation guard reads these.
+            "accounts.PhoneSignIn",
+            "mfa.Authenticator",
+            "accounts.AuthenticatorHold",
         ):
             model = apps.get_model(label)
             post_save.connect(invalidate_roles, sender=model, dispatch_uid=f"roles.save.{label}")

@@ -6,6 +6,45 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.57.0 — 2026-12-01
+
+Action needed: (1) on Settings, decide whether to accept payments by check (Automatic, Yes or No) and,
+if you want one, set the go-live grace period's two dates with the board resolution as citation;
+(2) owner phone sign-in codes are off until the board turns them on in the setup wizard (People and
+access), and need a Twilio Verify key on Keys and connections; (3) on the dev site, add testers on
+Server tasks -> Testers, or test-site mail goes only to the fallback inbox.
+
+New
+- The dashboard is the guided work hub: the board's next steps, this week and money at a glance; for
+  owners what to do, their home and what is coming up; one count everywhere (D162).
+- Payments by check as a setting: when checks are off, check instructions and the tear-off slip leave
+  My account, statements, letters, payment slips and help (D161).
+- A go-live grace period: no late fees, interest or new notices on balances that existed on its first
+  day; owners see the date on My account and statements (D161).
+- Owner help: "Switching to the portal", with the steps to stop old automatic payments (D161).
+- Owner-only phone sign-in codes by text or voice call (Twilio Verify), off by default, with send
+  limits, line checks and a 24-hour wait on new numbers; anyone appointed to a role while using them
+  has none of its powers, and gets no role mail, until they sign in with a passkey or authenticator
+  app (D164).
+- On the dev site, every email, text and notification goes only to the tester who caused it, or who
+  created the item, or the fallback inbox; a Testers page for the sysadmin (D163).
+- Tests run in parallel; CI's test job runs on the owner's PC for this repository's own branches, with
+  LOCAL_RUNNER=off to send it back to GitHub (D160).
+- The weekly full check is computed by GitHub every Sunday and reviewed by a scheduled session (D165).
+
+Changed
+- Cloudflare plan check reports access rules that let in more than the named people; the test-box
+  key check proves backups can be neither read nor written; host security values not reported for 10
+  minutes show as stale; the welcome letter is replaced by the default wording in the test-box copy
+  (0.56.0 exposure review EXP-001, EXP-002, EXP-003, EXP-005).
+- Grace-period notices show the full past-due amount; at a referred ARC appeal every board member who
+  is not recused votes (owner decisions, D161 and D119).
+- Security review fixes: a passkey or app added from a phone-code session works only after 24 hours,
+  with notices and a cancel link, and lifts a role's powers only once a second board member confirms;
+  changing the sign-in phone or email needs a fresh code; switching phone codes on or off needs a
+  fresh check and tells the board; dependency changes are always tested on GitHub's machines; test-site
+  sign-in mail never goes to the tester who caused it (D164, D163 addenda).
+
 ## 0.56.0 — 2026-12-01
 
 Action needed: (1) ARC requests now need 2 matching committee votes, and appeals 2 board members not

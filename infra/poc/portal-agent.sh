@@ -63,12 +63,24 @@ HOST_SECURITY="$(printf '{"falco":"%s","auditd":"%s","updates":"%s","integrity":
 # Merged into the last report, never replacing it: a replaced object lost the
 # Ubuntu Pro and firewall words until later in the run, and System status
 # showed them missing for a moment (owner report 2026-12-01). reports_since
-# (epoch seconds, kept) lets the portal tell a value that has never come from
-# one still on its way.
-psql_run -v hs="$HOST_SECURITY" >/dev/null <<'SQL'
+# (epoch seconds) lets the portal tell a value that has never come from one
+# still on its way; it starts again when the previous run is more than five
+# minutes old (the agent was stopped). Each run stamps run_at, and each section
+# below stamps its own <section>_at with the same value when it is written, so
+# a value whose step keeps failing shows as stale on System status rather than
+# as the server's current state (EXP-003, 0.56.0 review; core/host_report.py).
+RUN_AT="$(date +%s)"
+psql_run -v hs="$HOST_SECURITY" -v now="$RUN_AT" >/dev/null <<'SQL'
 UPDATE core_updatestatus
-   SET host_security = jsonb_build_object('reports_since', extract(epoch from now())::bigint::text)
-                       || host_security || :'hs'::jsonb
+   SET host_security = host_security
+       || jsonb_build_object(
+            'reports_since',
+            CASE WHEN coalesce(host_security->>'run_at', '') ~ '^[0-9]{1,12}$'
+                  AND (host_security->>'run_at')::bigint >= :'now'::bigint - 300
+                  AND coalesce(host_security->>'reports_since', '') ~ '^[0-9]{1,12}$'
+                 THEN host_security->>'reports_since' ELSE :'now' END,
+            'run_at', :'now')
+       || :'hs'::jsonb || jsonb_build_object('services_at', :'now')
  WHERE id = 1;
 SQL
 
@@ -83,18 +95,20 @@ if [ -n "$TUNNEL_LINES" ]; then
   TUNNEL_STATE=running
   TUNNEL_EXTRA="$(extra_networks <<<"$TUNNEL_LINES" | head -5 | tr '\n' ' ' | cut -c1-300)"
 fi
-psql_run -v ts="$TUNNEL_STATE" -v te="${TUNNEL_EXTRA% }" >/dev/null <<'SQL'
+psql_run -v ts="$TUNNEL_STATE" -v te="${TUNNEL_EXTRA% }" -v now="$RUN_AT" >/dev/null <<'SQL'
 UPDATE core_updatestatus
-   SET host_security = host_security || jsonb_build_object('tunnel', :'ts', 'tunnel_extra', :'te')
+   SET host_security = host_security
+       || jsonb_build_object('tunnel', :'ts', 'tunnel_extra', :'te', 'tunnel_at', :'now')
  WHERE id = 1;
 SQL
 # Extra tunnel connectors (D136): containers from a cloudflared image that are
 # not the portal's own, plus a cloudflared service on the host. A count only.
 TUNNEL_ORPHANS="$(bash "$APP_DIR/infra/poc/server-secrets.sh" tunnel-orphan-count 2>/dev/null | tr -cd '0-9' | cut -c1-3)" || TUNNEL_ORPHANS=0
 if systemctl is-active --quiet cloudflared.service 2>/dev/null; then TUNNEL_ORPHANS=$(( ${TUNNEL_ORPHANS:-0} + 1 )); fi
-psql_run -v orphans="${TUNNEL_ORPHANS:-0}" >/dev/null 2>&1 <<'SQL' || true
+psql_run -v orphans="${TUNNEL_ORPHANS:-0}" -v now="$RUN_AT" >/dev/null 2>&1 <<'SQL' || true
 UPDATE core_updatestatus
-   SET host_security = host_security || jsonb_build_object('tunnel_orphans', :'orphans')
+   SET host_security = host_security
+       || jsonb_build_object('tunnel_orphans', :'orphans', 'orphans_at', :'now')
  WHERE id = 1;
 SQL
 # The agent's public key for secrets typed in the browser (D136).
@@ -111,11 +125,13 @@ if [ -f /var/run/reboot-required ]; then
 fi
 read -r PRO_STATE LIVE_STATE KERNEL_STATE <<<"$(pro_states)"
 psql_run -v rb="$REBOOT" -v rs="$REBOOT_SINCE" -v rp="${REBOOT_PKGS//[^0-9]/}" \
-  -v pro="$PRO_STATE" -v lp="$LIVE_STATE" -v kp="$KERNEL_STATE" >/dev/null 2>&1 <<'SQL' || true
+  -v pro="$PRO_STATE" -v lp="$LIVE_STATE" -v kp="$KERNEL_STATE" -v now="$RUN_AT" \
+  >/dev/null 2>&1 <<'SQL' || true
 UPDATE core_updatestatus
    SET host_security = host_security || jsonb_build_object(
          'reboot', :'rb', 'reboot_since', :'rs', 'reboot_pkgs', :'rp',
-         'pro', :'pro', 'livepatch_state', :'lp', 'kernel_patch', :'kp')
+         'pro', :'pro', 'livepatch_state', :'lp', 'kernel_patch', :'kp',
+         'patching_at', :'now')
  WHERE id = 1;
 SQL
 
@@ -124,9 +140,10 @@ SQL
 # for the "Outbound firewall" health check. The agent never changes the
 # rules; the firewall's own timer and harden-host.sh do.
 read -r EGRESS_STATE EGRESS_NETS <<<"$(egress_firewall_state)"
-psql_run -v es="$EGRESS_STATE" -v en="$EGRESS_NETS" >/dev/null <<'SQL'
+psql_run -v es="$EGRESS_STATE" -v en="$EGRESS_NETS" -v now="$RUN_AT" >/dev/null <<'SQL'
 UPDATE core_updatestatus
-   SET host_security = host_security || jsonb_build_object('egress', :'es', 'egress_networks', :'en')
+   SET host_security = host_security
+       || jsonb_build_object('egress', :'es', 'egress_networks', :'en', 'egress_at', :'now')
  WHERE id = 1;
 SQL
 

@@ -32,6 +32,7 @@ from core import credential_checks, credentials, dr_test, health, host_tasks
 from core.append_only import AppendOnlyError
 from core.credential_checks import TestResult as Result
 from core.models import DrTest, HostTask
+from core.tests.script_env import script_env
 
 pytestmark = pytest.mark.django_db
 
@@ -577,16 +578,18 @@ def _run_dr(vm, **env):
         capture_output=True,
         text=True,
         timeout=120,
-        env={
-            "PATH": f"{bin_dir}:{os.environ['PATH']}",
-            "FAKE_LOG": str(tmp / "docker.log"),
-            "FAKE_DIR": str(tmp),
-            "HOA_TASK_WORK": str(work),
-            "HOA_BACKUP_KEY": str(key),
-            "HOA_DR_LOCK": str(tmp / "dr.lock"),
-            "HOA_DR_DOWNLOAD_ROOT": str(tmp),
-            **env,
-        },
+        env=script_env(
+            {
+                "PATH": f"{bin_dir}:{os.environ['PATH']}",
+                "FAKE_LOG": str(tmp / "docker.log"),
+                "FAKE_DIR": str(tmp),
+                "HOA_TASK_WORK": str(work),
+                "HOA_BACKUP_KEY": str(key),
+                "HOA_DR_LOCK": str(tmp / "dr.lock"),
+                "HOA_DR_DOWNLOAD_ROOT": str(tmp),
+                **env,
+            }
+        ),
     )
     log = (tmp / "docker.log").read_text() if (tmp / "docker.log").exists() else ""
     res = tmp / "result.json"

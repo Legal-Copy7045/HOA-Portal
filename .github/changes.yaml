@@ -16,4 +16,7 @@ groups:
           '/templatetags/']
   # Dependency audit (pip-audit).
   lockfiles: ['^requirements/.*\.(txt|in)$']
+  # Pinned dependencies (EXP-001, 0.57.0 review): a pull request that changes them runs its test job on
+  # GitHub's disposable runners, never the owner's PC (job "changes", step "where").
+  pins: ['^requirements/', '(^|/)package(-lock)?\.json$', '(^|/)Dockerfile[^/]*$', '^\.github/workflows/']
 # A changed file that matches nothing above starts every group (safe default).

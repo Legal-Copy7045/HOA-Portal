@@ -96,7 +96,7 @@ def account_contact_end(request, pk):
 @require_POST
 def contact_method_add(request):
     person = get_object_or_404(Person.objects.for_user(request.user), user=request.user)
-    _flash(
+    return _fresh_or(
         request,
         lambda: services.add_contact_method(
             person,
@@ -110,18 +110,35 @@ def contact_method_add(request):
         ),
         "Contact detail added.",
     )
-    return redirect("my_profile")
 
 
 @login_required
 @require_POST
 def contact_method_remove(request, pk):
     method = get_object_or_404(ContactMethod.objects.for_user(request.user), pk=pk)
-    _flash(
+    return _fresh_or(
         request,
         lambda: services.remove_contact_method(method, actor=request.user, request=request),
         "Contact detail removed.",
     )
+
+
+def _fresh_or(request, fn, ok: str):
+    """EXP-003: a phone-code login confirms it's them before its emails
+    change; then back to My profile."""
+    from django.urls import reverse
+
+    from accounts.services import fresh_check_url
+
+    try:
+        fn()
+    except services.FreshCheckNeeded as exc:
+        messages.info(request, str(exc))
+        return redirect(fresh_check_url(request, reverse("my_profile")))
+    except services.CommunityError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, ok)
     return redirect("my_profile")
 
 

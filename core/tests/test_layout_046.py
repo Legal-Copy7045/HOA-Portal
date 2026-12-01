@@ -187,15 +187,9 @@ def _many_items(monkeypatch, *, board=0, home=0, overdue=0, area="Invoices"):
 def test_board_dashboard_summarises_my_items_instead_of_copying_it(client, w, monkeypatch):
     _many_items(monkeypatch, board=12, home=5)
     html = _html(client, w["board"], reverse("home"), mode="board")
-    # D133: This week lists the top five up front; "More" keeps the summary.
-    assert (
-        len(
-            re.findall(
-                r"Board item \d+", html.split('data-testid="this-week"')[1].split("</section>")[0]
-            )
-        )
-        == 5
-    )
+    # D162: Your next steps lists the top five up front; "More" keeps the summary.
+    steps = html.split('data-testid="next-steps"')[1].split("</section>")[0]
+    assert len(re.findall(r'class="step-title">Board item \d+', steps)) == 5
     more = html.split('data-testid="more-board"')[1]
     shown = re.findall(r"Board item \d+", more)
     assert len(shown) == 3 and len(set(shown)) == 3  # the top three, once each
@@ -217,13 +211,15 @@ def test_board_dashboard_order(client, w, monkeypatch):
     assert 'id="finance-glance"' not in html  # the glance is Board Mode's
     html = board_html
     if 'id="getting-started"' in html:
-        assert html.index('id="finance-glance"') < html.index('id="getting-started"')
+        # D162: Finish setting up follows the hub's cards, before the closed More.
+        assert html.index('data-testid="this-week"') < html.index('id="getting-started"')
+        assert html.index('id="getting-started"') < html.index('data-testid="more-board"')
         # One line for staff: no copy of the steps (they are My items' too).
         part = html.split('id="getting-started"')[1].split("</section>")[0]
         assert 'class="list checklist"' not in part
-    # The balance tile sits in Your home, not on its own before it.
+    # The balances are the hub's Your home card, before the closed More (D162).
     home = _html(client, w["board"], reverse("home"), mode="home")
-    assert home.index('id="part-home"') < home.index('data-testid="home-balances"')
+    assert home.index('data-testid="home-balances"') < home.index('data-testid="more-home"')
 
 
 def test_groups_link_to_their_card_on_my_items(w, monkeypatch):

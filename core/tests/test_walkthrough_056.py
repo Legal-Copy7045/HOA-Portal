@@ -97,7 +97,7 @@ def test_my_account_says_when_online_payments_are_off(client, monkeypatch):
     assert "Online payments are not turned on here, so pay by check." in page
 
 
-def test_the_dashboard_shows_the_next_two_setup_steps():
+def test_the_dashboard_shows_the_next_setup_step():
     from community.checklist import Checklist, Step
 
     def step(n, done=False):
@@ -105,8 +105,10 @@ def test_the_dashboard_shows_the_next_two_setup_steps():
 
     c = Checklist(steps=[step(1, True), step(2), step(3), step(4), step(5)])
     assert [s.key for s in c.next_two] == ["s2", "s3"] and c.more_waiting == 2
+    # 0.57.0 (D162, the approved mockup): the dashboard card is one line, "Next:
+    # <step>" and Continue (See all steps opens the rest).
     tpl = (ROOT / "templates/partials/dash_checklist.html").read_text()
-    assert tpl.count("steps=checklist.next_two") == 2
+    assert "Next: {{ nxt.title }}" in tpl and "checklist.waiting.0" in tpl
     include = (ROOT / "templates/community/_checklist.html").read_text()
     assert 'data-testid="checklist-more"' in include
 

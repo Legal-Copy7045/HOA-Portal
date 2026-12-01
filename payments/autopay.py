@@ -733,6 +733,11 @@ def _enrol(setup: AutopaySetup, details: dict) -> AutopayEvent | None:
         old = before.method.payment_method_id if before.method else ""
         if old and old != details["payment_method_id"]:
             transaction.on_commit(lambda: _detach(old))
+        if replaced and locked.user_id:
+            # D164: owners who sign in with codes by phone hear of it.
+            from accounts.services import notify_contact_change
+
+            notify_contact_change(locked.user, "payment")
     return event
 
 

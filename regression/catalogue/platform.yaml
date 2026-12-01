@@ -126,3 +126,19 @@
   since: "0.41"
   docs: docs/claude/
   match: ["^unit:core/tests/test_claude_md.py::test_"]
+- feature: "Parallel test runs (D160): pytest-xdist pinned with hashes; run.py check and the unit stage run one pytest over max(1, cores - 1) workers (PYTEST_WORKERS overrides, 1 is one process, a bad value fails the stage), every test file once, the 4 h dead-task limit kept; each CI shard runs --shard K/2 -n auto, the shard picked first and shared among the workers"
+  since: "0.57.0"
+  docs: docs/claude/development.md
+  match: ["^unit:regression/tests/test_parallel_runs\\.py::test_"]
+- feature: "Tests on the owner's PC (D160): the CI test job runs on the self-hosted runner hoa-local as one job over every core for this repository's own branches and the weekly and manual runs; forks, Dependabot and LOCAL_RUNNER=off use GitHub's runners in two shards; its Postgres on 127.0.0.1:55432; everything else stays on GitHub and ci-result is unchanged"
+  since: "0.57.0"
+  docs: docs/manual/sysadmin-setup.md
+  match: ["^unit:core/tests/test_ci_local_runner\\.py::test_", "^unit:core/tests/test_ci_shards\\.py::test_ci_runs_every_shard"]
+- feature: "One migrated test database per run (D160): the first xdist worker migrates a template under a Postgres advisory lock, every worker gets a CREATE DATABASE ... TEMPLATE copy with the grants and append-only triggers; HOA_TEST_DB_TEMPLATE=0 migrates per worker"
+  since: "0.57.0"
+  docs: docs/claude/development.md
+  match: ["^unit:core/tests/test_template_db\\.py::test_"]
+- feature: "Server-script tests keep only the dynamic loader's variables (LD_LIBRARY_PATH) from the test process, and fail saying why when their Python cannot start (D160: the PC-only failures)"
+  since: "0.57.0"
+  docs: docs/claude/development.md
+  match: ["^unit:core/tests/test_browser_ops_agent\\.py::test_the_scripts_environment_keeps_only_the_loaders_variables"]

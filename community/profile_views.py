@@ -230,6 +230,12 @@ def my_profile(request):
         if form.is_valid():
             try:
                 ok, anchor = _save(request, section, form.cleaned_data, person)
+            except services.FreshCheckNeeded as exc:
+                # EXP-003: a phone-code login confirms it's them first.
+                from accounts.services import fresh_check_url
+
+                messages.info(request, str(exc))
+                return redirect(fresh_check_url(request, reverse("my_profile") + "#email"))
             except services.CommunityError as exc:
                 form.add_error(None, str(exc))
             else:
@@ -352,10 +358,10 @@ def notice_choice(request):
     passkey or authenticator app is set up (the MFA middleware sends anyone
     without one to enrollment first; this check repeats it), and only for the
     signed-in person: there is no id in the URL."""
-    from accounts.auth import has_strong_authenticator
+    from accounts.auth import has_second_factor
 
     user = request.user
-    if not has_strong_authenticator(user):
+    if not has_second_factor(user):
         return redirect("mfa_index")
     person = Person.objects.for_user(user).filter(user=user).first()
     if not _is_owner(person) or not policy.roles_for(user).owned_lot_ids:

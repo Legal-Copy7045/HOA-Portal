@@ -657,6 +657,7 @@ def add_contact_method(
         except ValidationError as exc:
             raise CommunityError("Enter a valid email address.") from exc
         phone_type = ""
+        _refuse_stale_email_change(request, person.user_id)
     else:
         value = _valid_phone(value)
         if phone_type not in PhoneType.values and not (actor is SYSTEM and not phone_type):
@@ -690,6 +691,7 @@ def add_contact_method(
     _audit(
         "contact.method_added", actor=actor, request=request, target=person, metadata={"kind": kind}
     )
+    _contact_change_notice(person.user_id, kind)
     return method
 
 
@@ -728,6 +730,8 @@ def remove_contact_method(
     method: ContactMethod, *, actor, request: HttpRequest | None = None
 ) -> None:
     _may_edit_methods(actor, method.person_id)
+    if method.kind == ContactMethodKind.EMAIL:
+        _refuse_stale_email_change(request, method.person.user_id)
     with transaction.atomic(), system_access("remove contact method"):
         row = ContactMethod.objects.filter(pk=method.pk).first()
         if row is not None:
@@ -740,6 +744,42 @@ def remove_contact_method(
         request=request,
         target=method.person,
         metadata={"kind": method.kind},
+    )
+    _contact_change_notice(
+        method.person.user_id,
+        method.kind,
+        removed=method.value if method.kind == ContactMethodKind.EMAIL else "",
+    )
+
+
+class FreshCheckNeeded(CommunityError):
+    """EXP-003: a phone-code login changes its emails only after a fresh check."""
+
+
+def _refuse_stale_email_change(request, user_id) -> None:
+    from accounts.services import email_change_needs_fresh
+
+    if user_id and email_change_needs_fresh(request, user_id):
+        raise FreshCheckNeeded(
+            "Confirm it's you first (a new code to your phone, or your passkey or app): "
+            "nothing was changed."
+        )
+
+
+def _contact_change_notice(user_id, kind: str, *, removed: str = "") -> None:
+    """D164: people who sign in with codes by phone hear of every added or
+    removed email or phone (accounts.services.notify_contact_change); a
+    removed email is told too (EXP-003)."""
+    if not user_id:
+        return
+    from accounts.models import User
+    from accounts.services import notify_contact_change
+
+    user = User.objects.filter(pk=user_id).first()
+    notify_contact_change(
+        user,
+        "email" if kind == ContactMethodKind.EMAIL else "contact_phone",
+        also_emails=(removed,) if removed else (),
     )
 
 

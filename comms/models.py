@@ -1156,3 +1156,27 @@ class PostGridTrueUp(ScopedAppendOnlyModel):
     @classmethod
     def scope_for_owner(cls, queryset, roles):
         return queryset.none()
+
+
+class Tester(models.Model):
+    """A tester on a test system (D163, owner 2026-12-01): the only
+    addresses the portal's email, push and texts may reach there
+    (``comms/testmail.py``). Kept by a sysadmin on Server tasks -> Testers;
+    never used, nor shown, in production. A list setting, not a record:
+    removing a tester deletes the row (audited by count)."""
+
+    email = models.EmailField(max_length=254, unique=True)
+    label = models.CharField(max_length=80, blank=True)
+    phone = models.CharField(max_length=20, blank=True)
+    added_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+"
+    )
+    added_at = models.DateTimeField(default=timezone.now)
+
+    __test__ = False  # not a pytest test class, whatever its name
+
+    class Meta:
+        ordering = ["email"]
+
+    def __str__(self) -> str:  # never the address
+        return f"tester #{self.pk}"

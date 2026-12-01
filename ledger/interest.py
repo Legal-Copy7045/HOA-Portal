@@ -178,13 +178,16 @@ def posting_date(year: int, month: int, policy: Policy | None = None) -> datetim
 
 
 def principal_for(lot_id: int, account_id: int, on: datetime.date, policy: Policy) -> int:
-    """The past-due principal of one account on ``on``."""
-    from ledger import allocation
+    """The past-due principal of one account on ``on``. Charges held by the
+    go-live grace period (posted before its first day, while it runs) carry
+    no interest."""
+    from ledger import allocation, go_live
 
     state = allocation.state_as_of(lot_id, on, account=account_id)
     kinds = principal_kinds(policy.include_fees)
     disputed = disputed_charge_ids(lot_id)
     cutoff = on - datetime.timedelta(days=policy.grace_days)
+    held_before = go_live.held_before(on)
     total = 0
     for pk, open_cents in state.open.items():
         entry = state.entries[pk]
@@ -194,6 +197,7 @@ def principal_for(lot_id: int, account_id: int, on: datetime.date, policy: Polic
             and entry.posted_on < cutoff
             and pk not in disputed
             and entry.reverses_id is None
+            and (held_before is None or entry.posted_on >= held_before)
         ):
             total += open_cents
     return total

@@ -277,10 +277,15 @@ def _staff_emails(kind: str, obj) -> set[str]:
         if user:
             return {user.email}
     _view, post_perm = STAFF[kind]
+    from core import elevation
+
+    # D164: someone the elevation guard holds back is still addressed by
+    # their role, so the email backend can swap the mail for its notice.
     return {
         u.email
         for u in User.objects.filter(is_active=True)
-        if policy.can(u, post_perm) and not _recused(kind, obj, u)
+        if (policy.can(u, post_perm) or elevation.role_could(u, post_perm))
+        and not _recused(kind, obj, u)
     }
 
 

@@ -1,8 +1,11 @@
 from django.urls import path, re_path
 
-from comms import bounce_views, papermail_views, pwa_views, rsvp_views, views
+from comms import bounce_views, papermail_views, pwa_views, rsvp_views, testmail_views, views
 
 urlpatterns = [
+    # Testers (D163): test systems only (404 elsewhere), sysadmins with a
+    # fresh second factor. Under /ops/, so refused while demo-switched.
+    path("ops/tasks/testers/", testmail_views.testers_page, name="testers"),
     # Paper mail (D55): board and manager only.
     path("paper-mail/", papermail_views.paper_mail, name="paper_mail"),
     path("paper-mail/new/", papermail_views.paper_mail_new, name="paper_mail_new"),

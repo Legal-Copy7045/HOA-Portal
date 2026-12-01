@@ -1053,6 +1053,34 @@ GUIDES["reserve.excess_margin_pct"] = Guide(
 )
 
 
+# Owner, 2026-12-01: paying by check, and the go-live grace period.
+GUIDES["payments.accept_checks"] = Guide(
+    BOARD,
+    "Not covered by the Act: how owners pay is the board's choice, as long as the Declaration's "
+    "assessments can be paid. Automatic keeps checks while online payments are off, so owners "
+    "always have a way to pay; a check that arrives anyway is still recorded.",
+    "Automatic: Board resolution 2026-12 (payments by the portal).",
+)
+GROUP_NOTES["Go-live grace period"] = (
+    f"The association may impose charges for late payment ({ACT} § 5302(a)(11)), and the board "
+    "may decide not to charge them for a time. A grace period at go-live is a board decision "
+    "recorded by resolution: it pauses late fees, interest and new notices on balances owed "
+    "before the portal started, and waives nothing (the balance stays owed and keeps its lien "
+    f"under § 5315)."
+)
+for _key, _example in (
+    ("golive.grace_start", "2026-12-01: Board resolution 2026-12 (go-live grace period)."),
+    ("golive.grace_end", "2027-02-28: Board resolution 2026-12 (go-live grace period)."),
+):
+    GUIDES[_key] = Guide(
+        BOARD,
+        "Not covered by the Act; a board decision on its collection policy. The opening balance "
+        "is still owed: only late fees, interest and new collection notices on it wait until "
+        "the last day. Charges posted from the first day follow the normal rules.",
+        _example,
+    )
+
+
 def guide(key: str) -> Guide | None:
     return GUIDES.get(key)
 

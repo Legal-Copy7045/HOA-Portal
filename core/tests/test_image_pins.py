@@ -249,7 +249,11 @@ def test_ci_is_economical():
         assert jobs[name]["if"] == f"needs.changes.outputs.{group} == 'true'", name
     assert "needs.changes.outputs.lockfiles" in jobs["audit"]["if"]
     assert jobs["release"]["if"] == "needs.changes.outputs.release == 'true'"
-    assert len(jobs["test-shard"]["strategy"]["matrix"]["shard"]) == 2
+    # At most two shards: two on GitHub's runners, one job on the owner's PC (D160).
+    from core.tests.test_ci_local_runner import where
+
+    assert len(where(own_branch=False, local_runner="")["test_shards"]) == 2
+    assert len(where(own_branch=True, local_runner="")["test_shards"]) == 1
     builds = [
         n for n, j in jobs.items() for s in j.get("steps", []) if "docker build" in s.get("run", "")
     ]
@@ -292,11 +296,11 @@ def _groups(path: str) -> set[str]:
         ("ledger/services.py", {"tests"}),
         ("templates/base.html", {"tests", "pages"}),
         ("core/navigation.py", {"tests", "pages"}),
-        ("Dockerfile", {"tests", "image"}),
+        ("Dockerfile", {"tests", "image", "pins"}),
         ("docker-compose.yml", {"tests", "image"}),
-        ("requirements/base.txt", {"tests", "image", "pages", "lockfiles"}),
-        (".github/workflows/ci.yml", {"tests", "image", "pages", "lockfiles"}),
-        ("somewhere/new.unknown", {"tests", "image", "pages", "lockfiles"}),
+        ("requirements/base.txt", {"tests", "image", "pages", "lockfiles", "pins"}),
+        (".github/workflows/ci.yml", {"tests", "image", "pages", "lockfiles", "pins"}),
+        ("somewhere/new.unknown", {"tests", "image", "pages", "lockfiles", "pins"}),
     ],
 )
 def test_changes_start_the_right_groups(path, groups):

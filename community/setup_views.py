@@ -30,6 +30,7 @@ from community.rule_input import (
 from community.rules import (
     BOOL,
     CENTS,
+    DATE,
     TEXT,
     choice_values,
     citation_problem,
@@ -144,6 +145,8 @@ class RuleStepForm(djforms.Form):
                 attrs = {"inputmode": "decimal" if spec.kind == CENTS else "numeric"}
                 if spec.kind == TEXT:
                     attrs = {}
+                elif spec.kind == DATE:
+                    attrs = {"type": "date"}
                 # Greyed: the default that applies when left empty, else an
                 # example of what goes there.
                 placeholder = _default_typed(spec) or example_value(spec)
@@ -442,7 +445,15 @@ def _people_status(user):
         "homes": len(lots),
         "homes_without_owner": sum(1 for lot in lots if lot.pk not in owned),
         "homes_without_address": sum(1 for lot in lots if not lot.has_address),
+        # D164: the board sees how many people use codes by phone, nothing more.
+        "phone_signin": _phone_signin_count(),
     }
+
+
+def _phone_signin_count() -> int:
+    from accounts.phone_signin import count_users
+
+    return count_users()
 
 
 def _backup_schedule() -> dict:
@@ -522,6 +533,8 @@ def _server_status():
     return {
         # The test box (D132): which environment, and what is redirected.
         "environment": environment.summary(),
+        # D163: who a test system's mail reaches (None in production).
+        "testers": _testers_status(),
         "provider_tests": provider_tests,
         "canary": bool(settings.PROVIDER_CANARY_EMAIL),
         "egress": egress,
@@ -546,6 +559,16 @@ def _server_status():
         "dr_test": _dr_test_status(),
         **_browser_ops_status(),
     }
+
+
+def _testers_status():
+    from comms import testmail
+
+    try:
+        summary = testmail.summary()
+    except Exception:  # a status read never breaks the wizard
+        return None
+    return summary if summary["active"] else None
 
 
 def _dr_test_status():
@@ -1151,6 +1174,14 @@ def _save(request, s, profile_form, rule_form, area_form, feature_keys, run, sta
 
     changes = _feature_changes(request, feature_keys)
     changed_rules = rule_form.changed_keys() if rule_form is not None else []
+
+    # EXP-004: a sign-in feature (codes by phone) needs a fresh passkey or
+    # app check before anything on the step is saved.
+    if any(features.needs_fresh_check(k, request) for k in changes):
+        from core import fresh_mfa
+
+        messages.info(request, str(features.FreshCheckNeeded()))
+        return redirect(fresh_mfa.prompt_url(request, reverse("setup_step", args=[s.key])))
 
     # Two-step confirmations, as on Community settings and Features.
     if request.POST.get("confirm") != "yes":

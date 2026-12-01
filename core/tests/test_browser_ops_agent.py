@@ -19,6 +19,9 @@ from pathlib import Path
 
 import pytest
 
+from core.tests import script_env as script_env_module
+from core.tests.script_env import script_env
+
 POC = Path("infra/poc")
 BASH = shutil.which("bash")
 needs_bash = pytest.mark.skipif(BASH is None, reason="bash not installed")
@@ -111,15 +114,17 @@ def _seal(pem: str, text: str) -> str:
 
 def _run(vm, claim, **extra):
     root, key, _ = vm
-    env = {
-        "PATH": f"{root}/bin:/usr/bin:/bin",
-        "CLAIM": claim,
-        "HOA_AGENT_KEY": str(key),
-        "HOA_TASK_WORK_ROOT": str(root / "work"),
-        "HOA_HOST_PYTHON": sys.executable,
-        "HOA_BACKUP_KEY": str(root / "backup.key"),
-        **extra,
-    }
+    env = script_env(
+        {
+            "PATH": f"{root}/bin:/usr/bin:/bin",
+            "CLAIM": claim,
+            "HOA_AGENT_KEY": str(key),
+            "HOA_TASK_WORK_ROOT": str(root / "work"),
+            "HOA_HOST_PYTHON": sys.executable,
+            "HOA_BACKUP_KEY": str(root / "backup.key"),
+            **extra,
+        }
+    )
     result = subprocess.run(  # noqa: S603  # nosec B603
         [BASH, "-c", HARNESS, "agent", str(root), str(POC / "host-tasks.sh")],
         capture_output=True,
@@ -378,14 +383,16 @@ def test_the_key_is_kept_while_another_request_holds_sealed_input(vm):
             str(root),
             str(POC / "host-tasks.sh"),
         ],
-        env={
-            "PATH": f"{root}/bin:/usr/bin:/bin",
-            "CLAIM": "",
-            "HOA_AGENT_KEY": str(key),
-            "HOA_HOST_PYTHON": sys.executable,
-            "WAITING": "0",
-            "HOA_BACKUP_KEY": str(root / "backup.key"),
-        },
+        env=script_env(
+            {
+                "PATH": f"{root}/bin:/usr/bin:/bin",
+                "CLAIM": "",
+                "HOA_AGENT_KEY": str(key),
+                "HOA_HOST_PYTHON": sys.executable,
+                "WAITING": "0",
+                "HOA_BACKUP_KEY": str(root / "backup.key"),
+            }
+        ),
         capture_output=True,
         text=True,
         timeout=120,
@@ -414,13 +421,15 @@ def test_the_backup_key_id_is_published_never_the_key(vm):
             str(root),
             str(POC / "host-tasks.sh"),
         ],
-        env={
-            "PATH": f"{root}/bin:/usr/bin:/bin",
-            "CLAIM": "",
-            "HOA_AGENT_KEY": str(key),
-            "HOA_HOST_PYTHON": sys.executable,
-            "HOA_BACKUP_KEY": str(root / "backup.key"),
-        },
+        env=script_env(
+            {
+                "PATH": f"{root}/bin:/usr/bin:/bin",
+                "CLAIM": "",
+                "HOA_AGENT_KEY": str(key),
+                "HOA_HOST_PYTHON": sys.executable,
+                "HOA_BACKUP_KEY": str(root / "backup.key"),
+            }
+        ),
         capture_output=True,
         text=True,
         timeout=120,
@@ -520,17 +529,67 @@ def test_the_key_is_replaced_when_only_a_refused_row_held_sealed_input(vm):
             str(root),
             str(POC / "host-tasks.sh"),
         ],
-        env={
-            "PATH": f"{root}/bin:/usr/bin:/bin",
-            "CLAIM": "",
-            "HOA_AGENT_KEY": str(key),
-            "HOA_HOST_PYTHON": sys.executable,
-            "WAITING": "0",
-            "HOA_BACKUP_KEY": str(root / "backup.key"),
-        },
+        env=script_env(
+            {
+                "PATH": f"{root}/bin:/usr/bin:/bin",
+                "CLAIM": "",
+                "HOA_AGENT_KEY": str(key),
+                "HOA_HOST_PYTHON": sys.executable,
+                "WAITING": "0",
+                "HOA_BACKUP_KEY": str(root / "backup.key"),
+            }
+        ),
         capture_output=True,
         text=True,
         timeout=120,
         check=True,
     )
     assert ss.pubkey(str(key)) != pem and not (root / "agent-key.pem.rotate").exists()
+
+
+def test_the_scripts_environment_keeps_only_the_loaders_variables(monkeypatch):
+    """D160, the owner's runner: a Python from actions/setup-python outside
+    /opt/hostedtoolcache starts only with LD_LIBRARY_PATH, so the script tests
+    keep it (and nothing else from the test process), with the interpreter's
+    own libpython directory added; a Python that cannot start fails the test
+    with the reason, never as an empty result."""
+    own = script_env_module.python_libdirs()
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/fictional/toolcache/lib")
+    monkeypatch.setenv("HOA_NOT_FOR_SCRIPTS", "x")
+    env = script_env({"PATH": "/usr/bin:/bin"})
+    assert env == {
+        "PATH": "/usr/bin:/bin",
+        "LD_LIBRARY_PATH": os.pathsep.join(["/fictional/toolcache/lib", *own]),
+    }
+    monkeypatch.delenv("LD_LIBRARY_PATH")
+    expected = {"PATH": "/usr/bin:/bin"}
+    if own:
+        expected["LD_LIBRARY_PATH"] = os.pathsep.join(own)
+    assert script_env({"PATH": "/usr/bin:/bin"}) == expected
+    monkeypatch.setattr(sys, "executable", "/bin/false")
+    with pytest.raises(AssertionError, match="cannot start in the scripts' environment"):
+        script_env({"PATH": "/usr/bin:/bin"})
+
+
+def test_a_relocated_pythons_library_folder_is_added_for_the_loader(monkeypatch, tmp_path):
+    """The owner's PC (0.57.0): the runner did not pass LD_LIBRARY_PATH to the
+    tests, so setup-python's Python could not find libpython3.13.so.1.0. The
+    interpreter's own library folder is added when it holds libpython, and
+    only to LD_LIBRARY_PATH."""
+    lib = tmp_path / "toolcache" / "lib"
+    lib.mkdir(parents=True)
+    (lib / "libpython3.13.so.1.0").write_bytes(b"")
+    empty = tmp_path / "nolib"
+    empty.mkdir()
+    monkeypatch.setattr(script_env_module.sysconfig, "get_config_var", lambda name: str(empty))
+    monkeypatch.setattr(script_env_module.sys, "base_prefix", str(tmp_path / "toolcache"))
+    monkeypatch.delenv("LD_LIBRARY_PATH", raising=False)
+    monkeypatch.setenv("HOA_NOT_FOR_SCRIPTS", "x")
+    assert script_env_module.python_libdirs() == [str(lib)]
+    assert script_env_module.loader_env() == {"LD_LIBRARY_PATH": str(lib)}
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/already/there")
+    assert script_env_module.loader_env() == {
+        "LD_LIBRARY_PATH": os.pathsep.join(["/already/there", str(lib)])
+    }
+    monkeypatch.setattr(script_env_module.sys, "base_prefix", str(empty.parent / "none"))
+    assert script_env_module.loader_env() == {"LD_LIBRARY_PATH": "/already/there"}

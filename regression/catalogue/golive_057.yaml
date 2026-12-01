@@ -1,0 +1,13 @@
+# Go-live support (owner, 2026-12-01). `match` runs over "<stage>:<check>".
+- feature: "Settings → Online payments → Accept payments by check (payments.accept_checks: Automatic by default, accepting checks only while online payments are off; Yes; No), on Community settings and the setup wizard's payments step, board only, audited: while checks are not accepted My account, statement PDFs (and the notices and paper statements that carry them), period statements, My history, the returned-check email and owner help say nothing about paying by check, the remittance slip is left off and payment slips are withdrawn (owner link hidden, 404; the board page explains); a check that arrives anyway is still recorded; cross-owner access unchanged"
+  since: "0.57"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_accept_checks\\.py::test_"]
+- feature: "Collections → go-live grace period (golive.grace_start and golive.grace_end, dated rules each needing the board resolution as citation, on the setup wizard's Collections step): from the first to the last day, charges posted before the first day get no late fee (dues and special assessment installments), no interest, no reminder or courtesy email and no new notice letter or policy step (the timeline says Paused: go-live grace period); charges posted from the first day follow the normal rules; afterwards everything is normal; affected owners see 'No late fees on your opening balance until <date>' on My account, statements and the statement email; owners and the manager cannot set it"
+  since: "0.57"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_go_live_grace\\.py::test_"]
+- feature: "Help → Switching to the portal: set up the new way first, then stop the old one; bank bill pay steps; the old management company's drafts are stopped by the association and any later draft is refunded or credited; an old card on file is not moved; paying once, setting up and turning off automatic payments with My account's own labels; a check paragraph only while checks are accepted; the grace period's dates when recorded; no script or command names; owners and staff, not tenants"
+  since: "0.57"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:community/tests/test_switching_help\\.py::test_"]

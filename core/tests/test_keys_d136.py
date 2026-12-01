@@ -330,17 +330,13 @@ def test_new_services_are_on_the_setup_wizard():
 
 def test_on_the_test_box_the_bucket_key_must_not_reach_backups(settings):
     # EXP-003 (0.55.0 full check): the test box's key is limited to test-copies/.
-    from botocore.exceptions import ClientError
 
     settings.ENVIRONMENT = "test"
     wide = mock.Mock()
     result = credential_checks.test_box_reach_problem(wide, "b")
     assert result is not None and "test-copies/" in result.words
     assert wide.list_objects_v2.call_args.kwargs["Prefix"] == offsite.PREFIX
-    narrow = mock.Mock()
-    narrow.list_objects_v2.side_effect = ClientError(
-        {"Error": {"Code": "AccessDenied"}}, "ListObjectsV2"
-    )
+    narrow = _narrow_key()
     assert credential_checks.test_box_reach_problem(narrow, "b") is None
     # The connection test's probe stays inside test-copies/ there.
     client = mock.Mock()
@@ -349,3 +345,85 @@ def test_on_the_test_box_the_bucket_key_must_not_reach_backups(settings):
     assert client.put_object.call_args.kwargs["Key"].startswith("test-copies/connection-test/")
     settings.ENVIRONMENT = "production"
     assert credential_checks.test_box_reach_problem(wide, "b") is None
+
+
+# --- EXP-002 (0.56.0 review): the test box's key may not read or write backups/ either --
+
+
+def _denied(op):
+    from botocore.exceptions import ClientError
+
+    return ClientError({"Error": {"Code": "AccessDenied"}}, op)
+
+
+def _narrow_key():
+    """A key limited to test-copies/: every call on backups/ is refused."""
+    key = mock.Mock()
+    key.list_objects_v2.side_effect = _denied("ListObjectsV2")
+    key.head_object.side_effect = _denied("HeadObject")
+    key.get_object.side_effect = _denied("GetObject")
+    key.put_object.side_effect = _denied("PutObject")
+    return key
+
+
+def _err(code, op):
+    from botocore.exceptions import ClientError
+
+    return ClientError({"Error": {"Code": code}}, op)
+
+
+@pytest.mark.parametrize(
+    ("method", "answer"),
+    [
+        ("head_object", _err("404", "HeadObject")),  # may read: told the name is missing
+        ("head_object", None),  # may read: the file is there
+        ("get_object", _err("NoSuchKey", "GetObject")),
+        ("put_object", _err("BadDigest", "PutObject")),  # may write: only the digest failed
+        ("put_object", _err("PreconditionFailed", "PutObject")),
+        ("put_object", None),  # may write, and it was stored
+    ],
+)
+def test_on_the_test_box_a_key_that_reads_or_writes_backups_is_refused(settings, method, answer):
+    settings.ENVIRONMENT = "test"
+    key = _narrow_key()
+    getattr(key, method).side_effect = answer
+    if answer is None:
+        getattr(key, method).return_value = {"Body": mock.Mock(read=lambda: b"x")}
+    result = credential_checks.test_box_reach_problem(key, "b")
+    assert result is not None and "test-copies/" in result.words
+
+
+def test_the_reach_probes_use_backup_shaped_names_and_leave_nothing_behind(settings):
+    settings.ENVIRONMENT = "test"
+    key = _narrow_key()
+    assert credential_checks.test_box_reach_problem(key, "b") is None
+    read_name = key.head_object.call_args.kwargs["Key"]
+    assert read_name == key.get_object.call_args.kwargs["Key"]
+    assert read_name.startswith(offsite.PREFIX) and offsite.STAMP_RE.match(
+        read_name[len(offsite.PREFIX) :]
+    )
+    put = key.put_object.call_args.kwargs
+    assert put["Key"].startswith(offsite.PREFIX)
+    # A write that cannot succeed even where it is allowed: nothing is stored.
+    assert put["ContentMD5"] and put["IfMatch"]
+    import base64
+    import hashlib
+
+    assert (
+        base64.b64decode(put["ContentMD5"])
+        != hashlib.md5(put["Body"], usedforsecurity=False).digest()
+    )
+    key.delete_object.assert_not_called()
+    # Should a provider store it anyway, it is deleted again at once.
+    stored = _narrow_key()
+    stored.put_object.side_effect = None
+    assert credential_checks.test_box_reach_problem(stored, "b") is not None
+    assert stored.delete_object.call_args.kwargs["Key"] == stored.put_object.call_args.kwargs["Key"]
+
+
+def test_an_unclear_answer_is_not_a_pass(settings):
+    settings.ENVIRONMENT = "test"
+    key = _narrow_key()
+    key.put_object.side_effect = _err("SlowDown", "PutObject")
+    result = credential_checks.test_box_reach_problem(key, "b")
+    assert result is not None and "SlowDown" in result.words

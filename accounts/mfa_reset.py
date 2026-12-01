@@ -120,6 +120,9 @@ def approve_reset(reset: MfaReset, *, actor, request=None) -> str:
             raise MfaResetError("You cannot approve a reset of your own account.")
         subject = User.objects.select_for_update().get(pk=reset.subject_id)
         Authenticator.objects.filter(user=subject).delete()
+        from accounts.phone_signin import remove_for_reset
+
+        remove_for_reset(subject, reason="assisted_reset")
         subject.session_generation += 1
         subject.save(update_fields=["session_generation"])
         code = _new_code()

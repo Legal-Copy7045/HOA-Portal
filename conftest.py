@@ -27,6 +27,67 @@ def app_role_connection(settings):
         conn.close()
 
 
+# --- Test databases under pytest-xdist: migrate once, copy per worker (D160) -------------
+# pytest-django's own django_db_setup, except that an xdist worker gets a copy of
+# one migrated template database instead of running every migration itself
+# (core/tests/template_db.py). Everything else (one process, --reuse-db,
+# --nomigrations, HOA_TEST_DB_TEMPLATE=0) is pytest-django's behaviour unchanged.
+
+
+@pytest.fixture(scope="session")
+def django_db_setup(
+    request,
+    django_test_environment,
+    django_db_blocker,
+    django_db_use_migrations,
+    django_db_keepdb,
+    django_db_createdb,
+    django_db_modify_db_settings,
+):
+    from django.test.utils import setup_databases, teardown_databases
+    from pytest_django.fixtures import _disable_migrations, _get_databases_for_setup
+
+    from core.tests import template_db
+
+    verbosity = request.config.option.verbose
+    keepdb = django_db_keepdb and not django_db_createdb
+    aliases, serialized_aliases = _get_databases_for_setup(request.session.items)
+    if aliases and template_db.wanted(request.config, aliases, django_db_use_migrations, keepdb):
+        with django_db_blocker.unblock():
+            old_name = template_db.setup(
+                request.config, verbosity, serialize=bool(serialized_aliases)
+            )
+        yield
+        with django_db_blocker.unblock():
+            try:
+                template_db.teardown(old_name, verbosity)
+            except Exception as exc:
+                request.node.warn(
+                    pytest.PytestWarning(f"Error when trying to teardown test databases: {exc!r}")
+                )
+        return
+
+    if not django_db_use_migrations:
+        _disable_migrations()
+    with django_db_blocker.unblock():
+        db_cfg = setup_databases(
+            verbosity=verbosity,
+            interactive=False,
+            aliases=aliases,
+            serialized_aliases=serialized_aliases,
+            **({"keepdb": True} if keepdb else {}),
+        )
+    yield
+    if not django_db_keepdb:
+        with django_db_blocker.unblock():
+            try:
+                teardown_databases(db_cfg, verbosity=verbosity)
+            except Exception as exc:
+                request.node.warn(
+                    pytest.PytestWarning(f"Error when trying to teardown test databases: {exc!r}")
+                )
+
+
 # --- CI sharding (`pytest --shard K/N`) -------------------------------------------------
 # Parallel CI jobs each run every Nth test (round robin over the collected
 # order), so even the long cross-owner URL matrix is shared out. Locally,

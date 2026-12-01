@@ -40,6 +40,21 @@ def zone_order(parts: list[dict]) -> list[dict]:
     return [p for p in (board, home) if p]
 
 
+def hub_variant(dash: dict, mode: str, combined: bool) -> str:
+    """Which guided hub the dashboard draws (0.57.0): "combined" (both zones,
+    the first dashboard of a session for someone with both sides), "board"
+    (Board Mode, or staff with no home), "home" (Homeowner Mode, or an owner)
+    or "" (a sysadmin-only login, a former owner: their own cards). The mode
+    is presentation only (D116): it never decides what may be seen."""
+    if dash.get("parts"):
+        return "combined" if combined else mode
+    if dash.get("week") is not None:
+        return "board"
+    if dash.get("home"):
+        return "home"
+    return ""
+
+
 def home(request):
     if not request.user.is_authenticated:
         return render(request, "home.html", {})
@@ -58,6 +73,11 @@ def home(request):
             dash["parts"] = zone_order(dash["parts"])
         else:
             dash["parts"] = [p for p in dash["parts"] if p["key"] == mode]
+    dash["variant"] = hub_variant(dash, mode, bool(dash.get("parts")) and len(dash["parts"]) > 1)
+    # The heading's count (0.57.0): the side drawn, or everything for a login
+    # with one side or on the combined dashboard; My items' own numbers.
+    side = dash["variant"] if dash.get("parts") and dash["variant"] != "combined" else "all"
+    dash["head"] = (dash.get("need") or {}).get(side)
     # A former owner's dashboard says how to reach the association (0.55.0
     # walkthrough WT-035: no next step). The sign-in help contact is the
     # association's own public contact, else the letters' contact line.
@@ -168,15 +188,29 @@ def _host_security(states, now=None):
     states = states if isinstance(states, dict) else {}
     if not states:
         return None
+    from core import host_report
+
     now = now or timezone.now()
     long_missing = _missing_for_long(states, now)
     rows = []
     for key, label in HOST_SECURITY_SERVICES:
         if key == "livepatch":
             state, ok = _kernel_live_patching(states, now)
+            # Both halves of the row must be current (EXP-003, 0.56.0 review).
+            stale = host_report.stale_minutes(states, "pro", now) or host_report.stale_minutes(
+                states, "livepatch", now
+            )
+            if stale and ok is not None:
+                state, ok = host_report.stale_words(stale, state), False
             rows.append((label, state, ok))
             continue
         value = str(states.get(key) or "")
+        stale = host_report.stale_minutes(states, key, now) if value else None
+        if stale:
+            # The last good value of a step that keeps failing (EXP-003): never
+            # shown as the server's current state.
+            rows.append((label, host_report.stale_words(stale, value), False))
+            continue
         if not value:
             rows.append(
                 (
@@ -189,7 +223,11 @@ def _host_security(states, now=None):
             rows.append((label, "not installed", False))
         else:
             rows.append((label, value[:20], value == "active"))
-    if not any(ok is not False for label, _, ok in rows if label != "Kernel live patching"):
+    if not any(
+        ok is not False or state.startswith("stale,")
+        for label, state, ok in rows
+        if label != "Kernel live patching"
+    ):
         return None
     return rows
 
@@ -830,6 +868,11 @@ def feature_settings(request):
         key = request.POST.get("feature", "")
         if key not in features.BY_KEY:
             messages.error(request, "Unknown feature.")
+        elif key in features.SECURITY_FEATURES:
+            # EXP-004: sign-in features are switched on their setup step, which
+            # asks for a fresh check and shows who would need a recovery.
+            messages.info(request, "Switch this on the People and access step.")
+            return redirect("setup_step", step="people")
         else:
             on = request.POST.get("enabled") == "on"
             features.set_feature(key, on, actor=request.user, request=request)
@@ -845,6 +888,7 @@ def feature_settings(request):
 def _feature_open_items() -> dict[str, tuple[int, str, str]]:
     """Open records each feature would hide, for the switch-off warning
     (counts only; cheap queries)."""
+    from accounts.phone_signin import count_users
     from compliance.models import Violation
     from core.scoping import system_access
     from governance.models import Election, RecordsRequest, Vote
@@ -852,6 +896,14 @@ def _feature_open_items() -> dict[str, tuple[int, str, str]]:
 
     with system_access("feature switch-off warning (counts only)"):
         return {
+            # EXP-004: who signs in with codes by phone needs another way in.
+            "phone_signin": (
+                count_users(),
+                "person signs in with codes by phone and will need a passkey, an "
+                "authenticator app or a recovery to sign in",
+                "people sign in with codes by phone and will need a passkey, an "
+                "authenticator app or a recovery to sign in",
+            ),
             "votes": (
                 Vote.objects.filter(status="open").count(),
                 "vote is open",

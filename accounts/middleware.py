@@ -12,7 +12,7 @@ from django.shortcuts import redirect
 from django.urls import Resolver404, resolve
 
 from accounts import enrollment
-from accounts.auth import has_strong_authenticator
+from accounts.auth import has_second_factor
 
 # Pages a not-yet-enrolled user may open.
 ALLOWED_URL_NAMES = {
@@ -73,7 +73,7 @@ class RequireMFAMiddleware:
             and user.is_authenticated
             and not _is_static(request)
             and _url_name(request) not in EXPIRED_ALLOWED_URL_NAMES
-            and not has_strong_authenticator(user)
+            and not has_second_factor(user)
             and not enrollment.allowed(request)
             and not open_reset_for(user)
         ):
@@ -99,7 +99,7 @@ class RequireMFAMiddleware:
             user is not None
             and user.is_authenticated
             and not _is_allowed(request)
-            and not has_strong_authenticator(user)
+            and not has_second_factor(user)
         ):
             messages.info(
                 request,

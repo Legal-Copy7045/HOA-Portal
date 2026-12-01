@@ -1,0 +1,331 @@
+"""New passkeys and authenticator apps added from a phone-code session
+(BUG-001, BUG-002; owner decision 2026-12-01, the D164 addendum).
+
+A phone code is the weakest second factor the portal accepts (D164). Whoever
+holds a session that signed in with one must not be able to turn it into a
+passkey or an app at once: that would let a SIM swap become a strong
+factor, switch the owner's own phone codes off (a login with a passkey or app
+is asked for it at sign-in) and lift the elevation guard (core/elevation.py).
+So a passkey or app added from a session whose second factor was a phone
+code (the login has phone codes, the session used one and no active
+passkey or app):
+
+* waits 24 hours (``WAIT``): meanwhile it cannot be used to sign in, does not
+  count for ``has_second_factor`` / ``has_strong_authenticator``, for fresh
+  checks (core/fresh_mfa.py) or for the elevation guard;
+* is told at once by email to every address on file and by text to the
+  sign-in phone, with how to cancel it: Sign-in and security -> "New sign-in
+  method" (``mfa_new_method``), which a phone-code session can use; a cancel
+  deletes it and is audited;
+* for anyone holding, or held back from, a privileged role (board seat,
+  office, ARC reviewer, manager, auditor, sysadmin), lifts the elevation
+  guard only once a second board member (never the person; own-matter
+  recusal applies; fresh second factor) has confirmed it on
+  ``new_method_confirmations`` (My items lists it for the board).
+
+The one choke point is allauth's ``authenticator_added`` signal, sent by
+every add path (TOTP activation, passkey add or sign-up); new recovery codes
+are not a new method. Never a secret in the audit: ids and the type only.
+"""
+
+from __future__ import annotations
+
+import datetime
+import logging
+
+from django.db import transaction
+from django.utils import timezone
+
+from audit.services import record_event
+from core.scoping import system_access
+
+logger = logging.getLogger(__name__)
+
+WAIT = datetime.timedelta(hours=24)
+STRONG_TYPES = ("totp", "webauthn")
+SESSION_KEY = "account_authentication_methods"
+
+
+class NewMethodError(Exception):
+    """Refused; the message is safe to show."""
+
+
+def _holds():
+    from accounts.models import AuthenticatorHold
+
+    return AuthenticatorHold.objects.unscoped("new sign-in method holds")
+
+
+def strong_rows(user) -> tuple:
+    """The login's passkeys and apps with their hold, if any, as
+    (authenticator id, hold id, active_from, confirmed_at): ONE query per
+    page (core.request_cache), the same one ``has_strong_authenticator``
+    always made, so a login without holds pays nothing extra for them."""
+    if user is None or not getattr(user, "pk", None):
+        return ()
+    from allauth.mfa.models import Authenticator
+
+    from core import request_cache
+
+    def read():
+        return tuple(
+            Authenticator.objects.filter(user_id=user.pk, type__in=STRONG_TYPES).values_list(
+                "pk", "phone_hold__pk", "phone_hold__active_from", "phone_hold__confirmed_at"
+            )
+        )
+
+    return request_cache.remember(f"new_methods.strong.{user.pk}", read)
+
+
+def waiting_ids(user, now=None) -> frozenset[int]:
+    """Authenticators of ``user`` still in their 24-hour wait."""
+    now = now or timezone.now()
+    return frozenset(
+        pk for pk, hold, active_from, _c in strong_rows(user) if hold and active_from > now
+    )
+
+
+def unconfirmed_ids(user) -> frozenset[int]:
+    """Authenticators of ``user`` added from a phone-code session that no
+    second board member has confirmed (they never lift the elevation guard)."""
+    return frozenset(
+        pk for pk, hold, _a, confirmed in strong_rows(user) if hold and confirmed is None
+    )
+
+
+def has_active(user) -> bool:
+    """A passkey or app that works now (not in its 24-hour wait)."""
+    waiting = waiting_ids(user)
+    return any(pk not in waiting for pk, *_rest in strong_rows(user))
+
+
+def guard_excluded_ids(user) -> frozenset[int]:
+    """What never lifts the elevation guard: waiting or unconfirmed."""
+    return waiting_ids(user) | unconfirmed_ids(user)
+
+
+def used_ids(session) -> list:
+    """The authenticator ids of the passkey/app uses recorded in a session
+    (None for a record without an id)."""
+    out = []
+    for entry in (session.get(SESSION_KEY) or []) if session is not None else []:
+        if (
+            isinstance(entry, dict)
+            and entry.get("method") == "mfa"
+            and entry.get("type") in STRONG_TYPES
+        ):
+            out.append(entry.get("id"))
+    return out
+
+
+def phone_session(request, user) -> bool:
+    """The session's second factor was a phone code: the login has phone
+    codes, a phone code was recorded, and no active passkey or app was used."""
+    from accounts.models import PhoneSignIn
+
+    session = getattr(request, "session", None)
+    if session is None:
+        return False
+    with system_access("new sign-in method check"):
+        if not PhoneSignIn.objects.unscoped("new method").filter(user_id=user.pk).exists():
+            return False
+    records = session.get(SESSION_KEY) or []
+    if not any(isinstance(r, dict) and r.get("method") == "phone" for r in records):
+        return False
+    blocked = waiting_ids(user)
+    return not any(i not in blocked for i in used_ids(session))
+
+
+# --- The choke point ---------------------------------------------------------------------
+
+
+def on_authenticator_added(sender, request, user, authenticator, **kwargs) -> None:
+    """allauth's ``authenticator_added``: hold a passkey or app added from a
+    phone-code session. Fails closed: if the hold cannot be recorded the new
+    authenticator is removed again."""
+    if authenticator.type not in STRONG_TYPES or request is None or user is None:
+        return
+    try:
+        if not phone_session(request, user):
+            return
+        hold(user, authenticator, request=request)
+    except Exception:
+        logger.warning("new_methods.hold_failed")
+        from allauth.mfa.models import Authenticator
+
+        Authenticator.objects.filter(pk=authenticator.pk).delete()
+        raise
+
+
+def hold(user, authenticator, *, request=None):
+    from accounts.models import AuthenticatorHold
+    from core import request_cache
+
+    now = timezone.now()
+    with transaction.atomic(), system_access("new sign-in method"):
+        row, _ = AuthenticatorHold.objects.unscoped("new method").get_or_create(
+            authenticator_id=authenticator.pk,
+            defaults={
+                "user_id": user.pk,
+                "kind": str(authenticator.type)[:20],
+                "created_at": now,
+                "active_from": now + WAIT,
+            },
+        )
+        record_event(
+            "mfa.new_method_held",
+            request=request,
+            actor=user,
+            target=user,
+            metadata={"type": row.kind, "hold_id": row.pk, "wait_hours": 24},
+        )
+    request_cache.forget_all()
+    notify(user, row)
+    return row
+
+
+def _when(at) -> str:
+    return timezone.localtime(at).strftime("%B %-d at %-I:%M %p")
+
+
+def notify(user, row) -> None:
+    """At once: every email on file and a text to the sign-in phone."""
+    from django.conf import settings
+    from django.urls import reverse
+
+    from accounts.phone_signin import notify_change
+
+    kind = "an authenticator app" if row.kind == "totp" else "a passkey"
+    link = f"{settings.PORTAL_BASE_URL}{reverse('mfa_new_method')}"
+    notify_change(
+        user,
+        "authenticator",
+        extra_text=(
+            f"It can be used from {_when(row.active_from)}. Until then it does nothing.\n\n"
+            f"If it wasn't you, cancel it now: sign in the way you do now and open\n{link}\n"
+            "(Sign-in and security, New sign-in method, Cancel it), then contact the board.\n\n"
+        ),
+        what_words=(
+            f"{kind} was added to your sign-in (it works after 24 hours; if it wasn't you, "
+            "cancel it on Sign-in and security, New sign-in method)"
+        ),
+    )
+
+
+# --- The person's own page: cancel -------------------------------------------------------
+
+
+def pending_for(user) -> list:
+    """The person's own held methods still waiting (newest first)."""
+    if not waiting_ids(user):  # no query for the many logins without one
+        return []
+    return list(
+        _holds()
+        .filter(user_id=user.pk, active_from__gt=timezone.now())
+        .select_related("authenticator")
+        .order_by("-created_at")
+    )
+
+
+def cancel(user, hold_id: int, *, request=None) -> None:
+    """The person cancels a method still in its wait: it is deleted."""
+    from allauth.mfa.base.internal.flows import delete_dangling_recovery_codes
+    from allauth.mfa.models import Authenticator
+
+    from accounts.models import AuthenticatorHold
+    from core import request_cache
+
+    with transaction.atomic(), system_access("cancel new sign-in method"):
+        row = (
+            AuthenticatorHold.objects.unscoped("cancel new sign-in method")
+            .select_for_update()
+            .filter(pk=hold_id, user_id=user.pk, active_from__gt=timezone.now())
+            .first()
+        )
+        if row is None:
+            raise NewMethodError("There is no new sign-in method waiting to cancel.")
+        kind = row.kind
+        Authenticator.objects.filter(pk=row.authenticator_id, user_id=user.pk).delete()
+        delete_dangling_recovery_codes(user)
+        record_event(
+            "mfa.new_method_cancelled",
+            request=request,
+            actor=user,
+            target=user,
+            metadata={"type": kind, "hold_id": hold_id},
+        )
+    request_cache.forget_all()
+
+
+# --- A second board member confirms (privileged roles) -----------------------------------
+
+
+def privileged(user) -> bool:
+    from core import policy
+
+    return bool(policy.held_roles(user).groups & policy.PRIVILEGED_GROUPS)
+
+
+def to_confirm(actor) -> list:
+    """Holds a board member may confirm: unconfirmed, of someone with a
+    privileged role (appointed, held back or not), never their own."""
+    from core import conflicts, policy
+
+    if not policy.can(actor, "new_method.confirm"):
+        return []
+    out = []
+    for row in (
+        _holds()
+        .filter(confirmed_at__isnull=True)
+        .exclude(user_id=actor.pk)
+        .select_related("user")
+        .order_by("created_at")
+    ):
+        if privileged(row.user) and not conflicts.own_matter(actor, row):
+            out.append(row)
+    return out
+
+
+def confirm(actor, hold_id: int, *, request) -> None:
+    """A second board member (not the person, not their own matter, with a
+    fresh passkey or app) confirms the person really added this method."""
+    from accounts.models import AuthenticatorHold
+    from core import conflicts, fresh_mfa, policy
+
+    policy.require(actor, "new_method.confirm")
+    if not fresh_mfa.is_fresh(request):
+        raise NewMethodError(
+            "Confirm it's you with your passkey or authenticator app first: nothing was saved."
+        )
+    row = _holds().filter(pk=hold_id).select_related("user").first()
+    if row is None:
+        raise NewMethodError("That sign-in method is gone.")
+    if row.user_id == actor.pk:
+        raise NewMethodError("Another board member must confirm your own sign-in method.")
+    conflicts.refuse(
+        actor,
+        row,
+        area="new sign-in method",
+        action="confirm",
+        request=request,
+        error=NewMethodError,
+    )
+    with transaction.atomic(), system_access("confirm new sign-in method"):
+        locked = (
+            AuthenticatorHold.objects.unscoped("confirm new sign-in method")
+            .select_for_update()
+            .get(pk=row.pk)
+        )
+        if locked.confirmed_at is not None:
+            raise NewMethodError("Another board member has already confirmed it.")
+        locked.confirmed_by = actor
+        locked.confirmed_at = timezone.now()
+        locked.save(update_fields=["confirmed_by", "confirmed_at"])
+        record_event(
+            "mfa.new_method_confirmed",
+            request=request,
+            actor=actor,
+            target=row.user,
+            metadata={"type": locked.kind, "hold_id": locked.pk},
+        )
+    policy.invalidate_roles()

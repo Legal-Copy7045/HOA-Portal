@@ -12,14 +12,25 @@ class AccountAdapter(DefaultAccountAdapter):
         return False
 
     def send_mail(self, template_prefix: str, email: str, context: dict) -> None:
+        from core.email import signin_mail
+
         context = {**context, "site_name": settings.SITE_NAME}
-        super().send_mail(template_prefix, email, context)
+        # Every allauth email is sign-in mail (codes, reset and confirmation
+        # links): on a test system only its own addressee or the fallback (EXP-005).
+        with signin_mail():
+            super().send_mail(template_prefix, email, context)
 
     def get_client_ip(self, request: HttpRequest) -> str:
         # Rate limits must key on the real client, as established by
         # TrustedProxyMiddleware, not on the tunnel's address (security
         # review 2026-11: otherwise one client could lock out everyone).
         return client_ip(request) or "unknown"
+
+    def get_login_stages(self) -> list[str]:
+        # D164: the phone-code step right after allauth's MFA step.
+        from accounts.phone_stage import stages_with_phone
+
+        return stages_with_phone(super().get_login_stages())
 
     def is_reauthentication_required(self, *, app: str, **kwargs) -> bool:
         """Demo mode (D97): while a board member views as a demo persona, the

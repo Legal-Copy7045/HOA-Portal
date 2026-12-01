@@ -7,12 +7,23 @@
   <p class="muted">This portal is for owners and board members of {{ SITE_NAME }}. Accounts are by invitation from the board.</p>
   <p><a class="btn" href="{% url 'account_login' %}">Sign in</a></p>
 {% else %}
-  <div class="page-head">
+  {% with v=dash.variant hd=dash.head name=nav.display_name|cut:" (demo)" %}
+  {# The guided hub's heading (0.57.0, mockup approved 2026-12-01): Board Mode greets and counts what needs you (on a phone the count is the heading); Homeowner Mode says hello with the home and what to do. The counts are My items' own (side_stats). #}
+  <div class="page-head hub-head" data-testid="hub-head" data-variant="{{ v|default:'other' }}">
     <div>
-      <h1>{{ greeting }}, {{ nav.display_name|cut:" (demo)" }}</h1>
-      <p class="subtitle">{% now "l, F j" %}</p>
+      {% if v == "home" %}
+        <h1>Hello, {{ name }}</h1>
+        <p class="subtitle" data-testid="hub-subtitle">{{ dash.home.address }}{% if dash.home.address and hd.n %} · {% endif %}{% if hd.n %}{{ hd.n }} thing{{ hd.n|pluralize }} to do{% endif %}{% if not dash.home.address and not hd.n %}{% now "l, F j" %}{% endif %}</p>
+      {% elif v %}
+        <h1>{% if hd.n %}<span class="hello-wide">{{ greeting }}, {{ name }}</span><span class="hello-narrow" data-testid="hub-count-heading">{{ hd.n }} thing{{ hd.n|pluralize }} need{{ hd.n|pluralize:"s," }} you</span>{% else %}{{ greeting }}, {{ name }}{% endif %}</h1>
+        <p class="subtitle" data-testid="hub-subtitle">{% if hd.n %}<span class="hello-wide">{{ hd.n }} thing{{ hd.n|pluralize }} need{{ hd.n|pluralize:"s," }} you{% if hd.overdue %} · {% endif %}</span>{% if hd.overdue %}{{ hd.overdue }} overdue{% endif %}{% else %}Nothing needs you right now{% endif %}</p>
+      {% else %}
+        <h1>{{ greeting }}, {{ name }}</h1>
+        <p class="subtitle">{% now "l, F j" %}</p>
+      {% endif %}
     </div>
   </div>
+  {% endwith %}
 
   {% if dash.welcome %}<section class="card welcome">{% icon "home" %}<div class="prose">{{ dash.welcome|linebreaks }}</div></section>{% endif %}
   {% with o=dash.owner s=dash.staff %}
@@ -37,64 +48,41 @@
     </section>
   {% endwith %}{% endif %}
 
-  {% comment %} To-dos first (UX review): the same list as My items and the sidebar counts.
-     Roles that are never assigned anything get their usual pages instead (WT-016). {% endcomment %}
-  {# D133: money owed and what needs you come first; Getting started follows them (WP-011). #}
-  {% if not dash.parts and dash.week %}{% include "partials/dash_board_top.html" %}{% endif %}
-  {% if not dash.parts and dash.home.any %}{% include "partials/dash_home_zone.html" with skip_needs=True %}{% endif %}
-  {% if not dash.parts and dash.week %}<details class="dash-more" id="more-all" data-testid="more-board"><summary>More: everything waiting, finance at a glance</summary>{% endif %}
-  {% if dash.parts %}{% include "partials/dash_parts.html" %}{% else %}
-  {% if dash.shortcuts %}
-  <section class="card" id="shortcuts">
-    <h2>Your pages</h2>
-    <ul class="list">{% for q in dash.shortcuts %}<li><a class="title" href="{{ q.url }}">{% icon q.icon %} {{ q.label }}</a></li>{% endfor %}</ul>
-  </section>
+  {% if dash.parts %}
+    {% include "partials/dash_parts.html" %}
+    {% if dash.checklist and dash.variant == "home" %}{% include "partials/dash_checklist.html" %}{% endif %}
+  {% elif dash.variant == "board" %}
+    {# Staff with no home: always Board (or Staff) Mode (WP-008). #}
+    {% include "partials/dash_hub_board.html" %}
+    {% if dash.checklist %}{% include "partials/dash_checklist.html" %}{% endif %}
+    {% if dash.shortcuts %}<section class="card" id="shortcuts"><h2>Your pages</h2><ul class="list">{% for q in dash.shortcuts %}<li><a class="title" href="{{ q.url }}">{% icon q.icon %} {{ q.label }}</a></li>{% endfor %}</ul></section>{% endif %}
+    <details class="dash-more" id="more-all" data-testid="more-board"><summary>More: everything waiting, finance at a glance</summary>
+      {% include "partials/dash_since.html" %}
+      {% if not dash.shortcuts %}{% include "partials/dash_todos.html" %}{% endif %}
+      {% include "partials/dash_quick.html" %}
+      {% include "partials/dash_finance.html" %}
+      {% include "partials/dash_community.html" %}
+    </details>
+  {% elif dash.variant == "home" %}
+    {% include "partials/dash_hub_home.html" %}
+    {# Frequent tasks under the to-dos, near the top on a phone (WT-041). #}
+    {% include "partials/dash_quick.html" %}
+    {% if dash.checklist %}{% include "partials/dash_checklist.html" %}{% endif %}
+    <details class="dash-more" id="more-home" data-testid="more-home"><summary>More: news and events</summary>{% include "partials/dash_community.html" %}</details>
   {% else %}
-  <section class="card" id="todos">
-    <div class="card-head"><h2>Needs your attention</h2>{% if dash.todos_more %}<span class="small muted">{{ dash.todos|length|add:dash.todos_more }} waiting</span>{% endif %}</div>
-    {% if dash.decisions is not None %}<p class="small" data-testid="dash-decisions"><a href="{% url 'decisions' %}">{% icon "check" %} Decisions waiting for you ({{ dash.decisions }})</a> <span class="small muted" data-testid="decisions-explained">(each needs your vote or approval)</span></p>{% endif %}
-    {# D100: a summary of My items (counts per group, the top few), not a copy of it. #}
-    {% if dash.todo_groups|length > 1 %}<nav class="dash-groups" aria-label="Waiting by group" data-testid="todo-groups"><ul class="group-tiles">{% for g in dash.todo_groups %}<li><a href="{{ g.url }}"><span>{{ g.area }}</span> <strong>{{ g.count }}</strong>{% if g.overdue %} <span class="status tone-danger">{{ g.overdue }} overdue</span>{% endif %}</a></li>{% endfor %}</ul></nav>{% endif %}
-    {% if dash.todos %}
-      <ul class="list">{% for t in dash.todos %}{% include "partials/todo.html" %}{% endfor %}</ul>
-      {% if dash.todos_more %}<a class="btn secondary see-all" href="{% url 'my_items' %}">Showing {{ dash.todos|length }} of {{ dash.todos|length|add:dash.todos_more }} · See all in My items</a>{% endif %}
-    {% else %}
-      {% include "partials/empty.html" with icon="check-circle" title="You're all caught up" text="Nothing needs you right now." %}
-    {% endif %}
-  </section>
+    {% if dash.shortcuts %}<section class="card" id="shortcuts"><h2>Your pages</h2><ul class="list">{% for q in dash.shortcuts %}<li><a class="title" href="{{ q.url }}">{% icon q.icon %} {{ q.label }}</a></li>{% endfor %}</ul></section>
+    {% else %}{% include "partials/dash_todos.html" %}{% endif %}
+    {% include "partials/dash_quick.html" %}
+    {% if dash.checklist %}{% include "partials/dash_checklist.html" %}{% endif %}
+    {% include "partials/dash_finance.html" %}
+    {% include "partials/dash_community.html" %}
   {% endif %}
-  {# Frequent tasks right under the to-dos, so they are near the top on a phone (WT-041). #}
-  {% if dash.quick %}
-    <nav class="card quick-row" id="quick-actions" aria-labelledby="quick-actions-h">
-      <h2 id="quick-actions-h">Quick actions</h2>
-      <div class="form-actions">{% for q in dash.quick %}<a class="btn secondary" href="{{ q.url }}">{% icon q.icon %} {{ q.label }}</a>{% endfor %}</div>
-    </nav>
-  {% endif %}{% endif %}
-  {% if dash.checklist and not dash.staff %}{% include "partials/dash_checklist.html" %}{% endif %}
-  {% if not dash.parts %}{% include "partials/dash_finance.html" %}{% endif %}
-  {% if not dash.parts and dash.week %}</details>{% endif %}
-  {# Board and staff: their work first, the checklist after it as one line (WT-002, WT-001). #}
-  {% if dash.checklist and dash.staff %}{% include "partials/dash_checklist.html" with compact_card=True %}{% endif %}
 
   {% for m in o.proxy_meetings %}
     <div class="alert info">{% icon "vote" %}<span><strong>{{ m.title }}</strong>, {{ m.starts_at|date:"l, F j, Y" }}: owners vote at this meeting. Can't attend? <a href="{% url 'meeting_detail' m.pk %}#proxy">Give a proxy</a></span></div>
   {% endfor %}
 
-  {% if o and not dash.parts %}
-    <div class="grid grid-4">
-      {% for a in o.accounts %}
-        <a class="stat {% if a.balance > 0 %}tone-warning{% else %}tone-success{% endif %}" href="{% url 'my_account' %}">
-          <div class="label">{{ a.lot.label }}</div>
-          <div class="value" data-testid="home-balance">{% if a.balance > 0 %}{{ a.balance|cents }}{% elif a.balance < 0 %}{{ a.balance|cents|cut:"-" }} credit{% else %}$0.00{% endif %}</div>
-          <div class="hint">{% if a.balance > 0 %}due{% else %}balance{% endif %}</div>
-        </a>
-      {% endfor %}
-    </div>
-  {% endif %}
 
-
-  {% if not dash.parts and dash.home.any and not dash.week %}<details class="dash-more" id="more-home" data-testid="more-home"><summary>More: news, events and your home</summary>{% include "partials/dash_community.html" %}</details>
-  {% elif not dash.parts %}{% include "partials/dash_community.html" %}{% endif %}
   {% endwith %}
 {% endif %}
 {% endblock %}

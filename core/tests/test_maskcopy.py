@@ -486,3 +486,34 @@ def test_the_verification_checks_the_original_names_too(production):
         Person.objects.filter(pk=production["other"].pk).update(display_name=REAL["name2"])
     found = maskcopy.verify("default", originals={REAL["name2"]})
     assert "community_person.display_name" in found
+
+
+def test_the_welcome_letter_wording_becomes_the_default_wording(production):
+    # EXP-005 (0.56.0 review): the board's wording is free text that may sign off
+    # with a board member's name; the copy carries the portal's default wording.
+    from community import welcome_letter
+    from community.models import WelcomeLetterVersion
+
+    assert F.FIELDS["community.WelcomeLetterVersion"] == {"subject": F.DEFAULT, "body": F.DEFAULT}
+    with system_access("test seed"):
+        for n in (1, 2):
+            WelcomeLetterVersion.objects.create(
+                subject=f"Welcome from {REAL['name']} ({n})",
+                body=f"Dear {{owner_names}},\n\nCall {REAL['name2']} at {REAL['phone']}.\n",
+                saved_by=production["user"],
+            )
+    maskcopy.mask("default")
+    with system_access("test"):
+        rows = list(WelcomeLetterVersion.objects.values_list("subject", "body", "saved_by_id"))
+    assert len(rows) == 2
+    for subject, body, saved_by in rows:
+        assert subject == welcome_letter.DEFAULT_SUBJECT
+        assert body == welcome_letter.DEFAULT_BODY
+        assert saved_by == production["user"].pk  # the history's shape is kept
+    text = _all_text()
+    assert REAL["name"] not in text and REAL["name2"] not in text
+
+
+def test_a_default_field_needs_its_default_wording(monkeypatch):
+    monkeypatch.setattr(F, "DEFAULT_VALUES", {})
+    assert "community.WelcomeLetterVersion.body (no default wording)" in maskcopy.unclassified()

@@ -4,6 +4,7 @@
 {% block content %}
   <h1>Lost your phone or passkey</h1>
   <p>When you set up your account you were given <strong>recovery codes</strong> to print or save. Each one works once instead of the 6-digit code. A passkey you also added on another phone or computer works too.</p>
+  <p class="small muted">Get your sign-in code by text or phone call? If you kept the same phone number on a new phone, the codes keep coming to it (after a new SIM card, for your safety, it can take a few days). If the number itself is gone, choose "No" below to recover your sign-in, then set up codes for your new number.</p>
   <form method="get" action="{% url 'signin_help_device' %}" novalidate>
     {% if error %}<div class="alert danger" role="alert" id="have_error">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
     <fieldset class="choices"{% if error %} aria-describedby="have_error"{% endif %}>

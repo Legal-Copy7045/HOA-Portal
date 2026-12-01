@@ -1,0 +1,28 @@
+{# D164: the person sets up codes by phone (the simpler option, after passkeys and apps). #}
+{% extends "allauth/layouts/base.html" %}
+{% load portal %}
+{% block head_title %}Codes by phone{% endblock head_title %}
+{% block content %}
+  {% if signin_setup %}{% include "accounts/_setup_steps.html" with steps=signin_setup.steps %}{% endif %}
+  <h1>Get your sign-in code by phone</h1>
+  <p>After your password, we text or call you with a one-time code to type in. It's the simplest way, but a passkey or an authenticator app is safer: a phone number can be taken over by someone who tricks your phone company.</p>
+  {% if refusal %}<div class="alert warning" role="alert">{% icon "alert" %}<span>{{ refusal }}</span></div>
+  {% else %}
+  {% if row %}<p class="small">{% if waiting %}Your new number is saved and can be used from {{ row.usable_from|date:"F j, g:i A" }}. Until then your previous way of signing in keeps working.{% else %}Codes by phone are on. Enter a new number below to change it.{% endif %}</p>{% endif %}
+  {% if error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }}</span></div>{% endif %}
+  <form method="post" novalidate>{% csrf_token %}
+    <div class="field">
+      <label for="id_number">Your phone number<span class="required-mark" aria-hidden="true">*</span></label>
+      <input type="tel" name="number" id="id_number" inputmode="tel" autocomplete="tel" placeholder="(215) 555-0100" maxlength="40" required>
+      <p class="help small muted">A mobile phone for texts, or any phone for calls. Not an internet phone service.</p>
+    </div>
+    <fieldset class="field"><legend>How should we send the code?</legend>
+      <label><input type="radio" name="channel" value="sms" checked> Text message</label>
+      <label><input type="radio" name="channel" value="call"> Phone call (a voice reads the code)</label>
+    </fieldset>
+    <div class="form-actions"><button type="submit" class="block">Send me a code</button></div>
+  </form>
+  {% if row %}<p class="small muted">A new number can be used to sign in 24 hours after you save it, and we email you when it changes.</p>{% endif %}
+  {% endif %}
+  <p><a href="{% url 'mfa_index' %}">Back</a></p>
+{% endblock content %}

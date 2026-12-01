@@ -369,6 +369,14 @@ def _tunnel_network():
         minutes=5
     ):
         return None
+    from core import host_report
+
+    stale = host_report.stale_minutes(states, "tunnel")
+    if stale:
+        return False, (
+            f"The server's agent has not reported cloudflared's networks for {stale} minutes: "
+            "the last report may no longer be true. Open System status."
+        )
     extra = [
         name
         for name in str(states.get("tunnel_extra") or "").split()
@@ -408,6 +416,17 @@ def _egress_firewall():
         minutes=5
     ):
         return None
+    from core import host_report
+
+    stale = host_report.stale_minutes(states, "egress")
+    if stale:
+        # The last report of a step that keeps failing is not the firewall's
+        # state now (EXP-003, 0.56.0 review).
+        return False, (
+            f"The outbound firewall has not been reported for {stale} minutes: the server's "
+            "agent stops before it. Open System status; Server tasks -> Re-apply host "
+            "security repairs it."
+        )
     state = str(states.get("egress") or "unknown")
     networks = str(states.get("egress_networks") or "0")
     networks = networks if networks.isdigit() else "0"

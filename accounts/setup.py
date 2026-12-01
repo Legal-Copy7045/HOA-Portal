@@ -14,7 +14,7 @@ from __future__ import annotations
 from django.urls import Resolver404, resolve
 
 from accounts import enrollment
-from accounts.auth import has_strong_authenticator
+from accounts.auth import has_second_factor
 
 # Pages that belong to the setup steps. After step 2 the sidebar comes back on
 # any other page, so an owner who wanders off is not left without a menu.
@@ -55,7 +55,7 @@ def state(request) -> dict | None:
     name = _url_name(request)
     if name == "enroll_with_code":
         step, via = 1, "reset"
-    elif not has_strong_authenticator(user):
+    elif not has_second_factor(user):
         step, via = 2, enrollment.via(request)
     elif enrollment.allowed(request) and name in SETUP_URL_NAMES:
         step, via = 3, enrollment.via(request)

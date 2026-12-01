@@ -631,7 +631,9 @@ def test_scripts_refresh_after_compose_and_the_agent_and_install_check_it():
     assert "egress_firewall_refresh" in (POC / "restart-portal.sh").read_text()
     agent = (POC / "portal-agent.sh").read_text()
     assert 'read -r EGRESS_STATE EGRESS_NETS <<<"$(egress_firewall_state)"' in agent
-    assert "jsonb_build_object('egress', :'es', 'egress_networks', :'en')" in agent
+    # Stamped per run since 0.57.0 (EXP-003, egress_at).
+    stamped = "jsonb_build_object('egress', :'es', 'egress_networks', :'en', 'egress_at', :'now')"
+    assert stamped in agent
     install = (POC / "install.sh").read_text()
     checks = install[install.index("run_checks() {") :]
     assert "egress_firewall_state" in checks and "Outbound firewall: on for" in checks

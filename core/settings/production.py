@@ -100,3 +100,12 @@ if DEPLOYMENT_STAGE != "poc":
 else:
     # POC/test environment: one board member may record seats (D21).
     BOARD_SEAT_SECOND_APPROVAL = env.bool("BOARD_SEAT_SECOND_APPROVAL", default=False)
+
+# Test-system mail goes only to testers (D163, owner 2026-12-01): on the
+# POC with demo data allowed (the gate of View as a person) every email, push
+# and text goes through comms/testmail.py. Never on the production stage
+# (SEED_DEMO_ALLOWED is forced off there above; system check hoa.E005).
+if DEPLOYMENT_STAGE == "poc" and SEED_DEMO_ALLOWED:
+    EMAIL_BACKEND = "comms.testmail.TestersOnlyBackend"
+    MIDDLEWARE = [*MIDDLEWARE, "comms.testmail.TesterCauseMiddleware"]  # noqa: F405
+    PROCRASTINATE_ON_APP_READY = "comms.testmail.on_procrastinate_ready"
