@@ -89,6 +89,7 @@ Fixes (from the 0.55.0 full check)
 - A work order sent to a typed address records a protected fingerprint of that address.
 - The printed-letter sign-up page answers the same way whether or not an address already has a login.
 - The auditor can read Reconcile (read-only).
+- Test data: the masked-copy tests use made-up phone numbers only.
 
 ## 0.54.0 — 2026-11-30
 
