@@ -39,6 +39,11 @@ Changed
   (0.56.0 exposure review EXP-001, EXP-002, EXP-003, EXP-005).
 - Grace-period notices show the full past-due amount; at a referred ARC appeal every board member who
   is not recused votes (owner decisions, D161 and D119).
+- Security review fixes: a passkey or app added from a phone-code session works only after 24 hours,
+  with notices and a cancel link, and lifts a role's powers only once a second board member confirms;
+  changing the sign-in phone or email needs a fresh code; switching phone codes on or off needs a
+  fresh check and tells the board; dependency changes are always tested on GitHub's machines; test-site
+  sign-in mail never goes to the tester who caused it (D164, D163 addenda).
 
 ## 0.56.0 — 2026-12-01
 
