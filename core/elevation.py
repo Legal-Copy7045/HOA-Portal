@@ -24,6 +24,7 @@ an authenticator app.
 
 from __future__ import annotations
 
+import contextlib
 import contextvars
 
 from django.contrib.sessions.backends.base import SessionBase
@@ -54,9 +55,19 @@ def strong_used(session) -> bool:
 
 
 def uses_phone_codes(user) -> bool:
+    """Read once per login object and roles generation (a page asks it for
+    the policy and My items; core.policy.invalidate_roles forgets it)."""
     from accounts.models import PhoneSignIn
+    from core import policy
 
-    return PhoneSignIn.objects.unscoped("elevation guard").filter(user_id=user.pk).exists()
+    generation = policy._ROLES_GENERATION[0]
+    cached = getattr(user, "_uses_phone_codes", None)
+    if cached is not None and cached[0] == generation:
+        return cached[1]
+    found = PhoneSignIn.objects.unscoped("elevation guard").filter(user_id=user.pk).exists()
+    with contextlib.suppress(AttributeError):
+        user._uses_phone_codes = (generation, found)
+    return found
 
 
 def held_back(user) -> bool:
@@ -78,7 +89,7 @@ def waiting(user) -> str:
     or "use" (one exists but was not used in this session)."""
     from core import policy
 
-    if not getattr(user, "is_authenticated", False):
+    if not getattr(user, "is_authenticated", False) or not uses_phone_codes(user):
         return ""
     if not (policy.held_roles(user).groups & policy.PRIVILEGED_GROUPS):
         return ""

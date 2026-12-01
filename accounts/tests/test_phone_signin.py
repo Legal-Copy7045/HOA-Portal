@@ -12,6 +12,7 @@ is a fake (``FakeVerify``)."""
 from __future__ import annotations
 
 import datetime
+import html
 import json
 import time
 
@@ -547,18 +548,17 @@ def test_an_appointed_phone_user_has_no_power_until_an_app_is_set_up_and_used(
     # The appointment is recorded, but the powers stay off.
     assert policy.held_roles(owner).has(policy.BOARD)
     assert client.get(reverse("rollout")).status_code == 403
-    page = client.get(reverse("my_items")).content.decode()
+    page = client.get(reverse("home")).content.decode()
     assert "Set up a passkey or authenticator app for your new role" in page
     # Setting up an app alone is not enough: it must be used in this session.
     enroll_totp(owner)
     assert client.get(reverse("rollout")).status_code == 403
-    assert (
-        "Confirm it's you with your passkey or app"
-        in client.get(reverse("my_items")).content.decode()
+    assert "Confirm it's you with your passkey or app" in html.unescape(
+        client.get(reverse("home")).content.decode()
     )
     _strong_session(client, owner)
     assert client.get(reverse("rollout")).status_code == 200
-    assert "for your new role" not in client.get(reverse("my_items")).content.decode()
+    assert "for your new role" not in client.get(reverse("home")).content.decode()
     # From now on the phone no longer counts for them at sign-in.
     assert phone_signin.signin_refusal(owner) == "has_strong"
 
