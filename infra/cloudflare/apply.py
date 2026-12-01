@@ -687,6 +687,9 @@ def cutover_plan(cf, args, policy, fetch=default_fetch):
         raise
     old = [r for r in records if r.get("name") in hosts and r.get("type") in PORTAL_TYPES]
     state["records"] = [_record_view(r) for r in old]
+    # BUG-006 (0.56.0 review): names with no record before get a new CNAME;
+    # the rollback removes it again.
+    state["created"] = sorted({h for h in hosts if not any(r["name"] == h for r in old)})
     steps = []
     for host in hosts:
         mine = [r for r in old if r["name"] == host]
@@ -741,6 +744,7 @@ def cutover_plan(cf, args, policy, fetch=default_fetch):
 def write_rollback(path: str, state: dict) -> None:
     data = {k: state[k] for k in ("zone", "zone_id", "account_id", "tunnel_id") if k in state}
     data["records"] = state.get("records", [])
+    data["created"] = state.get("created", [])
     data["ingress"] = state.get("ingress", {})
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w") as fh:
@@ -750,7 +754,8 @@ def write_rollback(path: str, state: dict) -> None:
 def rollback_plan(cf, args) -> list[Item]:
     data = json.loads(Path(args.rollback).read_text())
     zone_id, account_id, tid = data["zone_id"], data["account_id"], data.get("tunnel_id")
-    hosts = sorted({r["name"] for r in data.get("records", [])})
+    created = data.get("created")  # None: an older rollback file (before 0.56.1)
+    hosts = sorted({r["name"] for r in data.get("records", [])} | set(created or []))
     items: list[Item] = []
     if tid and data.get("ingress"):
         ing = Item("Tunnel public hostnames: put back", PERM_TUNNEL, status="change")
@@ -779,6 +784,31 @@ def rollback_plan(cf, args) -> list[Item]:
         f"remove {len(now)} record(s), restore {len(data.get('records', []))} record(s) "
         f"on {len(hosts)} name(s)"
     )
+    if created:
+        dns.lines.append(f"remove the cutover's new record on: {', '.join(created)}")
+    if created is None:
+        # An older rollback file does not say which names had no record
+        # before: the saved ones are restored; these are left for a person.
+        target = f"{tid}{TUNNEL_SUFFIX}" if tid else None
+        unknown = sorted(
+            {
+                r["name"]
+                for r in records
+                if r.get("name") not in hosts
+                and r.get("type") == "CNAME"
+                and target
+                and r.get("content") == target
+            }
+        )
+        dns.lines.append(
+            "this rollback file does not list the names the cutover created; "
+            + (
+                f"can't tell about: {', '.join(unknown)} (they point at the tunnel; "
+                "remove them by hand if the cutover added them)"
+                if unknown
+                else "no other name points at the tunnel"
+            )
+        )
 
     def apply_dns():
         base = f"/zones/{zone_id}/dns_records"

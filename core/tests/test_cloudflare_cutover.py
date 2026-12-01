@@ -210,3 +210,42 @@ def test_missing_permissions_are_named(capsys):
     fake = FakeZone(deny=["/cfd_tunnel"])
     cutover(fake)
     assert "Account → Cloudflare Tunnel: Edit" in capsys.readouterr().out
+
+
+def _rollback(fake, rb):
+    return cf_apply.main(
+        ["--zone", "example.org", "--portal-host", "example.org", "--rollback", str(rb), "--apply"],
+        transport=fake,
+    )
+
+
+def test_rollback_removes_a_record_the_cutover_created_on_a_new_name(tmp_path):
+    # BUG-006 (0.56.0 review): www had no record before; its new CNAME stayed.
+    fake = FakeZone()
+    fake.records = [r for r in fake.records if r["name"] != "www.example.org"]
+    rb = tmp_path / "rb.json"
+    assert cutover(fake, "--apply", rollback=rb) == 0
+    assert json.loads(rb.read_text())["created"] == ["www.example.org"]
+    assert portal_records(fake) == [("example.org", "CNAME"), ("www.example.org", "CNAME")]
+    assert _rollback(fake, rb) == 0
+    assert portal_records(fake) == [("example.org", "A")]
+    assert {r["id"] for r in fake.records} >= {"r3", "r4", "r5"}
+
+
+def test_an_older_rollback_file_restores_the_saved_names_and_says_what_it_cannot_tell(
+    tmp_path, capsys
+):
+    fake = FakeZone()
+    fake.records = [r for r in fake.records if r["name"] != "www.example.org"]
+    rb = tmp_path / "rb.json"
+    assert cutover(fake, "--apply", rollback=rb) == 0
+    old = json.loads(rb.read_text())
+    del old["created"]  # a file written before the list was kept
+    older = tmp_path / "older.json"
+    older.write_text(json.dumps(old))
+    capsys.readouterr()
+    assert _rollback(fake, older) == 0
+    out = capsys.readouterr().out
+    assert "can't tell about: www.example.org" in out
+    # The saved name is restored; the unknown one is left for a person.
+    assert portal_records(fake) == [("example.org", "A"), ("www.example.org", "CNAME")]
