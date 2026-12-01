@@ -346,8 +346,16 @@ def fake_email(i: int) -> str:
     return f"person-{i + 1}@{FAKE_EMAIL_DOMAIN}"
 
 
+# The fictional exchange the copy's made-up phone numbers use, and the only
+# exchange the verification lets through (555-01xx numbers are reserved for
+# fiction). A named setting so the tests can plant 555 numbers as stand-ins for
+# real ones (the repository may hold only fictional numbers) and treat another
+# exchange as the fictional one (owner 2026-12-01).
+FICTIONAL_EXCHANGE = "555"
+
+
 def fake_phone(i: int) -> str:
-    return f"{AREA_CODES[(i // 100) % len(AREA_CODES)]}-555-01{i % 100:02d}"
+    return f"{AREA_CODES[(i // 100) % len(AREA_CODES)]}-{FICTIONAL_EXCHANGE}-01{i % 100:02d}"
 
 
 def fake_street_name(i: int) -> str:
@@ -775,7 +783,7 @@ def _text_columns(cursor) -> list[tuple[str, str]]:
 def pattern_leaks(cursor) -> list[str]:
     """Every column of the copy still holding something that looks like real
     personal data, whatever the classification said: an email address not at
-    example.invalid, or a phone number whose exchange is not 555. Names the
+    example.invalid, or a phone number whose exchange is not FICTIONAL_EXCHANGE (555). Names the
     table and column (and what was found), never the value."""
     found = []
     for table, col in _text_columns(cursor):
@@ -791,7 +799,7 @@ def pattern_leaks(cursor) -> list[str]:
             f'AS m FROM "{table}" WHERE "{col}"::text ~ \'[0-9]{{3}}[-. ][0-9]{{4}}\') s',
             [PHONE_PATTERN],
         )
-        if any(x != "555" for (x,) in cursor.fetchall()):
+        if any(x != FICTIONAL_EXCHANGE for (x,) in cursor.fetchall()):
             found.append(f"{table}.{col} (phone)")
     return found
 
