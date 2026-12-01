@@ -734,6 +734,9 @@ PROTECTED = {
     "delayed_action": ("POST", None),
     "setup_mode": ("POST", None),
     "setup_mode_reenter": ("POST", None),
+    # Testers (D163): test systems only (404 elsewhere), sysadmins with
+    # a fresh second factor (comms/tests/test_testmail.py).
+    "testers": ("POST", None),
     # Electronic signatures (D121): board pages and the signer's own slot;
     # everyone else gets 404 before any record is looked up.
     "signatures": ("GET", None),

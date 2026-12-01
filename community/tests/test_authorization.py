@@ -397,6 +397,8 @@ MEMBER_READS = {
                 # D111/D112: see the level; re-enter setup mode on the POC.
                 "security.view",
                 "setup_mode.reenter",
+                # Testers (D163): the test-system Testers list.
+                "testers.manage",
                 # Who can do what (D113)
                 "rolemap.view",
                 "rolemap.view_simple",

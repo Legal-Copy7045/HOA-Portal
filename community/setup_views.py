@@ -525,6 +525,8 @@ def _server_status():
     return {
         # The test box (D132): which environment, and what is redirected.
         "environment": environment.summary(),
+        # D163: who a test system's mail reaches (None in production).
+        "testers": _testers_status(),
         "provider_tests": provider_tests,
         "canary": bool(settings.PROVIDER_CANARY_EMAIL),
         "egress": egress,
@@ -549,6 +551,16 @@ def _server_status():
         "dr_test": _dr_test_status(),
         **_browser_ops_status(),
     }
+
+
+def _testers_status():
+    from comms import testmail
+
+    try:
+        summary = testmail.summary()
+    except Exception:  # a status read never breaks the wizard
+        return None
+    return summary if summary["active"] else None
 
 
 def _dr_test_status():

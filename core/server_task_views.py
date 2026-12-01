@@ -93,8 +93,17 @@ def server_tasks(request):
             "waiting": [HistoryRow(t) for t in browser_ops.pending()],
             "environment": environment.summary(),
             "paused_jobs": environment.PEOPLE_FACING_JOBS if environment.is_test() else (),
+            # D163: the Testers list, on test systems only.
+            "testers": _testers_summary(),
         },
     )
+
+
+def _testers_summary() -> dict | None:
+    from comms import testmail
+
+    summary = testmail.summary()
+    return summary if summary["active"] else None
 
 
 def _schedule_summary() -> dict:

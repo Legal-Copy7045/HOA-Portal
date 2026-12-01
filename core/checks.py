@@ -69,3 +69,25 @@ def demo_mode_only_on_the_poc(app_configs, **kwargs):
                 )
             ]
     return []
+
+
+@register(Tags.security)
+def testers_mail_only_on_test_systems(app_configs, **kwargs):
+    """D163: the testers-only email wrapper belongs to test systems
+    (the gate of View as a person). Production must send as addressed:
+    refuse to start if production settings ever name it."""
+    from core.preview import person_preview_allowed
+
+    named = settings.EMAIL_BACKEND == "comms.testmail.TestersOnlyBackend" or (
+        "comms.testmail.TesterCauseMiddleware" in settings.MIDDLEWARE
+    )
+    if named and (settings.DEPLOYMENT_STAGE == "production" or not person_preview_allowed()):
+        return [
+            Error(
+                "The testers-only email wrapper is set outside a test system.",
+                hint="Only the POC and local development with SEED_DEMO_ALLOWED use "
+                "comms.testmail; check the settings module.",
+                id="hoa.E005",
+            )
+        ]
+    return []

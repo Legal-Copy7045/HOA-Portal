@@ -118,6 +118,8 @@ DROPPED: frozenset[str] = frozenset(
         "audit.AuditEventNetwork",  # source IP addresses
         "comms.PushSubscription",
         "comms.SmsVerification",
+        # Testers (D163): a test system's own list, never copied.
+        "comms.Tester",
         "governance.PendingSecretChoice",
     }
 )
@@ -143,6 +145,7 @@ DROP_ORDER: tuple[str, ...] = (
     "audit.AuditEventNetwork",
     "comms.PushSubscription",
     "comms.SmsVerification",
+    "comms.Tester",
     "governance.PendingSecretChoice",
 )
 

@@ -101,16 +101,22 @@ def stripe_live_refused() -> bool:
 
 
 # EXP-001 (0.55.0 full check): the print-and-mail services never mail a real
-# letter, or charge the real account, from the test box.
-LIVE_MAIL_REFUSED = "This is the test box: PostGrid live keys are refused here (test keys only)."
+# letter, or charge the real account, from the test box; D163 (owner
+# 2026-12-01): nor from any other test system (the POC, local development:
+# the gate of View as a person), where paper mail is test mode only too.
+LIVE_MAIL_REFUSED = "This is a test system: PostGrid live keys are refused here (test keys only)."
 DOCUPOST_REFUSED = (
-    "This is the test box: DocuPost sends nothing from here (its token cannot show "
+    "This is a test system: DocuPost sends nothing from here (its token cannot show "
     "whether it is in Sandbox Mode before a letter is sent)."
 )
 
 
 def mail_live_refused() -> bool:
-    return is_test()
+    if is_test():
+        return True
+    from core.preview import person_preview_allowed
+
+    return person_preview_allowed()
 
 
 def bank_environment_allowed(bridge_host: str) -> bool:
