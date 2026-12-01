@@ -608,3 +608,20 @@ def test_paper_sellers_get_the_balance_and_the_statement_to_enclose(
     assert "Thank you for being part of" in mailing.body
     done = client.get(reverse("lot_transfer_done", args=[w["lot"].pk])).content.decode()
     assert reverse("lot_transfer_statement", args=[w["lot"].pk]) in done
+
+
+def test_the_board_member_cannot_pick_themselves(client, w):
+    client.force_login(w["board"])
+    client.post(
+        reverse("lot_transfer_sale", args=[w["lot"].pk]),
+        {"transfer_date": TODAY.isoformat(), "kind": "sale", "contribution_method": "charge"},
+    )
+    with system_access("test"):
+        me = Person.objects.get(user=w["board"])
+    page = client.get(reverse("lot_transfer_owners", args=[w["lot"].pk])).content.decode()
+    assert f'<option value="{me.pk}">' not in page
+    r = client.post(
+        reverse("lot_transfer_owners", args=[w["lot"].pk]),
+        {"action": "add_existing", "person": me.pk},
+    )
+    assert r.status_code == 200 and "Select a valid choice" in r.content.decode()

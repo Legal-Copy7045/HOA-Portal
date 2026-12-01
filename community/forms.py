@@ -413,7 +413,8 @@ class TransferPickForm(forms.Form):
 
     def __init__(self, *args, user, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["person"].queryset = _people(user)
+        # Never oneself: nobody records an ownership for themselves (D4).
+        self.fields["person"].queryset = _people(user).exclude(user_id=user.pk)
 
 
 class TransferNewOwnerForm(forms.Form):
