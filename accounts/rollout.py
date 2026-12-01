@@ -443,11 +443,8 @@ def preview(*, reminder: bool = False) -> dict:
         "expires_at": timezone.now() + ttl,
     }
     if not reminder:
-        # The board's welcome letter opens the first invitation (D157),
-        # here with sample owner details.
-        from community import welcome_letter
-
-        context["welcome"] = welcome_letter.email_opening()
+        # The welcome letter waits on the Welcome page (D157 amended, 0.56.0).
+        context["welcome_waiting"] = True
     if reminder:
         subject = f"A reminder: your invitation to the {settings.SITE_NAME} portal"
         body = render_to_string("accounts/email/invitation_reminder.txt", context)

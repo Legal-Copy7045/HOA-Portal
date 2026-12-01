@@ -4,6 +4,10 @@
 {% block content %}
   <div class="page-head"><div><h1>Welcome</h1>
     <p class="subtitle">You're signed in to {{ SITE_NAME }}'s portal. Here is what it does for you.</p></div></div>
+  {% if welcome_letter %}<section class="card" id="welcome-letter" data-testid="welcome-letter">
+    <div class="card-head"><h2>{{ welcome_letter.subject|default:"A letter from the association" }}</h2></div>
+    {% for p in welcome_letter.paragraphs %}<p>{{ p|linebreaksbr }}</p>{% endfor %}
+  </section>{% endif %}
   <ul class="tiles welcome-tiles">
     {% if owner %}<li><a class="tile" href="{% url 'my_account' %}">{% icon "wallet" %}<div><strong>My account</strong><span>Your {% term "term" %}, statement and balance, and how to pay.</span></div></a></li>{% endif %}
     {% if user|can:"request.submit" %}<li><a class="tile" href="{{ ask_url }}">{% icon "mail" %}<div><strong>Ask the board</strong><span>Questions and problems go straight to the board, with the reply here and by email.</span></div></a></li>{% endif %}

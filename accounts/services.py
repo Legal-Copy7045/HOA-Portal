@@ -261,26 +261,6 @@ def revoke_invitation(invitation: Invitation, *, actor, request=None) -> Invitat
     return invitation
 
 
-def _welcome_opening(person_id) -> str:
-    """The board's welcome letter for this owner, the invitation's opening
-    (owner 2026-12-01, D157): their first home's details."""
-    from community import welcome_letter
-    from community.models import Ownership
-
-    with system_access("welcome letter for an invitation"):
-        person = Person.objects.filter(pk=person_id).first()
-        own = (
-            Ownership.objects.active()
-            .filter(person_id=person_id)
-            .select_related("lot")
-            .order_by("start_date", "pk")
-            .first()
-        )
-    if person is None or own is None:
-        return ""
-    return f"Dear {person.display_name},\n\n" + welcome_letter.email_opening(person, own.lot)
-
-
 def send_invitation_email(invitation_id: int, reminder: bool = False) -> bool:
     """Worker side: mint a fresh token, store its hash, email the link.
 
@@ -310,7 +290,11 @@ def send_invitation_email(invitation_id: int, reminder: bool = False) -> bool:
         else:
             subject = f"Your invitation to the {settings.SITE_NAME} portal"
             template = "accounts/email/invitation.txt"
-            context["welcome"] = _welcome_opening(invitation.person_id)
+            # The board's welcome letter is not in the email (D157 amended, 0.56.0):
+            # an invitation email names no person, home or board member, since it may
+            # reach a mailbox the owner no longer reads (security review, invitations).
+            # The letter waits on the Welcome page after sign-up, and in a printed invitation.
+            context["welcome_waiting"] = True
         send_mail(
             subject=subject,
             message=render_to_string(template, context),

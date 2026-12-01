@@ -153,7 +153,10 @@ def test_printed_invitations_carry_the_letter_and_the_code(_defer, board):
     assert text.index("A printed welcome") < text.index("Your personal sign-up code")
 
 
-def test_the_emailed_invitation_opens_with_the_letter(board):
+def test_the_emailed_invitation_points_to_the_letter_without_personal_details(board):
+    # D157 amended in 0.56.0: an invitation email names no person, home or board
+    # member (accounts test_only_the_token_hash_is_stored_and_email_says_little),
+    # so the letter waits on the Welcome page after sign-up.
     welcome_letter.save(subject="", body="An emailed welcome for {home}.", actor=board)
     person, lot = _owner("Mail Owner", "mail.owner@example.org")
     with mock.patch("accounts.tasks.send_invitation.defer"):
@@ -161,16 +164,23 @@ def test_the_emailed_invitation_opens_with_the_letter(board):
     mail.outbox = []
     accounts.send_invitation_email(invitation.pk)
     body = mail.outbox[-1].body
-    assert body.startswith("Dear Mail Owner,")
-    assert f"An emailed welcome for {lot.street_address}" in body
-    assert body.index("An emailed welcome") < body.index("/invite/")
+    assert "Mail Owner" not in body and lot.street_address not in body
+    assert "An emailed welcome" not in body
+    assert "the Welcome page has the association's welcome letter" in body
+    assert "the Welcome page" not in rollout.preview(reminder=True)["body"]
 
 
-def test_the_invitation_preview_shows_the_opening(board):
-    welcome_letter.save(subject="", body="Preview opening text.", actor=board)
-    body = rollout.preview()["body"]
-    assert body.startswith("Preview opening text.")
-    assert "Preview opening text." not in rollout.preview(reminder=True)["body"]
+def test_the_welcome_page_shows_the_owners_own_letter(client, board):
+    welcome_letter.save(subject="Welcome home", body="Welcome to {home}.", actor=board)
+    lot = LotFactory()
+    _other_person, other_lot = _owner("Other Owner", "other.owner@example.org")
+    client.force_login(make_member(lots=[lot]))
+    html = client.get(reverse("welcome")).content.decode()
+    assert 'data-testid="welcome-letter"' in html and f"Welcome to {lot.street_address}" in html
+    assert other_lot.street_address not in html
+    # Someone with no home of record sees no letter.
+    client.force_login(make_member(board=True))
+    assert 'data-testid="welcome-letter"' not in client.get(reverse("welcome")).content.decode()
 
 
 # --- After a sale ---------------------------------------------------------------

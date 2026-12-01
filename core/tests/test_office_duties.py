@@ -50,7 +50,7 @@ def test_recorded_duties_show_with_their_citation(client):
     _set_duties("treasurer", "Keeps the association's books and reports to the board.")
     board = make_member(board=True)
     client.force_login(board)
-    page = client.get(reverse("role_map")).content.decode()
+    page = client.get(reverse("who_can_do_what")).content.decode()
     assert 'data-testid="board-offices"' in page
     assert "Keeps the association&#x27;s books" in page or "Keeps the association's books" in page
     assert "Bylaws Art. V, Sec. 3" in page

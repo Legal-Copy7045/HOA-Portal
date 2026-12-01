@@ -1342,3 +1342,26 @@ GUIDES["print_mail.provider"] = Guide(
     "official notice rules (who gets paper, certified mail) are the same whichever is used.",
     "PostGrid: Board decision comparing the services, December 2026.",
 )
+
+# D158 (owner, 2026-12-01): board offices' duties, as the Bylaws record them.
+GROUP_NOTES["Board offices"] = (
+    "The Act leaves officers and their duties to the Bylaws (68 Pa.C.S. § 5303 for the board's "
+    "powers). Record each office's duties as the Bylaws word them, with the article. They are "
+    "shown on Who can do what for information only: every board member has the same powers "
+    "in the portal."
+)
+for _office in ("president", "vice_president", "treasurer", "secretary"):
+    GUIDES[f"office.{_office}_duties"] = Guide(
+        BYLAWS,
+        "Not set by the Act: officers and their duties come from the Bylaws (the officers "
+        "article). Shown for information; it changes no one's powers in the portal.",
+        "No default: copy the Bylaws' words, citing the article.",
+    )
+
+# D157 (owner, 2026-12-01): the welcome letter after a sale.
+GUIDES["welcome.after_sale"] = Guide(
+    BOARD,
+    "Not covered by the Act. A courtesy to a new owner; the resale certificate (§ 5407) is "
+    "the seller's statutory duty, not this letter.",
+    "Off: the board turns it on by resolution if it wants every new owner welcomed by email.",
+)

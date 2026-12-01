@@ -483,7 +483,9 @@ def test_no_field_accepts_keys_or_secrets(client, board):
         for name in names:
             if name == "csrfmiddlewaretoken":
                 continue
-            assert not re.search(r"key|secret|token|password|vapid|stripe|simplefin", name), (
+            assert not re.search(
+                r"key|secret(?!ary)|token|password|vapid|stripe|simplefin", name
+            ), (
                 key,
                 name,
             )

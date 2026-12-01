@@ -37,6 +37,9 @@ def test_a_sysadmin_alone_keeps_the_short_admin_menu(client):
     assert menu(client, sysadmin)["Admin"] == [
         "System status",
         "Server tasks",
+        # 0.55.0 walkthrough WT-012: a sysadmin's daily jobs in the menu.
+        "Keys and connections",
+        "Incidents",
         "Invitations",
         "Branding",
     ]
