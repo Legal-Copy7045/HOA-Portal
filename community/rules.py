@@ -226,6 +226,48 @@ REGISTRY: dict[str, RuleSpec] = {
             "Architectural review",
         ),
         RuleSpec(
+            "arc.approvals_required",
+            "Committee members who must agree to decide an ARC request",
+            INT,
+            "2",
+            "Architectural review",
+            "The decision (approve, approve with conditions, approve pending a permit, deny or "
+            "send back for changes) takes effect when this many committee members not recused "
+            "record the same one. Nobody counts on their own request.",
+            minimum=1,
+            maximum=9,
+        ),
+        RuleSpec(
+            "arc.appeal_approvals_required",
+            "Board members who must agree to decide an ARC appeal",
+            INT,
+            "2",
+            "Architectural review",
+            "Board members who took no part in the original decision and are not recused. If "
+            "fewer remain, the appeal goes to the next board meeting.",
+            minimum=1,
+            maximum=9,
+        ),
+        RuleSpec(
+            "arc.clock_on_resubmission",
+            "When an owner resubmits after changes were requested, the review clock",
+            TEXT,
+            "restart",
+            "Architectural review",
+            "Restart: a full review period from the resubmission. Continue: the days that were "
+            "left when the request was sent back.",
+            choices=(("restart", "Restarts"), ("continue", "Continues where it stopped")),
+        ),
+        RuleSpec(
+            "arc.resubmit_days",
+            "Days an owner has to resubmit after changes were requested",
+            DAYS,
+            "90",
+            "Architectural review",
+            "After this the request closes as withdrawn (not denied); the owner can start "
+            "a new one.",
+        ),
+        RuleSpec(
             "arc.signoff_auto_confirm",
             "Accept neighbor acknowledgements read from scanned forms without a person checking",
             BOOL,

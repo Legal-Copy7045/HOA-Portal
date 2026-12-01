@@ -5,7 +5,17 @@ import datetime
 from django.db import models, transaction
 from django.utils import timezone
 
-from arc.models import DECIDED, ArcRequest, ArcState, Decision, Position, ReviewerVote
+from arc.models import (
+    DECIDED,
+    SEND_BACK,
+    ArcRequest,
+    ArcState,
+    Decision,
+    DecisionVote,
+    Position,
+    ReviewerVote,
+    VoteStage,
+)
 from audit.services import record_event
 from community.models import CommunityProfile, Lot, Person
 from community.rules import rule, rule_with_citation
@@ -184,6 +194,90 @@ def _permit_submitted(obj, actor):
     notify_permit_submitted(obj)
 
 
+def _pause_clock(obj, actor):
+    """Owner 2026-12-01: while the owner revises, the review clock stops; the
+    days left are kept for the rule "continue"."""
+    left = None
+    if obj.review_due_on:
+        left = max((obj.review_due_on - timezone.localdate()).days, 0)
+    obj.changes_requested_at = timezone.now()
+    obj.paused_days_left = left
+    obj.save(update_fields=["changes_requested_at", "paused_days_left"])
+    from arc.notify import notify_changes_requested
+
+    notify_changes_requested(obj)
+
+
+def _may_resubmit(obj, actor):
+    problem = _lot_owner(obj, actor)
+    if problem:
+        return problem
+    if obj.neighbors_again and _has_neighbors(obj):
+        return "The changes affect your neighbors: they are asked again first."
+    return None
+
+
+def _has_neighbors(req) -> bool:
+    from arc.models import SignoffRequest, SignoffState
+
+    with system_access("neighbors on a request"):
+        return (
+            SignoffRequest.objects.filter(arc_request=req)
+            .exclude(state=SignoffState.WITHDRAWN)
+            .exists()
+        )
+
+
+def _may_resubmit_neighbors(obj, actor):
+    problem = _lot_owner(obj, actor)
+    if problem:
+        return problem
+    if not obj.neighbors_again:
+        return "The committee did not ask for the neighbors to be asked again."
+    if not _has_neighbors(obj):
+        return "No neighbors are listed for this request."
+    return None
+
+
+def _new_round(obj) -> None:
+    obj.review_round = (obj.review_round or 1) + 1
+    obj.changes_requested_at = None
+    obj.referred_stage = ""
+    obj.referred_at = None
+    obj.save(
+        update_fields=["review_round", "changes_requested_at", "referred_stage", "referred_at"]
+    )
+
+
+def _resume_clock(obj, actor):
+    """Back in review: the clock restarts (default) or continues with the
+    days that were left (rule ``arc.clock_on_resubmission``)."""
+    mode = rule("arc.clock_on_resubmission") or "restart"
+    days = rule("arc.review_days")
+    if mode == "continue" and obj.paused_days_left is not None:
+        due = timezone.localdate() + datetime.timedelta(days=obj.paused_days_left)
+    else:
+        due = (timezone.localdate() + datetime.timedelta(days=days)) if days else None
+    obj.review_due_on = due
+    obj.complete_at = timezone.now()
+    obj.paused_days_left = None
+    obj.save(update_fields=["review_due_on", "complete_at", "paused_days_left"])
+    _new_round(obj)
+
+
+def _resubmit_to_neighbors(obj, actor):
+    """The changes affect the neighbors: their acknowledgements are asked
+    again; when all are in, the request is submitted and accepted as before
+    (and the clock starts afresh then)."""
+    with system_access("ask neighbors again after changes"):
+        _ask_neighbors_again(obj)
+    obj.neighbors_again = False
+    obj.paused_days_left = None
+    obj.save(update_fields=["neighbors_again", "paused_days_left"])
+    _new_round(obj)
+    _send_acknowledgement_requests(obj, actor)
+
+
 def _automatic(obj, actor):
     return None if actor is SYSTEM else "This happens when the last acknowledgement is in."
 
@@ -261,6 +355,7 @@ ARC = Workflow(
                 ArcState.IN_REVIEW,
                 ArcState.APPROVED_PENDING_PERMIT,
                 ArcState.PERMIT_REVIEW,
+                ArcState.CHANGES_REQUESTED,
             },
             ArcState.WITHDRAWN,
             "arc.submit",
@@ -356,6 +451,52 @@ ARC = Workflow(
                 "Deny this request? The owner gets a decision letter and can appeal to the board."
             ),
         ),
+        # Owner 2026-12-01: sent back for changes (through decide(), by
+        # matching votes); the owner revises and resubmits the same request.
+        Transition(
+            "send_back",
+            {ArcState.IN_REVIEW},
+            ArcState.CHANGES_REQUESTED,
+            "arc.decide",
+            "Send back for changes",
+            guard=_not_recused,
+            confirm=(
+                "Send this request back for changes? The owner sees your comments, revises it "
+                "and resubmits; the review clock stops meanwhile."
+            ),
+            after=_pause_clock,
+        ),
+        Transition(
+            "resubmit",
+            {ArcState.CHANGES_REQUESTED},
+            ArcState.IN_REVIEW,
+            "arc.submit",
+            "Resubmit for review",
+            guard=_may_resubmit,
+            confirm="Resubmit the revised request? The committee reviews it again.",
+            after=_resume_clock,
+        ),
+        Transition(
+            "resubmit_neighbors",
+            {ArcState.CHANGES_REQUESTED},
+            ArcState.NEIGHBORS,
+            "arc.submit",
+            "Resubmit and ask the neighbors again",
+            guard=_may_resubmit_neighbors,
+            confirm=(
+                "Resubmit the revised request? The changes affect your neighbors, so they are "
+                "asked to acknowledge it again first."
+            ),
+            after=_resubmit_to_neighbors,
+        ),
+        Transition(
+            "lapse",
+            {ArcState.CHANGES_REQUESTED},
+            ArcState.WITHDRAWN,
+            "arc.submit",
+            "Closed: not resubmitted in time",
+            guard=_automatic,
+        ),
         Transition(
             "appeal",
             DECIDED,
@@ -406,6 +547,16 @@ ARC = Workflow(
             ),
             stage("Submitted", ArcState.SUBMITTED, who="The committee: check it is complete"),
             stage("In review", ArcState.IN_REVIEW, who="The committee: decide"),
+            stage(
+                "Changes requested",
+                ArcState.CHANGES_REQUESTED,
+                branch=True,
+                who=you_or(
+                    "arc.view_all",
+                    "The owner: revise and resubmit",
+                    "You: revise and resubmit",
+                ),
+            ),
             # D119: only when the committee approves pending a township permit.
             stage(
                 "Township permit",
@@ -475,11 +626,18 @@ DECISION_ACTIONS = {
     "confirm_permit",
     "return_permit",
     "deny_after_permit",
+    "send_back",
+    "resubmit",
+    "resubmit_neighbors",
+    "lapse",
 }
 # D119: the owner's permit uploads carry this label.
 PERMIT_LABEL = "Township permit"
 PERMIT_STATES = {ArcState.APPROVED_PENDING_PERMIT, ArcState.PERMIT_REVIEW}
 
+
+# The owner revises a draft, or a request sent back for changes.
+OWNER_EDIT_STATES = {ArcState.DRAFT, ArcState.CHANGES_REQUESTED}
 
 EDITABLE_FIELDS = (
     "title",
@@ -576,10 +734,11 @@ def create_request(
 
 
 def can_edit(user, req: ArcRequest) -> bool:
-    """Only an owner of the lot, and only while the request is a draft."""
+    """Only an owner of the lot, and only while the request is a draft or
+    was sent back for changes (owner 2026-12-01)."""
     return (
         user is not SYSTEM
-        and req.state == ArcState.DRAFT
+        and req.state in OWNER_EDIT_STATES
         and can(user, "arc.submit")
         and owns_lot(user, req)
     )
@@ -596,7 +755,7 @@ def edit_request(req: ArcRequest, *, actor, request=None, **changes) -> ArcReque
         raise ArcError("Those details cannot be changed here.")
     with transaction.atomic(), system_access("edit arc draft"):
         req = ArcRequest.objects.select_for_update().get(pk=req.pk)
-        if req.state != ArcState.DRAFT:
+        if req.state not in OWNER_EDIT_STATES:
             raise ArcError("Only a draft can be edited. Withdraw it and start again if needed.")
         if not owns_lot(actor, req):
             raise ArcError("Only an owner of this home can edit the request.")
@@ -613,7 +772,10 @@ def edit_request(req: ArcRequest, *, actor, request=None, **changes) -> ArcReque
         req.save(update_fields=changed)
         # Neighbors acknowledged the earlier wording: after a change they are
         # asked again (review R2-002). Their earlier answers stay on record.
-        _ask_neighbors_again(req)
+        # A request sent back for changes asks them again only when the
+        # committee said the changes affect them (owner 2026-12-01).
+        if req.state == ArcState.DRAFT:
+            _ask_neighbors_again(req)
     record_event(
         "arc.edited",
         actor=actor,
@@ -656,12 +818,12 @@ def add_owner_files(req: ArcRequest, uploads, *, actor, request, label: str = ""
     require(actor, "arc.submit")
     with transaction.atomic(), system_access("add files to arc draft"):
         req = ArcRequest.objects.select_for_update().get(pk=req.pk)
-        if req.state != ArcState.DRAFT:
+        if req.state not in OWNER_EDIT_STATES:
             raise ArcError("The owner can add files only while the request is a draft.")
         if not owns_lot(actor, req):
             raise ArcError("Only an owner of this home can add files to the request.")
         added = attachments.attach_many(request, req, uploads, actor=actor, label=label)
-        if added and _ask_neighbors_again(req):
+        if added and req.state == ArcState.DRAFT and _ask_neighbors_again(req):
             messages.info(
                 request,
                 "The neighbors acknowledged the earlier plans. "
@@ -756,6 +918,268 @@ def _default_citation() -> str:
     return citation
 
 
+OUTCOME_ACTIONS = {
+    ArcState.APPROVED: "approve",
+    ArcState.APPROVED_WITH_CONDITIONS: "approve_with_conditions",
+    ArcState.DENIED: "deny",
+    ArcState.APPROVED_PENDING_PERMIT: "approve_pending_permit",
+    SEND_BACK: "send_back",
+}
+APPEAL_OUTCOMES = (ArcState.APPROVED, ArcState.APPROVED_WITH_CONDITIONS, ArcState.DENIED)
+
+
+class Pending:
+    """A vote recorded; the decision waits for more matching votes."""
+
+    def __init__(self, outcome: str, have: int, need: int):
+        self.outcome, self.have, self.need = outcome, have, need
+
+    def __bool__(self) -> bool:  # callers test "if decision:" for a Decision
+        return False
+
+
+# --- Who may decide (owner 2026-12-01) ------------------------------------------------------
+
+
+def _user_ids_with(group: str) -> set[int]:
+    """Logins holding a role today: the board (active seats) or the ARC
+    committee (active appointments)."""
+    from community.models import BoardSeat, Role, RoleAssignment
+    from core import policy
+
+    with system_access("arc deciders"):
+        if group == policy.BOARD:
+            qs = BoardSeat.objects.active()
+        else:
+            qs = RoleAssignment.objects.active().filter(role=Role.ARC_REVIEWER)
+        return set(
+            qs.filter(person__user__isnull=False, person__user__is_active=True).values_list(
+                "person__user_id", flat=True
+            )
+        )
+
+
+def _participants(req: ArcRequest) -> set[int]:
+    """Everyone who took part in the committee's decision on this request:
+    a position, a decision vote or a decision (not an appeal)."""
+    with system_access("arc participants"):
+        ids = set(ReviewerVote.objects.filter(request=req).values_list("reviewer_id", flat=True))
+        ids |= set(
+            DecisionVote.objects.filter(request=req, stage=VoteStage.REVIEW).values_list(
+                "voter_id", flat=True
+            )
+        )
+        ids |= set(
+            Decision.objects.filter(
+                request=req, is_appeal=False, decided_by__isnull=False
+            ).values_list("decided_by_id", flat=True)
+        )
+    return ids
+
+
+def _not_recused_ids(req: ArcRequest, ids: set[int]) -> set[int]:
+    from django.contrib.auth import get_user_model
+
+    with system_access("arc recusal of deciders"):
+        users = list(get_user_model().objects.filter(pk__in=ids))
+    return {u.pk for u in users if not is_recused(u, req)}
+
+
+def eligible_ids(req: ArcRequest, stage: str) -> set[int]:
+    """Who may vote now. Review: the committee; appeal: board members who
+    took no part in the original decision. Referred to a board meeting: the
+    board members not recused. Nobody ever counts on their own matter."""
+    from core import policy
+
+    if req.referred_stage == stage:
+        return _not_recused_ids(req, _user_ids_with(policy.BOARD))
+    if stage == VoteStage.REVIEW:
+        return _not_recused_ids(req, _user_ids_with(policy.ARC_REVIEWER))
+    return _not_recused_ids(req, _user_ids_with(policy.BOARD) - _participants(req))
+
+
+def required_votes(req: ArcRequest, stage: str) -> int:
+    key = "arc.approvals_required" if stage == VoteStage.REVIEW else "arc.appeal_approvals_required"
+    need = max(int(rule(key) or 2), 1)
+    if req.referred_stage == stage:
+        # At the board meeting: everyone not recused, up to the rule.
+        return max(min(need, len(eligible_ids(req, stage))), 1)
+    return need
+
+
+def refer_if_short(req: ArcRequest, stage: str) -> bool:
+    """Too few people may decide: the request goes onto the next board
+    meeting's agenda (once). Returns True when it is (now) referred."""
+    if req.referred_stage == stage:
+        return True
+    key = "arc.approvals_required" if stage == VoteStage.REVIEW else "arc.appeal_approvals_required"
+    need = max(int(rule(key) or 2), 1)
+    if len(eligible_ids(req, stage)) >= need:
+        return False
+    from governance import agenda
+
+    with system_access("arc referral"):
+        lot = req.lot
+    what = "ARC appeal" if stage == VoteStage.APPEAL else "ARC request"
+    agenda.add_item(
+        title=f"{what} #{req.pk}: {req.title}"[:200],
+        description=(
+            "Too few people who may decide this "
+            + ("appeal" if stage == VoteStage.APPEAL else "request")
+            + " remain (the others are recused or took part), so the board decides it at the "
+            "meeting. Record the outcome on the ARC request with the minutes reference."
+        ),
+        kind="other",
+        needs_decision=True,
+        subject_lot=lot,
+        actor=SYSTEM,
+    )
+    ArcRequest.objects.unscoped("arc referral").filter(pk=req.pk).update(
+        referred_stage=stage, referred_at=timezone.now()
+    )
+    req.referred_stage, req.referred_at = stage, timezone.now()
+    record_event("arc.referred_to_meeting", actor=None, target=req, metadata={"stage": stage})
+    return True
+
+
+def changes_requested_comments(req: ArcRequest) -> str:
+    """The committee's comments for the owner when changes were requested
+    (the matching send-back votes of the current round)."""
+    with system_access("arc changes comments"):
+        notes = (
+            DecisionVote.objects.filter(
+                request=req,
+                stage=VoteStage.REVIEW,
+                round=req.review_round,
+                outcome=SEND_BACK,
+            )
+            .order_by("created_at", "id")
+            .values_list("reasons", flat=True)
+        )
+        seen = []
+        for n in notes:
+            if n and n not in seen:
+                seen.append(n)
+    return "\n\n".join(seen)
+
+
+def votes_now(req: ArcRequest, stage: str) -> list:
+    """The latest vote of each person in this round (oldest first)."""
+    with system_access("arc votes"):
+        rows = list(
+            DecisionVote.objects.filter(
+                request=req, stage=stage, round=req.review_round
+            ).select_related("voter")
+        )
+    latest = {}
+    for v in rows:
+        latest[v.voter_id] = v
+    return sorted(latest.values(), key=lambda v: (v.created_at, v.pk))
+
+
+def _check_common(outcome, reasons, conditions, citation, *, appeal: bool) -> str:
+    if outcome == ArcState.APPROVED_WITH_CONDITIONS and not conditions.strip():
+        raise ArcError("State the conditions.")
+    if outcome == ArcState.APPROVED_PENDING_PERMIT and not conditions.strip():
+        raise ArcError("Say which township permit(s) the owner must upload.")
+    if outcome == ArcState.DENIED and not reasons.strip():
+        raise ArcError("Give the reasons for a denial.")
+    if outcome == SEND_BACK and not reasons.strip():
+        raise ArcError("Say what needs to change (the owner reads your comments).")
+    if appeal and not reasons.strip():
+        raise ArcError("Give the board's reasons.")
+    citation = citation.strip() or _default_citation()
+    if not citation and outcome != SEND_BACK:
+        raise ArcError("Cite the governing section (e.g. Declaration §9.3).")
+    return citation
+
+
+def _vote(
+    req,
+    *,
+    stage,
+    outcome,
+    reasons,
+    conditions,
+    citation,
+    affects_neighbors,
+    at_meeting,
+    actor,
+    request,
+):
+    """Record ``actor``'s vote; apply the decision when enough people not
+    recused agree. Returns the Decision, or a Pending."""
+    if actor is SYSTEM:
+        raise ArcError("A decision needs people.")
+    if is_recused(actor, req):
+        _refuse_recused(actor, req, OUTCOME_ACTIONS.get(outcome, "decide"), request, WorkflowError)
+    refer_if_short(req, stage)
+    req.refresh_from_db()
+    if actor.pk not in eligible_ids(req, stage):
+        if stage == VoteStage.APPEAL:
+            raise ArcError(
+                "You took part in the original decision (or are recused), so other board "
+                "members decide this appeal."
+            )
+        raise ArcError("Only a committee member who is not recused can decide this request.")
+    if req.referred_stage == stage and not (at_meeting or "").strip():
+        raise ArcError("Give the board meeting's minutes or resolution reference.")
+    with transaction.atomic():
+        locked = ArcRequest.objects.unscoped("arc vote").select_for_update().get(pk=req.pk)
+        wanted = ArcState.APPEAL if stage == VoteStage.APPEAL else ArcState.IN_REVIEW
+        if locked.state != wanted:
+            raise ArcError("This request is not waiting for that decision.")
+        DecisionVote.objects.create(
+            request=locked,
+            stage=stage,
+            round=locked.review_round,
+            voter=actor,
+            outcome=outcome,
+            conditions=conditions.strip(),
+            reasons=reasons.strip(),
+            citation=citation[:200],
+            affects_neighbors=bool(affects_neighbors) and outcome == SEND_BACK,
+            at_board_meeting=(at_meeting or "").strip()[:200],
+        )
+        record_event(
+            "arc.decision_vote",
+            actor=actor,
+            request=request,
+            target=locked,
+            metadata={"stage": stage, "outcome": outcome, "round": locked.review_round},
+        )
+        eligible = eligible_ids(locked, stage)
+        matching = [
+            v for v in votes_now(locked, stage) if v.outcome == outcome and v.voter_id in eligible
+        ]
+        need = required_votes(locked, stage)
+        if len(matching) < need:
+            return Pending(outcome, len(matching), need)
+        agreed = [v.voter_id for v in matching]
+        neighbors = any(v.affects_neighbors for v in matching)
+        meeting = next((v.at_board_meeting for v in matching if v.at_board_meeting), "")
+        action = "decide_appeal" if stage == VoteStage.APPEAL else OUTCOME_ACTIONS[outcome]
+        t = ARC.transitions[action]
+        applier = actor if can(actor, t.permission) else SYSTEM
+        locked = ARC.apply(locked, action, actor=applier, note=reasons, request=request)
+        if outcome == SEND_BACK:
+            ArcRequest.objects.unscoped("send back").filter(pk=locked.pk).update(
+                neighbors_again=neighbors
+            )
+            return Pending(outcome, len(matching), need)  # no decision letter: not a decision
+        return _record_decision(
+            locked,
+            outcome=outcome,
+            reasons=reasons,
+            conditions=conditions,
+            citation=citation,
+            actor=actor,
+            is_appeal=stage == VoteStage.APPEAL,
+            agreed_by=agreed,
+            at_meeting=meeting,
+        )
+
+
 def decide(
     req: ArcRequest,
     *,
@@ -763,41 +1187,54 @@ def decide(
     reasons: str = "",
     conditions: str = "",
     citation: str = "",
+    affects_neighbors: bool = False,
+    at_meeting: str = "",
     actor,
     request=None,
-) -> Decision:
-    action = {
-        ArcState.APPROVED: "approve",
-        ArcState.APPROVED_WITH_CONDITIONS: "approve_with_conditions",
-        ArcState.DENIED: "deny",
-        ArcState.APPROVED_PENDING_PERMIT: "approve_pending_permit",
-    }.get(outcome)
-    if action is None:
-        raise ArcError("Choose approve, approve with conditions, approve pending permit, or deny.")
-    if outcome == ArcState.APPROVED_WITH_CONDITIONS and not conditions.strip():
-        raise ArcError("State the conditions.")
-    if outcome == ArcState.APPROVED_PENDING_PERMIT and not conditions.strip():
-        raise ArcError("Say which township permit(s) the owner must upload.")
-    if outcome == ArcState.DENIED and not reasons.strip():
-        raise ArcError("Give the reasons for a denial.")
-    citation = citation.strip() or _default_citation()
-    if not citation:
-        raise ArcError("Cite the governing section (e.g. Declaration §9.3).")
-    _refuse_recused(actor, req, action, request, WorkflowError)
-    with transaction.atomic():
-        req = ARC.apply(req, action, actor=actor, note=reasons, request=request)
-        return _record_decision(
-            req,
-            outcome=outcome,
-            reasons=reasons,
-            conditions=conditions,
-            citation=citation,
-            actor=actor,
+):
+    """A committee member's decision vote (owner 2026-12-01): approve,
+    approve with conditions, approve pending permit, deny, or send back for
+    changes. It takes effect when ``arc.approvals_required`` people not
+    recused record the same one in this round; until then a Pending is
+    returned. Referred to a board meeting: board members vote, with the
+    minutes reference."""
+    from core import policy
+
+    if outcome not in OUTCOME_ACTIONS:
+        raise ArcError(
+            "Choose approve, approve with conditions, approve pending permit, deny or send back."
         )
+    if req.referred_stage == VoteStage.REVIEW:
+        require(actor, "arc.appeal_decide")  # the board, at its meeting
+    elif not policy.can(actor, "arc.decide"):
+        require(actor, "arc.decide")
+    citation = _check_common(outcome, reasons, conditions, citation, appeal=False)
+    return _vote(
+        req,
+        stage=VoteStage.REVIEW,
+        outcome=outcome,
+        reasons=reasons,
+        conditions=conditions,
+        citation=citation,
+        affects_neighbors=affects_neighbors,
+        at_meeting=at_meeting,
+        actor=actor,
+        request=request,
+    )
 
 
 def _record_decision(
-    req, *, outcome, reasons, conditions, citation, actor, is_appeal=False, deemed=False
+    req,
+    *,
+    outcome,
+    reasons,
+    conditions,
+    citation,
+    actor,
+    is_appeal=False,
+    deemed=False,
+    agreed_by=(),
+    at_meeting="",
 ) -> Decision:
     decision = Decision.objects.create(
         request=req,
@@ -808,6 +1245,8 @@ def _record_decision(
         is_appeal=is_appeal,
         deemed=deemed,
         decided_by=None if actor is SYSTEM else actor,
+        agreed_by=list(agreed_by),
+        at_board_meeting=(at_meeting or "")[:200],
     )
     days = rule("arc.appeal_days")
     ArcRequest.objects.unscoped("decision timestamps").filter(pk=req.pk).update(
@@ -823,27 +1262,100 @@ def _record_decision(
 
 
 def decide_appeal(
-    req: ArcRequest, *, outcome: str, reasons: str, citation: str = "", actor, request=None
-) -> Decision:
-    if outcome not in (ArcState.APPROVED, ArcState.APPROVED_WITH_CONDITIONS, ArcState.DENIED):
+    req: ArcRequest,
+    *,
+    outcome: str,
+    reasons: str,
+    citation: str = "",
+    at_meeting: str = "",
+    actor,
+    request=None,
+):
+    """A board member's vote on an appeal (owner 2026-12-01): it is decided
+    when ``arc.appeal_approvals_required`` board members who took no part in
+    the original decision, and are not recused, agree. Too few: the next
+    board meeting."""
+    if outcome not in APPEAL_OUTCOMES:
         raise ArcError("Choose the outcome of the appeal.")
-    if not reasons.strip():
-        raise ArcError("Give the board's reasons.")
-    citation = citation.strip() or _default_citation()
-    if not citation:
-        raise ArcError("Cite the governing section.")
-    _refuse_recused(actor, req, "decide_appeal", request, WorkflowError)
-    with transaction.atomic():
-        req = ARC.apply(req, "decide_appeal", actor=actor, note=reasons, request=request)
-        return _record_decision(
-            req,
-            outcome=outcome,
-            reasons=reasons,
-            conditions="",
-            citation=citation,
-            actor=actor,
-            is_appeal=True,
+    require(actor, "arc.appeal_decide")
+    citation = _check_common(outcome, reasons, "", citation, appeal=True)
+    return _vote(
+        req,
+        stage=VoteStage.APPEAL,
+        outcome=outcome,
+        reasons=reasons,
+        conditions="",
+        citation=citation,
+        affects_neighbors=False,
+        at_meeting=at_meeting,
+        actor=actor,
+        request=request,
+    )
+
+
+def resubmit(req: ArcRequest, *, actor, request=None) -> ArcRequest:
+    """The owner resubmits a request sent back for changes: to the neighbors
+    first when the committee said the changes affect them, else straight
+    back into review (the clock restarts, or continues, by the rule)."""
+    action = "resubmit_neighbors" if req.neighbors_again and _has_neighbors(req) else "resubmit"
+    return ARC.apply(req, action, actor=actor, request=request)
+
+
+def may_resubmit(req: ArcRequest, user) -> bool:
+    return req.state == ArcState.CHANGES_REQUESTED and owns_lot(user, req)
+
+
+def resubmit_by(req: ArcRequest):
+    """The day a request sent back closes as withdrawn if not sent again."""
+    days = rule("arc.resubmit_days")
+    if req.state != ArcState.CHANGES_REQUESTED or not req.changes_requested_at or not days:
+        return None
+    return timezone.localtime(req.changes_requested_at).date() + datetime.timedelta(days=days)
+
+
+def refer_short_requests() -> int:
+    """Requests in review or under appeal that too few people may decide go
+    onto the next board meeting's agenda (once)."""
+    with system_access("arc referral sweep"):
+        open_reqs = list(ArcRequest.objects.filter(state__in=[ArcState.IN_REVIEW, ArcState.APPEAL]))
+    count = 0
+    for req in open_reqs:
+        stage = VoteStage.APPEAL if req.state == ArcState.APPEAL else VoteStage.REVIEW
+        if req.referred_stage != stage and refer_if_short(req, stage):
+            count += 1
+    return count
+
+
+def lapse_unresubmitted(today: datetime.date | None = None) -> int:
+    """Daily: a request sent back and not resubmitted within
+    ``arc.resubmit_days`` closes as withdrawn (never denied)."""
+    days = rule("arc.resubmit_days")
+    if not days:
+        return 0
+    cutoff = timezone.now() - datetime.timedelta(days=days)
+    if today is not None:
+        cutoff = timezone.make_aware(
+            datetime.datetime.combine(today - datetime.timedelta(days=days), datetime.time())
         )
+    with system_access("lapse sent-back requests"):
+        stale = list(
+            ArcRequest.objects.filter(
+                state=ArcState.CHANGES_REQUESTED, changes_requested_at__lt=cutoff
+            )
+        )
+    count = 0
+    for req in stale:
+        try:
+            ARC.apply(
+                req,
+                "lapse",
+                actor=SYSTEM,
+                note=f"Not resubmitted within {days} days: closed as withdrawn.",
+            )
+        except WorkflowError:
+            continue
+        count += 1
+    return count
 
 
 def permit_files(req: ArcRequest) -> list:
@@ -968,6 +1480,16 @@ def apply_deemed_approvals(today: datetime.date | None = None) -> int:
     return count
 
 
+def _names_for(user_ids) -> list[str]:
+    from community.models import Person
+
+    with system_access("decision letter names"):
+        names = dict(
+            Person.objects.filter(user_id__in=list(user_ids)).values_list("user_id", "display_name")
+        )
+    return [names.get(uid) or "A committee member" for uid in user_ids]
+
+
 def decision_letter(req: ArcRequest, decision: Decision) -> bytes:
     profile = CommunityProfile.get()
     with system_access("decision letter"):
@@ -1017,6 +1539,14 @@ def decision_letter(req: ArcRequest, decision: Decision) -> bytes:
         # as recorded when they signed.
         body += [("normal", ""), ("normal", "Neighbor acknowledgements:")]
         body += [("small", answer_line(a)) for a in answers]
+    if decision.agreed_by:
+        # Owner 2026-12-01: the letter names the reviewers who agreed.
+        body += [
+            ("normal", ""),
+            ("normal", "Decided by: " + "; ".join(_names_for(decision.agreed_by))),
+        ]
+    if decision.at_board_meeting:
+        body += [("normal", f"At the board meeting: {decision.at_board_meeting}")]
     body += [("normal", ""), ("normal", f"Governing provision: {decision.citation}")]
     if (
         req.appeal_due_on

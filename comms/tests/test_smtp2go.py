@@ -412,6 +412,7 @@ def arc(fake):
         "owner": owner,
         "stranger": make_member(lots=[other_lot]),
         "reviewer": make_member(roles=[Role.ARC_REVIEWER]),
+        "reviewer2": make_member(roles=[Role.ARC_REVIEWER]),
     }
 
 
@@ -419,9 +420,13 @@ def _decide(arc, django_capture_on_commit_callbacks):
     from arc import services
     from arc.models import ArcState
 
+    # Two reviewers agree (owner 2026-12-01); the second vote decides.
+    services.decide(
+        arc["req"], outcome=ArcState.APPROVED, citation="Decl. §9.3", actor=arc["reviewer"]
+    )
     with django_capture_on_commit_callbacks(execute=False) as callbacks:
         decision = services.decide(
-            arc["req"], outcome=ArcState.APPROVED, citation="Decl. §9.3", actor=arc["reviewer"]
+            arc["req"], outcome=ArcState.APPROVED, citation="Decl. §9.3", actor=arc["reviewer2"]
         )
     assert callbacks  # the email is queued after commit
     return decision

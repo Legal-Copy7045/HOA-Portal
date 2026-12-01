@@ -292,6 +292,30 @@ GUIDES: dict[str, Guide] = {
         "Not set by the Act.",
         "30 days to appeal to the board: Declaration §9.6 or ARC guidelines.",
     ),
+    "arc.approvals_required": Guide(
+        DECLARATION,
+        "Not set by the Act. Who decides architectural requests, and how many must agree, "
+        "comes from the Declaration and the committee's charter.",
+        "2 committee members must agree: ARC charter §3 (Board resolution).",
+    ),
+    "arc.appeal_approvals_required": Guide(
+        DECLARATION,
+        "Not set by the Act. Appeals go to the board as the Declaration or Bylaws provide; "
+        "board members who took part in the original decision do not decide the appeal.",
+        "2 board members who took no part: Declaration §9.5.",
+    ),
+    "arc.clock_on_resubmission": Guide(
+        BOARD,
+        "Not covered by the Act. The review period is the Declaration's; whether a revised "
+        "request starts a new period is the board's reading of it, recorded with a citation.",
+        "Restarts: a revised request is a new application (Board resolution).",
+    ),
+    "arc.resubmit_days": Guide(
+        BOARD,
+        "Not covered by the Act. A request sent back and not revised is closed as withdrawn, "
+        "never denied; the owner may apply again.",
+        "90 days to resubmit (ARC guidelines).",
+    ),
     "arc.signoff_auto_confirm": Guide(
         BOARD,
         "Not covered by the Act. Neighbor acknowledgements are information for the reviewers; the "

@@ -40,6 +40,10 @@ A member whose own home or matter it is abstains and is named on the record. An 
 
 **Private items (executive session).** A topic from `board.executive_session_topics`. Board-only everywhere; owners see only "Executive session" and the topic. A private decision gets a board-only number `EX-<year>-<n>`. The board may write a public outcome, which becomes a public resolution when published. Collection referrals, items about one home and owners' own-account topics are private and locked.
 
+## Architectural requests at a meeting (owner 2026-12-01)
+
+ARC requests are decided by two matching votes of committee members not recused (`arc.approvals_required`), appeals by two board members who took no part in the original decision (`arc.appeal_approvals_required`); see [arc.md](arc.md). When too few people may decide (the others are recused or took part), the request goes on the Board agenda as an item "ARC request #N" or "ARC appeal #N" for the next meeting. At the meeting, board members who are not recused vote on the request's page and give the minutes or resolution reference; the decision letter names those who agreed and the meeting. A board member never votes on their own request or appeal, or on a neighboring home's.
+
 ## Meetings
 
 **Where:** Board Mode → Board tools → **Manage calendar** (meetings live on the Calendar, D49). Owners: Vote and meetings → Calendar. With the Calendar feature off, Community → Meetings returns.

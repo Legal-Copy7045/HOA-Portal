@@ -11,6 +11,7 @@ from __future__ import annotations
 import datetime
 from dataclasses import dataclass
 
+from django.db.models import F
 from django.urls import reverse
 from django.utils import timezone
 
@@ -440,7 +441,7 @@ def items_for(user) -> list[Item]:
 
     # Architectural review: intake, and requests I must still take a position on.
     if can(user, "arc.view_all"):
-        from arc.models import ArcRequest, ReviewerVote
+        from arc.models import ArcRequest, DecisionVote
         from arc.services import is_recused
 
         arc = ArcRequest.objects.for_user(user)
@@ -477,8 +478,12 @@ def items_for(user) -> list[Item]:
                     )
                 )
         if can(user, "arc.decide"):
+            # Owner 2026-12-01: two matching votes decide; a reviewer who has
+            # voted in this round has nothing more to do here.
             taken = set(
-                ReviewerVote.objects.filter(reviewer=user).values_list("request_id", flat=True)
+                DecisionVote.objects.filter(
+                    voter=user, stage="review", round=F("request__review_round")
+                ).values_list("request_id", flat=True)
             )
             for r in arc.filter(state="in_review").order_by("review_due_on"):
                 if r.pk in taken or is_recused(user, r):
@@ -487,7 +492,7 @@ def items_for(user) -> list[Item]:
                     Item(
                         "Architectural review",
                         f"Request #{r.pk} · {r.title}",
-                        "Your position is needed"
+                        "Your vote is needed"
                         + (
                             f" · decision due {short_date(r.review_due_on)}"
                             if r.review_due_on
@@ -1101,6 +1106,21 @@ def items_for(user) -> list[Item]:
                     f"{r.title}: add plans or photos, then send it on",
                     reverse("arc_detail", args=[r.pk]) + "#steps",
                     "info",
+                    nav="arc_list?mine=1",
+                    icon="pencil",
+                )
+            )
+        # Owner 2026-12-01: sent back for changes; revise and send it again.
+        for r in own_records(ArcRequest.objects.for_user(user), user).filter(
+            state="changes_requested", lot_id__in=roles.owned_lot_ids
+        ):
+            out.append(
+                Item(
+                    "My home",
+                    f"Revise and send again: request #{r.pk}",
+                    f"{r.title}: the committee asked for changes; read their comments",
+                    reverse("arc_detail", args=[r.pk]) + "#changes",
+                    "warning",
                     nav="arc_list?mine=1",
                     icon="pencil",
                 )
