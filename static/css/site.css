@@ -1088,7 +1088,7 @@ details.more-items > summary { display: inline-flex; align-items: center; min-he
    as their words, the side you are on filled, each count beside its word. The same pill sits in
    the sidebar (desktop) and, compact, in the phone's top bar; the sidebar copy is hidden on a
    phone so each screen has one switch. Segments stay 40 px tall (the walkthrough's tap check). */
-.mode-switch { display: flex; gap: 2px; width: max-content; max-width: calc(100% - 1.8rem); margin: 0 .9rem .8rem; padding: 3px; border-radius: 99px; background: rgba(255, 255, 255, .1); }
+.mode-switch { display: flex; gap: 2px; width: max-content; max-width: calc(100% - 1.8rem); margin: 0 auto .8rem; padding: 3px; border-radius: 99px; background: rgba(255, 255, 255, .1); }
 .mode-seg { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; min-width: 40px; min-height: 40px; padding: 0 .75rem; border: 0; border-radius: 99px; background: transparent; color: #dbe9e1; font: inherit; font-weight: 700; font-size: .82rem; line-height: 1.2; white-space: nowrap; cursor: pointer; width: auto; margin: 0; }
 .mode-seg:focus-visible { outline: 3px solid #f2c14e; outline-offset: 1px; }
 .mode-seg.active.mode-seg-home { background: var(--green-600); color: #fff; }

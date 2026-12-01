@@ -217,6 +217,8 @@ def test_the_switch_fits_the_sidebar():
     css = Path("static/css/site.css").read_text()
     pill = css.split(".mode-switch {", 1)[1].split("}", 1)[0]
     assert "display: flex" in pill and "width: max-content" in pill and "max-width:" in pill
+    # Owner 2026-12-01: centred in the sidebar.
+    assert "margin: 0 auto .8rem" in pill
     assert "grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)" not in css
     rule = css.split(".mode-seg {", 1)[1].split("}", 1)[0]
     assert "flex-direction: column" not in rule and "nowrap" in rule
