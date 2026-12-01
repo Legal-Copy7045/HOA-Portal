@@ -2912,3 +2912,18 @@ def month_charge_posted(year: int, month: int) -> bool:
         return LedgerEntry.objects.filter(
             kind=EntryKind.ASSESSMENT, period=_period(year, month)
         ).exists()
+
+
+def check_payment_details(lot) -> dict:
+    """For a printed letter's "Paying by check" (the invitation's Getting
+    started page, 0.57.0): payable to, the remit-to lines from Letters and
+    certificates (empty when none is set) and the home's account number."""
+    from ledger import letters
+
+    facts = letters.balance_questions()
+    _names, _salutation, _address, account = letters._recipients(lot)
+    return {
+        "payable_to": facts["payable_to"],
+        "remit_lines": facts["remit_lines"],
+        "account_number": account,
+    }

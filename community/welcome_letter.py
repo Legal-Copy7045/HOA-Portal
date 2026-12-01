@@ -4,8 +4,8 @@ The board writes it once (Letters and certificates), with a few fixed
 {placeholders} filled for each owner, the way the delinquency letters work
 (plain string substitution, never str.format). It is used:
 
-* as the body of every printed invitation letter, with the personal sign-up
-  code box below it (accounts.rollout.letters_pdf; a sign-up from a letter
+* as page 1 of every printed invitation letter, with the personal sign-up
+  code and payment details on page 2 (accounts.rollout.letters_pdf; a sign-up from a letter
   still tells the whole board, BUG-004);
 * as the opening of the emailed invitation (accounts.services);
 * optionally (rule ``welcome.after_sale``, off by default) emailed with a PDF
@@ -36,16 +36,20 @@ PLACEHOLDERS = {
     "documents": "The governing documents in the library, by title",
 }
 
-DEFAULT_SUBJECT = "Welcome to {association}"
+# The default wording (owner 2026-12-01): short, warm, a welcome to the
+# neighborhood and the assessment; sign-up and payment details go on the
+# printed invitation's second page. Boards that saved their own keep it.
+DEFAULT_SUBJECT = "Welcome to the neighborhood!"
 DEFAULT_BODY = (
-    "Welcome to {association}. This letter introduces the association and the owner "
-    "portal for {home}.\n\n"
-    "The monthly {term} is {dues}, due on day {due_day} of each month. You can see your "
-    "account, pay online, read notices and meeting papers, and apply for architectural "
-    "approval at {portal_address}.\n\n"
-    "The association's governing documents ({documents}) are in the portal's Documents. "
-    "Please take a few minutes to read them.\n\n"
-    "If you have any questions, please contact {contact}."
+    "Dear {salutation},\n\n"
+    "Welcome to {association}, and welcome home to {home}! We're so glad you're here, and "
+    "we hope you'll soon feel part of the neighborhood.\n\n"
+    "The association looks after the things we all share and keeps our community a lovely "
+    "place to live. Every home contributes a monthly {term} of {dues}, due on day {due_day} "
+    "of each month. It pays for upkeep, insurance and our savings for future repairs.\n\n"
+    "Our governing documents ({documents}) explain how the community runs, and they are "
+    "always in the owner portal. If you ever have a question, {contact} is happy to help.\n\n"
+    "We look forward to meeting you. Welcome to the neighborhood!"
 )
 
 _TOKEN = re.compile(r"\{([a-z_]+)\}")
@@ -189,13 +193,15 @@ def letter_pdf_paragraphs(*, names: str, address_lines, salutation: str, person=
 
     from core import pdf
 
-    subject, _paras = rendered(person, lot)
+    subject, paras = rendered(person, lot)
+    # The wording may open with its own "Dear {salutation}," (the default does).
+    own_greeting = bool(paras) and paras[0].lower().startswith("dear ")
     return [
         *pdf.letter_opening(
             recipient=[pdf.plain(names), *[pdf.plain(x) for x in address_lines]],
             date=timezone.localdate(),
             subject=pdf.plain(subject),
-            salutation=f"Dear {pdf.plain(salutation)},",
+            salutation="" if own_greeting else f"Dear {pdf.plain(salutation)},",
         ),
         *letter_paragraphs(person, lot),
     ]
@@ -213,15 +219,9 @@ def preview_pdf(actor) -> bytes:
         address_lines=["1 Example Lane", "Example Town, PA 00000"],
         salutation="Pat Example",
     )
-    paras += [
-        ("box_start", ""),
-        ("subheading", "Your personal sign-up code"),
-        ("normal", "(each printed letter shows its own code and QR code here)"),
-        ("box_end", ""),
-        ("gap", ""),
-        *pdf.letter_closing(),
-    ]
-    return pdf.render(paras, title="Welcome letter (sample)")
+    # Just the letter page: a printed invitation adds its "Getting started"
+    # page (sign-up code, payments) after it.
+    return pdf.render([*paras, *pdf.letter_closing()], title="Welcome letter (sample)")
 
 
 def after_sale_enabled() -> bool:
@@ -248,7 +248,11 @@ def send_after_sale(person, lot) -> bool:
     data = _owner_pdf(person, lot)
     message = EmailMessage(
         subject=subject or "Welcome",
-        body="\n\n".join([f"Dear {person.display_name},", *paras]),
+        body="\n\n".join(
+            paras
+            if paras and paras[0].lower().startswith("dear ")
+            else [f"Dear {person.display_name},", *paras]
+        ),
         to=[user.email],
     )
     message.attach("welcome-letter.pdf", data, "application/pdf")

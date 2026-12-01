@@ -231,44 +231,69 @@ def test_user_text_cannot_reach_the_operators_through_the_address(house):
 # --- The real letters ----------------------------------------------------------------------
 
 
-@mock.patch("accounts.tasks.send_invitation.defer")
-def test_the_invitation_letter_is_in_the_house_style(_defer, house):
-    from accounts import rollout
+def _paper_owner(house, name="Paper Owner (demo)", street="7 Fictional Lane"):
     from community import services as community
-    from community import welcome_letter
     from core import features
 
     features.set_feature("paper_invitations", True, actor=house)
+    person = community.record_person(display_name=name, email="", actor=SYSTEM)
+    lot = LotFactory(street_address=street)
+    community.record_ownership(
+        person=person, lot=lot, start_date=datetime.date(2026, 1, 1), actor=SYSTEM
+    )
+    return person, lot
+
+
+@mock.patch("accounts.tasks.send_invitation.defer")
+def test_the_invitation_letter_is_in_the_house_style(_defer, house):
+    from accounts import rollout
+    from community import welcome_letter
+
     welcome_letter.save(
         subject="Welcome home",
         body="A printed welcome for {home}.\n\nA second paragraph of the welcome.",
         actor=house,
     )
-    person = community.record_person(display_name="Paper Owner (demo)", email="", actor=SYSTEM)
-    lot = LotFactory(street_address="7 Fictional Lane")
-    community.record_ownership(
-        person=person, lot=lot, start_date=datetime.date(2026, 1, 1), actor=SYSTEM
-    )
+    person, _lot = _paper_owner(house)
     data, n = rollout.print_letters([person.pk], actor=house)
     assert n == 1
-    page = _content(data)[0]
+    first, second = _content(data)  # two pages: the letter, then Getting started
     win = _window()
-    assert f"({NAME}) Tj" in page  # the letterhead
-    x, _y = _position(page, "Paper Owner (demo)")
+    assert f"({NAME}) Tj" in first and f"({NAME}) Tj" in second  # both letterheaded
+    x, _y = _position(first, "Paper Owner (demo)")
     assert x == pytest.approx(win["left"])  # the address block at the window
-    _x, street_y = _position(page, "7 Fictional Lane")
+    _x, street_y = _position(first, "7 Fictional Lane")
     text = pdf_text(data)
     assert pdf.long_date(timezone.localdate()) in text  # the date
     assert "Welcome home" in text and "Dear Paper Owner (demo)," in text
-    _x1, first = _position(page, "A printed welcome for 7 Fictional Lane.")
-    _x2, second = _position(page, "A second paragraph of the welcome.")
-    assert first - second == pytest.approx(pdf.LEADING + pdf.PARA_SPACE)  # paragraphs
-    assert first < street_y
-    # The code box: shaded, with the code, the address to type it and the QR code.
-    assert "0.95 g" in page and re.search(r"\((?:[A-Z0-9]{2,4}-){2,3}[A-Z0-9]{2,4}\) Tj", page)
-    assert "Scan to sign up" in text and "expires on" in text
-    assert text.index("A second paragraph") < text.index("Your personal sign-up code")
+    _x1, top = _position(first, "A printed welcome for 7 Fictional Lane.")
+    _x2, below = _position(first, "A second paragraph of the welcome.")
+    assert top - below == pytest.approx(pdf.LEADING + pdf.PARA_SPACE)  # paragraphs
+    assert top < street_y and "(Sincerely,) Tj" in first
+    assert "(Page 1 of 2) Tj" in first and "(Page 2 of 2) Tj" in second
+    # Page 2: the shaded code box with the code and QR, sign-up steps, paying.
+    assert "Getting started with the owner portal" in second
+    assert "0.95 g" in second and re.search(r"\((?:[A-Z0-9]{2,4}-){2,3}[A-Z0-9]{2,4}\) Tj", second)
+    assert "Scan to sign up" in text and "expires on" in text and "Signing up" in text
+    assert "Paying your" in text
+    assert "0.95 g" not in first and "Scan to sign up" not in first
     assert CONTACT in text  # the footer
+
+
+@mock.patch("accounts.tasks.send_invitation.defer")
+def test_with_the_default_wording_the_letter_is_one_page_and_each_owner_gets_two(_defer, house):
+    from accounts import rollout
+
+    a, _ = _paper_owner(house, "Owner A (demo)", "1 Fictional Lane")
+    b, _ = _paper_owner(house, "Owner B (demo)", "2 Fictional Lane")
+    data, n = rollout.print_letters([a.pk, b.pk], actor=house)
+    pages = _content(data)
+    assert n == 2 and len(pages) == 4  # each owner's two pages together
+    for letter, start in ((a, 0), (b, 2)):
+        assert pdf._escape(letter.display_name) in pages[start]  # the letter page
+        assert "Welcome to the neighborhood!" in pages[start]
+        assert "Getting started" in pages[start + 1]
+        assert "(Page 1 of 2) Tj" in pages[start] and "(Page 2 of 2) Tj" in pages[start + 1]
 
 
 def test_mailed_letters_put_the_owner_at_the_window(house):

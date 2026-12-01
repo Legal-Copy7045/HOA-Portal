@@ -225,6 +225,9 @@ class Letterhead:
     # address) in small type below it; it then takes no room in the flow.
     place: tuple | None = None
     under: tuple = ()
+    # A later page of the same letter (the printed invitation's page 2): its
+    # pages are numbered with the letter's, not as a new document.
+    continues: bool = False
 
     def __post_init__(self):
         if not isinstance(self.name, str):
@@ -282,6 +285,7 @@ def letterhead(
     height_pt: float = LETTERHEAD_PT,
     name_pt: float = LETTERHEAD_NAME_PT,
     footer=None,
+    continues: bool = False,
 ):
     """The one letterhead every PDF starts with: [("letterhead", Letterhead)].
 
@@ -289,7 +293,8 @@ def letterhead(
     association's contact lines (Letters and certificates) in the footer of
     every page it heads, with "Page x of n" when that document runs to more
     than one page. ``name`` defaults to the letterhead's first line;
-    ``footer`` to its other lines.
+    ``footer`` to its other lines. ``continues``: a later page of the same
+    letter, numbered with it.
 
     The logo comes from ``community.branding.pdf_logo()`` (D126's sanitising
     rules): an SVG logo as vector drawing steps, any other as its stored
@@ -326,7 +331,9 @@ def letterhead(
         footer = house_footer if footer is None else footer
     # footer=False: a document with a footer of its own (signed copies).
     footer = () if footer is False else tuple(x for x in map(str, footer) if x.strip()) or (name,)
-    block = Letterhead(name if show_name else "", logo, height_pt, name_pt, footer)
+    block = Letterhead(
+        name if show_name else "", logo, height_pt, name_pt, footer, continues=continues
+    )
     return [("letterhead", block)]
 
 
@@ -930,7 +937,9 @@ def _footers(pages: list) -> list:
     current = None
     for page_lines in pages:
         head = next((p for s, p, _y in page_lines if s == "letterhead"), None)
-        if head is not None:
+        if head is not None and head.continues and current is not None:
+            owner.append((current, owner[-1][1]))
+        elif head is not None:
             current = object()
             owner.append((current, head))
         else:

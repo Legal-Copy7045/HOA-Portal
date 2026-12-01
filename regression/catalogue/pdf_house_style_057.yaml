@@ -11,3 +11,6 @@
 - feature: "The welcome letter is easy to find: Edit the welcome letter on the Roll-out page for whoever has letters.manage; a getting-started step Review the welcome letter for the board, done once the board saved its own wording or marked it reviewed"
   since: "0.57.0"
   match: ["^unit:community/tests/test_welcome_letter_findable.py::test_"]
+- feature: "Default welcome letter short and warm (Welcome to the neighborhood!, the assessment, its own Dear line); boards' saved wording kept; the printed invitation is two pages per owner kept together: the letter on one page, then Getting started (code box with QR, sign-up steps, paying online or by check with the account number), numbered 1 of 2 and 2 of 2; the preview and the after-sale PDF are the letter page only"
+  since: "0.57.0"
+  match: ["^unit:core/tests/test_pdf_house_style.py::test_with_the_default_wording", "^unit:community/tests/test_welcome_letter.py::test_(the_default_wording|the_board_previews)"]
