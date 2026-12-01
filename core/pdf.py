@@ -954,13 +954,13 @@ def footer_baseline(margin: float) -> float:
 
 def footer_items(lines, number: int, total: int, margin: float = MARGIN) -> list:
     """The house footer as placed items (``render_placed``): a hairline, the
-    association's contact lines (centred, joined by "  |  ") and, on a
+    association's contact lines (centred, joined by " | ") and, on a
     document of more than one page, "Page x of n" at the right."""
     y = footer_baseline(margin)
     items: list = [Line(margin, y + 10, PAGE_W - margin, y + 10)]
     page = f"Page {number} of {total}" if total > 1 else ""
     room = PAGE_W - 2 * margin - (2 * text_width(page, FOOTER_SIZE) + 24 if page else 0)
-    text = fit_text("  |  ".join(str(x) for x in lines), FOOTER_SIZE, max(room, 40))
+    text = fit_text(" | ".join(str(x) for x in lines), FOOTER_SIZE, max(room, 40))
     if text:
         items.append(Text(PAGE_W / 2, y, text, size=FOOTER_SIZE, align="center"))
     if page:

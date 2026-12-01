@@ -83,7 +83,8 @@ def _png(size=(1000, 500)) -> SimpleUploadedFile:
 def test_every_pdf_with_a_letterhead_uses_the_one_helper():
     for name in LETTERHEAD_MODULES:
         source = (ROOT / name).read_text()
-        assert "letterhead(" in source, name
+        # letter_opening() starts with the same letterhead (house style, 0.57.0).
+        assert "letterhead(" in source or "letter_opening(" in source, name
     # Nobody draws a logo any other way: no older logo paragraph or option remains.
     for path in ROOT.glob("**/*.py"):
         rel = path.relative_to(ROOT).as_posix()
