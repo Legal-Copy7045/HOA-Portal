@@ -296,3 +296,94 @@ def test_a_refused_redirect_names_its_permission(capsys, emails_file):
     run(fake, "--alias-host", "www.example.org", emails_file=emails_file)
     out = capsys.readouterr().out
     assert "Zone → Single Redirect: Edit" in out
+
+
+# --- EXP-001 (0.56.0 review): a policy that opens an Access app is drift ----------------
+
+
+def _applied(emails_file):
+    """A fake zone with the plan applied: every item in place."""
+    fake = FakeCloudflare(apps=[dict(DEV_APP)])
+    assert run(fake, "--apply", emails_file=emails_file) == 0
+    assert run(fake, "--check", emails_file=emails_file) == 0
+    return fake
+
+
+def _app(fake, domain):
+    return next(a for a in fake.apps if a["domain"] == domain)
+
+
+OPENERS = [
+    ("Bypass", "bypass", [{"everyone": {}}], "bypass"),
+    ("Anyone", "non_identity", [{"everyone": {}}], "non_identity"),
+    ("Everyone", "allow", [{"everyone": {}}], "everyone"),
+    ("Our domain", "allow", [{"email_domain": {"domain": "example.org"}}], "email_domain"),
+]
+
+
+@pytest.mark.parametrize("domain", ["portal.example.org/ops", "dev.example.org"])
+@pytest.mark.parametrize(("name", "decision", "include", "said"), OPENERS)
+def test_check_reports_a_policy_that_lets_more_than_the_emails_in(
+    capsys, emails_file, domain, name, decision, include, said
+):
+    fake = _applied(emails_file)
+    app = _app(fake, domain)
+    app["policies"] = [*app["policies"], {"name": name, "decision": decision, "include": include}]
+    capsys.readouterr()
+    # With the email file and without it (the routine check): both exit 1.
+    assert run(fake, "--check", emails_file=emails_file) == 1
+    out = capsys.readouterr().out
+    assert f"policy '{name}'" in out and said in out
+    assert run(fake, "--check") == 1
+    out = capsys.readouterr().out
+    assert f"policy '{name}'" in out and said in out
+    assert "cannot remove that policy without --access-emails-file" in out
+    for email in EMAILS:
+        assert email not in out
+
+
+def test_without_the_email_file_policies_are_still_read_and_an_allow_list_is_in_place(
+    capsys, emails_file
+):
+    fake = _applied(emails_file)
+    fake.calls.clear()
+    assert run(fake, "--check") == 0
+    reads = [p for m, p, _d in fake.calls if m == "GET" and p.endswith("/policies")]
+    assert len(reads) == 2  # the dev host and /ops/
+    # A deny policy never lets anyone in.
+    app = _app(fake, "portal.example.org/ops")
+    app["policies"] = [
+        *app["policies"],
+        {"name": "Block", "decision": "deny", "include": [{"everyone": {}}]},
+    ]
+    assert run(fake, "--check") == 0
+
+
+def test_apply_with_the_email_file_replaces_an_opening_policy(capsys, emails_file):
+    fake = _applied(emails_file)
+    app = _app(fake, "portal.example.org/ops")
+    app["policies"] = [
+        *app["policies"],
+        {"name": "Bypass", "decision": "bypass", "include": [{"everyone": {}}]},
+    ]
+    assert run(fake, "--apply", emails_file=emails_file) == 0
+    assert [p["decision"] for p in app["policies"]] == ["allow"]
+    assert run(fake, "--check") == 0
+
+
+def test_a_policy_named_with_an_address_is_shown_by_number(capsys, emails_file):
+    fake = _applied(emails_file)
+    app = _app(fake, "dev.example.org")
+    app["policies"] = [*app["policies"], {"name": EMAILS[0], "decision": "bypass", "include": []}]
+    capsys.readouterr()
+    assert run(fake, "--check") == 1
+    out = capsys.readouterr().out
+    assert EMAILS[0] not in out and "policy '#2'" in out
+
+
+def test_unreadable_policies_are_reported_without_the_email_file(capsys, emails_file):
+    fake = _applied(emails_file)
+    fake.deny = {"/policies"}
+    capsys.readouterr()
+    assert run(fake, "--check") == 2
+    assert "CAN'T READ] Access:" in capsys.readouterr().out
