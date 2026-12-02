@@ -42,6 +42,8 @@ from dataclasses import dataclass, field
 from django.conf import settings
 from django.utils import timezone
 
+from core.outbound import http_request
+
 logger = logging.getLogger("comms.usps")
 
 ENVIRONMENTS = {
@@ -160,7 +162,7 @@ def _allowed(url: str) -> bool:
 
 
 def _transport(method: str, url: str, data: bytes | None, headers: dict) -> tuple[int, bytes, dict]:
-    request = urllib.request.Request(url, data=data, method=method, headers=headers)  # noqa: S310
+    request = http_request(url, data=data, method=method, headers=headers)
     try:
         with _get_opener().open(request, timeout=TIMEOUT_SECONDS) as response:  # nosec B310
             return response.status, response.read(2_000_000), dict(response.headers)

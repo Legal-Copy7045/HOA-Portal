@@ -48,6 +48,8 @@ from django.core.mail.backends.base import BaseEmailBackend
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
+from core.outbound import http_request
+
 logger = logging.getLogger("comms.smtp2go")
 
 PROVIDER = "smtp2go"
@@ -164,7 +166,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def _transport(url: str, data: bytes, headers: dict, timeout: float) -> tuple[int, bytes]:
-    request = urllib.request.Request(url, data=data, method="POST", headers=headers)  # noqa: S310
+    request = http_request(url, data=data, method="POST", headers=headers)
     opener = urllib.request.build_opener(_NoRedirect())
     try:
         with opener.open(request, timeout=timeout) as response:  # nosec B310 - https checked

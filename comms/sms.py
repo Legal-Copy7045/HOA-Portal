@@ -34,6 +34,7 @@ from django.utils import timezone
 from django.utils.crypto import constant_time_compare, salted_hmac
 
 from comms.models import SmsVerification, UrgentNotice
+from core.outbound import http_request
 
 logger = logging.getLogger(__name__)
 
@@ -99,7 +100,7 @@ class TwilioProvider(SmsProvider):
         )
         data = urllib.parse.urlencode({"To": to, "From": self.sender, "Body": body}).encode()
         credentials = base64.b64encode(f"{self.sid}:{self.token}".encode()).decode()
-        request = urllib.request.Request(  # noqa: S310 - https base checked above
+        request = http_request(
             url,
             data=data,
             method="POST",
@@ -131,9 +132,7 @@ class TwilioProvider(SmsProvider):
             return False
         url = f"{self.base}/2010-04-01/Accounts/{urllib.parse.quote(self.sid, safe='')}.json"
         credentials = base64.b64encode(f"{self.sid}:{self.token}".encode()).decode()
-        request = urllib.request.Request(  # noqa: S310 - https base checked above
-            url, method="GET", headers={"Authorization": f"Basic {credentials}"}
-        )
+        request = http_request(url, method="GET", headers={"Authorization": f"Basic {credentials}"})
         opener = urllib.request.build_opener(_NoRedirect)
         try:
             with opener.open(request, timeout=10) as response:  # nosec B310

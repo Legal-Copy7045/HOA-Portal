@@ -27,6 +27,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from core.outbound import http_request
 from payments.providers import secret_key
 
 logger = logging.getLogger("payments")
@@ -74,7 +75,7 @@ def _get_opener():
 def _transport(method: str, url: str, data: bytes | None, headers: dict) -> tuple[int, bytes]:
     if not url.startswith(API_BASE + "/"):
         raise StripeError(0, "bad_host")
-    request = urllib.request.Request(url, data=data, method=method, headers=headers)  # noqa: S310
+    request = http_request(url, data=data, method=method, headers=headers)
     try:
         with _get_opener().open(request, timeout=TIMEOUT_SECONDS) as response:  # nosec B310
             return response.status, response.read(2_000_000)

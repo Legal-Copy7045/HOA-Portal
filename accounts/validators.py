@@ -15,6 +15,8 @@ import urllib.request
 from django.conf import settings
 from django.core.exceptions import ValidationError
 
+from core.outbound import http_request
+
 logger = logging.getLogger(__name__)
 API = "https://api.pwnedpasswords.com/range/"
 
@@ -23,7 +25,7 @@ def breach_count(password: str) -> int | None:
     """Times the password appears in known breaches; None if unknown."""
     digest = hashlib.sha1(password.encode(), usedforsecurity=False).hexdigest().upper()
     prefix, suffix = digest[:5], digest[5:]
-    request = urllib.request.Request(  # noqa: S310 - fixed https URL
+    request = http_request(
         API + prefix, headers={"Add-Padding": "true", "User-Agent": "hoa-portal"}
     )
     try:

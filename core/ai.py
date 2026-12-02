@@ -26,6 +26,7 @@ import urllib.parse
 import urllib.request
 
 from core import credentials
+from core.outbound import http_request
 
 log = logging.getLogger(__name__)
 
@@ -77,7 +78,7 @@ def ping() -> None:
     key, model = api_key(), current_model()
     if not key:
         raise AIError("No Gemini key is configured.")
-    req = urllib.request.Request(  # noqa: S310 - fixed https endpoint
+    req = http_request(
         MODEL_URL.format(model=urllib.parse.quote(model, safe="")),
         headers={"x-goog-api-key": key},
         method="GET",
@@ -189,7 +190,7 @@ def _generate_json(parts: list[dict], schema: dict, *, timeout: int):
         },
     }
     url = ENDPOINT.format(model=urllib.parse.quote(model, safe=""))
-    req = urllib.request.Request(  # noqa: S310 - fixed https endpoint
+    req = http_request(
         url,
         data=json.dumps(body).encode(),
         headers={"Content-Type": "application/json", "x-goog-api-key": key},
@@ -377,7 +378,7 @@ def write_letter(brief: str, facts_json: str) -> str:
         "contents": [{"role": "user", "parts": [{"text": "FACTS SHEET (JSON):\n" + facts_json}]}],
         "generationConfig": {"temperature": 0.4, "maxOutputTokens": 4096},
     }
-    req = urllib.request.Request(  # noqa: S310 - fixed https endpoint
+    req = http_request(
         ENDPOINT.format(model=urllib.parse.quote(model, safe="")),
         data=json.dumps(body).encode(),
         headers={"Content-Type": "application/json", "x-goog-api-key": key},

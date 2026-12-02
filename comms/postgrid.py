@@ -55,6 +55,8 @@ from dataclasses import dataclass
 
 from django.conf import settings
 
+from core.outbound import http_request
+
 logger = logging.getLogger("comms.postgrid")
 
 PROVIDER = "postgrid"
@@ -91,6 +93,9 @@ FAILURE_WORDS = {
     "live_sk_...): enter it again on Keys and connections",
     "auth": "PostGrid refused the API key (wrong or revoked): make a new key in PostGrid "
     "(Settings, API keys) and enter it on Keys and connections",
+    "forbidden": "PostGrid turned the request away before checking the key (HTTP 403): "
+    "try again in a few minutes; if it keeps happening, the server's address may be "
+    "blocked by PostGrid",
     "address": "PostGrid could not use an address on this letter: check the mailing address",
     "rejected": "PostGrid refused the letter (see PostGrid's dashboard for the reason)",
     "too_large": "the letter is too large to send",
@@ -170,9 +175,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 def _transport(
     method: str, url: str, data: bytes | None, headers: dict, timeout: float
 ) -> tuple[int, bytes]:
-    request = urllib.request.Request(  # noqa: S310 - https to one host, checked
-        url, data=data, method=method, headers=headers
-    )
+    request = http_request(url, data=data, method=method, headers=headers)
     opener = urllib.request.build_opener(_NoRedirect())
     try:
         with opener.open(request, timeout=timeout) as response:  # nosec B310 - https checked
@@ -235,8 +238,12 @@ def request(
     except (ValueError, UnicodeDecodeError):
         answer = None
     code = ""
-    if status in (401, 403):
+    if status == 401:
         code = "auth"
+    elif status == 403:
+        # A 403 may be bot protection in front of the API, not the key (0.63.0).
+        error = answer.get("error") if isinstance(answer, dict) else None
+        code = "auth" if error else "forbidden"
     elif status == 413:
         code = "too_large"
     elif status == 429:
