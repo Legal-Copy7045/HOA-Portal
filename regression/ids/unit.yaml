@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-11055
+# highest issued: UNIT-11073
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -10898,3 +10898,21 @@ UNIT-11052: "core/tests/test_us_english.py::test_the_codemod_leaves_names_and_st
 UNIT-11053: "core/tests/test_us_english.py::test_the_codemod_leaves_names_and_stored_values[js-comment-and-selector]"
 UNIT-11054: "core/tests/test_us_english.py::test_the_denylist_names_the_owners_examples"
 UNIT-11055: "core/tests/test_us_english.py::test_case_is_kept"
+UNIT-11056: "ledger/tests/test_auto_match_vendor_checks.py::test_a_check_recorded_without_its_number_is_left_for_a_person"
+UNIT-11057: "ledger/tests/test_auto_match_vendor_checks.py::test_an_ach_payment_is_not_taken_for_a_reserve_account_transfer"
+UNIT-11058: "ledger/tests/test_auto_match_vendor_checks.py::test_an_ach_payment_on_the_paying_account_is_still_matched"
+UNIT-11059: "ledger/tests/test_auto_match_vendor_checks.py::test_the_paying_account_is_the_primary_operating_account"
+UNIT-11060: "ledger/tests/test_auto_match_vendor_checks.py::test_an_item_fitting_two_lines_beyond_the_top_three_is_not_matched"
+UNIT-11061: "ledger/tests/test_auto_match_vendor_checks.py::test_a_numbered_check_beyond_the_top_three_is_still_matched"
+UNIT-11062: "core/tests/test_agent_key_pin.py::test_a_slow_agent_is_read_again_for_about_ten_seconds"
+UNIT-11063: "core/tests/test_agent_key_pin.py::test_a_key_that_never_agrees_is_reported_after_the_last_try"
+UNIT-11064: "core/tests/test_agent_key_pin.py::test_a_task_being_sealed_holds_up_key_rotation"
+UNIT-11065: "core/tests/test_agent_key_pin.py::test_one_fixed_key_folder_everywhere"
+UNIT-11066: "core/tests/test_agent_key_pin.py::test_the_rotation_function_passes_shellcheck"
+UNIT-11067: "comms/tests/test_testmail.py::test_a_homeowner_testers_click_never_brings_them_the_boards_mail"
+UNIT-11068: "comms/tests/test_testmail.py::test_background_mail_about_a_homeowner_testers_item_is_not_theirs"
+UNIT-11069: "comms/tests/test_testmail.py::test_a_homeowner_testers_click_brings_them_no_texts_or_pushes_for_others"
+UNIT-11070: "comms/tests/test_testmail.py::test_board_and_staff_roles_count_and_owners_do_not"
+UNIT-11071: "comms/tests/test_testmail.py::test_the_testers_page_and_the_person_card_say_what_a_homeowner_tester_gets"
+UNIT-11072: "comms/tests/test_testers_from_people.py::test_the_sysadmin_page_never_shows_a_board_added_persons_email_or_mobile"
+UNIT-11073: "comms/tests/test_testers_from_people.py::test_a_typed_row_is_not_marked_as_from_people"

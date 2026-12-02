@@ -377,40 +377,50 @@ def rule_suggestions() -> list[dict]:
 
 def auto_match() -> int:
     """Confirm matches the bank feed suggests where exactly one item fits a
-    line and that item fits no other line (as SYSTEM). Off with
+    line and that item fits no other line (as SYSTEM), deciding on every
+    candidate (BUG-002). A vendor payment is taken only on the account it is
+    paid from and a vendor check only by its number (BUG-001); a line naming
+    one item by its reference takes it, and an item matched on the amount
+    alone only when nothing else fits the line. Off with
     ``books.auto_match``."""
     if not rule("books.auto_match"):
         return 0
     from ledger.bankfeeds import matching
     from ledger.bankfeeds.base import BankFeedError
 
-    lines = [line for line in unhandled_lines() if True]
+    lines = unhandled_lines()
     if not lines:
         return 0
-    # A vendor check counts only for lines carrying its number (never the
-    # amount alone: a transfer of the same amount is not the check).
-    found = [
-        {
-            **row,
-            "candidates": [
-                c for c in row["candidates"] if matching.carries_reference(row["line"], c)
-            ],
-        }
-        for row in matching.suggestions(lines)
-    ]
+    # Every candidate, not the page's top three (BUG-002): a vendor payment
+    # only on the account it is paid from, a vendor check only for lines
+    # carrying its number (never the amount alone: a transfer of the same
+    # amount is not the payment, BUG-001).
+    paying = matching.paying_connection_ids()
+    found = []
+    for row in matching.suggestions(lines, limit=None):
+        line = row["line"]
+        allowed = [c for c in row["candidates"] if matching.automatic_fit(line, c, paying)]
+        found.append({"line": line, "full": row["candidates"], "candidates": allowed})
     fits: Counter = Counter()
     for row in found:
         for c in row["candidates"]:
             fits[(c.kind, c.object_id)] += 1
     done = 0
     for row in found:
-        cands = row["candidates"]
-        if len(cands) != 1 or fits[(cands[0].kind, cands[0].object_id)] != 1:
+        named = [c for c in row["candidates"] if matching.named_by_reference(c)]
+        if len(named) == 1:
+            # The line names it (its check number or deposit reference).
+            pick = named[0]
+        elif not named and len(row["full"]) == 1 and row["candidates"]:
+            # On the amount alone only when nothing else of that amount fits
+            # the line at all (a check without its number on it may be it).
+            pick = row["candidates"][0]
+        else:
+            continue
+        if fits[(pick.kind, pick.object_id)] != 1:
             continue
         try:
-            matching.confirm(
-                row["line"], kind=cands[0].kind, object_id=cands[0].object_id, actor=SYSTEM
-            )
+            matching.confirm(row["line"], kind=pick.kind, object_id=pick.object_id, actor=SYSTEM)
         except BankFeedError:
             continue
         done += 1

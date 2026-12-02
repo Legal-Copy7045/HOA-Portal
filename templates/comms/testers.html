@@ -7,16 +7,18 @@
 
   <section class="card" id="how" data-testid="testers-how"><h2>Where each message goes</h2>
     <ol class="small">
-      <li>To the tester whose click sent it (when the address of the login they signed in with is on this list).</li>
-      <li>Otherwise, to the tester who created what it is about (an ARC request, an announcement, an invitation, a letter...), for messages sent later in the background.</li>
+      <li>To the tester whose click sent it (when the address of the login they signed in with is on this list, and that login holds a board or staff role).</li>
+      <li>Otherwise, to the board or staff tester who created what it is about (an ARC request, an announcement, an invitation, a letter...), for messages sent later in the background.</li>
       <li>Otherwise, to a tester it was addressed to.</li>
       <li>Otherwise, to the fallback inbox{% if fallback %} ({{ fallback }}){% else %}: none is set, so the message is not sent at all{% endif %}.</li>
     </ol>
+    <p class="small" data-testid="testers-homeowner">A homeowner on this list gets only the mail addressed to them, never mail their own clicks send to the board or staff.</p>
     <p class="small muted">The subject starts "[TEST — would have gone to ...]" and a banner at the top names everyone it was addressed to. Attachments are kept; copies and reply addresses are removed. Texts go to a tester's cell number below, push notifications only to testers' own devices, and paper mail services work in test mode only.</p></section>
 
   <section class="card" id="testers-list" data-testid="testers-list"><h2>On the list ({{ testers|length }} of at most {{ max_testers }})</h2>
-    {% if testers %}<ul class="list">{% for t in testers %}<li><div class="grow"><div class="title">{{ t.email }}</div>
-      <div class="small muted">{% if t.label %}{{ t.label }} · {% endif %}{% if t.phone %}texts to {{ t.phone }} · {% endif %}added {{ t.added_at|date:"M j, Y" }}</div></div>
+    {% if testers %}<ul class="list">{% for t in testers %}<li><div class="grow">{% if t.from_people %}<div class="title">{{ t.label|default:"Someone from People" }}</div>
+      <div class="small muted" data-testid="tester-from-people">added from People by the board · added {{ t.added_at|date:"M j, Y" }}</div>{% else %}<div class="title">{{ t.email }}</div>
+      <div class="small muted">{% if t.label %}{{ t.label }} · {% endif %}{% if t.phone %}texts to {{ t.phone }} · {% endif %}added {{ t.added_at|date:"M j, Y" }}</div>{% endif %}</div>
       <form method="post">{% csrf_token %}<input type="hidden" name="action" value="remove"><input type="hidden" name="tester" value="{{ t.pk }}"><button type="submit" class="secondary small">Remove</button></form></li>{% endfor %}</ul>
     {% else %}<p class="small">Nobody yet: every message goes to the fallback inbox{% if not fallback %}, and as none is set, nothing is sent{% endif %}.</p>{% endif %}</section>
 

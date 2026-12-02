@@ -1,0 +1,24 @@
+# The 0.63.0 security review's six findings, fixed in 0.63.0
+# (BUG-001..003, EXP-001..003). `match` runs over "<stage>:<check>".
+- feature: "Automatic bank match takes a vendor payment only for a line on the account it is paid from (the books' primary operating account, never a reserve account), and a check only when the line carries its number; a check recorded without its number is left to a person (manual matching unchanged) (BUG-001)"
+  since: "0.63.0"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_auto_match_vendor_checks.py::test_a_check_recorded_without_its_number", "^unit:ledger/tests/test_auto_match_vendor_checks.py::test_an_ach_payment_", "^unit:ledger/tests/test_auto_match_vendor_checks.py::test_the_paying_account_is_the_primary"]
+- feature: "Automatic bank match decides on every candidate, not the page's top three: an item that fits two lines is never taken, an item on the amount alone only when nothing else fits the line, and a check the line names is found however many same-amount payments are closer (BUG-002)"
+  since: "0.63.0"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_auto_match_vendor_checks.py::test_an_item_fitting_two_lines_beyond", "^unit:ledger/tests/test_auto_match_vendor_checks.py::test_a_numbered_check_beyond"]
+- feature: "Agent key rotation waits for tasks the worker is still sealing, and the worker reads a differing key again for about 10 s before it reports a mismatch (BUG-003)"
+  since: "0.63.0"
+  match: ["^unit:core/tests/test_agent_key_pin.py::test_a_slow_agent", "^unit:core/tests/test_agent_key_pin.py::test_a_key_that_never_agrees", "^unit:core/tests/test_agent_key_pin.py::test_a_task_being_sealed", "^unit:core/tests/test_agent_key_pin.py::test_the_rotation_function_passes_shellcheck"]
+- feature: "The agent's public-key folder is one fixed path in host-tasks.sh, harden-host.sh, start-portal.sh and the worker's compose mount, never derived from the key's path (EXP-003)"
+  since: "0.63.0"
+  match: ["^unit:core/tests/test_agent_key_pin.py::test_one_fixed_key_folder_everywhere"]
+- feature: "On a test system only a tester whose login holds a board or staff role receives mail, texts or pushes their click or item caused for others; a homeowner tester gets only what is addressed to them, as the Testers page and the Add as tester card say (EXP-001)"
+  since: "0.63.0"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_testmail.py::test_a_homeowner_testers_", "^unit:comms/tests/test_testmail.py::test_background_mail_about_a_homeowner", "^unit:comms/tests/test_testmail.py::test_board_and_staff_roles_count", "^unit:comms/tests/test_testmail.py::test_the_testers_page_and_the_person_card"]
+- feature: "Testers page (sysadmin): a row the board added from People shows its name and 'added from People by the board', never the person's email or mobile; Remove still works; typed rows unchanged (EXP-002)"
+  since: "0.63.0"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_testers_from_people.py::test_the_sysadmin_page_never_shows", "^unit:comms/tests/test_testers_from_people.py::test_a_typed_row_is_not_marked"]
