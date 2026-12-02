@@ -6,6 +6,12 @@
 - feature: "keep_config export and import keep saved keys byte-identical (same change ids, pin and in use), Testers, feature toggles, rules with citations, letter and paper mail settings, backup schedule, security level, setup mode, push subscriptions and notification choices of kept logins; a login named by a kept record comes back as an inactive former login; no community data in the file; the monthly assessment goes with the data"
   since: "0.64.0"
   match: ["^unit:core/tests/test_keep_config.py::test_(export_holds|round_trip|kept_logins_get|delayed_actions_about_data|the_monthly_assessment)"]
+- feature: "Only key changes in effect and delayed actions that took effect are kept; waiting ones are dropped and counted in the audit event; demo bank connections and their rules are never kept; a kept bank account comes back unlinked from its bank; a demo connection never calls SimpleFIN or Stripe (sync, account list, daily sync)"
+  since: "0.64.0"
+  match: ["^unit:core/tests/test_keep_config.py::test_(only_delayed_actions|demo_bank_connections|a_demo_connection_never)"]
+- feature: "keep_logins keeps every security hold on kept logins: passkey and app holds, phone sign-in wait and counters, the lock after a recovery, sign-in lockouts and rate limits in the cache"
+  since: "0.64.0"
+  match: ["^unit:accounts/tests/test_keep_logins.py::test_security_holds_and_lockouts_are_kept"]
 - feature: "keep_config refuses another format, other code, a non-configuration table, records already present and a non-demo deployment; the command prints no values; one audit event names the groups only"
   since: "0.64.0"
   match: ["^unit:core/tests/test_keep_config.py::test_(import_refuses|only_on_a_demo|command_round_trip|import_records_one_audit)"]

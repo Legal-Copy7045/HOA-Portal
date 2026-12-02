@@ -39,16 +39,18 @@ AGENT_STALE = datetime.timedelta(minutes=5)
 RESEED_WORD = "RESEED"
 # A reseed keeps the configuration and resets the data (D-RESEED, core/keep_config.py).
 RESEED_KEPT = (
-    "Kept: real logins (yours and other non-demo logins), the keys saved on Keys and "
-    "connections, the Testers list, community and letter settings, governing rules, "
-    "optional features, the security level and setup mode, the books' structure (chart of "
-    "accounts, bank accounts and their funds, categories and coding rules) and the server "
-    "settings (backup schedule, file storage)."
+    "Kept: real logins (yours and other non-demo logins) with their sign-in holds, the "
+    "keys in use on Keys and connections, the Testers list, community and letter settings, "
+    "governing rules, optional features, the security level and setup mode, the books' "
+    "structure (chart of accounts, bank accounts and their funds, categories and coding "
+    "rules) and the server settings (backup schedule, file storage)."
 )
 RESEED_RESET = (
-    "Replaced by fictional data: homes, people, owner accounts and payments, the books' "
-    "entries and opening balances, requests, ARC, violations, votes, meetings, documents "
-    "and files, and the activity log."
+    "Replaced by fictional data: homes, people, owner accounts and payments (the demo sets "
+    "its own monthly charge), the books' entries and opening balances, requests, ARC, "
+    "violations, votes, meetings, documents and files, and the activity log. Key changes "
+    "and other changes still waiting for the board are dropped (propose them again), and "
+    "bank accounts read from a bank must be linked again on Bank connections."
 )
 RESEED_TIME = "It takes about 10\u201320 minutes; the portal is unavailable meanwhile."
 RESEED_CONFIRM_TEXT = f"{RESEED_RESET} {RESEED_KEPT} A backup is taken first. {RESEED_TIME}"

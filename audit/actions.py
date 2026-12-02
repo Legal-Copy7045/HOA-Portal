@@ -1728,6 +1728,8 @@ _SPECS = [
         "groups",
         "rows",
         "former_logins",
+        "waiting_key_changes",
+        "waiting_actions",
     ),
     _spec(
         "system.demo_requester_attached",

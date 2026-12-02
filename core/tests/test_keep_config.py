@@ -114,13 +114,20 @@ def world(settings):
     )
     demo_user = User.objects.create_user("demo-board0@example.com")
     services.link_login(demo_person, demo_user, actor=SYSTEM)
-    waiting = CredentialChange.objects.create(
-        service="ai", requested_by=admin, approvals_needed=1, wait_hours=24
+    approved = CredentialChange.objects.create(
+        service="ai", requested_by=admin, approvals_needed=1, wait_hours=0
     )
     CredentialValue.objects.create(
-        change=waiting, name="GEMINI_API_KEY", ciphertext=b"\x00SP1-sealed\xff", last4="WXYZ"
+        change=approved, name="GEMINI_API_KEY", ciphertext=b"\x00SP1-sealed\xff", last4="WXYZ"
     )
-    CredentialDecision.objects.create(change=waiting, decision="approve", by=demo_user)
+    CredentialDecision.objects.create(change=approved, decision="approve", by=demo_user)
+    # Still waiting for a second board member: not kept (proposed again).
+    waiting = CredentialChange.objects.create(
+        service="smtp2go", requested_by=admin, approvals_needed=1, wait_hours=24
+    )
+    CredentialValue.objects.create(
+        change=waiting, name="SMTP2GO_API_KEY", ciphertext=b"\x00SP1-waiting", last4="QRST"
+    )
     Tester.objects.create(email="tester.one@portal-test.invalid", label="Tester one")
     FeatureSetting.objects.create(key="reservations", enabled=False)
     FeatureSetting.objects.create(key="bank_feeds", enabled=True)
@@ -146,7 +153,13 @@ def world(settings):
     )
     # Community data: never exported.
     Lot.objects.create(number=7, street_address="7 Fictional Lane")
-    return {"admin": admin, "demo": demo_user, "change": change, "waiting": waiting}
+    return {
+        "admin": admin,
+        "demo": demo_user,
+        "change": change,
+        "approved": approved,
+        "waiting": waiting,
+    }
 
 
 def _sealed():
@@ -175,7 +188,7 @@ def test_export_holds_configuration_only_and_never_community_data(world):
 
 
 def test_round_trip_keeps_keys_byte_identical_and_settings(world):
-    before = _sealed()
+    before = {k: v for k, v in _sealed().items() if k[0] != world["waiting"].pk}
     pin = credentials.pin("stripe")
     assert pin == ACCOUNT
     level, mode = security_level.current(), setup_mode.on()
@@ -210,10 +223,13 @@ def test_round_trip_keeps_keys_byte_identical_and_settings(world):
     former = User.objects.get(pk=world["demo"].pk)
     assert not former.is_active and not former.has_usable_password()
     assert former.email.endswith("@reseed.invalid")
-    assert CredentialDecision.objects.get(change=world["waiting"]).by_id == former.pk
+    assert CredentialDecision.objects.get(change=world["approved"]).by_id == former.pk
+    # The change still waiting is not kept: the new board sees it proposed again.
+    assert not CredentialChange.objects.filter(pk=world["waiting"].pk).exists()
+    assert result["waiting_key_changes"] == 1
     assert former not in keep_logins.kept_users()  # never kept as a login
     # New rows continue after the kept ids.
-    assert CredentialChange.objects.create(service="ai").pk > world["waiting"].pk
+    assert CredentialChange.objects.create(service="ai").pk > world["approved"].pk
     assert User.objects.create_user("next@portal-test.invalid").pk > former.pk
     assert "keys_and_connections" in result["groups"] and "testers" in result["groups"]
 
@@ -223,11 +239,18 @@ def test_import_records_one_audit_event_with_group_names_and_no_values(world):
     _wipe([label for label, _ in keep_config.CONFIG_MODELS], users=[world["demo"].pk])
     keep_config.import_data(data)
     event = AuditEvent.objects.get(action="system.config_kept")
-    assert set(event.metadata) == {"groups", "rows", "former_logins"}
+    assert set(event.metadata) == {
+        "groups",
+        "rows",
+        "former_logins",
+        "waiting_key_changes",
+        "waiting_actions",
+    }
+    assert event.metadata["waiting_key_changes"] == 1
     assert "keys_and_connections" in event.metadata["groups"]
     assert event.metadata["former_logins"] == 1
     text = json.dumps(event.metadata)
-    for value in (STRIPE_KEY, "WXYZ", ACCOUNT, "tester.one", "Kept Letterhead", "900"):
+    for value in (STRIPE_KEY, "WXYZ", "QRST", ACCOUNT, "tester.one", "Kept Letterhead", "900"):
         assert value not in text
 
 
@@ -241,12 +264,17 @@ def test_kept_logins_get_their_notification_choices_back(world):
     assert profile.weekly_digest is True and profile.board_email_mode == "daily"
 
 
-def test_delayed_actions_about_data_are_not_kept(world):
+def test_only_delayed_actions_that_took_effect_are_kept(world):
+    from core.models import DelayedActionEvent
+
     DelayedAction.objects.create(kind="records.disposal", summary="data", delay_hours=168)
-    DelayedAction.objects.create(kind="security.lower", summary="config", delay_hours=168)
+    done = DelayedAction.objects.create(kind="security.lower", summary="done", delay_hours=168)
+    DelayedActionEvent.objects.create(action=done, kind="applied")
+    DelayedAction.objects.create(kind="board.permissions", summary="open", delay_hours=0)
     data = keep_config.export_data()
     table = next(t for t in data["tables"] if t["model"] == "core.DelayedAction")
-    assert [r["fields"]["kind"] for r in table["rows"]] == ["security.lower"]
+    assert [r["fields"]["summary"] for r in table["rows"]] == ["done"]
+    assert data["not_kept"] == {"waiting_key_changes": 1, "waiting_actions": 1}
 
 
 # --- Refusals ----------------------------------------------------------------------------
@@ -389,7 +417,14 @@ def test_books_structure_round_trip_keeps_accounts_funds_and_rules(world, books)
     assert _chart() == chart_before  # same ids, numbers, names, kinds and funds
     assert any(row[1] == "1990" for row in chart_before)
     connection = BankConnection.objects.get(pk=books["connection"].pk)
-    assert connection.feed == FeedConnection.objects.get(credential="simplefin")
+    # The kept bank-feed key reads nothing into the new data: the account is a
+    # statement-file account until a board member links it again.
+    assert FeedConnection.objects.filter(credential="simplefin", demo=False).exists()
+    assert (connection.feed, connection.provider, connection.external_account_id) == (
+        None,
+        "file",
+        "",
+    )
     setup = BankAccountSetup.objects.get(connection=connection)
     assert (setup.fund, setup.gl_account) == ("reserve", "1015 Reserve money market")
     rule = CodingRule.objects.get()
@@ -422,3 +457,70 @@ def test_books_activity_is_never_exported(world, books):
     text = keep_config.dumps(data)
     assert "1234500" not in text  # the old opening balance
     assert set(BOOKS) <= labels
+
+
+def test_demo_bank_connections_and_rules_are_never_kept(world, books):
+    from ledger.bankfeeds.models import FeedConnection
+    from ledger.books.models import CodingRule
+    from ledger.models import BankConnection
+
+    demo_feed = FeedConnection.objects.create(
+        name="SimpleFIN (demo)", provider="simplefin", credential="demo", demo=True
+    )
+    BankConnection.objects.create(
+        provider="simplefin",
+        feed=demo_feed,
+        display_name="Operating checking (demo)",
+        external_account_id="DEMO-ACT-operating",
+        created_by=world["admin"],
+    )
+    BankConnection.objects.create(
+        provider="file", display_name="Reserve savings (demo)", created_by=world["admin"]
+    )
+    CodingRule.objects.create(
+        name="Interest (demo)", contains="INTEREST", category=books["category"]
+    )
+    data = keep_config.export_data()
+    rows = {t["model"]: t["rows"] for t in data["tables"]}
+    assert [r["pk"] for r in rows["ledger.FeedConnection"]] != [] and demo_feed.pk not in {
+        r["pk"] for r in rows["ledger.FeedConnection"]
+    }
+    names = [r["fields"]["display_name"] for r in rows["ledger.BankConnection"]]
+    assert names == ["Operating checking"]
+    assert [r["fields"]["name"] for r in rows["ledger.CodingRule"]] == ["Plow Co"]
+
+
+def test_a_demo_connection_never_calls_the_bank(world, monkeypatch):
+    from ledger.bankfeeds import feed, simplefin, stripe_fa
+    from ledger.bankfeeds.base import BankFeedError
+    from ledger.bankfeeds.models import FeedConnection
+    from ledger.models import BankConnection
+
+    calls = []
+    monkeypatch.setattr(simplefin, "fetch", lambda *a, **k: calls.append("simplefin"))
+    monkeypatch.setattr(stripe_fa, "fetch", lambda *a, **k: calls.append("stripe_fa"))
+    # A real SimpleFIN key is saved (kept by the reseed): the demo never uses it.
+    monkeypatch.setattr(feed, "access_url", lambda source=None: "https://user:pw@bridge.invalid/x")
+    demo_feed = FeedConnection.objects.create(
+        name="SimpleFIN (demo)", provider="simplefin", credential="demo", demo=True
+    )
+    conn = BankConnection.objects.create(
+        provider="simplefin",
+        feed=demo_feed,
+        display_name="Operating checking (demo)",
+        external_account_id="DEMO-ACT-operating",
+        created_by=world["admin"],
+    )
+    for call in (
+        lambda: feed.sync(conn, actor=SYSTEM),
+        lambda: feed.sync(source=demo_feed, actor=SYSTEM),
+        lambda: feed.refresh_accounts(demo_feed, actor=SYSTEM),
+        lambda: feed._fetch(demo_feed, "https://user:pw@bridge.invalid/x"),
+    ):
+        with pytest.raises(BankFeedError, match="demo connection"):
+            call()
+    monkeypatch.setattr(
+        feed, "_services", lambda: type("S", (), {"feature_on": staticmethod(lambda: True)})
+    )
+    assert feed.sync_all() == 0
+    assert calls == []

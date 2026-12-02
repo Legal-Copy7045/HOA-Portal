@@ -17,8 +17,14 @@ Kept: every login that no seed created, i.e. not linked to a demo person
 * the server-task history its owner started (same ids, so the reseed task
   that is running can report back), and the backup heartbeats.
 
-Not kept: homes, board seats, offices, other roles and everything else; the
-dataset brings its own. Demo logins are never exported.
+* every security hold and cool-down on those logins (D-RESEED: a reseed
+  never lifts one): passkey and app holds after a phone-code sign-in,
+  phone sign-in's wait and send counters, the lock after a recovery, and the
+  sign-in lockouts and rate limits in the database cache.
+
+Not kept: homes, board seats, offices, other roles, pending recoveries and
+assisted resets (they start again), and everything else; the dataset brings
+its own. Demo logins are never exported.
 """
 
 from __future__ import annotations
@@ -103,6 +109,7 @@ def export_data() -> dict:
     users = []
     kept_ids = set()
     with system_access("keep_logins export"):
+        kept_ids_all = set(kept_users().values_list("pk", flat=True))
         for user in kept_users():
             kept_ids.add(user.pk)
             person = Person.objects.filter(user=user).first()
@@ -140,9 +147,11 @@ def export_data() -> dict:
                             "data": a.data,
                             "created_at": _iso(a.created_at),
                             "last_used_at": _iso(a.last_used_at),
+                            "hold": _hold(a, kept_ids_all),
                         }
                         for a in Authenticator.objects.filter(user=user).order_by("pk")
                     ],
+                    **_security_holds(user),
                     "email_addresses": [
                         {"email": e.email, "verified": e.verified, "primary": e.primary}
                         for e in EmailAddress.objects.filter(user=user).order_by("pk")
@@ -158,7 +167,13 @@ def export_data() -> dict:
     heartbeats = [
         {"name": h.name, "at": _iso(h.at)} for h in Heartbeat.objects.filter(name__in=HEARTBEATS)
     ]
-    return {"format": FORMAT, "users": users, "tasks": tasks, "heartbeats": heartbeats}
+    return {
+        "format": FORMAT,
+        "users": users,
+        "tasks": tasks,
+        "heartbeats": heartbeats,
+        "cache": _cache_rows(),
+    }
 
 
 def import_data(data: dict) -> tuple[int, int]:
@@ -199,13 +214,15 @@ def import_data(data: dict) -> tuple[int, int]:
             )
             user.save(force_insert=True)
             for a in row.get("authenticators", []):
-                Authenticator.objects.create(
+                authenticator = Authenticator.objects.create(
                     user=user,
                     type=a["type"],
                     data=a["data"],
                     created_at=_dt(a["created_at"]) or timezone.now(),
                     last_used_at=_dt(a.get("last_used_at")),
                 )
+                _restore_hold(user, authenticator, a.get("hold"), set(ids))
+            _restore_security_holds(user, row)
             for e in row.get("email_addresses", []):
                 EmailAddress.objects.create(
                     user=user, email=e["email"], verified=e["verified"], primary=e["primary"]
@@ -246,6 +263,7 @@ def import_data(data: dict) -> tuple[int, int]:
         for h in data.get("heartbeats") or []:
             if h.get("name") in HEARTBEATS and h.get("at"):
                 Heartbeat.objects.update_or_create(name=h["name"], defaults={"at": _dt(h["at"])})
+        _restore_cache(data.get("cache") or [])
         # New rows (demo logins, later tasks) continue after the kept ids.
         with connection.cursor() as cursor:
             for statement in connection.ops.sequence_reset_sql(no_style(), [User, HostTask]):
@@ -257,6 +275,165 @@ def import_data(data: dict) -> tuple[int, int]:
             metadata={"count": len(users), "tasks": tasks},
         )
     return len(users), tasks
+
+
+# --- Security holds and cool-downs (a reseed must never lift one) ------------------------
+# A passkey or app added after a phone-code sign-in stays held for 24 hours
+# (AuthenticatorHold); a new phone number waits before it signs in
+# (PhoneSignIn.usable_from) and the send limits count (PhoneCodeEvent); the
+# lock after a completed self-service recovery lasts (AccountRecovery);
+# sign-in lockouts and rate limits (django-axes, allauth, the recovery and
+# setup-link forms) live in the database cache table, whose live entries are
+# copied as stored. Pending requests (a recovery still waiting, an assisted
+# reset) are not kept: they start again, which is never weaker.
+
+
+def _hold(authenticator, kept: set[int]) -> dict | None:
+    from accounts.models import AuthenticatorHold
+
+    hold = AuthenticatorHold.objects.unscoped("keep_logins").filter(authenticator=authenticator)
+    hold = hold.first()
+    if hold is None:
+        return None
+    return {
+        "kind": hold.kind,
+        "created_at": _iso(hold.created_at),
+        "active_from": _iso(hold.active_from),
+        "confirmed_by": hold.confirmed_by_id if hold.confirmed_by_id in kept else None,
+        "confirmed_at": _iso(hold.confirmed_at),
+    }
+
+
+def _security_holds(user) -> dict:
+    from accounts.models import AccountRecovery, PhoneCodeEvent, PhoneSignIn
+
+    now = timezone.now()
+    phone = PhoneSignIn.objects.unscoped("keep_logins").filter(user=user).first()
+    recoveries = []
+    for r in AccountRecovery.objects.unscoped("keep_logins").filter(
+        subject=user, completed_at__isnull=False
+    ):
+        if r.lock_until and r.lock_until > now:
+            recoveries.append(
+                {
+                    f: _iso(getattr(r, f))
+                    if isinstance(getattr(r, f), datetime.datetime)
+                    else getattr(r, f)
+                    for f in RECOVERY_FIELDS
+                }
+            )
+    return {
+        "phone_signin": (
+            {
+                "number": phone.number,
+                "usable_from": _iso(phone.usable_from),
+                "previous_number": phone.previous_number,
+                "last_verified_at": _iso(phone.last_verified_at),
+                "created_at": _iso(phone.created_at),
+                "updated_at": _iso(phone.updated_at),
+            }
+            if phone is not None
+            else None
+        ),
+        "phone_code_events": [
+            {"kind": e.kind, "ip_hash": e.ip_hash, "at": _iso(e.at)}
+            for e in PhoneCodeEvent.objects.unscoped("keep_logins")
+            .filter(user=user, at__gte=now - datetime.timedelta(days=2))
+            .order_by("pk")
+        ],
+        "recoveries": recoveries,
+    }
+
+
+RECOVERY_FIELDS = (
+    "started_at",
+    "wait_hours",
+    "lock_hours",
+    "ready_at",
+    "expires_at",
+    "completed_at",
+    "shortened_ready_at",
+)
+
+
+def _restore_hold(user, authenticator, hold: dict | None, kept: set[int]) -> None:
+    from accounts.models import AuthenticatorHold
+
+    if not hold:
+        return
+    AuthenticatorHold.objects.create(
+        user=user,
+        authenticator=authenticator,
+        kind=hold["kind"],
+        created_at=_dt(hold["created_at"]) or timezone.now(),
+        active_from=_dt(hold["active_from"]),
+        confirmed_by_id=hold.get("confirmed_by") if hold.get("confirmed_by") in kept else None,
+        confirmed_at=_dt(hold.get("confirmed_at")),
+    )
+
+
+def _restore_security_holds(user, row: dict) -> None:
+    from accounts.models import AccountRecovery, PhoneCodeEvent, PhoneSignIn
+
+    phone = row.get("phone_signin")
+    if phone:
+        PhoneSignIn.objects.create(
+            user=user,
+            number=phone["number"],
+            usable_from=_dt(phone["usable_from"]),
+            previous_number=phone.get("previous_number", ""),
+            last_verified_at=_dt(phone.get("last_verified_at")),
+            created_at=_dt(phone.get("created_at")) or timezone.now(),
+            updated_at=_dt(phone.get("updated_at")) or timezone.now(),
+        )
+    for e in row.get("phone_code_events") or []:
+        PhoneCodeEvent.objects.create(
+            user=user, kind=e["kind"], ip_hash=e["ip_hash"], at=_dt(e["at"])
+        )
+    for r in row.get("recoveries") or []:
+        values = {f: r.get(f) for f in RECOVERY_FIELDS}
+        for f in ("started_at", "ready_at", "expires_at", "completed_at", "shortened_ready_at"):
+            values[f] = _dt(values[f])
+        AccountRecovery.objects.create(subject=user, **values)
+
+
+def _cache_table() -> str:
+    cache = settings.CACHES.get("default", {})
+    if cache.get("BACKEND") != "django.core.cache.backends.db.DatabaseCache":
+        return ""
+    return cache["LOCATION"]
+
+
+def _cache_rows() -> list:
+    """The live entries of the database cache (lockouts and rate-limit
+    counters, as stored: keys and pickled counts, no personal data)."""
+    table = _cache_table()
+    if not table:
+        return []
+    name = connection.ops.quote_name(table)
+    with connection.cursor() as cursor:
+        cursor.execute(
+            f"SELECT cache_key, value, expires FROM {name} WHERE expires > %s",  # noqa: S608  # nosec B608 - table name from settings
+            [timezone.now()],
+        )
+        return [
+            {"key": key, "value": value, "expires": _iso(expires)}
+            for key, value, expires in cursor.fetchall()
+        ]
+
+
+def _restore_cache(rows: list) -> None:
+    table = _cache_table()
+    if not table or not rows:
+        return
+    name = connection.ops.quote_name(table)
+    with connection.cursor() as cursor:
+        for row in rows:
+            cursor.execute(
+                f"INSERT INTO {name} (cache_key, value, expires) VALUES (%s, %s, %s) "  # noqa: S608  # nosec B608
+                "ON CONFLICT (cache_key) DO NOTHING",
+                [row["key"], row["value"], _dt(row["expires"])],
+            )
 
 
 def dumps(data: dict) -> str:

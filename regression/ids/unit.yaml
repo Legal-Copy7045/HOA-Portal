@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-12529
+# highest issued: UNIT-12533
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -10902,3 +10902,7 @@ UNIT-12526: "core/tests/test_demo_reseed.py::test_server_tasks_describe_the_rese
 UNIT-12527: "core/tests/test_infra_scripts.py::test_save_private_writes_mode_600_and_shred_private_removes"
 UNIT-12528: "core/tests/test_infra_scripts.py::test_save_private_fails_on_a_failed_or_empty_export"
 UNIT-12529: "core/tests/test_infra_scripts.py::test_save_private_file_is_never_readable_by_others_even_with_a_loose_umask"
+UNIT-12530: "core/tests/test_keep_config.py::test_only_delayed_actions_that_took_effect_are_kept"
+UNIT-12531: "core/tests/test_keep_config.py::test_demo_bank_connections_and_rules_are_never_kept"
+UNIT-12532: "core/tests/test_keep_config.py::test_a_demo_connection_never_calls_the_bank"
+UNIT-12533: "accounts/tests/test_keep_logins.py::test_security_holds_and_lockouts_are_kept"

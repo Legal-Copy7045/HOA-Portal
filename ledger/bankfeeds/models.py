@@ -39,6 +39,9 @@ class FeedConnection(models.Model):
     )
     created_at = models.DateTimeField(default=timezone.now)
     removed_at = models.DateTimeField(null=True, blank=True)
+    # A demo dataset's connection (D-RESEED): never reads a bank, whatever
+    # key is saved, and is never kept by a reseed.
+    demo = models.BooleanField(default=False, db_default=False)
     removed_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )

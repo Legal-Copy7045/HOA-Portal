@@ -21,14 +21,16 @@ model in none of them, so a new model forces a decision.
   server's ``CREDENTIALS_KEK`` (and web's key) are in ``.env``, which a reseed
   never touches, and because a value's associated data names its change id,
   which is kept. Pins (the Stripe account, the SimpleFIN bank login) are read
-  from the same records, so they come along. Changes still waiting (board
-  approval, a notice period) come along too: dropping one could change which
-  change is in effect, and keeping it is no weaker than before the reseed,
-  because approving or refusing it still needs a board member other than the
-  person who asked, from the board in the new data.
-* Delayed actions (D111) of configuration kinds come along, open ones
-  included (any board member can still cancel them); those about data
-  (disposals) do not.
+  from the same records, so they come along. Only the changes in effect are
+  kept: one still waiting (board approval, a notice period) is not, and the
+  new data's board must see it proposed again (counted in the audit event).
+* Delayed actions (D111) of configuration kinds that took effect come along
+  (the security level and board permissions name them); open ones are not
+  kept, and those about data (disposals) never are.
+* Bank connections: a demo dataset's connection is marked ``demo`` and never
+  reads a bank; it is never kept. A kept bank account comes back as a
+  statement-file account: a kept bank-feed key reads nothing into the new
+  data until a board member links the account again.
 * A kept record may name a login that is not kept (a demo persona who
   approved a change in demo mode). That login comes back as a "former
   login": the same id, signed out for good (inactive, no password, no
@@ -124,6 +126,16 @@ CONFIG_MODELS: tuple[tuple[str, str], ...] = (
 ACTIVITY_FIELDS = {
     "ledger.BankAccountSetup": {"opening_balance_cents": None},
     "ledger.AccountingSetup": {"opening_cash_cents": 0, "opening_cash_on": None},
+    # A kept bank account is never fed by a bank into the new (demo) data: it
+    # comes back as a statement-file account, and a board member links it to
+    # a bank connection's account again, on purpose (map_account).
+    "ledger.BankConnection": {
+        "feed": None,
+        "provider": "file",
+        "external_account_id": "",
+        "last_synced_at": None,
+        "last_error_status": None,
+    },
 }
 GROUPS = tuple(dict.fromkeys(group for _, group in CONFIG_MODELS))
 # The kept logins' own notification choices on their contact details (the
@@ -322,12 +334,96 @@ def _user_fields(model):
     ]
 
 
-def _rows(model, kept_users: set[int], exported: dict[str, set]) -> list:
+def _key_changes() -> tuple[set[int], int]:
+    """The saved key changes in effect (their ids), and how many were still
+    waiting (board approval or a notice period): those are not kept and must
+    be proposed again to the new data's board. Read from the records alone,
+    never opening a value (core.credentials._load's rules)."""
+    from django.utils import timezone
+
+    from core import credentials
+    from core.models import CredentialChange, CredentialDecision, SoloApproval
+
+    now = timezone.now()
+    changes = list(CredentialChange.objects.order_by("requested_at", "id"))
+    decisions: dict[int, list] = {}
+    for d in CredentialDecision.objects.order_by("at", "id"):
+        decisions.setdefault(d.change_id, []).append(d)
+    alone = frozenset(
+        SoloApproval.objects.filter(target_type="core.credentialchange").values_list(
+            "target_id", flat=True
+        )
+    )
+    newest = {c.service: c.pk for c in changes}
+    applied, waiting = set(), 0
+    for c in changes:
+        state = credentials._evaluate(c, decisions.get(c.pk, []), now, alone).state
+        if state == credentials.ACTIVE:
+            applied.add(c.pk)
+        elif state == credentials.WAITING or (
+            state == credentials.PENDING and newest[c.service] == c.pk
+        ):
+            waiting += 1
+    return applied, waiting
+
+
+def _delayed_actions() -> tuple[set[int], int]:
+    """Configuration delayed actions that took effect (their ids), and how
+    many were still open: open ones are not kept (proposed again)."""
+    from core.models import DelayedAction, DelayedActionEvent
+
+    actions = set(
+        DelayedAction.objects.filter(kind__in=CONFIG_DELAYED_KINDS).values_list("pk", flat=True)
+    )
+    ended = dict(
+        DelayedActionEvent.objects.filter(
+            action_id__in=actions, kind__in=["applied", "cancelled", "failed"]
+        ).values_list("action_id", "kind")
+    )
+    applied = {pk for pk, kind in ended.items() if kind == "applied"}
+    return applied, len(actions - set(ended))
+
+
+def _is_demo_name(name: str) -> bool:
+    from community import demo
+
+    return (name or "").rstrip().endswith(demo.DEMO_SUFFIX)
+
+
+def _rows(model, kept_users: set[int], exported: dict[str, set], keep: dict) -> list:
     """The rows of ``model`` that are kept (most: all of them)."""
     label = model._meta.label
     qs = model._base_manager.order_by("pk")
-    if label == "core.DelayedAction":
-        qs = qs.filter(kind__in=CONFIG_DELAYED_KINDS)
+    if label == "core.CredentialChange":
+        qs = qs.filter(pk__in=keep["key_changes"])
+    elif label in ("core.CredentialValue", "core.CredentialDecision"):
+        qs = qs.filter(change_id__in=exported["core.CredentialChange"])
+    elif label == "core.CredentialReseal":
+        qs = qs.filter(value_id__in=exported["core.CredentialValue"])
+    elif label == "core.DelayedAction":
+        qs = qs.filter(pk__in=keep["actions"])
+    elif label == "ledger.FeedConnection":
+        # A demo dataset's connection never reads a bank and is never kept.
+        qs = qs.filter(demo=False)
+    elif label == "ledger.SimpleFINAccount":
+        qs = qs.filter(feed_id__in=exported["ledger.FeedConnection"])
+    elif label == "ledger.BankConnection":
+        rows = [
+            r
+            for r in qs.select_related("feed")
+            if not _is_demo_name(r.display_name) and not (r.feed and r.feed.demo)
+        ]
+        return rows
+    elif label in ("ledger.BankAccountSetup", "ledger.StatementMapping"):
+        qs = qs.filter(connection_id__in=exported["ledger.BankConnection"])
+    elif label == "ledger.CodingRule":
+        rows = [
+            r
+            for r in qs
+            if not _is_demo_name(r.name)
+            and (r.connection_id is None or r.connection_id in exported["ledger.BankConnection"])
+        ]
+        return rows
     elif label == "core.DelayedActionEvent":
         qs = qs.filter(action_id__in=exported["core.DelayedAction"])
     elif label == "core.SoloApproval":
@@ -362,8 +458,11 @@ def export_data() -> dict:
         exported: dict[str, set] = {}
         tables = []
         referenced: set[int] = set()
+        key_changes, waiting_keys = _key_changes()
+        actions, waiting_actions = _delayed_actions()
+        keep = {"key_changes": key_changes, "actions": actions}
         for model, group in _models():
-            rows = _rows(model, kept_users, exported)
+            rows = _rows(model, kept_users, exported, keep)
             exported[model._meta.label] = {r.pk for r in rows}
             for row in rows:
                 for f in _user_fields(model):
@@ -389,6 +488,8 @@ def export_data() -> dict:
         "former_logins": sorted(referenced - kept_users),
         "tables": tables,
         "preferences": preferences,
+        # Counts only: what was waiting and is not kept (proposed again).
+        "not_kept": {"waiting_key_changes": waiting_keys, "waiting_actions": waiting_actions},
     }
 
 
@@ -440,6 +541,7 @@ def import_data(data: dict) -> dict:
     if User.objects.filter(pk__in=former).exists():
         raise KeepConfigError("Refusing: a login with a former login's id already exists.")
     by_label = {t["model"]: t for t in data["tables"]}
+    not_kept = data.get("not_kept") or {}
     rows = 0
     groups = []
     with transaction.atomic(), system_access("keep_config import"):
@@ -488,14 +590,27 @@ def import_data(data: dict) -> dict:
             "system.config_kept",
             actor=None,
             channel=Channel.CLI,
-            metadata={"groups": ",".join(groups), "rows": rows, "former_logins": len(former)},
+            metadata={
+                "groups": ",".join(groups),
+                "rows": rows,
+                "former_logins": len(former),
+                "waiting_key_changes": int(not_kept.get("waiting_key_changes") or 0),
+                "waiting_actions": int(not_kept.get("waiting_actions") or 0),
+            },
         )
     from core import credentials
 
     credentials.forget()
-    return {"rows": rows, "groups": groups, "former_logins": len(former)}
+    return {
+        "rows": rows,
+        "groups": groups,
+        "former_logins": len(former),
+        "waiting_key_changes": int(not_kept.get("waiting_key_changes") or 0),
+    }
 
 
 def summary(result: dict) -> str:
     groups = ", ".join(g.replace("_", " ") for g in result["groups"]) or "nothing"
-    return f"Kept the configuration ({groups})."
+    waiting = result.get("waiting_key_changes") or 0
+    dropped = f" {waiting} waiting key change(s) not kept." if waiting else ""
+    return f"Kept the configuration ({groups}).{dropped}"

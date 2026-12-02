@@ -30,16 +30,7 @@ from core.models import DemoSeed, HostTask, UpdateStatus
 pytestmark = pytest.mark.django_db
 
 URL = "/ops/demo-data/"
-CONFIRM = (
-    "Replaced by fictional data: homes, people, owner accounts and payments, the books' "
-    "entries and opening balances, requests, ARC, violations, votes, meetings, documents "
-    "and files, and the activity log. Kept: real logins (yours and other non-demo logins), "
-    "the keys saved on Keys and connections, the Testers list, community and letter "
-    "settings, governing rules, optional features, the security level and setup mode, the "
-    "books' structure (chart of accounts, bank accounts and their funds, categories and "
-    "coding rules) and the server settings (backup schedule, file storage). A backup is "
-    "taken first. It takes about 10\u201320 minutes; the portal is unavailable meanwhile."
-)
+CONFIRM = host_tasks.RESEED_CONFIRM_TEXT
 
 
 @pytest.fixture
@@ -142,7 +133,7 @@ def test_page_lists_datasets_with_descriptions_and_the_confirmation(client, admi
     terms = page.split('id="reseed-terms"', 1)[1].split("</div></div>", 1)[0]
     assert "<strong>Reset:</strong> homes, people, owner accounts and payments" in terms
     assert "<strong>Kept:</strong> real logins" in terms
-    assert "the keys saved on Keys and connections, the Testers list" in terms
+    assert "the keys in use on Keys and connections, the Testers list" in terms
     assert "about 10\u201320 minutes; the portal is unavailable meanwhile" in terms
 
 
@@ -152,6 +143,11 @@ def test_server_tasks_describe_the_reseed_kept_and_reset():
     assert "About 10\u201320 minutes; the portal is unavailable meanwhile" in spec.description
     assert spec.confirm == host_tasks.RESEED_CONFIRM_TEXT
     assert "about a minute" not in host_tasks.RESEED_CONFIRM_TEXT
+    text = host_tasks.RESEED_CONFIRM_TEXT
+    assert "the demo sets its own monthly charge" in text
+    assert "Key changes and other changes still waiting for the board are dropped" in text
+    assert "must be linked again on Bank connections" in text
+    assert "with their sign-in holds" in text
 
 
 def test_reseed_needs_the_word_and_re_renders_the_form(client, admin, poc):

@@ -52,10 +52,12 @@ def seed(today: datetime.date | None = None) -> dict:
         # (D123); the reserve account by statement files.
         from ledger.bankfeeds.models import BankFeedFetch, FeedConnection, SimpleFINAccount
 
+        # Its own connection, marked demo: it never reads a bank, and a
+        # SimpleFIN key the reseed kept is never attached to it (D-RESEED).
         demo_feed, _ = FeedConnection.objects.get_or_create(
-            credential="simplefin",
+            credential="demo",
             removed_at=None,
-            defaults={"name": "SimpleFIN (demo)", "provider": "simplefin"},
+            defaults={"name": "SimpleFIN (demo)", "provider": "simplefin", "demo": True},
         )
         SimpleFINAccount.objects.get_or_create(
             feed=demo_feed,
@@ -102,7 +104,7 @@ def seed(today: datetime.date | None = None) -> dict:
             if key not in cats:  # a category the board switched off (D-RESEED)
                 continue
             coding.save_rule(
-                name=text.title(),
+                name=f"{text.title()} (demo)",
                 contains=text,
                 sign=sign,
                 category=cats[key],
