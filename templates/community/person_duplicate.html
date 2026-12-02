@@ -8,6 +8,8 @@
   <section class="card">
     <div class="alert warning" role="alert">{% icon "alert" %}<span>{% if matches|length == 1 %}Someone{% else %}{{ matches|length }} people{% endif %} with the same {% if data.email %}email or {% endif %}name {% if matches|length == 1 %}is{% else %}are{% endif %} already in the portal. Open the existing record instead of adding {{ data.display_name }} again, unless this is a different person.</span></div>
     <ul class="list" data-testid="duplicate-matches">{% for p in matches %}<li><div class="grow"><a class="title" href="{% url 'person_detail' p.pk %}">{{ p.display_name }}</a>{% if p.email %}<div class="small muted">{{ p.email }}</div>{% endif %}</div><a class="btn small secondary" href="{% url 'person_detail' p.pk %}">Open</a></li>{% endfor %}</ul>
+    {% if merge_pairs %}<div class="alert info" data-testid="duplicate-merge">{% icon "users" %}<span>The records found look like the same person recorded more than once. Merge them first, then open the kept record instead of adding another.</span></div>
+    <ul class="list">{% for dup, keeper in merge_pairs %}<li><div class="grow">{{ dup.display_name }}{% if dup.email %} · {{ dup.email }}{% endif %} → {{ keeper.display_name }}</div><a class="btn small secondary" href="{% url 'person_merge_confirm' dup.pk %}?into={{ keeper.pk }}" data-testid="merge-into-existing">Merge into the existing record</a></li>{% endfor %}</ul>{% endif %}
     <form method="post" action="{% url 'people' %}" class="form-actions">{% csrf_token %}
       <input type="hidden" name="display_name" value="{{ data.display_name }}">
       <input type="hidden" name="email" value="{{ data.email }}">

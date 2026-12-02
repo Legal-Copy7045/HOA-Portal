@@ -2333,3 +2333,17 @@ Choices made in building it: a confirm window above the preset but below a windo
 
 **Trade-off.** A property just outside the community can no longer be put on the list; the board can still contact such a neighbor directly and note it on the request's thread.
 
+## D-MERGE. Merge duplicate people (owner, 2026-12-02)
+
+**Owner's decision:** "if there's no login or history, merge immediately (likely created a dupe by accident). If it's got history, then second board member." Follows the duplicate-person warning on Add a person (0.61.0).
+
+**History, concretely.** A record has history when any table refers to it (every model with a foreign key or many-to-many to Person, found at run time, so a new table counts by default), apart from its contact details (emails, phones, mailing address); when a paper mailing named it; or when the audit log has an event about it other than adding it and editing its contact details. A login of any kind (even a locked one) also means a second board member.
+
+**Rules.** Board only (`person.merge`), a fresh passkey or app check (D168: it moves seats, roles and ownerships, like granting them), never on a record the board member is or shares a home with (D65). At once only without a login and without history; otherwise a different board member approves at every security level (a code floor in `ALWAYS_TWO`), and one board member alone only in initial setup mode (D112). Two records that both have an active sign-in are refused (merging two accounts was not asked for; the sysadmin locks one first), and the record with the sign-in is always the one kept, so everything recorded against a login stays with that login.
+
+**What moves and what stays.** Open ownerships keep their deed start on the keeper (so the keeper's era and own-matter checks stay right); seats, offices, roles, committee memberships and account memberships are ended on the duplicate and opened on the keeper from the merge date as new records citing the merge; waiting account change requests follow; contact details copy only where the keeper has none (the keeper wins), and an email address never goes onto a record with a sign-in, so a merge cannot add an address that receives that login's security notices. Ledger, votes, signatures, letters, decided requests and the audit stay on the duplicate, which is marked merged (`Person.merged_into`), hidden from lists and pickers, and readable from the keeper's "Also recorded as".
+
+**Undo.** Each merge is an append-only `PersonMerge` listing what moved by ids; the undo, by the merge's own rule, moves back exactly what the keeper still holds from it, by new records (an ownership sold since stays sold).
+
+**Trade-off.** A former ownership that stayed on the duplicate is not part of the keeper's era for own-matter checks; it is history on a record that has a second board member's approval behind it.
+

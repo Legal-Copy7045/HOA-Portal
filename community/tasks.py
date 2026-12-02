@@ -27,6 +27,10 @@ NOTICES = {
     "A board member (not the owner) can approve or decline it from My items.",
     "owner_name_changed": "An owner's name was changed on the association's records (the "
     "old name is kept in the name history). Open the person's page under People to see it.",
+    "person_merge_proposed": "A board member proposed merging two records of the same person "
+    "(or undoing a merge). A different board member approves or declines it from My items.",
+    "person_merged": "Two records of the same person were merged (or a merge was undone) in "
+    "the portal. Open People to see it; a merge can be undone from the merged record.",
     "mfa_reset_code_locked": "A sign-in reset code was locked after too many wrong entries. "
     "Someone other than the owner may have been trying it. Contact the owner directly; "
     "start a new reset once you are sure who you are speaking to.",
@@ -86,6 +90,11 @@ NEXT = {
         "my_items",
         "a board member who is not the owner approves or declines it from My items.",
     ),
+    "person_merge_proposed": (
+        "my_items",
+        "if you did not propose it, approve or decline it from My items.",
+    ),
+    "person_merged": ("people", "nothing, if you expected it."),
     "mfa_reset_code_locked": (
         "approvals",
         "contact the owner directly before starting a new reset.",
@@ -119,6 +128,8 @@ SUBJECTS = {
     "account_change_requested": "Account change waiting for approval",
     "mfa_reset_code_locked": "Sign-in reset code locked",
     "owner_name_changed": "An owner's name was changed",
+    "person_merge_proposed": "Merge of two people records waiting for approval",
+    "person_merged": "Two people records merged",
 }
 
 

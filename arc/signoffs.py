@@ -401,7 +401,8 @@ def send_signoffs(req: ArcRequest, *, actor, request=None, only=None) -> dict:
     review page. The page needs sign-in: there is no anonymous access to any
     part of the portal (owner's rule, D24). Neighbors without a login (and any
     outside address asked before that option was removed, D-ARC-OUTSIDE)
-    use the printed form. Emails carry only the link and the project's address, never the plans or anyone's details.
+    use the printed form. Emails carry only the link and the project's
+    address, never the plans or anyone's details.
 
     A home whose owners have no login is still asked (on the printed form):
     it is marked asked, so its deadline, paper reminders and, once an owner

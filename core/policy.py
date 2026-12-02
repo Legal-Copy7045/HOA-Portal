@@ -62,6 +62,8 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "system.view_status": frozenset({SYSADMIN}),
     # Community register and definition
     "person.manage": frozenset({BOARD}),
+    # Merge a duplicate person record into another, and undo it (D-MERGE).
+    "person.merge": frozenset({BOARD}),
     "ownership.manage": frozenset({BOARD}),
     "seat.manage": frozenset({BOARD}),
     "office.manage": frozenset({BOARD}),

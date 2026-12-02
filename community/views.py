@@ -327,7 +327,11 @@ def people(request):
                     return render(
                         request,
                         "community/person_duplicate.html",
-                        {"matches": matches, "data": form.cleaned_data},
+                        {
+                            "matches": matches,
+                            "data": form.cleaned_data,
+                            "merge_pairs": _merge_pairs(request.user, matches),
+                        },
                     )
             try:
                 person = services.record_person(
@@ -337,7 +341,12 @@ def people(request):
                 return _failed(request, exc, reverse("people"))
             return _done(request, "Person added.", reverse("person_detail", args=[person.pk]))
         return _invalid(request, form, reverse("people"))
-    people_ = Person.objects.for_user(request.user).select_related("user")
+    # A record merged into another is hidden from the list (D-MERGE).
+    people_ = (
+        Person.objects.for_user(request.user)
+        .filter(merged_into__isnull=True)
+        .select_related("user")
+    )
     total = people_.count()
     # Find a person without scrolling every row (WT-037): name, email or the
     # address of a home they own now. Never logged or audited, like portal search.
@@ -404,6 +413,16 @@ def people(request):
     return render(request, "community/people.html", context)
 
 
+def _merge_pairs(user, matches) -> list[tuple]:
+    """D-MERGE: when the records already found are themselves duplicates of
+    each other, offer to merge each into one kept record (the one with a
+    sign-in, else the oldest)."""
+    if len(matches) < 2 or not policy.can(user, "person.merge"):
+        return []
+    keeper = min(matches, key=lambda p: (p.user_id is None, p.pk))
+    return [(p, keeper) for p in matches if p.pk != keeper.pk and not p.user_id]
+
+
 @login_required
 def person_detail(request, pk):
     policy.require(request.user, "person.manage")
@@ -415,6 +434,11 @@ def person_detail(request, pk):
 
     person = _scoped(Person, request, pk)
     user = request.user
+    if person.merged_into_id:
+        # D-MERGE: a merged record's page is the kept record's; its own
+        # records stay readable from "Also recorded as".
+        messages.info(request, f"{person.display_name} is merged into this record.")
+        return redirect("person_detail", pk=person.merged_into_id)
     has_mfa = bool(person.user_id and has_strong_authenticator(person.user))
     setup_again = None
     if person.user_id and not has_mfa and policy.can(user, "invite.send"):
@@ -455,6 +479,11 @@ def person_detail(request, pk):
             "bouncing": _bouncing(person),
             "mailing_form": _board_mailing_form(person),
             "tester": _tester_card(user, person),
+            # D-MERGE: records merged into this one, and the merge action.
+            "also_recorded": Person.objects.for_user(user)
+            .filter(merged_into=person)
+            .order_by("display_name"),
+            "can_merge": policy.can(user, "person.merge"),
         },
     )
 

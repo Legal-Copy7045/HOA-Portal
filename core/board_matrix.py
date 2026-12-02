@@ -116,6 +116,7 @@ SHARED_SECOND = frozenset(
         "capital_project.approve",
         "insurance.decide",
         "vendor.onboarding_approve",
+        "person.merge",
     }
 )
 

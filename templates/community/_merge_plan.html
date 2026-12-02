@@ -1,0 +1,14 @@
+{# D-MERGE: what a merge moves and what stays; both records' contact details side by side. #}
+<section class="card" data-testid="merge-plan">
+  <h2>What moves to {{ plan.keeper.display_name }}</h2>
+  {% if plan.moves %}<ul data-testid="merge-moves">{% for m in plan.moves %}<li>{{ m }}</li>{% endfor %}</ul>{% else %}<p class="small muted">No homes, roles or requests to move.</p>{% endif %}
+  <h3>Contact details</h3>
+  <p class="small muted">The kept record's details win. A detail moves only where the kept record has none{% if plan.keeper.user_id %}; email addresses never move onto a record with a sign-in{% endif %}.</p>
+  <div class="table-wrap"><table data-testid="merge-contacts"><thead><tr><th>Detail</th><th>Kept: {{ plan.keeper.display_name }}</th><th>Merged: {{ plan.dup.display_name }}</th><th>Result</th></tr></thead><tbody>
+    {% for what, keep, dup, copied in plan.contacts %}<tr><td>{{ what }}</td><td>{{ keep|default:"—" }}</td><td>{{ dup|default:"—" }}</td><td>{% if copied %}Copied to the kept record{% elif dup %}Stays on the merged record{% else %}—{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>
+  <h2>What stays on {{ plan.dup.display_name }}</h2>
+  <ul>{% for s in plan.stays %}<li>{{ s }}</li>{% endfor %}</ul>
+  <p class="small muted">The merged record is hidden from lists and pickers; its page opens the kept record, which shows "Also recorded as" with a link to this history.</p>
+  {% if plan.history %}<p class="small" data-testid="merge-history">History on {{ plan.dup.display_name }}: {% for what, n in plan.history %}{{ n }} {{ what }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
+</section>

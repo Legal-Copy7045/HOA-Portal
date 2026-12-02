@@ -1,0 +1,18 @@
+# Merge duplicate people (D-MERGE, owner 2026-12-02) and the removal of
+# "Ask someone outside the community" from ARC acknowledgments (D-ARC-OUTSIDE).
+# `match` runs over "<stage>:<check>".
+- feature: "A duplicate person with no login and no history merges at once by one board member with a fresh check; only contact details move, the keeper's win, an email never goes onto a record with a sign-in; audited with ids only"
+  since: "0.64.0"
+  match: ["^unit:community/tests/test_person_merge.py::test_(a_new_record_has_no_history|no_login_and_no_history_merges_at_once|the_keeper_without_a_login|a_merge_needs_a_fresh_check|history_refuses_the_at_once_path)"]
+- feature: "History (any row referring to the person but contact details, a paper mailing naming it, an audit event about it) or a login needs a second board member: the proposer cannot approve, a party or a co-owner is refused, ownerships keep their deed start, seats end as merged and open on the keeper citing the merge; two records with sign-ins are refused and the login is always kept"
+  since: "0.64.0"
+  match: ["^unit:community/tests/test_person_merge.py::test_(ownerships_name_changes|a_record_with_a_login|history_needs_a_second|seats_move_as_new|a_party_cannot|both_logins_are_refused|the_manager_and_owners)"]
+- feature: "Append-only history stays on the merged record; every merge is an append-only record; an undo follows the merge's rule and moves back exactly what moved by new records; setup mode lets one board member approve alone, never on their own record"
+  since: "0.64.0"
+  match: ["^unit:community/tests/test_person_merge.py::test_(append_only_history_stays|undo_is_exact|an_at_once_merge_is_undone|setup_mode_lets)"]
+- feature: "Merge pages: Merge with another record on a person's page, the confirm page lists what moves and what stays and says at once or second board member, the merged record opens the keeper's page with Also recorded as, hidden from People, the second board member's My items, the duplicate warning's Merge into the existing record, owners refused everywhere"
+  since: "0.64.0"
+  match: ["^unit:community/tests/test_person_merge.py::test_(the_pages_merge|the_confirm_page_says|the_duplicate_warning_offers|owners_reach_none)", "^unit:core/tests/test_url_matrix.py::test_.*\\[person_(merge|merge_confirm|merged|merge_proposal|merge_decide|unmerge)\\]"]
+- feature: "ARC acknowledgments no longer offer Ask someone outside the community: no form, the old POST refused with nothing created, outside addresses asked earlier still show, count and print"
+  since: "0.64.0"
+  match: ["^unit:arc/tests/test_signoff_outside_removed.py::", "^unit:arc/tests/test_signoffs.py::test_neighbors_are_preselected_on_every_request"]
