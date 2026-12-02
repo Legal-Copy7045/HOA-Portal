@@ -433,7 +433,10 @@ def _bank_review(sc):
             return SKIP
         done = 0
         for row in matching.suggestions(lines):
-            line, cands = row["line"], row["candidates"]
+            line = row["line"]
+            # A person does not take a line for a vendor check whose number it
+            # does not carry (a reserve transfer of the check's amount, 0.62.x).
+            cands = [c for c in row["candidates"] if matching.carries_reference(line, c)]
             if not cands:
                 continue
             pick = None

@@ -387,7 +387,17 @@ def auto_match() -> int:
     lines = [line for line in unhandled_lines() if True]
     if not lines:
         return 0
-    found = matching.suggestions(lines)
+    # A vendor check counts only for lines carrying its number (never the
+    # amount alone: a transfer of the same amount is not the check).
+    found = [
+        {
+            **row,
+            "candidates": [
+                c for c in row["candidates"] if matching.carries_reference(row["line"], c)
+            ],
+        }
+        for row in matching.suggestions(lines)
+    ]
     fits: Counter = Counter()
     for row in found:
         for c in row["candidates"]:

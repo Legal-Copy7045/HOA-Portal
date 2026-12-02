@@ -18,6 +18,15 @@ Security
   timeline told) when the key in the database is a different one. The web server can no longer
   change that key in the database at all (0.61.0 review EXP-001; it was on the backlog).
 
+Fixed
+- Bank matching: the nightly automatic match no longer takes a vendor check for a bank line on
+  the amount alone. A check is matched only to a line that carries its check number (a person can
+  still match it by hand). Before, a transfer between the association's own accounts for the same
+  amount as a check written days later could be booked as that check, leaving the transfer half
+  recorded (found by the 18-month simulation).
+- Stripe sync no longer retries payments it already copied (log noise only; nothing was counted
+  twice).
+
 Changed
 - Menus: a page has one place in the menu. Vendors is under Property and vendors only, no longer
   also a card on the Finance overview.
