@@ -16,7 +16,7 @@
   since: "0.63"
   docs: docs/decisions.md
   match: ["^unit:core/tests/test_dashboard_plain.py::test_waiting_on_others"]
-- feature: "Homeowner home: the balance first in plain words with Pay now (never for a view-only contact), at most one thing for you, five large task buttons filtered by role and feature toggles, then Coming up and Latest news, no contact line, read-only card kept for former owners, phone and desktop words and 52 px targets"
+- feature: "Homeowner home: the balance first, always as an amount (never paid up), with Pay now (never for a view-only contact), at most one thing for you, five large task buttons filtered by role and feature toggles, then Coming up and Latest news, no contact line, read-only card kept for former owners, phone and desktop words and 52 px targets"
   since: "0.63"
   docs: docs/decisions.md
   match: ["^unit:core/tests/test_dashboard_plain.py::test_owner_", "^unit:core/tests/test_dashboard_plain.py::test_no_pay_now", "^unit:core/tests/test_dashboard_plain.py::test_a_tenant", "^unit:core/tests/test_dashboard_plain.py::test_feature_toggles", "^unit:core/tests/test_dashboard_plain.py::test_a_switched_off_page", "^unit:core/tests/test_dashboard_plain.py::test_no_contact_line", "^unit:core/tests/test_dashboard_plain.py::test_coming_up_and_latest_news", "^unit:core/tests/test_dashboard_plain.py::test_former_owner", "^unit:core/tests/test_dashboard_plain.py::test_phone_and_desktop", "^manual:first-time homeowner five tasks"]

@@ -358,7 +358,8 @@ def test_owner_home_reads_balance_then_one_thing_then_five_tasks(client, owner, 
     banner = _part(html, "owner-banner")
     assert "Vote on the 2027 budget" in banner and "Voting closes " in banner
     assert "It takes about 2 minutes." in banner and ">Vote now</a>" in banner
-    assert "You are all paid up" in _part(html, "owner-balance")
+    balance = _part(html, "owner-balance")
+    assert "$0.00: nothing due." in balance and "paid up" not in html
     tasks = _part(html, "owner-tasks")
     for key in ("balance", "arc", "decisions", "contact", "help"):
         assert f'data-testid="owner-task-{key}"' in tasks
@@ -380,15 +381,28 @@ def test_owner_who_owes_reads_you_owe_with_the_due_date_and_pay_now(client, owne
     homes = [{"lot": lot, "balance": 4600, "next": None, "pay_now": "/pay/now/", "pay_ahead": ""}]
     due = _today() + datetime.timedelta(days=5)
     rows = zones.owner_balances(owner, homes, [_owe(lot_label=lot.label)], today=_today())
-    assert rows[0]["headline"] == "You owe $46.00"
-    assert rows[0]["line"].startswith(f"Due {due:%B} {due.day}")
+    assert rows[0]["headline"] == "You owe $46.00."
+    assert rows[0]["line"].startswith(f"It is due {due:%B} {due.day}")
     assert rows[0]["pay_url"] == "/pay/now/" and rows[0]["pay_label"] == "Pay now"
     late = zones.owner_balances(owner, homes, [_owe(lot_label=lot.label, days=-3)], today=_today())
     assert late[0]["line"].startswith("It was due ")
     paid = zones.owner_balances(
         owner, [{**homes[0], "balance": 0, "pay_now": ""}], [], today=_today()
     )
-    assert paid[0]["headline"] == "You are all paid up" and paid[0]["pay_url"] == ""
+    # Always an amount, never "paid up" (owner, 2026-12-02).
+    assert paid[0]["headline"] == "$0.00: nothing due." and paid[0]["pay_url"] == ""
+    credit = zones.owner_balances(owner, [{**homes[0], "balance": -4000}], [], today=_today())
+    assert credit[0]["headline"] == "$40.00 credit"
+    from types import SimpleNamespace
+
+    jan = datetime.date(_today().year + 1, 1, 1)
+    nxt = SimpleNamespace(amount_cents=18500, due_on=jan)
+    with_next = zones.owner_balances(
+        owner, [{**homes[0], "balance": 0, "next": nxt}], [], today=_today()
+    )
+    assert with_next[0]["line"].startswith("Your next payment is $185.00 on January 1")
+    for row in (*paid, *credit, *with_next, *rows, *late):
+        assert "paid up" not in f"{row['headline']} {row['line']}".lower()
 
 
 def test_no_pay_now_for_a_view_only_contact_and_pay_for_an_authorized_one(client, monkeypatch):

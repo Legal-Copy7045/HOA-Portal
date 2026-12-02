@@ -1062,10 +1062,12 @@ def _long_date(day: datetime.date, today: datetime.date) -> str:
 
 
 def owner_balances(user, homes, items, *, today: datetime.date | None = None) -> list[dict]:
-    """The homeowner's balance in plain words, first on the page: "You are
-    all paid up" or "You owe $X. Due <date>", with Pay now only for someone
-    who may pay online (never a view-only contact) and only while online
-    payments are on. ``homes`` are ``your_homes`` (scoped)."""
+    """The homeowner's balance in plain words, first on the page, always as
+    an amount (owner, 2026-12-02: never "paid up"): "$0.00: nothing due.",
+    "$40.00 credit" or "You owe $X. It was due <date>.", then "Your next
+    payment is $185.00 on January 1.". Pay now only for someone who may pay
+    online (never a view-only contact) and only while online payments are on.
+    ``homes`` are ``your_homes`` (scoped)."""
     from core.money import format_cents
 
     today = today or timezone.localdate()
@@ -1075,39 +1077,35 @@ def owner_balances(user, homes, items, *, today: datetime.date | None = None) ->
         lot, balance = h["lot"], h["balance"]
         due = next((i for i in owe if lot.label in i.title), None)
         nxt = h.get("next")
+        line = ""
         if balance > 0:
-            headline = f"You owe {format_cents(balance)}"
+            headline = f"You owe {format_cents(balance)}."
             when = due.due if due and due.due else None
             if when and when < today:
                 line = f"It was due {_long_date(when, today)}."
             elif when:
-                line = f"Due {_long_date(when, today)}."
-            else:
-                line = "Due now."
-            tone, url, label = "warning", h.get("pay_now"), "Pay now"
+                line = f"It is due {_long_date(when, today)}."
+            tone, url = "warning", h.get("pay_now")
         else:
-            headline = "You are all paid up"
-            line = (
-                f"You have a credit of {format_cents(-balance)}."
+            headline = (
+                f"{format_cents(-balance)} credit"
                 if balance < 0
-                else f"You owe {format_cents(0)}."
+                else f"{format_cents(0)}: nothing due."
             )
-            if nxt is not None:
-                line += (
-                    f" Your next payment is {format_cents(nxt.amount_cents)},"
-                    f" due {_long_date(nxt.due_on, today)}."
-                )
-            tone, url, label = "success", h.get("pay_ahead"), "Pay now"
+            tone, url = "success", h.get("pay_ahead")
+        if nxt is not None:
+            line += (" " if line else "") + (
+                f"Your next payment is {format_cents(nxt.amount_cents)}"
+                f" on {_long_date(nxt.due_on, today)}."
+            )
         out.append(
             {
                 "lot": lot,
                 "headline": headline,
                 "line": line,
-                # A short phone line ("All paid up", "Next: $185.00 on Jan 1").
-                "short": "All paid up" if balance <= 0 else headline,
                 "tone": tone,
                 "pay_url": url or "",
-                "pay_label": label,
+                "pay_label": "Pay now",
                 "account_url": reverse("my_account"),
             }
         )

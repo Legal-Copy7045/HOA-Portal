@@ -5,7 +5,7 @@
 {% for b in h.balances %}
 <section class="card owner-balance tone-{{ b.tone }}" aria-label="Your balance{% if h.balances|length > 1 %}: {{ b.lot.label }}{% endif %}" data-testid="owner-balance">
   <span class="owner-balance-mark" aria-hidden="true">{% if b.tone == "success" %}{% icon "check" %}{% else %}{% icon "wallet" %}{% endif %}</span>
-  <div class="grow"><strong class="owner-balance-head" data-testid="owner-balance-head"><span class="hide-narrow">{{ b.headline }}</span><span class="show-narrow">{{ b.short }}</span></strong>{% if h.balances|length > 1 %}<span class="owner-balance-lot">{{ b.lot.label }}</span>{% endif %}<span class="owner-balance-line">{{ b.line }}</span></div>
+  <div class="grow"><strong class="owner-balance-head" data-testid="owner-balance-head">{{ b.headline }}</strong>{% if h.balances|length > 1 %}<span class="owner-balance-lot">{{ b.lot.label }}</span>{% endif %}{% if b.line %}<span class="owner-balance-line">{{ b.line }}</span>{% endif %}</div>
   {% if b.pay_url %}<a class="btn owner-big-btn" href="{{ b.pay_url }}" data-testid="owner-pay-now">{{ b.pay_label }}</a>{% else %}<a class="btn secondary owner-big-btn" href="{{ b.account_url }}" data-testid="owner-see-account">See my account</a>{% endif %}
 </section>
 {% endfor %}
