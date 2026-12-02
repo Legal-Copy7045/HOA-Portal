@@ -18,7 +18,7 @@ unless you find a new way to exploit them.
 | S | Host header attacks (poisoned emailed links) | Strict `ALLOWED_HOSTS` (no `*`); emailed links built from `PORTAL_BASE_URL`, which must be `https://` | `core/settings/production.py` | CLM-026 |
 | T | Cross-site request forgery | Django CSRF on every POST, `SameSite=Lax`, `Secure` and `HttpOnly` cookies | `core/settings/base.py` | CLM-026 |
 | T | Clickjacking, script injection | CSP without inline script or style and no third-party origin, `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff` | `core/settings/base.py` | CLM-026 |
-| I | Downgrade, cookie theft over HTTP | HSTS (a year in production, an hour on the POC), SSL redirect, secure cookies | `core/settings/production.py` | CLM-026 |
+| I | Downgrade, cookie theft over HTTP | HSTS (a year, on the POC too since 0.62.0), SSL redirect, secure cookies | `core/settings/production.py` | CLM-026 |
 | I | Reaching Postgres, the object store or other VM services directly | Web publishes no port with the tunnel overlay; cloudflared can reach only web; the VM takes no inbound connections | `docker-compose.tunnel.yml`, `infra/poc/provision-vm.sh` | CLM-035 |
 | D | Flooding through the tunnel | Cloudflare in front; request size limited before buffering | `core/uploads.py` | CLM-025 |
 
