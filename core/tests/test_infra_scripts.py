@@ -734,8 +734,6 @@ def test_the_test_site_gets_a_year_of_hsts(tmp_path):
     """Owner 2026-12-02: HSTS a year on the test site too. make-env.sh writes a
     year, and start-portal.sh raises an .env still on the old one-hour default
     (any other value is left as it is)."""
-    import subprocess
-
     root = Path(__file__).resolve().parents[2]
     assert "SECURE_HSTS_SECONDS=31536000\n" in (root / "infra/poc/make-env.sh").read_text()
     script = (root / "infra/poc/start-portal.sh").read_text()
