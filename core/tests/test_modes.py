@@ -476,7 +476,12 @@ def test_the_balance_shows_an_amount_never_paid_up(client, board):
     switch(client, "home")
     html = client.get(reverse("home")).content.decode()
     assert 'data-testid="home-balances"' in html
-    assert "$0.00" in html and "paid up" not in html
+    # Your home's balance row is an amount; the plain-language balance card
+    # (D-PLAIN, owner 2026-12-02, mockup approved) says "You are all paid up"
+    # and still states the amount owed, $0.00.
+    assert "<span>Balance</span>" in html and "$0.00" in html
+    card = html.split('data-testid="owner-balance"', 1)[1].split("</section>", 1)[0]
+    assert "You are all paid up" in card and "You owe $0.00." in card
 
 
 def test_the_zone_bands_use_the_modes_colours():

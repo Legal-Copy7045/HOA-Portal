@@ -210,10 +210,15 @@ def test_since_lines_count_what_changed_for_those_who_may_see_it(w):
     assert zones.since_lines(w["manager"], None) == []
 
 
-def test_since_panel_is_not_drawn_when_nothing_changed(client, w, monkeypatch):
+def test_since_panel_says_so_when_nothing_changed(client, w, monkeypatch):
+    # Plain-language dashboards (owner, 2026-12-02): New since is one of the
+    # three tiles, so its part is always drawn and says when nothing is new.
     _items(monkeypatch, [])
     html = _page(client, w["board"], mode="board")
-    assert 'data-testid="since-last-visit"' not in html
+    assert (
+        'data-testid="since-empty"' in html
+        and "<li>" not in html.split('data-testid="since-last-visit"')[1].split("</section>")[0]
+    )
 
 
 def test_since_panel_shows_changes_on_a_later_visit(client, w, monkeypatch):

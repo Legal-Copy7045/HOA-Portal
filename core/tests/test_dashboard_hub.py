@@ -97,10 +97,11 @@ def test_board_mode_reads_next_steps_this_week_money_in_that_order(client, board
     html = _page(client, board, mode="board")
     order = [html.index(f'data-testid="{t}"') for t in ("next-steps", "money-glance", "this-week")]
     assert order == sorted(order)
-    assert re.search(r"<h1><span class=\"hello-wide\">Good (morning|afternoon|evening), ", html)
+    # Plain-language dashboards (owner, 2026-12-02): welcomed by first name.
+    assert re.search(r"<h1>Welcome( back)?, ", html)
     steps = _card(html, "next-steps")
     # Overdue first, then due soon; five at most; each with its one button.
-    titles = re.findall(r'<strong class="step-title">([^<]+)</strong>', steps)
+    titles = re.findall(r'<h3 class="step-title">([^<]+)</h3>', steps)
     assert titles[:3] == ["Approve invoice GL-60", "Sign written consent", "Reply to request"]
     assert len(titles) == zones.WEEK_LIMIT
     assert "Overdue 2 days" in steps and "Due tomorrow" in steps
@@ -108,8 +109,9 @@ def test_board_mode_reads_next_steps_this_week_money_in_that_order(client, board
     assert ">Reply</a>" in steps and ">Sign</a>" in steps
     # "All N in My items" opens My items; N is the board side's count (6), not the home item.
     assert 'data-testid="next-steps-all"' in steps and "All 6 in My items" in steps
-    # One solid button: the most urgent step's (the approved dashboard, 2026-12-02).
-    assert steps.count("data-primary") == 1
+    # Each Needs you card has one solid button straight to its action
+    # (plain-language dashboards, owner 2026-12-02, superseding one per list).
+    assert steps.count("data-primary") == len(titles)
     assert _count(html, "next-steps-count") == 6
     # The rest is under a closed More, never above the hub.
     assert html.index('data-testid="this-week"') < html.index('data-testid="more-board"')
@@ -158,7 +160,8 @@ def test_empty_board_hub_says_all_caught_up_and_what_is_next(client, board, monk
     assert "You're all caught up" in _card(html, "next-steps")
     assert 'data-testid="next-steps-count"' not in html and "next-steps-all" not in html
     assert "Nothing is scheduled in the next 30 days." in _card(html, "this-week")
-    assert "Nothing needs you right now" in html
+    # Plain-language dashboards (owner, 2026-12-02): the Need you tile says so.
+    assert _count(html, "tile-needs-count") == 0 and "Nothing right now" in html
 
 
 def test_this_week_has_meetings_votes_closing_deadlines_and_arc_clocks(board):
@@ -248,7 +251,8 @@ def test_homeowner_hub_says_hello_with_the_home_and_what_to_do(client, owner, mo
     _items(monkeypatch, [changes, _owe()])
     html = _page(client, owner)
     assert "<h1>Hello, " in html
-    assert "153 Pretend Hollow Court · 2 things to do" in html
+    assert "Your home: 153 Pretend Hollow Court" in html
+    assert "(2 to do)" in html  # the More fold holds every item
     todo = _card(html, "what-you-need")
     assert todo.index("Pay $46.00") < todo.index("Your ARC request needs changes")
     assert "Past due since" in todo
@@ -342,13 +346,14 @@ def test_every_hub_count_equals_my_items_and_the_switch(client, board, monkeypat
     assert _count(html, "mode-count-home") == home_n
     assert _count(zone(html, "board"), "next-steps-count") == board_n
     assert _count(zone(html, "home"), "what-you-need-count") == home_n
-    head = html.split('data-testid="hub-head"')[1].split("</div>")[0]
-    assert f"{board_n + home_n} things need you" in head and "1 overdue" in head
+    # Plain-language dashboards (owner, 2026-12-02): the Need you tile.
+    assert _count(zone(html, "board"), "tile-needs-count") == board_n
+    assert _count(zone(html, "board"), "tile-needs-overdue") == 1
     html = _page(client, board, mode="board")
-    assert f"{board_n} things need you" in html.split('data-testid="hub-head"')[1]
+    assert _count(html, "tile-needs-count") == board_n
     assert _count(html, "next-steps-count") == board_n
     html = _page(client, board, mode="home")
-    assert f"{home_n} thing to do" in html
+    assert f"({home_n} to do)" in html
 
 
 # --- Phone layout ------------------------------------------------------------------------------
@@ -357,8 +362,8 @@ def test_every_hub_count_equals_my_items_and_the_switch(client, board, monkeypat
 def test_phone_heading_is_the_count_and_the_page_folds_per_the_mockup(client, board, monkeypatch):
     _items(monkeypatch, _board_items())
     html = _page(client, board, mode="board")
-    narrow = '<span class="hello-narrow" data-testid="hub-count-heading">'
-    assert f"{narrow}6 things need you</span>" in html
+    # Plain-language dashboards (owner, 2026-12-02): the count is the first tile.
+    assert _count(html, "tile-needs-count") == 6
     assert '<span class="show-narrow">Money</span>' in html
     phone = CSS.split("/* The guided work hub (0.57.0", 1)[1]
     phone = phone.split("@media (max-width: 640px) {", 1)[1].split("\n}\n", 1)[0]
