@@ -110,11 +110,11 @@ class EsignError(ValueError):
 
 
 def signing_method(request) -> str | None:
-    """The signature method a fresh second factor gives this request: a
+    """The fresh second factor this request has, as a signature method: a
     passkey, else an authenticator app (``core.fresh_mfa``), never a
     password, emailed code or recovery code; None when nothing is fresh.
-    Electronic signatures and the board's written consents (0.48.0,
-    ``governance.agenda.SIGNING_CHECK``) both sign with it."""
+    Since D168 it is recorded, never required (electronic signatures and
+    the board's written consents, ``governance.agenda.SIGNING_CHECK``)."""
     from core import fresh_mfa
 
     return METHOD_FOR_FACTOR.get(fresh_mfa.fresh_type(request) or "")
@@ -628,14 +628,21 @@ def sign(
     request=None,
 ) -> SignatureEvent:
     """Record the signer's own signature. ``factor``: the second factor this
-    session confirmed within the last few minutes (``fresh_mfa.fresh_type``);
-    without one nothing is signed."""
+    session confirmed within the window (``fresh_mfa.fresh_type``), recorded
+    as the method when there is one; otherwise the signed-in session is the
+    method (D168: no fresh check is asked to sign)."""
     _own_slot(slot, actor)
-    method = METHOD_FOR_FACTOR.get(factor or "")
-    if method is None:
-        raise EsignError(
-            "Confirm it's you with your passkey or authenticator app first (within 5 minutes)."
-        )
+    method = METHOD_FOR_FACTOR.get(factor or "", SignMethod.SESSION)
+    if method == SignMethod.SESSION and request is not None:
+        from accounts.new_methods import phone_session
+
+        # D164 (claims review 0.59.0, SEC-001): a phone code never signs.
+        if phone_session(request, actor):
+            raise EsignError(
+                "A phone code cannot be used to sign electronically. Sign in with a "
+                "passkey or an authenticator app (add one on My profile) and sign again, "
+                "or ask the board for a paper copy to sign."
+            )
     if not consent:
         raise EsignError("Tick that you have read the document and agree to sign electronically.")
     typed = " ".join((typed_name or "").split())[:150]

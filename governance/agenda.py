@@ -95,13 +95,12 @@ class AgendaError(ValueError):
     pass
 
 
-# The check a written-consent signature needs: the e-signature service's own
-# (0.48.0, documents.esign.signing_method): True when the signer has just
-# confirmed it is them with a passkey or an authenticator app
-# (core/fresh_mfa.py), the same check an electronic signature needs. A
-# written consent stays a signed vote on the motion (not a PDF envelope):
-# its unanimous or majority rule and deadline are the agenda's. The service
-# refuses a signature the caller did not confirm.
+# Whether a written-consent signature came with a fresh passkey or
+# authenticator check (documents.esign.signing_method, core/fresh_mfa.py).
+# Since D168 (owner, 2026-12-01) signing needs only the signed-in session
+# (sign-in itself is always strong); the vote records whether the check was
+# fresh. A written consent stays a signed vote on the motion (not a PDF
+# envelope): its unanimous or majority rule and deadline are the agenda's.
 def _fresh(request) -> bool:
     from documents import esign
 
@@ -1183,12 +1182,12 @@ def remove_from_meeting(item, *, actor, request=None):
 # --- Written consent ---------------------------------------------------------------------------
 
 
-def sign(decision, *, approve: bool, fresh: bool, note: str = "", actor, request=None):
-    """A serving board member approves or objects to a written consent,
-    after a fresh passkey or authenticator check (``fresh``)."""
+def sign(decision, *, approve: bool, fresh: bool = False, note: str = "", actor, request=None):
+    """A serving board member approves or objects to a written consent. No
+    fresh second-factor check is asked (D168); ``fresh`` records whether
+    the session had one."""
     require(actor, "agenda.decide")
-    if not fresh:
-        raise AgendaError("Confirm it's you with your passkey or authenticator app first.")
+    fresh = bool(fresh)
     me = _person(actor)
     item = decision.item
     with transaction.atomic():
@@ -1212,7 +1211,7 @@ def sign(decision, *, approve: bool, fresh: bool, note: str = "", actor, request
             choice=choice,
             how="signed",
             recorded_by=actor,
-            fresh_check=True,
+            fresh_check=fresh,
             note=(note or "").strip()[:500],
         )
         record_event(
@@ -1220,7 +1219,7 @@ def sign(decision, *, approve: bool, fresh: bool, note: str = "", actor, request
             actor=actor,
             request=request,
             target=item,
-            metadata={"decision_id": decision.pk, "choice": choice, "fresh": True},
+            metadata={"decision_id": decision.pk, "choice": choice, "fresh": fresh},
         )
         if item.state == AgendaState.SENT:
             _set_state(item, AgendaState.VOTING)
@@ -2443,8 +2442,14 @@ def _batch_consent(target_id, choice, note, actor, request) -> None:
     )
     if decision is None:
         raise AgendaError("This written consent no longer exists.")
-    # record_all checked the fresh confirmation once for the whole list.
-    sign(decision, approve=choice == "approve", fresh=True, note=note, actor=actor, request=request)
+    sign(
+        decision,
+        approve=choice == "approve",
+        fresh=SIGNING_CHECK(request) if request is not None else False,
+        note=note,
+        actor=actor,
+        request=request,
+    )
 
 
 def _register_batch() -> None:

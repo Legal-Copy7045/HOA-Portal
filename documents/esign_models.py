@@ -147,6 +147,10 @@ class EventKind(models.TextChoices):
 class SignMethod(models.TextChoices):
     PASSKEY = "passkey", "Passkey"
     AUTHENTICATOR = "authenticator", "Authenticator app"
+    # D168 (owner, 2026-12-01): signing needs only the signed-in session
+    # (sign-in itself is always strong); a fresh check, when there was one,
+    # is still recorded as the method above.
+    SESSION = "session", "Signed-in session (strong sign-in)"
 
 
 class SignatureEvent(AppendOnlyModel, SigningCapacityFields):

@@ -427,7 +427,7 @@ def test_election_ballot_cards_limit_and_confirmation(client, w, election):
     html = client.get(reverse("election_detail", args=[election.pk])).content.decode()
     assert 'data-max-choices="2"' in html and "data-confirm-ballot" in html
     assert 'class="choice"' in html and "<details><summary>Read " in html
-    assert "Casting asks for your password or passkey again" in html
+    assert "Casting asks for your password or passkey again" not in html  # D168
 
 
 def test_election_ballot_recorded_message(client, w, election):

@@ -36,7 +36,6 @@ from operations.tests.vendor_helpers import (
     enable,
     fill_and_submit,
     fresh_request,
-    make_fresh,
     pdf,
     send_open_link,
 )
@@ -563,11 +562,7 @@ def test_w9_view_is_board_only_and_audited_with_ids(w, client):
     response = client.get(reverse("vendor_onboarding_file", args=[rnd.pk, coi.pk]))
     assert response.status_code == 200  # the manager reads certificates
     client.force_login(w["b1"])
-    # Without a fresh passkey or authenticator check: asked for one first.
-    response = client.get(url)
-    assert response.status_code == 302 and "reauthenticate" in response["Location"]
-    assert not AuditEvent.objects.filter(action="vendor.w9_viewed").exists()
-    make_fresh(client)
+    # No fresh passkey or authenticator check is asked (D168).
     response = client.get(url)
     assert response.status_code == 200
     assert response.content == FAKE_W9

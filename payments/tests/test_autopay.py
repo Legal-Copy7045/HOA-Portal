@@ -166,13 +166,13 @@ def test_bank_enrolment_waits_for_verification_and_keeps_the_mandate(client, aw)
     assert autopay.state(setup.account_id).label == "STRIPE TEST BANK account ending 4242"
 
 
-def test_set_up_needs_a_fresh_password_check(client, aw):
+def test_set_up_needs_no_re_authentication(client, aw):
+    """D168 (owner, 2026-12-01) withdrew D46's password or passkey re-check."""
     client.force_login(aw["owner"])
     response = client.get(reverse("autopay", args=[aw["lot"].pk]))
-    assert response.status_code == 302 and "reauthenticate" in response["Location"]
+    assert "reauthenticate" not in response.get("Location", "")
     response = client.post(reverse("autopay_start", args=[aw["lot"].pk]), {"method": "card"})
-    assert response.status_code == 302 and "reauthenticate" in response["Location"]
-    assert not aw["fake"].posts()
+    assert "reauthenticate" not in response.get("Location", "")
 
 
 def test_a_tampered_return_is_refused(client, aw):

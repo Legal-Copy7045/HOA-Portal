@@ -47,8 +47,11 @@ def server_secret(request, kind):
     return _server_secret(request, spec)
 
 
-@fresh_mfa.required
 def _server_secret(request, spec):
+    # D168: the server's secrets ask for a fresh check from opening the
+    # page through the request; the extra tunnel connectors do not.
+    if spec.fresh and not fresh_mfa.is_fresh(request):
+        return fresh_mfa.ask(request)
     if request.method == "POST":
         try:
             task = browser_ops.request(
@@ -146,10 +149,13 @@ def host_task_detail(request, pk):
     )
 
 
-@fresh_mfa.required
 @sensitive_variables("value")
 def _decide_or_input(request, task, spec):
     action = request.POST.get("action", "")
+    # D168: only a task that needs it (secrets, the recovery kit, removing
+    # files, Ubuntu Pro) asks again; cancelling never does.
+    if action != "cancel" and spec.fresh and not fresh_mfa.is_fresh(request):
+        return fresh_mfa.ask(request)
     try:
         if action in ("approve", "reject", "cancel"):
             browser_ops.decide(request.user, task, action, request=request)
@@ -366,12 +372,15 @@ def file_store_page(request):
     return _file_store_page(request)
 
 
-@fresh_mfa.required
 def _file_store_page(request):
     if request.method == "POST":
         kind = request.POST.get("kind", "")
         if kind not in (Kind.FILES_TO_R2, Kind.FILES_TO_LOCAL, Kind.FILES_REMOVE_LOCAL):
             raise Http404
+        # D168: moving files is routine; removing the local copies (a
+        # deletion) asks for a fresh check.
+        if browser_ops.GUARDED[kind].fresh and not fresh_mfa.is_fresh(request):
+            return fresh_mfa.ask(request)
         try:
             task = browser_ops.request(
                 request.user,
@@ -412,12 +421,11 @@ def _file_store_page(request):
 @login_required
 def server_reboot(request):
     """Server tasks -> Restart the server (D136): now or tonight at the
-    nightly hour; sysadmins, a fresh second factor, RESTART typed."""
+    nightly hour; sysadmins, RESTART typed (no fresh check, D168)."""
     policy.require(request.user, "system.run_task")
     return _server_reboot(request)
 
 
-@fresh_mfa.required
 def _server_reboot(request):
     from core.views import next_update_window
 
@@ -529,14 +537,13 @@ def system_repair(request):
 @login_required
 def dr_test_page(request):
     """Server tasks -> Disaster recovery test: the quarterly test's schedule
-    and results, and Run one now (sysadmins, a fresh second factor, TEST
+    and results, and Run one now (sysadmins, no fresh check (D168), TEST
     typed). Owners, the manager, the auditor and the board get 403; the
     board sees the results on Server tasks and in its email."""
     policy.require(request.user, "system.run_task")
     return _dr_test_page(request)
 
 
-@fresh_mfa.required
 def _dr_test_page(request):
     from core import dr_test
     from core.models import DrTest
@@ -590,14 +597,13 @@ def _dr_check_rows(dr) -> list[dict]:
 @login_required
 def backup_now_page(request):
     """Server tasks -> Back up now: a backup straight away, the same as the
-    scheduled one (sysadmins, a fresh second factor, BACKUP typed). Owners,
+    scheduled one (sysadmins, no fresh check (D168), BACKUP typed). Owners,
     the manager, the auditor and the board get 403; the board sees the
     history on Server tasks."""
     policy.require(request.user, "system.run_task")
     return _backup_now_page(request)
 
 
-@fresh_mfa.required
 def _backup_now_page(request):
     from core import backup_now
 

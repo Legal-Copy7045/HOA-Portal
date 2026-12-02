@@ -2,10 +2,12 @@
 waits on a board member (``core/decisions.py``).
 
 Choose Approve, Object / Decline / Cancel (with a reason where the step
-takes one) or Skip for each batch item, see the summary, confirm it's you
-once (``core/fresh_mfa.py``: a passkey, else the authenticator app; the
-5-minute check when a sensitive kind is chosen), and each choice is
-recorded as its own decision through its own service. Sign-in resets keep
+takes one) or Skip for each batch item, see the summary and submit; each
+choice is recorded as its own decision through its own service. No fresh
+second-factor check for the list (D168); only when a sensitive kind is
+chosen (granting sysadmin or a board seat, lowering a security setting)
+is the person asked to confirm it's you (``core/fresh_mfa.py``: a passkey,
+else the authenticator app, within the security level's window). Sign-in resets keep
 their own button (a one-time code shown to that approver); key changes,
 shorter recovery waits and older written consents open their own page.
 ``?kind=`` filters to one kind or group (the old list pages send their
@@ -84,7 +86,6 @@ def _here(filter_key: str, review: bool = False) -> str:
 
 @login_required
 def decisions_page(request):
-    from governance import agenda
     from governance.agenda_views import _ask_to_confirm, confirm_with
 
     user = request.user
@@ -103,6 +104,7 @@ def decisions_page(request):
     recused = [r for r in decisions.recused(user) if kinds is None or r["kind"] in kinds]
     mine = decisions.own_proposals(user) if kinds is None or "mfa_reset" in kinds else []
     pending = pending_summary = None
+    pending_sensitive = False
     if request.method == "POST":
         action = request.POST.get("action", "")
         if action == "review":
@@ -125,16 +127,16 @@ def decisions_page(request):
                 messages.error(request, "Choose your decisions first.")
                 return redirect(_here(filter_key))
             chosen = [batch_decisions.Decision(*row) for row in stored]
-            sensitive = batch_decisions.needs_sensitive(chosen)
-            if not fresh_mfa.is_fresh(request, sensitive=sensitive):
+            # D168: only a list with a sensitive kind in it (granting
+            # sysadmin or a seat, lowering a security setting) asks again.
+            if batch_decisions.needs_sensitive(chosen) and not fresh_mfa.is_fresh(request):
                 return _ask_to_confirm(request, _here(filter_key, review=True))
             try:
                 outcomes = batch_decisions.record_all(
                     chosen,
-                    fresh=agenda.SIGNING_CHECK(request),
                     actor=user,
                     request=request,
-                    sensitive_fresh=fresh_mfa.is_fresh(request, sensitive=True),
+                    sensitive_fresh=fresh_mfa.is_fresh(request),
                 )
             except batch_decisions.BatchError as exc:
                 messages.error(request, str(exc))
@@ -162,9 +164,9 @@ def decisions_page(request):
             pending.append(
                 {"row": row, "title": title, "choice": choice, "note": note, "word": word}
             )
-        pending_summary = batch_decisions.summary(
-            [batch_decisions.Decision(k, t, c, n) for k, t, c, n in stored]
-        )
+        chosen = [batch_decisions.Decision(k, t, c, n) for k, t, c, n in stored]
+        pending_summary = batch_decisions.summary(chosen)
+        pending_sensitive = batch_decisions.needs_sensitive(chosen)
     batch_others = [r for r in others if r["batch"]]
     single = [r for r in others if not r["batch"]]
     return render(
@@ -180,6 +182,7 @@ def decisions_page(request):
             "summary": pending_summary,
             "confirm_with": confirm_with(user),
             "fresh": fresh_mfa.is_fresh(request),
+            "pending_sensitive": pending_sensitive,
             "filter_key": filter_key,
             "filter_label": decisions.filter_label(filter_key) if filter_key else "",
             "total": decisions.count(user, items=items),

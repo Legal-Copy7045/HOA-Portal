@@ -141,9 +141,18 @@ def test_only_sysadmins_open_the_pages(client, who, name, args):
     assert not HostTask.objects.exists()
 
 
-@pytest.mark.parametrize(("name", "args"), [p for p in GUARDED_PAGES if p[0] != "system_repair"])
+# D168: the server's secrets and the recovery kit ask; the file store
+# asks only to remove the local copies, the extra tunnel connectors never.
+FRESH_PAGES = [
+    p
+    for p in GUARDED_PAGES
+    if p[0] not in ("system_repair", "file_store") and p[1] != ["tunnel_orphans"]
+]
+
+
+@pytest.mark.parametrize(("name", "args"), FRESH_PAGES)
 def test_a_fresh_second_factor_is_needed(client, admin, name, args):
-    _mfa(client, admin, age=600)  # older than the 5-minute window
+    _mfa(client, admin, age=20 * 60)  # older than the Medium window (15 minutes)
     response = client.get(reverse(name, args=args))
     assert response.status_code == 302 and "reauthenticate" in response["Location"]
     client.post(reverse(name, args=args), {"confirm": "ROTATE", "kind": "files_to_r2"})
@@ -198,7 +207,7 @@ def test_rotation_waits_for_another_board_member(client, admin, board2, mailoutb
     assert task.state == State.APPROVAL
     assert not HostTaskDecision.objects.filter(decision="approve").exists()
     # Another board member approves, with a fresh second factor.
-    _mfa(client, board2, age=600)
+    _mfa(client, board2, age=20 * 60)
     client.post(reverse("host_task_detail", args=[task.pk]), {"action": "approve"})
     task.refresh_from_db()
     assert task.state == State.APPROVAL  # not fresh: nothing recorded
@@ -272,13 +281,13 @@ def test_setup_mode_lets_one_board_member_approve_alone(client, admin, board2):
 
 
 def test_setup_mode_alone_needs_a_fresh_factor(admin, board2, rf):
-    """In setup mode a factor older than 5 minutes (D112 sensitive) does not
-    let one person complete it alone: it waits for a second board member."""
+    """In setup mode a factor older than the window (one clock, D168) does
+    not let one person complete it alone: it waits for a second board member."""
     from core import setup_mode
 
     setup_mode.start()
     stale = _fresh_request(rf, admin)
-    stale.session["account_authentication_methods"][0]["at"] = time.time() - 6 * 60
+    stale.session["account_authentication_methods"][0]["at"] = time.time() - 16 * 60
     assert not browser_ops.approves_alone(admin, stale)
     assert browser_ops.approves_alone(admin, _fresh_request(rf, admin))
     assert not browser_ops.approves_alone(admin)  # no request, no fresh factor

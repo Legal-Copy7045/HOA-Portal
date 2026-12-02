@@ -259,11 +259,6 @@ def signature_original(request, pk):
     envelope = get_object_or_404(SignatureEnvelope, pk=pk)
     if not esign.may_open(request.user, envelope):
         raise Http404
-    # A signer sees the document only after confirming it's them (owner, 0.52.0),
-    # board member or not; a board member who is not signing it is not asked.
-    signer = envelope.slots.filter(user_id=request.user.pk).exists()
-    if signer and not fresh_mfa.is_fresh(request):
-        return redirect(fresh_mfa.prompt_url(request, request.get_full_path()))
     record_event(
         "esign.document_opened",
         actor=request.user,
@@ -293,8 +288,8 @@ def signature_signed(request, pk):
 
 @login_required
 def signature_sign(request, pk):
-    """The signer's own page: read, consent, type the name, confirm with a
-    passkey or authenticator app; or decline."""
+    """The signer's own page: read, consent, type the name and sign (the
+    signed-in session is enough, D168); or decline."""
     try:
         slot = esign.slot_for(request.user, pk)
     except Http404:
@@ -308,11 +303,6 @@ def signature_sign(request, pk):
             status=404,
         )
     envelope = slot.envelope
-    # The signer confirms it's them with a passkey or authenticator app before
-    # the document or the signing form is shown, not only at Sign (owner,
-    # 0.52.0). A link that isn't theirs was refused above, before this.
-    if request.method == "GET" and not fresh_mfa.is_fresh(request):
-        return redirect(fresh_mfa.prompt_url(request, request.get_full_path()))
     if request.method == "POST":
         action = request.POST.get("action", "")
         try:
@@ -355,9 +345,6 @@ def signature_sign(request, pk):
             "st": st,
             "mine": mine,
             "prior": prior,
-            "fresh": fresh_mfa.is_fresh(request),
-            "confirm_url": fresh_mfa.prompt_url(request, request.get_full_path()),
-            "has_passkey": fresh_mfa.has_passkey(request.user),
             "consent_label": esign.CONSENT_LABEL,
             "consent_text": esign.CONSENT_TEXT,
             "signed": SignedDocument.objects.filter(envelope=envelope).first(),

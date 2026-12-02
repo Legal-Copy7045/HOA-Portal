@@ -179,12 +179,10 @@ def test_without_the_read_only_key_the_board_is_told_urgently(
 # --- On demand -------------------------------------------------------------------------
 
 
-def test_a_sysadmin_starts_one_with_a_fresh_second_factor(rf, admin, offsite):
-    with pytest.raises(host_tasks.HostTaskRefused, match="passkey or authenticator"):
-        dr_test.request_now(admin, request=None, confirmation="TEST")
+def test_a_sysadmin_starts_one_with_the_word_and_no_fresh_check(rf, admin, offsite):
     with pytest.raises(host_tasks.HostTaskRefused, match="Type TEST"):
         dr_test.request_now(admin, request=_fresh(rf, admin), confirmation="test")
-    task = dr_test.request_now(admin, request=_fresh(rf, admin), confirmation="TEST")
+    task = dr_test.request_now(admin, request=None, confirmation="TEST")  # D168
     assert task.kind == Kind.DR_TEST and task.state == HostTask.State.REQUESTED
     assert task.requested_by_id == admin.pk
     # The plain Start button refuses it: its own page only.
@@ -221,10 +219,8 @@ def test_only_sysadmins_reach_the_page_or_start_one(client, rf, who, offsite):
     assert not HostTask.objects.filter(kind=Kind.DR_TEST).exists()
 
 
-def test_the_page_needs_a_fresh_second_factor_then_starts_one(client, admin, offsite):
-    client.force_login(admin)
-    assert client.get(reverse("dr_test")).status_code == 302
-    _mfa(client, admin)
+def test_the_page_needs_no_fresh_second_factor_and_starts_one(client, admin, offsite):
+    client.force_login(admin)  # D168: no fresh check
     page = client.get(reverse("dr_test")).content.decode()
     assert "Once a quarter: the first Sunday of January, April, July and October" in page
     assert client.post(reverse("dr_test"), {"confirm": "TEST"}).status_code == 302

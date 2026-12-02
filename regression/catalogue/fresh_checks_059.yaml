@@ -1,0 +1,26 @@
+# Fresh second-factor checks only for destructive or security-root actions,
+# one clock (D168, owner 2026-12-01). `match` runs over "<stage>:<check>".
+- feature: "Every fresh passkey or authenticator check in the code is listed in core.fresh_mfa.REGISTRY, and Who can do what lists exactly the fresh-checked actions; adding or removing a check without the list fails"
+  since: "0.59"
+  docs: docs/claude/security.md
+  match: ["^unit:core/tests/test_fresh_registry.py::test_the_registry_lists_every_fresh_check_in_the_code", "^unit:core/tests/test_fresh_registry.py::test_who_can_do_what_lists_exactly_the_fresh_checked_actions"]
+- feature: "One clock: every fresh-checked step uses the security level's window (5/15/15, board 1-30), no separate 5-minute cap; messages name the actual window"
+  since: "0.59"
+  docs: docs/claude/security.md
+  match: ["^unit:core/tests/test_fresh_registry.py::test_one_clock_no_sensitive_cap_left", "^unit:core/tests/test_fresh_registry.py::test_messages_name_the_actual_window", "^unit:core/tests/test_security_level.py::test_one_clock_for_every_fresh_checked_step", "^unit:core/tests/test_security_level.py::test_the_keys_page_follows_the_one_window"]
+- feature: "Granting sysadmin, a board seat, an office or a role asks for a fresh check in the service, so the direct nomination and seat approval pages, the Decisions waiting page and the person page all ask; an owners' election seat never asks"
+  since: "0.59"
+  docs: docs/claude/security.md
+  match: ["^unit:core/tests/test_fresh_registry.py::test_direct_(sysadmin|board_seat)_approval_asks_for_a_fresh_check", "^unit:core/tests/test_fresh_registry.py::test_the_decisions_page_asks_only_for_the_sensitive_kinds", "^unit:core/tests/test_fresh_registry.py::test_seats_offices_and_roles_ask_on_every_route", "^unit:core/tests/test_fresh_registry.py::test_an_owners_election_seat_never_asks"]
+- feature: "Starting and approving an assisted reset of someone's sign-in methods, and proposing or confirming a disposal of records, ask for a fresh check; the second-person rules stand"
+  since: "0.59"
+  docs: docs/claude/security.md
+  match: ["^unit:core/tests/test_fresh_registry.py::test_mfa_reset_start_and_approve_ask_for_a_fresh_check", "^unit:core/tests/test_fresh_registry.py::test_record_disposal_asks_for_a_fresh_check"]
+- feature: "No fresh check or re-authentication for ordinary approvals, written consents, ballots, the portal restart and routine server tasks; restoring a backup, the recovery kit and server secrets still ask; no password-only re-authentication remains"
+  since: "0.59"
+  docs: docs/claude/security.md
+  match: ["^unit:core/tests/test_fresh_registry.py::test_approving_an_invoice_needs_no_fresh_check", "^unit:core/tests/test_fresh_registry.py::test_routine_server_tasks_need_no_fresh_check", "^unit:core/tests/test_fresh_registry.py::test_the_portal_restart_needs_no_re_authentication", "^unit:core/tests/test_fresh_registry.py::test_restoring_a_backup_and_server_secrets_still_ask", "^unit:core/tests/test_fresh_registry.py::test_no_password_re_authentication_left", "^unit:governance/tests/test_ballot_links.py::test_casting_needs_no_re_authentication", "^unit:governance/tests/test_board_agenda.py::test_the_sign_page_needs_no_fresh_check", "^unit:governance/tests/test_board_agenda.py::test_a_signature_needs_a_serving_member_and_no_fresh_check"]
+- feature: "Who can do what words records disposal by the security level: two board members at High, one board member with a 7-day notice at Medium and Low"
+  since: "0.59"
+  docs: docs/claude/security.md
+  match: ["^unit:core/tests/test_fresh_registry.py::test_records_disposal_wording_"]

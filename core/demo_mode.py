@@ -51,9 +51,7 @@ persona may not approve a nomination or seat proposal the real user behind
 the switch made (:func:`refuse_own_proposal`). So one real person can never
 use two personas to act on a real account, or on a person record they made.
 
-The re-authentication step before a vote (D24) is the real user's: allauth's
-page runs as the real user and the persona's request then counts it
-(``accounts.adapter.AccountAdapter.is_reauthentication_required``).
+A vote needs no re-authentication step since D168 (D24's step withdrawn).
 """
 
 from __future__ import annotations

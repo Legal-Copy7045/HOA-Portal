@@ -210,7 +210,7 @@ def test_a_password_an_emailed_code_or_a_recovery_code_is_not_enough(
 
 
 def test_the_check_lasts_five_minutes_then_asks_again(client, admin, fake_tests):
-    _mfa(client, admin, age=fresh_mfa.WINDOW_SECONDS + 5)
+    _mfa(client, admin, age=fresh_mfa.window_seconds() + 5)
     response = _save_smtp2go(client)
     assert response.status_code == 302 and "reauthenticate" in response["Location"]
     assert not CredentialChange.objects.exists()
@@ -241,7 +241,7 @@ def test_the_last_four_are_shown_only_after_a_fresh_check(client, admin, fake_te
     _mfa(client, admin)
     _save_smtp2go(client)
     assert SMTP2GO_KEY[-4:] in client.get(reverse("keys_connections")).content.decode()
-    _mfa(client, admin, age=fresh_mfa.WINDOW_SECONDS + 1)
+    _mfa(client, admin, age=fresh_mfa.window_seconds() + 1)
     page = client.get(reverse("keys_connections")).content.decode()
     assert f"ends in {SMTP2GO_KEY[-4:]}" not in page
     assert "Confirm it's you to show them" in page

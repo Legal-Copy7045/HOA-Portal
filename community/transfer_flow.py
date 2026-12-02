@@ -918,19 +918,26 @@ def _long(day: datetime.date) -> str:
 
 
 def _send_notice(person, lot, on, addresses: list[str], *, facts: dict) -> None:
+    """The previous owners' notice is an official notice (D44): sent inside
+    ``mail_kind(NOTICE)``, one message per address, so a bounce of it shows
+    as a bounced notice for that person (D74), like a meeting notice."""
     from django.core.mail import EmailMessage
+
+    from core.email import NOTICE, mail_kind
 
     pdf_data = facts["pdf"]
     paras = _paras(lot, on, facts, has_login=bool(person.user_id))
     body = "\n\n".join([f"Dear {person.display_name},", *paras, f"-- \n{settings.SITE_NAME}"])
-    message = EmailMessage(
-        subject=f"{settings.SITE_NAME}: your home's transfer is recorded",
-        body=body,
-        to=addresses,
-    )
-    if pdf_data is not None:
-        message.attach("settlement-statement.pdf", pdf_data, "application/pdf")
-    message.send()
+    for address in addresses:
+        message = EmailMessage(
+            subject=f"{settings.SITE_NAME}: your home's transfer is recorded",
+            body=body,
+            to=[address],
+        )
+        if pdf_data is not None:
+            message.attach("settlement-statement.pdf", pdf_data, "application/pdf")
+        with mail_kind(NOTICE):
+            message.send()
     record_event(
         "transfer_flow.notice_emailed",
         target=person,

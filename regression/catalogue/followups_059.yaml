@@ -1,0 +1,9 @@
+# 0.59.0 follow-ups: someone else's contact details need the changer's fresh check, the sellers' transfer notice is an official notice for bounce handling. IDs are assigned by the integrator. `match` runs over "<stage>:<check>".
+- feature: "A board member (or anyone but the person) adds or removes someone else's email or phone only with a fresh passkey or authenticator-app check of their own (refused and audited contact.staff_change_refused otherwise; the person page's remove asks for the check and returns there); the person is told at every email on file, the new or removed address and, when texts are set up, a removed number, their text number and sign-in phone; audited with ids and counts only; another owner is refused whatever their session"
+  since: "0.59"
+  docs: docs/claude/security.md
+  match: ["^unit:community/tests/test_staff_contact_change\\.py::test_"]
+- feature: "The previous owners' notice from Transfer to new owner is sent as an official notice (mail_kind NOTICE), one message per address, so a bounce of it shows as a bounced official notice on that person's page for the board; no paper copy to the sold home is asked for"
+  since: "0.59"
+  docs: docs/claude/comms.md
+  match: ["^unit:community/tests/test_transfer_flow\\.py::test_the_sellers_notice_is_an_official_notice"]

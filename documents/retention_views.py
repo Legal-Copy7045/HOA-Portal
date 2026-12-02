@@ -7,9 +7,10 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from core import policy
+from core import fresh_mfa, policy
 from documents import retention
 from documents.models import (
     Category,
@@ -75,6 +76,8 @@ def records_retention(request):
 @require_POST
 def disposal_propose(request):
     policy.require(request.user, retention.PERMISSION)
+    if not fresh_mfa.is_fresh(request):
+        return fresh_mfa.ask(request, reverse("records_retention"))
     reason = request.POST.get("reason", "")
     try:
         retention.propose(
@@ -93,6 +96,8 @@ def disposal_decide(request, pk):
     policy.require(request.user, retention.PERMISSION)
     req = get_object_or_404(DisposalRequest, pk=pk)
     approve = request.POST.get("decision") == "confirm"
+    if approve and not fresh_mfa.is_fresh(request):
+        return fresh_mfa.ask(request, reverse("records_retention"))
     try:
         n = retention.decide(
             req,

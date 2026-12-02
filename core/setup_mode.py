@@ -146,27 +146,28 @@ def _board(actor) -> bool:
     return actor is not policy.SYSTEM and policy.roles_for(actor).has(policy.BOARD)
 
 
-def may_act_alone(actor, request, *, sensitive: bool = False) -> bool:
+def may_act_alone(actor, request) -> bool:
     """Setup mode is on, ``actor`` is a current board member and ``request``
-    carries a fresh second factor (never while demo-switched). ``sensitive``
-    steps (keys, granting sysadmin, the security level) need one from the
-    last 5 minutes at most."""
+    carries a fresh second factor (never while demo-switched), within the
+    security level's one window (D168). The fresh check stands in for the
+    second person here, so it stays even for steps that otherwise ask for
+    none."""
     if actor is None or actor is policy.SYSTEM or request is None:
         return False
     if not on() or not _board(actor):
         return False
     from core import fresh_mfa
 
-    return fresh_mfa.is_fresh(request, sensitive=sensitive)
+    return fresh_mfa.is_fresh(request)
 
 
 def fresh_needed_words() -> str:
     from core import fresh_mfa
 
-    minutes = fresh_mfa.window_seconds() // 60
     return (
         "In initial setup mode you can complete this alone: confirm it's you with your passkey "
-        f"or authenticator app first (the check lasts {minutes} minutes), then try again."
+        f"or authenticator app first (the check lasts {fresh_mfa.window_words()}), then try "
+        "again."
     )
 
 
@@ -294,7 +295,7 @@ def reenter(*, actor, request, reason: str = ""):
             "never in production."
         )
     policy.require(actor, "setup_mode.reenter")
-    if demo_mode.switched(request) or not fresh_mfa.is_fresh(request, sensitive=True):
+    if demo_mode.switched(request) or not fresh_mfa.is_fresh(request):
         raise SetupModeError(
             "Confirm it's you with your passkey or authenticator app first, then try again."
         )

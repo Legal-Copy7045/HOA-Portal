@@ -34,6 +34,7 @@
       {% elif statements.letters %}{% if not statements.ready %}<p class="alert warning" role="status">{% icon "alert" %}<span>The {% term "term" %} for {{ statements.start|date:"F" }} is not posted yet; post it first so the statements show it.</span></p>{% endif %}
         <form method="post" action="{% url 'paper_mail_statements' %}" data-confirm="Prepare the paper statements for {{ statements.label }}? The list of homes is recorded now.">{% csrf_token %}<button type="submit">{% icon "file" %} Prepare the statements for {{ statements.label }}</button></form>{% endif %}
     {% else %}<p class="small muted">Paper statements are off: owners who never sign in get no statement by post.{% if user|can:"community.manage_rules" %} Turn them on in <a href="{% url 'setup_step' 'notices' %}">Community setup, Statements and notices</a>.{% endif %}</p>{% endif %}
+    {% if user|can:"statements.opening_send" %}<p class="small" data-testid="opening-statements-link">Go-live: <a href="{% url 'opening_statements' %}">Send opening statements</a> (email and paper, previewed first).</p>{% endif %}
   </section>
   <section class="card" id="mailings"><h2>Mailings</h2>
     {% if mailings %}<table class="stack-sm"><thead><tr><th>Subject</th><th>Kind</th><th>Prepared</th><th>Letters</th><th>Status</th></tr></thead><tbody>

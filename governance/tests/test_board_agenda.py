@@ -346,21 +346,22 @@ def test_missing_signature_at_the_deadline_lapses(board):
     agenda.send(item, path="consent", actor=board[0])
 
 
-def test_a_signature_needs_the_fresh_check_and_a_serving_member(board, owner):
+def test_a_signature_needs_a_serving_member_and_no_fresh_check(board, owner):
+    """D168 (owner, 2026-12-01): signing a written consent needs only the
+    signed-in session; whether a fresh check was there is recorded."""
     item = agenda.add_item(
         title="Adopt a pet policy", kind="policy", needs_decision=True, actor=board[0]
     )
     decision = agenda.send(item, path="consent", actor=board[0])
-    with pytest.raises(agenda.AgendaError, match="passkey"):
-        agenda.sign(decision, approve=True, fresh=False, actor=board[0])
     with pytest.raises(PermissionDenied):
         agenda.sign(decision, approve=True, fresh=True, actor=owner)
-    agenda.sign(decision, approve=True, fresh=True, actor=board[0])
+    agenda.sign(decision, approve=True, fresh=False, actor=board[0])
+    assert BoardVote.objects.get(person__user=board[0]).fresh_check is False
     with pytest.raises(agenda.AgendaError, match="already"):
         agenda.sign(decision, approve=True, fresh=True, actor=board[0])
 
 
-def test_the_sign_page_asks_for_the_fresh_check(client, board):
+def test_the_sign_page_needs_no_fresh_check(client, board):
     item = agenda.add_item(
         title="Adopt a fence policy", kind="policy", needs_decision=True, actor=board[0]
     )
@@ -368,8 +369,11 @@ def test_the_sign_page_asks_for_the_fresh_check(client, board):
     client.force_login(board[1])
     url = reverse("agenda_sign", args=[item.pk])
     response = client.post(url, {"choice": "approve"})
-    assert response.status_code == 302 and "reauthenticate" in response["Location"]
-    assert not BoardVote.objects.exists()
+    assert response.status_code == 302 and "reauthenticate" not in response["Location"]
+    assert BoardVote.objects.filter(how="signed", fresh_check=False).count() == 1
+    assert AuditEvent.objects.filter(action="agenda.vote_signed").exists()
+    # A fresh check, when there is one, is recorded on the vote.
+    client.force_login(board[2])
     _fresh(client)
     client.post(url, {"choice": "approve"})
     assert BoardVote.objects.filter(how="signed", fresh_check=True).count() == 1

@@ -1375,6 +1375,10 @@ from ledger.models_finance_gaps import *  # noqa: E402, F403
 # Finance extras (0.55): loans between funds, petty cash, the reserve study import.
 from ledger.models_finextras import *  # noqa: E402, F403
 
+# Go-live (D169): carried-over collection stage, opening statements,
+# double-payment checks.
+from ledger.models_golive import *  # noqa: E402, F403
+
 # Reserve and operating investments (0.54.0): holdings and their append-only
 # history (ledger/investments.py).
 from ledger.models_investments import *  # noqa: E402, F403

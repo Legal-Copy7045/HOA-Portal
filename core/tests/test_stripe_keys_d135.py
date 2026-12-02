@@ -106,7 +106,7 @@ def test_a_change_of_existing_keys_is_confirmed_in_person_by_another_board_membe
     assert 'data-testid="in-person-tick"' in page and "Confirm the change" in page
     client.post(url, {**CHECK, "decision": "approve"})  # no tick: refused
     assert not CredentialDecision.objects.exists()
-    _mfa(client, b1, age=600)  # not within 5 minutes: asked to confirm again
+    _mfa(client, b1, age=16 * 60)  # past the window (15 at Medium): asked again
     response = client.post(url, {**CHECK, "decision": "approve", "in_person": "on"})
     assert "reauthenticate" in response["Location"]
     assert not CredentialDecision.objects.exists()

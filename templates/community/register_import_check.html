@@ -40,6 +40,8 @@
           <dt>Owners to record</dt><dd>{{ counts.owners }}</dd>
           <dt>New people</dt><dd>{{ counts.people_created }}</dd>
           <dt>Matched to people already in the portal (by email)</dt><dd>{{ counts.people_matched }}</dd>
+          {% if counts.stages %}<dt>Collection stages carried over from the previous manager</dt><dd data-testid="stages-count">{{ counts.stages }}</dd>{% endif %}
+          {% if counts.stages_left %}<dt>Collection stages left for another board member (your own home)</dt><dd data-testid="stages-left">{{ counts.stages_left }}</dd>{% endif %}
           <dt>Homes left alone</dt><dd>{{ counts.lots_left_alone }}{% if result.skip %} ({{ result.skip|length }} already have owners){% endif %}{% if result.own_lots %} ({{ result.own_lots|length }} list you: another board member imports those owners){% endif %}</dd>
         </dl>
         {% if result.notes %}<ul class="small">{% for n in result.notes %}<li>Lot {{ n.lot }}: {{ n.message }}.</li>{% endfor %}</ul>{% endif %}

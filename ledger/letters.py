@@ -234,7 +234,12 @@ def _no_check_how_to_pay(profile) -> str:
 
 
 def statement_paragraphs(
-    lot: Lot, *, since=None, as_of=None, recipient: tuple[str, str] | None = None
+    lot: Lot,
+    *,
+    since=None,
+    as_of=None,
+    recipient: tuple[str, str] | None = None,
+    opening: list | None = None,
 ) -> tuple[list, int]:
     """The statement page of the current owners' account (D33-acctfix-1: a
     former owner's entries and credit are never on it); returns (paragraphs,
@@ -297,10 +302,13 @@ def statement_paragraphs(
     # House style (0.58.0): the title between the letterhead and the window,
     # then the owners at the envelope window.
     paras: list = [*_statement_letterhead(profile)]
-    paras += [("title", f"Account statement as of {_long(as_of)}")]
+    title = "Opening statement" if opening is not None else "Account statement"
+    paras += [("title", f"{title} as of {_long(as_of)}")]
     paras += pdf.address_block(
         [pdf.plain(names), *[pdf.plain(x.strip()) for x in address.splitlines() if x.strip()]]
     )
+    # The opening statement (D169): what was carried over first.
+    paras += list(opening or [])
 
     # 1. The summary box.
     paras += [("gap", ""), ("box_start", "")]

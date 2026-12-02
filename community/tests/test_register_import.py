@@ -755,6 +755,7 @@ def test_audit_metadata_is_counts_only(client, board):
         "lots_left_alone",
         "people_matched",
         "rows",
+        "stages",  # D169: collection stages carried over (a count)
     }
     assert all(isinstance(v, int) for v in imported.metadata.values())
     assert imported.actor == board
@@ -811,3 +812,102 @@ def test_the_upload_still_needs_the_csrf_token():
     response = csrf_client.post(reverse("register_import"), {"file": _csv_file(GOOD)})
     assert response.status_code == 403
     assert not RegisterImport.objects.exists()
+
+
+# --- Own home with a collection stage (BUG-002) ---------------------------------------
+
+STAGE_HEADER = HEADER + ",collection_stage,last_notice_on,collection_citation"
+OLD_LOG = "Old company notice log, October (fictional)"
+
+
+def test_own_owned_home_with_a_stage_is_left_and_the_rest_imported(client):
+    from core import conflicts
+    from ledger import carried_stage
+
+    own = LotFactory(number=71, street_address="71 Fictional Lane")
+    me = make_member(board=True, lots=[own], email="board-own@example.test")
+    client.force_login(me)
+    notice = (timezone.localdate() - datetime.timedelta(days=12)).isoformat()
+    text = (
+        STAGE_HEADER + "\n"
+        f"71,71 Fictional Lane,Me Myself,board-own@example.test,2019-06-14,,first,{notice},"
+        f"{OLD_LOG}\n"
+        f"72,72 Fictional Lane,Pat Imaginary,pat.imaginary@example.com,2019-06-14,,second,"
+        f"{notice},{OLD_LOG}\n"
+    )
+    _upload(client, _csv_file(text))
+    record = _record()
+    page = _check_page(client, record)
+    result = page.context["result"]
+    assert result.counts()["stages"] == 1 and result.own_stages == [71]
+    assert b'data-testid="stages-left"' in page.content
+    assert any(n.lot == 71 and "another board member" in n.message for n in result.notes)
+    response = _import(client, record)
+    assert response.status_code == 302
+    record.refresh_from_db()
+    assert record.imported_at is not None
+    assert record.counts["stages"] == 1 and record.counts["stages_left"] == 1
+    assert carried_stage.in_force(own.pk) is None
+    with system_access("t"):
+        other = Lot.objects.get(number=72)
+        assert Ownership.objects.filter(lot=other).exists()
+    assert carried_stage.in_force(other.pk).stage == "second"
+    refusal = AuditEvent.objects.get(action=conflicts.AUDIT_ACTION)
+    assert refusal.metadata["action"] == "carry_over" and refusal.outcome == "denied"
+
+
+def test_own_stage_refusal_audit_survives_a_failed_import(client):
+    from core import conflicts
+
+    own = LotFactory(number=73, street_address="73 Fictional Lane")
+    me = make_member(board=True, lots=[own], email="board-own2@example.test")
+    client.force_login(me)
+    notice = (timezone.localdate() - datetime.timedelta(days=12)).isoformat()
+    text = (
+        STAGE_HEADER + "\n"
+        f"73,73 Fictional Lane,Me Myself,board-own2@example.test,2019-06-14,,first,{notice},"
+        f"{OLD_LOG}\n"
+    )
+    _upload(client, _csv_file(text))
+    record = _record()
+    # A stale fingerprint: the import itself is refused and rolled back.
+    client.post(reverse("register_import_run", args=[record.pk]), {"expect": "stale"})
+    record.refresh_from_db()
+    assert record.imported_at is None
+    assert AuditEvent.objects.filter(action=conflicts.AUDIT_ACTION).count() == 1
+
+
+def test_write_skips_a_stage_on_a_home_that_became_the_importers(
+    django_capture_on_commit_callbacks,
+):
+    from core import conflicts
+    from ledger import carried_stage
+
+    board = make_member(board=True)
+    notice = (timezone.localdate() - datetime.timedelta(days=12)).isoformat()
+    lot = LotFactory(number=74, street_address="74 Fictional Lane")
+    make_member(lots=[lot], email="pat.imaginary@example.com")  # already has owners
+    text = (
+        STAGE_HEADER + "\n"
+        f"74,74 Fictional Lane,Pat Imaginary,pat.imaginary@example.com,2019-06-14,,first,"
+        f"{notice},{OLD_LOG}\n"
+    )
+    result = ri.check(ri.read_csv(text.encode()), actor=board)
+    assert result.counts()["stages"] == 1 and result.skip == [74]
+    # Between the check and the write the home becomes the board member's.
+    from community import services as community_services
+
+    with system_access("t"):
+        person = Person.objects.get(user=board)
+    community_services.record_ownership(
+        person=person,
+        lot=lot,
+        start_date=datetime.date(2020, 1, 1),
+        ownership_type="joint",
+        actor=SYSTEM,
+    )
+    with django_capture_on_commit_callbacks(execute=True):
+        counts = ri.write(result, actor=board)
+    assert counts["stages"] == 0 and counts["stages_left"] == 1
+    assert carried_stage.in_force(lot.pk) is None
+    assert AuditEvent.objects.filter(action=conflicts.AUDIT_ACTION).count() == 1

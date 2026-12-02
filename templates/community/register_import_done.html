@@ -13,6 +13,8 @@
       <dt>New people</dt><dd>{{ record.counts.people_created|default:0 }}</dd>
       <dt>Matched to people already in the portal</dt><dd>{{ record.counts.people_matched|default:0 }}</dd>
       <dt>Homes left alone</dt><dd>{{ record.counts.lots_left_alone|default:0 }}</dd>
+      {% if record.counts.stages %}<dt>Collection stages carried over</dt><dd>{{ record.counts.stages }}</dd>{% endif %}
+      {% if record.counts.stages_left %}<dt>Collection stages left for another board member (your own home)</dt><dd data-testid="stages-left">{{ record.counts.stages_left }}</dd>{% endif %}
     </dl>
     <h2>Next</h2>
     <ul class="setup-links">

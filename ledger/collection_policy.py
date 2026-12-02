@@ -93,6 +93,9 @@ class Timeline:
     next_label: str = ""
     due_on: datetime.date | None = None
     paused: bool = False
+    # D169: the stage carried over from the previous manager, if it holds.
+    carried: object = None
+    with_attorney: bool = False
 
     @property
     def due(self) -> bool:
@@ -177,8 +180,16 @@ def _sellers_case(case) -> bool:
         return case_account_id(case) != current_account_id(case.lot_id)
 
 
-def timeline(lot: Lot, *, today: datetime.date | None = None, case=None, policy=None) -> Timeline:
-    """The home's place in the collection policy today."""
+_UNSET = object()
+
+
+def timeline(
+    lot: Lot, *, today: datetime.date | None = None, case=None, policy=None, carried=_UNSET
+) -> Timeline:
+    """The home's place in the collection policy today. ``carried``: the
+    home's carried-stage record in force (D169), when already read."""
+    from ledger import carried_stage
+
     today = today or timezone.localdate()
     policy = steps() if policy is None else policy
     owed, since = _past_due(lot.pk, today)
@@ -191,6 +202,15 @@ def timeline(lot: Lot, *, today: datetime.date | None = None, case=None, policy=
         t.status = "No case"
     if case is not None and case.state == "referred":
         return t  # with counsel: the legal panel on the case page
+    rec = carried_stage.applying(
+        lot.pk, today, **({} if carried is _UNSET else {"record": carried})
+    )
+    if rec is not None and case is not None and _sellers_case(case):
+        rec = None
+    t.carried = rec
+    if rec is not None and rec.stage == "attorney":
+        t.status, t.with_attorney = carried_stage.ATTORNEY_STATUS, True
+        return t  # no reminder, notice or step from the portal
     if case is not None and owed > 0 and _sellers_case(case):
         # BUG-005 (0.55.0 full check): the open case is the previous owners'
         # (a sale left it with their account). Its letters never count toward
@@ -220,7 +240,9 @@ def timeline(lot: Lot, *, today: datetime.date | None = None, case=None, policy=
     if owed < minimum:
         t.status += f" · below the policy's minimum ({format_cents(minimum)})"
         return t
-    letters = _letters(case)
+    # The previous manager's notices count as sent (D169); the
+    # portal's own letters on the case come on top.
+    letters = {**carried_stage.letters_sent(rec), **_letters(case)}
     notice_days = int(rule("collections.notice_days") or 10)
     previous: datetime.date | None = None
     for step in policy:
@@ -229,7 +251,12 @@ def timeline(lot: Lot, *, today: datetime.date | None = None, case=None, policy=
         if key == REMINDER:
             # Done, or impossible: nobody on the deed has a login email (the
             # first notice goes by mail instead).
-            if letters or _reminded(lot.pk, since) or not reminder_emails(lot):
+            if (
+                letters
+                or carried_stage.reminder_sent(rec)
+                or _reminded(lot.pk, since)
+                or not reminder_emails(lot)
+            ):
                 continue
         elif key in LETTER_OF:
             sent = letters.get(LETTER_OF[key])
@@ -259,11 +286,20 @@ def timelines(*, today: datetime.date | None = None) -> dict[int, Timeline]:
         cases = {
             c.lot_id: c for c in CollectionCase.objects.exclude(state="closed").select_related()
         }
+    from ledger import carried_stage
+
+    carried = carried_stage.in_force_map()
     out = {}
     for lot_id in balances():
         if lot_id not in lots:
             continue
-        t = timeline(lots[lot_id], today=today, case=cases.get(lot_id), policy=policy)
+        t = timeline(
+            lots[lot_id],
+            today=today,
+            case=cases.get(lot_id),
+            policy=policy,
+            carried=carried.get(lot_id),
+        )
         if t.past_due_cents > 0 or t.case is not None:
             out[lot_id] = t
     return out
@@ -365,6 +401,10 @@ def send_reminder(lot: Lot, *, actor, request=None) -> int:
             "Only the opening balance is past due, and the go-live grace period holds it: "
             "no reminder until it ends."
         )
+    from ledger import carried_stage
+
+    if carried_stage.with_attorney(lot.pk, today):
+        raise CollectionPolicyError(carried_stage.ATTORNEY_REFUSAL)
     emails = reminder_emails(lot)
     if not emails:
         raise CollectionPolicyError(

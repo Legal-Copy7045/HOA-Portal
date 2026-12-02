@@ -6,7 +6,6 @@ Backups -> Restore from a backup (D98): a sysadmin restores one backup point."""
 
 from __future__ import annotations
 
-from allauth.account.decorators import reauthentication_required
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -255,14 +254,13 @@ def _update_summary():
 @login_required
 def system_restart(request):
     """System status -> Restart the portal (D91): sysadmins only (others 403
-    before anything else), then a fresh password or passkey check, then this
-    confirmation page. POST asks the server agent for the fixed restart_app
+    before anything else), then this confirmation page (no re-check,
+    D168). POST asks the server agent for the fixed restart_app
     task; the agent restarts web and worker with both compose files."""
     policy.require(request.user, "system.run_task")
     return _system_restart(request)
 
 
-@reauthentication_required
 def _system_restart(request):
     if request.method == "POST":
         try:
@@ -437,7 +435,7 @@ def _backup_restore(request):
             "current": HistoryRow(status) if status else None,
             "last": HistoryRow(last) if last else None,
             "has_passkey": fresh_mfa.has_passkey(request.user),
-            "window_minutes": fresh_mfa.window_seconds(request, sensitive=True) // 60,
+            "window_minutes": fresh_mfa.window_seconds(request) // 60,
             "agent_warning": not host_tasks.agent_ok()
             and not (status and status.state == HostTask.State.RUNNING),
         },

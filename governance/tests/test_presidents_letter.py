@@ -409,11 +409,7 @@ def test_sign_needs_the_signer_and_a_fresh_second_factor(client, w):
     client.force_login(w["other"])
     assert client.get(url).status_code == 404  # not the signer
     client.force_login(w["pres"])
-    response = client.post(url)
-    assert response.status_code == 302 and "reauthenticate" in response["Location"]
-    assert not PublishedLetter.objects.exists()
-    _fresh(client, w["pres"])
-    assert client.get(url).status_code == 200
+    assert client.get(url).status_code == 200  # no fresh check (D168)
     response = client.post(url)
     assert response.status_code == 302, response.content[:500]
     published = PublishedLetter.objects.get()

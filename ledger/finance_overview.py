@@ -53,6 +53,30 @@ def _collections(ctx) -> str:
     return f"{_n(n, 'open case')}." if n else "No open collection cases."
 
 
+def _opening_statements(ctx) -> str:
+    """Go-live (D169): how many accounts have their opening statement."""
+    from ledger import opening_statements
+
+    st = opening_statements.status()
+    if not st["sent"]:
+        return "Not sent yet: preview and send each owner's first statement."
+    text = f"Sent for {st['sent']} of {st['total']} accounts."
+    if st["email_failed"]:
+        n = st["email_failed"]
+        text += f" Email failed for {n} account{'s' if n != 1 else ''}: send again."
+    return text
+
+
+def _double_payments(ctx) -> str:
+    """Go-live (D169): owners who may have paid twice in the first 60 days."""
+    from ledger import double_payments
+
+    if double_payments.window() is None:
+        return "Checked for the 60 days after the books start."
+    n = len(double_payments.flags())
+    return f"Possible double payments ({n})." if n else "No possible double payments."
+
+
 def _invoices(ctx) -> str:
     from operations.models import Invoice
 
@@ -478,6 +502,25 @@ CARDS: tuple[Card, ...] = (
         "finance.view",
         _interest,
         ("interest",),
+    ),
+    # Go-live (D169): the opening statement run and the double-payment check.
+    Card(
+        OWED_TO_US,
+        "Opening statements",
+        "opening_statements",
+        "send",
+        "statements.opening_send",
+        _opening_statements,
+        ("opening_statements",),
+    ),
+    Card(
+        OWED_TO_US,
+        "Possible double payments",
+        "double_payments",
+        "alert",
+        "payments.double_check",
+        _double_payments,
+        ("double_payments",),
     ),
     Card(
         OWED_TO_US,

@@ -28,7 +28,7 @@ from community.models import (
 )
 from community.rules import rules_needing_attention
 from community.services import CommunityError
-from core import policy
+from core import fresh_mfa, policy
 
 
 def _scoped(model, request, pk):
@@ -480,8 +480,10 @@ def _person_contact(user, person) -> dict:
     }
 
 
-def _person_action(form_class, do, success):
-    """Build a POST view: validate form, call a service, report the result."""
+def _person_action(form_class, do, success, *, fresh: bool = False):
+    """Build a POST view: validate form, call a service, report the result.
+    ``fresh``: granting a seat, office or role asks for a fresh passkey or
+    app check first (D168; the service checks too)."""
 
     @login_required
     @require_POST
@@ -489,6 +491,8 @@ def _person_action(form_class, do, success):
         policy.require(request.user, "person.manage")
         person = _scoped(Person, request, pk)
         back = reverse("person_detail", args=[person.pk])
+        if fresh and not fresh_mfa.is_fresh(request):
+            return fresh_mfa.ask(request, back)
         form = form_class(
             request.POST, **({"user": request.user} if form_class is forms.LotOwnershipForm else {})
         )
@@ -512,16 +516,19 @@ person_add_seat = _person_action(
     forms.SeatForm,
     lambda r, p, d: services.propose_board_seat(person=p, actor=r.user, request=r, **d),
     "Done. If a second board member's approval is needed, it is waiting on Approvals.",
+    fresh=True,
 )
 person_add_office = _person_action(
     forms.OfficeForm,
     lambda r, p, d: services.record_office(person=p, actor=r.user, request=r, **d),
     "Office recorded.",
+    fresh=True,
 )
 person_add_role = _person_action(
     forms.RoleForm,
     lambda r, p, d: services.grant_role(person=p, actor=r.user, request=r, **d),
     "Role granted.",
+    fresh=True,
 )
 
 
@@ -573,6 +580,8 @@ def sysadmin_nominate(request, pk):
     policy.require(request.user, "role.sysadmin.nominate")
     person = _scoped(Person, request, pk)
     back = reverse("person_detail", args=[person.pk])
+    if not fresh_mfa.is_fresh(request):
+        return fresh_mfa.ask(request, back)
     try:
         services.nominate_sysadmin(person=person, actor=request.user, request=request)
     except CommunityError as exc:
@@ -587,6 +596,8 @@ def nomination_decide(request, pk, decision):
     policy.require(request.user, "role.sysadmin.approve")
     nomination = _scoped(SysadminNomination, request, pk)
     back = reverse("decisions") + "?kind=second"
+    if decision == "approve" and not fresh_mfa.is_fresh(request):
+        return fresh_mfa.ask(request, back)
     try:
         if decision == "approve":
             services.approve_sysadmin(nomination, actor=request.user, request=request)
@@ -998,6 +1009,8 @@ def seat_nomination_decide(request, pk, decision):
     policy.require(request.user, "seat.manage")
     nomination = get_object_or_404(BoardSeatNomination.objects.for_user(request.user), pk=pk)
     back = reverse("decisions") + "?kind=second"
+    if decision == "approve" and not fresh_mfa.is_fresh(request):
+        return fresh_mfa.ask(request, back)
     try:
         services.decide_seat_nomination(
             nomination, approve=decision == "approve", actor=request.user, request=request

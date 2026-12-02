@@ -28,7 +28,6 @@
       <label for="refresh-confirm">Type {{ spec.word }} to confirm</label>
       <div class="inline-form"><input id="refresh-confirm" name="confirm" autocomplete="off" spellcheck="false" maxlength="20" required>
       <button type="submit" class="danger"{% if problem or current %} disabled{% endif %}>Refresh now</button></div>
-      <p class="small muted">{% if fresh %}Your passkey or authenticator check is fresh.{% else %}You confirm with your passkey or authenticator app first.{% endif %}</p>
     </form>{% endif %}
   </section>
   {% else %}
@@ -44,7 +43,7 @@
         <div class="inline-form"><input id="send-confirm" name="confirm" autocomplete="off" spellcheck="false" maxlength="20" required>
         <button type="submit"{% if problem %} disabled{% endif %}>Ask for a masked copy</button></div>
       </form>
-      <p class="small muted">A board member other than you approves it. Both of you confirm with a passkey or authenticator app{% if fresh %} (yours is fresh){% endif %}.</p>
+      <p class="small muted">A board member other than you approves it.</p>
     {% else %}<p class="muted">Nothing is waiting. A sysadmin asks for a copy; a board member who did not ask approves it.</p>{% endif %}
   </section>
   {% endif %}

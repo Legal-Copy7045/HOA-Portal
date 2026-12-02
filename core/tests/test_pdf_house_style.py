@@ -76,6 +76,7 @@ EXEMPT = {
     "documents/esign_seal.py": "a one-line seal test, never printed",
     "reports/pdf.py": "builds core/report_pdf.ReportDoc",
     "comms/paper_statements.py": "each statement is ledger/letters.py's, with its letterhead",
+    "ledger/opening_statements.py": "ledger/letters.py statement paragraphs, with its letterhead",
     "community/demo/fresh_start.py": "fictional placeholder documents for the demo",
     "community/demo/governing.py": "fictional placeholder documents for the demo",
     "community/demo/states/__init__.py": "fictional placeholder documents for the demo",

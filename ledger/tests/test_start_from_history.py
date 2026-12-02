@@ -152,13 +152,11 @@ def test_only_the_board_may_start_the_books_from_history(w):
     assert BooksStartFromHistory.objects.count() == 1
 
 
-def test_a_fresh_second_factor_is_required(w):
+def test_no_fresh_second_factor_is_required(w):
+    """D168 (owner, 2026-12-01): the two board members are what count."""
     _history(w)
-    with pytest.raises(BooksError, match="fresh check"):
-        _start(w, request=stale(w.board))
-    with pytest.raises(BooksError, match="fresh check"):
-        start_history.ask(expect=start_history.plan().key(), actor=w.board, request=None)
-    assert funds.books_start() == OLD_START
+    _start(w, request=stale(w.board))
+    assert funds.books_start() == OCT31
 
 
 def test_refused_once_a_month_is_closed(w):
@@ -349,10 +347,7 @@ def test_the_page_by_role_and_the_confirmation_through_it(client, w):
     assert "$25,300.00" in page and "$5,600.00" in page  # new and current
     assert "bank feed or a statement import" in page
     key = start_history.plan().key()
-    # Without a fresh second factor nothing is asked.
-    client.post(url, {"action": "ask", "expect": key})
-    assert not BooksStartRequest.objects.exists()
-    _freshen(client)
+    # No fresh second factor is asked (D168).
     r = client.post(url, {"action": "ask", "expect": key})
     assert r.status_code == 302 and funds.books_start() == OLD_START  # asked, not done
     req = BooksStartRequest.objects.get()
@@ -364,9 +359,6 @@ def test_the_page_by_role_and_the_confirmation_through_it(client, w):
     client.force_login(w.board2)
     page = client.get(url).content.decode()
     assert 'data-testid="start-history-confirm"' in page
-    client.post(url, {"action": "confirm", "request": req.pk})
-    assert funds.books_start() == OLD_START  # board2 has no fresh check yet
-    _freshen(client)
     r = client.post(url, {"action": "confirm", "request": req.pk})
     assert r.status_code == 302 and funds.books_start() == OCT31
     assert 'data-testid="start-history-matching"' in client.get(url).content.decode()
@@ -412,12 +404,10 @@ def test_the_asker_cannot_confirm_their_own_request(w):
         _ask(w, actor=w.board2)
 
 
-def test_a_second_board_member_confirms_with_a_fresh_second_factor(w):
+def test_a_second_board_member_confirms_without_a_fresh_second_factor(w):
     _history(w)
     req = _ask(w)
-    with pytest.raises(BooksError, match="fresh check"):
-        start_history.confirm(req, actor=w.board2, request=stale(w.board2))
-    record = start_history.confirm(req, actor=w.board2, request=fresh(w.board2))
+    record = start_history.confirm(req, actor=w.board2, request=stale(w.board2))
     assert record.request_id == req.pk and record.recorded_by == w.board2
     assert req.requested_by == w.board
     assert BooksStartDecision.objects.get(request=req).approved is True
@@ -447,9 +437,11 @@ def test_in_setup_mode_one_board_member_completes_it_alone_recorded(w):
 
     _history(w)
     setup_mode.start(reason="fresh install")
-    # Without a fresh second factor it is not done alone (nor asked).
-    with pytest.raises(BooksError, match="fresh check"):
-        _ask(w, request=stale(w.board))
+    # Without a fresh second factor it is not done alone: asked of a second
+    # board member instead (setup mode's check stands in for them, D112).
+    stale_req = _ask(w, request=stale(w.board))
+    assert not start_history.completed(stale_req)
+    start_history.decline(stale_req, actor=w.board, request=fresh(w.board))
     req = _ask(w)
     assert funds.books_start() == OCT31 and start_history.completed(req)
     assert SoloApproval.objects.filter(action="books.start_from_history").exists()

@@ -14,7 +14,7 @@ Steps, each a board action through ``core.policy``:
    the board edits the text, the signer is the current president (else the
    board's choice), and a board member other than the sender approves the
    exact text (its SHA-256).
-4. ``sign_and_publish``: the signer, with a fresh second factor, signs; the
+4. ``sign_and_publish``: the signer signs (signed-in session, D168); the
    letter is filed in Documents ("Annual letters", every owner), emailed to
    owners who take notices by email (text and HTML), prepared as a paper
    mailing for the rest, shown on owners' dashboards for 60 days, and kept
@@ -671,18 +671,13 @@ def _paper_mailing(*, title: str, text: str, actor, request) -> tuple[int | None
 
 
 def sign_and_publish(letter: PresidentsLetter, *, actor, request=None) -> PublishedLetter:
-    """The signer's final sign-off (the view asks for a fresh second factor
-    first, core.fresh_mfa): file, publish, mail and email the letter."""
+    """The signer's final sign-off (the signed-in session is enough,
+    D168): file, publish, mail and email the letter."""
     from documents import services as documents
     from documents.models import Category
 
     require(actor, "letter.sign")
     _refuse_locked(letter)
-    if request is not None:
-        from core import fresh_mfa
-
-        if not fresh_mfa.is_fresh(request):
-            raise LetterError("Confirm it's you with your passkey or authenticator app first.")
     approval = current_approval(letter)
     if approval is None:
         raise LetterError("The board has not approved this text.")

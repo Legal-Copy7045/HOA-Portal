@@ -80,11 +80,14 @@ def test_signed_out_visitors_are_sent_to_sign_in(client):
     assert not HostTask.objects.exists()
 
 
-def test_a_sysadmin_without_a_fresh_sign_in_check_is_asked_for_one(client, admin):
+def test_a_sysadmin_needs_no_re_authentication(client, admin):
+    """D168 (owner, 2026-12-01): restarting the portal is routine."""
+    _agent_alive()
     client.force_login(admin)
-    for response in (client.get(URL), client.post(URL, CONFIRM)):
-        assert response.status_code == 302 and "reauthenticate" in response["Location"]
-    assert not HostTask.objects.exists()
+    assert client.get(URL).status_code == 200
+    response = client.post(URL, CONFIRM)
+    assert "reauthenticate" not in response.get("Location", "")
+    assert HostTask.objects.filter(kind=HostTask.Kind.RESTART_APP).exists()
 
 
 def test_the_confirmation_page_explains_and_does_nothing_by_itself(client, admin):

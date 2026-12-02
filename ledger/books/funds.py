@@ -150,7 +150,13 @@ def books_start() -> datetime.date | None:
     from ledger.models import AccountingSetup
 
     # Read once per page (core.request_cache; a form sent always reads it).
-    return request_cache.remember("books_start", lambda: AccountingSetup.get().opening_cash_on)
+    # A plain read: no setup row yet means no start (never creates one here).
+    return request_cache.remember(
+        "books_start",
+        lambda: (
+            AccountingSetup.objects.filter(pk=1).values_list("opening_cash_on", flat=True).first()
+        ),
+    )
 
 
 def first_month() -> datetime.date | None:

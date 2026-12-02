@@ -50,7 +50,7 @@ You see only the entries that apply to you and that the board has switched on. T
   - credit card: plus the surcharge shown before you pay (at most 3%).
   You pay on Stripe's secure page; the portal never sees your card or bank number. Afterwards **Payment status** shows the result and a receipt comes by email, numbered like "OP-00012" (**Receipt (PDF)** on My account).
 - **A bank payment on its way**: while a bank payment clears (usually 3 to 5 business days), My account shows "Bank payment of $X processing", and the payment form warns you before you pay the same thing twice. If your bank refuses the payment, or returns it later, you get an email saying so; pay again by another way.
-- **Monthly auto-pay** or **Annual auto-pay** (when switched on): each monthly assessment on its due day, or twelve months once a year in a month you choose, from a bank account (no fee) or a card. Setting it up asks you to confirm it's you first. Only the assessment is charged, never late fees. A charge above the board's review amount waits for a board member's approval. **Turn off automatic payments** stops future charges.
+- **Monthly auto-pay** or **Annual auto-pay** (when switched on): each monthly assessment on its due day, or twelve months once a year in a month you choose, from a bank account (no fee) or a card. Only the assessment is charged, never late fees. A charge above the board's review amount waits for a board member's approval. **Turn off automatic payments** stops future charges.
 - **Payment plan**: if the board prepared one, agree to it here.
 - **Selling your home?** **Request a resale certificate** (owners on the deed only).
 - **Former owners** keep a read-only **My history** with their own records from their ownership period. **Statement for…** there gives a statement for a year or dates within that period only.
@@ -78,7 +78,7 @@ These are under Vote and meetings, Documents and More in the owners' menu (Commu
 |---|---|
 | Announcements | Board news. |
 | Calendar | Events and meetings; **Add to calendar**; RSVPs and volunteer sign-ups on an event's page. |
-| Voting | Formal votes, elections (with proxies) and surveys. Voting links in emails are personal and single-use; casting asks you to confirm it's you. Owners see only whether their home has voted until voting closes (unless the board shows turnout). |
+| Voting | Formal votes, elections (with proxies) and surveys. Voting links in emails are personal and single-use and open only for you, signed in. Owners see only whether their home has voted until voting closes (unless the board shows turnout). |
 | Documents | Governing documents, minutes, forms, annual letters. |
 | Resolutions and policies | The board's resolutions; **Board meetings**: published agendas and minutes. |
 | Budget and money | Pick the year; the budget with what was actually spent so far on each line, the reserves (balance, plan, percent funded), the annual accounting, and **Where our money stands**: the association's money in charts and plain words (totals only). |

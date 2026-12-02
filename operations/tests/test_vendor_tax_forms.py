@@ -179,11 +179,9 @@ def test_the_masked_number_is_shown_to_the_board_only(w, client):
 # --- Opening a W-9: board, fresh second factor, audited by name -----------------------------
 
 
-def test_a_w9_opens_only_with_a_fresh_second_factor_and_is_audited(w, client):
+def test_a_w9_opens_for_the_board_without_a_fresh_check_and_is_audited(w, client):
     vendor, rnd = _onboarded(w)
     w9 = VendorFile.objects.get(round=rnd, kind="w9")
-    with pytest.raises(vo.FreshFactorNeeded):
-        vo.open_file(w9, actor=w["b1"])
     with pytest.raises(PermissionDenied):
         vo.open_file(w9, actor=w["manager"], request=fresh_request(w["manager"]))
     assert vo.open_file(w9, actor=w["b1"], request=fresh_request(w["b1"])) == FAKE_W9
@@ -194,9 +192,7 @@ def test_a_w9_opens_only_with_a_fresh_second_factor_and_is_audited(w, client):
     page = client.get(reverse("vendor_onboarding_vendor", args=[vendor.pk])).content.decode()
     assert "W-9 opened by" in page
     url = reverse("vendor_onboarding_file", args=[rnd.pk, w9.pk])
-    assert "reauthenticate" in client.get(url)["Location"]
-    make_fresh(client)
-    assert client.get(url).content == FAKE_W9
+    assert client.get(url).content == FAKE_W9  # D168: no fresh check
     # Fresh or not, the manager and the auditor never open a W-9.
     for who in ("manager", "auditor"):
         client.force_login(w[who])

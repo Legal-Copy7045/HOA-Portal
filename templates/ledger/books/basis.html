@@ -10,7 +10,7 @@
       {% for y in years %}<tr><td class="cell-title">{{ y.fiscal_year }}{% if y.under_way %} <span class="small muted">under way</span>{% endif %}{% if y.closed %} <span class="small muted">closed</span>{% endif %}</td><td data-label="Basis">{{ y.label }}</td><td data-label="Citation" class="small">{{ y.citation }}</td></tr>{% endfor %}
     </tbody></table></div>
     <ul class="list small">{% for b, label in bases %}<li><span class="grow"><strong>{{ label }}:</strong> {{ descriptions|get_item:b }}</span></li>{% endfor %}</ul>
-    <p class="small muted">A change takes effect from the next fiscal year only, never for a year under way or closed. It needs two board members, each with a fresh passkey or authenticator check. A change of the tax return's accounting method may need the IRS's consent: confirm with your preparer.</p>
+    <p class="small muted">A change takes effect from the next fiscal year only, never for a year under way or closed. It needs two board members. A change of the tax return's accounting method may need the IRS's consent: confirm with your preparer.</p>
   </section>
   {% if pending %}<section class="card" data-testid="basis-pending"><h2>Waiting for a second board member</h2>
     <p>{{ labels|get_item:pending.basis }} from fiscal year {{ pending.fiscal_year }} · proposed {{ pending.proposed_at|date:"M j, Y" }} · {{ pending.citation }}{% if pending.note %} · {{ pending.note }}{% endif %}</p>
@@ -23,6 +23,5 @@
       <div><label for="bnote">Note</label><input id="bnote" name="note" maxlength="500"></div>
       <div class="form-actions"><button type="submit">Propose</button></div></form>
   </section>{% endif %}
-  {% if can_change and not fresh %}<p class="small">{% icon "lock" %} <a href="{{ fresh_url }}">Confirm it's you</a> before proposing or agreeing.</p>{% endif %}
   {% if history %}<section class="card"><h2>History</h2><ul class="list small">{% for c in history %}<li><span class="grow">{{ labels|get_item:c.basis }} from fiscal year {{ c.fiscal_year }} · proposed {{ c.proposed_at|date:"M j, Y" }} · {{ c.citation }}</span><span>{% if c.decision %}{% if c.decision.agreed %}agreed {{ c.decision.decided_at|date:"M j, Y" }}{% else %}declined{% endif %}{% else %}waiting{% endif %}</span></li>{% endfor %}</ul></section>{% endif %}
 {% endblock %}

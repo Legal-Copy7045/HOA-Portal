@@ -279,6 +279,7 @@ def _recovery_shorten(request, pk):
             "ready": recovery.when(row.effective_ready_at),
             "hours": shorten.shortened_wait_hours(),
             "has_passkey": fresh_mfa.has_passkey(request.user),
+            "window_minutes": fresh_mfa.window_seconds(request) // 60,
         },
     )
 
@@ -340,5 +341,6 @@ def _recovery_shorten_decide(request, pk, sid):
             "ready": recovery.when(row.effective_ready_at),
             "hours": shorten.shortened_wait_hours(),
             "has_passkey": fresh_mfa.has_passkey(request.user),
+            "window_minutes": fresh_mfa.window_seconds(request) // 60,
         },
     )

@@ -292,25 +292,21 @@ def test_nobody_approves_their_own_request(production):
     assert HostTaskDecision.objects.get().decision == "cancel"
 
 
-def test_each_step_needs_its_role_the_word_and_a_fresh_second_factor(production):
+def test_each_step_needs_its_role_and_the_word_but_no_fresh_check(production):
+    """D168 (owner, 2026-12-01): the masked copy is routine; its second
+    board member stays."""
     from django.core.exceptions import PermissionDenied
 
     from core import browser_ops
 
     with pytest.raises(PermissionDenied):
         _ask(production["board"])
-    with pytest.raises(host_tasks.HostTaskRefused, match="passkey"):
-        _ask(production["sysadmin"], age=7200)
     with pytest.raises(host_tasks.HostTaskRefused, match="SEND"):
         _ask(production["sysadmin"], word="send")
     task = _ask(production["sysadmin"])
     other_sysadmin = _with_mfa(make_member(roles=[Role.SYSADMIN]))
     with pytest.raises(PermissionDenied):
         browser_ops.decide(other_sysadmin, task, "approve", request=_fresh(other_sysadmin))
-    with pytest.raises(host_tasks.HostTaskRefused, match="passkey"):
-        browser_ops.decide(
-            production["board"], task, "approve", request=_fresh(production["board"], age=7200)
-        )
     with pytest.raises(host_tasks.HostTaskRefused, match="Only the person who asked"):
         browser_ops.decide(production["board"], task, "cancel", request=_fresh(production["board"]))
 
@@ -374,9 +370,12 @@ def test_the_page_is_for_the_board_and_sysadmins(client, production):
     assert client.get(reverse("test_copy")).status_code == 403
     client.force_login(production["board"])
     assert client.get(reverse("test_copy")).status_code == 200
-    # A POST without a fresh second factor changes nothing and asks for one.
+    # No fresh second factor is asked (D168): the board member is refused
+    # by the role instead (sysadmins request).
     response = client.post(reverse("test_copy"), {"action": "request", "confirm": "SEND"})
-    assert response.status_code == 302 and "reauthenticate" in response.url
+    assert response.status_code in (302, 403) and "reauthenticate" not in response.get(
+        "Location", ""
+    )
     assert not HostTask.objects.exists()
 
 

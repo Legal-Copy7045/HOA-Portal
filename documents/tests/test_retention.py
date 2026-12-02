@@ -16,6 +16,7 @@ from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core.append_only import AppendOnlyError
 from core.policy import SYSTEM
+from core.tests.test_fresh_registry import _fresh_client
 from documents import retention, services
 from documents.models import (
     Document,
@@ -239,6 +240,7 @@ def test_my_items(board, board2):
 def test_page_and_views(client, board, board2):
     doc = old_doc(board, "financial", "2014 statements", 12)
     client.force_login(board)
+    _fresh_client(client)  # D168: disposing of records asks
     page = client.get(reverse("records_retention")).content.decode()
     assert "2014 statements" in page and "Records retention" in page
     # Missing reason: the page again with the error, nothing proposed.
@@ -258,6 +260,7 @@ def test_page_and_views(client, board, board2):
     assert response.status_code == 200  # refused: own proposal
     assert not DocumentDisposal.objects.exists()
     client.force_login(board2)
+    _fresh_client(client)
     response = client.post(
         reverse("records_disposal_decide", args=[req.pk]), {"decision": "confirm"}
     )
@@ -418,6 +421,7 @@ def test_the_page_says_everything_is_kept_by_the_boards_choice(client, board):
     page = client.get(reverse("records_retention")).content.decode()
     assert "Everything is kept, by the board" in page and "Propose disposal" not in page
     assert "Forever (the board&#x27;s choice)" in page or "Forever (the board's choice)" in page
+    _fresh_client(client)
     post = client.post(
         reverse("records_disposal_propose"), {"version": [1], "reason": "x"}, follow=True
     )

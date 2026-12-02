@@ -63,6 +63,38 @@ def recipients(lot_id: int) -> list[str]:
     return sorted(out)
 
 
+def recipients_by_lot() -> dict[int, list[str]]:
+    """``recipients`` for every home at once (lot id -> addresses), in a
+    fixed number of queries (the opening statement run, D169)."""
+    from community.models import ContactMethod, ContactMethodKind, ContactProfile, Ownership
+
+    with system_access("collection notice email recipients"):
+        owns = list(Ownership.objects.active().select_related("person__user"))
+        people = {o.person_id for o in owns}
+        consent = set(
+            ContactProfile.objects.filter(
+                person_id__in=people, electronic_notice_consent=True
+            ).values_list("person_id", flat=True)
+        )
+        extras: dict[int, set[str]] = {}
+        for person_id, value in ContactMethod.objects.filter(
+            person_id__in=consent, kind=ContactMethodKind.EMAIL, notices=True
+        ).values_list("person_id", "value"):
+            if value:
+                extras.setdefault(person_id, set()).add(value.strip().lower())
+    out: dict[int, set[str]] = {}
+    for o in owns:
+        if o.person_id not in consent:
+            continue
+        person = o.person
+        address = person.user.email if person.user_id else person.email
+        found = out.setdefault(o.lot_id, set())
+        if address:
+            found.add(address.strip().lower())
+        found |= extras.get(o.person_id, set())
+    return {lot_id: sorted(v) for lot_id, v in out.items()}
+
+
 def body(kind: str, owed_cents: int) -> str:
     base = settings.PORTAL_BASE_URL
     return "\n".join(

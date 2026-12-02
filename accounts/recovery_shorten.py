@@ -119,7 +119,7 @@ def _check_fresh(request) -> None:
     if request is None or not fresh_mfa.is_fresh(request):
         raise ShortenError(
             "Confirm it's you again with your passkey or authenticator app: nothing was "
-            "saved. The check lasts 5 minutes."
+            f"saved. The check lasts {fresh_mfa.window_words(request)}."
         )
 
 

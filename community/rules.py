@@ -1194,18 +1194,19 @@ REGISTRY.update(
                 PROJECTS_GROUP,
             ),
             # D111: the fresh passkey or app check window, preset by the
-            # security level (High 5, Medium 15, Low 15); sensitive steps never
-            # get more than 5 minutes (core.fresh_mfa).
+            # security level (High 5, Medium 15, Low 15); one clock for every
+            # fresh-checked action (D168, core.fresh_mfa).
             RuleSpec(
                 "security.confirm_window_minutes",
                 "Minutes a passkey or app check stays valid for approvals",
                 INT,
                 "15",
                 "Security",
-                "How long after confirming it's you a person may approve without being asked "
-                "again. Keys and connections, restoring a backup, granting sysadmin and "
-                "changing the security level always ask again after 5 minutes at most. "
-                "Between 1 and 30.",
+                "How long after confirming it's you a person may take the destructive and "
+                "security steps without being asked again (keys and connections, server "
+                "secrets, the recovery kit, restoring a backup, disposing of records, lowering "
+                "the security level, granting a role or seat, resetting someone's sign-in). "
+                "Ordinary approvals never ask. Between 1 and 30.",
                 maximum=30,
                 minimum=1,
             ),

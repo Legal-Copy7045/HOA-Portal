@@ -29,12 +29,13 @@ from django.core.cache import cache
 from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt, csrf_protect
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from core import phones, policy
+from core import fresh_mfa, phones, policy
 from core.money import parse_cents
 from core.net import client_ip
 from operations import vendor_crypto
@@ -737,12 +738,6 @@ def file(request, pk, file_id):
         raise PermissionDenied("vendor.w9_view")
     try:
         data = vo.open_file(vf, actor=request.user, request=request)
-    except vo.FreshFactorNeeded:
-        from core import demo_mode, fresh_mfa
-
-        if demo_mode.switched(request):
-            raise PermissionDenied(demo_mode.SWITCHED_MESSAGE) from None
-        return redirect(fresh_mfa.prompt_url(request, request.get_full_path()))
     except vo.OnboardingError as exc:
         messages.error(request, str(exc))
         return redirect("vendor_onboarding_review", pk=rnd.pk)
@@ -990,6 +985,8 @@ def w9_retention(request):
 def w9_disposal(request, pk, step):
     policy.require(request.user, "vendor.w9_dispose")
     vf = get_object_or_404(VendorFile, pk=pk, kind="w9")
+    if step in ("propose", "confirm") and not fresh_mfa.is_fresh(request):
+        return fresh_mfa.ask(request, reverse("vendor_w9_retention"))
     try:
         if step == "propose":
             vo.propose_disposal(

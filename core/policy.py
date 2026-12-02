@@ -193,6 +193,11 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "budget.view_owner": ACCOUNT_VIEWERS | {BOARD, MANAGER, AUDITOR},
     "collections.manage": frozenset({BOARD, MANAGER}),
     "collections.refer": frozenset({BOARD}),
+    # Go-live (D169): the collection stage carried over from the previous
+    # manager, the opening statements and the double-payment check: board only.
+    "collections.carry_over": frozenset({BOARD}),
+    "statements.opening_send": frozenset({BOARD}),
+    "payments.double_check": frozenset({BOARD}),
     "resale.request": frozenset({OWNER, BOARD, MANAGER}),
     "resale.manage": frozenset({BOARD, MANAGER}),
     "reports.view": frozenset({BOARD, AUDITOR, MANAGER}),

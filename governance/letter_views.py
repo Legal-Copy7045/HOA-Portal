@@ -13,7 +13,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from core import fresh_mfa, policy
+from core import policy
 from governance import letter_draft, letter_facts
 from governance import presidents_letter as service
 from governance.models_letter import (
@@ -206,7 +206,6 @@ def presidents_letter_sign(request, pk):
     return _sign(request, letter)
 
 
-@fresh_mfa.required
 def _sign(request, letter):
     error = ""
     if request.method == "POST":

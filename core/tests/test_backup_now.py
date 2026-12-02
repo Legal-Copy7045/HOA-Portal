@@ -68,12 +68,10 @@ def test_the_url_is_the_page():
     assert reverse("backup_now") == URL
 
 
-def test_a_sysadmin_asks_for_a_backup_with_a_fresh_check_and_the_word(rf, admin):
-    with pytest.raises(host_tasks.HostTaskRefused, match="passkey or authenticator"):
-        backup_now.request_now(admin, request=None, confirmation="BACKUP")
+def test_a_sysadmin_asks_for_a_backup_with_the_word_and_no_fresh_check(rf, admin):
     with pytest.raises(host_tasks.HostTaskRefused, match="Type BACKUP"):
         backup_now.request_now(admin, request=_fresh(rf, admin), confirmation="backup")
-    task = backup_now.request_now(admin, request=_fresh(rf, admin), confirmation="BACKUP")
+    task = backup_now.request_now(admin, request=None, confirmation="BACKUP")  # D168
     assert task.kind == Kind.BACKUP and task.state == HostTask.State.REQUESTED
     assert task.requested_by_id == admin.pk
     event = AuditEvent.objects.get(action="system.task_requested")
@@ -125,13 +123,12 @@ def test_only_sysadmins_reach_the_page_or_ask(client, rf, who):
     assert not HostTask.objects.exists()
 
 
-def test_a_sysadmin_without_a_fresh_check_is_sent_to_confirm_first(client, admin):
+def test_a_sysadmin_needs_no_fresh_check(client, admin):
+    """D168 (owner, 2026-12-01): back up now is a routine server task."""
     client.force_login(admin)
-    response = client.get(URL)
-    assert response.status_code == 302 and URL not in response["Location"]
-    response = client.post(URL, {"confirm": "BACKUP"})
-    assert response.status_code == 302
-    assert not HostTask.objects.exists()
+    assert client.get(URL).status_code == 200
+    client.post(URL, {"confirm": "BACKUP"})
+    assert HostTask.objects.filter(kind=Kind.BACKUP).exists()
 
 
 def test_the_page_asks_and_shows_progress_and_the_result(client, admin):

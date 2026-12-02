@@ -18,7 +18,9 @@ class Guarded:
     effect: str  # what the confirmation page says happens
     word: str = ""  # typed to confirm ("" = a tick box)
     approval: bool = True  # a board member who did not ask approves
-    fresh: bool = True  # a fresh passkey or authenticator check
+    # A fresh passkey or authenticator check (D168: only server secrets,
+    # the recovery kit, removing files and Ubuntu Pro on Keys and connections).
+    fresh: bool = True
     # A secret typed for the agent after approval: "token" (required) or
     # "key" (optional: an earlier secret key from the password manager).
     input: str = ""
@@ -93,6 +95,7 @@ GUARDED: dict[str, Guarded] = {
             "on the server), so every visitor reaches the portal through its own tunnel. "
             "The portal's tunnel keeps running.",
             approval=False,
+            fresh=False,  # D168: routine
         ),
         Guarded(
             Kind.FILES_TO_R2,
@@ -103,6 +106,7 @@ GUARDED: dict[str, Guarded] = {
             "so you can move back.",
             word="MOVE",
             approval=False,
+            fresh=False,  # D168: routine
         ),
         Guarded(
             Kind.FILES_TO_LOCAL,
@@ -112,6 +116,7 @@ GUARDED: dict[str, Guarded] = {
             "keeps its copies.",
             word="MOVE",
             approval=False,
+            fresh=False,  # D168: routine
         ),
         Guarded(
             Kind.FILES_REMOVE_LOCAL,
@@ -161,6 +166,7 @@ GUARDED: dict[str, Guarded] = {
             "Never while a backup, a restore or an update is running.",
             word="RESTART",
             approval=False,
+            fresh=False,  # D168: routine
         ),
         Guarded(
             Kind.RECOVERY_KIT,
@@ -195,6 +201,7 @@ GUARDED: dict[str, Guarded] = {
             "says so. Old backups are then cleaned up as the backup schedule says.",
             word="BACKUP",
             approval=False,
+            fresh=False,  # D168: routine
         ),
         Guarded(
             Kind.DR_TEST,
@@ -207,6 +214,7 @@ GUARDED: dict[str, Guarded] = {
             "disk and memory for a few minutes. It runs by itself once a quarter.",
             word="TEST",
             approval=False,
+            fresh=False,  # D168: routine
         ),
         # The test box (D132). Sending a masked copy waits for a board member
         # who did not ask (it takes the community's data, masked, off this
@@ -224,6 +232,7 @@ GUARDED: dict[str, Guarded] = {
             "The live portal is not changed and stays up.",
             word="SEND",
             production_only=True,
+            fresh=False,  # D168: routine
         ),
         Guarded(
             Kind.REFRESH_TEST_COPY,
@@ -235,6 +244,7 @@ GUARDED: dict[str, Guarded] = {
             word="REFRESH",
             approval=False,
             test_only=True,
+            fresh=False,  # D168: routine
         ),
     )
 }

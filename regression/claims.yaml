@@ -22,9 +22,9 @@
   where: [docs/claude/security.md]
   code: ["accounts/*.py", "accounts/tests/test_enrollment_review.py"]
 - id: CLM-006
-  claim: Re-authentication accepts a password or an authenticator, never an emailed code; casting a vote needs recent re-authentication (D24).
-  where: [docs/claude/security.md, docs/decisions.md D24]
-  code: ["accounts/*.py", "governance/*.py"]
+  claim: A fresh passkey or authenticator check (never a password, an emailed code or a recovery code) is asked again only for destructive or security-root actions, on one clock (the security level's window); ordinary approvals, signing, publishing, voting, auto-pay and routine server tasks need only the signed-in session, and casting a vote needs no re-authentication (D168 withdrew D24's).
+  where: [docs/claude/security.md, docs/decisions.md D168 D24]
+  code: ["accounts/*.py", "governance/*.py", "core/fresh_mfa.py", "core/role_map.py", "core/tests/test_fresh_registry.py"]
 - id: CLM-007
   claim: Lost authenticators - staff roles only through the two-board-member assisted reset with a single-use enrollment code (in initial setup mode one board member with a fresh second factor completes it alone, recorded as approved alone, D112); self-service recovery waits at least 48 hours, alerts every channel and the board, and locks sensitive actions afterwards; two board members (a proposer and a different approver, both with a fresh second factor, never on their own or their household's recovery) may shorten the wait to the board's setting of at least 1 hour after their approval, never to an immediate finish (D104).
   where: [docs/claude/security.md, docs/decisions.md D58 D104 D112]
@@ -118,8 +118,8 @@
   where: [docs/claude/governance.md, docs/decisions.md D56 D68 D61]
   code: ["governance/*.py"]
 - id: CLM-030
-  claim: Vote links in emails are personal and single-use; casting needs recent re-authentication.
-  where: [docs/claude/security.md, docs/decisions.md D24]
+  claim: Vote links in emails are personal and single-use and open only for the signed-in member they were issued to; casting needs no re-authentication (D168).
+  where: [docs/claude/security.md, docs/decisions.md D24 D168]
   code: ["governance/*.py", "comms/*.py"]
 - id: CLM-031
   claim: Sysadmins get operations pages only, no owner data by virtue of the role; their actions are audited and visible to the board; no Django admin in production; break-glass commands need --actor and --reason and are audited.

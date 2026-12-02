@@ -89,8 +89,13 @@ def period_for(on: datetime.date, freq: str) -> dict | None:
     return None
 
 
+OPENING = "opening"  # the go-live opening statements (D169)
+
+
 def label_of(key: str) -> str:
     """ "2026-11" -> "November 2026"; "2026-Q4" -> "October to December 2026"."""
+    if key == OPENING:
+        return "Opening statements"
     try:
         year, rest = key.split("-")
         if rest.startswith("Q"):
@@ -216,6 +221,57 @@ def prepare(*, actor, request=None, on: datetime.date | None = None) -> Mailing:
     return mailing
 
 
+def prepare_opening(groups: list[dict], *, opening_on, actor, request=None) -> Mailing:
+    """The go-live opening statements on paper (D169): an ordinary
+    append-only statement batch (``statement_period`` "opening", the day the
+    statements open from in ``shared_values``), printed from Paper mail like
+    any other. ``groups`` are ``community.services.paper_mail_groups`` rows
+    (the owners who get paper, D44). The board's opening statement run (or a
+    re-send for one home) calls it inside its own transaction."""
+    require(actor, "mail.print")
+    from community.notices import CONSENT_VERSION
+
+    if not groups:
+        raise PaperMailError("No owner gets the opening statement on paper.")
+    mailing = Mailing.objects.create(
+        kind=MailingKind.STATEMENT,
+        subject="Opening statements",
+        body=BODY,
+        audience=MailingAudience.PAPER,
+        statement_period=OPENING,
+        shared_values={"opening_on": opening_on.isoformat()},
+        groups=[{"lot": g["lot"].pk, "people": list(g["people"])} for g in groups],
+        homes_count=len({g["lot"].pk for g in groups}),
+        letters_count=len(groups),
+        consent_version=CONSENT_VERSION,
+        letter_date=timezone.localdate(),
+        created_by=actor,
+    )
+    record_event(
+        "mailing.created",
+        actor=actor,
+        request=request,
+        target=mailing,
+        metadata={
+            "kind": mailing.kind,
+            "audience": mailing.audience,
+            "letters": mailing.letters_count,
+            "homes": mailing.homes_count,
+            "consent_version": mailing.consent_version,
+        },
+    )
+    return mailing
+
+
+def _opening_on(mailing: Mailing) -> datetime.date | None:
+    if mailing.statement_period != OPENING:
+        return None
+    try:
+        return datetime.date.fromisoformat((mailing.shared_values or {}).get("opening_on", ""))
+    except (TypeError, ValueError):
+        return timezone.localdate(mailing.created_at)
+
+
 # --- The printable batch --------------------------------------------------------------
 
 _COVER = "{:>3}  {:<26}{:<30}{:>14}"
@@ -235,10 +291,14 @@ def batch_pdf(mailing: Mailing, *, duplex: bool, first_only: bool = False) -> tu
     letters = _letters(mailing)
     if first_only:
         letters = letters[:1]
+    opening_on = _opening_on(mailing)
     statements = []
     for letter in letters:
         paras, amount = paper_statement_paragraphs(
-            letter["lot"], names=letter["owner_names"], address=letter["address"]
+            letter["lot"],
+            names=letter["owner_names"],
+            address=letter["address"],
+            **({"opening_on": opening_on} if opening_on else {}),
         )
         statements.append((letter, paras, amount))
     cover: list = [

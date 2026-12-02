@@ -493,7 +493,6 @@ def test_the_window_setting_is_preset_by_the_level(level, minutes, b1):
     at(level)
     assert rule(WINDOW_KEY) == minutes
     assert fresh_mfa.window_seconds() == minutes * 60
-    assert fresh_mfa.window_seconds(sensitive=True) == 5 * 60
 
 
 def test_a_recorded_window_changes_approvals_and_is_audited(b1, b2):
@@ -513,27 +512,28 @@ def test_a_recorded_window_changes_approvals_and_is_audited(b1, b2):
     assert not fresh_mfa.is_fresh(fresh(b1, age=3 * 60))
 
 
-def test_sensitive_steps_are_capped_at_five_minutes(b1, b2):
+def test_one_clock_for_every_fresh_checked_step(b1, b2):
+    """D168 (owner, 2026-12-01): no separate 5-minute cap; changing the
+    security level, granting sysadmin and keys follow the one window."""
     from core import setup_mode
 
     community.set_rule(key=WINDOW_KEY, value="30", citation="R", actor=b1)
-    old = fresh(b1, age=10 * 60)
-    assert fresh_mfa.is_fresh(old)  # an ordinary approval: 30 minutes
-    assert not fresh_mfa.is_fresh(fresh(b1, age=10 * 60), sensitive=True)
-    # Changing the security level, granting sysadmin, keys: 5 minutes at most.
-    with pytest.raises(security_level.SecurityLevelError, match="fresh check"):
-        security_level.change(level="low", actor=b1, request=fresh(b1, age=10 * 60))
+    assert fresh_mfa.window_seconds() == 30 * 60
+    assert fresh_mfa.is_fresh(fresh(b1, age=10 * 60))
+    # Lowering the security level: a 10-minute-old check is fresh under 30.
+    kind, _ = security_level.change(level="low", actor=b1, request=fresh(b1, age=10 * 60))
+    assert kind == "proposed"
     setup_mode.start()
     nomination = community.nominate_sysadmin(person=PersonFactory(), actor=b1)
     with pytest.raises(community.CommunityError):
-        community.approve_sysadmin(nomination, actor=b1, request=fresh(b1, age=10 * 60))
-    community.approve_sysadmin(nomination, actor=b1, request=fresh(b1, age=60))
-    # A shorter setting applies to sensitive steps too.
+        community.approve_sysadmin(nomination, actor=b1, request=fresh(b1, age=31 * 60))
+    community.approve_sysadmin(nomination, actor=b1, request=fresh(b1, age=10 * 60))
+    # A shorter setting applies to every step.
     community.set_rule(key=WINDOW_KEY, value="2", citation="R", actor=b1)
-    assert not fresh_mfa.is_fresh(fresh(b1, age=3 * 60), sensitive=True)
+    assert not fresh_mfa.is_fresh(fresh(b1, age=3 * 60))
 
 
-def test_the_keys_page_asks_again_after_five_minutes_whatever_the_setting(client, b1):
+def test_the_keys_page_follows_the_one_window(client, b1):
     community.set_rule(key=WINDOW_KEY, value="30", citation="R", actor=b1)
     admin = make_member(roles=[Role.SYSADMIN])
     client.force_login(admin)
@@ -542,6 +542,9 @@ def test_the_keys_page_asks_again_after_five_minutes_whatever_the_setting(client
         {"method": "mfa", "type": "totp", "at": time.time() - 6 * 60, "reauthenticated": True}
     ]
     session.save()
+    response = client.get(reverse("keys_service", args=["smtp2go"]))
+    assert response.status_code == 200
+    community.set_rule(key=WINDOW_KEY, value="5", citation="R", actor=b1)
     response = client.get(reverse("keys_service", args=["smtp2go"]))
     assert response.status_code == 302 and "reauthenticate" in response["Location"]
 
@@ -569,7 +572,6 @@ def test_the_window_is_read_once_per_request(b1, django_assert_max_num_queries):
     with django_assert_max_num_queries(0):
         for _ in range(5):
             fresh_mfa.window_seconds(request)
-            fresh_mfa.window_seconds(request, sensitive=True)
 
 
 def test_the_window_is_on_settings_and_the_setup_step(client, b1):

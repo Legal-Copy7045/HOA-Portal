@@ -45,8 +45,8 @@ sends may reach anyone but a tester:
 * **Paper mail**: PostGrid live keys and DocuPost are refused
   (``core.environment.mail_live_refused``).
 
-The Testers list is kept on Server tasks -> Testers (sysadmins, fresh second
-factor; 404 where the gate is closed), audited by count only.
+The Testers list is kept on Server tasks -> Testers (sysadmins; no fresh check since
+D168; 404 where the gate is closed), audited by count only.
 """
 
 from __future__ import annotations
@@ -570,15 +570,13 @@ def _audit(action, actor, request, **metadata):
 
 
 def _refuse(actor, request):
-    from core import demo_mode, fresh_mfa, policy
+    from core import demo_mode, policy
 
     if not active():
         raise TesterError("Testers exist only on test systems.")
     policy.require(actor, "testers.manage")
-    if demo_mode.switched(request) or not fresh_mfa.is_fresh(request, sensitive=True):
-        raise TesterError(
-            "Confirm it's you with your passkey or authenticator app first, then try again."
-        )
+    if demo_mode.switched(request):
+        raise TesterError(demo_mode.SWITCHED_MESSAGE)
 
 
 def add(*, actor, request, email: str, label: str = "", phone: str = ""):

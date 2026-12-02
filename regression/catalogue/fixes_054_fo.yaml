@@ -10,7 +10,7 @@
 - feature: "No link to a page the role cannot open (a sysadmin with no home: no FAQ or Announcements links); the 403 page says who may open the page and offers Back to the dashboard (WD-003, WP-011)"
   since: "0.54"
   match: ["^unit:core/tests/test_fixes_054_fo\\.py::test_sysadmin_is_not_offered_community_pages", "^unit:core/tests/test_fixes_054_fo\\.py::test_the_403_page_says_who", "^unit:core/tests/test_fixes_054_fo\\.py::test_who_can_words"]
-- feature: "The fresh second-factor check for a server task names the task (Confirm it's you to restart the server) with Cancel back to Server tasks; the words come only from a fixed table (WD-017)"
+- feature: "The fresh second-factor check for a server task names the task (Confirm it's you to restore from a backup; D168 left only the server tasks that change secrets, the kit, restores and removals) with Cancel back to Server tasks; the words come only from a fixed table (WD-017)"
   since: "0.54"
   match: ["^unit:core/tests/test_fixes_054_fo\\.py::test_reauth_"]
 - feature: "Phone header: the full site name fits at 390 px beside the Homeowner or Board chip, never an ellipsis (WP-012)"

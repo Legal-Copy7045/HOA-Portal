@@ -7,12 +7,12 @@
 {% block content %}
   <div class="crumbs"><a href="{% url 'my_items' %}">My items</a> / Decisions waiting for you</div>
   <div class="page-head"><div><h1>Decisions waiting for you</h1>
-    <p class="muted">Everything waiting for your decision, by kind: written consents, second approvals (board seats, sysadmin nominations, sign-in resets), changes waiting for a second board member, key changes and the approvals of invoices, disbursements, reimbursements, payment plans, vendors and capital projects. For each one you can decide here, choose Approve, Object or Decline (with your reason where it takes one) or Skip, then submit: you confirm it's you once, with your {{ confirm_with }}, and each choice is recorded as its own decision.{% if any_sensitive %} Granting sysadmin and lowering the security level need a check from the last 5 minutes.{% endif %} Nothing is approved unless you choose it.</p></div></div>
+    <p class="muted">Everything waiting for your decision, by kind: written consents, second approvals (board seats, sysadmin nominations, sign-in resets), changes waiting for a second board member, key changes and the approvals of invoices, disbursements, reimbursements, payment plans, vendors and capital projects. For each one you can decide here, choose Approve, Object or Decline (with your reason where it takes one) or Skip, then submit: each choice is recorded as its own decision.{% if any_sensitive %} Granting sysadmin or a board seat and lowering a security setting ask you to confirm it's you with your {{ confirm_with }} first.{% endif %} Nothing is approved unless you choose it.</p></div></div>
   {% if filter_key %}<p class="small" data-testid="decisions-filter">Showing: <strong>{{ filter_label }}</strong> · <a href="{% url 'decisions' %}">Show all {{ total }} decision{{ total|pluralize }} waiting for you</a></p>{% endif %}
   {% if pending is not None %}<section class="card" id="review" data-testid="batch-review"><h2>Check your decisions</h2>
     <p data-testid="batch-summary"><strong>{{ summary.text }}</strong></p>
     <ul class="list">{% for p in pending %}<li><span class="grow">{{ p.title }}</span><span class="badge {% if p.choice == 'approve' %}tone-success{% else %}tone-danger{% endif %}">{% if p.choice == "approve" %}Approve{% else %}{{ p.word }}{% endif %}</span>{% if p.note %}<span class="small muted">{{ p.note }}</span>{% endif %}</li>{% endfor %}</ul>
-    <form method="post" action="{{ here }}" class="form-actions">{% csrf_token %}<input type="hidden" name="action" value="confirm"><button type="submit">{% if fresh %}{% for_board "Record my decisions" %}{% else %}Confirm with your {{ confirm_with }} and record{% endif %}</button><a class="btn secondary" href="{{ here }}">Change</a></form>
+    <form method="post" action="{{ here }}" class="form-actions">{% csrf_token %}<input type="hidden" name="action" value="confirm"><button type="submit">{% if fresh or not pending_sensitive %}{% for_board "Record my decisions" %}{% else %}Confirm with your {{ confirm_with }} and record{% endif %}</button><a class="btn secondary" href="{{ here }}">Change</a></form>
   </section>{% endif %}
   {% if single %}<section class="card" data-testid="decisions-single"><h2>Decided one at a time</h2>
     <p class="small muted">These are never part of a batch: approving a sign-in reset shows a one-time code to you only, and the others are confirmed on their own page.</p>
@@ -33,7 +33,7 @@
         <label class="choice"><input type="radio" name="choice_{{ r.decision.pk }}" value="object"> Object</label>
         <label for="note-{{ r.decision.pk }}" class="small">Reason for an objection (board only)</label><textarea id="note-{{ r.decision.pk }}" name="note_{{ r.decision.pk }}" rows="2"></textarea>
       </fieldset></details>{% endfor %}
-    {% for o in others %}{% ifchanged o.label %}<h2 class="section-head">{{ o.label }}</h2>{% endifchanged %}<details class="card collapsible" data-testid="batch-other"><summary><h3>{{ o.title }}</h3><span class="small muted">{{ o.detail }}{% if o.sensitive %} · needs a check from the last 5 minutes{% endif %}</span></summary>
+    {% for o in others %}{% ifchanged o.label %}<h2 class="section-head">{{ o.label }}</h2>{% endifchanged %}<details class="card collapsible" data-testid="batch-other"><summary><h3>{{ o.title }}</h3><span class="small muted">{{ o.detail }}{% if o.sensitive %} · asks you to confirm it's you{% endif %}</span></summary>
       {% if o.url %}<p><a class="small" href="{{ o.url }}">Open it to read it first</a></p>{% endif %}
       <fieldset><legend class="field-label">Your decision</legend>
         <label class="choice"><input type="radio" name="choice_{{ o.key }}" value="skip" checked> Skip for now</label>

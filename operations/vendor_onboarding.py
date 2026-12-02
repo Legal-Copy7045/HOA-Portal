@@ -115,11 +115,6 @@ class OnboardingError(ValueError):
     """A refusal whose message is safe to show."""
 
 
-class FreshFactorNeeded(OnboardingError):
-    """Opening a W-9 (it holds the vendor's full taxpayer number) needs a
-    passkey or authenticator check within the window (core/fresh_mfa.py)."""
-
-
 # --- Audit actions (ids and counts only; never names, emails or numbers) ---------------
 
 for _spec in (
@@ -1709,14 +1704,6 @@ def may_view_file(user, vf: VendorFile) -> bool:
     return policy.can(user, "vendor.onboarding_review")
 
 
-def w9_factor_fresh(request) -> bool:
-    """A W-9 opens only for a session whose passkey or authenticator check
-    is fresh (never while demo-switched, never by password or emailed code)."""
-    from core import fresh_mfa
-
-    return request is not None and fresh_mfa.is_fresh(request)
-
-
 def open_file(vf: VendorFile, *, actor, request=None) -> bytes:
     """Decrypt a vendor document for an authorised download. Audited (ids
     only); refused unless the latest scan allows downloads."""
@@ -1733,11 +1720,6 @@ def open_file(vf: VendorFile, *, actor, request=None) -> bytes:
     scan = latest_scan(vf)
     if not scan_allows_download(scan):
         raise OnboardingError("This file can't be opened until the malware scan passes.")
-    if vf.kind == "w9" and not w9_factor_fresh(request):
-        raise FreshFactorNeeded(
-            "A W-9 shows the vendor's full taxpayer number: confirm it's you with your "
-            "passkey or authenticator app first."
-        )
     with vf.file.open("rb") as fh:
         try:
             data = vendor_crypto.decrypt(fh.read(), vf.storage_name)
@@ -1828,6 +1810,14 @@ def retention_due(on: datetime.date | None = None) -> list[dict]:
     return out
 
 
+def _require_fresh_dispose(request) -> None:
+    """Disposing of a vendor document (proposing and confirming) needs a
+    fresh passkey or authenticator check (D168)."""
+    from core import fresh_mfa
+
+    fresh_mfa.require(request, error=OnboardingError)
+
+
 def propose_disposal(vf: VendorFile, *, reason: str, actor, request=None) -> VendorFileDisposal:
     """Propose disposing of a vendor document past retention. At High a
     second board member confirms; at Medium and Low it takes effect after a
@@ -1835,6 +1825,7 @@ def propose_disposal(vf: VendorFile, *, reason: str, actor, request=None) -> Ven
     from core import delayed, security_level
 
     require(actor, "vendor.w9_dispose")
+    _require_fresh_dispose(request)
     if vf.pk not in {r["file"].pk for r in retention_due()}:
         raise OnboardingError("This document isn't past its retention period.")
     try:
@@ -1919,6 +1910,7 @@ def confirm_disposal(vf: VendorFile, *, actor, request=None) -> VendorFileDispos
     from core import delayed, setup_mode
 
     require(actor, "vendor.w9_dispose")
+    _require_fresh_dispose(request)
     proposal = vf.disposals.filter(step=DisposalStep.PROPOSE).first()
     if proposal is None:
         raise OnboardingError("Another board member must propose the disposal first.")

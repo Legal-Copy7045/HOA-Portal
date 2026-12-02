@@ -8,17 +8,23 @@ with that segment of the switch checked. Query variants the menu uses (?mine=1,
 ?manage=1 and the in-page views) are swept too. Most targets of the matrix are
 the board member's own matters (lot B, the ARC request, the violation), so
 own-matter pages are covered.
+
+One test per page name (the URL-matrix names, listed at collection time), so
+pytest-xdist spreads the sweep over its workers; the matrix's world is built
+once per worker and module and rolled back at the end (``sweep_world``), each
+test in its own savepoint inside it, as in community/tests/test_demo_coverage.py.
 """
 
 import re
 from unittest import mock
 
 import pytest
+from django.db import transaction
 from django.urls import get_resolver
 from django.urls.exceptions import NoReverseMatch
 
 from core import navigation
-from core.tests.test_url_matrix import COMMUNITY_DETAIL, PK_ONE, PROTECTED, _url, world  # noqa: F401
+from core.tests.test_url_matrix import COMMUNITY_DETAIL, PK_ONE, PROTECTED, _url, build_world
 
 pytestmark = pytest.mark.django_db
 
@@ -46,11 +52,25 @@ def _key_for(name):
     return None
 
 
-def _pages(targets):
+def _names():
+    """Every named URL the sweep may open (GET in the matrix, or not in its
+    tables at all), sorted: one test each."""
+    return [
+        name
+        for name in sorted(k for k in get_resolver().reverse_dict if isinstance(k, str))
+        if _key_for(name) is not False
+    ]
+
+
+PAGE_NAMES = _names()
+
+
+def _pages(targets, names=None):
     """(name, url) of every named page that builds with the matrix's targets,
-    plus the query variants of the side tables and QUERY_VARIANTS."""
+    plus the query variants of the side tables and QUERY_VARIANTS; only
+    ``names`` when given."""
     out = []
-    for name in sorted(k for k in get_resolver().reverse_dict if isinstance(k, str)):
+    for name in PAGE_NAMES if names is None else names:
         key = _key_for(name)
         if key is False:
             continue
@@ -128,18 +148,54 @@ def _report(failures):
     return f"{len(failures)} switches did not land in the mode asked:\n" + "\n".join(failures)
 
 
-def test_the_switch_lands_in_the_requested_mode_on_every_page(client, world):  # noqa: F811
+@pytest.fixture(scope="module")
+def sweep_world(django_db_setup, django_db_blocker):
+    """The URL matrix's world, built once per worker for this module and
+    rolled back at its end; each test runs in a savepoint inside it."""
+    with django_db_blocker.unblock():
+        atomic = transaction.atomic()
+        atomic.__enter__()
+        try:
+            yield build_world()
+        finally:
+            transaction.set_rollback(True)
+            atomic.__exit__(None, None, None)
+
+
+@pytest.fixture
+def world(sweep_world, db):
+    return sweep_world
+
+
+def _details(pages):
+    return [(n, u) for n, u in pages if re.search(r"/\d+/", u)]
+
+
+def test_the_sweep_has_its_pages(world):
+    """Every page the sweep builds belongs to a collected name, and the
+    lists did not shrink (the per-page tests below each assert their own)."""
+    pages = _pages(world["targets"])
+    assert {n for n, _u in pages} <= set(PAGE_NAMES)
+    assert len(pages) > 200, f"only {len(pages)} pages to sweep"
+    assert len(_details(pages)) > 20, f"only {len(_details(pages))} detail pages"
+
+
+@pytest.mark.parametrize("name", PAGE_NAMES)
+def test_the_switch_lands_in_the_requested_mode_on_every_page(client, world, name):
     """Owner B: board, treasurer, ARC reviewer, owns lot B; most targets are
     lot B's, so detail pages are this member's own matters."""
     client.force_login(world["owner_b"])
-    swept, failures = _sweep(client, _pages(world["targets"]))
-    assert swept > 200, f"only {swept} page switches swept"
+    _swept, failures = _sweep(client, _pages(world["targets"], [name]))
     assert not failures, _report(failures)
 
 
-def test_the_switch_lands_in_the_requested_mode_on_someone_elses_matters(client, world):  # noqa: F811
+@pytest.mark.parametrize("name", PAGE_NAMES)
+def test_the_switch_lands_in_the_requested_mode_on_someone_elses_matters(client, world, name):
     """A board member who owns lot A opens lot B's matters (someone else's:
     drawn in Board Mode) and switches to Homeowner Mode and back."""
+    details = _details(_pages(world["targets"], [name]))
+    if not details:
+        return
     from community import services
     from community.models import Person
     from community.tests.factories import days_ago
@@ -151,13 +207,11 @@ def test_the_switch_lands_in_the_requested_mode_on_someone_elses_matters(client,
         person=person, lot=world["lot_a"], start_date=days_ago(1), actor=SYSTEM
     )
     client.force_login(board)
-    details = [(n, u) for n, u in _pages(world["targets"]) if re.search(r"/\d+/", u)]
-    swept, failures = _sweep(client, details)
-    assert swept > 20, f"only {swept} page switches swept"
+    _swept, failures = _sweep(client, details)
     assert not failures, _report(failures)
 
 
-def test_a_switch_without_the_drawn_side_leaves_a_page_its_view_decides(rf, world):  # noqa: F811
+def test_a_switch_without_the_drawn_side_leaves_a_page_its_view_decides(rf, world):
     """An old form without page_side: an ARC request's side depends on whose
     it is, so switching lands on the dashboard rather than risk being pulled
     back; with the side it was drawn in, the page itself when it matches."""

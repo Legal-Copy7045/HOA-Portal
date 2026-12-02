@@ -4,11 +4,10 @@ passkey for each item").
 
 A page lists the decisions waiting for the person; they choose each one
 explicitly (approve, object with a reason, or skip: nothing is chosen by
-default and there is no "approve all"), see a summary, confirm it is them
-once (core/fresh_mfa.py, the most secure method they have: their passkey,
-else their authenticator app), and ``record_all`` records each decision
-separately through its own service: one record and one audit event per
-item, the same rules as a single decision (own matters, deadlines).
+default and there is no "approve all"), see a summary and submit, and
+``record_all`` records each decision separately through its own service:
+one record and one audit event per item, the same rules as a single
+decision (own matters, deadlines).
 
 Areas register a handler per kind (``register("board_consent", fn)``).
 Since 0.48.0 every approval step in My items is registered too: invoices,
@@ -30,8 +29,10 @@ nominations), delayed changes waiting for a second board member, and kinds
 that are decided one at a time on their own page or with their own button
 (``batch=False``: sign-in resets, which show a one-time code to the
 approver; key changes; shorter recovery waits; old-style written consents).
-A ``sensitive`` kind (granting sysadmin, lowering the security level) needs
-a check from the last 5 minutes at most, like on its own page.
+Since D168 (owner, 2026-12-01) the page itself asks for no fresh
+second-factor check: only a ``sensitive`` kind does (granting sysadmin or a
+board seat, lowering the security level, keeping fewer backups), within the
+security level's one window, like on its own page.
 """
 
 from __future__ import annotations
@@ -58,7 +59,7 @@ class Kind:
     # Decided with the others under one confirmation (False: on its own page
     # or with its own button, never in a batch: sign-in resets, D134).
     batch: bool = True
-    # Needs a fresh check from the last 5 minutes at most (core.fresh_mfa).
+    # Needs a fresh passkey or app check (D168, core.fresh_mfa).
     sensitive: bool = False
     # An objection must give its reason (False: the step takes no reason).
     needs_reason: bool = True
@@ -201,39 +202,39 @@ def clean(decisions: list[Decision]) -> list[Decision]:
 
 
 def needs_sensitive(decisions: list[Decision]) -> bool:
-    """Whether any chosen decision needs a check from the last 5 minutes."""
+    """Whether any chosen decision needs a fresh passkey or app check."""
     _load()
     return any(d.kind in KINDS and KINDS[d.kind].sensitive for d in decisions)
 
 
 SENSITIVE_WORDS = (
-    "This one needs a check from the last 5 minutes: confirm it's you again, then try again."
+    "This one needs a fresh check with your passkey or authenticator app: confirm it's you, "
+    "then try again."
 )
 
 
 def record_all(
     decisions: list[Decision],
     *,
-    fresh: bool,
+    fresh: bool | None = None,
     actor,
     request=None,
     sensitive_fresh: bool | None = None,
 ) -> list[Outcome]:
-    """Record each decision separately after one fresh confirmation. One
-    item refused (its deadline passed, it is one's own matter) does not stop
-    the others. ``sensitive_fresh``: the check is also within the 5 minutes
-    a sensitive kind needs (default: read from ``request``)."""
+    """Record each decision separately. One item refused (its deadline
+    passed, it is one's own matter) does not stop the others. No fresh
+    check for the list (D168); ``sensitive_fresh``: whether the session's
+    check is fresh for a ``sensitive`` kind (default: read from
+    ``request``). ``fresh`` is accepted for older callers and ignored."""
     from audit.services import record_event
 
-    if not fresh:
-        raise BatchError("Confirm it's you first.")
     decisions = clean(decisions)
     if not decisions:
         raise BatchError("Choose at least one decision (nothing is approved by default).")
     if sensitive_fresh is None:
         from core import fresh_mfa
 
-        sensitive_fresh = request is not None and fresh_mfa.is_fresh(request, sensitive=True)
+        sensitive_fresh = fresh_mfa.is_fresh(request)
     out = []
     for d in decisions:
         if KINDS[d.kind].sensitive and not sensitive_fresh:
