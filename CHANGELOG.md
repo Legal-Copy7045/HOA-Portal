@@ -17,6 +17,9 @@ New
   and asks its owners at once (email, or the printed form when they have no login). The review
   carries on; nobody is asked twice; removing an affected home stops asking it (an answer it
   already gave stays on record).
+- Test site: a board member can add someone from People as a tester with "Add as tester" on their
+  page; their email and texting number come from their profile (the sysadmin's Testers page still
+  takes a typed address).
 - Demo data: every home's left and right neighbors are the houses either side on the same road
   (120 has 118 and 122), in both the Oak Creek and the fresh start demo.
 

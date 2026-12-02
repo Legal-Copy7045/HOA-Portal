@@ -65,6 +65,11 @@
           {% for inv in invitations %}<p class="muted small">Invitation {{ inv.status }} (created {{ inv.created_at|date:"M j" }})</p>{% endfor %}
         {% endif %}
       </section>
+      {% if tester %}<section class="card" id="tester" data-testid="person-tester"><h3>Tester</h3>
+        {% if tester.on_list %}<p class="small"><span class="status tone-success">Tester</span> On the Testers list: this test site's email and texts can reach them.{% if user|can:"testers.manage" %} <a href="{% url 'testers' %}">Testers</a>{% else %} The system administrator removes testers.{% endif %}</p>
+        {% elif tester.has_email %}<p class="muted small">This is a test site: its email and texts reach only testers. Their email and their mobile number for texts are taken from their record.</p>
+          <form method="post" action="{% url 'person_add_tester' person.pk %}">{% csrf_token %}<div class="form-actions"><button type="submit" class="secondary small" data-testid="person-add-tester">Add as tester</button></div></form>
+        {% else %}<p class="muted small">Add an email address to their record before adding them as a tester.</p>{% endif %}</section>{% endif %}
       {% if not is_me %}<section class="card"><h3>Sysadmin</h3><p class="muted small">A different board member must approve. The whole board is notified.</p>
         <form method="post" action="{% url 'sysadmin_nominate' person.pk %}" data-confirm="Nominate this person as sysadmin?">{% csrf_token %}<button type="submit" class="secondary small">Nominate as sysadmin</button></form></section>{% endif %}
     </aside>

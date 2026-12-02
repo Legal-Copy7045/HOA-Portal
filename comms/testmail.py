@@ -580,13 +580,18 @@ def _refuse(actor, request):
 
 
 def add(*, actor, request, email: str, label: str = "", phone: str = ""):
+    """The sysadmin's typed entry on the Testers page."""
+    _refuse(actor, request)
+    return _insert(actor, request, email=email, label=label, phone=phone)
+
+
+def _insert(actor, request, *, email: str, label: str = "", phone: str = ""):
     from django.core.exceptions import ValidationError
     from django.core.validators import validate_email
 
     from comms.models import Tester
     from comms.sms import normalize_number
 
-    _refuse(actor, request)
     email = (email or "").strip()
     try:
         validate_email(email)
@@ -611,6 +616,61 @@ def add(*, actor, request, email: str, label: str = "", phone: str = ""):
     )
     _audit("testers.added", actor, request, count=Tester.objects.count())
     return row
+
+
+# --- Add as tester from a person's page (D163 addendum, owner 2026-12-02) ----------------
+
+
+def person_address(person) -> str:
+    """The address a person's mail is matched by: their login's email when
+    they have a login, else the email on their record."""
+    user = person.user if person.user_id else None
+    return ((user.email if user is not None else "") or person.email or "").strip()
+
+
+def tester_for(person):
+    """The Testers row for this person, or None (always None off test systems)."""
+    from comms.models import Tester
+
+    if not active():
+        return None
+    address = person_address(person)
+    return Tester.objects.filter(email__iexact=address).first() if address else None
+
+
+def add_person(*, actor, request, person_id):
+    """A board member adds someone from People to the Testers list. The
+    email (login, else record) and the mobile for texts
+    (``ContactProfile.sms_number``) are read here, through the actor's
+    scoped querysets, never taken from the browser; the label is the name
+    shown. Audited like a typed entry, by count only."""
+    from comms.sms import normalize_number
+    from community.models import ContactProfile, Person
+    from core import demo_mode, policy
+
+    if not active():
+        raise TesterError("Testers exist only on test systems.")
+    policy.require(actor, "testers.add_person")
+    if demo_mode.switched(request):
+        raise TesterError(demo_mode.SWITCHED_MESSAGE)
+    person = Person.objects.for_user(actor).filter(pk=person_id).select_related("user").first()
+    if person is None:
+        raise TesterError("That person is not in People.")
+    email = person_address(person)
+    if not email:
+        raise TesterError(
+            "They have no email address, so they can't be a tester. Add one to their record first."
+        )
+    if tester_for(person) is not None:
+        raise TesterError("They are already on the Testers list.")
+    profile = ContactProfile.objects.for_user(actor).filter(person=person).first()
+    phone = ""
+    if profile is not None and profile.sms_number:
+        try:
+            phone = normalize_number(profile.sms_number)
+        except Exception:
+            phone = ""  # an unusable stored number: added without texts
+    return _insert(actor, request, email=email, label=person.display_name, phone=phone)
 
 
 def remove(*, actor, request, tester_id) -> None:

@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-10816
+# highest issued: UNIT-10916
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -10742,3 +10742,20 @@ UNIT-10813: "arc/tests/test_affected_acknowledgements.py::test_removing_an_affec
 UNIT-10814: "arc/tests/test_affected_acknowledgements.py::test_adding_a_home_that_would_recuse_you_is_refused_and_changes_nothing"
 UNIT-10815: "arc/tests/test_affected_acknowledgements.py::test_a_failure_while_asking_leaves_nothing_saved"
 UNIT-10816: "arc/tests/test_affected_acknowledgements.py::test_a_change_is_audited_once"
+UNIT-10900: "comms/tests/test_testers_from_people.py::test_a_board_member_adds_a_person_with_email_name_and_mobile_from_their_record"
+UNIT-10901: "comms/tests/test_testers_from_people.py::test_a_person_without_a_login_or_mobile_is_added_from_their_record_without_texts"
+UNIT-10902: "comms/tests/test_testers_from_people.py::test_a_person_without_any_email_is_refused_cleanly"
+UNIT-10903: "comms/tests/test_testers_from_people.py::test_someone_already_listed_gets_a_friendly_message"
+UNIT-10904: "comms/tests/test_testers_from_people.py::test_the_list_limit_holds"
+UNIT-10905: "comms/tests/test_testers_from_people.py::test_the_board_adds_from_people_and_the_sysadmin_keeps_the_list"
+UNIT-10906: "comms/tests/test_testers_from_people.py::test_only_the_board_may_add_from_people[owner]"
+UNIT-10907: "comms/tests/test_testers_from_people.py::test_only_the_board_may_add_from_people[manager]"
+UNIT-10908: "comms/tests/test_testers_from_people.py::test_only_the_board_may_add_from_people[auditor]"
+UNIT-10909: "comms/tests/test_testers_from_people.py::test_only_the_board_may_add_from_people[sysadmin]"
+UNIT-10910: "comms/tests/test_testers_from_people.py::test_an_owner_cannot_add_a_co_owner_or_themselves"
+UNIT-10911: "comms/tests/test_testers_from_people.py::test_production_is_404_and_the_person_page_shows_nothing"
+UNIT-10912: "comms/tests/test_testers_from_people.py::test_a_board_member_may_add_themselves"
+UNIT-10913: "comms/tests/test_testers_from_people.py::test_the_permission_is_a_board_action_the_board_may_narrow"
+UNIT-10914: "comms/tests/test_testers_from_people.py::test_the_testers_page_says_where_the_board_adds_from_people"
+UNIT-10915: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[person_add_tester]"
+UNIT-10916: "core/tests/test_url_matrix.py::test_anonymous_visitors_are_sent_to_sign_in[person_add_tester]"

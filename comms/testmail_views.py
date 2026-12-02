@@ -10,7 +10,9 @@ from __future__ import annotations
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import Http404
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.views.decorators.http import require_POST
 
 from comms import testmail
 from core import policy
@@ -60,3 +62,31 @@ def _page(request):
             "max_testers": testmail.MAX_TESTERS,
         },
     )
+
+
+@login_required
+@require_POST
+def person_add_tester(request, pk):
+    """Add as tester on a person's page (D163 addendum, owner 2026-12-02):
+    a board member puts someone from People on the Testers list; their
+    email and mobile are read on the server. 404 off test systems and for a
+    person outside the viewer's scope."""
+    from community.models import Person
+
+    if not testmail.active():
+        raise Http404
+    policy.require(request.user, "testers.add_person")
+    person = get_object_or_404(Person.objects.for_user(request.user), pk=pk)
+    back = reverse("person_detail", args=[person.pk]) + "#tester"
+    try:
+        row = testmail.add_person(actor=request.user, request=request, person_id=person.pk)
+    except testmail.TesterError as exc:
+        messages.error(request, str(exc))
+        return redirect(back)
+    if row.phone:
+        messages.success(request, "Added to the Testers list, with their mobile number for texts.")
+    else:
+        messages.success(
+            request, "Added to the Testers list. They have no mobile number for texts on file."
+        )
+    return redirect(back)
