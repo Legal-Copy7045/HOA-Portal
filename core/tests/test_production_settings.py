@@ -151,7 +151,7 @@ def test_the_poc_may_redirect_mail_and_keep_hsts_short(monkeypatch):
     )
     assert module.EMAIL_REDIRECT_ALL_TO == "inbox@example.org"
     assert module.SECURE_HSTS_SECONDS == 3600
-    assert _load(monkeypatch, **POC).SECURE_HSTS_SECONDS == 3600  # the POC default
+    assert _load(monkeypatch, **POC).SECURE_HSTS_SECONDS == 31536000  # owner 2026-12-02
 
 
 def test_an_unknown_stage_is_refused(monkeypatch):
