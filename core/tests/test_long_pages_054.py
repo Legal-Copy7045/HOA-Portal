@@ -83,7 +83,10 @@ def test_my_items_grouped_by_kind_in_order_with_counts(client, w, monkeypatch):
     # Overdue is a small chip, not a sentence; groups with overdue items start open.
     assert html.count('<span class="badge tone-danger">Overdue</span>') == 2
     assert re.search(r'id="kind-all-approvals" data-testid="my-items-group"[^>]*open', html)
-    assert re.search(r'id="kind-all-requests" data-testid="my-items-group"[^>]*"Requests">', html)
+    # A short page (12 items or fewer) opens every group (owner, 2026-12-02).
+    assert re.search(
+        r'id="kind-all-requests" data-testid="my-items-group"[^>]*"Requests" open>', html
+    )
 
 
 def test_my_items_most_urgent_first_within_a_group(w):

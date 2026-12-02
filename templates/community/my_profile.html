@@ -4,6 +4,23 @@
 {% block content %}
   <div class="page-head"><div><h1>My profile</h1><p class="subtitle">How the association reaches you, and your directory and email choices.</p>{% if person %}<div class="meta"><span>{% icon "user" %}{{ person.display_name }}</span><span>{% icon "mail" %}{{ user.email }}</span></div>{% endif %}</div>
     <div class="actions"><a class="btn secondary" href="{% url 'mfa_index' %}">{% icon "lock" %} Sign-in and security</a></div></div>
+  {% if from_letter %}
+  {# Arrived by the short link printed on a mailed letter (owner 2026-12-02): the email option first. #}
+  <section class="card" id="prefer-email" data-testid="prefer-email">
+    <h2>Get our letters by email</h2>
+    {% if is_owner and consent %}
+      <p>{% icon "check-circle" %} You already get official notices by email, at {{ user.email }}{% if emails %} and any address below marked for notices{% endif %}. Nothing more to do. Some letters, such as collection notices, are always mailed as well.</p>
+    {% elif is_owner %}
+      <p>You came here from a letter we mailed you. If you choose email, official notices (meeting and budget notices, and other notices the governing documents or Pennsylvania law require) come to <strong>{{ user.email }}</strong> instead of by post. It saves the association postage and printing.</p>
+      <p class="small muted">This is your consent to get official notices by email. You can switch back to post here at any time, and a paper copy is always available on request. Some letters, such as collection notices, are always mailed as well.</p>
+      <form method="post" action="{% url 'my_profile' %}#notices">{% csrf_token %}<input type="hidden" name="section" value="notices"><input type="hidden" name="choice" value="email">
+        <div class="form-actions"><button type="submit">{{ yes_label }}</button></div>
+      </form>
+    {% else %}
+      <p>Official notices go to the owners on the deed. You can choose below how we send you other emails.</p>
+    {% endif %}
+  </section>
+  {% endif %}
   <div class="split">
     <div>
     {% if person %}

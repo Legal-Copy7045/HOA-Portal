@@ -610,6 +610,21 @@ def _phone_on_list(person, number: str) -> bool:
     return any(phones.tel(v) == number for v in values.values_list("value", flat=True))
 
 
+def own_first_phone(user) -> str:
+    """The first number on this login's own Phone list (as typed), for a
+    form to start from (owner 2026-12-02: "Get your sign-in code" starts
+    from the person's phone record). Read only; the person's own data."""
+    from core.scoping import system_access
+
+    with system_access("own phone for a form"):
+        return (
+            ContactMethod.objects.filter(person__user=user, kind=ContactMethodKind.PHONE)
+            .order_by("id")
+            .values_list("value", flat=True)
+            .first()
+        ) or ""
+
+
 def _sync_profile_phone(person_id: int) -> None:
     """ContactProfile.phone mirrors the first number on the Phone list, so
     the directory and printed forms keep reading one phone (D44)."""
@@ -807,7 +822,10 @@ def _refuse_staff_change_without_fresh(actor, person_id: int, request) -> bool:
             channel=Channel.WEB if request is not None else Channel.CLI,
         )
         raise StaffFreshCheckNeeded(
-            "Confirm it's you with your passkey or authenticator app first: nothing was changed."
+            fresh_mfa.refusal(
+                request,
+                "Confirm it's you with your passkey or authenticator app to finish the change.",
+            )
         )
     return True
 
@@ -817,10 +835,14 @@ STAFF_CHANGE_WORDS = {
     (ContactMethodKind.EMAIL, "removed"): "an email address was removed from your record",
     (ContactMethodKind.PHONE, "added"): "a phone number was added to your record",
     (ContactMethodKind.PHONE, "removed"): "a phone number was removed from your record",
+    ("name", "changed"): "your name on the association's records was changed",
+    (ContactMethodKind.ADDRESS, "changed"): "your mailing address for post was changed",
 }
 
 
-def _staff_change_notice(person: Person, kind: str, change: str, *, old: str = "", actor, request):
+def _staff_change_notice(
+    person: Person, kind: str, change: str, *, old: str = "", actor, request, extra=None
+) -> int:
     """0.59.0: someone other than the person changed their email addresses
     or phones. Every email on file (the new one included) and a removed
     address hear of it; by text (when texts are set up) a removed number,
@@ -889,8 +911,10 @@ def _staff_change_notice(person: Person, kind: str, change: str, *, old: str = "
             "change": change,
             "emails": len(emails),
             "texts": texted,
+            **(extra or {}),
         },
     )
+    return len(emails)
 
 
 def _person_emails(person: Person) -> list[str]:
@@ -1096,6 +1120,227 @@ def set_mailing_address(
     return profile
 
 
+def parse_postal_lines(text: str) -> dict | None:
+    """A typed US postal address as structured fields ({street, unit, city,
+    state, zip_code}): the street on the first line, an optional second line
+    (unit), then "City, ST 12345"; None when it does not read as one."""
+    import re
+
+    lines = [" ".join(x.split()) for x in (text or "").splitlines() if x.strip()]
+    if lines and lines[-1].upper() in ("USA", "US", "UNITED STATES"):
+        lines = lines[:-1]
+    if not 2 <= len(lines) <= 3:
+        return None
+    found = re.fullmatch(r"(.+?),?\s+([A-Za-z]{2})\.?\s+([0-9]{5}(?:-?[0-9]{4})?)", lines[-1])
+    if not found or found.group(2).upper() not in US_STATES:
+        return None
+    zip_code = found.group(3)
+    if len(zip_code) == 9:
+        zip_code = f"{zip_code[:5]}-{zip_code[5:]}"
+    return {
+        "street": lines[0][:200],
+        "unit": (lines[1] if len(lines) == 3 else "")[:60],
+        "city": found.group(1).strip(" ,")[:80],
+        "state": found.group(2).upper(),
+        "zip_code": zip_code,
+    }
+
+
+def record_mailing_address(
+    person: Person,
+    *,
+    to_home: bool = False,
+    street: str = "",
+    unit: str = "",
+    city: str = "",
+    state: str = "PA",
+    zip_code: str = "",
+    actor,
+    request: HttpRequest | None = None,
+    via: str = "person_page",
+    fresh_checked: bool = False,
+) -> dict:
+    """The board records a person's mailing address for post (D44's one
+    postal address, the person page's "Mailing address for post"): from the
+    person page, or the forwarding address typed for a leaving owner in
+    Transfer to new owner (owner 2026-12-02, ``via="transfer"``). Board only
+    (``person.manage``), never on one's own record (My profile is for that,
+    D65). The previous address stays in the record's change history.
+    Returns {"changed", "previous", "now"} (letter lines). Audit: ids only.
+
+    Owner 2026-12-02: like other staff contact changes (0.59.0) it needs a
+    fresh passkey or app check in this request (``fresh_checked``: the
+    caller's own step already asked, as Transfer to new owner's Confirm), and
+    the person is told: at every email on file (and by text where texts are
+    set up), naming who made the change, never the address; without an
+    email, one short letter to the old address unless that is a home they
+    left, else to the new one."""
+    import re
+
+    require(actor, "person.manage")
+    if _user(actor) is not None and person.user_id and person.user_id == _user(actor).pk:
+        raise CommunityError("Change your own mailing address on My profile.")
+    if not fresh_checked:
+        _refuse_staff_change_without_fresh(actor, person.pk, request)
+    street, unit, city = (" ".join((v or "").split()) for v in (street, unit, city))
+    state = (state or "").strip().upper()
+    zip_code = (zip_code or "").strip()
+    if not to_home:
+        problems = []
+        if not street:
+            problems.append("Enter the street address.")
+        if not city:
+            problems.append("Enter the city or town.")
+        if state not in US_STATES:
+            problems.append("Choose a state.")
+        if not re.fullmatch(r"[0-9]{5}(-?[0-9]{4})?", zip_code):
+            problems.append("Enter a 5-digit ZIP code (or ZIP+4, like 19380-1234).")
+        if problems:
+            raise CommunityError(" ".join(problems))
+        if len(zip_code) == 9:
+            zip_code = f"{zip_code[:5]}-{zip_code[5:]}"
+    from community.models import ContactProfile
+
+    with transaction.atomic(), system_access("board records a mailing address"):
+        previous, _source = postal_address(person)
+        profile = ContactProfile.objects.select_for_update().filter(
+            person=person
+        ).first() or ContactProfile(person=person)
+        before = (
+            profile.mail_to_home,
+            profile.mail_street,
+            profile.mail_unit,
+            profile.mail_city,
+            profile.mail_state,
+            profile.mail_zip,
+        )
+        profile.mail_to_home = bool(to_home)
+        if not to_home:
+            profile.mail_street, profile.mail_unit = street[:200], unit[:60]
+            profile.mail_city, profile.mail_state, profile.mail_zip = city[:80], state, zip_code
+        after = (
+            profile.mail_to_home,
+            profile.mail_street,
+            profile.mail_unit,
+            profile.mail_city,
+            profile.mail_state,
+            profile.mail_zip,
+        )
+        changed = before != after or profile.pk is None
+        if changed:
+            profile.save()  # the change history keeps the previous address
+        now, _source = postal_address(person)
+    if changed:
+        _audit(
+            "contact.mailing_address_recorded",
+            actor=actor,
+            request=request,
+            target=person,
+            metadata={
+                "person_id": person.pk,
+                "via": via if via in ("person_page", "transfer") else "person_page",
+                "mailing": "home" if to_home else "other",
+                "replaced": bool(previous.strip()) and previous.strip() != now.strip(),
+            },
+        )
+        if actor is not SYSTEM and _person_of(actor) != person.pk:
+            _address_change_notice(
+                person, previous.strip(), now.strip(), actor=actor, request=request
+            )
+    return {"changed": changed, "previous": previous.strip(), "now": now.strip()}
+
+
+def _address_change_notice(person: Person, previous: str, now: str, *, actor, request) -> None:
+    """Someone else changed this person's mailing address for post: the
+    0.59.0 staff-change notice (emails, texts; who, never the address).
+    With no email on file, one short letter in house style through Paper
+    mail: to the old address unless it is a home they left (never the sold
+    home), else to the new one (owner 2026-12-02)."""
+    import logging
+
+    emails = 0
+    try:
+        emails = _staff_change_notice(
+            person, ContactMethodKind.ADDRESS, "changed", actor=actor, request=request
+        )
+    except Exception as exc:  # telling them never undoes the change
+        logging.getLogger(__name__).warning(
+            "contact.address_notice_failed", extra={"exc_type": type(exc).__name__}
+        )
+    if emails:
+        return
+    from community.transfer_flow import is_sold_home
+
+    with system_access("address change letter"):
+        owned = list(
+            Ownership.objects.filter(person=person).select_related("lot").order_by("-start_date")
+        )
+    if not owned:
+        return  # no home to file a letter under
+    left = [o.lot for o in owned if o.end_date is not None and o.end_date <= timezone.localdate()]
+    to = previous if previous and not any(is_sold_home(previous, lot) for lot in left) else now
+    if not to or any(is_sold_home(to, lot) for lot in left):
+        return
+    mailing_id = _address_change_letter(person, owned[0].lot, to, actor=actor, request=request)
+    record_event(
+        "contact.address_change_letter",
+        actor=_user(actor),
+        request=request,
+        target=person,
+        metadata={
+            "person_id": person.pk,
+            "mailing_id": mailing_id,
+            "to": "old" if to == previous else "new",
+        },
+    )
+
+
+def _address_change_letter(person, lot, address: str, *, actor, request) -> int | None:
+    import logging
+
+    from comms import papermail
+    from comms import services as comms
+
+    if not can(actor, "mail.print"):
+        return None
+    by = _person_name(actor)
+    when = timezone.localtime().strftime("%B %-d, %Y")
+    from community.models import CommunityProfile
+
+    contact = CommunityProfile.get().letter_contact or "the board"
+    try:
+        mailing = papermail.create_mailing(
+            actor=actor,
+            defaults=papermail.source_defaults(),
+            subject="Your mailing address for post was changed",
+            body=(
+                f"On {when}, your mailing address for post with the association was changed by "
+                f"{by} for the association.\n\n"
+                "If you asked for this, there is nothing to do.\n\n"
+                f"If you didn't, please contact {contact} right away."
+            ),
+            lot_id=lot.pk,
+            groups=[
+                {
+                    "lot": lot,
+                    "people": [person.pk],
+                    "names": [person.display_name],
+                    "owner_names": person.display_name,
+                    "address": address,
+                    "fixed": True,
+                }
+            ],
+            request=request,
+        )
+    except papermail.PaperMailError as exc:
+        logging.getLogger(__name__).warning(
+            "contact.address_letter_failed", extra={"exc_type": type(exc).__name__}
+        )
+        return None
+    comms.send_if_service_ready(mailing.pk, actor=actor, request=request)
+    return mailing.pk
+
+
 def structured_address(profile) -> str:
     """The structured mailing address as letter lines ("" if none)."""
     if not profile or not profile.mail_street:
@@ -1139,7 +1384,33 @@ def postal_address(person: Person, lot: Lot | None = None) -> tuple[str, str]:
         old = old_address(person.pk, profile)
         if old:
             return old, "old"
+    if home and _left_home(person, lot):
+        # Never post to a home they sold or left (D167, 0.58 addendum): a
+        # former owner with no address of their own has none.
+        return "", "none"
     return home, ("home" if home else "none")
+
+
+def former_owner_address(person: Person, lot: Lot) -> str:
+    """Where post to a former owner of ``lot`` goes: their own mailing
+    address (structured, or one typed before D44), else ""; never the home
+    they sold, even when an old typed address names it (the 0.58 rule).
+    Internal: the caller checks its permission."""
+    from community.transfer_flow import is_sold_home
+
+    address, source = postal_address(person, lot)
+    if source not in ("structured", "old") or not address.strip():
+        return ""
+    if is_sold_home(address, lot):
+        return ""
+    return address.strip()
+
+
+def _left_home(person: Person, lot: Lot) -> bool:
+    """A former owner of ``lot``: on its deed before, not today."""
+    with system_access("postal address: former owner"):
+        rows = Ownership.objects.filter(person=person, lot=lot)
+        return rows.exists() and not rows.active().exists()
 
 
 def needs_address_check(person_id: int) -> bool:
@@ -1798,6 +2069,7 @@ def set_rule(
     actor,
     request: HttpRequest | None = None,
     effective_month=None,
+    _agreed: bool = False,
 ):
     """Record a rule's value and citation. The monthly {term} amount
     (``dues.monthly_cents``) is also scheduled (D149): from
@@ -1816,6 +2088,21 @@ def set_rule(
     problem = citation_problem(key, value, citation)
     if problem:
         raise CommunityError(problem)
+    if not _agreed:
+        # Control thresholds and the confirm window (owner 2026-12-02, D168
+        # addendum, core.rule_guard): tightening is one board member's at
+        # once; loosening goes the way of lowering the security level and
+        # returns the waiting proposal instead of the rule.
+        from core import rule_guard
+
+        try:
+            waiting = rule_guard.check(
+                key=key, value=value, citation=citation, notes=notes, actor=actor, request=request
+            )
+        except rule_guard.RuleGuardError as exc:
+            raise CommunityError(str(exc)) from exc
+        if waiting is not None:
+            return waiting
     with transaction.atomic():
         row, _ = GoverningRule.objects.select_for_update().get_or_create(key=key)
         row.value, row.citation, row.notes = value, citation.strip()[:200], notes.strip()
@@ -2271,11 +2558,14 @@ def request_account_change(
     ownership: Ownership | None = None,
     deed=None,
     reason: str = "",
+    legal_name: str = "",
     actor,
     request=None,
 ):
     """An owner on the deed asks to add or remove a contact on their account,
-    or (with the recorded deed attached) an owner on the deed (D41)."""
+    or (with the recorded deed attached) an owner on the deed (D41), or to
+    change a co-owner's name (``rename_owner``: ``name`` is the new name
+    shown, ``legal_name`` the new legal name; owner, 2026-12-02)."""
     from community.models import (
         ADDED_OWNER_TYPES,
         DEED_FILE_LABEL,
@@ -2326,6 +2616,21 @@ def request_account_change(
         if deed_date < ownership.start_date:
             raise CommunityError("The deed is dated before they became an owner.")
         fields.update(ownership=ownership, deed_date=deed_date)
+    elif action == AccountChangeAction.RENAME_OWNER:
+        from community import name_changes
+
+        if (
+            ownership is None
+            or ownership.account_id != account.pk
+            or ownership.end_date is not None
+        ):
+            raise CommunityError("Choose a current owner on this account.")
+        if actor is not SYSTEM and ownership.person_id == roles_for(actor).person_id:
+            raise CommunityError("Change your own name directly: it needs no approval.")
+        display, legal, why = name_changes.clean(name, legal_name, reason)
+        if display == ownership.person.display_name and legal == ownership.person.legal_name:
+            raise CommunityError("That is already the name on record.")
+        fields.update(ownership=ownership, name=display, legal_name=legal, reason=why)
     else:
         raise CommunityError("Choose add or remove.")
     owner_change = action in (AccountChangeAction.ADD_OWNER, AccountChangeAction.REMOVE_OWNER)
@@ -2341,6 +2646,11 @@ def request_account_change(
                 raise CommunityError(LAST_OWNER_MESSAGE)
             if pending.filter(action=action, ownership=ownership).exists():
                 raise CommunityError("That change is already waiting for the board.")
+        if (
+            action == AccountChangeAction.RENAME_OWNER
+            and pending.filter(action=action, ownership=ownership).exists()
+        ):
+            raise CommunityError("A name change for them is already waiting for the board.")
         change = AccountChangeRequest.objects.create(
             account=account, action=action, requested_by=actor, **fields
         )
@@ -2377,7 +2687,7 @@ def _refuse_own_owner_change(change, actor) -> None:
 
     if actor is SYSTEM:
         return
-    if change.action == AccountChangeAction.REMOVE_OWNER:
+    if change.action in (AccountChangeAction.REMOVE_OWNER, AccountChangeAction.RENAME_OWNER):
         mine = _person_of(actor)
         if mine is not None and mine == change.ownership.person_id:
             raise CommunityError("Another board member must decide a change to your own ownership.")
@@ -2520,6 +2830,23 @@ def decide_account_change(change, *, approve: bool, note: str = "", actor, reque
             if change.is_owner_change:
                 _refuse_own_owner_change(change, actor)
                 person = _approve_owner_change(change, account, actor=actor, request=request)
+            elif change.action == AccountChangeAction.RENAME_OWNER:
+                from community import name_changes
+                from community.models import NameChangeHow
+
+                ownership = Ownership.objects.select_related("person").get(pk=change.ownership_id)
+                if ownership.end_date is not None:
+                    raise CommunityError("This ownership has already ended.")
+                name_changes.apply(
+                    ownership.person,
+                    display_name=change.name,
+                    legal_name=change.legal_name,
+                    reason=change.reason,
+                    how=NameChangeHow.REQUEST,
+                    actor=actor,
+                    change_request=change,
+                    request=request,
+                )
             elif change.action == AccountChangeAction.ADD:
                 person = record_person(
                     display_name=change.name, email=change.email, actor=actor, request=request
@@ -2893,6 +3220,25 @@ def paper_mail_letters(groups: list[dict]) -> list[dict]:
             }
         )
     return out
+
+
+def mailing_enclosure(spec: dict):
+    """(paragraphs, margin) of a document printed after each letter of a
+    Paper mail mailing (``comms.papermail.ENCLOSURE``), from its ids, or
+    None. Internal: Paper mail checks ``mail.print`` first. Kinds: the
+    previous owners' settlement statement (Transfer to new owner, owner
+    2026-12-02)."""
+    if not isinstance(spec, dict):
+        return None
+    if spec.get("kind") == "transfer_settlement":
+        from community import transfer_flow
+
+        return transfer_flow.enclosure_paragraphs(spec)
+    if spec.get("kind") == "former_owner_statement":
+        from ledger import former_owners
+
+        return former_owners.enclosure_paragraphs(spec)
+    return None
 
 
 def statement_by_post(person, profile) -> bool:

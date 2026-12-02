@@ -11,20 +11,7 @@
       <meter class="bar" min="0" max="100" low="30" high="70" optimum="100" value="{{ funds.percent_funded }}" aria-label="Reserve {{ funds.percent_funded }}% funded">{{ funds.percent_funded }}%</meter>
     </div>{% else %}<p class="muted">No reserve plan has been adopted yet, so there is no target to compare with.</p>{% endif %}
   </section>
-  {% if past %}<section id="budget" aria-labelledby="bva-h"><h2 id="bva-h">Budget and actual, {{ fiscal_year }}</h2>
-    {% if progress and progress.source %}{% include "ledger/_owner_budget_progress.html" with p=progress %}{% else %}<section class="card">{% include "partials/empty.html" with icon="chart" title="No budget for this year" %}</section>{% endif %}
-  </section>{% else %}
-  <section id="budget" aria-labelledby="bva-h">
-    <h2 id="bva-h">Budget and actual{% if bva.fiscal_year %}, {{ bva.fiscal_year }} so far{% endif %}</h2>
-    {% if bva.fiscal_year %}
-      <p class="muted small">{% if bva.through %}Through the end of {{ bva.through|date:"F Y" }} ({{ bva.closed_months }} month{{ bva.closed_months|pluralize }} of the year), {% if bva.closed %}from the closed books{% else %}not yet closed, so figures may still change{% endif %}.{% else %}The year has just started: no full month to compare yet.{% endif %}</p>
-      {% for kind, title in kinds %}
-      <h3>{{ title }}</h3>
-      <div class="table-card"><div class="table-wrap"><table class="stack-sm">
-        <thead><tr><th scope="col">Line</th><th scope="col" class="num">Budget so far</th><th scope="col" class="num">Actual so far</th><th scope="col">Compared</th></tr></thead>
-        <tbody>{% for l in bva.lines %}{% if l.kind == kind %}<tr><td class="cell-title">{{ l.name }}</td><td class="num" data-label="Budget so far">{{ l.budget_ytd|cents }}</td><td class="num" data-label="Actual so far">{{ l.actual_ytd|cents }}</td>
-          <td data-label="Compared"><meter class="bar" min="0" max="150" value="{{ l.percent }}" aria-label="{{ l.percent }}% of the budget so far">{{ l.percent }}%</meter><span class="small muted">{{ l.percent }}%</span></td></tr>{% endif %}{% endfor %}</tbody>
-      </table></div></div>
-      {% endfor %}
-    {% else %}<section class="card">{% include "partials/empty.html" with icon="chart" title="No budget adopted yet" %}</section>{% endif %}
-  </section>{% endif %}
+  {# One budget against actual (owner, 2026-12-02): the imported history's months and the portal's books (insights.budget_progress), the current year as a past one; the basis is stated once at the top of the page. #}
+  <section id="budget" aria-labelledby="bva-h"><h2 id="bva-h">Budget and actual, {{ fiscal_year }}{% if not past %} so far{% endif %}</h2>
+    {% if progress %}{% include "ledger/_owner_budget_progress.html" with p=progress %}{% elif past %}<section class="card">{% include "partials/empty.html" with icon="chart" title="No budget for this year" %}</section>{% else %}<section class="card">{% include "partials/empty.html" with icon="chart" title="No budget adopted yet" %}</section>{% endif %}
+  </section>

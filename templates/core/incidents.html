@@ -3,8 +3,8 @@
 {% block title %}Incidents · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   {% if user|can:"system.view_status" %}<div class="crumbs"><a href="{% url 'system_status' %}" data-testid="back-to-status">Back to System status</a></div>{% endif %}
-  <div class="page-head"><div><h1>Incidents</h1><p class="subtitle">Security and operational incidents, declared, worked and closed with a review by the procedure in docs/incident-response.md. Kept for good: nothing here is edited or deleted.</p></div>
-    {% if can_manage and not form.errors %}<button type="button" data-opens="declare">Declare an incident</button>{% endif %}</div>
+  <div class="page-head"><div><h1>Incidents</h1><p class="subtitle">Security and operational incidents, declared, worked and closed with a review afterwards. Kept for good: nothing here is edited or deleted.</p></div>
+    {% if can_manage and not form.errors %}<div class="page-actions"><a class="btn" href="#declare" data-opens="declare">{% icon "alert" %} Declare an incident</a></div>{% endif %}</div>
   {% if can_manage %}<section class="card" id="declare"{% if not form.errors %} hidden{% endif %}><h2>Declare an incident</h2>
     <p class="small muted">The board and the sysadmins are emailed at once (severity and a link only). First hour: the checklist in the procedure, section 4.</p>
     <form method="post" class="form-grid">{% csrf_token %}{% include "partials/form_errors.html" %}{{ form }}<div class="form-actions"><button type="submit">Declare</button></div></form></section>{% endif %}

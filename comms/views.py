@@ -2,6 +2,7 @@ from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from comms import services
@@ -14,6 +15,15 @@ class AnnouncementForm(forms.Form):
     body = forms.CharField(widget=forms.Textarea(attrs={"rows": 6}))
     audience = forms.ChoiceField(choices=Audience.choices[:2])
     urgent = forms.BooleanField(required=False)
+    # Optional (owner, 2026-12-02): after this day it leaves the dashboard
+    # and stays here, marked expired. Set only when publishing.
+    expires_at = forms.DateField(
+        label="Take it off the dashboard after (optional)",
+        required=False,
+        widget=forms.DateInput(attrs={"type": "date"}),
+        help_text="It stays on Announcements, marked expired. Leave blank to keep it until "
+        "newer news replaces it.",
+    )
     # Urgent texts (streamlining): only when the "sms" feature is on and the
     # person may send them (sms.send_urgent); otherwise the fields are removed.
     send_text = forms.BooleanField(required=False)
@@ -126,11 +136,15 @@ def announcements(request):
     read = set(
         AnnouncementRead.objects.filter(user=request.user).values_list("announcement_id", flat=True)
     )
+    hidden = services.hidden_ids(request.user)
+    now = timezone.now()
     return render(
         request,
         "comms/announcements.html",
         {
             "items": [(a, a.pk in read) for a in items],
+            "hidden": hidden,
+            "now": now,
             "form": form,
             "can_publish": policy.can(request.user, "announcement.publish"),
             "open_form": bool(form.errors),
@@ -472,3 +486,25 @@ def faq(request):
     for e in entries:
         groups.setdefault(e.category or "General", []).append(e)
     return render(request, "comms/faq.html", {"groups": groups, "can_manage": can_manage, "q": q})
+
+
+@login_required
+@require_POST
+def announcement_dashboard(request, pk):
+    """Hide an announcement from my own dashboard, or show it there again
+    (owner, 2026-12-02): this login only; out of audience is 404."""
+    announcement = get_object_or_404(Announcement.objects.for_user(request.user), pk=pk)
+    hide = request.POST.get("action") != "show"
+    services.set_dashboard_hidden(announcement, request.user, hidden=hide)
+    messages.success(
+        request,
+        "Hidden from your dashboard. It stays on Announcements."
+        if hide
+        else "It shows on your dashboard again.",
+    )
+    back = request.POST.get("next", "")
+    from django.utils.http import url_has_allowed_host_and_scheme
+
+    if back and url_has_allowed_host_and_scheme(back, allowed_hosts={request.get_host()}):
+        return redirect(back)
+    return redirect("announcements")

@@ -314,8 +314,9 @@ def test_balance_todo_shows_amount_and_due_date(client, w):
     )
     client.force_login(w["owner"])
     html = client.get(reverse("home")).content.decode()
-    # D162: "Pay $123.45 · <home>", "Past due since <date>" on What you need to do.
-    assert f'Pay $123.45</strong><span class="step-detail keep"> · {w["lot_a"].label}' in html
+    # D162: "Pay $123.45", the home under it and "Past due since <date>" as the
+    # row's tag on What you need to do (0.60.0 approved dashboard).
+    assert f'Pay $123.45</strong><span class="step-detail keep">{w["lot_a"].label}' in html
     assert "Past due since" in html
     item = next(i for i in my_items.items_for(w["owner"]) if i.nav == "my_account")
     assert item.due == timezone.localdate() - datetime.timedelta(days=40)

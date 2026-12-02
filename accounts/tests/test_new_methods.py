@@ -435,7 +435,8 @@ def test_a_login_with_an_app_confirms_with_the_app(client, fake, feature_on):
     enroll_totp(owner)
     client.force_login(owner)
     response = client.post(reverse("mfa_phone_setup"), {"number": "215-555-0143", "channel": "sms"})
-    assert "reauthenticate" in response["Location"]
+    # Owner 2026-12-02: a FIRST sign-in phone asks for no fresh check.
+    assert response["Location"] == reverse("mfa_phone_confirm")
     assert client.get(reverse("mfa_phone_reconfirm"))["Location"].startswith(
         reverse("mfa_reauthenticate")
     )

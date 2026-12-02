@@ -9,9 +9,6 @@
       Every action should be possible for at least two people, so nothing stalls if someone is away. {% if user|can:"person.manage" %}Invite another board member from their page under <a href="{% url 'people' %}">People</a>.{% else %}Ask the board to invite another board member.{% endif %}
       <details class="coverage"><summary>Show which</summary><ul class="small">{% for action, n in thin.items %}<li>{{ action|humanize_action }} <span class="muted">({{ n }})</span></li>{% endfor %}</ul></details></div></div>
   {% endif %}
-  {% for a in alerts %}{% if "#coverage" not in a.url %}
-    <div class="alert warning">{% icon a.icon %}<span><strong>{{ a.title }}.</strong> {{ a.detail }} <a href="{{ a.url }}">Open</a></span></div>
-  {% endif %}{% endfor %}
   {# One line of jump links instead of a tile per group (WT-011). #}
   {# Ordered by part for someone with a home and board work (WT-003). #}
   {# D100: overdue only, as a filter on the same page. #}
@@ -32,5 +29,5 @@
           <ul class="list">{% for t in g.rest %}{% include "partials/todo.html" with show_area=True %}{% endfor %}</ul></details>{% endif %}
       </details>
     {% endfor %}
-  {% empty %}{% if only_overdue %}{% include "partials/empty.html" with icon="check-circle" title="Nothing overdue" text="Every item waiting on you is still within its time." %}{% elif not alerts %}{% include "partials/empty.html" with icon="check-circle" title="Nothing waiting on you" text="New requests, approvals and follow-ups will appear here." %}{% endif %}{% endfor %}
+  {% empty %}{% if only_overdue %}{% include "partials/empty.html" with icon="check-circle" title="Nothing overdue" text="Every item waiting on you is still within its time." %}{% else %}{% include "partials/empty.html" with icon="check-circle" title="Nothing waiting on you" text="New requests, approvals and follow-ups will appear here." %}{% endif %}{% endfor %}
 {% endblock %}

@@ -7,7 +7,8 @@
     {% if items %}<ul class="list">{% for a, read in items %}<li>
       <div class="todo-icon {% if a.urgent %}tone-danger{% endif %}">{% icon "megaphone" %}</div>
       <div class="grow"><a class="title" href="{% url 'announcement_detail' a.pk %}">{{ a.title }}</a>
-        <div class="small muted">{{ a.published_at|date:"M j, Y" }}{% if a.audience == "board" %} · Board only{% endif %}</div></div>
+        <div class="small muted">{{ a.published_at|date:"M j, Y" }}{% if a.audience == "board" %} · Board only{% endif %}{% if a.expires_at %}{% if a.expires_at <= now %} · <span data-testid="announcement-expired">Expired {{ a.expires_at|date:"M j, Y" }}</span>{% else %} · On the dashboard until {{ a.expires_at|date:"M j, Y" }}{% endif %}{% endif %}</div>
+        {% if a.pk in hidden %}<form method="post" action="{% url 'announcement_dashboard' a.pk %}" class="inline">{% csrf_token %}<input type="hidden" name="action" value="show"><span class="small muted">Hidden from your dashboard ·</span> <button type="submit" class="link small" data-testid="announcement-show">Show on my dashboard again</button></form>{% endif %}</div>
       {% if a.urgent %}<span class="status tone-danger">Urgent</span>{% endif %}
       {% if not read %}<span class="dot-unread" title="Unread"></span><span class="sr-only">Unread</span>{% endif %}</li>{% endfor %}</ul>
     {% else %}{% include "partials/empty.html" with icon="megaphone" title="No announcements yet" %}{% endif %}

@@ -111,6 +111,11 @@ DOCUPOST_REFUSED = (
 )
 
 
+CLICK2MAIL_LIVE_REFUSED = (
+    "This is a test system: Click2Mail's production site is refused here (staging only)."
+)
+
+
 def mail_live_refused() -> bool:
     if is_test():
         return True
@@ -147,6 +152,11 @@ PEOPLE_FACING_JOBS: tuple[Job, ...] = (
     Job("autopay", "Automatic payments (charges)", "payments.tasks.autopay"),
     Job("weekly_digest", "Weekly digest emails", "comms.tasks.weekly_digest"),
     Job("event_reminders", "Event reminders", "comms.tasks.event_reminders"),
+    Job(
+        "resolution_summary",
+        "Daily summary of resolutions passed",
+        "governance.tasks.resolution_summary",
+    ),
     Job(
         "vote_deadline_reminders",
         "Vote deadline reminders",
@@ -231,10 +241,16 @@ def summary() -> dict:
     and numbers are the operator's own test inbox and phone, shown to
     sysadmins only."""
     test = is_test()
+    # Owner 2026-12-02: the development site (demo data, mail to testers
+    # only, D163) said "Production". It is not the test box either.
+    from comms import testmail
+
+    dev = not test and testmail.active()
     return {
         "name": current(),
         "test": test,
-        "label": "Test box" if test else "Production",
+        "dev": dev,
+        "label": "Test box" if test else ("Development site" if dev else "Production"),
         "email_inbox": (getattr(settings, "TEST_EMAIL_INBOX", "") or "") if test else "",
         "sms_number": (getattr(settings, "TEST_SMS_NUMBER", "") or "") if test else "",
         "paused_jobs": [j.label for j in PEOPLE_FACING_JOBS] if test else [],

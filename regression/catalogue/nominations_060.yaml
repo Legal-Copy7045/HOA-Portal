@@ -1,0 +1,25 @@
+# Board nominations reach the nominee (0.60.0, owner's request). `match` runs over "<stage>:<check>".
+- feature: "A nomination by someone else emails the nominee (who nominated them, the election, seats, term, the meeting, the election page to accept with a statement or decline; self-nomination sends nothing; audit by ids with emailed yes/no) and puts 'Accept or decline your board nomination' on their My items until they accept, decline or voting opens (badge = list); Decline for a nominee who has not accepted (Withdraw after accepting) leaves the ballot; the nominator is emailed when the nominee accepts, declines or withdraws"
+  since: "0.60"
+  docs: docs/claude/governance.md
+  match: ["^unit:governance/tests/test_nominations\\.py::test_(nomination_by_someone_else|self_nomination|my_item_until|my_item_gone|decline_on_the_page|withdraw_after_accepting|nominator_told|board_recorded_acceptance)"]
+- feature: "Before opening voting the board sees how many nominees have not accepted and that they will not be on the ballot, and sends a nominee a reminder at most once a day (audited by ids); another owner cannot accept, decline or remind for a nominee (403/404); a board member with a live nomination records no acceptance, withdrawal or reminder for the other nominees (audited own-matter refusal)"
+  since: "0.60"
+  docs: docs/claude/governance.md
+  match: ["^unit:governance/tests/test_nominations\\.py::test_(board_sees|reminder_at_most|no_reminder_once|another_owner_cannot|a_candidate_from_another|a_board_member_who_stands)"]
+- feature: "Only a live nomination (accepted or not yet answered) keeps a board member from opening, extending, closing or certifying an election (D87 addendum, owner 2026-12-02); a nominee who declined or withdrew may; refusals say another board member needs to act and are audited, certifying included"
+  since: "0.60"
+  docs: docs/decisions.md
+  match: ["^unit:governance/tests/test_candidate_timing\\.py::test_(the_refusal_says|a_nominee_who_has_not_answered|a_withdrawn_nominee|certifying_follows|a_nominee_who_declined)"]
+- feature: "Nominations close date: required when the board creates an election (future, before its meeting), shown on the page, in the nominee email and as the My item's due date; no nominations after it; voting cannot open before it; moved only later by a board member who does not stand (DB trigger refuses earlier), audited, live nominees emailed the new time"
+  since: "0.60"
+  docs: docs/claude/governance.md
+  match: ["^unit:governance/tests/test_nominations\\.py::test_(the_close_date_must|the_create_form_requires|close_date_in_email|voting_cannot_open_before|the_board_moves_the_close|the_database_refuses|a_candidate_cannot_move)", "^unit:governance/tests/test_streamline\\.py::test_board_creates_an_election_from_voting"]
+- feature: "Paper voting notices: opening a formal vote or an election prepares one Paper mail batch (kind voting, once per opening) with one house-style letter per home that no ballot email reaches (no current owner with an active login and email), to all its owners; My items asks the board to send it until marked mailed; audit counts only; no batch when every home is reached"
+  since: "0.60"
+  docs: docs/claude/comms.md
+  match: ["^unit:governance/tests/test_voting_notices\\.py::test_(opening_a_formal_vote_prepares|an_election_gets_its_own_batch|no_letter_when_every_home|the_voting_notice_prints)"]
+- feature: "One ballot per home: a co-owned home's ballot page (formal votes and elections) warns that the ballot counts for the whole home and co-owners will see it voted, also in the confirm question; once cast, the home's other owners with a login are emailed who cast it and when, never the choice; a sole owner's or another home's owners get nothing; informal polls tell nobody; audit counts only"
+  since: "0.60"
+  docs: docs/claude/governance.md
+  match: ["^unit:governance/tests/test_voting_notices\\.py::test_(ballot_page_warns|election_ballot_warns|co_owner_emailed|a_sole_owner_ballot|election_ballot_tells|informal_polls_tell)"]

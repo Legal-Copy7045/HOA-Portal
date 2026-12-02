@@ -407,23 +407,66 @@ def test_owners_and_the_auditor_cannot_send(client, d):
     assert d["dp"].sent() == []
 
 
-def test_choice_page_compares_every_service_and_the_board_chooses(client, d):
+def test_choice_page_is_one_matrix_and_the_board_chooses(client, d):
+    """Owner 2026-12-02: a real table, a column per option, a row per thing
+    that matters, marks in words; the board chooses with one button per
+    column (rule print_mail.provider, audited)."""
     client.force_login(d["board"])
     url = reverse("print_mail_choice")
     page = client.get(url).content.decode()
     assert "<h1>Print and mail service</h1>" in page
+    assert page.count('<table class="pm-matrix" data-wide>') == 1  # phones get the cards
+    assert '<th scope="col"' in page and '<th scope="row">' in page
     for c in print_mail_providers.CHOICES:
-        assert f'data-testid="print-mail-choice-{c.key}"' in page
-    assert 'data-testid="print-mail-cost-table"' in page
-    assert print_mail_providers.COST_WORDS["exact"] in page
-    assert print_mail_providers.COST_WORDS["estimate"] in page
-    assert 'value="click2mail" disabled' in page
-    assert "$1.06" in page  # PostGrid's prices come from the price rules
+        assert f'data-testid="print-mail-choice-{c.key}"' in page  # column header
+        assert f'data-testid="print-mail-card-{c.key}"' in page  # phone card
+    for _key, label in print_mail_providers.ROWS:
+        assert f'<th scope="row">{label}</th>' in page
+    assert '<th scope="row">Set up on this portal</th>' in page
+    assert '<th scope="row">Use this service</th>' in page
+    # Marks carry words, not colour alone.
+    assert '<strong class="pm-mark-words">Yes</strong>' in page
+    assert '<strong class="pm-mark-words">No</strong>' in page
+    # PostGrid's and Click2Mail's prices come from the board's price table.
+    assert "Your price table: $1.06" in page and "Your price table: +$9.85" in page
+    # The current choice is marked and has no button; the others have one.
+    assert 'data-testid="print-mail-chosen-docupost"' in page
+    assert 'data-testid="print-mail-use-docupost"' not in page
+    assert 'value="click2mail"' in page and 'value="click2mail" disabled' not in page
+    # The old prose cards and cost table are gone.
+    assert "<h3>Pros</h3>" not in page and "print-mail-cost-table" not in page
     response = client.post(url, {"provider": "postgrid"})
     assert response.status_code == 302 and print_mail.provider() == "postgrid"
     assert AuditEvent.objects.filter(action="mailing.service_chosen").exists()
-    client.post(url, {"provider": "click2mail"})
+    client.post(url, {"provider": "nobody"})
     assert print_mail.provider() == "postgrid"
+
+
+def test_set_up_states_and_the_recommendation_come_from_this_portal(client, d, settings):
+    # DocuPost's token and PostGrid's test key are set (fixtures); Click2Mail is not.
+    settings.CLICK2MAIL_USERNAME = ""
+    client.force_login(d["board"])
+    page = client.get(reverse("print_mail_choice")).content.decode()
+    assert 'data-testid="print-mail-key-postgrid" data-state="test"' in page
+    assert 'data-testid="print-mail-key-docupost" data-state="set"' in page
+    assert 'data-testid="print-mail-key-click2mail" data-state="none"' in page
+    assert "print-mail-keys-postgrid" not in page  # the board is not a sysadmin
+    assert "print-mail-recommendation" not in page  # two are set up: nothing to say
+    settings.DOCUPOST_API_TOKEN = ""  # nosec B105 - no token set
+    page = client.get(reverse("print_mail_choice")).content.decode()
+    assert "The current choice, DocuPost, is not set up yet" in page
+    community.set_rule(key="print_mail.provider", value="self", actor=d["board"])
+    page = client.get(reverse("print_mail_choice")).content.decode()
+    assert "Only PostGrid is set up on this portal." in page
+
+
+def test_a_sysadmin_on_the_board_gets_the_keys_link(client, d):
+    both = make_member(board=True, roles=[Role.SYSADMIN])
+    client.force_login(both)
+    page = client.get(reverse("print_mail_choice")).content.decode()
+    for key in ("postgrid", "docupost", "click2mail"):
+        assert f'href="/ops/status/keys/{key}/"' in page
+    assert "print-mail-keys-self" not in page
 
 
 def test_manager_and_auditor_read_the_choice_page_but_cannot_save(client, d):
@@ -444,12 +487,16 @@ def test_owners_get_404_on_the_choice_page(client, d):
 
 
 def test_the_comparison_data_is_complete():
-    kinds = {k for k, _label in print_mail_providers.MAILING_KINDS}
+    rows = set(print_mail_providers.ROW_KEYS)
+    marks = set(print_mail_providers.MARK_WORDS)
     for c in print_mail_providers.CHOICES:
-        assert set(c.costs) == kinds and c.pros and c.cons and c.can_do
-        assert all(v in print_mail_providers.COST_WORDS for v in c.costs.values())
-    assert print_mail_providers.SELECTABLE == ("self", "postgrid", "docupost")
-    assert print_mail_providers.LAST_REVIEWED == "2026-11-30"
+        assert set(c.cells) == rows, c.key
+        assert all(mark in marks and words for mark, words in c.cells.values()), c.key
+    assert print_mail_providers.SELECTABLE == ("self", "postgrid", "docupost", "click2mail")
+    assert print_mail_providers.LAST_REVIEWED == "2026-12-02"
+    unset = print_mail_providers.matrix({})
+    regular = next(r for r in unset if r["key"] == "regular")
+    assert regular["cells"][1]["words"] == "Your price table: not set"
 
 
 # --- The HTML letterhead (owner 2026-11-30) -------------------------------------------------

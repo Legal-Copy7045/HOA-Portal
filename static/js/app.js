@@ -109,6 +109,12 @@
       var forLot = lot && lot.options.length > 1 ? " for " + lot.options[lot.selectedIndex].text : "";
       message = "Cast your ballot" + forLot + " for " + (names.join(" and ") || "nobody") + "? It can't be changed afterwards.";
     }
+    // data-confirm-extra (on the form, or on the chosen home's option) adds
+    // a sentence, e.g. that a ballot counts for the whole home (0.60.0).
+    var extra = form.getAttribute("data-confirm-extra") || "";
+    var home = form.querySelector("select[name=lot]");
+    if (home && home.selectedIndex >= 0) extra = home.options[home.selectedIndex].getAttribute("data-confirm-extra") || "";
+    if (message && extra) message += " " + extra;
     if (message && !window.confirm(message)) e.preventDefault();
   }, true);
 
@@ -231,6 +237,12 @@ function portalButtonConfirm() {
   document.addEventListener("submit", function (e) {
     var button = e.submitter;
     var message = button && button.getAttribute && button.getAttribute("data-confirm");
+    // data-confirm-extra (on the form, or on the chosen home's option) adds
+    // a sentence, e.g. that a ballot counts for the whole home (0.60.0).
+    var extra = form.getAttribute("data-confirm-extra") || "";
+    var home = form.querySelector("select[name=lot]");
+    if (home && home.selectedIndex >= 0) extra = home.options[home.selectedIndex].getAttribute("data-confirm-extra") || "";
+    if (message && extra) message += " " + extra;
     if (message && !window.confirm(message)) e.preventDefault();
   }, true);
 }
@@ -387,6 +399,81 @@ portalButtonConfirm();
   });
 })();
 
+// Make a payment (owner, 2026-12-02: "clicking Make a one-time payment loses
+// where you were"): a link in [data-pay-swap] inside a [data-pay-panel] opens
+// that option in place. The panels are fetched and swapped (no reload, no
+// jump to the top); it is scrolled into view and focus moves to
+// the opened form's first field (else its heading). The address bar follows,
+// so back and forward work. Without JavaScript the plain link loads My
+// account at the panel's #anchor.
+(function () {
+  "use strict";
+  if (!window.fetch || !window.DOMParser || !window.history || !history.pushState) return;
+  if (!document.querySelector("[data-pay-panel]")) return;
+  function plain(url) { var u = new URL(url, window.location.href); u.hash = ""; return u.href; }
+  function focusIn(panel) {
+    var open = document.getElementById(panel.id + "-open") || panel;
+    // The first field that is shown (not one inside a closed <details>).
+    var field = null;
+    Array.prototype.some.call(open.querySelectorAll("input:not([type=hidden]):not([disabled]), select, textarea, button, summary"), function (el) {
+      if (el.getClientRects().length) { field = el; return true; }
+      return false;
+    });
+    if (!field) {
+      field = open.querySelector("h4") || panel.querySelector("h3");
+      if (field && !field.hasAttribute("tabindex")) field.setAttribute("tabindex", "-1");
+    }
+    if (field) field.focus({ preventScroll: true });
+  }
+  // Every home's panel comes from the fetched page (the server opens one
+  // option at a time), then the one clicked is scrolled to and focused.
+  function swap(url, id, push) {
+    var current = document.getElementById(id);
+    if (!current) { window.location.href = url; return; }
+    current.setAttribute("aria-busy", "true");
+    fetch(plain(url), { credentials: "same-origin", headers: { "X-Requested-With": "XMLHttpRequest" } })
+      .then(function (r) {
+        if (!r.ok || r.redirected) throw new Error("reload");
+        return r.text();
+      })
+      .then(function (html) {
+        var doc = new DOMParser().parseFromString(html, "text/html");
+        var fresh = doc.getElementById(id);
+        if (!fresh || !fresh.hasAttribute("data-pay-panel")) throw new Error("reload");
+        Array.prototype.forEach.call(document.querySelectorAll("[data-pay-panel]"), function (old) {
+          var next = old.id && doc.getElementById(old.id);
+          if (next && next.hasAttribute("data-pay-panel")) old.replaceWith(document.importNode(next, true));
+        });
+        if (push) history.pushState({ payPanel: id }, "", plain(url) + "#" + id);
+        var panel = document.getElementById(id);
+        panel.scrollIntoView({ block: "start" });
+        focusIn(panel);
+      })
+      .catch(function () { window.location.href = url; });
+  }
+  // The page as first loaded is a step back and forward can return to.
+  var first = window.location.hash.slice(1);
+  var firstPanel = first && document.getElementById(first);
+  if (!history.state) {
+    history.replaceState({
+      payPanel: firstPanel && firstPanel.hasAttribute("data-pay-panel") ? first : document.querySelector("[data-pay-panel]").id
+    }, "", window.location.href);
+  }
+  document.addEventListener("click", function (e) {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    var a = e.target.closest && e.target.closest("a[data-pay-swap], [data-pay-swap] a[href]");
+    if (!a || a.target || a.hasAttribute("download")) return;
+    var panel = a.closest("[data-pay-panel]");
+    var url = new URL(a.href, window.location.href);
+    if (!panel || !panel.id || url.origin !== window.location.origin || url.hash !== "#" + panel.id) return;
+    e.preventDefault();
+    swap(a.href, panel.id, true);
+  });
+  window.addEventListener("popstate", function (e) {
+    if (e.state && e.state.payPanel) swap(window.location.href, e.state.payPanel, false);
+  });
+})();
+
 // One control per form: a header button (<a data-opens="panel-id">) opens its
 // <details> panel in place, and is hidden while that panel is open.
 (function () {
@@ -448,6 +535,10 @@ portalButtonConfirm();
       d.hidden = false;
       d.open = true;
     }
+    // A rule on Community settings (#rule-<key>, the setup wizard's and
+    // other pages' links) also opens its edit panel.
+    var edit = target && target.matches("li.rule") && target.querySelector(":scope > details.rule-edit");
+    if (edit) { target.hidden = false; edit.open = true; }
     if (target) target.scrollIntoView({ block: "start" });
   }
   if (window.location.hash) openTo(window.location.hash);
@@ -551,4 +642,53 @@ portalButtonConfirm();
     form.addEventListener("change", update);
     update();
   });
+})();
+
+// Community settings (owner 2026-12-02): one rule's edit panel open at a
+// time, and Find a setting filters the rules by label or key as typed
+// (without scripts the box stays hidden and every rule is listed).
+(function () {
+  "use strict";
+  var edits = document.querySelectorAll("details.rule-edit");
+  Array.prototype.forEach.call(edits, function (d) {
+    d.addEventListener("toggle", function () {
+      if (!d.open) return;
+      Array.prototype.forEach.call(edits, function (other) {
+        if (other !== d && other.open) other.open = false;
+      });
+    });
+  });
+  var box = document.querySelector("[data-rule-search-box]");
+  var input = box && box.querySelector("[data-rule-search]");
+  if (!input) return;
+  box.hidden = false;
+  var none = box.querySelector("[data-rule-search-none]");
+  var sections = document.querySelectorAll("details.rules");
+  var others = document.querySelectorAll("[data-rule-other]");
+  var initial = Array.prototype.map.call(sections, function (s) { return s.open; });
+  function run() {
+    var q = input.value.trim().toLowerCase();
+    var total = 0;
+    Array.prototype.forEach.call(sections, function (sec, i) {
+      var shown = 0;
+      Array.prototype.forEach.call(sec.querySelectorAll("li.rule[data-search]"), function (li) {
+        var hit = !q || li.getAttribute("data-search").indexOf(q) !== -1;
+        li.hidden = !hit;
+        if (hit) shown += 1;
+      });
+      total += shown;
+      sec.hidden = Boolean(q) && shown === 0;
+      sec.open = q ? shown > 0 : initial[i];
+      var link = document.querySelector('.page-index [data-sec="' + sec.id + '"]');
+      if (link) link.hidden = sec.hidden;
+    });
+    Array.prototype.forEach.call(others, function (el) {
+      el.hidden = Boolean(q);
+      var link = document.querySelector('.page-index [data-sec="' + el.id + '"]');
+      if (link) link.hidden = Boolean(q);
+    });
+    if (none) none.textContent = !q ? "" : total ? total + (total === 1 ? " setting matches." : " settings match.") : "No settings match.";
+  }
+  input.addEventListener("input", run);
+  if (input.value) run();
 })();

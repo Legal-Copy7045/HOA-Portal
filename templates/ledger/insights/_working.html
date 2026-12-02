@@ -1,9 +1,9 @@
-{% load portal %}{# Owner, 2026-11-30: the operating tile shows its working. Owners: totals only, no links (links=False); the board: each figure links to its source. #}
-<div class="stat{% if working.result < 0 %} tone-warning{% endif %}" data-testid="surplus-tile"><div class="label">{{ working.label }}: {{ working.word|lower }}</div><div class="value">{{ working.result|cents }}</div>
-  <dl class="small working" data-testid="surplus-working">
-    <div><dt>Operating income</dt><dd data-testid="working-income">{{ working.income|cents }}{% if links %}{% include "ledger/insights/_working_links.html" with kind="income" fund="operating" %}{% endif %}</dd></div>
-    <div><dt>less operating expenses</dt><dd data-testid="working-expense">{{ working.expense|cents }}{% if links %}{% include "ledger/insights/_working_links.html" with kind="expense" fund="operating" %}{% endif %}</dd></div>
-    {% if working.to_reserve %}<div><dt>{% if working.from_reserve %}plus moved from the reserve{% else %}less moved to the reserve{% endif %}</dt><dd data-testid="working-reserve">{{ working.to_reserve_abs|cents }}{% if links %}{% include "ledger/insights/_working_links.html" with kind="transfer" fund="reserve" %}{% endif %}</dd></div>{% endif %}
-    <div><dt>equals {{ working.word|lower }}</dt><dd data-testid="working-result"><strong>{{ working.result|cents }}</strong></dd></div>
+{% load portal %}{# Owner, 2026-11-30: the operating tile shows its working. Owner, 2026-12-02: a two-column sum (label left, amount right on the same line, "less" rows with a minus sign, a rule above the bold total), the period under the heading, and the sources once under the sum (the board: links to the imported lines and the books' accounts; owners: no links). #}
+<div class="stat{% if working.result < 0 %} tone-warning{% endif %}" data-testid="surplus-tile"><div class="label">Operating {{ working.word|lower }}{% if working.to_reserve %} after reserve transfers{% endif %}</div><div class="hint" data-testid="working-period">{{ fiscal_year }} through {{ through|date:"F" }}</div><div class="value">{{ working.result|cents }}</div>
+  <dl class="surplus-sum working" data-testid="surplus-working">
+    <dt>Operating income</dt><dd data-testid="working-income">{{ working.income|cents }}</dd>
+    <dt>less operating expenses</dt><dd data-testid="working-expense">−{{ working.expense|cents }}</dd>
+    {% if working.to_reserve %}<dt>{% if working.from_reserve %}plus moved from the reserve{% else %}less moved to the reserve{% endif %}</dt><dd data-testid="working-reserve">{% if working.from_reserve %}+{% else %}−{% endif %}{{ working.to_reserve_abs|cents }}</dd>{% endif %}
+    <dt class="total">{{ working.word }}</dt><dd class="total" data-testid="working-result">{{ working.result|cents }}</dd>
   </dl>
-  <div class="hint">{{ fiscal_year }} through {{ through|date:"F" }}</div></div>
+  {% if links and working.live or links and working.historic and historic_links %}<p class="small muted working-sources" data-testid="working-sources">Sources: {% if working.historic and historic_links %}<a href="{% url 'historic_lines' %}?fy={{ fiscal_year }}&amp;fund=operating">imported lines</a>{% endif %}{% if working.historic and historic_links and working.live %} · {% endif %}{% if working.live %}<a href="{% url 'financial_statements' %}">the books' accounts</a>{% endif %}</p>{% endif %}</div>

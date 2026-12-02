@@ -556,7 +556,8 @@ def test_minimums_and_maximums_are_enforced_on_the_settings():
         with pytest.raises(community.CommunityError):
             community.set_rule(key=key, value=value, actor=board)
     community.set_rule(key="recovery.wait_hours", value="72", citation="R-1", actor=board)
-    community.set_rule(key="recovery.lock_hours", value="24", citation="R-1", actor=board)
+    # Shorter is a loosening (D168 addendum): trusted set-up here.
+    community.set_rule(key="recovery.lock_hours", value="24", citation="R-1", actor=SYSTEM)
     assert recovery.wait_hours() == 72 and recovery.lock_hours() == 24
     assert AuditEvent.objects.filter(action="community.rule_changed").count() == 2
 

@@ -14,8 +14,9 @@ say by itself:
   governing rules as they stand today, and the fresh passkey or
   authenticator check (``core.fresh_mfa``).
 
-Offices (president, treasurer...) grant nothing extra: no action here names
-one. The page says so plainly.
+Offices (president, treasurer...) grant nothing extra by default; an action
+the board narrowed to certain offices (Board permissions, D170,
+``core.board_matrix``) carries a note naming them.
 """
 
 from __future__ import annotations
@@ -411,6 +412,8 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "help.edit": "Add the board's own words to help pages",
             "demo.switch": "View the demo as a test persona (demo mode only)",
             "rolemap.view": "See the full role map",
+            "board_permissions.view": "See which board offices may take each board action",
+            "board_permissions.change": "Propose or agree to a change of the board permissions",
         },
     ),
     (
@@ -576,6 +579,8 @@ FRESH_MFA_ACTIONS = {
     "records_retention.manage": "proposing or confirming a disposal of records",
     "vendor.w9_dispose": "proposing or confirming the disposal of a W-9",
     "security.change_level": "proposing or agreeing to lower the security level",
+    "community.manage_rules": "proposing or agreeing to keep a passkey or app check valid "
+    "longer than the security level's preset",
     "setup_mode.reenter": "entering initial setup mode again (test server only)",
     "role.sysadmin.nominate": "nominating a sysadmin",
     "role.sysadmin.approve": "approving a sysadmin nomination",
@@ -591,6 +596,8 @@ FRESH_MFA_ACTIONS = {
     "account_recovery.shorten_approve": "approving a shorter account recovery wait",
     "new_method.confirm": "confirming a passkey or app added from a phone-code session",
     "features.manage": "switching phone sign-in codes on or off",
+    "board_permissions.change": "proposing or agreeing to a change of the board permissions "
+    "(which offices may take each board action)",
 }
 # Self-service steps that ask too (D164, no policy action of their own).
 FRESH_MFA_SELF = (
@@ -646,9 +653,37 @@ def notes_for(action: str, role: str, thresholds: dict[str, str] | None = None) 
                 f"{FRESH_MFA_ACTIONS[action]}; a password or emailed code is not enough.",
             )
         )
+    if role == policy.BOARD:
+        office = _office_note(action)
+        if office is not None:
+            notes.append(office)
     if role == policy.FORMER_OWNER:
         notes.append(Note("readonly", "read only", "A former owner can read, never change."))
     return notes
+
+
+def _office_note(action: str) -> Note | None:
+    """Board permissions (D170): the offices a narrowed action is left to."""
+    from core import board_matrix
+
+    if action not in board_matrix.narrowable():
+        return None
+    try:
+        ticked = board_matrix._read_or_cached().get(action)
+    except Exception:  # no database (start-up checks): nothing narrowed
+        return None
+    if ticked is None:
+        return None
+    names = ", ".join(
+        board_matrix.COLUMN_LABELS[c] for c in board_matrix.COLUMN_KEYS if c in ticked
+    )
+    return Note(
+        "office",
+        f"{names} only",
+        f"The board gave this to: {names} (Board permissions). Any board member may act when "
+        "those offices are vacant, have a conflict on the matter, or it has waited "
+        f"{board_matrix.fallback_days()} days.",
+    )
 
 
 def fresh_window_words() -> str:
@@ -768,8 +803,10 @@ def extra_rules(thresholds: dict[str, str] | None = None) -> dict:
     return {
         "offices": (
             "Offices (president, vice president, treasurer, secretary) grant nothing extra: "
-            "every board member can do every board action, and a seat is what counts. What "
-            "each office does under the Bylaws is listed under Board offices."
+            "every board member can do every board action, and a seat is what counts, unless "
+            "the board narrows one of its actions to certain offices on Board permissions (a "
+            "second board member agrees to each change; the note under the action says so). "
+            "What each office does under the Bylaws is listed under Board offices."
         ),
         "manager": (
             "The manager prepares and enters; the manager never decides. "

@@ -109,7 +109,8 @@ def usps_tracking(timestamp: int) -> dict:
 @app.periodic(cron="23 */3 * * *")  # every 3 hours; only with "print_mail_service" on and a key
 @app.task(queue="maintenance", queueing_lock="poll_print_mail")
 def poll_print_mail(timestamp: int) -> dict:
-    """Read the status of letters sent through PostGrid (D155): pull only."""
+    """Read the status of letters sent through PostGrid, DocuPost or Click2Mail
+    (D155): pull only."""
     from comms import print_mail
 
     if not print_mail.active():

@@ -326,6 +326,8 @@ def _context(request, person, profile, forms) -> dict:
         "address_check": bool(person) and services.needs_address_check(person.pk),
         "home_address": _home_address(person),
         "bouncing": _bouncing(person),
+        # Arrived by the short link on a mailed letter (owner 2026-12-02).
+        "from_letter": request.GET.get("from") == FROM_LETTER,
     }
 
 
@@ -344,6 +346,22 @@ def _home_address(person) -> str:
     with system_access("my profile: home address"):
         own = Ownership.objects.active().filter(person=person).select_related("lot").first()
     return own.lot.street_address if own else ""
+
+
+# --- The short link printed on mailed letters (owner 2026-12-02) ------------------------
+
+# The query that marks a visit from a printed letter's short link.
+FROM_LETTER = "letter"
+
+
+@login_required
+@require_http_methods(["GET"])
+def prefer_email(request):
+    """``/email``, printed on mailed letters ("Prefer to get these by
+    email?"): a redirect only, to the signed-in person's own How we reach
+    you. Signed out, sign-in comes first (``next`` brings them back here);
+    no content is shown to anyone signed out (D79)."""
+    return redirect(reverse("my_profile") + f"?from={FROM_LETTER}#notices")
 
 
 # --- Official notices step (D44) ----------------------------------------------------------

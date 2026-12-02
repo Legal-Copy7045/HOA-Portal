@@ -52,11 +52,11 @@ def _ask_to_confirm(request, back: str):
         raise PermissionDenied(demo_mode.SWITCHED_MESSAGE)
     messages.info(
         request,
-        f"Confirm it's you with your {confirm_with(request.user)}: nothing was recorded yet. "
+        f"Confirm it's you with your {confirm_with(request.user)} to finish recording it. "
         f"The check lasts {fresh_mfa.window_words(request)}, for every decision you take in "
         "that time.",
     )
-    return redirect(fresh_mfa.prompt_url(request, back))
+    return fresh_mfa.resume_prompt(request, back)
 
 
 def _board(user) -> None:

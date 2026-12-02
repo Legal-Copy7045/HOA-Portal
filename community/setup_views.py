@@ -1181,7 +1181,7 @@ def _save(request, s, profile_form, rule_form, area_form, feature_keys, run, sta
         from core import fresh_mfa
 
         messages.info(request, str(features.FreshCheckNeeded()))
-        return redirect(fresh_mfa.prompt_url(request, reverse("setup_step", args=[s.key])))
+        return fresh_mfa.resume_prompt(request, reverse("setup_step", args=[s.key]))
 
     # Two-step confirmations, as on Community settings and Features.
     if request.POST.get("confirm") != "yes":
@@ -1234,7 +1234,7 @@ def _save(request, s, profile_form, rule_form, area_form, feature_keys, run, sta
             for key in changed_rules:
                 value, citation = rule_form.stored[key]
                 row = rule_form.rows.get(key)
-                services.set_rule(
+                result = services.set_rule(
                     key=key,
                     value=value,
                     citation=citation,
@@ -1245,6 +1245,11 @@ def _save(request, s, profile_form, rule_form, area_form, feature_keys, run, sta
                     # month while none is in effect).
                     effective_month=_dues_default() if key == "dues.monthly_cents" else None,
                 )
+                if result is not None and not hasattr(result, "citation"):
+                    # A loosened control or a longer confirm window waits.
+                    from core import rule_guard
+
+                    messages.info(request, rule_guard.proposal_words(result))
             if adding_area:
                 services.save_common_area(
                     actor=request.user, request=request, **area_form.cleaned_data

@@ -33,9 +33,12 @@ def _page(client, user, url):
 def test_board_dashboard_shows_the_work_before_the_checklist(client):
     board = make_member(board=True, lots=[LotFactory(street_address="1 Alpha Way")])
     html = _page(client, board, reverse("home"))
-    assert 'id="getting-started"' in html
-    # D162: the hub's Your next steps come before Finish setting up.
-    assert html.index('data-testid="next-steps"') < html.index('id="getting-started"')
+    # Owner 2026-12-02: the Getting started step is a row of the home side's
+    # list (counted there), or the card while no row shows it.
+    marker = 'id="getting-started"' if 'id="getting-started"' in html else "checklist-links"
+    assert marker in html
+    # D162: the hub's Your next steps come before it.
+    assert html.index('data-testid="next-steps"') < html.index(marker)
 
 
 def test_owner_dashboard_puts_what_needs_you_before_the_checklist(client):

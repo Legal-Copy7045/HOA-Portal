@@ -1,0 +1,12 @@
+{% load portal %}          {# In the bank by purpose (owner, 2026-12-02): one card per fund, its books and bank figures side by side (never added together), the difference with a link to reconcile, and the fund's accounts as rows. #}
+          {% for c in in_bank.cards %}<div class="stat fund-card" data-testid="fund-card" data-fund="{{ c.fund }}">
+            <div class="label">{{ c.label }}</div>
+            <dl class="fund-figs">
+              {% if c.books is not None %}<div><dt>In the books</dt><dd data-testid="fund-books"><a href="{{ c.url }}">{{ c.books|cents }}</a><span class="hint small" data-testid="money-source">{{ c.books_label }}</span>{% if c.invested %}<span class="hint small">Plus {{ c.invested|cents }} invested</span>{% endif %}</dd></div>{% endif %}
+              <div><dt>At the bank</dt><dd data-testid="fund-bank">{% if c.bank is not None %}{{ c.bank|cents }}<span class="hint small">{% if c.accounts|length > 1 %}{{ c.accounts|length }} accounts, the oldest figure {% else %}As of {% endif %}{{ c.bank_on|date:"M j, Y" }}</span>{% else %}<span class="hint">No figure from the bank yet</span>{% endif %}{% if c.missing and c.bank is not None %}<span class="hint small">{{ c.missing }} account{{ c.missing|pluralize }} with no figure yet</span>{% endif %}</dd></div>
+            </dl>
+            {% if c.difference %}<p class="small fund-diff" data-testid="fund-difference">{{ c.difference_abs|cents }} {% if c.difference > 0 %}more{% else %}less{% endif %} in the books than the bank's {{ c.bank_on|date:"M j" }} figure: activity since then, or items to reconcile. <a href="{{ c.reconcile_url }}">Reconcile</a></p>{% endif %}
+            {% if c.accounts %}<ul class="fund-accounts" data-testid="fund-accounts">{% for a in c.accounts %}<li data-testid="bank-tile"><span class="grow"><strong>{{ a.name }}{% if a.last_four %} ··{{ a.last_four }}{% endif %}</strong>
+              {% if a.bank %}<span class="hint small" data-testid="bank-source">{{ a.bank.cents|cents }} · {{ a.bank_label }}</span>{% else %}<span class="hint small" data-testid="no-bank-balance">No balance from the bank yet</span>{% endif %}</span>
+              {% if a.connect_url or a.import_url %}<span class="small fund-acct-links">{% if a.connect_url %}<a href="{{ a.connect_url }}">Connect the bank feed</a>{% endif %}{% if a.connect_url and a.import_url %} · {% endif %}{% if a.import_url %}<a href="{{ a.import_url }}">Import a statement</a>{% endif %}</span>{% endif %}</li>{% endfor %}</ul>{% endif %}
+          </div>{% endfor %}

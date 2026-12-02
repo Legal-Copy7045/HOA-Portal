@@ -68,6 +68,18 @@ def scratch_db():
         admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
         yield name, params
     finally:
+        # psql's session (as the runtime role) can still be closing when the
+        # test ends; FORCE may not end another role's session, so wait for it
+        # first (CI on the owner's PC, 0.60.0).
+        import time
+
+        for _ in range(50):
+            others = admin.execute(
+                "SELECT count(*) FROM pg_stat_activity WHERE datname = %s", [name]
+            ).fetchone()[0]
+            if not others:
+                break
+            time.sleep(0.2)
         admin.execute(
             sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name))
         )

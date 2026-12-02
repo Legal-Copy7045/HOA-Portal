@@ -1,0 +1,265 @@
+"""Finish a change after the fresh second-factor check (owner 2026-12-02:
+"If I change something and it asks me to passkey in, it should save what I
+set it to be, and not make me set it again").
+
+A POST that needs a fresh check (:mod:`core.fresh_mfa`, D168) keeps what was
+typed in the session while the person confirms, then a small page posts it
+again to the same address with a new CSRF token. The view authorizes the
+resubmission as it would any other: nothing here grants anything.
+
+* At most one waiting submission per session, kept for the confirm window or
+  10 minutes, whichever is shorter; it is used once and never logged or
+  audited.
+* Never kept: the CSRF token, any uploaded file, and any field that may hold
+  a secret (a name like password, key, token or code, a field the view lists
+  in ``request.fresh_secret_fields``, or every field of a view marked
+  ``sensitive_post_parameters()`` that lists none). When a secret or a file
+  had been typed, nothing is posted again: the person is sent back to the
+  page, with the other fields filled in where the page offers that, to enter
+  it again.
+* Only for the fresh-check flow, never after the sign-in ended, never while
+  demo-switched (D97), and only after a check passed in this session after
+  the change was made.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import hmac
+import re
+import secrets
+import time
+
+from django.contrib import messages
+from django.shortcuts import redirect
+from django.urls import Resolver404, resolve, reverse
+
+SESSION_KEY = "fresh_resume"
+PREFILL_KEY = "fresh_resume_prefill"
+MAX_SECONDS = 10 * 60
+MAX_FIELDS = 300
+MAX_CHARS = 64 * 1024
+SECRET_NAME = re.compile(
+    r"password|secret|token|key|code|otp|passphrase|card|account_number|routing", re.IGNORECASE
+)
+NEVER_KEPT = {"csrfmiddlewaretoken"}
+# Form plumbing, kept and posted again but not listed on the page.
+UNLISTED = {"action", "check", "next", "confirm", "decision", "all", "step"}
+REENTER = (
+    "Confirmed. Enter the key again and save: for your safety it isn't kept while you confirm."
+)
+GONE = "That change wasn't kept (it is kept for a few minutes only, once): make it again."
+_REFUSED_ATTR = "_fresh_check_refused"
+_SENT_ATTR = "_fresh_resume_sent"
+
+
+def lifetime(request) -> int:
+    from core import fresh_mfa
+
+    return min(fresh_mfa.window_seconds(request), MAX_SECONDS)
+
+
+def _secret_names(request) -> set[str] | None:
+    """Fields never kept: None means every field."""
+    declared = getattr(request, "fresh_secret_fields", None)
+    if declared is not None:
+        return set(declared)
+    sensitive = getattr(request, "sensitive_post_parameters", None)
+    if sensitive == "__ALL__":
+        return None
+    return set(sensitive or ())
+
+
+def _is_secret(name: str, secret_names: set[str] | None, safe: set[str]) -> bool:
+    if secret_names is None or name in secret_names:
+        return True
+    return name not in safe and bool(SECRET_NAME.search(name))
+
+
+def keep(request, back: str | None) -> dict | None:
+    """Keep this POST's safe fields for after the check (replacing any
+    other waiting one); None when nothing can be kept."""
+    from core import fresh_mfa
+
+    user = getattr(request, "user", None)
+    if (
+        request.method != "POST"
+        or user is None
+        or not user.is_authenticated
+        or fresh_mfa._switched(request)
+    ):
+        return None
+    secret_names = _secret_names(request)
+    safe = set(getattr(request, "fresh_safe_fields", ()) or ())
+    fields: list[list] = []
+    stripped = any(f for f in request.FILES.values())
+    size = 0
+    for name in request.POST:
+        if name in NEVER_KEPT:
+            continue
+        values = [str(v) for v in request.POST.getlist(name)]
+        if _is_secret(name, secret_names, safe):
+            stripped = stripped or any(v.strip() for v in values)
+            continue
+        size += len(name) + sum(len(v) for v in values)
+        fields.append([name, values])
+    too_big = len(fields) > MAX_FIELDS or size > MAX_CHARS
+    record = {
+        "id": secrets.token_urlsafe(18),
+        "user": user.pk,
+        "path": request.get_full_path(),
+        "back": back or "",
+        "fields": [] if too_big else fields,
+        "stripped": bool(stripped or too_big),
+        "created": time.time(),
+        "ttl": lifetime(request),
+    }
+    request.session[SESSION_KEY] = record
+    setattr(request, _SENT_ATTR, True)
+    return record
+
+
+def resume_url(record: dict) -> str:
+    return reverse("fresh_resume", args=[record["id"]])
+
+
+def mark_refused(request, words: str) -> str:
+    """A service refused for want of a fresh check: the middleware asks for
+    it and keeps the change (the view's own refusal note is dropped)."""
+    if request is not None:
+        with contextlib.suppress(AttributeError):
+            setattr(request, _REFUSED_ATTR, words)
+    return words
+
+
+def refused(request) -> str | None:
+    return getattr(request, "__dict__", {}).get(_REFUSED_ATTR)
+
+
+def already_sent(request) -> bool:
+    return bool(getattr(request, "__dict__", {}).get(_SENT_ATTR))
+
+
+def _drop_message(request, words: str) -> None:
+    store = getattr(request, "_messages", None)
+    queued = getattr(store, "_queued_messages", None)
+    if isinstance(queued, list):
+        queued[:] = [m for m in queued if str(getattr(m, "message", "")) != words]
+
+
+def after_refusal(request, response):
+    """The middleware's step: a signed-in POST a service refused for want of a
+    fresh check goes to the check instead, the change kept."""
+    from core import fresh_mfa
+    from core.middleware import _safe_back
+
+    words = refused(request)
+    if (
+        not words
+        or request.method != "POST"
+        or already_sent(request)
+        or response.status_code >= 500
+        or not getattr(getattr(request, "user", None), "is_authenticated", False)
+        or fresh_mfa._switched(request)
+        or fresh_mfa.is_fresh(request)  # refused for another reason: leave it
+    ):
+        return response
+    _drop_message(request, words)
+    return fresh_mfa.ask(request, _safe_back(request, request.META.get("HTTP_REFERER")))
+
+
+def allowed_path(request, path: str) -> bool:
+    from core.middleware import _safe_back
+
+    if not path or _safe_back(request, path) != path:
+        return False
+    try:
+        match = resolve(path.split("?", 1)[0])
+    except Resolver404:
+        return False
+    return match.url_name != "fresh_resume"
+
+
+def find(request, rid: str) -> tuple[dict | None, str]:
+    """This session's waiting change with that id, for this login: (record,
+    "") or (None, why): "gone" or "expired"."""
+    record = request.session.get(SESSION_KEY)
+    if (
+        not isinstance(record, dict)
+        or not isinstance(record.get("id"), str)
+        or not hmac.compare_digest(record["id"].encode(), str(rid).encode())
+        or record.get("user") != request.user.pk
+    ):
+        return None, "gone"
+    try:
+        age = time.time() - float(record.get("created"))
+        ttl = min(int(record.get("ttl") or MAX_SECONDS), MAX_SECONDS)
+    except (TypeError, ValueError):
+        return None, "gone"
+    if not 0 <= age < ttl:
+        return None, "expired"
+    return record, ""
+
+
+def discard(request) -> None:
+    request.session.pop(SESSION_KEY, None)
+
+
+def checked_since(request, record: dict) -> bool:
+    """A check passed in this session after the change was made."""
+    from core import fresh_mfa
+
+    at = fresh_mfa.last_factor_at(request)
+    return bool(fresh_mfa.is_fresh(request) and at is not None and at >= record["created"])
+
+
+def label(name: str) -> str:
+    base = re.split(r"__|-", name)[-1]
+    words = " ".join(re.sub(r"[._]+", " ", base).split())
+    return (words[:1].upper() + words[1:]) or name
+
+
+def labels(record: dict, limit: int = 12) -> tuple[list[str], int]:
+    seen: list[str] = []
+    for name, _values in record["fields"]:
+        if name in UNLISTED:
+            continue
+        text = label(name)
+        if text not in seen:
+            seen.append(text)
+    return seen[:limit], max(0, len(seen) - limit)
+
+
+def hidden_fields(record: dict) -> list[tuple[str, str]]:
+    return [(name, value) for name, values in record["fields"] for value in values]
+
+
+def keep_prefill(request, record: dict) -> None:
+    """The safe fields of a change that had a secret, for the page to show
+    again once (pages that offer it read :func:`take_prefill`)."""
+    request.session[PREFILL_KEY] = {
+        "user": request.user.pk,
+        "path": record["path"].split("?", 1)[0],
+        "fields": record["fields"],
+        "until": time.time() + MAX_SECONDS,
+    }
+
+
+def take_prefill(request) -> dict[str, list[str]]:
+    """The fields kept for this page, once ({} when none)."""
+    data = request.session.get(PREFILL_KEY)
+    if not isinstance(data, dict) or data.get("path") != request.path:
+        return {}
+    request.session.pop(PREFILL_KEY, None)
+    try:
+        if data.get("user") != request.user.pk or float(data.get("until")) < time.time():
+            return {}
+    except (TypeError, ValueError):
+        return {}
+    return dict(data.get("fields") or [])
+
+
+def back_to_page(request, record: dict | None, note: str):
+    messages.info(request, note)
+    target = (record or {}).get("back") or (record or {}).get("path") or "/"
+    return redirect(target if allowed_path(request, target) else "/")

@@ -7,7 +7,7 @@
       {% if not simple %}<a href="{% url 'who_can_do_what' %}?view=simple">The simplified page everyone sees</a>.{% elif user|can:"rolemap.view" %}<a href="{% url 'who_can_do_what' %}">The full role map</a>.{% endif %}</p></div></div>
 
   <div class="alert info">{% icon "info" %}<span>✓ means the role can do it; — means it cannot. A small note under a ✓ is an extra rule that still applies.
-    {% if not simple %}Offices (president, treasurer and so on) grant nothing extra today: every board member can do every board action.{% endif %}</span></div>
+    {% if not simple %}Offices (president, treasurer and so on) grant nothing extra by default: every board member can do every board action unless the board narrows one to certain offices{% if user|can:"board_permissions.view" %} on <a href="{% url 'board_permissions' %}">Board permissions</a>{% endif %}.{% endif %}</span></div>
 
   <form method="get" class="rm-filters" role="search" aria-label="Filter the map">{% if simple and user|can:"rolemap.view" %}<input type="hidden" name="view" value="simple">{% endif %}
     {# WP-013: one role control: this select on a desktop; on a phone the role chips below (the select is hidden there and carries the chosen chip's role, so Show keeps it). #}

@@ -19,6 +19,7 @@ from django.views.decorators.http import require_POST
 from community import forms, services, site_time
 from community.models import (
     BoardSeat,
+    GoverningRule,
     Lot,
     OfficeHolding,
     Ownership,
@@ -442,8 +443,83 @@ def person_detail(request, pk):
             "reset_form": StartResetForm(),
             "contact": _person_contact(user, person),
             "bouncing": _bouncing(person),
+            "mailing_form": _board_mailing_form(person),
         },
     )
+
+
+def _board_mailing_form(person, data=None):
+    """The board's "Change mailing address" form (owner 2026-12-02), filled
+    from their record."""
+    from community.models import ContactProfile
+    from community.profile_views import MailingForm
+    from core.scoping import system_access
+
+    with system_access("person page: mailing address"):
+        profile = ContactProfile.objects.filter(person=person).first()
+    initial = {"where": "home"}
+    if profile is not None and profile.mail_to_home is False and profile.mail_street:
+        initial = {
+            "where": "other",
+            "street": profile.mail_street,
+            "unit": profile.mail_unit,
+            "city": profile.mail_city,
+            "state": profile.mail_state or "PA",
+            "zip_code": profile.mail_zip,
+        }
+    form = MailingForm(data, initial=initial, prefix="mail")
+    form.fields["where"].choices = [
+        ("home", "Their home's address (only while they own a home here)"),
+        ("other", "A different address"),
+    ]
+    return form
+
+
+@login_required
+@require_POST
+def person_mailing_address(request, pk):
+    """The board changes a person's mailing address for post (owner
+    2026-12-02): a former owner's forwarding address, for example. Board
+    only, never one's own record; the change history keeps the old one."""
+    policy.require(request.user, "person.manage")
+    person = _scoped(Person, request, pk)
+    back = reverse("person_detail", args=[person.pk]) + "#contact"
+    form = _board_mailing_form(person, request.POST)
+    if not form.is_valid():
+        for errors in form.errors.values():
+            for error in errors:
+                messages.error(request, error)
+        return redirect(back)
+    data = form.cleaned_data
+    try:
+        done = services.record_mailing_address(
+            person,
+            to_home=data["where"] == "home",
+            street=data["street"],
+            unit=data["unit"],
+            city=data["city"],
+            state=data["state"],
+            zip_code=data["zip_code"],
+            actor=request.user,
+            request=request,
+        )
+    except services.StaffFreshCheckNeeded as exc:
+        from core import fresh_mfa
+
+        messages.info(request, str(exc))
+        return redirect(fresh_mfa.prompt_url(request, back))
+    except CommunityError as exc:
+        messages.error(request, str(exc))
+        return redirect(back)
+    if done["changed"]:
+        messages.success(
+            request,
+            "Mailing address saved. The earlier one stays in the history, and they are told "
+            "it was changed.",
+        )
+    else:
+        messages.info(request, "No change: that address is already on file.")
+    return redirect(back)
 
 
 def _person_summary(user, person):
@@ -622,6 +698,16 @@ def approvals(request):
 # --- Community definition ------------------------------------------------------------
 
 
+# The summary bar's filters on Community settings (owner 2026-12-02): each
+# keeps only the rules it names; "" shows every rule.
+RULE_FILTERS = {
+    "attention": "need a value or citation",
+    "pa_law": "use PA law fallback",
+    "preset": "differ from the security level's preset",
+    "waiting": "with a change waiting",
+}
+
+
 @login_required
 def community_settings(request):
     policy.require(request.user, "lot.view_all")
@@ -643,9 +729,16 @@ def community_settings(request):
 
     rows = {r.key: r for r in GoverningRule.objects.all()}
     needing = {s.key for s in rules_needing_attention()}
+    waiting = _waiting_changes(request)
     term = charge_term()
+    level = security_level.label()
+    show = request.GET.get("show", "")
+    if show not in RULE_FILTERS:
+        show = ""
     groups: dict[str, list] = {}
     group_notes: dict[str, str] = {}
+    counts = dict.fromkeys(RULE_FILTERS, 0)
+    total = 0
     for spec in REGISTRY.values():
         row = rows.get(spec.key)
         guide = pa_law.guide(spec.key)
@@ -658,10 +751,34 @@ def community_settings(request):
         title = group_title(spec.group, term)
         if spec.group in pa_law.GROUP_NOTES:
             group_notes[title] = pa_law.GROUP_NOTES[spec.group]
+        note = preset_note(spec.key, row.value if row else None)
+        tags = {
+            "attention": spec.key in needing,
+            "pa_law": origin == "pa_law",
+            "preset": bool(note),
+            "waiting": spec.key in waiting,
+        }
+        total += 1
+        for name, on in tags.items():
+            counts[name] += on
+        if show and not tags[show]:
+            continue
+        # Where the value comes from, in one tag (owner 2026-12-02).
+        if tags["attention"]:
+            source, tone = "Needs attention", "warning"
+        elif origin == "pa_law":
+            source, tone = "PA law fallback", "info"
+        elif origin == "recorded":
+            source, tone = "Recorded", "success"
+        elif security_level.preset(spec.key) is not None:
+            source, tone = f"Preset for {level}", "neutral"
+        else:
+            source, tone = "Default", "neutral"
+        label = term_text(spec.label, term)
         groups.setdefault(title, []).append(
             {
                 "spec": spec,
-                "label": term_text(spec.label, term),
+                "label": label,
                 "help": term_text(spec.help, term),
                 "row": row,
                 # Money is typed in dollars, like every other money field.
@@ -673,16 +790,27 @@ def community_settings(request):
                 "citation_example": citation_example(spec),
                 "guide": guide,
                 "origin": origin,
-                "needs_attention": spec.key in needing,
+                "source": source,
+                "tone": tone,
+                # The citation the value in force carries, if any.
+                "cited": (
+                    guide.fallback_citation
+                    if origin == "pa_law" and guide
+                    else (row.citation if row else "")
+                ),
+                "needs_attention": tags["attention"],
                 "unit": MONEY_UNITS.get(spec.key, ""),
-                "preset_note": preset_note(spec.key, row.value if row else None),
+                "preset_note": note,
+                "waiting": waiting.get(spec.key),
+                # Searched as typed (label and key), lower case.
+                "search": f"{label} {spec.key}".lower(),
                 # D149: the amount in effect and the changes scheduled.
                 "dues": _dues_panel() if spec.key == "dues.monthly_cents" else None,
                 # D124: choice rules show a list or tick boxes.
                 "choices": [
-                    {"key": k, "label": label, "on": k in chosen}
+                    {"key": k, "label": text, "on": k in chosen}
                     for chosen in [set(choice_values(spec, effective))]
-                    for k, label in spec.choices
+                    for k, text in spec.choices
                 ],
             }
         )
@@ -707,8 +835,13 @@ def community_settings(request):
             "attention": attention,
             "group_attention": group_attention,
             # Only the first section needing attention starts open; the rest
-            # show their count on the closed summary (WT-027).
+            # show their count on the closed summary (WT-027). A filter opens
+            # every section it leaves.
             "first_attention": next((g for g, n in group_attention.items() if n), None),
+            "show": show,
+            "show_words": RULE_FILTERS.get(show, ""),
+            "counts": counts,
+            "total": total,
             "group_notes": group_notes,
             "pa_disclaimer": pa_law.DISCLAIMER,
             "profile_form": forms.ProfileForm(
@@ -728,9 +861,38 @@ def community_settings(request):
             "booking_rules_on": _booking_rules_on(request),
             "area_form": forms.CommonAreaForm(),
             "can_edit": policy.can(request.user, "community.manage_rules"),
-            "security_level": security_level.label(),
+            "can_decide_waiting": policy.can(request.user, "delayed.cancel"),
+            "security_level": level,
         },
     )
+
+
+def _waiting_changes(request) -> dict:
+    """Loosenings of a control waiting for a second board member or the
+    notice (0.60, core.rule_guard), and a longer confirm window waiting
+    (D111), by rule key: shown on the rule's row with Agree and Cancel."""
+    from community.rules import REGISTRY, value_display
+    from core import delayed, rule_guard, security_level, setup_mode
+
+    found = {}
+    for action in delayed.open_actions(rule_guard.KIND) + delayed.open_actions(
+        security_level.WINDOW_KIND
+    ):
+        key = action.payload.get("key") or (
+            rule_guard.WINDOW_KEY if action.kind == security_level.WINDOW_KIND else ""
+        )
+        spec = REGISTRY.get(key)
+        if spec is None or key in found:
+            continue
+        st = delayed.state(action)
+        value = str(action.payload.get("value") or "")
+        found[key] = {
+            "state": st,
+            "shown": value_display(spec, value) if value else "the default",
+            "can_agree": st.state == delayed.WAITING_AGREEMENT
+            and (action.proposed_by_id != request.user.pk or setup_mode.on()),
+        }
+    return found
 
 
 def _booking_rules_on(request) -> bool:
@@ -763,6 +925,9 @@ def _dollars(cents_text: str) -> str:
 @require_POST
 def community_rule_save(request):
     policy.require(request.user, "community.manage_rules")
+    # "key" names the rule, never a secret: kept while the person confirms
+    # it's them for a loosening that needs it (core.fresh_resume).
+    request.fresh_safe_fields = {"key"}
     from community.rule_input import to_stored
     from community.rules import REGISTRY
 
@@ -801,11 +966,17 @@ def community_rule_save(request):
             },
         )
     try:
-        services.set_rule(
+        result = services.set_rule(
             actor=request.user, request=request, effective_month=starts, **form.cleaned_data
         )
     except CommunityError as exc:
         return _failed(request, exc, back)
+    if not isinstance(result, GoverningRule):
+        # A loosened control or a longer confirm window waits (core.rule_guard).
+        from core import rule_guard
+
+        messages.info(request, rule_guard.proposal_words(result))
+        return redirect(back + f"#rule-{spec.key}" if spec else back)
     saved = "Rule saved."
     if spec is not None and spec.kind == "cents" and form.cleaned_data["value"]:
         unit = f" {MONEY_UNITS[spec.key]}" if spec.key in MONEY_UNITS else ""

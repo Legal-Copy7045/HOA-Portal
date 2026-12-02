@@ -1,0 +1,13 @@
+# 0.60.0 (owner request): unread resolutions and policies with Mark as read and the menu count; the owners' daily summary of every board decision, minutes and owner packets, with the board's "Owners told" line and paper for owners without email. IDs are assigned by the integrator. `match` runs over "<stage>:<check>".
+- feature: "Resolutions the login has not read (in force, adopted since the login was created, visible to it) show an Unread badge and Mark as read on Resolutions and policies, Mark all as read when more than one; per login (a co-owner's marks are their own, nobody marks for another), append-only; one the login cannot see is 404; none in View as a person; the menu entry's count equals the badges and is never a My items to-do; the page reads the marks once"
+  since: "0.60"
+  docs: docs/claude/governance.md
+  match: ["^unit:governance/tests/test_resolution_reads\\.py::test_", "^unit:core/tests/test_url_matrix\\.py::test_read_marks_need_sign_in_and_mark_only_the_logins_own"]
+- feature: "One daily email per homeowner login, 'Resolutions passed on <date>', with every board decision owners may see whatever its path (meeting vote, written consent, recorded on the page; private items never named), minutes published and owner packets, each with its own link (a resolution's link marks it read for that login); nothing on a day with none; staff without a home, logins without community pages and inactive logins get none; weekly-digest readers get digest lines; an append-only send log means a re-run never repeats; after days without a run everything since the recorded start still goes and nothing older; paused on the test box"
+  since: "0.60"
+  docs: docs/claude/governance.md
+  match: ["^unit:governance/tests/test_resolution_summary\\.py::test_(several|nothing|a_rerun|a_resolution_already|a_login_created|a_weekly|an_inactive|opening|the_daily_job|after_days|a_meeting_vote|a_written_consent|a_resolution_recorded|minutes_published)"]
+- feature: "The board sees on each resolution when owners were told (date, summary emails, digests, paper letters) or that it goes out this or tomorrow morning; owners without email get the day's items in a Paper mail batch with the optional feature summary_paper (on by default, in the setup wizard), once per item"
+  since: "0.60"
+  docs: docs/claude/governance.md
+  match: ["^unit:governance/tests/test_resolution_summary\\.py::test_(the_board_sees|owners_without_email|with_paper_off|the_told_line|a_resolution_from_before|the_next_run|the_printed)"]

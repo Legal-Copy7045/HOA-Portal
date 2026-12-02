@@ -37,6 +37,13 @@ def option_url(lot_id: int, option: str, **extra) -> str:
     return reverse("my_account") + query + "#" + anchor(lot_id)
 
 
+def panel_url(lot_id: int) -> str:
+    """My account at this home's Make a payment panel, no option open: where
+    a form that closes the panel returns, so the page stays where the person
+    was (owner, 2026-12-02) instead of starting again at the top."""
+    return reverse("my_account") + "#" + anchor(lot_id)
+
+
 def chosen(request) -> tuple[str, int | None]:
     """(option, home) from the address; ("", None) when either is not valid."""
     option = request.GET.get("option", "")

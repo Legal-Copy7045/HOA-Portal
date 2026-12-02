@@ -514,11 +514,24 @@ def render_resolutions(request, *, form=None, consent_form=None, open_panel=""):
         consents = list(ConsentRequest.objects.all()[:100])
         waiting = [c for c in consents if c.state == ConsentState.OPEN]
         past_consents = [c for c in consents if c.state != ConsentState.OPEN]
+    # Unread marks (0.60.0): the same set as the menu's count.
+    unread = services.unread_resolution_ids(user, request)
+    rows = rows.select_related("supersedes", "meeting")
+    told = {}
+    if can_record:
+        # The board's proof owners were told (0.60.0): the daily summary's
+        # send log per resolution.
+        from governance.resolution_summary import told_status
+
+        rows = list(rows)
+        told = told_status(rows)
     return render(
         request,
         "governance/resolutions.html",
         {
-            "rows": rows.select_related("supersedes", "meeting"),
+            "rows": rows,
+            "unread": unread,
+            "told": told,
             "show_all": show_all,
             "form": form,
             "can_record": can_record,
@@ -551,6 +564,43 @@ def resolutions(request):
             return redirect("meeting_detail", pk=meeting.pk)
         return redirect("resolutions")
     return render_resolutions(request, form=form, open_panel="record")
+
+
+def _back_to_resolutions(request, anchor: str):
+    query = "?all=1" if request.POST.get("all") == "1" else ""
+    return redirect(f"{reverse('resolutions')}{query}#{anchor}")
+
+
+@login_required
+@require_POST
+def resolution_mark_read(request, pk):
+    """Marks one resolution read for the signed-in login only (0.60.0). One
+    it may not see is not found."""
+    resolution = get_object_or_404(services.visible_resolutions(request.user), pk=pk)
+    services.mark_resolution_read(resolution, request.user, request=request)
+    return _back_to_resolutions(request, f"res-{resolution.pk}")
+
+
+@login_required
+def resolution_open(request, pk):
+    """The daily summary's link (0.60.0): opening it marks the resolution
+    read for the signed-in login and shows it on Resolutions and policies
+    (a superseded one under All). One it may not see is not found."""
+    resolution = get_object_or_404(services.visible_resolutions(request.user), pk=pk)
+    services.mark_resolution_read(resolution, request.user, request=request)
+    superseded = not services.in_force().filter(pk=resolution.pk).exists()
+    query = "?all=1" if superseded else ""
+    return redirect(f"{reverse('resolutions')}{query}#res-{resolution.pk}")
+
+
+@login_required
+@require_POST
+def resolutions_mark_all_read(request):
+    """Marks every unread resolution read for the signed-in login only."""
+    policy.require(request.user, "resolution.view")
+    if services.mark_all_resolutions_read(request.user, request=request):
+        messages.success(request, "All resolutions and policies marked as read.")
+    return _back_to_resolutions(request, "results")
 
 
 # --- Records requests -------------------------------------------------------------------
@@ -641,9 +691,12 @@ def _render_vote(request, vote, *, window_form=None, extend_form=None, status=20
     voters = []
     if show_results and services.can_see_voters(vote, request.user):
         voters = Ballot.objects.filter(vote=vote).select_related("person", "lot", "option")
+    choices = services.ballot_choices_for(vote, request.user)
+    if vote.kind == VoteKind.FORMAL:
+        services.mark_shared_homes(choices["lots"])  # one ballot per home (0.60.0)
     context = {
         "vote": vote,
-        "choices": services.ballot_choices_for(vote, request.user),
+        "choices": choices,
         "my_ballots": services.my_ballots(vote, request.user),
         "proxy_meetings": proxy_meetings(request.user),
         "results": services.results(vote) if show_results else None,

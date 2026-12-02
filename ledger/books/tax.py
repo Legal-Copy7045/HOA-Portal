@@ -751,14 +751,14 @@ def recipient_paragraphs(year: int) -> list[tuple[str, str]]:
                 (
                     "small",
                     "Not the official IRS form. Taxpayer identification numbers are not "
-                    "kept by the portal and are completed by the preparer.",
+                    "kept by the association and are completed by the preparer.",
                 ),
                 ("normal", ""),
                 ("normal", pdf.plain(f"Payer: {profile.legal_name}")),
                 ("normal", "Payer's TIN: (completed by the preparer)"),
                 ("normal", pdf.plain(f"Recipient: {r['name']}")),
                 ("normal", pdf.plain(f"Recipient's address: {_address(v) or '(none on file)'}")),
-                ("normal", "Recipient's TIN: (from the W-9; not kept by the portal)"),
+                ("normal", "Recipient's TIN: (from the W-9; not kept by the association)"),
                 ("normal", f"Account number: V{v.pk}"),
                 ("big", f"{box}: {format_cents(cents)}"),
                 ("normal", ""),
@@ -775,7 +775,9 @@ def recipient_paragraphs(year: int) -> list[tuple[str, str]]:
 
 def recipient_pdf(year: int, *, actor, request=None) -> bytes:
     require(actor, "tax.view")
-    data = pdf.render(recipient_paragraphs(year), title=f"1099 recipient copies {year}")
+    # Vendors' copies: no prefer-email box (core.pdf).
+    paras = [*recipient_paragraphs(year), *pdf.prefer_email_box("tax_form")]
+    data = pdf.render(paras, title=f"1099 recipient copies {year}")
     _audit("1099_pdf", year, len(vendor_1099s(year)), actor, request)
     return data
 

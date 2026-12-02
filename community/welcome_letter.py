@@ -48,7 +48,8 @@ DEFAULT_BODY = (
     "place to live. Every home contributes a monthly {term} of {dues}, due on day {due_day} "
     "of each month. It pays for upkeep, insurance and our savings for future repairs.\n\n"
     "Our governing documents ({documents}) explain how the community runs, and they are "
-    "always in the owner portal. If you ever have a question, {contact} is happy to help.\n\n"
+    "always in the owner portal at {portal_address}. If you ever have a question, {contact} "
+    "is happy to help.\n\n"
     "We look forward to meeting you. Welcome to the neighborhood!"
 )
 
@@ -158,13 +159,20 @@ def values(person=None, lot=None) -> dict[str, str]:
         "owner_names": names,
         "salutation": salutation,
         "home": home,
-        "portal_address": settings.PORTAL_BASE_URL,
+        "portal_address": pdf_portal_address(),
         "dues": format_cents(amount) if amount is not None else "set by the board",
         "due_day": str(due_day or 1),
         "term": charge_term().variants()["term"],
         "contact": (profile.letter_contact or profile.signin_help_contact or "the board").strip(),
         "documents": _documents(),
     }
+
+
+def pdf_portal_address() -> str:
+    """The portal's address as printed (no scheme, no "www.")."""
+    from core.pdf import portal_address
+
+    return portal_address()
 
 
 def rendered(person=None, lot=None) -> tuple[str, list[str]]:
@@ -221,7 +229,8 @@ def preview_pdf(actor) -> bytes:
     )
     # Just the letter page: a printed invitation adds its "Getting started"
     # page (sign-up code, payments) after it.
-    return pdf.render([*paras, *pdf.letter_closing()], title="Welcome letter (sample)")
+    paras += [*pdf.letter_closing(), *pdf.prefer_email_box("invitation")]
+    return pdf.render(paras, title="Welcome letter (sample)")
 
 
 def after_sale_enabled() -> bool:
@@ -285,4 +294,6 @@ def _owner_pdf(person, lot) -> bytes:
         person=person,
         lot=lot,
     )
-    return pdf.render([*paras, *pdf.letter_closing()], title="Welcome letter")
+    # Emailed as an attachment, never mailed: no prefer-email box (core.pdf).
+    box = pdf.prefer_email_box("welcome_after_sale")
+    return pdf.render([*paras, *pdf.letter_closing(), *box], title="Welcome letter")

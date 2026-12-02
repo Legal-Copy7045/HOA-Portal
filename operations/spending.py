@@ -284,7 +284,13 @@ def approve_estimate(estimate, *, note: str = "", actor, request=None):
     from core.locks import lock
     from operations.models import WorkOrder, WorkOrderEstimate, WorkOrderEstimateApproval
 
-    require(actor, "invoice.approve")
+    # D170 (0.60.0 review EXP-002): a narrowed first approval; the second may
+    # come from the rest of the board.
+    require(
+        actor,
+        "invoice.approve",
+        second=WorkOrderEstimateApproval.objects.filter(estimate=estimate).exists(),
+    )
     conflicts.refuse(
         actor, estimate, area="work_order", action="approve_estimate", request=request,
         error=SpendingError,

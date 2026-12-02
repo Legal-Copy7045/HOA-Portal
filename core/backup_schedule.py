@@ -222,8 +222,11 @@ def save(*, mode, run_at, local: tuple, offsite: tuple, actor, request=None) -> 
 
             if request is None or not fresh_mfa.is_fresh(request):
                 raise ScheduleError(
-                    "Keeping fewer backups than the defaults needs a fresh check: confirm it's "
-                    "you with your passkey or authenticator app, then save again."
+                    fresh_mfa.refusal(
+                        request,
+                        "Keeping fewer backups than the defaults needs a fresh check: confirm "
+                        "it's you with your passkey or authenticator app, then save again.",
+                    )
                 )
             if pending_lowering() is not None:
                 raise ScheduleError(

@@ -1,4 +1,4 @@
-{% load portal %}{# Latest news, Coming up, Events I'm going to: what owners see. On the two-zone dashboard they sit inside the Your home zone (D116). #}
+{% load portal %}{# Latest news, Coming up, Events I'm going to: what owners see. On the two-zone dashboard they sit inside the Your home zone (D116). Under the home hub, which has its own Coming up card, the include passes no_coming (owner, 2026-12-02: shown once); no_news while the hub has its own Latest news card. #}
   <div class="split dash split-even" data-testid="news-coming-up">
     <div>
       {# The letter is in the home hub when there is one (D128, 0.57.0). #}
@@ -7,7 +7,7 @@
         <p class="small muted">{{ dash.letter.signature }} · {{ dash.letter.signed_on|short_date }}</p>
         {% if dash.letter.excerpt %}<p>{{ dash.letter.excerpt }}</p>{% endif %}
       </section>{% endif %}
-      {% if user|can:"announcement.view" %}<section class="card">
+      {% if user|can:"announcement.view" and not no_news %}<section class="card">
         <div class="card-head"><h2>Latest news</h2><a href="{% url 'announcements' %}" class="small">All announcements</a></div>
         {% with news=dash.news %}
         {% if news %}
@@ -23,7 +23,7 @@
     </div>
 
     <aside>
-      {% if user|can:"calendar.view" %}<section class="card">
+      {% if user|can:"calendar.view" and not no_coming %}<section class="card" data-testid="more-coming-up">
         <div class="card-head"><h2>Coming up</h2><span class="card-links">{% if user|can:"meeting.manage" %}<a href="{% url 'calendar' %}?type=meetings#results" class="small" data-testid="dash-meetings">Meetings</a> · {% endif %}<a href="{% url 'calendar' %}" class="small">Calendar</a></span></div>
         {% with events=dash.events %}
         {% if events %}

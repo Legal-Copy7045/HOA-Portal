@@ -751,7 +751,7 @@ Where each email goes:
 3. otherwise, to a tester it was addressed to (their own sign-in or recovery email);
 4. otherwise, to the test site's fallback inbox, the single inbox set when the test site was installed; with none, it is not sent at all.
 
-Every such email's subject starts **[TEST — would have gone to …]** with the name and role of the person it was for, and a red banner at the top lists everyone it was addressed to. Attachments are kept; copies, blind copies and reply addresses are removed, so no one off the list ever receives it. Texts go to the tester's mobile number, push notifications only to testers' own devices, and the print-and-mail services work in test mode only (PostGrid test keys; DocuPost sends nothing).
+Every such email's subject starts **[TEST — would have gone to …]** with the name and role of the person it was for, and a red banner at the top lists everyone it was addressed to. Attachments are kept; copies, blind copies and reply addresses are removed, so no one off the list ever receives it. Texts go to the tester's mobile number, push notifications only to testers' own devices, and the print-and-mail services work in test mode only (PostGrid test keys, Click2Mail's staging site; DocuPost sends nothing).
 
 ---
 

@@ -71,7 +71,8 @@ def test_send_emails_the_vendor_with_the_pdf_and_records_it(client, w):
     message = mail.outbox[0]
     assert message.to == ["jobs@plumbing.example"]
     (name, data, kind) = message.attachments[0]
-    assert name == f"work-order-WO-{w['wo'].pk}.pdf" and kind == "application/pdf"
+    # No approved estimate: a request for quote (0.60).
+    assert name == f"request-for-quote-WO-{w['wo'].pk}.pdf" and kind == "application/pdf"
     assert data.startswith(b"%PDF")
     sent = WorkOrderSend.objects.get()
     assert sent.vendor == w["vendor"] and not sent.included_owner_contact
@@ -81,7 +82,8 @@ def test_send_emails_the_vendor_with_the_pdf_and_records_it(client, w):
     blob = str(events[0].metadata)
     assert "@" not in blob and "555" not in blob
     page = client.get(reverse("work_order_detail", args=[w["wo"].pk])).content.decode()
-    assert "Sent to Example Plumbing (demo)" in page and "Send again" in page
+    assert "Request for quote sent to Example Plumbing (demo)" in page
+    assert "Send the request for quote again" in page
 
 
 def test_send_again_is_a_new_record(w):

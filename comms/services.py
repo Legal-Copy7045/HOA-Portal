@@ -19,14 +19,19 @@ def publish_announcement(
     body: str,
     audience: str = Audience.MEMBERS,
     urgent: bool = False,
+    expires_at=None,
     actor,
     request=None,
 ) -> Announcement:
+    """Publish an announcement. ``expires_at`` (optional, a date or a
+    datetime after now; a date means the end of that day) takes it off the
+    dashboard then; it is set here only, as announcements are never edited."""
     require(actor, "announcement.publish")
     if not single_line(title) or not body.strip():
         raise CommsError("An announcement needs a title and a message.")
     if audience not in (Audience.MEMBERS, Audience.BOARD):
         raise CommsError("Unknown audience.")
+    expires_at = _expiry(expires_at)
     with transaction.atomic():
         announcement = Announcement.objects.create(
             title=single_line(title)[:200],
@@ -34,19 +39,99 @@ def publish_announcement(
             audience=audience,
             urgent=urgent,
             published_by=actor,
+            expires_at=expires_at,
         )
         record_event(
             "announcement.published",
             actor=actor,
             request=request,
             target=announcement,
-            metadata={"audience": audience, "urgent": urgent},
+            metadata={"audience": audience, "urgent": urgent, "expires": expires_at is not None},
         )
         from comms.tasks import email_announcement
 
         announcement_id = announcement.pk
         transaction.on_commit(lambda: email_announcement.defer(announcement_id=announcement_id))
     return announcement
+
+
+def _expiry(value):
+    """A date (the end of that day, community time) or an aware datetime,
+    after now; None for no expiry."""
+    import datetime
+
+    from django.utils import timezone
+
+    if value in (None, ""):
+        return None
+    if isinstance(value, datetime.datetime):
+        at = value if timezone.is_aware(value) else timezone.make_aware(value)
+    elif isinstance(value, datetime.date):
+        at = timezone.make_aware(datetime.datetime.combine(value, datetime.time(23, 59, 59)))
+    else:
+        raise CommsError("Choose a date for the expiry.")
+    if at <= timezone.now():
+        raise CommsError("The expiry must be after it is published.")
+    return at
+
+
+# --- The dashboard's Latest news (owner, 2026-12-02) ---------------------------------------
+
+DASHBOARD_NEWS = 2
+
+
+def hidden_ids(user) -> set[int]:
+    """Announcements this login hid from its own dashboard (the newest row
+    of each pair decides)."""
+    from comms.models import AnnouncementDismissal
+
+    state: dict[int, bool] = {}
+    for announcement_id, hidden in AnnouncementDismissal.objects.filter(user=user).values_list(
+        "announcement_id", "hidden"
+    ):
+        state[announcement_id] = hidden
+    return {pk for pk, hidden in state.items() if hidden}
+
+
+def dashboard_news(user, *, limit: int = DASHBOARD_NEWS, members_only: bool = False) -> list:
+    """The dashboard's Latest news: announcements in this person's audience
+    (``Announcement.objects.for_user``), not expired and not hidden by this
+    login, urgent first then newest, as ``(announcement, read)``."""
+    from django.db.models import Q
+    from django.utils import timezone
+
+    from comms.models import Audience
+
+    news = Announcement.objects.for_user(user).filter(
+        Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now())
+    )
+    if members_only:
+        news = news.filter(audience=Audience.MEMBERS)
+    hidden = hidden_ids(user)
+    if hidden:
+        news = news.exclude(pk__in=hidden)
+    rows = list(news.order_by("-urgent", "-published_at", "-id")[:limit])
+    read = set(
+        AnnouncementRead.objects.filter(
+            user=user, announcement_id__in=[a.pk for a in rows]
+        ).values_list("announcement_id", flat=True)
+    )
+    return [(a, a.pk in read) for a in rows]
+
+
+def set_dashboard_hidden(announcement: Announcement, user, *, hidden: bool) -> None:
+    """Hide an announcement from this login's own dashboard, or show it
+    again: a new append-only row, never a change; the caller fetched the
+    announcement through ``for_user`` (out of audience is 404). Per-login
+    display preferences are not audited (as the Board/Owner notice)."""
+    from comms.models import AnnouncementDismissal
+    from core import preview
+
+    if preview.current_for(user) is not None:
+        return  # a preview changes nothing
+    if (announcement.pk in hidden_ids(user)) == hidden:
+        return
+    AnnouncementDismissal.objects.create(announcement=announcement, user=user, hidden=hidden)
 
 
 def mark_read(announcement: Announcement, user) -> None:
@@ -309,3 +394,56 @@ def address_window() -> dict:
         "return_left": float(conf.return_left_in) * inch,
         "return_top": float(conf.return_top_in) * inch,
     }
+
+
+def send_if_service_ready(mailing_id: int, *, actor, request=None) -> tuple[str, dict]:
+    """(outcome, {"provider", "name", "problem"}) for a prepared Paper mail
+    mailing (owner 2026-12-02): sent at once through the chosen print-and-mail
+    service when it is ready (``print_mail.service_ready``: the Paper mail
+    page's own checks, a live key refused on the test system; a mailing with
+    an enclosure needs a service that prints PDFs), through ``print_mail.send``
+    (First-Class unless the wording is certified, the postage expense line,
+    recorded like any service send). Outcomes: "paper" (it waits in Paper
+    mail to print; ``problem`` says why when a service is chosen),
+    "service", "service_queued" (DocuPost), "service_test" (test key: mails
+    nothing) or "service_failed" (the mailing stays open, not sent). Never
+    raises: the caller's own record stands whatever the service does."""
+    import logging
+
+    from comms import papermail, print_mail
+    from comms.models import Mailing
+    from core.scoping import system_access
+
+    with system_access("send a prepared mailing through the service"):
+        mailing = Mailing.objects.get(pk=mailing_id)
+    chosen = print_mail.feature_on() and print_mail.provider() != print_mail.SELF
+    ready, why = print_mail.service_ready(enclosure=papermail.has_enclosure(mailing))
+    info = {"provider": "", "name": print_mail.provider_name() if chosen else ""}
+    info["problem"] = why if chosen else ""
+    if not ready:
+        return "paper", info
+    which = print_mail.provider()
+    info.update(provider=which, problem="")
+    try:
+        quoted = None
+        if which == print_mail.DOCUPOST:
+            quoted = print_mail.quote(mailing).total_cents
+        result = print_mail.send(
+            mailing,
+            actor=actor,
+            category=print_mail.default_category(),
+            quoted_cents=quoted,
+            request=request,
+        )
+    except print_mail.PrintMailError as exc:
+        info["problem"] = str(exc)
+        return "service_failed", info
+    except Exception as exc:  # the service's trouble never undoes the caller's record
+        logging.getLogger(__name__).warning(
+            "comms.service_send_failed", extra={"exc_type": type(exc).__name__}
+        )
+        info["problem"] = "the service could not be reached"
+        return "service_failed", info
+    if result.live is None:
+        return "service_queued", info
+    return ("service" if result.live else "service_test"), info

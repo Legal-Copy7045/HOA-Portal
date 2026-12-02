@@ -94,7 +94,7 @@ def _check_person(actor, request, spec: Guarded) -> None:
     if request is not None and preview.current_for(request.user) is not None:
         raise HostTaskRefused("Leave the homeowner view first.")
     if spec.fresh and (request is None or not fresh_mfa.is_fresh(request)):
-        raise HostTaskRefused(fresh_mfa.confirm_words(request))
+        raise HostTaskRefused(fresh_mfa.refusal(request))
 
 
 def offered_problem(kind: str) -> str:
@@ -327,7 +327,7 @@ def decide(actor, task, decision: str, *, request=None) -> HostTask:
     # D168: deciding a task that rotates a secret, makes or restores a
     # recovery kit or removes files needs a fresh check; cancelling never does.
     if decision != "cancel" and spec.fresh and (request is None or not fresh_mfa.is_fresh(request)):
-        raise HostTaskRefused(fresh_mfa.confirm_words(request))
+        raise HostTaskRefused(fresh_mfa.refusal(request))
     if decision == "cancel":
         if getattr(actor, "pk", None) != task.requested_by_id and not (
             task.state == State.SCHEDULED and policy.can(actor, "system.run_task")

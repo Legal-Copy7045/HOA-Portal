@@ -250,19 +250,22 @@ def test_every_operations_url_is_refused_while_switched(client, w, monkeypatch):
     paths = _all_paths()
     assert len(paths) > 300  # the walk really covers the project
     checked: list[tuple[str, bool]] = []
-    real_can = policy.can
+    # can() and require() both decide in policy._check (D170: require
+    # also reports the board permissions' fallback), so the spy sits there.
+    real_check = policy._check
 
     watched = {w["real_sysadmin"].pk, w["p_sysadmin"].pk}
 
-    def spy(user, action, on=None):
-        result = real_can(user, action, on)
+    def spy(user, action, on=None, **kwargs):
+        found = real_check(user, action, on, **kwargs)
+        result = found[0]
         # The real sysadmin's walk, then the persona's; the real board member's
         # own pages while switched (switching, re-authentication) are theirs.
         if getattr(user, "pk", None) in watched and policy.refused_while_switched(action):
             checked.append((action, result))
-        return result
+        return found
 
-    monkeypatch.setattr(policy, "can", spy)
+    monkeypatch.setattr(policy, "_check", spy)
 
     client.force_login(w["real_sysadmin"])
     _fresh(client)

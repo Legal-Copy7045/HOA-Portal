@@ -16,6 +16,7 @@ from community.models import Person, Role
 from community.tests.factories import LotFactory, make_member
 from core import my_items
 from core.append_only import AppendOnlyError
+from core.policy import SYSTEM
 from core.scoping import system_access
 from ledger.models import Budget, BudgetLine
 from operations import services, spending
@@ -259,7 +260,7 @@ def test_missing_contract_invoice_is_a_my_item(w):
     # The grace is a rule.
     community.set_rule(
         key="contract.missing_invoice_grace_days", value="30", citation="Board policy 3",
-        actor=w["b1"],
+        actor=SYSTEM,  # loosening needs a second board member (D168 addendum); trusted set-up
     )  # fmt: skip
     assert spending.missing_invoices(datetime.date(2026, 3, 17)) == []
     # An ended contract is not chased.

@@ -682,6 +682,38 @@ class DelayedAction(AppendOnlyModel):
         return f"{self.kind} #{self.pk}"
 
 
+class BoardPermissionMatrix(AppendOnlyModel):
+    """One version of the board permissions matrix (D170, owner
+    2026-12-02): which board offices may take each narrowed board action.
+    ``narrowed`` maps an action to the columns still ticked (president,
+    vice_president, treasurer, secretary, director); an action not in it is
+    every board member's. The newest row is in force; none means every box
+    ticked. A version takes effect only when a second board member agrees
+    to the proposal (``delayed``); going back is a new version, never an
+    edit (``core.board_matrix``)."""
+
+    narrowed = models.JSONField(default=dict, blank=True)
+    previous = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    proposed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    agreed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    delayed = models.ForeignKey(
+        DelayedAction, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["at", "id"]
+
+    def __str__(self) -> str:
+        return f"board permissions v{self.pk}"
+
+
 class DelayedActionEvent(AppendOnlyModel):
     class Kind(models.TextChoices):
         APPROVED = "approved", "Agreed by a second board member"

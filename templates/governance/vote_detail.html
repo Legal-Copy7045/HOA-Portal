@@ -36,17 +36,18 @@
       {% endif %}
       {% if choices.can_vote %}
         <section class="card" id="ballot"><h2>{% if my_ballots %}Another ballot to cast{% else %}Your ballot{% endif %}</h2>
-          <form method="post" action="{% url 'vote_action' vote.pk 'cast' %}" data-confirm="Cast this ballot? It can't be changed afterwards.">{% csrf_token %}
+          <form method="post" action="{% url 'vote_action' vote.pk 'cast' %}" data-confirm="Cast this ballot? It can't be changed afterwards."{% if vote.kind == "formal" and choices.lots|length == 1 and choices.lots.0.shared_note %} data-confirm-extra="{{ choices.lots.0.shared_note }}"{% endif %}>{% csrf_token %}
             {% if vote.kind == "formal" %}
               {% if choices.lots|length > 1 %}
                 <div class="alert info">{% icon "info" %}<span>You have {{ choices.lots|length }} homes still to vote for. A formal vote is one ballot per home: choose the home, cast its ballot, then come back for the next.</span></div>
-                <p><label for="lot">Ballot for<span class="required-mark" aria-hidden="true">*</span></label><select id="lot" name="lot" required>{% for lot in choices.lots %}<option value="{{ lot.pk }}">{{ lot.label }}</option>{% endfor %}</select></p>
+                <p><label for="lot">Ballot for<span class="required-mark" aria-hidden="true">*</span></label><select id="lot" name="lot" required>{% for lot in choices.lots %}<option value="{{ lot.pk }}"{% if lot.shared_note %} data-confirm-extra="{{ lot.shared_note }}"{% endif %}>{{ lot.label }}</option>{% endfor %}</select></p>
               {% else %}
                 <input type="hidden" name="lot" value="{{ choices.lots.0.pk }}"><p>Ballot for {{ choices.lots.0.label }}.</p>
               {% endif %}
             {% endif %}
             <fieldset class="choices"><legend>Your choice<span class="required-mark" aria-hidden="true">*</span></legend>{% for o in vote.options.all %}<label class="choice"><input type="radio" name="option" value="{{ o.pk }}" required><span>{{ o.label }}</span></label>{% endfor %}</fieldset>
             <p class="help">Ballots can't be changed once cast.</p>
+            {% if vote.kind == "formal" %}{% for lot in choices.lots %}{% if lot.shared_note %}<div class="alert warning" data-testid="shared-home">{% icon "users" %}<span>{{ lot.shared_note }}</span></div>{% endif %}{% endfor %}{% endif %}
             <div class="form-actions"><button type="submit">{% icon "vote" %} Cast ballot</button></div>
           </form>
         </section>

@@ -133,7 +133,7 @@ def test_balance_todo_has_pay_x_straight_to_the_payment_page(client, w):
     step = page.split('data-testid="what-you-need"')[1].split("</section>")[0]
     assert "Pay $150.00" in step
     target = (item.pay_url or item.action_url).replace("&", "&amp;")
-    assert re.search(rf'href="{re.escape(target)}"[^>]*data-testid="pay-now">Pay now</a>', step)
+    assert re.search(rf'href="{re.escape(target)}"[^>]*data-testid="pay-now">Pay</a>', step)
 
 
 def test_no_pay_shortcut_when_online_payments_are_off(w):

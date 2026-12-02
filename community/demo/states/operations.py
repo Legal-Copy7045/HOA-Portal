@@ -54,6 +54,18 @@ def seed(c) -> None:
     )
     W.apply(wo, "assign", actor=manager)
     W.apply(wo, "start", actor=manager)
+    # Its quote, approved by a board member: the authorized work order (D150).
+    from operations import spending
+    from operations.demo_files import sample_pdf
+
+    estimate = spending.record_estimate(
+        wo,
+        amount_cents=64000,
+        quote=sample_pdf("greenway-fence-quote.pdf"),
+        note="Quote GL-Q-17 (demo)",
+        actor=manager,
+    )
+    spending.approve_estimate(estimate, note="Within budget (demo)", actor=treas)
     wo = ops.create_work_order(title="Fall leaf cleanup (demo)", vendor=green, actor=manager)
     W.apply(wo, "assign", actor=manager)
     W.apply(wo, "complete", actor=manager, note="Done (demo).")

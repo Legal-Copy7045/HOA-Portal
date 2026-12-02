@@ -567,3 +567,24 @@ class AuthenticatorHold(ScopedModel):
 
         lots = conflicts._roles_lots(policy.held_roles(self.user))
         return bool(lots) and conflicts.party_to_lots(actor, lots)
+
+
+class ReminderDismissal(models.Model):
+    """One login's own "Don't remind me" for a reminder (backup sign-in
+    method, 0.60.0): the reminder stays hidden from My items, the dashboard
+    and the getting-started checklist for that login only. Keys come from the
+    fixed list in ``accounts.reminders``; a row is deleted when the person
+    turns the reminder back on. Read and written only for the signed-in login
+    (never shown to anyone else); holds no content."""
+
+    user = models.ForeignKey(User, on_delete=models.PROTECT, related_name="+")
+    key = models.CharField(max_length=40)
+    dismissed_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["user", "key"], name="reminder_dismissal_once"),
+        ]
+
+    def __str__(self) -> str:
+        return f"reminder dismissal #{self.pk}"

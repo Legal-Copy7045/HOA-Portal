@@ -342,7 +342,7 @@ def test_livepatch_on_without_a_token_counts_as_set_up(client, admin):
     _states(pro="attached", livepatch_state="enabled", kernel_patch="nothing-to-apply")
     _mfa(client, admin)
     overview = client.get(reverse("keys_connections")).content.decode()
-    assert "Set up on the server (Livepatch on)" in overview
+    assert 'data-key-service="livepatch"' in overview and "Set up on the server" in overview
     assert credentials.status("livepatch")["configured"]
     page = client.get(reverse("keys_service", args=["livepatch"])).content.decode()
     assert "Attached on the server; the token isn't stored in the portal" in page

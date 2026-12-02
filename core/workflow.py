@@ -90,7 +90,9 @@ class Workflow:
     def _check(self, obj, t: Transition, actor) -> str | None:
         if obj.state not in t.sources:
             return f"Not possible while {obj.state.replace('_', ' ')}."
-        if actor is not SYSTEM and not can(actor, t.permission):
+        if actor is not SYSTEM and not can(
+            actor, t.permission, matter=obj, since=waiting_since(obj)
+        ):
             return "You do not have permission for this step."
         own = self._own_matter(obj, t, actor)
         if own:
@@ -124,7 +126,9 @@ class Workflow:
         for t in self.transitions.values():
             if obj.state not in t.sources:
                 continue
-            if actor is not SYSTEM and not can(actor, t.permission):
+            if actor is not SYSTEM and not can(
+                actor, t.permission, matter=obj, since=waiting_since(obj)
+            ):
                 continue
             # One's own matter (D65) shows the staff steps disabled, with why.
             reason = self._own_matter(obj, t, actor)
@@ -139,7 +143,7 @@ class Workflow:
         if t is None:
             raise WorkflowError("Unknown action.")
         if actor is not SYSTEM:
-            require(actor, t.permission)
+            require(actor, t.permission, matter=obj, since=waiting_since(obj), request=request)
         own = self._own_matter(obj, t, actor)
         if own:
             # Audited before the step's transaction, so the record stays (D65).
@@ -222,6 +226,16 @@ OWN_HOME_NOTE = (
     "This is about your own home, so another board member must decide it. You can read it"
     " and follow it like any owner."
 )
+
+
+def waiting_since(obj):
+    """When ``obj`` started waiting for its next step: its last state change,
+    else when it was made (the board permissions' fallback wait, D170)."""
+    for name in ("state_changed_at", "created_at", "submitted_at"):
+        value = getattr(obj, name, None)
+        if value is not None:
+            return value
+    return None
 
 
 def for_board(label: str, actor=None) -> str:

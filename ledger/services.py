@@ -1496,14 +1496,17 @@ def delinquent_lots(min_age_days: int = 30, as_of=None) -> list[tuple[Lot, int, 
 
 
 @internal("ledger service")
-def statement_pdf(lot: Lot, *, since: datetime.date | None = None, reminder: bool = False):
+def statement_pdf(
+    lot: Lot, *, since: datetime.date | None = None, reminder: bool = False, mailed=False
+):
     """The account statement (and, with ``reminder``, the first delinquency
-    notice with the statement attached), in the association's layout."""
+    notice with the statement attached), in the association's layout.
+    ``mailed``: the board prints it to mail (the prefer-email box)."""
     from ledger import letters
 
     if reminder:
         return letters.notice_pdf(lot, "first")
-    return letters.statement_pdf(lot, since=since)
+    return letters.statement_pdf(lot, since=since, mailed=mailed)
 
 
 # --- Collections (tracking only; no automatic fees or legal steps) -----------------------
@@ -2737,7 +2740,11 @@ def generate_notice(lot: Lot, kind: str, *, actor, request=None) -> bytes:
 
     _authorize(actor, "collections.manage")
     conflicts.refuse(actor, lot, area="collection", action="notice", request=request)
-    data = letters.statement_pdf(lot) if kind == "statement" else letters.notice_pdf(lot, kind)
+    data = (
+        letters.statement_pdf(lot, mailed=True)
+        if kind == "statement"
+        else letters.notice_pdf(lot, kind)
+    )
     record_event(
         "ledger.notice_generated",
         actor=actor,
@@ -2889,8 +2896,9 @@ def paper_statement_paragraphs(
             lot,
             recipient=(names, address),
             opening=opening_statements.intro_paragraphs(lot, opening_on),
+            mailed=True,
         )
-    return letters.statement_paragraphs(lot, recipient=(names, address))
+    return letters.statement_paragraphs(lot, recipient=(names, address), mailed=True)
 
 
 @internal("ledger service")

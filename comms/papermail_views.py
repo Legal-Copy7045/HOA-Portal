@@ -326,6 +326,8 @@ def paper_mail_detail(request, pk):
             "today": timezone.localdate().isoformat(),
             # Paper statements (0.55): the homes in the batch, not a letter.
             "statement_letters": letters if statements else None,
+            # Owner 2026-12-02: each letter prints with an enclosure after it.
+            "enclosure": papermail.has_enclosure(mailing),
             "statement_period": paper_statements.label_of(mailing.statement_period)
             if statements
             else "",
@@ -484,7 +486,8 @@ def paper_mail_test(request):
 
 
 def _service_context(request, mailing, closing) -> dict | None:
-    """What the mailing page shows about PostGrid: the send form while the
+    """What the mailing page shows about the service (PostGrid, DocuPost or
+    Click2Mail): the send form while the
     mailing is open, the letters' status once sent; None with the feature off."""
     from comms import print_mail
     from comms.models import ProviderSettlement
@@ -548,7 +551,7 @@ def _service_context(request, mailing, closing) -> dict | None:
 @login_required
 @require_POST
 def paper_mail_send(request, pk):
-    """Send a prepared mailing through PostGrid (board or manager)."""
+    """Send a prepared mailing through the board's service (board or manager)."""
     from comms import print_mail
     from operations.models import ExpenseCategory
 
@@ -589,15 +592,21 @@ def paper_mail_send(request, pk):
         )
         messages.success(request, text)
         return redirect(reverse("paper_mail_detail", args=[mailing.pk]) + "#service")
+    name = print_mail.provider_name(result.provider)
     if result.live:
         text = (
-            f"Sent {result.pieces} piece(s) to PostGrid for printing and mailing; estimated "
-            f"cost {format_cents(result.estimated_cents)}, entered as PostGrid's invoice for "
+            f"Sent {result.pieces} piece(s) to {name} for printing and mailing; estimated "
+            f"cost {format_cents(result.estimated_cents)}, entered as {name}'s invoice for "
             "approval."
+        )
+    elif result.provider == print_mail.CLICK2MAIL:
+        text = (
+            f"Test mode: Click2Mail's staging site accepted {result.pieces} piece(s) and will "
+            "not mail them. The mailing is closed as not sent."
         )
     else:
         text = (
-            f"Test mode: PostGrid accepted {result.pieces} piece(s) and will not mail them. "
+            f"Test mode: {name} accepted {result.pieces} piece(s) and will not mail them. "
             "The mailing is closed as not sent."
         )
     if result.charged_cents:
@@ -639,10 +648,10 @@ def paper_mail_service_checked(request, pk):
 
 @login_required
 def print_mail_choice(request):
-    """ "Print and mail service": the board picks print-it-yourself, PostGrid or
-    DocuPost, with what each can do, how each kind of mailing's cost reaches
-    the books, and the pros and cons (comms/print_mail_providers.py). The
-    manager and the auditor read it; owners never see it."""
+    """ "Print and mail service": the board picks print-and-mail-it-yourself,
+    PostGrid, DocuPost or Click2Mail from one comparison matrix (a column per
+    option, comms/print_mail_providers.py), with each service's set-up state on
+    this portal. The manager and the auditor read it; owners never see it."""
     from comms import print_mail
     from comms import print_mail_providers as choices
 
@@ -684,36 +693,65 @@ def print_mail_choice(request):
     from community.rules import rule
 
     current = print_mail.provider()
-    cards = []
+    can_keys = policy.can(user, "system.manage_keys")
+    columns = []
+    states = {}
     for c in choices.CHOICES:
-        key_state = ""
+        state, words = "", "Nothing to set up"
         if c.credential:
-            ok, _problem = print_mail.configured(c.key)
-            key_state = "set" if ok else "not set"
-        cards.append({"c": c, "current": c.key == current, "key_state": key_state})
-    price_rules = [
-        (label, int(rule(key) or 0))
-        for key, label in (
-            ("print_mail.letter_cents", "Letter, first page"),
-            ("print_mail.extra_page_cents", "Each further page"),
-            ("print_mail.certified_cents", "Added for certified"),
-            ("print_mail.certified_receipt_cents", "Added for certified with return receipt"),
+            state, words = _service_state(c.key)
+            states[c.key] = state
+        columns.append(
+            {
+                "c": c,
+                "current": c.key == current,
+                "state": state,
+                "state_words": words,
+                "keys_url": reverse("keys_service", args=[c.credential])
+                if (c.credential and can_keys)
+                else "",
+            }
         )
-    ]
+    prices = {
+        "letter": int(rule("print_mail.letter_cents") or 0),
+        "certified": int(rule("print_mail.certified_cents") or 0),
+        "receipt": int(rule("print_mail.certified_receipt_cents") or 0),
+    }
+    rows = choices.matrix(prices)
+    # The same cells by column, for the phone layout (one card per option).
+    for i, column in enumerate(columns):
+        column["cells"] = [{"label": row["label"], **row["cells"][i]} for row in rows]
     return render(
         request,
         "comms/print_mail_choice.html",
         {
-            "cards": cards,
+            "columns": columns,
+            "rows": rows,
             "current": current,
-            "table": choices.cost_table(),
-            "choices": choices.CHOICES,
+            "current_name": choices.BY_KEY[current].name,
+            "recommendation": choices.recommendation(states, current),
             "last_reviewed": choices.LAST_REVIEWED,
             "can_choose": can_choose,
             "feature_on": print_mail.feature_on(request),
-            "price_rules": price_rules,
         },
     )
+
+
+def _service_state(which: str) -> tuple[str, str]:
+    """(state, words) of a service's sign-in on this portal: "none" (Not set
+    up), "test" (Test mode), "live" (Live) or "set" (DocuPost before its
+    first letter: Sandbox Mode is switched in DocuPost)."""
+    from comms import print_mail
+
+    ok, _problem = print_mail.configured(which)
+    if not ok:
+        return "none", "Not set up"
+    test = print_mail.test_mode(which)
+    if test is None:
+        return "set", "Set up (Sandbox Mode is shown after the first letter)"
+    if test:
+        return "test", "Test mode: nothing is mailed"
+    return "live", "Live: real letters are mailed"
 
 
 # --- PostGrid's monthly bill (owner 2026-11-30) ------------------------------------------

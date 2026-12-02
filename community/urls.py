@@ -6,6 +6,7 @@ from community import (
     branding_views,
     help_views,
     home_picker_views,
+    name_views,
     profile_views,
     register_views,
     reservation_views,
@@ -278,12 +279,19 @@ urlpatterns = [
     path("board/approvals/", views.approvals, name="approvals"),
     path("board/people/", views.people, name="people"),
     path("board/people/<int:pk>/", views.person_detail, name="person_detail"),
+    path("board/people/<int:pk>/name/", name_views.person_name_change, name="person_name_change"),
+    path("my-home/owners/<int:pk>/name/", name_views.owner_name_change, name="owner_name_change"),
     path(
         "board/people/<int:pk>/ownerships/", views.person_add_ownership, name="person_add_ownership"
     ),
     path("board/people/<int:pk>/seats/", views.person_add_seat, name="person_add_seat"),
     path("board/people/<int:pk>/offices/", views.person_add_office, name="person_add_office"),
     path("board/people/<int:pk>/roles/", views.person_add_role, name="person_add_role"),
+    path(
+        "board/people/<int:pk>/mailing-address/",
+        views.person_mailing_address,
+        name="person_mailing_address",
+    ),
     path(
         "board/people/<int:pk>/nominate-sysadmin/",
         views.sysadmin_nominate,

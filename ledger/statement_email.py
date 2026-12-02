@@ -9,7 +9,8 @@ these emails, and the account statement PDF attached.
 * Who: owners on the deed and authorized or view-only contacts of the
   account, with an active login, unless they unticked "Email me a statement"
   on My profile (on by default, owner ruling). Never tenants, former owners
-  or another home's people.
+  or another home's people (a former owner who still owes on their dormant
+  account gets its own statement: ledger/former_owners.py).
 * Once per account per month: a ``StatementEmail`` row is written first
   (unique per account and month), so a re-run or a second posting sends
   nothing more.
@@ -260,5 +261,14 @@ def send_monthly_statements(*, year: int, month: int) -> dict[str, int]:
         if n:
             accounts += 1
             emails += n
+    # Owner 2026-12-02: former owners who still owe on their dormant account
+    # get the month's statement too (by email here when they chose email
+    # notices; on paper from the Collections page otherwise).
+    from ledger import former_owners
+
+    try:
+        emails += former_owners.email_statements(year=year, month=month)
+    except Exception:
+        logger.warning("ledger.former_statement_emails_failed", extra={"count": 1})
     logger.info("ledger.statement_emails", extra={"accounts": accounts, "emails": emails})
     return {"accounts": accounts, "emails": emails}

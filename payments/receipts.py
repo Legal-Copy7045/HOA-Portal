@@ -99,6 +99,8 @@ def email_receipt(payment) -> None:
         "",
         f"Receipt number: {payment.receipt_number}",
         "",
+        "What to do: nothing.",
+        "",
         "Your receipt and account:",
         settings.PORTAL_BASE_URL + reverse("my_account"),
         "",
@@ -106,6 +108,9 @@ def email_receipt(payment) -> None:
     ]
     send_now(
         [user.email],
-        subject=f"[{short_name()}] Payment received",
+        subject=(
+            f"[{short_name()}] Payment received: {format_cents(payment.total_cents)} for "
+            f"{payment.lot.label} (receipt {payment.receipt_number})"
+        )[:200],
         body="\n".join(body),
     )

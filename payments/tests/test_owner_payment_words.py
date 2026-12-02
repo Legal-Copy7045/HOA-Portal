@@ -100,6 +100,14 @@ def test_receipts_show_a_receipt_number_not_the_stripe_code(
     assert payment.receipt_number == number
     (receipt,) = [m for m in mail.outbox if "Payment received" in m.subject]
     assert f"Receipt number: {number}" in receipt.body and "pi_" not in receipt.body
+    # 0.60.0: the subject names the amount, the home and the receipt; the text
+    # says there is nothing to do and links the account.
+    from core.money import format_cents
+
+    assert format_cents(payment.total_cents) in receipt.subject
+    assert payment.lot.label in receipt.subject and number in receipt.subject
+    assert "What to do: nothing." in receipt.body
+    assert reverse("my_account") in receipt.body
     text = pdf_text(receipts.receipt_pdf(payment))
     assert f"Receipt number: {number}" in text and "pi_" not in text
     response = client.get(reverse("payment_receipt", args=[payment.pk]))

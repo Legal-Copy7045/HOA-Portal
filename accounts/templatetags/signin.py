@@ -89,3 +89,23 @@ def login_pauses() -> dict:
         "others": others,
         "code_attempts": settings.ACCOUNT_LOGIN_BY_CODE_MAX_ATTEMPTS,
     }
+
+
+@register.simple_tag(takes_context=True)
+def backup_reminder_state(context) -> dict:
+    """For Sign-in and security (0.60.0): whether the signed-in login has
+    exactly one passkey or authenticator app (the gentle note, counted
+    nowhere), and whether it may turn the backup reminder off or back on."""
+    from accounts import reminders
+
+    request = context.get("request")
+    user = getattr(request, "user", None)
+    if user is None or not user.is_authenticated:
+        return {"one_method": False}
+    key = reminders.BACKUP_SIGNIN
+    return {
+        "one_method": reminders.strong_methods(user) == 1,
+        "key": key,
+        "may_dismiss": reminders.may_dismiss(user),
+        "off": reminders.dismissed(user, key),
+    }

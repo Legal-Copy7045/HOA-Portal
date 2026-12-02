@@ -366,7 +366,13 @@ def current_approvals(project: CapitalProject):
 def approve(project: CapitalProject, *, actor, request=None) -> CapitalProject:
     """One board member's approval; the project is approved once it has the
     number it needs (two different members at or above the threshold)."""
-    require(actor, "capital_project.approve")
+    require(
+        actor,
+        "capital_project.approve",
+        matter=project,
+        second=current_approvals(project).exclude(approver=actor).exists(),
+        request=request,
+    )
     with transaction.atomic():
         project = CapitalProject.objects.select_for_update().get(pk=project.pk)
         if project.state != ProjectState.PLANNED:
@@ -509,7 +515,7 @@ def propose_change(
 
 
 def decide_change(co: ChangeOrder, *, decision: str, actor, note: str = "", request=None) -> str:
-    require(actor, "capital_project.approve")
+    require(actor, "capital_project.approve", second=False)  # D170 (EXP-002)
     if decision not in (ChangeOrderDecision.APPROVE, ChangeOrderDecision.DECLINE):
         raise ProjectError("Approve or decline.")
     from core import setup_mode

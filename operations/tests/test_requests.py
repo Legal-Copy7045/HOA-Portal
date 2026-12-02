@@ -179,7 +179,10 @@ def test_owner_raises_a_request_from_the_page(client, w, django_capture_on_commi
     req = OwnerRequest.objects.for_user(w["owner"]).get()
     assert req.subject == "Pool hours?"
     # Staff are emailed a link only.
-    assert mail.outbox and all("Pool hours" not in m.body for m in mail.outbox)
+    # 0.60.0: the staff email names the request in its text (never in the
+    # subject, which also travels as a push and digest line).
+    assert mail.outbox and all("Pool hours" in m.body for m in mail.outbox)
+    assert all("Pool hours" not in m.subject for m in mail.outbox)
 
 
 # --- Workflow -------------------------------------------------------------------------------

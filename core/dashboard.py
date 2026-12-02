@@ -219,11 +219,8 @@ def group_links(items, part_key: str) -> list[dict]:
 
     base = reverse("my_items")
     return [
-        # Set-up warnings are alerts at the top of My items, not a card.
-        {
-            **c,
-            "url": base if c["area"] == "Setup" else f"{base}#area-{part_key}-{slugify(c['area'])}",
-        }
+        # Set-up warnings are My items' first group, "Setup" (owner, 2026-12-02).
+        {**c, "url": f"{base}#area-{part_key}-{slugify(c['area'])}"}
         for c in counts(items)
     ]
 
@@ -246,8 +243,7 @@ def parts(
         shown = todos[:PART_LIMIT] if can_open_queue else todos
         # One definition of "waiting" (WD-003): the side's count from
         # my_items.side_stats, the same as the mode switch, the phone chip and
-        # My items (the Getting started item, shown as its own card here, is
-        # still counted).
+        # My items (the Getting started item is a row like the others).
         total = max(len(todos), (totals or {}).get(key, {}).get("n", len(todos)))
         soon = timezone.localdate() + datetime.timedelta(days=my_items.SOON_DAYS)
         return {
@@ -298,9 +294,13 @@ def build(user, request=None) -> dict:
     data["checklist_mostly"] = bool(
         data["checklist"] and data["checklist"].done * 2 >= data["checklist"].total
     )
+    data["checklist_listed"] = False
     if data["checklist"] is not None:
-        started = reverse("getting_started")
-        items = [i for i in items if i.url != started]
+        # Whatever is counted is listed (owner, 2026-12-02): the Getting
+        # started item stays in the list the counts come from and reads as
+        # its next step with Continue; the Finish setting up card is drawn
+        # only while no row shows it (``checklist_listed``).
+        items = [checklist_step(i, data["checklist"]) for i in items]
     can_open_queue = any(policy.can(user, p) for p in my_items.MY_ITEMS_PERMISSIONS)
     data["todos"] = items[:TODO_LIMIT] if can_open_queue else items
     data["todos_more"] = len(items) - len(data["todos"])
@@ -328,7 +328,6 @@ def build(user, request=None) -> dict:
         # A sysadmin-only login has the System status card with a button per
         # failing check instead of a list of its menu entries (WT-010).
         data["shortcuts"] = role_shortcuts(user, roles, request)
-    from comms.models import Announcement, AnnouncementRead
     from comms.services import upcoming, with_page_urls
 
     data["news"], data["events"] = [], []
@@ -337,18 +336,19 @@ def build(user, request=None) -> dict:
 
         data["welcome"] = CommunityProfile.get().welcome_message
     if policy.can(user, "announcement.view"):
-        read = set(
-            AnnouncementRead.objects.filter(user=user).values_list("announcement_id", flat=True)
-        )
-        news = Announcement.objects.for_user(user)
-        if data.get("parts"):
-            # Latest news sits in the Your home zone, which reads as an owner
-            # (WD-007): what an owner sees; board-only (and committee)
-            # announcements stay on Announcements and in Board Mode.
-            from comms.models import Audience
+        # One read of the news for every card (owner, 2026-12-02): this
+        # person's audience, not expired, not hidden by this login, urgent
+        # first. Latest news sits in the Your home zone, which reads as an
+        # owner (WD-007): members' news only there; board-only (and
+        # committee) announcements stay on Announcements and in Board Mode.
+        from comms.models import Audience
+        from comms.services import DASHBOARD_NEWS, dashboard_news
 
-            news = news.filter(audience=Audience.MEMBERS)
-        data["news"] = [(a, a.pk in read) for a in news[:4]]
+        found = dashboard_news(user, limit=10)
+        members = [x for x in found if x[0].audience == Audience.MEMBERS]
+        data["latest_news"] = found[:DASHBOARD_NEWS]
+        data["latest_news_home"] = (members if data.get("parts") else found)[:DASHBOARD_NEWS]
+        data["news"] = (members if data.get("parts") else found)[:4]
         data["events"] = with_page_urls(upcoming(user)[:4], user)
     # The President's letter (D128): in the community area for 60 days.
     from governance.presidents_letter import dashboard_letter
@@ -359,7 +359,44 @@ def build(user, request=None) -> dict:
 
         data["going"] = my_upcoming(user)
     _zones(data, user, roles, items, request)
+    week_rows = getattr(data.get("week"), "rows", [])
+    home_rows = getattr((data.get("home") or {}).get("steps"), "rows", [])
+    # Where the Getting started row is drawn (its Dismiss form goes there once).
+    data["checklist_in_home"] = any(r.item.kind == CHECKLIST_KIND for r in home_rows)
+    data["checklist_in_week"] = not data["checklist_in_home"] and any(
+        r.item.kind == CHECKLIST_KIND for r in week_rows
+    )
+    data["checklist_listed"] = data["checklist_in_home"] or data["checklist_in_week"]
+    data["checklist_in_todos"] = any(t.kind == CHECKLIST_KIND for t in data["todos"])
     return data
+
+
+CHECKLIST_KIND = "checklist"
+
+
+def checklist_step(item, found):
+    """The dashboard's row for the Getting started item: "Next: <step>" with
+    Continue into the step-by-step flow, which opens that same step."""
+    import dataclasses
+
+    from community import checklist
+
+    if item.url != reverse("getting_started"):
+        return item
+    # The first step My items does not already list (as the item's own
+    # detail line does), opened straight in the step-by-step flow.
+    left = [s for s in found.waiting if not s.in_my_items and not s.optional]
+    nxt = left[0] if left else checklist.first_waiting(found)
+    if nxt is None:
+        return item
+    return dataclasses.replace(
+        item,
+        title=f"Next: {nxt.title}",
+        detail=f"Setup {found.done} of {found.total}",
+        action_label="Continue",
+        action_url=checklist.step_url(nxt.key),
+        kind=CHECKLIST_KIND,
+    )
 
 
 def _zones(data, user, roles, items, request) -> None:

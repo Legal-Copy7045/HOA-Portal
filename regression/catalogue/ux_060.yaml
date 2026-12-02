@@ -1,0 +1,37 @@
+# Owner-reported UI fixes, the approved dashboard and announcements on it (0.60.0 work, owner 2026-12-02). `match` runs over "<stage>:<check>".
+- feature: "Dashboard counts equal what is listed: the Getting started step is a row of What you need to do (or Your next steps) with Continue, See all steps and Dismiss, the separate Finish setting up card only while no row shows it, and never 'all caught up' beside a count"
+  since: "0.60"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_ux_060\\.py::test_(the_getting_started_step|never_all_caught_up)"]
+- feature: "Coming up shows once on the dashboard: the hub card, not again under More"
+  since: "0.60"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_ux_060\\.py::test_coming_up_shows_once"]
+- feature: "A filter pill's count sits after its label with a gap on every pill and tab (Votes Open (1))"
+  since: "0.60"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_ux_060\\.py::test_a_pill_count_sits_after"]
+- feature: "Budget and money: headline tiles are sibling cards; the operating result is a two-column sum (label and amount on one line, less rows with a minus sign, the total under a rule, the period under the heading, one Sources line for the board); one budget against actual from the imported history and the portal's books, the basis stated once, the spending table leaving operating lines to it"
+  since: "0.60"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_ux_060\\.py::test_(money_tiles_are_siblings|budget_and_money_has_one|the_surplus_working)", "^unit:ledger/tests/test_historic_budgets\\.py::test_the_working"]
+- feature: "Every count of waiting items (sidebar badge, Board/Owner switch, My items part headings, dashboard) equals the rows My items lists, set-up warnings included as the Setup group; a short My items page opens every group (demo board member and a fresh setup-mode community)"
+  since: "0.60"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_ux_060\\.py::test_(counts_match_rows|setup_warnings_are_rows)"]
+- feature: "The approved dashboard: a tag per step, one solid button per list (the most urgent row; money owed first), an overdue step's tag red never its button; Your home with Pay $X when payable online; Coming up with date chips; Money at a glance with operating cash, reserve fund, owners owe and the year's surplus as sibling cards, the basis line once and the surplus worked out; This week beside Since your last visit"
+  since: "0.60"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_ux_060\\.py::test_(one_solid_button|money_at_a_glance|since_your_last_visit|the_manager_sees)"]
+- feature: "Change an owner's name: one's own at once from My home (the board told), a co-owner's as a request a board member decides (not the requester, the person renamed or an owner of that home), the board from the person's page with a reason and a fresh check (never its own or a co-owner's; the manager does not); the old name kept in the append-only name history; audited by ids; another home's owner 404"
+  since: "0.60"
+  docs: docs/claude/authorization.md
+  match: ["^unit:community/tests/test_owner_name_change\\.py::test_"]
+- feature: "Announcements on the dashboard: the reader's audience, urgent first, an optional expiry set when publishing (then off the dashboard, marked Expired on Announcements), Hide for one's own login only (append-only rows, Show on my dashboard again; co-owners unaffected; out of audience 404)"
+  since: "0.60"
+  docs: docs/claude/comms.md
+  match: ["^unit:comms/tests/test_announcement_dashboard\\.py::test_"]
+- feature: "Finance overview, In the bank by purpose: one card per fund (operating, reserve, any other; accounts not in the books yet on their own card) with In the books and At the bank side by side (the fund's accounts' newest figures added, the oldest date named), the difference with Reconcile, the fund's accounts as rows with Connect the bank feed and Import a statement; one All funds line naming books and bank figures apart; no doubled fund word"
+  since: "0.60"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_in_bank_by_fund\\.py::test_", "^unit:ledger/tests/test_bank_position\\.py::test_(difference_shown|no_difference_when|every_account_a_tile)"]

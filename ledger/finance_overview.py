@@ -816,16 +816,16 @@ def build(request) -> dict:
     for sec in sections:
         n = len(sec["tiles"]) + (1 if sec["working"] else 0)
         if sec["is_bank"]:
-            n += len(fund["funds"] or [])
-            n += len((bank or {}).get("accounts") or [])
-            n += 1 if (bank or {}).get("total") else 0
+            n += len(fund_cards(fund, bank)["cards"])
         sec["figure_count"] = n
         sec["fig_cols"] = n if n <= 4 else (4 if n % 4 == 0 else 3)
     return {
         "we_owe_shown": any(sec["title"] == WE_OWE for sec in sections),
         **fund,
-        # The owner: "show the amount in the bank accounts here" (0.53).
+        # The owner: "show the amount in the bank accounts here" (0.53); by
+        # purpose, one card per fund (2026-12-02).
         "bank": bank,
+        "in_bank": fund_cards(fund, bank),
         # Investments under the bank tiles (0.54.0): totals per fund.
         "invested": _invested_tile(request),
         "groups": sections,
@@ -1002,48 +1002,36 @@ def _we_owe(ctx) -> dict:
 
 
 def _year_so_far(ctx) -> dict:
-    """How the year is going: the adopted budget's year so far (finished
-    months; the books' closed months when there are any), money in, spending
-    and the reserve contribution against the budget, and the result with its
-    working (money in less spending less the reserve contribution)."""
+    """How the year is going: the year so far against its budget, from the
+    same source as the owners' Budget and money (``insights.budget_progress``:
+    the imported history's months, the portal's books, and the ledger for
+    months with neither; owner 2026-12-02, so both pages agree): money in,
+    spending and the reserve contribution against the budget, and the result
+    with its working (money in less spending less the reserve contribution)."""
     from core.templatetags.portal import cents
-    from ledger import owner_finance
+    from ledger import insights
 
     if not policy.can(ctx.user, "finance.view"):
         return {}
-    bva = owner_finance.budget_vs_actual_ytd(ctx.today)
-    if bva.fiscal_year is None:
+    fy = insights.current_year(ctx.today)
+    progress = insights.budget_progress(fy, ctx.today)
+    if progress["source"] is None:
         return {
             "sentence": "No budget is adopted yet, so there is nothing to compare with.",
             "tiles": [],
         }
-    if (
-        bva.closed
-        and features.url_name_enabled("financial_statements", ctx.request)
-        and policy.can(ctx.user, "statements.view")
-    ):
-        detail = reverse("financial_statements")
-    else:
-        detail = reverse("budgets")
+    detail = reverse("budgets")
+    totals = progress["totals"]
 
-    def total(kind, attr, reserve=False):
-        return sum(
-            getattr(line, attr)
-            for line in bva.lines
-            if line.kind == kind and (line.role == "reserve") == reserve
-        )
+    def pair(kind):
+        return (totals[kind]["actual"], totals[kind]["budget_ytd"])
 
-    income = (total("income", "actual_ytd"), total("income", "budget_ytd"))
-    spend = (total("expense", "actual_ytd"), total("expense", "budget_ytd"))
-    reserve = (total("expense", "actual_ytd", True), total("expense", "budget_ytd", True))
+    income, spend, reserve = pair("income"), pair("expense"), pair("reserve")
     result = tuple(income[i] - spend[i] - reserve[i] for i in (0, 1))
-    if not bva.closed_months:
-        when = f"The first month of fiscal year {bva.fiscal_year} has not ended yet."
+    if not progress["months_done"]:
+        when = f"The first month of fiscal year {fy} has not ended yet."
     else:
-        month = f"{bva.through:%B %Y}"
-        when = f"Fiscal year {bva.fiscal_year} through {month}" + (
-            " (closed months)." if bva.closed else " (months ended, not yet closed)."
-        )
+        when = f"Fiscal year {fy} through {progress['through']:%B %Y} (months ended)."
 
     def hint(pair):
         diff = pair[0] - pair[1]
@@ -1129,6 +1117,58 @@ def _reserve_minimum_tile(request) -> list[dict]:
     ]
 
 
+def fund_cards(fund: dict, bank: dict | None) -> dict:
+    """In the bank by purpose (owner, 2026-12-02: "accounts should be seen by
+    purpose"): one card per fund (operating, reserve and any other), each
+    with its money in the books (the one money source, its as-of line) and at
+    the bank (the newest figure of each of the fund's accounts added up, with
+    the oldest of their dates), the difference when there is one, and the
+    fund's accounts as rows. Books and bank figures are never added
+    together; the line under the cards names each. ``{"cards", "total"}``."""
+    from ledger.books import funds as books_funds
+
+    rows = (bank or {}).get("accounts") or []
+    order = [f["fund"] for f in fund.get("funds") or []]
+    order += [r["fund"] for r in rows if r["fund"] and r["fund"] not in order]
+    if any(not r["fund"] for r in rows):
+        order.append("")  # accounts not in the books yet: shown, never dropped
+    books = {f["fund"]: f for f in fund.get("funds") or []}
+    cards = []
+    for key in order:
+        mine = [r for r in rows if (r["fund"] or "") == key]
+        known = [r for r in mine if r["bank"]]
+        f = books.get(key)
+        card = {
+            "fund": key,
+            "label": books_funds.FUND_LABELS.get(key, f"{str(key).title()} fund")
+            if key
+            else "Not in the books yet",
+            "books": f["bank_cash"] if f else None,
+            "invested": f["invested"] if f else 0,
+            "books_label": fund.get("funds_label", ""),
+            "url": f["url"] if f else "",
+            "bank": sum(r["bank"].cents for r in known) if known else None,
+            "bank_on": min(r["bank"].on for r in known) if known else None,
+            "missing": len(mine) - len(known),
+            "accounts": mine,
+            "difference": None,
+            "reconcile_url": next((r["reconcile_url"] for r in mine if r["reconcile_url"]), "")
+            or reverse("reconcile"),
+        }
+        if card["books"] is not None and card["bank"] is not None and not card["missing"]:
+            card["difference"] = card["books"] - card["bank"]
+            card["difference_abs"] = abs(card["difference"])
+        cards.append(card)
+    with_books = [c["books"] for c in cards if c["books"] is not None]
+    with_bank = [c["bank"] for c in cards if c["bank"] is not None]
+    total = {
+        "books": sum(with_books) if with_books else None,
+        "bank": sum(with_bank) if with_bank else None,
+        "missing": sum(c["missing"] for c in cards),
+    }
+    return {"cards": cards, "total": total if len(cards) > 1 else None}
+
+
 def _fund_strip(request) -> dict:
     """Each fund's money from the one money source (``ledger.money.position``,
     D147): the same figures the forecast and the owners' summary read, with
@@ -1147,8 +1187,11 @@ def _fund_strip(request) -> dict:
     return {
         "funds": [
             {
+                "fund": f.fund,
                 "label": funds.FUND_LABELS.get(f.fund, f.fund),
                 "cash": f.total,
+                "bank_cash": f.cash,
+                "invested": f.investments,
                 "url": url,
             }
             for f in pos.funds.values()

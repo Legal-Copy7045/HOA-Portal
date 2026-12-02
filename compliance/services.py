@@ -217,7 +217,8 @@ def notice_letter(v: Violation) -> bytes:
     body += [
         (
             "para",
-            "You may respond in writing through the owner portal, and you may ask "
+            f"You may respond in writing through the owner portal at {pdf.portal_address()}, "
+            "and you may ask "
             "for a hearing before the board as provided in the governing documents"
             + (f" ({hearing_cite})" if hearing_cite else "")
             + ".",
@@ -225,6 +226,8 @@ def notice_letter(v: Violation) -> bytes:
         *pdf.letter_closing(),
         ("gap", ""),
         ("small", "No fine has been assessed by this notice."),
+        # Mailed whatever the owner chose: no prefer-email box (core.pdf).
+        *pdf.prefer_email_box("violation_notice"),
     ]
     return pdf.render(body, title=f"Violation notice {v.pk}")
 

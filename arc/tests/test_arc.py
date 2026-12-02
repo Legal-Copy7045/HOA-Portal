@@ -11,6 +11,7 @@ from community import services as community
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core.append_only import AppendOnlyError
+from core.policy import SYSTEM
 from core.scoping import system_access
 from core.tests.pdftext import pdf_text
 from core.workflow import WorkflowError
@@ -32,7 +33,8 @@ def w():
         ("arc.approvals_required", "1", "Declaration §9.3"),
         ("arc.appeal_approvals_required", "1", "Declaration §9.5"),
     ):
-        community.set_rule(key=key, value=value, citation=cite, actor=board)
+        # Fewer approvals is a loosening (D168 addendum): trusted set-up here.
+        community.set_rule(key=key, value=value, citation=cite, actor=SYSTEM)
     return {
         "board": board,
         "lot": lot,

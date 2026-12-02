@@ -471,9 +471,9 @@ FEATURES: list[Feature] = [
     _f(
         "print_mail_service",
         "Print and mail service",
-        "Paper mail can be sent through PostGrid instead of printed here: regular or certified "
-        "mail, tracked, with the cost entered as PostGrid's invoice (needs a PostGrid key on "
-        "Keys and connections).",
+        "Paper mail can be sent through PostGrid, DocuPost or Click2Mail (the board chooses) "
+        "instead of printed here: regular or certified mail, tracked, with the cost entered as "
+        "the service's invoice (needs the service's key or login on Keys and connections).",
         {"paper_mail_send", "paper_mail_service_checked"},
         default=False,
     ),
@@ -637,6 +637,17 @@ FEATURES: list[Feature] = [
         },
     ),
 ]
+# The owners' daily summary on paper (0.60.0): on by default (owner 2026-12-02).
+FEATURES.append(
+    _f(
+        "summary_paper",
+        "Paper copies of the daily summary",
+        "Owners who have no email get the day's resolutions passed and minutes published in a "
+        "Paper mail batch for the board to print and mail (one letter per home); the "
+        "Resolutions page shows how many letters each resolution went in.",
+        set(),
+    )
+)
 FEATURES.append(
     _f(
         "vendor_reviews",

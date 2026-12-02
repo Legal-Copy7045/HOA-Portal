@@ -61,17 +61,28 @@ class Attempt:
     role: str
     expect: str
     fn: object
+    # The set it belongs to: "0.54" (this module) or "0.60" (advsim.py, the
+    # owner's request of 2026-11-29 tried again at more angles).
+    pack: str = "0.54"
 
 
 ATTEMPTS: list[Attempt] = []
+OUTCOMES = (REFUSED, RECORDED, DETECTED)
 
 
-def attempt(name: str, *, role: str, expect: str = REFUSED):
+def attempt(name: str, *, role: str, expect: str = REFUSED, pack: str = "0.54"):
     def register(fn):
-        ATTEMPTS.append(Attempt(name, role, expect, fn))
+        ATTEMPTS.append(Attempt(name, role, expect, fn, pack))
         return fn
 
     return register
+
+
+def outcome_of(detail: str, expect: str) -> str:
+    """What the portal did, from the attempt's detail ("refused: ...",
+    "recorded ...", "detected: ..."); the expected outcome when it does not say."""
+    word = (detail or "").split(":", 1)[0].split(" ", 1)[0].strip().lower()
+    return word if word in OUTCOMES else expect
 
 
 # --- planning ---------------------------------------------------------------------------------
@@ -125,12 +136,18 @@ def run_battery(sc, day) -> str:
 
 
 def _run_one(ctx, a: Attempt, day) -> dict:
-    row = {"date": day.isoformat(), "attempt": a.name, "role": a.role, "expect": a.expect}
+    row = {
+        "date": day.isoformat(),
+        "attempt": a.name,
+        "role": a.role,
+        "expect": a.expect,
+        "pack": a.pack,
+    }
     try:
         with rolled_back():
             try:
-                detail = a.fn(ctx) or ""
-                row.update(status="pass", detail=str(detail)[:400])
+                detail = str(a.fn(ctx) or "")
+                row.update(status="pass", detail=detail[:400], outcome=outcome_of(detail, a.expect))
             except Skip as exc:
                 row.update(status="skip", detail=str(exc)[:400])
             except Hole as exc:
@@ -2258,5 +2275,8 @@ def _privileges(conn, table) -> set[str]:
             out.add(p)
     return out
 
+
+# The second set (0.60.0): registered here so it runs in the same battery.
+from regression.simulation.scenario import advsim  # noqa: E402,F401
 
 __all__ = ["ATTEMPTS", "KIND", "battery_days", "plan", "run_battery"]

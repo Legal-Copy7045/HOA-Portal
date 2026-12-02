@@ -529,6 +529,16 @@ def _when(at) -> str:
     return timezone.localtime(at).strftime("%b %-d, %Y %-I:%M %p %Z")
 
 
+def _quoted(envelope) -> str:
+    """The document's title for a subject line (0.60.0: every email names it)."""
+    from core.text import single_line
+
+    title = single_line(envelope.title or "")
+    if len(title) > 80:
+        title = title[:79].rstrip() + "\u2026"
+    return f"\u201c{title}\u201d ({envelope.ref})"
+
+
 def _mail(emails, subject: str, template: str, context: dict) -> None:
     """One plain message per address through comms.notify (board work, sent
     at once unless the member chose a board digest, D133). The template stays simple text."""
@@ -550,7 +560,8 @@ def _ask_ready(envelope, already: set[int]) -> None:
             continue
         _mail(
             [s.slot.user.email],
-            "A document is waiting for your signature",
+            f"Please sign {_quoted(envelope)}"
+            + (f" by {envelope.due_on:%B} {envelope.due_on.day}" if envelope.due_on else ""),
             "documents/esign/email_request.txt",
             {
                 "envelope": envelope,
@@ -726,7 +737,7 @@ def decline(slot: SignerSlot, *, actor, reason: str, request=None) -> SignatureE
         transaction.on_commit(
             lambda: _mail(
                 [envelope.created_by.email],
-                "A signer declined a document",
+                f"A signer declined {_quoted(envelope)}: replace them, change it or cancel",
                 "documents/esign/email_declined.txt",
                 {"envelope": envelope, "link": _url("signature_detail", envelope.pk)},
             )
@@ -840,7 +851,7 @@ def cancel(envelope: SignatureEnvelope, *, actor, reason: str, request=None) -> 
         transaction.on_commit(
             lambda: _mail(
                 waiting,
-                "A signature request was cancelled",
+                f"Signing cancelled: {_quoted(envelope)} (nothing to sign)",
                 "documents/esign/email_cancelled.txt",
                 {"envelope": envelope},
             )
@@ -1118,7 +1129,7 @@ def complete(envelope: SignatureEnvelope) -> SignedDocument | None:
         transaction.on_commit(
             lambda: _mail(
                 emails,
-                "A document you signed is complete",
+                f"Signed by everyone: {_quoted(envelope)}",
                 "documents/esign/email_completed.txt",
                 {"envelope": envelope, "link": _url("signature_signed", envelope.pk)},
             )

@@ -215,7 +215,15 @@ def test_board_creates_an_election_from_voting(client, w):
     client.force_login(w["board"])
     response = client.post(
         reverse("elections"),
-        {"title": "2027 election", "seats": 2, "term_years": 2, "meeting": meeting.pk},
+        {
+            "title": "2027 election",
+            "seats": 2,
+            "term_years": 2,
+            "meeting": meeting.pk,
+            "nominations_close_at": (timezone.localtime() + datetime.timedelta(days=3)).strftime(
+                "%Y-%m-%dT%H:%M"
+            ),
+        },
     )
     election = Election.objects.get(title="2027 election")
     assert response.status_code == 302 and election.meeting_id == meeting.pk

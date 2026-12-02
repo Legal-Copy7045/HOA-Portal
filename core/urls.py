@@ -4,9 +4,10 @@ from django.urls import include, path, re_path
 
 from accounts import mfa_views, password_reset, recovery_codes
 from audit.views import sysadmin_activity
-from community.profile_views import directory, my_profile
+from community.profile_views import directory, my_profile, prefer_email
 from core import browser_ops_views as ops_views
-from core import demo_mode, hub_views, preview
+from core import demo_mode, hub_views, preview, resume_views
+from core.board_matrix_views import board_permissions_page
 from core.decisions_views import decisions_page
 from core.followups import set_follow_up
 from core.incident_views import incident_detail, incident_list
@@ -68,6 +69,8 @@ urlpatterns = [
     # Restore from a backup (D98): sysadmins, fresh passkey or authenticator, RESTORE typed.
     path("ops/tasks/restore/", backup_restore, name="backup_restore"),
     path("mode/", set_mode, name="ui_mode"),
+    # Finish a change kept while the person confirmed it's them (owner 2026-12-02).
+    path("confirm/resume/<str:rid>/", resume_views.resume, name="fresh_resume"),
     path("mode/dismiss/", dismiss_notice, name="ui_mode_dismiss"),
     path("ops/tasks/schedule/", backup_schedule, name="backup_schedule"),
     # Server set-up from the browser (D136).
@@ -103,6 +106,8 @@ urlpatterns = [
         name="delayed_action",
     ),
     path("settings/setup-mode/", setup_mode_page, name="setup_mode"),
+    # Board permissions (D170): which offices may take each board action.
+    path("settings/board-permissions/", board_permissions_page, name="board_permissions"),
     path("ops/setup-mode/reenter/", setup_mode_reenter, name="setup_mode_reenter"),
     # D107: automated provider tests, their history (sysadmins).
     path("ops/status/providers/", provider_checks_history, name="provider_checks"),
@@ -124,6 +129,9 @@ urlpatterns = [
         )
     ],
     path("account/profile/", my_profile, name="my_profile"),
+    # The short link printed on mailed letters (owner 2026-12-02): a redirect
+    # to My profile's official notices choice, after sign-in.
+    re_path(r"^email/?$", prefer_email, name="prefer_email"),
     path("account/export/", export_my_data, name="export_my_data"),
     path("directory/", directory, name="directory"),
     path("board/homeowner-view/", preview.start, name="owner_preview_start"),

@@ -2,6 +2,8 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
+from core.append_only import AppendOnlyModel
+
 
 class Audience(models.TextChoices):
     MEMBERS = "members", "All owners and board"
@@ -38,6 +40,11 @@ class Announcement(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
     emailed_count = models.PositiveIntegerField(default=0)
+    # Optional expiry (owner, 2026-12-02), chosen when publishing (never
+    # edited later; a correction can carry its own): after it the
+    # announcement leaves the dashboard and stays on Announcements, marked
+    # expired.
+    expires_at = models.DateTimeField(null=True, blank=True)
 
     objects = AudienceQuerySet.as_manager()
 
@@ -46,6 +53,9 @@ class Announcement(models.Model):
 
     def __str__(self) -> str:
         return self.title
+
+    def expired(self, now=None) -> bool:
+        return self.expires_at is not None and self.expires_at <= (now or timezone.now())
 
     def delete(self, *args, **kwargs):
         raise PermissionError("Announcements are kept; publish a correction instead.")
@@ -63,6 +73,25 @@ class AnnouncementRead(models.Model):
 
     def __str__(self) -> str:
         return f"read #{self.pk}"
+
+
+class AnnouncementDismissal(AppendOnlyModel):
+    """One login hid an announcement from its own dashboard, or showed it
+    again (owner, 2026-12-02): append-only, the newest row of a pair
+    decides. Only that login's dashboard changes; co-owners and the
+    Announcements page are untouched, and nothing is deleted."""
+
+    announcement = models.ForeignKey(Announcement, on_delete=models.PROTECT, related_name="+")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    hidden = models.BooleanField(default=True)
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["at", "id"]
+        indexes = [models.Index(fields=["user", "announcement", "at"])]
+
+    def __str__(self) -> str:
+        return f"announcement dismissal #{self.pk}"
 
 
 class Event(models.Model):
@@ -128,8 +157,6 @@ class Event(models.Model):
 
 
 # --- Message threads (Milestone 3) ----------------------------------------------------
-
-from core.append_only import AppendOnlyModel  # noqa: E402
 
 
 class ThreadMessage(AppendOnlyModel):
@@ -452,6 +479,7 @@ class MailingKind(models.TextChoices):
     LETTER = "letter", "Letter"
     TEMPLATE = "template", "Letter from Letters and certificates"
     STATEMENT = "statement", "Paper statements"
+    VOTING = "voting", "Voting notice"
 
 
 class MailingAudience(models.TextChoices):

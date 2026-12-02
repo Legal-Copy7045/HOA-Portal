@@ -7,6 +7,7 @@ from community import services as community
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core.append_only import AppendOnlyError
+from core.policy import SYSTEM
 from core.workflow import WorkflowError
 from operations import services
 from operations.demo_files import attach_sample_invoice
@@ -61,7 +62,7 @@ def test_threshold_is_a_rule(w):
         key="invoice.dual_approval_cents",
         value="100000",
         citation="Board resolution (demo)",
-        actor=w["b1"],
+        actor=SYSTEM,  # loosening needs a second board member (D168 addendum); trusted set-up
     )
     assert services.approve(invoice(w, 50000), actor=w["b1"]).state == "approved"
 
@@ -158,7 +159,7 @@ def test_approvals_needed_are_fixed_when_submitted(w):
     )
     inv = invoice(w, 90000)
     assert services.approvals_required(inv) == 2
-    community.set_rule(key="invoice.dual_approval_cents", value="", citation="", actor=w["b1"])
+    community.set_rule(key="invoice.dual_approval_cents", value="", citation="", actor=SYSTEM)
     inv = services.approve(inv, actor=w["b1"])
     assert inv.state == "pending_approval"  # still needs a second, different approver
     assert inv.approvals.get().amount_cents == 90000  # D6: the amount approved is recorded

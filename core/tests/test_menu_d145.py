@@ -81,6 +81,7 @@ def test_the_board_sidebar_groups(client, board):
             "Announcements",
             "Calendar",
             "Documents",
+            "Resolutions and policies",
         ],
         "Property and vendors": [
             "Property and vendors overview",

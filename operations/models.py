@@ -618,6 +618,13 @@ class WorkOrderSend(AppendOnlyModel):
     saved_to_vendor = models.BooleanField(default=False)
     # The Message-ID the email went out with (matches its delivery record).
     message_id = models.CharField(max_length=200, blank=True)
+    # What was sent (0.60): "rfq" (a request for quote: no approved estimate)
+    # or "authorized" (the work order with its approved estimate, D150), and
+    # that estimate. Blank on sends recorded before 0.60; never changed.
+    mode = models.CharField(max_length=12, blank=True, default="")
+    estimate = models.ForeignKey(
+        WorkOrderEstimate, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
     sent_at = models.DateTimeField(default=timezone.now)
 
     class Meta:

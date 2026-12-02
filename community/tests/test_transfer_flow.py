@@ -82,11 +82,20 @@ def _walk(
     agent_copy=False,
     capture=None,
     forwarding=None,
+    choices=None,
     confirm_twice=False,
+    expect_done=True,
+    fresh=True,
 ):
-    """Steps 1 to 3 through the pages, then Confirm."""
+    """Steps 1 to 3 through the pages, then Confirm with the review's
+    default ticks (as a browser sends them), ``forwarding`` typed in and
+    ``choices`` ({person id: {"email", "post", "skip"}}) changing them."""
     lot = w["lot"]
-    client.force_login(w["board"])
+    # Keeping a forwarding address asks a fresh check at Confirm (EXP-001).
+    if fresh:
+        _fresh_client(client, w["board"])
+    else:
+        client.force_login(w["board"])
     data = {
         "transfer_date": TODAY.isoformat(),
         "kind": "sale",
@@ -111,6 +120,15 @@ def _walk(
     review = client.get(reverse("lot_transfer_review", args=[lot.pk]))
     assert review.status_code == 200
     post = {"action": "confirm", "confirm_token": review.context["confirm_token"]}
+    for seller in review.context["plan"]["sellers"]:
+        pid = seller["person"].pk
+        ticks = {k: seller[k] for k in ("email", "post", "skip")}
+        ticks.update((choices or {}).get(pid) or {})
+        for key, on in ticks.items():
+            if on:
+                post[f"{key}_{pid}"] = "1"
+        # A board member types a forwarding address when Post is ticked.
+        post[f"forward_{pid}"] = seller["forwarding"] or (FORWARD if ticks["post"] else "")
     for pid, address in (forwarding or {}).items():
         post[f"forward_{pid}"] = address
     if invite:
@@ -131,7 +149,10 @@ def _walk(
             assert again.status_code == 302
             assert again["Location"] == reverse("lot_transfer_done", args=[lot.pk])
     assert r.status_code == 302, r.content.decode()[:2000]
-    assert r["Location"] == reverse("lot_transfer_done", args=[lot.pk])
+    if expect_done:
+        assert r["Location"] == reverse("lot_transfer_done", args=[lot.pk])
+    else:
+        return review.content.decode(), r
     return review.content.decode(), queue
 
 
@@ -179,7 +200,7 @@ def test_happy_path_two_buyers_one_with_email_one_without(
         assert "a printed invitation letter" in review
     else:
         assert "printed invitations are off" in review
-    assert "By email: they chose email for official notices" in review
+    assert "They chose email for official notices." in review
     assert "$500.00" in review
 
     # The transfer: the sellers' access ends, the buyers own it on one new account.
@@ -208,7 +229,7 @@ def test_happy_path_two_buyers_one_with_email_one_without(
     # The seller chose email notices: told by email, with the date and autopay.
     notice = [m for m in mail.outbox if m.to == [w["seller"].email]]
     assert len(notice) == 1
-    assert "access to this home in the owner portal ends on" in notice[0].body
+    assert "access to this home in the owner portal at " in notice[0].body
     assert "Automatic payments for this home have been stopped" in notice[0].body
     assert "My history" in notice[0].body
     assert "Thank you for being part of" in notice[0].body
@@ -250,7 +271,8 @@ def test_seller_without_email_consent_gets_a_letter_in_paper_mail(
         capture=django_capture_on_commit_callbacks,
         forwarding={w["seller_person"].pk: FORWARD},
     )
-    assert not [m for m in mail.outbox if m.to == [w["seller"].email]]
+    # Email is ticked too (a courtesy copy: they have an email); the letter is the notice.
+    assert [m for m in mail.outbox if m.to == [w["seller"].email]]
     with system_access("test"):
         mailing = Mailing.objects.get()
     assert mailing.groups == [
@@ -574,7 +596,7 @@ def test_the_settlement_statement_is_attached_with_the_contribution_noted(
     name, data, kind = notice.attachments[0]
     assert name == "settlement-statement.pdf" and kind == "application/pdf"
     text = pdf_text(data)
-    assert "Account statement" in text and "Capital contribution on this sale: $500.00" in text
+    assert "Settlement statement" in text and "Capital contribution on this sale: $500.00" in text
     assert "7781" in text
     # The board downloads the same statement from the finish page (paper path).
     r = client.get(reverse("lot_transfer_statement", args=[w["lot"].pk]))
@@ -707,6 +729,33 @@ def _items(user):
 FORWARD_ITEM = "Add a forwarding address for 12 Juniper Court's previous owner to send their notice"
 
 
+def _confirm_post_without_address(client, w):
+    """Post with no forwarding address: the review refuses it (owner
+    2026-12-02), but a notice recorded that way (before 0.60, or by the
+    service directly) still waits on My items for an address (BUG-001)."""
+    lot = w["lot"]
+    client.force_login(w["board"])
+    client.post(
+        reverse("lot_transfer_sale", args=[lot.pk]),
+        {"transfer_date": TODAY.isoformat(), "kind": "sale", "contribution_method": "charge"},
+    )
+    client.post(reverse("lot_transfer_owners", args=[lot.pk]), {"action": "add_new", **BUYER_EMAIL})
+    client.get(reverse("lot_transfer_review", args=[lot.pk]))
+    data = client.session[transfer_flow.SESSION_PREFIX + str(lot.pk)]
+    result = transfer_flow.complete(
+        lot,
+        dict(data),
+        invite=False,
+        tell=True,
+        actor=w["board"],
+        token=data["token"],
+        choices={w["seller_person"].pk: {"post": True, "address": ""}},
+    )
+    session = client.session
+    session[transfer_flow.DONE_PREFIX + str(lot.pk)] = result
+    session.save()
+
+
 def test_a_paper_notice_never_goes_to_the_sold_home(client, w, django_capture_on_commit_callbacks):
     """BUG-001: without a forwarding address no letter is prepared (never to
     the home they sold); the finish page says so and My items reminds the
@@ -714,8 +763,8 @@ def test_a_paper_notice_never_goes_to_the_sold_home(client, w, django_capture_on
     from comms import papermail
 
     _consent(w["seller_person"], yes=False)
-    review, _q = _walk(client, w, owners=[BUYER_EMAIL], capture=django_capture_on_commit_callbacks)
-    assert f'name="forward_{w["seller_person"].pk}"' in review
+    with django_capture_on_commit_callbacks(execute=True):
+        _confirm_post_without_address(client, w)
     with system_access("test"):
         assert not Mailing.objects.exists()
     told = AuditEvent.objects.get(action="transfer_flow.sellers_told").metadata
@@ -743,7 +792,8 @@ def test_a_paper_notice_never_goes_to_the_sold_home(client, w, django_capture_on
 
 def test_the_forwarding_reminder_can_be_dismissed(client, w, django_capture_on_commit_callbacks):
     _consent(w["seller_person"], yes=False)
-    _walk(client, w, owners=[BUYER_EMAIL], capture=django_capture_on_commit_callbacks)
+    with django_capture_on_commit_callbacks(execute=True):
+        _confirm_post_without_address(client, w)
     assert FORWARD_ITEM in _items(w["board"])
     url = reverse("lot_transfer_forward", args=[w["lot"].pk, w["seller_person"].pk])
     assert client.post(url, {"action": "dismiss"}).status_code == 302
@@ -780,6 +830,7 @@ def test_the_review_prefills_their_own_mailing_address_and_refuses_the_sold_home
         {
             "action": "confirm",
             "tell": "1",
+            f"post_{w['seller_person'].pk}": "1",
             "confirm_token": review.context["confirm_token"],
             f"forward_{w['seller_person'].pk}": "12 JUNIPER COURT\nExampletown, PA",
         },
@@ -941,3 +992,755 @@ def test_the_sellers_notice_is_an_official_notice_and_its_bounce_shows_as_one(
     assert "Email bouncing" in page and "official notice" in page
     # The sold home is not theirs any more: no paper copy to it is asked for.
     assert all(c.lot.pk != w["lot"].pk for c in bounces.paper_copies_needed())
+
+
+def test_the_people_picker_shows_names_and_homes_never_ids(client, w):
+    """Owner 2026-12-02: "Someone already in the portal" listed "Person #N"."""
+    client.force_login(w["board"])
+    client.post(
+        reverse("lot_transfer_sale", args=[w["lot"].pk]),
+        {"transfer_date": TODAY.isoformat(), "kind": "sale", "contribution_method": "charge"},
+    )
+    html = client.get(reverse("lot_transfer_owners", args=[w["lot"].pk])).content.decode()
+    assert "Person #" not in html
+    assert "Sam Seller (12 Juniper Court)" in html
+    with system_access("test"):
+        other = Person.objects.get(user=w["other_owner"])
+    assert f"{other.display_name} (14 Juniper Court)" in html
+
+
+def test_every_person_picker_has_readable_labels(w):
+    from community.forms import OwnershipForm, TransferForm, TransferPickForm
+    from operations.views import TaskForm
+
+    board = w["board"]
+    for form, name in (
+        (OwnershipForm(user=board), "person"),
+        (TransferForm(user=board), "new_owners"),
+        (TransferPickForm(user=board), "person"),
+        (TaskForm(user=board), "assignee"),
+    ):
+        labels = [label for _value, label in form.fields[name].choices]
+        assert labels and not any("Person #" in str(label) for label in labels), name
+
+
+# --- Telling the previous owners: email and post, the mailing service (owner 2026-12-02) ---
+
+
+def _pages(data: bytes) -> list[str]:
+    import io
+
+    from pypdf import PdfReader
+
+    return [" ".join((p.extract_text() or "").split()) for p in PdfReader(io.BytesIO(data)).pages]
+
+
+def _letterhead():
+    from community.models import CommunityProfile
+
+    profile = CommunityProfile.get()
+    profile.legal_name = "Example Farms HOA"
+    profile.letterhead = "Example Farms HOA\n9 Office Park\nAnytown, PA 19380\ninfo@example.com"
+    profile.save()
+
+
+def _told():
+    return AuditEvent.objects.get(action="transfer_flow.sellers_told").metadata
+
+
+def _notices(w):
+    """The transfer notices emailed to the seller (not the 0.59.0 notice
+    that their contact details changed, which the kept address sends)."""
+    return [
+        m
+        for m in mail.outbox
+        if m.to == [w["seller"].email] and "transfer is recorded" in m.subject
+    ]
+
+
+def _done(client, w):
+    return client.get(reverse("lot_transfer_done", args=[w["lot"].pk])).content.decode()
+
+
+def test_the_review_offers_email_and_post_per_previous_owner(client, w):
+    """Email only with an email (ticked then); Post ticked when they did not
+    choose email notices; a "Don't tell" box for each."""
+    pid = w["seller_person"].pk
+    _consent(w["seller_person"], yes=False)
+    client.force_login(w["board"])
+    lot = w["lot"]
+    client.post(
+        reverse("lot_transfer_sale", args=[lot.pk]),
+        {"transfer_date": TODAY.isoformat(), "kind": "sale", "contribution_method": "charge"},
+    )
+    client.post(reverse("lot_transfer_owners", args=[lot.pk]), {"action": "add_new", **BUYER_EMAIL})
+    review = client.get(reverse("lot_transfer_review", args=[lot.pk]))
+    (seller,) = review.context["plan"]["sellers"]
+    assert seller["email"] and seller["post"] and not seller["skip"]
+    page = review.content.decode()
+    assert f'name="email_{pid}" value="1" checked' in page
+    assert f'name="post_{pid}" value="1" checked' in page
+    assert "Don't tell Sam Seller" in page
+    _consent(w["seller_person"])
+    (seller,) = client.get(reverse("lot_transfer_review", args=[lot.pk])).context["plan"]["sellers"]
+    assert seller["email"] and not seller["post"]
+    with system_access("test"):
+        user = w["seller"]
+        user.email = ""
+        user.save()
+    (seller,) = client.get(reverse("lot_transfer_review", args=[lot.pk])).context["plan"]["sellers"]
+    assert not seller["email"] and seller["post"] and not seller["email_address"]
+
+
+def test_both_email_and_post(client, w, django_capture_on_commit_callbacks):
+    """No email consent: both ticked by default: the email (statement
+    attached) and a posted letter with the statement as its following pages."""
+    _consent(w["seller_person"], yes=False)
+    mail.outbox = []
+    _walk(
+        client,
+        w,
+        owners=[BUYER_EMAIL],
+        capture=django_capture_on_commit_callbacks,
+        forwarding={w["seller_person"].pk: FORWARD},
+    )
+    (notice,) = _notices(w)
+    assert notice.attachments[0][0] == "settlement-statement.pdf"
+    with system_access("test"):
+        mailing = Mailing.objects.get()
+    assert mailing.shared_values["enclosure"]["kind"] == "transfer_settlement"
+    told = _told()
+    assert told["email"] == told["paper"] == str(w["seller_person"].pk)
+    done = _done(client, w)
+    assert "By email; By post: the letter is ready to print in Paper mail" in done
+
+
+def test_email_only(client, w, django_capture_on_commit_callbacks):
+    _consent(w["seller_person"])
+    mail.outbox = []
+    _walk(client, w, owners=[BUYER_EMAIL], capture=django_capture_on_commit_callbacks)
+    assert [m for m in mail.outbox if m.to == [w["seller"].email]]
+    with system_access("test"):
+        assert not Mailing.objects.exists()
+    assert "paper" not in _told()
+
+
+def test_post_only(client, w, django_capture_on_commit_callbacks):
+    _consent(w["seller_person"])
+    pid = w["seller_person"].pk
+    mail.outbox = []
+    _walk(
+        client,
+        w,
+        owners=[BUYER_EMAIL],
+        capture=django_capture_on_commit_callbacks,
+        forwarding={pid: FORWARD},
+        choices={pid: {"email": False, "post": True}},
+    )
+    assert not _notices(w)
+    with system_access("test"):
+        mailing = Mailing.objects.get()
+    assert mailing.groups[0]["address"] == FORWARD
+    assert _told()["paper"] == str(pid) and "email" not in _told()
+
+
+def test_neither_needs_dont_tell(client, w, django_capture_on_commit_callbacks):
+    _consent(w["seller_person"])
+    pid = w["seller_person"].pk
+    mail.outbox = []
+    _review, r = _walk(
+        client,
+        w,
+        owners=[BUYER_EMAIL],
+        capture=django_capture_on_commit_callbacks,
+        choices={pid: {"email": False, "post": False}},
+        expect_done=False,
+    )
+    assert r["Location"] == reverse("lot_transfer_review", args=[w["lot"].pk])
+    with system_access("test"):
+        assert not Ownership.objects.filter(lot=w["lot"], end_date__isnull=False).exists()
+    page = client.get(r["Location"]).content.decode()
+    assert "tick Email or Post, or tick" in page
+    # The choices come back as ticked.
+    assert f'name="email_{pid}" value="1" checked' not in page
+    mail.outbox = []
+    _walk(
+        client,
+        w,
+        owners=[],
+        capture=django_capture_on_commit_callbacks,
+        choices={pid: {"email": False, "post": False, "skip": True}},
+    )
+    assert not _notices(w)
+    with system_access("test"):
+        assert not Mailing.objects.exists()
+    assert _told()["not_told"] == str(pid)
+    assert "Not told (you chose not to tell them)" in _done(client, w)
+
+
+@pytest.mark.parametrize(
+    ("address", "words"),
+    [
+        ("", "Post needs their forwarding mailing address"),
+        ("5 New Place", "at least the street and the town lines"),
+        ("12 Juniper Ct.\nExampletown, PA 19000", "that is the home being sold"),
+    ],
+)
+def test_post_needs_a_valid_forwarding_address(
+    client, w, address, words, django_capture_on_commit_callbacks
+):
+    _consent(w["seller_person"], yes=False)
+    pid = w["seller_person"].pk
+    _review, r = _walk(
+        client,
+        w,
+        owners=[BUYER_EMAIL],
+        capture=django_capture_on_commit_callbacks,
+        forwarding={pid: address},
+        expect_done=False,
+    )
+    assert r["Location"] == reverse("lot_transfer_review", args=[w["lot"].pk])
+    assert words in client.get(r["Location"]).content.decode()
+    with system_access("test"):
+        assert not Mailing.objects.exists()
+        assert not Ownership.objects.filter(lot=w["lot"], end_date__isnull=False).exists()
+
+
+def test_unticking_tell_tells_nobody_whatever_the_choices(
+    client, w, django_capture_on_commit_callbacks
+):
+    _consent(w["seller_person"], yes=False)
+    mail.outbox = []
+    _walk(client, w, owners=[BUYER_EMAIL], tell=False, capture=django_capture_on_commit_callbacks)
+    assert not _notices(w)
+    with system_access("test"):
+        assert not Mailing.objects.exists()
+
+
+def test_without_a_service_the_letter_and_statement_print_in_one_piece(
+    client, w, django_capture_on_commit_callbacks
+):
+    """The print-yourself path: one mailing whose PDF is the letter, then
+    the settlement statement; the address sits in the window on the first
+    page only; both in house style (letterhead, footer)."""
+    from comms import papermail
+    from core.tests.pdftext import pdf_text
+
+    _letterhead()
+    _post(w, 4000, "Fictional test entry")
+    _consent(w["seller_person"], yes=False)
+    _walk(
+        client,
+        w,
+        owners=[BUYER_EMAIL],
+        sale=TOMORROW,
+        capture=django_capture_on_commit_callbacks,
+        forwarding={w["seller_person"].pk: FORWARD},
+    )
+    with system_access("test"):
+        mailing = Mailing.objects.get()
+    data, count = papermail.letters_pdf(mailing, duplex=False)
+    pages = _pages(data)
+    assert count == len(pages) >= 2
+    assert "Dear Sam Seller" in pages[0] and "5 New Place" in pages[0]
+    assert "is enclosed" in " ".join(pages)
+    statement = [i for i, p in enumerate(pages) if "Settlement statement" in p]
+    assert statement and statement[0] >= 1
+    assert "$40.00" in " ".join(pages[statement[0] :])
+    for page in pages[1:]:
+        assert "5 New Place" not in page and "Exampletown, PA 19001" not in page
+    for page in pages:
+        assert "Example Farms HOA" in page  # the letterhead or footer on every page
+    duplex, total = papermail.letters_pdf(mailing, duplex=True)
+    assert total % 2 == 0 and len(_pages(duplex)) == total
+    # The service's own PDF (one letter) is the same pieces.
+    one, n = papermail.one_letter_pdf(mailing, papermail.letters(mailing)[0])
+    assert n == count and "Settlement statement" in pdf_text(one)
+    assert "Print and mail service" not in _done(client, w)
+    done = _done(client, w)
+    assert 'data-testid="done-post"' in done and "with the settlement statement as its" in done
+    page = client.get(reverse("paper_mail_detail", args=[mailing.pk])).content.decode()
+    assert 'data-testid="paper-enclosure"' in page
+    assert _told().get("service_provider") == ""
+
+
+@pytest.fixture
+def service(settings, monkeypatch, w):
+    from comms import postgrid
+    from comms.tests.test_print_mail import TEST_KEY, FakePostGrid
+    from core.policy import SYSTEM
+    from operations import services as ops
+
+    settings.POSTGRID_API_KEY = TEST_KEY
+    fake = FakePostGrid()
+    monkeypatch.setattr(postgrid, "transport", fake)
+    features.set_feature("print_mail_service", True, actor=SYSTEM)
+    _letterhead()
+    return {
+        "fake": fake,
+        "category": ops.save_category(code="5350", name="Postage", actor=w["board"]),
+    }
+
+
+def _sent_pdf(call) -> bytes:
+    body = call["data"]
+    start = body.index(b"%PDF")
+    end = body.index(b"%%EOF", start) + len(b"%%EOF\n")
+    return body[start:end]
+
+
+def test_with_a_live_service_the_letter_is_sent_and_recorded(
+    client, w, service, settings, django_capture_on_commit_callbacks
+):
+    from comms.models import MailingEvent, ProviderMailing, ProviderPiece
+    from comms.tests.test_print_mail import LIVE_KEY
+
+    settings.POSTGRID_API_KEY = LIVE_KEY
+    service["fake"].live = True
+    _consent(w["seller_person"], yes=False)
+    _walk(
+        client,
+        w,
+        owners=[BUYER_EMAIL],
+        capture=django_capture_on_commit_callbacks,
+        forwarding={w["seller_person"].pk: FORWARD},
+    )
+    with system_access("test"):
+        mailing = Mailing.objects.get()
+        sent = ProviderMailing.objects.get(mailing=mailing)
+        (piece,) = ProviderPiece.objects.filter(provider_mailing=sent)
+        assert MailingEvent.objects.get(mailing=mailing).kind == "mailed"
+    assert sent.live and sent.invoice is not None and sent.invoice.category == service["category"]
+    assert sent.invoice.state == "draft"  # the normal approval
+    assert piece.mailing_class == "first_class" and piece.copy == ProviderPiece.REGULAR
+    (letter,) = service["fake"].letters()
+    pages = _pages(_sent_pdf(letter))
+    assert piece.pages == len(pages) >= 2
+    assert "Dear Sam Seller" in pages[0] and "Settlement statement" in " ".join(pages[1:])
+    told = _told()
+    assert told["service"] == str(w["seller_person"].pk) and told["service_provider"] == "postgrid"
+    done = _done(client, w)
+    assert "sent through PostGrid as a First-Class letter" in done
+    assert "The letter went to PostGrid" in done
+    assert "Send the letter to 12 Juniper Court" not in " ".join(_items(w["board2"]))
+
+
+def test_with_a_test_key_the_service_mails_nothing_and_says_so(
+    client, w, service, django_capture_on_commit_callbacks
+):
+    from comms.models import MailingEvent, ProviderMailing
+
+    _consent(w["seller_person"], yes=False)
+    _walk(
+        client,
+        w,
+        owners=[BUYER_EMAIL],
+        capture=django_capture_on_commit_callbacks,
+        forwarding={w["seller_person"].pk: FORWARD},
+    )
+    with system_access("test"):
+        mailing = Mailing.objects.get()
+        assert not ProviderMailing.objects.get(mailing=mailing).live
+        assert MailingEvent.objects.get(mailing=mailing).kind == "discarded"
+    assert _told()["service_test"] == str(w["seller_person"].pk)
+    assert "PostGrid is in test mode" in _done(client, w)
+
+
+def test_the_test_system_never_mails_live(client, w, service, settings):
+    from comms import print_mail
+    from comms.tests.test_print_mail import LIVE_KEY
+
+    settings.ENVIRONMENT = "test"
+    settings.POSTGRID_API_KEY = LIVE_KEY
+    ready, why = print_mail.service_ready(enclosure=True)
+    assert not ready and why
+    assert transfer_flow.post_service()["ready"] is False
+
+
+def test_a_service_failure_keeps_the_transfer_and_leaves_a_retry_item(
+    client, w, service, django_capture_on_commit_callbacks
+):
+    from comms import print_mail
+    from comms.models import MailingEvent, ProviderMailing
+
+    service["fake"].fail_letter_after = 0
+    _consent(w["seller_person"], yes=False)
+    _walk(
+        client,
+        w,
+        owners=[BUYER_EMAIL],
+        capture=django_capture_on_commit_callbacks,
+        forwarding={w["seller_person"].pk: FORWARD},
+    )
+    with system_access("test"):
+        assert Ownership.objects.filter(lot=w["lot"], person=w["seller_person"]).get().end_date
+        mailing = Mailing.objects.get()
+        assert not MailingEvent.objects.filter(mailing=mailing).exists()
+        assert not ProviderMailing.objects.filter(mailing=mailing).exists()
+    told = _told()
+    assert told["service_failed"] == str(w["seller_person"].pk)
+    assert told["mailing_id"] == mailing.pk
+    done = _done(client, w)
+    assert "PostGrid could not send the letter" in done and "The transfer is recorded" in done
+    item = "Send the letter to 12 Juniper Court's previous owners"
+    assert item in _items(w["board2"])
+    # Never on one's own home (D65), never for an owner.
+    assert item not in _items(w["other_owner"])
+    # Sent again from Paper mail: the item goes.
+    service["fake"].fail_letter_after = None
+    print_mail.send(mailing, actor=w["board2"], category=service["category"])
+    assert item not in _items(w["board2"])
+
+
+def test_a_text_only_service_prepares_the_letter_to_print(
+    client, w, service, monkeypatch, django_capture_on_commit_callbacks
+):
+    """DocuPost prints letters from their text only, so a letter carrying
+    the statement is prepared in Paper mail instead, and the finish page says why."""
+    from comms import print_mail
+
+    monkeypatch.setattr(print_mail, "provider", lambda: print_mail.DOCUPOST)
+    monkeypatch.setattr(print_mail, "configured", lambda which=None: (True, ""))
+    monkeypatch.setattr(print_mail, "test_mode", lambda which=None: True)
+    ready, why = print_mail.service_ready(enclosure=True)
+    assert not ready and "cannot print the enclosed statement" in why
+    assert print_mail.service_ready(enclosure=False)[0]
+    _consent(w["seller_person"], yes=False)
+    _walk(
+        client,
+        w,
+        owners=[BUYER_EMAIL],
+        capture=django_capture_on_commit_callbacks,
+        forwarding={w["seller_person"].pk: FORWARD},
+    )
+    assert _told()["paper"] == str(w["seller_person"].pk)
+    done = _done(client, w)
+    assert "service wasn" in done and "cannot print the enclosed statement" in done
+    with system_access("test"):
+        mailing = Mailing.objects.get()
+    with pytest.raises(print_mail.PrintMailError):
+        print_mail.send(mailing, actor=w["board"], category=service["category"], quoted_cents=1)
+
+
+def test_the_choices_audit_has_ids_only(client, w, service, django_capture_on_commit_callbacks):
+    _consent(w["seller_person"], yes=False)
+    _walk(
+        client,
+        w,
+        owners=[BUYER_EMAIL],
+        capture=django_capture_on_commit_callbacks,
+        forwarding={w["seller_person"].pk: FORWARD},
+    )
+    text = " ".join(
+        str(m)
+        for m in AuditEvent.objects.filter(
+            action__in=("transfer_flow.sellers_told", "mailing.created", "mailing.service_sent")
+        ).values_list("metadata", flat=True)
+    )
+    for secret in ("Sam Seller", "New Place", "Exampletown", "Juniper", w["seller"].email):
+        assert secret not in text, secret
+
+
+# --- The forwarding address is kept on the former owner's record (owner 2026-12-02) ---
+
+
+def _fresh_client(client, user):
+    import time
+
+    client.force_login(user)
+    session = client.session
+    session["account_authentication_methods"] = [
+        {"method": "mfa", "type": "totp", "at": time.time()}
+    ]
+    session.save()
+
+
+def _profile(person):
+    with system_access("test"):
+        return ContactProfile.objects.get(person=person)
+
+
+def test_the_forwarding_address_is_kept_on_their_record(
+    client, w, django_capture_on_commit_callbacks
+):
+    _consent(w["seller_person"], yes=False)
+    _walk(
+        client,
+        w,
+        owners=[BUYER_EMAIL],
+        capture=django_capture_on_commit_callbacks,
+        forwarding={w["seller_person"].pk: FORWARD},
+    )
+    profile = _profile(w["seller_person"])
+    assert profile.mail_to_home is False
+    assert (profile.mail_street, profile.mail_city, profile.mail_state, profile.mail_zip) == (
+        "5 New Place",
+        "Exampletown",
+        "PA",
+        "19001",
+    )
+    assert community.postal_address(w["seller_person"], w["lot"]) == (FORWARD, "structured")
+    event = AuditEvent.objects.get(action="contact.mailing_address_recorded")
+    assert event.metadata == {
+        "person_id": w["seller_person"].pk,
+        "via": "transfer",
+        "mailing": "other",
+        "replaced": False,
+    }
+    done = _done(client, w)
+    assert 'data-testid="done-addresses"' in done and "Mailing address on file for" in done
+
+
+def test_an_earlier_address_stays_in_the_history_and_the_finish_page_says_so(
+    client, w, django_capture_on_commit_callbacks
+):
+    with system_access("test"):
+        ContactProfile.objects.update_or_create(
+            person=w["seller_person"],
+            defaults={
+                "mail_to_home": False,
+                "mail_street": "9 Harbor View",
+                "mail_city": "Seaside",
+                "mail_state": "NJ",
+                "mail_zip": "08200",
+            },
+        )
+    _consent(w["seller_person"], yes=False)
+    _walk(
+        client,
+        w,
+        owners=[BUYER_EMAIL],
+        capture=django_capture_on_commit_callbacks,
+        forwarding={w["seller_person"].pk: FORWARD},
+    )
+    profile = _profile(w["seller_person"])
+    assert profile.mail_street == "5 New Place"
+    with system_access("test"):
+        streets = [h.mail_street for h in profile.history.all()]
+    assert "9 Harbor View" in streets
+    assert AuditEvent.objects.get(action="contact.mailing_address_recorded").metadata["replaced"]
+    done = _done(client, w)
+    assert "replaces 9 Harbor View" in done
+
+
+def test_a_former_owner_is_never_posted_to_the_sold_home(
+    client, w, django_capture_on_commit_callbacks
+):
+    """Without an address of their own a former owner has none for post;
+    with the kept forwarding address, later post about their old account
+    (the refund check's payee address) goes there. The buyers' letters
+    still go to the home."""
+    from ledger import disbursements, letters
+
+    _post(w, -2500, "Fictional overpayment")
+    _consent(w["seller_person"])
+    _walk(client, w, owners=[BUYER_EMAIL], capture=django_capture_on_commit_callbacks)
+    # Email only and nothing typed: nothing kept, and no postal address at all.
+    assert community.postal_address(w["seller_person"], w["lot"]) == ("", "none")
+    with system_access("test"):
+        closed = Account.objects.get(lot=w["lot"], closed_on__isnull=False)
+    assert disbursements.payee_for(closed)[1] == ""
+    # The board adds where they get mail now on the person page (a fresh
+    # passkey or app check first, as for other staff contact changes).
+    _fresh_client(client, w["board"])
+    mail.outbox = []
+    with django_capture_on_commit_callbacks(execute=True):
+        r = client.post(
+            reverse("person_mailing_address", args=[w["seller_person"].pk]),
+            {
+                "mail-where": "other",
+                "mail-street": "5 New Place",
+                "mail-city": "Exampletown",
+                "mail-state": "PA",
+                "mail-zip_code": "19001",
+            },
+        )
+    assert r.status_code == 302
+    assert disbursements.payee_for(closed)[1] == FORWARD
+    # They are told someone changed it: who, never the address.
+    told = [m for m in mail.outbox if "contact details were changed" in m.subject]
+    assert w["seller"].email in {to for m in told for to in m.to}
+    for message in told:
+        assert "mailing address for post was changed" in message.body
+        assert "New Place" not in message.body and "Exampletown" not in message.body
+    page = client.get(reverse("person_detail", args=[w["seller_person"].pk])).content.decode()
+    assert "5 New Place" in page and 'data-testid="person-mailing"' in page
+    # The buyers' letters (collection notices, statements) go to the home.
+    names, _salutation, address, _account = letters._recipients(w["lot"])
+    assert "Avery Buyer" in names and "Sam" not in names
+    assert address == w["lot"].street_address
+    meta = AuditEvent.objects.get(action="contact.mailing_address_recorded").metadata
+    assert meta["via"] == "person_page" and "New Place" not in str(meta)
+
+
+def test_only_the_board_changes_a_persons_mailing_address(
+    client, w, django_capture_on_commit_callbacks
+):
+    _consent(w["seller_person"], yes=False)
+    _walk(
+        client,
+        w,
+        owners=[BUYER_EMAIL],
+        capture=django_capture_on_commit_callbacks,
+        forwarding={w["seller_person"].pk: FORWARD},
+    )
+    url = reverse("person_mailing_address", args=[w["seller_person"].pk])
+    body = {
+        "mail-where": "other",
+        "mail-street": "1 Elsewhere",
+        "mail-city": "X",
+        "mail-zip_code": "19000",
+    }
+    # The buyer (an owner) can neither see the seller's address nor change it.
+    buyer = make_member(lots=[w["other"]])
+    for who in (buyer, w["other_owner"], w["seller"]):
+        client.force_login(who)
+        assert client.post(url, {**body, "mail-state": "PA"}).status_code in (403, 404)
+        assert client.get(reverse("person_detail", args=[w["seller_person"].pk])).status_code in (
+            403,
+            404,
+        )
+    assert _profile(w["seller_person"]).mail_street == "5 New Place"
+    # Never one's own record from the person page (My profile is for that).
+    with system_access("test"):
+        me = Person.objects.get(user=w["board"])
+    client.force_login(w["board"])
+    client.post(reverse("person_mailing_address", args=[me.pk]), {**body, "mail-state": "PA"})
+    with system_access("test"):
+        assert not ContactProfile.objects.filter(person=me, mail_street="1 Elsewhere").exists()
+
+
+def test_a_forwarding_address_that_is_not_a_us_address_is_refused(
+    client, w, django_capture_on_commit_callbacks
+):
+    _consent(w["seller_person"], yes=False)
+    _review, r = _walk(
+        client,
+        w,
+        owners=[BUYER_EMAIL],
+        capture=django_capture_on_commit_callbacks,
+        forwarding={w["seller_person"].pk: "5 New Place\nSomewhere far away"},
+        expect_done=False,
+    )
+    assert "does not read as a US address" in client.get(r["Location"]).content.decode()
+
+
+# --- Someone else changed their mailing address: they are told (owner 2026-12-02) ---
+
+
+def test_a_board_change_of_a_mailing_address_needs_a_fresh_check(client, w):
+    url = reverse("person_mailing_address", args=[w["seller_person"].pk])
+    body = {
+        "mail-where": "other",
+        "mail-street": "5 New Place",
+        "mail-city": "Exampletown",
+        "mail-state": "PA",
+        "mail-zip_code": "19001",
+    }
+    client.force_login(w["board"])  # signed in, but no fresh check in this session
+    mail.outbox = []
+    r = client.post(url, body)
+    assert r.status_code == 302 and "person_mailing_address" not in r["Location"]
+    with system_access("test"):
+        assert not ContactProfile.objects.filter(
+            person=w["seller_person"], mail_street="5 New Place"
+        ).exists()
+    assert AuditEvent.objects.filter(action="contact.staff_change_refused").exists()
+    assert not mail.outbox
+
+
+def test_the_transfer_tells_them_their_address_was_kept_without_asking_again(
+    client, w, django_capture_on_commit_callbacks
+):
+    _consent(w["seller_person"], yes=False)
+    mail.outbox = []
+    _walk(
+        client,
+        w,
+        owners=[BUYER_EMAIL],
+        capture=django_capture_on_commit_callbacks,
+        forwarding={w["seller_person"].pk: FORWARD},
+    )
+    told = [m for m in mail.outbox if "contact details were changed" in m.subject]
+    assert told and all("New Place" not in m.body for m in told)
+    assert not AuditEvent.objects.filter(action="contact.staff_change_refused").exists()
+    meta = AuditEvent.objects.get(action="contact.staff_change_notice").metadata
+    assert meta["kind"] == "address" and meta["person_id"] == w["seller_person"].pk
+
+
+@pytest.mark.parametrize("old_is_sold_home", [False, True])
+def test_without_an_email_one_letter_goes_to_the_old_address_never_the_sold_home(
+    client, w, old_is_sold_home
+):
+    from comms import papermail
+
+    with system_access("test"):
+        former = Person.objects.create(display_name="Robin Former", email="")
+        Ownership.objects.create(
+            person=former,
+            lot=w["other"],
+            start_date=TODAY - datetime.timedelta(days=400),
+            end_date=TODAY - datetime.timedelta(days=10),
+            ownership_type="sole",
+        )
+        ContactProfile.objects.create(
+            person=former,
+            mail_to_home=False,
+            mail_street="14 Juniper Court" if old_is_sold_home else "9 Harbor View",
+            mail_city="Exampletown" if old_is_sold_home else "Seaside",
+            mail_state="PA" if old_is_sold_home else "NJ",
+            mail_zip="19000" if old_is_sold_home else "08200",
+        )
+    _fresh_client(client, w["board"])
+    r = client.post(
+        reverse("person_mailing_address", args=[former.pk]),
+        {
+            "mail-where": "other",
+            "mail-street": "5 New Place",
+            "mail-city": "Exampletown",
+            "mail-state": "PA",
+            "mail-zip_code": "19001",
+        },
+    )
+    assert r.status_code == 302
+    with system_access("test"):
+        (mailing,) = Mailing.objects.all()
+    (letter,) = papermail.letters(mailing)
+    if old_is_sold_home:
+        assert letter["address"] == FORWARD
+    else:
+        assert letter["address"].startswith("9 Harbor View")
+    assert "Juniper" not in letter["address"]
+    assert "New Place" not in mailing.body and "Harbor" not in mailing.body
+    meta = AuditEvent.objects.get(action="contact.address_change_letter").metadata
+    assert meta == {
+        "person_id": former.pk,
+        "mailing_id": mailing.pk,
+        "to": "new" if old_is_sold_home else "old",
+    }
+
+
+def test_keeping_a_forwarding_address_needs_a_fresh_check_and_resumes(
+    client, w, django_capture_on_commit_callbacks
+):
+    """0.60.0 review EXP-001: the seller's forwarding address becomes their
+    mailing address (a staff change of someone's contact details), so Confirm
+    without a fresh check records nothing and sends the board member to the
+    check, keeping the Confirm."""
+    _consent(w["seller_person"], yes=False)
+    _review, r = _walk(
+        client,
+        w,
+        owners=[BUYER_EMAIL],
+        capture=django_capture_on_commit_callbacks,
+        forwarding={w["seller_person"].pk: FORWARD},
+        fresh=False,
+        expect_done=False,
+    )
+    assert r["Location"] != reverse("lot_transfer_done", args=[w["lot"].pk])
+    assert "reauthenticate" in r["Location"] or "confirm" in r["Location"]
+    profile = _profile(w["seller_person"])
+    assert profile.mail_street != "5 New Place"
+    assert not AuditEvent.objects.filter(action="contact.mailing_address_recorded").exists()
+    with system_access("test"):
+        assert w["lot"].ownerships.filter(person=w["seller_person"], end_date__isnull=True).exists()

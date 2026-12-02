@@ -243,6 +243,11 @@ def keys_service(request, service):
         raise Http404
     if _bank_entry_unheld(svc.key):
         raise Http404  # offered only for a bank connection that holds it (D148)
+    # Kept while the person confirms it's them, never: its secrets and files
+    # (core.fresh_resume; names like *_KEY or *_TOKEN are never kept either).
+    request.fresh_secret_fields = [
+        f.name for f in svc.fields if f.secret or f.kind == credentials.FILE
+    ]
     return _keys_service(request, svc)
 
 
@@ -270,6 +275,7 @@ def keys_bank_connections(request):
     """Add, rename or remove a bank connection (D148): sysadmins, after a
     fresh passkey or authenticator check. Its key is entered on its own card."""
     policy.require(request.user, "bank_feed.manage_connections")
+    request.fresh_secret_fields = []  # a name and a provider: nothing secret
     return _keys_bank_connections(request)
 
 
@@ -323,6 +329,8 @@ def _keys_bank_connections(request):
 def _keys_service(request, svc):
     result = None
     form = _service_form(svc)
+    if request.method == "GET":
+        _prefill(request, svc, form)
     if request.method == "POST":
         action = request.POST.get("action", "")
         if request.POST.get("check") != CONFIRM_VALUE:
@@ -475,6 +483,19 @@ def _seal_action(request, svc, action):
         "was told.",
     )
     return redirect("keys_service", service=svc.key)
+
+
+def _prefill(request, svc, form) -> None:
+    """After a passkey or app check that interrupted a save with a secret in
+    it: the plain settings typed before, never a secret (core.fresh_resume)."""
+    from core import fresh_resume
+
+    kept = fresh_resume.take_prefill(request)
+    for f in svc.fields:
+        if f.secret or f.kind == credentials.FILE or f.name not in form.fields:
+            continue
+        if kept.get(f.name):
+            form.initial[f.name] = kept[f.name][0]
 
 
 def _rebound(svc, request):
@@ -746,6 +767,7 @@ def keys_change(request, pk):
         raise PermissionDenied("system.approve_keys")
     change = get_object_or_404(CredentialChange, pk=pk)
     if request.method == "POST":
+        request.fresh_secret_fields = []  # a decision: nothing secret is typed
         return _decide(request, change)
     cs = credentials.change_state(change)
     svc = credentials.BY_KEY.get(change.service)

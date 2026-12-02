@@ -3,8 +3,9 @@
 power plant"). Sign-in itself always needs strong authentication; this check
 is asked again only for the actions listed in :data:`REGISTRY` (keys and
 connections, server secrets, the recovery kit, restoring a backup, disposing
-of or deleting records, lowering the security level, granting a role, seat
-or office, resetting someone's sign-in methods, switching live payments on,
+of or deleting records, lowering the security level or lengthening the
+confirm window past its preset, changing the board permissions, granting a
+role, seat or office, resetting someone's sign-in methods, switching live payments on,
 and the D164 sign-in method changes). Everything else (approvals that need a
 second person, signing, publishing, voting, autopay, routine server tasks)
 asks for nothing more than the signed-in session.
@@ -208,13 +209,14 @@ def require(request, *, error=PermissionDenied) -> None:
 
         raise error(demo_mode.SWITCHED_MESSAGE)
     if not is_fresh(request):
-        raise error(confirm_words(request))
+        raise error(refusal(request))
 
 
 def ask(request, next_url: str | None = None):
     """Send the person to the second-factor prompt, then back to
-    ``next_url`` (this page by default). A POST says nothing was saved.
-    Refused outright while demo-switched (no second factor can be fresh)."""
+    ``next_url`` (this page by default). A POST is kept and finished after
+    the check (:mod:`core.fresh_resume`, owner 2026-12-02). Refused
+    outright while demo-switched (no second factor can be fresh)."""
     if _switched(request):
         from core import demo_mode
 
@@ -222,10 +224,45 @@ def ask(request, next_url: str | None = None):
     if request.method == "POST":
         messages.info(
             request,
-            f"Confirm it's you again with your {method_words(request.user)}: nothing was saved. "
-            f"The check lasts {window_words(request)}.",
+            f"Confirm it's you again with your {method_words(request.user)} to finish: "
+            f"what you entered is kept for a few minutes. The check lasts "
+            f"{window_words(request)}.",
         )
+    return resume_prompt(request, next_url)
+
+
+def resume_prompt(request, next_url: str | None = None):
+    """The one way to the prompt from a page or a submission: a POST is kept
+    (never its secrets or files) and finished after the check; a GET returns
+    to ``next_url`` (this page by default). Callers add their own note."""
+    if _switched(request):
+        from core import demo_mode
+
+        raise PermissionDenied(demo_mode.SWITCHED_MESSAGE)
+    if request.method == "POST":
+        from core import fresh_resume
+        from core.middleware import _safe_back
+
+        # Back to the page the button was on: the button's own address only
+        # accepts a submission (owner 2026-12-02, the 405 after a check).
+        back = next_url or _safe_back(request, request.META.get("HTTP_REFERER"))
+        record = fresh_resume.keep(request, back)
+        if record is not None:
+            return redirect(prompt_url(request, fresh_resume.resume_url(record)))
+        next_url = back
     return redirect(prompt_url(request, next_url or request.get_full_path()))
+
+
+def refusal(request, words: str | None = None) -> str:
+    """The words a service raises when the check is not fresh, noting on the
+    request that the change can be kept and finished after the check (the
+    middleware asks; :mod:`core.fresh_resume`)."""
+    from core import fresh_resume
+
+    words = words or confirm_words(request)
+    if request is not None and not _switched(request):
+        fresh_resume.mark_refused(request, words)
+    return words
 
 
 # --- The registry (D168) ----------------------------------------------------------------
@@ -265,7 +302,19 @@ REGISTRY: dict[str, str] = {
     "core.backup_schedule:save": "Keep fewer backups than the defaults (old ones are deleted)",
     # The security level and initial setup mode.
     "core.security_level:change": "Propose lowering the security level",
-    "core.delayed:agree": "Agree to lowering the security level or keeping fewer backups",
+    "core.security_level:propose_window": "Propose a confirm window above the security "
+    "level's preset (EXP-001)",
+    "core.delayed:agree": "Agree to lowering the security level, a longer confirm window, "
+    "keeping fewer backups or a change of the board permissions",
+    # Board permissions (D170): proposing a change (agreeing is delayed.agree).
+    "core.board_matrix:propose": "Propose a change of the board permissions",
+    "core.rule_guard:propose": "Propose loosening a control threshold (D168 addendum)",
+    "community.transfer_views:lot_transfer_review": (
+        "Transfer to new owner: Confirm when a seller's forwarding address is kept"
+    ),
+    "community.transfer_flow:_keep_forwarding": (
+        "Transfer to new owner: keep a seller's forwarding address (asked at Confirm)"
+    ),
     "core.setup_mode:reenter": "Enter initial setup mode again (test server only)",
     "core.setup_mode:may_act_alone": "Complete a two-person step alone in initial setup mode "
     "(the check stands in for the second person, D112)",
@@ -293,6 +342,11 @@ REGISTRY: dict[str, str] = {
     "accounts.new_methods:confirm": "Confirm a passkey or app added from a phone-code session",
     "accounts.phone_views:new_method_confirmations": "Confirm a passkey or app (its page)",
     "accounts.phone_signin:fresh": "Phone and email changes on a phone-code login",
+    # Finishing a change after the check (owner 2026-12-02): asks for any
+    # refusal above, then posts the kept change again only after a check.
+    "core.fresh_resume:after_refusal": "Any change above a service refused for want of the "
+    "check: asked, then finished",
+    "core.fresh_resume:checked_since": "Finish a kept change only after a check passed since",
 }
 DISPLAY_ONLY: dict[str, str] = {
     "core.keys_views:keys_connections": "Keys and connections overview (last four, the link)",
@@ -300,5 +354,6 @@ DISPLAY_ONLY: dict[str, str] = {
     "core.browser_ops_views:host_task_detail": "A server task's page (the link)",
     "core.security_views:security_level_page": "Security level page (the link)",
     "core.security_views:setup_mode_page": "Setup mode page (the link)",
+    "core.board_matrix_views:board_permissions_page": "Board permissions page (the link)",
     "core.setup_mode:banner": "The setup-mode banner",
 }

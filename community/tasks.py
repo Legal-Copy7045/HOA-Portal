@@ -25,6 +25,8 @@ NOTICES = {
     "account_change_requested": "An owner asked to add or remove someone on their account "
     "or on the deed. "
     "A board member (not the owner) can approve or decline it from My items.",
+    "owner_name_changed": "An owner's name was changed on the association's records (the "
+    "old name is kept in the name history). Open the person's page under People to see it.",
     "mfa_reset_code_locked": "A sign-in reset code was locked after too many wrong entries. "
     "Someone other than the owner may have been trying it. Contact the owner directly; "
     "start a new reset once you are sure who you are speaking to.",
@@ -33,10 +35,14 @@ NOTICES = {
 
 @app.task(queue="email", retry=3)
 def notify_board(kind: str) -> int:
+    from django.urls import reverse
+
+    page, todo = NEXT.get(kind, ("my_items", "Open My items."))
     body = (
-        f"{NOTICES[kind]}\n\nSign in to {settings.PORTAL_BASE_URL} to see the details "
-        f"on the board pages.\n\nIf you did not expect this, check the sysadmin activity "
-        f"page and talk to the other board members.\n\n-- \n{settings.SITE_NAME}"
+        f"{NOTICES[kind]}\n\nWhat to do: {todo}\n\n"
+        f"{settings.PORTAL_BASE_URL}{reverse(page)}\n\n"
+        "If you did not expect this, check the sysadmin activity page and talk to the other "
+        f"board members.\n\n-- \n{settings.SITE_NAME}"
     )
     from comms.notify import mail_board
 
@@ -50,6 +56,41 @@ def notify_board(kind: str) -> int:
         area="People and roles",
     )
     return len(recipients)
+
+
+# Where each notice is acted on, and what to do (0.60.0: every email says it;
+# the names stay behind the sign-in, as above).
+NEXT = {
+    "sysadmin_nominated": (
+        "approvals",
+        "if you did not make the nomination, approve or decline it on the Approvals page.",
+    ),
+    "sysadmin_granted": (
+        "sysadmin_activity",
+        "nothing, if you expected it; the sysadmin's actions show on the activity page.",
+    ),
+    "sysadmin_revoked": ("people", "nothing, if you expected it."),
+    "mfa_reset_started": (
+        "approvals",
+        "if you did not start it, check with the account's owner, then approve or decline it "
+        "on the Approvals page.",
+    ),
+    "mfa_reset_approved": ("people", "nothing, if you expected it."),
+    "board_seat_recorded": ("people", "nothing, if you expected a new board member."),
+    "role_granted": ("people", "nothing, if you expected it."),
+    "board_seat_proposed": (
+        "approvals",
+        "if you did not propose it, approve or decline it on the Approvals page.",
+    ),
+    "account_change_requested": (
+        "my_items",
+        "a board member who is not the owner approves or declines it from My items.",
+    ),
+    "mfa_reset_code_locked": (
+        "approvals",
+        "contact the owner directly before starting a new reset.",
+    ),
+}
 
 
 # Notices about access and sign-in security are never held for a board digest (D133).
@@ -77,6 +118,7 @@ SUBJECTS = {
     "board_seat_proposed": "Board seat waiting for approval",
     "account_change_requested": "Account change waiting for approval",
     "mfa_reset_code_locked": "Sign-in reset code locked",
+    "owner_name_changed": "An owner's name was changed",
 }
 
 

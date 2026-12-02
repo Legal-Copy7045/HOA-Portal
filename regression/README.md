@@ -363,6 +363,20 @@ when it went through unnoticed; skip when the run has nothing to try it on yet
 (a ballot before the first vote). The tooling has no expected-to-fail mark: a
 real gap fails the stage (and the smoke test) until it is fixed.
 
+The second set (0.60.0, `scenario/advsim.py`) runs in the same battery: vendor
+onboarding and conflict approvals, ghost and look-alike vendors, split expense
+claims, journal entries, waivers, refunds (also one made out to the proposer),
+payment plans, the double-payment check, the carried collection stage and
+write-offs on one's own home, the email-then-reset takeover, forged Board mode,
+an ended seat, demo personas, the security level, setup mode, the control
+thresholds, and more runtime-role statements (by-id rewrites of every vote,
+decision and audit table, upsert, writable CTE, trigger, rule and trigger
+function, LOCK TABLE, setval, PUBLIC and default privileges, ownership).
+Its checks are `advsim: <attempt>`; the stage adds `adversarial summary`
+(attempts by outcome, skipped, gaps) and writes the gaps to
+`out/advsim-findings.json`. `tests/test_advsim.py` runs the set on the full demo
+community in the test database (`SIM_SMOKE=0` skips it).
+
 ## Results and IDs
 
 Each stage writes `out/<stage>.json` (the walkthrough: `out/walkthrough-checks.json`): `{stage, prefix, started, finished, environment,

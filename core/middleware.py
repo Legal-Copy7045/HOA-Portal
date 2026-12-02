@@ -96,3 +96,130 @@ class CommunityTimeZoneMiddleware:
 
         with site_time.active():
             return self.get_response(request)
+
+
+def _safe_back(request, value: str | None) -> str | None:
+    """A same-site page to return to (path and query only), else None."""
+    from urllib.parse import urlsplit
+
+    from django.utils.http import url_has_allowed_host_and_scheme
+
+    if not value or not url_has_allowed_host_and_scheme(
+        value, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        return None
+    parts = urlsplit(value)
+    path = parts.path or "/"
+    if not path.startswith("/") or path.startswith("//"):
+        return None
+    return path + (f"?{parts.query}" if parts.query else "")
+
+
+class PostOnlyReturnMiddleware:
+    """A button posts to an address that only accepts a form submission. When
+    the sign-in has ended (or a fresh second-factor check is asked), the
+    person is sent away and then *back* to that address, which the browser
+    opens instead of submitting: 405. Owner 2026-12-02.
+
+    - A form posted without a sign-in: the sign-in page returns to the page
+      the button was on (the Referer, same site only), not the button's own
+      address; nothing was saved, and the page says so.
+    - Opening a submit-only address (405 on GET) for a signed-in person:
+      back to that page, or the dashboard, with a note; nothing was done."""
+
+    NOTE = "Your sign-in had ended, so nothing was saved: press the button again."
+    GET_NOTE = "That button works from its page: nothing was done. Press it again there."
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request: HttpRequest) -> HttpResponse:
+        response = self.get_response(request)
+        user = getattr(request, "user", None)
+        signed_in = bool(user is not None and user.is_authenticated)
+        if request.method == "POST" and not signed_in and response.status_code == 302:
+            return self._login_back(request, response)
+        if (
+            request.method == "GET"
+            and response.status_code == 405
+            and signed_in
+            and self._after_a_check(request)
+        ):
+            from django.contrib import messages
+            from django.shortcuts import redirect
+
+            messages.info(request, self.GET_NOTE)
+            # The Referer is the sign-in or check page itself: the dashboard.
+            return redirect("/")
+        return response
+
+    @staticmethod
+    def _after_a_check(request) -> bool:
+        """Only right after the sign-in or a fresh check sent the browser here
+        (its Referer is that page): elsewhere a submit-only address still
+        answers 405 as before."""
+        from urllib.parse import urlsplit
+
+        from django.urls import NoReverseMatch, reverse
+
+        referer = urlsplit(request.META.get("HTTP_REFERER", "") or "").path
+        if not referer:
+            return False
+        pages = []
+        for name in (
+            "account_login",
+            "account_reauthenticate",
+            "mfa_reauthenticate",
+            "mfa_reauthenticate_webauthn",
+            "mfa_authenticate",
+            "mfa_phone_authenticate",
+        ):
+            try:
+                pages.append(reverse(name))
+            except NoReverseMatch:
+                continue
+        return any(referer.startswith(p) for p in pages)
+
+    def _login_back(self, request, response):
+        from urllib.parse import parse_qs, urlencode, urlsplit
+
+        from django.conf import settings
+        from django.shortcuts import resolve_url
+
+        location = response.get("Location", "")
+        login = resolve_url(settings.LOGIN_URL)
+        parts = urlsplit(location)
+        if parts.path != login:
+            return response
+        back = _safe_back(request, request.META.get("HTTP_REFERER"))
+        if not back:
+            return response
+        query = parse_qs(parts.query)
+        query["next"] = [back]
+        response["Location"] = f"{login}?{urlencode(query, doseq=True)}"
+        import contextlib
+
+        from django.contrib import messages
+
+        with contextlib.suppress(Exception):  # no message store: the redirect still helps
+            messages.info(request, self.NOTE)
+        return response
+
+
+class FreshResumeMiddleware:
+    """A signed-in submission a service refused for want of a fresh passkey
+    or app check (``core.fresh_mfa.refusal``) goes to the check instead of
+    showing the refusal, and what was entered is finished after it
+    (``core.fresh_resume``; owner 2026-12-02). Never while demo-switched,
+    never after the sign-in ended."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request: HttpRequest) -> HttpResponse:
+        response = self.get_response(request)
+        if request.method != "POST":
+            return response
+        from core import fresh_resume
+
+        return fresh_resume.after_refusal(request, response)

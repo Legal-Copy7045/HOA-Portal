@@ -11,6 +11,7 @@ from django.utils import timezone
 from audit.models import AuditEvent
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
+from core.policy import SYSTEM
 from core.workflow import WorkflowError
 from operations import services
 from operations.demo_files import attach_sample_invoice
@@ -143,7 +144,7 @@ def test_required_approvals_fixed_when_entered(w):
         key="invoice.dual_approval_cents",
         value="10000000",
         citation="Board resolution (demo)",
-        actor=w["b1"],
+        actor=SYSTEM,  # loosening needs a second board member (D168 addendum); trusted set-up
     )
     contract = services.approve_contract(w["contract"], note="x", actor=w["b1"])
     assert contract.state == "draft"

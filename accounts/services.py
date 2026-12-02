@@ -602,7 +602,8 @@ def email_request_letters_pdf(rows) -> bytes:
             ("para", f"To the owner of {pdf.plain(row['lot'].label)}"),
             *pdf.paragraphs(
                 [
-                    "The association now has a secure online portal where owners see their "
+                    f"The association now has a secure online portal at {pdf.portal_address()}, "
+                    "where owners see their "
                     "account, documents, notices and meetings, and apply for architectural "
                     "approval.",
                     "We don't have an email address for you. To join, please send the board an "
@@ -618,6 +619,7 @@ def email_request_letters_pdf(rows) -> bytes:
             *pdf.letter_closing(),
             ("gap", ""),
             ("small", "Your address is used only for association business."),
+            *pdf.prefer_email_box("email_request"),
         ]
     return pdf.render(
         paras or [("normal", "Everyone has an email on record.")], title="Portal letters"

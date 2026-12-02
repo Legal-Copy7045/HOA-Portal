@@ -713,3 +713,12 @@ def test_no_script_installs_from_dev_stdin():
     for path in root.rglob("*.sh"):
         text = path.read_text(encoding="utf-8")
         assert not re.search(r"^\s*install\b[^\n]*/dev/stdin", text, re.M), path
+
+
+def test_the_update_message_names_the_release_version():
+    """Owner 2026-12-02: "Update installed: Running 912d69ff" should say the
+    version: the release tag with the commit beside it."""
+    text = (POC / "portal-agent.sh").read_text()
+    assert "g describe --tags --exact-match HEAD" in text
+    assert 'MESSAGE="Running $TAG ($SHORT)"' in text
+    assert "pre-release ($SHORT)" in text

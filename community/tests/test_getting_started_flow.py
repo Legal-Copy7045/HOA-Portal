@@ -55,14 +55,16 @@ def test_resumable_from_help_and_the_dashboard_card(client, w):
     assert f'href="{FLOW}"' in help_page
     home = client.get(reverse("home")).content.decode()
     found = checklist.for_user(w["owner"])
-    assert "Finish setting up" in home
-    assert f"{found.done} of {found.total}</span>" in home  # D162: "n of m" by the title
-    assert f'href="{FLOW}"' in home and 'data-testid="dash-flow"' in home
-    # The card's list link is Getting started itself.
+    # 0.60.0 (approved dashboard): a row of What you need to do, "Setup n of m"
+    # as its tag, Continue opening the next step of the flow.
+    assert 'data-testid="checklist-links"' in home
+    assert f"Setup {found.done} of {found.total}</span>" in home
+    assert f'href="{FLOW}' in home
+    # The row's list link is Getting started itself.
     assert f'href="{reverse("getting_started")}"' in home
     # Dismissed: off the dashboard; the flow still opens from Help.
     client.post(reverse("getting_started"), {"action": "hide_all"})
-    assert "Finish setting up" not in client.get(reverse("home")).content.decode()
+    assert 'data-testid="checklist-links"' not in client.get(reverse("home")).content.decode()
     assert client.get(FLOW).status_code == 302
 
 

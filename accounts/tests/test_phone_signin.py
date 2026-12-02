@@ -899,3 +899,75 @@ def test_landline_refusals_count_toward_the_line_check_limit(feature_on, fake):
         codes.append(exc.value.code)
     assert codes[:5] == ["landline"] * 5 and set(codes[5:]) == {"limit"}
     assert len(looked) == 5 and fake.sent == []
+
+
+def test_the_number_starts_from_the_persons_own_phone_record(client, fake, feature_on):
+    """Owner 2026-12-02: "Get your sign-in code" starts from the phone on the
+    person's own record; another person's phone never shows."""
+    from community.models import ContactMethod, ContactMethodKind, Person
+
+    owner = _owner()
+    other = _owner()
+    with system_access("test"):
+        ContactMethod.objects.create(
+            person=Person.objects.get(user=owner), kind=ContactMethodKind.PHONE, value=NUMBER_TYPED
+        )
+        ContactMethod.objects.create(
+            person=Person.objects.get(user=other),
+            kind=ContactMethodKind.PHONE,
+            value="+12155550199",
+        )
+    client.force_login(owner)
+    _window(client)
+    page = client.get(reverse("mfa_phone_setup")).content.decode()
+    assert 'name="number"' in page and "From your contact details" in page
+    assert "555-0199" not in page
+    client.force_login(other)
+    _window(client)
+    page = client.get(reverse("mfa_phone_setup")).content.decode()
+    assert "555-0199" in page
+
+
+def test_on_a_test_system_a_testers_own_number_gets_the_code(settings, monkeypatch):
+    """Owner 2026-12-02: on the dev site a code went nowhere (no test phone
+    set). A person on the Testers list gets it at the number they typed;
+    anyone else still only reaches the test phone, or nothing."""
+    from accounts import twilio_verify
+    from comms import testmail
+
+    tester, other = _owner(), _owner()
+    monkeypatch.setattr(twilio_verify, "live_portal", lambda: False)
+    monkeypatch.setattr(testmail, "active", lambda: True)
+    monkeypatch.setattr(testmail, "tester_user_ids", lambda listed=None: {tester.pk})
+    settings.TEST_SMS_NUMBER = ""
+    with twilio_verify.for_user(tester):
+        assert twilio_verify.target(NUMBER) == NUMBER
+    with twilio_verify.for_user(other):
+        assert twilio_verify.target(NUMBER) == ""
+    assert twilio_verify.target(NUMBER) == ""
+    settings.TEST_SMS_NUMBER = "+12155550142"
+    with twilio_verify.for_user(other):
+        assert twilio_verify.target(NUMBER) == "+12155550142"
+    monkeypatch.setattr(twilio_verify, "live_portal", lambda: True)
+    with twilio_verify.for_user(other):
+        assert twilio_verify.target(NUMBER) == NUMBER
+
+
+def test_a_first_sign_in_phone_needs_no_fresh_check_but_a_change_does(client, fake, feature_on):
+    """Owner 2026-12-02: saving a FIRST phone for codes doesn't ask for the
+    passkey or app again (the code to that phone, the 24-hour wait and the
+    notices protect it); changing an existing number still asks."""
+    owner = _owner()
+    client.force_login(owner)  # signed in, no fresh check in this session
+    _window(client)
+    r = client.post(reverse("mfa_phone_setup"), {"number": NUMBER_TYPED, "channel": "sms"})
+    assert r.status_code == 302 and r["Location"] == reverse("mfa_phone_confirm")
+    assert fake.sent  # the code went to the phone being added
+    other = _owner()
+    _plant(other)
+    client.logout()
+    _sign_in(client, other)  # signed in with a phone code: not a fresh check
+    fake.sent.clear()
+    r = client.post(reverse("mfa_phone_setup"), {"number": "+12155550177", "channel": "sms"})
+    assert r.status_code == 302 and r["Location"] != reverse("mfa_phone_confirm")
+    assert not fake.sent

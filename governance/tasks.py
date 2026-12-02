@@ -1,5 +1,7 @@
 from procrastinate.contrib.django import app
 
+from core import schedule
+
 
 @app.task(queue="default")
 def flush_secret_choices(kind: str, target_id: int) -> int:
@@ -18,6 +20,20 @@ def email_presidents_letter(published_id: int) -> dict:
     from governance import presidents_letter
 
     return presidents_letter.send_emails(int(published_id))
+
+
+@schedule.local("17 7 * * *")  # each morning (community time), 0.60.0
+@app.task(queue="email", queueing_lock="resolution_summary", retry=3)
+def resolution_summary(timestamp: int) -> dict | int:
+    """One email per homeowner login listing the resolutions and policies
+    passed since their last summary (nothing on a day with none); a weekly
+    digest reader gets them in the digest instead."""
+    from core import environment
+    from governance import resolution_summary as summary
+
+    if environment.paused("resolution_summary"):  # the test box (D132)
+        return 0
+    return summary.send_summaries()
 
 
 @app.periodic(cron="19 * * * *")  # hourly

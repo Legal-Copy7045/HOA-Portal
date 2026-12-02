@@ -142,6 +142,12 @@ def _docupost_on() -> bool:
     return docupost.config().configured
 
 
+def _click2mail_on() -> bool:
+    from comms import click2mail
+
+    return click2mail.config().configured
+
+
 def _postgrid_on() -> bool:
     from comms import postgrid
 
@@ -364,6 +370,12 @@ PROVIDERS = [
     Provider("usps", "USPS", _usps_on, lambda: _from_test("usps")),
     Provider("postgrid", "Print and mail (PostGrid)", _postgrid_on, lambda: _from_test("postgrid")),
     Provider("docupost", "Print and mail (DocuPost)", _docupost_on, lambda: _from_test("docupost")),
+    Provider(
+        "click2mail",
+        "Print and mail (Click2Mail)",
+        _click2mail_on,
+        lambda: _from_test("click2mail"),
+    ),
     Provider("offsite", "Off-site backup bucket", _offsite_on, _offsite),
 ]
 BY_KEY = {p.key: p for p in PROVIDERS}

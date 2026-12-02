@@ -175,6 +175,10 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
+    # A submit-only address opened after a sign-in or a fresh check (owner 2026-12-02).
+    "core.middleware.PostOnlyReturnMiddleware",
+    # A change refused for want of a fresh check is kept and finished after it.
+    "core.middleware.FreshResumeMiddleware",
     "allauth.account.middleware.AccountMiddleware",
     "accounts.middleware.RequireMFAMiddleware",
     # D164: whether this session used a passkey or app (the elevation guard).
@@ -546,6 +550,12 @@ POSTGRID_TIMEOUT = env.int("POSTGRID_TIMEOUT", default=30)
 # entered on Keys and connections; this is only the fallback, empty by default.
 DOCUPOST_API_TOKEN = env("DOCUPOST_API_TOKEN", default="")
 DOCUPOST_TIMEOUT = env.int("DOCUPOST_TIMEOUT", default=30)
+# Click2Mail, the third print-and-mail service (comms/click2mail.py): its
+# login is entered on Keys and connections; staging mails nothing.
+CLICK2MAIL_ENVIRONMENT = env("CLICK2MAIL_ENVIRONMENT", default="staging")
+CLICK2MAIL_USERNAME = env("CLICK2MAIL_USERNAME", default="")
+CLICK2MAIL_PASSWORD = env("CLICK2MAIL_PASSWORD", default="")
+CLICK2MAIL_TIMEOUT = env.int("CLICK2MAIL_TIMEOUT", default=30)
 # POC only: deliver every message to one inbox (decision Q2). Unset in production.
 EMAIL_REDIRECT_ALL_TO = env("EMAIL_REDIRECT_ALL_TO", default="")
 

@@ -81,7 +81,7 @@ def _limit(aw, cents):
         key="payments.autopay_review_cents",
         value=str(cents),
         citation="Board resolution adopting automatic payments",
-        actor=aw["board"],
+        actor=SYSTEM,  # loosening needs a second board member (D168 addendum); trusted set-up
     )
 
 
@@ -522,7 +522,12 @@ def test_a_monthly_charge_above_the_limit_waits_then_is_charged_once(
     assert "is waiting for the board" in page
     client.force_login(aw["board"])
     page = client.get(reverse("online_payments")).content.decode()
-    assert "Approve automatic payment of $600.00 for 1 Alpha Way" in page
+    # The address links to the home's account page (0.60.0).
+    account = reverse("lot_ledger", args=[aw["lot"].pk])
+    assert (
+        f'Approve automatic payment of $600.00 for <a href="{account}" '
+        'data-testid="home-account-link">1 Alpha Way</a>'
+    ) in page
     response = client.post(reverse("autopay_review", args=[review.pk]), {"decision": "approve"})
     assert response.status_code == 302
     assert autopay_review.status(review) == autopay_review.APPROVED

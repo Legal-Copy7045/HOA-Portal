@@ -119,6 +119,26 @@ def test_the_same_number_written_two_ways_is_flagged(w):
     assert len(_by(anomalies.detect(), "duplicate_invoice")) == 1
 
 
+def test_the_same_bill_under_a_look_alike_second_vendor_is_flagged(w):
+    """Adversarial simulation 0.60.0: one bill entered again under a second
+    vendor record (same number and amount) is listed; another vendor's own
+    invoice with the same number but a different amount is not."""
+    first = _invoice(w, "LK-20931", 7315, days_ago=40, approve=False)
+    twin = ops.save_vendor(name="Pond Pros, LLC", address="PO Box 17", actor=w["manager"])
+    w2 = {**w, "vendor": twin}
+    second = _invoice(w2, "lk 20931", 7315, approve=False)
+    third = ops.save_vendor(name="Other Co", address="2 Road", actor=w["manager"])
+    _invoice({**w, "vendor": third}, "LK-20931", 7316, approve=False)
+    found = [f for f in _by(anomalies.detect(), "duplicate_invoice") if "dupvendor" in f.key]
+    assert len(found) == 1, [f.title for f in found]
+    assert found[0].key == f"dupvendor:{first.pk}:{second.pk}"
+    assert found[0].severity == "danger" and "Pond Pros, LLC" in found[0].title
+    # Run and stored once, like every finding.
+    anomalies.run(actor=SYSTEM)
+    anomalies.run(actor=SYSTEM)
+    assert AnomalyFinding.objects.unscoped("test").filter(key=found[0].key).count() == 1
+
+
 def test_same_amount_within_the_window_only(w):
     _invoice(w, "A-1", 31415, days_ago=2, approve=False)
     _invoice(w, "B-77", 31415, days_ago=10, approve=False)
@@ -618,3 +638,80 @@ def test_grouped_page_access_is_unchanged(client, w):
     for who, code in (("board", 200), ("manager", 200), ("auditor", 200), ("owner", 403)):
         client.force_login(w[who])
         assert client.get(reverse("anomalies") + "?kind=round_amount").status_code == code
+
+
+# --- Adversarial simulation, 0.60.0: a refund check made out to someone else ------------------
+
+
+def test_a_refund_check_made_out_to_someone_else_is_flagged(w):
+    from community.models import Account
+    from ledger import disbursements
+
+    account = Account.objects.unscoped("test").get(lot=w["lot"], closed_on__isnull=True)
+    ledger.post_credit(lot=w["lot"], amount_cents=6_000, description="Overpaid", actor=w["board2"])
+    plain = disbursements.propose_refund(account=account, amount_cents=2_000, actor=w["manager"])
+    odd = disbursements.propose_refund(
+        account=account,
+        amount_cents=2_500,
+        payee_name="Someone Else Entirely",
+        forwarding_address="12 Quiet Lane, Elsewhere PA 17000",
+        actor=w["manager"],
+    )
+    found = [f for f in anomalies.detect() if f.key.startswith("refundpayee:")]
+    assert [f.target.pk for f in found] == [odd.pk], [f.title for f in found]
+    f = found[0]
+    assert f.rule == "payee_changed" and f.severity == "danger"
+    assert "Someone Else Entirely" in f.explanation and f.lot_id == w["lot"].pk
+    assert plain.pk != odd.pk
+    # Stored once; the home's owner on the board would not decide it (own matter).
+    anomalies.run(actor=SYSTEM)
+    finding = AnomalyFinding.objects.unscoped("test").get(key=f.key)
+    assert finding.lot_id == w["lot"].pk
+
+
+# --- Adversarial simulation, 0.60.0: a new vendor paid with no W-9 on file --------------------
+
+
+def test_a_new_vendor_approved_without_a_w9_is_flagged_until_the_w9_is_on_file(w):
+    inv = _invoice(w, "NV-1", 2_345)  # Pond Pros: added today by the manager, no W-9
+    found = _by(anomalies.detect(), "new_vendor_no_w9")
+    assert [f.key for f in found] == [f"now9:{inv.pk}"]
+    f = found[0]
+    assert f.severity == "warning" and f.lot_id is None
+    assert f.subject_id == w["manager"].pk and "no W-9" in f.title
+    assert anomalies.RULE_LABELS["new_vendor_no_w9"] == "New vendor paid with no W-9 on file"
+    # Not yet approved: nothing to flag.
+    _invoice(w, "NV-2", 1_111, approve=False)
+    assert len(_by(anomalies.detect(), "new_vendor_no_w9")) == 1
+    # The W-9 on file: no finding.
+    ops.save_vendor(vendor=w["vendor"], name="Pond Pros", w9_on_file=True, actor=w["board2"])
+    assert _by(anomalies.detect(), "new_vendor_no_w9") == []
+
+
+def test_an_older_vendor_or_the_rule_off_is_not_flagged(w):
+    w["vendor"].created_at = timezone.now() - D(days=200)
+    w["vendor"].save(update_fields=["created_at"])
+    inv = _invoice(w, "OLD-1", 2_345)
+    assert _by(anomalies.detect(), "new_vendor_no_w9") == []
+    w["vendor"].created_at = inv.created_at - D(days=1)
+    w["vendor"].save(update_fields=["created_at"])
+    assert len(_by(anomalies.detect(), "new_vendor_no_w9")) == 1
+    community.set_rule(key="anomaly.new_vendor_days", value="0", citation="t", actor=SYSTEM)
+    assert _by(anomalies.detect(), "new_vendor_no_w9") == []
+    community.set_rule(key="anomaly.new_vendor_days", value="90", citation="t", actor=SYSTEM)
+    assert len(_by(anomalies.detect(), "new_vendor_no_w9")) == 1
+
+
+def test_the_finding_is_decided_by_someone_other_than_the_vendors_creator(w):
+    from ledger.models import AnomalyFinding
+
+    vendor = ops.save_vendor(name="Quick Fix Co", address="3 Road", actor=w["board"])
+    _invoice({**w, "vendor": vendor}, "NV-3", 2_345)
+    anomalies.run(actor=SYSTEM)
+    finding = AnomalyFinding.objects.unscoped("test").get(
+        rule="new_vendor_no_w9", key__startswith="now9:"
+    )
+    assert finding.subject_user_id == w["board"].pk
+    with pytest.raises(anomalies.AnomalyError):
+        anomalies.decide(finding, outcome="dismissed", reason="fine", actor=w["board"])
+    anomalies.decide(finding, outcome="dismissed", reason="W-9 asked for", actor=w["board2"])

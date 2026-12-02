@@ -100,6 +100,9 @@ FRESH_ACTIONS = {
     "account_recovery.shorten_approve",
     "new_method.confirm",
     "features.manage",
+    # D170 and EXP-001 (owner 2026-12-02).
+    "board_permissions.change",
+    "community.manage_rules",
 }
 
 
@@ -156,7 +159,12 @@ def test_no_password_re_authentication_left():
 
 
 def test_messages_name_the_actual_window(b1):
-    community.set_rule(key="security.confirm_window_minutes", value="20", citation="R", actor=b1)
+    from core.policy import SYSTEM
+
+    # Above the preset needs a second board member (EXP-001); trusted code sets it.
+    community.set_rule(
+        key="security.confirm_window_minutes", value="20", citation="R", actor=SYSTEM
+    )
     assert "20 minutes" in fresh_mfa.confirm_words()
     community.set_rule(key="security.confirm_window_minutes", value="1", citation="R", actor=b1)
     assert "1 minute)" in fresh_mfa.confirm_words()

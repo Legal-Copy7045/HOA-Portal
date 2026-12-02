@@ -228,6 +228,16 @@ def validate(service_key: str, values: dict, *, merged: dict) -> list[str]:
             problems.append("That is not a PostGrid API key (test_sk_... or live_sk_...).")
         elif postgrid_key.startswith("live_") and environment.mail_live_refused():
             problems.append(environment.LIVE_MAIL_REFUSED)
+    c2m_user = values.get("CLICK2MAIL_USERNAME")
+    if c2m_user:
+        from comms.click2mail import USERNAME_RE as C2M_USERNAME_RE
+
+        if not C2M_USERNAME_RE.match(c2m_user):
+            problems.append(
+                "That is not a Click2Mail user name (letters, digits and . _ @ + - only)."
+            )
+    if values.get("CLICK2MAIL_ENVIRONMENT") == "production" and environment.mail_live_refused():
+        problems.append(environment.CLICK2MAIL_LIVE_REFUSED)
     key = values.get("SMTP2GO_API_KEY")
     if key:
         from comms.smtp2go import KEY_RE
@@ -362,6 +372,22 @@ def _docupost() -> TestResult:
         return failed(exc.code, f"DocuPost: {exc.words}.")
     shown = "not reported" if balance is None else format_cents(balance)
     return passed(f"DocuPost accepted the token (balance {shown}); nothing was sent.")
+
+
+def _click2mail() -> TestResult:
+    from comms import click2mail
+    from core.money import format_cents
+
+    cfg = click2mail.config()
+    if not cfg.configured:
+        return failed(cfg.code or "not_configured", cfg.problem)
+    try:
+        balance = click2mail.check_key()
+    except click2mail.Click2MailError as exc:
+        return failed(exc.code, f"Click2Mail: {exc.words}.")
+    site = "production: letters are mailed" if cfg.live else "staging: nothing is mailed"
+    shown = "not reported" if balance is None else format_cents(balance)
+    return passed(f"Click2Mail accepted the login ({site}; credit {shown}); nothing was sent.")
 
 
 def _postgrid() -> TestResult:
@@ -1192,6 +1218,7 @@ TESTERS = {
     "smtp2go": _smtp2go,
     "postgrid": _postgrid,
     "docupost": _docupost,
+    "click2mail": _click2mail,
     "smtp": _smtp,
     "stripe": _stripe,
     "usps": _usps,

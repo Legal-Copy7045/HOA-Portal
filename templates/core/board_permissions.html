@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Board permissions · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "settings_hub" %}Board permissions</nav>
+  <div class="page-head"><div><h1>Board permissions</h1>
+    <p class="subtitle">Which board offices may take each of the board's own actions. Every box is ticked unless the board narrows an action to certain offices; nothing here can give a power to anyone outside the board, or change what owners, the manager, ARC reviewers, the auditor or the sysadmin may do. <a href="{% url 'who_can_do_what' %}">Who can do what</a></p></div></div>
+
+  <div class="alert info" data-testid="matrix-rules">{% icon "info" %}<span>{% if narrowed_count %}{{ narrowed_count }} action{{ narrowed_count|pluralize }} narrowed today.{% else %}Every box is ticked: every board member may take every board action.{% endif %}
+    When an action is narrowed, any board member may still take it if every chosen office is vacant, if every holder of a chosen office has a conflict on that matter (their own home's), or if the item has waited {{ fallback_days }} day{{ fallback_days|pluralize }} (the fallback wait, a governing rule); that is recorded. A second approval may always come from any board member. Every action must stay with at least two serving board members with two-step sign-in.</span></div>
+
+  {% if setup_mode.on %}<div class="alert warning" role="status">{% icon "alert" %}<span>Initial setup mode is on: one board member's change takes effect at once, recorded as approved alone.</span></div>{% endif %}
+
+  {% if waiting %}<section class="card" id="waiting" data-testid="matrix-waiting"><h2>Waiting for a second board member</h2>
+    <p>{{ waiting.summary }}. Proposed by {% actor_label waiting.proposed_by %} on {{ waiting.proposed_at|date:"M j, Y g:i A" }}. It takes effect when a different board member agrees{% if not fresh %} (<a href="{{ fresh_url }}">confirm it's you</a> first; the check lasts {{ window_minutes }} minutes){% endif %}.</p>
+    {% if waiting_changes %}<table class="table stack-sm"><thead><tr><th scope="col">Action</th><th scope="col">Today</th><th scope="col">Proposed</th></tr></thead>
+      <tbody>{% for c in waiting_changes %}<tr><td data-label="Action">{{ c.label }}</td><td data-label="Today">{{ c.before }}</td><td data-label="Proposed">{{ c.after }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+    {% if can_change %}<div class="form-actions">
+      {% if waiting.proposed_by_id != user.pk or setup_mode.on %}<form method="post" action="{% url 'delayed_action' waiting.pk 'agree' %}" class="inline">{% csrf_token %}<button type="submit" data-testid="matrix-agree">Agree</button></form>{% endif %}
+      <form method="post" action="{% url 'delayed_action' waiting.pk 'cancel' %}" class="inline" data-confirm="Cancel this change? Nothing is changed.">{% csrf_token %}<button type="submit" class="secondary">Cancel it</button></form>
+    </div>{% endif %}
+  </section>{% endif %}
+
+  <form method="post" data-testid="matrix-form">{% csrf_token %}
+  {% for a in areas %}<section class="card"><h2>{{ a.name }}</h2>
+    {# data-wide: a matrix of actions by office reads only as a grid; it scrolls in its box on phones #}
+    <div class="table-wrap"><table class="table" data-wide>
+      <thead><tr><th scope="col">Action</th>{% for c in columns %}<th scope="col">{{ c.label }}<div class="small muted">{% if c.people %}{{ c.people }} {% if c.key == "director" %}member{{ c.people|pluralize }}{% else %}holder{% endif %}{% else %}vacant{% endif %}</div></th>{% endfor %}</tr></thead>
+      <tbody>{% for r in a.rows %}<tr data-action="{{ r.action }}"{% if r.narrowed %} data-narrowed{% endif %}>
+        <th scope="row">{{ r.label }}{% if r.locked %}<div class="small muted">{{ r.locked }}</div>{% elif r.changed %}<div class="small">Changed by the waiting proposal</div>{% endif %}</th>
+        {% for cell in r.cells %}<td data-label="{{ cell.label }}">{% if r.locked %}<span aria-label="{{ cell.label }}: yes">✓</span>{% else %}<input type="checkbox" name="a__{{ r.action }}" value="{{ cell.key }}" aria-label="{{ r.label }}: {{ cell.label }}"{% if cell.ok %} checked{% endif %}{% if not can_change or waiting %} disabled{% endif %}>{% endif %}</td>{% endfor %}
+      </tr>{% endfor %}</tbody></table></div>
+  </section>{% endfor %}
+  {% if can_change and not waiting %}<section class="card"><p class="small muted">Saving proposes the change: a different board member agrees (with a fresh passkey or app check) and it then takes effect; the board is told.{% if not fresh %} <a href="{{ fresh_url }}">Confirm it's you</a> first (the check lasts {{ window_minutes }} minutes).{% endif %}</p>
+    <div class="form-actions"><button type="submit" data-testid="matrix-save">Propose this matrix</button>{% if narrowed_count %}<button type="submit" name="all" value="1" class="secondary">Propose ticking every box</button>{% endif %}</div>
+  </section>{% endif %}
+  </form>
+
+  <section class="card" data-testid="matrix-history"><h2>History</h2>
+    {% if history %}<ul class="list">{% for h in history %}<li><div class="grow"><div class="title">{{ h.summary }}</div>
+      <div class="small muted">{{ h.row.at|date:"M j, Y g:i A" }} · proposed by {% actor_label h.row.proposed_by %}{% if h.row.agreed_by %} · agreed by {% actor_label h.row.agreed_by %}{% endif %}</div></div>
+      {% if can_change and not waiting and not forloop.first %}<form method="post" class="inline">{% csrf_token %}<button type="submit" name="revert" value="{{ h.row.pk }}" class="small secondary">Propose going back to this</button></form>{% endif %}</li>{% endfor %}</ul>
+    {% else %}<p class="muted">Never changed: every box ticked.</p>{% endif %}
+  </section>
+{% endblock %}

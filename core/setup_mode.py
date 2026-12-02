@@ -297,7 +297,10 @@ def reenter(*, actor, request, reason: str = ""):
     policy.require(actor, "setup_mode.reenter")
     if demo_mode.switched(request) or not fresh_mfa.is_fresh(request):
         raise SetupModeError(
-            "Confirm it's you with your passkey or authenticator app first, then try again."
+            fresh_mfa.refusal(
+                request,
+                "Confirm it's you with your passkey or authenticator app first, then try again.",
+            )
         )
     if on():
         raise SetupModeError("Initial setup mode is already on.")

@@ -42,7 +42,7 @@ sends may reach anyone but a tester:
 * **Texts**: :class:`TestersSmsProvider` sends to the causing tester's phone
   on the list, else a tester's own number, else the test box's
   ``TEST_SMS_NUMBER``, else nowhere.
-* **Paper mail**: PostGrid live keys and DocuPost are refused
+* **Paper mail**: PostGrid live keys, Click2Mail production and DocuPost are refused
   (``core.environment.mail_live_refused``).
 
 The Testers list is kept on Server tasks -> Testers (sysadmins; no fresh check since

@@ -1,0 +1,13 @@
+# Finishing a change after the fresh passkey or app check (owner 2026-12-02). IDs are assigned by the integrator. `match` runs over "<stage>:<check>".
+- feature: "A change that needs a fresh passkey or app check is kept while the person confirms and saved as typed after it: lowering the security level, a board permissions proposal and a plain setting on Keys and connections each saved through confirm/resume/<id>/ (Finish saving your change: the fields listed, posted again with a new CSRF token by a static script, a Save button without it, used once); one waiting change per session"
+  since: "0.60"
+  docs: docs/claude/security.md
+  match: ["^unit:core/tests/test_fresh_resume\\.py::test_(lowering_the_level_is_kept|a_board_permissions_proposal_is_kept|a_keys_page_plain_setting|one_waiting_change)"]
+- feature: "Never kept while confirming: the CSRF token, uploaded files, fields whose names may hold a secret and the service's secret fields; a typed key is asked for again (Confirmed. Enter the key again and save) with the plain fields filled in, nothing posted again"
+  since: "0.60"
+  docs: docs/claude/security.md
+  match: ["^unit:core/tests/test_fresh_resume\\.py::test_(a_typed_secret_is_never_kept|a_plain_field_is_filled_in_again|names_that_may_hold_a_secret)"]
+- feature: "The resume page is safe: another login or session cannot use the id, an expired change goes back to the page with a note, kept no longer than the confirm window or 10 minutes, nothing is posted without a check passed since the change, only a same-site page the portal serves is posted to and the view there still authorizes it, the resubmission carries a new CSRF token, a demo-switched session is refused and a POST after the sign-in ended is not kept"
+  since: "0.60"
+  docs: docs/claude/security.md
+  match: ["^unit:core/tests/test_fresh_resume\\.py::test_(another_login|an_expired_change|kept_no_longer|nothing_is_posted_without|only_a_same_site|the_resubmission_is_authorized|the_resubmission_carries|a_demo_switched|after_a_sign_in_ends)"]

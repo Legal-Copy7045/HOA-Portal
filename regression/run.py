@@ -706,8 +706,11 @@ def stage_simulation(st: Stage) -> None:
         data["stopped"] or f"through {data['simulated_through']}",
         "regression/out/simulation.html",
     )
+    write_adversarial_findings(data)
     for row in simulation_checks(data):
         st.add(*row)
+        if row[0] == "adversarial summary":
+            print(f"adversarial summary: {row[2]}", flush=True)
 
 
 def simulation_checks(data: dict) -> list[tuple[str, str, str, str]]:
@@ -770,6 +773,7 @@ def simulation_checks(data: dict) -> list[tuple[str, str, str, str]]:
     for p in data["probes"]:
         out.append((f"probe refused: {p['event']}", p["status"], p["detail"][:300], evidence))
     out.extend(adversarial_checks(data))
+    out.append(adversarial_summary(data))
     for snap in data["snapshots"]:
         out.append(
             (
@@ -805,8 +809,9 @@ def simulation_checks(data: dict) -> list[tuple[str, str, str, str]]:
 
 def adversarial_checks(data: dict) -> list[tuple[str, str, str, str]]:
     """One check per attempt of the adversarial finance pack (owner, 2026-11-29;
-    regression/simulation/scenario/adversarial.py): fail when any run of it went
-    through unnoticed, skip when no run had anything to try it on."""
+    regression/simulation/scenario/adversarial.py, ``adversarial: <attempt>``;
+    the second set, advsim.py, ``advsim: <attempt>``): fail when any run of it
+    went through unnoticed, skip when no run had anything to try it on."""
     evidence = "regression/out/simulation.html"
     by: dict[str, list] = {}
     for r in data.get("adversarial") or []:
@@ -818,9 +823,11 @@ def adversarial_checks(data: dict) -> list[tuple[str, str, str, str]]:
         ran = [r for r in rows if r["status"] == "pass"]
         first = (bad or ran or rows)[0]
         status = "fail" if bad else ("pass" if ran else "skip")
+        # The second set (0.60.0, advsim.py) has its own prefix and catalogue entry.
+        prefix = "advsim" if first.get("pack") == "0.60" else "adversarial"
         out.append(
             (
-                f"adversarial: {name}",
+                f"{prefix}: {name}",
                 status,
                 f"{first['date']} as {first['role']} (expected {first['expect']}): "
                 f"{first['detail']}"[:400],
@@ -828,6 +835,74 @@ def adversarial_checks(data: dict) -> list[tuple[str, str, str, str]]:
             )
         )
     return out
+
+
+ADVSIM_FINDINGS = OUT / "advsim-findings.json"
+
+
+def adversarial_tally(data: dict) -> dict:
+    """The adversarial attempts in short (owner, 2026-11-29; 0.60.0): one
+    entry per attempt (its worst run), counts by what the portal did
+    (refused, recorded, detected), skipped, and the gaps (went through
+    unnoticed, or crashed), per set ("0.54", "0.60")."""
+    by: dict[str, list] = {}
+    for r in data.get("adversarial") or []:
+        by.setdefault(r["attempt"], []).append(r)
+    tally = {
+        "scenarios": len(by),
+        "outcomes": {"refused": 0, "recorded": 0, "detected": 0},
+        "skipped": 0,
+        "packs": {},
+        "gaps": [],
+    }
+    for name in sorted(by):
+        rows = by[name]
+        bad = [r for r in rows if r["status"] == "fail"]
+        ran = [r for r in rows if r["status"] == "pass"]
+        first = (bad or ran or rows)[0]
+        pack = first.get("pack") or "0.54"
+        tally["packs"][pack] = tally["packs"].get(pack, 0) + 1
+        if bad:
+            tally["gaps"].append(
+                {
+                    "attempt": name,
+                    "role": first["role"],
+                    "expected": first["expect"],
+                    "date": first["date"],
+                    "pack": pack,
+                    "detail": first["detail"][:600],
+                }
+            )
+        elif ran:
+            outcome = first.get("outcome") or first["expect"]
+            tally["outcomes"][outcome] = tally["outcomes"].get(outcome, 0) + 1
+        else:
+            tally["skipped"] += 1
+    return tally
+
+
+def write_adversarial_findings(data: dict) -> None:
+    """The tally and its gaps for the run (ids and words only)."""
+    t = adversarial_tally(data)
+    if not t["scenarios"]:
+        return
+    ADVSIM_FINDINGS.parent.mkdir(parents=True, exist_ok=True)
+    ADVSIM_FINDINGS.write_text(json.dumps(t, indent=2) + "\n", encoding="utf-8")
+
+
+def adversarial_summary(data: dict) -> tuple[str, str, str, str]:
+    """One check: the attempts, outcome by kind, the gaps (the stage writes
+    them to regression/out/advsim-findings.json, ``write_adversarial_findings``)."""
+    t = adversarial_tally(data)
+    o = t["outcomes"]
+    words = (
+        f"{t['scenarios']} attempt(s): {o['refused']} refused, {o['recorded']} recorded, "
+        f"{o['detected']} detected, {t['skipped']} skipped, {len(t['gaps'])} gap(s)"
+    )
+    status = "fail" if t["gaps"] else ("pass" if t["scenarios"] else "skip")
+    if t["gaps"]:
+        words += "; first: " + t["gaps"][0]["attempt"]
+    return ("adversarial summary", status, words[:400], "regression/out/advsim-findings.json")
 
 
 def _held(data: dict, key: str) -> str:

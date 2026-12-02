@@ -1,0 +1,21 @@
+# 0.60 board permissions matrix (D170) and the confirm window rule (EXP-001, D168 addendum). IDs are assigned by the integrator. `match` runs over "<stage>:<check>".
+- feature: "Board permissions: the board narrows one of its own actions (board-only permissions) to President, Vice President, Treasurer, Secretary or Director columns; every box ticked by default; enforced in core.policy.can/require for permissions held through the board only (refused and audited board.permission_narrowed_refused for an unticked office; allowed for a ticked one); actions shared with another role and the locked actions (the matrix itself, cancelling notices, ending setup mode, raising the level, stopping a recovery, second-person approvals) are never narrowed"
+  since: "0.60"
+  docs: docs/claude/authorization.md
+  match: ["^unit:core/tests/test_board_matrix\\.py::test_(every_box|the_matrix_lists|a_narrowed_action|a_director_column|holding_it_through|people_able_to)"]
+- feature: "The fallback: when every ticked office is vacant, every holder of a ticked office is a party to the matter (own matter, recused), or the item waited longer than the governing rule board.permission_fallback_days (default 3, 1 to 14), any board member may act, audited board.permission_fallback with the action, reason and ids; a second approval may come from any board member"
+  since: "0.60"
+  docs: docs/claude/authorization.md
+  match: ["^unit:core/tests/test_board_matrix\\.py::test_(fallback_|the_fallback_wait|a_second_approval)"]
+- feature: "Changing the board permissions: proposed by one board member and agreed by a different one, both with a fresh passkey or app check (core.fresh_mfa REGISTRY), the board told; refused when any action would be left to fewer than two serving board members with two-step sign-in (unless every ticked office is vacant); one waiting change at a time; re-checked when it takes effect; one board member alone in initial setup mode; append-only versions (model, trigger, grants), going back is a new change; the page is the board's alone (owners, manager, sysadmin, auditor and ARC reviewers 403) and a Settings tile; Who can do what names the offices"
+  since: "0.60"
+  docs: docs/claude/authorization.md
+  match: ["^unit:core/tests/test_board_matrix\\.py::test_(save_refuses|holders_without|a_change_needs|proposing_and_agreeing|owners_and_staff|a_cancelled|apply_refuses|setup_mode_lets|history_is|the_page_is|the_board_sees|who_can_do_what)"]
+- feature: "The confirm window (EXP-001): security.confirm_window_minutes shortened, at or below the security level's preset, by one board member at once; set above the preset only by the lowering path (a fresh check, a second board member with a fresh check, then 7 days' notice any board member may cancel); a direct shortening cancels a waiting lengthening"
+  since: "0.60"
+  docs: docs/claude/security.md
+  match: ["^unit:core/tests/test_board_matrix\\.py::test_(shortening_the_window|a_window_above|a_direct_shortening)", "^unit:core/tests/test_security_level\\.py::test_(a_recorded_window|one_clock|the_keys_page_follows)"]
+- feature: "Control thresholds (D168 addendum): tightening a guarded rule is one board member's at once; loosening (approval limits up, anomaly thresholds less sensitive, the board's flags, security waits; the explicit table core.rule_guard.GUARDED, every numeric rule classified) needs a second board member at High (never the proposer) or a 24-hour notice any board member may cancel at Medium and Low; the board told; audited rules.loosening_proposed; a direct tightening cancels a waiting loosening"
+  since: "0.60"
+  docs: docs/claude/security.md
+  match: ["^unit:core/tests/test_rule_guard\\.py::test_"]

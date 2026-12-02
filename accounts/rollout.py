@@ -680,6 +680,8 @@ def letters_pdf(letters: list[dict]) -> bytes:
             lot=lot,
         )
         paras += pdf.letter_closing()
+        # "Prefer to get these by email?" (owner 2026-12-02).
+        paras += pdf.prefer_email_box("invitation")
         paras.append(("pagebreak", ""))
         paras += getting_started_paragraphs(letter, lot)
     return pdf.render(paras, title="Invitation letters")
@@ -702,7 +704,8 @@ def getting_started_paragraphs(letter: dict, lot) -> list:
         ("space", ""),
         (
             "para",
-            "You are invited to create your login to the owner portal. Your personal sign-up code:",
+            f"You are invited to create your login to the owner portal at "
+            f"{pdf.portal_address()}. Your personal sign-up code:",
         ),
         ("box_start", ""),
         ("big", format_code(code)),

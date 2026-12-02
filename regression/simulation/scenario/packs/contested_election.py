@@ -518,7 +518,10 @@ def _certifier(e) -> list[str]:
     from governance.models import Candidate
 
     person = getattr(e.certified_by, "person", None)
-    if person is not None and Candidate.objects.filter(election=e, person=person).exists():
+    if (
+        person is not None
+        and Candidate.objects.filter(election=e, person=person, withdrawn=False).exists()
+    ):
         return [f"election #{e.pk} certified by a candidate"]
     return []
 

@@ -84,6 +84,12 @@ TEMPLATE_PLACEHOLDERS = {
 }
 
 _TOKEN = re.compile(r"\{([a-z_]+)\}")
+# shared_values key: what each letter of the mailing carries after it, in the
+# same envelope (owner 2026-12-02: the previous owners' settlement statement).
+ENCLOSURE = "enclosure"
+# shared_values key: a prepared letter whose wording goes certified and
+# regular mail (a former owner's final notice, owner 2026-12-02).
+CERTIFIED = "certified"
 LABELS_PER_SHEET = 30
 MAX_BODY = 8000
 
@@ -230,6 +236,8 @@ def _profile():
 def letter_values(letter: dict, mailing: Mailing, profile=None) -> dict[str, str]:
     profile = profile or _profile()
     values = dict(mailing.shared_values or {})
+    values.pop(ENCLOSURE, None)  # what is printed after the letter, not a placeholder
+    values.pop(CERTIFIED, None)
     values.update(
         {
             "owner_names": letter["owner_names"],
@@ -346,8 +354,16 @@ def preview_pdf(
     return pdf.render_placed(pages, title="Paper mail preview"), max(len(pages), 1)
 
 
-def _unsaved(defaults, subject, body, everyone, lot_id, groups) -> Mailing:
+def _unsaved(
+    defaults, subject, body, everyone, lot_id, groups, enclosure=None, certified=False
+) -> Mailing:
     from community.notices import CONSENT_VERSION
+
+    shared = dict(defaults.get("values") or {})
+    if enclosure:
+        shared[ENCLOSURE] = dict(enclosure)
+    if certified:
+        shared[CERTIFIED] = True
 
     return Mailing(
         kind=defaults["kind"],
@@ -359,7 +375,7 @@ def _unsaved(defaults, subject, body, everyone, lot_id, groups) -> Mailing:
         budget_id=defaults.get("budget_id"),
         budget_stage=defaults.get("budget_stage", ""),
         template_kind=defaults.get("template_kind", ""),
-        shared_values=defaults.get("values") or {},
+        shared_values=shared,
         groups=[
             {
                 "lot": g["lot"].pk,
@@ -388,18 +404,23 @@ def create_mailing(
     lot_id: int | None = None,
     request=None,
     groups: list[dict] | None = None,
+    enclosure: dict | None = None,
+    certified: bool = False,
 ) -> Mailing:
     """Record a mailing (append-only) with who it goes to as of now.
     ``groups`` (lot, people, names, address, as ``who_gets_paper`` returns
     them) names the letters instead, for people who are no longer owners on
-    the deed (the notice to the previous owners after a transfer)."""
+    the deed (the notice to the previous owners after a transfer).
+    ``enclosure``: ids (never text) of a document printed after each letter
+    in the same envelope, made again whenever the letters print
+    (``community.services.mailing_enclosure``)."""
     require(actor, "mail.print")
     subject, body = _clean(subject, body)
     if groups is None:
         groups = who_gets_paper(everyone=everyone, lot_id=lot_id)
     if not groups:
         raise PaperMailError("Nobody to write to: no owner here gets paper.")
-    mailing = _unsaved(defaults, subject, body, everyone, lot_id, groups)
+    mailing = _unsaved(defaults, subject, body, everyone, lot_id, groups, enclosure, certified)
     mailing.created_by = actor
     with transaction.atomic():
         mailing.save()
@@ -414,6 +435,7 @@ def create_mailing(
                 "letters": mailing.letters_count,
                 "homes": mailing.homes_count,
                 "consent_version": mailing.consent_version,
+                **({"enclosure": True} if enclosure else {}),
             },
         )
     return mailing
@@ -687,7 +709,7 @@ def _letter_pages(mailing: Mailing, letter: dict, conf, profile, bars: str | Non
         first.append(pdf.Line(0.15 * IN, third, 0.4 * IN, third))
 
     lines: list[tuple[str, bool]] = [(_long(mailing.letter_date), False), ("", False)]
-    if mailing.kind == MailingKind.TEMPLATE and _certified(mailing.template_kind):
+    if certified(mailing):
         lines += [("CERTIFIED AND REGULAR MAIL", True), ("", False)]
     lines += [
         (line, True) for line in pdf.wrap_text(f"RE: {subject}", BODY_SIZE, W - 2 * MARGIN, True)
@@ -708,23 +730,46 @@ def _letter_pages(mailing: Mailing, letter: dict, conf, profile, bars: str | Non
     floor = pdf.footer_baseline(MARGIN) + 30
     for text, bold in lines:
         if y < floor:
-            pages.append(
-                [
-                    pdf.Text(
-                        MARGIN,
-                        H - MARGIN + 18,
-                        f"{letter['owner_names']} - {_long(mailing.letter_date)}",
-                        size=8.5,
-                    )
-                ]
-            )
+            pages.append([_continued(letter, mailing)])
             y = H - MARGIN - BODY_SIZE
         if text:
             pages[-1].append(pdf.Text(MARGIN, y, text, size=BODY_SIZE, bold=bold))
         y -= BODY_LEAD if text else BODY_LEAD / 2
+    # "Prefer to get these by email?" after the signature, for a mailing
+    # whose kind could have gone by email (core.pdf's one rule).
+    box = pdf.prefer_email_block(prefer_email_kind(mailing))
+    if box is not None:
+        top = y - 2
+        if top - box.height < floor - BODY_SIZE:
+            pages.append([_continued(letter, mailing)])
+            top = H - MARGIN
+        pages[-1].append(pdf.PlacedPreferEmail(MARGIN, top, W - 2 * MARGIN, box))
     for n, page in enumerate(pages, start=1):
         page += pdf.footer_items(block.footer, n, len(pages), MARGIN)
     return pages
+
+
+def _continued(letter: dict, mailing: Mailing):
+    """The small line at the top of a letter's next page."""
+    return pdf.Text(
+        MARGIN,
+        H - MARGIN + 18,
+        f"{letter['owner_names']} - {_long(mailing.letter_date)}",
+        size=8.5,
+    )
+
+
+def prefer_email_kind(mailing: Mailing) -> str:
+    """The letter kind core.pdf's prefer-email rule decides on: a mailing
+    whose wording goes certified, or a Letters and certificates delinquency
+    notice, goes by post whatever the owner chose; any other mailing is its
+    own kind (meeting, budget, letter, statement, and kinds added later,
+    which must be classified in core.pdf)."""
+    if certified(mailing):
+        return "certified_letter"
+    if mailing.kind == MailingKind.TEMPLATE:
+        return "delinquency_notice"
+    return str(mailing.kind)
 
 
 def _lowest(items: list) -> float:
@@ -769,6 +814,22 @@ def letters_pdf(mailing: Mailing, *, duplex: bool, first_only: bool = False) -> 
     if first_only:
         letters = letters[:1]
     bars = {} if first_only else _pieces(mailing, letters)
+    extra = enclosure_part(mailing)
+    if extra is not None:
+        # Each letter, then its enclosure, padded as one piece (one envelope).
+        parts: list = []
+        total = 0
+        for letter in letters:
+            own = _letter_pages(mailing, letter, conf, profile, bars.get(letter["index"]))
+            count = len(own) + pdf.part_pages(extra)
+            parts += [("placed", own), extra]
+            if duplex and count % 2:
+                parts.append(("placed", [[]]))
+                count += 1
+            total += count
+        if not parts:
+            parts = [("placed", [[]])]
+        return pdf.render_parts(parts, title=f"Paper mail {mailing.pk}"), max(total, 1)
     pages: list = []
     for letter in letters:
         own = _letter_pages(mailing, letter, conf, profile, bars.get(letter["index"]))
@@ -781,10 +842,35 @@ def letters_pdf(mailing: Mailing, *, duplex: bool, first_only: bool = False) -> 
 def one_letter_pdf(mailing: Mailing, letter: dict) -> tuple[bytes, int]:
     """(PDF, pages) of one letter alone, without the tracking barcode: what
     the print-and-mail service prints (it adds its own address page and
-    barcode)."""
+    barcode). A mailing with an enclosure: the letter, then the enclosure's
+    pages, in one piece."""
     conf, profile = settings(), _profile()
     pages = _letter_pages(mailing, letter, conf, profile, None)
+    extra = enclosure_part(mailing)
+    if extra is not None:
+        data = pdf.render_parts([("placed", pages), extra], title=f"Paper mail {mailing.pk}")
+        return data, len(pages) + pdf.part_pages(extra)
     return pdf.render_placed(pages, title=f"Paper mail {mailing.pk}"), max(len(pages), 1)
+
+
+def has_enclosure(mailing: Mailing) -> bool:
+    return bool((mailing.shared_values or {}).get(ENCLOSURE))
+
+
+def enclosure_part(mailing: Mailing):
+    """("flow", paragraphs, margin) printed after each letter, or None. The
+    enclosure is made again from its ids (never stored as text); it carries
+    no envelope address: only the letter's first page sits in the window."""
+    spec = (mailing.shared_values or {}).get(ENCLOSURE)
+    if not spec:
+        return None
+    from community.services import mailing_enclosure
+
+    found = mailing_enclosure(spec)
+    if found is None:
+        return None
+    paragraphs, margin = found
+    return ("flow", paragraphs, margin)
 
 
 def letters(mailing: Mailing) -> list[dict]:
@@ -800,6 +886,8 @@ def return_lines() -> tuple[str, list[str]]:
 
 def certified(mailing: Mailing) -> bool:
     """Is this mailing's wording sent certified and regular mail?"""
+    if (mailing.shared_values or {}).get(CERTIFIED):
+        return True
     return mailing.kind == MailingKind.TEMPLATE and _certified(mailing.template_kind)
 
 

@@ -541,6 +541,83 @@ def in_force(queryset=None):
     return queryset.filter(superseded_by__isnull=True)
 
 
+# --- Read marks on resolutions and policies (0.60.0) -------------------------------------
+
+
+def visible_resolutions(user):
+    """The resolutions this login may see on Resolutions and policies (every
+    public resolution for anyone with resolution.view; none otherwise)."""
+    if not getattr(user, "is_authenticated", False) or not can(user, "resolution.view"):
+        return Resolution.objects.none()
+    return Resolution.objects.all()
+
+
+def unread_resolutions(user):
+    """This login's unread resolutions: in force, adopted on or after the day
+    the login was created (an archive older than the login counts as read)
+    and not marked read by this login. Per login: a co-owner's reads are
+    their own. Empty in "View as a person" (a preview marks nothing and shows
+    no one's reading)."""
+    from core import preview
+    from governance.models import ResolutionRead
+
+    if preview.current_for(user) is not None:
+        return Resolution.objects.none()
+    since = timezone.localdate(user.date_joined) if user.is_authenticated else None
+    rows = in_force(visible_resolutions(user))
+    if since is not None:
+        rows = rows.filter(adopted_on__gte=since)
+    return rows.exclude(
+        pk__in=ResolutionRead.objects.filter(user_id=user.pk).values("resolution_id")
+    )
+
+
+def unread_resolution_ids(user, request=None) -> frozenset[int]:
+    """The ids of unread_resolutions(user), read once per request: the menu's
+    count and the page's badges are this one set, so they always agree."""
+    cached = getattr(request, "_unread_resolutions", None) if request is not None else None
+    if cached is None:
+        cached = frozenset(unread_resolutions(user).values_list("pk", flat=True))
+        if request is not None:
+            request._unread_resolutions = cached
+    return cached
+
+
+def mark_resolution_read(resolution: Resolution, user, request=None) -> None:
+    """Marks one resolution read for this login (only one it may see; a
+    second mark changes nothing). Not audited, like announcement reads."""
+    from core import preview
+    from governance.models import ResolutionRead
+
+    if preview.current_for(user) is not None:
+        return  # a preview marks nothing read (read-only)
+    if not visible_resolutions(user).filter(pk=resolution.pk).exists():
+        raise PermissionDenied("Not a resolution you can see.")
+    try:
+        with transaction.atomic():
+            ResolutionRead.objects.create(resolution=resolution, user=user)
+    except IntegrityError:
+        pass
+    if request is not None and hasattr(request, "_unread_resolutions"):
+        del request._unread_resolutions
+
+
+def mark_all_resolutions_read(user, request=None) -> int:
+    """Marks every unread resolution of this login read; returns how many."""
+    from core import preview
+    from governance.models import ResolutionRead
+
+    if preview.current_for(user) is not None:
+        return 0
+    ids = list(unread_resolutions(user).values_list("pk", flat=True))
+    ResolutionRead.objects.bulk_create(
+        [ResolutionRead(resolution_id=pk, user=user) for pk in ids], ignore_conflicts=True
+    )
+    if request is not None and hasattr(request, "_unread_resolutions"):
+        del request._unread_resolutions
+    return len(ids)
+
+
 # --- Records requests -------------------------------------------------------------------
 
 
@@ -738,6 +815,9 @@ def open_vote(vote: Vote, *, opens_at=None, closes_at=None, actor, request=None)
         from governance import ballot_links
 
         ballot_links.issue(vote)  # personal, single-use, signed-in links (D24)
+        from governance import paper_voting
+
+        paper_voting.prepare(vote, actor=actor)  # homes no ballot email reaches (0.60.0)
     return vote
 
 
@@ -855,6 +935,83 @@ def my_ballots(vote: Vote, user) -> list[Ballot]:
         ]
 
 
+# --- One ballot per home, shared by its owners (0.60.0) ---------------------------------
+
+
+def shared_home_note(lot) -> str:
+    return (
+        f"Your ballot counts for the whole home ({lot.label}). "
+        "Your co-owners will see that the home has voted."
+    )
+
+
+def mark_shared_homes(lots) -> None:
+    """Set ``lot.shared_note`` on each home with more than one current owner
+    (the ballot page's warning and its confirm question); "" otherwise."""
+    lots = list(lots)
+    if not lots:
+        return
+    with system_access("co-owned homes"):
+        rows = (
+            Ownership.objects.active()
+            .filter(lot_id__in=[lot.pk for lot in lots])
+            .values_list("lot_id", "person_id")
+        )
+        owners: dict[int, set] = {}
+        for lot_id, person_id in rows:
+            owners.setdefault(lot_id, set()).add(person_id)
+    for lot in lots:
+        lot.shared_note = shared_home_note(lot) if len(owners.get(lot.pk, ())) > 1 else ""
+
+
+def tell_co_owners(target, *, lot_id: int, actor, by_proxy: bool = False) -> int:
+    """Email the home's other current owners (an active login with an email,
+    never the one who cast) that the home has voted: who cast it and when,
+    never the choice. Formal votes and elections only; through the normal
+    mail path after the commit (test-system routing applies). Audit counts
+    only."""
+    from comms.notify import send_now
+    from governance.models import Election
+    from governance.window import when
+
+    with system_access("co-owners to tell"):
+        lot = Lot.objects.get(pk=lot_id)
+        rows = list(
+            Ownership.objects.active()
+            .filter(lot_id=lot_id)
+            .exclude(person__user_id=actor.pk)
+            .values_list("person__user__email", "person__user__is_active", "person_id")
+        )
+        caster = Person.objects.filter(user=actor).first()
+    emails = {email.strip() for email, active, _p in rows if active and (email or "").strip()}
+    if not emails:
+        return 0
+    who = caster.display_name if caster is not None else "The holder of the home's proxy"
+    if by_proxy and caster is not None:
+        who += " (holding the home's proxy)"
+    is_election = isinstance(target, Election)
+    page = "election_detail" if is_election else "vote_detail"
+    link = settings.PORTAL_BASE_URL + reverse(page, args=[target.pk])
+    send_now(
+        emails,
+        subject=f"[{short_name()}] {lot.label} has voted in {target.title}"[:200],
+        body=(
+            f"{lot.label} has voted in {target.title}.\n\n"
+            f"- Cast by: {who}\n- When: {when(timezone.now())}\n\n"
+            "Each home has one ballot, so no other ballot can be cast for it. How the "
+            "home voted is not shown here.\n\n"
+            f"{link}\n\n-- \n{settings.SITE_NAME}"
+        ),
+    )
+    record_event(
+        "vote.co_owners_told",
+        actor=actor,
+        target=target,
+        metadata={"kind": "election" if is_election else "vote", "count": len(emails)},
+    )
+    return len(emails)
+
+
 def cast_ballot(
     vote: Vote, *, option_id: int, lot_id: int | None = None, actor, request=None
 ) -> Ballot:
@@ -907,6 +1064,8 @@ def cast_ballot(
         target=vote,
         metadata={"lot_id": lot.pk if lot else None},
     )
+    if lot is not None:  # formal votes only, never informal polls
+        tell_co_owners(vote, lot_id=lot.pk, actor=actor)
     return ballot
 
 

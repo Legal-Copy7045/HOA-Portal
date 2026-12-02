@@ -1,4 +1,4 @@
-{% load portal %}{# Board Mode's guided hub (owner decision 2026-12-01, mockup approved): Your next steps (My items, most urgent first, one button each; batch decisions ticked and approved together with one passkey check), This week, Money at a glance (finance viewers only), Finish setting up. #}
+{% load portal %}{# Board Mode's guided hub (owner decision 2026-12-01; the approved dashboard 2026-12-02): Your next steps (My items, most urgent first, a tag and one button each, one solid button; batch decisions ticked and approved together with one passkey check), Money at a glance (finance viewers only: operating cash, reserve fund, owners owe, the year's surplus worked out; the basis and as-of line once), This week and Since your last visit side by side, Latest news. #}
 {% with w=dash.week %}
 <section class="card hub-card hub-steps" id="next-steps" aria-labelledby="next-steps-h" data-testid="next-steps">
   <div class="card-head"><h2 id="next-steps-h">Your next steps</h2>{% if w.total %}<span class="count-pill" data-testid="next-steps-count"><span class="sr-only">Waiting: </span>{{ w.total }}</span>{% endif %}</div>
@@ -6,6 +6,8 @@
     {% if w.ticks %}<form method="post" action="{% url 'decisions' %}" class="hub-batch-form" id="hub-batch" data-batch-form>{% csrf_token %}<input type="hidden" name="action" value="review">{% endif %}
     <ol class="hub-list">{% for r in w.rows %}{% include "partials/hub_step.html" with ticks=w.ticks %}{% endfor %}</ol>
     {% if w.ticks %}</form>{% endif %}
+  {% elif w.total %}{# Never "all caught up" beside a count (owner, 2026-12-02). #}
+    <p data-testid="steps-elsewhere">{{ w.total }} thing{{ w.total|pluralize }} wait{{ w.total|pluralize:"s," }} for you.{% if dash.can_open_queue %} <a href="{% url 'my_items' %}">Open My items</a>{% endif %}</p>
   {% else %}
     <p class="hub-ok" data-testid="caught-up">{% icon "check-circle" %} You're all caught up</p>
   {% endif %}
@@ -14,29 +16,43 @@
       {% if w.ticks %}<span class="hub-batch-text">Tick several approvals and confirm once with your passkey</span><button type="submit" class="btn secondary small" form="hub-batch" data-testid="approve-ticked">Approve ticked <span data-batch-count>(0)</span></button>{% endif %}
       {% if dash.decisions is not None %}<a class="small" href="{% url 'decisions' %}" data-testid="dash-decisions-link">Decisions waiting for you ({{ dash.decisions }})</a>{% endif %}
   </div>{% endif %}
-  {% if dash.can_open_queue and w.total %}<a class="see-all-link" href="{% url 'my_items' %}" data-testid="next-steps-all">See all {{ w.total }} {% icon "arrow-right" %}</a>{% endif %}
+  {% if dash.can_open_queue and w.total %}<a class="see-all-link" href="{% url 'my_items' %}" data-testid="next-steps-all">All {{ w.total }} in My items {% icon "arrow-right" %}</a>{% endif %}
 </section>
 {% endwith %}
+{% if dash.checklist_in_week %}<form method="post" action="{% url 'getting_started' %}" id="checklist-dismiss" class="inline" hidden>{% csrf_token %}</form>{% endif %}
+{% if dash.glance %}{% with m=dash.glance %}
+<section class="card hub-card hub-money" id="money-glance" aria-labelledby="money-glance-h" data-testid="money-glance">
+  <div class="card-head"><h2 id="money-glance-h"><span class="hide-narrow">Money at a glance</span><span class="show-narrow">Money</span></h2></div>
+  <p class="money-basis" data-testid="glance-source">{% if m.basis %}{{ m.basis }} · {% endif %}{{ m.source }} · <a href="{{ m.url }}">Finance overview</a></p>
+  <div class="money-cards" data-testid="money-cards">
+    <a class="money-card" href="{{ m.url }}" data-testid="glance-operating"><span class="label">Operating cash</span><b>{{ m.operating|cents }}</b><span class="hint">As of {{ m.as_of|date:"M j" }}</span></a>
+    <a class="money-card" href="{{ m.url }}" data-testid="glance-reserve"><span class="label">Reserve fund</span><b>{{ m.reserve|cents }}</b><span class="hint">Saved for big replacements</span></a>
+    <a class="money-card" href="{% url 'ledger_home' %}" data-testid="glance-owed"><span class="label">Owners owe</span><b>{{ m.owed|cents }}</b><span class="hint">{{ m.behind }} home{{ m.behind|pluralize }}{% if m.bills %} · bills to pay {{ m.bills|cents }}{% endif %}</span></a>
+    {% if m.surplus %}<a class="money-card{% if m.surplus.result < 0 %} tone-warning{% endif %}" href="{{ m.url }}" data-testid="glance-surplus"><span class="label">{{ m.surplus.fiscal_year }} {{ m.surplus.word }}</span><b>{{ m.surplus.result|cents }}</b><span class="hint">Through {{ m.surplus.through|date:"F" }}{% if m.surplus.historic %} · part from imported history{% endif %}</span></a>{% endif %}
+  </div>
+  {% if m.surplus %}<p class="small"><strong>How the {{ m.surplus.fiscal_year }} {{ m.surplus.word|lower }} is worked out</strong></p>
+  <dl class="surplus-sum" data-testid="glance-working">
+    <dt>Operating income</dt><dd>{{ m.surplus.income|cents }}</dd>
+    <dt>less operating expenses</dt><dd>−{{ m.surplus.expense|cents }}</dd>
+    {% if m.surplus.to_reserve %}<dt>{% if m.surplus.from_reserve %}plus moved from the reserve{% else %}less moved to the reserve{% endif %}</dt><dd>{% if m.surplus.from_reserve %}+{% else %}−{% endif %}{{ m.surplus.to_reserve_abs|cents }}</dd>{% endif %}
+    <dt class="total">{{ m.surplus.word }}</dt><dd class="total">{{ m.surplus.result|cents }}</dd>
+  </dl>{% endif %}
+</section>
+{% endwith %}{% endif %}
 <div class="hub-grid">
   <section class="card hub-card" id="this-week" aria-labelledby="this-week-h" data-testid="this-week">
     <h2 id="this-week-h">This week</h2>
     {% if dash.ahead.rows %}
-      <ul class="hub-rows">{% for r in dash.ahead.rows %}<li data-testid="week-row"><a href="{{ r.url }}">{{ r.title }}</a> <span class="muted">· {{ r.when }}</span></li>{% endfor %}</ul>
+      <ul class="hub-rows hub-dates">{% for r in dash.ahead.rows %}<li data-testid="week-row"><span class="date-chip">{{ r.chip }}</span><span class="grow"><a href="{{ r.url }}">{{ r.name }}</a>{% if r.detail %}<span class="detail">{{ r.detail }}</span>{% endif %}</span></li>{% endfor %}</ul>
     {% else %}
       <p class="muted" data-testid="week-empty">Nothing is on this week. {{ dash.ahead.empty }}</p>
     {% endif %}
-    {% if user|can:"calendar.view" %}<a class="see-all-link" href="{% url 'calendar' %}">Calendar {% icon "arrow-right" %}</a>{% endif %}
+    {% if user|can:"calendar.view" %}<span class="card-links"><a class="see-all-link" href="{% url 'calendar' %}">Calendar {% icon "arrow-right" %}</a>{% if user|can:"meeting.manage" %} <a class="see-all-link" href="{% url 'calendar' %}?type=meetings#results" data-testid="dash-meetings">Meetings {% icon "arrow-right" %}</a>{% endif %}</span>{% endif %}
   </section>
-  {% if dash.glance %}{% with m=dash.glance %}
-  <section class="card hub-card hub-money" id="money-glance" aria-labelledby="money-glance-h" data-testid="money-glance">
-    <h2 id="money-glance-h"><span class="hide-narrow">Money at a glance</span><span class="show-narrow">Money</span></h2>
-    <div class="hub-figs">
-      <a class="hub-fig" href="{{ m.url }}" data-testid="glance-bank"><b>{{ m.bank|cents }}</b><span>in the bank</span></a>
-      <a class="hub-fig fig-owed" href="{% url 'ledger_home' %}" data-testid="glance-owed"><b>{{ m.owed|cents }}</b><span>owed by owners</span></a>
-      <a class="hub-fig" href="{% url 'invoices' %}?state=approved" data-testid="glance-bills"><b>{{ m.bills|cents }}</b><span>bills to pay</span></a>
-    </div>
-    <p class="small muted hide-narrow" data-testid="glance-source">{{ m.source }}</p>
-    <a class="see-all-link" href="{{ m.url }}">Finance overview {% icon "arrow-right" %}</a>
-  </section>
-  {% endwith %}{% endif %}
+  {# Not drawn when nothing changed (D133). #}{% if dash.since %}<section class="card hub-card" id="since-last-visit" aria-labelledby="since-h" data-testid="since-last-visit">
+    <h2 id="since-h">Since your last visit</h2>
+    <ul class="hub-rows">{% for l in dash.since %}<li><a href="{{ l.url }}">{{ l.text }}</a></li>{% endfor %}</ul>
+    <p class="small muted">Since {{ dash.since_at|date:"D M j, g:i A" }}</p>
+  </section>{% endif %}
 </div>
+{# On the combined dashboard the Your home zone has the news (once per page). #}{% if dash.variant != "combined" %}{% include "partials/dash_news.html" with news=dash.latest_news zone="board" %}{% endif %}

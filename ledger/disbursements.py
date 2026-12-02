@@ -845,7 +845,14 @@ def _check_refund_credit(batch: DisbursementBatch, lines: list) -> None:
 def approve(batch: DisbursementBatch, *, note: str = "", actor, request=None) -> BatchState:
     """One board member's approval. The last one needed posts the statement
     credits in the same transaction."""
-    require(actor, "disbursement.approve")
+    require(
+        actor,
+        "disbursement.approve",
+        matter=batch,
+        since=getattr(batch, "created_at", None),
+        second=any(d.approver_id != actor.pk for d in batch_state(batch).approvals),
+        request=request,
+    )
     _refuse_own_refund(actor, batch, "approve", request)
     person_id = roles_for(actor).person_id
     with transaction.atomic(), system_access("disbursement approval"):
@@ -982,7 +989,7 @@ def _credit_description(batch: DisbursementBatch) -> str:
 def decline(batch: DisbursementBatch, *, note: str, actor, request=None) -> BatchState:
     """A board member declines (the proposer may withdraw this way). A reason
     is required; nothing was posted, so nothing is undone."""
-    require(actor, "disbursement.approve")
+    require(actor, "disbursement.approve", second=False)  # D170 (EXP-002)
     _refuse_own_refund(actor, batch, "decline", request)
     note = _clean_text(note, 1000)
     if not note:
@@ -1356,17 +1363,27 @@ def reserve_surplus() -> dict | None:
     from ledger.reserve_plan import latest_snapshot, plan_balance
 
     snapshot = latest_snapshot()
-    if snapshot is None:
+    # Owner 2026-12-02: a plan with nothing to fund (fully funded $0.00, no
+    # components priced yet) is no target, and the reserve is never above
+    # target while it is below the minimum the board adopted (D115).
+    if snapshot is None or snapshot.fully_funded_cents <= 0:
         return None
+    from ledger import reserve_minimum
+
+    minimum = reserve_minimum.in_force(timezone.localdate())
+    minimum_cents = minimum.amount_cents if minimum is not None else 0
+    target = max(snapshot.fully_funded_cents, minimum_cents)
     balance = plan_balance()
-    above = balance.cents - snapshot.fully_funded_cents
+    above = balance.cents - target
     if above <= 0:
         return None
     return {
         "above_cents": above,
         "balance_cents": balance.cents,
         "balance_as_of": balance.as_of,
-        "target_cents": snapshot.fully_funded_cents,
+        "target_cents": target,
+        "plan_target_cents": snapshot.fully_funded_cents,
+        "minimum_cents": minimum_cents,
         "adopted_on": snapshot.adopted_on,
         # A proposal since the typed balance's date (or the plan's adoption)
         # answers the prompt; the books' figure is dated today, every day.
@@ -1520,7 +1537,7 @@ def board_items(user) -> list:
                         "Finance overview",
                         "Consider a surplus distribution",
                         f"Reserves are {format_cents(surplus['above_cents'])} above the adopted "
-                        "plan's target",
+                        "target (the plan's fully funded balance or the board's minimum)",
                         reverse("disbursements"),
                         "info",
                         nav="disbursements",

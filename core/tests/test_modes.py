@@ -443,7 +443,9 @@ def test_the_combined_dashboard_has_a_board_zone_and_a_home_zone(client, board, 
     assert 'id="finance-glance"' not in home_zone and 'data-testid="home-balance"' not in board_zone
     for card in ("Latest news", "Coming up"):
         assert card not in board_zone
-    assert "Latest news" in home_zone and "Coming up" in home_zone
+    # Latest news shows when there is news (owner, 2026-12-02: a card with
+    # nothing to show is not drawn); Coming up always.
+    assert "Coming up" in home_zone
     # Distinct titles: a short one like "B0" can occur inside a CSRF token.
     assert "Board item 0" in board_zone and "Home item 0" in home_zone
     assert "Board item 0" not in home_zone
@@ -462,11 +464,12 @@ def test_each_mode_shows_only_its_zone(client, board):
     switch(client, "board")
     html = client.get(reverse("home")).content.decode()
     assert 'id="zone-board"' in html and 'id="zone-home"' not in html
-    assert "Latest news" not in html
+    # Latest news is on both hubs (owner, 2026-12-02), never the home zone's cards.
+    assert 'data-testid="home-balances"' not in html
     switch(client, "home")
     html = client.get(reverse("home")).content.decode()
     assert 'id="zone-home"' in html and 'id="zone-board"' not in html
-    assert "Latest news" in html and 'id="finance-glance"' not in html
+    assert 'data-testid="home-balances"' in html and 'id="finance-glance"' not in html
 
 
 def test_the_balance_shows_an_amount_never_paid_up(client, board):

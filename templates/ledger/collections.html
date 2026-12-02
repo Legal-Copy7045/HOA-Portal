@@ -30,6 +30,17 @@
     {% empty %}<tr><td colspan="9">{% include "partials/empty.html" with icon="check-circle" title="No overdue balances" %}</td></tr>{% endfor %}</tbody>
   </table></div></div>
   {% include "partials/pager.html" %}
+  {% if former_rows %}<h2 id="former-owners">Former owners still owing <span class="muted small">({{ former_rows|length }})</span></h2>
+  <p class="small muted">Accounts closed at a sale with a balance still due: the former owners' debt, never the buyers'. Statements and notices go to the former owners' own mailing address (never the home they sold), or by email to those who chose email notices.</p>
+  <div class="table-card"><div class="table-wrap"><table class="stack-sm" data-testid="former-owners">
+    <thead><tr><th>Former owners</th><th class="num">Balance</th><th class="num">Past due</th><th>Status</th><th>Next step</th></tr></thead>
+    <tbody>{% for r in former_rows %}<tr id="account-{{ r.account.pk }}" data-testid="former-row"><td class="cell-title">{{ r.names|default:"Former owners" }} <span class="badge">former owner</span><br><span class="small muted">{{ r.lot.label }} · account {{ r.account.number }}</span></td>
+      <td class="num" data-label="Balance"><strong>{{ r.balance_cents|cents }}</strong></td><td class="num" data-label="Past due">{{ r.past_due_cents|cents }}{% if r.days_past_due %}<br><span class="small muted">{{ r.days_past_due }} days</span>{% endif %}</td>
+      <td data-label="Status">{{ r.status }}{% if r.no_address %}<br><span class="small tone-danger">No mailing address: {% for p in r.no_address %}<a href="{% url 'person_detail' p.pk %}#contact">{{ p.display_name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</span>{% endif %}</td>
+      <td data-label="Next step">{% if r.may_act %}{% if r.statement_due %}<form method="post" action="{% url 'former_owner_step' r.account.pk %}" class="inline">{% csrf_token %}<input type="hidden" name="step" value="statement"><button type="submit" class="secondary small" data-testid="former-statement">Send this month's paper statement</button></form>{% endif %}
+        {% if r.next_key %}{% if r.due %}<form method="post" action="{% url 'former_owner_step' r.account.pk %}" class="inline">{% csrf_token %}<input type="hidden" name="step" value="{{ r.next_key }}"><button type="submit" class="small" data-testid="former-notice">{{ r.next_label }}</button></form>{% else %}{{ r.next_label }}<br><span class="small muted">on {{ r.due_on|short_date }}</span>{% endif %}{% endif %}
+        {% elif r.next_key or r.statement_due %}<span class="small muted">Your own matter: another board member handles it.</span>{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div></div>{% endif %}
   <h2 id="cases">Cases</h2>
   <div class="table-card"><div class="table-wrap"><table class="stack-sm">
     <thead><tr><th>Case</th><th>Home</th><th>Status</th><th>Opened</th></tr></thead>

@@ -957,7 +957,12 @@ def test_reminder_two_days_before_the_deadline_once(board, django_capture_on_com
         assert agenda.send_reminders(soon) == 1
     to = sorted(a for m in mail.outbox for a in m.to)
     assert to == sorted([board[1].email, board[2].email])
-    assert all("Adopt a sign-in" not in m.subject + m.body for m in mail.outbox)
+    # 0.60.0 (owner: emails carry enough information): a public item's
+    # reminder names it, the count so far and the link; private items stay
+    # unnamed (test_board_emails_never_carry_a_private_title).
+    assert all("Adopt a sign-in policy" in m.subject for m in mail.outbox)
+    assert all("1 approved and 0 objected" in m.body for m in mail.outbox)
+    assert all(f"/board/agenda/{item.pk}/" in m.body for m in mail.outbox)
     assert agenda.send_reminders(soon) == 0
     from core.my_items import items_for
 

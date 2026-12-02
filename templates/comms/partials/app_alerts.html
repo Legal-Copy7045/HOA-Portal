@@ -15,7 +15,7 @@
   <p class="small muted">A short alert when there is an update for you, with a link to sign in and read it. Alerts never show names, amounts or message text. Official notices still come by email.</p>
   <p class="small" data-push-status role="status">{% if push_devices %}On for {{ push_devices }} device{{ push_devices|pluralize }}.{% else %}Off.{% endif %}</p>
   <div class="form-actions">
-    <button type="button" data-push-on hidden>Turn on for this device</button>
+    <button type="button" class="btn secondary small" data-push-on hidden>Turn on for this device</button>
     <button type="button" class="secondary" data-push-off hidden>Turn off for this device</button>
   </div>
   {% if push_devices %}<form method="post" action="{% url 'push_unsubscribe' %}">{% csrf_token %}<button type="submit" class="secondary small">Turn off on all my devices</button></form>{% endif %}

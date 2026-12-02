@@ -45,7 +45,7 @@ def test_settings_page_shows_the_guidance(client):
     page = client.get(reverse("community_settings")).content
     assert b"PA law fallback" in page
     assert "§ 5308".encode() in page
-    assert b"Usually set in: Declaration" in page
+    assert b"<dt>Usually set in</dt><dd>Declaration" in page
 
 
 def test_yes_no_settings_are_a_dropdown_not_a_text_box(client):

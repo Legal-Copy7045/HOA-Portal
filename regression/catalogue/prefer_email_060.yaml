@@ -1,0 +1,17 @@
+# 0.60: "Prefer to get these by email?" on mailed letters and the /email
+# short link (owner 2026-12-02). `match` runs over "<stage>:<check>".
+- feature: "Every mailed letter whose kind could go by email ends with a ruled box 'Prefer to get these by email? Choose how we contact you at <host>/email' with a QR code of the full address; collection notices, certified letters, violation notices, payment plan agreements, vendor copies and the emailed welcome letter have none; every mailed generator and every Paper mail kind is classified in core/pdf.py"
+  since: "0.60"
+  match: ["^unit:core/tests/test_prefer_email_box.py::test_(every_mailed_generator_is_classified_and_calls_the_helper|an_unknown_kind_must_be_classified|every_paper_mail_kind_is_classified|box_letters_carry_the_box|post_only_letters_have_no_box|arc_decision_letter_carries_the_box|paper_mail_letters_get_the_box_by_kind|a_long_paper_mail_letter_moves_the_box_to_a_new_page|the_box_never_splits_across_pages)"]
+- feature: "The printed address is the portal's own host without the scheme or 'www.', the QR code encodes the full https address on that host, and the box uses the house fonts only (Helvetica and Helvetica-Bold, 9 pt and 11 pt, nothing embedded)"
+  since: "0.60"
+  match: ["^unit:core/tests/test_prefer_email_box.py::test_(the_printed_address_drops_the_scheme_and_www.*|the_qr_code_encodes_the_full_https_address|the_box_uses_only_the_house_fonts_and_sizes)"]
+- feature: "Mailed letters that mention the owner portal state its address ('the owner portal at <host>')"
+  since: "0.60"
+  match: ["^unit:core/tests/test_prefer_email_box.py::test_every_mailed_letter_that_mentions_the_portal_states_its_address"]
+- feature: "/email redirects a signed-in person to My profile's notices choice with the email option first and a one-click consent (D44); signed out it goes to sign-in with next=/email, whose page explains signing up with the invitation code; it shows no content without sign-in (D79)"
+  since: "0.60"
+  match: ["^unit:core/tests/test_prefer_email_box.py::test_(the_short_link_is_at_the_portal_root|signed_out_the_short_link_goes_to_sign_in_then_back.*|the_sign_in_page_explains_signing_up_with_the_invitation_code|signed_in_the_short_link_opens_the_notices_choice_with_email_first|a_non_owner_arriving_by_the_short_link_is_told_notices_go_to_owners)", "^unit:core/tests/test_url_matrix.py::test_member_pages_require_sign_in\\[prefer_email\\]"]
+- feature: "The Prefer-email box and short link work from a printed letter"
+  since: "0.60"
+  match: ["^manual:the Prefer-email box and short link work from a printed letter$"]

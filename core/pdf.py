@@ -614,6 +614,191 @@ def letter_closing(signature=None, *, closing: str = "Sincerely,") -> list:
     return out + [("normal", line) for line in signature if str(line).strip()]
 
 
+# --- "Prefer to get these by email?" (owner 2026-12-02) ---------------------------------
+#
+# A mailed letter whose kind could have come by email ends with a small ruled
+# box: "Prefer to get these by email? Choose how we contact you at
+# <short address>" and a QR code of the full address. One rule decides which
+# letters get it: the letter's kind is in PREFER_EMAIL_KINDS (choosing email on
+# My profile really replaces that paper, D44) or in POST_ONLY_KINDS (it goes by
+# post whatever the owner chose, with the reason). Every mailed generator calls
+# ``prefer_email_box(kind)`` (flowed letters) or ``prefer_email_placed`` (Paper
+# mail's placed letters); an unknown kind is an error, so a new letter must be
+# classified here (core/tests/test_prefer_email_box.py).
+
+PREFER_EMAIL_KINDS = {
+    "invitation": "printed invitation letters (the welcome letter page) and the board's sample",
+    "email_request": "letters asking an owner without an email address for one",
+    "statement": "paper statements and the statement the board prints for a home",
+    "arc_decision": "ARC decision letters (also emailed as an official notice)",
+    "meeting": "Paper mail meeting notices (official notices, email with consent, D44)",
+    "budget": "Paper mail budget notices (official notices, email with consent, D44)",
+    "letter": "Paper mail letters from the board (president's letter, the previous owners' "
+    "notice after a sale, resolution notices), unless sent certified",
+    "voting": "Paper mail voting notices",
+    "resolution": "Paper mail resolution notices",
+}
+POST_ONLY_KINDS = {
+    "delinquency_notice": "collection notices stay mailed first-class as the official notice "
+    "(D153; the second and final go certified): choosing email adds an emailed copy, it "
+    "never replaces the letter",
+    "certified_letter": "a letter sent certified and regular mail must go by post",
+    "violation_notice": "the covenant violation notice before any fine or hearing is printed "
+    "and mailed whatever the owner chose; there is no emailed version",
+    "payment_plan": "an agreement to sign and return; choosing email does not replace it",
+    "tax_form": "1099 recipient copies go to vendors, not owners",
+    "welcome_after_sale": "the welcome letter after a sale is emailed as an attachment, "
+    "never mailed",
+    "work_order": "work orders go to vendors",
+    "check": "checks on pre-printed stock",
+}
+PREFER_EMAIL_PAD = 6
+PREFER_EMAIL_GAP = 12  # space above the box
+_PE_SMALL, _PE_BODY = _TEXT["small"][1], SIZE  # the house sizes (9 pt helper, 11 pt address)
+_PE_LINES = (12, 12, 15, 12)  # baseline steps: title, lead-in, address, scan line
+
+
+@dataclass(frozen=True)
+class PreferEmailBox:
+    """The "Prefer to get these by email?" box: the printed short address
+    (text, escaped) and the QR code of the full address (validated booleans,
+    or ``()`` for none). Drawn in the house fonts only (Helvetica and
+    Helvetica-Bold), a light rule round it, no fill."""
+
+    address: str
+    modules: tuple = ()
+    module_pt: float = 1.5
+
+    def __post_init__(self):
+        if not isinstance(self.address, str):
+            raise TypeError("The address is text.")
+        if self.modules != ():
+            QrBlock(self.modules, module_pt=self.module_pt)  # validates the matrix
+
+    @property
+    def qr_side(self) -> float:
+        return (len(self.modules) + 8) * self.module_pt if self.modules else 0.0
+
+    @property
+    def height(self) -> float:
+        return max(sum(_PE_LINES), self.qr_side) + 2 * PREFER_EMAIL_PAD
+
+
+@dataclass(frozen=True)
+class PlacedPreferEmail:
+    """The box on a placed page (Paper mail): its text column's left edge
+    ``x``, its top ``top`` (points from the bottom-left) and ``width``."""
+
+    x: float
+    top: float
+    width: float
+    box: PreferEmailBox
+
+    def __post_init__(self):
+        for name in ("x", "top", "width"):
+            _real(getattr(self, name), name)
+        if not isinstance(self.box, PreferEmailBox):
+            raise TypeError("A PlacedPreferEmail takes a PreferEmailBox.")
+
+
+def prefer_email_url() -> str:
+    """The full address of the short link (the QR code): the portal's own
+    address, never a hard-coded host."""
+    from django.conf import settings
+    from django.urls import reverse
+
+    return settings.PORTAL_BASE_URL.rstrip("/") + reverse("prefer_email")
+
+
+def _printed(url: str) -> str:
+    from urllib.parse import urlsplit
+
+    parts = urlsplit(url)
+    host = parts.netloc.lower()
+    if host.startswith("www."):
+        host = host[4:]
+    return host + parts.path.rstrip("/")
+
+
+def portal_address() -> str:
+    """The owner portal's address as printed on letters, easy to type: the
+    host of ``PORTAL_BASE_URL`` without the scheme or a leading "www."
+    ("example.org"); any other host is kept as it is. A mailed letter that
+    mentions the owner portal states it (owner 2026-12-02)."""
+    from django.conf import settings
+
+    return _printed(settings.PORTAL_BASE_URL)
+
+
+def prefer_email_address() -> str:
+    """The short link as printed ("example.org/email"), on the same host
+    as ``portal_address``."""
+    return _printed(prefer_email_url())
+
+
+def prefers_email(kind: str) -> bool:
+    """Does a mailed letter of this kind get the box? Unknown kinds are an
+    error: classify a new letter in PREFER_EMAIL_KINDS or POST_ONLY_KINDS."""
+    if kind in PREFER_EMAIL_KINDS:
+        return True
+    if kind in POST_ONLY_KINDS:
+        return False
+    raise ValueError(f"Classify the letter kind {kind!r} for the prefer-email box.")
+
+
+def prefer_email_block(kind: str) -> PreferEmailBox | None:
+    if not prefers_email(kind):
+        return None
+    from core.qr import matrix
+
+    return PreferEmailBox(address=prefer_email_address(), modules=matrix(prefer_email_url()))
+
+
+def prefer_email_box(kind: str) -> list:
+    """The box as paragraphs for ``render`` (after the letter's closing), or
+    [] for a letter that goes by post whatever the owner chose."""
+    box = prefer_email_block(kind)
+    return [] if box is None else [("prefer_email", box)]
+
+
+def prefer_email_placed(kind: str, x: float, top: float, width: float) -> list:
+    """The box as placed items for ``render_placed`` (Paper mail), or []."""
+    box = prefer_email_block(kind)
+    return [] if box is None else [PlacedPreferEmail(x, top, width, box)]
+
+
+def _prefer_email_ops(box: PreferEmailBox, x: float, top: float, width: float) -> list[str]:
+    """The box from ``top`` down: a light rule (no fill), the QR code at the
+    left, the text to its right in Helvetica / Helvetica-Bold."""
+    bottom = top - box.height
+    rect = f"{_num(x - 8)} {_num(bottom)} {_num(width + 16)} {_num(box.height)} re"
+    ops = ["q", "0.6 G", "0.6 w", rect, "S", "Q"]
+    tx = x
+    inner = box.height - 2 * PREFER_EMAIL_PAD
+    if box.modules:
+        ops += _qr_symbol_ops(box.modules, box.module_pt, x, top - PREFER_EMAIL_PAD, "0 g")
+        tx = x + box.qr_side + 12
+    room = max(x + width - tx, 40)
+    scan = (
+        "or scan the code with your phone's camera. You'll sign in first."
+        if box.modules
+        else "You'll sign in first."
+    )
+    lines = (
+        ("/F2", _PE_SMALL, "Prefer to get these by email?"),
+        ("/F1", _PE_SMALL, "Choose how we contact you at"),
+        ("/F2", _PE_BODY, box.address),
+        ("/F1", _PE_SMALL, scan),
+    )
+    y = top - PREFER_EMAIL_PAD - (inner - sum(_PE_LINES)) / 2
+    for (font, size, text), step in zip(lines, _PE_LINES, strict=True):
+        y -= step
+        text = fit_text(text, size, room, font == "/F2")
+        ops += ["BT", f"{_num(tx)} {_num(y + 3)} Td", f"{font} {_num(size)} Tf"]
+        ops += [f"({_escape(text)}) Tj", "ET"]
+    return ops
+
+
 def _wrap_measured(
     raw: str, size: float, width: float, all_bold: bool = False, *, balance: bool = True
 ) -> list[str]:
@@ -704,6 +889,11 @@ def _lines(paragraphs: list, width: float = PAGE_W - 2 * MARGIN) -> list[tuple[s
                 raise TypeError("A qr paragraph takes a QrBlock.")
             out.append((style, text))
             continue
+        if style == "prefer_email":
+            if not isinstance(text, PreferEmailBox):
+                raise TypeError("A prefer_email paragraph takes a PreferEmailBox.")
+            out.append((style, text))
+            continue
         if style == "letterhead":
             if not isinstance(text, Letterhead):
                 raise TypeError("A letterhead paragraph takes a Letterhead (pdf.letterhead).")
@@ -773,6 +963,8 @@ def _height(style: str, payload, width: float) -> float:
         return 0 if payload.place is not None else payload.height + 6
     if style == "address":
         return payload.box_height
+    if style == "prefer_email":
+        return payload.height + PREFER_EMAIL_GAP
     if style == "qr":
         lines = len(_caption(payload, width))
         return max(payload.side, lines * _CAPTION_LEADING + 4) + 8
@@ -799,12 +991,30 @@ def _text_ops(style: str, text: str, x: float, y: float) -> list[str]:
 
 
 def _qr_ops(block: QrBlock, x: float, top: float, width: float) -> list[str]:
-    m, q = block.module_pt, 4
+    ops = _qr_symbol_ops(block.modules, block.module_pt, x, top)
+    cx = x + block.side + 12
+    for i, line in enumerate(_caption(block, width)):
+        y = top - 11 - i * _CAPTION_LEADING
+        ops += ["BT", f"{_num(cx)} {_num(y)} Td"]
+        for is_bold, part in _segments(line) or [(False, "")]:
+            ops += [f"{'/F2' if is_bold else '/F1'} {_CAPTION_SIZE} Tf", f"({_escape(part)}) Tj"]
+        ops.append("ET")
+    return ops
+
+
+def _qr_symbol_ops(
+    modules: tuple, m: float, x: float, top: float, fill: str = "0 0 0 rg"
+) -> list[str]:
+    """A QR symbol (validated booleans) with its 4-module quiet zone, its
+    top-left corner at (x, top): filled squares only. ``fill``: the black,
+    as an RGB or a gray operator (the prefer-email box uses gray, so the
+    barcode checks that look for the RGB black keep their meaning)."""
+    q = 4
     # White behind the symbol and its quiet zone, so it scans inside a shaded box.
-    side = _num(block.side)
-    ops = ["q", "1 g", f"{_num(x)} {_num(top - block.side)} {side} {side} re"]
-    ops += ["f", "Q", "q", "0 0 0 rg"]
-    for r, row in enumerate(block.modules):
+    side = _num((len(modules) + 2 * q) * m)
+    ops = ["q", "1 g", f"{_num(x)} {_num(top - (len(modules) + 2 * q) * m)} {side} {side} re"]
+    ops += ["f", "Q", "q", fill]
+    for r, row in enumerate(modules):
         y = top - (q + r + 1) * m
         c = 0
         while c < len(row):  # one rectangle per run of dark modules
@@ -817,15 +1027,7 @@ def _qr_ops(block: QrBlock, x: float, top: float, width: float) -> list[str]:
             ops.append(
                 f"{_num(x + (q + start) * m)} {_num(y)} {_num((c - start) * m)} {_num(m)} re"
             )
-    ops += ["f", "Q"]
-    cx = x + block.side + 12
-    for i, line in enumerate(_caption(block, width)):
-        y = top - 11 - i * _CAPTION_LEADING
-        ops += ["BT", f"{_num(cx)} {_num(y)} Td"]
-        for is_bold, part in _segments(line) or [(False, "")]:
-            ops += [f"{'/F2' if is_bold else '/F1'} {_CAPTION_SIZE} Tf", f"({_escape(part)}) Tj"]
-        ops.append("ET")
-    return ops
+    return [*ops, "f", "Q"]
 
 
 def _layout(items: list, margin: float) -> list[list[tuple[str, object, float]]]:
@@ -901,6 +1103,8 @@ def _page_ops(lines: list, margin: float, open_box: float | None, images: dict |
                 ops += _letterhead_ops(payload, margin, y + 2, width, image)
         elif style == "address":
             ops += _address_ops(payload, y + payload.box_height)
+        elif style == "prefer_email":
+            ops += _prefer_email_ops(payload, margin, y + payload.height, width)
         elif style in ("gap", "space"):
             continue
         elif payload or style in _TEXT:
@@ -1382,6 +1586,8 @@ def _placed_ops(items, width: float, height: float, images: dict | None = None) 
             ops += [f"{_num(item.x)} {_num(item.y)} {_num(item.w)} {_num(item.h)} re", "S", "Q"]
         elif isinstance(item, Bars):
             ops += _bars_ops(item)
+        elif isinstance(item, PlacedPreferEmail):
+            ops += _prefer_email_ops(item.box, item.x, item.top, item.width)
         elif isinstance(item, Stroke):
             ops += ["q", f"{_num(item.gray)} G", f"{_num(item.width)} w"]
             ops += [f"{_num(item.x1)} {_num(height - item.y1)} m"]
@@ -1393,8 +1599,8 @@ def _placed_ops(items, width: float, height: float, images: dict | None = None) 
             ops += [f"{_num(item.x)} {_num(height - item.y)} Td", f"({_escape(text)}) Tj", "ET"]
         else:
             raise TypeError(
-                "A placed page holds Text, Line, Rect, Bars, Placed, Stroke and "
-                "PlacedLetterhead items only."
+                "A placed page holds Text, Line, Rect, Bars, Placed, Stroke, "
+                "PlacedLetterhead and PlacedPreferEmail items only."
             )
     return ops
 
@@ -1414,6 +1620,48 @@ def render_placed(
     names = _image_names(images, blocks)
     streams = [_placed_ops(items, width, height, names) for items in (pages or [[]])]
     return _document(streams, width, height, title, images=images, alphas=alphas)
+
+
+def _part_blocks(part) -> list:
+    kind, payload = part[0], part[1]
+    if kind == "placed":
+        return [i.block for page in payload for i in page if isinstance(i, PlacedLetterhead)]
+    margin = part[2]
+    return [p for s, p in _lines(payload, PAGE_W - 2 * margin) if s == "letterhead"]
+
+
+def part_pages(part) -> int:
+    """Pages one part of ``render_parts`` takes."""
+    if part[0] == "placed":
+        return len(part[1])
+    return page_count(part[1], margin=part[2])
+
+
+def render_parts(parts: list, *, title: str = "Letter") -> bytes:
+    """One US Letter PDF made of parts in order (owner 2026-12-02: a mailed
+    letter with its enclosure in one envelope): ("placed", pages) as
+    ``render_placed`` takes them, ("flow", paragraphs, margin) as ``render``
+    takes them. Each part keeps its own letterhead, footer and page numbers;
+    an empty placed page is a blank page (duplex padding)."""
+    if not parts:
+        raise ValueError("A document needs at least one part.")
+    blocks = [b for part in parts for b in _part_blocks(part)]
+    images, alphas = _resources(blocks)
+    names = _image_names(images, blocks)
+    streams: list[list[str]] = []
+    for part in parts:
+        if part[0] == "placed":
+            streams += [_placed_ops(items, PAGE_W, PAGE_H, names) for items in part[1]]
+            continue
+        if part[0] != "flow":
+            raise ValueError("Unknown part.")
+        margin = part[2]
+        pages = _layout(_lines(part[1], PAGE_W - 2 * margin), margin)
+        open_box = None
+        for page_lines, footer in zip(pages, _footers(pages), strict=True):
+            ops, open_box = _page_ops(page_lines, margin, open_box, names)
+            streams.append(ops + _footer_ops(footer, margin))
+    return _document(streams, PAGE_W, PAGE_H, title, images=images, alphas=alphas)
 
 
 def render_positioned(pages: list, *, title: str = "Document") -> bytes:

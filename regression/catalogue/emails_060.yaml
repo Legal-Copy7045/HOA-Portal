@@ -1,0 +1,9 @@
+# Every email carries enough information (0.60.0, owner). `match` runs over "<stage>:<check>".
+- feature: "Every email names the item, what happened, the outcome, what to do and a direct link: board agenda emails (sent for consent, reminder, closed with the count such as approved 3–0, lapsed and where it went, offline, comment, reply) name a public item's title and motion, a private item only by its number; owners' topic emails name the topic and the board's reason or reply; thread emails name the request, ARC request, notice or discussion with its home and status and never the message, and only reach owners whose login opens the item; ARC decision and changes emails name the project, home, outcome and next step; courtesy reminders, receipts, bookings, vendor reviews, signatures, renewals, compliance, retention, financial checks, vendor onboarding and board security notices say what to do and link the page"
+  since: "0.60"
+  docs: docs/emails.md
+  match: ["^unit:comms/tests/test_emails_060\\.py::test_", "^unit:payments/tests/test_owner_payment_words\\.py::test_receipts_show", "^unit:governance/tests/test_board_agenda\\.py::test_(reminder_two_days|board_emails_never_carry_a_private_title)", "^unit:core/tests/test_board_cues\\.py::test_thread_updates"]
+- feature: "Email inventory: docs/emails.md lists every email (trigger, recipients, subject, what it says, code) and a guard fails when code sends mail from a function the inventory does not name"
+  since: "0.60"
+  docs: docs/emails.md
+  match: ["^unit:comms/tests/test_email_inventory\\.py::test_"]

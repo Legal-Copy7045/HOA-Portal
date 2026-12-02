@@ -81,13 +81,17 @@ def _handlers() -> dict[str, Handler]:
         from core import security_level
 
         security_level.register()
-        from core import backup_schedule
+        from core import backup_schedule, board_matrix
         from documents import retention
         from operations import vendor_onboarding
 
         retention.register_delayed()
         vendor_onboarding.register_delayed()
         backup_schedule.register_delayed()
+        board_matrix.register()
+        from core import rule_guard
+
+        rule_guard.register()
     return HANDLERS
 
 
@@ -260,7 +264,12 @@ def propose(
             _apply(action, actor=actor, request=request, alone=True)
             return action
         st = state(action)
-        if st.state == WAITING_AGREEMENT:
+        if st.state == WAITING_AGREEMENT and not action.delay_hours:
+            body = (
+                f"{name(actor)} proposed: {action.summary}. It takes effect as soon as a second "
+                "board member agrees; any board member may cancel it until then."
+            )
+        elif st.state == WAITING_AGREEMENT:
             body = (
                 f"{name(actor)} proposed: {action.summary}. It needs a second board member to "
                 f"agree, then takes effect {action.delay_hours // 24} days later unless a board "
@@ -310,17 +319,21 @@ def agree(action, *, actor, request=None):
     if handler(action.kind).agree_needs_fresh and (
         request is None or not fresh_mfa.is_fresh(request)
     ):
-        raise DelayedError(fresh_mfa.confirm_words(request))
+        raise DelayedError(fresh_mfa.refusal(request))
     alone = alone or setup_mode.may_act_alone(actor, request)
     try:
         with transaction.atomic():
             _event(action, "approved", actor, alone=alone)
             _audit("delayed.agreed", actor, request, kind=action.kind, delayed_id=action.pk)
+            st = state(action, list(action.events.all()))
             if alone:
                 setup_mode.record_alone(actor, request, f"delayed.{action.kind}", action)
                 _apply(action, actor=actor, request=request, alone=True)
+            elif not action.delay_hours:
+                # No notice period (board permissions, D170): the second
+                # board member's agreement is what makes it take effect.
+                _apply(action, actor=actor, request=request)
             else:
-                st = state(action, list(action.events.all()))
                 tell_board(
                     f"Agreed: {action.summary}",
                     f"{name(actor)} agreed to: {action.summary} (proposed by "

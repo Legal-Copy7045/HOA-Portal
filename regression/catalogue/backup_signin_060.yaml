@@ -1,0 +1,6 @@
+# 0.60.0 (owner: "if a homeowner has one 2FA method, they should be able to
+# dismiss" the backup sign-in reminder). `match` runs over "<stage>:<check>".
+- feature: "Don't remind me for the backup sign-in method: a homeowner-side login with one passkey or app turns the reminder off for itself (accounts.reminders, a fixed list of keys); it leaves My items, the dashboard, the counts and the getting-started checklist (step shown as skipped) for that login only, co-owners keep theirs; Sign-in and security keeps a gentle note and Remind me again; board members and staff keep it (no control, 403) and it returns when such a role is gained; CSRF, audited with the key only"
+  since: "0.60"
+  docs: docs/claude/security.md
+  match: ["^unit:accounts/tests/test_backup_reminder\\.py::", "^manual:backup reminder dismiss on a phone"]

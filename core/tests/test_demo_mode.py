@@ -277,7 +277,9 @@ def test_switching_needs_a_post_with_csrf(w):
 
     client = Client(enforce_csrf_checks=True)
     client.force_login(w["board"])
-    assert client.get(SWITCH).status_code == 405
+    # A GET switches nothing: back to the page with a note (owner 2026-12-02, no 405 page).
+    assert client.get(SWITCH).status_code in (302, 405)
+    assert demo_mode.SESSION_KEY not in client.session
     assert client.post(SWITCH, {"persona": w["p_owner"].pk}).status_code == 403
     assert demo_mode.SESSION_KEY not in client.session
     assert client.post(BACK).status_code == 403

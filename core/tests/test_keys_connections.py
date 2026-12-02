@@ -240,11 +240,16 @@ def test_a_login_without_a_passkey_is_asked_to_add_one(client, admin):
 def test_the_last_four_are_shown_only_after_a_fresh_check(client, admin, fake_tests):
     _mfa(client, admin)
     _save_smtp2go(client)
-    assert SMTP2GO_KEY[-4:] in client.get(reverse("keys_connections")).content.decode()
+    # Owner 2026-12-02: the overview shows status only; the service's own
+    # page (fresh check) shows the last four.
+    service = reverse("keys_service", args=["smtp2go"])
+    assert f"ends in {SMTP2GO_KEY[-4:]}" in client.get(service).content.decode()
+    assert SMTP2GO_KEY[-4:] not in client.get(reverse("keys_connections")).content.decode()
     _mfa(client, admin, age=fresh_mfa.window_seconds() + 1)
     page = client.get(reverse("keys_connections")).content.decode()
     assert f"ends in {SMTP2GO_KEY[-4:]}" not in page
-    assert "Confirm it's you to show them" in page
+    r = client.get(service)
+    assert r.status_code == 302 and "reauthenticate" in r["Location"]
 
 
 def test_board_approval_needs_the_fresh_second_factor_too(client, admin, board, fake_tests):

@@ -184,7 +184,11 @@ class ContractForm(forms.Form):
 class EstimateForm(forms.Form):
     amount_cents = MoneyField(label="Quoted amount ($)")
     quote = forms.FileField(label="The vendor's quote (PDF or photo)")
-    note = forms.CharField(max_length=500, required=False, label="Note (optional)")
+    note = forms.CharField(
+        max_length=500,
+        required=False,
+        label="Quote number or reference (printed on the work order)",
+    )
 
 
 class PaymentForm(forms.Form):
@@ -377,11 +381,16 @@ def work_order_detail(request, pk):
         return redirect("work_order_detail", pk=wo.pk)
     from operations import work_order_send as wos
 
+    sends = wos.history(wo)
+    send_plan = wos.send_plan(wo) if wo.vendor_id else None
     return render(
         request,
         "operations/work_order_detail.html",
         {
-            "sends": wos.history(wo),
+            "sends": sends,
+            "send_plan": send_plan,
+            "send_checks": wos.send_checks(wo, send_plan) if send_plan else [],
+            "send_label": wos.button_label(send_plan, again=bool(sends)) if send_plan else "",
             "may_save_email": wos.may_save_email(request.user, wo.vendor),
             "own_matter": any(conflicts.own_matter(request.user, r) for r in wos._requests(wo)),
             "obj": wo,
@@ -481,7 +490,8 @@ def work_order_send(request, pk):
         messages.error(request, str(exc))
     else:
         note = " The email is saved on the vendor's record." if sent.saved_to_vendor else ""
-        messages.success(request, f"Work order WO-{wo.pk} sent to {sent.vendor.name}.{note}")
+        what = "Authorized work order" if sent.mode == wos.AUTHORIZED else "Request for quote"
+        messages.success(request, f"{what} WO-{wo.pk} sent to {sent.vendor.name}.{note}")
     return redirect(reverse("work_order_detail", args=[wo.pk]) + "#send")
 
 
@@ -494,10 +504,10 @@ def work_order_pdf(request, pk):
     from documents.attachments import pdf_response
     from operations import work_order_send as wos
 
-    response = pdf_response(
-        wos.work_order_pdf(wo, include_owner_contact=False), f"work-order-WO-{wo.pk}.pdf"
-    )
-    response["Content-Disposition"] = f'inline; filename="work-order-WO-{wo.pk}.pdf"'
+    plan = wos.send_plan(wo)
+    name = f"{'work-order' if plan.authorized else 'request-for-quote'}-WO-{wo.pk}.pdf"
+    response = pdf_response(wos.work_order_pdf(wo, include_owner_contact=False, plan=plan), name)
+    response["Content-Disposition"] = f'inline; filename="{name}"'
     return response
 
 

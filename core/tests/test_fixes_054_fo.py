@@ -190,19 +190,20 @@ def test_we_owe_counts_approved_unpaid_bills(client, board):
 def test_year_so_far_shows_its_working(client, board, monkeypatch):
     import datetime
 
-    from ledger import owner_finance
+    from ledger import insights
 
-    bva = owner_finance.BudgetVsActual(
-        2026,
-        datetime.date(2026, 10, 1),
-        10,
-        (
-            owner_finance.Line("Assessments", "income", 100000, 98000, 120000),
-            owner_finance.Line("Lawn care", "expense", 40000, 45000, 48000),
-            owner_finance.Line("Reserve contribution", "expense", 20000, 20000, 24000, "reserve"),
-        ),
-    )
-    monkeypatch.setattr(owner_finance, "budget_vs_actual_ytd", lambda today=None: bva)
+    # Owner 2026-12-02: the same source as Budget and money (budget_progress).
+    progress = {
+        "source": insights.LIVE,
+        "through": datetime.date(2026, 10, 1),
+        "months_done": 10,
+        "totals": {
+            "income": {"actual": 98000, "budget_ytd": 100000, "annual": 120000},
+            "expense": {"actual": 45000, "budget_ytd": 40000, "annual": 48000},
+            "reserve": {"actual": 20000, "budget_ytd": 20000, "annual": 24000},
+        },
+    }
+    monkeypatch.setattr(insights, "budget_progress", lambda fy, today=None: progress)
     client.force_login(board)
     response = client.get(reverse("finance_overview"))
     year = next(g for g in response.context["groups"] if g["title"] == "How the year is going")
@@ -418,7 +419,7 @@ def test_what_you_owe_has_a_pay_now_to_the_make_a_payment_panel(client, monkeypa
     card = html.split('data-testid="what-you-need"', 1)[1].split("</section>", 1)[0]
     button = re.search(r'<a class="btn[^"]*"[^>]*data-testid="pay-now"[^>]*>', card).group(0)
     assert f'href="{url}"'.replace("&", "&amp;") in button
-    assert "Pay now" in card
+    assert ">Pay</a>" in card  # Pay straight to the panel (owner, 2026-12-02)
     assert url.endswith("#" + hub.anchor(lot.pk)) and "option=pay" in url
 
 
@@ -437,7 +438,7 @@ def test_pay_now_needs_a_home_payable_online():
     one = Item("My home", "$1.00 due for Y", "", "/a/", kind="owe", pay_url="/acct/?option=pay")
     rows = {r.detail: r for r in (step(plain), step(one))}
     assert (rows["X"].label, rows["X"].url) == ("See account", "/a/")
-    assert (rows["Y"].label, rows["Y"].url) == ("Pay now", "/acct/?option=pay")
+    assert (rows["Y"].label, rows["Y"].url) == ("Pay", "/acct/?option=pay")
     assert rows["Y"].title == "Pay $1.00"
 
 

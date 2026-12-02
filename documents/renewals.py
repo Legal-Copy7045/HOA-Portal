@@ -313,6 +313,16 @@ def thresholds(days: int) -> list[int]:
     return sorted({days, *(t for t in THRESHOLDS if t <= days)}, reverse=True)
 
 
+def _subject(fresh) -> str:
+    """The first (soonest) renewal by name and date, and how many more."""
+    from core.dates import short_date
+
+    first, _t = min(fresh, key=lambda pair: pair[0].deadline)
+    more = len(fresh) - 1
+    tail = f" (+{more} more)" if more else ""
+    return f"Renewal due {short_date(first.deadline)}: {first.title}{tail}"[:200]
+
+
 def send_reminders(today: datetime.date | None = None) -> int:
     """Email the board about items that crossed a threshold since the last
     email (one email per run, one reminder per item and threshold)."""
@@ -344,7 +354,9 @@ def send_reminders(today: datetime.date | None = None) -> int:
     )
     body = (
         f"Renewals that need the board:\n\n{lines}\n\n"
-        f"{settings.PORTAL_BASE_URL}{reverse('renewals')}\n\n-- \n{settings.SITE_NAME}"
+        "What to do: renew each one (or record that it is not renewed) before its date, on "
+        f"the Renewals page:\n{settings.PORTAL_BASE_URL}{reverse('renewals')}\n\n-- \n"
+        f"{settings.SITE_NAME}"
     )
     with transaction.atomic():
         for r, threshold in fresh:
@@ -358,7 +370,7 @@ def send_reminders(today: datetime.date | None = None) -> int:
         record_event("renewals.reminders_sent", actor=None, metadata={"items": len(fresh)})
     mail_board(
         board_emails(),
-        subject="Renewals coming up",
+        subject=_subject(fresh),
         body=body,
         area="Renewals",
         due=min(r.deadline for r, _t in fresh),

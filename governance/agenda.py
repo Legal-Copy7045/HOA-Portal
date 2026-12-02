@@ -88,7 +88,6 @@ PRIVATE_RESOLUTION_TITLE = "Decision taken in executive session"
 MAX_OPEN_TOPIC_REQUESTS = 3
 OWNERS_FOLDER = "Board meeting agendas and minutes"
 BOARD_FOLDER = "Executive session minutes (board)"
-GENERIC_SUBJECT = "A board decision is waiting for your approval"
 
 
 class AgendaError(ValueError):
@@ -582,21 +581,107 @@ def start_offline(item, *, until=None, actor, request=None) -> AgendaItem:
         target=item,
         metadata={"item_id": item.pk, "private": item.private},
     )
-    _tell_board(item, actor, "A board item is being discussed offline")
+    _tell_board(item, actor, "offline")
     return item
 
 
-def _tell_board(item, actor, subject) -> None:
+# --- Board emails (0.60.0: each names the item, what happened, the outcome,
+# what to do and links to it; a private item is named by its number only, never
+# its title or motion: board notifications never carry executive-session text).
+
+
+def email_name(item) -> str:
+    """How an email names an agenda item in its text."""
+    if item.private:
+        return f"private agenda item #{item.pk} (executive session)"
+    return f"\u201c{single_line(item.title)}\u201d"
+
+
+def subject_name(item) -> str:
+    """How a subject line names an agenda item (shortened)."""
+    if item.private:
+        return f"private item #{item.pk}"
+    title = single_line(item.title)
+    if len(title) > 80:
+        title = title[:79].rstrip() + "\u2026"
+    return f"\u201c{title}\u201d"
+
+
+def _who(actor) -> str:
+    if actor is SYSTEM or actor is None:
+        return "The portal"
+    from core.people import display_name
+
+    return display_name(_user(actor)) or "A board member"
+
+
+def _board_mail(
+    recipients, item, *, subject, happened, todo, outcome="", due=None, urgent=False
+) -> None:
+    """One board email about an agenda item: what happened, the outcome, what
+    to do and the item's link (plain text; the branded HTML comes from
+    core.email)."""
     from comms.notify import send_now
 
-    me = _person(actor)
+    parts = [
+        happened,
+        outcome,
+        f"What to do: {todo}",
+        f"Open the item:\n{_link('agenda_item', item.pk)}",
+    ]
     send_now(
-        [_email(p) for p in serving_people() if me is None or p.pk != me.pk],
-        subject=subject,
-        body=f"{subject} on the board agenda.\n\n{_link('agenda_item', item.pk)}\n",
+        recipients,
+        subject=f"Board agenda: {subject}"[:200],
+        body="\n\n".join(p for p in parts if p) + "\n",
         board=True,
         area="Board agenda",
+        due=due,
+        urgent=urgent,
     )
+
+
+def _tell_board(item, actor, what) -> None:
+    """The rest of the board, when an item is taken offline (``offline``),
+    commented on (``comment``) or a reply to an owner's topic is proposed
+    (``reply``)."""
+    me = _person(actor)
+    recipients = [_email(p) for p in serving_people() if me is None or p.pk != me.pk]
+    name, who = email_name(item), _who(actor)
+    until = _day(item.offline_until) if item.offline_until else ""
+    if what == "offline":
+        _board_mail(
+            recipients,
+            item,
+            subject=f"{subject_name(item)} is discussed offline until {until}",
+            happened=(
+                f"{who} started an offline discussion of {name}. Board members comment on "
+                f"the item's page until {until}; then it is sent for approval, put on a "
+                "meeting, or, for an owner's topic, closed with a reply."
+            ),
+            todo=f"Read the item and add any comments by {until}.",
+        )
+    elif what == "comment":
+        _board_mail(
+            recipients,
+            item,
+            subject=f"New comment on {subject_name(item)}",
+            happened=(
+                f"{who} commented on {name}, which the board is discussing offline"
+                + (f" until {until}." if until else ".")
+            ),
+            todo="Read the comment on the item's page and answer there if you wish.",
+        )
+    else:
+        _board_mail(
+            recipients,
+            item,
+            subject=f"Reply to the owner's topic {subject_name(item)} needs a second member",
+            happened=(
+                f"{who} proposed the board's reply that closes the owner's topic {name}. "
+                "The owner gets it only once a second board member agrees the wording."
+            ),
+            todo="Read the reply on the item's page and agree it, or comment there.",
+        )
 
 
 def add_comment(item, *, body: str, actor, request=None):
@@ -618,7 +703,7 @@ def add_comment(item, *, body: str, actor, request=None):
         target=item,
         metadata={"item_id": item.pk, "private": item.private},
     )
-    _tell_board(item, actor, "A board member commented on an agenda item")
+    _tell_board(item, actor, "comment")
     return comment
 
 
@@ -649,7 +734,7 @@ def propose_reply(item, *, text: str, actor, request=None):
         target=item,
         metadata={"item_id": item.pk, "private": item.private},
     )
-    _tell_board(item, actor, "A reply to an owner's topic needs a second board member")
+    _tell_board(item, actor, "reply")
     return reply
 
 
@@ -698,9 +783,12 @@ def agree_reply(reply, *, actor, request=None):
         )
         _notify_requester(
             req,
-            "The board's reply to your topic",
-            f"The board's reply to your topic \u201c{req.title}\u201d:\n\n{reply.text}\n\n"
-            f"{_link('my_topic_requests')}\n",
+            subject=f"The board answered your topic {_quoted(req.title)}",
+            happened=(
+                f"The board discussed your topic {_quoted(req.title)} and closed it with this "
+                f"reply:\n\n{reply.text}"
+            ),
+            todo="Nothing to do. If you have more to say, you can ask for a new topic.",
         )
     return req
 
@@ -919,14 +1007,7 @@ def _topic_follows(item, actor, *, considering=False, meeting=None) -> None:
         TopicRequest.objects.unscoped("accept").filter(pk=req.pk).update(
             state=TopicRequestState.ACCEPTED, decided_by=_user(actor), decided_at=timezone.now()
         )
-        when = timezone.localtime(meeting.starts_at)
-        _notify_requester(
-            req,
-            "Your topic is on a board meeting agenda",
-            f"The board put your topic \u201c{req.title}\u201d on the agenda of the board meeting "
-            f"on {when:%B} {when.day}, {when.year} at {when:%-I:%M %p}.\n\n"
-            f"{_link('my_topic_requests')}\n",
-        )
+        _tell_requester_accepted(req, meeting)
     elif considering and req.state == TopicRequestState.SUBMITTED:
         TopicRequest.objects.unscoped("considering").filter(pk=req.pk).update(
             state=TopicRequestState.CONSIDERING
@@ -998,21 +1079,52 @@ def _send_consent(item, text, actor, request):
                 ),
             },
         )
-        from comms.notify import send_now
-
-        send_now(
+        _board_mail(
             [_email(p) for p in eligible],
-            subject=GENERIC_SUBJECT,
-            body=(
-                "A written consent is waiting for your approval or objection on the board "
-                f"agenda, open until {_when(decision.closes_at)}.\n\n"
-                f"{_link('agenda_item', item.pk)}\n"
+            item,
+            subject=(
+                f"approve or object to {subject_name(item)} by "
+                f"{_day(timezone.localtime(decision.closes_at))}"
             ),
-            board=True,
-            area="Board agenda",
+            happened="\n\n".join(
+                p
+                for p in (
+                    f"{_who(actor)} sent {email_name(item)} to the board for approval without "
+                    "a meeting (written consent).",
+                    motion_text(item, text),
+                )
+                if p
+            ),
+            outcome=f"Open until {_when(decision.closes_at)}. {_rule_words(mode, len(eligible))}",
+            todo=(
+                f"Approve or object on the item's page by {_when(decision.closes_at)} (you "
+                "confirm with your passkey or authenticator app)."
+            ),
             due=decision.closes_at,
         )
     return decision
+
+
+def motion_text(item, text) -> str:
+    """The motion as sent, for a public item's email ("" for a private one)."""
+    motion = (text or "").strip()
+    if item.private or not motion:
+        return ""
+    if len(motion) > 1200:
+        motion = motion[:1199].rstrip() + "\u2026"
+    return f"The motion:\n\n{motion}"
+
+
+def _rule_words(mode, eligible: int) -> str:
+    if mode == MAJORITY:
+        return (
+            f"It is adopted once a majority of the {eligible} board members who may vote "
+            "approve it, and fails once a majority object."
+        )
+    return (
+        f"All {eligible} board members who may vote must approve it; one objection, or a "
+        "missing approval at the deadline, moves it to the next board meeting."
+    )
 
 
 def _when(at) -> str:
@@ -1263,9 +1375,8 @@ REMINDER_HOURS = 48
 
 def send_reminders(now=None) -> int:
     """About two days before a written consent closes, remind each board
-    member who may sign and has not, once (generic subject and text, a
-    link only)."""
-    from comms.notify import send_now
+    member who may sign and has not, once (the item named as in every board
+    email: a private item by its number only)."""
     from governance.models import BoardDecisionReminder
 
     now = now or timezone.now()
@@ -1281,15 +1392,24 @@ def send_reminders(now=None) -> int:
         waiting = [p for p in serving_people() if p.pk in decision.eligible and p.pk not in voted]
         with transaction.atomic():
             BoardDecisionReminder.objects.create(decision=decision, people=len(waiting))
-            send_now(
+            t = tally(decision)
+            item = decision.item
+            _board_mail(
                 [_email(p) for p in waiting],
-                subject="Reminder: a board decision closes in two days",
-                body=(
-                    "A written consent waiting for your approval or objection closes on "
-                    f"{_when(decision.closes_at)}.\n\n{_link('agenda_item', decision.item_id)}\n"
+                item,
+                subject=(
+                    f"reminder: {subject_name(item)} closes "
+                    f"{_day(timezone.localtime(decision.closes_at))}"
                 ),
-                board=True,
-                area="Board agenda",
+                happened=(
+                    f"The written consent on {email_name(item)} closes on "
+                    f"{_when(decision.closes_at)}, and you have not approved or objected yet."
+                ),
+                outcome=(
+                    f"So far: {t['approvals']} approved and {t['objections']} objected, of "
+                    f"{t['eligible']} board members who may vote."
+                ),
+                todo=f"Approve or object on the item's page by {_when(decision.closes_at)}.",
                 urgent=True,  # closes in two days
             )
         sent += 1
@@ -1487,17 +1607,74 @@ def _close(decision, outcome, how, actor, request) -> None:
     else:
         word = "Not adopted" if outcome == DecisionOutcome.FAILED else "Lapsed"
         _set_state(item, outcome, f"{word} on {_day(timezone.localdate())}; back on the agenda")
-    from comms.notify import send_now
+    _tell_closed(decision, item, outcome, how, resolution, executive_number)
 
-    send_now(
-        [_email(p) for p in serving_people()],
-        subject="A board decision has closed",
-        body=(
-            f"A board decision on the board agenda has closed.\n\n{_link('agenda_item', item.pk)}\n"
-        ),
-        board=True,
-        area="Board agenda",
+
+OUTCOME_WORDS = {
+    DecisionOutcome.ADOPTED: "approved",
+    DecisionOutcome.FAILED: "not adopted",
+    DecisionOutcome.LAPSED: "lapsed",
+    DecisionOutcome.WITHDRAWN: "withdrawn",
+}
+
+
+def closed_email(decision, item, outcome, how, resolution=None, executive_number="") -> dict:
+    """The subject and paragraphs of the email that tells the board a
+    decision closed: the item, how it was decided, the outcome with the
+    count, where the item stands now and what is left to do."""
+    t = tally(decision)
+    score = f"{t['approvals']}\u2013{t['objections']}"
+    word = OUTCOME_WORDS.get(outcome, str(outcome))
+    if outcome in (DecisionOutcome.ADOPTED, DecisionOutcome.FAILED):
+        word = f"{word} {score}"
+    elif outcome == DecisionOutcome.LAPSED:
+        word = {
+            "deadline": "lapsed at the deadline",
+            "objection": f"lapsed after an objection ({score})",
+        }.get(how, word)
+    name = email_name(item)
+    if decision.path == DecisionPath.CONSENT:
+        happened = f"The written consent on {name} closed: {word}."
+    else:
+        when = timezone.localtime(decision.meeting.starts_at) if decision.meeting_id else None
+        at = f" at the meeting on {_day(when)}" if when else " at a meeting"
+        happened = f"The board voted on {name}{at}: {word}."
+    count = (
+        f"Votes: {t['approvals']} approved, {t['objections']} objected, "
+        f"{t['abstentions']} abstained, {t['absent']} absent"
     )
+    if t["excluded"]:
+        count += f"; {t['excluded']} not counted (their own matter)"
+    count += "."
+    if resolution is not None:
+        count += f" Recorded as Resolution {resolution.number}."
+    elif executive_number:
+        count += f" Recorded as executive-session decision {executive_number}."
+    note = "" if item.private else (item.outcome_note or "")
+    if note:
+        count += f"\n\nWhere it stands: {note}."
+    if outcome == DecisionOutcome.ADOPTED:
+        todo = (
+            "It was not applied yet: open the item and use Apply again."
+            if "Not yet applied" in (item.outcome_note or "")
+            else "Nothing to do."
+        )
+    elif outcome == DecisionOutcome.WITHDRAWN:
+        todo = "Nothing to do."
+    elif item.state == AgendaState.SENT and item.meeting_id:
+        when = timezone.localtime(item.meeting.starts_at)
+        todo = f"Nothing to do now: it is on the agenda of the board meeting on {_day(when)}."
+    elif decision.path == DecisionPath.CONSENT:
+        todo = "Schedule the next board meeting so the board can decide it there."
+    else:
+        todo = "It is back on the board agenda: send it again, put it on a meeting or withdraw it."
+    subject = f"{subject_name(item)} {word}"
+    return {"subject": subject, "happened": happened, "outcome": count, "todo": todo}
+
+
+def _tell_closed(decision, item, outcome, how, resolution, executive_number) -> None:
+    mail = closed_email(decision, item, outcome, how, resolution, executive_number)
+    _board_mail([_email(p) for p in serving_people()], item, **mail)
 
 
 def _citation(decision) -> str:
@@ -2283,10 +2460,38 @@ def request_topic(
     return req
 
 
-def _notify_requester(req, subject, body) -> None:
-    from comms.notify import send_now
+def _quoted(title) -> str:
+    title = single_line(title or "")
+    if len(title) > 80:
+        title = title[:79].rstrip() + "\u2026"
+    return f"\u201c{title}\u201d"
 
-    send_now([req.requested_by.email], subject=subject, body=body)
+
+def _notify_requester(req, *, subject, happened, todo) -> None:
+    """The owner who asked for a topic: what the board did with it, what to
+    do, and the link to My requests (their own topic only)."""
+    from comms.notify import send_now
+    from core.site_name import short_name
+
+    body = (
+        f"{happened}\n\nWhat to do: {todo}\n\nYour topic requests:\n"
+        f"{_link('my_topic_requests')}\n\n-- \n{settings.SITE_NAME}"
+    )
+    send_now([req.requested_by.email], subject=f"[{short_name()}] {subject}"[:200], body=body)
+
+
+def _tell_requester_accepted(req, meeting) -> None:
+    when = timezone.localtime(meeting.starts_at)
+    day = f"{when:%B} {when.day}, {when.year}"
+    _notify_requester(
+        req,
+        subject=f"Your topic {_quoted(req.title)} is on the {day} board meeting agenda",
+        happened=(
+            f"The board put your topic {_quoted(req.title)} on the agenda of the board meeting "
+            f"on {day} at {when:%-I:%M %p}."
+        ),
+        todo="Nothing to do.",
+    )
 
 
 def accept_topic(
@@ -2327,14 +2532,7 @@ def accept_topic(
             target=req,
             metadata={"request_id": req.pk, "decision": "accepted"},
         )
-        when = timezone.localtime(meeting.starts_at)
-        _notify_requester(
-            req,
-            "Your topic is on a board meeting agenda",
-            f"The board put your topic “{req.title}” on the agenda of the board meeting "
-            f"on {when:%B} {when.day}, {when.year} at {when:%-I:%M %p}.\n\n"
-            f"{_link('my_topic_requests')}\n",
-        )
+        _tell_requester_accepted(req, meeting)
     req.refresh_from_db()
     return req
 
@@ -2366,9 +2564,12 @@ def decline_topic(req, *, reason: str, actor, request=None):
         )
         _notify_requester(
             req,
-            "Your topic request",
-            f"The board will not put your topic “{req.title}” on a meeting agenda.\n\n"
-            f"The board's reason: {reason}\n\n{_link('my_topic_requests')}\n",
+            subject=f"The board declined your topic {_quoted(req.title)}",
+            happened=(
+                f"The board will not put your topic {_quoted(req.title)} on a meeting "
+                f"agenda.\n\nThe board's reason: {reason}"
+            ),
+            todo="Nothing to do.",
         )
     req.refresh_from_db()
     return req
