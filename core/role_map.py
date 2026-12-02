@@ -246,6 +246,7 @@ AREAS: tuple[tuple[str, dict[str, str]], ...] = (
             "setup_mode.end": "End initial setup mode early",
             "setup_mode.reenter": "Enter initial setup mode again (test site only)",
             "testers.manage": "Keep the Testers list (test site only)",
+            "testers.add_person": "Add someone from People as a tester (test site only)",
             "incident.view": "Read incident records",
             "incident.manage": "Declare and work an incident",
             "role.sysadmin.nominate": "Nominate a sysadmin",

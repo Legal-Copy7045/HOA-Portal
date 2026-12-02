@@ -5,7 +5,8 @@ handed over (decision D53).
 
 44 homes on two fictional roads with their owners (most with an email, a few
 without, one trust, one company, two couples), a declarant-appointed board of
-three with offices, a sysadmin, and a placeholder Declaration. Nothing has
+three with offices, a sysadmin, a placeholder Declaration and each home's
+next-door neighbors from the development plan. Nothing has
 happened yet: no charges, payments, requests, ARC, violations, meetings or
 other documents; community settings stay at their defaults (so setting the
 community up is still to do) and no invitations have been sent.
@@ -23,7 +24,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import transaction
 
 from community import services
-from community.demo import DEMO_SUFFIX, SeedResult, address, demo_name
+from community.demo import DEMO_SUFFIX, SeedResult, address, demo_name, set_plan_neighbors
 from community.models import Lot, Office, OwnershipType, Role, SeatType, today
 from core.policy import SYSTEM
 from core.scoping import system_access
@@ -57,9 +58,11 @@ def seed() -> SeedResult:
     # Closings over the last two years, most recent last (the declarant sold
     # every home; the handover followed the last sale).
     first_sale = today() - datetime.timedelta(days=730)
+    lots = {}
     with transaction.atomic(), system_access("seed_demo fresh_start"):
         for number in range(1, 45):
             lot = Lot.objects.create(number=number, street_address=address(number, STREETS))
+            lots[number] = lot
             if number == TRUST_LOT:
                 owners, kind = [person(TRUST_NAME)], OwnershipType.TRUST
             elif number == ENTITY_LOT:
@@ -104,6 +107,9 @@ def seed() -> SeedResult:
 
         author = _author(board[0])
         _placeholder_declaration(author)
+        # The declarant's development plan names each home's next-door
+        # neighbors (owner 2026-12-02), so ARC acknowledgements work from day one.
+        set_plan_neighbors(lots, actor=author)
 
     return SeedResult(
         summary=(

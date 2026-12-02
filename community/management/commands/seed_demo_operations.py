@@ -499,18 +499,10 @@ class Command(BaseCommand):
             actor=b1,
         )
 
-        # Home neighbors from the (fictional) development plan: next-door lots
-        # on each of the two roads (Milestone 3 phase 7).
-        from arc import signoffs as arc_signoffs
+        # Home neighbors from the (fictional) development plan (Milestone 3 phase 7).
+        from community.demo import set_plan_neighbors
 
-        for number, lot in lots.items():
-            same_road = range(1, 23) if number <= 22 else range(23, 45)
-            arc_signoffs.set_neighbors(
-                lot,
-                left=lots.get(number - 1) if number - 1 in same_road else None,
-                right=lots.get(number + 1) if number + 1 in same_road else None,
-                actor=b1,
-            )
+        set_plan_neighbors(lots, actor=b1)
 
         # Compliance calendar suggestions and an annual election (Milestone 4).
         ops.add_starter_items(actor=b1)

@@ -399,7 +399,7 @@ def _arc_acknowledge(sc):
                 staff = _arc_staff(sc, s.arc_request)
                 signoffs.respond(
                     s,
-                    position="approved",
+                    position="acknowledged",
                     signer_name=home.people[0].display_name if home.people else "Neighbor",
                     channel="paper",
                     signed_on=timezone.localdate(),

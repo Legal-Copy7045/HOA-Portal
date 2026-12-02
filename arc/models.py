@@ -337,6 +337,10 @@ class SignoffState(models.TextChoices):
     # 0.48.0: the deadline passed without an answer; neither an approval nor
     # an objection. A late answer is still recorded (and shown as late).
     NO_RESPONSE = "no_response", "No response"
+    # 0.62.0 (BUG-001): a signed paper or scanned form shows only that the
+    # neighbor was told. Neither "no objection" nor an objection: it counts as
+    # answered, and an owner of the home may still answer in the portal.
+    ACKNOWLEDGED = "acknowledged", "Acknowledged on paper (signed form)"
 
 
 # Request states in which a neighbor can still view and answer a waiting request.
@@ -371,6 +375,10 @@ class SignoffRequest(ScopedModel):
     # From the lot's neighbor list, or added by the board: the homeowner
     # cannot remove it; the board can.
     locked = models.BooleanField(default=False)
+    # 0.62.0 (BUG-004): put on the list because the home was recorded on the
+    # request's Affected homes card; removing it there withdraws it while
+    # still waiting (an answer stays on record).
+    asked_as_affected = models.BooleanField(default=False)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
     )
@@ -445,6 +453,7 @@ class SignoffResponse(AppendOnlyModel, SigningCapacityFields):
         choices=[
             (SignoffState.APPROVED, "Acknowledged, no objection"),
             (SignoffState.OBJECTED, "Acknowledged, objects"),
+            (SignoffState.ACKNOWLEDGED, "Acknowledged on paper (signed form)"),
         ],
     )
     signer_name = models.CharField(max_length=200)

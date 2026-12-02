@@ -1204,9 +1204,18 @@ body[data-ui-mode="home"] .board-panel, body[data-ui-mode="home"] [data-board-on
 .week-item.tone-info { border-left-color: var(--green-700); }
 .week-item .title { font-weight: 600; }
 .dash-since .compact li, .dash-happening .compact li { padding: .3rem 0; }
-.timeline { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
-.timeline li { display: grid; grid-template-columns: 5.5rem 1fr auto; gap: .5rem; align-items: baseline; }
-.timeline .when { font-weight: 600; font-variant-numeric: tabular-nums; }
+/* History rows (owner 2026-12-02, "this layout needs to be fixed"): the title takes the
+   card's width on one line and the date and actor follow it at the right, or drop to the
+   line beneath when there is no room; never a narrow title column. A long file name breaks
+   only where it runs out of room. Rows without a .what keep plain block (or .list) layout. */
+.timeline:has(> li > .what) { container-type: inline-size; }
+.timeline li:has(> .what) { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 1rem; row-gap: .1rem; }
+.timeline li > .what { flex: 1 1 auto; min-width: 0; }
+.timeline li > .what a { overflow-wrap: anywhere; }
+.timeline li > .when { flex: 0 1 auto; margin-left: auto; font-variant-numeric: tabular-nums; }
+.timeline li > .note { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
+/* A narrow history (a phone, a side column): the date and actor on the line beneath. */
+@container (max-width: 30rem) { .timeline li > .when { flex-basis: 100%; margin-left: 0; } }
 .money-line { display: flex; align-items: center; gap: .6rem; font-weight: 600; text-decoration: none; color: inherit; min-height: 44px; }
 .money-line.tone-warning { border-color: var(--warning); }
 .dash-more { margin: 0 0 1rem; }
@@ -1215,8 +1224,6 @@ body[data-ui-mode="home"] .board-panel, body[data-ui-mode="home"] [data-board-on
 .group-tiles a { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; min-height: 40px; padding: .4rem .65rem; border: 1px solid var(--line); border-radius: 8px; text-decoration: none; }
 @media (max-width: 640px) {
   .group-tiles { grid-template-columns: repeat(2, 1fr); }
-  .timeline li { grid-template-columns: 4.5rem 1fr; }
-  .timeline li .muted { display: none; }
   .dash-week .form-actions .btn { width: 100%; justify-content: center; min-height: 44px; }
 }
 /* Collection case page (owner 2026-12-01): history rows with the title full width and the

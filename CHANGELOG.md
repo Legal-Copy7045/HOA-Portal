@@ -6,6 +6,47 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.62.0 — 2026-12-02
+
+Action needed: to see the demo neighbors, reseed the demo data from Server tasks after installing.
+On a request already in review, save its Affected homes card once to ask homes added before this
+version.
+
+New
+- ARC: adding a home on a request's Affected homes card also puts it on the acknowledgement list
+  and asks its owners at once (email, or the printed form when they have no login). The review
+  carries on; nobody is asked twice; removing an affected home stops asking it (an answer it
+  already gave stays on record).
+- Test site: a board member can add someone from People as a tester with "Add as tester" on their
+  page; their email and texting number come from their profile (the sysadmin's Testers page still
+  takes a typed address).
+- Demo data: every home's left and right neighbors are the houses either side on the same road
+  (120 has 118 and 122), in both the Oak Creek and the fresh start demo.
+
+Changed
+- The printed ARC form has a new layout: fields in a two-column table, tick-box options in columns
+  that never split, readable answers, sections kept together across pages, nothing past the margin.
+- Neighbors only sign the printed form to show they have been told; there is no "I object" box. An
+  objection is made in the portal or by contacting the board, so a paper or scanned answer records
+  an acknowledgement only, and an objection ticked on an older form is flagged for a person.
+- Test site: HSTS is one year (was one day) unless set otherwise.
+- ARC "Ask someone outside the community": the fields sit one above the other with an explanation.
+
+Fixed
+- Neighbors asked on the printed form now count as asked: their deadline and paper reminders run,
+  and once they sign in the acknowledgement is on their My items and dashboard. View as a person
+  shows it too, read-only.
+- History lists (a request's History card and its whole history) use the full width: titles no
+  longer wrap word by word and long file names break only when they run out of room.
+- A downloaded tool file that went into 0.61.0 by mistake is removed (it never ran on the server).
+- A signed paper or scanned ARC form is recorded as "acknowledged on paper", no longer as "no
+  objection", is counted on its own, and the neighbor can still object (or say no objection) in
+  the portal afterwards; a form with an old "I object" tick stays flagged for the committee.
+- Changing a request's affected homes is saved, asked and logged together or not at all, and a
+  reviewer who would be recused by adding a home they are part of is refused with nothing changed.
+- Removing a home from a request's affected homes withdraws its waiting acknowledgement: no more
+  reminders, and the neighbor no longer sees the plans.
+
 ## 0.61.0 — 2026-12-02
 
 Action needed: after installing, run "Rotate the key-encryption key" once (Keys and connections), then

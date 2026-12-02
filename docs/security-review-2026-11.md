@@ -129,7 +129,7 @@ account takeover.
 - **Image updates:** cloudflared follows its latest release (D13), and base images are pinned by version tag, not digest. Dependabot proposes updates.
 - **POC installer:** the Debian image download is checked against a checksum file from the same server, without a signature check.
 - **Break-glass attribution:** `--actor` is typed by whoever has shell access, so it relies on their honesty (D9).
-- **HSTS:** the POC uses a short HSTS time without subdomains. Turn both up before production (runbook checklist).
+- **HSTS:** the POC uses a short HSTS time without subdomains. Turn both up before production (runbook checklist). (0.62.0: the POC now has a year; subdomains stay off.)
 - **Malware scanning** is still off on the POC. To turn it on: run a ClamAV container, set `DOCUMENT_SCANNER=clamd` and `DOCUMENT_REQUIRE_CLEAN_SCAN=true`, then run `rescan_files`.
 
 ## 5. Second iteration: re-audit of the fixes

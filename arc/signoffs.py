@@ -67,6 +67,10 @@ MAX_EXTRA = 20
 # A neighbor may still answer after the deadline passed (0.48.0): the answer
 # is recorded and shown to the committee as late.
 ANSWERABLE = (SignoffState.PENDING, SignoffState.NO_RESPONSE)
+# 0.62.0 (BUG-001): after a signed paper form (only "told", never "no
+# objection") an owner of that home may still answer in the portal; their
+# answer is a new record and becomes the current position.
+PORTAL_ANSWERABLE = (*ANSWERABLE, SignoffState.ACKNOWLEDGED)
 
 
 class SignoffError(ValueError):
@@ -213,7 +217,10 @@ def prepare_signoffs(req: ArcRequest, *, actor, request=None) -> int:
     return created
 
 
-def add_signoff_lot(req: ArcRequest, lot: Lot, *, actor, request=None) -> SignoffRequest:
+def add_signoff_lot(
+    req: ArcRequest, lot: Lot, *, actor, request=None, as_affected: bool = False
+) -> SignoffRequest:
+    """``as_affected``: asked because of the Affected homes card (BUG-004)."""
     _require_arrange(actor, req)
     if lot.pk == req.lot_id:
         raise SignoffError("That is the applicant's own home.")
@@ -223,7 +230,10 @@ def add_signoff_lot(req: ArcRequest, lot: Lot, *, actor, request=None) -> Signof
             if existing and existing.state == SignoffState.WITHDRAWN:
                 # Asked again after being removed: back on the list.
                 SignoffRequest.objects.filter(pk=existing.pk).update(
-                    state=SignoffState.PENDING, sent_at=None, locked=is_board_side(actor, req)
+                    state=SignoffState.PENDING,
+                    sent_at=None,
+                    locked=is_board_side(actor, req),
+                    asked_as_affected=as_affected,
                 )
                 existing.refresh_from_db()
                 signoff = existing
@@ -232,6 +242,7 @@ def add_signoff_lot(req: ArcRequest, lot: Lot, *, actor, request=None) -> Signof
                     arc_request=req,
                     lot=lot,
                     locked=is_board_side(actor, req),
+                    asked_as_affected=as_affected,
                     created_by=_user(actor),
                 )
     except IntegrityError as exc:
@@ -244,6 +255,45 @@ def add_signoff_lot(req: ArcRequest, lot: Lot, *, actor, request=None) -> Signof
         metadata={"kind": "lot"},
     )
     return signoff
+
+
+def ask_affected_homes(req: ArcRequest, lots, *, newly_added=(), actor, request=None) -> int:
+    """Owner 2026-12-02: a home recorded as affected is also asked to
+    acknowledge the project, like the plan neighbors. Only community homes
+    with someone on the deed, and never a home already on the list (one the
+    board removed comes back only when it is newly added again). Before the
+    owner requests acknowledgements (draft) it is just put on the list;
+    after that it is asked at once (email, or the printed form for owners
+    without a login). The request stays where it is: acknowledgements never
+    decide a request, and the committee sees the answer when it comes."""
+    _require_arrange(actor, req)
+    newly = {lot.pk for lot in newly_added}
+    lot_ids = [lot.pk for lot in lots if lot.pk != req.lot_id]
+    with system_access("affected homes to acknowledge"):
+        listed = dict(
+            SignoffRequest.objects.filter(arc_request=req, lot_id__in=lot_ids).values_list(
+                "lot_id", "state"
+            )
+        )
+        owned = set(
+            Ownership.objects.active().filter(lot_id__in=lot_ids).values_list("lot_id", flat=True)
+        )
+    added = []
+    for lot in lots:
+        if lot.pk not in lot_ids or lot.pk not in owned:
+            continue
+        state = listed.get(lot.pk)
+        if state is not None and not (state == SignoffState.WITHDRAWN and lot.pk in newly):
+            continue  # already on the list (or removed by the board): no duplicate
+        try:
+            added.append(
+                add_signoff_lot(req, lot, actor=actor, request=request, as_affected=True).pk
+            )
+        except SignoffError:
+            continue  # added at the same moment by someone else
+    if added and req.state != ArcState.DRAFT:
+        send_signoffs(req, actor=actor, request=request, only=added)
+    return len(added)
 
 
 def add_signoff_address(
@@ -284,18 +334,53 @@ def add_signoff_address(
     return signoff
 
 
+def _withdraw_waiting(signoffs_qs) -> int:
+    """Mark still-waiting sign-offs as no longer asked (never deleted; an
+    answered one keeps its state and its responses)."""
+    with system_access("withdraw signoff"):
+        return signoffs_qs.filter(state=SignoffState.PENDING).update(
+            state=SignoffState.WITHDRAWN,
+            token_hash="",  # nosec B106 - clearing a used link's hash, not a password
+        )
+
+
 def withdraw_signoff(signoff: SignoffRequest, *, actor, request=None) -> None:
     req = signoff.arc_request
     _require_arrange(actor, req)
     if signoff.locked and not is_board_side(actor, req):
         raise SignoffError("Only the board can remove this neighbor.")
-    with system_access("withdraw signoff"):
-        SignoffRequest.objects.filter(pk=signoff.pk, state=SignoffState.PENDING).update(
-            state=SignoffState.WITHDRAWN,
-            token_hash="",  # nosec B106 - clearing a used link's hash, not a password
-        )
+    _withdraw_waiting(SignoffRequest.objects.filter(pk=signoff.pk))
     record_event("arc.signoff_withdrawn", actor=_user(actor), request=request, target=req)
     submit_if_acknowledged(req)
+
+
+def withdraw_removed_affected(req: ArcRequest, lot_ids, *, actor, request=None) -> int:
+    """BUG-004: homes taken off the Affected homes card are no longer asked:
+    a still-waiting acknowledgement that was asked because of the card is
+    withdrawn (as when the board removes a neighbor), so it is not reminded
+    and the neighbor no longer sees the plans. Answered ones stay on record,
+    and the plan neighbors are never touched. The caller (``set_affected_lots``)
+    checked the actor may change the affected homes."""
+    lot_ids = list(lot_ids)
+    if not lot_ids:
+        return 0
+    with system_access("plan neighbors"):
+        plan = set(
+            LotNeighbor.objects.filter(lot_id=req.lot_id).values_list("neighbor_id", flat=True)
+        )
+    wanted = [n for n in lot_ids if n not in plan]
+    count = _withdraw_waiting(
+        SignoffRequest.objects.filter(arc_request=req, lot_id__in=wanted, asked_as_affected=True)
+    )
+    if count:
+        record_event(
+            "arc.signoff_withdrawn",
+            actor=_user(actor),
+            request=request,
+            target=req,
+            metadata={"reason": "affected_home_removed"},
+        )
+    return count
 
 
 def submit_if_acknowledged(req: ArcRequest) -> bool:
@@ -349,12 +434,17 @@ def _owners_of(lot_id: int):
         return list(Ownership.objects.active().filter(lot_id=lot_id).select_related("person__user"))
 
 
-def send_signoffs(req: ArcRequest, *, actor, request=None) -> dict:
+def send_signoffs(req: ArcRequest, *, actor, request=None, only=None) -> dict:
     """Email every waiting neighbor who has a portal login a link to their
     review page. The page needs sign-in: there is no anonymous access to any
     part of the portal (owner's rule, D24). Neighbors without a login, and
     addresses outside the community, use the printed form. Emails carry only
-    the link and the project's address, never the plans or anyone's details."""
+    the link and the project's address, never the plans or anyone's details.
+
+    A home whose owners have no login is still asked (on the printed form):
+    it is marked asked, so its deadline, paper reminders and, once an owner
+    signs in, their My items and "Asked of me" list work as for everyone else
+    (owner 2026-12-02). ``only``: just these sign-off ids (a home added later)."""
     _require_arrange(actor, req)
     base = settings.PORTAL_BASE_URL
     sent = {"portal": 0, "no_contact": 0}
@@ -366,9 +456,9 @@ def send_signoffs(req: ArcRequest, *, actor, request=None) -> dict:
         pending = SignoffRequest.objects.select_for_update(of=("self",)).filter(
             arc_request=req, state=SignoffState.PENDING
         )
+        if only is not None:
+            pending = pending.filter(pk__in=list(only))
         for signoff in pending.select_related("lot"):
-            if signoff.sent_at and signoff.sent_at > recent:
-                continue
             emails = set()
             if signoff.lot_id:
                 for o in _owners_of(signoff.lot_id):
@@ -377,6 +467,10 @@ def send_signoffs(req: ArcRequest, *, actor, request=None) -> dict:
                         emails.add(user.email)
             if not emails:
                 sent["no_contact"] += 1
+                if signoff.lot_id and not signoff.sent_at:
+                    SignoffRequest.objects.filter(pk=signoff.pk).update(sent_at=timezone.now())
+                continue
+            if signoff.sent_at and signoff.sent_at > recent:
                 continue
             link = base + reverse("signoff_detail", args=[signoff.pk])
             for email in emails:
@@ -426,13 +520,23 @@ def signoff_for_token(token: str) -> SignoffRequest | None:
 
 
 def may_answer_in_portal(user, signoff: SignoffRequest) -> bool:
-    if signoff.state not in ANSWERABLE or not signoff.lot_id or not signoff.sent_at:
+    if signoff.state not in PORTAL_ANSWERABLE or not signoff.lot_id or not signoff.sent_at:
         return False
+    from core.preview import current_for
+
+    if current_for(user) is not None:
+        return False  # View as a person is read-only: nothing is answered as them
     if signoff.arc_request.state not in NEIGHBOR_VISIBLE_STATES:
         return False
     if not can(user, "arc.submit"):  # owners on the deed answer for their lot
         return False
     return signoff.lot_id in policy.roles_for(user).owned_lot_ids
+
+
+PAPER_ONLY_ACKNOWLEDGES = (
+    "A signed paper form records only that the neighbor has been told about the "
+    "alteration. A neighbor who objects says so in the owners' portal or to the board."
+)
 
 
 def respond(
@@ -448,8 +552,18 @@ def respond(
     request=None,
 ) -> SignoffResponse:
     """Record an answer. Portal: an owner of that lot. Link: whoever holds the
-    single-use link (the caller checked it). Paper/AI: staff entering it."""
-    if position not in (SignoffState.APPROVED, SignoffState.OBJECTED):
+    single-use link (the caller checked it). Paper/AI: staff entering it.
+
+    A signed paper form records only that the neighbor was told (owner
+    2026-12-02): the printed form has no objection boxes, and a neighbor who
+    objects does so in the owners' portal (or the link) or to the board.
+    So a paper or scanned answer records the neutral ``ACKNOWLEDGED`` (never
+    "no objection", BUG-001), and an owner of that home may still answer in
+    the portal afterwards: a new record that becomes the current position."""
+    paper = channel in (SignoffChannel.PAPER, SignoffChannel.AI)
+    if paper and position != SignoffState.ACKNOWLEDGED:
+        raise SignoffError(PAPER_ONLY_ACKNOWLEDGES)
+    if not paper and position not in (SignoffState.APPROVED, SignoffState.OBJECTED):
         raise SignoffError("Choose no objection, or object.")
     signer_name = single_line(signer_name)[:200]
     if not signer_name:
@@ -477,10 +591,9 @@ def respond(
         locked = SignoffRequest.objects.select_for_update().get(pk=signoff.pk)
         if locked.state == SignoffState.WITHDRAWN:
             raise SignoffError("This acknowledgement is no longer being asked for.")
-        if (
-            channel in (SignoffChannel.PORTAL, SignoffChannel.LINK)
-            and locked.state not in ANSWERABLE
-        ):
+        if channel == SignoffChannel.PORTAL and locked.state not in PORTAL_ANSWERABLE:
+            raise SignoffError("This has already been acknowledged.")
+        if channel == SignoffChannel.LINK and locked.state not in ANSWERABLE:
             raise SignoffError("This has already been acknowledged.")
         late = locked.state == SignoffState.NO_RESPONSE
         if locked.arc_request.state not in OPEN_FOR_SIGNOFF:
@@ -497,9 +610,13 @@ def respond(
             recorded_by=None if actor in (None, SYSTEM) else actor,
             evidence_attachment_id=evidence_attachment_id,
         )
-        # The link is single-use: it stops working once answered.
+        # The link is single-use: it stops working once answered. A paper
+        # form entered after an answer in the portal (another owner of the
+        # home signing) is kept on record, but the portal answer, which says
+        # whether they object, stays the current position (BUG-001).
+        keep = paper and locked.state in (SignoffState.APPROVED, SignoffState.OBJECTED)
         SignoffRequest.objects.filter(pk=locked.pk).update(
-            state=position,
+            state=locked.state if keep else position,
             token_hash="",  # nosec B106 - clearing a used link's hash, not a password
         )
     record_event(
@@ -597,6 +714,7 @@ def summary(req: ArcRequest) -> dict:
             SignoffState.PENDING,
             SignoffState.APPROVED,
             SignoffState.OBJECTED,
+            SignoffState.ACKNOWLEDGED,
             SignoffState.NO_RESPONSE,
         ),
         0,
@@ -604,6 +722,15 @@ def summary(req: ArcRequest) -> dict:
     names = owner_names([r.lot_id for r in rows if r.lot_id])
     with system_access("signoff summary: lapses"):
         lapses = {x.signoff_id: x for x in SignoffLapse.objects.filter(signoff__arc_request=req)}
+        # BUG-001: a scanned form read with an older "I object" box marked
+        # stays flagged for the committee after it was confirmed.
+        objection_marked = set(
+            SignoffProposal.objects.filter(
+                signoff__arc_request=req,
+                state="confirmed",
+                position=PROPOSAL_OBJECTION_MARKED,
+            ).values_list("signoff_id", flat=True)
+        )
         reminders = {}
         for sid in SignoffReminder.objects.filter(signoff__arc_request=req).values_list(
             "signoff_id", flat=True
@@ -620,6 +747,7 @@ def summary(req: ArcRequest) -> dict:
         # 0.48.0: "no response after N reminders", and a late answer marked.
         r.lapse_record = lapses.get(r.pk)
         r.reminder_count = reminders.get(r.pk, 0)
+        r.objection_marked = r.pk in objection_marked
         r.late_answer = bool(
             r.last_response
             and r.lapse_record
@@ -665,23 +793,16 @@ DEFAULT_TYPES = ["Landscape", "Building exterior", "Satellite dish", "Other"]
 LOCATIONS = [("front", "Front"), ("side", "Side"), ("rear", "Rear"), ("other", "Other")]
 
 
-def _box(checked: bool) -> str:
-    return "[X]" if checked else "[  ]"
-
-
-def _blank(value, width=40) -> str:
-    text = str(value) if value else ""
-    return text if text else "_" * width
-
-
 def signoff_form_pdf(req: ArcRequest) -> bytes:
     """The association's alteration request form, prefilled from the request:
     owner and address, dates, contact, type, location, scope, materials, the
     left and right neighbors (and any others) with signature lines, the
-    attachments reminder, the conditions, and the owner's signature."""
+    attachments reminder, the conditions, and the owner's signature. Laid out
+    by ``arc.form_pdf`` (owner 2026-12-02); a neighbor signs to acknowledge,
+    never to object on paper."""
+    from arc import form_pdf
     from arc.models import ArcProjectType
     from community.models import CommunityProfile, ContactProfile
-    from core import pdf
 
     profile = CommunityProfile.get()
     with system_access("alteration form"):
@@ -698,85 +819,11 @@ def signoff_form_pdf(req: ArcRequest) -> bytes:
         for n in LotNeighbor.objects.filter(lot=req.lot):
             sides[n.neighbor_id] = n.side
     names = owner_names([r.lot_id for r in rows if r.lot_id])
-    start = req.planned_start.strftime("%B %-d, %Y") if req.planned_start else ""
-    finish = req.planned_completion.strftime("%B %-d, %Y") if req.planned_completion else ""
     order = {"left": 0, "right": 1}
     rows.sort(key=lambda r: (order.get(sides.get(r.lot_id), 2), r.pk))
     types = [t.name for t in ArcProjectType.objects.filter(active=True)] or DEFAULT_TYPES
     chosen = (req.project_type or "").strip().lower()
-
-    paras = [
-        *pdf.letterhead(profile.legal_name),
-        (
-            "small",
-            profile.arc_form_return_to
-            or "Please return the completed form to the association's management office.",
-        ),
-        ("heading", "ALTERATION REQUEST FORM"),
-        ("small", f"Reference ARC-{req.pk}. Prefilled from the request in the owners' portal."),
-        ("normal", ""),
-        ("normal", f"1.  Name of owner requesting approval: {_blank(applicant.display_name)}"),
-        (
-            "normal",
-            f"     Approximate date to begin alteration: {_blank(start, 20)}",
-        ),
-        (
-            "normal",
-            f"2.  Address of unit where alteration will occur: {req.lot.legal_label}",
-        ),
-        (
-            "normal",
-            f"     Approximate date of completion: {_blank(finish, 20)}",
-        ),
-        (
-            "normal",
-            f"3.  Phone of applicant: {_blank(contact.phone if contact else '', 24)}"
-            f"     Email address: {_blank(email, 30)}",
-        ),
-        (
-            "normal",
-            "4.  Type of alteration:  "
-            + "   ".join(f"{_box(t.lower() == chosen)} {t}" for t in types),
-        ),
-    ]
-    if chosen and chosen not in [t.lower() for t in types]:
-        paras.append(("normal", f"     If other, please explain: {req.project_type}"))
-    paras += [
-        (
-            "normal",
-            "5.  Location (from the nearest unit):  "
-            + "   ".join(f"{_box(req.location == v)} {label}" for v, label in LOCATIONS),
-        ),
-    ]
-    if req.location_detail:
-        paras.append(("normal", f"     {req.location_detail}"))
-    paras += [
-        (
-            "normal",
-            "6.  Scope of alteration (what you are asking to do, with approximate dimensions):",
-        ),
-        ("small", f"     {req.title}. {req.description}"[:1800]),
-        (
-            "normal",
-            "7.  Materials to be used and contractors (materials or shrubs installed or "
-            "removed, and quantities):",
-        ),
-        ("small", f"     {req.materials}"[:1200] if req.materials else "_" * 88),
-        ("normal", ""),
-        (
-            "normal",
-            "8.  Signature of the nearest owners (residing there) to the right and left of "
-            "your home, to show they have been made aware of this alteration "
-            "(not necessary for like-kind replacement requests).",
-        ),
-        (
-            "small",
-            "Note to neighbors: your signature shows you have been notified of this "
-            "proposed alteration. Tick no objection, or that you object. If you object, please "
-            "also contact the management office, or a board or architectural committee "
-            "member, at once.",
-        ),
-    ]
+    neighbors = []
     for row in rows:
         if row.lot_id:
             who = names.get(row.lot_id, "")
@@ -788,46 +835,44 @@ def signoff_form_pdf(req: ArcRequest) -> bytes:
             )
         else:
             heading = "Also asked: " + row.label
-        paras += [("normal", ""), ("normal", heading)]
-        # D142: answers already recorded, each with who signed and the home
-        # they signed for, as stored when they signed.
-        paras += [("small", "     " + answer_line(a)) for a in row.responses.all()]
-        paras += [
-            ("normal", "     [  ] No objection   [  ] I object"),
-            (
-                "normal",
-                "     Name (print): _________________________________   Date: ______________",
-            ),
-            ("normal", "     Signature: _____________________________________"),
-            ("small", f"     Reference: SO-{row.pk}"),
-        ]
+        neighbors.append(
+            {
+                "heading": heading,
+                # D142: answers already recorded, each with who signed and the
+                # home they signed for, as stored when they signed.
+                "recorded": [form_pdf.recorded_line(a) for a in row.responses.all()],
+                "reference": f"Reference: SO-{row.pk}",
+            }
+        )
     if not rows:
-        for side in ("Left", "Right"):
-            paras += [
-                ("normal", ""),
-                ("normal", f"{side} neighbor: name and address _________________________________"),
-                (
-                    "normal",
-                    "     [  ] No objection   [  ] I object      Signature: ______________________",
-                ),
-            ]
-    paras += [
-        ("normal", ""),
-        (
-            "normal",
-            "9.  Additional information: please attach a drawing of the proposed "
-            "alteration, including a site or plot plan, material samples, photographs, "
-            "manufacturer's literature and color chips (if applicable), and two 'before' "
-            "pictures of the area. Files uploaded in the portal are already attached.",
-        ),
-        ("normal", "10. Conditions:"),
-        ("small", profile.arc_form_conditions or DEFAULT_CONDITIONS),
-        ("normal", "Notes: " + "_" * 80),
-        ("normal", ""),
-        ("normal", "_______________________________________          ____________________"),
-        ("normal", "Owner signature                                                   Date"),
-    ]
-    return pdf.render(paras, title=f"ARC-{req.pk} alteration request form")
+        neighbors = [
+            {"heading": f"{side} neighbor: name and address", "recorded": [], "reference": ""}
+            for side in ("Left", "Right")
+        ]
+    return form_pdf.draw_form(
+        {
+            "legal_name": profile.legal_name,
+            "reference": f"ARC-{req.pk}",
+            "return_to": profile.arc_form_return_to
+            or "Please return the completed form to the association's management office.",
+            "owner": applicant.display_name,
+            "start": form_pdf.long_date(req.planned_start),
+            "address": req.lot.legal_label,
+            "finish": form_pdf.long_date(req.planned_completion),
+            "phone": contact.phone if contact else "",
+            "email": email or "",
+            "types": [(t, t.lower() == chosen) for t in types],
+            "other_type": req.project_type
+            if chosen and chosen not in [t.lower() for t in types]
+            else "",
+            "locations": [(label, req.location == v) for v, label in LOCATIONS],
+            "location_detail": req.location_detail or "",
+            "scope": f"{req.title}. {req.description}"[:1800],
+            "materials": (req.materials or "")[:1200],
+            "neighbors": neighbors,
+            "conditions": profile.arc_form_conditions or DEFAULT_CONDITIONS,
+        }
+    )
 
 
 # --- Reading a scanned, signed form ---------------------------------------------------
@@ -860,6 +905,10 @@ def request_reading(req: ArcRequest, attachment_id: int, *, actor, request=None)
     return reading
 
 
+# A proposal's position when the scan shows an objection marked on an older form.
+PROPOSAL_OBJECTION_MARKED = SignoffState.OBJECTED
+
+
 def run_reading(reading: ScanReading) -> int:
     """Read the form with Gemini and store its proposals (worker task)."""
     from core import ai
@@ -889,9 +938,12 @@ def run_reading(reading: ScanReading) -> int:
     auto = bool(rule("arc.signoff_auto_confirm"))
     for item in found:
         signoff = by_ref.get(str(item.get("reference", "")).strip().upper())
-        position = {"approve": SignoffState.APPROVED, "object": SignoffState.OBJECTED}.get(
-            str(item.get("position", "")).lower(), ""
-        )
+        # The form is signed to acknowledge, never to object (owner 2026-12-02).
+        # An older printed form may still carry a ticked "I object": that
+        # proposal is flagged for a person (never confirmed automatically),
+        # and confirming it still records only the acknowledgement.
+        objection = item.get("objection_marked") is True
+        position = PROPOSAL_OBJECTION_MARKED if objection else SignoffState.ACKNOWLEDGED
         proposal = SignoffProposal.objects.create(
             reading=reading,
             signoff=signoff,
@@ -901,7 +953,13 @@ def run_reading(reading: ScanReading) -> int:
             confidence=max(0, min(int(item.get("confidence") or 0), 100)),
         )
         created += 1
-        if auto and signoff and position and proposal.signer_name and proposal.confidence >= 80:
+        if (
+            auto
+            and signoff
+            and not objection
+            and proposal.signer_name
+            and proposal.confidence >= 80
+        ):
             with contextlib.suppress(SignoffError):
                 confirm_proposal(proposal, actor=SYSTEM)
     ScanReading.objects.filter(pk=reading.pk).update(state="done")
@@ -925,14 +983,16 @@ def confirm_proposal(
     proposal: SignoffProposal,
     *,
     actor,
-    position=None,
     signer_name=None,
     retarget: SignoffRequest | None = None,
     request=None,
 ) -> SignoffResponse:
     """A person (or SYSTEM when automatic confirming is on) accepts what the
     reader proposed, optionally correcting it. Recorded as a paper sign-off
-    with the scanned form as evidence."""
+    with the scanned form as evidence: the neutral acknowledgement only,
+    whatever the scan shows (a paper form never records an objection, and
+    never "no objection" either, BUG-001). A proposal flagged with an older
+    form's "I object" keeps its flag, which the committee sees on the list."""
     if actor is not SYSTEM and not can(actor, "arc.intake"):
         raise PermissionDenied("signoff")
     if actor is not SYSTEM:
@@ -952,7 +1012,7 @@ def confirm_proposal(
     reading = proposal.reading
     response = respond(
         proposal.signoff,
-        position=position or proposal.position,
+        position=SignoffState.ACKNOWLEDGED,
         signer_name=signer_name or proposal.signer_name,
         channel=SignoffChannel.AI if actor is SYSTEM else SignoffChannel.PAPER,
         actor=actor,
@@ -963,6 +1023,14 @@ def confirm_proposal(
     SignoffProposal.objects.filter(pk=proposal.pk).update(
         state="confirmed", decided_by=None if actor is SYSTEM else actor
     )
+    if proposal.position == PROPOSAL_OBJECTION_MARKED:
+        record_event(
+            "arc.signoff_objection_marked",
+            actor=_user(actor),
+            request=request,
+            target=reading.arc_request,
+            metadata={"signoff_id": proposal.signoff_id},
+        )
     return response
 
 

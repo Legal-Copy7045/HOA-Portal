@@ -848,16 +848,30 @@ def add_owner_files(req: ArcRequest, uploads, *, actor, request, label: str = ""
 AFFECTED_LOTS_STATES = {ArcState.SUBMITTED, ArcState.IN_REVIEW, ArcState.APPEAL}
 
 
-def set_affected_lots(req: ArcRequest, lots, *, actor, request=None) -> None:
+def set_affected_lots(req: ArcRequest, lots, *, actor, request=None) -> int:
     """Neighboring lots whose owners must not review this request.
 
     Security review 2026-11 (A2): a reviewer who owned an affected lot could
     clear the list and then decide. Now a recused person can never change it,
     changes are allowed only while the request is open, and once review has
     started lots can only be added (removing one could un-recuse someone).
+
+    Owner 2026-12-02: an affected home with owners is also asked to
+    acknowledge the project (``signoffs.ask_affected_homes``). Removing one
+    withdraws its still-waiting acknowledgement asked because of this card
+    (BUG-004; an answer stays on record). Returns how many homes were asked.
+
+    BUG-002: the actor is checked against the wanted homes before anything is
+    saved (adding a home they are party to would recuse them: refused, nothing
+    changed), and the change, the asking and the audit event are one
+    transaction; emails go after it commits.
     """
+    from core import conflicts
+
     require(actor, "arc.intake")
     _refuse_recused(actor, req, "affected_lots", request)
+    from arc.signoffs import ask_affected_homes, withdraw_removed_affected
+
     with transaction.atomic(), system_access("set affected lots"):
         req = ArcRequest.objects.select_for_update().get(pk=req.pk)
         if req.state not in AFFECTED_LOTS_STATES:
@@ -872,18 +886,35 @@ def set_affected_lots(req: ArcRequest, lots, *, actor, request=None) -> None:
                 "Once review has started, affected homes can only be added. "
                 "Ask the board if one was added by mistake."
             )
+        if conflicts.party_to_lots(actor, wanted - current, conflicts.matter_date(req)):
+            raise ArcError(
+                "You are part of one of those homes, so adding it would recuse you from "
+                "this request. Nothing was changed: ask another committee member or the board."
+            )
         req.affected_lots.set(wanted)
-    record_event(
-        "arc.affected_lots_set",
-        actor=actor,
-        request=request,
-        target=req,
-        metadata={
-            "count": len(wanted),
-            "added": " ".join(sorted(str(n) for n in wanted - current)),
-            "removed": " ".join(sorted(str(n) for n in removed)),
-        },
-    )
+        lots = [lot for lot in lots if lot.pk in wanted]
+        asked = ask_affected_homes(
+            req,
+            lots,
+            newly_added=[lot for lot in lots if lot.pk not in current],
+            actor=actor,
+            request=request,
+        )
+        withdrawn = withdraw_removed_affected(req, removed, actor=actor, request=request)
+        record_event(
+            "arc.affected_lots_set",
+            actor=actor,
+            request=request,
+            target=req,
+            metadata={
+                "count": len(wanted),
+                "added": " ".join(sorted(str(n) for n in wanted - current)),
+                "removed": " ".join(sorted(str(n) for n in removed)),
+                "asked": asked,
+                "withdrawn": withdrawn,
+            },
+        )
+    return asked
 
 
 def record_position(

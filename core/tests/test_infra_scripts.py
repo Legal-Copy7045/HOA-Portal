@@ -728,3 +728,24 @@ def test_the_update_message_names_the_release_version():
     assert "g describe --tags --exact-match HEAD" in text
     assert 'MESSAGE="Running $TAG ($SHORT)"' in text
     assert "pre-release ($SHORT)" in text
+
+
+def test_the_test_site_gets_a_year_of_hsts(tmp_path):
+    """Owner 2026-12-02: HSTS a year on the test site too. make-env.sh writes a
+    year, and start-portal.sh raises an .env still on the old one-hour default
+    (any other value is left as it is)."""
+    root = Path(__file__).resolve().parents[2]
+    assert "SECURE_HSTS_SECONDS=31536000\n" in (root / "infra/poc/make-env.sh").read_text()
+    script = (root / "infra/poc/start-portal.sh").read_text()
+    start = script.index('if grep -qx "SECURE_HSTS_SECONDS=3600" .env; then')
+    block = script[start : script.index("\nfi\n", start) + 4]
+    for before, after in (("3600", "31536000"), ("7200", "7200"), ("31536000", "31536000")):
+        env = tmp_path / ".env"
+        env.write_text(f"A=1\nSECURE_HSTS_SECONDS={before}\nB=2\n")
+        subprocess.run(  # noqa: S603  # nosec B603
+            [BASH, "-c", f"set -euo pipefail; source '{root}/infra/poc/lib.sh'; {block}"],
+            cwd=tmp_path,
+            check=True,
+            capture_output=True,
+        )
+        assert env.read_text().splitlines() == ["A=1", f"SECURE_HSTS_SECONDS={after}", "B=2"]

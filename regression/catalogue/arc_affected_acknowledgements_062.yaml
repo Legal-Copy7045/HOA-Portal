@@ -1,0 +1,14 @@
+# ARC: affected homes are asked to acknowledge; acknowledgements reach the neighbor's My items and "View as a person" (owner 2026-12-02).
+# `match` runs over "<stage>:<check>".
+- feature: "Adding an affected home with someone on the deed puts it on the neighbor acknowledgement list and asks it at once (email link behind sign-in, or the printed form for owners without a login); no duplicates on a re-save; a home the board removed is not asked again unless newly added; removing an affected home withdraws its still-waiting acknowledgement asked because of the card (answered ones and plan neighbors stay; not reminded, the neighbor can no longer open it, BUG-004); the review continues (never back to awaiting acknowledgements); audited with the number asked"
+  since: "0.62.0"
+  match: ["^unit:arc/tests/test_affected_acknowledgements.py::test_(adding_an_affected_home|no_duplicates|a_plan_neighbor_the_board_removed|removing_an_affected_home|only_reviewers_who_may|the_view_says)"]
+- feature: "An acknowledgement asked of a home shows on its owners' dashboard (My items) and ARC 'Asked of me' tab, also for an owner without a login who signs in later; never to an unrelated owner (404); View as a person shows it read-only, without the answer form, and nothing can be sent as them"
+  since: "0.62.0"
+  match: ["^unit:arc/tests/test_affected_acknowledgements.py::test_(the_neighbor_sees_it|an_unrelated_owner_never|a_paper_neighbor_who_later|view_as_the_neighbor|view_as_an_unrelated_owner)"]
+- feature: "Review BUG-001: a signed paper or scanned form records 'Acknowledged on paper (signed form)', never 'no objection'; it has its own count, counts as answered for sending the request on and for deadlines, and an owner of that home can still answer in the portal (no objection, or object with a comment) as a new record that becomes the current position; a later paper form never replaces a portal answer; a scan with an older 'I object' marked is confirmed only as acknowledged, stays flagged for the committee and is audited; unrelated owners cannot answer or open it"
+  since: "0.62.0"
+  match: ["^unit:arc/tests/test_paper_acknowledged.py::", "^unit:arc/tests/test_signoff_form_layout.py::test_(the_paper_form_in_the_portal|an_objection_marked_on_an_older_form)"]
+- feature: "Review BUG-002: changing the affected homes checks the person against the homes wanted before saving (adding a home they are part of would recuse them: refused, nothing changed, nobody asked); the change, the asking and the audit event are one transaction (a failure leaves nothing saved; emails only after it commits), audited once"
+  since: "0.62.0"
+  match: ["^unit:arc/tests/test_affected_acknowledgements.py::test_(adding_a_home_that_would_recuse|a_failure_while_asking|a_change_is_audited_once)"]

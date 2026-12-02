@@ -17,6 +17,7 @@ from arc.models import (
     SignoffChannel,
     SignoffProposal,
     SignoffRequest,
+    SignoffState,
 )
 from community.models import Lot
 from core import policy
@@ -145,7 +146,7 @@ def arc_signoff_action(request, pk, action):
             request,
             lambda: signoffs.respond(
                 signoff,
-                position=request.POST.get("position", ""),
+                position=SignoffState.ACKNOWLEDGED,  # paper only acknowledges (BUG-001)
                 signer_name=request.POST.get("signer_name", ""),
                 comment=request.POST.get("comment", ""),
                 channel=SignoffChannel.PAPER,
@@ -193,7 +194,6 @@ def arc_signoff_action(request, pk, action):
                 lambda: signoffs.confirm_proposal(
                     proposal,
                     actor=user,
-                    position=request.POST.get("position") or None,
                     signer_name=request.POST.get("signer_name") or None,
                     retarget=target,
                     request=request,
@@ -291,6 +291,8 @@ def _neighbor_signoff(request, pk) -> SignoffRequest:
     )
     if signoff.lot_id not in policy.roles_for(request.user).owned_lot_ids:
         raise Http404  # the applicant sees statuses on their request, not this page
+    if signoff.state == SignoffState.WITHDRAWN:
+        raise Http404  # no longer asked: the plans are not shown (BUG-004)
     return signoff
 
 
@@ -323,7 +325,16 @@ def signoff_detail(request, pk):
             )
             return redirect("signoff_detail", pk=signoff.pk)
     context = _answer_context(signoff, can_answer=can_answer)
-    context.update({"posted": posted, "error": error})
+    from core.preview import current_for
+
+    context.update(
+        {
+            "posted": posted,
+            "error": error,
+            # View as a person: the page as they see it, without the form.
+            "previewing": current_for(request.user) is not None,
+        }
+    )
     if can_answer:
         context["answering_as"] = signoffs.answering_as(request.user, signoff)
     return render(request, "arc/signoff_answer.html", context)

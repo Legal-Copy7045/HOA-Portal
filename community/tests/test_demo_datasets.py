@@ -135,6 +135,36 @@ def test_default_is_oak_creek_and_its_output_is_unchanged(settings):
     assert event.metadata == {"dataset": "oak_creek"}
 
 
+@pytest.mark.parametrize(
+    "dataset,example",
+    [("oak_creek", "120 Fictional Meadow Lane"), ("fresh_start", "120 Makebelieve Creek Drive")],
+)
+def test_demo_homes_have_the_houses_either_side_as_neighbors(settings, dataset, example):
+    """Owner 2026-12-02: each demo home's left and right neighbors are the
+    houses two numbers down and up on the same road (120 has 118 and 122);
+    the ends of each road have only the one."""
+    from arc import signoffs
+
+    settings.SEED_DEMO_ALLOWED = True
+    run("seed_demo", dataset=dataset)
+
+    def number(lot):
+        return int(lot.street_address.split()[0]) if lot else None
+
+    with system_access("t"):
+        by_address = {lot.street_address: lot for lot in Lot.objects.all()}
+        sides = signoffs.neighbor_sides(by_address[example])
+        assert (number(sides["left"]), number(sides["right"])) == (118, 122)
+        for lot in by_address.values():
+            here, road = lot.street_address.split(" ", 1)
+            sides = signoffs.neighbor_sides(lot)
+            for side, step in (("left", -2), ("right", 2)):
+                expected = by_address.get(f"{int(here) + step} {road}")
+                assert sides[side] == expected, (lot.street_address, side)
+                if expected:
+                    assert sides[side].street_address.endswith(road)
+
+
 def test_naming_oak_creek_gives_the_same_data_as_the_default(settings):
     settings.SEED_DEMO_ALLOWED = True
     try:

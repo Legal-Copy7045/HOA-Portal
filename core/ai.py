@@ -120,12 +120,14 @@ class AIError(RuntimeError):
 
 
 PROMPT = (
-    "This is a scanned paper form on which neighbors approve or object to a homeowner's "
-    "architectural project. Each signature block has a reference like SO-12. For every "
-    "block that has been filled in, return: reference, position ('approve' or 'object', "
-    "from the ticked box), signer_name (as printed), signed_on (YYYY-MM-DD if a date is "
-    "written, else empty), and confidence (0-100, how sure you are of the position and "
-    "name). Skip blocks left blank. Expected blocks: {expected}"
+    "This is a scanned paper form on which neighbors sign to acknowledge that they have "
+    "been told about a homeowner's proposed architectural alteration. Each signature block "
+    "has a reference like SO-12. For every block that has been signed, return: reference, "
+    "signer_name (as printed), signed_on (YYYY-MM-DD if a date is written, else empty), "
+    "confidence (0-100, how sure you are that the block is signed and of the name), and "
+    "objection_marked (true only if the block has an 'I object' box ticked, as on older "
+    "forms, or the neighbor has written that they object; else false). Skip blocks left "
+    "blank. Expected blocks: {expected}"
 )
 
 SCHEMA = {
@@ -134,12 +136,12 @@ SCHEMA = {
         "type": "OBJECT",
         "properties": {
             "reference": {"type": "STRING"},
-            "position": {"type": "STRING", "enum": ["approve", "object"]},
             "signer_name": {"type": "STRING"},
             "signed_on": {"type": "STRING"},
             "confidence": {"type": "INTEGER"},
+            "objection_marked": {"type": "BOOLEAN"},
         },
-        "required": ["reference", "position", "signer_name", "confidence"],
+        "required": ["reference", "signer_name", "confidence"],
     },
 }
 

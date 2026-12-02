@@ -147,7 +147,7 @@ _TONES = {
         "published",  # President's letter (D128)
         "passed",  # disaster recovery test (D137)
     },
-    "info": {"nominations"},
+    "info": {"nominations", "acknowledged"},  # acknowledged: a paper ARC acknowledgement (0.62)
     "warning": {
         "pending_approval",
         "submitted",

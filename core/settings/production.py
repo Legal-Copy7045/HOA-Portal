@@ -15,12 +15,12 @@ SECURE_SSL_REDIRECT = env.bool("SECURE_SSL_REDIRECT", default=True)
 # so a forgotten value gets the strict rules, never the relaxed ones.
 DEPLOYMENT_STAGE = env("DEPLOYMENT_STAGE", default="production")
 
-# HSTS: a year in production (the minimum below); the POC starts short so a
-# certificate mistake there is not remembered by browsers for long (runbook).
+# HSTS: a year on the POC (test site) as in production (owner 2026-12-02: the
+# test site matches production here; it is served only over HTTPS through the
+# tunnel). SECURE_HSTS_SECONDS in .env can still shorten it on the POC, never
+# in production (the minimum below).
 _hsts = env("SECURE_HSTS_SECONDS", default="").strip()
-SECURE_HSTS_SECONDS = (
-    int(_hsts) if _hsts else (31536000 if DEPLOYMENT_STAGE == "production" else 3600)
-)
+SECURE_HSTS_SECONDS = int(_hsts) if _hsts else 31536000
 HSTS_PRODUCTION_MINIMUM = 31536000
 
 # Emailed links must point at the public site. If PORTAL_BASE_URL was not
