@@ -679,6 +679,21 @@ _SPECS = [
         "nobody_to_send_to",
         "mailing_id",
     ),
+    # Owner 2026-12-02: one home's statement sent now. Ids and counts only.
+    _spec(
+        "ledger.statement_sent",
+        "One home's statement sent from its account page",
+        "account_id",
+        "send_id",
+        "channel",
+        "period",
+        "emailed",
+        "email_failed",
+        "letters",
+        "mailing_id",
+        "post",
+        "again",
+    ),
     _spec(
         "ledger.opening_statement_resent",
         "Opening statement sent again for one account",

@@ -969,3 +969,7 @@
   check: "On a 390 px phone and a desktop, the board's menu headings (Association, Publish and decide, Property and vendors, Finance) open their overview when tapped and the chevron beside each opens and closes the section; both are easy to hit (44 px), a keyboard reaches the link and the chevron separately and a screen reader announces 'Association overview' and 'Association pages, expanded/collapsed'; owners read 'Votes and surveys' (tab 'Votes'), the board 'Manage votes and surveys'; an owner's My requests shows requests, ARC requests and violations with All / Requests / ARC / Violations chips; What you need to do shows at most three rows with one 'Votes and surveys: N open' row and See all N (D-MENUS)."
   steps: "POC or local demo data; sign in as a board member (Board Mode), an owner and an authorized contact on a phone and a desktop; tab through the menu with a keyboard and once with VoiceOver or TalkBack."
   last: "not done yet"
+- key: send one home's statement by email and by mail in test mode
+  check: "On the test system, Send statement on a home's account page reaches only a tester's inbox by email (statement PDF attached), and by mail goes to the print-and-mail service in test mode (nothing mailed) or waits in Paper mail to print; the home's page lists both sends."
+  steps: "Owner accounts -> a home -> Send statement -> Email -> Review -> Send; check the tester inbox. Again with Mail (service in test mode), confirm the cost note, Send, and check the Statements sent list and Paper mail."
+  last: ""

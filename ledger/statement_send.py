@@ -1,0 +1,613 @@
+"""Send one home's statement now (owner 2026-12-02: "The board should be
+able to send (mail / email) a statement to an individual house").
+
+On the board's home account page, "Send statement" (``lot_statement_send``):
+
+* **How**: *As each owner chose* (the default), *Email* or *Mail*.
+* **Which statement**: today's (the current account's statement, the same
+  PDF the monthly statement email attaches), or a past month (that month's
+  statement of the current account: the balance on its first day, the
+  month's entries and the balance at its end, as "Statement for...").
+* **Who**: exactly the people the monthly runs reach, so the two never
+  differ. Email goes to ``statement_email.recipients`` (owners on the deed
+  and authorized or view-only contacts with an active login who did not
+  untick "Email me a statement"). Mail goes to the owners on the deed, one
+  letter per postal address: everyone on the deed for *Mail*
+  (``paper_mail_groups(everyone=True)``), and for *As each owner chose* only
+  those the paper statement batch picks (``paper_statement_groups``: no
+  statement email and either no login or no email-notice consent, D44, or
+  "Also mail me a paper statement"). Former owners, tenants and other homes'
+  people never.
+* **Mail**: a Paper mail letter with the statement enclosed (made again
+  from ids whenever it prints). Sent at once through the print-and-mail
+  service when it is ready (``comms.services.send_if_service_ready``: test
+  mode mails nothing, a live key is refused on the test system); otherwise
+  it waits in Paper mail to print and mail by hand.
+* A confirm page shows who gets it and how, the service and its estimated
+  cost; nothing is sent by looking. A second send for the same home within
+  ``RECENT_MINUTES`` asks "Send again?" first.
+
+Who: ``statements.send`` (board and manager: a routine send, never a
+decision), and ``mail.print`` for letters; never on one's own home (D65:
+another board member sends it; the owner sees their own statement on My
+account). Record: append-only ``StatementSend`` (counts and ids), shown on
+the home's account page. Audit ``ledger.statement_sent``: ids and counts.
+Emails go through the normal backend, so the test system's routing to the
+Testers list (comms/testmail.py, D163) applies.
+"""
+
+from __future__ import annotations
+
+import calendar
+import datetime
+import logging
+from dataclasses import dataclass, field
+
+from django.conf import settings
+from django.core.mail import EmailMessage, get_connection
+from django.db import transaction
+from django.urls import reverse
+from django.utils import timezone
+
+from audit.services import record_event
+from community.models import Account, AccountContact, ContactKind, Ownership, Person
+from core.money import format_cents
+from core.policy import can, require
+from core.scoping import system_access
+from ledger.models import StatementSend
+
+logger = logging.getLogger(__name__)
+
+EMAIL, MAIL, CHOSEN = StatementSend.EMAIL, StatementSend.MAIL, StatementSend.CHOSEN
+CURRENT = StatementSend.CURRENT
+CHANNEL_LABELS = dict(StatementSend.CHANNELS)
+RECENT_MINUTES = 10
+MONTHS_BACK = 12
+ENCLOSURE_KIND = "home_statement"
+
+
+class StatementSendError(ValueError):
+    """A refusal the page shows."""
+
+
+class SentRecently(StatementSendError):
+    """The home's statement was sent a few minutes ago: ask "Send again?"."""
+
+
+def _long(day: datetime.date) -> str:
+    return f"{day:%B} {day.day}, {day.year}"
+
+
+def _month_end(year: int, month: int) -> datetime.date:
+    return datetime.date(year, month, calendar.monthrange(year, month)[1])
+
+
+# --- Which account and which statement ----------------------------------------------------
+
+
+def current_account(lot) -> Account | None:
+    """Today's owners' account of the home (never a former owner's)."""
+    with system_access("statement send: current account"):
+        return (
+            Account.objects.filter(lot_id=lot.pk, closed_on__isnull=True)
+            .order_by("-opened_on", "-id")
+            .first()
+        )
+
+
+def periods(account: Account, today: datetime.date | None = None) -> list[tuple[str, str]]:
+    """The statements offered: today's, then the past month-ends of this
+    account (newest first, at most a year back)."""
+    today = today or timezone.localdate()
+    out = [(CURRENT, f"Current, as of today ({_long(today)})")]
+    year, month = today.year, today.month
+    for _ in range(MONTHS_BACK):
+        month -= 1
+        if month == 0:
+            year, month = year - 1, 12
+        end = _month_end(year, month)
+        if end < account.opened_on:
+            break
+        out.append((f"{year:04d}-{month:02d}", f"{end:%B %Y} (to {_long(end)})"))
+    return out
+
+
+def read_period(account: Account, key: str, today: datetime.date | None = None):
+    """(key, as_of, label) of an offered period; StatementSendError otherwise."""
+    today = today or timezone.localdate()
+    key = (key or CURRENT).strip()
+    offered = dict(periods(account, today))
+    if key not in offered:
+        raise StatementSendError("Choose today's statement or one of the past months listed.")
+    if key == CURRENT:
+        return key, today, f"as of {_long(today)}"
+    year, month = (int(x) for x in key.split("-"))
+    end = _month_end(year, month)
+    return key, end, f"for {end:%B %Y}"
+
+
+def _owner_names(lot_id: int) -> str:
+    from community.services import _names
+
+    with system_access("statement send: owner names"):
+        names = list(
+            Person.objects.filter(
+                pk__in=Ownership.objects.active().filter(lot_id=lot_id).values("person_id")
+            )
+            .order_by("display_name")
+            .values_list("display_name", flat=True)
+        )
+    return _names(names)
+
+
+def _month_period(account: Account, key: str):
+    from ledger import period_statements
+
+    year, month = (int(x) for x in key.split("-"))
+    start = max(datetime.date(year, month, 1), account.opened_on)
+    end = _month_end(year, month)
+    return period_statements.Period(start, end, f"{end:%B %Y}")
+
+
+def statement_pdf(account: Account, key: str) -> bytes:
+    """The emailed PDF: today's is exactly the monthly statement email's
+    attachment (``services.statement_pdf``); a past month is that month's
+    statement of the account."""
+    from ledger import period_statements, services
+
+    if key == CURRENT:
+        return services.statement_pdf(account.lot)
+    return period_statements.pdf(
+        lot=account.lot,
+        account=account,
+        name=_owner_names(account.lot_id),
+        period=_month_period(account, key),
+    )
+
+
+def enclosure_spec(account: Account, key: str, as_of: datetime.date) -> dict:
+    return {
+        "kind": ENCLOSURE_KIND,
+        "account": int(account.pk),
+        "period": key,
+        "as_of": as_of.isoformat(),
+    }
+
+
+def enclosure_paragraphs(spec: dict):
+    """(paragraphs, margin) of the statement a mailed letter carries, made
+    again from its ids. No envelope address: only the letter's first page
+    sits in the window. Today's statement is the account statement as of the
+    day it was sent; a past month, or an account closed since (the home was
+    sold), is the period statement of that account only."""
+    from ledger import letters, period_statements
+
+    try:
+        account_id = int(spec["account"])
+        key = str(spec.get("period") or CURRENT)
+        as_of = datetime.date.fromisoformat(spec["as_of"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    with system_access("paper mail: one home's statement"):
+        account = Account.objects.filter(pk=account_id).select_related("lot").first()
+    if account is None:
+        return None
+    names = _owner_names(account.lot_id)
+    if key == CURRENT and account.closed_on is None:
+        paras, _amount = letters.statement_paragraphs(account.lot, as_of=as_of)
+        paras = [p for p in paras if p[0] != "address"]
+        return paras, letters.STATEMENT_MARGIN
+    if key == CURRENT:
+        period = period_statements.Period(account.opened_on, as_of, f"as of {_long(as_of)}")
+    else:
+        period = _month_period(account, key)
+    with system_access("paper mail: one home's statement"):
+        statement = period_statements.statement(account.lot_id, account.pk, period)
+    paras = letters.period_statement_paragraphs(
+        name=names,
+        lot=account.lot,
+        account_number=account.number,
+        start=period.start,
+        end=period.end,
+        statement=statement,
+        totals=True,
+    )
+    return paras, letters.STATEMENT_MARGIN
+
+
+# --- Who gets it --------------------------------------------------------------------------
+
+
+@dataclass
+class Plan:
+    lot: object
+    account: Account
+    channel: str
+    period: str
+    as_of: datetime.date
+    period_label: str
+    emails: list = field(default_factory=list)  # [{"email", "name"}]
+    letters: list = field(default_factory=list)  # paper_mail_groups rows
+    left_out: list = field(default_factory=list)  # names reached neither way
+    service: dict = field(default_factory=dict)
+    recent: StatementSend | None = None
+
+    @property
+    def channel_label(self) -> str:
+        return CHANNEL_LABELS[self.channel]
+
+    @property
+    def nobody(self) -> bool:
+        return not self.emails and not self.letters
+
+    @property
+    def emailed_names(self) -> str:
+        from community.services import _names
+
+        return _names(sorted({r["name"] for r in self.emails}))
+
+
+def _people(account: Account) -> dict[int, str]:
+    """Everyone who may see the account today: owners on the deed and
+    authorized or view-only contacts (id -> name)."""
+    with system_access("statement send: account people"):
+        ids = set(
+            Ownership.objects.active()
+            .filter(lot_id=account.lot_id)
+            .values_list("person_id", flat=True)
+        )
+        ids |= set(
+            AccountContact.objects.active()
+            .filter(account=account, kind__in=[ContactKind.AUTHORIZED, ContactKind.VIEW_ONLY])
+            .values_list("person_id", flat=True)
+        )
+        return dict(Person.objects.filter(pk__in=ids).values_list("pk", "display_name"))
+
+
+def email_recipients(account: Account) -> list[dict]:
+    """The monthly statement email's recipients (``statement_email.recipients``),
+    each with the name of the person it belongs to."""
+    from ledger import statement_email
+
+    found = [r.email for r in statement_email.recipients(account)]
+    people = _people(account)
+    with system_access("statement send: email names"):
+        names = {
+            email.lower(): name
+            for email, name in Person.objects.filter(
+                pk__in=list(people), user__email__in=found
+            ).values_list("user__email", "display_name")
+        }
+    return [{"email": e, "name": names.get(e.lower(), "")} for e in found]
+
+
+def letter_groups(lot, channel: str) -> list[dict]:
+    """The letters: every owner on the deed for Mail; for As each owner
+    chose, the owners the paper statement batch picks."""
+    from community import services as community
+
+    if channel == MAIL:
+        return community.paper_mail_groups(everyone=True, lot_id=lot.pk)
+    if channel == CHOSEN:
+        return community.paper_statement_groups(lot_ids=[lot.pk])
+    return []
+
+
+def _recent(account: Account) -> StatementSend | None:
+    since = timezone.now() - datetime.timedelta(minutes=RECENT_MINUTES)
+    with system_access("statement send: recent"):
+        return (
+            StatementSend.objects.filter(account=account, sent_at__gte=since)
+            .select_related("sent_by")
+            .order_by("-sent_at", "-id")
+            .first()
+        )
+
+
+def _pages(account: Account, key: str, as_of: datetime.date) -> int:
+    """The mailed letter's pages: the cover letter and the statement."""
+    from core import pdf
+
+    found = enclosure_paragraphs(enclosure_spec(account, key, as_of))
+    if found is None:
+        return 1
+    paras, margin = found
+    return 1 + pdf.page_count(paras, margin=margin)
+
+
+def plan(lot, *, channel: str, period: str, actor) -> Plan:
+    """Who would get the home's statement and how (read-only)."""
+    from comms import services as comms
+
+    require(actor, "statements.send")
+    if channel not in CHANNEL_LABELS:
+        raise StatementSendError("Choose how to send it: as each owner chose, email or mail.")
+    account = current_account(lot)
+    if account is None:
+        raise StatementSendError("This home has no current owners' account.")
+    key, as_of, label = read_period(account, period)
+    out = Plan(lot, account, channel, key, as_of, label)
+    if channel in (EMAIL, CHOSEN):
+        out.emails = email_recipients(account)
+    out.letters = letter_groups(lot, channel)
+    reached = {r["name"] for r in out.emails} | {n for g in out.letters for n in g["names"]}
+    out.left_out = sorted(n for n in _people(account).values() if n not in reached)
+    if out.letters:
+        out.service = comms.print_mail_outlook(len(out.letters), _pages(account, key, as_of))
+    out.recent = _recent(account)
+    return out
+
+
+# --- What it says -------------------------------------------------------------------------
+
+
+def _letter_words(p: Plan) -> tuple[str, str]:
+    street = " ".join(p.lot.street_address.split())
+    subject = f"Your account statement {p.period_label}"
+    body = (
+        f"Your account statement for {street} {p.period_label} is enclosed. It shows the "
+        "amount due, how to pay and the account's activity.\n\n"
+        "If you have already paid, thank you. You can also see your account at any time on "
+        "the owner portal."
+    )
+    return subject, body
+
+
+def _email_body(p: Plan) -> str:
+    from community.terms import charge_term
+    from ledger import go_live, services
+
+    base = settings.PORTAL_BASE_URL
+    owed = services.balance(p.lot.pk, account=p.account.pk)
+    v = charge_term().variants()
+    what = "statement" if p.period == CURRENT else f"{p.as_of:%B %Y} {v['term']} statement"
+    lines = [f"Your {what} for {p.lot.street_address}.", ""]
+    lines.append(f"Amount due now: {format_cents(max(owed, 0))}")
+    grace = go_live.owner_line(p.lot.pk)
+    if grace:
+        lines.append(grace)
+    lines += [
+        "",
+        "See your account (sign in first):",
+        base + reverse("my_account"),
+        "",
+        "Your statement is attached (PDF).",
+        "",
+        "The association sent you this statement. To choose how you get statements and "
+        "notices, see My profile:",
+        base + reverse("my_profile"),
+        "",
+        f"-- \n{settings.SITE_NAME}",
+    ]
+    return "\n".join(lines)
+
+
+def _send_emails(p: Plan) -> tuple[int, int]:
+    """(sent, failed). Fail-soft per recipient; logs counts only."""
+    from core.email import KIND_HEADER, STATEMENT
+    from core.site_name import short_name
+
+    if not p.emails:
+        return 0, 0
+    data = statement_pdf(p.account, p.period)
+    when = "" if p.period == CURRENT else f" for {p.as_of:%B %Y}"
+    subject = f"[{short_name()}] Your account statement{when}"
+    body = _email_body(p)
+    name = "statement.pdf" if p.period == CURRENT else f"statement-{p.period}.pdf"
+    sent = failed = 0
+    try:
+        connection = get_connection(fail_silently=False)
+    except Exception:
+        return 0, len(p.emails)
+    for r in p.emails:
+        message = EmailMessage(
+            subject,
+            body,
+            None,
+            [r["email"]],
+            connection=connection,
+            headers={KIND_HEADER: STATEMENT},  # what a bounce was (D74)
+        )
+        message.attach(name, data, "application/pdf")  # no names or numbers in the name
+        try:
+            message.send()
+            sent += 1
+        except Exception:
+            failed += 1
+    if failed:
+        logger.warning("ledger.statement_send_email_failed", extra={"failed": failed})
+    return sent, failed
+
+
+# --- Sending ------------------------------------------------------------------------------
+
+
+def send(lot, *, channel: str, period: str, again: bool = False, actor, request=None) -> dict:
+    """Send the home's statement now. ``again`` confirms a second send
+    within ``RECENT_MINUTES``. Returns what happened (counts, the record,
+    the mailing and what the print-and-mail service did)."""
+    from comms import services as comms
+    from comms.papermail import PaperMailError
+    from core import conflicts
+    from core.locks import lock
+
+    require(actor, "statements.send")
+    account = current_account(lot)
+    for matter in (lot, account):
+        if matter is not None:
+            conflicts.refuse(
+                actor,
+                matter,
+                area="statement",
+                action="send",
+                request=request,
+                error=StatementSendError,
+                message="This is your own home: another board member sends its statement. "
+                "Your own statement is on My account.",
+            )
+    p = plan(lot, channel=channel, period=period, actor=actor)
+    if p.nobody:
+        raise StatementSendError(
+            "Nobody on this account can be sent the statement this way: "
+            + (
+                "nobody has a portal login with statement emails on."
+                if channel == EMAIL
+                else "check the owners' contact details."
+            )
+        )
+    if p.letters and not can(actor, "mail.print"):
+        raise StatementSendError("Mailing the statement needs Paper mail access.")
+    subject, body = _letter_words(p)
+    with transaction.atomic():
+        lock("ledger_statement_send", p.account.pk)
+        recent = _recent(p.account)
+        if recent is not None and not again:
+            raise SentRecently(
+                f"This home's statement was sent {timezone.localtime(recent.sent_at):%-I:%M %p} "
+                "today. Send it again?"
+            )
+        mailing = None
+        if p.letters:
+            try:
+                mailing = comms.prepare_home_statement(
+                    p.letters,
+                    subject=subject,
+                    body=body,
+                    lot_id=lot.pk,
+                    enclosure=enclosure_spec(p.account, p.period, p.as_of),
+                    actor=actor,
+                    request=request,
+                )
+            except PaperMailError as exc:
+                raise StatementSendError(str(exc)) from exc
+        sent, failed = _send_emails(p)
+        with system_access("statement send record"):
+            record = StatementSend.objects.create(
+                account=p.account,
+                channel=channel,
+                period=p.period,
+                as_of=p.as_of,
+                emailed=sent,
+                email_failed=failed,
+                letters=len(p.letters),
+                mailing=mailing,
+                sent_by=actor,
+            )
+    outcome, service = ("", {})
+    if mailing is not None:
+        outcome, service = comms.send_if_service_ready(mailing.pk, actor=actor, request=request)
+    record_event(
+        "ledger.statement_sent",
+        actor=actor,
+        request=request,
+        target=p.account,
+        metadata={
+            "account_id": p.account.pk,
+            "send_id": record.pk,
+            "channel": channel,
+            "period": p.period,
+            "emailed": sent,
+            "email_failed": failed,
+            "letters": len(p.letters),
+            "mailing_id": mailing.pk if mailing else None,
+            "post": outcome,
+            "again": bool(recent is not None),
+        },
+    )
+    return {
+        "record": record,
+        "emailed": sent,
+        "email_failed": failed,
+        "letters": len(p.letters),
+        "mailing_id": mailing.pk if mailing else None,
+        "post": outcome,
+        "service": service,
+    }
+
+
+def result_message(result: dict) -> str:
+    """What the page says after a send."""
+    parts = []
+    if result["emailed"] or result["email_failed"]:
+        parts.append(f"emailed to {result['emailed']} {_people_word(result['emailed'])}")
+    if result["email_failed"]:
+        parts.append(f"{result['email_failed']} email(s) could not be sent")
+    letters = result["letters"]
+    if letters:
+        what = f"{letters} letter{'s' if letters != 1 else ''}"
+        post, name = result["post"], result["service"].get("name", "")
+        if post == "service":
+            parts.append(f"{what} sent through {name}")
+        elif post == "service_test":
+            parts.append(f"{what} sent to {name} in test mode: nothing is mailed")
+        elif post == "service_queued":
+            parts.append(f"{what} handed to {name}")
+        elif post == "service_failed":
+            parts.append(
+                f"{what} could not go through {name} ({result['service'].get('problem', '')}): "
+                "print it from Paper mail"
+            )
+        else:
+            parts.append(f"{what} ready to print and mail by hand in Paper mail")
+    return "Statement sent: " + "; ".join(parts) + "."
+
+
+def _people_word(n: int) -> str:
+    return "person" if n == 1 else "people"
+
+
+# --- The home's log -----------------------------------------------------------------------
+
+
+def history(lot_id: int, limit: int = 10) -> list[dict]:
+    """The home's statement sends, newest first, each with one line ("Sent
+    by email on Dec 2 to 2 people"). The caller checked the reader may see
+    the home's account."""
+    from comms import services as comms
+
+    with system_access("statement sends of a home"):
+        rows = list(
+            StatementSend.objects.filter(account__lot_id=lot_id)
+            .select_related("sent_by", "account")
+            .order_by("-sent_at", "-id")[:limit]
+        )
+        senders = dict(
+            Person.objects.filter(user_id__in={r.sent_by_id for r in rows}).values_list(
+                "user_id", "display_name"
+            )
+        )
+    out = []
+    for r in rows:
+        on = timezone.localdate(r.sent_at)
+        how = []
+        if r.emailed or r.email_failed:
+            how.append(f"by email to {r.emailed} {_people_word(r.emailed)}")
+            if r.email_failed:
+                how[-1] += f" ({r.email_failed} failed)"
+        post = ""
+        if r.letters:
+            how.append(f"by mail, {r.letters} letter{'s' if r.letters != 1 else ''}")
+            state = comms.mailing_outcome(r.mailing_id) if r.mailing_id else {"state": "waiting"}
+            post = {
+                "service": f"sent through {state.get('name')}",
+                "service_test": f"{state.get('name')} test mode: nothing mailed",
+                "mailed": "marked mailed",
+                "not_sent": "marked not sent",
+                "waiting": "waiting in Paper mail to print and mail by hand",
+            }[state["state"]]
+        period = (
+            ""
+            if r.period == CURRENT
+            else f" for {_month_end(*map(int, r.period.split('-'))):%B %Y}"
+        )
+        out.append(
+            {
+                "record": r,
+                "text": f"Statement{period} sent " + " and ".join(how) + f" on {on:%b} {on.day}",
+                "post": post,
+                "by": senders.get(r.sent_by_id, ""),
+                "channel": CHANNEL_LABELS.get(r.channel, r.channel),
+                "mailing_id": r.mailing_id,
+            }
+        )
+    return out

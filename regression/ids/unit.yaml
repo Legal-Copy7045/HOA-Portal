@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-11029
+# highest issued: UNIT-12915
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -10872,3 +10872,19 @@ UNIT-11026: "ledger/tests/test_auto_match_vendor_checks.py::test_a_payment_witho
 UNIT-11027: "ledger/tests/test_auto_match_vendor_checks.py::test_a_person_can_still_match_the_check_to_a_line_without_its_number"
 UNIT-11028: "regression/tests/test_simulation.py::test_the_reserve_transfer_pack_codes_both_sides_beside_a_check_of_its_amount"
 UNIT-11029: "payments/tests/test_acctfix_payments.py::test_a_balance_line_seen_again_is_skipped_without_an_insert"
+UNIT-12900: "ledger/tests/test_statement_send.py::test_recipients_match_the_monthly_runs"
+UNIT-12901: "ledger/tests/test_statement_send.py::test_each_channel_is_honored"
+UNIT-12902: "ledger/tests/test_statement_send.py::test_the_notice_choice_is_respected"
+UNIT-12903: "ledger/tests/test_statement_send.py::test_former_owners_never_get_it"
+UNIT-12904: "ledger/tests/test_statement_send.py::test_board_sends_by_email_with_the_statement_attached"
+UNIT-12905: "ledger/tests/test_statement_send.py::test_a_past_month_is_that_months_statement"
+UNIT-12906: "ledger/tests/test_statement_send.py::test_without_a_service_the_mail_waits_in_paper_mail"
+UNIT-12907: "ledger/tests/test_statement_send.py::test_with_the_service_in_test_mode_nothing_is_mailed"
+UNIT-12908: "ledger/tests/test_statement_send.py::test_the_test_system_never_mails_live"
+UNIT-12909: "ledger/tests/test_statement_send.py::test_on_the_test_system_email_goes_to_testers_only"
+UNIT-12910: "ledger/tests/test_statement_send.py::test_a_second_send_within_minutes_asks_first"
+UNIT-12911: "ledger/tests/test_statement_send.py::test_the_record_is_append_only"
+UNIT-12912: "ledger/tests/test_statement_send.py::test_the_manager_may_send"
+UNIT-12913: "ledger/tests/test_statement_send.py::test_the_auditor_may_not"
+UNIT-12914: "ledger/tests/test_statement_send.py::test_another_homes_owner_can_neither_see_nor_trigger_it"
+UNIT-12915: "ledger/tests/test_statement_send.py::test_never_on_ones_own_home"

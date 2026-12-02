@@ -369,6 +369,14 @@ def _account_opened(lot_id: int):
         )
 
 
+def _statement_sends(user, lot_id: int) -> list[dict]:
+    if not policy.can(user, "statements.send"):
+        return []
+    from ledger import statement_send
+
+    return statement_send.history(lot_id)
+
+
 def _paper_statements(user, lot_id: int) -> list[dict]:
     if not policy.can(user, "mail.print"):
         return []
@@ -563,6 +571,9 @@ def lot_ledger(request, pk):
             "period_years": period_statements.years(
                 min((a.opened_on for a in lot_accounts), default=None)
             ),
+            # One home's statement sent now (owner 2026-12-02).
+            "can_send_statement": policy.can(request.user, "statements.send") and not own,
+            "statement_sends": _statement_sends(request.user, lot.pk),
             # Paper statements mailed to this home (0.55, the paper mail log).
             "paper_statements": _paper_statements(request.user, lot.pk),
             "open_charges": open_charges,
@@ -911,6 +922,69 @@ def lot_statement_pdf(request, pk, kind):
         # The board prints this to mail: the prefer-email box (owner 2026-12-02).
         services.statement_pdf(lot, reminder=kind == "reminder", mailed=True),
         f"{kind}-lot-{lot.number}.pdf",
+    )
+
+
+@login_required
+def lot_statement_send(request, pk):
+    """Send this home's statement now (owner 2026-12-02): GET shows the
+    choices and, once chosen, who gets it and how (nothing is sent by
+    looking); POST sends. Another home, or one the reader may not see, is
+    not found; the permission is ``statements.send`` (board and manager),
+    never on one's own home."""
+    from ledger import statement_send
+
+    lot = get_object_or_404(Lot.objects.for_user(request.user), pk=pk)
+    policy.require(request.user, "statements.send")
+    back = reverse("lot_ledger", args=[lot.pk])
+    own = conflicts.own_matter(request.user, lot)
+    account = statement_send.current_account(lot)
+    data = request.POST if request.method == "POST" else request.GET
+    channel = data.get("channel", "")
+    period = data.get("period", "") or statement_send.CURRENT
+    if request.method == "POST":
+        try:
+            result = statement_send.send(
+                lot,
+                channel=channel,
+                period=period,
+                again=data.get("again") == "1",
+                actor=request.user,
+                request=request,
+            )
+        except statement_send.SentRecently as exc:
+            messages.warning(request, str(exc))
+            query = f"?channel={channel}&period={period}&again=1"
+            return redirect(reverse("lot_statement_send", args=[lot.pk]) + query)
+        except statement_send.StatementSendError as exc:
+            messages.error(request, str(exc))
+            return redirect(back)
+        messages.success(request, statement_send.result_message(result))
+        return redirect(back)
+    plan = error = None
+    if channel and not own and account is not None:
+        try:
+            plan = statement_send.plan(lot, channel=channel, period=period, actor=request.user)
+        except statement_send.StatementSendError as exc:
+            error = str(exc)
+    return render(
+        request,
+        "ledger/statement_send.html",
+        {
+            "lot": lot,
+            "own_matter": own,
+            "own_note": conflicts.note_for(lot, request.user),
+            "account": account,
+            "channels": statement_send.StatementSend.CHANNELS,
+            "channel": channel or statement_send.CHOSEN,
+            "period": period,
+            "periods": statement_send.periods(account) if account else [],
+            "plan": plan,
+            "error": error,
+            "again": data.get("again") == "1",
+            "can_mail": policy.can(request.user, "mail.print"),
+            "recent_minutes": statement_send.RECENT_MINUTES,
+        },
     )
 
 

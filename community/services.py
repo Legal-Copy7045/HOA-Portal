@@ -3261,6 +3261,11 @@ def mailing_enclosure(spec: dict):
         from ledger import former_owners
 
         return former_owners.enclosure_paragraphs(spec)
+    if spec.get("kind") == "home_statement":
+        # One home's statement sent from its account page (owner 2026-12-02).
+        from ledger import statement_send
+
+        return statement_send.enclosure_paragraphs(spec)
     return None
 
 

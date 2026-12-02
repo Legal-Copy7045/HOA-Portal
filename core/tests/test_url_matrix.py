@@ -552,6 +552,8 @@ PROTECTED = {
     "chargeback_detail": ("GET", None),
     "chargeback_file": ("GET", None),
     "lot_statement_pdf": ("GET", "lot"),
+    # Owner 2026-12-02: send one home's statement now (statements.send).
+    "lot_statement_send": ("GET", "lot"),
     "lot_notice_pdf": ("GET", "lot"),
     "letters_settings": ("GET", None),
     # The welcome letter sample (D157): letters.manage only.

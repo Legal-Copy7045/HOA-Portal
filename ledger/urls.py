@@ -44,6 +44,12 @@ urlpatterns = [
         views.lot_ledger_action,
         name="lot_ledger_action",
     ),
+    # Owner 2026-12-02: send one home's statement now (email or mail).
+    path(
+        "finance/ledger/lot/<int:pk>/send-statement/",
+        views.lot_statement_send,
+        name="lot_statement_send",
+    ),
     re_path(
         r"^finance/ledger/lot/(?P<pk>[0-9]+)/(?P<kind>statement|reminder)\.pdf$",
         views.lot_statement_pdf,
