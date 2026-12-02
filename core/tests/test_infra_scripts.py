@@ -744,8 +744,8 @@ def test_the_test_site_gets_a_year_of_hsts(tmp_path):
     for before, after in (("3600", "31536000"), ("7200", "7200"), ("31536000", "31536000")):
         env = tmp_path / ".env"
         env.write_text(f"A=1\nSECURE_HSTS_SECONDS={before}\nB=2\n")
-        subprocess.run(
-            ["bash", "-c", f"set -euo pipefail; source '{root}/infra/poc/lib.sh'; {block}"],
+        subprocess.run(  # noqa: S603  # nosec B603
+            [BASH, "-c", f"set -euo pipefail; source '{root}/infra/poc/lib.sh'; {block}"],
             cwd=tmp_path,
             check=True,
             capture_output=True,
