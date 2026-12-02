@@ -645,11 +645,19 @@ def arc_affected(request, pk):
             messages.error(request, f"Affected homes not saved. {error}")
         return redirect(f"{reverse('arc_detail', args=[req.pk])}#affected")
     try:
-        services.set_affected_lots(req, lots, actor=request.user, request=request)
+        asked = services.set_affected_lots(req, lots, actor=request.user, request=request)
     except services.ArcError as exc:
         messages.error(request, str(exc))
     else:
-        messages.success(request, "Affected homes recorded.")
+        if asked:
+            messages.success(
+                request,
+                f"Affected homes recorded. {asked} home{'' if asked == 1 else 's'} "
+                "added to the neighbor acknowledgements"
+                + (" and asked to acknowledge." if req.state != "draft" else "."),
+            )
+        else:
+            messages.success(request, "Affected homes recorded.")
     return redirect("arc_detail", pk=req.pk)
 
 

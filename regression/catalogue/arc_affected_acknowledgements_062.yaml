@@ -1,0 +1,8 @@
+# ARC: affected homes are asked to acknowledge; acknowledgements reach the neighbor's My items and "View as a person" (owner 2026-12-02).
+# `match` runs over "<stage>:<check>".
+- feature: "Adding an affected home with someone on the deed puts it on the neighbor acknowledgement list and asks it at once (email link behind sign-in, or the printed form for owners without a login); no duplicates on a re-save; a home the board removed is not asked again unless newly added; removing an affected home keeps its acknowledgement; the review continues (never back to awaiting acknowledgements); audited with the number asked"
+  since: "0.62.0"
+  match: ["^unit:arc/tests/test_affected_acknowledgements.py::test_(adding_an_affected_home|no_duplicates|a_plan_neighbor_the_board_removed|removing_an_affected_home|only_reviewers_who_may|the_view_says)"]
+- feature: "An acknowledgement asked of a home shows on its owners' dashboard (My items) and ARC 'Asked of me' tab, also for an owner without a login who signs in later; never to an unrelated owner (404); View as a person shows it read-only, without the answer form, and nothing can be sent as them"
+  since: "0.62.0"
+  match: ["^unit:arc/tests/test_affected_acknowledgements.py::test_(the_neighbor_sees_it|an_unrelated_owner_never|a_paper_neighbor_who_later|view_as_the_neighbor|view_as_an_unrelated_owner)"]
