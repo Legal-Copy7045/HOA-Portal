@@ -857,11 +857,21 @@ def set_affected_lots(req: ArcRequest, lots, *, actor, request=None) -> int:
     started lots can only be added (removing one could un-recuse someone).
 
     Owner 2026-12-02: an affected home with owners is also asked to
-    acknowledge the project (``signoffs.ask_affected_homes``); removing one
-    leaves its acknowledgement on record. Returns how many homes were asked.
+    acknowledge the project (``signoffs.ask_affected_homes``). Removing one
+    withdraws its still-waiting acknowledgement asked because of this card
+    (BUG-004; an answer stays on record). Returns how many homes were asked.
+
+    BUG-002: the actor is checked against the wanted homes before anything is
+    saved (adding a home they are party to would recuse them: refused, nothing
+    changed), and the change, the asking and the audit event are one
+    transaction; emails go after it commits.
     """
+    from core import conflicts
+
     require(actor, "arc.intake")
     _refuse_recused(actor, req, "affected_lots", request)
+    from arc.signoffs import ask_affected_homes, withdraw_removed_affected
+
     with transaction.atomic(), system_access("set affected lots"):
         req = ArcRequest.objects.select_for_update().get(pk=req.pk)
         if req.state not in AFFECTED_LOTS_STATES:
@@ -876,29 +886,34 @@ def set_affected_lots(req: ArcRequest, lots, *, actor, request=None) -> int:
                 "Once review has started, affected homes can only be added. "
                 "Ask the board if one was added by mistake."
             )
+        if conflicts.party_to_lots(actor, wanted - current, conflicts.matter_date(req)):
+            raise ArcError(
+                "You are part of one of those homes, so adding it would recuse you from "
+                "this request. Nothing was changed: ask another committee member or the board."
+            )
         req.affected_lots.set(wanted)
-    from arc.signoffs import ask_affected_homes
-
-    lots = [lot for lot in lots if lot.pk in wanted]
-    asked = ask_affected_homes(
-        req,
-        lots,
-        newly_added=[lot for lot in lots if lot.pk not in current],
-        actor=actor,
-        request=request,
-    )
-    record_event(
-        "arc.affected_lots_set",
-        actor=actor,
-        request=request,
-        target=req,
-        metadata={
-            "count": len(wanted),
-            "added": " ".join(sorted(str(n) for n in wanted - current)),
-            "removed": " ".join(sorted(str(n) for n in removed)),
-            "asked": asked,
-        },
-    )
+        lots = [lot for lot in lots if lot.pk in wanted]
+        asked = ask_affected_homes(
+            req,
+            lots,
+            newly_added=[lot for lot in lots if lot.pk not in current],
+            actor=actor,
+            request=request,
+        )
+        withdrawn = withdraw_removed_affected(req, removed, actor=actor, request=request)
+        record_event(
+            "arc.affected_lots_set",
+            actor=actor,
+            request=request,
+            target=req,
+            metadata={
+                "count": len(wanted),
+                "added": " ".join(sorted(str(n) for n in wanted - current)),
+                "removed": " ".join(sorted(str(n) for n in removed)),
+                "asked": asked,
+                "withdrawn": withdrawn,
+            },
+        )
     return asked
 
 

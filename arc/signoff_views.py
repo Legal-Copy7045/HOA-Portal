@@ -146,7 +146,7 @@ def arc_signoff_action(request, pk, action):
             request,
             lambda: signoffs.respond(
                 signoff,
-                position=SignoffState.APPROVED,  # paper only acknowledges
+                position=SignoffState.ACKNOWLEDGED,  # paper only acknowledges (BUG-001)
                 signer_name=request.POST.get("signer_name", ""),
                 comment=request.POST.get("comment", ""),
                 channel=SignoffChannel.PAPER,
@@ -291,6 +291,8 @@ def _neighbor_signoff(request, pk) -> SignoffRequest:
     )
     if signoff.lot_id not in policy.roles_for(request.user).owned_lot_ids:
         raise Http404  # the applicant sees statuses on their request, not this page
+    if signoff.state == SignoffState.WITHDRAWN:
+        raise Http404  # no longer asked: the plans are not shown (BUG-004)
     return signoff
 
 

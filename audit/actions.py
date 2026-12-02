@@ -516,9 +516,16 @@ _SPECS = [
     _spec("arc.neighbors_set", "Home neighbors set", "lot_id", "count"),
     _spec("arc.signoffs_prepared", "Neighbor sign-offs prepared", "count"),
     _spec("arc.signoff_added", "Sign-off added", "kind"),
-    _spec("arc.signoff_withdrawn", "Sign-off withdrawn"),
+    _spec("arc.signoff_withdrawn", "Sign-off withdrawn", "reason"),
     _spec("arc.signoffs_sent", "Sign-off requests sent", "portal", "link", "no_contact"),
     _spec("arc.signoff_answered", "Neighbor sign-off answered", "position", "channel", "late"),
+    # 0.62.0 (BUG-001): a scanned form confirmed as an acknowledgement although
+    # an older form's "I object" box was marked; the committee sees the flag.
+    _spec(
+        "arc.signoff_objection_marked",
+        "Signed form had an objection marked (recorded as acknowledged)",
+        "signoff_id",
+    ),
     # 0.48.0: reminders, and the deadline passing without some answers.
     _spec(
         "arc.signoff_reminded",
@@ -904,6 +911,7 @@ _SPECS = [
         "added",
         "removed",
         "asked",
+        "withdrawn",
     ),
     _spec("arc.position_recorded", "ARC reviewer position recorded"),
     _spec("arc.decision_vote", "ARC decision vote recorded", "stage", "outcome", "round"),

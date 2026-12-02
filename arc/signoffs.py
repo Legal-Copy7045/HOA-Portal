@@ -67,6 +67,10 @@ MAX_EXTRA = 20
 # A neighbor may still answer after the deadline passed (0.48.0): the answer
 # is recorded and shown to the committee as late.
 ANSWERABLE = (SignoffState.PENDING, SignoffState.NO_RESPONSE)
+# 0.62.0 (BUG-001): after a signed paper form (only "told", never "no
+# objection") an owner of that home may still answer in the portal; their
+# answer is a new record and becomes the current position.
+PORTAL_ANSWERABLE = (*ANSWERABLE, SignoffState.ACKNOWLEDGED)
 
 
 class SignoffError(ValueError):
@@ -213,7 +217,10 @@ def prepare_signoffs(req: ArcRequest, *, actor, request=None) -> int:
     return created
 
 
-def add_signoff_lot(req: ArcRequest, lot: Lot, *, actor, request=None) -> SignoffRequest:
+def add_signoff_lot(
+    req: ArcRequest, lot: Lot, *, actor, request=None, as_affected: bool = False
+) -> SignoffRequest:
+    """``as_affected``: asked because of the Affected homes card (BUG-004)."""
     _require_arrange(actor, req)
     if lot.pk == req.lot_id:
         raise SignoffError("That is the applicant's own home.")
@@ -223,7 +230,10 @@ def add_signoff_lot(req: ArcRequest, lot: Lot, *, actor, request=None) -> Signof
             if existing and existing.state == SignoffState.WITHDRAWN:
                 # Asked again after being removed: back on the list.
                 SignoffRequest.objects.filter(pk=existing.pk).update(
-                    state=SignoffState.PENDING, sent_at=None, locked=is_board_side(actor, req)
+                    state=SignoffState.PENDING,
+                    sent_at=None,
+                    locked=is_board_side(actor, req),
+                    asked_as_affected=as_affected,
                 )
                 existing.refresh_from_db()
                 signoff = existing
@@ -232,6 +242,7 @@ def add_signoff_lot(req: ArcRequest, lot: Lot, *, actor, request=None) -> Signof
                     arc_request=req,
                     lot=lot,
                     locked=is_board_side(actor, req),
+                    asked_as_affected=as_affected,
                     created_by=_user(actor),
                 )
     except IntegrityError as exc:
@@ -275,7 +286,9 @@ def ask_affected_homes(req: ArcRequest, lots, *, newly_added=(), actor, request=
         if state is not None and not (state == SignoffState.WITHDRAWN and lot.pk in newly):
             continue  # already on the list (or removed by the board): no duplicate
         try:
-            added.append(add_signoff_lot(req, lot, actor=actor, request=request).pk)
+            added.append(
+                add_signoff_lot(req, lot, actor=actor, request=request, as_affected=True).pk
+            )
         except SignoffError:
             continue  # added at the same moment by someone else
     if added and req.state != ArcState.DRAFT:
@@ -321,18 +334,53 @@ def add_signoff_address(
     return signoff
 
 
+def _withdraw_waiting(signoffs_qs) -> int:
+    """Mark still-waiting sign-offs as no longer asked (never deleted; an
+    answered one keeps its state and its responses)."""
+    with system_access("withdraw signoff"):
+        return signoffs_qs.filter(state=SignoffState.PENDING).update(
+            state=SignoffState.WITHDRAWN,
+            token_hash="",  # nosec B106 - clearing a used link's hash, not a password
+        )
+
+
 def withdraw_signoff(signoff: SignoffRequest, *, actor, request=None) -> None:
     req = signoff.arc_request
     _require_arrange(actor, req)
     if signoff.locked and not is_board_side(actor, req):
         raise SignoffError("Only the board can remove this neighbor.")
-    with system_access("withdraw signoff"):
-        SignoffRequest.objects.filter(pk=signoff.pk, state=SignoffState.PENDING).update(
-            state=SignoffState.WITHDRAWN,
-            token_hash="",  # nosec B106 - clearing a used link's hash, not a password
-        )
+    _withdraw_waiting(SignoffRequest.objects.filter(pk=signoff.pk))
     record_event("arc.signoff_withdrawn", actor=_user(actor), request=request, target=req)
     submit_if_acknowledged(req)
+
+
+def withdraw_removed_affected(req: ArcRequest, lot_ids, *, actor, request=None) -> int:
+    """BUG-004: homes taken off the Affected homes card are no longer asked:
+    a still-waiting acknowledgement that was asked because of the card is
+    withdrawn (as when the board removes a neighbor), so it is not reminded
+    and the neighbor no longer sees the plans. Answered ones stay on record,
+    and the plan neighbors are never touched. The caller (``set_affected_lots``)
+    checked the actor may change the affected homes."""
+    lot_ids = list(lot_ids)
+    if not lot_ids:
+        return 0
+    with system_access("plan neighbors"):
+        plan = set(
+            LotNeighbor.objects.filter(lot_id=req.lot_id).values_list("neighbor_id", flat=True)
+        )
+    wanted = [n for n in lot_ids if n not in plan]
+    count = _withdraw_waiting(
+        SignoffRequest.objects.filter(arc_request=req, lot_id__in=wanted, asked_as_affected=True)
+    )
+    if count:
+        record_event(
+            "arc.signoff_withdrawn",
+            actor=_user(actor),
+            request=request,
+            target=req,
+            metadata={"reason": "affected_home_removed"},
+        )
+    return count
 
 
 def submit_if_acknowledged(req: ArcRequest) -> bool:
@@ -472,7 +520,7 @@ def signoff_for_token(token: str) -> SignoffRequest | None:
 
 
 def may_answer_in_portal(user, signoff: SignoffRequest) -> bool:
-    if signoff.state not in ANSWERABLE or not signoff.lot_id or not signoff.sent_at:
+    if signoff.state not in PORTAL_ANSWERABLE or not signoff.lot_id or not signoff.sent_at:
         return False
     from core.preview import current_for
 
@@ -508,11 +556,15 @@ def respond(
 
     A signed paper form records only that the neighbor was told (owner
     2026-12-02): the printed form has no objection boxes, and a neighbor who
-    objects does so in the owners' portal (or the link) or to the board."""
-    if position not in (SignoffState.APPROVED, SignoffState.OBJECTED):
-        raise SignoffError("Choose no objection, or object.")
-    if channel in (SignoffChannel.PAPER, SignoffChannel.AI) and position != SignoffState.APPROVED:
+    objects does so in the owners' portal (or the link) or to the board.
+    So a paper or scanned answer records the neutral ``ACKNOWLEDGED`` (never
+    "no objection", BUG-001), and an owner of that home may still answer in
+    the portal afterwards: a new record that becomes the current position."""
+    paper = channel in (SignoffChannel.PAPER, SignoffChannel.AI)
+    if paper and position != SignoffState.ACKNOWLEDGED:
         raise SignoffError(PAPER_ONLY_ACKNOWLEDGES)
+    if not paper and position not in (SignoffState.APPROVED, SignoffState.OBJECTED):
+        raise SignoffError("Choose no objection, or object.")
     signer_name = single_line(signer_name)[:200]
     if not signer_name:
         raise SignoffError("Type your name to acknowledge.")
@@ -539,10 +591,9 @@ def respond(
         locked = SignoffRequest.objects.select_for_update().get(pk=signoff.pk)
         if locked.state == SignoffState.WITHDRAWN:
             raise SignoffError("This acknowledgement is no longer being asked for.")
-        if (
-            channel in (SignoffChannel.PORTAL, SignoffChannel.LINK)
-            and locked.state not in ANSWERABLE
-        ):
+        if channel == SignoffChannel.PORTAL and locked.state not in PORTAL_ANSWERABLE:
+            raise SignoffError("This has already been acknowledged.")
+        if channel == SignoffChannel.LINK and locked.state not in ANSWERABLE:
             raise SignoffError("This has already been acknowledged.")
         late = locked.state == SignoffState.NO_RESPONSE
         if locked.arc_request.state not in OPEN_FOR_SIGNOFF:
@@ -559,9 +610,13 @@ def respond(
             recorded_by=None if actor in (None, SYSTEM) else actor,
             evidence_attachment_id=evidence_attachment_id,
         )
-        # The link is single-use: it stops working once answered.
+        # The link is single-use: it stops working once answered. A paper
+        # form entered after an answer in the portal (another owner of the
+        # home signing) is kept on record, but the portal answer, which says
+        # whether they object, stays the current position (BUG-001).
+        keep = paper and locked.state in (SignoffState.APPROVED, SignoffState.OBJECTED)
         SignoffRequest.objects.filter(pk=locked.pk).update(
-            state=position,
+            state=locked.state if keep else position,
             token_hash="",  # nosec B106 - clearing a used link's hash, not a password
         )
     record_event(
@@ -659,6 +714,7 @@ def summary(req: ArcRequest) -> dict:
             SignoffState.PENDING,
             SignoffState.APPROVED,
             SignoffState.OBJECTED,
+            SignoffState.ACKNOWLEDGED,
             SignoffState.NO_RESPONSE,
         ),
         0,
@@ -666,6 +722,15 @@ def summary(req: ArcRequest) -> dict:
     names = owner_names([r.lot_id for r in rows if r.lot_id])
     with system_access("signoff summary: lapses"):
         lapses = {x.signoff_id: x for x in SignoffLapse.objects.filter(signoff__arc_request=req)}
+        # BUG-001: a scanned form read with an older "I object" box marked
+        # stays flagged for the committee after it was confirmed.
+        objection_marked = set(
+            SignoffProposal.objects.filter(
+                signoff__arc_request=req,
+                state="confirmed",
+                position=PROPOSAL_OBJECTION_MARKED,
+            ).values_list("signoff_id", flat=True)
+        )
         reminders = {}
         for sid in SignoffReminder.objects.filter(signoff__arc_request=req).values_list(
             "signoff_id", flat=True
@@ -682,6 +747,7 @@ def summary(req: ArcRequest) -> dict:
         # 0.48.0: "no response after N reminders", and a late answer marked.
         r.lapse_record = lapses.get(r.pk)
         r.reminder_count = reminders.get(r.pk, 0)
+        r.objection_marked = r.pk in objection_marked
         r.late_answer = bool(
             r.last_response
             and r.lapse_record
@@ -877,7 +943,7 @@ def run_reading(reading: ScanReading) -> int:
         # proposal is flagged for a person (never confirmed automatically),
         # and confirming it still records only the acknowledgement.
         objection = item.get("objection_marked") is True
-        position = PROPOSAL_OBJECTION_MARKED if objection else SignoffState.APPROVED
+        position = PROPOSAL_OBJECTION_MARKED if objection else SignoffState.ACKNOWLEDGED
         proposal = SignoffProposal.objects.create(
             reading=reading,
             signoff=signoff,
@@ -917,15 +983,16 @@ def confirm_proposal(
     proposal: SignoffProposal,
     *,
     actor,
-    position=None,
     signer_name=None,
     retarget: SignoffRequest | None = None,
     request=None,
 ) -> SignoffResponse:
     """A person (or SYSTEM when automatic confirming is on) accepts what the
     reader proposed, optionally correcting it. Recorded as a paper sign-off
-    with the scanned form as evidence: an acknowledgement only, whatever the
-    scan shows (a paper form never records an objection)."""
+    with the scanned form as evidence: the neutral acknowledgement only,
+    whatever the scan shows (a paper form never records an objection, and
+    never "no objection" either, BUG-001). A proposal flagged with an older
+    form's "I object" keeps its flag, which the committee sees on the list."""
     if actor is not SYSTEM and not can(actor, "arc.intake"):
         raise PermissionDenied("signoff")
     if actor is not SYSTEM:
@@ -945,7 +1012,7 @@ def confirm_proposal(
     reading = proposal.reading
     response = respond(
         proposal.signoff,
-        position=position or SignoffState.APPROVED,
+        position=SignoffState.ACKNOWLEDGED,
         signer_name=signer_name or proposal.signer_name,
         channel=SignoffChannel.AI if actor is SYSTEM else SignoffChannel.PAPER,
         actor=actor,
@@ -956,6 +1023,14 @@ def confirm_proposal(
     SignoffProposal.objects.filter(pk=proposal.pk).update(
         state="confirmed", decided_by=None if actor is SYSTEM else actor
     )
+    if proposal.position == PROPOSAL_OBJECTION_MARKED:
+        record_event(
+            "arc.signoff_objection_marked",
+            actor=_user(actor),
+            request=request,
+            target=reading.arc_request,
+            metadata={"signoff_id": proposal.signoff_id},
+        )
     return response
 
 

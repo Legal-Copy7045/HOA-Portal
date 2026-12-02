@@ -349,7 +349,7 @@ def _answer_all(req, w):
     for s in pending:
         signoffs.respond(
             s,
-            position=SignoffState.APPROVED,
+            position=SignoffState.ACKNOWLEDGED,
             signer_name="Neighbor (test)",
             channel="paper",
             actor=w["manager"],

@@ -60,7 +60,7 @@ def seed(c) -> None:
         for signoff in pending[:-1] if leave_one else pending:
             signoffs.respond(
                 signoff,
-                position=SignoffState.APPROVED,
+                position=SignoffState.ACKNOWLEDGED,
                 signer_name="Neighbour (demo)",
                 channel="paper",
                 actor=manager,

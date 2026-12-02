@@ -122,7 +122,7 @@ def test_the_paper_form_in_the_portal_records_an_acknowledgement(client, w):
     )
     with system_access("t"):
         answer = SignoffResponse.objects.get(signoff=signoff)
-    assert answer.position == "approved" and answer.channel == "paper"
+    assert answer.position == "acknowledged" and answer.channel == "paper"
 
 
 def test_an_objection_marked_on_an_older_form_is_flagged_not_recorded(w, settings, client):
@@ -149,7 +149,7 @@ def test_an_objection_marked_on_an_older_form_is_flagged_not_recorded(w, setting
     page = client.get(reverse("arc_detail", args=[w["req"].pk])).content.decode()
     assert 'data-testid="objection-marked"' in page
     response = signoffs.confirm_proposal(proposal, actor=w["board"])
-    assert response.position == "approved"
+    assert response.position == "acknowledged"  # never "no objection" (BUG-001)
 
 
 def test_the_reader_asks_for_signatures_not_positions():

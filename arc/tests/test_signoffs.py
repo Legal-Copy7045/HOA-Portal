@@ -311,11 +311,11 @@ def test_staff_enter_a_paper_answer(w):
         signoff = SignoffRequest.objects.get(lot=w["paper_lot"])
     manager = make_member(roles=[Role.MANAGER])
     signoffs.respond(
-        signoff, position="approved", signer_name="Pat Paper", channel="paper", actor=manager
+        signoff, position="acknowledged", signer_name="Pat Paper", channel="paper", actor=manager
     )
     with pytest.raises(PermissionDenied):
         signoffs.respond(
-            signoff, position="approved", signer_name="x", channel="paper", actor=w["outsider"]
+            signoff, position="acknowledged", signer_name="x", channel="paper", actor=w["outsider"]
         )
 
 
@@ -380,7 +380,7 @@ def test_automatic_confirming_when_the_board_switches_it_on(w, settings):
     with system_access("t"):
         auto = SignoffResponse.objects.get(signoff__lot=w["paper_lot"])
     # A paper form only acknowledges (owner 2026-12-02).
-    assert auto.channel == "ai" and auto.position == "approved"
+    assert auto.channel == "ai" and auto.position == "acknowledged"
 
 
 def test_no_key_means_enter_by_hand(w, settings):
@@ -452,7 +452,7 @@ def test_board_review_waits_for_every_acknowledgement(
     with django_capture_on_commit_callbacks(execute=True):
         signoffs.respond(
             paper_row,
-            position="approved",
+            position="acknowledged",
             signer_name="Pat Paper",
             comment="Too tall",
             channel="paper",
@@ -557,7 +557,7 @@ def test_recused_staff_cannot_record_paper_answers_on_their_own_request(w):
         row = SignoffRequest.objects.get(arc_request=req)
     with pytest.raises(PermissionDenied):
         signoffs.respond(
-            row, position="approved", signer_name="X", channel="paper", actor=applicant_board
+            row, position="acknowledged", signer_name="X", channel="paper", actor=applicant_board
         )
     reading = ScanReading.objects.create(arc_request=req, attachment_id=0, requested_by=w["board"])
     proposal = SignoffProposal.objects.create(reading=reading, signoff=None, position="approved")
@@ -741,7 +741,7 @@ def test_several_owners_of_one_home_each_show_their_name_with_that_address(
     _answer_in_portal(client, co_owner, signoff, co_person.display_name)
     # The other owner signed the paper form; staff enter it.
     signoffs.respond(
-        signoff, position="approved", signer_name=first, channel="paper", actor=w["board"]
+        signoff, position="acknowledged", signer_name=first, channel="paper", actor=w["board"]
     )
     address = w["portal_lot"].label
     with system_access("t"):

@@ -4,9 +4,12 @@ the neighbor's My items and dashboard, and in "View as a person" (read-only),
 never to an unrelated owner. Homes whose owners have no login are asked on
 the printed form and still count as asked."""
 
+import datetime
+
 import pytest
 from django.core import mail
 from django.urls import reverse
+from django.utils import timezone
 
 from arc import services as arc
 from arc import signoffs
@@ -121,16 +124,110 @@ def test_a_plan_neighbor_the_board_removed_is_not_asked_again_on_a_resave(
     assert _rows(req)[w["side_lot"].pk].state == SignoffState.WITHDRAWN
 
 
-def test_removing_an_affected_home_keeps_its_acknowledgement(w, django_capture_on_commit_callbacks):
+def _submitted(w):
     signoffs.set_neighbors(w["lot"], left=w["side_lot"], actor=w["board"])
     req = arc.create_request(lot=w["lot"], title="Shed", description="8 by 10", actor=w["owner"])
     with system_access("t"):
         SignoffRequest.objects.filter(arc_request=req).update(state=SignoffState.APPROVED)
     arc.ARC.apply(req, "submit", actor=w["owner"])  # submitted: removing is allowed
+    return req
+
+
+def test_removing_an_affected_home_withdraws_its_waiting_acknowledgement(
+    client, w, django_capture_on_commit_callbacks
+):
+    """BUG-004: no longer reminded, and the neighbor can no longer open it."""
+    req = _submitted(w)
+    _add(w, req, [w["far_lot"], w["paper_lot"]], capture=django_capture_on_commit_callbacks)
+    rows = _rows(req)
+    far, paper = rows[w["far_lot"].pk], rows[w["paper_lot"].pk]
+    # The paper home answered on the printed form before it was removed.
+    signoffs.respond(
+        paper, position="acknowledged", signer_name="Pat Paper", channel="paper", actor=w["manager"]
+    )
+    with django_capture_on_commit_callbacks(execute=True):
+        arc.set_affected_lots(req, [w["side_lot"]], actor=w["manager"])
+    rows = _rows(req)
+    assert rows[w["far_lot"].pk].state == SignoffState.WITHDRAWN  # kept, marked, never deleted
+    assert rows[w["paper_lot"].pk].state == SignoffState.ACKNOWLEDGED  # answered: on record
+    assert rows[w["side_lot"].pk].state == SignoffState.APPROVED  # plan neighbor untouched
+    event = AuditEvent.objects.filter(action="arc.affected_lots_set").latest("pk")
+    assert event.metadata["withdrawn"] == 1
+    assert (
+        AuditEvent.objects.filter(
+            action="arc.signoff_withdrawn", metadata__reason="affected_home_removed"
+        ).count()
+        == 1
+    )
+    # Not reminded, not on the neighbor's list, and the page and plans are gone.
+    with system_access("t"):
+        SignoffRequest.objects.filter(pk=far.pk).update(
+            sent_at=timezone.now() - datetime.timedelta(days=13)
+        )
+    assert signoffs.run_deadlines()["email"] == 0
+    client.force_login(w["far_owner"])
+    link = reverse("signoff_detail", args=[far.pk])
+    assert link.encode() not in client.get(reverse("signoffs_mine")).content
+    assert link.encode() not in client.get(reverse("home")).content
+    assert client.get(link).status_code == 404
+
+
+def test_removing_an_affected_home_asked_by_hand_keeps_it(w, django_capture_on_commit_callbacks):
+    """Only an acknowledgement asked because of the Affected homes card goes."""
+    req = _submitted(w)
+    signoffs.add_signoff_lot(req, w["far_lot"], actor=w["manager"])
     _add(w, req, [w["far_lot"]], capture=django_capture_on_commit_callbacks)
     with django_capture_on_commit_callbacks(execute=True):
         arc.set_affected_lots(req, [w["side_lot"]], actor=w["manager"])
     assert _rows(req)[w["far_lot"].pk].state == SignoffState.PENDING
+
+
+def test_adding_a_home_that_would_recuse_you_is_refused_and_changes_nothing(
+    w, django_capture_on_commit_callbacks
+):
+    """BUG-002: checked against the wanted homes before anything is saved."""
+    req = _in_review(w)
+    own_lot = LotFactory()
+    reviewer = make_member(roles=[Role.ARC_REVIEWER], lots=[own_lot])
+    with system_access("t"):
+        before = set(req.affected_lots.values_list("pk", flat=True))
+    events = AuditEvent.objects.filter(action="arc.affected_lots_set").count()
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True), pytest.raises(arc.ArcError):
+        arc.set_affected_lots(req, [w["side_lot"], w["far_lot"], own_lot], actor=reviewer)
+    with system_access("t"):
+        assert set(req.affected_lots.values_list("pk", flat=True)) == before
+    rows = _rows(req)
+    assert w["far_lot"].pk not in rows and own_lot.pk not in rows  # nobody asked
+    assert not mail.outbox
+    assert AuditEvent.objects.filter(action="arc.affected_lots_set").count() == events
+    assert not arc.is_recused(reviewer, req)
+
+
+def test_a_failure_while_asking_leaves_nothing_saved(w, django_capture_on_commit_callbacks):
+    """BUG-002: the change, the asking and the audit event are one transaction."""
+    from unittest import mock
+
+    req = _in_review(w)
+    mail.outbox.clear()
+    with (
+        mock.patch("arc.signoffs.send_signoffs", side_effect=RuntimeError("down")),
+        django_capture_on_commit_callbacks(execute=True),
+        pytest.raises(RuntimeError),
+    ):
+        arc.set_affected_lots(req, [w["side_lot"], w["far_lot"]], actor=w["manager"])
+    with system_access("t"):
+        assert w["far_lot"] not in set(req.affected_lots.all())
+    assert w["far_lot"].pk not in _rows(req) and not mail.outbox
+    assert not AuditEvent.objects.filter(action="arc.affected_lots_set").exists()
+
+
+def test_a_change_is_audited_once(w, django_capture_on_commit_callbacks):
+    req = _in_review(w)
+    _add(w, req, [w["far_lot"]], capture=django_capture_on_commit_callbacks)
+    events = AuditEvent.objects.filter(action="arc.affected_lots_set")
+    assert events.count() == 1
+    assert events.get().actor_id == w["manager"].pk
 
 
 def test_only_reviewers_who_may_change_affected_homes(w, django_capture_on_commit_callbacks):

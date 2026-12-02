@@ -15,7 +15,8 @@ version.
 New
 - ARC: adding a home on a request's Affected homes card also puts it on the acknowledgement list
   and asks its owners at once (email, or the printed form when they have no login). The review
-  carries on; nobody is asked twice; removing an affected home keeps its acknowledgement.
+  carries on; nobody is asked twice; removing an affected home stops asking it (an answer it
+  already gave stays on record).
 - Demo data: every home's left and right neighbors are the houses either side on the same road
   (120 has 118 and 122), in both the Oak Creek and the fresh start demo.
 
@@ -35,6 +36,13 @@ Fixed
 - History lists (a request's History card and its whole history) use the full width: titles no
   longer wrap word by word and long file names break only when they run out of room.
 - A downloaded tool file that went into 0.61.0 by mistake is removed (it never ran on the server).
+- A signed paper or scanned ARC form is recorded as "acknowledged on paper", no longer as "no
+  objection", is counted on its own, and the neighbor can still object (or say no objection) in
+  the portal afterwards; a form with an old "I object" tick stays flagged for the committee.
+- Changing a request's affected homes is saved, asked and logged together or not at all, and a
+  reviewer who would be recused by adding a home they are part of is refused with nothing changed.
+- Removing a home from a request's affected homes withdraws its waiting acknowledgement: no more
+  reminders, and the neighbor no longer sees the plans.
 
 ## 0.61.0 — 2026-12-02
 

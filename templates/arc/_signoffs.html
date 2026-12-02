@@ -1,12 +1,13 @@
 {% load portal %}
 <section class="card" id="signoffs"><div class="card-head"><h2>Neighbor acknowledgements</h2>
-  <div class="small">{{ signoff.counts.approved }} no objection · {{ signoff.counts.objected }} object · {{ signoff.counts.pending }} waiting{% if signoff.counts.no_response %} · {{ signoff.counts.no_response }} no response{% endif %}</div></div>
+  <div class="small">{{ signoff.counts.approved }} no objection · {{ signoff.counts.objected }} object{% if signoff.counts.acknowledged %} · <span data-testid="paper-acknowledged">{{ signoff.counts.acknowledged }} acknowledged on paper</span>{% endif %} · {{ signoff.counts.pending }} waiting{% if signoff.counts.no_response %} · {{ signoff.counts.no_response }} no response{% endif %}</div></div>
   {% if obj.state == "neighbors" and signoff.deadline %}<p class="small" data-testid="signoff-deadline">Neighbors are asked to respond by <strong>{{ signoff.deadline|date:"F j, Y" }}</strong>; those who have not answered are reminded before then.</p>{% endif %}
   {% if signoff.late %}<div class="alert warning" data-testid="late-answers">{% icon "alert" %}<span>{{ signoff.late }} neighbor{{ signoff.late|pluralize }} answered after the deadline: read {{ signoff.late|pluralize:"it,them" }} below before deciding.</span></div>{% endif %}
   <p class="small muted">{% if obj.state == "draft" %}Your neighbors are asked to review and acknowledge the project before the committee reviews it. They can comment, or object. {% elif obj.state == "neighbors" %}Waiting for acknowledgements. The request goes to the committee automatically when the last one is in. {% endif %}Neighbors' views inform the committee; they do not decide the request.</p>
   {% if signoff.rows %}<ul class="list">{% for s in signoff.rows %}<li>
     <div class="grow"><div class="title">{{ s.label }}{% if s.locked %} <span class="small muted">· neighbor</span>{% endif %}</div>
       <div class="small muted">{% with last=s.last_response %}{% if last %}{% if s.late_answer %}<strong>Late answer</strong> · {% endif %}{{ last.get_position_display }} · <span data-testid="signed-as">{{ last.signer_name }}, {{ last.signing_as_display }}</span> · {{ last.get_channel_display|lower }}{% if last.comment %} · “{{ last.comment|truncatechars:120 }}”{% endif %}{% elif s.lapse_record %}{{ s.lapse_record.words }} (neither for nor against){% else %}Waiting{% if s.sent_at %} · asked {{ s.sent_at|date:"M j" }}{% if s.reminder_count %} · reminded {{ s.reminder_count }} time{{ s.reminder_count|pluralize }}{% endif %}{% else %} · not asked yet{% endif %}{% endif %}{% endwith %}</div>
+      {% if s.objection_marked %}<p class="small" data-testid="objection-marked-recorded">{% icon "alert" %} The signed form had an older “I object” box marked. It is recorded only as acknowledged on paper: the neighbor can object in the owners' portal or to the board.</p>{% endif %}
       {% if s.earlier_answers %}<ul class="small muted" data-testid="earlier-answers">{% for a in s.earlier_answers %}<li>{{ a.signed_on|date:"M j, Y" }} · {{ a.get_position_display }} · {{ a.signer_name }}, {{ a.signing_as_display }}</li>{% endfor %}</ul>{% endif %}</div>
     {% status s.state s.get_state_display %}
     {% if signoff_can_arrange and s.state == "pending" %}{% if not s.locked or signoff_board %}<form method="post" action="{% url 'arc_signoff_action' obj.pk 'withdraw' %}"{% if s.locked %} data-confirm="Remove this neighbor from the list? Only the board can do this."{% endif %}>{% csrf_token %}<input type="hidden" name="signoff" value="{{ s.pk }}"><button type="submit" class="secondary small">Remove</button></form>{% endif %}{% endif %}
@@ -43,12 +44,12 @@
       <ul class="list">{% for p in signoff_proposals %}<li><div class="grow">
         <form method="post" action="{% url 'arc_signoff_action' obj.pk 'confirm' %}" class="inline-form">{% csrf_token %}<input type="hidden" name="proposal" value="{{ p.pk }}">
           <select name="signoff" aria-label="Neighbor">{% for s in signoff.rows %}<option value="{{ s.pk }}"{% if s.pk == p.signoff_id %} selected{% endif %}>{{ s.label }}</option>{% endfor %}</select>
-          <span class="small">Acknowledged</span>
+          <span class="small">Acknowledged on paper</span>
           <input type="text" name="signer_name" value="{{ p.signer_name }}" aria-label="Name" maxlength="200">
           <span class="small muted">{{ p.confidence }}% sure</span>
           <button type="submit" class="small">Confirm</button></form>
         <form method="post" action="{% url 'arc_signoff_action' obj.pk 'reject' %}">{% csrf_token %}<input type="hidden" name="proposal" value="{{ p.pk }}"><button type="submit" class="secondary small">Discard</button></form>
-        {% if p.position == "objected" %}<p class="small" data-testid="objection-marked">This older form has an objection marked. A paper form records only that the neighbor was told: ask them to object in the owners' portal or to contact the board.</p>{% endif %}
+        {% if p.position == "objected" %}<p class="small" data-testid="objection-marked">This older form has an objection marked. Confirming records only that the neighbor was told (never “no objection”), and the mark stays shown to the committee: ask them to object in the owners' portal or to contact the board.</p>{% endif %}
       </div></li>{% endfor %}</ul>{% endif %}
     {% if signoff.counts.pending or signoff.counts.no_response %}<details class="panel"><summary>Enter a paper acknowledgement by hand</summary><div class="panel-body">
       <form method="post" action="{% url 'arc_signoff_action' obj.pk 'paper' %}" class="form-grid">{% csrf_token %}

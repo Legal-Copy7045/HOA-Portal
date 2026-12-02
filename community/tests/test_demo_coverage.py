@@ -60,7 +60,7 @@ STATES = [
             "withdrawn",
         },
     ),
-    ("arc.SignoffRequest", "state", {"pending", "approved"}),
+    ("arc.SignoffRequest", "state", {"pending", "acknowledged"}),
     (
         "compliance.Violation",
         "state",

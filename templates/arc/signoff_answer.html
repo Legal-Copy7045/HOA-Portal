@@ -12,8 +12,9 @@
   <section class="card"><h2>Plans and photos</h2>
     {% if files %}<ul class="list files">{% for f in files %}{% url 'signoff_file' signoff.pk f.pk as file_url %}<li>{% if f.thumbnail %}<a href="{{ file_url }}" class="thumb"><img src="{{ file_url }}?view=thumb" alt="" loading="lazy" width="56" height="56"></a>{% else %}{% icon "file" %}{% endif %}<a class="grow" href="{{ file_url }}">{{ f.original_filename }}</a></li>{% endfor %}</ul>{% else %}<p class="muted small">No files attached.</p>{% endif %}
   </section>
-  {% if signoff.state == "pending" and can_answer %}
+  {% if can_answer %}
     <section class="card" id="answer"><h2>Your acknowledgement</h2>
+      {% if signoff.state == "acknowledged" %}<p class="small" data-testid="paper-on-record">A signed paper form for your home is on record: it shows only that you were told about the project. You can still say here whether you object.</p>{% endif %}
       {% if error %}<div class="alert danger" role="alert">{% icon "alert" %}<span>{{ error }} Nothing has been sent yet.</span></div>{% endif %}
       <form method="post">{% csrf_token %}
         <fieldset class="choices"><legend class="field-label">Your answer<span class="required-mark" aria-hidden="true">*</span></legend>
