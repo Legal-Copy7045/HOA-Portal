@@ -157,3 +157,20 @@ def address(number: int, streets: tuple[str, str]) -> str:
     if number <= 22:
         return f"{100 + (number - 1) * 2} {streets[0]}"
     return f"{151 + (number - 23) * 2} {streets[1]}"
+
+
+def set_plan_neighbors(lots: dict, *, actor) -> None:
+    """Next-door homes from the (fictional) development plan: each home's left
+    and right neighbors are the houses two numbers down and up on the same
+    road (120 has 118 and 122), so lot n-1 and n+1 within one road (see
+    ``address``); the ends of each road have only the one."""
+    from arc import signoffs
+
+    for number, lot in lots.items():
+        same_road = range(1, 23) if number <= 22 else range(23, 45)
+        signoffs.set_neighbors(
+            lot,
+            left=lots.get(number - 1) if number - 1 in same_road else None,
+            right=lots.get(number + 1) if number + 1 in same_road else None,
+            actor=actor,
+        )
