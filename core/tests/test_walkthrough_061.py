@@ -182,6 +182,7 @@ def test_templates_gate_every_sysadmin_only_link():
     base = Path(dj_settings.BASE_DIR) / "templates"
     gated = {
         "templates/core/server_tasks.html": ("testers", "testers.manage"),
+        "templates/community/person_detail.html": ("testers", "testers.manage"),
         "templates/core/test_copy.html": ("keys_connections", "system.manage_keys"),
         "templates/community/setup/step.html": ("testers", "testers.manage"),
         "templates/core/keys_change.html": ("system_status", "system.view_status"),

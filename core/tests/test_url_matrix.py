@@ -437,6 +437,8 @@ PROTECTED = {
     "person_email_bounce_clear": ("POST", "person"),
     # Owner 2026-12-02: the board records a person's mailing address for post.
     "person_mailing_address": ("POST", "person"),
+    # Add as tester (D163 addendum): board, test systems only (404 elsewhere).
+    "person_add_tester": ("POST", "person"),
     "bounce_paper_done": ("POST", "lot"),
     # D140: another resident's review cannot be changed or withdrawn; the board's
     # pages (moderation, deciding, merging, trades, details) are not for owners.

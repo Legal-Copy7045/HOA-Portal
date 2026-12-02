@@ -323,6 +323,10 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     # Testers (D163, test systems only): the only people a test
     # system's email, push and texts reach. A sysadmin keeps the list.
     "testers.manage": frozenset({SYSADMIN}),
+    # A board member adds someone from People with "Add as tester" on their
+    # page (D163 addendum, owner 2026-12-02): the board already reads their
+    # contact details; the sysadmin's role still opens no owner data.
+    "testers.add_person": frozenset({BOARD}),
     # --- Disbursements (D52, optional feature "disbursements") ---
     # The manager prepares (proposes, prints, records check numbers and
     # clearing); approving, declining and voiding a check are board decisions.

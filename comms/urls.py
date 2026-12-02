@@ -6,6 +6,12 @@ urlpatterns = [
     # Testers (D163): test systems only (404 elsewhere), sysadmins with a
     # fresh second factor. Under /ops/, so refused while demo-switched.
     path("ops/tasks/testers/", testmail_views.testers_page, name="testers"),
+    # Add as tester from a person's page (D163 addendum): board, test systems only.
+    path(
+        "board/people/<int:pk>/tester/",
+        testmail_views.person_add_tester,
+        name="person_add_tester",
+    ),
     # Paper mail (D55): board and manager only.
     path("paper-mail/", papermail_views.paper_mail, name="paper_mail"),
     path("paper-mail/new/", papermail_views.paper_mail_new, name="paper_mail_new"),

@@ -454,8 +454,23 @@ def person_detail(request, pk):
             "contact": _person_contact(user, person),
             "bouncing": _bouncing(person),
             "mailing_form": _board_mailing_form(person),
+            "tester": _tester_card(user, person),
         },
     )
+
+
+def _tester_card(user, person) -> dict | None:
+    """Add as tester (D163 addendum, owner 2026-12-02): test systems only,
+    for a board member; whether they are on the list (the template links
+    Testers only for whoever may open it)."""
+    from comms import testmail
+
+    if not testmail.active() or not policy.can(user, "testers.add_person"):
+        return None
+    return {
+        "on_list": testmail.tester_for(person) is not None,
+        "has_email": bool(testmail.person_address(person)),
+    }
 
 
 def _board_mailing_form(person, data=None):
