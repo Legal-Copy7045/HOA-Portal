@@ -1991,6 +1991,18 @@ def _manager_reverses_dues(ctx):
 # =============================================================================================
 
 
+def app_password() -> str:
+    """The runtime role's password: the test suite's variable, else the one the
+    roles were made with (the simulation workflow sets only HOA_APP_DB_PASSWORD;
+    0.62.0's run skipped 44 database-level attempts on that), else the local
+    default."""
+    return (
+        os.environ.get("DB_APP_PASSWORD_FOR_TESTS")
+        or os.environ.get("HOA_APP_DB_PASSWORD")
+        or "hoa_app"
+    )
+
+
 @contextlib.contextmanager
 def app_connection():
     """A connection as the runtime role to the simulation's database; every
@@ -2009,7 +2021,7 @@ def app_connection():
             port=params.get("PORT") or 5432,
             dbname=params["NAME"],
             user=role,
-            password=os.environ.get("DB_APP_PASSWORD_FOR_TESTS", "hoa_app"),
+            password=app_password(),
             connect_timeout=10,
         )
     except psycopg.OperationalError as exc:

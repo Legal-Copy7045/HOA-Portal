@@ -828,3 +828,18 @@ def test_the_reserve_transfer_pack_codes_both_sides_beside_a_check_of_its_amount
     pack._code_transfer(sc, st)()
     assert len(st.notes["transfer_lines"]) == 2
     assert pack._transfer_ok(st.notes) == []
+
+
+def test_db_level_attempts_sign_in_with_the_workflows_runtime_password(monkeypatch):
+    """0.62.0 on the self-hosted runner: the simulation workflow sets only
+    HOA_APP_DB_PASSWORD, so 44 database-level attempts were skipped."""
+    from regression.simulation.scenario import adversarial
+
+    monkeypatch.delenv("DB_APP_PASSWORD_FOR_TESTS", raising=False)
+    monkeypatch.setenv("HOA_APP_DB_PASSWORD", "ci-app")
+    assert adversarial.app_password() == "ci-app"
+    monkeypatch.setenv("DB_APP_PASSWORD_FOR_TESTS", "other")
+    assert adversarial.app_password() == "other"
+    monkeypatch.delenv("DB_APP_PASSWORD_FOR_TESTS")
+    monkeypatch.delenv("HOA_APP_DB_PASSWORD")
+    assert adversarial.app_password() == "hoa_app"
