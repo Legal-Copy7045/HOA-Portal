@@ -1926,3 +1926,47 @@ details.rollout-recipients { margin-top: .75rem; }
   .activity-feed .activity-kind { flex: none; }
 }
 /* ===== end of plain-language dashboards ===== */
+/* ---------- Finance words explained (owner 2026-12-02, D-TERMS) ----------
+   {% explain %} (core/templatetags/portal.py): a dotted word and its popover.
+   The popover is in the page for screen readers and hidden like .sr-only until
+   hover (pointer devices), keyboard focus or a tap (.is-open, static/js/app.js);
+   with scripts, app.js places it on screen (position fixed, .explain-js).
+   The toggle "Explain finance words" sits at the bottom of the page. */
+.explain { position: relative; display: inline; }
+.explain-term { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; min-height: 0; cursor: help; font-weight: 600; text-decoration: underline dotted var(--green-700) 2px; text-underline-offset: 4px; border-radius: 4px; box-shadow: none; display: inline; line-height: inherit; text-align: inherit; }
+.explain-term:hover, .explain-term:focus-visible, .explain.is-open .explain-term { color: var(--green-900); background: var(--green-100); }
+.explain-term:focus-visible { outline: 3px solid var(--green-600); outline-offset: 1px; }
+.explain-pop { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.explain-name, .explain-def, .explain-here { display: block; }
+.explain.is-open .explain-pop,
+.explain:not(.is-dismissed) .explain-term:focus-visible + .explain-pop {
+  clip: auto; width: min(340px, calc(100vw - 32px)); height: auto; margin: 0; overflow: visible; white-space: normal;
+  z-index: 60; top: calc(100% + 8px); left: -12px; background: var(--green-900); color: #fff; border-radius: var(--radius);
+  padding: .8rem 1rem; box-shadow: 0 10px 30px rgba(20, 30, 25, .25); font-size: .94rem; line-height: 1.5; font-weight: 400; text-align: left;
+}
+@media (hover: hover) {
+  .explain:not(.is-dismissed):hover .explain-pop {
+    clip: auto; width: min(340px, calc(100vw - 32px)); height: auto; margin: 0; overflow: visible; white-space: normal;
+    z-index: 60; top: calc(100% + 8px); left: -12px; background: var(--green-900); color: #fff; border-radius: var(--radius);
+    padding: .8rem 1rem; box-shadow: 0 10px 30px rgba(20, 30, 25, .25); font-size: .94rem; line-height: 1.5; font-weight: 400; text-align: left;
+  }
+}
+.explain-js .explain .explain-pop { position: fixed; }
+.explain-name { font-size: 1.02rem; margin-bottom: .2rem; }
+.explain-here { color: #cfe3d8; margin-top: .3rem; }
+.page-purpose { color: var(--ink-2); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: .7rem 1rem; margin: 0 0 1rem; }
+.page-purpose > strong:first-child { color: var(--ink); }
+.explain-toggle { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; border-top: 1px solid var(--line); margin-top: 2rem; padding-top: 1rem; }
+.explain-toggle-card { border-top: 0; margin-top: .5rem; padding-top: 0; }
+.explain-switch { display: inline-flex; align-items: center; gap: .65rem; min-height: 44px; background: none; border: 0; padding: 0; color: var(--ink); font: inherit; cursor: pointer; box-shadow: none; }
+.explain-switch:hover { background: none; color: var(--green-900); }
+.explain-switch-track { position: relative; flex: none; width: 42px; height: 24px; border-radius: 12px; background: var(--faint); transition: background .15s; }
+.explain-switch-track::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: left .15s; }
+.explain-switch[aria-checked="true"] .explain-switch-track { background: var(--green-700); }
+.explain-switch[aria-checked="true"] .explain-switch-track::after { left: 21px; }
+.explain-toggle-note { color: var(--ink-2); font-size: .94rem; }
+@media (prefers-color-scheme: dark) {
+  .explain-term:hover, .explain-term:focus-visible, .explain.is-open .explain-term { color: inherit; background: rgba(255, 255, 255, .12); }
+}
+@media (prefers-reduced-motion: reduce) { .explain-switch-track, .explain-switch-track::after { transition: none; } }
+/* ---------- end Finance words explained ---------- */

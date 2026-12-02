@@ -4,7 +4,7 @@
 {% block content %}
   {% include "ledger/finance_nav.html" %}
   <div class="crumbs"><a href="{% url 'invoices' %}">Invoices</a> / What the association owes</div>
-  <div class="page-head"><div><h1>What the association owes</h1>
+  <div class="page-head"><div><h1>What the association owes</h1><p class="page-purpose"><strong>What this page is for:</strong> the bills the association has not paid yet ({% explain "payables" "payables" %}), sorted by how late they are ({% explain "aging" "aging" %}).</p>
     <p class="subtitle">Vendor invoices not yet paid on {{ as_of|short_date }}, by how long past their due date (the invoice date when no due date was entered). Approved invoices are what the association owes; invoices still waiting for approval are listed apart and not added in.</p></div>
     <div class="actions"><a class="btn secondary" href="{% url 'report_run' 'ap_aging' %}?as_of={{ as_of|date:'Y-m-d' }}">{% icon "download" %} Report (CSV or PDF)</a></div>
   </div>

@@ -673,3 +673,82 @@ def voting_label(user):
     from core import nav_labels
 
     return nav_labels.voting_label(user)
+
+
+# --- Finance words explained (owner 2026-12-02, D-TERMS) -----------------------------------
+# {% explain "payables" %} / {% explain "payables" "Payables" here="2 bills waiting" %}: the
+# word with a dotted underline and a popover (ledger/finance_words.py). The definition is in
+# the page for screen readers (aria-describedby) and shown on hover, focus or tap
+# (static/js/app.js, CSS in site.css's "Finance words" block). Off for this login, or a second
+# use of the same word on one page: the plain word. Not to be confused with {% term %} (D42).
+EXPLAIN_SEEN = "_explain_terms_seen"
+
+
+def explain_on(request) -> bool:
+    """Explanations are drawn for this request: a signed-in person who has not
+    turned them off. No request (emails, PDFs): never."""
+    user = getattr(request, "user", None)
+    if user is None or not user.is_authenticated:
+        return False
+    return bool(getattr(user, "explain_finance_terms", True))
+
+
+@register.simple_tag(takes_context=True)
+def explain(context, key: str, text: str = "", here: str = ""):
+    from django.utils.html import format_html
+
+    from ledger import finance_words
+
+    word = finance_words.get(str(key))
+    if word is None:
+        raise template.TemplateSyntaxError(f"explain: no finance word {key!r}")
+    shown = str(text) if text else word.term
+    request = context.get("request")
+    if request is None:
+        return shown  # escaped by the autoescaping of simple tags
+    seen = getattr(request, EXPLAIN_SEEN, None)
+    if seen is None:
+        seen = {}
+        setattr(request, EXPLAIN_SEEN, seen)
+    if not explain_on(request) or key in seen:
+        seen.setdefault(key, 0)
+        return shown
+    seen[key] = len(seen) + 1
+    pop_id = f"xp-{key.replace('_', '-')}-{seen[key]}"
+    here_html = format_html('<span class="explain-here">Here: {}</span>', str(here)) if here else ""
+    return format_html(
+        '<span class="explain" data-explain>'
+        '<button type="button" class="explain-term" aria-describedby="{}" aria-expanded="false"'
+        ' aria-controls="{}">{}</button>'
+        '<span class="explain-pop" id="{}" role="tooltip">'
+        '<strong class="explain-name">{}</strong> <span class="explain-def">{}</span>{}'
+        "</span></span>",
+        pop_id,
+        pop_id,
+        shown,
+        pop_id,
+        word.term,
+        finance_words.definition(word),
+        here_html,
+    )
+
+
+@register.inclusion_tag("partials/explain_toggle.html", takes_context=True)
+def explain_toggle(context, always: bool = False):
+    """ "Explain finance words" on or off: at the bottom of any page that drew a
+    finance word (base.html, after the page's content), and always on My
+    profile. Not in a preview as another person (read-only there)."""
+    request = context.get("request")
+    show = bool(
+        request is not None
+        and request.user.is_authenticated
+        and not getattr(request, "owner_preview", None)
+        and (always or getattr(request, EXPLAIN_SEEN, None))
+    )
+    return {
+        "show": show,
+        "on": explain_on(request) if request is not None else False,
+        "next": request.get_full_path() if request is not None else "/",
+        "csrf_token": context.get("csrf_token"),
+        "always": always,
+    }

@@ -5,7 +5,7 @@
   {% include "ledger/finance_nav.html" %}
   <div class="crumbs"><a href="{% url 'ledger_home' %}">Owner accounts</a> / {{ lot.label }}</div>
   <div class="page-head">
-    <div>{% home_title lot prefix="Account:" %}<div class="meta"><span>Home account</span>{% if user|can:"lot.view_all" %}<a href="{% url 'lot_detail' lot.pk %}" data-testid="to-home-page">{% icon "home" %}The home and its owners</a>{% endif %}{% if open_case %}<span>{% icon "alert" %}Collection case #{{ open_case.pk }} open</span>{% endif %}</div></div>
+    <div>{% home_title lot prefix="Account:" %}<p class="page-purpose"><strong>What this page is for:</strong> one home's account: every charge and payment, what it owes now, any {% explain "credit_balance" "credit balance" %}, and how late an unpaid charge is ({% explain "aging" "aging" %}).</p><div class="meta"><span>Home account</span>{% if user|can:"lot.view_all" %}<a href="{% url 'lot_detail' lot.pk %}" data-testid="to-home-page">{% icon "home" %}The home and its owners</a>{% endif %}{% if open_case %}<span>{% icon "alert" %}Collection case #{{ open_case.pk }} open</span>{% endif %}</div></div>
     <div class="actions">
       <a class="btn secondary" href="{% url 'lot_statement_pdf' lot.pk 'statement' %}">{% icon "download" %} Statement</a>
       {% if user|can:"chargeback.propose" and not own_matter %}<a class="btn secondary" href="{% url 'lot_chargeback' lot.pk %}" data-testid="charge-back">{% icon "receipt" %} Charge back a cost</a>{% endif %}

@@ -1,0 +1,10 @@
+# Finance words explained on hover, focus or tap, with an on/off choice per login (owner 2026-12-02, D-TERMS).
+- feature: "Finance words: one registry of plain definitions (short, none using another finance word, the board's word for the monthly charge)"
+  since: "0.63"
+  match: ["^unit:ledger/tests/test_finance_words.py::test_(the_registry|every_definition|a_definition|the_check_finds)"]
+- feature: "Finance pages say what they are for and explain each finance word where it first appears ({% explain %}, accessible popover, no inline script)"
+  since: "0.63"
+  match: ["^unit:ledger/tests/test_finance_words.py::test_(finance_pages|explained_word|second_use|off_renders|no_request|here_text|an_unknown|owner_sees|finance_page_keeps)", "^manual:finance words explained on hover and tap"]
+- feature: "Explain finance words: on by default, kept per login on every device, from a finance page or My profile; signed in, CSRF, safe return address"
+  since: "0.63"
+  match: ["^unit:ledger/tests/test_finance_words.py::test_(explanations_are_on|the_toggle|anonymous_cannot|my_profile_has|a_page_without)", "^unit:core/tests/test_url_matrix.py::test_every_named_url_is_classified"]

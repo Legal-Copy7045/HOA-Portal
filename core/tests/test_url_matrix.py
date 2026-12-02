@@ -128,6 +128,10 @@ OWN_ACCOUNT = {
     # (core.fresh_resume): only this login's own, in this session; any other
     # id goes to the dashboard (core/tests/test_fresh_resume.py).
     "fresh_resume",
+    # "Explain finance words" on or off (owner 2026-12-02, D-TERMS): the
+    # signed-in login's own display choice, POST only, no id in the URL
+    # (ledger/tests/test_finance_words.py).
+    "explain_terms",
 }
 # Text from board-only or other-lot fixtures that must never reach owner A.
 BOARD_ONLY_MARKERS = (

@@ -5,7 +5,7 @@
   <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "finance_overview" %}Disbursements</nav>
   {% include "ledger/finance_nav.html" %}
   <div class="page-head">
-    <div><h1>Disbursements</h1>
+    <div><h1>Disbursements</h1><p class="page-purpose"><strong>What this page is for:</strong> paying money back to owners: each {% explain "disbursement" "disbursement" %} (a refund of a {% explain "credit_balance" "credit balance" %} or a share of a surplus) is proposed, approved by other board members, then paid.</p>
       <p class="subtitle">Money the association pays back to owners: a surplus distribution to every home, or a refund of an account's credit (usually a former owner's, after a sale). Paid by statement credit or by check, after a board member other than the one who proposed it approves.</p></div>
     <div class="actions">
       {% if can_propose %}<a class="btn" href="{% url 'disbursement_new' %}?kind=surplus">{% icon "plus" %} Propose a surplus distribution</a>{% endif %}
@@ -13,7 +13,7 @@
     </div>
   </div>
 
-  {% if surplus %}<div class="alert info" data-testid="reserve-surplus">{% icon "info" %}<span><strong>Reserves are {{ surplus.above_cents|cents }} above target.</strong> The reserve balance of {{ surplus.balance_cents|cents }}{% if surplus.balance_as_of %} (as of {{ surplus.balance_as_of|short_date }}){% endif %} is above its target of {{ surplus.target_cents|cents }}: the larger of the fully funded balance in the reserve plan adopted {{ surplus.adopted_on|short_date }} ({{ surplus.plan_target_cents|cents }}) and the board's minimum reserve ({{ surplus.minimum_cents|cents }}). The board may consider a surplus distribution; counsel should confirm the Declaration lets reserve funds be treated as surplus.</span></div>{% endif %}
+  {% if surplus %}<div class="alert info" data-testid="reserve-surplus">{% icon "info" %}<span><strong>Reserves are {{ surplus.above_cents|cents }} above target.</strong> The reserve balance of {{ surplus.balance_cents|cents }}{% if surplus.balance_as_of %} (as of {{ surplus.balance_as_of|short_date }}){% endif %} is above its target of {{ surplus.target_cents|cents }}: the larger of the fully funded balance in the reserve plan adopted {{ surplus.adopted_on|short_date }} ({{ surplus.plan_target_cents|cents }}) and the board's minimum reserve ({{ surplus.minimum_cents|cents }}). The board may consider a surplus distribution; counsel should confirm the Declaration lets reserve {% explain "fund" "funds" %} be treated as surplus.</span></div>{% endif %}
 
   {% if credits %}<section class="card"><h2>Credit owed to former owners</h2>
     <p class="small muted">Accounts closed by a sale that still hold a credit. A refund is paid by check to the former owner's forwarding address.</p>

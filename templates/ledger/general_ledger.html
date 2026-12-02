@@ -3,7 +3,7 @@
 {% block title %}General ledger · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "finance_overview" %}<a href="{% url 'accounting' %}">Accounting</a> / General ledger</nav>
-  <div class="page-head"><div><h1>General ledger</h1><p class="subtitle">Every posting of the books by account and date, with each account's running balance, from the same journal as the financial statements. Read-only.</p></div>
+  <div class="page-head"><div><h1>General ledger</h1><p class="page-purpose"><strong>What this page is for:</strong> looking up any amount in the books. The {% explain "general_ledger" "general ledger" %} lists every posting by account and date, in every {% explain "fund" "fund" %}, with a running balance.</p><p class="subtitle">Every posting of the books by account and date, with each account's running balance, from the same journal as the financial statements. Read-only.</p></div>
     <div class="actions"><a class="btn secondary" href="{{ csv_url }}?{{ query }}">{% icon "download" %} CSV</a><a class="btn secondary" href="{% url 'chart_of_accounts' %}">Chart of accounts</a></div></div>
   <form method="get" class="inline-form" data-testid="gl-filters">
     <div><label for="ga">Account</label><select id="ga" name="account"><option value="">All accounts</option>{% for a, d, pad in accounts %}<option value="{{ a.pk }}"{% if account and account.pk == a.pk %} selected{% endif %}>{{ pad }}{{ a.label }}{% if not a.active %} (retired){% endif %}</option>{% endfor %}</select></div>

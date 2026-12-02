@@ -12,7 +12,7 @@ from core.decisions_views import decisions_page
 from core.followups import set_follow_up
 from core.incident_views import incident_detail, incident_list
 from core.keys_views import keys_bank_connections, keys_change, keys_connections, keys_service
-from core.mode_views import dismiss_notice, set_mode
+from core.mode_views import dismiss_notice, explain_terms, set_mode
 from core.my_items_views import my_items_page
 from core.role_map_views import role_map_page, who_can_do_what
 from core.search_views import search_page
@@ -129,6 +129,8 @@ urlpatterns = [
         )
     ],
     path("account/profile/", my_profile, name="my_profile"),
+    # "Explain finance words" on or off (owner 2026-12-02, D-TERMS): this login only.
+    path("account/explain-words/", explain_terms, name="explain_terms"),
     # The short link printed on mailed letters (owner 2026-12-02): a redirect
     # to My profile's official notices choice, after sign-in.
     re_path(r"^email/?$", prefer_email, name="prefer_email"),

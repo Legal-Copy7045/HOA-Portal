@@ -2,7 +2,7 @@
 {% load portal %}
 {% block title %}Month and year close · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
-  <div class="page-head"><div><h1>Month and year close</h1>
+  <div class="page-head"><div><h1>Month and year close</h1><p class="page-purpose"><strong>What this page is for:</strong> making each month's books final. A month closes ({% explain "close" "month close" %}) once every bank line is matched and every account is {% explain "reconciled" "reconciled" %}; the {% explain "fiscal_year" "fiscal year" %} closes after its last month.</p>
     <p class="subtitle">Each month closes by itself when every bank line is matched or coded, every account reconciles to the bank and nothing else needs the treasurer{% if not auto_close.0 %} (automatic close is off: a board member presses Close){% endif %}. It starts on day {{ close_day.0|default:3 }} of the next month. Only the exceptions below need you.</p></div>
     {% if can.close %}<div class="actions"><form method="post" action="{% url 'books_action' %}">{% csrf_token %}<input type="hidden" name="action" value="run"><input type="hidden" name="period" value="{{ ev.period }}"><button type="submit" class="secondary">{% icon "check-circle" %} Check now</button></form></div>{% endif %}</div>
 
