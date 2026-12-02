@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-10750
+# highest issued: UNIT-10795
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -10708,3 +10708,16 @@ UNIT-10779: "core/tests/test_url_matrix.py::test_my_requests_lists_only_my_own_h
 UNIT-10780: "core/tests/test_url_matrix.py::test_my_requests_lists_only_my_own_homes_items[requests]"
 UNIT-10781: "core/tests/test_url_matrix.py::test_my_requests_lists_only_my_own_homes_items[arc]"
 UNIT-10782: "core/tests/test_url_matrix.py::test_my_requests_lists_only_my_own_homes_items[violations]"
+UNIT-10783: "arc/tests/test_signoff_form_layout.py::test_the_form_has_no_objection_option_and_tells_neighbors_where_to_object"
+UNIT-10784: "arc/tests/test_signoff_form_layout.py::test_the_fields_are_a_label_and_value_table"
+UNIT-10785: "arc/tests/test_signoff_form_layout.py::test_nothing_is_drawn_outside_the_margins"
+UNIT-10786: "arc/tests/test_signoff_form_layout.py::test_sections_are_kept_together"
+UNIT-10787: "arc/tests/test_signoff_form_layout.py::test_a_long_scope_flows_with_its_heading"
+UNIT-10788: "arc/tests/test_signoff_form_layout.py::test_the_board_can_not_record_an_objection_from_paper"
+UNIT-10789: "arc/tests/test_signoff_form_layout.py::test_the_paper_form_in_the_portal_records_an_acknowledgement"
+UNIT-10790: "arc/tests/test_signoff_form_layout.py::test_an_objection_marked_on_an_older_form_is_flagged_not_recorded"
+UNIT-10791: "arc/tests/test_signoff_form_layout.py::test_the_reader_asks_for_signatures_not_positions"
+UNIT-10792: "arc/tests/test_signoff_form_layout.py::test_a_form_without_neighbors_has_blank_blocks_and_no_objection"
+UNIT-10793: "core/tests/test_timeline_layout.py::test_no_narrow_grid_column_for_history_rows"
+UNIT-10794: "core/tests/test_timeline_layout.py::test_title_takes_the_width_and_the_date_follows"
+UNIT-10795: "core/tests/test_timeline_layout.py::test_both_history_templates_use_what_and_when"

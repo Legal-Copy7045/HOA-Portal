@@ -1,0 +1,14 @@
+# History rows and the printed alteration request form (owner 2026-12-02, "this layout needs to be
+# fixed"). `match` runs over "<stage>:<check>".
+- feature: "History rows (whole history of a request, a request's History card): the title on one line across the card with the date and actor after it (beneath it on a phone or narrow card), a long file name breaks only where it runs out of room; the source label and the legal panel's dates no longer hidden on phones; the collection case's stacked rows unchanged"
+  since: "0.62"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_timeline_layout\\.py::"]
+- feature: "ARC printed alteration request form: letterhead and footer, the fields as a label and answer table, tick boxes in columns that never split an option, answers in a readable size, sections kept together (item 8 with the first neighbor, conditions with their heading), every line inside the margins; neighbors sign to show they have been told, with no objection boxes and a note to object in the owners' portal or to the board"
+  since: "0.62"
+  docs: docs/claude/governance.md
+  match: ["^unit:arc/tests/test_signoff_form_layout\\.py::test_(the_form_has|the_fields|nothing_is_drawn|sections_are_kept|a_long_scope|a_form_without)"]
+- feature: "ARC paper acknowledgements record only an acknowledgement: the board's paper entry has no response choice, a paper or automatically read answer can not be an objection, the reader asks for signatures (not positions) and an objection marked on an older form is flagged for a person and never confirmed automatically; portal answers keep both choices"
+  since: "0.62"
+  docs: docs/claude/governance.md
+  match: ["^unit:arc/tests/test_signoff_form_layout\\.py::test_(the_board_can_not|the_paper_form_in|an_objection_marked|the_reader_asks)", "^unit:arc/tests/test_signoffs\\.py::test_(reading_proposes|automatic_confirming|staff_enter_a_paper)"]
