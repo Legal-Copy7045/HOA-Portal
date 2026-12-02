@@ -156,7 +156,10 @@ write_credentials_public_key() {
     || { echo "Could not make the public key from CREDENTIALS_KEK." >&2; return 1; }
   pub="$(printf '%s\n' "$out" | sed -n 's/^CREDENTIALS_PUBLIC_KEY=\([A-Za-z0-9_-]\{43\}\)$/\1/p' | head -1)"
   kid="$(printf '%s\n' "$out" | sed -n 's/^CREDENTIALS_KEK_ID=\([0-9a-f]\{16\}\)$/\1/p' | head -1)"
-  [ -n "$pub" ] && [ -n "$kid" ] || { echo "The public key had an unexpected shape." >&2; return 1; }
+  if [ -z "$pub" ] || [ -z "$kid" ]; then
+    echo "The public key had an unexpected shape." >&2
+    return 1
+  fi
   env_update "$file" CREDENTIALS_PUBLIC_KEY "$pub" CREDENTIALS_KEK_ID "$kid"
 }
 

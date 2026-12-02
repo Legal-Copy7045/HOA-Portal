@@ -33,7 +33,7 @@ LETTERHEAD_MODULES = (
     "ledger/books/package.py",
     "compliance/services.py",
     "arc/services.py",
-    "arc/signoffs.py",
+    "arc/form_pdf.py",
     "payments/receipts.py",
     "governance/packets.py",
     "governance/agenda.py",

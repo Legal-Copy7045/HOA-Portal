@@ -783,7 +783,7 @@ def signoff_form_pdf(req: ArcRequest) -> bytes:
             {"heading": f"{side} neighbor: name and address", "recorded": [], "reference": ""}
             for side in ("Left", "Right")
         ]
-    return form_pdf.render(
+    return form_pdf.draw_form(
         {
             "legal_name": profile.legal_name,
             "reference": f"ARC-{req.pk}",

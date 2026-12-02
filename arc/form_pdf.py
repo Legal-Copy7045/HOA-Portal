@@ -248,7 +248,7 @@ def recorded_line(response) -> str:
     )
 
 
-def render(data: dict) -> bytes:
+def draw_form(data: dict) -> bytes:
     """``data``: what ``arc.signoffs.signoff_form_pdf`` gathers."""
     (_style, block), *_rest = pdf.letterhead(data["legal_name"])
     ref = data["reference"]

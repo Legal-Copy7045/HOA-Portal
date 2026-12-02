@@ -41,7 +41,7 @@ HOUSE_STYLE = {
     "ledger/books/tax.py": "1099 recipient copies and the 1120-H worksheet",
     "comms/papermail.py": "Paper mail letters (placed: letterhead, window, footer)",
     # Documents: letterhead and footer.
-    "arc/signoffs.py": "alteration request form",
+    "arc/form_pdf.py": "alteration request form",
     "core/report_pdf.py": "report PDFs (cover letterhead, own page header and footer, D122)",
     "documents/esign.py": "certificate of completion (signing footer of its own)",
     "governance/agenda.py": "agenda and minutes",

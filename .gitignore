@@ -17,3 +17,5 @@ regression/out/
 
 # Temporary working copies used by parallel builders
 .claude/worktrees/
+# Downloaded tool wheels never belong in the repository.
+*.whl
