@@ -1507,22 +1507,14 @@ def _review(request, s, run, states):
     # linking to its step; the sections follow in the order of the steps.
     needs = []
     for sec in sections:
+        why = []
         if sec["state"] != "completed" and not sec["step"].optional:
-            needs.append(
-                {
-                    "url": sec["url"],
-                    "step": sec["title"],
-                    "label": "Step skipped" if sec["state"] == "skipped" else "Step not done yet",
-                }
-            )
-        for line in sec["problems"]:
-            needs.append(
-                {
-                    "url": sec["url"],
-                    "step": sec["title"],
-                    "label": f"{line['label']}: {line['flag']}",
-                }
-            )
+            why.append("skipped" if sec["state"] == "skipped" else "not done yet")
+        if sec["problems"]:
+            n = len(sec["problems"])
+            why.append(f"{n} setting{'s' if n != 1 else ''} to check")
+        if why:
+            needs.append({"url": sec["url"], "step": sec["title"], "label": ", ".join(why)})
     states_ = features.states(request)
     not_in_use = [f.label for f in features.FEATURES if not states_.get(f.key, f.default)]
     return render(

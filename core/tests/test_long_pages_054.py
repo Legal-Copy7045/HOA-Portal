@@ -210,7 +210,7 @@ def test_setup_review_lists_every_step_in_order_after_the_attention_list(rf, w, 
     review = next(s for s in setup.STEPS if s.kind == setup.REVIEW)
     html = setup_views._review(request, review, None, states).content.decode()
     attention = html.split('data-testid="review-attention"', 1)[1].split("</section>", 1)[0]
-    assert "Needs attention (1)" in attention and "Step skipped" in attention
+    assert "Needs attention (1)" in attention and "</a>: skipped" in attention
     assert reverse("setup_step", args=[work[0]]) in attention
     places = [html.index(f'id="review-{k}"') for k in work]
     assert places == sorted(places)
