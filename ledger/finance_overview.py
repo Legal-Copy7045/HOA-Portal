@@ -328,22 +328,6 @@ def _vendor_checks(ctx) -> str:
     return f"{_n(n, 'check')} in the register." if n else "No checks written yet."
 
 
-def _vendors(ctx) -> str:
-    from operations.models import Vendor
-
-    active = Vendor.objects.filter(active=True).count()
-    line = f"{_n(active, 'active vendor')}."
-    try:
-        from operations.onboarding_models import OnboardingRound, RoundStatus
-
-        if features.enabled("vendor_onboarding", ctx.request):
-            waiting = OnboardingRound.objects.filter(status=RoundStatus.SUBMITTED).count()
-            line += f" {waiting} onboarding waiting for review." if waiting else ""
-    except ImportError:  # pragma: no cover - onboarding not installed
-        pass
-    return line
-
-
 def _capital_projects(ctx) -> str:
     from operations.models_options import CapitalProject
 
@@ -560,7 +544,8 @@ CARDS: tuple[Card, ...] = (
         _disbursements,
         ("disbursements",),
     ),
-    Card(WE_OWE, "Vendors", "vendors", "truck", "finance.view", _vendors, ("vendors",)),
+    # Vendors is under Property and vendors, not here too (owner 2026-12-02: one
+    # menu place per page).
     # How the year is going
     Card(YEAR, "Budgets", "budgets", "chart", "finance.view", _budgets, ("budgets",)),
     Card(
