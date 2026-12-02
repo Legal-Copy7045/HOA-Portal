@@ -40,9 +40,12 @@ from django.views.decorators.debug import sensitive_variables
 
 MIN_BITS = 3072
 PREFIX = "v1:"
-# The agent writes its file a moment before the database (publish_agent_key);
-# a mismatch is read once more after this pause before it counts.
+# The agent writes its file a moment before the database (publish_agent_key,
+# through `docker compose exec`, which can take seconds on a busy small VM);
+# a mismatch is read again RECHECK_TRIES times, this pause apart (about 10 s
+# in all), before it counts (BUG-003, 0.63.0 review).
 RECHECK_SECONDS = 2.0
+RECHECK_TRIES = 5
 logger = logging.getLogger(__name__)
 
 MISMATCH = (
@@ -214,7 +217,9 @@ def seal_pinned(secret: str, *, purpose: str) -> str:
     if not data:
         raise SealError("Nothing was typed.")
     key = _matching_key()
-    if key is None and RECHECK_SECONDS:
+    tries = RECHECK_TRIES if RECHECK_SECONDS else 0
+    while key is None and tries > 0:
+        tries -= 1
         time.sleep(RECHECK_SECONDS)  # the agent may be between its file and the database
         key = _matching_key()
     if key is None:

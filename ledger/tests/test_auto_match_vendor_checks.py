@@ -68,7 +68,7 @@ def w():
     def pay(cents, method, reference, on):
         inv = Invoice.objects.create(
             vendor=vendor,
-            number=f"I-{reference or method}-{cents}",
+            number=f"I-{reference or method}-{cents}-{on:%m%d}",
             invoice_date=on,
             amount_cents=cents,
             category=cat,
@@ -148,3 +148,70 @@ def test_a_person_can_still_match_the_check_to_a_line_without_its_number(w):
     assert not matching.carries_reference(line, row["candidates"][0])
     match = matching.confirm(line, kind="payment", object_id=payment.pk, actor=w["board"])
     assert match.confirmed_by_id == w["board"].pk
+
+
+# --- 0.63.0 review: the paying account and the full candidate list (BUG-001, BUG-002) ---
+
+
+def test_a_check_recorded_without_its_number_is_left_for_a_person(w):
+    out, _into = _reserve_transfer(w)
+    payment = w["pay"](AMOUNT, "check", "", datetime.date(2026, 6, 17))
+    cashed = _line(w["op"], datetime.date(2026, 6, 24), -AMOUNT, "CHECK PAID")
+    assert coding.auto_match() == 0
+    assert not active_matches().exists()
+    assert out.pk in {x.pk for x in coding.unhandled_lines()}
+    # A person can still match it.
+    matching.confirm(cashed, kind="payment", object_id=payment.pk, actor=w["board"])
+    assert active_matches().get().object_id == payment.pk
+
+
+def test_an_ach_payment_is_not_taken_for_a_reserve_account_transfer(w):
+    out = _line(w["rs"], datetime.date(2026, 6, 15), -AMOUNT, "ONLINE TRANSFER TO CHECKING SIM")
+    payment = w["pay"](AMOUNT, "ach", "", datetime.date(2026, 6, 16))
+    assert coding.auto_match() == 0
+    assert not active_matches().exists()
+    # Shown to a person, who decides (manual matching is unchanged).
+    row = matching.suggestions([out])[0]
+    assert [c.object_id for c in row["candidates"]] == [payment.pk]
+
+
+def test_an_ach_payment_on_the_paying_account_is_still_matched(w):
+    _line(w["rs"], datetime.date(2026, 6, 15), -AMOUNT, "ONLINE TRANSFER TO CHECKING SIM")
+    payment = w["pay"](AMOUNT, "ach", "", datetime.date(2026, 6, 16))
+    paid = _line(w["op"], datetime.date(2026, 6, 17), -AMOUNT, "ACH DEBIT POND PROS")
+    assert coding.auto_match() == 1
+    match = active_matches().get()
+    assert (match.transaction_id, match.object_id) == (paid.pk, payment.pk)
+
+
+def test_the_paying_account_is_the_primary_operating_account(w):
+    assert matching.paying_connection_ids() == {w["op"].pk}
+
+
+def test_an_item_fitting_two_lines_beyond_the_top_three_is_not_matched(w):
+    # BUG-002: one debit's top three held two numbered checks and the ACH
+    # payment, which also fits the other debit where it was cut as the 4th.
+    cents = 31_500
+    for n, day in (("101", 1), ("102", 2), ("103", 3)):
+        w["pay"](cents, "check", n, datetime.date(2026, 6, day))
+    w["pay"](cents, "ach", "", datetime.date(2026, 6, 4))
+    first = _line(w["op"], datetime.date(2026, 6, 5), -cents, "DEBIT")
+    second = _line(w["op"], datetime.date(2026, 6, 2), -cents, "DEBIT")
+    tops = {r["line"].pk: r["candidates"] for r in matching.suggestions([first, second])}
+    assert len(tops[first.pk]) == len(tops[second.pk]) == 3
+    assert coding.auto_match() == 0
+    assert not active_matches().exists()
+
+
+def test_a_numbered_check_beyond_the_top_three_is_still_matched(w):
+    # BUG-002, the other way: three closer payments of the same amount used
+    # to push the check the line names out of the list.
+    cents = 27_700
+    for day in (8, 9, 10):
+        w["pay"](cents, "ach", "", datetime.date(2026, 6, day))
+    check = w["pay"](cents, "check", "6001", datetime.date(2026, 6, 1))
+    line = _line(w["op"], datetime.date(2026, 6, 10), -cents, "CHECK 6001")
+    assert check.pk not in [c.object_id for c in matching.suggestions([line])[0]["candidates"]]
+    assert coding.auto_match() == 1
+    assert active_matches().get().object_id == check.pk
+    assert active_matches().get().transaction_id == line.pk

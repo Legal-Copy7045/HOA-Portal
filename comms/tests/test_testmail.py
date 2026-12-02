@@ -52,7 +52,11 @@ def test_system(settings):
 
 @pytest.fixture
 def people():
-    alice = make_member(lots=[LotFactory()], email="alice.tester@example.com")
+    # Alice owns a home and reviews ARC requests (a staff role): her clicks'
+    # mail for others comes to her (EXP-001, 0.63.0 review).
+    alice = make_member(
+        lots=[LotFactory()], roles=[Role.ARC_REVIEWER], email="alice.tester@example.com"
+    )
     bob = make_member(board=True, email="bob.tester@example.com")
     owner = make_member(lots=[LotFactory()], email="carol.owner@example.com")
     Tester.objects.create(email="alice.tester@example.com", label="Alice", phone="+16105550101")
@@ -684,3 +688,85 @@ def test_allauth_and_invitation_mail_is_marked_as_sign_in_mail(test_system, peop
 
     testmail.TesterCauseMiddleware(view)(request)
     assert mail.outbox and all(m.to == [FALLBACK] for m in mail.outbox)
+
+
+# --- 0.63.0 review EXP-001: a homeowner tester gets only their own mail ------------------
+
+
+@pytest.fixture
+def homeowner_tester(people):
+    hank = make_member(lots=[LotFactory()], email="hank.home@example.com")
+    Tester.objects.create(email="hank.home@example.com", label="Hank", phone="+16105550103")
+    return hank
+
+
+def test_a_homeowner_testers_click_never_brings_them_the_boards_mail(
+    test_system, people, homeowner_tester
+):
+    request = RequestFactory().post("/x/")
+    request.user = homeowner_tester
+
+    def view(req):
+        send_mail("New ARC request", "Board wording", None, ["bob.tester@example.com"])
+        send_mail("For the manager", "Internal", None, [OUTSIDER])
+        send_mail("Your receipt", "Yours", None, ["hank.home@example.com"])
+        return "ok"
+
+    testmail.TesterCauseMiddleware(view)(request)
+    to = [m.to for m in mail.outbox]
+    # The board member's notice goes to the board member (a tester), the
+    # other to the fallback; only the mail addressed to Hank reaches Hank.
+    assert to == [["bob.tester@example.com"], [FALLBACK], ["hank.home@example.com"]]
+    for message in mail.outbox[:2]:
+        assert "hank.home" not in " ".join(message.recipients())
+
+
+def test_background_mail_about_a_homeowner_testers_item_is_not_theirs(
+    test_system, people, homeowner_tester
+):
+    from core.email import mail_about
+    from governance.models import Meeting, MeetingKind, MeetingStatus
+
+    meeting = Meeting.objects.create(
+        title="Annual meeting",
+        kind=MeetingKind.ANNUAL,
+        status=MeetingStatus.SCHEDULED,
+        starts_at=datetime.datetime(2027, 4, 1, 19, tzinfo=datetime.UTC),
+        created_by=homeowner_tester,
+    )
+    with mail_about("meeting_notice", meeting.pk):
+        send_mail("Notice", "B", None, ["bob.tester@example.com"])
+    assert mail.outbox[0].to == ["bob.tester@example.com"]
+
+
+def test_a_homeowner_testers_click_brings_them_no_texts_or_pushes_for_others(
+    test_system, people, homeowner_tester
+):
+    fake = FakeSms()
+    provider = testmail.wrap_sms(fake)
+    with testmail.caused_by(homeowner_tester):
+        assert not provider.send("+16105559999", "Board alert").ok
+        assert provider.send("+16105550103", "Yours").ok
+        assert testmail.push_user_ids([people["owner"].pk]) == []
+        assert testmail.push_user_ids([homeowner_tester.pk]) == [homeowner_tester.pk]
+    assert fake.sent == [("+16105550103", "[TEST] Yours")]
+
+
+def test_board_and_staff_roles_count_and_owners_do_not(test_system, people, homeowner_tester):
+    sysadmin = make_member(roles=[Role.SYSADMIN], email="sam.sys@example.com")
+    manager = make_member(roles=[Role.MANAGER], email="mo.manager@example.com")
+    auditor = make_member(roles=[Role.AUDITOR], email="al.audit@example.com")
+    for staff in (people["alice"], people["bob"], sysadmin, manager, auditor):
+        assert testmail.holds_board_or_staff_role(staff.pk)
+    assert not testmail.holds_board_or_staff_role(homeowner_tester.pk)
+    assert not testmail.holds_board_or_staff_role(None)
+
+
+def test_the_testers_page_and_the_person_card_say_what_a_homeowner_tester_gets():
+    from pathlib import Path
+
+    words = "A homeowner"
+    page = Path("templates/comms/testers.html").read_text()
+    card = Path("templates/community/person_detail.html").read_text()
+    assert "gets only the mail addressed to them" in page and words in page
+    assert "gets only the mail addressed to them" in card
