@@ -669,6 +669,7 @@ FIELDS: dict[str, dict[str, str]] = {
     },
     "ledger.CollectionCase": {"state": K, "notes": TEXT},
     "ledger.FormerOwnerNotice": {"kind": K, "period": K},
+    "ledger.StatementSend": {"channel": K, "period": K},
     # 0.59.0 (D169): typed citations, reasons and notes are free text.
     "ledger.CarriedCollectionStage": {"stage": K, "citation": TEXT, "source": K, "reason": TEXT},
     "ledger.DoublePaymentCheck": {"month": K, "note": TEXT},

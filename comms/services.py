@@ -359,6 +359,81 @@ def prepare_opening_statements(groups, *, opening_on, actor, request=None):
     )
 
 
+def prepare_home_statement(
+    groups, *, subject: str, body: str, lot_id: int, enclosure: dict, actor, request=None
+):
+    """One home's statement by post (owner 2026-12-02, ledger/statement_send.py):
+    a Paper mail letter per postal address with the statement enclosed
+    (``enclosure`` ids only, made again whenever it prints). Raises
+    ``papermail.PaperMailError``."""
+    from comms import papermail
+
+    return papermail.create_mailing(
+        actor=actor,
+        defaults=papermail.source_defaults(),
+        subject=subject,
+        body=body,
+        lot_id=lot_id,
+        groups=list(groups),
+        request=request,
+        enclosure=enclosure,
+    )
+
+
+def print_mail_outlook(letters: int, pages: int) -> dict:
+    """Before a mailing exists (one home's statement, ledger/statement_send.py):
+    whether the chosen print-and-mail service would send ``letters`` letters
+    of ``pages`` pages each with an enclosure (``ready``; else ``problem``
+    when a service is chosen but cannot), its name, whether it is in test
+    mode (nothing mailed), and the estimated cost from the board's price
+    rules (``cost_cents``; the services' orders carry no price)."""
+    from comms import print_mail
+    from comms.models import ProviderPiece
+
+    chosen = print_mail.feature_on() and print_mail.provider() != print_mail.SELF
+    ready, why = print_mail.service_ready(enclosure=True)
+    out = {
+        "ready": ready,
+        "chosen": chosen,
+        "name": print_mail.provider_name() if chosen else "",
+        "problem": why if chosen and not ready else "",
+        "test_mode": False,
+        "cost_cents": 0,
+    }
+    if ready:
+        out["test_mode"] = bool(print_mail.test_mode())
+        out["cost_cents"] = letters * print_mail.price(
+            max(pages, 1), ProviderPiece.REGULAR, receipt=False
+        )
+    return out
+
+
+def mailing_outcome(mailing_id: int) -> dict:
+    """Where a prepared mailing stands, for a log line: ``state`` "service"
+    (sent through a print-and-mail service), "service_test" (its test mode:
+    nothing mailed), "mailed" (marked mailed by hand), "not_sent" or
+    "waiting" (in Paper mail to print), with the service's name and the date."""
+    from comms import print_mail
+    from comms.models import MailingEvent, ProviderMailing
+    from core.scoping import system_access
+
+    with system_access("mailing outcome"):
+        sent = ProviderMailing.objects.filter(mailing_id=mailing_id).first()
+        event = MailingEvent.objects.filter(mailing_id=mailing_id).first()
+    if sent is not None:
+        name = print_mail.PROVIDER_NAMES.get(sent.provider, sent.provider)
+        return {
+            "state": "service" if sent.live else "service_test",
+            "name": name,
+            "on": timezone.localdate(sent.sent_at),
+        }
+    if event is not None and event.kind == "mailed":
+        return {"state": "mailed", "name": "", "on": event.mailed_on}
+    if event is not None:
+        return {"state": "not_sent", "name": "", "on": timezone.localdate(event.recorded_at)}
+    return {"state": "waiting", "name": "", "on": None}
+
+
 def paper_statements_for_lot(lot_id: int) -> list[dict]:
     """Paper statement batches that included this home (0.55), for the
     board's home account page; the caller checked access to that home."""

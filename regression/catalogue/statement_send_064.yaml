@@ -1,0 +1,5 @@
+# Send one home's statement now (owner 2026-12-02). `match` runs over "<stage>:<check>".
+- feature: "Send one home's statement now from the board's home account page: as each owner chose (default; the same people as the monthly statement email and the paper statement batch), by email (statement PDF attached) or by mail (every owner on the deed, one letter per address, the statement enclosed); today's statement or a past month's; former owners, tenants and other homes never; a confirm page names who gets it and how, the print-and-mail service, its test mode and estimated cost, or that letters wait in Paper mail to print; board and manager (statements.send), never on one's own home; another home's owner gets 404; an append-only record listed on the home's page; a second send within minutes asks first; audited with ids and counts; on the test system email goes to testers only"
+  since: "0.64.0"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_statement_send\\.py::test_"]

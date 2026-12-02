@@ -981,4 +981,8 @@
 - key: merge two people records and undo it
   check: "On the test site as a demo board member, add a person with the same name as a demo owner (the duplicate warning shows) and Add anyway; from the new record's page, Merge with another record… lists the owner; the confirm page shows both records' contact details side by side, what moves and what stays, and 'merges at once'; Merge now asks for the passkey or app, then opens the owner's page with 'Also recorded as' and the duplicate is gone from People. Undo the merge from the history link separates them again at once. Then merge a record that owns a home: the confirm page says a second board member must approve, the proposal appears in a second demo board member's My items (not the proposer's), Approve moves the home to the kept record, and Undo the merge needs the other board member again and puts the home back. Two records that both have a sign-in are refused in plain words. On a 390 px phone the confirm table and buttons fit without sideways scrolling."
   steps: "Test site (POC), fictional data; two demo board members with passkeys; a demo owner with a login; a laptop and a phone."
+  last: "not done yet"
+- key: send one home's statement by email and by mail in test mode
+  check: "On the test system, Send statement on a home's account page reaches only a tester's inbox by email (statement PDF attached), and by mail goes to the print-and-mail service in test mode (nothing mailed) or waits in Paper mail to print; the home's page lists both sends."
+  steps: "Owner accounts -> a home -> Send statement -> Email -> Review -> Send; check the tester inbox. Again with Mail (service in test mode), confirm the cost note, Send, and check the Statements sent list and Paper mail."
   last: ""
