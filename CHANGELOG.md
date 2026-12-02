@@ -56,6 +56,8 @@ Fixed
   still match it by hand). Before, a transfer between the association's own accounts for the same
   amount as a check written days later could be booked as that check, leaving the transfer half
   recorded (found by the 18-month simulation).
+- Signed neighbor acknowledgment forms uploaded before this version stay hidden from other
+  neighbors after the US English spelling change (found by the 0.64.0 review).
 - Stripe sync no longer retries payments it already copied (log noise only; nothing was counted
   twice).
 
