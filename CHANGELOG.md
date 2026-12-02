@@ -6,6 +6,35 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.62.0 — 2026-12-02
+
+Action needed: to see the demo neighbors, reseed the demo data from Server tasks after installing.
+On a request already in review, save its Affected homes card once to ask homes added before this
+version.
+
+New
+- ARC: adding a home on a request's Affected homes card also puts it on the acknowledgement list
+  and asks its owners at once (email, or the printed form when they have no login). The review
+  carries on; nobody is asked twice; removing an affected home keeps its acknowledgement.
+- Demo data: every home's left and right neighbors are the houses either side on the same road
+  (120 has 118 and 122), in both the Oak Creek and the fresh start demo.
+
+Changed
+- The printed ARC form has a new layout: fields in a two-column table, tick-box options in columns
+  that never split, readable answers, sections kept together across pages, nothing past the margin.
+- Neighbors only sign the printed form to show they have been told; there is no "I object" box. An
+  objection is made in the portal or by contacting the board, so a paper or scanned answer records
+  an acknowledgement only, and an objection ticked on an older form is flagged for a person.
+- Test site: HSTS is one year (was one day) unless set otherwise.
+- ARC "Ask someone outside the community": the fields sit one above the other with an explanation.
+
+Fixed
+- Neighbors asked on the printed form now count as asked: their deadline and paper reminders run,
+  and once they sign in the acknowledgement is on their My items and dashboard. View as a person
+  shows it too, read-only.
+- History lists (a request's History card and its whole history) use the full width: titles no
+  longer wrap word by word and long file names break only when they run out of room.
+
 ## 0.61.0 — 2026-12-02
 
 Action needed: after installing, run "Rotate the key-encryption key" once (Keys and connections), then
