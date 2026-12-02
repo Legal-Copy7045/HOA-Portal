@@ -120,19 +120,12 @@ def test_sign_offs_and_the_form_show_neighbor_names(client, w):
     assert b"Left neighbor" in pdf_bytes and b"Right neighbor: Pat Paper" in pdf_bytes
 
 
-def test_neighbors_are_preselected_and_extra_addresses_added(w):
+def test_neighbors_are_preselected_on_every_request(w):
     # On the list from the moment the request is created.
     assert len(signoffs.summary(w["req"])["rows"]) == 2
     assert signoffs.prepare_signoffs(w["req"], actor=w["applicant"]) == 0
-    signoffs.add_signoff_address(
-        w["req"],
-        name="Across the road",
-        address="1 Other St",
-        email="x@example.com",
-        actor=w["applicant"],
-    )
-    rows = signoffs.summary(w["req"])["rows"]
-    assert len(rows) == 3
+    # D-ARC-OUTSIDE (owner, 2026-12-02): no service adds an outside address.
+    assert not hasattr(signoffs, "add_signoff_address")
 
 
 def test_only_the_applicant_or_arc_staff_arrange(w):
