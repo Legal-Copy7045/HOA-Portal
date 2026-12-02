@@ -306,7 +306,13 @@ def change_state(claim: InsuranceClaim, action: str, *, actor, note: str = "", r
     if action not in TRANSITIONS:
         raise ClaimError("Unknown step.")
     sources, target, permission, _label, note_required = TRANSITIONS[action]
-    require(actor, permission)
+    # D170 (0.60.1 review BUG-001): one board member's step, never a second
+    # approval, so a narrowing of the permission applies.
+    from core.workflow import waiting_since
+
+    require(
+        actor, permission, matter=claim, since=waiting_since(claim), second=False, request=request
+    )
     if note_required and not note.strip():
         raise ClaimError("Please add a note explaining this step.")
     with transaction.atomic():

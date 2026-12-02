@@ -6,6 +6,30 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.60.1 — 2026-12-02
+
+Action needed: install this release before any later one. If System status says an update is still
+running after you install it, wait a minute: the next agent run clears it and says which version is
+running.
+
+Fixed
+- The update agent recorded no result after a successful update (0.60.0 lost one line), so System
+  status stayed on "running" and refused every later install. Each path now records its result, and
+  a status left at "running" by an earlier run is cleared with the version now running (found by
+  the full check's exposure review).
+- Board permissions: closing or reopening an insurance claim and cancelling a capital project now
+  follow a narrowing of their permission, like the other single steps (D170).
+- Setup wizard, governing documents: confirming a value that loosens a control is no longer shown
+  as "Saved" while nothing took effect; it stays waiting, with a note to change it on Community
+  settings (where another board member agrees or the board gets notice).
+- Rejecting an invoice follows a narrowing of invoice approval (D170); closing, reopening and
+  cancelling also get the waited-days fallback.
+- In initial setup mode, a loosening confirmed from the governing-documents step by one board member
+  with a fresh check is saved (recorded as approved alone), as on Community settings.
+- Two sessions saving a first sign-in phone at the same moment: the second is treated as a change
+  and needs the fresh check.
+- The security reference now says a first sign-in phone needs no extra check (D164 addendum).
+
 ## 0.60.0 — 2026-12-02
 
 Action needed: (1) review Board permissions (Settings) if the board wants any action limited to certain

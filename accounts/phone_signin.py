@@ -564,6 +564,11 @@ def confirm_enrolment(user, code: str, *, request) -> PhoneSignIn:
     with transaction.atomic(), system_access("phone sign-in setup"):
         _lock(user)
         row = method_of(user)
+        # Decided again under the lock (0.60.1 review SEC-001): a number saved
+        # meanwhile by another session makes this a change, which needs the
+        # fresh check like any other.
+        if row is not None and not fresh(request):
+            raise _refuse(user, request, "not_fresh", "setup")
         first_in_window = row is None and not _has_strong(user) and enrollment.allowed(request)
         usable_from = now if first_in_window else now + NEW_NUMBER_WAIT
         old = row.usable_number(now) if row is not None else ""

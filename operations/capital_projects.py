@@ -445,7 +445,18 @@ def change_state(project: CapitalProject, action: str, *, actor, note: str = "",
     if action not in TRANSITIONS:
         raise ProjectError("Unknown step.")
     sources, target, permission, note_required = TRANSITIONS[action]
-    require(actor, permission)
+    # D170 (0.60.1 review BUG-001): one board member's step, never a second
+    # approval, so a narrowing of the permission applies.
+    from core.workflow import waiting_since
+
+    require(
+        actor,
+        permission,
+        matter=project,
+        since=waiting_since(project),
+        second=False,
+        request=request,
+    )
     if note_required and not note.strip():
         raise ProjectError("Please add a note explaining this step.")
     with transaction.atomic():

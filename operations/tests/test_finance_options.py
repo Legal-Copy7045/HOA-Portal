@@ -342,3 +342,48 @@ def test_every_finance_option_is_off_by_default_and_on_the_features_list():
     assert keys <= set(features.BY_KEY)
     assert not any(features.BY_KEY[k].default for k in keys)
     assert all(features.BY_KEY[k].description for k in keys)
+
+
+# --- D170: single steps follow a narrowing (0.60.1, full-check review BUG-001) -----------
+
+
+def _president():
+    from community.models import Office, OfficeHolding
+    from community.tests.factories import days_ago
+    from core import policy as core_policy
+    from core.scoping import system_access
+
+    user = make_member(board=True)
+    with system_access("test: an office"):
+        OfficeHolding.objects.create(
+            person=user.person, office=Office.PRESIDENT, start_date=days_ago(30)
+        )
+    core_policy.invalidate_roles()
+    return user
+
+
+def test_closing_or_reopening_a_claim_follows_a_narrowed_insurance_decide(w):
+    from core import board_matrix
+    from core.models import BoardPermissionMatrix
+
+    president = _president()
+    claim = ic.change_state(_claim(w), "review", actor=w["manager"])
+    claim = ic.change_state(claim, "deny", actor=w["manager"], note="Wear and tear")
+    BoardPermissionMatrix.objects.create(narrowed={"insurance.decide": ["president"]})
+    with pytest.raises(board_matrix.NarrowedError):
+        ic.change_state(claim, "reopen", actor=w["board"], note="Appeal")  # a director
+    claim = ic.change_state(claim, "reopen", actor=president, note="Appeal with photos")
+    assert claim.state == "under_review"
+
+
+def test_cancelling_a_project_follows_a_narrowed_capital_project_approve(w):
+    from core import board_matrix
+    from core.models import BoardPermissionMatrix
+
+    president = _president()
+    project = _project(w)
+    BoardPermissionMatrix.objects.create(narrowed={"capital_project.approve": ["president"]})
+    with pytest.raises(board_matrix.NarrowedError):
+        cp.change_state(project, "cancel", actor=w["board"], note="Not needed")
+    project = cp.change_state(project, "cancel", actor=president, note="Not needed")
+    assert project.state == "cancelled"
