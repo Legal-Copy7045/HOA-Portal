@@ -112,7 +112,7 @@ def test_work_orders_filter_page_and_export(client, w):
 
     for i in range(30):
         ops.create_work_order(title=f"Job {i:02d}", actor=w["board"])
-    done = ops.create_work_order(title="Old cancelled job", actor=w["board"])
+    done = ops.create_work_order(title="Old canceled job", actor=w["board"])
     ops.WORK_ORDER.apply(done, "cancel", actor=w["board"], note="no longer needed")
     client.force_login(w["board"])
     first = client.get(reverse("work_orders")).content

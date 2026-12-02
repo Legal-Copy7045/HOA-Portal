@@ -215,7 +215,7 @@ def special_assessment_action(request, pk, action):
                 actor=request.user,
                 request=request,
             )
-            messages.success(request, "Future installments cancelled.")
+            messages.success(request, "Future installments canceled.")
         elif action == "post":
             count = special_assessments.post_due(assessment=sa, actor=request.user, request=request)
             messages.success(request, f"{count} charge(s) posted.")
@@ -367,7 +367,7 @@ def payment_plan_action(request, pk, action):
             messages.success(request, "Declined.")
         elif action == "cancel":
             payment_plans.cancel(plan, note=note, actor=request.user, request=request)
-            messages.success(request, "Cancelled. The collection case is back where it was.")
+            messages.success(request, "Canceled. The collection case is back where it was.")
         else:
             raise Http404
     except (payment_plans.PaymentPlanError, WorkflowError) as exc:

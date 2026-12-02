@@ -23,7 +23,7 @@ SIGNIN_RESET = track(
         stage("Completed", "completed"),
     ],
     [
-        outcome("Cancelled", "cancelled"),
+        outcome("Canceled", "cancelled"),
         outcome("Lapsed without approval", "expired"),
         outcome("Code expired", "code_expired"),
         outcome("Code locked", "code_locked"),
@@ -64,7 +64,7 @@ def _recovery_visited(row) -> list[str]:
 
 def _shorten_who(row, viewer) -> str:
     if row.shortened:
-        return "Nobody: it can still be cancelled from any alert until the shorter wait ends"
+        return "Nobody: it can still be canceled from any alert until the shorter wait ends"
     return "Another board member: approve or decline the shorter wait"
 
 
@@ -74,7 +74,7 @@ ACCOUNT_RECOVERY = track(
         stage(
             "Waiting period",
             "waiting",
-            who="Nobody: it can be cancelled from any alert until the wait ends",
+            who="Nobody: it can be canceled from any alert until the wait ends",
         ),
         stage(
             "Wait shortened by the board",
@@ -94,7 +94,7 @@ ACCOUNT_RECOVERY = track(
         ),
         stage("Completed", "completed"),
     ],
-    [outcome("Cancelled", "cancelled"), outcome("Expired", "expired")],
+    [outcome("Canceled", "cancelled"), outcome("Expired", "expired")],
     state=_recovery_state,
     visited=_recovery_visited,
     due=lambda row: (

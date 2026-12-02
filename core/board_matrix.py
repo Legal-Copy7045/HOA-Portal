@@ -402,7 +402,7 @@ def problems(narrowed: dict[str, frozenset[str]]) -> list[str]:
     out = []
     for action, cols in sorted(narrowed.items()):
         if not cols:
-            out.append(f"{label(action)}: tick at least one column.")
+            out.append(f"{label(action)}: check at least one column.")
             continue
         people = eligible(cols, found)
         if not people:
@@ -412,7 +412,7 @@ def problems(narrowed: dict[str, frozenset[str]]) -> list[str]:
             out.append(
                 f"{label(action)}: the {names} column{'s' if len(cols) > 1 else ''} hold"
                 f"{'' if len(cols) > 1 else 's'} fewer than two serving board members with "
-                "two-step sign-in; tick another column so at least two people can do it."
+                "two-step sign-in; check another column so at least two people can do it."
             )
     return out
 
@@ -427,7 +427,7 @@ def parse(post) -> dict[str, frozenset[str]]:
 
 def describe(narrowed: dict[str, frozenset[str]]) -> str:
     if not narrowed:
-        return "Tick every box: every board member may take every board action"
+        return "Check every box: every board member may take every board action"
     n = len(narrowed)
     return f"Narrow {n} board action{'s' if n != 1 else ''} to certain offices"
 

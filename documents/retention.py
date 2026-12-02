@@ -591,7 +591,7 @@ def _cancel_delayed(action, actor) -> None:
     if req is None or DisposalDecision.objects.filter(request=req).exists():
         return
     DisposalDecision.objects.create(
-        request=req, approved=False, note="Cancelled during the notice period.", decided_by=actor
+        request=req, approved=False, note="Canceled during the notice period.", decided_by=actor
     )
     record_event(
         "records.disposal_declined", actor=actor, target=req, metadata={"request_id": req.pk}

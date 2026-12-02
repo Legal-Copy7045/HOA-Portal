@@ -614,8 +614,8 @@ portalButtonConfirm();
       Array.prototype.forEach.call(boxes, function (b) {
         if (b.checked) { n += 1; sum += parseInt(b.getAttribute("data-cents"), 10) || 0; }
       });
-      if (out) out.textContent = n + " ticked, " + money(sum);
-      if (all) all.textContent = n === boxes.length ? "Untick all" : "Select all";
+      if (out) out.textContent = n + " checked, " + money(sum);
+      if (all) all.textContent = n === boxes.length ? "Uncheck all" : "Select all";
     }
     if (all) {
       all.hidden = false;

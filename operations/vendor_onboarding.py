@@ -156,7 +156,7 @@ for _spec in (
         frozenset({"round_id", "payee_changed"}),
     ),
     ActionSpec(
-        "vendor.onboarding_cancelled", "Vendor onboarding cancelled", frozenset({"round_id"})
+        "vendor.onboarding_cancelled", "Vendor onboarding canceled", frozenset({"round_id"})
     ),
     ActionSpec(
         "vendor.conflict_linked",
@@ -246,9 +246,9 @@ ITEMS: dict[str, Item] = {
         ),
         Item(
             "licence",
-            "Professional licence or registration",
-            "Licence or registration numbers that apply to the work (for example a CPA, "
-            "engineer or attorney licence). A copy is optional.",
+            "Professional license or registration",
+            "License or registration numbers that apply to the work (for example a CPA, "
+            "engineer or attorney license). A copy is optional.",
             "licence",
             file_required=False,
         ),
@@ -1069,7 +1069,7 @@ LABELS = {
     "coi_auto_carrier": "Auto liability insurer",
     "workers_comp_carrier": "Workers' compensation insurer",
     "hic_registration": "Home Improvement Contractor registration",
-    "licence_text": "Licences",
+    "licence_text": "Licenses",
     "conflict_details": "Conflict of interest details",
 }
 
@@ -1247,7 +1247,7 @@ def _missing(rnd: OnboardingRound) -> list[str]:
                 "Enter your PA Home Improvement Contractor registration (PA + 6 digits)."
             )
         if key == "licence" and not a.get("licence_text"):
-            problems.append("Enter your licence or registration numbers.")
+            problems.append("Enter your license or registration numbers.")
     return problems
 
 
@@ -1277,7 +1277,7 @@ def submit(rnd: OnboardingRound, *, request=None) -> OnboardingSubmission:
         if rnd.mode == RoundMode.FULL and int(answers.get("terms_version", -1)) != version:
             raise OnboardingError(
                 "The association changed its vendor terms while you were filling in the "
-                "form. Please read them again and tick the box."
+                "form. Please read them again and check the box."
             )
         files = current_files(rnd)
         wanted = {ITEMS[k].file_kind for k in round_items(rnd) + optional_items(rnd)}
@@ -2092,7 +2092,7 @@ def vendor_file_pdf(vendor, *, actor, request=None) -> bytes:
                 "normal",
                 f"PA Home Improvement Contractor registration: {profile.hic_registration or '-'}",
             ),
-            ("normal", f"Licences: {profile.licences or '-'}"),
+            ("normal", f"Licenses: {profile.licences or '-'}"),
             (
                 "normal",
                 f"Conflict of interest disclosed: {'Yes' if profile.conflict_disclosed else 'No'}",
@@ -2264,7 +2264,9 @@ def w9_my_items(user, today: datetime.date | None = None) -> list:
             detail = "Approved or paid invoices, no W-9 on file: email the vendor the W-9 form"
         else:
             url = reverse("vendor_detail", args=[vendor.pk])
-            detail = "Approved or paid invoices, no W-9 on file: ask for one, then tick W-9 on file"
+            detail = (
+                "Approved or paid invoices, no W-9 on file: ask for one, then check W-9 on file"
+            )
         out.append(
             Item(
                 "Vendors",

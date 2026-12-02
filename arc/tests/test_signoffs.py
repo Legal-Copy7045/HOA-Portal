@@ -432,7 +432,7 @@ def test_board_review_waits_for_every_acknowledgement(
     with pytest.raises(arc.WorkflowError):
         arc.ARC.apply(w["req"], "submit", actor=w["applicant"])
     labels = [t.label for t in arc.ARC.available(w["req"], w["applicant"])]
-    assert "Request neighbor acknowledgements" in labels and "Submit for review" not in labels
+    assert "Request neighbor acknowledgments" in labels and "Submit for review" not in labels
     with django_capture_on_commit_callbacks(execute=True):
         arc.ARC.apply(w["req"], "request_acknowledgements", actor=w["applicant"])
     assert _req_state(w) == "neighbors"
@@ -482,7 +482,7 @@ def test_no_neighbors_means_submit_directly(w):
     owner = make_member(lots=[lonely])
     req = arc.create_request(lot=lonely, title="Shed", description="8x10", actor=owner)
     labels = [t.label for t in arc.ARC.available(req, owner)]
-    assert "Submit for review" in labels and "Request neighbor acknowledgements" not in labels
+    assert "Submit for review" in labels and "Request neighbor acknowledgments" not in labels
     arc.ARC.apply(req, "submit", actor=owner)
 
 
@@ -796,7 +796,7 @@ def test_the_decision_letter_lists_each_acknowledgement_with_its_address(
         request=w["req"], outcome="approved", decided_at=timezone.now(), citation="Decl. 9.1"
     )
     text = _pdf_text(arc.decision_letter(w["req"], decision))
-    assert "Neighbor acknowledgements" in text
+    assert "Neighbor acknowledgments" in text
     assert f"{name}, Owner of {w['portal_lot'].label}" in text
 
 

@@ -91,7 +91,7 @@ def test_a_person_without_a_login_or_mobile_is_added_from_their_record_without_t
     row = Tester.objects.get()
     assert (row.email, row.phone, row.label) == ("finn@example.com", "", "Finn Field")
     messages = [str(m) for m in response.wsgi_request._messages]
-    assert any("no mobile number" in m for m in messages)
+    assert any("no cell number" in m for m in messages)
 
 
 def test_a_person_without_any_email_is_refused_cleanly(client, test_system, board):

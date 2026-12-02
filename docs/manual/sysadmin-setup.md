@@ -187,7 +187,7 @@ The money amounts are governing rules: the preset applies until the board record
 1. Open the service. The **Now** card lists each field as Set (here or on the server), with the last four characters of a secret after you **Confirm it's you**, or Not set.
 2. **Confirm it's you**: a passkey (or, without one, an authenticator app code) within the security level's window (5 minutes at High, 15 at Medium and Low). A password, an emailed code or a recovery code never counts.
 3. **Enter new values.** Fill in only what changes; blank secrets keep the saved ones. If you change a server, port, user name or region, you must type the secret again (a saved secret is never sent to a new place).
-4. **Test only** checks the values with the provider without saving (nothing is sent or charged). **Test and save** saves only when the test passes, unless you tick "save anyway" (audited, the board told). Some services must pass (no save anyway).
+4. **Test only** checks the values with the provider without saving (nothing is sent or charged). **Test and save** saves only when the test passes, unless you check "save anyway" (audited, the board told). Some services must pass (no save anyway).
 5. Keys are encrypted with the server's `CREDENTIALS_KEK`, never shown again, and never written to logs, the audit log, emails, exports or the setup wizard.
 6. Every save is audited by name only and the board is emailed ("Key X was changed by Y").
 7. **Remove the values saved here** falls back to the server's `.env` value, if any.
@@ -229,11 +229,11 @@ Do this first: invitations, sign-in links and every notice go by email. Until an
 2. **Sending → API Keys → Add API Key** with permissions **Emails**, **Activity** and **Statistics only**. The key starts with `api-`. Store it in the password manager.
 3. In the portal: **Keys and connections → Email through SMTP2Go**: **SMTP2Go API key**, **Region** (Global, US, EU or Australia: the API host your account uses), **Sender** in the form `"Oak Creek Farms HOA <portalexample.org>"` (on the verified domain).
 4. **Test** checks the key against SMTP2Go's statistics (no email is sent).
-5. Tick **Send the portal's email this way** (ticked by default only when the method in use is not set up), then **Test and save**.
+5. Check **Send the portal's email this way** (checked by default only when the method in use is not set up), then **Test and save**.
 
 **SMTP server (Email through an SMTP server)**: any mail provider with a login, including SMTP2Go's SMTP relay. **Server** (a public host name, e.g. `smtp.example.org`; no IP address or internal name), **Port** (587 with STARTTLS, 465 with TLS, or 2525; **never 25**, which the server's outbound firewall blocks), **User name**, **Password**, **Encryption** (STARTTLS (port 587) or TLS from the start (port 465)), **Sender**. The test connects, encrypts and signs in; nothing is sent.
 
-**Choosing the method.** Only the chosen method sends, so both can be set up. Each page says "Sending email" or "Not used for sending". On the other service's page, **Use this for sending** (tick "I am changing how the association's email is sent") tests the saved settings first and is saved like a key change. The keys of the method in use can be removed only once the other method is chosen.
+**Choosing the method.** Only the chosen method sends, so both can be set up. Each page says "Sending email" or "Not used for sending". On the other service's page, **Use this for sending** (check "I am changing how the association's email is sent") tests the saved settings first and is saved like a key change. The keys of the method in use can be removed only once the other method is chosen.
 
 **Test email.** Admin → System status → **Send me a test email**, or Admin → Server tasks → **Send a test email** (to your own address). Check the message headers show `spf=pass`, `dkim=pass`, `dmarc=pass`. The wizard's Server and email step records the result.
 
@@ -284,7 +284,7 @@ Only a restricted key (`rk_test_...` or `rk_live_...`) is accepted; a full secre
 3. A restore drill and one real end-to-end payment of each kind in test mode on a test portal with the production settings.
 4. Keys and connections → **Allow live payments** → Live payments: **Allowed** → **Test and save** (one sysadmin with a fresh check; the board is told; refused in setup mode and outside production). If the server's `.env` sets `PAYMENTS_LIVE_ALLOWED`, that value is a hard override.
 5. Make a **live** restricted key with the same rights (in Stripe, outside Test mode) and save it on Online payments (Stripe). Switching from test to live is one sysadmin's; the board is told ("Live payments switched on"). The pin then follows the live account.
-6. Later changes of the keys in use need one other board member to confirm in person on the change's page (tick "I confirmed this change in person with the sysadmin who made it" plus a fresh check).
+6. Later changes of the keys in use need one other board member to confirm in person on the change's page (check "I confirmed this change in person with the sysadmin who made it" plus a fresh check).
 
 Costs (confirm on Stripe's pricing page): cards about 2.9% + 30 cents; ACH 0.8% capped at $5; disputes $15; failed ACH $4. The association pays all of them except the credit card surcharge.
 
@@ -347,7 +347,7 @@ Keep both keys in the password manager too. Changing either marks the recovery k
 
 ### 5.6 Gemini: the key and the AI model
 
-**Reading documents (Gemini)** reads the governing documents for the setup wizard, scanned neighbor acknowledgement forms and PDF bank statements; it also drafts the President's letter. A person confirms everything it reads (D103).
+**Reading documents (Gemini)** reads the governing documents for the setup wizard, scanned neighbor acknowledgment forms and PDF bank statements; it also drafts the President's letter. A person confirms everything it reads (D103).
 
 1. In Google AI Studio, create an API key for a Google Cloud project the association owns. Use terms that **do not use submitted data for training** (a paid tier or an agreement that says so) before sending real signed documents; until then leave the key empty and read forms by hand. The portal calls only the Gemini API (`generativelanguage.googleapis.com`, the "Generative Language API" in Google Cloud), so you can restrict the key to that one API in the Google Cloud console's credentials page.
 2. Keys and connections → **Reading documents (Gemini)** → **Gemini API key**. The test asks Gemini to look up the model; nothing is sent.
@@ -438,7 +438,7 @@ For a go-live, use the **Roll-out** (Sign-ups → Roll-out, board only): send in
 
 **How it works.**
 
-- 29 steps. Each rule step shows every setting with its default (greyed) or an "e.g." example, where it usually comes from, **what Pennsylvania and federal law say** about it (with citations and a "confirm with counsel" note), and, after the Governing documents step, the value the portal read from your documents.
+- 29 steps. Each rule step shows every setting with its default (grayed) or an "e.g." example, where it usually comes from, **what Pennsylvania and federal law say** about it (with citations and a "confirm with counsel" note), and, after the Governing documents step, the value the portal read from your documents.
 - **Save and continue** records the step as completed; **Skip for now** records it as skipped; **Back** goes back. Leave a value empty to keep its default. Money is typed in dollars; percentages with a % after the box.
 - Every value can carry a **citation** (for example "Declaration Art. VI, §6.3"). Some values refuse to save without one (for example "majority" for decisions without a meeting needs the Bylaws section).
 - Saving goes through the same services as Community settings, Letters and certificates and Features, so every change is checked and audited. Progress is append-only.
@@ -467,13 +467,13 @@ The association's identity and the lines printed on letters and statements.
 
 ### Step 2. Governing documents (D103)
 
-Upload the Declaration, the Bylaws, the Rules and Regulations and any amendments (PDF, Word or plain text), or pick them from the document library. Each goes into the owners' "Governing documents" folder (tick "Board only for now" to keep it private). Uploading a new version of a listed kind adds a version.
+Upload the Declaration, the Bylaws, the Rules and Regulations and any amendments (PDF, Word or plain text), or pick them from the document library. Each goes into the owners' "Governing documents" folder (check "Board only for now" to keep it private). Uploading a new version of a listed kind adds a version.
 
 **With the Gemini key set** (section 5.6), the portal reads them in the background and proposes values for the later steps. Each proposal shows its article, page and quote, whether the quote was found in the text, and a confidence. **A proposal is never a rule until a board member confirms it** (Confirm, edit then Confirm, or Reject). "Confirm these N" is offered only for proposals with 80+ confidence whose quote was found. The step says the documents are sent to Google Gemini. Account recovery and server warning rules are never proposed. Without the key the step says reading needs it, and you type values by hand.
 
 ### Step 3. Branding (D126)
 
-Shows the logo (a default leaf until you upload one) and the sign-in page picture. Upload them on **Open Branding** (Settings → Branding; its tile on the Settings page mentions only the sign-in page picture, but the page holds the logo too): an SVG logo is sanitised; PNG or JPEG is re-saved. The logo appears in the menu, the phone's top bar, emails and the letterhead of every PDF (statements, letters, reports). These are the only files shown without sign-in, so they must hold no personal data. Board members and sysadmins may change branding. Nothing is required here.
+Shows the logo (a default leaf until you upload one) and the sign-in page picture. Upload them on **Open Branding** (Settings → Branding; its tile on the Settings page mentions only the sign-in page picture, but the page holds the logo too): an SVG logo is sanitized; PNG or JPEG is re-saved. The logo appears in the menu, the phone's top bar, emails and the letterhead of every PDF (statements, letters, reports). These are the only files shown without sign-in, so they must hold no personal data. Board members and sysadmins may change branding. Nothing is required here.
 
 ### Step 4. The monthly charge
 
@@ -578,7 +578,7 @@ Whether owners are asked to agree before official notices go to them by email (y
 
 ### Step 15. Architectural review
 
-Days to check a request is complete, days to decide, whether a request is deemed approved if not decided in time, days to appeal (all from the Declaration, each with its citation); neighbor acknowledgements: accept scanned forms read by Gemini without a person checking (no), days neighbors have to respond (14), first and last reminders (7 and 2 days before), and what happens at the deadline (proceed, or wait). Links: **ARC request types (required submittals)**, **Home neighbors**.
+Days to check a request is complete, days to decide, whether a request is deemed approved if not decided in time, days to appeal (all from the Declaration, each with its citation); neighbor acknowledgments: accept scanned forms read by Gemini without a person checking (no), days neighbors have to respond (14), first and last reminders (7 and 2 days before), and what happens at the deadline (proceed, or wait). Links: **ARC request types (required submittals)**, **Home neighbors**.
 
 ### Step 16. Violations
 
@@ -727,7 +727,7 @@ Each from its own page; sysadmin, fresh check, a typed word and **a board member
 
 **Where:** Admin → System status → **Check now**, then **Install now** or **Install tonight at 4:00** (the hour is `UPDATE_NIGHTLY_HOUR`, community time). Only release tags are offered (never unreleased code, D90).
 
-Both buttons first open **Review the release notes**: the installed and the new version and the changelog of every release between, newest first, with any "Action needed:" lines in a box at the top. Read them, tick **I've read the release notes for these versions**, then **Install now** or **Install at ... tonight**. The portal restarts at the end (a few seconds down; migrations run by themselves). **Cancel tonight's update** is on System status. You and the sysadmins are emailed the result. If the notes are "not available yet", read them on the GitHub Releases page (linked).
+Both buttons first open **Review the release notes**: the installed and the new version and the changelog of every release between, newest first, with any "Action needed:" lines in a box at the top. Read them, check **I've read the release notes for these versions**, then **Install now** or **Install at ... tonight**. The portal restarts at the end (a few seconds down; migrations run by themselves). **Cancel tonight's update** is on System status. You and the sysadmins are emailed the result. If the notes are "not available yet", read them on the GitHub Releases page (linked).
 
 ### 8.9 The test box: a masked copy of production (D132)
 
@@ -742,7 +742,7 @@ The test box sends email only to its test inbox and texts only to its test numbe
 
 ### 8.10 Testers: who a test system's mail reaches (D163)
 
-On the test site (with demo data; never the live portal, where the page does not exist) nothing the portal sends reaches the person it is addressed to. A developer's own copy sends its email as usual, to its local mail catcher only. **Server tasks → Testers** keeps the list of people who receive it instead: add each tester's email address (the one they sign in with), and optionally a name and a mobile number for texts. Only a sysadmin can open it, after a fresh passkey or authenticator check; adding and removing are recorded in the audit log by count only.
+On the test site (with demo data; never the live portal, where the page does not exist) nothing the portal sends reaches the person it is addressed to. A developer's own copy sends its email as usual, to its local mail catcher only. **Server tasks → Testers** keeps the list of people who receive it instead: add each tester's email address (the one they sign in with), and optionally a name and a cell number for texts. Only a sysadmin can open it, after a fresh passkey or authenticator check; adding and removing are recorded in the audit log by count only.
 
 Where each email goes:
 
@@ -751,7 +751,7 @@ Where each email goes:
 3. otherwise, to a tester it was addressed to (their own sign-in or recovery email);
 4. otherwise, to the test site's fallback inbox, the single inbox set when the test site was installed; with none, it is not sent at all.
 
-Every such email's subject starts **[TEST — would have gone to …]** with the name and role of the person it was for, and a red banner at the top lists everyone it was addressed to. Attachments are kept; copies, blind copies and reply addresses are removed, so no one off the list ever receives it. Texts go to the tester's mobile number, push notifications only to testers' own devices, and the print-and-mail services work in test mode only (PostGrid test keys, Click2Mail's staging site; DocuPost sends nothing).
+Every such email's subject starts **[TEST — would have gone to …]** with the name and role of the person it was for, and a red banner at the top lists everyone it was addressed to. Attachments are kept; copies, blind copies and reply addresses are removed, so no one off the list ever receives it. Texts go to the tester's cell number, push notifications only to testers' own devices, and the print-and-mail services work in test mode only (PostGrid test keys, Click2Mail's staging site; DocuPost sends nothing).
 
 ---
 

@@ -200,7 +200,7 @@ def test_submit_page(client, w):
         {
             "amount_cents": "12.00",
             "spent_on": (TODAY - D(days=1)).isoformat(),
-            "payee": "Garden centre",
+            "payee": "Garden center",
             "category": w["category"].pk,
             "description": "Mulch",
             "receipts": pdf("r.pdf"),

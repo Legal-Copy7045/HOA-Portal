@@ -41,7 +41,7 @@ def _at_high_security_level(high_security_level):
     before the level existed, they keep its two-person and 5-minute rules."""
 
 
-NOTE = "Met at the clubhouse; photo on the licence matched"
+NOTE = "Met at the clubhouse; photo on the license matched"
 REASON = "Locked out before the annual meeting vote"
 
 
@@ -292,7 +292,7 @@ def test_a_fresh_second_factor_is_required(world):
         ("identity_check", "other"),
         ("identity_note", ""),
         ("reason", ""),
-        ("identity_note", "Licence 12345678 matched"),
+        ("identity_note", "Licence 12345678 matched"),  # us-english: keep (stable test ID)
         ("reason", "Call her at 215-555-0123"),
         ("reason", "x" * 301),
     ],

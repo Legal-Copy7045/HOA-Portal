@@ -16,7 +16,7 @@
       <li><span class="grow">Late fees on installments: {% if sa.late_fees %}yes{% else %}no{% endif %}</span></li>
       {% if sa.rule_citation %}<li><span class="grow">Citations: {{ sa.rule_citation }}</span></li>{% endif %}
       {% if notice %}<li><span class="grow">Owner notice sent {{ notice.created_at|short_date }}: {{ notice.emailed }} emailed, {{ notice.paper }} need paper{% if notice.paper %} (<a href="{% url 'paper_mail' %}">Paper mail</a>){% endif %}</span></li>{% endif %}
-      {% for c in cancels %}<li><span class="grow">Installments from {{ c.from_number }} cancelled {{ c.created_at|short_date }}: {{ c.reason }}</span></li>{% endfor %}
+      {% for c in cancels %}<li><span class="grow">Installments from {{ c.from_number }} canceled {{ c.created_at|short_date }}: {{ c.reason }}</span></li>{% endfor %}
     </ul>
   </section>
   <h2>Installments</h2>

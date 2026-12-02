@@ -277,7 +277,7 @@ class PlanEventKind(models.TextChoices):
     ACKNOWLEDGED = "acknowledged", "Acknowledged by the owner"
     COMPLETED = "completed", "Completed"
     DEFAULTED = "defaulted", "Defaulted"
-    CANCELLED = "cancelled", "Cancelled"
+    CANCELLED = "cancelled", "Canceled"
 
 
 # Events after which the plan is over.

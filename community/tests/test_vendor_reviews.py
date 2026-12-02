@@ -833,7 +833,7 @@ def test_own_review_is_not_a_waiting_item_for_its_writer(w):
 # --- The disclaimer, guidelines and phone layout ---
 
 NOTICE_START = "About these reviews:"
-NOTICE_END = "Please make your own enquiries before hiring anyone."
+NOTICE_END = "Please make your own inquiries before hiring anyone."
 
 
 def _flat(html: str) -> str:

@@ -92,7 +92,7 @@ def delayed_action(request, pk, decision):
             delayed.cancel(
                 action, actor=request.user, request=request, note=request.POST.get("note", "")
             )
-            messages.success(request, "Cancelled: nothing was changed.")
+            messages.success(request, "Canceled: nothing was changed.")
     except delayed.DelayedError as exc:
         messages.error(request, str(exc))
     url = delayed._url(action)

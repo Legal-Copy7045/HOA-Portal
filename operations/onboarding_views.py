@@ -273,7 +273,7 @@ class VendorInfoForm(forms.Form):
         required=False,
     )
     licence_text = forms.CharField(
-        label="Licences or registrations (type, number, state)",
+        label="Licenses or registrations (type, number, state)",
         max_length=500,
         required=False,
         widget=forms.Textarea(attrs={"rows": 2}),
@@ -693,7 +693,7 @@ def action(request, pk, action):
             messages.success(request, "A new link is on its way; the old one no longer works.")
         elif action == "cancel":
             vo.cancel_round(rnd, actor=request.user, request=request)
-            messages.success(request, "Cancelled. The link no longer works.")
+            messages.success(request, "Canceled. The link no longer works.")
         elif action in ("conflict_add", "conflict_remove"):
             from community.models import Person
             from core.scoping import system_access

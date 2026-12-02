@@ -54,7 +54,7 @@ def _page(client, w):
 def test_review_page_stacks_plans_above_choice_cards(client, w):
     page = _page(client, w)
     assert 'class="split"' not in page
-    assert page.index("Plans and photos") < page.index("Your acknowledgement")
+    assert page.index("Plans and photos") < page.index("Your acknowledgment")
     assert 'class="choice"' in page and 'class="choices"' in page
     assert 'data-required-if="position=objected"' in page
     assert "You were asked because you live next door (left side)." in page
@@ -83,7 +83,7 @@ def test_answer_is_recorded_and_page_thanks(client, w):
         follow=True,
     )
     page = response.content.decode()
-    assert "Thank you" in page and "Back to neighbor acknowledgements" in page
+    assert "Thank you" in page and "Back to neighbor acknowledgments" in page
 
 
 def test_respond_by_and_contact_shown_when_the_board_set_them(client, w):

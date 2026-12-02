@@ -303,7 +303,7 @@ def set_meeting_status(meeting, status, *, actor, request=None):
         MeetingStatus.HELD,
         MeetingStatus.CANCELLED,
     ):
-        raise GovernanceError("Only a scheduled meeting can be marked held or cancelled.")
+        raise GovernanceError("Only a scheduled meeting can be marked held or canceled.")
     with transaction.atomic():
         Meeting.objects.filter(pk=meeting.pk).update(status=status)
         record_event(

@@ -444,7 +444,7 @@ def _send_postgrid(
         note = ""
         if sent:
             note = (
-                f" {cancelled} of {len(sent)} letter(s) already accepted were cancelled"
+                f" {cancelled} of {len(sent)} letter(s) already accepted were canceled"
                 + ("" if cancelled == len(sent) else "; cancel the rest on PostGrid's dashboard")
                 + "."
             )
@@ -676,7 +676,7 @@ def _send_click2mail(
             rest = "" if cancelled == len(job_ids) else "; cancel the rest in Click2Mail's job list"
             note = (
                 f" {cancelled} of {len(job_ids)} letter(s) already with Click2Mail were "
-                f"cancelled{rest}."
+                f"canceled{rest}."
             )
         raise PrintMailError(f"Click2Mail: {exc.words}.{note} Nothing was recorded.") from exc
 
@@ -965,7 +965,7 @@ def _send_docupost(
         note = ""
         if sent:
             note = (
-                f" {cancelled} of {len(sent)} letter(s) already queued were cancelled"
+                f" {cancelled} of {len(sent)} letter(s) already queued were canceled"
                 + ("" if cancelled == len(sent) else "; cancel the rest on DocuPost's dashboard")
                 + "."
             )

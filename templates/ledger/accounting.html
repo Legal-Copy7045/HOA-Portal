@@ -25,7 +25,7 @@
           {# The summary and the action first, the list to review after (WT-033). #}
           {# U4: nothing is ticked to start with, so a deposit is what is on the slip; the running total is compared with it (static/js/app.js data-tick-sum). #}
           <div data-tick-sum>
-          <p data-testid="deposit-summary"><strong>{{ undeposited|length }} payment{{ undeposited|length|pluralize }} waiting, {{ undeposited_total|cents }} in all.</strong> <span class="small muted">Tick the payments on this deposit slip.</span></p>
+          <p data-testid="deposit-summary"><strong>{{ undeposited|length }} payment{{ undeposited|length|pluralize }} waiting, {{ undeposited_total|cents }} in all.</strong> <span class="small muted">Check the payments on this deposit slip.</span></p>
           <p class="small"><span data-tick-total aria-live="polite"></span> <button type="button" class="small secondary" data-tick-all hidden>Select all</button></p>
           <ul class="list">{% for e in undeposited %}<li><label class="grow"><input type="checkbox" name="entries" value="{{ e.pk }}" data-cents="{{ e.amount_cents|cut:'-' }}"> {{ e.posted_on|date:"M j" }} · {{ e.lot.label }}{% if e.reference %} · {{ e.reference }}{% endif %}</label><span>{{ e.amount_cents|cents }}</span></li>{% endfor %}</ul>
           </div>

@@ -268,7 +268,7 @@ def new_method(request):
         else:
             messages.success(
                 request,
-                "Cancelled: it was removed and can never be used. If you didn't add it, "
+                "Canceled: it was removed and can never be used. If you didn't add it, "
                 "contact the board.",
             )
         return redirect("mfa_new_method")

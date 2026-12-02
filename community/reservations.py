@@ -450,7 +450,7 @@ _SUBJECTS = {
     "received": "Booking request received",
     "confirmed": "Booking confirmed",
     "declined": "Booking request declined",
-    "cancelled": "Booking cancelled by the board",
+    "cancelled": "Booking canceled by the board",
 }
 # What happened and what to do, per email (0.60.0).
 _TEXT = {
@@ -467,7 +467,7 @@ _TEXT = {
         "Nothing to do. You can ask for another time on the Reservations page.",
     ),
     "cancelled": (
-        "The board or manager cancelled your booking.",
+        "The board or manager canceled your booking.",
         "Nothing to do. You can book another time on the Reservations page.",
     ),
 }

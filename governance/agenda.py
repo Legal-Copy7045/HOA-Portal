@@ -1221,10 +1221,10 @@ def send_many_to_meeting(item_ids, meeting, *, actor, request=None) -> list:
         raise AgendaError("This meeting has already started: add items to it one at a time.")
     ids = sorted({int(i) for i in item_ids})
     if not ids:
-        raise AgendaError("Tick at least one item to put on the meeting.")
+        raise AgendaError("Check at least one item to put on the meeting.")
     items = list(AgendaItem.objects.for_user(actor).filter(pk__in=ids).order_by("due_on", "pk"))
     if len(items) != len(ids):
-        raise AgendaError("One of the ticked items is not on the board agenda.")
+        raise AgendaError("One of the checked items is not on the board agenda.")
     for item in items:
         _check_for_meeting(item, meeting, actor, request)
     with transaction.atomic():
@@ -1255,7 +1255,7 @@ def schedule_with_items(
     ids = sorted({int(i) for i in item_ids})
     items = list(AgendaItem.objects.for_user(actor).filter(pk__in=ids))
     if len(items) != len(ids):
-        raise AgendaError("One of the ticked items is not on the board agenda.")
+        raise AgendaError("One of the checked items is not on the board agenda.")
     # Check every item against the meeting as it will be, before anything is
     # saved or any owner emailed.
     probe = Meeting(kind=kind, starts_at=starts_at, status=MeetingStatus.SCHEDULED)
@@ -1448,7 +1448,7 @@ def record_meeting_votes(item, *, votes: dict, motion_text: str = "", actor, req
     if meeting is None:
         raise AgendaError("Put the item on a meeting first.")
     if meeting.status == MeetingStatus.CANCELLED:
-        raise AgendaError("This meeting was cancelled.")
+        raise AgendaError("This meeting was canceled.")
     if timezone.now() < meeting.starts_at:
         raise AgendaError("Votes are recorded at the meeting, once it has started.")
     if not item.needs_decision:

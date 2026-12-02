@@ -495,7 +495,7 @@ def items_for(user) -> list[Item]:
                         "Architectural review",
                         f"Mail a paper reminder: request #{r.pk} · {r.title}",
                         f"{len(due)} neighbor{'' if len(due) == 1 else 's'} without a portal "
-                        "login: print the acknowledgement form and mail it",
+                        "login: print the acknowledgment form and mail it",
                         reverse("arc_signoff_form", args=[r.pk]),
                         "info",
                     )
@@ -1568,7 +1568,7 @@ def _paper_mail_items() -> list[Item]:
             Item(
                 "Paper mail",
                 f"Prepare the paper statements for {due['label']}",
-                "Owners who get no statement email get theirs by post",
+                "Owners who get no statement email get theirs by mail",
                 reverse("paper_mail") + "#statements",
                 "warning",
             )
@@ -1888,7 +1888,7 @@ def _contact_items(user, roles) -> list[Item]:
             Item(
                 "My home",
                 "Choose how to get official notices",
-                "By email or by post: meeting, budget and other notices the association "
+                "By email or by mail: meeting, budget and other notices the association "
                 "must send you",
                 reverse("notice_choice"),
                 "info",

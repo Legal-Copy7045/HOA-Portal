@@ -23,7 +23,7 @@
           <input type="file" name="photo" id="ph-{{ row.review.pk }}" accept="image/jpeg,image/png,image/heic,image/heif" required>
           <label for="pc-{{ row.review.pk }}">What it shows (optional; read aloud to people who cannot see it)</label>
           <input type="text" name="caption" id="pc-{{ row.review.pk }}" maxlength="120">
-          <p class="small muted">Location and camera details are removed. The board checks every photo before it shows. Photos of the work only: no people, no house numbers, no neighbours' homes or property.</p>
+          <p class="small muted">Location and camera details are removed. The board checks every photo before it shows. Photos of the work only: no people, no house numbers, no neighbors' homes or property.</p>
           <div class="form-actions"><button type="submit">Add the photo</button></div></form></details>{% endif %}
       <div class="actions">
         {% if row.can_edit %}<a class="btn secondary small" href="{% url 'vendor_review_edit' row.review.pk %}">{% icon "pencil" %} Change</a>{% endif %}

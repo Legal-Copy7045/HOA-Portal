@@ -34,7 +34,7 @@ def _fake_pdf(kind: str, vendor_name: str) -> SimpleUploadedFile:
         "coi_auto": "SAMPLE certificate of insurance: auto liability (FICTIONAL)",
         "workers_comp": "SAMPLE workers' compensation exemption statement (FICTIONAL)",
         "hic": "SAMPLE PA HIC registration certificate (FICTIONAL)",
-        "licence": "SAMPLE professional licence (FICTIONAL)",
+        "licence": "SAMPLE professional license (FICTIONAL)",
     }[kind]
     lines = [("heading", title), ("normal", f"Name: {vendor_name}")]
     if kind == "w9":
@@ -69,7 +69,7 @@ def _answers(name: str, entity: str, coi_expires: datetime.date, **extra) -> dic
         "coi_auto_expires": coi_expires.isoformat(),
         "workers_comp_mode": "exempt",
         "hic_registration": "PA000000",
-        "licence_text": "Demo licence 0000 (fictional)",
+        "licence_text": "Demo license 0000 (fictional)",
     }
     base.update(extra)
     return base

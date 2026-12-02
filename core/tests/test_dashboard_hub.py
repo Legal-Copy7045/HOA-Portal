@@ -127,7 +127,7 @@ def test_a_batch_decision_can_be_ticked_and_goes_to_decisions_waiting(client, bo
     # The field Decisions waiting for you reads, approve when ticked, skip otherwise.
     assert 'name="choice_invoice_60" value="approve"' in steps
     assert steps.count("data-batch-tick") == 1  # only the decision has a box
-    assert "Tick several approvals and confirm once with your passkey" in steps
+    assert "Check several approvals and confirm once with your passkey" in steps
     assert 'data-testid="approve-ticked"' in steps
 
 

@@ -9,7 +9,7 @@ The manager's menu has no homeowner side unless the manager also owns a home; wo
 | Area | Where | The manager can | The board decides |
 |---|---|---|---|
 | Owner requests | Association → Requests → Questions and problems | Respond, assign, attach, resolve, make a work order | — |
-| Architectural review | Association → Architectural review | Read, intake steps (completeness, neighbor acknowledgement requests, confirming scanned forms) | Decisions (ARC reviewers), appeals (board) |
+| Architectural review | Association → Architectural review | Read, intake steps (completeness, neighbor acknowledgment requests, confirming scanned forms) | Decisions (ARC reviewers), appeals (board) |
 | Violations | Association → Violations | Record, send notices, follow up | Decide, mark cured |
 | Records requests | Association → Requests → Records requests | Work the request | — |
 | Tasks and deadlines | Association → Tasks and deadlines | Create and close tasks; recurring deadlines | — |

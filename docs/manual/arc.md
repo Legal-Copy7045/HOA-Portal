@@ -1,4 +1,4 @@
-# Architectural review and neighbor acknowledgements
+# Architectural review and neighbor acknowledgments
 
 The Architectural Review Committee (ARC) decides owners' requests to change the outside of their homes. The deadlines and required submittals come from the Declaration and are settings with citations (architecture rule 6).
 
@@ -6,10 +6,10 @@ The Architectural Review Committee (ARC) decides owners' requests to change the 
 
 | Role | Can |
 |---|---|
-| Owner on the deed | Draft, submit and follow their own requests (My home → **My requests**, the ARC chip); answer acknowledgement requests about neighbors' projects (the **Asked of me** tab); upload a township permit; appeal a decision. |
+| Owner on the deed | Draft, submit and follow their own requests (My home → **My requests**, the ARC chip); answer acknowledgment requests about neighbors' projects (the **Asked of me** tab); upload a township permit; appeal a decision. |
 | ARC reviewer | Read all requests, check completeness, record a position, **vote on the decision** (`arc.decide`: ARC reviewers only); two matching votes decide. |
 | Board | Read all requests and intake steps; **decide appeals** (`arc.appeal_decide`: two board members who took no part); decide at a board meeting a request too few reviewers may decide; configure request types and home neighbors. |
-| Manager | Read and do intake steps (completeness, sending acknowledgement requests); never decides. |
+| Manager | Read and do intake steps (completeness, sending acknowledgment requests); never decides. |
 | Auditor | Read. |
 
 **Recusal.** A reviewer who is the applicant, an owner, account contact or tenant of the home (today or when the request arose), or of an affected or neighboring home, cannot see the deliberations or act on that request (D65, D87). Internal notes are hidden from them.
@@ -24,7 +24,7 @@ The Architectural Review Committee (ARC) decides owners' requests to change the 
 | Days to decide a complete ARC request | none | The review clock. |
 | Request is deemed approved if not decided in time | none | Only if the Declaration says so. |
 | Days an applicant has to appeal | none | |
-| Accept acknowledgements read from scanned forms without a person checking | No | Off: a board member or the manager confirms each signature Gemini read. |
+| Accept acknowledgments read from scanned forms without a person checking | No | Off: a board member or the manager confirms each signature Gemini read. |
 | Days neighbors are asked to respond within | 14 | 1 to 90. |
 | First / last reminder (days before the deadline) | 7 / 2 | 0 for none. By email to neighbors with a login, else a paper reminder on My items. |
 | At the deadline, if some neighbors have not answered | proceed | proceed: silent neighbors are recorded as "no response" and the request goes on; wait: it waits for every answer. |
@@ -35,28 +35,28 @@ The Architectural Review Committee (ARC) decides owners' requests to change the 
 
 1. **ARC request types**: the kinds of project and what each must include (required submittals).
 2. **Home neighbors**: record each home's neighbors once, from the development plan. They are pre-selected on every request.
-3. Optional: the Gemini key on Keys and connections, so scanned acknowledgement forms are read automatically ([sysadmin-setup.md](sysadmin-setup.md#56-gemini-the-key-and-the-ai-model)). Use a key on no-training terms before real signed forms are sent.
+3. Optional: the Gemini key on Keys and connections, so scanned acknowledgment forms are read automatically ([sysadmin-setup.md](sysadmin-setup.md#56-gemini-the-key-and-the-ai-model)). Use a key on no-training terms before real signed forms are sent.
 4. The paper alteration form's return address and conditions: wizard step 1, Community details.
 
 ## The stages
 
-Draft → Neighbor acknowledgements → Submitted → In review (→ Changes requested → In review again, if sent back) → Decided (approved, approved with conditions, approved pending a township permit, or denied) → Appeal (if any) → Completed. The stage strip on the request's page shows where it is and whose step is next (D99).
+Draft → Neighbor acknowledgments → Submitted → In review (→ Changes requested → In review again, if sent back) → Decided (approved, approved with conditions, approved pending a township permit, or denied) → Appeal (if any) → Completed. The stage strip on the request's page shows where it is and whose step is next (D99).
 
 ### 1. Draft (owner)
 
 My home → **My requests** → Ask for approval of a project: the kind of project, the description and the required files (each upload is checked and scanned). Owners can edit a draft.
 
-### 2. Neighbor acknowledgements (D22)
+### 2. Neighbor acknowledgments (D22)
 
-**Request neighbor acknowledgements** moves the draft on and emails each neighbor a review link. Plan neighbors are locked on; the board can remove one; the applicant, board or manager can add other addresses.
+**Request neighbor acknowledgments** moves the draft on and emails each neighbor a review link. Plan neighbors are locked on; the board can remove one; the applicant, board or manager can add other addresses.
 
 - Neighbors with a login answer in the portal (the link needs sign-in).
 - Everyone else uses the **printable form**: printed, signed on paper, scanned and uploaded. With Gemini set, the scan is read and a person confirms it (unless automatic confirmation is on).
-- Each acknowledgement records the capacity, for example "Owner of 12 Fictional Meadow Lane" (D142).
+- Each acknowledgment records the capacity, for example "Owner of 12 Fictional Meadow Lane" (D142).
 - Reminders go out before the deadline. At the deadline the request proceeds (silent neighbors marked "No response after N reminders") or waits, as the rule says. A late answer is still recorded and shown as late.
-- **An acknowledgement never decides a request.** It tells the committee what the neighbors said.
+- **An acknowledgment never decides a request.** It tells the committee what the neighbors said.
 
-When no acknowledgement is waiting, the request moves to the committee by itself.
+When no acknowledgment is waiting, the request moves to the committee by itself.
 
 ### 3. Submitted and completeness check (ARC reviewer, board or manager)
 
@@ -74,7 +74,7 @@ Every decision cites the governing section (for example "Declaration §9.3"); th
 
 **Too few reviewers.** If fewer people may decide than the rule asks for (the others are recused), the request goes on the **next board meeting's agenda** (once; the daily job checks too). The board members not recused then vote on the request's page, giving the minutes or resolution reference; as many must agree as the rule asks for, up to the number who may vote.
 
-**Send back for changes.** When the reviewers agree to send it back, the owner is emailed, the state becomes **Changes requested** and the review clock pauses. The owner revises the same request (every earlier version is kept), may add files, and presses **Send it again**. The clock then restarts with a full review period, or continues with the days that were left (`arc.clock_on_resubmission`). Neighbors are asked again only if a reviewer ticked "The changes asked for affect the neighbors". Sending back is not a decision and cannot be appealed. A request not sent again within `arc.resubmit_days` (90) closes as withdrawn.
+**Send back for changes.** When the reviewers agree to send it back, the owner is emailed, the state becomes **Changes requested** and the review clock pauses. The owner revises the same request (every earlier version is kept), may add files, and presses **Send it again**. The clock then restarts with a full review period, or continues with the days that were left (`arc.clock_on_resubmission`). Neighbors are asked again only if a reviewer checked "The changes asked for affect the neighbors". Sending back is not a decision and cannot be appealed. A request not sent again within `arc.resubmit_days` (90) closes as withdrawn.
 
 **Deemed approval.** If `arc.deemed_approval` is on and a request in review is not decided in time, the daily job approves it as deemed, with a letter. A request sent back for changes is never deemed approved while it waits for the owner (the clock is paused), and the permit stages are never deemed approved.
 
@@ -92,4 +92,4 @@ Within `arc.appeal_days` the applicant may appeal. **Two board members** (`arc.a
 
 ## Records
 
-Every version of every submitted document is kept. Decisions, votes, positions and acknowledgements are append-only. Owners see only requests from their own ownership era of a home. The request's page links its full history (D110).
+Every version of every submitted document is kept. Decisions, votes, positions and acknowledgments are append-only. Owners see only requests from their own ownership era of a home. The request's page links its full history (D110).

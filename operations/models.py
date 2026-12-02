@@ -116,7 +116,7 @@ class WorkOrder(models.Model):
         return f"Work order #{self.pk} · {self.title}"
 
     def delete(self, *args, **kwargs):
-        raise PermissionError("Work orders are cancelled, not deleted.")
+        raise PermissionError("Work orders are canceled, not deleted.")
 
 
 class Schedule(models.TextChoices):

@@ -778,7 +778,7 @@ def build(
             cells = [{"role": c.key, "ok": c.key in holders, "notes": []} for c in columns]
             stray_rows.append({"action": action, "label": action, "cells": cells, "also": []})
         if stray_rows:
-            areas.append({"name": "Not yet labelled", "rows": stray_rows})
+            areas.append({"name": "Not yet labeled", "rows": stray_rows})
     return {
         "columns": columns,
         "areas": areas,

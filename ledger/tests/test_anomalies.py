@@ -763,7 +763,7 @@ def test_claims_that_are_not_a_split_are_not_flagged(w):
     _expense_claim(w, "board", 12_000)  # together under the amount
     _expense_claim(w, "board", 90_000)  # needs two approvals itself: not a part
     _expense_claim(w, "board2", 30_000, payee="Pool supply")
-    _expense_claim(w, "board2", 26_000, payee="Garden centre", days_ago=20)  # beyond the window
+    _expense_claim(w, "board2", 26_000, payee="Garden center", days_ago=20)  # beyond the window
     assert not _by(anomalies.detect(), "split_claim")
 
 

@@ -310,7 +310,7 @@ for _key, _kind, _citation, _due in (
         "conflict_of_interest",
         "other",
         "Board conflict-of-interest policy",
-        _yearly(1, 31, "Board conflict-of-interest acknowledgements"),
+        _yearly(1, 31, "Board conflict-of-interest acknowledgments"),
     ),
     (
         "records_retention",
@@ -411,7 +411,7 @@ def _open_coi_envelope(item, due: Due) -> None:
         link = reverse("signature_detail", args=[envelope.pk])
     else:
         note = (
-            " No conflict-of-interest policy is on the standing acknowledgements list "
+            " No conflict-of-interest policy is on the standing acknowledgments list "
             "(E-signatures): add it there to send it for signature."
         )
         link = reverse("signature_standing")

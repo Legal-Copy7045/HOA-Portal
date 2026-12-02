@@ -32,7 +32,7 @@ CONSENT_TEXT = (
 )
 
 YES_LABEL = "Yes, email me official notices"
-NO_LABEL = "No, keep sending them by post"
+NO_LABEL = "No, keep sending them by mail"
 
 
 def consent_text() -> str:

@@ -612,7 +612,7 @@ def vendor_review_merge(request):
         by_id = {e.pk: e for e in entries}
         try:
             if not confirmed:
-                raise svc.ReviewError("Tick the box to confirm. Merging is recorded for good.")
+                raise svc.ReviewError("Check the box to confirm. Merging is recorded for good.")
             if not survivor_id.isdigit() or int(survivor_id) not in by_id:
                 raise svc.ReviewError("Choose which entry survives.")
             chosen = [by_id[i] for i in ids if i in by_id]

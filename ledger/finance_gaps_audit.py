@@ -34,7 +34,7 @@ _spec(
 )
 _spec(
     "special_assessment.cancelled",
-    "Special assessment's future installments cancelled",
+    "Special assessment's future installments canceled",
     "assessment_id",
     "from_installment",
 )
@@ -67,7 +67,7 @@ _spec("payment_plan.declined", "Payment plan declined", "plan_id", "case_id")
 _spec("payment_plan.acknowledged", "Payment plan acknowledged by the owner", "plan_id", "lot_id")
 _spec("payment_plan.completed", "Payment plan completed", "plan_id", "case_id", "lot_id")
 _spec("payment_plan.defaulted", "Payment plan defaulted", "plan_id", "case_id", "lot_id", "missed")
-_spec("payment_plan.cancelled", "Payment plan cancelled", "plan_id", "case_id")
+_spec("payment_plan.cancelled", "Payment plan canceled", "plan_id", "case_id")
 _spec("payment_plan.letter", "Payment plan agreement letter downloaded", "plan_id")
 # Reimbursements (D77)
 _spec(

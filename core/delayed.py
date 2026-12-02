@@ -50,7 +50,7 @@ WORDS = {
     WAITING_AGREEMENT: "Waiting for a second board member",
     WAITING: "Takes effect after the notice period",
     APPLIED: "Took effect",
-    CANCELLED: "Cancelled",
+    CANCELLED: "Canceled",
     FAILED: "Did not take effect",
 }
 OPEN = (WAITING_AGREEMENT, WAITING)
@@ -352,7 +352,7 @@ def cancel(action, *, actor, request=None, note: str = "", _system: bool = False
         policy.require(actor, "delayed.cancel")
     st = state(action)
     if not st.is_open:
-        raise DelayedError(f"This can no longer be cancelled ({st.words.lower()}).")
+        raise DelayedError(f"This can no longer be canceled ({st.words.lower()}).")
     note = " ".join((note or "").split())[:300]
     try:
         with transaction.atomic():
@@ -362,8 +362,8 @@ def cancel(action, *, actor, request=None, note: str = "", _system: bool = False
                 hook(action, actor)
             _audit("delayed.cancelled", actor, request, kind=action.kind, delayed_id=action.pk)
             tell_board(
-                f"Cancelled: {action.summary}",
-                f"{name(actor)} cancelled: {action.summary} (proposed by "
+                f"Canceled: {action.summary}",
+                f"{name(actor)} canceled: {action.summary} (proposed by "
                 f"{name(action.proposed_by)}). Nothing was changed."
                 + (f" Reason: {note}" if note else ""),
                 _url(action),

@@ -12,7 +12,7 @@
     <tbody>{% for r in rows %}<tr class="row-link">
       <td class="cell-title"><a class="row-main" href="{% url 'special_assessment_detail' r.sa.pk %}">{{ r.sa.title }}</a><div class="small muted">{{ r.sa.get_fund_display }} · levied {{ r.sa.created_at|short_date }}</div></td>
       <td class="num" data-label="Total">{{ r.sa.total_cents|cents }}</td>
-      <td data-label="Installments">{{ r.sa.installments }}{% if r.cancelled_from %} <span class="status tone-warning">cancelled from {{ r.cancelled_from }}</span>{% endif %}</td>
+      <td data-label="Installments">{{ r.sa.installments }}{% if r.cancelled_from %} <span class="status tone-warning">canceled from {{ r.cancelled_from }}</span>{% endif %}</td>
       <td class="num" data-label="Posted">{{ r.posted_cents|cents }}</td>
       <td class="num" data-label="Still open">{{ r.open_cents|cents }}</td>
       <td data-label="Next due">{% if r.next %}{{ r.next.installment.due_on|short_date }}{% else %}<span class="muted">-</span>{% endif %}</td>

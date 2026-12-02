@@ -125,7 +125,7 @@ def test_an_add_without_email_comes_back_with_what_was_typed(client, w):
     page = response.content.decode()
     assert "Nothing has been saved yet" in page
     assert "Typed Name Here" in page and "Renting" in page
-    assert "Enter their email, or tick that they don" in page
+    assert "Enter their email, or check that they don" in page
     assert not AccountChangeRequest.objects.for_user(w["owner"]).exists()
 
 

@@ -112,7 +112,7 @@ def test_surcharge_saved_as_percent_keeps_the_3_percent_cap(client, w):
     html = client.get(reverse("community_settings")).content.decode()
     assert "Credit card surcharge (%)" in html and 'value="2.5"' in html
     assert "hundredths of a percent" not in html
-    assert "Accept neighbor acknowledgements read from scanned forms" in html
+    assert "Accept neighbor acknowledgments read from scanned forms" in html
 
 
 def test_report_names_are_plain():

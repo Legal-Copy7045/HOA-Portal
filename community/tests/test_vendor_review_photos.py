@@ -502,7 +502,7 @@ def test_moderation_page_shows_photos_with_their_own_buttons_and_the_guidelines(
     html = _get(client, w["board2"], reverse("vendor_review_moderation")).content.decode()
     assert reverse("vendor_review_photo_decide", args=[photo.pk, "approve"]) in html
     assert reverse("vendor_review_photo_decide", args=[photo.pk, "decline"]) in html
-    assert "Photos of the work only. No people, no house numbers, no neighbours" in html
+    assert "Photos of the work only. No people, no house numbers, no neighbors" in html
     manager = _get(client, w["manager"], reverse("vendor_review_moderation")).content.decode()
     assert reverse("vendor_review_photo_decide", args=[photo.pk, "approve"]) not in manager
 

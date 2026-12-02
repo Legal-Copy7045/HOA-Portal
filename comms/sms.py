@@ -202,11 +202,11 @@ def normalize_number(raw: str) -> str:
     from core import phones
 
     try:
-        number = phones.normalize(raw, what="mobile number")
+        number = phones.normalize(raw, what="cell number")
     except phones.PhoneError as exc:
         raise ValidationError(str(exc)) from exc
     if not number:
-        raise ValidationError(f"Enter a mobile number, for example {phones.EXAMPLE}.")
+        raise ValidationError(f"Enter a cell number, for example {phones.EXAMPLE}.")
     return number
 
 

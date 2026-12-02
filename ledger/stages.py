@@ -32,7 +32,7 @@ PAYMENT_PLAN = track(
     [
         outcome("Declined", "declined"),
         outcome("Defaulted", "defaulted"),
-        outcome("Cancelled", "cancelled"),
+        outcome("Canceled", "cancelled"),
     ],
     state=_plan_state,
     visited=_plan_visited,
@@ -113,7 +113,7 @@ SPECIAL_ASSESSMENT = track(
         stage("Installments charged", "billing", who="Automatic: the next installment is charged"),
         stage("All installments charged", "billed"),
     ],
-    [outcome("Cancelled", "cancelled")],
+    [outcome("Canceled", "cancelled")],
     state=_assessment_state,
     due=_next_installment,
 )

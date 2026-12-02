@@ -55,7 +55,7 @@ GUIDELINES = (
     "No personal attacks: describe the work, not the people.",
     "No private information about anyone (phone numbers, home addresses, license plates).",
     "Nothing about neighbors.",
-    "Photos of the work only. No people, no house numbers, no neighbours' homes or property.",
+    "Photos of the work only. No people, no house numbers, no neighbors' homes or property.",
 )
 PAGE_SIZE = 20
 

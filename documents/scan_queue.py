@@ -59,7 +59,7 @@ AREAS = {
     "governance.recordsrequest": "Records request file",
     "community.reviewphoto": "Vendor review photo",
 }
-ARC_FORM_LABELS = ("Signed acknowledgement form", "Signed sign-off form")
+ARC_FORM_LABELS = ("Signed acknowledgment form", "Signed sign-off form")
 
 
 @dataclass(frozen=True)
@@ -91,7 +91,7 @@ class WaitingFile:
 
 def _area(attachment: Attachment) -> str:
     if attachment.owner_type == "arc.arcrequest" and attachment.label in ARC_FORM_LABELS:
-        return "ARC neighbor acknowledgement form"
+        return "ARC neighbor acknowledgment form"
     return AREAS.get(attachment.owner_type, "Other attachment")
 
 

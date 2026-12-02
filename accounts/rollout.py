@@ -158,7 +158,7 @@ def last_action(invitation, *, joined_at=None, bounce_at=None) -> tuple[str, obj
         if inv.accepted_at:
             events.append((inv.accepted_at, "Created a login"))
         if inv.revoked_at:
-            events.append((inv.revoked_at, "Invitation cancelled"))
+            events.append((inv.revoked_at, "Invitation canceled"))
     if joined_at and (inv is None or not inv.accepted_at):
         events.append((joined_at, "Created a login"))
     if bounce_at:
@@ -738,7 +738,7 @@ def getting_started_paragraphs(letter: dict, lot) -> list:
         (
             "para",
             "You need an email address to use the portal. If you would rather not, nothing "
-            "changes: official notices keep coming by post.",
+            "changes: official notices keep coming by mail.",
         ),
         ("subheading", term_text("Paying your {term}")),
     ]

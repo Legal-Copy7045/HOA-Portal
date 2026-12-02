@@ -1083,7 +1083,7 @@ def evaluate_year(fiscal_year: int) -> Evaluation:
         "1099 totals are ready",
         True,
         "Vendors paid at or over the 1099 threshold have a W-9 on file.",
-        help="Get the vendor's W-9 and tick W-9 on file on the vendor, or explain (for "
+        help="Get the vendor's W-9 and check W-9 on file on the vendor, or explain (for "
         "example a corporation that needs no 1099).",
     )
     from ledger.books import tax as tax_docs

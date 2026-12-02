@@ -642,7 +642,7 @@ POST_ONLY_KINDS = {
     "delinquency_notice": "collection notices stay mailed first-class as the official notice "
     "(D153; the second and final go certified): choosing email adds an emailed copy, it "
     "never replaces the letter",
-    "certified_letter": "a letter sent certified and regular mail must go by post",
+    "certified_letter": "a letter sent certified and regular mail must go by mail",
     "violation_notice": "the covenant violation notice before any fine or hearing is printed "
     "and mailed whatever the owner chose; there is no emailed version",
     "payment_plan": "an agreement to sign and return; choosing email does not replace it",

@@ -163,7 +163,7 @@ def request(
     if spec.word and confirmation != spec.word:
         raise HostTaskRefused(f"Type {spec.word} in capitals to confirm.")
     if not spec.word and confirmation != "on":
-        raise HostTaskRefused("Tick the confirmation first.")
+        raise HostTaskRefused("Check the confirmation first.")
     problem = offered_problem(kind)
     if problem:
         raise HostTaskRefused(problem)
@@ -344,7 +344,7 @@ def decide(actor, task, decision: str, *, request=None) -> HostTask:
         ):
             raise HostTaskRefused("Only the person who asked can cancel it.")
         if task.state not in (*OPEN_STATES, State.SCHEDULED):
-            raise HostTaskRefused("It can no longer be cancelled.")
+            raise HostTaskRefused("It can no longer be canceled.")
     elif decision in ("approve", "reject"):
         policy.require(actor, "system.approve_keys")
         conflicts.refuse(
@@ -394,7 +394,7 @@ def decide(actor, task, decision: str, *, request=None) -> HostTask:
                 locked.sealed_input = ""
                 locked.payload = ""
                 locked.summary = (
-                    "Refused by a board member." if decision == "reject" else "Cancelled."
+                    "Refused by a board member." if decision == "reject" else "Canceled."
                 )
                 locked.save(
                     update_fields=["state", "finished_at", "sealed_input", "payload", "summary"]

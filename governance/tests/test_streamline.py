@@ -564,7 +564,7 @@ def test_existing_meetings_get_their_calendar_event_once(w):
             ("Old board meeting", "board", "scheduled", soon),
             ("Annual meeting (hand-made event)", "annual", "scheduled", soon),
             ("Executive session", "executive", "scheduled", soon),
-            ("Cancelled meeting", "board", "cancelled", soon),
+            ("Canceled meeting", "board", "cancelled", soon),
             ("Last year's meeting", "board", "held", timezone.now() - datetime.timedelta(days=300)),
         ]:
             made[title] = Meeting.objects.create(
@@ -580,5 +580,5 @@ def test_existing_meetings_get_their_calendar_event_once(w):
         assert Event.objects.count() == before + 1
     assert linked["Annual meeting (hand-made event)"] == manual.pk
     assert linked["Old board meeting"] is not None
-    for title in ("Executive session", "Cancelled meeting", "Last year's meeting"):
+    for title in ("Executive session", "Canceled meeting", "Last year's meeting"):
         assert linked[title] is None, title

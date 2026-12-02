@@ -905,7 +905,7 @@ def _readme(fiscal_year: int, closed: bool, basis: str = "modified_cash") -> str
         f"Year-end package, fiscal year {fiscal_year} ({status}).\r\n"
         f"Reporting basis: {basis_mod.LABELS[basis].lower()} (the association's official basis "
         "for the year); the journal is on the same basis, and the other basis is in\r\n"
-        "statements/supplementary-*.csv, labelled supplementary.\r\n\r\n"
+        "statements/supplementary-*.csv, labeled supplementary.\r\n\r\n"
         "statements/   financial statements (PDF and CSV), the annual accounting figure and the\r\n"
         "              tax worksheet for the preparer\r\n"
         "journal/      the journal (owner ledger and coded bank lines), with each line's fund,\r\n"

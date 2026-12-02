@@ -326,7 +326,7 @@ def _keys_bank_connections(request):
             messages.success(request, "Connection renamed.")
         elif action == "remove":
             if request.POST.get("confirm") != "on":
-                raise BankFeedError("Tick the confirmation to remove the connection.")
+                raise BankFeedError("Check the confirmation to remove the connection.")
             bank_services.remove_connection(conn, actor=request.user, request=request)
             messages.success(request, f"{conn.name} removed. Its lines and matches are kept.")
         else:
@@ -359,7 +359,7 @@ def _keys_service(request, svc):
             return _livepatch_action(request, svc, action)
         if action == "clear":
             if request.POST.get("confirm") != "on":
-                messages.error(request, "Tick the confirmation to remove the saved keys.")
+                messages.error(request, "Check the confirmation to remove the saved keys.")
             else:
                 try:
                     change = credentials.clear(request.user, svc.key, request=request)
@@ -467,7 +467,7 @@ def _seal_action(request, svc, action):
     from documents import esign_seal
 
     if request.POST.get("confirm") != "on" and action != "test":
-        messages.error(request, "Tick the confirmation first. Nothing was changed.")
+        messages.error(request, "Check the confirmation first. Nothing was changed.")
         return redirect("keys_service", service=svc.key)
     try:
         if action == "make":
@@ -582,7 +582,7 @@ def _test_and_maybe_save(request, svc, form, values, action):
     if action != "save":
         return result
     if not form.cleaned_data.get("confirm"):
-        messages.error(request, "Tick the confirmation to save. Nothing was saved.")
+        messages.error(request, "Check the confirmation to save. Nothing was saved.")
         return result
     anyway = bool(form.cleaned_data.get("save_anyway"))
     if result.code == "format":
@@ -653,7 +653,7 @@ def _use_for_sending(request, svc):
     like any key change (fresh second factor, a second board member, the
     board told)."""
     if request.POST.get("confirm") != "on":
-        messages.error(request, "Tick the confirmation first. Nothing was changed.")
+        messages.error(request, "Check the confirmation first. Nothing was changed.")
         return redirect("keys_service", service=svc.key)
     problem = credentials.method_problem(svc.method)
     if problem:
@@ -762,7 +762,7 @@ def _offsite_lock_action(request, svc):
     from core import offsite
 
     if request.POST.get("confirm") != "on":
-        messages.error(request, "Tick the confirmation first. Nothing was changed.")
+        messages.error(request, "Check the confirmation first. Nothing was changed.")
         return redirect("keys_service", service=svc.key)
     if not credentials.kek_configured():
         # D-KEYS: the bucket's write key is the worker's alone, so the worker
@@ -806,7 +806,7 @@ def _offsite_lock_action(request, svc):
 
 def _vendor_key_action(request, svc, action):
     if request.POST.get("confirm") != "on":
-        messages.error(request, "Tick the confirmation first. Nothing was changed.")
+        messages.error(request, "Check the confirmation first. Nothing was changed.")
         return redirect("keys_service", service=svc.key)
     if svc.key == "push":
         return _push_key_action(request, svc, action)

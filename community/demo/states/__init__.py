@@ -444,7 +444,7 @@ def _account_changes(c: Ctx) -> None:
     community.decide_account_change(
         declined, approve=False, note="We need to talk to you first (demo).", actor=c.u("treasurer")
     )
-    withdrawn = add(acct7, joint_a, "Dana Neighbour (demo)", "view_only", "", "")
+    withdrawn = add(acct7, joint_a, "Dana Neighbor (demo)", "view_only", "", "")
     community.withdraw_account_change(withdrawn, actor=joint_a)
     # Deed changes waiting: add an owner (trust) on 12, remove one of 7's owners.
     community.request_account_change(

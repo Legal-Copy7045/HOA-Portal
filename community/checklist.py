@@ -188,7 +188,7 @@ def steps(user, request=None) -> list[Step]:
         Step(
             "contact",
             "Check your contact details",
-            "Your email, phone and the address for post, so the board can reach you.",
+            "Your email, phone and the mailing address, so the board can reach you.",
             reverse("my_profile") + "#reach",
             (K.CONFIRMED, "contact") in marks
             or _audited(user, ("contact.method_added", "contact.method_changed"))
@@ -208,7 +208,7 @@ def steps(user, request=None) -> list[Step]:
                 Step(
                     "notices",
                     "Choose how to get official notices",
-                    "By email or by post: meeting, budget and other notices the association "
+                    "By email or by mail: meeting, budget and other notices the association "
                     "must send you.",
                     reverse("notice_choice") if due else reverse("my_profile") + "#notices",
                     bool(profile and profile.consent_changed_at),

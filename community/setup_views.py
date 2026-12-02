@@ -116,7 +116,7 @@ class RuleStepForm(djforms.Form):
                     required=False,
                     choices=list(spec.choices),
                     widget=djforms.CheckboxSelectMultiple,
-                    help_text="Nothing ticked means none."
+                    help_text="Nothing checked means none."
                     + (f" Default: {default}." if default else ""),
                 )
                 recorded = row.value if row and row.value else (spec.default or "")

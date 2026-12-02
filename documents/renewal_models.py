@@ -112,7 +112,7 @@ class VendorCertificate(AppendOnlyModel):
 
 
 class RenewalType(models.TextChoices):
-    AUTO = "auto", "Renews by itself unless cancelled"
+    AUTO = "auto", "Renews by itself unless canceled"
     MANUAL = "manual", "Ends unless the board renews it"
 
 

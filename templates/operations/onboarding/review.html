@@ -30,7 +30,7 @@
         {% if answers.coi_auto_carrier or answers.coi_auto_expires %}<dt>Auto liability</dt><dd>{{ answers.coi_auto_carrier }} · {{ answers.coi_auto_amount_cents|cents }} · expires {{ answers.coi_auto_expires }}</dd>{% endif %}
         {% if answers.workers_comp_mode %}<dt>Workers' compensation</dt><dd>{% if answers.workers_comp_mode == "exempt" %}Exempt (statement uploaded){% else %}{{ answers.workers_comp_carrier }} · expires {{ answers.workers_comp_expires }}{% endif %}</dd>{% endif %}
         {% if answers.hic_registration %}<dt>PA HIC registration</dt><dd>{{ answers.hic_registration }}</dd>{% endif %}
-        {% if answers.licence_text %}<dt>Licences</dt><dd>{{ answers.licence_text }}</dd>{% endif %}
+        {% if answers.licence_text %}<dt>Licenses</dt><dd>{{ answers.licence_text }}</dd>{% endif %}
         {% if answers.w9_revision_confirmed %}<dt>W-9</dt><dd>Vendor confirmed the current revision</dd>{% endif %}
       </dl>
       <p class="small muted">Required for this vendor: {% for i in required %}{{ i.label }}{% if not forloop.last %}; {% endif %}{% empty %}nothing beyond the basics{% endfor %}.</p>

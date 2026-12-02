@@ -447,7 +447,7 @@ def _server_reboot(request):
                 if task is None:
                     raise host_tasks.HostTaskRefused("No restart is scheduled.")
                 browser_ops.decide(request.user, task, "cancel", request=request)
-                messages.success(request, "The scheduled restart was cancelled.")
+                messages.success(request, "The scheduled restart was canceled.")
             else:
                 when = request.POST.get("when", "now")
                 if when not in ("now", "tonight"):

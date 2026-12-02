@@ -38,7 +38,7 @@ ROWS = (
     ("regular", "Regular First-Class letter"),
     ("certified", "Certified mail"),
     ("receipt", "Certified with electronic return receipt"),
-    ("print", "Colour and both sides"),
+    ("print", "Color and both sides"),
     ("tracking", "Tracking (Intelligent Mail, certified)"),
     ("returned", "Letters returned to sender"),
     ("test_mode", "Test or staging mode"),
