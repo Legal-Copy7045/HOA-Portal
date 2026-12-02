@@ -155,6 +155,18 @@ def provider():
     return twilio_verify.provider()
 
 
+def _for(user):
+    """The login a code is for (a tester's own phone on a test system, D163)."""
+    from accounts import twilio_verify
+
+    return twilio_verify.for_user(user)
+
+
+def _lookup(user, number, last_verified):
+    with _for(user):
+        return provider().lookup(number, last_verified=last_verified)
+
+
 def eligible(user) -> bool:
     """Homeowner-side only (the records, before the elevation guard), no
     staff flags, and no board seat, office or role in the last 30 days."""
@@ -298,7 +310,7 @@ def _send(user, number: str, channel: str, *, row, request, purpose: str) -> Non
                 timezone.localdate(row.last_verified_at) if row and row.last_verified_at else None
             )
             try:
-                check = provider().lookup(number, last_verified=last_verified)
+                check = _lookup(user, number, last_verified)
             except VerifyError as exc:
                 # BUG-003: the line check could not be reached: the usual
                 # "try again" words, audited and counted like any refusal.
@@ -321,7 +333,8 @@ def _send(user, number: str, channel: str, *, row, request, purpose: str) -> Non
     if refused:
         raise _refuse(user, request, refused, purpose)
     try:
-        provider().start(number, channel)
+        with _for(user):
+            provider().start(number, channel)
     except VerifyError as exc:
         raise _refuse(user, request, exc.code, purpose) from None
     record_event(
@@ -344,7 +357,8 @@ def _check(user, number: str, code: str, *, request, purpose: str) -> bool:
             ok = False
         else:
             try:
-                ok = provider().check(number, code)
+                with _for(user):
+                    ok = provider().check(number, code)
             except VerifyError as exc:
                 raise _refuse(user, request, exc.code, purpose) from None
         _note(PhoneCodeEventKind.CHECK_OK if ok else PhoneCodeEventKind.CHECK_FAILED, user, ip_hash)
@@ -489,6 +503,16 @@ def enrol_refusal(user) -> str:
     return ""
 
 
+def _first_number_or_fresh(user, request) -> bool:
+    """Owner 2026-12-02 (D164 addendum): a FIRST sign-in phone needs no fresh
+    check (the code sent to it, the 24-hour wait when the login could already
+    sign in, and the notices protect it); changing an existing number does."""
+    with system_access("phone sign-in setup check"):
+        if method_of(user) is None:
+            return True
+    return fresh(request)
+
+
 def start_enrolment(user, raw_number: str, channel: str, *, request) -> str:
     """Check the typed number and send it a code; the number waits in the
     session until the code comes back. Returns the E.164 number."""
@@ -497,7 +521,7 @@ def start_enrolment(user, raw_number: str, channel: str, *, request) -> str:
     reason = enrol_refusal(user)
     if reason:
         raise _refuse(user, request, reason, "setup")
-    if not fresh(request):
+    if not _first_number_or_fresh(user, request):
         raise _refuse(user, request, "not_fresh", "setup")
     try:
         number = phones.normalize(raw_number, what="phone number")
@@ -528,7 +552,7 @@ def confirm_enrolment(user, code: str, *, request) -> PhoneSignIn:
     reason = enrol_refusal(user)
     if reason:
         raise _refuse(user, request, reason, "setup")
-    if not fresh(request):
+    if not _first_number_or_fresh(user, request):
         raise _refuse(user, request, "not_fresh", "setup")
     number = pending_number(request)
     if not number:

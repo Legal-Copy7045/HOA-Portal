@@ -40,6 +40,10 @@ step):
   in the ``anomaly.unusual_actor_days`` before while others did;
 * ``self_approved_vendor``: an invoice approved by the person who created
   the vendor or changed its payee details;
+* ``new_vendor_no_w9``: an invoice approved or paid for a vendor added within
+  ``anomaly.new_vendor_days`` (90; 0 off) before it was entered, with no W-9 on
+  file (``vendor_onboarding.w9_on_file``), whether vendor onboarding is on or
+  off (adversarial simulation, 0.60.0: a vendor that may not exist);
 * ``reversal_cluster``: ``anomaly.reversal_cluster_count`` or more
   reversals by one person within ``anomaly.reversal_cluster_days``;
 * ``check_gap``: check numbers skipped between two recorded checks (at most
@@ -79,6 +83,7 @@ RULE_LABELS = {
     "off_hours": "Posted outside business hours",
     "unusual_actor": "Unusual person recording a payment",
     "self_approved_vendor": "Approved by the person who set up the vendor",
+    "new_vendor_no_w9": "New vendor paid with no W-9 on file",
     "reversal_cluster": "Cluster of reversals",
     "check_gap": "Gap in check numbers",
 }
@@ -195,6 +200,42 @@ def _duplicate_invoices(since, today, names) -> list[Found]:
                     severity="danger" if same_number and same_amount else "warning",
                 )
             )
+    out.extend(_duplicates_across_vendors(recent, live, names))
+    return out
+
+
+def _duplicates_across_vendors(recent, live, names) -> list[Found]:
+    """The same bill entered under a second vendor record (adversarial
+    simulation, 0.60.0): the same invoice number (as normalised) and the same
+    amount under two different vendors, whatever the dates."""
+    out = []
+    for inv in recent:
+        a = _norm_number(inv.number)
+        if not a:
+            continue
+        for other in live.filter(amount_cents=inv.amount_cents).exclude(vendor_id=inv.vendor_id):
+            if other.created_at > inv.created_at or (
+                other.created_at == inv.created_at and other.pk > inv.pk
+            ):
+                continue  # each pair once: the newer against the earlier
+            if _norm_number(other.number) != a:
+                continue
+            out.append(
+                Found(
+                    "duplicate_invoice",
+                    f"dupvendor:{min(inv.pk, other.pk)}:{max(inv.pk, other.pk)}",
+                    f"Invoice {inv.number} from {inv.vendor.name} may duplicate "
+                    f"{other.number} from {other.vendor.name}",
+                    "Two vendor records, the same invoice number and the same amount "
+                    f"{format_cents(inv.amount_cents)}. One bill entered under a second "
+                    "(look-alike) vendor looks like this; check both vendor records. Entered by "
+                    f"{_who(names, inv.entered_by_id)}.",
+                    inv.amount_cents,
+                    inv,
+                    subject_id=inv.entered_by_id,
+                    severity="danger",
+                )
+            )
     return out
 
 
@@ -267,6 +308,46 @@ def _payee_rules(since, names, changes) -> list[Found]:
                     c.amount_cents,
                     c.invoice,
                     subject_id=c.issued_by_id,
+                    severity="danger",
+                )
+            )
+    return out
+
+
+def _refund_payees(since, names) -> list[Found]:
+    """A refund check made out to someone other than the account's owners
+    (adversarial simulation, 0.60.0), like a vendor check made out to someone
+    other than the vendor: the proposal's payee differs from the name the
+    portal would write (``disbursements.payee_for``). Never refused (an
+    estate or a corrected name is real); listed for a board member to check."""
+    from ledger import disbursements
+    from ledger.models import DisbursementKind, DisbursementLine, DisbursementMethod
+
+    out = []
+    with system_access("anomaly refund payees"):
+        lines = DisbursementLine.objects.filter(
+            batch__kind=DisbursementKind.REFUND,
+            batch__created_at__date__gte=since,
+            method=DisbursementMethod.CHECK,
+        ).select_related("batch", "lot", "account")
+        for line in lines:
+            expected = disbursements.payee_for(line.account)[0]
+            if _norm_name(line.payee_name) == _norm_name(expected):
+                continue
+            out.append(
+                Found(
+                    "payee_changed",
+                    f"refundpayee:{line.pk}",
+                    f"Refund check on {line.lot.label} is made out to someone other than the "
+                    "account's owners",
+                    f"The refund proposed by {_who(names, line.batch.proposed_by_id)} names "
+                    f'"{line.payee_name}"; the account\'s owners are '
+                    f'"{expected or "not on record"}". Confirm the payee with the owners by a '
+                    "known phone number before the check is written.",
+                    line.amount_cents,
+                    line.batch,
+                    lot_id=line.lot_id,
+                    subject_id=line.batch.proposed_by_id,
                     severity="danger",
                 )
             )
@@ -684,6 +765,55 @@ def _self_approved(since, names, changes, creators) -> list[Found]:
     return out
 
 
+def _new_vendors_without_w9(since, names, creators) -> list[Found]:
+    """An invoice approved or paid for a vendor added within
+    ``anomaly.new_vendor_days`` before the invoice was entered, while no W-9
+    is on file. Expense reimbursements (paid to the claimant through the
+    system payee) are left out. Names no home: the vendor's creator and the
+    invoice's entrant are its parties."""
+    from operations.models import Invoice, ReimbursementInvoice
+    from operations.vendor_onboarding import w9_on_file
+
+    days = rule("anomaly.new_vendor_days") or 0
+    if days <= 0:
+        return []
+    claims = set(ReimbursementInvoice.objects.values_list("invoice_id", flat=True))
+    out = []
+    w9: dict[int, bool] = {}
+    for inv in (
+        Invoice.objects.filter(state__in=["approved", "paid"], state_changed_at__date__gte=since)
+        .exclude(pk__in=claims)
+        .select_related("vendor")
+    ):
+        vendor = inv.vendor
+        age = (inv.created_at - vendor.created_at).days
+        if not 0 <= age <= days:
+            continue
+        if vendor.pk not in w9:
+            w9[vendor.pk] = w9_on_file(vendor)
+        if w9[vendor.pk]:
+            continue
+        creator = creators.get(vendor.pk)
+        out.append(
+            Found(
+                "new_vendor_no_w9",
+                f"now9:{inv.pk}",
+                f"Invoice {inv.number} from {vendor.name}, a vendor added "
+                f"{vendor.created_at:%b %-d, %Y}, is {inv.state} with no "
+                "W-9 on file",
+                f"{vendor.name} was added by {_who(names, creator)} {age} day"
+                f"{'' if age == 1 else 's'} before this invoice was entered by "
+                f"{_who(names, inv.entered_by_id)} (rule: within {days} days), and no W-9 is on "
+                "file. Confirm the vendor is real (its W-9, a known phone number) before paying.",
+                inv.amount_cents,
+                inv,
+                subject_id=creator,
+                other_id=inv.entered_by_id,
+            )
+        )
+    return out
+
+
 def _reversal_clusters(since, today, names) -> list[Found]:
     from ledger.books.models import GLEntry
     from ledger.models import EntryKind, LedgerEntry
@@ -763,6 +893,7 @@ def detect(today: datetime.date | None = None) -> list[Found]:
     found: list[Found] = []
     found += _duplicate_invoices(since, today, names)
     found += _payee_rules(since, names, changes)
+    found += _refund_payees(since, names)
     found += _large_payments(since, names)
     found += _limit_rules(since, names)
     found += _split_invoices(since, names)
@@ -772,6 +903,7 @@ def detect(today: datetime.date | None = None) -> list[Found]:
     found += _off_hours(since, names)
     found += _unusual_actor(since, names)
     found += _self_approved(since, names, changes, creators)
+    found += _new_vendors_without_w9(since, names, creators)
     found += _reversal_clusters(since, today, names)
     found += _check_gaps(since)
     return found
@@ -849,12 +981,17 @@ def _email(rows) -> None:
         f"The daily financial checks found {len(rows)} new item"
         f"{'' if len(rows) == 1 else 's'} to look at:\n\n"
         + "\n".join(lines)
-        + f"\n\nReview them: {link}\n"
-        "A board member dismisses each with a reason or opens a task; nobody decides one about "
-        "their own action.\n"
+        + "\n\nWhat to do: a board member dismisses each with a reason or opens a task; nobody "
+        f"decides one about their own action.\n\nReview them: {link}\n"
     )
     mail_board(
-        board_emails(), subject="Financial checks: items to review", body=body, area="Finance"
+        board_emails(),
+        subject=(
+            f"Financial checks: {len(rows)} new item{'' if len(rows) == 1 else 's'} to review"
+            + (f" ({RULE_LABELS.get(rows[0].rule, rows[0].rule)})" if len(rows) == 1 else "")
+        )[:200],
+        body=body,
+        area="Finance",
     )
 
 

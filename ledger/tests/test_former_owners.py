@@ -1,0 +1,285 @@
+"""Former owners who still owe on their dormant account (owner 2026-12-02):
+the monthly statement (email with notice consent, else paper to their kept
+mailing address, never the sold home; no address: a My item), and the
+delinquency notices on the collection policy's schedule. The buyers never
+see or get any of it. Fictional data only."""
+
+from __future__ import annotations
+
+import datetime
+
+import pytest
+from django.core import mail
+from django.urls import reverse
+from django.utils import timezone
+
+from audit.models import AuditEvent
+from comms import papermail
+from comms.models import Mailing
+from community import services as community
+from community.models import Account, ContactProfile, GoverningRule, Person
+from community.tests.factories import LotFactory, make_member
+from core.policy import SYSTEM
+from core.scoping import system_access
+from ledger import former_owners, statement_email
+from ledger import services as ledger
+from ledger.models import EntryKind, FormerOwnerNotice
+
+pytestmark = pytest.mark.django_db
+TODAY = timezone.localdate()
+KEPT = "5 New Place\nExampletown, PA 19001"
+CITE = "Collection policy resolution (test)"
+
+
+def _rule(key, value):
+    with system_access("test"):
+        GoverningRule.objects.update_or_create(
+            key=key, defaults={"value": str(value), "citation": CITE}
+        )
+
+
+def _consent(person, yes=True):
+    with system_access("test"):
+        ContactProfile.objects.update_or_create(
+            person=person,
+            defaults={"electronic_notice_consent": yes, "consent_changed_at": timezone.now()},
+        )
+
+
+def _kept(person):
+    with system_access("test"):
+        ContactProfile.objects.update_or_create(
+            person=person,
+            defaults={
+                "mail_to_home": False,
+                "mail_street": "5 New Place",
+                "mail_city": "Exampletown",
+                "mail_state": "PA",
+                "mail_zip": "19001",
+            },
+        )
+
+
+def _items(user):
+    from core.my_items import items_for
+
+    return [i.title for i in items_for(user)]
+
+
+@pytest.fixture
+def w():
+    lot = LotFactory(street_address="12 Juniper Court")
+    seller = make_member(lots=[lot])
+    with system_access("test"):
+        seller_person = Person.objects.get(user=seller)
+        seller_person.display_name = "Sam Seller"
+        seller_person.save()
+    # An unpaid charge from 60 days ago on the seller's account.
+    ledger.post_charge(
+        lot=lot,
+        kind=EntryKind.OTHER_CHARGE,
+        amount_cents=20000,
+        description="Fictional unpaid charge",
+        posted_on=TODAY - datetime.timedelta(days=60),
+        actor=SYSTEM,
+    )
+    buyer = make_member()
+    with system_access("test"):
+        buyer_person = Person.objects.get(user=buyer)
+    community.transfer_lot(lot, new_owners=[buyer_person], transfer_date=TODAY, actor=SYSTEM)
+    with system_access("test"):
+        closed = Account.objects.get(lot=lot, closed_on__isnull=False)
+    return {
+        "lot": lot,
+        "seller": seller,
+        "seller_person": seller_person,
+        "buyer": buyer,
+        "buyer_person": buyer_person,
+        "closed": closed,
+        "board": make_member(board=True),
+        "board2": make_member(board=True),
+    }
+
+
+def _policy():
+    _rule("collections.first_notice_days", 30)
+    _rule("collections.second_notice_days", 45)
+    _rule("collections.final_notice_days", 60)
+    _rule("collections.notice_days", 10)
+
+
+def test_the_dormant_account_is_listed_for_its_former_owners_only(w):
+    (account,) = former_owners.due_accounts()
+    assert account == w["closed"]
+    assert former_owners.former_owners(account) == [w["seller_person"]]
+    s = former_owners.standing(account)
+    assert s.balance_cents == 20000 and s.past_due_cents == 20000
+
+
+def test_the_monthly_statement_is_emailed_with_consent_once(w):
+    _consent(w["seller_person"])
+    mail.outbox = []
+    statement_email.send_monthly_statements(year=TODAY.year, month=TODAY.month)
+    (sent,) = [m for m in mail.outbox if "Statement of your account for" in m.subject]
+    assert sent.to == [w["seller"].email]
+    assert "$200.00 still due" in sent.body and sent.attachments[0][2] == "application/pdf"
+    assert not [m for m in mail.outbox if w["buyer"].email in m.to and w["closed"].number in m.body]
+    mail.outbox = []
+    statement_email.send_monthly_statements(year=TODAY.year, month=TODAY.month)
+    assert not [m for m in mail.outbox if "Statement of your account for" in m.subject]
+    with system_access("test"):
+        assert FormerOwnerNotice.objects.filter(kind="statement_email").count() == 1
+    meta = AuditEvent.objects.get(action="ledger.former_owner_statement_emailed").metadata
+    assert meta == {
+        "account_id": w["closed"].pk,
+        "period": TODAY.strftime("%Y-%m"),
+        "recipients": 1,
+    }
+
+
+def test_without_consent_the_paper_statement_goes_to_the_kept_address(w, client):
+    _consent(w["seller_person"], yes=False)
+    _kept(w["seller_person"])
+    s = former_owners.standing(w["closed"])
+    assert s.statement_due and not s.emailed
+    assert "Send this month's statement to the former owners of 12 Juniper Court" in _items(
+        w["board"]
+    )
+    client.force_login(w["board"])
+    r = client.post(reverse("former_owner_step", args=[w["closed"].pk]), {"step": "statement"})
+    assert r.status_code == 302
+    with system_access("test"):
+        mailing = Mailing.objects.get()
+    (letter,) = papermail.letters(mailing)
+    assert letter["address"] == KEPT and "Juniper" not in letter["address"]
+    data, pages = papermail.letters_pdf(mailing, duplex=False)
+    assert pages >= 2 and b"Account statement" in data
+    assert not former_owners.standing(w["closed"]).statement_due
+    assert "Send this month's statement" not in " ".join(_items(w["board"]))
+
+
+def test_no_address_and_no_email_notices_is_a_my_item_never_the_sold_home(w):
+    _consent(w["seller_person"], yes=False)
+    with system_access("test"):
+        ContactProfile.objects.update_or_create(
+            person=w["seller_person"], defaults={"mail_to_home": True}
+        )
+    assert former_owners.mail_address(w["seller_person"], w["closed"]) == ""
+    s = former_owners.standing(w["closed"])
+    assert s.no_address == [w["seller_person"]] and not s.statement_due
+    assert (
+        "Add a mailing address for Sam Seller (former owner of 12 Juniper Court) to send their "
+        "statement" in _items(w["board"])
+    )
+
+
+def test_the_notices_follow_the_policy_to_the_kept_address(w, client):
+    _policy()
+    _consent(w["seller_person"], yes=False)
+    _kept(w["seller_person"])
+    s = former_owners.standing(w["closed"])
+    assert s.next_key == "first" and s.due and s.days_past_due == 60
+    assert "Send the first notice to the former owners of 12 Juniper Court" in _items(w["board"])
+    result = former_owners.take_step(w["closed"], "first", actor=w["board"])
+    with system_access("test"):
+        mailing = Mailing.objects.get(pk=result.mailing_id)
+    (letter,) = papermail.letters(mailing)
+    assert letter["address"] == KEPT
+    assert "$200.00" in mailing.body and "closed when the home was sold" in mailing.body
+    assert papermail.has_enclosure(mailing)
+    # The next notice waits the notice period after the first.
+    s = former_owners.standing(w["closed"])
+    assert s.next_key == "second" and s.due_on == TODAY + datetime.timedelta(days=10)
+    with pytest.raises(former_owners.FormerOwnerError):
+        former_owners.take_step(w["closed"], "second", actor=w["board"])
+    with pytest.raises(former_owners.FormerOwnerError):
+        former_owners.take_step(w["closed"], "first", actor=w["board"])
+    meta = AuditEvent.objects.get(action="ledger.former_owner_notice").metadata
+    assert meta["kind"] == "first" and meta["letters"] == 1
+    assert "Sam" not in str(meta) and "New Place" not in str(meta)
+
+
+def test_a_notice_copy_is_emailed_with_consent_and_the_letter_still_posted(w):
+    _policy()
+    _consent(w["seller_person"])
+    _kept(w["seller_person"])
+    mail.outbox = []
+    result = former_owners.take_step(w["closed"], "first", actor=w["board"])
+    assert result.emailed == 1 and result.mailing_id
+    (copy,) = [m for m in mail.outbox if m.to == [w["seller"].email]]
+    assert copy.attachments[0][0] == "statement.pdf"
+
+
+def test_the_buyer_gets_and_sees_nothing_about_it(w, client):
+    _policy()
+    _consent(w["seller_person"])
+    _kept(w["seller_person"])
+    mail.outbox = []
+    statement_email.send_monthly_statements(year=TODAY.year, month=TODAY.month)
+    former_owners.take_step(w["closed"], "first", actor=w["board"])
+    assert not [
+        m
+        for m in mail.outbox
+        if w["buyer"].email in m.to and "Statement of your account" in m.subject
+    ]
+    assert not [
+        m for m in mail.outbox if w["buyer"].email in m.to and "notice" in m.subject.lower()
+    ]
+    client.force_login(w["buyer"])
+    assert client.get(reverse("collections")).status_code in (403, 404)
+    assert client.post(
+        reverse("former_owner_step", args=[w["closed"].pk]), {"step": "second"}
+    ).status_code in (403, 404)
+    with system_access("test"):
+        assert FormerOwnerNotice.objects.exists()
+    assert not FormerOwnerNotice.objects.for_user(w["buyer"]).exists()
+    assert not _items(w["buyer"]) or not any("former owner" in t for t in _items(w["buyer"]))
+
+
+def test_a_paid_off_dormant_account_gets_nothing(w):
+    _policy()
+    _consent(w["seller_person"])
+    ledger.record_payment(
+        lot=w["lot"],
+        amount_cents=20000,
+        received_on=TODAY,
+        account_id=w["closed"].pk,
+        actor=w["board"],
+    )
+    with system_access("test"):
+        assert ledger.balance(w["lot"].pk, account=w["closed"].pk) == 0
+    assert former_owners.due_accounts() == []
+    mail.outbox = []
+    statement_email.send_monthly_statements(year=TODAY.year, month=TODAY.month)
+    assert not [m for m in mail.outbox if "Statement of your account for" in m.subject]
+    assert not [t for t in _items(w["board"]) if "former owner" in t]
+
+
+def test_own_matters_are_refused(w, client):
+    """The buyer on the board, or the seller on the board, never acts on it."""
+    _policy()
+    _consent(w["seller_person"], yes=False)
+    _kept(w["seller_person"])
+    from community.models import SeatType
+
+    community.record_board_seat(
+        person=w["buyer_person"],
+        seat_type=SeatType.OWNER_ELECTED,
+        term_start=TODAY - datetime.timedelta(days=30),
+        actor=SYSTEM,
+    )
+    community.record_board_seat(
+        person=w["seller_person"],
+        seat_type=SeatType.OWNER_ELECTED,
+        term_start=TODAY - datetime.timedelta(days=30),
+        actor=SYSTEM,
+    )
+    for who in (w["buyer"], w["seller"]):
+        with pytest.raises(former_owners.FormerOwnerError):
+            former_owners.take_step(w["closed"], "first", actor=who)
+        assert not [t for t in _items(who) if "former owners of 12 Juniper" in t]
+    assert AuditEvent.objects.filter(action="policy.own_matter_refused").count() == 2
+    page = client
+    page.force_login(w["board2"])
+    html = page.get(reverse("collections")).content.decode()
+    assert 'data-testid="former-owners"' in html and "former owner" in html

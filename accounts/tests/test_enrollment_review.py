@@ -125,9 +125,18 @@ def test_the_pages_open_without_an_authenticator_are_the_reviewed_ones():
     # `accounts.phone_views` (D164): the signed-in login's own codes by
     # phone (eligibility checked by its service), and the sign-in step that
     # opens only while allauth's stage controller holds a sign-in.
+    # `accounts.reminder_views` (0.60.0, reviewed): turns the signed-in
+    # login's own "add a backup sign-in method" reminder off or on; it
+    # changes no sign-in method and is POST-only with CSRF.
     for name in allauth_mfa:
         assert resolve(_path_for(name)).func.__module__.startswith(
-            ("allauth.mfa", "accounts.mfa_views", "accounts.recovery_codes", "accounts.phone_views")
+            (
+                "allauth.mfa",
+                "accounts.mfa_views",
+                "accounts.recovery_codes",
+                "accounts.phone_views",
+                "accounts.reminder_views",
+            )
         ), name
 
 

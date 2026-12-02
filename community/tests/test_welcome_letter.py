@@ -247,7 +247,10 @@ def test_the_default_wording_is_short_and_warm_with_the_assessment(board):
     assert paras[0] == "Dear Warm Owner,"
     text = " ".join(paras)
     assert f"welcome home to {lot.street_address}!" in text and "due on day" in text
-    assert "{" not in text and "portal_address" not in welcome_letter.DEFAULT_BODY
+    assert "{" not in text
+    # Owner 2026-12-02: a letter that mentions the owner portal states its
+    # address, printed without the scheme or "www.".
+    assert "the owner portal at " in text and "http" not in text
     # A board's own saved wording is kept; only the default changed.
     welcome_letter.save(subject="Ours", body="Our own words.", actor=board)
     assert welcome_letter.rendered(person, lot) == ("Ours", ["Our own words."])

@@ -772,7 +772,7 @@ def test_w9_missing_blocks_the_year(fy):
     assert rows[0][9] == "3000.00"
     assert tax.IRIS_HEADER[5] == "Recipient TIN"
     copies = " ".join(paragraph_text(t) for _style, t in tax.recipient_paragraphs(2026))
-    assert "not kept by the portal" in copies and "9 Field Rd" in copies
+    assert "not kept by the association" in copies and "9 Field Rd" in copies
 
 
 def test_tax_downloads_board_and_auditor_only(client, w):

@@ -650,6 +650,60 @@ class CollectionLetter(ScopedAppendOnlyModel):
         return f"{self.kind} letter"
 
 
+class FormerOwnerNotice(ScopedAppendOnlyModel):
+    """A statement or delinquency notice about a former owner's dormant
+    (closed) account that still has a balance due (owner 2026-12-02,
+    ledger/former_owners.py): the monthly statement email, the paper
+    statement, or the first, second or final notice. Once per account per
+    kind and period (``period`` is "YYYY-MM" for statements, "" for notices),
+    so a re-run or a double click never sends it twice. Counts and ids only;
+    never an address. Board and finance pages only: the home's current
+    owners never see it."""
+
+    scope_lot_path = "account__lot"
+    STATEMENT_EMAIL = "statement_email"
+    STATEMENT = "statement"
+    KINDS = (
+        (STATEMENT_EMAIL, "Statement email"),
+        (STATEMENT, "Paper statement"),
+        (LetterKind.FIRST, "First delinquency notice"),
+        (LetterKind.SECOND, "Second delinquency notice"),
+        (LetterKind.FINAL, "Final notice before referral"),
+    )
+
+    account = models.ForeignKey("community.Account", on_delete=models.PROTECT, related_name="+")
+    kind = models.CharField(max_length=16, choices=KINDS)
+    period = models.CharField(max_length=7, blank=True, default="")
+    amount_cents = models.BigIntegerField(default=0)
+    emailed = models.PositiveIntegerField(default=0)
+    mailing_id = models.PositiveBigIntegerField(null=True, blank=True)
+    sent_on = models.DateField(default=timezone.localdate)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="+",
+        null=True,
+        blank=True,
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["account", "kind", "period"], name="former_owner_notice_once"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"former owner {self.kind}"
+
+    @classmethod
+    def scope_for_owner(cls, queryset, roles):
+        # Board and finance pages only; never an owner's (the buyer's) view.
+        return queryset.none()
+
+
 # --- Reserve plan (in-house reserve study) -------------------------------------------------
 
 

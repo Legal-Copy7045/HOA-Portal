@@ -84,14 +84,29 @@ def election_who_voted_csv(request, pk):
     return window.export_who_has_voted(election, actor=request.user, request=request)
 
 
-def _render_election(request, election, *, window_form=None, extend_form=None, status=200):
+def _render_election(
+    request, election, *, window_form=None, extend_form=None, nominations_form=None, status=200
+):
     from governance import window
-    from governance.voting_views import ExtendForm, WindowForm
+    from governance.voting_views import ExtendForm, NominationsCloseForm, WindowForm
 
     user = request.user
     can_manage = policy.can(user, "vote.manage")
     me = elections._person(user)
-    candidates = Candidate.objects.filter(election=election).select_related("person")
+    candidates = list(Candidate.objects.filter(election=election).select_related("person"))
+    # The board's view of nominees who have not answered (0.60.0): a
+    # reminder at most once a day; a board member who stands in the election
+    # takes no step for the other nominees (D87).
+    i_stand = me is not None and any(c.person_id == me.pk and not c.withdrawn for c in candidates)
+    board_acts = can_manage and not i_stand and election.state == ElectionState.NOMINATIONS
+    for c in candidates:
+        c.election = election
+        c.remind_ok = board_acts and elections.can_remind(c)
+    unaccepted = sum(1 for c in candidates if not c.accepted and not c.withdrawn)
+    my_lots = elections.lots_actor_may_vote_for(election, user)
+    from governance.services import mark_shared_homes
+
+    mark_shared_homes([row["lot"] for row in my_lots])  # one ballot per home (0.60.0)
     show_results = election.state == ElectionState.CERTIFIED or (
         can_manage and election.state == ElectionState.CLOSED
     )
@@ -130,10 +145,16 @@ def _render_election(request, election, *, window_form=None, extend_form=None, s
             "candidates": candidates,
             "me": me,
             "can_manage": can_manage,
-            "can_nominate": election.state == ElectionState.NOMINATIONS
+            "board_acts": board_acts,
+            "nominations_open": elections.nominations_open(election),
+            "nominations_form": nominations_form
+            or (NominationsCloseForm() if board_acts else None),
+            "nominations_form_open": nominations_form is not None,
+            "unaccepted": unaccepted,
+            "can_nominate": elections.nominations_open(election)
             and (policy.can(user, "vote.cast") or can_manage),
             "owners": _owner_choices() if election.state == ElectionState.NOMINATIONS else [],
-            "my_lots": elections.lots_actor_may_vote_for(election, user),
+            "my_lots": my_lots,
             "recorded": recorded,
             "cast_before_me": cast_before_me,
             "proxy_meeting": meeting_ahead,
@@ -179,11 +200,18 @@ def election_action(request, pk, action):
             ),
             "Nominated. The nominee must accept before appearing on the ballot.",
         )
-    elif action in ("accept", "withdraw"):
+    elif action in ("accept", "withdraw", "remind"):
+        raw = request.POST.get("candidate", "")
         candidate = get_object_or_404(
-            Candidate, pk=request.POST.get("candidate"), election=election
+            Candidate, pk=int(raw) if raw.isdigit() else 0, election=election
         )
-        if action == "accept":
+        if action == "remind":
+            _flash(
+                request,
+                lambda: elections.remind_nominee(candidate, actor=user, request=request),
+                "Reminder sent.",
+            )
+        elif action == "accept":
             _flash(
                 request,
                 lambda: elections.accept_nomination(
@@ -192,10 +220,12 @@ def election_action(request, pk, action):
                 "Nomination accepted.",
             )
         else:
+            me = elections._person(user)
+            declining = not candidate.accepted and me is not None and me.pk == candidate.person_id
             _flash(
                 request,
                 lambda: elections.withdraw_candidate(candidate, actor=user, request=request),
-                "Withdrawn.",
+                "Nomination declined. You are not on the ballot." if declining else "Withdrawn.",
             )
     elif action == "open":
         from governance.voting_views import WindowForm
@@ -219,6 +249,25 @@ def election_action(request, pk, action):
                 )
                 return redirect("election_detail", pk=election.pk)
         return _render_election(request, election, window_form=form)
+    elif action == "nominations":
+        from governance.voting_views import NominationsCloseForm
+
+        policy.require(user, "vote.manage")
+        form = NominationsCloseForm(request.POST)
+        if form.is_valid():
+            try:
+                elections.extend_nominations(
+                    election,
+                    closes_at=form.cleaned_data["nominations_close_at"],
+                    actor=user,
+                    request=request,
+                )
+            except elections.ElectionError as exc:
+                form.add_error(None, str(exc))
+            else:
+                messages.success(request, "Nominations now close later. Nominees are told.")
+                return redirect("election_detail", pk=election.pk)
+        return _render_election(request, election, nominations_form=form)
     elif action == "close":
         _flash(
             request,

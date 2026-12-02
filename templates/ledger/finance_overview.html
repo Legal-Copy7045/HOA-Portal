@@ -14,33 +14,14 @@
     <section class="finance-group" id="fo-{{ g.key }}" aria-labelledby="fg-{{ forloop.counter }}" data-testid="finance-section">
       <h2 id="fg-{{ forloop.counter }}">{{ g.title }}</h2>
       <p class="small muted finance-intro">{{ g.intro }}{% if g.sentence %} <span class="finance-sentence" data-testid="finance-sentence">{{ g.sentence }}</span>{% endif %}</p>
-      {% if g.figure_count %}<div class="grid finance-figures fig-cols-{{ g.fig_cols }}{% if g.is_bank and bank.accounts %} bank-tiles{% endif %}" data-testid="{% if g.is_bank and bank.accounts %}bank-tiles{% else %}finance-figures{% endif %}" data-figures="{{ g.figure_count }}">
+      {% if g.figure_count %}<div class="grid finance-figures fig-cols-{{ g.fig_cols }}{% if g.is_bank %} fund-cards{% endif %}" data-testid="{% if g.is_bank %}bank-tiles{% else %}finance-figures{% endif %}" data-figures="{{ g.figure_count }}">
         {% if g.is_bank %}
-          {% for f in funds %}<a class="stat" href="{{ f.url }}" data-testid="fund-strip"><div class="label">{{ f.label }} fund cash</div><div class="value">{{ f.cash|cents }}</div><div class="hint small" data-testid="money-source">{{ funds_label }}</div></a>{% endfor %}
-          {# The owner: "show the amount in the bank accounts here" (0.53): one tile per bank account in the books; the headline is what the bank last reported. Read only. #}
-          {% for a in bank.accounts %}<div class="stat bank-tile" data-testid="bank-tile">
-            <div class="label">{{ a.name }}{% if a.last_four %} ··{{ a.last_four }}{% endif %}</div>
-            <div class="hint">{{ a.fund_label }}</div>
-            {% if a.bank %}<div class="value" data-testid="bank-value">{{ a.bank.cents|cents }}</div>
-              <div class="hint" data-testid="bank-source">{% if a.from_bank %}In the bank: {% endif %}{{ a.bank_label }}</div>
-            {% else %}<div class="value small-value" data-testid="no-bank-balance">No balance from the bank yet</div>
-            {% endif %}
-            {# Nothing from the bank yet (no figure, or only the books or history): how to get one. #}
-            {% if a.connect_url %}<p class="link-row small"><a href="{{ a.connect_url }}">Connect the bank feed</a></p>{% endif %}
-            {% if a.import_url %}<p class="link-row small"><a href="{{ a.import_url }}">Import a statement</a></p>{% endif %}
-            {% if a.books is not None %}<div class="hint" data-testid="books-value">In the books today: {{ a.books|cents }}</div>{% endif %}
-            {% if a.difference %}<p class="link-row small"><a href="{{ a.reconcile_url }}" data-testid="bank-difference">Differs from the books by {{ a.difference_abs|cents }}: reconcile</a></p>
-            {% elif a.in_transit and a.difference == 0 %}<div class="hint" data-testid="bank-in-transit">Agrees with the books, with {{ a.in_transit|cents }} in transit</div>{% endif %}
-          </div>{% endfor %}
-          {% if bank.total %}<div class="stat bank-tile" data-testid="bank-total"><div class="label">All accounts</div><div class="value">{{ bank.total.cents|cents }}</div>
-            {% for f in bank.total.by_fund %}<div class="hint">{{ f.label }}: {{ f.cents|cents }}</div>{% endfor %}
-            {% if bank.total.missing %}<div class="hint">{{ bank.total.missing }} account{{ bank.total.missing|pluralize }} with no balance from the bank yet</div>{% endif %}
-            {% if bank.total.mixed %}<div class="hint" data-testid="bank-total-mixed">Each account's newest figure; their dates and sources differ.</div>{% endif %}
-          </div>{% endif %}
+          {% include "ledger/_fund_cards.html" %}
         {% endif %}
         {% for t in g.tiles %}<a class="stat" href="{{ t.url }}" data-testid="finance-figure"><div class="label">{{ t.label }}</div><div class="value">{{ t.value }}</div>{% if t.hint %}<div class="hint" data-testid="tile-hint">{{ t.hint }}</div>{% endif %}</a>{% endfor %}
         {% if g.working %}{% with w=g.working %}<a class="stat stat-result" href="{{ w.url }}" data-testid="finance-working"><div class="label">What's left so far</div><div class="value">{{ w.result|cents }}</div><div class="hint">Money in − spending − set aside for the reserves. The budget for the same months: {{ w.budget_result|cents }}.</div><span class="sr-only">What's left so far: {{ w.result|cents }} = money in {{ w.income|cents }} − spending {{ w.spend|cents }} − set aside for the reserves {{ w.reserve|cents }}.</span></a>{% endwith %}{% endif %}
       </div>{% endif %}
+      {% if g.is_bank %}{% include "ledger/_fund_total.html" %}{% endif %}
       {% if g.cards or g.title == "What we owe" and claims_url %}<ul class="finance-links" data-testid="finance-links">
         {% for c in g.cards %}<li><a class="finance-card" href="{{ c.url }}" data-testid="finance-card">{% icon c.icon %}<span class="fl-text"><strong>{{ c.label }}</strong><span class="fl-status">{{ c.status }}</span></span>{% if c.count %}<span class="badge-count" data-testid="card-count">{{ c.count }}<span class="sr-only"> waiting on you</span></span>{% endif %}</a></li>{% endfor %}
         {% if g.title == "What we owe" and claims_url %}<li><a class="finance-card" href="{{ claims_url }}?mine=1" data-testid="my-reimbursements-link">{% icon "receipt" %}<span class="fl-text"><strong>My reimbursements</strong><span class="fl-status">Your own expense claims.</span></span></a></li>{% endif %}

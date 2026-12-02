@@ -1,7 +1,7 @@
 {# Local override of allauth's MFA page (UX review #2): the guided setup's step 2 while #}
 {# the account has no passkey or app, otherwise the "Sign-in and security" page. #}
 {% extends "allauth/layouts/base.html" %}
-{% load portal phone_signin %}
+{% load portal phone_signin signin %}
 {% block head_title %}{% if signin_setup %}Set up your sign-in{% else %}Sign-in and security{% endif %}{% endblock head_title %}
 {% block content %}
 {% if signin_setup.step == 2 %}
@@ -71,6 +71,13 @@
       <div class="form-actions"><a class="btn secondary" href="{% url 'account_change_password' %}">Change password</a></div>
     </section>
   </div>
+  {% backup_reminder_state as backup %}{% if backup.one_method %}
+  <div class="card" data-testid="backup-note"><p class="small">You have one sign-in method; adding a second keeps you from being locked out.</p>
+    {% if backup.off %}<p class="small muted">You turned off the reminder to add one.</p>
+    <form method="post" action="{% url 'mfa_reminder_restore' backup.key %}" class="inline">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button type="submit" class="small secondary" data-testid="reminder-restore">Remind me again</button></form>
+    {% elif backup.may_dismiss %}<form method="post" action="{% url 'mfa_reminder_dismiss' backup.key %}" class="inline">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}"><button type="submit" class="small link" data-testid="reminder-dismiss">Don't remind me</button></form>
+    {% else %}<p class="small muted">Board members and staff keep this reminder: their access matters more.</p>{% endif %}
+  </div>{% endif %}
   <p class="small"><strong>Keep a backup:</strong> two passkeys (say, your phone and your computer), or a passkey and an authenticator app, so losing one device never locks you out.</p>
   <p class="small muted">Lost your phone and your recovery codes? Homeowners and residents can recover their sign-in after a waiting period; board members and staff ask two board members for a reset. <a href="{% url 'signin_help' %}">How sign-in help works</a></p>
 {% endif %}

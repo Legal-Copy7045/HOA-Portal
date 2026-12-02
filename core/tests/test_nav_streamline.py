@@ -430,8 +430,11 @@ def test_past_term_seat_and_missing_rules_alerts_top_my_items(client, board):
     assert f"{name}&#x27;s board term has ended" in page
     # One setup banner holds the rules missing a citation (WT-004).
     assert "Finish community setup: " in page and "2 rules missing a value or citation" in page
-    above = page.split('id="area-')[0]  # alerts, not rows in the lists below
-    assert "board term has ended" in above and "rules missing a value" in above
+    # 0.60.0 (approved dashboard, counts equal rows): setup warnings are rows of
+    # their own Setup group, the first group on the page.
+    setup = page.split('id="area-board-setup"')[1].split("</ul>")[0]
+    assert "board term has ended" in setup and "rules missing a value" in setup
+    assert 'id="area-' not in page.split('id="area-board-setup"')[0]
     client.force_login(other)  # a dashboard to-do as well
     assert "board term has ended" in client.get(reverse("home")).content.decode()
 
@@ -495,7 +498,7 @@ def test_owner_dashboard_keeps_only_the_balance_tile(client, board):
     client.force_login(owner)
     page = client.get(reverse("home")).content.decode()
     # The balance is the hub's Your home card (D162), under the home's address.
-    assert 'data-testid="home-balances"' in page and "Balance · " in page
+    assert 'data-testid="home-balances"' in page and 'data-testid="home-balance"' in page
     assert lot.label in page.split('data-testid="hub-subtitle"')[1].split("</p>")[0]
     for gone in ("Open votes", "waiting for your ballot", '<div class="hint">open</div>'):
         assert gone not in page, gone

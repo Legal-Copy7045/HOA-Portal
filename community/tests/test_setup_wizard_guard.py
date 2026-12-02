@@ -156,6 +156,16 @@ def test_the_server_step_shows_the_outbound_firewall(client, board):
     assert "On for 2 portal network(s)" in _page(client, "server")
 
 
+def test_the_board_permissions_wait_is_on_the_governance_step(client, board):
+    """D170: the fallback wait is a governing rule on the Governance step,
+    which links to Board permissions."""
+    keys = {s.key for s in setup.rules_for("governance")}
+    assert "board.permission_fallback_days" in keys
+    page = _page(client, "governance")
+    assert "before any board member may act" in page
+    assert reverse("board_permissions") in page
+
+
 def test_the_security_level_and_setup_mode_are_on_a_step(client, board):
     """D111/D112: the security level is chosen on its own step, which also
     shows initial setup mode; saving the step with a higher level raises it."""

@@ -164,3 +164,16 @@ def test_owners_cannot_open_invitations(client, w):
     client.force_login(w["member"])
     assert client.get(reverse("invitations")).status_code == 403
     assert client.post(reverse("invitations"), {"action": "invite_all"}).status_code == 403
+
+
+@mock.patch("accounts.tasks.send_invitation.defer")
+def test_every_invitation_shows_the_person_not_just_the_address(_defer, client, w):
+    """Owner 2026-12-02: the list shows who was invited (linked to their
+    page), with the address beneath."""
+    services.invite_everyone(actor=w["board"])
+    client.force_login(w["board"])
+    page = _signups(client).content.decode()
+    person = w["people"]["With Email"]
+    table = page[page.index('id="every-invitation"') :]
+    assert f'href="{reverse("person_detail", args=[person.pk])}">With Email</a>' in table
+    assert "with@example.com" in table

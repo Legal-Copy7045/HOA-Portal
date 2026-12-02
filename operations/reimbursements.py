@@ -302,7 +302,13 @@ def approve(claim, *, note: str = "", actor, request=None) -> dict:
     invoice ready to pay."""
     from core import setup_mode
 
-    require(actor, "reimbursement.approve")
+    require(
+        actor,
+        "reimbursement.approve",
+        matter=claim,
+        second=bool(set(state(claim)["approvers"]) - {actor.pk}),
+        request=request,
+    )
     _refuse_own(actor, claim, "approve", request)
     alone = setup_mode.may_act_alone(actor, request)
     if claim.submitted_by_id == actor.pk and not alone:
@@ -387,7 +393,7 @@ def approve(claim, *, note: str = "", actor, request=None) -> dict:
 
 
 def decline(claim, *, note: str, actor, request=None) -> dict:
-    require(actor, "reimbursement.approve")
+    require(actor, "reimbursement.approve", second=False)  # D170 (EXP-002)
     _refuse_own(actor, claim, "decline", request)
     note = _clean(note, 500)
     if not note:

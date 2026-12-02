@@ -289,7 +289,7 @@ def test_use_this_for_sending_tests_then_switches(client, admin, settings, fake_
     saved = AuditEvent.objects.filter(action="system.credential_saved").latest("id")
     assert saved.metadata["names"] == "EMAIL_PROVIDER"
     overview = client.get(reverse("keys_connections")).content.decode()
-    assert "Sending email" in overview and "Not used for sending" in overview
+    assert overview.count("Sending email") == 1  # one service sends (status only, owner 2026-12-02)
 
 
 def test_a_failed_test_does_not_switch(client, admin, settings, fake_tests):

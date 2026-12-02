@@ -421,7 +421,8 @@ def test_owner_budget_page_shows_actual_so_far_and_the_selector(client, w):
     assert "Actual so far" in page and "Budget for the year" in page
     assert "Above the budget for the time of year" in page
     assert 'data-testid="progress-total-expense"' in page
-    assert 'data-testid="progress-unaudited"' in page
+    # Where the figures come from, once for the page (owner, 2026-12-02).
+    assert 'data-testid="page-sources"' in page and 'data-testid="progress-unaudited"' not in page
     assert 'class="stack-sm" data-testid="progress-expense"' in page
     page = client.get(reverse("owner_budget") + "?fy=2025").content.decode()
     assert "FY2025 budget from the imported history" in page
@@ -461,12 +462,13 @@ def test_the_working_adds_up_to_the_tile(client, w):
     client.force_login(w["board"])
     page = client.get(reverse("finance_insights")).content.decode()
     assert 'data-testid="surplus-working"' in page
-    assert "Operating after transfers to the reserve: surplus" in page
+    assert "Operating surplus after reserve transfers" in page
     assert "less moved to the reserve" in page
     lines = reverse("historic_lines")
-    assert f"{lines}?fy=2026&amp;fund=reserve&amp;kind=transfer" in page
-    assert f"{lines}?fy=2026&amp;fund=operating&amp;kind=expense" in page
-    assert reverse("financial_statements") in page
+    # One Sources line under the sum (owner, 2026-12-02), not a pair per amount.
+    sources = page.split('data-testid="working-sources"', 1)[1].split("</p>", 1)[0]
+    assert f"{lines}?fy=2026&amp;fund=operating" in sources
+    assert reverse("financial_statements") in sources
     # The link opens the lines that make the figure.
     rows = client.get(lines + "?fy=2026&fund=operating&kind=income")
     assert rows.status_code == 200 and "$19,800.00" in rows.content.decode()
@@ -518,7 +520,7 @@ def test_the_working_for_owners_is_totals_only(client, w):
     page = client.get(reverse("owner_budget")).content.decode()
     assert 'data-testid="surplus-working"' in page
     assert "Operating income" in page and "less operating expenses" in page
-    assert "less moved to the reserve" in page and "equals surplus" in page
+    assert "less moved to the reserve" in page and '<dt class="total">Surplus</dt>' in page
     assert reverse("historic_lines") not in page
     assert reverse("financial_statements") not in page
     assert "paid up" not in page.lower() and "2 Bravo Way" not in page
@@ -578,6 +580,8 @@ def test_owners_see_spending_grouped_by_fund_as_totals(client, w):
     assert groups["reserve"]["subtotal"]["actual"] == 90000
     client.force_login(w["owner"])
     page = client.get(reverse("owner_budget")).content.decode()
-    assert 'data-testid="spend-group-operating"' in page
+    # The operating lines are in Budget and actual (one view, owner 2026-12-02).
+    assert 'data-testid="spend-group-operating"' not in page
+    assert 'data-testid="spend-see-budget"' in page
     assert 'data-testid="spend-group-reserve"' in page
     assert "paid up" not in page.lower() and reverse("historic_lines") not in page

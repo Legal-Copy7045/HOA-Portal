@@ -195,12 +195,13 @@ def test_dashboard_card_and_one_my_items_entry(client, w):
     assert titles.count("Add a backup sign-in method") == 1
     client.force_login(w["owner"])
     page = client.get(reverse("home")).content.decode()
-    assert 'id="getting-started"' in page
-    assert "Finish getting started" not in page  # the card stands for it here
+    # 0.60.0 (approved dashboard): the setup step is a row of What you need to do.
+    assert 'data-testid="checklist-links"' in page
+    assert "Finish getting started" not in page  # the row stands for it here
     # Hidden by the person: gone from the dashboard and My items, page stays.
     client.post(reverse("getting_started"), {"action": "hide_all"})
     page = client.get(reverse("home")).content.decode()
-    assert 'id="getting-started"' not in page
+    assert 'data-testid="checklist-links"' not in page
     assert "Finish getting started" not in [i.title for i in items_for(w["owner"])]
     assert client.get(reverse("getting_started")).status_code == 200
 
@@ -228,7 +229,7 @@ def test_feature_off_removes_card_pages_and_menu(client, w):
     FeatureSetting.objects.create(key="owner_help", enabled=False)
     client.force_login(w["owner"])
     page = client.get(reverse("home")).content.decode()
-    assert 'id="getting-started"' not in page
+    assert 'data-testid="checklist-links"' not in page
     assert f'href="{reverse("help")}"' not in page
     for name in ("help", "welcome", "getting_started"):
         assert client.get(reverse(name)).status_code == 404, name

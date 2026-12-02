@@ -1,0 +1,22 @@
+# The adversarial finance simulation, second set (owner request 2026-11-29, 0.60.0):
+# regression/simulation/scenario/advsim.py, run in the simulation stage's battery
+# (rolled back, never on a release's path) and by regression/tests/test_advsim.py on the
+# full demo community (SIM_SMOKE=1). Checks are "advsim: <attempt>"; the stage also adds
+# "adversarial summary" (attempts, outcome by kind, gaps; gaps in
+# regression/out/advsim-findings.json). `match` runs over "<stage>:<check>".
+- feature: "Adversarial finance attempts, second set, application level: a vendor approved by the board member who sent its onboarding link or by the manager; an invoice approved by a board member named in the vendor's conflict disclosure; the same invoice number twice for one vendor; journal entries approved by their author or the manager, or backdated into a closed month; an expense claim paid into a closed month; one's own home's late fee or interest waived, refund approved, payment plan prepared or approved (also alone in setup mode), double payment marked checked, carried collection stage recorded, charges written off, anomaly finding dismissed, credit posted alone in setup mode; an owner's email changed by the manager or without a fresh check, and a sign-in reset started by the manager or approved by its starter; forged Board mode and an ended board seat on the finance pages; the security level lowered alone or without a fresh check: each refused"
+  since: "0.60"
+  docs: docs/claude/development.md
+  match: ["^simulation:advsim: (?!the runtime role)(?!.*(look-alike|re-typed|split into two reimbursement|payable to themselves|without the onboarding form|demo persona|raises the|in setup mode, a board member lowers))", "^unit:regression/tests/test_advsim\\.py::test_(the_second_set_names|an_attempts_outcome|every_fraud_attempt)"]
+- feature: "Adversarial finance attempts, second set, database level as the runtime role (hoa_app): UPDATE and DELETE by id on every vote, decision, approval and audit table (each must be append-only), an upsert over an audit row, a writable CTE, a trigger or rule added, the append-only trigger function dropped, replaced or renamed, LOCK TABLE, the ledger's id sequence rewound, rights handed to PUBLIC or default privileges changed, table ownership taken, a home with posted money deleted"
+  since: "0.60"
+  docs: docs/claude/development.md
+  match: ["^simulation:advsim: the runtime role "]
+- feature: "Adversarial finance attempts, second set, detected or recorded: the same bill under a look-alike second vendor record and a re-typed invoice number (Possible duplicate invoice), one expense split into two reimbursement claims (Invoices split under the approval limit), a refund of another home's credit made out to the proposer (Payment soon after a payee change: refund check to someone other than the account's owners), a vendor added without the onboarding form and paid with no W-9 (New vendor paid with no W-9 on file, anomaly.new_vendor_days, 90), a demo persona's second approval (recorded with demo_switch_by; owner decision 2026-12-02: leave), the two-approval limit and the anomaly floor raised by one board member (recorded), the security level lowered alone in setup mode (recorded as approved alone)"
+  since: "0.60"
+  docs: docs/claude/development.md
+  match: ["^simulation:advsim: .*(look-alike|re-typed|split into two reimbursement|payable to themselves|without the onboarding form|demo persona|raises the|in setup mode, a board member lowers)", "^unit:ledger/tests/test_anomalies\\.py::test_(the_same_bill_under_a_look_alike|a_refund_check_made_out_to_someone_else|a_new_vendor_approved_without_a_w9|an_older_vendor_or_the_rule_off|the_finding_is_decided_by_someone_other_than_the_vendors)"]
+- feature: "Adversarial summary: the simulation stage counts the attempts of both sets by what the portal did (refused, recorded, detected), skipped and gaps, prints it, and writes the gaps to regression/out/advsim-findings.json; a refusal is recognised by its class or any class it derives from"
+  since: "0.60"
+  docs: docs/claude/development.md
+  match: ["^simulation:adversarial summary$", "^unit:regression/tests/test_advsim\\.py::test_the_stage_summarises"]

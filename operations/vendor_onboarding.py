@@ -1322,14 +1322,18 @@ def submit(rnd: OnboardingRound, *, request=None) -> OnboardingSubmission:
 def _tell_board_submitted(rnd, submission) -> None:
     from comms.notify import send_now
     from community.services import board_emails
+    from core.text import single_line
 
     url = settings.PORTAL_BASE_URL + reverse("vendor_onboarding_review", args=[rnd.pk])
+    name = single_line(rnd.vendor.name)
     send_now(
         board_emails(),
-        subject="Vendor onboarding waiting for review",
+        subject=f"Vendor onboarding: {name} submitted its form for review"[:200],
         body=(
-            "A vendor submitted its onboarding form. Two board members must approve it before "
-            f"the vendor is active.\n\nReview it in the portal:\n{url}\n"
+            f"{name} submitted its vendor onboarding form. It is not active yet: two board "
+            "members must approve it first.\n\n"
+            "What to do: review the form and approve it, return it to the vendor for changes "
+            f"or decline it:\n{url}\n"
         ),
         board=True,
         area="Vendors",
@@ -1393,7 +1397,14 @@ def _refuse_conflicted(actor, rnd, request) -> None:
 
 
 def approve(rnd: OnboardingRound, *, actor, note: str = "", request=None) -> OnboardingRound:
-    require(actor, "vendor.onboarding_approve")
+    submission = latest_submission(rnd)
+    require(
+        actor,
+        "vendor.onboarding_approve",
+        matter=rnd,
+        second=bool(submission is not None and approvers(submission) - {actor.pk}),
+        request=request,
+    )
     _refuse_conflicted(actor, rnd, request)
     with transaction.atomic():
         rnd = OnboardingRound.objects.select_for_update().get(pk=rnd.pk)
@@ -1522,7 +1533,7 @@ def _activate(rnd, submission, *, request=None) -> None:
 
 def return_to_vendor(rnd: OnboardingRound, *, reason: str, actor, request=None) -> OnboardingLink:
     """Send it back with a reason: a new link; the submission stays as history."""
-    require(actor, "vendor.onboarding_approve")
+    require(actor, "vendor.onboarding_approve", second=False)  # D170 (EXP-002)
     _refuse_conflicted(actor, rnd, request)
     _require_key()
     reason = (reason or "").strip()
@@ -1557,7 +1568,7 @@ def return_to_vendor(rnd: OnboardingRound, *, reason: str, actor, request=None) 
 
 
 def decline(rnd: OnboardingRound, *, reason: str, actor, request=None) -> None:
-    require(actor, "vendor.onboarding_approve")
+    require(actor, "vendor.onboarding_approve", second=False)  # D170 (EXP-002)
     _refuse_conflicted(actor, rnd, request)
     reason = (reason or "").strip()
     if not reason:
@@ -1600,7 +1611,7 @@ def link_conflict(vendor, person, *, note: str = "", removed: bool = False, acto
     require(actor, "vendor.onboarding_invite")
     vendor = _vendor(vendor)
     if removed:
-        require(actor, "vendor.onboarding_approve")
+        require(actor, "vendor.onboarding_approve", second=False)  # D170 (EXP-002)
         _refuse_conflict_removal(actor, vendor, person, request)
         if not (note or "").strip():
             raise OnboardingError("Say why the conflict link no longer applies.")

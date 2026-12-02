@@ -3,6 +3,13 @@
 {% block title %}People · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="page-head"><div><h1>People</h1><p class="subtitle">Everyone on the register: owners, contacts and tenants, and anyone with a board, committee or staff role. A person can exist before they have a login.</p></div></div>
+  {# Owner 2026-12-02: People is a tab of Homes and owners too. #}
+  <nav class="subnav" aria-label="Views" data-testid="people-tabs">
+    {% if user|can:"lot.view_all" %}<a href="{% url 'lot_list' %}#results">Homes</a>{% endif %}
+    {% if user|can:"roster.view" %}<a href="{% url 'lot_list' %}?view=roster#results">Accounts, contacts and balances</a>{% endif %}
+    {% if user|can:"invite.send" %}<a href="{% url 'lot_list' %}?view=signups#results">Sign-ups</a>{% endif %}
+    <a href="{% url 'people' %}" aria-current="page">People</a>
+  </nav>
   {% if access_review %}
     <section class="card" id="access-review-panel"><div class="card-head"><h2>{% icon "shield" %} Access review</h2><a class="small" href="{% url 'access_review' %}">Review every login's access</a></div>
       <p class="small {% if access_review.due %}tone-warning{% else %}muted{% endif %}">{% if access_review.last_on %}Last reviewed {{ access_review.last_on|date:"M j, Y" }}.{% else %}Not reviewed yet.{% endif %}

@@ -209,6 +209,19 @@ def send_update(
     _push(now, subject=subject, link=link)
 
 
+def wants_weekly_digest(user) -> bool:
+    """This login's person chose the weekly digest for routine updates."""
+    return bool(user.email) and user.email in _wants_digest({user.email})
+
+
+def hold_for_weekly_digest(user, *, subject: str, link: str) -> None:
+    """Hold one routine update (subject line and link only) for this login's
+    weekly digest."""
+    from comms.models import DigestItem
+
+    DigestItem.objects.create(user=user, subject=subject[:200], link=link[:500])
+
+
 def _push(emails, *, subject: str, link: str) -> None:
     """Also notify the installed app of people who get updates at once.
     The subject lines used here carry no personal data (they travel in clear

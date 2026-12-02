@@ -1,9 +1,10 @@
-{% load portal %}{# Make a Payment (owner, 2026-11-29): three options, each opened in place by ?option= (no scripts needed). mp = payments.hub.panel #}
-<div class="make-payment" id="{{ mp.anchor }}" data-testid="make-payment">
+{% load portal %}{# Make a Payment (owner, 2026-11-29): three options, each opened in place by ?option= (no scripts needed). mp = payments.hub.panel. Kept in place (owner, 2026-12-02): every link and form here ends in #{{ mp.anchor }}, so without scripts the page opens at the panel, not the top; with scripts (app.js, data-pay-swap) an option opens without a reload, scrolled into view, focus on its first field. #}
+<div class="make-payment swap-anchor" id="{{ mp.anchor }}" data-testid="make-payment" data-pay-panel>
   <h3>Make a payment</h3>
-  <nav class="make-payment-options" aria-label="Ways to pay">
-    {% for b in mp.buttons %}<a class="btn{% if b.option != mp.option %} secondary{% endif %}" href="{{ b.url }}" data-testid="option-{{ b.option }}"{% if b.option == mp.option %} aria-current="true"{% endif %}>{% icon "wallet" %} {{ b.label }}</a>{% endfor %}
+  <nav class="make-payment-options" aria-label="Ways to pay" data-pay-swap>
+    {% for b in mp.buttons %}<a class="btn{% if b.option != mp.option %} secondary{% endif %}" href="{{ b.url }}" data-testid="option-{{ b.option }}" aria-controls="{{ mp.anchor }}-open" aria-expanded="{% if b.option == mp.option %}true{% else %}false{% endif %}"{% if b.option == mp.option %} aria-current="true"{% endif %}>{% icon "wallet" %} {{ b.label }}</a>{% endfor %}
   </nav>
+  <div id="{{ mp.anchor }}-open" data-testid="make-payment-open">
   {% if mp.option == "pay" %}
   <section class="make-payment-form" data-testid="one-time" aria-labelledby="{{ mp.anchor }}-pay">
     <h4 id="{{ mp.anchor }}-pay">One-time payment</h4>
@@ -12,7 +13,7 @@
     {% if mp.monthly_cents %}<p data-testid="dues-line">{% term "Terms" %} are {{ mp.monthly_cents|cents }} a month, or {{ mp.yearly_cents|cents }} a year.</p>{% endif %}
     {% if not mp.quote and mp.limit_cents <= 0 %}<p data-testid="nothing-due">{% if mp.credit_cents > 0 %}{{ mp.full_credit_words }}{% elif mp.processing_cents > 0 %}{{ mp.on_its_way_words }}{% else %}Nothing is due on this account.{% endif %}</p>
     {% elif not mp.quote %}
-    <form method="post" action="{% url 'pay_online' mp.lot.pk %}">{% csrf_token %}
+    <form method="post" action="{% url 'pay_online' mp.lot.pk %}#{{ mp.anchor }}">{% csrf_token %}
       <p><label for="{{ mp.anchor }}-amount">Amount ($)</label><br><input id="{{ mp.anchor }}-amount" name="amount" inputmode="decimal" value="{{ mp.amount }}" aria-describedby="{{ mp.anchor }}-amount-help"></p>
       <p class="small" id="{{ mp.anchor }}-amount-help" data-testid="pay-limit">You can pay any amount up to {{ mp.limit_cents|cents }}{% if mp.due_cents > 0 %} (balance due {{ mp.due_cents|cents }}){% elif mp.credit_cents > 0 or mp.processing_cents > 0 %} (a year of {% term "terms" %} less {% if mp.credit_cents > 0 %}the {{ mp.credit_cents|cents }} credit already on your account{% endif %}{% if mp.credit_cents > 0 and mp.processing_cents > 0 %} and {% endif %}{% if mp.processing_cents > 0 %}{{ mp.processing_cents|cents }} in bank payments still on their way{% endif %}){% endif %}. It pays any open charges first, oldest first; the rest is a credit on your account that pays future {% term "terms" %} as they are charged.</p>
       <p class="small muted">{% if mp.surcharge_bp %}Bank account and debit card: no fee. Credit cards add the {{ mp.surcharge_text }} surcharge; you see the exact total before you continue to Stripe.{% else %}No fee by bank account or card.{% endif %}</p>
@@ -20,7 +21,7 @@
     </form>
     {% if mp.open_charges %}
     <details{% if mp.choose %} open{% endif %}><summary>Pay only some charges</summary>
-      <form method="post" action="{% url 'pay_online' mp.lot.pk %}">{% csrf_token %}
+      <form method="post" action="{% url 'pay_online' mp.lot.pk %}#{{ mp.anchor }}">{% csrf_token %}
         <fieldset class="pay-charges"><legend>Open charges</legend>
           {% for c in mp.open_charges %}<div class="pay-charge"><input type="checkbox" name="charge" value="{{ c.entry.pk }}" id="{{ mp.anchor }}-charge-{{ c.entry.pk }}"{% if c.entry.pk in mp.chosen %} checked{% endif %}> <label for="{{ mp.anchor }}-charge-{{ c.entry.pk }}">{{ c.title }} <span class="muted small">({{ c.label }}, due {{ c.due_on|short_date }})</span>: <strong>{{ c.open_cents|cents }}</strong></label></div>{% endfor %}
         </fieldset>
@@ -29,7 +30,7 @@
     </details>{% endif %}
     {% else %}
     <h4>Choose how to pay {{ mp.base_text }}</h4>
-    {% if mp.paying_all %}<p class="small" data-testid="paying-all">This pays everything open on your account{% if mp.open_charges|length > 1 %} ({{ mp.open_charges|length }} charges){% endif %}. <a href="{% url 'my_account' %}?option=pay&amp;home={{ mp.lot.pk }}&amp;choose=1#{{ mp.anchor }}">Pay only some charges</a></p>
+    {% if mp.paying_all %}<p class="small" data-testid="paying-all">This pays everything open on your account{% if mp.open_charges|length > 1 %} ({{ mp.open_charges|length }} charges){% endif %}. <a href="{% url 'my_account' %}?option=pay&amp;home={{ mp.lot.pk }}&amp;choose=1#{{ mp.anchor }}" data-pay-swap>Pay only some charges</a></p>
     {% elif not mp.quote.charge_ids %}<p class="small">Any open charges are paid first, oldest first; the rest is a credit on your account for future {% term "terms" %}.</p>{% endif %}
     <p class="small" data-testid="surcharge-disclosure">{{ mp.disclosure }}</p>
     <div class="grid grid-3 pay-methods">
@@ -46,7 +47,7 @@
     {% endfor %}
     </div>
     <p class="small muted">You pay on Stripe's secure page; the portal never sees your card or bank details. Bank payments take a few business days to clear. If a debit card is charged a surcharge by mistake, the board refunds it.</p>
-    {% if not mp.paying_all %}<p><a href="{% url 'my_account' %}?option=pay&amp;home={{ mp.lot.pk }}#{{ mp.anchor }}">Change what to pay</a></p>{% endif %}
+    {% if not mp.paying_all %}<p><a href="{% url 'my_account' %}?option=pay&amp;home={{ mp.lot.pk }}#{{ mp.anchor }}" data-pay-swap>Change what to pay</a></p>{% endif %}
     {% endif %}
   </section>
   {% elif mp.option == "monthly" or mp.option == "annual" %}
@@ -57,7 +58,7 @@
     <div data-testid="autopay-status">
       {% if info.status == "on" %}<p><span class="status tone-success">On</span> Paying {{ info.schedule_text }} from your {{ info.label }}{% if info.since %}, since {{ info.since|date:"M j, Y" }}{% endif %}.</p>
       {% else %}<p><span class="status tone-warning">Paused</span> A payment from your {{ info.label }} didn't go through, so nothing is charged automatically until you set up a payment method again below.</p>
-      <p><a class="btn" href="{% url 'my_account' %}?option=pay&amp;home={{ mp.lot.pk }}&amp;all=1#{{ mp.anchor }}">{% icon "wallet" %} Pay now</a></p>{% endif %}
+      <p><a class="btn" href="{% url 'my_account' %}?option=pay&amp;home={{ mp.lot.pk }}&amp;all=1#{{ mp.anchor }}" data-pay-swap>{% icon "wallet" %} Pay now</a></p>{% endif %}
       {% if info.review %}<p data-testid="autopay-review"><span class="status tone-warning">Waiting</span> {{ info.review_text }} Nothing is charged until a board member approves it; you are emailed if it is declined or not decided within 14 days.</p>
       {% elif info.description %}<p>{{ info.description }}</p>{% endif %}
       {% for line in info.bridge_text %}<p data-testid="autopay-bridge">{{ line }}</p>{% endfor %}
@@ -85,7 +86,7 @@
       <label class="checkbox"><input type="checkbox" name="authorize" value="1" required> I authorize automatic payments on this schedule, as described here.</label>
       <div class="form-actions"><button type="submit">Switch to {% if mp.option == "annual" %}once a year{% else %}monthly{% endif %}</button></div>
     </form>
-    <p class="small"><a href="{% url 'my_account' %}?option={% if mp.option == 'annual' %}monthly{% else %}annual{% endif %}&amp;home={{ mp.lot.pk }}#{{ mp.anchor }}">Change the payment method or turn automatic payments off</a></p>
+    <p class="small"><a href="{% url 'my_account' %}?option={% if mp.option == 'annual' %}monthly{% else %}annual{% endif %}&amp;home={{ mp.lot.pk }}#{{ mp.anchor }}" data-pay-swap>Change the payment method or turn automatic payments off</a></p>
     {% include "payments/_autopay_how.html" %}
     {% else %}
     <p data-testid="autopay-amount">{% if mp.option == "annual" %}Once a year{% else %}Monthly{% endif %}: {{ mp.authorization }}</p>
@@ -94,4 +95,5 @@
   </section>
   {% endwith %}
   {% endif %}
+  </div>
 </div>

@@ -326,8 +326,8 @@ def test_thread_updates_are_board_mail_for_staff_only(django_capture_on_commit_c
         threads.notify_staff("request", req)
         threads.notify_owner_side("request", req)
     by = {m.to[0]: m.subject for m in mail.outbox}
-    assert by[staff.email].startswith("[Board] Update on request #")
-    assert by[owner.email].endswith(f"Update on your request #{req.pk}")
+    assert by[staff.email] == f"[Board] Request #{req.pk}: new message"
+    assert by[owner.email].endswith(f"Your request #{req.pk}: new message")
     assert not by[owner.email].startswith("[Board]")
 
 

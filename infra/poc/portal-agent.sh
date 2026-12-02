@@ -302,7 +302,13 @@ SQL
   UPDATE_ARGS=()
   [ "$BRANCH" = "main" ] || UPDATE_ARGS=(--ref "$BRANCH")
   if bash "$APP_DIR/infra/poc/update-portal.sh" "${UPDATE_ARGS[@]}" >>"$LOG" 2>&1; then
-    RESULT=succeeded; MESSAGE="Running $(g rev-parse --short HEAD)"
+    # Owner 2026-12-02: the version people know, with the commit beside it.
+    SHORT="$(g rev-parse --short HEAD)"
+    if TAG="$(g describe --tags --exact-match HEAD 2>/dev/null)"; then
+      MESSAGE="Running $TAG ($SHORT)"
+    else
+      MESSAGE="Running $(tr -cd '0-9.' <"$APP_DIR/VERSION" 2>/dev/null | cut -c1-20) pre-release ($SHORT)"
+    fi
   else
     RESULT=failed; MESSAGE="See $LOG on the VM"
   fi

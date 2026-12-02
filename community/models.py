@@ -25,7 +25,7 @@ from django.db.models import F, Func, Q
 from django.utils import timezone
 from simple_history.models import HistoricalRecords
 
-from core.append_only import AppendOnlyModel
+from core.append_only import AppendOnlyModel, ScopedAppendOnlyModel
 from core.scoping import ScopedModel, ScopedQuerySet
 
 
@@ -114,6 +114,11 @@ class Person(NeverDeleteMixin, ScopedModel):
     """A member of the community. May exist before (or without) a login."""
 
     display_name = models.CharField(max_length=150)
+    # The full legal name, when it differs from the name shown (owner,
+    # 2026-12-02: "Change name"); blank means the display name. Changed only
+    # through community.name_changes, which keeps the old one in
+    # PersonNameChange.
+    legal_name = models.CharField(max_length=200, blank=True)
     email = models.EmailField(max_length=254, blank=True)
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
@@ -829,6 +834,9 @@ class AccountChangeAction(models.TextChoices):
     # Owners on the deed (D41): only with the recorded deed attached.
     ADD_OWNER = "add_owner", "Add an owner on the deed"
     REMOVE_OWNER = "remove_owner", "Remove an owner from the deed"
+    # A co-owner's name (owner, 2026-12-02): a marriage, a correction. No deed;
+    # the person themselves changes their own name directly.
+    RENAME_OWNER = "rename_owner", "Change an owner's name"
 
 
 OWNER_CHANGE_ACTIONS = frozenset({AccountChangeAction.ADD_OWNER, AccountChangeAction.REMOVE_OWNER})
@@ -855,7 +863,9 @@ class AccountChangeRequest(NeverDeleteMixin, ScopedModel):
     action = models.CharField(max_length=12, choices=AccountChangeAction.choices)
     kind = models.CharField(max_length=12, choices=ContactKind.choices, blank=True)
     # For "add" / "add_owner": who to add (a new person record is created on approval).
+    # For "rename_owner": the new name shown (``legal_name``: the new legal name).
     name = models.CharField(max_length=200, blank=True)
+    legal_name = models.CharField(max_length=200, blank=True)
     email = models.EmailField(blank=True)
     # They don't use email: kept on the account as a record, without a sign-in.
     no_login = models.BooleanField(default=False)
@@ -867,7 +877,7 @@ class AccountChangeRequest(NeverDeleteMixin, ScopedModel):
     # date on the recorded deed (the deed itself is an attachment).
     ownership_type = models.CharField(max_length=16, choices=OwnershipType.choices, blank=True)
     deed_date = models.DateField(null=True, blank=True)
-    # For "remove_owner": which ownership ends.
+    # For "remove_owner": which ownership ends; for "rename_owner": whose name.
     ownership = models.ForeignKey(
         Ownership, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
@@ -924,6 +934,43 @@ class AccountChangeRequest(NeverDeleteMixin, ScopedModel):
         """Approval sends a sign-in invitation (an added person with an email
         who uses it)."""
         return self.adds_person and bool(self.email) and not self.no_login
+
+
+class NameChangeHow(models.TextChoices):
+    SELF = "self", "By the person"
+    REQUEST = "request", "A co-owner's request, approved by the board"
+    BOARD = "board", "By the board"
+
+
+class PersonNameChange(ScopedAppendOnlyModel):
+    """One change of a person's name (owner, 2026-12-02): the names before
+    and after, the reason and when, append-only (model, trigger, grants).
+    Letters, statements and the directory read the person's current name;
+    records already made keep what they showed. Made only by
+    community.name_changes."""
+
+    person = models.ForeignKey(Person, on_delete=models.PROTECT, related_name="name_changes")
+    old_display_name = models.CharField(max_length=150)
+    old_legal_name = models.CharField(max_length=200, blank=True)
+    new_display_name = models.CharField(max_length=150)
+    new_legal_name = models.CharField(max_length=200, blank=True)
+    reason = models.CharField(max_length=300)
+    how = models.CharField(max_length=10, choices=NameChangeHow.choices)
+    change_request = models.ForeignKey(
+        AccountChangeRequest, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    changed_at = models.DateTimeField(default=timezone.now)
+
+    scope_person_path = "person"
+
+    class Meta:
+        ordering = ["-changed_at", "-id"]
+
+    def __str__(self) -> str:
+        return f"Name change #{self.pk}"
 
 
 class BoardSeatNomination(NeverDeleteMixin, ScopedModel):

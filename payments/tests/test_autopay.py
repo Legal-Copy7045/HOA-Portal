@@ -20,7 +20,7 @@ from core.scoping import system_access
 from ledger import allocation
 from ledger import services as ledger
 from ledger.models import LedgerEntry
-from payments import autopay, sync
+from payments import autopay, hub, sync
 from payments.models import (
     AlertKind,
     AutopayAttempt,
@@ -75,7 +75,9 @@ def _enrol(client, aw, method="card", user=None, lot=None, capture=None, **saved
     response = client.get(
         reverse("autopay_return", args=[setup.pk]), {"session_id": setup.session_id}
     )
-    assert response.status_code == 302 and response["Location"] == reverse("my_account")
+    # Back at the auto-pay option it came from, at the panel (0.60.0).
+    assert response.status_code == 302
+    assert response["Location"] == hub.option_url(setup.lot_id, setup.schedule)
     return _setup(setup.pk)
 
 

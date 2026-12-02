@@ -302,7 +302,9 @@ def test_my_items_later_groups_start_closed_unless_overdue(w):
         Item("Tasks", "e", "x", "/e/"),
     ]
     part = {"key": "all", "items": items, "counts": my_items.counts(items)}
-    opened = {g["kind"]: g["open"] for g in _groups(part)}
+    # A short page opens every group (owner, 2026-12-02); a long one folds.
+    assert all(g["open"] for g in _groups(part))
+    opened = {g["kind"]: g["open"] for g in _groups(part, page_total=40)}
     assert opened == {
         "Approvals": True,
         "Requests": False,

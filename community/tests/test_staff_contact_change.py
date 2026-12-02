@@ -212,7 +212,11 @@ def test_the_board_removing_from_the_page_asks_for_the_check_then_returns(client
     response = client.post(url)
     assert response.status_code == 302
     assert response["Location"].startswith(reverse("mfa_reauthenticate"))
-    assert "next=" in response["Location"] and "people" in response["Location"]
+    # After the check the change is finished on confirm/resume/, then back.
+    assert "next=%2Fconfirm%2Fresume%2F" in response["Location"]
+    from core import fresh_resume
+
+    assert client.session[fresh_resume.SESSION_KEY]["back"] == back
     assert len(_methods(w["person"])) == 1
     _fresh_client(client, w["board"])
     response = client.post(url)

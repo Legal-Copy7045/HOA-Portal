@@ -116,7 +116,8 @@ def test_feed_balance_is_the_headline_with_its_date(client, w):
     op = rows["Operating checking"]
     assert op["bank"].cents == 100000 and op["bank"].source == bank_position.FEED
     html = response.content.decode()
-    assert f"In the bank: Bank feed, {_day(FEED_DAY)}" in html
+    # By fund (owner, 2026-12-02): each account a row with its figure, source and date.
+    assert f"Bank feed, {_day(FEED_DAY)}" in html
     assert "$1,000.00" in html and "Operating fund" in html
 
 
@@ -144,7 +145,7 @@ def test_neither_says_so_and_links_to_connect_or_import(client, w):
     assert "No balance from the bank yet" in html
     assert reverse("bank_connect") in html
     assert reverse("bank_feed") + "#import-statement" in html
-    assert 'data-testid="bank-total"' not in html
+    assert " at the bank" not in html.split('data-testid="fund-total"', 1)[-1].split("</p>", 1)[0]
 
 
 def test_difference_shown_against_the_books_on_the_bank_date(client, w):
@@ -153,7 +154,8 @@ def test_difference_shown_against_the_books_on_the_bank_date(client, w):
     op = rows["Operating checking"]
     assert op["difference"] == -10000
     html = response.content.decode()
-    assert "Differs from the books by $100.00: reconcile" in html
+    # By fund (owner, 2026-12-02): the books against the bank's figure, with Reconcile.
+    assert 'data-testid="fund-difference"' in html and "$100.00 more in the books" in html
     url = reverse("books_workbench", args=[w["op"].pk]) + f"?period={FEED_DAY:%Y-%m}"
     assert url in html
     assert client.get(url).status_code == 200
@@ -166,10 +168,10 @@ def test_no_difference_when_bank_and_books_agree(client, w):
     assert rows["Operating checking"]["difference"] == 0
     assert rows["Reserve savings"]["difference"] == 0
     html = response.content.decode()
-    assert 'data-testid="bank-difference"' not in html
+    assert 'data-testid="fund-difference"' not in html
     # Both known: the total across accounts, by fund.
     assert response.context["bank"]["total"]["cents"] == 600000
-    assert 'data-testid="bank-total"' in html and "$6,000.00" in html
+    assert 'data-testid="fund-total"' in html and "$6,000.00 at the bank" in html
 
 
 def test_books_balance_comes_from_the_books_function(client, w, monkeypatch):
@@ -184,10 +186,9 @@ def test_books_balance_comes_from_the_books_function(client, w, monkeypatch):
         return rec
 
     monkeypatch.setattr(journal, "reconcile_account", spy)
-    response, rows = _tiles(client, w["board"])
+    _response, rows = _tiles(client, w["board"])
     assert rows["Operating checking"]["books"] == 4242
     assert (w["op"].pk, TODAY) in calls and (w["op"].pk, FEED_DAY) in calls
-    assert "In the books today: $42.42" in response.content.decode()
     # And against the books' figure on the bank's date.
     assert rows["Operating checking"]["difference"] == 100000 - 4242
 
@@ -244,7 +245,7 @@ def test_switched_off_books_still_shows_each_bank_account_without_book_figures(c
     response, rows = _tiles(client, w["board"])
     assert rows["Operating checking"]["bank"].source == bank_position.FEED
     assert rows["Operating checking"]["books"] is None
-    assert 'data-testid="books-value"' not in response.content.decode()
+    assert 'data-testid="bank-source"' in response.content.decode()
 
 
 # --- Every bank account, and history when nothing newer (owner 2026-11-30) ---------------
@@ -345,7 +346,9 @@ def test_every_account_a_tile_and_all_accounts_from_two(client, w, monkeypatch):
     assert rows["Petty cash account"]["fund_label"] == "Not in the books yet"
     html = response.content.decode()
     assert html.count('data-testid="bank-tile"') == 3
-    assert 'data-testid="bank-total"' in html and ">All accounts<" in html
+    # One card per fund; the account not in the books yet keeps its own card.
+    assert 'data-testid="fund-total"' in html and "All funds:" in html
+    assert ">Not in the books yet<" in html
 
 
 def test_one_account_has_no_all_accounts_figure(client, monkeypatch):
@@ -353,7 +356,7 @@ def test_one_account_has_no_all_accounts_figure(client, monkeypatch):
     _history(monkeypatch, reserve=5)
     response, rows = _tiles(client, board)
     assert list(rows) == ["Reserve fund"]
-    assert 'data-testid="bank-total"' not in response.content.decode()
+    assert ">All accounts<" not in response.content.decode()
 
 
 def test_no_accounts_and_no_history_keeps_the_empty_state(client, monkeypatch):
@@ -378,5 +381,7 @@ def test_bank_tiles_stack_on_phones_with_44px_links():
         ".link-row a, p.link-row > a { display: inline-flex; align-items: center; "
         "gap: .35rem; min-height: 44px; }"
     ) in css
-    html = (Path(settings.BASE_DIR) / "templates/ledger/finance_overview.html").read_text()
-    assert html.count('<p class="link-row small"><a ') == 3
+    # The fund cards' account links are 44 px on a phone (owner, 2026-12-02).
+    assert ".fund-acct-links a { display: inline-block; min-height: 44px;" in css
+    html = (Path(settings.BASE_DIR) / "templates/ledger/_fund_cards.html").read_text()
+    assert html.count('class="small fund-acct-links"') == 1

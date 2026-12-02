@@ -166,6 +166,104 @@ class Resolution(AppendOnlyModel):
         return f"{self.number} {self.title}"
 
 
+class ResolutionRead(AppendOnlyModel):
+    """One login's "I have read this" for a resolution or policy (0.60.0),
+    like comms.AnnouncementRead: per login, not per account, so co-owners
+    each have their own. Append-only and never deleted; read and written
+    only for the signed-in user (governance.services.unread_resolutions).
+    Holds no content."""
+
+    resolution = models.ForeignKey(Resolution, on_delete=models.PROTECT, related_name="+")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    read_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["resolution", "user"], name="resolution_read_once")
+        ]
+
+    def __str__(self) -> str:
+        return f"read #{self.pk}"
+
+
+class SummaryKind(models.TextChoices):
+    """What a line of the owners' daily summary tells (0.60.0)."""
+
+    RESOLUTION = "resolution", "Resolution or policy"
+    MINUTES = "minutes", "Minutes published"
+    PACKET = "packet", "Owner meeting packet"
+
+
+class SummaryVia(models.TextChoices):
+    EMAIL = "email", "Daily summary email"
+    DIGEST = "digest", "Weekly digest"
+
+
+class DailySummaryLine(AppendOnlyModel):
+    """One item told to one login by the owners' daily summary (0.60.0): a
+    resolution (``object_id`` its id), a meeting's minutes published or its
+    owner packet (``object_id`` the meeting's id, told once per meeting).
+    The send log: an item is never told to a login twice. Append-only,
+    never deleted; holds no content."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    kind = models.CharField(max_length=10, choices=SummaryKind.choices)
+    object_id = models.PositiveBigIntegerField()
+    sent_on = models.DateField()
+    via = models.CharField(max_length=8, choices=SummaryVia.choices)
+    sent_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "kind", "object_id"], name="daily_summary_line_once"
+            )
+        ]
+        indexes = [models.Index(fields=["kind", "object_id"], name="daily_summary_line_item")]
+
+    def __str__(self) -> str:
+        return f"summary line #{self.pk}"
+
+
+class DailySummaryPaper(AppendOnlyModel):
+    """An item put in the day's paper batch for owners without email (only
+    with the optional feature ``summary_paper`` on): the Paper mail
+    ``Mailing`` it went in and how many letters. Once per item."""
+
+    kind = models.CharField(max_length=10, choices=SummaryKind.choices)
+    object_id = models.PositiveBigIntegerField()
+    mailing_id = models.PositiveBigIntegerField()
+    letters = models.PositiveIntegerField()
+    sent_on = models.DateField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["kind", "object_id"], name="daily_summary_paper_once")
+        ]
+
+    def __str__(self) -> str:
+        return f"summary paper #{self.pk}"
+
+
+class DailySummaryRun(AppendOnlyModel):
+    """Each run of the owners' daily summary, with counts. The first row
+    (``start``, written by the migration when the feature went live) is the
+    recorded start: nothing older is ever sent, and everything since that
+    was not sent yet still goes, however long the job did not run."""
+
+    ran_at = models.DateTimeField(default=timezone.now)
+    start = models.BooleanField(default=False)
+    emails = models.PositiveIntegerField(default=0)
+    digests = models.PositiveIntegerField(default=0)
+    letters = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["ran_at", "id"]
+
+    def __str__(self) -> str:
+        return f"summary run #{self.pk}"
+
+
 # --- Records requests (workflow) ------------------------------------------------------
 
 
@@ -453,6 +551,11 @@ class Election(models.Model):
         max_length=12, choices=ElectionState.choices, default=ElectionState.NOMINATIONS
     )
     eligible_lots = models.PositiveSmallIntegerField(null=True, blank=True)
+    # When nominations close (0.60.0): set by the board when creating the
+    # election, only ever moved later; voting cannot open before it. Older
+    # elections have none (nominations close when voting opens).
+    nominations_close_at = models.DateTimeField(null=True, blank=True)
+    nominations_extended_at = models.DateTimeField(null=True, blank=True)
     # The voting window (D61), set when voting opens; voting closes by
     # itself at ``voting_closes_at``.
     voting_opens_at = models.DateTimeField(null=True, blank=True)
@@ -492,6 +595,9 @@ class Candidate(models.Model):
     accepted = models.BooleanField(default=False)  # the nominee agreed to stand
     withdrawn = models.BooleanField(default=False)
     created_at = models.DateTimeField(default=timezone.now)
+    # The board's last reminder to a nominee who has not answered (at most
+    # once a day, elections.remind_nominee).
+    reminded_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["person__display_name"]

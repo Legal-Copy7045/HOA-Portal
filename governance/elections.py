@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import datetime
 
+from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.db.models import Count
@@ -66,29 +67,46 @@ def _person(actor) -> Person | None:
     return request_cache.remember(f"person_of_user:{pk}", read)
 
 
-CANDIDATE_REFUSAL = "A candidate takes no step on the timing of their own election."
+CANDIDATE_REFUSAL = (
+    "You're a candidate in this election, so another board member needs to open, extend "
+    "or close the voting."
+)
+CERTIFY_REFUSAL = (
+    "You're a candidate in this election, so another board member needs to certify the result."
+)
+NOMINEES_REFUSAL = (
+    "You're a candidate in this election, so another board member needs to record the "
+    "other nominees' answers or remind them."
+)
 
 
 def is_candidate(actor, election: Election) -> bool:
-    """Whether ``actor`` stands in ``election`` (any nomination)."""
+    """Whether ``actor`` stands in ``election``: a live nomination, accepted
+    or not yet answered. A nominee who declined or withdrew no longer stands
+    (owner, 2026-12-02, D87 addendum)."""
     if actor is policy.SYSTEM or actor is None:
         return False
     me = _person(actor)
     if me is None:
         return False
     with system_access("candidate check"):
-        return Candidate.objects.filter(election_id=election.pk, person=me).exists()
+        return Candidate.objects.filter(
+            election_id=election.pk, person=me, withdrawn=False
+        ).exists()
 
 
-def refuse_candidate(actor, election: Election, *, action: str, request=None, error=None):
-    """A candidate does not open, extend or close their own election (D87,
-    as certify): another board member does. Audited, before any transaction."""
+def refuse_candidate(
+    actor, election: Election, *, action: str, request=None, error=None, message: str = ""
+):
+    """A candidate does not open, extend, close or certify their own election
+    (D87), nor act for the other nominees: another board member does.
+    Audited, before any transaction."""
     if not is_candidate(actor, election):
         return
     from core import conflicts
 
     conflicts.audit_refusal(actor, election, area="election", action=action, request=request)
-    raise (error or ElectionError)(CANDIDATE_REFUSAL)
+    raise (error or ElectionError)(message or CANDIDATE_REFUSAL)
 
 
 def _is_owner(person: Person) -> bool:
@@ -106,6 +124,7 @@ def create_election(
     meeting=None,
     term_years: int = 2,
     citation: str = "",
+    nominations_close_at=None,
     actor,
     request=None,
 ) -> Election:
@@ -113,12 +132,15 @@ def create_election(
     title = single_line(title)[:200]
     if not title or not 1 <= int(seats) <= 15:
         raise ElectionError("An election needs a title and between 1 and 15 seats.")
+    if nominations_close_at is not None:
+        _check_nominations_close(nominations_close_at, meeting=meeting)
     election = Election.objects.create(
         title=title,
         seats=int(seats),
         meeting=meeting,
         term_years=max(1, min(int(term_years), 6)),
         citation=single_line(citation)[:200],
+        nominations_close_at=nominations_close_at,
         created_by=actor,
     )
     record_event(
@@ -126,9 +148,72 @@ def create_election(
         actor=actor,
         request=request,
         target=election,
-        metadata={"seats": election.seats},
+        metadata={"seats": election.seats, "close_set": nominations_close_at is not None},
     )
     return election
+
+
+# --- When nominations close (0.60.0) -------------------------------------------------------
+
+
+def _check_nominations_close(value, *, meeting=None, now=None) -> None:
+    """In the future, and not after the meeting the election is held at."""
+    now = now or timezone.now()
+    if value <= now:
+        raise ElectionError("Nominations must close at a time in the future.")
+    if meeting is not None and value >= meeting.starts_at:
+        raise ElectionError("Nominations must close before the meeting the election is held at.")
+
+
+def nominations_open(election: Election, now=None) -> bool:
+    """Taking nominations: before the closing time, if one is set. Opening
+    voting ends nominations in any case."""
+    if election.state != ElectionState.NOMINATIONS:
+        return False
+    close = election.nominations_close_at
+    return close is None or (now or timezone.now()) < close
+
+
+def extend_nominations(election: Election, *, closes_at, actor, request=None) -> Election:
+    """Move the nominations closing time later (never earlier), before voting
+    opens; nominees with a live nomination are emailed the new time. A board
+    member who stands in the election does not (D87)."""
+    require(actor, "vote.manage")
+    refuse_candidate(
+        actor,
+        election,
+        action="extend_nominations",
+        request=request,
+        message="You're a candidate in this election, so another board member needs to "
+        "move the nominations deadline.",
+    )
+    with transaction.atomic():
+        locked = Election.objects.select_for_update().get(pk=election.pk)
+        if locked.state != ElectionState.NOMINATIONS:
+            raise ElectionError("Voting has opened: nominations are closed.")
+        old = locked.nominations_close_at
+        if old is not None and closes_at <= old:
+            raise ElectionError("Nominations can only close later than now set, never earlier.")
+        _check_nominations_close(closes_at, meeting=locked.meeting)
+        Election.objects.filter(pk=locked.pk).update(
+            nominations_close_at=closes_at, nominations_extended_at=timezone.now()
+        )
+    election.refresh_from_db()
+    told = _email_new_close(election, old=old)
+    record_event(
+        "election.nominations_extended",
+        actor=actor,
+        request=request,
+        target=election,
+        metadata={"nominees_told": told},
+    )
+    return election
+
+
+def _when(value) -> str:
+    from governance.window import when
+
+    return when(value)
 
 
 def nominate(election: Election, *, person: Person, statement: str = "", actor, request=None):
@@ -138,6 +223,8 @@ def nominate(election: Election, *, person: Person, statement: str = "", actor, 
         raise PermissionDenied("nominate")
     if election.state != ElectionState.NOMINATIONS:
         raise ElectionError("Nominations are closed.")
+    if not nominations_open(election):
+        raise ElectionError(f"Nominations closed on {_when(election.nominations_close_at)}.")
     if not _is_owner(person):
         raise ElectionError("Only current owners can stand for the board.")
     me = _person(actor)
@@ -151,22 +238,39 @@ def nominate(election: Election, *, person: Person, statement: str = "", actor, 
         )
     except IntegrityError as exc:
         raise ElectionError("That person is already nominated.") from exc
+    emailed = False
+    if not candidate.accepted:  # nominated by someone else: tell the nominee
+        emailed = _email_nominee(candidate)
     record_event(
         "election.nominated",
         actor=actor,
         request=request,
         target=election,
-        metadata={"person_id": person.pk},
+        metadata={"person_id": person.pk, "candidate_id": candidate.pk, "emailed": emailed},
     )
     return candidate
+
+
+def _acts_for_nominee(actor, candidate: Candidate) -> bool:
+    """True when the nominee acts for themselves; False when a board member
+    acts for them (a written acceptance, a withdrawal, a reminder). A board
+    member who stands in the election takes no such step for anyone else
+    (D65, D87): audited and refused. Anyone else is refused (403)."""
+    me = _person(actor)
+    if me is not None and me.pk == candidate.person_id:
+        return True
+    if not can(actor, "vote.manage"):
+        raise PermissionDenied("nominee")
+    return False
 
 
 def accept_nomination(candidate: Candidate, *, actor, statement: str | None = None, request=None):
     """The nominee accepts (or the board records a written acceptance), only
     while nominations are open: the ballot is fixed when voting opens."""
-    me = _person(actor)
-    if not ((me and me.pk == candidate.person_id) or can(actor, "vote.manage")):
-        raise PermissionDenied("accept")
+    if not _acts_for_nominee(actor, candidate):
+        refuse_candidate(
+            actor, candidate.election, action="accept", request=request, message=NOMINEES_REFUSAL
+        )
     fields = {"accepted": True}
     if statement is not None:
         fields["statement"] = statement.strip()[:3000]
@@ -174,6 +278,10 @@ def accept_nomination(candidate: Candidate, *, actor, statement: str | None = No
         locked = Election.objects.select_for_update().get(pk=candidate.election_id)
         if locked.state != ElectionState.NOMINATIONS:
             raise ElectionError("Nominations are closed: the ballot is fixed.")
+        row = Candidate.objects.select_for_update().get(pk=candidate.pk)
+        if row.withdrawn:
+            raise ElectionError("This nomination was declined or withdrawn.")
+        was_accepted = row.accepted
         Candidate.objects.filter(pk=candidate.pk).update(**fields)
     record_event(
         "election.candidate_accepted",
@@ -183,16 +291,20 @@ def accept_nomination(candidate: Candidate, *, actor, statement: str | None = No
         metadata={"candidate_id": candidate.pk},
     )
     candidate.refresh_from_db()
+    if not was_accepted:
+        _tell_nominator(candidate, ACCEPTED, actor=actor)
     return candidate
 
 
 def withdraw_candidate(candidate: Candidate, *, actor, request=None):
     """Only while nominations are open: once voting starts the ballot is fixed,
     so no one (not even the board) can drop a candidate and the votes cast for
-    them (security review SEC-001)."""
-    me = _person(actor)
-    if not ((me and me.pk == candidate.person_id) or can(actor, "vote.manage")):
-        raise PermissionDenied("withdraw")
+    them (security review SEC-001). A nominee who has not accepted yet
+    declines this way."""
+    if not _acts_for_nominee(actor, candidate):
+        refuse_candidate(
+            actor, candidate.election, action="withdraw", request=request, message=NOMINEES_REFUSAL
+        )
     with transaction.atomic():
         locked = Election.objects.select_for_update().get(pk=candidate.election_id)
         if locked.state != ElectionState.NOMINATIONS:
@@ -200,14 +312,279 @@ def withdraw_candidate(candidate: Candidate, *, actor, request=None):
                 "Voting has opened, so the ballot can no longer change. A candidate who "
                 "will not serve can decline the seat after the count."
             )
+        row = Candidate.objects.select_for_update().get(pk=candidate.pk)
+        if row.withdrawn:
+            return
         Candidate.objects.filter(pk=candidate.pk).update(withdrawn=True)
+    outcome = WITHDRAWN if row.accepted else DECLINED
     record_event(
-        "election.candidate_withdrawn",
+        "election.candidate_withdrawn" if row.accepted else "election.candidate_declined",
         actor=actor,
         request=request,
         target=candidate.election,
         metadata={"candidate_id": candidate.pk},
     )
+    candidate.refresh_from_db()
+    _tell_nominator(candidate, outcome, actor=actor)
+
+
+# --- Telling nominees and nominators (0.60.0) ----------------------------------------------
+# Personal emails about the person's own nomination, sent at once through the
+# normal mail path (comms.notify.send_now: after the commit, test-system
+# routing applies). Never an official notice (D44), never a digest; no names
+# or addresses in logs or the audit (ids and a yes/no only).
+
+ACCEPTED, DECLINED, WITHDRAWN = "accepted", "declined", "withdrawn"
+REMINDER_GAP = datetime.timedelta(days=1)
+
+
+def _login_email(user_id) -> str:
+    """The active login's address, or "" (no login, inactive, no address)."""
+    if not user_id:
+        return ""
+    from accounts.models import User
+
+    with system_access("login email"):
+        row = User.objects.filter(pk=user_id, is_active=True).values_list("email", flat=True)
+        return (row.first() or "").strip()
+
+
+def _name_of(user) -> str:
+    me = _person(user)
+    return me.display_name if me is not None else "A board member"
+
+
+def _association() -> str:
+    from community.models import CommunityProfile
+
+    try:
+        return CommunityProfile.get().legal_name or settings.SITE_NAME
+    except Exception:  # an email never fails for its branding
+        return settings.SITE_NAME
+
+
+def _election_link(election: Election) -> str:
+    from django.urls import reverse
+
+    return settings.PORTAL_BASE_URL + reverse("election_detail", args=[election.pk])
+
+
+def _nomination_facts(election: Election) -> str:
+    lines = [
+        f"- Election: {election.title}",
+        f"- Seats: {election.seats}",
+        f"- Term: {election.term_years} year{'s' if election.term_years != 1 else ''}",
+        "- Nominations close: "
+        + (
+            _when(election.nominations_close_at)
+            if election.nominations_close_at
+            else "when the board opens voting"
+        ),
+    ]
+    if election.meeting_id:
+        when = timezone.localtime(election.meeting.starts_at).strftime("%B %-d, %Y")
+        lines.append(f"- Meeting: {election.meeting.title}, {when}")
+    return "\n".join(lines)
+
+
+def _email_nominee(candidate: Candidate, *, reminder: bool = False) -> bool:
+    """Tell the nominee they were nominated (or remind them). False when they
+    have no active login with an address (the board can record a written
+    acceptance instead)."""
+    from comms.notify import send_now
+    from core.site_name import short_name
+
+    with system_access("nominee"):
+        person = Person.objects.get(pk=candidate.person_id)
+    email = _login_email(person.user_id)
+    if not email:
+        return False
+    election = candidate.election
+    association = _association()
+    who = _name_of(candidate.nominated_by)
+    if reminder:
+        subject = f"[{short_name()}] Reminder: please accept or decline your board nomination"
+        lead = (
+            f"A reminder from the board of {association}: {who} nominated you for the board, "
+            "and you have not accepted or declined yet."
+        )
+    else:
+        subject = f"[{short_name()}] You've been nominated for the board of {association}"
+        lead = f"{who} has nominated you for the board of {association}."
+    note = ""
+    if candidate.statement and not candidate.accepted:
+        note = f"Their note:\n{candidate.statement}\n\n"
+    send_now(
+        {email},
+        subject=single_line(subject)[:200],
+        body=(
+            f"Hello {person.display_name},\n\n{lead}\n\n{_nomination_facts(election)}\n\n"
+            f"{note}"
+            "You are on the ballot only if you accept before the board opens voting. Open the "
+            "election page to accept (you can add a short statement for owners) or to "
+            "decline (sign-in required):\n\n"
+            f"{_election_link(election)}\n\n-- \n{settings.SITE_NAME}"
+        ),
+    )
+    return True
+
+
+def _tell_nominator(candidate: Candidate, outcome: str, *, actor) -> None:
+    """Tell whoever nominated someone else that the nominee accepted,
+    declined or withdrew. Nobody is told of their own step."""
+    from comms.notify import send_now
+    from core.site_name import short_name
+
+    nominator_id = candidate.nominated_by_id
+    with system_access("nominee"):
+        person = Person.objects.get(pk=candidate.person_id)
+    if nominator_id in (getattr(actor, "pk", None), person.user_id):
+        return
+    email = _login_email(nominator_id)
+    if not email:
+        return
+    election = candidate.election
+    name = person.display_name
+    by_board = person.user_id != getattr(actor, "pk", None)
+    if outcome == ACCEPTED:
+        subject = f"{name} accepted your nomination"
+        text = (
+            f"The board recorded {name}'s written acceptance"
+            if by_board
+            else f"{name} accepted your nomination"
+        ) + f" for {election.title}. They will be on the ballot when voting opens."
+    elif outcome == DECLINED:
+        subject = f"{name} declined your nomination"
+        text = (
+            f"{name}'s nomination for {election.title} was withdrawn by the board"
+            if by_board
+            else f"{name} declined your nomination for {election.title}"
+        ) + ". They will not be on the ballot."
+    else:
+        subject = f"{name} withdrew from the election"
+        text = (
+            f"{name} was withdrawn from {election.title} by the board"
+            if by_board
+            else f"{name} withdrew from {election.title}"
+        ) + ". They will not be on the ballot."
+    send_now(
+        {email},
+        subject=single_line(f"[{short_name()}] {subject}")[:200],
+        body=(
+            f"{text}\n\nThe election page (sign-in required):\n\n"
+            f"{_election_link(election)}\n\n-- \n{settings.SITE_NAME}"
+        ),
+    )
+
+
+def _email_new_close(election: Election, *, old) -> int:
+    """Tell each nominee with a live nomination the new closing time."""
+    from comms.notify import send_now
+    from core.site_name import short_name
+
+    with system_access("live nominees"):
+        user_ids = list(
+            Candidate.objects.filter(election=election, withdrawn=False).values_list(
+                "person__user_id", flat=True
+            )
+        )
+    told = 0
+    for user_id in user_ids:
+        email = _login_email(user_id)
+        if not email:
+            continue
+        before = f" (it was {_when(old)})" if old else ""
+        send_now(
+            {email},
+            subject=single_line(
+                f"[{short_name()}] Nominations now close {_when(election.nominations_close_at)}"
+            )[:200],
+            body=(
+                f"Nominations for {election.title} now close "
+                f"{_when(election.nominations_close_at)}{before}.\n\n"
+                "Your nomination stays as it is. The election page (sign-in required):\n\n"
+                f"{_election_link(election)}\n\n-- \n{settings.SITE_NAME}"
+            ),
+        )
+        told += 1
+    return told
+
+
+def can_remind(candidate: Candidate, now=None) -> bool:
+    """A reminder at most once a day per nominee, only while they have not
+    answered and nominations are open."""
+    if candidate.accepted or candidate.withdrawn:
+        return False
+    if candidate.election.state != ElectionState.NOMINATIONS:
+        return False
+    now = now or timezone.now()
+    return candidate.reminded_at is None or candidate.reminded_at <= now - REMINDER_GAP
+
+
+def remind_nominee(candidate: Candidate, *, actor, request=None) -> None:
+    """The board sends a nominee who has not answered a reminder email (at
+    most once a day per nominee; audited by ids). A board member who stands
+    in the election does not (D87)."""
+    require(actor, "vote.manage")
+    refuse_candidate(
+        actor, candidate.election, action="remind", request=request, message=NOMINEES_REFUSAL
+    )
+    me = _person(actor)
+    if me is not None and me.pk == candidate.person_id:
+        raise ElectionError("Accept or decline your own nomination instead.")
+    if candidate.election.state != ElectionState.NOMINATIONS:
+        raise ElectionError("Nominations are closed.")
+    if candidate.accepted or candidate.withdrawn:
+        raise ElectionError("This nominee has already answered.")
+    with system_access("nominee"):
+        user_id = Person.objects.filter(pk=candidate.person_id).values_list("user_id", flat=True)
+        if not _login_email(user_id.first()):
+            raise ElectionError(
+                "This nominee has no portal login with an email address. Ask them in "
+                "person, and record their written acceptance here."
+            )
+    now = timezone.now()
+    from django.db.models import Q
+
+    claimed = (
+        Candidate.objects.filter(pk=candidate.pk, accepted=False, withdrawn=False)
+        .filter(Q(reminded_at__isnull=True) | Q(reminded_at__lte=now - REMINDER_GAP))
+        .update(reminded_at=now)
+    )
+    if not claimed:
+        raise ElectionError("A reminder was sent in the last day. Try again tomorrow.")
+    candidate.refresh_from_db()
+    _email_nominee(candidate, reminder=True)
+    record_event(
+        "election.nominee_reminded",
+        actor=actor,
+        request=request,
+        target=candidate.election,
+        metadata={"candidate_id": candidate.pk},
+    )
+
+
+def open_nominations_for(person_id) -> list[Candidate]:
+    """This person's nominations still waiting for their answer, while
+    nominations are open (My items)."""
+    if not person_id:
+        return []
+    with system_access("my open nominations"):
+        return list(
+            Candidate.objects.filter(
+                person_id=person_id,
+                accepted=False,
+                withdrawn=False,
+                election__state=ElectionState.NOMINATIONS,
+            )
+            .select_related("election")
+            .order_by("created_at", "pk")
+        )
+
+
+def unaccepted_count(election: Election) -> int:
+    with system_access("unaccepted nominees"):
+        return Candidate.objects.filter(election=election, accepted=False, withdrawn=False).count()
 
 
 def ballot_candidates(election: Election):
@@ -228,6 +605,11 @@ def open_voting(
     refuse_candidate(actor, election, action="open", request=request)
     if election.state != ElectionState.NOMINATIONS:
         raise ElectionError("Voting can only be opened once, after nominations.")
+    if election.nominations_close_at is not None and nominations_open(election):
+        raise ElectionError(
+            f"Nominations are open until {_when(election.nominations_close_at)}. "
+            "Open voting after they close."
+        )
     if not ballot_candidates(election).exists():
         raise ElectionError("No candidate has accepted a nomination yet.")
     now = timezone.now()
@@ -255,6 +637,9 @@ def open_voting(
 
     vote_documents.freeze(election)  # D120: what voters see is fixed now
     ballot_links.issue(election)  # personal, single-use, signed-in links (D24)
+    from governance import paper_voting
+
+    paper_voting.prepare(election, actor=actor)  # homes no ballot email reaches (0.60.0)
     return election
 
 
@@ -403,6 +788,9 @@ def cast_election_ballot(
         target=election,
         metadata={"lot_id": lot_id, "by_proxy": allowed[lot_id]},
     )
+    from governance.services import tell_co_owners
+
+    tell_co_owners(election, lot_id=lot_id, actor=actor, by_proxy=allowed[lot_id])
 
 
 def tally(election: Election) -> dict:
@@ -446,9 +834,7 @@ def certify(election: Election, *, actor, request=None) -> dict:
     """A board member who is not a candidate certifies the count; results are
     recorded permanently and the elected are proposed for board seats."""
     require(actor, "vote.manage")
-    me = _person(actor)
-    if me is not None and Candidate.objects.filter(election=election, person=me).exists():
-        raise ElectionError("A candidate cannot certify their own election.")
+    refuse_candidate(actor, election, action="certify", request=request, message=CERTIFY_REFUSAL)
     with transaction.atomic():
         locked = Election.objects.select_for_update().get(pk=election.pk)
         if locked.state != ElectionState.CLOSED:

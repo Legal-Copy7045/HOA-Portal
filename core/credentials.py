@@ -298,6 +298,47 @@ SERVICES: tuple[Service, ...] = (
         approval=True,
         feature="print_mail_service",
     ),
+    # The third print-and-mail service (0.60.0): Click2Mail signs in with the
+    # account's user name and password (HTTP Basic). Staging is a separate
+    # Click2Mail site that never mails; production mails real letters and is
+    # refused on a test system. Approved by a second board member, as for
+    # PostGrid: the service receives owners' names and postal addresses.
+    Service(
+        "click2mail",
+        "Print and mail service (Click2Mail)",
+        "Mails the portal's paper letters, regular or certified. Its staging site mails nothing.",
+        (
+            Field(
+                "CLICK2MAIL_ENVIRONMENT",
+                "Click2Mail site",
+                CHOICE,
+                "Staging is a separate Click2Mail account that never prints or mails; choose "
+                "production only when the board is ready to mail real letters.",
+                choices=(
+                    ("staging", "Staging (mails nothing)"),
+                    ("production", "Production (mails real letters)"),
+                ),
+            ),
+            Field(
+                "CLICK2MAIL_USERNAME",
+                "Click2Mail user name",
+                TEXT,
+                "The user name you sign in to Click2Mail with (staging and production have "
+                "separate accounts).",
+                max_length=100,
+            ),
+            Field(
+                "CLICK2MAIL_PASSWORD",
+                "Click2Mail password",
+                SECRET,
+                "The password of that Click2Mail account.",
+                max_length=200,
+            ),
+        ),
+        approval=True,
+        feature="print_mail_service",
+        endpoint=("CLICK2MAIL_ENVIRONMENT", "CLICK2MAIL_USERNAME"),
+    ),
     Service(
         "bounce",
         "Bounce mailbox (IMAP)",

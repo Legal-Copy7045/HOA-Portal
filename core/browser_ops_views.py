@@ -121,6 +121,8 @@ def host_task_detail(request, pk):
     if spec is None:
         raise Http404
     if request.method == "POST":
+        # Kept while the person confirms it's them: a decision, never the value.
+        request.fresh_secret_fields = ["value"]
         return _decide_or_input(request, task, spec)
     browser_ops.expire_stale()
     task.refresh_from_db()

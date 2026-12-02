@@ -17,6 +17,7 @@ from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from core import host_tasks, testcopy, testcopy_tasks
 from core.models import HostTask, HostTaskDecision
+from core.policy import SYSTEM
 
 BOX_SEED = "11" * 32
 PROD_SEED = "22" * 32
@@ -129,7 +130,7 @@ def test_a_heartbeat_is_checked_with_the_test_box_key():
 def soak(settings, db):
     settings.BACKUP_S3_BUCKET = "test-bucket"
     settings.TEST_BOX_PUBLIC_KEY = testcopy.box_public(BOX_SEED)
-    board = make_member(board=True)
+    make_member(board=True)
     from community import services as community
 
     def hours(n):
@@ -137,7 +138,7 @@ def soak(settings, db):
             key="releases.require_test_soak_hours",
             value=str(n),
             citation="Board decision (test)",
-            actor=board,
+            actor=SYSTEM,  # loosening needs a second board member (D168 addendum); trusted set-up
         )
 
     hours(24)

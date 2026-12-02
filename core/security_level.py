@@ -55,6 +55,10 @@ DEFAULT = MEDIUM
 LABELS = {HIGH: "High", MEDIUM: "Medium", LOW: "Low"}
 RANK = {LOW: 0, MEDIUM: 1, HIGH: 2}
 LOWER_KIND = "security.lower"
+# The confirm window set above the level's preset (EXP-001, D168 addendum):
+# the same path as lowering the level.
+WINDOW_KEY = "security.confirm_window_minutes"
+WINDOW_KIND = "security.window_longer"
 LOWER_DELAY_HOURS = 7 * 24
 DISPOSAL_DELAY_HOURS = 7 * 24
 CREDENTIAL_DELAY_HOURS = 24
@@ -310,7 +314,10 @@ def change(*, level: str, actor, request=None):
         return "raised", row
     if request is None or not fresh_mfa.is_fresh(request):
         raise SecurityLevelError(
-            "Lowering the security level n" + fresh_mfa.confirm_words(request)[len("This n") :]
+            fresh_mfa.refusal(
+                request,
+                "Lowering the security level n" + fresh_mfa.confirm_words(request)[len("This n") :],
+            )
         )
     if pending_lowering() is not None:
         raise SecurityLevelError("A lowering of the security level is already waiting.")
@@ -332,6 +339,98 @@ def change(*, level: str, actor, request=None):
         delayed_id=action.pk,
     )
     return "proposed", action
+
+
+# --- The confirm window (EXP-001, owner 2026-12-02, D168 addendum) ------------------------
+
+
+def window_needs_agreement(value, level: str | None = None) -> bool:
+    """Whether recording ``value`` minutes for the confirm window lengthens it
+    past the level's preset: allowed only through the lowering path (a second
+    board member, the 7-day notice, a fresh check). A blank value (the
+    preset), any value at or below the preset, and any shortening of the
+    window in force are one board member's, at once."""
+    from core import fresh_mfa
+
+    if value in (None, ""):
+        return False
+    minutes = int(value)
+    if minutes <= RULE_PRESETS[WINDOW_KEY][level or current()]:
+        return False
+    return minutes > fresh_mfa.window_seconds() // 60
+
+
+def pending_window():
+    from core import delayed
+
+    for action in delayed.open_actions(WINDOW_KIND):
+        return action
+    return None
+
+
+def propose_window(*, value, citation: str = "", notes: str = "", actor, request=None):
+    """Propose a confirm window above the level's preset: the proposer and a
+    different board member, both with a fresh second factor, then 7 days'
+    notice any board member may cancel (as lowering the level)."""
+    from core import delayed, fresh_mfa
+
+    policy.require(actor, "community.manage_rules")
+    fresh_mfa.require(request, error=SecurityLevelError)
+    if pending_window() is not None:
+        raise SecurityLevelError("A longer confirm window is already waiting for agreement.")
+    preset_minutes = RULE_PRESETS[WINDOW_KEY][current()]
+    action = delayed.propose(
+        WINDOW_KIND,
+        actor=actor,
+        request=request,
+        payload={"value": str(int(value)), "citation": citation[:200], "notes": notes[:500]},
+        summary=(
+            f"Keep a passkey or app check valid for {int(value)} minutes (the {label()} "
+            f"preset is {preset_minutes})"
+        ),
+        delay_hours=LOWER_DELAY_HOURS,
+        approvals_needed=1,
+    )
+    _audit(
+        "security.window_lengthening_proposed",
+        actor,
+        request,
+        minutes=int(value),
+        preset=preset_minutes,
+        delayed_id=action.pk,
+    )
+    return action
+
+
+def cancel_window_proposals(*, actor, request=None) -> None:
+    """A window recorded directly (a shortening) ends a waiting lengthening."""
+    from core import delayed
+
+    for action in delayed.open_actions(WINDOW_KIND):
+        delayed.cancel(
+            action,
+            actor=actor,
+            request=request,
+            note="The window was changed directly.",
+            _system=True,
+        )
+
+
+def _apply_window(action) -> str:
+    from community import services as community
+
+    try:
+        community.set_rule(
+            key=WINDOW_KEY,
+            value=str(action.payload.get("value") or ""),
+            citation=action.payload.get("citation") or "",
+            notes=action.payload.get("notes") or "",
+            actor=policy.SYSTEM,
+            _agreed=True,
+        )
+    except community.CommunityError as exc:
+        return str(exc)
+    return ""
 
 
 def _apply_lowering(action) -> str:
@@ -367,6 +466,15 @@ def register() -> None:
         LOWER_KIND,
         delayed.Handler(
             apply=_apply_lowering,
+            url=_url_lowering,
+            area="Security",
+            agree_needs_fresh=True,
+        ),
+    )
+    delayed.register(
+        WINDOW_KIND,
+        delayed.Handler(
+            apply=_apply_window,
             url=_url_lowering,
             area="Security",
             agree_needs_fresh=True,

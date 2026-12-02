@@ -448,7 +448,7 @@ def void_approved(invoice: Invoice, *, note: str, actor, request=None) -> Invoic
     from core.delayed import name, tell_board
     from core.money import format_cents
 
-    require(actor, "invoice.approve")
+    require(actor, "invoice.approve", matter=invoice, second=False)
     own = void_own_matter(invoice, actor)
     if own:
         conflicts.audit_refusal(
@@ -727,7 +727,16 @@ def payment_block_reason(invoice: Invoice) -> str | None:
 def approve(invoice: Invoice, *, note: str = "", actor, request=None) -> Invoice:
     from operations import spending
 
-    require(actor, "invoice.approve")
+    # Board permissions (D170): a narrowing applies to the first approval;
+    # the second may come from any board member.
+    require(
+        actor,
+        "invoice.approve",
+        matter=invoice,
+        since=invoice.created_at,
+        second=bool(approvers(invoice) - {actor.pk}),
+        request=request,
+    )
     _vendor_may_be_paid(invoice, actor, request)
     # 0.55 (invoice UX): the invoice file is checked before approval, and an
     # approval over budget, over the contract's total or over the work
@@ -932,7 +941,7 @@ def submit_request(
         )
     from comms.threads import notify_staff
 
-    notify_staff("request", req)
+    notify_staff("request", req, event="submitted")
     return req
 
 
@@ -1251,7 +1260,9 @@ def approve_contract(contract: Contract, *, note: str, actor, request=None) -> C
     starts pre-approving invoices) once it has the approvals it needs - two
     different members, neither the entrant, when its cap is at or above the
     invoice two-approver threshold (review SEC-002)."""
-    require(actor, "invoice.approve")
+    require(
+        actor, "invoice.approve", second=bool(contract_approvers(contract))
+    )  # D170: the second approval may come from the rest of the board
     if not note.strip():
         raise OperationsError("Please add a note: the minutes or resolution that approve it.")
     with transaction.atomic():
@@ -1476,6 +1487,13 @@ def due_soon(on=None):
     return out
 
 
+def _compliance_subject(fresh) -> str:
+    first = min(fresh, key=lambda i: i.due_on)
+    more = len(fresh) - 1
+    tail = f" (+{more} more)" if more else ""
+    return f"Compliance: {first.title} due {first.due_on:%B} {first.due_on.day}{tail}"[:200]
+
+
 def send_compliance_reminders(on=None) -> int:
     """Email the board once per due date when an item enters its window."""
     from django.conf import settings
@@ -1492,13 +1510,14 @@ def send_compliance_reminders(on=None) -> int:
     )
     body = (
         f"Coming up on the compliance calendar:\n\n{lines}\n\n"
-        f"{settings.PORTAL_BASE_URL}/board/compliance/\n\n-- \n{settings.SITE_NAME}"
+        "What to do: complete each item by its due date and mark it done on the compliance "
+        f"calendar:\n{settings.PORTAL_BASE_URL}/board/compliance/\n\n-- \n{settings.SITE_NAME}"
     )
     from comms.notify import mail_board
 
     mail_board(
         board_emails(),
-        subject="Compliance reminders",
+        subject=_compliance_subject(fresh),
         body=body,
         area="Compliance",
         due=min(i.due_on for i in fresh),

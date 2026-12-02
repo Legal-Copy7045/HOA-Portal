@@ -114,9 +114,27 @@ def portal_basis(day: datetime.date | None = None) -> str:
     return str(value) if value in pk.BASES else pk.MODIFIED_CASH
 
 
+def has_history() -> bool:
+    """Whether any history was imported (once per page): without it the
+    history layer is not read at all."""
+    from core import request_cache
+    from ledger.historic.models import HistoricRecord
+
+    return request_cache.remember("insights.has_history", lambda: HistoricRecord.objects.exists())
+
+
 def historic_months() -> dict[datetime.date, Month]:
     """The historic layer by month (current versions only), each with the
-    basis its package stated."""
+    basis its package stated; read once per page (``request_cache``), and
+    not at all when nothing was imported."""
+    from core import request_cache
+
+    if not has_history():
+        return {}
+    return request_cache.remember("insights.historic_months", _historic_months)
+
+
+def _historic_months() -> dict[datetime.date, Month]:
     from ledger.historic import services
 
     maps = services.mapping()
@@ -257,6 +275,43 @@ def live_months(first: datetime.date, last: datetime.date) -> dict[datetime.date
         out[day] = m
         day = pk.next_month(day)
     return out
+
+
+def live_total(first: datetime.date, last: datetime.date) -> Month | None:
+    """The portal's books from the month of ``first`` to the end of the month
+    of ``last`` as one Month (income and expenses by fund and account,
+    transfers into the reserve): one read of the books, for sums over a
+    year's months (the dashboard's surplus, the budget comparison). None
+    before the books start or when the range is before go-live. Cash and
+    collections are not read (``live_months`` has them per month)."""
+    from ledger.books import funds, journal
+    from ledger.books.funds import EQUITY, EXPENSE, INCOME, TRANSFER_ACCOUNT
+
+    begin = go_live()
+    if begin is None or funds.books_start() is None:
+        return None
+    first = max(first.replace(day=1), begin)
+    if first > last:
+        return None
+    end = pk.next_month(last.replace(day=1)) - datetime.timedelta(days=1)
+    basis = portal_basis(first)
+    b = journal.activity(first, end, basis)
+    m = Month(first, LIVE, basis=basis)
+    for (fund, account), net in b.net.items():
+        kind = b.kinds.get(account)
+        if kind == INCOME:
+            m.income[account] += -net
+            if fund in m.income_fund:
+                m.income_fund[fund] += -net
+                m.income_by[fund][account] += -net
+        elif kind == EXPENSE:
+            m.expense[account] += net
+            if fund in m.expense_fund:
+                m.expense_fund[fund] += net
+                m.expense_by[fund][account] += net
+        elif kind == EQUITY and account == TRANSFER_ACCOUNT and fund == "reserve":
+            m.to_reserve += -net
+    return m
 
 
 def months(first: datetime.date, last: datetime.date) -> list[Month]:
@@ -732,6 +787,30 @@ def surplus_working(fy_months: list[Month], with_data: list[Month] | None = None
     }
 
 
+def ytd_surplus(today: datetime.date | None = None) -> dict | None:
+    """The operating result of this fiscal year to date, worked out as
+    ``surplus_working`` (income, less expenses, less moved to the reserve),
+    in a fixed number of queries for the dashboard's Money at a glance: the
+    imported history's months before go-live and one read of the portal's
+    books for the months after. None when no month of the year has figures."""
+
+    today = today or timezone.localdate()
+    fy, done = _fiscal(today)
+    if not done:
+        return None
+    cut = go_live()
+    hist = historic_months()
+    shown = [hist[d] for d in done if (cut is None or d < cut) and d in hist]
+    live = live_total(done[0], done[-1]) if cut is not None else None
+    if live is not None:
+        shown.append(live)
+    if not shown:
+        return None
+    working = surplus_working(shown)
+    working.update({"fiscal_year": fy, "through": done[-1]})
+    return working
+
+
 def owner_view(
     today: datetime.date | None = None, *, board: bool = False, fiscal_year: int | None = None
 ) -> dict:
@@ -939,26 +1018,36 @@ def budget_progress(fiscal_year: int, today: datetime.date | None = None) -> dic
     year_months_ = [pk.parse_month(k) for k in keys]
     last = last_complete_month(today)
     done = [d for d in year_months_ if d <= last]
-    series = months(year_months_[0], done[-1]) if done else []
-    by_day = {m.month: m for m in series}
+    # The imported history's months before go-live, and one read of the
+    # books for the months after (live_total): a fixed number of queries.
+    cut = go_live()
+    hist = historic_months()
+    by_day = {d: hist[d] for d in done if (cut is None or d < cut) and d in hist}
+    live_days = [d for d in done if cut is not None and d >= cut]
+    books_month = live_total(live_days[0], live_days[-1]) if live_days else None
+    covered = set(by_day) | (set(live_days) if books_month is not None else set())
     # (kind, account) -> (names, twelve planned months)
     plan: dict[tuple[str, str], list] = {}
     source = None
     live = Budget.objects.filter(fiscal_year=fiscal_year, status=BudgetStatus.ADOPTED).first()
+    gl = None
+
+    def line_key(line):
+        if line.role == LineRole.RESERVE_CONTRIBUTION:
+            return ("reserve", "reserve")
+        return (line.kind, _budget_account(line, gl) or line.name)
+
     if live is not None:
         source = LIVE
         gl = AccountingSetup.get().accounts()
         for line in live.lines.select_related("category").order_by("kind", "name"):
-            if line.role == LineRole.RESERVE_CONTRIBUTION:
-                key = ("reserve", "reserve")
-            else:
-                key = (line.kind, _budget_account(line, gl) or line.name)
+            key = line_key(line)
             names, values = plan.setdefault(key, ([], [0] * 12))
             names.append(line.name)
             for i, v in enumerate(list(line.monthly_cents())[:12]):
                 values[i] += v
     else:
-        hist = historic_budgets.planned(fiscal_year)
+        hist = historic_budgets.planned(fiscal_year) if has_history() else {}
         if hist:
             source = HISTORIC
             for (kind, account), values in hist.items():
@@ -970,10 +1059,9 @@ def budget_progress(fiscal_year: int, today: datetime.date | None = None) -> dic
                 key = ("reserve", "reserve") if kind == "reserve" else (kind, account)
                 plan[key] = ([account], list(values))
     actual: dict[tuple[str, str], int] = defaultdict(int)
-    for d in done:
-        m = by_day.get(d)
-        if m is None:
-            continue
+    for m in [by_day[d] for d in done if d in by_day] + (
+        [books_month] if books_month is not None else []
+    ):
         # The operating fund's income and expenses, as the operating tile and
         # the operating budget; the reserve fund's own are on Where our money
         # stands, grouped by fund.
@@ -982,6 +1070,20 @@ def budget_progress(fiscal_year: int, today: datetime.date | None = None) -> dic
         for account, v in m.expense_op.items():
             actual[("expense", account)] += v
         actual[("reserve", "reserve")] += m.to_reserve
+    # A month with neither imported history nor the started books (owner,
+    # 2026-12-02: never $0 where the ledger has figures): the portal
+    # ledger's actuals for the adopted budget's lines (ledger.services.
+    # budget_vs_actual, what the owners' summary read), so labelled.
+    ledger_months = []
+    missing = [i for i, d in enumerate(year_months_) if d in done and d not in covered]
+    if missing and live is not None:
+        from ledger import services as ledger_services
+
+        for row in ledger_services.budget_vs_actual(live)["rows"]:
+            added = sum(row["actual"][i] for i in missing if i < len(row["actual"]))
+            if added:
+                actual[line_key(row["line"])] += added
+        ledger_months = [year_months_[i] for i in missing]
     n = len(done)
     groups: dict[str, list[dict]] = {"income": [], "expense": [], "reserve": []}
     for key in set(plan) | {k for k, v in actual.items() if v}:
@@ -1015,7 +1117,9 @@ def budget_progress(fiscal_year: int, today: datetime.date | None = None) -> dic
         }
         for kind, rows in groups.items()
     }
-    shown = [by_day[d] for d in done if d in by_day]
+    shown = [by_day[d] for d in done if d in by_day] + (
+        [books_month] if books_month is not None else []
+    )
     note = source_note(shown)
     return {
         "fiscal_year": fiscal_year,
@@ -1040,6 +1144,7 @@ def budget_progress(fiscal_year: int, today: datetime.date | None = None) -> dic
         ],
         "sources": note,
         "basis_line": basis_line(note),
+        "ledger_months": ledger_months,
         "unaudited": UNAUDITED,
     }
 

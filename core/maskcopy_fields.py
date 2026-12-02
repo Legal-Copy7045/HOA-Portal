@@ -246,7 +246,15 @@ FIELDS: dict[str, dict[str, str]] = {
     },
     # --- community -----------------------------------------------------------------------
     "community.Lot": {"street_address": STREET},
-    "community.Person": {"display_name": NAME, "email": EMAIL},
+    "community.Person": {"display_name": NAME, "legal_name": NAME, "email": EMAIL},
+    "community.PersonNameChange": {
+        "old_display_name": NAME,
+        "old_legal_name": NAME,
+        "new_display_name": NAME,
+        "new_legal_name": NAME,
+        "reason": TEXT,
+        "how": K,
+    },
     "community.Account": {"number": K},
     "community.Ownership": {"ownership_type": K},
     "community.BoardSeat": {"seat_type": K, "end_reason": K, "citation": K},
@@ -293,6 +301,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "action": K,
         "kind": K,
         "name": NAME,
+        "legal_name": NAME,
         "email": EMAIL,
         "ownership_type": K,
         "reason": TEXT,
@@ -317,6 +326,7 @@ FIELDS: dict[str, dict[str, str]] = {
     # member's name or a contact (EXP-005, 0.56.0 review): the default wording.
     "community.WelcomeLetterVersion": {"subject": DEFAULT, "body": DEFAULT},
     "community.HelpMark": {"kind": K, "key": K},
+    "accounts.ReminderDismissal": {"key": K},
     # --- comms ---------------------------------------------------------------------------
     "comms.Announcement": {"title": TEXT, "body": TEXT, "audience": K},
     "comms.Event": {
@@ -553,6 +563,8 @@ FIELDS: dict[str, dict[str, str]] = {
         "text": TEXT,
         "citation": K,
     },
+    "governance.DailySummaryLine": {"kind": K, "via": K},
+    "governance.DailySummaryPaper": {"kind": K},
     "governance.RecordsRequest": {"description": TEXT, "state": K},
     "governance.Vote": {
         "title": K,
@@ -653,6 +665,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "role": K,
     },
     "ledger.CollectionCase": {"state": K, "notes": TEXT},
+    "ledger.FormerOwnerNotice": {"kind": K, "period": K},
     # 0.59.0 (D169): typed citations, reasons and notes are free text.
     "ledger.CarriedCollectionStage": {"stage": K, "citation": TEXT, "source": K, "reason": TEXT},
     "ledger.DoublePaymentCheck": {"month": K, "note": TEXT},
@@ -860,6 +873,8 @@ FIELDS: dict[str, dict[str, str]] = {
         "target_type": K,
     },
     "core.DelayedActionEvent": {"kind": K, "note": TEXT},
+    # Board permissions (D170): action names and office codes only.
+    "core.BoardPermissionMatrix": {"narrowed": K},
     "core.DrTest": {
         "backup_stamp": K,
         "checks": K,
@@ -1146,7 +1161,12 @@ _LATER: dict[str, dict[str, str]] = {
     "comms.ProviderPieceEvent": {"field": K, "tracking_number": REF, "value": TEXT},
     "comms.ProviderSettlement": {"charge_problem": K},
     "ledger.CollectionMailingCost": {"citation": K, "how": K},
-    "operations.WorkOrderSend": {"message_id": REF, "sent_by_role": K, "address_hash": HASH},
+    "operations.WorkOrderSend": {
+        "message_id": REF,
+        "sent_by_role": K,
+        "address_hash": HASH,
+        "mode": K,
+    },
 }
 for _model, _fields in _LATER.items():
     FIELDS.setdefault(_model, {}).update(_fields)

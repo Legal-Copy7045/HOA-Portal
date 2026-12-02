@@ -63,6 +63,7 @@ def signups_context(request) -> dict:
 
     return {
         "invitations": invitation_rows(request.user),
+        "can_open_people": policy.can(request.user, "person.manage"),
         "can_send": True,
         "can_resend": policy.can(request.user, "invite.resend"),
         "can_revoke": policy.can(request.user, "invite.revoke"),
@@ -118,6 +119,7 @@ def invitations(request):
         return redirect(signups_url())
     context = {
         "invitations": invitation_rows(request.user),
+        "can_open_people": policy.can(request.user, "person.manage"),
         "can_resend": True,
         "can_revoke": policy.can(request.user, "invite.revoke"),
     }

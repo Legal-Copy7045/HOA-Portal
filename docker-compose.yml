@@ -85,6 +85,7 @@ x-app-env: &app-env
   # .env is the fallback, passed to web and worker only (below).
   POSTGRID_TIMEOUT: ${POSTGRID_TIMEOUT:-30}
   DOCUPOST_TIMEOUT: ${DOCUPOST_TIMEOUT:-30}
+  CLICK2MAIL_TIMEOUT: ${CLICK2MAIL_TIMEOUT:-30}
   SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
   CSRF_COOKIE_SECURE: ${CSRF_COOKIE_SECURE:-false}
   ADMIN_ENABLED: ${ADMIN_ENABLED:-false}
@@ -258,6 +259,9 @@ services:
       SMTP2GO_API_KEY: ${SMTP2GO_API_KEY:-}
       POSTGRID_API_KEY: ${POSTGRID_API_KEY:-}
       DOCUPOST_API_TOKEN: ${DOCUPOST_API_TOKEN:-}
+      CLICK2MAIL_ENVIRONMENT: ${CLICK2MAIL_ENVIRONMENT:-staging}
+      CLICK2MAIL_USERNAME: ${CLICK2MAIL_USERNAME:-}
+      CLICK2MAIL_PASSWORD: ${CLICK2MAIL_PASSWORD:-}
       # Keys and connections (D93): opens the service keys saved in the
       # database. Web and worker only, never migrate or create-bucket. Web
       # can open every saved key (it tests them before a save), so the
@@ -286,6 +290,9 @@ services:
       SMTP2GO_API_KEY: ${SMTP2GO_API_KEY:-}
       POSTGRID_API_KEY: ${POSTGRID_API_KEY:-}
       DOCUPOST_API_TOKEN: ${DOCUPOST_API_TOKEN:-}
+      CLICK2MAIL_ENVIRONMENT: ${CLICK2MAIL_ENVIRONMENT:-staging}
+      CLICK2MAIL_USERNAME: ${CLICK2MAIL_USERNAME:-}
+      CLICK2MAIL_PASSWORD: ${CLICK2MAIL_PASSWORD:-}
       CREDENTIALS_KEK: ${CREDENTIALS_KEK:-}
       # The masked copy's keys (D132), worker only: on the test box its own
       # seed (decrypts copies, signs the heartbeat), on production the seed

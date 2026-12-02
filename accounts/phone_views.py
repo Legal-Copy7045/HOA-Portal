@@ -153,7 +153,15 @@ def phone_setup(request):
         row = phone_signin.method_of(request.user)
     if refusal in ("off", "not_eligible"):
         raise Http404
-    if request.method == "POST" and not refusal and not phone_signin.fresh(request):
+    # Owner 2026-12-02: a FIRST sign-in phone needs no fresh check (the code
+    # sent to it, the 24-hour wait when the login could already sign in and
+    # the notices protect it); changing an existing number still asks.
+    if (
+        request.method == "POST"
+        and not refusal
+        and row is not None
+        and not phone_signin.fresh(request)
+    ):
         return _ask_fresh(request, "mfa_phone_setup")
     error = ""
     if request.method == "POST" and not refusal:
@@ -177,8 +185,18 @@ def phone_setup(request):
             "error": error,
             "row": row,
             "waiting": bool(row and row.usable_from > timezone.now()),
+            # Owner 2026-12-02: start from the number on the person's own record.
+            "suggested": request.POST.get("number", "") or _own_phone(request.user),
         },
     )
+
+
+def _own_phone(user) -> str:
+    from community import services as community
+    from core import phones
+
+    number = community.own_first_phone(user)
+    return phones.display(number) if number else ""
 
 
 @login_required
@@ -191,7 +209,11 @@ def phone_confirm(request):
     if not phone_signin.pending_number(request):
         messages.info(request, phone_signin.WORDS["pending_missing"])
         return redirect("mfa_phone_setup")
-    if request.method == "POST" and not phone_signin.fresh(request):
+    if (
+        request.method == "POST"
+        and phone_signin.method_of(request.user) is not None
+        and not phone_signin.fresh(request)
+    ):
         return _ask_fresh(request, "mfa_phone_confirm")
     error = ""
     if request.method == "POST":
@@ -268,9 +290,10 @@ def new_method_confirmations(request):
         if not fresh_mfa.is_fresh(request):
             messages.info(
                 request,
-                "Confirm it's you with your passkey or authenticator app: nothing was saved.",
+                "Confirm it's you with your passkey or authenticator app to finish: what you "
+                "chose is kept for a few minutes.",
             )
-            return redirect(fresh_mfa.prompt_url(request, reverse("new_method_confirmations")))
+            return fresh_mfa.resume_prompt(request, reverse("new_method_confirmations"))
         try:
             new_methods.confirm(request.user, int(request.POST.get("hold") or 0), request=request)
         except (new_methods.NewMethodError, ValueError) as exc:

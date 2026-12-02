@@ -5,6 +5,10 @@
   <div class="page-head"><div><h1>Budget and money</h1>
     <p class="subtitle">{% if finance_summary %}The association's money: what is in the operating and reserve funds, and how {% if past %}FY{{ fiscal_year }} went{% else %}this year is going{% endif %} against the budget.{% elif historic_summary %}FY{{ fiscal_year }} budget from the imported history: {{ unaudited|lower }}.{% elif budget %}{{ budget }} · {% if budget.status == "adopted" %}Adopted by the board on {{ budget.adopted_on|date:"F j, Y" }}.{% else %}Proposed by the board: owners may comment before it is adopted.{% endif %}{% else %}What the association plans to spend, what it saves for big replacements, and where its money stands.{% endif %}</p></div></div>
   {% include "ledger/insights/_year_select.html" %}
+  {# Where the figures come from, once for the whole page (owner, 2026-12-02). #}
+  {% if page_sources.historic %}<p class="small muted" data-testid="page-sources">{% icon "info" %} Figures up to {{ page_sources.historic_end|date:"F Y" }}: <strong>{{ unaudited|lower }}</strong>. From {% if page_sources.live_start %}{{ page_sources.live_start|date:"F Y" }}{% else %}go-live{% endif %}: the portal's books.</p>{% endif %}
+  {% if page_ledger_months %}<p class="small muted" data-testid="page-ledger-months">{% icon "info" %} Actual figures for {{ page_ledger_months.0|date:"F Y" }}{% if page_ledger_months|length > 1 %} to {{ page_ledger_months|last|date:"F Y" }}{% endif %}: the ledger before the books started.</p>{% endif %}
+  {% if page_basis %}<p class="small muted" id="basis-line" data-testid="page-basis">{% icon "info" %} {{ page_basis }}</p>{% endif %}
   {% if finance_summary %}{% include "ledger/_owner_finance_body.html" %}{% else %}{% include "ledger/_owner_budget_body.html" %}{% endif %}
   {% if money_stands %}{% include "ledger/insights/_money_stands_body.html" %}{% endif %}
   {% if user|can:"request.submit" %}<p class="link-row"><a href="{% url 'requests' %}?mine=1">Ask the board a question about the association's money</a></p>{% endif %}

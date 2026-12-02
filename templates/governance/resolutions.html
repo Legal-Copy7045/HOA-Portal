@@ -19,11 +19,14 @@
   </section>{% endif %}
   <div data-swap-region id="results" class="swap-anchor">
   <nav class="filters" aria-label="Which resolutions" data-swap><a href="?#results"{% if not show_all %} aria-current="true"{% endif %}>In force</a><a href="?all=1#results"{% if show_all %} aria-current="true"{% endif %}>All, including superseded</a></nav>
+  {% if unread %}<div class="hub-row" data-testid="resolutions-unread"><span class="grow small">{{ unread|length }} unread {% if unread|length == 1 %}resolution{% else %}resolutions{% endif %} adopted since your login was created.</span>{% if unread|length > 1 %}<form method="post" action="{% url 'resolutions_read_all' %}">{% csrf_token %}{% if show_all %}<input type="hidden" name="all" value="1">{% endif %}<button type="submit" class="secondary small" data-testid="resolutions-read-all">Mark all as read</button></form>{% endif %}</div>{% endif %}
   {% for r in rows %}
-    <section class="card">
-      <div class="card-head"><div><div class="small muted">{{ r.number }} · {{ r.get_kind_display }}</div><h2>{{ r.title }}</h2></div><div class="small muted nowrap">Adopted {{ r.adopted_on|date:"M j, Y" }}<br>Vote {{ r.votes_for }}-{{ r.votes_against }}-{{ r.abstentions }}</div></div>
+    <section class="card" id="res-{{ r.pk }}">
+      <div class="card-head"><div><div class="small muted">{{ r.number }} · {{ r.get_kind_display }}{% if r.pk in unread %} <span class="status tone-info" data-testid="resolution-unread">Unread</span>{% endif %}</div><h2>{{ r.title }}</h2></div><div class="small muted nowrap">Adopted {{ r.adopted_on|date:"M j, Y" }}<br>Vote {{ r.votes_for }}-{{ r.votes_against }}-{{ r.abstentions }}</div></div>
       <div class="prose">{{ r.text|linebreaks }}</div>
       {% if r.supersedes or r.citation or r.meeting %}<div class="meta small">{% if r.supersedes %}<span>Supersedes {{ r.supersedes.number }}</span>{% endif %}{% if r.citation %}<span>{{ r.citation }}</span>{% endif %}{% if r.meeting and r.meeting.kind != "executive" %}<span>At <a href="{% url 'meeting_detail' r.meeting_id %}">{{ r.meeting.title }}</a></span>{% endif %}</div>{% endif %}
+      {% if told %}<p class="small muted" data-testid="owners-told">{{ told|get_item:r.pk }}</p>{% endif %}
+      {% if r.pk in unread %}<form method="post" action="{% url 'resolution_read' r.pk %}" class="form-actions">{% csrf_token %}{% if show_all %}<input type="hidden" name="all" value="1">{% endif %}<button type="submit" class="secondary small" aria-label="Mark as read: {{ r.title }}" data-testid="resolution-read">Mark as read</button></form>{% endif %}
     </section>
   {% empty %}<section class="card">{% include "partials/empty.html" with icon="book" title="None recorded" %}</section>{% endfor %}
   </div>

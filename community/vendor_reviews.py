@@ -642,7 +642,7 @@ def notify_writer(review: VendorReview, subject: str, line: str) -> None:
     if not user.is_active or not user.email:
         return
     link = settings.PORTAL_BASE_URL + reverse("vendor_review_mine")
-    body = f"{line}\n\nSign in to see it:\n{link}\n\n-- \n{settings.SITE_NAME}"
+    body = f"{line}\n\nYour reviews (sign-in required):\n{link}\n\n-- \n{settings.SITE_NAME}"
     send_update({user.email}, subject=f"[{short_name()}] {subject}", body=body, link=link)
 
 
@@ -688,13 +688,16 @@ def _decide(actor, review, approve, reason, request):
     name = review.vendor.name
     if approve:
         notify_writer(
-            review, "Your review was approved", f"Your review of {name} was approved and is shown."
+            review,
+            f"Your review of {name} was approved",
+            f"Your review of {name} was approved and is shown to owners.\n\nWhat to do: nothing.",
         )
     else:
         notify_writer(
             review,
-            "Your review was declined",
-            f"Your review of {name} was not approved. Open My reviews to see the board's reason.",
+            f"Your review of {name} was declined",
+            f"Your review of {name} was not approved.\n\nThe board's reason: {reason}\n\n"
+            "What to do: nothing, or edit the review on My reviews and send it again.",
         )
     return review
 
@@ -751,9 +754,9 @@ def _decide_reports(actor, review, hide, reason, request):
         review.save(update_fields=["state"])
         notify_writer(
             review,
-            "Your review was hidden",
-            f"Your review of {review.vendor.name} was hidden after a report. "
-            "Open My reviews to see the board's reason.",
+            f"Your review of {review.vendor.name} was hidden",
+            f"Your review of {review.vendor.name} was hidden after a report.\n\n"
+            f"The board's reason: {reason}\n\nWhat to do: nothing.",
         )
     record_event(
         "vendor_review.report_decided",

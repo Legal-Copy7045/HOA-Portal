@@ -2,7 +2,9 @@
 ``print_mail_service``).
 
 A prepared Paper mail mailing (comms/papermail.py) can be sent through
-PostGrid (comms/postgrid.py) instead of printed here:
+PostGrid (comms/postgrid.py), DocuPost (comms/docupost.py) or Click2Mail
+(comms/click2mail.py, which follows PostGrid's flow: costs estimated from the
+price rules, staging mails nothing) instead of printed here:
 
 * ``plan(mailing)``: each letter as the service would print it (the
   portal's own letter, without the barcode, plus the service's address page),
@@ -42,7 +44,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from audit.services import record_event
-from comms import docupost, papermail, postgrid
+from comms import click2mail, docupost, papermail, postgrid
 from comms.models import (
     CaseLetterCopy,
     Mailing,
@@ -70,8 +72,21 @@ def feature_on(request=None) -> bool:
     return features.enabled(FEATURE, request)
 
 
-SELF, POSTGRID, DOCUPOST = "self", postgrid.PROVIDER, docupost.PROVIDER
-PROVIDER_NAMES = {SELF: "Print it yourself", POSTGRID: "PostGrid", DOCUPOST: "DocuPost"}
+SELF, POSTGRID, DOCUPOST, CLICK2MAIL = (
+    "self",
+    postgrid.PROVIDER,
+    docupost.PROVIDER,
+    click2mail.PROVIDER,
+)
+PROVIDER_NAMES = {
+    SELF: "Print it yourself",
+    POSTGRID: "PostGrid",
+    DOCUPOST: "DocuPost",
+    CLICK2MAIL: "Click2Mail",
+}
+# The services whose costs are estimated from the board's price rules, and
+# the prefix of the invoice entered for each mailing they send.
+INVOICE_PREFIX = {POSTGRID: "PG", CLICK2MAIL: "C2M"}
 
 
 def provider() -> str:
@@ -91,7 +106,8 @@ def configured(which: str | None = None) -> tuple[bool, str]:
     which = which or provider()
     if which == SELF:
         return False, "the board chose to print paper mail itself (Print and mail service)"
-    cfg = docupost.config() if which == DOCUPOST else postgrid.config()
+    module = {DOCUPOST: docupost, CLICK2MAIL: click2mail}.get(which, postgrid)
+    cfg = module.config()
     return cfg.configured, cfg.problem
 
 
@@ -104,13 +120,50 @@ def test_mode(which: str | None = None) -> bool | None:
         return None
     if which == DOCUPOST:
         return PrintMailState.get().docupost_sandbox
+    if which == CLICK2MAIL:
+        return click2mail.test_mode()
     return postgrid.test_mode()
 
 
+# Services that print the letter from text only (no PDF), so cannot carry an
+# enclosure such as a statement: every other service prints the mailing's own
+# PDF (``papermail.one_letter_pdf``), enclosure included.
+TEXT_ONLY = frozenset({DOCUPOST})
+ENCLOSURE_REFUSED = (
+    "{name} prints letters from their text only and cannot print the enclosed statement: "
+    "print this mailing instead"
+)
+
+
+def takes_enclosures(which: str | None = None) -> bool:
+    return (which or provider()) not in TEXT_ONLY
+
+
+def service_ready(*, enclosure: bool = False, request=None) -> tuple[bool, str]:
+    """(a mailing can be sent through the chosen service now, why not in
+    plain words): the checks the Paper mail page makes (the feature on, a
+    service chosen, its key saved and allowed here: a live key is refused on
+    the test system), plus, for a mailing with an enclosure, a service that
+    prints PDFs."""
+    if not feature_on(request):
+        return False, "the print and mail service is switched off (Features)"
+    which = provider()
+    ok, problem = configured(which)
+    if not ok:
+        return False, problem or "the print and mail service is not set up"
+    if enclosure and not takes_enclosures(which):
+        return False, ENCLOSURE_REFUSED.format(name=provider_name(which))
+    return True, ""
+
+
 def active() -> bool:
-    """Read statuses while the feature is on and either service has its key:
+    """Read statuses while the feature is on and any service has its key:
     letters already sent keep being followed after the board switches."""
-    return feature_on() and (postgrid.config().configured or docupost.config().configured)
+    return feature_on() and (
+        postgrid.config().configured
+        or docupost.config().configured
+        or click2mail.config().configured
+    )
 
 
 # --- Prices -------------------------------------------------------------------------------
@@ -314,6 +367,15 @@ def send(
             quoted_cents=quoted_cents,
             request=request,
         )
+    if provider() == CLICK2MAIL:
+        return _send_click2mail(
+            mailing,
+            actor=actor,
+            category=category,
+            receipt=receipt,
+            double_sided=double_sided,
+            request=request,
+        )
     return _send_postgrid(
         mailing,
         actor=actor,
@@ -388,31 +450,70 @@ def _send_postgrid(
             )
         raise PrintMailError(f"PostGrid: {exc.words}.{note} Nothing was recorded.") from exc
 
+    return _record_estimated(
+        mailing,
+        which=POSTGRID,
+        sent=sent,
+        live=live,
+        letters=the_plan.letters,
+        receipt=receipt,
+        double_sided=double_sided,
+        category=category,
+        actor=actor,
+        request=request,
+    )
+
+
+def _record_estimated(
+    mailing: Mailing,
+    *,
+    which: str,
+    sent: list,
+    live: bool,
+    letters: int,
+    receipt: bool,
+    double_sided: bool,
+    category,
+    actor,
+    request,
+) -> Result:
+    """PostGrid and Click2Mail, once every letter is accepted: record it all
+    in one transaction (the mailing, its pieces, the mailing's closing record
+    and, when live, the service's invoice for the estimate), then charge a
+    collection notice's cost where the board's rule allows."""
+    name = PROVIDER_NAMES[which]
     estimated = sum(p.cost_cents for p, _k, _o in sent)
+    first_status = "ready" if which == POSTGRID else click2mail.SUBMITTED
     # 2. Record it all at once.
     with transaction.atomic():
         locks.lock(Mailing, mailing.pk)
         if papermail.closing_event(mailing) is not None or provider_mailing(mailing):
-            raise PrintMailError("This mailing was marked meanwhile; cancel on PostGrid.")
+            raise PrintMailError(f"This mailing was marked meanwhile; cancel on {name}.")
         invoice = None
         if live and estimated > 0:
             from operations import services as ops
 
+            bill = (
+                "check against PostGrid's monthly bill"
+                if which == POSTGRID
+                else "check against Click2Mail's statement"
+            )
             invoice = ops.create_invoice(
-                vendor=_vendor(actor=actor, request=request),
-                number=f"PG-{mailing.pk}",
+                vendor=_vendor(actor=actor, request=request, which=which),
+                number=f"{INVOICE_PREFIX[which]}-{mailing.pk}",
                 invoice_date=timezone.localdate(),
                 amount_cents=estimated,
                 category=category,
                 description=(
                     f"Print and mail: {len(sent)} piece(s) of paper mail {mailing.pk}, "
-                    "estimated from the price rules; check against PostGrid's monthly bill."
+                    f"estimated from the price rules; {bill}."
                 ),
                 actor=actor,
                 request=request,
             )
         row = ProviderMailing.objects.create(
             mailing=mailing,
+            provider=which,
             live=live,
             certified_receipt=receipt,
             double_sided=double_sided,
@@ -435,7 +536,7 @@ def _send_postgrid(
                 cost_cents=piece.cost_cents,
             )
             ProviderPieceEvent.objects.create(
-                piece=created, field=ProviderPieceEvent.STATUS, value="ready"
+                piece=created, field=ProviderPieceEvent.STATUS, value=first_status
             )
         if live:
             papermail.record_mailed(
@@ -456,14 +557,15 @@ def _send_postgrid(
             request=request,
             target=mailing,
             metadata={
-                "letters": the_plan.letters,
+                "provider": which,
+                "letters": letters,
                 "pieces": len(sent),
                 "live": live,
                 "estimated_cents": estimated,
                 "invoice_id": invoice.pk if invoice else None,
             },
         )
-    result = Result(row, live, len(sent), estimated, invoice)
+    result = Result(row, live, len(sent), estimated, invoice, provider=which)
 
     # 3. A collection notice's cost on the owner's account, where allowed.
     letter = case_letter(mailing)
@@ -509,6 +611,115 @@ def _cancel_all(order_ids: list[str]) -> int:
         except postgrid.PostGridError:
             continue
     return done
+
+
+# --- Click2Mail (0.60.0): PostGrid's flow, Click2Mail's API ------------------------------
+
+
+def _send_click2mail(
+    mailing: Mailing,
+    *,
+    actor,
+    category=None,
+    receipt: bool = True,
+    double_sided: bool = False,
+    request=None,
+) -> Result:
+    require(actor, "mail.print")
+    if not feature_on(request):
+        raise PrintMailError("The print and mail service is switched off (Features).")
+    cfg = click2mail.config()
+    if not cfg.configured:
+        raise PrintMailError(f"Click2Mail cannot be used: {cfg.problem}.")
+    _refuse_own(mailing, actor, request)
+    if papermail.closing_event(mailing) is not None:
+        raise PrintMailError("This mailing is already marked as mailed or not sent.")
+    if provider_mailing(mailing) is not None:
+        raise PrintMailError("This mailing was already sent through the service.")
+    live = cfg.live
+    if live and category is None:
+        raise PrintMailError("Choose the expense line for the service's invoice.")
+    sender = sender_address()
+    the_plan = plan(mailing, receipt=receipt, render=False)
+    if the_plan.problems:
+        raise PrintMailError(" ".join(the_plan.problems))
+    if not the_plan.pieces:
+        raise PrintMailError("This mailing has no letters to send.")
+    letters = {letter["index"]: letter for letter in papermail.letters(mailing)}
+
+    # 1. Every letter to Click2Mail; on a failure, cancel what was submitted
+    # (and a job whose submit may have gone through).
+    sent: list[tuple[PlannedPiece, str, str]] = []
+    try:
+        for piece in the_plan.pieces:
+            letter = letters[piece.group]
+            pdf_bytes, pages = papermail.one_letter_pdf(mailing, letter)
+            piece.pages = pages
+            piece.cost_cents = price(pages, piece.copy, receipt=receipt)
+            key = uuid.uuid4().hex
+            order = click2mail.create_letter(
+                to=_recipient(letter),
+                sender=sender,
+                pdf_bytes=pdf_bytes,
+                mailing_class=piece.mailing_class,
+                double_sided=double_sided,
+                reference=f"portal-{key[:20]}",
+            )
+            sent.append((piece, key, order.id))
+    except click2mail.Click2MailError as exc:
+        job_ids = [job_id for _p, _k, job_id in sent]
+        if exc.job_id:
+            job_ids.append(exc.job_id)
+        cancelled = _click2mail_cancel_all(job_ids)
+        note = ""
+        if job_ids:
+            rest = "" if cancelled == len(job_ids) else "; cancel the rest in Click2Mail's job list"
+            note = (
+                f" {cancelled} of {len(job_ids)} letter(s) already with Click2Mail were "
+                f"cancelled{rest}."
+            )
+        raise PrintMailError(f"Click2Mail: {exc.words}.{note} Nothing was recorded.") from exc
+
+    return _record_estimated(
+        mailing,
+        which=CLICK2MAIL,
+        sent=sent,
+        live=live,
+        letters=the_plan.letters,
+        receipt=receipt,
+        double_sided=double_sided,
+        category=category,
+        actor=actor,
+        request=request,
+    )
+
+
+def _click2mail_cancel_all(job_ids: list[str]) -> int:
+    done = 0
+    for job_id in job_ids:
+        try:
+            click2mail.cancel_job(job_id)
+            done += 1
+        except click2mail.Click2MailError:
+            continue
+    return done
+
+
+def _read_click2mail(piece: ProviderPiece) -> int:
+    """A Click2Mail job's status, then its newest USPS scan (a certified
+    piece: its certified tracking, with the USPS tracking number)."""
+    order = click2mail.get_job(piece.order_id)
+    new = _record(piece, ProviderPieceEvent.STATUS, order.status)
+    if order.status not in (click2mail.CREATED, click2mail.SUBMITTED, click2mail.CANCELLED):
+        certified = piece.copy == ProviderPiece.CERTIFIED
+        scan, number = click2mail.tracking(piece.order_id, certified=certified)
+        field_ = ProviderPieceEvent.CARRIER if certified else ProviderPieceEvent.IMB
+        new += _record(piece, field_, scan, number)
+        if scan == click2mail.RETURNED and certified:
+            new += _record(piece, ProviderPieceEvent.IMB, scan)
+        if scan == click2mail.DELIVERED:
+            new += _record(piece, ProviderPieceEvent.STATUS, click2mail.DELIVERED)
+    return new
 
 
 # --- DocuPost (owner 2026-11-30) ---------------------------------------------------------
@@ -695,6 +906,8 @@ def _send_docupost(
 
     if environment.mail_live_refused():
         raise PrintMailError(environment.DOCUPOST_REFUSED)
+    if papermail.has_enclosure(mailing):
+        raise PrintMailError(ENCLOSURE_REFUSED.format(name=provider_name(DOCUPOST)) + ".")
     _refuse_own(mailing, actor, request)
     if papermail.closing_event(mailing) is not None:
         raise PrintMailError("This mailing is already marked as mailed or not sent.")
@@ -872,7 +1085,11 @@ def open_pieces() -> list[ProviderPiece]:
     with system_access("service pieces"):
         final = ProviderPieceEvent.objects.filter(
             field=ProviderPieceEvent.STATUS,
-            value__in=(*postgrid.FINAL_STATUSES, *docupost.FINAL_STATUSES),
+            value__in=(
+                *postgrid.FINAL_STATUSES,
+                *docupost.FINAL_STATUSES,
+                *click2mail.FINAL_STATUSES,
+            ),
         ).values("piece_id")
         return list(
             ProviderPiece.objects.filter(created_at__gte=since)
@@ -898,6 +1115,8 @@ def poll() -> dict:
             try:
                 if which == DOCUPOST:
                     new += _read_docupost(piece, state)
+                elif which == CLICK2MAIL:
+                    new += _read_click2mail(piece)
                 else:
                     order = postgrid.get_letter(piece.order_id)
                     new += _record(piece, ProviderPieceEvent.STATUS, order.status)
@@ -908,7 +1127,11 @@ def poll() -> dict:
                         order.carrier_status,
                         order.tracking_number,
                     )
-            except (postgrid.PostGridError, docupost.DocuPostError) as exc:
+            except (
+                postgrid.PostGridError,
+                docupost.DocuPostError,
+                click2mail.Click2MailError,
+            ) as exc:
                 failure = exc.code
                 if exc.code in ("auth", "bad_key", "not_configured"):
                     stopped.add(which)
@@ -1108,12 +1331,15 @@ def piece_rows(row: ProviderMailing) -> list[dict]:
                 }
             )
             continue
+        if row.provider == CLICK2MAIL:
+            imb = imb or [e for e in own if e.field == ProviderPieceEvent.CARRIER]
         latest = (imb or status)[-1].value if (imb or status) else ""
+        words = (click2mail if row.provider == CLICK2MAIL else postgrid).STATUS_WORDS
         out.append(
             {
                 "piece": p,
                 "lot": lots.get(p.lot_id),
-                "words": postgrid.STATUS_WORDS.get(latest, latest or "Sent"),
+                "words": words.get(latest, latest or "Sent"),
                 "returned": any(e.value == postgrid.RETURNED for e in imb),
                 "failed": False,
                 "checked": checked,
@@ -1225,6 +1451,16 @@ def status_summary() -> dict:
         "returned": len(returned_pieces()),
         "last_success_at": state.last_success_at,
         "last_failure_at": state.last_failure_at,
-        "last_failure": postgrid.FAILURE_WORDS.get(state.last_failure)
-        or docupost.FAILURE_WORDS.get(state.last_failure, state.last_failure),
+        "last_failure": _failure_words(state.last_failure),
     }
+
+
+def _failure_words(code: str) -> str:
+    """The words for a failure code, the chosen service's first (the codes
+    are shared: "auth" means a different key for each service)."""
+    modules = {POSTGRID: postgrid, DOCUPOST: docupost, CLICK2MAIL: click2mail}
+    first = modules.get(provider())
+    for module in (first, postgrid, docupost, click2mail):
+        if module is not None and code in module.FAILURE_WORDS:
+            return module.FAILURE_WORDS[code]
+    return code

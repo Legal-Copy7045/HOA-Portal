@@ -318,7 +318,7 @@ def test_getting_started_comes_after_what_needs_the_owner(client, w, monkeypatch
 
 
 def test_coming_up_shows_meetings_and_votes_closing_news_under_more(client, w):
-    # 0.57.0 (D162): the home hub's Coming up; the latest news is under More.
+    # 0.57.0 (D162): the home hub's Coming up (date chips since 2026-12-02).
     from comms.models import Announcement
     from governance.models import Meeting, Vote, VoteStatus
 
@@ -340,8 +340,9 @@ def test_coming_up_shows_meetings_and_votes_closing_news_under_more(client, w):
     Announcement.objects.create(title="Pool opens", body="x", published_by=w["board"])
     html = _page(client, w["owner"])
     block = html.split('data-testid="home-coming"')[1].split("</section>")[0]
-    assert "Annual meeting" in block and "Vote closes · Paving" in block
-    assert "Pool opens" in html.split('data-testid="more-home"')[1]
+    assert "Annual meeting" in block and "Paving" in block and "Voting closes" in block
+    # The approved dashboard (2026-12-02): Latest news is a card of its own.
+    assert "Pool opens" in html.split('data-testid="dash-news"')[1]
 
 
 # --- Authorization is unchanged ---------------------------------------------------------

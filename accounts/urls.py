@@ -5,6 +5,7 @@ from accounts import (
     board_views,
     phone_views,
     recovery_views,
+    reminder_views,
     rollout_views,
     signin_help,
     views,
@@ -37,6 +38,17 @@ urlpatterns = [
     path("account/phone/check/", phone_views.phone_reconfirm, name="mfa_phone_reconfirm"),
     # BUG-001/002: a passkey or app added from a phone-code session waits 24 hours.
     path("account/new-sign-in-method/", phone_views.new_method, name="mfa_new_method"),
+    # 0.60.0: the signed-in login's own reminders (homeowner side only to turn off).
+    path(
+        "account/reminders/<slug:key>/off/",
+        reminder_views.reminder_dismiss,
+        name="mfa_reminder_dismiss",
+    ),
+    path(
+        "account/reminders/<slug:key>/on/",
+        reminder_views.reminder_restore,
+        name="mfa_reminder_restore",
+    ),
     path(
         "board/new-sign-in-methods/",
         phone_views.new_method_confirmations,

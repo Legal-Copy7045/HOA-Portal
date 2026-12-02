@@ -364,7 +364,7 @@ def check_restore(request, backup: str, confirmation: str) -> None:
     if request is not None and preview.current_for(request.user) is not None:
         raise HostTaskRefused("Leave the homeowner view first.")
     if request is None or not fresh_mfa.is_fresh(request):
-        raise HostTaskRefused(fresh_mfa.confirm_words(request))
+        raise HostTaskRefused(fresh_mfa.refusal(request))
     if confirmation != RESTORE_WORD:
         raise HostTaskRefused(f"Type {RESTORE_WORD} in capitals to confirm the restore.")
     point = backup_points.find(backup)

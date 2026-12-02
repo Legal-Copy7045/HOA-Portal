@@ -1,0 +1,327 @@
+"""Control thresholds and the confirm window (owner 2026-12-02, D168 addendum):
+loosening a money or control threshold goes the way of lowering the
+security level; tightening stays one board member's, at once.
+
+:data:`GUARDED` is the explicit table of guarded governing rules and the
+direction that loosens each ("up": a larger value is looser, e.g. an approval
+limit; "down": a smaller value is looser, e.g. how many days the anomaly
+checks look back). :data:`NOT_CONTROLS` and :data:`NOT_CONTROL_GROUPS` say,
+for every other numeric rule, that it is not a control threshold;
+``core/tests/test_rule_guard.py`` fails when a numeric rule is added without
+being classified.
+
+Loosening (``community.services.set_rule`` asks :func:`check`):
+
+* at **High**: a second board member must agree (never the proposer outside
+  initial setup mode); it takes effect on that agreement;
+* at **Medium and Low**: it takes effect after a 24-hour notice to the board,
+  any board member may cancel (refuse) it before then;
+* the confirm window (``security.confirm_window_minutes``) above the level's
+  preset keeps its own path at every level (``security_level.propose_window``:
+  fresh checks, a second board member, then 7 days' notice).
+
+Built on ``core.delayed`` (kind ``rules.loosen``): the board is told at each
+step, the records are append-only, and it is audited
+(``rules.loosening_proposed``; the change itself ``community.rule_changed``).
+A direct tightening of a rule cancels a loosening of it that is waiting.
+"""
+
+from __future__ import annotations
+
+from core import policy
+
+UP, DOWN = "up", "down"
+KIND = "rules.loosen"
+NOTICE_HOURS = 24
+
+GUARDED: dict[str, str] = {
+    # Approval limits and reviews: a higher amount needs fewer people.
+    "invoice.dual_approval_cents": UP,
+    "disbursement.second_approval_cents": UP,
+    "reimbursement.second_approval_cents": UP,
+    "capital.second_approval_cents": UP,
+    "insurance.second_approval_cents": UP,
+    "payments.autopay_review_cents": UP,
+    "checks.two_signatures_cents": UP,
+    "special_assessment.vote_required_cents": UP,
+    "special_assessment.vote_percent": DOWN,
+    "assessment.max_increase_bp": UP,
+    "arc.approvals_required": DOWN,
+    "arc.appeal_approvals_required": DOWN,
+    # Flags the board relies on to notice mistakes and fraud.
+    "workorder.estimate_over_percent": UP,
+    "contract.missing_invoice_grace_days": UP,
+    "books.undeposited_days": UP,
+    "books.stale_check_days": UP,
+    "vendor.min_general_liability_cents": DOWN,
+    "vendor.min_auto_liability_cents": DOWN,
+    # Anomaly checks (D106): every threshold, in its less sensitive direction.
+    "anomaly.lookback_days": DOWN,
+    "anomaly.duplicate_window_days": DOWN,
+    "anomaly.payee_change_days": DOWN,
+    "anomaly.new_vendor_days": DOWN,  # fewer days (0 = off) flags fewer new vendors
+    "anomaly.history_multiple": UP,
+    "anomaly.history_min_count": UP,
+    "anomaly.large_min_cents": UP,
+    "anomaly.round_amount_cents": UP,
+    "anomaly.just_under_percent": DOWN,
+    "anomaly.owner_credit_cents": UP,
+    "anomaly.split_window_days": DOWN,
+    "anomaly.business_hours_start": DOWN,
+    "anomaly.business_hours_end": UP,
+    "anomaly.unusual_actor_days": UP,
+    "anomaly.reversal_cluster_count": UP,
+    "anomaly.reversal_cluster_days": DOWN,
+    # A gap is flagged when 0 < missing <= this: larger flags more (0.60.0
+    # review BUG-001), so lowering it is the loosening.
+    "anomaly.check_gap_max": DOWN,
+    # Security waits.
+    "recovery.wait_hours": DOWN,
+    "recovery.lock_hours": DOWN,
+    "recovery.shortened_wait_hours": DOWN,
+    "releases.require_test_soak_hours": DOWN,
+    "board.permission_fallback_days": DOWN,
+    # The confirm window: above the level's preset, its own (lowering) path.
+    "security.confirm_window_minutes": UP,
+}
+WINDOW_KEY = "security.confirm_window_minutes"
+
+# Numeric rules that are not control thresholds: groups wholly about dates,
+# amounts owners owe, notice periods or reminders ...
+NOT_CONTROL_GROUPS = frozenset(
+    {
+        "Board decisions",
+        "Cash-flow forecast",
+        "Collection policy",
+        "Document retention",
+        "Dues",
+        "Governance calendar",
+        "Interest on overdue balances",
+        "Invitations",
+        "Meetings",
+        "Owner requests",
+        "Payment plans",
+        "Print and mail service",
+        "Privacy",
+        "Records",
+        "Renewals",
+        "Resale",
+        "Server warnings",
+        "Vendor reviews",
+        "Violations",
+        "Voting",
+    }
+)
+# ... and single rules in groups that also hold guarded ones.
+NOT_CONTROLS = frozenset(
+    {
+        "arc.completeness_days",
+        "arc.review_days",
+        "arc.appeal_days",
+        "arc.resubmit_days",
+        "arc.signoff_respond_days",
+        "arc.signoff_first_reminder_days",
+        "arc.signoff_last_reminder_days",
+        "payments.credit_card_surcharge_bp",
+        "books.close_day",
+        "books.reserve_monthly_cents",
+        "books.rule_suggest_after",
+        "tax.hoa_rate_bp",
+        "budget.assessment_rounding_cents",
+        "finance.operating_cash_floor_cents",
+        "reserve.excess_margin_pct",
+        "vendor.onboarding_link_days",
+        "vendor.w9_retention_years",
+    }
+)
+NUMERIC_KINDS = frozenset({"cents", "percent", "int", "days", "bp"})
+
+
+class RuleGuardError(Exception):
+    """A refusal; the message is safe to show."""
+
+
+# Rules whose 0 switches the check off (their help says "Blank or 0: off"):
+# 0 is as loose as no value (0.60.0 review BUG-002).
+OFF_AT_ZERO = frozenset({"anomaly.round_amount_cents"})
+
+
+def _looseness(direction: str, value, key: str = ""):
+    """Larger is looser; no value (no limit, no check) is the loosest."""
+    if value is None or (key in OFF_AT_ZERO and not value):
+        return float("inf")
+    return value if direction == UP else -value
+
+
+def _effective(key: str, raw: str):
+    """The value a recorded ``raw`` gives (blank: the default or preset)."""
+    from community.pa_law import guide
+    from community.rules import REGISTRY, _parse, default_of
+
+    spec = REGISTRY[key]
+    if raw in (None, ""):
+        raw = default_of(spec)
+        if raw is None:
+            found = guide(key)
+            raw = found.fallback if found is not None else None
+    return _parse(spec, raw)
+
+
+def loosens(key: str, raw: str) -> bool:
+    """Whether recording ``raw`` for ``key`` loosens the control in force."""
+    from community.rules import rule
+
+    direction = GUARDED.get(key)
+    if direction is None:
+        return False
+    return _looseness(direction, _effective(key, raw), key) > _looseness(direction, rule(key), key)
+
+
+def _open_for(key: str) -> list:
+    from core import delayed
+
+    return [a for a in delayed.open_actions(KIND) if a.payload.get("key") == key]
+
+
+def pending(key: str):
+    found = _open_for(key)
+    return found[0] if found else None
+
+
+def check(*, key: str, value: str, citation: str, notes: str, actor, request=None):
+    """Called by ``set_rule`` before recording a guarded rule. Returns the
+    waiting proposal when the change loosens a control (nothing recorded),
+    else None (record it now; a waiting loosening of the rule is cancelled)."""
+    from core import security_level
+
+    if key not in GUARDED or actor is policy.SYSTEM:
+        return None
+    if key == WINDOW_KEY:
+        if security_level.window_needs_agreement(value):
+            try:
+                return security_level.propose_window(
+                    value=value, citation=citation, notes=notes, actor=actor, request=request
+                )
+            except security_level.SecurityLevelError as exc:
+                raise RuleGuardError(str(exc)) from exc
+        security_level.cancel_window_proposals(actor=actor, request=request)
+        return None
+    if loosens(key, value):
+        return propose(
+            key=key, value=value, citation=citation, notes=notes, actor=actor, request=request
+        )
+    _cancel_waiting(key, actor=actor, request=request)
+    return None
+
+
+def _cancel_waiting(key, *, actor, request=None) -> None:
+    from core import delayed
+
+    for action in _open_for(key):
+        delayed.cancel(
+            action,
+            actor=actor,
+            request=request,
+            note="The rule was changed directly.",
+            _system=True,
+        )
+
+
+def propose(*, key: str, value: str, citation: str = "", notes: str = "", actor, request=None):
+    """Loosening: a second board member at High; a 24-hour notice any board
+    member may cancel at Medium and Low (alone at once in setup mode)."""
+    from audit.services import record_event
+    from community.rules import REGISTRY
+    from core import delayed, fresh_mfa, security_level
+
+    policy.require(actor, "community.manage_rules")
+    # Like lowering the security level (0.60.0 review BUG-005): a fresh
+    # passkey or app check to propose, and to agree at High.
+    fresh_mfa.require(request, error=RuleGuardError)
+    if pending(key) is not None:
+        raise RuleGuardError(
+            f"{REGISTRY[key].shown_label}: a loosening is already waiting; cancel it first."
+        )
+    high = security_level.is_high()
+    shown = value if value not in (None, "") else "the default"
+    action = delayed.propose(
+        KIND,
+        actor=actor,
+        request=request,
+        payload={
+            "key": key,
+            "value": value or "",
+            "citation": (citation or "")[:200],
+            "notes": (notes or "")[:500],
+        },
+        summary=f"Loosen a control: {REGISTRY[key].shown_label} to {shown}",
+        delay_hours=0 if high else NOTICE_HOURS,
+        approvals_needed=1 if high else 0,
+    )
+    record_event(
+        "rules.loosening_proposed",
+        actor=actor,
+        request=request,
+        metadata={
+            "key": key,
+            "delayed_id": action.pk,
+            "level": security_level.current(),
+            "how": "second_board_member" if high else "notice_24h",
+        },
+    )
+    return action
+
+
+def proposal_words(action) -> str:
+    """What the settings pages say after a loosening was proposed."""
+    from core import delayed
+
+    st = delayed.state(action)
+    if st.state == delayed.APPLIED:
+        return f"Done alone in initial setup mode: {action.summary}."
+    if action.kind != KIND:
+        return (
+            "Proposed: a check window above the security level's preset needs a second board "
+            "member to agree (with a fresh passkey or app check), then takes effect after 7 "
+            "days' notice to the board."
+        )
+    if action.approvals_needed:
+        return (
+            f"Proposed: {action.summary}. At the High security level a second board member "
+            "must agree before it takes effect; the board has been told."
+        )
+    return (
+        f"Proposed: {action.summary}. It takes effect after 24 hours' notice to the board, "
+        "unless a board member cancels it."
+    )
+
+
+def _apply(action) -> str:
+    from community import services as community
+
+    try:
+        community.set_rule(
+            key=action.payload.get("key"),
+            value=str(action.payload.get("value") or ""),
+            citation=action.payload.get("citation") or "",
+            notes=action.payload.get("notes") or "",
+            actor=policy.SYSTEM,
+            _agreed=True,
+        )
+    except community.CommunityError as exc:
+        return str(exc)
+    return ""
+
+
+def _url(action) -> str:
+    from django.urls import reverse
+
+    return reverse("community_settings")
+
+
+def register() -> None:
+    from core import delayed
+
+    delayed.register(
+        KIND, delayed.Handler(apply=_apply, url=_url, area="Security", agree_needs_fresh=True)
+    )

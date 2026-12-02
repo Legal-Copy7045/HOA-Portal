@@ -1275,3 +1275,40 @@ def test_the_wizard_has_a_surplus_step_with_every_disbursement_rule():
         "disbursement.second_approval_cents",
     } <= keys
     assert "disbursements" in step.features
+
+
+def test_no_surplus_while_below_the_boards_minimum_or_with_an_empty_plan(w, client):
+    """Owner 2026-12-02: a plan with a fully funded balance of $0 and a
+    reserve below the adopted minimum prompted a surplus distribution."""
+    from ledger import reserve_minimum
+
+    _reserves_above_target(w, balance=572969, target=0)
+    assert disb.reserve_surplus() is None  # nothing priced in the plan: no target
+    _reserves_above_target(w, balance=572969, target=100000)
+    reserve_minimum.adopt(
+        amount_cents=2000000,
+        resolution_ref="Resolution 2026-02",
+        effective_on=TODAY - datetime.timedelta(days=30),
+        actor=w["board"],
+    )
+    assert disb.reserve_surplus() is None  # below the $20,000 minimum
+    assert "Consider a surplus distribution" not in _titles(w["board"])
+    client.force_login(w["board"])
+    assert (
+        'data-testid="reserve-surplus"' not in client.get(reverse("disbursements")).content.decode()
+    )
+
+
+def test_surplus_is_measured_above_the_larger_of_plan_and_minimum(w):
+    from ledger import reserve_minimum
+
+    _reserves_above_target(w, balance=300000, target=100000)
+    reserve_minimum.adopt(
+        amount_cents=200000,
+        resolution_ref="Resolution 2026-03",
+        effective_on=TODAY - datetime.timedelta(days=30),
+        actor=w["board"],
+    )
+    surplus = disb.reserve_surplus()
+    assert surplus["target_cents"] == 200000 and surplus["above_cents"] == 100000
+    assert surplus["plan_target_cents"] == 100000 and surplus["minimum_cents"] == 200000

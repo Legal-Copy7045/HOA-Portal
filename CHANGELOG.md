@@ -6,6 +6,77 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.60.0 — 2026-12-02
+
+Action needed: (1) review Board permissions (Settings) if the board wants any action limited to certain
+offices; every box starts ticked, so nothing changes until the board narrows something; (2) to send
+letters through Click2Mail, enter its keys on Keys and connections and choose it on Print and mail
+service.
+
+New
+- Board permissions: the board may narrow its own actions to offices (never widen them). Saving needs
+  at least two serving board members with two-step sign-in able to act; a change is proposed by one
+  board member and agreed by another, each with a fresh check; if an action waits more than 3 days,
+  or every chosen office is vacant or recused, any board member may act (D170).
+- Click2Mail as a third print-and-mail service; the Print and mail service page compares all three
+  side by side.
+- Adversarial finance simulation in the regression suite: fraud and control-bypass attempts at the
+  page and database level, each of which must be refused, recorded or flagged.
+- Nominations: the nominee is emailed and gets a My items entry to accept or decline; the nominator is
+  told; the board is warned and reminded about unanswered nominations; elections can set a date when
+  nominations close. A nominee who declined or withdrew is no longer held back from the election's
+  timing steps (D87).
+- Voting: homes without a login get a printed voting notice; co-owners are warned that one ballot
+  counts for the home and are emailed when the home has voted (never the choice).
+- Resolutions: new ones show as unread with Mark as read; one daily summary email lists every
+  decision passed that day (meetings, written consent, board approvals), plus minutes and packets,
+  with a link to each, and catches up after downtime; paper copies for owners without email are on by
+  default; the board sees an "Owners told" line. Board Mode's menu links to Resolutions and policies.
+- Seller's notice after a transfer: email and/or post per seller, sent through the mailing service
+  when one is set up, with the statement in the same envelope; the forwarding address is kept, and
+  former owners still owing get monthly statements and collection notices there (D167).
+- Mailed letters carry a "Prefer to get these by email?" box with a short link and QR code to the
+  portal's /email page, and name the owner portal's address.
+- Announcements on the dashboard, with an optional end date, dismissable per login.
+- Owners can correct their own name (a co-owner's name by request; the board with a reason and a
+  fresh check).
+- A change you were saving when a passkey or app check was asked is kept and finished after the check;
+  keys and secrets are never kept and must be typed again.
+- Anomaly check: a new vendor paid without a W-9 on file.
+
+Changed
+- Dashboard redesign (approved mockups): counts match the rows shown, setup as a row, Coming up shown
+  once, fixed-width tags, one solid button per list, a Pay button, In the bank grouped by fund, the
+  year's surplus as a two-column sum; Finance overview uses the same numbers.
+- Budget page: one view with history, falling back to the ledger.
+- Work order PDF: a request for quote before approval, the authorized work order after, printing the
+  quote reference (D150).
+- Loosening a control threshold or lengthening the confirm window past the preset goes the same way as
+  lowering the security level; tightening stays immediate (D168).
+- Saving a first phone for sign-in codes asks for no extra check; the number is prefilled from your
+  contact details. On the test site, codes go to testers' own numbers (D164).
+- Every email names the item, what happened, what to do and links to it (docs/emails.md).
+- Person pickers show names and homes; invitations show the person; Homes and owners has a People tab.
+- Keys and connections overview shows status only; System status says "Development site" on the test
+  site; the update message names the version tag.
+- Community settings page redesigned; the one-time payment panel opens in place.
+- The backup sign-in reminder can be dismissed by homeowners with one method.
+
+Fixed
+- No "405" page after signing in or a fresh check returned to a button's address.
+- The reserve-surplus prompt respects the reserve minimum and an empty reserve plan.
+- Unstyled buttons on Incidents, recovery codes Print and ARC.
+
+Security review (0.60.0)
+- Keeping a seller's forwarding address at Transfer to new owner now asks a fresh passkey or app
+  check, like any other staff change to someone's mailing address; the Confirm is kept through it.
+- Board permissions: a narrowed approval is enforced in every place the decision is taken (voiding
+  an approved invoice, contracts, work-order estimates, declining refunds and reimbursements, change
+  orders, vendor onboarding returns, declines and conflict removals), not only the main approve step.
+- Control thresholds: lowering the check-gap limit and setting the round-amount check to 0 (off) now
+  count as loosening; proposing a loosening asks a fresh check, and so does agreeing at High.
+- The nominee email says acceptance is open until the board opens voting.
+
 ## 0.59.0 — 2026-12-01
 
 Action needed: (1) before go-live, enter each home's collection stage carried over from the previous

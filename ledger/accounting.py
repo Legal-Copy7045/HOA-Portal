@@ -15,10 +15,8 @@ import datetime
 import io
 from dataclasses import dataclass
 
-from django.conf import settings
 from django.db import transaction
 from django.db.models import Sum
-from django.urls import reverse
 from django.utils import timezone
 
 from audit.services import record_event
@@ -28,10 +26,8 @@ from community.rules import rule
 from community.terms import term_text
 from core.lists import safe_cell
 from core.locks import lock
-from core.money import format_cents
 from core.policy import SYSTEM, require
 from core.scoping import system_access
-from core.site_name import short_name
 from ledger.accounts import CURRENT
 from ledger.models import (
     AccountingSetup,
@@ -1265,7 +1261,6 @@ def send_courtesy_reminders(*, today=None) -> int:
         return 0
     period = today.strftime("%Y-%m")
     sent = 0
-    link = settings.PORTAL_BASE_URL + reverse("my_account")
     with system_access("courtesy reminders"):
         for lot in Lot.objects.order_by("number"):
             owed = past_due(lot.pk, today, account=CURRENT)
@@ -1285,15 +1280,10 @@ def send_courtesy_reminders(*, today=None) -> int:
             if not emails:
                 continue
             CourtesyReminder.objects.create(lot=lot, period=period, amount_cents=owed)
-            send_now(
-                emails,
-                subject=f"[{short_name()}] A friendly reminder about your account",
-                body=(
-                    f"Our records show {format_cents(owed)} past due on your account. If you have "
-                    "already paid, thank you, and please disregard this note.\n\n"
-                    f"See your account and pay online here:\n{link}\n\n-- \n{settings.SITE_NAME}"
-                ),
-            )
+            from ledger.collection_policy import reminder_email
+
+            subject, body = reminder_email(lot, owed, today)
+            send_now(emails, subject=subject, body=body)
             sent += 1
     if sent:
         record_event("collections.courtesy_sent", actor=None, metadata={"count": sent})

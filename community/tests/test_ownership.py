@@ -126,3 +126,17 @@ def test_audit_metadata_contains_no_names_or_addresses(board_user):
 def test_community_records_are_never_deleted(make):
     with pytest.raises(PermissionError):
         make().delete()
+
+
+def test_homes_and_owners_has_a_people_tab_and_people_shows_the_tabs(client):
+    """Owner 2026-12-02: Homes and owners needs a People tab."""
+    from django.urls import reverse
+
+    from community.tests.factories import make_member
+
+    board = make_member(board=True)
+    client.force_login(board)
+    homes = client.get(reverse("lot_list")).content.decode()
+    assert 'data-testid="tab-people"' in homes and f'href="{reverse("people")}"' in homes
+    people = client.get(reverse("people")).content.decode()
+    assert 'data-testid="people-tabs"' in people and "Accounts, contacts and balances" in people

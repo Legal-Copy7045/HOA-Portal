@@ -283,9 +283,10 @@ def request_action(request, pk, action):
             req, action, actor=request.user, note=request.POST.get("note", ""), request=request
         )
         if action in ("ask_owner", "resolve"):
-            threads.notify_owner_side("request", req, exclude=request.user)
+            event = "ask_owner" if action == "ask_owner" else "resolved"
+            threads.notify_owner_side("request", req, exclude=request.user, event=event)
         elif action == "reopen":
-            threads.notify_staff("request", req, exclude=request.user)
+            threads.notify_staff("request", req, exclude=request.user, event="reopened")
     except WorkflowError as exc:
         messages.error(request, str(exc))
     return redirect("request_detail", pk=req.pk)

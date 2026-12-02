@@ -122,6 +122,13 @@ class WeekRow:
     label: str = "Open"
     url: str = ""
     tick: str = ""
+    # The approved dashboard (owner, 2026-12-02): a small tag before the
+    # title (its due words, else its kind: "Decision", "Approve", "ARC",
+    # "Setup 8 of 14") and whether its button is the list's one solid
+    # (primary) button: the most urgent row only.
+    tag: str = ""
+    tag_tone: str = "info"
+    primary: bool = False
 
 
 @dataclass
@@ -204,7 +211,8 @@ def this_week(
 
     today = today or timezone.localdate()
     mine = [i for i in items if side is None or i.side == side]
-    ranked = sorted(mine, key=lambda i: urgency(i, today))
+    # Money owed on one's own home first (its Pay button is the list's solid one).
+    ranked = sorted(mine, key=lambda i: (i.kind != "owe", urgency(i, today)))
     # "Waiting" is the side's count from my_items.side_stats when the page has one
     # (the same number as the mode switch, the phone chip and My items, WD-003).
     week = Week(total=max(len(mine), total))
@@ -221,6 +229,10 @@ def this_week(
         )
         _as_step(row, today, ticks)
         week.rows.append(row)
+    # One solid button per list (the approved dashboard): the most urgent
+    # row's (overdue or soonest due; money owed ranks first); the rest outlined.
+    if week.rows:
+        week.rows[0].primary = True
     week.minutes = sum(r.minutes for r in week.rows)
     week.minutes_text = minutes_text(week.minutes) if week.rows else ""
     if week.rows:
@@ -493,6 +505,51 @@ def tick_field(item, kinds) -> str:
     return f"choice_{target}" if kind == "board_consent" else f"choice_{kind}_{target}"
 
 
+# The tag of a step without a due date, by its My items group (the
+# approved dashboard): one short word for what kind of step it is.
+TAGS = {
+    "Setup": "Setup",
+    "Architectural review": "ARC",
+    "Second approvals": "Approve",
+    "Invoices": "Approve",
+    "Signatures": "Sign",
+    "Owner requests": "Request",
+    "Records requests": "Request",
+    "Voting": "Vote",
+    "Renewals": "Renewal",
+    "Vendors": "Renewal",
+    "Sign-in and security": "Sign-in",
+    "My home": "Home",
+    "My account": "Account",
+    "Notices": "Notices",
+}
+# Every step has a tag (owner, 2026-12-02: the titles line up in a column).
+DEFAULT_TAG = "To do"
+
+
+def _tag(row: WeekRow) -> None:
+    item = row.item
+    if row.words:
+        row.tag = row.words
+        row.tag_tone = "danger" if row.overdue else "warning" if row.rank <= 1 else "info"
+    elif item.decision:
+        row.tag = "Decision"
+    else:
+        row.tag = TAGS.get(item.area, "")
+        if not row.tag:
+            from core.my_items_views import kind_of
+
+            kind = kind_of(item)
+            row.tag = {
+                "Decisions": "Decision",
+                "Approvals": "Approve",
+                "Requests": "Request",
+                "Renewals": "Renewal",
+                "Votes": "Vote",
+                "Setup": "Setup",
+            }.get(kind, DEFAULT_TAG)
+
+
 def _as_step(row: WeekRow, today: datetime.date, ticks) -> None:
     item = row.item
     row.overdue = bool(item.due and item.due < today)
@@ -502,12 +559,20 @@ def _as_step(row: WeekRow, today: datetime.date, ticks) -> None:
         row.words = due_words(item.due, today, owe=True)
         # WP-014: straight to the Make a payment panel when it can be paid online.
         url = item.pay_url or item.action_url
-        row.label, row.url = ("Pay now", url) if url else ("See account", item.url)
+        # "Pay" straight to the payment panel when it can be paid online
+        # (owner, 2026-12-02); "See account" only when it cannot.
+        row.label, row.url = ("Pay", url) if url else ("See account", item.url)
+        _tag(row)
         return
     row.title, row.detail = item.title, item.detail
     row.words = due_words(item.due, today)
     row.label, row.url = step_action(item)
     row.tick = tick_field(item, ticks)
+    if item.kind == "checklist":
+        row.title, row.detail = item.title.removeprefix("Next: "), "Getting started"
+        row.tag, row.tag_tone = item.detail, "success"
+        return
+    _tag(row)
 
 
 def _time_words(at: datetime.datetime) -> str:
@@ -593,6 +658,7 @@ def week_ahead(user, items, *, today: datetime.date | None = None) -> dict:
         r["when"] = _day_words(r["day"], today) + (
             f" {_time_words(r['at'])}" if r.get("at") else ""
         )
+        _chip(r)
         out.append(r)
     empty = ""
     if not out:
@@ -612,7 +678,8 @@ def money_glance(user) -> dict | None:
     overview's own figures)."""
     if not policy.can(user, "finance.view"):
         return None
-    from ledger import money
+    from ledger import insights, money
+    from ledger.books import basis as books_basis
     from ledger.finance_overview import bills_to_pay
     from ledger.services import balances
 
@@ -622,10 +689,18 @@ def money_glance(user) -> dict | None:
     return {
         "bank": pos.cash,
         "source": pos.label,
+        # The approved dashboard (owner, 2026-12-02): each fund's money, the
+        # basis and as-of line once above the cards, and this year's
+        # operating result worked out (insights.ytd_surplus).
+        "operating": pos.operating,
+        "reserve": pos.reserve,
+        "as_of": pos.as_of,
+        "basis": books_basis.LABELS.get(insights.portal_basis(), ""),
         "owed": sum(owed),
         "behind": len(owed),
         "bills": bills,
         "bills_n": bills_n,
+        "surplus": insights.ytd_surplus(),
         "url": reverse("finance_overview"),
     }
 
@@ -669,6 +744,9 @@ def your_homes(user, accounts, *, today: datetime.date | None = None) -> list[di
                 "next_when": short_date(dues.due_on, today) if dues else "",
                 "next_label": f"Next {term}",
                 "pay_ahead": _pay_panel_url(lot) if lot.pk in payable and balance <= 0 else "",
+                # The approved dashboard: "Pay $X" when a balance is due and
+                # this person may pay it online.
+                "pay_now": _pay_panel_url(lot) if lot.pk in payable and balance > 0 else "",
                 "requests": len(mine),
                 "request_text": (
                     f"{mine[0][0]}, {labels.get(mine[0][1], mine[0][1]).lower()}"
@@ -703,7 +781,24 @@ def home_coming(user, *, today: datetime.date | None = None) -> list[dict]:
     rows.sort(key=lambda r: (r["day"], r["title"]))
     for r in rows:
         r["when"] = short_date(r["day"], today)
+        _chip(r)
     return rows[:4]
+
+
+def _chip(row: dict) -> None:
+    """The date chip ("DEC 9") and one detail line of a Coming up row (the
+    approved dashboard, owner 2026-12-02): a vote's title without its prefix
+    and "Voting closes"; a meeting or event's time."""
+    day = row["day"]
+    row["chip"] = f"{day:%b} {day.day}".upper()
+    title = row["title"]
+    if title.startswith("Vote closes · "):
+        row["name"], row["detail"] = title.removeprefix("Vote closes · "), "Voting closes"
+    else:
+        row["name"] = title
+        row["detail"] = " · ".join(
+            x for x in (row.get("kind", ""), _time_words(row["at"]) if row.get("at") else "") if x
+        )
 
 
 def need_counts(request, items) -> dict[str, dict[str, int]]:

@@ -1,0 +1,17 @@
+# The work order PDF in two modes and its send flow (owner 2026-12-02). IDs are assigned by the integrator. `match` runs over "<stage>:<check>".
+- feature: "Work order PDF, request for quote: with no approved estimate (a quote waiting for approval included) the PDF is a Request for quote (header with WO number, issue date, priority, needed by, follow-up; vendor block; association contact for questions and scheduling; where and access; what to quote; files; paperwork) that asks for a written quote and says not to start work until an authorized work order arrives; no amount; the pending quote file is never sent"
+  since: "0.60"
+  docs: docs/claude/finance.md
+  match: ["^unit:operations/tests/test_work_order_documents\\.py::test_(no_approved_estimate|a_pending_estimate|request_for_quote_send)"]
+- feature: "Work order PDF, authorized: with an approved estimate (D150) the PDF states the authorized amount (not to exceed) per the vendor's quote with its date and reference, approved by the board on its date (no names), contact-before-overrun wording, invoicing (WO number, itemize, where to send, one invoice per work order) and completion terms; the approved quote's file goes with the email; a later authorization for a revised quote says it replaces the earlier send; the old Spending lines that read fields WorkOrder never had are gone"
+  since: "0.60"
+  docs: docs/claude/finance.md
+  match: ["^unit:operations/tests/test_work_order_documents\\.py::test_(approved_estimate|the_old_spending|newer_pending|a_revised_quote|authorized_send|a_quote_that_failed|preview_follows|both_documents)"]
+- feature: "Work order paperwork lines and sender checks: no contract line (work orders are not linked to contracts; owner 2026-12-02), the certificate of insurance (valid through, or asked for before work starts), the W-9 (on file, or asked for with the first invoice; never a tax id); the send form warns on missing or expired insurance, insurance ending before the needed-by date, no W-9, an inactive vendor (still blocked) and a quote waiting for approval, and its button and the email subject follow the mode"
+  since: "0.60"
+  docs: docs/claude/finance.md
+  match: ["^unit:operations/tests/test_work_order_documents\\.py::test_(insurance_and_w9|sender_checks|inactive_vendor|owner_contact_still|own_matter_still)"]
+- feature: "Each WorkOrderSend records its mode (rfq/authorized) and the approved estimate (new fields, append-only rows never edited); audit work_order.sent_to_vendor adds mode, estimate_id, replaces_send_id, quote_attached and files_attached (ids and flags only)"
+  since: "0.60"
+  docs: docs/claude/finance.md
+  match: ["^unit:operations/tests/test_work_order_documents\\.py::test_(request_for_quote_send|authorized_send)_"]

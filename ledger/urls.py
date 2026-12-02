@@ -149,6 +149,11 @@ urlpatterns = [
         name="collection_step",
     ),
     path(
+        "finance/collections/former-owner/<int:pk>/step/",
+        collect_views.former_owner_step,
+        name="former_owner_step",
+    ),
+    path(
         "finance/collections/<int:pk>/referral-packet.pdf",
         collect_views.collection_referral_packet,
         name="collection_referral_packet",

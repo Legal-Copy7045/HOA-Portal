@@ -168,7 +168,8 @@ def pay_return(request, pk):
     session_id = request.GET.get("session_id", "")
     if request.GET.get("cancelled"):
         messages.info(request, "Payment cancelled. Nothing was charged.")
-        return redirect("my_account")
+        # Back to the one-time payment it came from, at the panel (2026-12-02).
+        return redirect(hub.option_url(checkout.lot_id, hub.PAY))
     if session_id and session_id != checkout.session_id:
         raise Http404
     if checkout.state in (CheckoutState.OPEN, CheckoutState.PROCESSING):
@@ -411,7 +412,7 @@ def autopay_return(request, pk):
     session_id = request.GET.get("session_id", "")
     if request.GET.get("cancelled"):
         messages.info(request, "Nothing was set up.")
-        return redirect("my_account")
+        return redirect(_setup_back(setup))
     if session_id and session_id != setup.session_id:
         raise Http404
     state = auto.check_setup(setup)
@@ -441,7 +442,13 @@ def autopay_return(request, pk):
         messages.info(request, "Waiting for Stripe. Refresh My account in a minute.")
     else:
         messages.error(request, "Automatic payments were not set up. Nothing was saved.")
-    return redirect("my_account")
+    return redirect(_setup_back(setup))
+
+
+def _setup_back(setup) -> str:
+    """Back to the auto-pay option the set-up was started from, at the panel."""
+    option = setup.schedule if setup.schedule in hub.AUTOPAY_OPTIONS else hub.MONTHLY
+    return hub.option_url(setup.lot_id, option)
 
 
 @login_required
@@ -459,7 +466,7 @@ def autopay_cancel(request, lot_id):
         messages.success(
             request, "Automatic payments are off. Nothing more will be charged automatically."
         )
-    return redirect("my_account")
+    return redirect(hub.panel_url(lot.pk))
 
 
 @login_required

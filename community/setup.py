@@ -264,9 +264,10 @@ STEPS: list[Step] = [
         "Statements and notices",
         "How official notices reach owners, the monthly statement email, paper statements "
         "by post for owners who get no statement email (how often, and which homes), the "
-        "weekly summary and text alerts. Also the print-and-mail service (PostGrid or "
-        "DocuPost, compared on the Print and mail service page) that can mail paper letters "
-        "for you, what each piece costs, and PostGrid's monthly bill against the estimates.",
+        "weekly summary and text alerts. Also the print-and-mail service (PostGrid, "
+        "DocuPost or Click2Mail, compared on the Print and mail service page) that can mail "
+        "paper letters for you, what each piece costs, and PostGrid's monthly bill against "
+        "the estimates.",
         groups=("Notices", "Print and mail service"),
         features=("sms", "push", "print_mail_service"),
         links=(
@@ -321,7 +322,10 @@ STEPS: list[Step] = [
         "may be private (executive session); which yearly governance topics the portal puts on "
         "the board agenda and how far ahead; records requests and resale certificates, and the "
         "capital contribution a buyer pays on a sale (amount, fund, exemptions); and what the "
-        "Bylaws say each board office does (shown on Who can do what; powers stay equal).",
+        "Bylaws say each board office does (shown on Who can do what); and, when the board narrows "
+        "an action to certain offices on Board permissions, how long an item waits for them "
+        "before any board member may act.",
+        links=(("Board permissions", "board_permissions", "board_permissions.view"),),
         groups=(
             "Meetings",
             "Voting",
@@ -454,7 +458,7 @@ KEY_SERVICES: dict[str, tuple[str, ...]] = {
     # The AI model is its own setting (0.52.0), next to the key.
     "arc": ("ai", "ai_model"),
     "vendors": ("vendor_key",),
-    "notices": ("usps", "postgrid", "docupost"),
+    "notices": ("usps", "postgrid", "docupost", "click2mail"),
     # The seal on signed documents (D121).
     "governance": ("esign_seal",),
     # Sign-in codes by phone (D164).
@@ -468,6 +472,7 @@ KEY_SERVICES: dict[str, tuple[str, ...]] = {
         "usps",
         "postgrid",
         "docupost",
+        "click2mail",
         "ai",
         "ai_model",
         "vendor_key",

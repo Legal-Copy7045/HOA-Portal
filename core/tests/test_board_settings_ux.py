@@ -88,8 +88,11 @@ def test_rules_needing_attention_are_listed_first(client, board):
     page = client.get(reverse("community_settings")).content.decode()
     assert "need attention" in page or "needs attention" in page
     assert page.index('id="rule-dues.due_day"') < page.index('id="rule-dues.monthly_cents"')
-    summary = page.split('data-testid="attention-summary"')[1].split("</div>")[0]
-    assert "#rule-dues.due_day" in summary and "#rule-dues.monthly_cents" not in summary
+    summary = page.split('data-testid="attention-summary"')[1].split("</nav>")[0]
+    assert 'href="?show=attention"' in summary and "need a value or citation" in summary
+    # The attention filter keeps due_day and leaves out the cited monthly amount.
+    only = client.get(reverse("community_settings") + "?show=attention").content.decode()
+    assert 'id="rule-dues.due_day"' in only and 'id="rule-dues.monthly_cents"' not in only
 
 
 def test_owner_cannot_save_rules(client):

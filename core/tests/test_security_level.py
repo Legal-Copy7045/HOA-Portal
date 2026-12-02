@@ -496,7 +496,19 @@ def test_the_window_setting_is_preset_by_the_level(level, minutes, b1):
 
 
 def test_a_recorded_window_changes_approvals_and_is_audited(b1, b2):
-    community.set_rule(key=WINDOW_KEY, value="25", citation="Board resolution 9", actor=b1)
+    # Above the preset (EXP-001, D168 addendum): proposed with a fresh check, a
+    # second board member agrees with one, then the 7-day notice.
+    with pytest.raises(community.CommunityError):
+        community.set_rule(
+            key=WINDOW_KEY, value="25", citation="Board resolution 9", actor=b1, request=stale(b1)
+        )
+    action = community.set_rule(
+        key=WINDOW_KEY, value="25", citation="Board resolution 9", actor=b1, request=fresh(b1)
+    )
+    assert rule(WINDOW_KEY) == 15
+    delayed.agree(action, actor=b2, request=fresh(b2))
+    delayed.apply_due(timezone.now() + datetime.timedelta(days=7, minutes=1))
+    assert rule(WINDOW_KEY) == 25
     assert preset_note(WINDOW_KEY, "25") == "differs from the Medium preset"
     assert AuditEvent.objects.filter(
         action="community.rule_changed", metadata__key=WINDOW_KEY
@@ -517,7 +529,8 @@ def test_one_clock_for_every_fresh_checked_step(b1, b2):
     security level, granting sysadmin and keys follow the one window."""
     from core import setup_mode
 
-    community.set_rule(key=WINDOW_KEY, value="30", citation="R", actor=b1)
+    # Above the preset only by the lowering path (EXP-001); trusted code here.
+    community.set_rule(key=WINDOW_KEY, value="30", citation="R", actor=SYSTEM)
     assert fresh_mfa.window_seconds() == 30 * 60
     assert fresh_mfa.is_fresh(fresh(b1, age=10 * 60))
     # Lowering the security level: a 10-minute-old check is fresh under 30.
@@ -534,7 +547,7 @@ def test_one_clock_for_every_fresh_checked_step(b1, b2):
 
 
 def test_the_keys_page_follows_the_one_window(client, b1):
-    community.set_rule(key=WINDOW_KEY, value="30", citation="R", actor=b1)
+    community.set_rule(key=WINDOW_KEY, value="30", citation="R", actor=SYSTEM)  # EXP-001
     admin = make_member(roles=[Role.SYSADMIN])
     client.force_login(admin)
     session = client.session
@@ -554,7 +567,7 @@ def test_the_limits_are_enforced(value, b1):
     with pytest.raises(community.CommunityError):
         community.set_rule(key=WINDOW_KEY, value=value, citation="R", actor=b1)
     for ok in ("1", "30"):
-        community.set_rule(key=WINDOW_KEY, value=ok, citation="R", actor=b1)
+        community.set_rule(key=WINDOW_KEY, value=ok, citation="R", actor=SYSTEM)
 
 
 def test_a_stored_value_out_of_range_is_held_to_the_limits(b1):

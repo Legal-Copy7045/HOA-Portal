@@ -60,6 +60,11 @@ urlpatterns = [
     ),
     path("announcements/", views.announcements, name="announcements"),
     path("announcements/<int:pk>/", views.announcement_detail, name="announcement_detail"),
+    path(
+        "announcements/<int:pk>/dashboard/",
+        views.announcement_dashboard,
+        name="announcement_dashboard",
+    ),
     path("calendar/", views.calendar, name="calendar"),
     path("faq/", views.faq, name="faq"),
     # Installable app (served from the site root so the worker's scope is "/").

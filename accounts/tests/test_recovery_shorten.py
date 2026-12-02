@@ -389,7 +389,8 @@ def test_the_floor_holds_on_the_setting_on_reading_and_in_the_database(world):
     for value in ("0", "25"):
         with pytest.raises(community.CommunityError):
             community.set_rule(key="recovery.shortened_wait_hours", value=value, actor=board)
-    community.set_rule(key="recovery.shortened_wait_hours", value="6", citation="R-3", actor=board)
+    # Shorter is a loosening (D168 addendum): trusted set-up here.
+    community.set_rule(key="recovery.shortened_wait_hours", value="6", citation="R-3", actor=SYSTEM)
     assert shorten.shortened_wait_hours() == 6
     GoverningRule.objects.filter(key="recovery.shortened_wait_hours").update(value="0")
     assert shorten.shortened_wait_hours() == 1

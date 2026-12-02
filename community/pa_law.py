@@ -1008,6 +1008,7 @@ for _key in (
     "anomaly.lookback_days",
     "anomaly.duplicate_window_days",
     "anomaly.payee_change_days",
+    "anomaly.new_vendor_days",
     "anomaly.history_multiple",
     "anomaly.history_min_count",
     "anomaly.large_min_cents",
@@ -1374,8 +1375,9 @@ GUIDES["print_mail.provider"] = Guide(
 GROUP_NOTES["Board offices"] = (
     "The Act leaves officers and their duties to the Bylaws (68 Pa.C.S. § 5303 for the board's "
     "powers). Record each office's duties as the Bylaws word them, with the article. They are "
-    "shown on Who can do what for information only: every board member has the same powers "
-    "in the portal."
+    "shown on Who can do what for information only. Every board member has the same powers "
+    "in the portal unless the board narrows an action to certain offices on Board permissions "
+    "(a second board member agrees to each change)."
 )
 for _office in ("president", "vice_president", "treasurer", "secretary"):
     GUIDES[f"office.{_office}_duties"] = Guide(
@@ -1384,6 +1386,14 @@ for _office in ("president", "vice_president", "treasurer", "secretary"):
         "article). Shown for information; it changes no one's powers in the portal.",
         "No default: copy the Bylaws' words, citing the article.",
     )
+
+GUIDES["board.permission_fallback_days"] = Guide(
+    BOARD,
+    "Not covered by the Act: the board organizes its own work (68 Pa.C.S. § 5303). When an "
+    "action is narrowed to certain offices, this is how long an item may wait for them before "
+    "any board member may act, so the association's business never stalls.",
+    "3 days: Board resolution adopting the board permissions.",
+)
 
 # D157 (owner, 2026-12-01): the welcome letter after a sale.
 GUIDES["welcome.after_sale"] = Guide(

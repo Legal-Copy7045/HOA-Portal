@@ -109,24 +109,32 @@ def is_refusal(exc: Exception) -> bool:
     """A refusal the portal shows a person (its own error classes), not a crash."""
     if isinstance(exc, REFUSALS):
         return True
-    name = type(exc).__name__
-    module = type(exc).__module__ or ""
-    ours = module.split(".")[0] in {
-        "accounts",
-        "arc",
-        "audit",
-        "comms",
-        "community",
-        "compliance",
-        "core",
-        "documents",
-        "governance",
-        "ledger",
-        "operations",
-        "payments",
-        "reports",
-    }
-    return ours and (name.endswith("Error") or name.endswith("Refused"))
+    # The class or one it derives from (StaffFreshCheckNeeded is a
+    # CommunityError, adversarial simulation 0.60.0).
+    return any(_ours(cls) for cls in type(exc).__mro__)
+
+
+OUR_APPS = {
+    "accounts",
+    "arc",
+    "audit",
+    "comms",
+    "community",
+    "compliance",
+    "core",
+    "documents",
+    "governance",
+    "ledger",
+    "operations",
+    "payments",
+    "reports",
+}
+
+
+def _ours(cls) -> bool:
+    name = cls.__name__
+    module = cls.__module__ or ""
+    return module.split(".")[0] in OUR_APPS and (name.endswith("Error") or name.endswith("Refused"))
 
 
 @dataclass

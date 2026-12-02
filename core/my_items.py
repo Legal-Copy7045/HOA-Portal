@@ -50,6 +50,9 @@ class Item:
     # WP-014 (0.54.0): for "owe", My account's Make a payment panel for that
     # home ("" when this person cannot pay it online).
     pay_url: str = ""
+    # 0.60.0: a reminder the person may turn off for their own login (a key
+    # of accounts.reminders.KEYS; "" for everything else and for board/staff).
+    dismiss_key: str = ""
 
     def __post_init__(self):
         if not self.nav:
@@ -688,6 +691,11 @@ def items_for(user) -> list[Item]:
         from ledger import collection_policy
 
         out.extend(collection_policy.my_items(user, today))
+    if can(user, "collections.manage"):
+        # Owner 2026-12-02: former owners who still owe on their old account.
+        from ledger import former_owners
+
+        out.extend(former_owners.my_items(user, today))
     if can(user, "workorder.manage"):
         from operations.models import WorkOrder
 
@@ -1285,6 +1293,24 @@ def items_for(user) -> list[Item]:
                         side=HOME,
                     )
                 )
+        # Board nominations waiting for this person's answer (0.60.0): gone
+        # once they accept or decline, or nominations close.
+        for c in elections.open_nominations_for(roles.person_id):
+            e = c.election
+            out.append(
+                Item(
+                    "Voting",
+                    "Accept or decline your board nomination",
+                    f"{e.title}: {e.seats} seat{'s' if e.seats != 1 else ''}, "
+                    f"{e.term_years}-year terms. Not on the ballot unless you accept.",
+                    reverse("election_detail", args=[e.pk]) + "#candidates",
+                    "warning",
+                    timezone.localdate(e.nominations_close_at) if e.nominations_close_at else None,
+                    nav="voting",
+                    icon="vote",
+                    side=HOME,
+                )
+            )
     # --- Votes and elections closing within 48 hours, with their turnout
     # (board and manager, D61) ---
     if can(user, "vote.turnout"):
@@ -1482,7 +1508,10 @@ def _paper_mail_items() -> list[Item]:
     titles = papermail.meeting_titles({m.meeting_id for m in mailings if m.meeting_id})
     out = []
     for m in mailings:
-        if m.meeting_id and m.meeting_id in titles:
+        if m.kind == "voting":
+            n = m.homes_count
+            title = f"Send the paper voting notices ({n} home{'s' if n != 1 else ''})"
+        elif m.meeting_id and m.meeting_id in titles:
             title = f"Paper notices for {titles[m.meeting_id]} not marked as mailed"
         else:
             title = f"Paper mail “{m.subject}” not marked as mailed"
@@ -1532,7 +1561,9 @@ def _print_mail_returned_items() -> list[Item]:
         out.append(
             Item(
                 "Paper mail",
-                f"Letter to {place} sent through PostGrid was returned — check the address",
+                f"Letter to {place} sent through "
+                f"{print_mail.provider_name(row['piece'].provider_mailing.provider)} was "
+                "returned — check the address",
                 "USPS returned it to the association",
                 reverse("paper_mail_detail", args=[row["piece"].provider_mailing.mailing_id])
                 + "#service",
@@ -1701,7 +1732,11 @@ def _signin_items(user) -> list[Item]:
     strong = passkeys + (1 if totp else 0)
     if strong == 0:
         return out
-    if strong < 2:
+    from accounts import reminders
+
+    # 0.60.0: a homeowner-side login may turn this reminder off (board and
+    # staff keep it; a dismissal is ignored once they hold such a role).
+    if strong == 1 and not reminders.dismissed(user, reminders.BACKUP_SIGNIN):
         out.append(
             Item(
                 "Sign-in and security",
@@ -1710,6 +1745,7 @@ def _signin_items(user) -> list[Item]:
                 "losing one device never locks you out",
                 reverse("mfa_index"),
                 "info",
+                dismiss_key=reminders.BACKUP_SIGNIN if reminders.may_dismiss(user) else "",
             )
         )
     codes = next((a for a in rows if a.type == Authenticator.Type.RECOVERY_CODES), None)
@@ -1969,6 +2005,14 @@ def nav_counts(user, request=None) -> dict[str, int]:
         if it.nav:
             counts[it.nav] = counts.get(it.nav, 0) + 1
     counts["my_items"] = len(items)
+    # Information, not a to-do (0.60.0): the unread resolutions and policies
+    # count on their menu entry only, never in My items or its total; the
+    # same set as the page's Unread badges (governance.services).
+    from governance.services import unread_resolution_ids
+
+    unread = len(unread_resolution_ids(user, request))
+    if unread:
+        counts["resolutions"] = counts.get("resolutions", 0) + unread
     return counts
 
 

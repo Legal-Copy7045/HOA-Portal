@@ -243,3 +243,20 @@ def test_system_status_shows_the_environment(client, test_box):
     page = client.get(reverse("system_status")).content.decode()
     assert 'data-testid="environment"' in page and "Test box" in page and INBOX in page
     assert "Weekly digest emails" in page
+
+
+def test_the_development_site_is_not_called_production(settings, monkeypatch):
+    """Owner 2026-12-02: the dev site (demo data, mail to testers) said
+    "Production (the live portal)" on System status."""
+    from comms import testmail
+    from core import environment
+
+    settings.ENVIRONMENT = "production"
+    monkeypatch.setattr(testmail, "active", lambda: True)
+    s = environment.summary()
+    assert s["dev"] and s["label"] == "Development site" and not s["test"]
+    monkeypatch.setattr(testmail, "active", lambda: False)
+    s = environment.summary()
+    assert not s["dev"] and s["label"] == "Production"
+    settings.ENVIRONMENT = "test"
+    assert environment.summary()["label"] == "Test box"

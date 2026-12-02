@@ -7,10 +7,9 @@
     {% if nav.mode_info and nav.mode_info.combined or nav.mode_info and nav.mode != p.key %}<form method="post" action="{% url 'ui_mode' %}" class="inline">{% csrf_token %}<input type="hidden" name="next" value="/"><button type="submit" name="mode" value="{{ p.key }}" class="link zone-switch">Go to {% if p.key == "board" %}{{ nav.mode_info.board_label }}{% else %}Homeowner{% endif %} Mode</button></form>{% endif %}
   </header>{% endif %}
   <div class="zone-body zone-stack">
-  {% if p.key == "board" %}{% include "partials/dash_hub_board.html" %}{% if dash.checklist %}{% include "partials/dash_checklist.html" %}{% endif %}{% else %}{% include "partials/dash_hub_home.html" %}{% endif %}
-  <details class="dash-more" id="more-{{ p.key }}" data-testid="more-{{ p.key }}"><summary>More: {% if p.key == "board" %}everything waiting for the association, finance at a glance{% else %}news, events and all of your home's items{% endif %}</summary>
+  {% if p.key == "board" %}{% include "partials/dash_hub_board.html" %}{% if dash.checklist and not dash.checklist_in_week %}{% if dash.variant != "combined" or not dash.checklist_in_home %}{% include "partials/dash_checklist.html" %}{% endif %}{% endif %}{% else %}{% include "partials/dash_hub_home.html" %}{% endif %}
+  <details class="dash-more" id="more-{{ p.key }}" data-testid="more-{{ p.key }}"><summary>More: {% if p.key == "board" %}everything waiting for the association, finance at a glance{% else %}events you're going to and all of your home's items{% endif %}</summary>
   <div class="zone-stack">
-  {% if p.key == "board" %}{% include "partials/dash_since.html" %}{% endif %}
   <section class="card dash-part" id="part-{{ p.key }}" aria-label="{% if p.key == "board" %}{{ nav.work_label }} work{% else %}{{ p.title }}{% endif %}">
     {% if p.total %}<div class="card-head"><span class="small muted" data-testid="part-{{ p.key }}-total">{{ p.total }} need{{ p.total|pluralize:"s," }} you</span></div>{% endif %}
     {% if p.key == "board" and dash.decisions is not None %}<p class="small" data-testid="dash-decisions"><a href="{% url 'decisions' %}">{% icon "check" %} Decisions waiting for you ({{ dash.decisions }})</a> <span class="small muted" data-testid="decisions-explained">(each needs your vote or approval)</span></p>{% endif %}
@@ -28,7 +27,7 @@
     {% if p.quick %}<div class="form-actions">{% for q in p.quick %}<a class="btn secondary" href="{{ q.url }}">{% icon q.icon %} {{ q.label }}</a>{% endfor %}</div>{% endif %}
   </section>
   {# The Board zone holds Finance at a glance (D100); the Your home zone, the community cards owners see. Nothing of one in the other. #}
-  {% if p.key == "board" %}{% include "partials/dash_finance.html" %}{% else %}{% include "partials/dash_community.html" %}{% endif %}
+  {% if p.key == "board" %}{% include "partials/dash_finance.html" %}{% else %}{% include "partials/dash_community.html" with no_coming=True no_news=True %}{% endif %}
   </div>
   </details>
   </div>

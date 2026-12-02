@@ -169,7 +169,7 @@ def take(actor, task, *, request=None) -> str:
     demo_mode.refuse_switched(request, error=HostTaskRefused)
     policy.require(actor, "system.run_task")
     if request is None or not fresh_mfa.is_fresh(request):
-        raise HostTaskRefused(fresh_mfa.confirm_words(request))
+        raise HostTaskRefused(fresh_mfa.refusal(request))
     if task.kind != Kind.RECOVERY_KIT or task.requested_by_id != getattr(actor, "pk", None):
         raise HostTaskRefused("Only the person who asked for this kit can download it.")
     since = timezone.now() - datetime.timedelta(hours=DOWNLOAD_HOURS)

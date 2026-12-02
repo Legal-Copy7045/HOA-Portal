@@ -140,7 +140,7 @@ def _fresh_or(request, fn, ok: str, *, back: str = ""):
         fn()
     except services.StaffFreshCheckNeeded as exc:
         messages.info(request, str(exc))
-        return redirect(fresh_mfa.prompt_url(request, back))
+        return fresh_mfa.resume_prompt(request, back)
     except services.FreshCheckNeeded as exc:
         messages.info(request, str(exc))
         return redirect(fresh_check_url(request, back))

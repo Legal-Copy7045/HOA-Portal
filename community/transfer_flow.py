@@ -14,9 +14,16 @@ of their automatic payments are unchanged), then, after the commit:
   job queue), or, with no email, a printed letter the board prints from the
   finish page (feature ``paper_invitations``), or nothing, and My items says
   so; a new owner who already has a login gets the welcome letter by email;
-* each previous owner who is leaving gets a short notice: by email when they
-  chose email for official notices (D44), otherwise a letter prepared in
-  Paper mail (one mailing for the home, grouped by postal address).
+* each previous owner who is leaving gets a short notice the way the board
+  ticked on the review (owner 2026-12-02): by email (ticked by default when
+  they have an email), by post to a forwarding address (ticked by default
+  when they have no email or did not choose email notices, D44), both, or
+  neither with an explicit "Don't tell". The posted letter is one Paper
+  mail mailing for the home (grouped by postal address) with the settlement
+  statement printed as its following pages; when a print-and-mail service is
+  set up it is sent through it at once (First-Class), otherwise it waits in
+  Paper mail to print. A service failure never undoes the transfer: the
+  mailing stays in Paper mail, not sent, with a My item to send it again.
 
 Board only (``ownership.manage``), never on one's own home (D65, the same
 refusal as the transfer itself). Audit: one event per step outcome, ids and
@@ -64,12 +71,21 @@ HOW_BUYER = {
     "invited already",
     "welcome_failed": "The welcome letter email could not be sent; it is on their Welcome page",
 }
-# How a previous owner is told.
+# How a previous owner was told (the finish page; ``{service}`` is the
+# print-and-mail service's name).
 HOW_SELLER = {
-    "email": "By email: they chose email for official notices",
-    "paper": "By post: a letter is prepared in Paper mail for you to print and mail (they "
-    "chose post, or haven't chosen)",
-    "not_told": "Not told (you unticked it)",
+    "email": "By email",
+    "paper": "By post: the letter is ready to print in Paper mail, with the settlement "
+    "statement (if any) as its following pages; print it and mail it in one envelope",
+    "service": "By post: sent through {service} as a First-Class letter, with the settlement "
+    "statement (if any) as its following pages",
+    "service_queued": "By post: queued at {service} as a First-Class letter; Paper mail marks it "
+    "once {service} accepts it",
+    "service_test": "By post: {service} is in test mode, so it accepted the letter and mails "
+    "nothing; the mailing is closed as not sent",
+    "service_failed": "By post: {service} could not send it. The letter waits in Paper mail, not "
+    "sent, and My items reminds you to send it again",
+    "not_told": "Not told (you chose not to tell them)",
     "email_failed": "The email could not be sent; tell them another way",
     "no_address": "No letter: no forwarding address, and the notice never goes to the home "
     "they sold. Add their forwarding address from My items to send it, or tell them another "
@@ -283,6 +299,109 @@ def seller_how(person: Person) -> tuple[str, list[str]]:
     return "paper", []
 
 
+def _consented(person) -> bool:
+    from community.models import ContactProfile
+
+    with system_access("transfer: how the previous owner is told"):
+        return ContactProfile.objects.filter(person=person, electronic_notice_consent=True).exists()
+
+
+def seller_emails(person) -> list[str]:
+    """Where the emailed notice goes: their login's email (else their
+    record's) and, when they chose email notices (D44), their other notice
+    addresses; [] without an email."""
+    address = person.user.email if person.user_id else person.email
+    if not address:
+        return []
+    if _consented(person):
+        return [address, *[e for e in services.notice_emails(person) if e != address]]
+    return [address]
+
+
+def seller_options(person, lot) -> dict:
+    """The review's choices for one leaving owner (owner 2026-12-02): Email
+    only when they have an email, ticked by default then; Post ticked by
+    default when they have no email or did not choose email notices (D44),
+    with the forwarding address prefilled from their own mailing address
+    when it is not the sold home."""
+    address = person.user.email if person.user_id else person.email
+    consent = bool(address) and _consented(person)
+    return {
+        "email_address": address or "",
+        "consent": consent,
+        "email": bool(address),
+        "post": not address or not consent,
+        "forwarding": forwarding_prefill(person, lot),
+        "skip": False,
+    }
+
+
+def read_choices(post, sellers: list[dict], lot, *, tell: bool) -> tuple[dict, list[str]]:
+    """({person id: {email, post, address, skip, forward}}, problems) from the
+    review's form. Post needs a valid forwarding address that is not the sold
+    home (BUG-001); neither Email nor Post needs "Don't tell <name>". With
+    "Tell the previous owners" unticked nobody is told and nothing is checked."""
+    choices: dict = {}
+    problems: list[str] = []
+    for s in sellers:
+        pid = s["person"].pk
+        raw = post.get(f"forward_{pid}", "") or ""
+        row = {
+            "email": post.get(f"email_{pid}") == "1" and bool(s["email_address"]),
+            "post": post.get(f"post_{pid}") == "1",
+            "skip": post.get(f"skip_{pid}") == "1",
+            "forward": raw[: FORWARD_MAX_LINES * (FORWARD_MAX_LINE + 2)],
+            "address": "",
+        }
+        choices[pid] = row
+        # A valid forwarding address is kept on their record (owner
+        # 2026-12-02), ticked for Post or not.
+        typed, bad = clean_forwarding(raw)
+        usable = typed and not bad and not is_sold_home(typed, lot)
+        if usable and services.parse_postal_lines(typed):
+            row["address"] = typed
+        if not tell:
+            continue
+        if row["post"]:
+            address, problem = clean_forwarding(raw)
+            if not problem and not address:
+                problem = (
+                    "Post needs their forwarding mailing address (where they get mail after the "
+                    "sale), or untick Post."
+                )
+            if not problem and is_sold_home(address, lot):
+                problem = (
+                    "that is the home being sold. Enter where they will get mail, or untick Post."
+                )
+            if not problem and not services.parse_postal_lines(address):
+                problem = (
+                    "the forwarding address does not read as a US address: the street, then "
+                    '"City, ST 12345".'
+                )
+            if problem:
+                problems.append(f"{s['name']}: {problem}")
+            row["address"] = address
+        if not row["email"] and not row["post"] and not row["skip"]:
+            problems.append(f'{s["name"]}: tick Email or Post, or tick "Don\'t tell {s["name"]}".')
+    return choices, problems
+
+
+def post_service() -> dict:
+    """What happens to a posted letter on Confirm: sent through the chosen
+    print-and-mail service when it is ready (``print_mail.service_ready``,
+    the Paper mail page's own checks), else prepared in Paper mail."""
+    from comms import print_mail
+
+    ready, why = print_mail.service_ready(enclosure=True)
+    chosen = print_mail.feature_on() and print_mail.provider() != print_mail.SELF
+    return {
+        "ready": ready,
+        "name": print_mail.provider_name() if chosen else "",
+        "test": bool(print_mail.test_mode()) if ready else False,
+        "why": why if chosen else "",
+    }
+
+
 def _current(lot, on) -> list[Ownership]:
     with system_access("transfer: current owners"):
         return list(
@@ -328,19 +447,27 @@ def plan(lot, data: dict) -> dict:
         row["text"] = HOW_BUYER[row["how"]].format(email=row["email"])
     sellers = []
     seen = set()
+    kept = data.get("seller_choices") or {}
     for o in current:
         if o.person_id in seen or o.person_id in {p.pk for p in continuing}:
             continue
         seen.add(o.person_id)
-        how, _addresses = seller_how(o.person)
+        options = seller_options(o.person, lot)
+        # What the board ticked before a refused Confirm, shown again.
+        before = kept.get(str(o.person_id)) or kept.get(o.person_id)
+        if before:
+            options.update(
+                email=bool(before.get("email")) and bool(options["email_address"]),
+                post=bool(before.get("post")),
+                skip=bool(before.get("skip")),
+                forwarding=before.get("forward") or "",
+            )
         sellers.append(
             {
                 "name": o.person.display_name,
                 "person": o.person,
-                "how": how,
-                "text": HOW_SELLER[how],
                 "has_login": bool(o.person.user_id),
-                "forwarding": forwarding_prefill(o.person, lot) if how == "paper" else "",
+                **options,
             }
         )
     from ledger.services import capital_contribution_terms
@@ -365,6 +492,7 @@ def plan(lot, data: dict) -> dict:
         "agent_name": data["sale"].get("agent_name") or "",
         "agent_email": data["sale"].get("agent_email") or "",
         "as_of": min(on, today()),
+        "post_service": post_service() if sellers else None,
     }
 
 
@@ -402,6 +530,7 @@ def complete(
     request=None,
     token: str = "",
     forwarding: dict | None = None,
+    choices: dict | None = None,
 ) -> dict:
     """Record the transfer (one transaction), then invite the new owners and
     tell the previous ones. Returns the finish page's summary (ids only).
@@ -409,8 +538,10 @@ def complete(
     ``token``: the review page's one-time Confirm token (BUG-005). The lot's
     row is locked for the transfer and the token is consumed with it, so a
     double post records the sale once (the second raises
-    ``AlreadyConfirmed``). ``forwarding``: {person id: forwarding address}
-    for previous owners told by post (BUG-001)."""
+    ``AlreadyConfirmed``). ``choices``: {person id: {"email", "post",
+    "address"}} from the review (``read_choices``, owner 2026-12-02); without
+    it each previous owner is told as ``seller_how`` says, by post to
+    ``forwarding`` ({person id: forwarding address}, BUG-001)."""
     guard(actor, lot, request)
     if not data.get("sale"):
         raise TransferFlowError("Start with the sale details.")
@@ -495,7 +626,18 @@ def complete(
         "email": sale.get("agent_email") or "",
         "copy": bool(agent_copy and sale.get("agent_email")),
     }
-    seller_rows, mailing_id = _tell(
+    if choices is None:
+        choices = {}
+        for person in leaving:
+            how, _addresses = seller_how(person)
+            fwd = forwarding or {}
+            choices[person.pk] = {
+                "email": how == "email",
+                "post": how != "email",
+                "address": fwd.get(person.pk) or fwd.get(str(person.pk)) or "",
+            }
+    kept = _keep_forwarding(leaving, choices, lot, actor=actor, request=request)
+    seller_rows, mailing_id, posted = _tell(
         lot,
         leaving,
         on,
@@ -505,7 +647,7 @@ def complete(
         actor=actor,
         request=request,
         continuing=bool(continuing),
-        forwarding=forwarding or {},
+        choices=choices,
     )
     agent_sent = agent["copy"] and tell and bool(leaving)
     return {
@@ -518,11 +660,50 @@ def complete(
         "buyers": buyer_rows,
         "sellers": seller_rows,
         "mailing_id": mailing_id,
+        # The print-and-mail service's name and, when it was not used or
+        # failed, why in plain words (the finish page only, never audited).
+        "post_service": posted,
+        # The forwarding addresses now on their records (the finish page).
+        "addresses": kept,
         "agent_copy": agent_sent,
         # Shown on the finish page only (kept in the session, never audited).
         "agent_email": agent["email"] if agent_sent else "",
         "confirm_ref": ref,
     }
+
+
+def _keep_forwarding(leaving, choices: dict, lot, *, actor, request) -> list[dict]:
+    """Each leaving owner's forwarding address typed on the review, kept as
+    their mailing address for post (``services.record_mailing_address``,
+    the change history keeps an earlier one), so later letters about their
+    old account go there, never to the sold home. Returns, for the finish
+    page, {person_id, changed, previous, now}; trouble never undoes the sale."""
+    from core import fresh_mfa
+
+    out = []
+    for person in leaving:
+        choice = choices.get(person.pk) or choices.get(str(person.pk)) or {}
+        address = (choice.get("address") or "").strip()
+        fields = services.parse_postal_lines(address) if address else None
+        if not fields or is_sold_home(address, lot):
+            continue
+        try:
+            done = services.record_mailing_address(
+                person,
+                **fields,
+                actor=actor,
+                request=request,
+                via="transfer",
+                # Confirm asked for the check when an address is kept (the
+                # review view, 0.60.0 review EXP-001); trusted server code
+                # (no request) has nobody to ask.
+                fresh_checked=request is None or fresh_mfa.is_fresh(request),
+            )
+        except (services.CommunityError, services.FreshCheckNeeded) as exc:
+            logger.warning("transfer.address_not_kept", extra={"exc_type": type(exc).__name__})
+            continue
+        out.append({"person_id": person.pk, **done})
+    return out
 
 
 def _email_on_record(email) -> bool:
@@ -624,25 +805,80 @@ def _contribution_note(account) -> str:
     )
 
 
-def settlement_pdf(lot, account, statement, on, names: str, *, transfer_on=None) -> bytes:
+def _settlement_args(lot, account, statement, on, names: str, *, transfer_on=None) -> dict:
+    note = _contribution_note(account)
+    later = later_charges_sentence(on, transfer_on)
+    return {
+        "name": names,
+        "lot": lot,
+        "account_number": account.number,
+        "start": account.opened_on,
+        "end": on,
+        "statement": statement,
+        "totals": True,
+        "note": " ".join(x for x in (later, note) if x),
+        "heading": f"Settlement statement: your account from {_long(account.opened_on)} to "
+        f"{_long(on)}",
+    }
+
+
+def settlement_paragraphs(lot, account, statement, on, names: str, *, transfer_on=None) -> list:
     """The sellers' settlement statement (house-style account statement
     through ``on``, the capital contribution noted). For a future transfer
     ``on`` is today and ``transfer_on`` the transfer date: the note says that
-    charges posted before it are still theirs (BUG-004)."""
+    charges posted before it are still theirs (BUG-004). It carries no
+    envelope address: posted, it follows the letter in the same envelope."""
+    from ledger.letters import period_statement_paragraphs
+
+    return period_statement_paragraphs(
+        **_settlement_args(lot, account, statement, on, names, transfer_on=transfer_on)
+    )
+
+
+def settlement_pdf(lot, account, statement, on, names: str, *, transfer_on=None) -> bytes:
     from ledger.letters import period_statement_pdf
 
-    note = _contribution_note(account)
-    later = later_charges_sentence(on, transfer_on)
     return period_statement_pdf(
-        name=names,
-        lot=lot,
-        account_number=account.number,
-        start=account.opened_on,
-        end=on,
-        statement=statement,
-        totals=True,
-        note=" ".join(x for x in (later, note) if x),
+        **_settlement_args(lot, account, statement, on, names, transfer_on=transfer_on)
     )
+
+
+def enclosure_spec(lot, seller_account_id, as_of, transfer_on, people) -> dict:
+    """The settlement statement as a Paper mail enclosure: ids and dates only."""
+    return {
+        "kind": "transfer_settlement",
+        "lot": lot.pk,
+        "account": int(seller_account_id),
+        "as_of": as_of.isoformat(),
+        "transfer_on": transfer_on.isoformat(),
+        "people": [int(p.pk) for p in people],
+    }
+
+
+def enclosure_paragraphs(spec: dict):
+    """(paragraphs, margin) of the settlement statement a Paper mail letter
+    carries (``enclosure_spec``), made again from the ledger; None when the
+    account is gone."""
+    from ledger.letters import STATEMENT_MARGIN
+
+    try:
+        as_of = datetime.date.fromisoformat(spec["as_of"])
+        transfer_on = datetime.date.fromisoformat(spec["transfer_on"])
+        lot_id, account_id = int(spec["lot"]), int(spec["account"])
+        ids = [int(x) for x in spec.get("people") or []]
+    except (KeyError, TypeError, ValueError):
+        return None
+    with system_access("paper mail: the settlement statement enclosed"):
+        lot = Lot.objects.filter(pk=lot_id).first()
+        found = {p.pk: p.display_name for p in Person.objects.filter(pk__in=ids)}
+    if lot is None:
+        return None
+    account, statement = settlement(lot, account_id, as_of)
+    if account is None:
+        return None
+    names = services._names([found[i] for i in ids if i in found])
+    paras = settlement_paragraphs(lot, account, statement, as_of, names, transfer_on=transfer_on)
+    return paras, STATEMENT_MARGIN
 
 
 def later_charges_sentence(as_of, transfer_on) -> str:
@@ -734,7 +970,7 @@ def notice_paragraphs(
     paras = [
         f"The association has recorded the transfer of {lot.street_address} to its new "
         f"owners on {_long(on)}.",
-        f"Your access to this home in the owner portal ends on {_long(on)}.",
+        f"Your access to this home in the owner portal at {_portal()} ends on {_long(on)}.",
         "Automatic payments for this home have been stopped: nothing more is charged "
         "automatically.",
     ]
@@ -770,11 +1006,17 @@ def notice_paragraphs(
     return paras
 
 
+def _portal() -> str:
+    from core.pdf import portal_address
+
+    return portal_address()
+
+
 def _removed_paragraphs(lot, on, *, has_login: bool | None, contact: str) -> list[str]:
     paras = [
         f"The association has recorded that your name is removed from {lot.street_address} "
         f"on {_long(on)}. The home stays with its remaining owners.",
-        f"Your access to this home in the owner portal ends on {_long(on)}.",
+        f"Your access to this home in the owner portal at {_portal()} ends on {_long(on)}.",
         "The home's account continues with the remaining owners, with its balance and any "
         "automatic payments.",
     ]
@@ -830,41 +1072,62 @@ def _tell(
     actor,
     request,
     continuing: bool = False,
-    forwarding: dict | None = None,
-) -> tuple[list[dict], int | None]:
-    rows = []
+    choices: dict | None = None,
+) -> tuple[list[dict], int | None, dict]:
+    """Tell each leaving owner as the board chose; returns (rows, the
+    mailing's id, the print-and-mail service's outcome for the finish page).
+    A row: {"person_id", "hows": [outcome, ...], "how": the first}."""
     paper = []
-    forwarding = forwarding or {}
+    choices = choices or {}
     if not tell or not leaving:
-        rows = [{"person_id": p.pk, "how": "not_told"} for p in leaving]
+        rows = [{"person_id": p.pk, "how": "not_told", "hows": ["not_told"]} for p in leaving]
         if leaving:
             _audit_told(lot, rows, None, actor=actor, request=request)
-        return rows, None
+        return rows, None, {}
     facts = notice_facts(lot, on, seller_account_id, leaving, continuing=continuing)
     data, balance = facts["pdf"], facts["balance"]
+    rows = []
     for person in leaving:
-        how, addresses = seller_how(person)
-        if how == "email":
+        choice = choices.get(person.pk) or choices.get(str(person.pk)) or {}
+        hows = []
+        if choice.get("email"):
+            addresses = seller_emails(person)
             try:
+                if not addresses:
+                    raise ValueError("no email")
                 _send_notice(person, lot, on, addresses, facts=facts)
+                hows.append("email")
             except Exception as exc:  # mail trouble never undoes the sale
                 logger.warning("transfer.notice_failed", extra={"exc_type": type(exc).__name__})
-                how = "email_failed"
-        else:
-            address = (forwarding.get(person.pk) or forwarding.get(str(person.pk)) or "").strip()
+                hows.append("email_failed")
+        if choice.get("post"):
+            address = (choice.get("address") or "").strip()
             if address and not is_sold_home(address, lot):
                 paper.append((person, address))
+                hows.append("paper")
             else:
                 # Never to the home they sold (BUG-001): no letter, My items.
-                how = "no_address"
-        rows.append({"person_id": person.pk, "how": how})
+                hows.append("no_address")
+        rows.append({"person_id": person.pk, "hows": hows or ["not_told"]})
     mailing_id = None
+    posted: dict = {}
     if paper:
-        mailing_id = _prepare_letters(lot, paper, on, facts=facts, actor=actor, request=request)
+        enclosure = (
+            enclosure_spec(lot, seller_account_id, facts["as_of"], on, leaving)
+            if data is not None
+            else None
+        )
+        mailing_id = _prepare_letters(
+            lot, paper, on, facts=facts, actor=actor, request=request, enclosure=enclosure
+        )
         if mailing_id is None:
-            for row in rows:
-                if row["how"] == "paper":
-                    row["how"] = "no_letter"
+            outcome = "no_letter"
+        else:
+            outcome, posted = _post_by_service(mailing_id, actor=actor, request=request)
+        for row in rows:
+            row["hows"] = [outcome if h == "paper" else h for h in row["hows"]]
+    for row in rows:
+        row["how"] = row["hows"][0]
     copy = _paras(lot, on, facts, has_login=None)
     board = _board_copy(lot, copy, rows)
     agent_sent = False
@@ -890,16 +1153,32 @@ def _tell(
         transfer_date=on.isoformat(),
         seller_account_id=seller_account_id,
         continuing=bool(continuing),
+        service_provider=posted.get("provider", ""),
         actor=actor,
         request=request,
     )
-    return rows, mailing_id
+    return rows, mailing_id, posted
+
+
+SERVICE_OUTCOMES = ("service", "service_queued", "service_test", "service_failed")
+
+
+def _post_by_service(mailing_id: int, *, actor, request) -> tuple[str, dict]:
+    """(outcome, {"provider", "name", "problem"}): the mailing sent through
+    the chosen print-and-mail service when it is ready, as Paper mail's own
+    Send does (``comms.services.send_if_service_ready``); else "paper" (it
+    waits in Paper mail to print). A failure leaves the mailing open, not
+    sent ("service_failed", My items) and never undoes the transfer."""
+    from comms import services as comms
+
+    return comms.send_if_service_ready(mailing_id, actor=actor, request=request)
 
 
 def _audit_told(lot, rows, mailing_id, *, actor, request, **extra) -> None:
     by_how: dict[str, list[str]] = {}
     for row in rows:
-        by_how.setdefault(row["how"], []).append(str(row["person_id"]))
+        for how in row.get("hows") or [row["how"]]:
+            by_how.setdefault(how, []).append(str(row["person_id"]))
     audit_step(
         "sellers_told",
         actor=actor,
@@ -950,12 +1229,18 @@ def _board_copy(lot, paras: list[str], rows: list[dict]) -> bool:
     from comms.notify import mail_board
 
     told = {
-        "email": sum(1 for r in rows if r["how"] == "email"),
-        "paper": sum(1 for r in rows if r["how"] == "paper"),
+        "email": sum(1 for r in rows if "email" in r["hows"]),
+        "paper": sum(1 for r in rows if "paper" in r["hows"]),
+        "service": sum(
+            1 for r in rows if set(r["hows"]) & {"service", "service_queued", "service_test"}
+        ),
     }
+    post = f"{told['paper']} by post from Paper mail"
+    if told["service"]:
+        post += f", {told['service']} by post through the print-and-mail service"
     head = (
         f"Copy of the notice to the previous owners of {lot.street_address} "
-        f"({told['email']} by email, {told['paper']} by post from Paper mail). "
+        f"({told['email']} by email, {post}). "
         f"The home's page: {settings.PORTAL_BASE_URL}{reverse('lot_detail', args=[lot.pk])}"
     )
     body = "\n\n".join([head, "---", *paras, f"-- \n{settings.SITE_NAME}"])
@@ -999,12 +1284,14 @@ def _agent_copy(agent: dict, lot, paras: list[str], pdf_data) -> None:
     message.send()
 
 
-def _prepare_letters(lot, people, on, *, facts: dict, actor, request) -> int | None:
+def _prepare_letters(
+    lot, people, on, *, facts: dict, actor, request, enclosure: dict | None = None
+) -> int | None:
     """One Paper mail mailing for this home's previous owners who get post
-    (one letter per forwarding address, ``people`` as (person, address)), to
-    print and mail from Paper mail with the settlement statement (the finish
-    page's download). The address is kept with the letter: never the sold
-    home (BUG-001)."""
+    (one letter per forwarding address, ``people`` as (person, address)),
+    with the settlement statement (``enclosure``) printed as each letter's
+    following pages: one envelope (owner 2026-12-02). The address is kept
+    with the letter: never the sold home (BUG-001)."""
     from comms import papermail
 
     if not can(actor, "mail.print"):
@@ -1035,6 +1322,7 @@ def _prepare_letters(lot, people, on, *, facts: dict, actor, request) -> int | N
             lot_id=lot.pk,
             groups=letters,
             request=request,
+            enclosure=enclosure,
         )
     except papermail.PaperMailError:
         return None
@@ -1128,6 +1416,8 @@ def summary(result: dict, *, actor) -> dict:
         account_id = result["account_id"]
         account = Account.objects.filter(pk=account_id).first() if account_id else None
 
+    service = (result.get("post_service") or {}).get("name") or "the print-and-mail service"
+
     def rows(items, words):
         out = []
         for r in items:
@@ -1135,11 +1425,15 @@ def summary(result: dict, *, actor) -> dict:
             if person is None:
                 continue
             inv = latest.get(person.pk)
+            hows = r.get("hows") or [r["how"]]
             out.append(
                 {
                     "person": person,
                     "how": r["how"],
-                    "text": words[r["how"]].format(email=person.email),
+                    "hows": hows,
+                    "text": "; ".join(
+                        words[h].format(email=person.email, service=service) for h in hows
+                    ),
                     "invitation": inv.status if inv is not None else "",
                 }
             )
@@ -1158,10 +1452,22 @@ def summary(result: dict, *, actor) -> dict:
         "rollout_url": reverse("rollout"),
         "seller_account_id": result.get("seller_account_id"),
         "seller_credit": _refundable(actor, result.get("seller_account_id")),
-        "told": any(r["how"] in ("email", "paper") for r in result["sellers"]),
+        "told": any(
+            set(r.get("hows") or [r["how"]]) & {"email", "paper", *SERVICE_OUTCOMES}
+            for r in result["sellers"]
+        ),
+        "post_service": result.get("post_service") or {},
+        "addresses": [
+            {**a, "person": people[a["person_id"]]}
+            for a in result.get("addresses") or []
+            if a["person_id"] in people
+        ],
+        "post_outcome": next(
+            (h for r in sellers for h in r["hows"] if h in ("paper", *SERVICE_OUTCOMES)), ""
+        ),
         "agent_copy": bool(result.get("agent_copy")),
         "agent_email": result.get("agent_email") or "",
-        "no_address": [s for s in sellers if s["how"] == "no_address"],
+        "no_address": [s for s in sellers if "no_address" in s["hows"]],
         "continuing": bool(result.get("continuing")),
         "as_of": datetime.date.fromisoformat(result.get("as_of") or result["transfer_date"]),
     }
@@ -1186,7 +1492,58 @@ def _refundable(actor, account_id) -> int:
 
 
 def board_items(user) -> list:
-    return _invitation_items(user) + forwarding_items(user)
+    return _invitation_items(user) + forwarding_items(user) + service_items(user)
+
+
+def service_items(user) -> list:
+    """My items: a previous owners' letter the print-and-mail service could
+    not send (owner 2026-12-02), while its mailing is still open in Paper
+    mail and was not sent through the service since: "Send the letter to
+    <home>'s previous owners". Board or manager with Paper mail; never on
+    one's own home (D65)."""
+    from audit.models import AuditEvent
+    from comms import papermail, print_mail
+    from comms.models import Mailing
+    from core import conflicts
+    from core.my_items import Item
+
+    if not can(user, "mail.print"):
+        return []
+    since = timezone.now() - datetime.timedelta(days=ITEMS_DAYS)
+    wanted: dict[int, int] = {}
+    for meta in AuditEvent.objects.filter(
+        action="transfer_flow.sellers_told", occurred_at__gte=since
+    ).values_list("metadata", flat=True):
+        if meta.get("service_failed") and meta.get("mailing_id"):
+            wanted[int(meta["mailing_id"])] = int(meta.get("lot_id") or 0)
+    for meta in AuditEvent.objects.filter(
+        action="transfer_flow.forwarding_done", occurred_at__gte=since
+    ).values_list("metadata", flat=True):
+        if meta.get("post") == "service_failed" and meta.get("mailing_id"):
+            wanted[int(meta["mailing_id"])] = int(meta.get("lot_id") or 0)
+    if not wanted:
+        return []
+    with system_access("transfer: letters the service could not send"):
+        mailings = list(Mailing.objects.filter(pk__in=list(wanted)))
+        lots = {lot.pk: lot for lot in Lot.objects.filter(pk__in=set(wanted.values()))}
+    out = []
+    for mailing in sorted(mailings, key=lambda m: m.pk):
+        lot = lots.get(wanted[mailing.pk])
+        if lot is None or conflicts.own_matter(user, lot):
+            continue
+        if papermail.closing_event(mailing) is not None or print_mail.provider_mailing(mailing):
+            continue
+        out.append(
+            Item(
+                "People",
+                f"Send the letter to {lot.street_address}'s previous owners",
+                "The print-and-mail service could not send it: it waits in Paper mail, not "
+                "sent. Send it again from Paper mail, or print and mail it.",
+                papermail.detail_url(mailing) + "#service",
+                "warning",
+            )
+        )
+    return out
 
 
 def waiting_forwarding(lot_id: int | None = None) -> dict[tuple[int, int], dict]:
@@ -1244,10 +1601,11 @@ def forwarding_items(user) -> list:
     return out
 
 
-def send_forwarded(lot, person, address: str, meta: dict, *, actor, request=None) -> int | None:
+def send_forwarded(lot, person, address: str, meta: dict, *, actor, request=None) -> tuple:
     """The previous owner's notice to the forwarding address the board added
-    later (BUG-001): a Paper mail letter, as at Confirm. Returns the mailing
-    id (None when nothing could be prepared)."""
+    later (BUG-001): a Paper mail letter with the settlement statement, sent
+    through the print-and-mail service when it is ready, as at Confirm.
+    Returns (mailing id, outcome, the service's details)."""
     guard(actor, lot, request)
     require(actor, "mail.print")
     if is_sold_home(address, lot):
@@ -1260,19 +1618,37 @@ def send_forwarded(lot, person, address: str, meta: dict, *, actor, request=None
         [person],
         continuing=bool(meta.get("continuing")),
     )
+    seller_account_id = meta.get("seller_account_id")
+    enclosure = (
+        enclosure_spec(lot, seller_account_id, facts["as_of"], on, [person])
+        if facts["pdf"] is not None and seller_account_id
+        else None
+    )
     mailing_id = _prepare_letters(
-        lot, [(person, address)], on, facts=facts, actor=actor, request=request
+        lot,
+        [(person, address)],
+        on,
+        facts=facts,
+        actor=actor,
+        request=request,
+        enclosure=enclosure,
     )
     if mailing_id is None:
         raise TransferFlowError("Paper mail could not prepare the letter.")
+    outcome, posted = _post_by_service(mailing_id, actor=actor, request=request)
     audit_step(
         "forwarding_done",
         actor=actor,
         lot=lot,
         request=request,
-        metadata={"person_id": person.pk, "outcome": "letter", "mailing_id": mailing_id},
+        metadata={
+            "person_id": person.pk,
+            "outcome": "letter",
+            "mailing_id": mailing_id,
+            "post": outcome,
+        },
     )
-    return mailing_id
+    return mailing_id, outcome, posted
 
 
 def dismiss_forwarding(lot, person, *, actor, request=None) -> None:

@@ -95,7 +95,7 @@ def test_settings_page(client, board):
     client.force_login(board)
     response = client.get(reverse("community_settings"))
     assert response.status_code == 200
-    assert b"needs attention" in response.content
+    assert b"Needs attention" in response.content
     client.post(
         reverse("community_rule_save"),
         {"key": "late_fee.cents", "value": "6.00", "citation": "Collections policy (demo)"},

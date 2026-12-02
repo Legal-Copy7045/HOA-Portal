@@ -101,6 +101,11 @@ def test_every_figure_of_both_old_pages_is_on_the_one_page(client, w, query):
         assert _money(working[key]) in page, key
     assert 'data-testid="working-income"' in page
     for group in ctx["spend_groups"]:
+        if group["fund"] == "operating":
+            # One budget against actual (owner, 2026-12-02): the operating
+            # lines are in Budget and actual, which the spending part points to.
+            assert 'data-testid="spend-see-budget"' in page
+            continue
         assert f'data-testid="spend-subtotal-{group["fund"]}"' in page
         assert _money(group["subtotal"]["actual"]) in page
     for year in ctx["years"]:

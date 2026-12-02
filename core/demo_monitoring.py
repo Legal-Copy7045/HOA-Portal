@@ -82,7 +82,7 @@ EVENTS = [
     ),
     (216, "alerts", "health", "info", "Health email: PROBLEM  Background worker", 2),
     (214, "jobs", "worker", "recovered", "Background worker: Recovered. Last report 1 min ago", 0),
-    (144, "updates", "update", "info", "Update installed: Running demo123", 0),
+    (144, "updates", "update", "info", "Update installed: Running v0.59.0 (demo123)", 0),
     (
         72,
         "email",

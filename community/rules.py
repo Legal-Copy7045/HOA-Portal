@@ -1405,12 +1405,15 @@ REGISTRY.update(
                 "estimated from the prices above and checked against "
                 "PostGrid's monthly bill. docupost: DocuPost quotes the exact price before each "
                 "send, charges a prepaid balance, and reports each letter's actual cost, which "
-                "goes into the books. Letters already sent keep being followed with the service "
-                "that sent them.",
+                "goes into the books. click2mail: as PostGrid, costs estimated from the prices "
+                "above (enter the prices on your Click2Mail account) and checked against "
+                "Click2Mail's statement. Letters already sent keep being followed with the "
+                "service that sent them.",
                 choices=(
                     ("self", "Print it yourself"),
                     ("postgrid", "PostGrid"),
                     ("docupost", "DocuPost"),
+                    ("click2mail", "Click2Mail"),
                 ),
             ),
             RuleSpec(
@@ -1452,6 +1455,15 @@ _A = [
         "30",
         "A change to the vendor's name, address or email, then a payment: confirm the "
         "change with the vendor by a known phone number.",
+        0,
+    ),
+    (
+        "anomaly.new_vendor_days",
+        "Days after a vendor is added that an approved or paid invoice without its W-9 is flagged",
+        "days",
+        "90",
+        "A vendor added recently, approved or paid before its W-9 is on file (a vendor that "
+        "may not exist): get the W-9 first. 0: off.",
         0,
     ),
     (
@@ -2058,6 +2070,21 @@ REGISTRY.update(
         )
         for key, label in OFFICE_DUTY_RULES
     }
+)
+# Board permissions (D170, owner 2026-12-02): when the board narrows an
+# action to certain offices, any board member may act on an item that has
+# waited this long without an eligible officer acting (core.board_matrix).
+REGISTRY["board.permission_fallback_days"] = RuleSpec(
+    "board.permission_fallback_days",
+    "Days an item waits for the chosen offices before any board member may act",
+    DAYS,
+    "3",
+    OFFICE_DUTIES_GROUP,
+    "Only for actions the board has narrowed to certain offices on Board permissions. An "
+    "item (an invoice, a request, a case) that has waited this long without one of those "
+    "officers acting may be taken by any board member, recorded as such. Between 1 and 14.",
+    maximum=14,
+    minimum=1,
 )
 
 # The welcome letter to new owners after a sale (owner 2026-12-01, D157).

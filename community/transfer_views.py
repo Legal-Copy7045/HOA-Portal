@@ -238,35 +238,48 @@ def lot_transfer_review(request, pk):
     if request.method == "POST":
         if request.POST.get("action") == "cancel":
             return _cancel(request, lot)
-        forwarding = {}
-        for s in transfer_flow.plan(lot, data)["sellers"]:
-            if s["how"] != "paper":
-                continue
-            address, problem = transfer_flow.clean_forwarding(
-                request.POST.get(f"forward_{s['person'].pk}", "")
-            )
-            if problem:
-                messages.error(request, f"{s['name']}: {problem}")
-                return redirect("lot_transfer_review", pk=lot.pk)
-            if address and transfer_flow.is_sold_home(address, lot):
-                messages.error(
+        tell = request.POST.get("tell") == "1"
+        choices, problems = transfer_flow.read_choices(
+            request.POST, transfer_flow.plan(lot, data)["sellers"], lot, tell=tell
+        )
+        if problems:
+            # Shown again as ticked (plain values in the session, nothing recorded).
+            data["seller_choices"] = {
+                str(pid): {k: c[k] for k in ("email", "post", "skip", "forward")}
+                for pid, c in choices.items()
+            }
+            transfer_flow.save_draft(request, lot, data)
+            for problem in problems:
+                messages.error(request, problem)
+            return redirect("lot_transfer_review", pk=lot.pk)
+        if any((c or {}).get("address") for c in choices.values()):
+            # A leaving owner's forwarding address becomes their mailing
+            # address: a staff change of someone's contact details, so a fresh
+            # passkey or app check first (0.60.0 review EXP-001). The Confirm
+            # is kept and finished after the check (the one-time token too).
+            from core import fresh_mfa
+
+            if not fresh_mfa.is_fresh(request):
+                request.fresh_safe_fields = {"confirm_token"}
+                messages.info(
                     request,
-                    f"{s['name']}: that is the home being sold. Enter where they will get mail, "
-                    "or leave it empty.",
+                    "Keeping a forwarding address changes someone's mailing address: confirm "
+                    "it's you first.",
                 )
-                return redirect("lot_transfer_review", pk=lot.pk)
-            forwarding[s["person"].pk] = address
+                return fresh_mfa.resume_prompt(
+                    request, reverse("lot_transfer_review", args=[lot.pk])
+                )
         try:
             result = transfer_flow.complete(
                 lot,
                 data,
                 invite=request.POST.get("invite") == "1",
-                tell=request.POST.get("tell") == "1",
+                tell=tell,
                 agent_copy=request.POST.get("agent_copy") == "1",
                 actor=request.user,
                 request=request,
                 token=token,
-                forwarding=forwarding,
+                choices=choices,
             )
         except transfer_flow.AlreadyConfirmed:
             # Recorded by a request that raced this one: leave the session to it.
@@ -383,13 +396,19 @@ def lot_transfer_forward(request, pk, person_id):
             problem = "Enter the forwarding address."
         if not problem:
             try:
-                mailing_id = transfer_flow.send_forwarded(
+                mailing_id, outcome, posted = transfer_flow.send_forwarded(
                     lot, person, address, meta, actor=request.user, request=request
                 )
             except transfer_flow.TransferFlowError as exc:
                 problem = str(exc)
             else:
-                messages.success(request, "The letter is ready to print in Paper mail.")
+                words = transfer_flow.HOW_SELLER[outcome].format(
+                    email="", service=posted.get("name") or "the print-and-mail service"
+                )
+                if outcome == "service_failed" and posted.get("problem"):
+                    messages.warning(request, f"{words}. {posted['problem']}")
+                else:
+                    messages.success(request, f"{words}.")
                 return redirect("paper_mail_detail", pk=mailing_id)
         messages.error(request, problem)
         address = request.POST.get("address", "")

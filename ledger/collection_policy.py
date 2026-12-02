@@ -384,11 +384,31 @@ def _letter(lot, t, *, actor, request, paper):
     return result
 
 
+def reminder_email(lot: Lot, owed: int, today) -> tuple[str, str]:
+    """The courtesy reminder (automatic day or "Send reminder now"): the home,
+    the amount past due on the day, what to do and the link to the account
+    (0.60.0). The owners' own home only; never a legal notice's wording."""
+    from core.site_name import short_name
+
+    home = lot.label
+    amount = format_cents(owed)
+    day = f"{today:%B} {today.day}, {today.year}"
+    subject = f"[{short_name()}] A friendly reminder: {amount} past due for {home}"[:200]
+    body = (
+        f"Our records show {amount} past due on the account for {home} as of {day}.\n\n"
+        "What to do: please pay the past-due amount; your account page shows the balance and "
+        "how to pay. If you have already paid, thank you: there is nothing to do and you can "
+        "disregard this note.\n\n"
+        f"Your account (sign-in required):\n{settings.PORTAL_BASE_URL}{reverse('my_account')}"
+        f"\n\n-- \n{settings.SITE_NAME}"
+    )
+    return subject, body
+
+
 def send_reminder(lot: Lot, *, actor, request=None) -> int:
     """The reminder email for one home now: the courtesy email's words, once
     a month (the same record, so the automatic day never repeats it)."""
     from comms.notify import send_now
-    from core.site_name import short_name
     from ledger import go_live
     from ledger.services import past_due
 
@@ -410,7 +430,6 @@ def send_reminder(lot: Lot, *, actor, request=None) -> int:
         raise CollectionPolicyError(
             "No owner of this home has a login with an email; send the first notice by mail."
         )
-    link = settings.PORTAL_BASE_URL + reverse("my_account")
     try:
         with transaction.atomic():
             CourtesyReminder.objects.create(
@@ -418,15 +437,8 @@ def send_reminder(lot: Lot, *, actor, request=None) -> int:
             )
     except IntegrityError as exc:
         raise CollectionPolicyError("A reminder already went to this home this month.") from exc
-    send_now(
-        emails,
-        subject=f"[{short_name()}] A friendly reminder about your account",
-        body=(
-            f"Our records show {format_cents(owed)} past due on your account. If you have "
-            "already paid, thank you, and please disregard this note.\n\n"
-            f"See your account and pay online here:\n{link}\n\n-- \n{settings.SITE_NAME}"
-        ),
-    )
+    subject, body = reminder_email(lot, owed, today)
+    send_now(emails, subject=subject, body=body)
     record_event(
         "collections.reminder_sent",
         actor=actor,

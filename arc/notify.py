@@ -48,11 +48,10 @@ def _addresses(person) -> list[str]:
 def send_decision_email(decision_id: int) -> int:
     """Email the applicant (one message per address). Returns how many were
     sent now."""
-    from arc.models import ArcState, Decision
+    from arc.models import Decision
     from comms import bounces
     from comms.models import OutgoingEmail
     from core.email import NOTICE, mail_about, mail_kind
-    from core.text import single_line
 
     decision = Decision.objects.filter(pk=decision_id).select_related("request").first()
     if decision is None:
@@ -66,15 +65,7 @@ def send_decision_email(decision_id: int) -> int:
                 "address_hash", flat=True
             )
         )
-    outcome = dict(ArcState.choices).get(decision.outcome, decision.outcome).lower()
-    link = settings.PORTAL_BASE_URL + reverse("arc_detail", args=[req.pk])
-    subject = f"[{short_name()}] Decision on your architectural request"
-    body = (
-        f"The {'board' if decision.is_appeal else 'architectural committee'} has decided your "
-        f'request "{single_line(req.title)}": {outcome}.\n\n'
-        "Sign in to read the decision letter (the reasons, any conditions and how to appeal):\n"
-        f"{link}\n\n-- \n{settings.SITE_NAME}"
-    )
+    subject, body = decision_email(decision, req)
     sent = 0
     for address in addresses:
         if bounces.address_hash(address) in done:
@@ -82,6 +73,66 @@ def send_decision_email(decision_id: int) -> int:
         with mail_kind(NOTICE), mail_about(ABOUT, decision.pk):
             sent += send_mail(subject, body, None, [address])
     return sent
+
+
+# What the applicant does next, by outcome (0.60.0: every email says it).
+NEXT_STEP = {
+    "approved": "You may start the work as approved. Keep the decision letter.",
+    "approved_with_conditions": (
+        "You may start the work once you meet the conditions in the decision letter."
+    ),
+    "approved_pending_permit": (
+        "Get the township permit, then upload it on the request's page; the committee "
+        "confirms it and gives the full approval."
+    ),
+    "denied": (
+        "Do not start the work. Read the reasons in the decision letter; if you disagree, the "
+        "letter says how to appeal and by when."
+    ),
+}
+
+
+def _home(req) -> str:
+    lot = getattr(req, "lot", None)
+    return lot.street_address if lot is not None and lot.street_address else ""
+
+
+def decision_email(decision, req) -> tuple[str, str]:
+    """The applicant's decision email: the project and home, who decided and
+    when, the outcome, what to do next and the link (the letter itself, with
+    the reasons and conditions, stays behind the sign-in)."""
+    from django.utils import timezone
+
+    from arc.models import ArcState
+    from core.text import single_line
+
+    outcome = dict(ArcState.choices).get(decision.outcome, decision.outcome)
+    who = "The board" if decision.is_appeal else "The architectural committee"
+    title = single_line(req.title)
+    home = _home(req)
+    at = f" at {home}" if home else ""
+    day = timezone.localtime(decision.decided_at)
+    how = "decided your appeal on" if decision.is_appeal else "decided your request on"
+    happened = f"{who} {how} {day:%B} {day.day}, {day.year}: \u201c{title}\u201d{at}."
+    if decision.deemed:
+        happened = (
+            f"Your request \u201c{title}\u201d{at} is approved because the review period "
+            f"ended on {day:%B} {day.day}, {day.year} without a decision (deemed approval)."
+        )
+    todo = NEXT_STEP.get(decision.outcome, "Read the decision letter.")
+    if decision.is_appeal:
+        todo = "Read the board's decision letter on the request's page."
+    link = settings.PORTAL_BASE_URL + reverse("arc_detail", args=[req.pk])
+    short_title = title if len(title) <= 60 else title[:59].rstrip() + "\u2026"
+    subject = f"[{short_name()}] Architectural request \u201c{short_title}\u201d: {outcome.lower()}"
+    if decision.is_appeal:
+        subject = f"[{short_name()}] Appeal of \u201c{short_title}\u201d: {outcome.lower()}"
+    body = (
+        f"{happened}\n\nOutcome: {outcome}.\n\nWhat to do: {todo}\n\n"
+        "Sign in to read the decision letter (the reasons, any conditions and how to appeal):\n"
+        f"{link}\n\n-- \n{settings.SITE_NAME}"
+    )
+    return subject[:200], body
 
 
 def delivery_for(req, user) -> dict:
@@ -103,7 +154,7 @@ def notify_permit_submitted(req) -> None:
     is told through the usual update email (comms.notify.send_update)."""
     from comms import threads
 
-    threads.notify_staff("arc", req)
+    threads.notify_staff("arc", req, event="permit_submitted")
 
 
 def notify_permit_returned(req) -> None:
@@ -111,7 +162,7 @@ def notify_permit_returned(req) -> None:
     owner side is told to read the reasons and upload another."""
     from comms import threads
 
-    threads.notify_owner_side("arc", req)
+    threads.notify_owner_side("arc", req, event="permit_returned")
 
 
 def late_acknowledgement(req) -> None:
@@ -120,7 +171,7 @@ def late_acknowledgement(req) -> None:
     request shows the late answer before it decides."""
     from comms import threads
 
-    threads.notify_staff("arc", req)
+    threads.notify_staff("arc", req, event="late_acknowledgement")
 
 
 def notify_changes_requested(req) -> None:
@@ -142,12 +193,16 @@ def send_changes_requested_email(request_id: int) -> int:
             return 0
         addresses = _addresses(req.applicant)
     link = settings.PORTAL_BASE_URL + reverse("arc_detail", args=[req.pk])
-    subject = f"[{short_name()}] Changes requested on your architectural request"
+    title = single_line(req.title)
+    short_title = title if len(title) <= 60 else title[:59].rstrip() + "\u2026"
+    home = _home(req)
+    at = f" at {home}" if home else ""
+    subject = f"[{short_name()}] Changes requested: \u201c{short_title}\u201d"[:200]
     body = (
-        "The architectural committee has asked for changes to your request "
-        f'"{single_line(req.title)}". '
-        "Sign in to read their comments, revise the request and resubmit it:\n"
-        f"{link}\n\nThe review clock is paused until you resubmit.\n\n-- \n{settings.SITE_NAME}"
+        f"The architectural committee asked for changes to your request \u201c{title}\u201d{at} "
+        "before it decides.\n\nOutcome: not decided yet; the review clock is paused until you "
+        "resubmit.\n\nWhat to do: sign in, read the committee's comments, revise the request "
+        f"and resubmit it:\n{link}\n\n-- \n{settings.SITE_NAME}"
     )
     sent = 0
     for address in addresses:

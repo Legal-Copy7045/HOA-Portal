@@ -1,22 +1,26 @@
-{% load portal %}{# Homeowner Mode's guided hub (owner decision 2026-12-01, mockup approved): What you need to do (the person's own My items, most urgent first, one button each), Your home (balance, next charge and open requests of each of their homes, scoped), Coming up (their meetings, votes and charges). #}
+{% load portal %}{# Homeowner Mode's guided hub (owner decision 2026-12-01; the approved dashboard 2026-12-02): What you need to do (the person's own My items, most urgent first, a tag and one button each, one solid button), Your home (balance, Pay $X when due and payable online, next charge with Pay ahead, open requests; scoped), Coming up (date chips: their meetings, events and votes closing), Latest news. #}
 {% with h=dash.home s=dash.home.steps %}
 <section class="card hub-card hub-steps" id="todos" aria-labelledby="what-you-need-h" data-testid="what-you-need">
   <div class="card-head"><h2 id="what-you-need-h">What you need to do</h2>{% if s.total %}<span class="count-pill" data-testid="what-you-need-count"><span class="sr-only">Waiting: </span>{{ s.total }}</span>{% endif %}</div>
   {% if s.rows %}
     <ol class="hub-list">{% for r in s.rows %}{% include "partials/hub_step.html" with testid="home-step" ticks=False %}{% endfor %}</ol>
-    {% if dash.can_open_queue and s.total > s.rows|length %}<a class="see-all-link" href="{% url 'my_items' %}" data-testid="home-steps-all">See all {{ s.total }} {% icon "arrow-right" %}</a>{% endif %}
+    {% if dash.can_open_queue and s.total > s.rows|length %}<a class="see-all-link" href="{% url 'my_items' %}" data-testid="home-steps-all">All {{ s.total }} in My items {% icon "arrow-right" %}</a>{% endif %}
+  {% elif s.total %}{# Never "all caught up" beside a count (owner, 2026-12-02). #}
+    <p data-testid="steps-elsewhere">{{ s.total }} thing{{ s.total|pluralize }} wait{{ s.total|pluralize:"s," }} for you.{% if dash.can_open_queue %} <a href="{% url 'my_items' %}">Open My items</a>{% endif %}</p>
   {% else %}
     <p class="hub-ok" data-testid="caught-up">You're all caught up {% icon "check" %}</p>
   {% endif %}
 </section>
+{% if dash.checklist_in_home %}<form method="post" action="{% url 'getting_started' %}" id="checklist-dismiss" class="inline" hidden>{% csrf_token %}</form>{% endif %}
 {% if h.homes or h.coming or user|can:"calendar.view" %}<div class="hub-grid">
   {% if h.homes %}<section class="card hub-card" id="your-home" aria-labelledby="your-home-h" data-testid="home-balances">
     <h2 id="your-home-h">Your home{{ h.homes|length|pluralize }}</h2>
     {% for x in h.homes %}
       {% if h.homes|length > 1 %}<h3 class="hub-sub">{{ x.lot.label }}</h3>{% endif %}
       <ul class="hub-rows">
-        <li>Balance · <span data-testid="home-balance">{% if x.balance > 0 %}{{ x.balance|cents }} due{% elif x.balance < 0 %}{{ x.balance|cents|cut:"-" }} credit{% else %}$0.00{% endif %}</span></li>
-        {% if x.next %}<li class="hub-row"><span class="grow">{{ x.next_label }} · {{ x.next.amount_cents|cents }} on {{ x.next_when }}{% if x.next.covered_by_credit %} (your credit covers it){% endif %}</span>{% if x.pay_ahead %}<a class="btn secondary small" href="{{ x.pay_ahead }}" data-testid="pay-ahead">Pay ahead</a>{% endif %}</li>{% endif %}
+        <li class="hub-kv"><span>Balance</span><strong{% if x.balance > 0 %} class="due"{% endif %} data-testid="home-balance">{% if x.balance > 0 %}{{ x.balance|cents }} due{% elif x.balance < 0 %}{{ x.balance|cents|cut:"-" }} credit{% else %}$0.00{% endif %}</strong></li>
+        {% if x.pay_now %}<li class="hub-pay"><a class="btn small" href="{{ x.pay_now }}" data-testid="home-pay-now">Pay {{ x.balance|cents }}</a></li>{% endif %}
+        {% if x.next %}<li class="hub-kv"><span class="grow">{{ x.next_label }} · {{ x.next.amount_cents|cents }} on {{ x.next_when }}{% if x.next.covered_by_credit %} (your credit covers it){% endif %}</span>{% if x.pay_ahead %}<a href="{{ x.pay_ahead }}" data-testid="pay-ahead">Pay ahead</a>{% endif %}</li>{% endif %}
         {% if x.requests %}<li>Open requests · {{ x.requests }}{% if x.request_text %} ({{ x.request_text }}){% endif %}</li>{% endif %}
       </ul>
     {% endfor %}
@@ -24,11 +28,12 @@
   </section>{% endif %}
   <section class="card hub-card" id="coming-up" aria-labelledby="coming-up-h" data-testid="home-coming">
     <h2 id="coming-up-h">Coming up</h2>
-    {% if h.coming %}<ul class="hub-rows">{% for r in h.coming %}<li><a href="{{ r.url }}">{{ r.title }}</a> <span class="muted">· {{ r.when }}</span></li>{% endfor %}</ul>
+    {% if h.coming %}<ul class="hub-rows hub-dates">{% for r in h.coming %}<li><span class="date-chip" data-testid="date-chip">{{ r.chip }}</span><span class="grow"><a href="{{ r.url }}">{{ r.name }}</a>{% if r.detail %}<span class="detail">{{ r.detail }}</span>{% endif %}</span></li>{% endfor %}</ul>
     {% else %}<p class="muted">Nothing is scheduled yet.</p>{% endif %}
     {% if user|can:"calendar.view" %}<a class="see-all-link" href="{% url 'calendar' %}">Calendar {% icon "arrow-right" %}</a>{% endif %}
   </section>
 </div>{% endif %}
+{% include "partials/dash_news.html" with news=dash.latest_news_home zone="home" %}
 {% if h.letter %}<section class="card hub-card" id="presidents-letter" data-testid="dash-letter">
   <div class="card-head"><h2>{{ h.letter.title }}</h2><a href="{{ h.letter.url }}" class="small">Read the letter</a></div>
   <p class="small muted">{{ h.letter.signature }} · {{ h.letter.signed_on|short_date }}</p>

@@ -35,6 +35,7 @@ import logging
 import urllib.error
 import urllib.parse
 import urllib.request
+from contextvars import ContextVar
 from dataclasses import dataclass
 
 from django.conf import settings
@@ -95,10 +96,39 @@ def live_portal() -> bool:
     return environment.is_production() and settings.DEPLOYMENT_STAGE == "production"
 
 
+_FOR_USER: ContextVar = ContextVar("verify_for_user", default=None)
+
+
+@contextlib.contextmanager
+def for_user(user):
+    """The login a code is for, so a test system can send it to a tester's
+    own phone (owner 2026-12-02, as D163 does for email and texts)."""
+    token = _FOR_USER.set(user)
+    try:
+        yield
+    finally:
+        _FOR_USER.reset(token)
+
+
+def _is_tester(user) -> bool:
+    if user is None or not getattr(user, "pk", None):
+        return False
+    try:
+        from comms import testmail
+
+        return testmail.active() and user.pk in testmail.tester_user_ids()
+    except Exception:  # a missing Testers table never sends to a real person
+        return False
+
+
 def target(number: str) -> str:
     """Where a code for ``number`` really goes: the number itself on the live
-    portal, else the test phone, else "" (nothing is sent)."""
+    portal; on a test system the number a person on the Testers list typed
+    for their own login (D163); else the test phone, else "" (nothing is
+    sent)."""
     if live_portal():
+        return number
+    if _is_tester(_FOR_USER.get()):
         return number
     return (getattr(settings, "TEST_SMS_NUMBER", "") or "").strip()
 

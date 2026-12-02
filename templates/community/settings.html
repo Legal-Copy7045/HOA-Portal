@@ -3,73 +3,105 @@
 {% block title %}Community settings · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "settings_hub" %}Community settings</nav>
-  <div class="page-head"><div><h1>Community settings</h1><p class="subtitle">Numbers here come from the Declaration, the Bylaws, the Rules and Regulations or a recorded board decision. Each needs a citation. Money is entered in dollars (e.g. 6.00).</p></div></div>
-  <div class="alert info" data-testid="security-level-note">{% icon "lock" %}<span>Security level: <strong>{{ security_level }}</strong>. The approval amounts below follow its preset until the board records its own value. <a href="{% url 'security_level' %}">Security level</a></span></div>
-  <div class="alert info">{% icon "book" %}<span>Each setting shows where it usually comes from, what Pennsylvania law says, and an example. Where the Act supplies a value when your documents are silent, it is used as a <strong>PA law fallback</strong> until you record your own. {{ pa_disclaimer }}</span></div>
+  <div class="page-head"><div><h1>Community settings</h1><p class="subtitle">The numbers your Declaration, Bylaws, Rules and board decisions set. Each recorded value needs a citation.</p></div></div>
+  {% comment %} One info line instead of stacked alerts (owner 2026-12-02): where the
+     presets and the PA law fallbacks come from, each with its link. {% endcomment %}
+  <p class="small settings-context" data-testid="security-level-note">{% icon "lock" %}<span>Security level <strong>{{ security_level }}</strong> sets the approval presets · <a href="{% url 'security_level' %}">Security level</a> · Where your documents are silent, Pennsylvania law fills in · <a href="#pa-law-about">About PA law fallbacks</a></span></p>
 
-  {% if attention %}<div class="alert warning" data-testid="attention-summary">{% icon "alert" %}<div><strong>{{ attention|length }} setting{{ attention|pluralize }} need{{ attention|pluralize:"s," }} attention</strong> (the first such section is open; the others show a count).
-    <details><summary class="small">Show the list</summary><ul class="links">{% for r in attention %}<li><a href="#rule-{{ r.spec.key }}">{{ r.label }}</a></li>{% endfor %}</ul></details></div></div>{% endif %}
-
-  {% comment %} A sticky index of the sections on a computer, a "Jump to section" list on a
-     phone (WT-027); each section folds away, and only the first needing attention
-     starts open. A link to a rule opens its section (app.js). {% endcomment %}
-  <p class="jump-section phone-only"><label for="jump-section">Jump to section</label>
-    <select id="jump-section" data-jump><option value="">(choose a section)</option><option value="#sec-association">Association</option>{% for group, rules in groups.items %}<option value="#sec-{{ forloop.counter }}">{{ group }}{% if group_attention|get_item:group %} (needs attention){% endif %}</option>{% endfor %}<option value="#sec-areas">Common areas</option></select></p>
-  <nav class="page-index desktop-only" aria-label="Sections of this page" data-testid="settings-index">
-    <a href="#sec-association">Association</a>{% for group, rules in groups.items %}<a href="#sec-{{ forloop.counter }}">{{ group }}{% if group_attention|get_item:group %} <span class="badge tone-warning" title="Needs attention">!</span>{% endif %}</a>{% endfor %}<a href="#sec-areas">Common areas</a>
+  {% comment %} The summary bar: what needs doing, each count a filter (links: works
+     without scripts). {% endcomment %}
+  <nav class="filters rule-filters" aria-label="Show settings" data-testid="attention-summary">
+    <a href="?show=attention"{% if show == "attention" %} aria-current="true"{% endif %} class="{% if counts.attention %}needs{% endif %}">{{ counts.attention }} need a value or citation</a>
+    <a href="?show=pa_law"{% if show == "pa_law" %} aria-current="true"{% endif %}>{{ counts.pa_law }} use PA law fallback</a>
+    <a href="?show=preset"{% if show == "preset" %} aria-current="true"{% endif %}>{{ counts.preset }} differ from the security level's preset</a>
+    {% if counts.waiting %}<a href="?show=waiting"{% if show == "waiting" %} aria-current="true"{% endif %} class="needs">{{ counts.waiting }} change{{ counts.waiting|pluralize }} waiting</a>{% endif %}
+    <a href="{% url 'community_settings' %}"{% if not show %} aria-current="true"{% endif %}>All {{ total }}</a>
   </nav>
+  {% if show %}<p class="small muted" data-testid="filter-line">Showing the {{ counts|get_item:show }} setting{{ counts|get_item:show|pluralize }} {{ show_words }}. <a href="{% url 'community_settings' %}">Show all {{ total }}</a></p>{% endif %}
 
-  <details class="card collapsible" id="sec-association"><summary><h2>Association</h2></summary>
+  <div class="settings-layout">
+    <aside class="settings-side">
+      {% comment %} Find a setting: shown and run by app.js; without scripts every rule is listed. {% endcomment %}
+      <div class="rule-search" data-rule-search-box hidden><label for="rule-search" class="small">Find a setting</label>
+        <input type="search" id="rule-search" data-rule-search placeholder="e.g. late fee" autocomplete="off" aria-describedby="rule-search-none">
+        <p class="small muted" id="rule-search-none" data-rule-search-none aria-live="polite"></p></div>
+      {% comment %} A sticky index of the sections on a computer, a "Jump to section" list on a
+         phone (WT-027); each section folds away, and only the first needing attention
+         starts open. A link to a rule opens its section and its edit panel (app.js). {% endcomment %}
+      <p class="jump-section phone-only"><label for="jump-section">Jump to section</label>
+        <select id="jump-section" data-jump><option value="">(choose a section)</option>{% if not show %}<option value="#sec-association">Association</option>{% endif %}{% for group, rules in groups.items %}<option value="#sec-{{ forloop.counter }}">{{ group }}{% if group_attention|get_item:group %} ({{ group_attention|get_item:group }} need attention){% endif %}</option>{% endfor %}{% if not show %}<option value="#sec-areas">Common areas</option>{% endif %}</select></p>
+      <nav class="page-index desktop-only" aria-label="Sections of this page" data-testid="settings-index">
+        {% if not show %}<a href="#sec-association" data-sec="sec-association">Association</a>{% endif %}{% for group, rules in groups.items %}<a href="#sec-{{ forloop.counter }}" data-sec="sec-{{ forloop.counter }}"><span>{{ group }}</span>{% with need=group_attention|get_item:group %}{% if need %}<span class="index-count" title="{{ need }} need attention">{{ need }}</span>{% endif %}{% endwith %}</a>{% endfor %}{% if not show %}<a href="#sec-areas" data-sec="sec-areas">Common areas</a>{% endif %}
+      </nav>
+    </aside>
+
+    <div class="settings-main">
+  {% if not show %}<details class="card collapsible" id="sec-association" data-rule-other><summary><h2>Association</h2></summary>
     {% if can_edit %}<form method="post" action="{% url 'community_profile_save' %}" class="form-grid">{% csrf_token %}{{ profile_form }}<div class="form-actions"><button type="submit">Save</button></div></form>
     {% else %}<dl class="kv"><dt>Legal name</dt><dd>{{ profile_form.legal_name.value }}</dd><dt>Fiscal year starts</dt><dd>Month {{ profile_form.fiscal_year_start_month.value }}</dd></dl>{% endif %}
-  </details>
+  </details>{% endif %}
 
   {% for group, rules in groups.items %}
     {% with need=group_attention|get_item:group %}
-    <details class="card rules collapsible" id="sec-{{ forloop.counter }}"{% if group == first_attention %} open{% endif %}><summary><h2>{{ group }}</h2>{% if need %}<span class="status tone-warning">{{ need }} need{{ need|pluralize:"s," }} attention</span>{% endif %}<span class="small muted">{{ rules|length }} setting{{ rules|pluralize }}</span></summary>
+    <details class="card rules collapsible" id="sec-{{ forloop.counter }}"{% if show or group == first_attention %} open{% endif %}><summary><h2>{{ group }}</h2>{% if need %}<span class="status tone-warning">{{ need }} need{{ need|pluralize:"s," }} attention</span>{% endif %}<span class="small muted">{{ rules|length }} setting{{ rules|pluralize }}</span></summary>
       {% with note=group_notes|get_item:group %}{% if note %}<p class="small muted pa-note">{% icon "book" %} {{ note }}</p>{% endif %}{% endwith %}
-      <ul class="list">{% for r in rules %}<li class="rule{% if r.needs_attention %} attention{% endif %}" id="rule-{{ r.spec.key }}">
-        <div class="grow rule-text"><div class="title">{{ r.label }}{% if r.needs_attention %} <span class="status tone-warning">needs attention</span>{% elif r.origin == "pa_law" %} <span class="status tone-info">PA law fallback</span>{% endif %}{% if r.preset_note %} <span class="status tone-warning" data-testid="preset-differs">{{ r.preset_note }}</span>{% endif %}</div>{% if r.help %}<div class="small muted">{{ r.help }}</div>{% endif %}
-          {% if r.dues %}<div class="small dues-schedule" data-testid="dues-schedule">
-            <p>In effect now: <strong>{% if r.dues.current %}{{ r.dues.current|cents }} a month{% else %}not set{% endif %}</strong>{% if r.dues.citation %} ({{ r.dues.citation }}){% endif %}</p>
-            {% for s in r.dues.scheduled %}<div class="inline-form" data-testid="dues-scheduled">
-              <p>Scheduled: <strong>{{ s.amount_cents|cents }} a month from {{ s.month|date:"F Y" }}</strong>{% if s.citation %} ({{ s.citation }}){% endif %} <span class="muted">· {{ s.source }}</span></p>
-              {% if can_edit %}<details><summary class="small">Cancel this change</summary>
-                <form method="post" action="{% url 'dues_schedule_cancel' s.rate.pk %}" class="inline-form" data-confirm="Cancel {{ s.amount_cents|cents }} a month from {{ s.month|date:'F Y' }}? The amount before it stays in effect.">{% csrf_token %}
-                  <div class="grow"><label class="small" for="why-{{ s.rate.pk }}">Why <span class="required-mark" aria-hidden="true">*</span></label><input id="why-{{ s.rate.pk }}" name="reason" required maxlength="300" placeholder="e.g. Board decision of Dec 10: the budget is being restated"></div>
-                  <button type="submit" class="secondary small">Cancel the change</button>
-                </form></details>{% endif %}
-            </div>{% endfor %}
-          </div>{% endif %}
-          {% if r.guide %}<details class="rule-guide"><summary class="small">Usually set in: {{ r.guide.source }} · PA law and an example</summary>
-            <dl class="kv small"><dt>PA law</dt><dd>{{ r.guide.law }}</dd>
+      <ul class="list rule-list">{% for r in rules %}<li class="rule{% if r.needs_attention %} attention{% endif %}" id="rule-{{ r.spec.key }}" data-search="{{ r.search }}">
+        <div class="rule-row">
+          <div class="rule-main"><div class="title">{{ r.label }}</div>
+            <div class="small rule-now">{% if r.shown %}<strong>{{ r.shown }}</strong>{% else %}<strong class="not-set">Not set</strong>{% endif %}{% if r.cited %} · {{ r.cited }}{% elif r.shown and r.needs_attention %} · <span class="not-set">no citation</span>{% endif %}{% if r.preset_note %} · <span class="preset-differs" data-testid="preset-differs">{{ r.preset_note }}</span>{% endif %}</div></div>
+          <span class="status tone-{{ r.tone }} rule-source">{{ r.source }}</span>
+        </div>
+        {% if r.waiting %}{% with w=r.waiting %}<div class="small rule-waiting" data-testid="rule-waiting">{% icon "clock" %}<span>Change waiting: <strong>{{ w.shown }}</strong> — proposed by {% actor_label w.state.action.proposed_by %}, {{ w.state.action.proposed_at|date:"M j, g:i A" }} · {{ w.state.words }}{% if w.state.effective_at %} ({{ w.state.effective_at|date:"M j, g:i A" }}){% endif %}</span>
+          {% if can_decide_waiting %}<span class="rule-waiting-actions">{% if w.can_agree %}<form method="post" action="{% url 'delayed_action' w.state.action.pk 'agree' %}" class="inline">{% csrf_token %}<button type="submit" class="small">Agree</button></form>{% endif %}<form method="post" action="{% url 'delayed_action' w.state.action.pk 'cancel' %}" class="inline" data-confirm="Cancel this change? Nothing is changed.">{% csrf_token %}<button type="submit" class="small secondary">Cancel it</button></form></span>{% endif %}
+        </div>{% endwith %}{% endif %}
+        <details class="rule-edit" id="edit-{{ r.spec.key }}"><summary class="btn small {% if can_edit and r.needs_attention %}primary{% else %}secondary{% endif %}"><span class="when-closed">{% if not can_edit %}Details{% elif r.needs_attention %}Set{% else %}Edit{% endif %}</span><span class="when-open">Close</span><span class="sr-only"> {{ r.label }}</span></summary>
+          <div class="rule-panel">
+            {% if r.help %}<p class="small">{{ r.help }}</p>{% endif %}
+            {% if r.dues %}<div class="small dues-schedule" data-testid="dues-schedule">
+              <p>In effect now: <strong>{% if r.dues.current %}{{ r.dues.current|cents }} a month{% else %}not set{% endif %}</strong>{% if r.dues.citation %} ({{ r.dues.citation }}){% endif %}</p>
+              {% for s in r.dues.scheduled %}<div class="inline-form" data-testid="dues-scheduled">
+                <p>Scheduled: <strong>{{ s.amount_cents|cents }} a month from {{ s.month|date:"F Y" }}</strong>{% if s.citation %} ({{ s.citation }}){% endif %} <span class="muted">· {{ s.source }}</span></p>
+                {% if can_edit %}<form method="post" action="{% url 'dues_schedule_cancel' s.rate.pk %}" class="inline-form" data-confirm="Cancel {{ s.amount_cents|cents }} a month from {{ s.month|date:'F Y' }}? The amount before it stays in effect.">{% csrf_token %}
+                    <div class="grow"><label class="small" for="why-{{ s.rate.pk }}">Why cancel this change <span class="required-mark" aria-hidden="true">*</span></label><input id="why-{{ s.rate.pk }}" name="reason" required maxlength="300" placeholder="e.g. Board decision of Dec 10: the budget is being restated"></div>
+                    <button type="submit" class="secondary small">Cancel the change</button>
+                  </form>{% endif %}
+              </div>{% endfor %}
+            </div>{% endif %}
+            {% if r.guide %}<dl class="kv small rule-guide"><dt>Usually set in</dt><dd>{{ r.guide.source }}</dd>
+              <dt>PA law</dt><dd>{{ r.guide.law }}</dd>
               <dt>Example</dt><dd>{{ r.guide.example }}</dd>
-              {% if r.guide.fallback %}<dt>Fallback</dt><dd>{{ r.fallback_shown }}{% if r.spec.kind == "days" %} days{% endif %} ({{ r.guide.fallback_citation }}), used until you record a value.</dd>{% endif %}</dl>
-          </details>{% endif %}</div>
-        {% if can_edit %}
-          <form method="post" action="{% url 'community_rule_save' %}" class="rule-form inline-form">{% csrf_token %}
-            <input type="hidden" name="key" value="{{ r.spec.key }}">
-            {% if r.spec.choices and r.spec.multiple %}<fieldset class="grow"><legend class="small">Choose any</legend>{% for c in r.choices %}<label class="choice small"><input type="checkbox" name="value" value="{{ c.key }}"{% if c.on %} checked{% endif %}> {{ c.label }}</label>{% endfor %}</fieldset>
-            {% elif r.spec.choices %}<div><label class="small" for="v-{{ r.spec.key }}">Value</label><select id="v-{{ r.spec.key }}" name="value">{% for c in r.choices %}<option value="{{ c.key }}"{% if c.on %} selected{% endif %}>{{ c.label }}</option>{% endfor %}</select></div>
-            {% elif r.spec.kind == "bool" %}<div><label class="small" for="v-{{ r.spec.key }}">Value</label><select id="v-{{ r.spec.key }}" name="value" data-testid="bool-{{ r.spec.key }}"><option value="true"{% if r.raw == "true" %} selected{% endif %}>{% if r.spec.bool_labels %}{{ r.spec.bool_labels.0 }}{% else %}On{% endif %}</option><option value="false"{% if r.raw != "true" %} selected{% endif %}>{% if r.spec.bool_labels %}{{ r.spec.bool_labels.1 }}{% else %}Off{% endif %}</option></select></div>
-            {% elif r.spec.kind == "cents" %}<div><label class="small" for="v-{{ r.spec.key }}">Amount in dollars</label><input id="v-{{ r.spec.key }}" name="value" value="{{ r.raw }}" size="10" inputmode="decimal" data-money-preview="{{ r.unit }}" aria-describedby="m-{{ r.spec.key }}"> <span class="small parsed-money" id="m-{{ r.spec.key }}" data-money-out aria-live="polite">{% if r.shown %}= {{ r.shown }}{% if r.unit %} {{ r.unit }}{% endif %}{% endif %}</span></div>
-            {% elif r.spec.kind == "date" %}<div><label class="small" for="v-{{ r.spec.key }}">Date</label><input type="date" id="v-{{ r.spec.key }}" name="value" value="{{ r.raw }}"></div>
-            {% elif r.suffix %}<div><label class="small" for="v-{{ r.spec.key }}">Percent</label><span class="input-unit"><input id="v-{{ r.spec.key }}" name="value" value="{{ r.raw }}" size="6" inputmode="decimal"{% if r.example %} placeholder="{{ r.example }}"{% endif %}><span class="unit" aria-hidden="true">%</span></span></div>
-            {% else %}<div><label class="small" for="v-{{ r.spec.key }}">Value <span class="muted">{{ r.shown }}</span></label><input id="v-{{ r.spec.key }}" name="value" value="{{ r.raw }}" size="10"{% if r.example %} placeholder="{{ r.example }}"{% endif %}></div>{% endif %}
-            {% if r.dues %}<div><label class="small" for="s-{{ r.spec.key }}">Starts</label><select id="s-{{ r.spec.key }}" name="starts" data-testid="dues-starts"><option value="next"{% if r.dues.default_next %} selected{% endif %}>{{ r.dues.next_month|date:"F Y" }} (next month)</option><option value="this"{% if not r.dues.default_next %} selected{% endif %}>{{ r.dues.this_month|date:"F Y" }} (this month)</option></select></div>{% endif %}
-            <div class="grow"><label class="small" for="c-{{ r.spec.key }}">Citation</label><input id="c-{{ r.spec.key }}" name="citation" value="{{ r.row.citation|default:'' }}" placeholder="{{ r.citation_example }}"></div>
-            <button type="submit" class="secondary small">Save</button>
-          </form>
-        {% else %}<div class="rule-value"><strong>{{ r.shown|default:"-" }}</strong><div class="small muted">{% if r.origin == "pa_law" %}{{ r.guide.fallback_citation }}{% else %}{{ r.row.citation|default:"No citation" }}{% endif %}</div></div>{% endif %}
+              {% if r.guide.fallback %}<dt>Fallback</dt><dd>{{ r.fallback_shown }}{% if r.spec.kind == "days" %} days{% endif %} ({{ r.guide.fallback_citation }}), used until you record a value.</dd>{% endif %}</dl>{% endif %}
+            {% if can_edit %}
+            <form method="post" action="{% url 'community_rule_save' %}" class="rule-form inline-form">{% csrf_token %}
+              <input type="hidden" name="key" value="{{ r.spec.key }}">
+              {% if r.spec.choices and r.spec.multiple %}<fieldset class="grow"><legend class="small">Choose any</legend>{% for c in r.choices %}<label class="choice small"><input type="checkbox" name="value" value="{{ c.key }}"{% if c.on %} checked{% endif %}> {{ c.label }}</label>{% endfor %}</fieldset>
+              {% elif r.spec.choices %}<div><label class="small" for="v-{{ r.spec.key }}">Value</label><select id="v-{{ r.spec.key }}" name="value">{% for c in r.choices %}<option value="{{ c.key }}"{% if c.on %} selected{% endif %}>{{ c.label }}</option>{% endfor %}</select></div>
+              {% elif r.spec.kind == "bool" %}<div><label class="small" for="v-{{ r.spec.key }}">Value</label><select id="v-{{ r.spec.key }}" name="value" data-testid="bool-{{ r.spec.key }}"><option value="true"{% if r.raw == "true" %} selected{% endif %}>{% if r.spec.bool_labels %}{{ r.spec.bool_labels.0 }}{% else %}On{% endif %}</option><option value="false"{% if r.raw != "true" %} selected{% endif %}>{% if r.spec.bool_labels %}{{ r.spec.bool_labels.1 }}{% else %}Off{% endif %}</option></select></div>
+              {% elif r.spec.kind == "cents" %}<div><label class="small" for="v-{{ r.spec.key }}">Amount in dollars</label><input id="v-{{ r.spec.key }}" name="value" value="{{ r.raw }}" size="10" inputmode="decimal" data-money-preview="{{ r.unit }}" aria-describedby="m-{{ r.spec.key }}"> <span class="small parsed-money" id="m-{{ r.spec.key }}" data-money-out aria-live="polite">{% if r.shown %}= {{ r.shown }}{% if r.unit %} {{ r.unit }}{% endif %}{% endif %}</span></div>
+              {% elif r.spec.kind == "date" %}<div><label class="small" for="v-{{ r.spec.key }}">Date</label><input type="date" id="v-{{ r.spec.key }}" name="value" value="{{ r.raw }}"></div>
+              {% elif r.suffix %}<div><label class="small" for="v-{{ r.spec.key }}">Percent</label><span class="input-unit"><input id="v-{{ r.spec.key }}" name="value" value="{{ r.raw }}" size="6" inputmode="decimal"{% if r.example %} placeholder="{{ r.example }}"{% endif %}><span class="unit" aria-hidden="true">%</span></span></div>
+              {% else %}<div><label class="small" for="v-{{ r.spec.key }}">Value{% if r.spec.kind == "days" %} (days){% endif %}</label><input id="v-{{ r.spec.key }}" name="value" value="{{ r.raw }}" size="10"{% if r.example %} placeholder="{{ r.example }}"{% endif %}></div>{% endif %}
+              {% if r.dues %}<div><label class="small" for="s-{{ r.spec.key }}">Starts</label><select id="s-{{ r.spec.key }}" name="starts" data-testid="dues-starts"><option value="next"{% if r.dues.default_next %} selected{% endif %}>{{ r.dues.next_month|date:"F Y" }} (next month)</option><option value="this"{% if not r.dues.default_next %} selected{% endif %}>{{ r.dues.this_month|date:"F Y" }} (this month)</option></select></div>{% endif %}
+              <div class="grow"><label class="small" for="c-{{ r.spec.key }}">Citation</label><input id="c-{{ r.spec.key }}" name="citation" value="{{ r.row.citation|default:'' }}" placeholder="{{ r.citation_example }}"></div>
+              <button type="submit" class="small">Save</button>
+            </form>
+            {% endif %}
+          </div>
+        </details>
       </li>{% endfor %}</ul>
     </details>
     {% endwith %}
+  {% empty %}<p class="card muted">No settings {{ show_words }}. <a href="{% url 'community_settings' %}">Show all</a></p>
   {% endfor %}
 
-  <details class="card collapsible" id="sec-areas"><summary><h2>Common areas</h2></summary>
+  {% if not show %}<details class="card collapsible" id="sec-areas" data-rule-other><summary><h2>Common areas</h2></summary>
     {% if areas %}<ul class="list">{% for a in areas %}<li><div class="todo-icon">{% icon "map" %}</div><div class="grow"><div class="title">{{ a.name }}</div><div class="small muted">{{ a.get_kind_display }}{% if not a.active %} · inactive{% endif %}</div></div></li>{% endfor %}</ul>
     {% else %}<p class="muted">None recorded.</p>{% endif %}
     {% if booking_rules_on %}<p><a href="{% url 'reservation_settings' %}">{% icon "map" %} Edit the areas and their booking rules</a></p>{% endif %}
     {% if can_edit %}<details class="panel"><summary>Add a common area</summary><div class="panel-body"><form method="post" action="{% url 'common_area_save' %}" class="form-grid">{% csrf_token %}{{ area_form }}<div class="form-actions"><button type="submit">Add</button></div></form></div></details>{% endif %}
-  </details>
+  </details>{% endif %}
+
+      <p class="small muted pa-law-about" id="pa-law-about">{% icon "book" %}<span>A <strong>PA law fallback</strong> is the value the Pennsylvania Uniform Planned Community Act supplies where your documents are silent; it is used until you record your own. {{ pa_disclaimer }}</span></p>
+    </div>
+  </div>
 {% endblock %}

@@ -295,7 +295,10 @@ def confirm(actor, hold_id: int, *, request) -> None:
     policy.require(actor, "new_method.confirm")
     if not fresh_mfa.is_fresh(request):
         raise NewMethodError(
-            "Confirm it's you with your passkey or authenticator app first: nothing was saved."
+            fresh_mfa.refusal(
+                request,
+                "Confirm it's you with your passkey or authenticator app first: nothing was saved.",
+            )
         )
     row = _holds().filter(pk=hold_id).select_related("user").first()
     if row is None:

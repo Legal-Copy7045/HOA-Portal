@@ -51,6 +51,9 @@ class Step:
     # My items already asks for this step (D58 backup method, D44 notices).
     in_my_items: bool = False
     optional: bool = False
+    # Done because the person turned the reminder off (0.60.0), not because
+    # it was done: shown as skipped.
+    skipped: bool = False
 
 
 # --- Marks ---------------------------------------------------------------------------------
@@ -133,6 +136,27 @@ def _strong_methods(user) -> int:
     return passkeys + (1 if Authenticator.Type.TOTP in types else 0)
 
 
+def _signin_step(user) -> Step:
+    """The backup sign-in method step: done with two passkeys or a passkey and
+    an app, or skipped once a homeowner-side login turned the reminder off
+    (0.60.0; accounts.reminders, ignored for board members and staff)."""
+    from accounts import reminders
+
+    strong = _strong_methods(user)
+    skipped = strong == 1 and reminders.dismissed(user, reminders.BACKUP_SIGNIN)
+    return Step(
+        "signin",
+        "Add a backup sign-in method",
+        "A second passkey (on another phone or computer) or an authenticator app, so "
+        "losing one device never locks you out.",
+        reverse("mfa_index"),
+        strong >= 2 or skipped,
+        "Sign-in and security",
+        in_my_items=strong == 1,
+        skipped=skipped,
+    )
+
+
 def _profile(roles):
     from community.models import ContactProfile
     from core.scoping import system_access
@@ -159,19 +183,7 @@ def steps(user, request=None) -> list[Step]:
     K = HelpMark.Kind
     out: list[Step] = []
 
-    strong = _strong_methods(user)
-    out.append(
-        Step(
-            "signin",
-            "Add a backup sign-in method",
-            "A second passkey (on another phone or computer) or an authenticator app, so "
-            "losing one device never locks you out.",
-            reverse("mfa_index"),
-            strong >= 2,
-            "Sign-in and security",
-            in_my_items=strong == 1,
-        )
-    )
+    out.append(_signin_step(user))
     out.append(
         Step(
             "contact",
@@ -420,19 +432,7 @@ def _sysadmin_steps(user, marks, request=None) -> list[Step]:
     from community.models import HelpMark
 
     K = HelpMark.Kind
-    strong = _strong_methods(user)
-    out = [
-        Step(
-            "signin",
-            "Add a backup sign-in method",
-            "A second passkey (on another phone or computer) or an authenticator app, so "
-            "losing one device never locks you out.",
-            reverse("mfa_index"),
-            strong >= 2,
-            "Sign-in and security",
-            in_my_items=strong == 1,
-        )
-    ]
+    out = [_signin_step(user)]
     for key, title, detail, name, perm in (
         (
             "sys_status",

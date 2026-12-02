@@ -33,6 +33,8 @@ class CoreConfig(AppConfig):
             "accounts.PhoneSignIn",
             "mfa.Authenticator",
             "accounts.AuthenticatorHold",
+            # D170: a new board permissions version (remembered with the roles).
+            "core.BoardPermissionMatrix",
         ):
             model = apps.get_model(label)
             post_save.connect(invalidate_roles, sender=model, dispatch_uid=f"roles.save.{label}")

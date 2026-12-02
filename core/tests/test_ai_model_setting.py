@@ -97,7 +97,7 @@ def test_the_model_is_its_own_service_next_to_the_key():
 def test_keys_and_connections_shows_it_with_the_model_in_use(client, admin, gemini):
     _mfa(client, admin)
     page = client.get(reverse("keys_connections")).content.decode()
-    assert 'id="keys-ai_model"' in page and "gemini-flash-lite-latest" in page
+    assert 'id="keys-ai_model"' in page  # status only on the overview (owner 2026-12-02)
     assert page.index('id="keys-ai"') < page.index('id="keys-ai_model"')
     page = client.get(reverse("keys_service", args=["ai_model"])).content.decode()
     assert 'data-testid="ai-model-in-use"' in page and "(the default)" in page

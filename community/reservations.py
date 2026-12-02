@@ -447,10 +447,29 @@ def pending_for_staff(user):
 # --- Email (routine update: honours the weekly digest) -----------------------------
 
 _SUBJECTS = {
-    "received": "We received your booking request",
-    "confirmed": "Your booking is confirmed",
-    "declined": "Your booking request was declined",
-    "cancelled": "Your booking was cancelled",
+    "received": "Booking request received",
+    "confirmed": "Booking confirmed",
+    "declined": "Booking request declined",
+    "cancelled": "Booking cancelled by the board",
+}
+# What happened and what to do, per email (0.60.0).
+_TEXT = {
+    "received": (
+        "We received your booking request. It waits for the board or manager to approve it.",
+        "Nothing to do now: you will get an email when it is approved or declined.",
+    ),
+    "confirmed": (
+        "Your booking is confirmed.",
+        "Nothing to do. Follow the area's rules on the booking's page; you can cancel it there.",
+    ),
+    "declined": (
+        "Your booking request was declined.",
+        "Nothing to do. You can ask for another time on the Reservations page.",
+    ),
+    "cancelled": (
+        "The board or manager cancelled your booking.",
+        "Nothing to do. You can book another time on the Reservations page.",
+    ),
 }
 
 
@@ -462,9 +481,14 @@ def _email(res: Reservation, kind: str) -> None:
         return
     link = settings.PORTAL_BASE_URL + reverse("reservation_detail", args=[res.pk])
     when = timezone.localtime(res.starts_at)
-    subject = f"[{short_name()}] {_SUBJECTS[kind]}"
+    until = timezone.localtime(res.ends_at)
+    slot = f"{when:%a %b %-d, %Y}, {when:%-I:%M %p} to {until:%-I:%M %p}"
+    subject = f"[{short_name()}] {_SUBJECTS[kind]}: {res.area.name}, {when:%a %b %-d}"[:200]
+    happened, todo = _TEXT[kind]
+    note = f"\n\nNote from the board or manager: {res.note}" if res.note else ""
     body = (
-        f"{_SUBJECTS[kind]}: {res.area.name}, {when:%a %b %-d, %Y at %-I:%M %p}.\n\n"
-        f"Sign in to see the details:\n{link}\n\n-- \n{settings.SITE_NAME}"
+        f"{happened}\n\nWhat: {res.area.name}\nWhen: {slot}\nFor: {res.lot.street_address}"
+        f"{note}\n\nWhat to do: {todo}\n\n"
+        f"Your booking (sign-in required):\n{link}\n\n-- \n{settings.SITE_NAME}"
     )
     send_update({email}, subject=subject, body=body, link=link)

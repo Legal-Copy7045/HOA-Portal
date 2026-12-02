@@ -335,8 +335,10 @@ def test_search_and_dashboard_open_the_event_or_meeting_page(client, w):
     assert f'href="{reverse("event_detail", args=[e.pk])}"' in html
     assert f'href="{reverse("meeting_detail", args=[m.pk])}"' in html
     home = page(client, reverse("home"))
-    assert f'class="todo-link" href="{reverse("meeting_detail", args=[m.pk])}"' in home
-    assert f'class="todo-link" href="{reverse("event_detail", args=[e.pk])}"' in home
+    # Coming up (0.60.0 approved dashboard): each date opens its own page.
+    coming = home.split('data-testid="home-coming"')[1].split("</section>")[0]
+    assert f'href="{reverse("meeting_detail", args=[m.pk])}"' in coming
+    assert f'href="{reverse("event_detail", args=[e.pk])}"' in coming
 
 
 # --- Meeting page steps (WT-008, WT-044) -----------------------------------------------------

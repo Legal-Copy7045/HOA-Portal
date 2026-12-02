@@ -96,6 +96,11 @@ OWN_ACCOUNT = {
     # person's own waiting passkeys and apps (BUG-001/002), no id in the URL.
     "mfa_phone_reconfirm",
     "mfa_new_method",
+    # 0.60.0: the signed-in login's own reminders, turned off (homeowner side
+    # only; 403 for board and staff) or back on; the key names a reminder of
+    # a fixed list, never a record (accounts/tests/test_backup_reminder.py).
+    "mfa_reminder_dismiss",
+    "mfa_reminder_restore",
     # Installable app and alerts (Milestone 4): the manifest and service
     # worker hold nothing personal; the rest act on the signed-in login only.
     "pwa_manifest",
@@ -112,6 +117,17 @@ OWN_ACCOUNT = {
     # login's own steps; the key names a step, never a record.
     "getting_started_step",
     "getting_started_go",
+    # The short link printed on mailed letters (/email, owner 2026-12-02): a
+    # redirect only, to the signed-in login's own My profile (no id, no
+    # content); signed out it goes to sign-in first, so D79 holds
+    # (core/tests/test_prefer_email_box.py).
+    "prefer_email",
+    # Mark all resolutions read (0.60.0): the signed-in login's own marks only.
+    "resolutions_read_all",
+    # 0.60: a change kept while the login confirmed it's them, finished once
+    # (core.fresh_resume): only this login's own, in this session; any other
+    # id goes to the dashboard (core/tests/test_fresh_resume.py).
+    "fresh_resume",
 }
 # Text from board-only or other-lot fixtures that must never reach owner A.
 BOARD_ONLY_MARKERS = (
@@ -227,6 +243,14 @@ COMMUNITY_DETAIL = {
     "vendor_review_report": ("POST", "review_b"),
 }
 
+# Read marks on resolutions (0.60.0): a public resolution any member may
+# read, marked read for the signed-in login only (never anyone else's);
+# the daily summary's link marks it and opens Resolutions and policies.
+OWN_READ_MARKS = {
+    "resolution_read": ("POST", "resolution"),
+    "resolution_open": ("GET", "resolution"),
+}
+
 # Board and committees (streamlining, owner decision 2026-11-26): every
 # resident sees board members' names and offices and each committee's name
 # and members by design; topics, tasks, files and contact details never.
@@ -310,6 +334,9 @@ PROTECTED = {
     "approvals": ("GET", None),
     "people": ("GET", None),
     "person_detail": ("GET", "person"),
+    # Change name (owner, 2026-12-02): the board's page, and My home's for B's owner.
+    "person_name_change": ("GET", "person"),
+    "owner_name_change": ("GET", "ownership"),
     "person_add_ownership": ("POST", "person"),
     "person_add_seat": ("POST", "person"),
     "person_add_office": ("POST", "person"),
@@ -408,6 +435,8 @@ PROTECTED = {
     "timeline_invoice": ("GET", "invoice"),
     "timeline_election": ("GET", "election"),
     "person_email_bounce_clear": ("POST", "person"),
+    # Owner 2026-12-02: the board records a person's mailing address for post.
+    "person_mailing_address": ("POST", "person"),
     "bounce_paper_done": ("POST", "lot"),
     # D140: another resident's review cannot be changed or withdrawn; the board's
     # pages (moderation, deciding, merging, trades, details) are not for owners.
@@ -446,6 +475,8 @@ PROTECTED = {
     "community_profile_save": ("POST", None),
     "common_area_save": ("POST", None),
     "announcement_detail": ("GET", "board_announcement"),
+    # Hide from my dashboard (owner, 2026-12-02): out of audience is 404.
+    "announcement_dashboard": ("POST", "board_announcement"),
     "event_cancel": ("POST", "event"),
     "tasks": ("GET", None),
     "task_close": ("POST", "task"),
@@ -527,6 +558,8 @@ PROTECTED = {
     # Collection policy timeline and returned checks (0.55.0): staff pages;
     # owners are refused before any lookup.
     "collection_step": ("POST", "lot"),
+    # Owner 2026-12-02: a former owner's dormant account (board, collections.manage).
+    "former_owner_step": ("POST", "account_b"),
     # Go-live (D169): board only; owners are refused before any lookup.
     "collection_carry_over": ("POST", "lot"),
     "opening_statements": ("GET", None),
@@ -763,6 +796,8 @@ PROTECTED = {
     "delayed_action": ("POST", None),
     "setup_mode": ("POST", None),
     "setup_mode_reenter": ("POST", None),
+    # Board permissions (D170): the board's alone (core/tests/test_board_matrix.py).
+    "board_permissions": ("POST", None),
     # Testers (D163): test systems only (404 elsewhere), sysadmins with
     # a fresh second factor (comms/tests/test_testmail.py).
     "testers": ("POST", None),
@@ -871,6 +906,7 @@ def test_every_named_url_is_classified():
         | set(VOTING_REDIRECTS)
         | set(PROTECTED)
         | set(COMMUNITY_DETAIL)
+        | set(OWN_READ_MARKS)
         | NAMES_AND_OFFICES
         and not name.startswith(OWN_ACCOUNT_PREFIXES)
     }
@@ -1110,6 +1146,14 @@ def build_world():
             annual, lot=lot_b, holder=Person.objects.unscoped("t").get(user=board), actor=owner_b
         )
         election = gov_elections.create_election(title="Board election", seats=1, actor=board)
+        # Read marks (0.60.0): a public resolution everyone may read.
+        resolution = gov.record_resolution(
+            kind="policy",
+            title="Pool hours",
+            text="Open 9 to 9.",
+            adopted_on=timezone.localdate(),
+            actor=board,
+        )
         consent = gov_elections.propose_consent(
             title="Board only: legal matter consent", text="x", actor=board
         )
@@ -1405,6 +1449,7 @@ def build_world():
         "proxy_b": proxy_b.pk,
         "election": election.pk,
         "consent": consent.pk,
+        "resolution": resolution.pk,
         "signoff_b": signoff_b.pk,
         "seat_proposal": seat_proposal.pk,
         "contract": contract.pk,
@@ -1791,6 +1836,7 @@ def test_owner_sees_own_lot_detail(client, world):
                 "backup_now",
                 "invitations",
                 "approvals",
+                "board_permissions",
             ],
         ),
         (
@@ -1803,7 +1849,14 @@ def test_owner_sees_own_lot_detail(client, world):
                 "keys_connections",
                 "system_repair",
             ],
-            ["lot_list", "board_home", "people", "sysadmin_activity", "my_lot"],
+            [
+                "lot_list",
+                "board_home",
+                "people",
+                "sysadmin_activity",
+                "my_lot",
+                "board_permissions",
+            ],
         ),
         (
             "arc",
@@ -1824,6 +1877,7 @@ def test_owner_sees_own_lot_detail(client, world):
                 "dr_test",
                 "backup_now",
                 "my_lot",
+                "board_permissions",
             ],
         ),
     ],
@@ -1855,6 +1909,7 @@ def test_board_pages_load(client, world):
         "sysadmin_activity",
         "server_tasks",
         "backup_schedule",
+        "board_permissions",
     ):
         assert client.get(reverse(name)).status_code == 200, name
     for key, name in (("person", "person_detail"), ("lot", "lot_detail")):
@@ -1915,7 +1970,9 @@ def test_old_voting_lists_redirect_signed_in_members_only(client, world, name):
         assert secret not in page.content
 
 
-@pytest.mark.parametrize("name", sorted(MEMBER_PAGES | {"my_profile", "export_my_data"}))
+@pytest.mark.parametrize(
+    "name", sorted(MEMBER_PAGES | {"my_profile", "export_my_data", "prefer_email"})
+)
 def test_member_pages_require_sign_in(client, world, name):
     response = client.get(reverse(name))
     assert response.status_code == 302
@@ -2013,3 +2070,21 @@ def test_home_suggest_gives_addresses_and_owner_names_only(client, world):
     assert b"@" not in response.content and b"$" not in response.content
     for secret in BOARD_ONLY_MARKERS:
         assert secret not in response.content
+
+
+@pytest.mark.parametrize("name", sorted(OWN_READ_MARKS))
+def test_read_marks_need_sign_in_and_mark_only_the_logins_own(client, world, name):
+    from governance.models import ResolutionRead
+
+    method, key = OWN_READ_MARKS[name]
+    url = _url(name, key, world["targets"])
+    send = client.get if method == "GET" else client.post
+    response = send(url)
+    assert response.status_code == 302
+    assert response["Location"].startswith(reverse("account_login"))
+    client.force_login(world["owner_a"])
+    response = send(url, {"user": world["owner_b"].pk})
+    assert response.status_code == 302
+    assert response["Location"].startswith(reverse("resolutions"))
+    marks = ResolutionRead.objects.filter(resolution_id=world["targets"][key])
+    assert list(marks.values_list("user_id", flat=True)) == [world["owner_a"].pk]

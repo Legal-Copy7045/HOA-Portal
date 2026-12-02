@@ -107,6 +107,20 @@ class WindowForm(forms.Form):
         }
 
 
+class NominationsCloseForm(forms.Form):
+    """Move the nominations closing time later (0.60.0)."""
+
+    nominations_close_at = forms.DateTimeField(
+        label="Nominations now close on",
+        widget=_when_widget(),
+        help_text="Later than now set. Nominees are emailed the new time.",
+    )
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("auto_id", "nominations_%s")
+        super().__init__(*args, **kwargs)
+
+
 class ExtendForm(forms.Form):
     closes_at = forms.DateTimeField(
         label="New closing time",
@@ -186,6 +200,11 @@ class ElectionForm(forms.Form):
         max_length=200,
         required=False,
         help_text="The section of the Bylaws or Declaration, for example Bylaws §3.2.",
+    )
+    nominations_close_at = forms.DateTimeField(
+        label="Nominations close on",
+        widget=_when_widget(),
+        help_text="Voting can be opened only after this. It can be moved later, never earlier.",
     )
 
     def __init__(self, *args, user, **kwargs):

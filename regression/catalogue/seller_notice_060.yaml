@@ -1,0 +1,37 @@
+# Telling the previous owners in Transfer to new owner (owner 2026-12-02, D167 addendum). `match` runs over "<stage>:<check>". IDs are assigned by the integrator.
+- feature: "The review offers each leaving owner Email (only with an email; ticked by default then) and Post (ticked by default without an email or email-notice consent, D44), either or both; neither needs an explicit Don't tell <name>; the master Tell the previous owners box still tells nobody when unticked"
+  since: "0.60"
+  docs: docs/claude/comms.md
+  match: ["^unit:community/tests/test_transfer_flow\\.py::test_(the_review_offers_email_and_post|both_email_and_post|email_only|post_only|neither_needs_dont_tell|unticking_tell)"]
+- feature: "Post needs a forwarding mailing address that reads as a US address and is not the sold home (BUG-001); the choices come back as ticked when Confirm is refused"
+  since: "0.60"
+  docs: docs/claude/comms.md
+  match: ["^unit:community/tests/test_transfer_flow\\.py::test_(post_needs_a_valid_forwarding_address|a_forwarding_address_that_is_not_a_us_address|the_review_prefills)"]
+- feature: "The settlement statement is always included: attached to the email, and printed after the posted letter as the following pages of the same mailing (one envelope) on both the print-yourself and the service paths; the window address on the letter's first page only; letter and statement in house style"
+  since: "0.60"
+  docs: docs/claude/comms.md
+  match: ["^unit:community/tests/test_transfer_flow\\.py::test_(without_a_service_the_letter_and_statement|with_a_live_service|both_email_and_post|the_settlement_statement_is_attached)"]
+- feature: "With a print-and-mail service set up and ready (Paper mail's own checks; a live key is refused on the test system), Confirm sends the posted letter through it as a First-Class letter, recorded like any service send (mailing record, estimate invoice, tracking); a text-only service (DocuPost) or none: prepared in Paper mail to print; the finish page says which"
+  since: "0.60"
+  docs: docs/claude/comms.md
+  match: ["^unit:community/tests/test_transfer_flow\\.py::test_(with_a_live_service|with_a_test_key|the_test_system_never_mails_live|a_text_only_service|without_a_service)"]
+- feature: "A service failure never undoes the recorded transfer: the mailing stays in Paper mail, not sent, the finish page says so and My items shows Send the letter to <home>'s previous owners until it is sent (never on one's own home); audit ids only"
+  since: "0.60"
+  docs: docs/claude/comms.md
+  match: ["^unit:community/tests/test_transfer_flow\\.py::test_(a_service_failure_keeps_the_transfer|the_choices_audit_has_ids_only)"]
+- feature: "The forwarding address is kept as the former owner's mailing address for post (change history keeps an earlier one, the finish page says which is on file, audited by ids); later post about their old account (the refund check) goes there; a former owner with no address of their own has none, never the sold home; the buyers' letters still go to the home; the board changes it on the person page, nobody else"
+  since: "0.60"
+  docs: docs/claude/comms.md
+  match: ["^unit:community/tests/test_transfer_flow\\.py::test_(the_forwarding_address_is_kept|an_earlier_address_stays|a_former_owner_is_never_posted|only_the_board_changes)", "^unit:core/tests/test_url_matrix\\.py::test_(owner_a_cannot_reach_owner_b_data|anonymous_visitors_are_sent_to_sign_in)\\[person_mailing_address"]
+- feature: "Former owners still owing on a dormant account: the monthly statement by email (with notice consent, once a month) or on paper to their kept mailing address in one click; no address: My items asks for one; never the sold home; the buyers get and see nothing"
+  since: "0.60"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_former_owners\\.py::test_(the_dormant_account_is_listed|the_monthly_statement_is_emailed|without_consent_the_paper_statement|no_address_and_no_email|the_buyer_gets_and_sees_nothing|a_paid_off_dormant_account)", "^unit:core/tests/test_url_matrix\\.py::test_(owner_a_cannot_reach_owner_b_data|anonymous_visitors_are_sent_to_sign_in)\\[former_owner_step"]
+- feature: "Former owners' delinquency notices on the collection policy's schedule (first, second, final; the notice period between letters), one click each: a letter to the kept address with the account statement as its following pages and an email copy with notice consent; listed on Collections marked former owner; never one's own matter"
+  since: "0.60"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_former_owners\\.py::test_(the_notices_follow_the_policy|a_notice_copy_is_emailed|own_matters_are_refused)"]
+- feature: "A mailing address changed by someone else (the board on the person page after a fresh passkey or app check, or the transfer keeping a forwarding address) tells the person at every email on file, naming who and never the address; with no email one letter to the old address unless it is a home they left, else the new one; audit ids only"
+  since: "0.60"
+  docs: docs/claude/security.md
+  match: ["^unit:community/tests/test_transfer_flow\\.py::test_(a_board_change_of_a_mailing_address_needs_a_fresh_check|the_transfer_tells_them_their_address|without_an_email_one_letter|a_former_owner_is_never_posted)"]

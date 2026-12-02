@@ -5,6 +5,11 @@
 {% block head_title %}Sign in{% endblock head_title %}
 {% block content %}
   <h1>Sign in</h1>
+  {% url 'prefer_email' as prefer_email_url %}
+  {% if prefer_email_url and request.GET.next == prefer_email_url %}
+    {# Arrived by the short link on a mailed letter (owner 2026-12-02). #}
+    <div class="alert info" role="note" data-testid="prefer-email-signin">{% icon "mail" %}<span>Sign in to choose how we contact you. <strong>No login yet?</strong> The invitation letter we mailed you has a personal sign-up code: <a href="{% url 'invite_code' %}">sign up with your code</a>, then choose email. No code? Ask the board for an invitation.</span></div>
+  {% endif %}
   {% if PASSKEY_LOGIN_ENABLED %}
     <button type="submit" form="mfa_login" id="passkey_login" class="block">{% icon "key" %} Sign in with a passkey</button>
     <p class="small muted center">Uses your phone's or computer's fingerprint, face or screen lock.</p>

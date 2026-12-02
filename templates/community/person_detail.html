@@ -3,8 +3,8 @@
 {% block title %}{{ person.display_name }} · {{ SHORT_NAME }}{% endblock %}
 {% block content %}
   <div class="crumbs"><a href="{% url 'people' %}">People</a> / {{ person.display_name }}</div>
-  <div class="page-head"><div><h1>{{ person.display_name }}</h1><div class="meta"><span>{% icon "mail" %}{{ person.email|default:"No email on file" }}</span>
-    {% if person.user_id %}{% if has_mfa %}<span class="status tone-success">MFA enrolled</span>{% else %}<span class="status tone-warning">MFA not enrolled</span>{% endif %}{% else %}<span class="status tone-neutral">No login yet</span>{% endif %}</div></div>{% if can_view_as %}<div class="actions"><form method="post" action="{% url 'person_preview_start' person.pk %}">{% csrf_token %}<button type="submit" class="secondary" data-testid="view-as-person">{% icon "eye" %} View as this person</button></form></div>{% endif %}</div>
+  <div class="page-head"><div><h1>{{ person.display_name }}</h1>{% if person.legal_name %}<p class="subtitle" data-testid="legal-name">Legal name: {{ person.legal_name }}</p>{% endif %}<div class="meta"><span>{% icon "mail" %}{{ person.email|default:"No email on file" }}</span>
+    {% if person.user_id %}{% if has_mfa %}<span class="status tone-success">MFA enrolled</span>{% else %}<span class="status tone-warning">MFA not enrolled</span>{% endif %}{% else %}<span class="status tone-neutral">No login yet</span>{% endif %}</div></div><div class="actions"><a class="btn secondary" href="{% url 'person_name_change' person.pk %}" data-testid="person-change-name">Change name</a></div>{% if can_view_as %}<div class="actions"><form method="post" action="{% url 'person_preview_start' person.pk %}">{% csrf_token %}<button type="submit" class="secondary" data-testid="view-as-person">{% icon "eye" %} View as this person</button></form></div>{% endif %}</div>
   <section class="card" id="person-homes" data-testid="person-homes"><h2>Homes and roles</h2>
     <div class="small"><strong>Homes:</strong> {% include "partials/person_homes.html" %}</div>
     <p class="small"><strong>Roles:</strong> {% include "partials/person_roles.html" %}</p>
@@ -47,6 +47,9 @@
         <p class="small"><strong>Official notices:</strong> {% if contact.answered %}{% if contact.consent %}by email{% else %}by post{% endif %} (chosen {{ contact.profile.consent_changed_at|date:"M j, Y" }}{% if contact.profile.notice_consent_version %}, wording {{ contact.profile.notice_consent_version }}{% endif %}){% else %}not answered (post until they choose){% endif %}</p>
         <p class="small"><strong>Mailing address for post:</strong><br>{% if contact.address %}{{ contact.address|linebreaksbr }}{% else %}<span class="muted">None on file</span>{% endif %}
           {% if contact.source == "home" %}<br><span class="muted">(the home's address)</span>{% elif contact.source == "old" %}<br><span class="badge tone-warning">Address on file (please check)</span>{% endif %}</p>
+        {% if not is_me %}<details class="panel" data-testid="person-mailing"><summary>Change mailing address</summary><div class="panel-body">
+          <p class="muted small">Where post to them goes: for a former owner, where they get mail now (never the home they sold). The earlier address stays in their record's history.</p>
+          <form method="post" action="{% url 'person_mailing_address' person.pk %}" class="form-grid">{% csrf_token %}{{ mailing_form }}<div class="form-actions"><button type="submit" class="secondary small">Save address</button></div></form></div></details>{% endif %}
         {% if contact.emails %}<p class="small"><strong>Other emails:</strong></p><ul class="small">{% for m in contact.emails %}<li>{{ m.value }}{% if m.label %} ({{ m.label }}){% endif %}{% if m.notices %} <span class="badge tone-success">notices</span>{% endif %}</li>{% endfor %}</ul>{% endif %}
         {% if contact.phones %}<p class="small"><strong>Phones:</strong></p><ul class="small">{% for m in contact.phones %}<li>{{ m.value|phone }} <span class="muted">{{ m.get_phone_type_display|default:"Phone" }}</span></li>{% endfor %}</ul>{% endif %}
       </section>

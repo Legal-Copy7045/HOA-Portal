@@ -95,7 +95,7 @@ def _board_items():
 def test_board_mode_reads_next_steps_this_week_money_in_that_order(client, board, monkeypatch):
     _items(monkeypatch, _board_items())
     html = _page(client, board, mode="board")
-    order = [html.index(f'data-testid="{t}"') for t in ("next-steps", "this-week", "money-glance")]
+    order = [html.index(f'data-testid="{t}"') for t in ("next-steps", "money-glance", "this-week")]
     assert order == sorted(order)
     assert re.search(r"<h1><span class=\"hello-wide\">Good (morning|afternoon|evening), ", html)
     steps = _card(html, "next-steps")
@@ -106,11 +106,13 @@ def test_board_mode_reads_next_steps_this_week_money_in_that_order(client, board
     assert "Overdue 2 days" in steps and "Due tomorrow" in steps
     assert 'href="/finance/invoices/60/" aria-label="Approve: Approve invoice GL-60"' in steps
     assert ">Reply</a>" in steps and ">Sign</a>" in steps
-    # See all N opens My items; N is the board side's count (6), not the home item.
-    assert 'data-testid="next-steps-all"' in steps and "See all 6" in steps
+    # "All N in My items" opens My items; N is the board side's count (6), not the home item.
+    assert 'data-testid="next-steps-all"' in steps and "All 6 in My items" in steps
+    # One solid button: the most urgent step's (the approved dashboard, 2026-12-02).
+    assert steps.count("data-primary") == 1
     assert _count(html, "next-steps-count") == 6
     # The rest is under a closed More, never above the hub.
-    assert html.index('data-testid="money-glance"') < html.index('data-testid="more-board"')
+    assert html.index('data-testid="this-week"') < html.index('data-testid="more-board"')
     more_tag = html.split('data-testid="more-board"')[0].rsplit("<details", 1)[1]
     assert " open" not in more_tag
     assert "Home thing" not in steps
@@ -255,7 +257,7 @@ def test_homeowner_hub_says_hello_with_the_home_and_what_to_do(client, owner, mo
     order = [html.index(f'data-testid="{t}"') for t in ("what-you-need", "home-balances")]
     assert order == sorted(order) and 'data-testid="home-coming"' in html
     home = _card(html, "home-balances")
-    assert "Balance · " in home and reverse("my_lot") in home
+    assert "<span>Balance</span>" in home and reverse("my_lot") in home
     # Owners never get the board's parts.
     assert 'data-testid="next-steps"' not in html and 'data-testid="money-glance"' not in html
 

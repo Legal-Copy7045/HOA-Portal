@@ -372,7 +372,13 @@ def record_offer(
 def approve_offer(offer: SettlementOffer, *, actor, request=None) -> str:
     """One board member's approval to accept the settlement. When it has the
     approvals it needs, the claim is approved and the amount is expected."""
-    require(actor, "insurance.decide")
+    require(
+        actor,
+        "insurance.decide",
+        matter=offer.claim,
+        second=offer.approvals.exclude(approver=actor).exists(),
+        request=request,
+    )
     claim = offer.claim
     with transaction.atomic():
         claim = InsuranceClaim.objects.select_for_update().get(pk=claim.pk)

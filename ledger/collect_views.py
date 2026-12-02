@@ -54,6 +54,53 @@ def collection_step(request, pk):
 
 
 @login_required
+@require_POST
+def former_owner_step(request, pk):
+    """A former owner's dormant account (owner 2026-12-02): this month's
+    paper statement or the next notice, in one click."""
+    from community.models import Account
+    from ledger import former_owners
+
+    _finance(request)
+    policy.require(request.user, "collections.manage")
+    account = get_object_or_404(
+        Account.objects.for_user(request.user).select_related("lot"),
+        pk=pk,
+        closed_on__isnull=False,
+    )
+    step = request.POST.get("step", "")
+    try:
+        result = former_owners.take_step(account, step, actor=request.user, request=request)
+    except former_owners.FormerOwnerError as exc:
+        messages.error(request, str(exc))
+        return redirect("collections")
+    words = []
+    if result.emailed:
+        words.append(f"Emailed to {result.emailed} address(es).")
+    if result.mailing_id:
+        words.append(
+            {
+                "service": "The letter was sent through the print-and-mail service.",
+                "service_queued": "The letter is queued at the print-and-mail service.",
+                "service_test": "The print-and-mail service is in test mode: nothing is mailed.",
+                "service_failed": "The print-and-mail service could not send the letter ("
+                + (result.service.get("problem") or "no reason given")
+                + "): it waits in Paper mail.",
+            }.get(result.outcome, "The letter waits in Paper mail: print and mail it.")
+        )
+    if result.not_reached:
+        words.append(
+            "No mailing address for "
+            + ", ".join(p.display_name for p in result.not_reached)
+            + ": add it on their person page."
+        )
+    messages.success(request, " ".join(words) or "Done.")
+    if result.mailing_id:
+        return redirect("paper_mail_detail", pk=result.mailing_id)
+    return redirect("collections")
+
+
+@login_required
 def collection_referral_packet(request, pk):
     """The packet for counsel: the copy kept at referral, else as of today."""
     _finance(request)

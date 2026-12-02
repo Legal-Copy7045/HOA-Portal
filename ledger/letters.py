@@ -224,7 +224,10 @@ def _no_check_how_to_pay(profile) -> str:
     from payments.services import online_payments_enabled
 
     if online_payments_enabled():
-        return "**Pay online:** sign in to the owner portal and open My account."
+        return (
+            f"**Pay online:** sign in to the owner portal at {pdf.portal_address()} and open "
+            "My account."
+        )
     contact = (profile.letter_contact or "").strip()
     return (
         f"Please contact {pdf.plain(contact)} to arrange payment."
@@ -240,6 +243,7 @@ def statement_paragraphs(
     as_of=None,
     recipient: tuple[str, str] | None = None,
     opening: list | None = None,
+    mailed: bool = False,
 ) -> tuple[list, int]:
     """The statement page of the current owners' account (D33-acctfix-1: a
     former owner's entries and credit are never on it); returns (paragraphs,
@@ -491,6 +495,11 @@ def statement_paragraphs(
             )
         )
 
+    if mailed:
+        # A statement printed to mail: "Prefer to get these by email?"
+        # (owner 2026-12-02). Never on the emailed one.
+        paras += pdf.prefer_email_box("statement")
+
     # 5. Account activity.
     activity = [
         ("subheading", "Account activity"),
@@ -637,8 +646,9 @@ def _values(lot: Lot, past_due_cents: int) -> dict[str, str]:
     }
 
 
-def statement_pdf(lot: Lot, *, since=None) -> bytes:
-    paras, _balance = statement_paragraphs(lot, since=since)
+def statement_pdf(lot: Lot, *, since=None, mailed: bool = False) -> bytes:
+    """``mailed``: printed to go by post (the prefer-email box)."""
+    paras, _balance = statement_paragraphs(lot, since=since, mailed=mailed)
     return pdf.render(
         paras,
         title=f"Account statement {lot.legal_label}",
@@ -709,7 +719,17 @@ def period_totals(statement) -> list[tuple[str, int]]:
 _TOTAL = "{:<56}{:>16}"
 
 
-def period_statement_pdf(
+def period_statement_pdf(**kwargs) -> bytes:
+    """An account statement for a period as a PDF (``period_statement_paragraphs``)."""
+    lot = kwargs["lot"]
+    return pdf.render(
+        period_statement_paragraphs(**kwargs),
+        title=f"Account statement {lot.legal_label}",
+        margin=STATEMENT_MARGIN,
+    )
+
+
+def period_statement_paragraphs(
     *,
     name: str,
     lot: Lot,
@@ -719,7 +739,8 @@ def period_statement_pdf(
     statement,
     totals: bool = False,
     note: str = "",
-):
+    heading: str = "",
+) -> list:
     """An account statement for a period: the balance brought forward, the
     period's entries with a running balance, the balance at its end and whom
     to ask. With ``totals`` (owner statements for a chosen period or year,
@@ -728,7 +749,7 @@ def period_statement_pdf(
     limited to the reader's own account and period."""
     profile = CommunityProfile.get()
     paras: list = [*_statement_letterhead(profile), ("gap", "")]
-    paras += [("title", f"Account statement for {_short(start)} to {_short(end)}")]
+    paras += [("title", heading or f"Account statement for {_short(start)} to {_short(end)}")]
     if name:
         paras.append(("normal", f"**{pdf.plain(name)}**"))
     paras += [
@@ -819,11 +840,7 @@ def period_statement_pdf(
                 + pdf.plain(", ".join(line.strip() for line in ask["remit_lines"])),
             )
         )
-    return pdf.render(
-        paras,
-        title=f"Account statement {lot.legal_label}",
-        margin=STATEMENT_MARGIN,
-    )
+    return paras
 
 
 def notice_pdf(lot: Lot, kind: str) -> bytes:
@@ -847,6 +864,8 @@ def notice_pdf(lot: Lot, kind: str) -> bytes:
         list((profile.letter_signature or "").splitlines())
         or [profile.legal_name, "Board of Directors"]
     )
+    # Mailed first-class whatever the owner chose (D153): no box.
+    letter += pdf.prefer_email_box("delinquency_notice")
     return pdf.render(
         [*letter, ("pagebreak", ""), *statement],
         title=f"{tpl.get_kind_display()} {lot.legal_label}",
@@ -911,12 +930,14 @@ def payment_plan_pdf(plan) -> bytes:
     letter += [
         (
             "para",
-            "You can also record your agreement on My account in the owners' portal. If you "
+            "You can also record your agreement on My account in the owner portal at "
+            f"{pdf.portal_address()}. If you "
             "have questions, please contact us.",
         ),
     ]
     signature = list((profile.letter_signature or "").splitlines())
     letter += pdf.letter_closing(signature or [profile.legal_name, "Board of Directors"])
+    letter += pdf.prefer_email_box("payment_plan")  # to sign and return: no box
     letter += [
         ("gap", ""),
         ("gap", ""),

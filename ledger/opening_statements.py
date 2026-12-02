@@ -89,7 +89,8 @@ def intro_paragraphs(lot, day: datetime.date) -> list:
         ("gap", ""),
         (
             "normal",
-            "Welcome to the association's owner portal. Your account here starts from "
+            f"Welcome to the association's owner portal at {pdf.portal_address()}. "
+            "Your account here starts from "
             f"**{_long(day)}**: this first statement shows what was carried over from the "
             "previous records.",
         ),

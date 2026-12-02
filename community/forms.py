@@ -39,13 +39,46 @@ def _people(user):
     return Person.objects.for_user(user).order_by("display_name")
 
 
+class _PersonLabels:
+    """Pickers show people by name and current home(s), never "Person #12"
+    (a person's own __str__ stays an id so names never reach logs)."""
+
+    _homes: dict | None = None
+
+    def label_from_instance(self, obj):
+        if self._homes is None:
+            homes: dict[int, list[str]] = {}
+            people = self.queryset.values("pk")
+            for o in (
+                # Only the homes of the people this picker already lists
+                # (its queryset is scoped to the viewer).
+                Ownership.objects.unscoped("person picker labels")
+                .active()
+                .filter(person__in=people)
+                .select_related("lot")
+                .order_by("lot__street_address", "lot__number")
+            ):
+                homes.setdefault(o.person_id, []).append(o.lot.label)
+            self._homes = homes
+        where = self._homes.get(obj.pk)
+        return f"{obj.display_name} ({', '.join(where)})" if where else obj.display_name
+
+
+class PersonChoiceField(_PersonLabels, forms.ModelChoiceField):
+    pass
+
+
+class PeopleChoiceField(_PersonLabels, forms.ModelMultipleChoiceField):
+    pass
+
+
 class PersonForm(forms.Form):
     display_name = forms.CharField(label="Name", max_length=150)
     email = forms.EmailField(label="Email (for the invitation)", required=False)
 
 
 class OwnershipForm(forms.Form):
-    person = forms.ModelChoiceField(queryset=Person.objects.none())
+    person = PersonChoiceField(queryset=Person.objects.none())
     ownership_type = forms.ChoiceField(choices=OwnershipType.choices)
     start_date = forms.DateField(widget=DateInput, initial=today)
 
@@ -73,7 +106,7 @@ class EndDateForm(forms.Form):
 
 
 class TransferForm(forms.Form):
-    new_owners = forms.ModelMultipleChoiceField(queryset=Person.objects.none())
+    new_owners = PeopleChoiceField(queryset=Person.objects.none())
     transfer_date = forms.DateField(widget=DateInput, initial=today)
     ownership_type = forms.ChoiceField(
         choices=[("", "Automatic (sole or joint)"), *OwnershipType.choices], required=False
@@ -407,7 +440,7 @@ class TransferSaleForm(TransferForm):
 class TransferPickForm(forms.Form):
     """Step 2: someone already in the portal."""
 
-    person = forms.ModelChoiceField(
+    person = PersonChoiceField(
         label="Someone already in the portal", queryset=Person.objects.none()
     )
 

@@ -9,8 +9,9 @@ subject. On top of that:
 * staff with the subject's view permission also read internal messages, and
   post with its manage permission;
 * an ARC reviewer who is recused is treated as owner side (no deliberations);
-* emails carry only a link, never the message (CLAUDE.md: no personal data in
-  mail beyond what is needed).
+* emails never carry the message (CLAUDE.md: no personal data in mail beyond
+  what is needed): they name the item, what happened, its status, what to do
+  and the link (0.60.0, docs/emails.md).
 """
 
 from __future__ import annotations
@@ -218,25 +219,144 @@ def post(kind: str, obj, *, body: str, internal: bool = False, actor, request=No
     return message
 
 
-# --- Notifications (link only) ----------------------------------------------------------
+# --- Notifications (never the message text) --------------------------------------------------
 
 
 def _link(kind: str, obj) -> str:
     return settings.PORTAL_BASE_URL + reverse(DETAIL_URLS[kind], args=[obj.pk])
 
 
-def _send(kind: str, obj, emails: set[str], board: bool = False) -> None:
-    """``board``: to the staff who work on it ("[Board] Update on request
-    #12", D64); otherwise to the owner side ("Update on your request #12")."""
+# What each email says happened, by side (0.60.0: every email names the item,
+# what happened, its status, what to do and the link; never a message's text).
+# event: (subject words, what happened, what to do). {name} is the item.
+OWNER_EVENTS = {
+    "message": (
+        "new message",
+        "There is a new message for you on {name}.",
+        "Read it on the page and reply there if you need to.",
+    ),
+    "ask_owner": (
+        "more information needed",
+        "The board or manager needs more information from you about {name}.",
+        "Answer on the request's page.",
+    ),
+    "resolved": (
+        "marked resolved",
+        "The board or manager marked {name} resolved.",
+        "Nothing to do. If it is not resolved, reopen it on the request's page.",
+    ),
+    "permit_returned": (
+        "township permit returned",
+        "The architectural committee returned the township permit you sent for {name}: it "
+        "does not match the approved plans.",
+        "Read the committee's reasons on the request's page and upload another permit.",
+    ),
+}
+STAFF_EVENTS = {
+    "message": (
+        "new message",
+        "There is a new message from the owner's side on {name}.",
+        "Read it and answer on the page.",
+    ),
+    "submitted": (
+        "new request",
+        "A new request was submitted: {name}.",
+        "Read it and answer the owner on the request's page.",
+    ),
+    "reopened": (
+        "reopened",
+        "{name} was reopened.",
+        "Read why on the request's page and continue it there.",
+    ),
+    "permit_submitted": (
+        "township permit sent",
+        "The owner sent the township permit for {name}.",
+        "Check the permit against the approved plans on the request's page.",
+    ),
+    "late_acknowledgement": (
+        "late neighbor answer",
+        "A neighbor answered after the deadline on {name}.",
+        "Read the late answer on the request's page before the committee decides.",
+    ),
+}
+COMMITTEE_EVENT = (
+    "new message",
+    "A committee member posted a new message in {name}.",
+    "Read it on the page and reply there if you wish.",
+)
+
+
+def _quoted(text: str) -> str:
+    from core.text import single_line
+
+    text = single_line(text or "")
+    if len(text) > 80:
+        text = text[:79].rstrip() + "\u2026"
+    return f"\u201c{text}\u201d"
+
+
+def _state(obj) -> str:
+    display = getattr(obj, "get_state_display", None)
+    if callable(display):
+        return str(display())
+    return str(getattr(obj, "state", "") or "").replace("_", " ").capitalize()
+
+
+def describe(kind: str, obj, *, yours: bool = False) -> tuple[str, str]:
+    """(short name, details line) of a thread's item for its emails: the
+    number, its title, the home's address (for those who may see the item:
+    staff with access and its own owner side) and its status. Never a
+    message's text."""
+    whose = "your " if yours else ""
+    if kind == "committee_topic":
+        name = f"the {obj.committee.name} committee discussion {_quoted(obj.title)}"
+        return name, f"Committee discussion: {_quoted(obj.title)} ({obj.committee.name})."
+    number = f"WO-{obj.pk}" if kind == "work_order" else f"#{obj.pk}"
+    name = f"{whose}{LABELS[kind]} {number}"
+    if kind == "request":
+        what = f"{_quoted(obj.subject)} ({obj.get_request_type_display()})"
+    elif kind == "violation":
+        what = obj.get_category_display()
+    else:
+        what = _quoted(obj.title)
+    lot = getattr(obj, "lot", None) if kind != "work_order" else None
+    where = f", {lot.street_address}" if lot is not None and lot.street_address else ""
+    status = _state(obj)
+    details = f"{LABELS[kind].capitalize()} {number}: {what}{where}."
+    if status:
+        details += f" Status: {status}."
+    return name, details
+
+
+def compose(kind: str, obj, *, board: bool, event: str = "message") -> tuple[str, str]:
+    """The subject and text of a thread email."""
+    if kind == "committee_topic":
+        words, happened, todo = COMMITTEE_EVENT
+    elif board:
+        words, happened, todo = STAFF_EVENTS.get(event, STAFF_EVENTS["message"])
+    else:
+        words, happened, todo = OWNER_EVENTS.get(event, OWNER_EVENTS["message"])
+    name, details = describe(kind, obj, yours=not board and kind != "committee_topic")
+    sentence = happened.format(name=name)
+    sentence = sentence[0].upper() + sentence[1:]
+    if kind == "committee_topic":
+        head = f"{obj.committee.name} committee discussion #{obj.pk}"
+    else:
+        head = name[0].upper() + name[1:]
+    subject = f"[{short_name()}] {head}: {words}"[:200]
+    body = (
+        f"{sentence}\n\n{details}\n\nWhat to do: {todo}\n\n"
+        f"Open it (sign-in required):\n{_link(kind, obj)}\n\n-- \n{settings.SITE_NAME}"
+    )
+    return subject, body
+
+
+def _send(kind: str, obj, emails: set[str], board: bool = False, event: str = "message") -> None:
+    """``board``: to the staff who work on it ("[Board] Request #12: new
+    message", D64); otherwise to the owner side ("Your request #12: ...")."""
     if not emails:
         return
-    label = LABELS[kind]
-    whose = "" if board else "your "
-    subject = f"[{short_name()}] Update on {whose}{label} #{obj.pk}"
-    body = (
-        f"There is an update on {label} #{obj.pk}.\n\n"
-        f"Sign in to read it:\n{_link(kind, obj)}\n\n-- \n{settings.SITE_NAME}"
-    )
+    subject, body = compose(kind, obj, board=board, event=event)
 
     from comms.notify import send_update
 
@@ -289,18 +409,36 @@ def _staff_emails(kind: str, obj) -> set[str]:
     }
 
 
-def notify_owner_side(kind: str, obj, exclude=None) -> None:
+def notify_owner_side(kind: str, obj, exclude=None, *, event: str = "message") -> None:
+    """``event``: a key of OWNER_EVENTS (what the email says happened)."""
     emails = _owner_side_emails(kind, obj)
     if exclude is not None:
         emails.discard(exclude.email)
-    _send(kind, obj, emails)
+    _send(kind, obj, _who_can_open(kind, obj, emails), event=event)
 
 
-def notify_staff(kind: str, obj, exclude=None) -> None:
+def _who_can_open(kind: str, obj, emails: set[str]) -> set[str]:
+    """Only the addresses whose login opens the item through the page's own
+    scoped lookup (``subject_for``): e.g. owners never hear of a notice
+    before it was sent to them."""
+    from accounts.models import User
+
+    keep = set()
+    for user in User.objects.filter(email__in=[e for e in emails if e], is_active=True):
+        try:
+            subject_for(kind, obj.pk, user)
+        except Http404:
+            continue
+        keep.add(user.email)
+    return keep
+
+
+def notify_staff(kind: str, obj, exclude=None, *, event: str = "message") -> None:
+    """``event``: a key of STAFF_EVENTS (what the email says happened)."""
     emails = _staff_emails(kind, obj)
     if exclude is not None:
         emails.discard(exclude.email)
-    _send(kind, obj, emails, board=True)
+    _send(kind, obj, emails, board=True, event=event)
 
 
 def _notify_committee(topic, exclude=None) -> None:

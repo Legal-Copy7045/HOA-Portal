@@ -11,9 +11,10 @@ Role groups:
 * ``board``        - an active BoardSeat
 * ``arc_reviewer``, ``auditor``, ``sysadmin`` - active RoleAssignments
 
-Offices (president, ...) are recorded but grant nothing extra yet: the board
-has no internal rules, so every board member can perform every board action.
-To give an office its own power later, change PERMISSIONS below (and tests).
+Offices (president, ...) grant nothing extra by default: every board member
+can perform every board action. The board may narrow one of its own actions
+to certain offices (Board permissions, D170, ``core.board_matrix``),
+applied in ``can`` / ``require`` with a fallback so nothing is stranded.
 """
 
 from __future__ import annotations
@@ -312,6 +313,11 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "security.view": frozenset({BOARD, MANAGER, AUDITOR, SYSADMIN}),
     "security.change_level": frozenset({BOARD}),
     "delayed.cancel": frozenset({BOARD}),
+    # Board permissions (D170): every board member reads which offices
+    # may take each board action; one proposes a change and a second agrees
+    # (both with a fresh second-factor check, core.board_matrix).
+    "board_permissions.view": frozenset({BOARD}),
+    "board_permissions.change": frozenset({BOARD}),
     "setup_mode.end": frozenset({BOARD}),
     "setup_mode.reenter": frozenset({SYSADMIN}),
     # Testers (D163, test systems only): the only people a test
@@ -901,23 +907,72 @@ def refused_while_switched(action: str) -> bool:
     return action.startswith("system.") or PERMISSIONS[action] <= {SYSADMIN}
 
 
-def can(user, action: str, on: datetime.date | None = None) -> bool:
+def _check(user, action, on=None, *, matter=None, since=None, second=None):
+    """(allowed, board permissions fallback reason or "", narrowed refusal)."""
     if action not in PERMISSIONS:
         raise KeyError(f"Unknown action {action!r}; add it to core.policy.PERMISSIONS")
     if user is SYSTEM:
-        return True
+        return True, "", False
     if refused_while_switched(action):
         from core import demo_mode
 
         if demo_mode.current() is not None:
-            return False
-    return bool(PERMISSIONS[action] & roles_for(user, on).groups)
+            return False, "", False
+    roles = roles_for(user, on)
+    through = PERMISSIONS[action] & roles.groups
+    if not through:
+        return False, "", False
+    if through == {BOARD}:
+        # Board permissions (D170): the board may narrow its own actions
+        # to certain offices; held through another role, nothing changes.
+        from core import board_matrix
+
+        ok, reason = board_matrix.decide(
+            user, roles, action, matter=matter, since=since, second=second
+        )
+        return ok, reason, not ok
+    return True, "", False
 
 
-def require(user, action: str) -> None:
-    """Raise PermissionDenied (HTTP 403) unless ``user`` may perform ``action``."""
-    if not can(user, action):
-        raise PermissionDenied(action)
+def can(
+    user,
+    action: str,
+    on: datetime.date | None = None,
+    *,
+    matter=None,
+    since=None,
+    second: bool | None = None,
+) -> bool:
+    """Whether ``user`` may perform ``action``. ``matter`` (the record acted
+    on), ``since`` (when it started waiting) and ``second`` (a second
+    approval) let the board permissions' fallback judge (core.board_matrix)."""
+    return _check(user, action, on, matter=matter, since=since, second=second)[0]
+
+
+def require(
+    user,
+    action: str,
+    *,
+    matter=None,
+    since=None,
+    second: bool | None = None,
+    request=None,
+) -> None:
+    """Raise PermissionDenied (HTTP 403) unless ``user`` may perform ``action``.
+    Using the board permissions' fallback is audited (ids only)."""
+    ok, reason, narrowed = _check(user, action, matter=matter, since=since, second=second)
+    if ok:
+        if reason:
+            from core import board_matrix
+
+            board_matrix.audit_fallback(user, action, reason, matter=matter, request=request)
+        return
+    if narrowed:
+        from core import board_matrix
+
+        board_matrix.audit_refused(user, action, matter=matter, request=request)
+        raise board_matrix.NarrowedError(board_matrix.refusal(action, user))
+    raise PermissionDenied(action)
 
 
 def is_sysadmin(user) -> bool:
@@ -956,7 +1011,13 @@ def people_able_to(action: str, by_group: dict[str, set[int]] | None = None) -> 
     groups = PERMISSIONS[action] & {BOARD, OWNER, ARC_REVIEWER, AUDITOR, SYSADMIN, MANAGER}
     people: set[int] = set()
     for group in groups:
-        people |= by_group.get(group, set())
+        found = by_group.get(group, set())
+        if group == BOARD and groups == {BOARD}:
+            # Board permissions (D170): an action narrowed to offices.
+            from core import board_matrix
+
+            found = board_matrix.able_people(action, set(found))
+        people |= found
     return people
 
 

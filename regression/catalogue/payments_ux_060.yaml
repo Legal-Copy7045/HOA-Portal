@@ -1,0 +1,9 @@
+# Make a payment keeps its place; the board's Online payments boxes link each home to its account (0.60.0, owner 2026-12-02). `match` runs over "<stage>:<check>".
+- feature: "Make a payment keeps the person in place: each option button carries aria-controls and aria-expanded and ends in the panel's #anchor; with scripts it opens in place (no reload), scrolled into view, focus on the first field; the one-time forms post back to the anchor; Pay ahead, Pay $X, the statement QR and the old pay and auto-pay addresses land on the panel; a cancelled Stripe payment, the auto-pay set-up's return and turning auto-pay off come back to the panel"
+  since: "0.60"
+  docs: docs/claude/finance.md
+  match: ["^unit:payments/tests/test_payments_ux_060\\.py::test_(triggers_carry|one_time_forms|pay_shortcuts|cancelled_payment|autopay_return_and)", "^manual:make a payment keeps its place"]
+- feature: "Board Online payments: Bank payments processing is a table like the page's others (started, home, amount, status tag, payment number; failed or not matched the same; empty-state lines), and every home address on the page (needs the board, recent payments, processing, failed, automatic payment reviews, decisions, accounts, failures) links to that home's account page; owners and contacts still refused; the manager sees the links, not automatic payments"
+  since: "0.60"
+  docs: docs/claude/finance.md
+  match: ["^unit:payments/tests/test_payments_ux_060\\.py::test_(processing_box|every_address|owners_still|manager_sees)"]

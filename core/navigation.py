@@ -138,6 +138,14 @@ HUBS = {
             "Former owners' contact details cleared after the retention period.",
         ),
         (
+            "Board permissions",
+            "board_permissions",
+            "users",
+            "board_permissions.view",
+            "Which board offices may take each board action; a second board member agrees to "
+            "every change.",
+        ),
+        (
             "Records retention",
             "records_retention",
             "clock",
@@ -492,6 +500,14 @@ SECTION_HUBS = {
                 "Governing documents, minutes, financials and forms.",
                 True,
             ),
+            (
+                "Resolutions and policies",
+                "resolutions?manage=1",
+                "file",
+                "resolution.record",
+                "Resolutions the board has passed and the policies in force.",
+                True,
+            ),
             # The President's letter (D128): once a year, so not in the menu.
             (
                 "President's letter",
@@ -664,6 +680,9 @@ SECTIONS = [
             ("Announcements", "announcements?manage=1", "megaphone", "announcement.publish"),
             ("Calendar", "calendar?manage=1", "calendar", "meeting.manage"),
             ("Documents", "documents?manage=1", "folder", "document.manage"),
+            # Owner 2026-12-02: passed resolutions from Board Mode too (the
+            # Community entry is its twin, dropped where both are drawn).
+            ("Resolutions and policies", "resolutions?manage=1", "file", "resolution.record"),
         ],
     ),
     (

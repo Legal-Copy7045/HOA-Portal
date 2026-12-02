@@ -50,30 +50,29 @@
 
   {% if dash.parts %}
     {% include "partials/dash_parts.html" %}
-    {% if dash.checklist and dash.variant == "home" %}{% include "partials/dash_checklist.html" %}{% endif %}
+    {% if dash.checklist and dash.variant == "home" and not dash.checklist_in_home %}{% include "partials/dash_checklist.html" %}{% endif %}
   {% elif dash.variant == "board" %}
     {# Staff with no home: always Board (or Staff) Mode (WP-008). #}
     {% include "partials/dash_hub_board.html" %}
-    {% if dash.checklist %}{% include "partials/dash_checklist.html" %}{% endif %}
+    {% if dash.checklist and not dash.checklist_listed %}{% include "partials/dash_checklist.html" %}{% endif %}
     {% if dash.shortcuts %}<section class="card" id="shortcuts"><h2>Your pages</h2><ul class="list">{% for q in dash.shortcuts %}<li><a class="title" href="{{ q.url }}">{% icon q.icon %} {{ q.label }}</a></li>{% endfor %}</ul></section>{% endif %}
     <details class="dash-more" id="more-all" data-testid="more-board"><summary>More: everything waiting, finance at a glance</summary>
-      {% include "partials/dash_since.html" %}
       {% if not dash.shortcuts %}{% include "partials/dash_todos.html" %}{% endif %}
       {% include "partials/dash_quick.html" %}
       {% include "partials/dash_finance.html" %}
-      {% include "partials/dash_community.html" %}
+      {% include "partials/dash_community.html" with no_news=True %}
     </details>
   {% elif dash.variant == "home" %}
     {% include "partials/dash_hub_home.html" %}
     {# Frequent tasks under the to-dos, near the top on a phone (WT-041). #}
     {% include "partials/dash_quick.html" %}
-    {% if dash.checklist %}{% include "partials/dash_checklist.html" %}{% endif %}
-    <details class="dash-more" id="more-home" data-testid="more-home"><summary>More: news and events</summary>{% include "partials/dash_community.html" %}</details>
+    {% if dash.checklist and not dash.checklist_listed %}{% include "partials/dash_checklist.html" %}{% endif %}
+    {% if dash.going %}<details class="dash-more" id="more-home" data-testid="more-home"><summary>More: events you're going to</summary>{% include "partials/dash_community.html" with no_coming=True no_news=True %}</details>{% endif %}
   {% else %}
     {% if dash.shortcuts %}<section class="card" id="shortcuts"><h2>Your pages</h2><ul class="list">{% for q in dash.shortcuts %}<li><a class="title" href="{{ q.url }}">{% icon q.icon %} {{ q.label }}</a></li>{% endfor %}</ul></section>
     {% else %}{% include "partials/dash_todos.html" %}{% endif %}
     {% include "partials/dash_quick.html" %}
-    {% if dash.checklist %}{% include "partials/dash_checklist.html" %}{% endif %}
+    {% if dash.checklist and not dash.checklist_in_todos %}{% include "partials/dash_checklist.html" %}{% endif %}
     {% include "partials/dash_finance.html" %}
     {% include "partials/dash_community.html" %}
   {% endif %}

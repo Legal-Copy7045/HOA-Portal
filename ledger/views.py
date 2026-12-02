@@ -908,7 +908,9 @@ def lot_statement_pdf(request, pk, kind):
         metadata={"lot_id": lot.pk},
     )
     return pdf_response(
-        services.statement_pdf(lot, reminder=kind == "reminder"), f"{kind}-lot-{lot.number}.pdf"
+        # The board prints this to mail: the prefer-email box (owner 2026-12-02).
+        services.statement_pdf(lot, reminder=kind == "reminder", mailed=True),
+        f"{kind}-lot-{lot.number}.pdf",
     )
 
 
@@ -957,8 +959,19 @@ def collections(request):
             "bucket_labels": list(services.BUCKET_LABELS.values()),
             # D169: the stage carried over from the previous manager.
             **_carried_context(request),
+            # Owner 2026-12-02: former owners still owing on their old account.
+            "former_rows": _former_rows(request.user),
         },
     )
+
+
+def _former_rows(user) -> list:
+    from ledger import former_owners
+
+    rows = former_owners.standings()
+    for row in rows:
+        row.may_act = former_owners.may_act(user, row.account)
+    return rows
 
 
 def _carried_context(request) -> dict:
@@ -1632,6 +1645,10 @@ def owner_budget(request):
         # budget against actual (ledger/owner_finance.py).
         from ledger import owner_finance
 
+        # One budget against actual (owner, 2026-12-02: "duplicative, one bit
+        # pulling from history and the other isn't"): insights.budget_progress,
+        # the imported history's months and the portal's books, for the
+        # current year as for a past one.
         if past:
             year = ctx if money_stands else insights.owner_view(fiscal_year=fy)
             ctx.update(
@@ -1639,18 +1656,13 @@ def owner_budget(request):
                     "funds": year["funds"],
                     "funds_source": year["funds_source"],
                     "year_source": year["year_source"],
-                    "progress": insights.budget_progress(fy),
                 }
             )
         else:
-            ctx.update(owner_finance.context(request))
-        ctx.update(
-            {
-                "finance_summary": True,
-                "kinds": [("income", "Money in"), ("expense", "Money out")],
-            }
-        )
-        return render(request, "ledger/budget_and_money.html", ctx)
+            ctx["funds"] = owner_finance.fund_balances()
+        ctx["progress"] = insights.budget_progress(fy)
+        ctx["finance_summary"] = True
+        return render(request, "ledger/budget_and_money.html", _basis_once(ctx))
     show_budget = features.enabled("owner_budget", request)
     show_reserves = features.enabled("reserves", request) and policy.can(
         request.user, "reserves.view_summary"
@@ -1701,7 +1713,32 @@ def owner_budget(request):
             "annual_accounting": _owner_annual_accounting(request),
         }
     )
-    return render(request, "ledger/budget_and_money.html", ctx)
+    return render(request, "ledger/budget_and_money.html", _basis_once(ctx))
+
+
+def _basis_once(ctx: dict) -> dict:
+    """Budget and money states where its figures come from once, at the top
+    (owner, 2026-12-02): the money part's sources and basis when it shows,
+    else the budget comparison's. The money part's spending table then
+    leaves the operating lines to the budget part (``spend_in_budget``)."""
+    progress = ctx.get("progress")
+    if (
+        progress is not None
+        and not progress.get("source")
+        and not any(g["rows"] for g in progress.get("groups", []))
+    ):
+        progress = ctx["progress"] = None
+    if ctx.get("money_stands"):
+        ctx["page_sources"], ctx["page_basis"] = ctx.get("sources"), ctx.get("basis_line")
+    elif progress:
+        ctx["page_sources"], ctx["page_basis"] = progress["sources"], progress["basis_line"]
+    ctx["page_ledger_months"] = (progress or {}).get("ledger_months") or []
+    ctx["spend_in_budget"] = bool(progress and ctx.get("money_stands"))
+    groups = ctx.get("spend_groups") or []
+    ctx["spend_table"] = (
+        [g for g in groups if g["fund"] != "operating"] if ctx["spend_in_budget"] else groups
+    )
+    return ctx
 
 
 def _unaudited() -> str:

@@ -92,6 +92,9 @@ urlpatterns = [
         name="presidents_letter_pdf",
     ),
     path("resolutions/", views.resolutions, name="resolutions"),
+    path("resolutions/read-all/", views.resolutions_mark_all_read, name="resolutions_read_all"),
+    path("resolutions/<int:pk>/read/", views.resolution_mark_read, name="resolution_read"),
+    path("resolutions/<int:pk>/open/", views.resolution_open, name="resolution_open"),
     path("records-requests/", views.records_requests, name="records_requests"),
     path("records-requests/<int:pk>/", views.records_request_detail, name="records_request_detail"),
     re_path(

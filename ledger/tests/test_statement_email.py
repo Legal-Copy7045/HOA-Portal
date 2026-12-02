@@ -117,7 +117,11 @@ def test_owner_gets_the_statement_with_pdf_amount_and_links(
     assert name == f"statement-{YEAR:04d}-{MONTH:02d}.pdf" and mime == "application/pdf"
     assert content.startswith(b"%PDF")
     # The file name carries no names, lot numbers or addresses.
-    assert w["owner"].email.split("@")[0] not in name and str(w["lot"].number) not in name
+    # (the date part is removed first: "statement-2026-12.pdf" holds a 12 in December)
+    import re as _re
+
+    bare = _re.sub(r"\d{4}-\d{2}", "", name)
+    assert w["owner"].email.split("@")[0] not in name and str(w["lot"].number) not in bare
 
 
 def test_attachment_is_the_current_accounts_statement(w, mailoutbox, monkeypatch):

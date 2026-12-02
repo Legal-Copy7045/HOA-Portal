@@ -6,6 +6,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from community.forms import PersonChoiceField
 from community.models import Person
 from core import policy
 from operations import services
@@ -15,7 +16,7 @@ from operations.models import BoardTask, TaskStatus
 class TaskForm(forms.Form):
     title = forms.CharField(max_length=200)
     description = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 2}))
-    assignee = forms.ModelChoiceField(queryset=Person.objects.none(), required=False)
+    assignee = PersonChoiceField(queryset=Person.objects.none(), required=False)
     due_date = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}))
 
     def __init__(self, *args, user, **kwargs):
