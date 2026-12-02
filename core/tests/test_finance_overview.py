@@ -23,7 +23,10 @@ def board():
 
 
 def _entries(response):
-    return {i["name"]: i for s in response.context["nav"]["sections"] for i in s["items"]}
+    # D-MENUS: a section's overview is its heading's link (navigation.entries).
+    return {
+        i["name"]: i for s in response.context["nav"]["sections"] for i in navigation.entries(s)
+    }
 
 
 def _fake_items(monkeypatch, items):
@@ -71,8 +74,9 @@ def test_finance_menu_is_short_and_more_finance_is_gone(client, board):
     client.force_login(board)
     response = client.get(reverse("home"))
     finance = next(s for s in response.context["nav"]["sections"] if s["title"] == "Finance")
+    # D-MENUS: the Finance overview is the section heading's link.
+    assert finance["hub"]["label"] == "Finance overview"
     assert [i["label"] for i in finance["items"]] == [
-        "Finance overview",
         "Owner accounts",
         "Invoices",
         "Collections",

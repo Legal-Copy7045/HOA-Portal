@@ -60,12 +60,15 @@ def test_homeowner_dismisses_it_everywhere_for_their_own_login_only(client, w):
     assert item.dismiss_key == KEY
     before = len(my_items.items_for(owner))
     client.force_login(owner)
-    # An owner's My items list is the dashboard (the My items page is staff's).
+    # Owner 2026-12-02 (0.61.0): "Don't remind me" is on Sign-in and security
+    # only, never on the dashboard row.
     page = client.get(reverse("home")).content.decode()
-    assert TITLE in page and DISMISS in page
+    assert TITLE in page and DISMISS not in page
+    security = client.get(reverse("mfa_index")).content.decode()
+    assert DISMISS in security
 
-    response = client.post(DISMISS, {"next": reverse("home")})
-    assert response.status_code == 302 and response["Location"] == reverse("home")
+    response = client.post(DISMISS, {"next": reverse("mfa_index")})
+    assert response.status_code == 302 and response["Location"] == reverse("mfa_index")
 
     owner = _fresh(owner)
     assert TITLE not in _titles(owner)

@@ -64,6 +64,11 @@ WORDS = {
     "close_due_votes": "Closing votes at their deadline",
     "vote_deadline_reminders": "Voting deadline reminders",
     "usps_tracking": "Reading USPS mail scans",
+    "rewrap_credentials": "Giving the web server its copies of the saved keys it needs",
+    "test_saved_credentials": "Testing a saved key only the background worker opens",
+    "offsite_lock_on": "Turning on the off-site bucket's object lock",
+    "bank_feed_run": "A bank feed refresh or sync asked for on the bank pages",
+    "seal_pro_token": "Handing the Ubuntu Pro token to the server",
 }
 
 

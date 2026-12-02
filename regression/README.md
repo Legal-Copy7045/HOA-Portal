@@ -246,7 +246,10 @@ python3 regression/run.py --stage page --from-snapshot regression/out/simulation
 - **Clock**: `time-machine` moves Python's clock (`clock.py`); every periodic
   task fires on its cron each simulated day (sub-hourly ones thinned to 24 a
   day, 6 with `--fast`); deferred jobs are drained from Procrastinate's queue
-  after each step (`tasks.py`).
+  after each step (`tasks.py`), and the queue's events (dated by Postgres's
+  clock, which cannot be moved) are put on the simulated clock after each
+  drain (`tasks.stamp_events`), so job health (`core/job_health.py`) judges
+  failed, hung and waiting jobs on simulated time.
 - **Scenario** (`scenario/`, seeded per day: the same seed gives the same
   history): `setup.py` (the first day: rules, features, books, the bank,
   budget, reserve plan, vendors, contracts, staff), `money.py` (payments by
@@ -324,6 +327,13 @@ python3 regression/run.py --stage page --from-snapshot regression/out/simulation
   stage's `SIM-` results: one per invariant, per kind of event, per probe,
   snapshot and year-end package), `out/simulation.html`, snapshots
   `out/simulation/month-06.dump` (and `-media/`), 12, 18.
+- **Snapshot crawl** (every run, `run.py crawl_snapshot`): the newest snapshot
+  is restored into `hoa_sim_crawl` (`REGRESSION_SIM_CRAWL_DB`) and served on
+  port 8013 (`REGRESSION_SIM_CRAWL_PORT`), and the page stage's crawl
+  (`pages.js`, the six roles, desktop and phone) runs on it; its checks join
+  the stage's as `snapshot crawl month N: ...`. Skipped when the run made no
+  snapshot (under six months) or node is missing. The manual workflow runs
+  `sim.py` alone; crawl its snapshot with `--stage page --from-snapshot`.
 - About 1 to 3 hours for 18 months on four cores (the report shows the time
   a simulated day takes and the slowest tasks and events).
 

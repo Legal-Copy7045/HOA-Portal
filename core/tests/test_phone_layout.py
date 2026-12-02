@@ -360,7 +360,7 @@ def _tabs(client, user):
 def test_tab_bar_for_owners_and_staff(client, w):
     # D145: owners get Pay (My account's Make a payment); the board in Board
     # Mode gets My items and Finance.
-    assert _tabs(client, w["owner"]) == ["Dashboard", "Pay", "Voting"]
+    assert _tabs(client, w["owner"]) == ["Dashboard", "Pay", "Votes"]
     assert _tabs(client, w["board"]) == ["Dashboard", "My items", "Finance"]
     page = client.get(reverse("home")).content.decode()
     assert '<nav class="tabbar" aria-label="Quick links">' in page

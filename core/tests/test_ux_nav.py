@@ -62,8 +62,9 @@ def w():
 def test_owner_menu_merges_voting_and_community_info(client, w):
     client.force_login(w["owner"])
     found = labels(client.get(reverse("home")))
-    for label in ("Voting", "About the community", "My requests", "My violations"):
+    for label in ("Votes and surveys", "About the community", "My requests"):
         assert label in found
+    assert "My violations" not in found  # part of My requests (D-MENUS)
     for label in (
         "Votes and polls",
         "Elections",
@@ -145,7 +146,7 @@ def test_hub_entry_is_current_on_its_pages_and_its_group_opens(client, w):
     client.post(reverse("ui_mode"), {"mode": "home", "next": "/"})
     mine = client.get(reverse("home"))
     assert section(mine, "My home")["open"] and section(mine, "Documents")["open"]
-    assert not section(mine, "More")["open"]
+    assert not section(mine, "Community")["open"]
     client.force_login(w["owner"])
     owner = client.get(reverse("home"))
     assert section(owner, "My home")["open"] and section(owner, "Votes and meetings")["open"]
@@ -166,7 +167,7 @@ def test_voting_entry_current_on_votes_and_elections(client, w):
     ):
         response = client.get(url, follow=True)  # old lists redirect to Voting
         current = [i["label"] for s in nav(response) for i in s["items"] if i["current"]]
-        assert current == ["Voting"], url
+        assert current == ["Votes and surveys"], url
 
 
 def test_feature_switches_still_gate_hubs_and_voting(client, w):
@@ -182,7 +183,7 @@ def test_feature_switches_still_gate_hubs_and_voting(client, w):
     )
     features.set_feature("surveys", False, actor=w["board"])
     assert client.get(reverse("voting")).status_code == 404
-    assert "Voting" not in labels(client.get(reverse("home")))
+    assert "Votes and surveys" not in labels(client.get(reverse("home")))
     features.set_feature("faq", False, actor=w["board"])
     features.set_feature("directory", False, actor=w["board"])
     features.set_feature("reserves", False, actor=w["board"])
@@ -227,7 +228,8 @@ def test_nav_labels_match_page_headings(client, w):
     for role, user in role_users(w["board"]).items():
         for _mode, response in _draw(client, user):
             for s in nav(response):
-                for item in s["items"]:
+                # D-MENUS: a section's overview is its heading's link.
+                for item in navigation.entries(s):
                     if item["label"] == "Dashboard":  # the greeting
                         continue
                     pairs = [(item["label"], item["url"])]
@@ -285,8 +287,9 @@ def test_dashboard_todos_come_before_tiles_and_use_mine(client, w):
     # A board member with a home: Homeowner Mode's hub, to-dos before the home (D162).
     assert html.index('data-testid="what-you-need"') < html.index('data-testid="home-balances"')
     assert f'href="{reverse("arc_list")}?mine=1"' in html
-    assert f'href="{reverse("violations")}?mine=1"' in html
-    assert "My ARC requests" in html
+    # D-MENUS: one's violations are a chip of My requests (the menu's entry).
+    assert f'href="{reverse("requests")}?mine=1"' in html
+    assert "My ARC requests" in html  # the quick action
 
 
 def test_dashboard_todo_row_is_one_link(client, w):

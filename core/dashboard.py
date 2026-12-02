@@ -201,6 +201,9 @@ def staff_panel(user, roles) -> dict:
 # items page (D100, WT-001/WT-020). Owners, who have no My items page, see
 # every to-do.
 TODO_LIMIT = 5
+# What you need to do (D-MENUS, owner 2026-12-02): at most three rows,
+# overdue first, open votes and surveys as one row, then "See all N".
+HOME_STEPS_LIMIT = 3
 # Roles whose work is the association's (D64): with a home as well, the
 # dashboard has two headed parts, "Your home" and "Board work".
 WORK_GROUPS = frozenset({policy.BOARD, policy.MANAGER, policy.AUDITOR, policy.ARC_REVIEWER})
@@ -360,7 +363,8 @@ def build(user, request=None) -> dict:
         data["going"] = my_upcoming(user)
     _zones(data, user, roles, items, request)
     week_rows = getattr(data.get("week"), "rows", [])
-    home_rows = getattr((data.get("home") or {}).get("steps"), "rows", [])
+    home_steps = (data.get("home") or {}).get("steps")
+    home_rows = getattr(home_steps, "rows", []) + getattr(home_steps, "more", [])
     # Where the Getting started row is drawn (its Dismiss form goes there once).
     data["checklist_in_home"] = any(r.item.kind == CHECKLIST_KIND for r in home_rows)
     data["checklist_in_week"] = not data["checklist_in_home"] and any(
@@ -435,10 +439,21 @@ def _zones(data, user, roles, items, request) -> None:
                 items,
                 total=data["need"]["home" if both else "all"]["n"] if request is not None else 0,
                 side=side,
-                limit=TODO_LIMIT if data["can_open_queue"] else None,
+                limit=None,
+                group_ballots=True,
             ),
             "homes": homes,
             "coming": zones.home_coming(user),
             "letter": data.get("letter"),
             "address": ", ".join(h["lot"].label for h in homes),
         }
+        _first_steps(data["home"]["steps"])
+
+
+def _first_steps(steps) -> None:
+    """What you need to do shows its first rows (D-MENUS: three, the most
+    urgent first); the rest wait behind "See all N" (My items for those who
+    may open it, else unfolded in place), so every counted item is listed."""
+    steps.more = steps.rows[HOME_STEPS_LIMIT:]
+    steps.rows = steps.rows[:HOME_STEPS_LIMIT]
+    steps.shown = sum(r.stands_for for r in steps.rows)

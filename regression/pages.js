@@ -19,6 +19,14 @@ const sessions = JSON.parse(fs.readFileSync(sessionsFile, 'utf8'));
 const SKIP = [/logout/, /\/help\/ask\//, /\/help\/getting-started\/steps\/$/, /\/help\/getting-started\/steps\/[a-z_-]+\/go\//, /\.(pdf|ics|csv|xlsx|zip)(\?|$)/, /\/zip\/?$/, /format=(csv|pdf)/, /\/disbursements\/\d+\/register\//, /download/, /\/files?\//, /\/receipts\//, /\/letters?\//, /statement/,
   /export/, /\/static\//, /\/2fa\/.+/, /reauthenticate/, /\/password\//, /\/email\//, /#/];
 const MAX_PAGES = 120;
+// Redirects that are the page working, per role: a former owner's "My
+// requests" (/requests/?mine=1) opens My history, where their old requests
+// live (operations/request_views.py; 0.47.0 month-6 snapshot crawl). The
+// demo data gives a former owner no link there; simulation data does.
+const EXPECTED_REDIRECTS = {
+  former_owner: { '/requests/?mine=1': '/my-history/' },
+};
+const expectedRedirect = (role, key, finalKey) => (EXPECTED_REDIRECTS[role] || {})[key] === finalKey;
 
 // Query strings are dropped, except ?mine=1: the homeowner and board sides of
 // the same list are different pages (a board member who owns a home sees both).
@@ -60,7 +68,8 @@ async function crawl(browser, role) {
     // server tasks) forwards to the reauthentication step by design (0.55.0
     // full check, PAGE-2035): that is the page working, not a broken link.
     const freshFactor = /\/reauthenticate\//.test(finalPath);
-    const redirectedAway = pattern(finalPath) !== key && path !== '/' && !freshFactor;
+    const redirectedAway = pattern(finalPath) !== key && path !== '/' && !freshFactor
+      && !expectedRedirect(role, key, pattern(finalPath));
     add(`${role}: ${key} loads`, status === 200 && !redirectedAway,
       `HTTP ${status}${redirectedAway ? ` -> ${finalPath}` : ''}`);
     add(`${role}: ${key} has no console or CSP errors`, errors.length === 0, errors.join(' | '));

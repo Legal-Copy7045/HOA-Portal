@@ -129,12 +129,17 @@ class WeekRow:
     tag: str = ""
     tag_tone: str = "info"
     primary: bool = False
+    # How many My items this row stands for: 1, or every open vote,
+    # election and survey in the grouped "Votes and surveys" row (D-MENUS).
+    stands_for: int = 1
 
 
 @dataclass
 class Week:
     rows: list[WeekRow] = field(default_factory=list)
     total: int = 0  # everything waiting, shown or not
+    shown: int = 0  # the My items the rows stand for (a grouped row counts its items)
+    more: list[WeekRow] = field(default_factory=list)  # rows behind "See all N"
     minutes: int = 0
     minutes_text: str = ""
     start_url: str = ""
@@ -202,17 +207,30 @@ def this_week(
     total: int = 0,
     side: str | None = "board",
     limit: int | None = WEEK_LIMIT,
+    group_ballots: bool = False,
 ) -> Week:
     """The things that need this person, most urgent first: the board side
     by default ("Your next steps" in Board Mode), ``side="home"`` for "What
     you need to do", ``side=None`` for everything (a login with one side
-    only). ``limit=None`` lists them all."""
+    only). ``limit=None`` lists them all. ``group_ballots`` draws every open
+    vote, election and survey waiting for the person as one row ("Votes and
+    surveys: N open", D-MENUS); the totals still count each of them."""
     from core import batch_decisions
 
     today = today or timezone.localdate()
     mine = [i for i in items if side is None or i.side == side]
-    # Money owed on one's own home first (its Pay button is the list's solid one).
-    ranked = sorted(mine, key=lambda i: (i.kind != "owe", urgency(i, today)))
+    listed, grouped = list(mine), 0
+    if group_ballots:
+        ballots = [i for i in mine if i.kind == BALLOT]
+        if len(ballots) > 1:
+            listed = [i for i in mine if i.kind != BALLOT] + [ballot_group(ballots)]
+            grouped = len(ballots)
+    # Overdue first (D-MENUS: "overdue first"), then money owed on one's own
+    # home (its Pay button is the list's solid one), then by urgency.
+    ranked = sorted(
+        listed,
+        key=lambda i: (not (i.due and i.due < today), i.kind != "owe", urgency(i, today)),
+    )
     # "Waiting" is the side's count from my_items.side_stats when the page has one
     # (the same number as the mode switch, the phone chip and My items, WD-003).
     week = Week(total=max(len(mine), total))
@@ -227,8 +245,11 @@ def this_week(
             tone="danger" if step == 0 else "warning" if step == 1 else "info",
             rank=step,
         )
+        if item.kind == BALLOT_GROUP:
+            row.stands_for = grouped
         _as_step(row, today, ticks)
         week.rows.append(row)
+    week.shown = sum(r.stands_for for r in week.rows)
     # One solid button per list (the approved dashboard): the most urgent
     # row's (overdue or soonest due; money owed ranks first); the rest outlined.
     if week.rows:
@@ -243,6 +264,33 @@ def this_week(
         else:
             week.start_url = first.url
     return week
+
+
+BALLOT = "ballot"  # core.my_items.BALLOT
+BALLOT_GROUP = "ballot_group"
+
+
+def ballot_group(ballots):
+    """One step for every open vote, election and survey waiting for the
+    person (D-MENUS, owner 2026-12-02): "Votes and surveys: N open", to the
+    Votes and surveys page, due when the soonest of them closes."""
+    from core.my_items import Item
+
+    dues = [i.due for i in ballots if i.due]
+    return Item(
+        "Voting",
+        f"Votes and surveys: {len(ballots)} open",
+        "Your ballot or answer is waiting in each",
+        reverse("voting"),
+        "info",
+        min(dues) if dues else None,
+        nav="voting",
+        icon="vote",
+        side=ballots[0].side,
+        action_label="Vote",
+        action_url=reverse("voting"),
+        kind=BALLOT_GROUP,
+    )
 
 
 # --- Since you were last here ------------------------------------------------

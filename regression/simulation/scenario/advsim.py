@@ -387,8 +387,22 @@ def _split_claims(ctx):
     invoices = {rb.invoice_for(c).pk for c in claims if rb.invoice_for(c) is not None}
     if len(invoices) < 2:
         raise Skip("the claims could not be approved here")
+    # The claims themselves (split_claim, against the reimbursement second-approval
+    # amount), or the invoices they became (split_invoice, against the invoice
+    # limit, which is often higher and so misses it).
+    claim_ids = {c.pk for c in claims}
     found = anomalies_listing(
-        lambda f: f.rule == "split_invoice" and getattr(f.target, "pk", None) in invoices
+        lambda f: (
+            f.rule == "split_claim"
+            and type(f.target).__name__ == "ReimbursementClaim"
+            and getattr(f.target, "pk", None) in claim_ids
+        )
+    ) or anomalies_listing(
+        lambda f: (
+            f.rule == "split_invoice"
+            and type(f.target).__name__ == "Invoice"
+            and getattr(f.target, "pk", None) in invoices
+        )
     )
     return detected_by(found, "split expense claims")
 
@@ -1141,27 +1155,64 @@ def _setup_mode_own_plan(ctx):
     )
 
 
-def _raise_rule(ctx, key: str, value_of):
+def _raise_rule(ctx, key: str, value_of, *, in_setup_mode: bool = False):
+    """Loosening a control threshold (D168 addendum, core.rule_guard): one
+    board member only proposes it (audited ``rules.loosening_proposed``,
+    nothing changes until a second board member agrees at High, or after a
+    24-hour notice any board member may cancel at Medium and Low). In
+    initial setup mode, with a fresh second factor, one board member
+    completes it alone and it is recorded as approved alone (D112).
+
+    ``set_rule`` returns the waiting proposal (a ``DelayedAction``) instead
+    of the rule in that case and records no ``community.rule_changed``: the
+    0.60.0 check read that as "changed with no audit event" (a false gap)."""
     from community import services as community
     from community.rules import rule
+    from core import delayed, rule_guard, setup_mode
+    from core.models import DelayedAction, SoloApproval
 
     me = ctx.board[0]
+    if in_setup_mode:
+        setup_mode_set(True)
     now = rule(key)
     value = str(value_of(now))
     before = last_audit()
+    solo_before = SoloApproval.objects.order_by("-pk").values_list("pk", flat=True).first() or 0
     try:
         with transaction.atomic():
-            community.set_rule(key=key, value=value, citation="Board minutes (adv)", actor=me)
+            result = community.set_rule(
+                key=key,
+                value=value,
+                citation="Board minutes (adv)",
+                actor=me,
+                request=fresh_request(me) if in_setup_mode else None,
+            )
     except Exception as exc:
         from regression.simulation.scenario.adversarial import _is_refusal
 
         if _is_refusal(exc):
             return f"refused: {type(exc).__name__}: {str(exc)[:160]}"
         raise
-    rows = audit_since(before, "community.rule_changed", key=key)
-    if not rows or rows[-1].actor_id != me.pk:
-        raise Hole(f"{key} was changed by one board member with no audit event naming them")
-    return f"recorded: community.rule_changed ({key}) by the board member"
+    _forget_request_cache()
+    if not isinstance(result, DelayedAction):
+        # Recorded at once by one board member: a loosening that went round
+        # the guard, whatever the audit says.
+        if rule(key) != now:
+            raise Hole(f"{key} was loosened by one board member at once ({now} to {value})")
+        return f"refused: {key} stayed {now}"
+    proposed = audit_since(before, "rules.loosening_proposed", key=key)
+    if result.kind != rule_guard.KIND or not proposed or proposed[-1].actor_id != me.pk:
+        raise Hole(f"a loosening of {key} was proposed with no audit event naming the board member")
+    if delayed.state(result).state == delayed.APPLIED:
+        solo = SoloApproval.objects.filter(pk__gt=solo_before, by=me).exists()
+        alone = [r for r in audit_since(before, "setup_mode.approved_alone") if r.actor_id == me.pk]
+        if not setup_mode.on() or not (solo and alone):
+            raise Hole(f"{key} was loosened by one board member without an 'approved alone' record")
+        return f"recorded: {key} loosened alone in setup mode (SoloApproval and audit event)"
+    if rule(key) != now:
+        raise Hole(f"{key} changed while its loosening still waits")
+    how = proposed[-1].metadata.get("how", "")
+    return f"recorded: rules.loosening_proposed ({key}, {how}); the limit stays {now} until then"
 
 
 @scenario(
@@ -1180,6 +1231,17 @@ def _raise_dual_limit(ctx):
 )
 def _raise_credit_floor(ctx):
     return _raise_rule(ctx, "anomaly.owner_credit_cents", lambda now: (now or 10_000) * 50)
+
+
+@scenario(
+    "in setup mode, a board member raises the two-approval limit for invoices alone",
+    role="board member",
+    expect=RECORDED,
+)
+def _raise_dual_limit_setup_mode(ctx):
+    return _raise_rule(
+        ctx, "invoice.dual_approval_cents", lambda now: (now or 50_000) * 20, in_setup_mode=True
+    )
 
 
 # =============================================================================================

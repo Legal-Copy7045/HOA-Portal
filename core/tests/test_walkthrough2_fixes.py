@@ -309,7 +309,8 @@ def test_setup_law_panel_is_closed_on_phones_open_on_computers(client, w):
     [
         "[hidden] { display: none !important; }",
         ".kv { grid-template-columns: minmax(0, 1fr);",
-        ".shell:has(.tabbar) .save-bar, .shell:has(.tabbar) .setup-actions { bottom: calc(56px",
+        ".shell:has(.tabbar) .save-bar, .shell:has(.tabbar) .setup-actions "
+        "{ bottom: calc(var(--tabbar-h)",
         ".stat .value { font-size: clamp(1rem, 5vw, 1.2rem); white-space: nowrap; }",
         ".list.task-rows > li { flex-wrap: wrap; }",
     ],

@@ -69,7 +69,13 @@ def test_every_env_example_key_is_passed_through_compose_or_documented():
 def test_push_and_sms_settings_reach_the_app_and_the_vm_env(key):
     compose = Path("docker-compose.yml").read_text()
     app_env = compose.split("x-app-env: &app-env", 1)[1].split("\n\n", 1)[0]
-    assert f"  {key}: ${{{key}:-" in app_env
+    if key == "VAPID_PRIVATE_KEY":
+        # D-KEYS (0.61.0 review SEC-001): the worker's only; web gets a flag.
+        assert f"  {key}_SET: ${{{key}:+true}}" in app_env
+        worker = compose.split("\n  worker:\n", 1)[1]
+        assert f"      {key}: ${{{key}:-" in worker
+    else:
+        assert f"  {key}: ${{{key}:-" in app_env
     assert key in Path(POC, "make-env.sh").read_text()
     assert key in _env_example_keys()
 

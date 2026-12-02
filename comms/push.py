@@ -57,7 +57,11 @@ def configured() -> bool:
     # Never on the test box (D132).
     if not environment.push_allowed():
         return False
-    return bool(_key("VAPID_PUBLIC_KEY") and _key("VAPID_PRIVATE_KEY"))
+    # The private key is the worker's alone (it sends; D-KEYS): web only
+    # knows that one is set.
+    from core import credentials
+
+    return bool(_key("VAPID_PUBLIC_KEY") and credentials.is_set("VAPID_PRIVATE_KEY"))
 
 
 def available(request=None) -> bool:

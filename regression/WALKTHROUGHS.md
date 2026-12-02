@@ -13,6 +13,7 @@ below it keep their own format. `/walkthrough` skips itself when no UI file
 
 | Date (UTC) | Commit | Version | Roles | Pages | UX checks failing | Findings | Report |
 |---|---|---|---|---|---|---|---|
+| 2026-12-02 13:56 | `b5e9219` | 0.60.0 | 11 | 1055 | 44 | 37 | [walkthrough](https://claude.ai/artifact/X7G3o44JDZ6mmM2XSRzsQ8) · [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
 | 2026-11-30 22:18 | `9d4d356` | 0.55.0 | 11 | 952 | 25 | 43 | [walkthrough](https://claude.ai/artifact/X7G3o44JDZ6mmM2XSRzsQ8) · [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
 | 2026-11-30 16:32 | `7326e81` | 0.54.0 | 11 | 926 | 27 | 30 | [walkthrough](https://claude.ai/artifact/X7G3o44JDZ6mmM2XSRzsQ8) · [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |
 | 2026-11-30 06:04 | `86e2b43` | 0.53.0 | 11 | 925 | 11 | 38 | [walkthrough](https://claude.ai/artifact/X7G3o44JDZ6mmM2XSRzsQ8) · [regression](https://claude.ai/artifact/J6ZtKwBbfVk7uFTqnyuqtM) |

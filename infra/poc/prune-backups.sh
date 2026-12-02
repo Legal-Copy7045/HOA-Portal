@@ -96,8 +96,8 @@ if [ "$refused" -gt 0 ]; then
 fi
 
 if grep -qE '^BACKUP_S3_BUCKET=.+' .env; then
-  "${COMPOSE[@]}" exec -T web python manage.py prune_offsite_backups
+  "${COMPOSE[@]}" exec -T worker python manage.py prune_offsite_backups
 else
   echo "Off-site: not set up, nothing to remove."
 fi
-"${COMPOSE[@]}" exec -T web python manage.py backup_inventory --offsite >/dev/null 2>&1 || true
+"${COMPOSE[@]}" exec -T worker python manage.py backup_inventory --offsite >/dev/null 2>&1 || true

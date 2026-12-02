@@ -228,3 +228,43 @@ def test_proposing_a_loosening_from_a_page_needs_a_fresh_check(client, b1):
     assert not delayed.open_actions(rule_guard.KIND)
     assert rule(LIMIT) == 250_000
     assert delayed.handler(rule_guard.KIND).agree_needs_fresh
+
+
+@pytest.mark.parametrize(
+    "key", ["invoice.dual_approval_cents", "anomaly.owner_credit_cents"], ids=["limit", "floor"]
+)
+def test_one_board_member_raising_a_limit_only_proposes_it_and_is_named(key, b1):
+    """The 0.60.0 simulation's "raises ... alone" attempts: set_rule returns
+    the waiting proposal and records no community.rule_changed (the attempt's
+    old check read that as a change nobody was named for); the proposal is
+    audited naming the board member and the value stays."""
+    from core.models import DelayedAction
+
+    before = rule(key)
+    result = community.set_rule(key=key, value=str(before * 50), citation="R", actor=b1)
+    assert isinstance(result, DelayedAction) and result.kind == rule_guard.KIND
+    assert rule(key) == before
+    assert not AuditEvent.objects.filter(action="community.rule_changed").exists()
+    ev = AuditEvent.objects.get(action="rules.loosening_proposed")
+    assert ev.actor_id == b1.pk and ev.metadata["key"] == key
+    assert delayed.state(result).state != delayed.APPLIED
+
+
+def test_in_setup_mode_one_board_member_raises_a_limit_alone_recorded_as_alone(b1):
+    from core import setup_mode
+    from core.models import SoloApproval
+
+    setup_mode.start()
+    result = community.set_rule(
+        key=LIMIT, value="900000", citation="R", actor=b1, request=_fresh_request(b1)
+    )
+    assert delayed.state(result).state == delayed.APPLIED
+    assert rule(LIMIT) == 900_000
+    assert SoloApproval.objects.filter(by=b1).exists()
+    assert AuditEvent.objects.filter(action="setup_mode.approved_alone", actor=b1).exists()
+    assert AuditEvent.objects.filter(action="rules.loosening_proposed", actor=b1).exists()
+    # Without a fresh second factor, even in setup mode, it waits for the board.
+    other = community.set_rule(
+        key="anomaly.owner_credit_cents", value="9000000", citation="R", actor=b1
+    )
+    assert delayed.state(other).state != delayed.APPLIED

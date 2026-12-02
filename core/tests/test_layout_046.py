@@ -99,7 +99,7 @@ def test_owner_sections_are_unchanged(rf, w):
         "My home": True,
         "Votes and meetings": True,
         "Documents": True,
-        "More": False,
+        "Community": False,
     }
     assert not nav["work_first"]
 

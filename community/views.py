@@ -319,6 +319,16 @@ def people(request):
     form = forms.PersonForm(request.POST or None)
     if request.method == "POST":
         if form.is_valid():
+            # Owner 2026-12-02: warn before adding someone who may already be
+            # recorded (same email, or the same name); "Add anyway" goes on.
+            if request.POST.get("confirm_duplicate") != "1":
+                matches = services.similar_people(actor=request.user, **form.cleaned_data)
+                if matches:
+                    return render(
+                        request,
+                        "community/person_duplicate.html",
+                        {"matches": matches, "data": form.cleaned_data},
+                    )
             try:
                 person = services.record_person(
                     actor=request.user, request=request, **form.cleaned_data

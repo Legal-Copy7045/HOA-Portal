@@ -1,0 +1,18 @@
+# Simulation follow-ups from the 0.47.0 month-6 crawl (docs/backlog.md, owner approved).
+# `match` runs over "<stage>:<check>".
+- feature: "Every simulation run crawls its newest snapshot: the page stage's crawl (six roles, desktop and phone) on months of simulated data, on its own database and port, each check reported as \"snapshot crawl month N: ...\"; skipped when the run made no snapshot or node is missing"
+  since: "0.61"
+  docs: regression/README.md
+  match: ["^simulation:snapshot crawl", "^unit:regression/tests/test_simulation\\.py::test_(every_simulation_run_crawls_its_last_snapshot|the_simulation_stage_calls_the_snapshot_crawl)"]
+- feature: "The crawl expects a former owner's My requests (/requests/?mine=1) to open My history, where their old requests live"
+  since: "0.61"
+  docs: regression/README.md
+  match: ["^unit:regression/tests/test_simulation\\.py::test_the_crawl_expects_a_former_owners_requests", "^unit:operations/tests/test_requests\\.py::test_former_owner_reads_old_requests_in_my_history"]
+- feature: "Job health on simulated time: the simulation puts the queue's events (dated by Postgres's clock) on its moved clock after each drain, so failures age out of the last day and hung or waiting jobs show; production's job health is unchanged"
+  since: "0.61"
+  docs: regression/README.md
+  match: ["^unit:regression/tests/test_simulation\\.py::test_job_health_reads_the_queue_on_the_simulated_clock"]
+- feature: "Vendor requirements and terms fit a phone with long data: the grid stacks (one card per kind of work, each document named on its own line) and long citations and terms wrap"
+  since: "0.61"
+  docs: docs/claude/finance.md
+  match: ["^unit:operations/tests/test_vendor_requirements_phone\\.py::", "^page:.*/finance/vendors/requirements/ fits a phone screen"]

@@ -145,6 +145,24 @@ env_ensure_secret() {
   env_update "$file" "$key" "$value"
 }
 
+# write_credentials_public_key [env file]: CREDENTIALS_PUBLIC_KEY and
+# CREDENTIALS_KEK_ID in .env, made in a throwaway worker container from the
+# root key it already has (D-KEYS). Uses the caller's COMPOSE array and the
+# image built. Only the two lines of the expected shape are taken.
+write_credentials_public_key() {
+  local file="${1:-.env}" out pub kid
+  echo "==> Writing the root key's public key and id for web (D-KEYS)"
+  out="$("${COMPOSE[@]}" run --rm --no-deps -T worker manage credentials_public_key 2>/dev/null)" \
+    || { echo "Could not make the public key from CREDENTIALS_KEK." >&2; return 1; }
+  pub="$(printf '%s\n' "$out" | sed -n 's/^CREDENTIALS_PUBLIC_KEY=\([A-Za-z0-9_-]\{43\}\)$/\1/p' | head -1)"
+  kid="$(printf '%s\n' "$out" | sed -n 's/^CREDENTIALS_KEK_ID=\([0-9a-f]\{16\}\)$/\1/p' | head -1)"
+  if [ -z "$pub" ] || [ -z "$kid" ]; then
+    echo "The public key had an unexpected shape." >&2
+    return 1
+  fi
+  env_update "$file" CREDENTIALS_PUBLIC_KEY "$pub" CREDENTIALS_KEK_ID "$kid"
+}
+
 # env_get <file> <key>: the value of the key's first line (quotes kept).
 env_get() {
   local file="$1" key="$2" line

@@ -69,7 +69,7 @@ host_task_command() {
     restore_drill_offsite)
       TASK_MINUTES=25; TASK_CMD=(bash "$APP_DIR/infra/poc/restore-drill.sh" --from-offsite) ;;
     offsite_lock_check)
-      TASK_MINUTES=5; TASK_CMD=("${COMPOSE[@]}" exec -T web python manage.py check_offsite_lock) ;;
+      TASK_MINUTES=5; TASK_CMD=("${COMPOSE[@]}" exec -T worker python manage.py check_offsite_lock) ;;
     harden_host)
       # The Ubuntu Pro token saved in the portal, when there is one, comes
       # sealed (D136) and reaches harden-host.sh through a root-only file.
@@ -358,7 +358,7 @@ SQL
   if [ "$where" = local ]; then
     host_local_backup_ok "$stamp" || return 1
   else
-    "${COMPOSE[@]}" exec -T web python manage.py pull_backup --list 2>/dev/null \
+    "${COMPOSE[@]}" exec -T worker python manage.py pull_backup --list 2>/dev/null \
       | LC_ALL=C tr -cd '0-9TZ\n-' | grep -Fxq -- "$stamp" || return 1
   fi
   TASK_BACKUP="$value"; TASK_BACKUP_WHERE="$where"; TASK_BACKUP_STAMP="$stamp"
@@ -403,7 +403,7 @@ SQL
 # publish_offsite_points: the off-site list (a bucket listing, so every 15
 # minutes and after each task, not every minute).
 publish_offsite_points() {
-  "${COMPOSE[@]}" exec -T web python manage.py backup_inventory --offsite >/dev/null 2>&1 || true
+  "${COMPOSE[@]}" exec -T worker python manage.py backup_inventory --offsite >/dev/null 2>&1 || true
 }
 
 # host_task_clean: printable ASCII only (no control or escape characters),

@@ -1,0 +1,29 @@
+# Layout and usability fixes from the 0.60.0 walkthrough (phone tap targets, folded long lists, no link into a 403, tile labels, the board effort pass on the 0.60 UI). `match` runs over "<stage>:<check>".
+- feature: "Phone tap targets (D48) by shared rules: dashboard rows (Coming up, This week, Since your last visit, Latest news) and Finance overview figure links are 44 px rows; Hide, Dismiss and See all steps are 44 px buttons beside or under their row (Hide never wraps)"
+  since: "0.61"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_walkthrough_061\\.py::test_dashboard_rows_and_small_buttons", "^walkthrough:.*phone: / tap targets", "^walkthrough:.*phone: /finance/overview/ tap targets"]
+- feature: "The last button on a phone page clears the fixed tab bar: the content's bottom padding is the bar's height (one token) plus the safe area and a margin; sticky save bars stand on the bar"
+  since: "0.61"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_walkthrough_061\\.py::test_the_content_clears_the_tab_bar"]
+- feature: "Board permissions on a phone: each area folds (open on a computer and without JavaScript), every tick box is a 44 px label; the roll-out's tick boxes too"
+  since: "0.61"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_walkthrough_061\\.py::test_(board_permissions_fold|rollout_choose_boxes)", "^walkthrough:.*phone: /settings/board-permissions/ tap targets", "^walkthrough:.*phone: /board/rollout/ tap targets"]
+- feature: "Send invitations: the email preview wraps inside its card, the Send button sits under the counts and the recipients fold under Who gets it (N)"
+  since: "0.61"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_walkthrough_061\\.py::test_(rollout_send_folds|preformatted_text_wraps)", "^walkthrough:.*phone: /board/rollout/send/ nothing runs off screen"]
+- feature: "No link into a 403: Testers, Keys and connections and System status are linked only for those who may open them (the views' own permissions); a board member reads where the system administrator changes it instead"
+  since: "0.61"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_walkthrough_061\\.py::test_(board_pages_do_not_link|the_test_box_page_links|templates_gate_every)", "^unit:comms/tests/test_testmail\\.py::test_server_tasks_and_the_setup_wizard_show_testers", "^walkthrough:(board|officer): /ops/(status/keys|tasks/testers)/ opens a page"]
+- feature: "Tile labels equal the page headings: the tour's My requests tile; a tile that filters a page (Surveys) is checked against the heading of the filtered address; the mode-switch check counts only the copy on screen"
+  since: "0.61"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_walkthrough_061\\.py::test_the_tour_tile", "^walkthrough:.* hub tile \"(Surveys|My requests)\"", "^walkthrough:.*the mode switch has two visible segments"]
+- feature: "Board effort pass on the 0.60 UI: Approve an invoice takes the first invoice the persona can approve; Decisions waiting for you presses the review's one button and, after the code, lets the kept submission record itself (D168)"
+  since: "0.61"
+  docs: docs/claude/development.md
+  match: ["^walkthrough:board effort: (Approve an invoice|Approve two items)"]

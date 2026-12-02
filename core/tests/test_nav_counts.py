@@ -62,7 +62,8 @@ def test_owner_gets_bubbles_for_their_own_notices_only(client, w):
     compliance.VIOLATION.apply(v, "send_notice", actor=w["board"])
     client.force_login(w["owner_a"])
     html = client.get(reverse("home")).content.decode()
-    assert _bubble(html, "My violations") == 1
+    # D-MENUS: one's violations count in My requests' bubble.
+    assert _bubble(html, "My requests") == 1
     assert "ARC review queue<" not in html  # no board entries, so no board counts
 
 

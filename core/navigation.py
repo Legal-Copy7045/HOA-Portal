@@ -20,8 +20,9 @@ from core.my_items import MY_ITEMS_PERMISSIONS
 
 # Hub pages: url name -> [(label, url name, icon, permission, description)].
 HUBS = {
-    # The Voting page itself lists votes, elections and surveys; these entries
-    # decide who sees "Voting" and mark it current on their detail pages.
+    # The Votes and surveys page itself lists votes, elections and surveys;
+    # these entries decide who sees it and mark it current on their detail
+    # pages (one name for every role since D-MENUS, owner 2026-12-02).
     "voting": [
         (
             "Votes",
@@ -192,13 +193,14 @@ ONLY_WHEN = {"demo_data": _demo_data_allowed}
 # while that feature is on.
 QUERY_FEATURES = {"voting_manage?type=surveys": "surveys"}
 # Hubs whose own page is where every child lands (votes, elections and
-# surveys all open the Voting list), so a single child keeps the hub's label
+# surveys all open the Votes and surveys list), so a single child keeps the hub's label
 # and links to the hub's own page filtered by this query parameter (the
 # child's old URL is only a redirect there).
 HUB_KEEPS_LABEL = {"voting": "type"}
-# The label for a hub entry kept above when its one page has its own name
-# (governance.voting_views: the heading is "Surveys" when only surveys show).
-HUB_SINGLE_LABELS = {("voting", "surveys"): "Surveys"}
+# The label for a hub entry kept above when its one page has its own name.
+# D-MENUS (owner 2026-12-02): none for voting any more; a tenant who has only
+# surveys reads "Votes and surveys" like everyone else.
+HUB_SINGLE_LABELS: dict[tuple[str, str], str] = {}
 
 # A hub tile's count includes the pages reached from that tile's page (D89),
 # so the waiting item lands on the tile that opens it.
@@ -257,8 +259,17 @@ SUBPAGES = {
     "arc_list?mine=1": ["signoffs_mine"],
     # WD-007: the board's Records requests is the second tab of Requests.
     "requests": ["records_requests"],
-    # Owners' records requests are a section of My requests (D95).
-    "requests?mine=1": ["records_requests?mine=1", "my_topic_requests"],
+    # Owners' records requests are a section of My requests (D95). D-MENUS
+    # (owner 2026-12-02): My requests also lists one's ARC requests and
+    # violations (filter chips), so their own lists and the neighbor
+    # acknowledgements open from it and count in its bubble.
+    "requests?mine=1": [
+        "records_requests?mine=1",
+        "my_topic_requests",
+        "arc_list?mine=1",
+        "violations?mine=1",
+        "signoffs_mine",
+    ],
     # D124: a meeting's board agenda opens from the Board agenda.
     "board_agenda": ["agenda_item", "meeting_agenda"],
     # The President's letter (D128): a year's letter and its sign-off page.
@@ -460,11 +471,12 @@ SECTION_HUBS = {
                 True,
             ),
             (
-                "Votes and elections",
+                "Manage votes and surveys",
                 "voting_manage",
                 "vote",
                 "vote.manage",
-                "Formal, binding votes of the owners and board elections.",
+                "Binding votes of the owners, board elections and informal surveys:"
+                " create, run and certify them.",
                 True,
             ),
             # Informal surveys stay apart from binding votes (D145).
@@ -608,14 +620,12 @@ SECTIONS = [
         [
             ("My home", "my_lot", "pin", "lot.view_own"),
             ("My account", "my_account", "wallet", "ledger.view_own"),
-            # Short enough for one line on a phone (WT-026, D100).
-            ("My ARC requests", "arc_list?mine=1", "pencil", "arc.submit"),
-            # The owner side of Violations; letters and notices are
-            # documents inside each violation (0.43.0).
-            ("My violations", "violations?mine=1", "flag", "lot.view_own"),
             # Residents (incl. view-only contacts and tenants); former owners
             # see their requests inside My history instead. Owners' records
-            # requests are a section of it (SUBPAGES, 0.43.0).
+            # requests are a section of it (SUBPAGES, 0.43.0). D-MENUS (owner
+            # 2026-12-02): one entry for one's requests, ARC requests and
+            # violations (filter chips on the page); My ARC requests and My
+            # violations left the menu and open from it (SUBPAGES).
             ("My requests", "requests?mine=1", "mail", ("lot.view_own", "request.submit")),
             ("My history", "my_history", "clock", "history.view_own"),
             # My reimbursements (D77) left the menu in 0.43.0: claims are board
@@ -629,7 +639,8 @@ SECTIONS = [
             ("Announcements", "announcements", "megaphone", "announcement.view"),
             ("Calendar", "calendar", "calendar", "calendar.view"),
             ("Meetings", "meetings", "book", "meeting.view"),
-            ("Voting", "voting", "vote", HUB),
+            # D-MENUS (owner 2026-12-02): one name for every role's read view.
+            ("Votes and surveys", "voting", "vote", HUB),
             ("Documents", "documents", "folder", "document.view_owner"),
             ("Resolutions and policies", "resolutions", "file", "resolution.view"),
             # Budget and money (owner, 2026-11-30): once Budget and reserves and
@@ -674,9 +685,10 @@ SECTIONS = [
             # D124: items awaiting the board, Send for board approval; its
             # Decisions waiting for you page is a subpage (SUBPAGES).
             ("Board agenda", "board_agenda", "clipboard", "agenda.view"),
-            # Binding votes and elections; surveys keep their own tile on the
-            # overview (the same list, filtered), never mixed in the label.
-            ("Votes and elections", "voting_manage", "vote", "vote.manage"),
+            # D-MENUS: the board's manage page for votes, elections and
+            # surveys (kept as separate kinds inside it); the overview's
+            # Surveys tile is the same list filtered to surveys.
+            ("Manage votes and surveys", "voting_manage", "vote", "vote.manage"),
             ("Announcements", "announcements?manage=1", "megaphone", "announcement.publish"),
             ("Calendar", "calendar?manage=1", "calendar", "meeting.manage"),
             ("Documents", "documents?manage=1", "folder", "document.manage"),
@@ -737,10 +749,29 @@ SECTIONS = [
     ),
 ]
 PUBLISH_SECTION = "Publish and decide"
+# D-MENUS (owner 2026-12-02): a work section's heading is itself the link to
+# its overview, with a separate button to open or close the section; the
+# "... overview" rows left the menu. These are the entries drawn as the
+# heading (each section's first entry above).
+SECTION_HEADS = frozenset({"association_hub", "publish_hub", "property_hub", "finance_overview"})
+
+
+# Pages that left the menu but keep their own permission (D-MENUS: they open
+# from My requests): Help's section links read it (community.help.section_link).
+PAGE_PERMISSIONS = {"arc_list?mine=1": "arc.submit", "violations?mine=1": "lot.view_own"}
+
+
+def entries(section: dict) -> list[dict]:
+    """A drawn section's entries with its heading's overview link first (the
+    tab bar, counts and help read every page the menu links to)."""
+    hub = section.get("hub")
+    return ([hub] if hub else []) + section["items"]
+
+
 # D145: an overview's own pages that are not in the sidebar (and the pages
 # reached from them) mark it current and count towards it.
-# A tile that only filters a sidebar page (Surveys: Votes and elections'
-# list) stays that entry's, so the entry, not the overview, is current there.
+# A tile that only filters a sidebar page (Surveys: Manage votes and
+# surveys' list) stays that entry's, so the entry, not the overview, is current there.
 # A page already reached from a sidebar entry (Records requests, the second
 # tab of Requests) stays that entry's too.
 for _hub in SECTION_HUBS:
@@ -842,7 +873,7 @@ for _hub in SECTION_HUBS:
 # every other reader's list), so a contact sees exactly what they saw before,
 # in these groups. Tenants keep the plain My home and Community (WD-011);
 # former owners keep My history. An entry not listed here (a new one) goes
-# under More, so nothing is ever dropped.
+# under Community (named "More" before D-MENUS), so nothing is ever dropped.
 OWNER_GROUPS = (
     # WD-004 (0.54.0): My requests sits with the other "My ..." entries. Owner
     # 2026-11-30: My account sits under My home too (no separate "Pay and
@@ -852,17 +883,16 @@ OWNER_GROUPS = (
         (
             "my_lot",
             "my_account",
-            "arc_list?mine=1",
-            "violations?mine=1",
             "requests?mine=1",
             "my_history",
         ),
     ),
     ("Votes and meetings", ("voting", "calendar", "meetings", "announcements")),
     ("Documents", ("documents", "resolutions", "owner_budget")),
-    ("More", ("community_info", "community_projects", "reservations", "vendor_reviews")),
+    # D-MENUS (owner 2026-12-02): "More" is named "Community".
+    ("Community", ("community_info", "community_projects", "reservations", "vendor_reviews")),
 )
-OWNER_MORE = "More"  # collapsed by default
+OWNER_MORE = "Community"  # the catch-all group, collapsed by default
 OWNER_GROUP_TITLES = frozenset(t for t, _names in OWNER_GROUPS)
 
 # Sections open by default; the others open when the current page is inside
@@ -904,7 +934,7 @@ def work_label(groups: frozenset[str]) -> str:
 
 def _open_by_default(title: str, count: int, staff: bool) -> bool:
     if not staff:
-        return title in OPEN_BY_DEFAULT or (title in OWNER_GROUP_TITLES and title != OWNER_MORE)
+        return title in OPEN_BY_DEFAULT or title in OWNER_GROUP_TITLES
     # Staff: closed; build() opens the current page's section (D100).
     return False
 
@@ -1065,7 +1095,7 @@ def _item(request, groups, label, name, icon, permission, counts) -> tuple[dict,
         if name in HUB_KEEPS_LABEL:
             url = f"{url}?{HUB_KEEPS_LABEL[name]}={children[0]['name']}"
             # ...except where the one page is named differently, so the menu
-            # says what the page's heading says (a tenant's "Surveys", WT-018).
+            # says what the page's heading says (HUB_SINGLE_LABELS).
             label = HUB_SINGLE_LABELS.get((name, children[0]["name"]), label)
         else:
             url = children[0]["url"]
@@ -1143,7 +1173,7 @@ def _raw_sides() -> tuple[frozenset[str], frozenset[str]]:
             continue  # the untitled lead (Dashboard, My items, Help) is neutral
         for _label, name, _icon, permission in items:
             if permission == HUB:
-                continue  # hubs: their children redirect to the Voting page
+                continue  # hubs: their children redirect to Votes and surveys
             target.add(name)
             target.update(SUBPAGES.get(name, []))
     home.update({"voting"})
@@ -1438,6 +1468,12 @@ def _build_side(request, groups, counts, side: str, staff: bool):
             visible.append(item)
         if visible:
             count = section_total(visible)
+            # D-MENUS: the overview is the heading's link, not a row.
+            hub = next((i for i in visible if i["name"] in SECTION_HEADS), None)
+            if hub is not None and title in WORK_SECTIONS:
+                visible = [i for i in visible if i is not hub]
+            else:
+                hub = None
             shown_title = title
             if title == "My home" and not groups & policy.RESIDENTS:
                 shown_title = "My history"
@@ -1446,6 +1482,7 @@ def _build_side(request, groups, counts, side: str, staff: bool):
                     "title": shown_title,
                     "key": shown_title.lower().replace(" ", "-"),
                     "items": visible,
+                    "hub": hub,
                     "open": _open_by_default(shown_title, count, staff),
                     # WD-006: on desktop a staff section with this person's
                     # own waiting items starts open (static/js/app.js); the
@@ -1509,7 +1546,7 @@ def build(request) -> dict:
         # pages they read, without repeating the Board tools entries.
         sections, best = _build_side(request, roles.groups, counts, "", staff)
         _drop_board_tool_twins(sections)
-        if best[1] is not None and not any(best[1] in s["items"] for s in sections):
+        if best[1] is not None and not any(best[1] in entries(s) for s in sections):
             best = ("", None, None)
     else:
         sections, best = _build_side(request, roles.groups, counts, "", staff)
@@ -1525,7 +1562,7 @@ def build(request) -> dict:
     board_page = False
     if best[1]:
         best[1]["current"] = True
-        here = next(s for s in sections if best[1] in s["items"])
+        here = next(s for s in sections if best[1] in entries(s))
         here["open"] = True
         here["current"] = True
         board_page = here["work"]
@@ -1544,7 +1581,7 @@ def build(request) -> dict:
         "work_sections": work,
         "work_label": work_label(roles.groups),
         # Each waiting item once, though an overview repeats other entries (WD-014).
-        "work_count": section_total([i for s in work for i in s["items"]]),
+        "work_count": section_total([i for s in work for i in entries(s)]),
         # The page is one of the work sections' pages: base.html shows the
         # "Board" (or "Staff") badge and the accent strip (D64).
         "board_page": board_page,
@@ -1573,7 +1610,7 @@ def _drop_board_tool_twins(sections: list[dict]) -> None:
         s["items"] = [i for i in s["items"] if i["name"] not in twins]
         if dropped:
             s["count"] = section_total(s["items"])
-    sections[:] = [s for s in sections if s["items"]]
+    sections[:] = [s for s in sections if s["items"] or s.get("hub")]
 
 
 def _fold_single_history(sections: list[dict]) -> None:
@@ -1614,7 +1651,9 @@ def _owner_groups(sections: list[dict], groups: frozenset[str], staff: bool) -> 
                 "title": title,
                 "key": title.lower().replace(" ", "-"),
                 "items": chosen,
-                "open": _open_by_default(title, count, staff),
+                # The catch-all group starts closed (it shares its name with
+                # the tenant's open Community section since D-MENUS).
+                "open": title != OWNER_MORE and _open_by_default(title, count, staff),
                 "open_wide": staff and count > 0,
                 "count": count,
                 "work": False,
@@ -1647,7 +1686,7 @@ def _fold_single_home(sections: list[dict], groups: frozenset[str]) -> None:
 # Phone tab bar (WT-041, D48): the pages people open most, at the bottom of a
 # phone screen, plus Menu (the drawer). Built from the menu entries this person
 # already sees, so it never shows a page the menu hides. Staff get their work
-# queue; owners and contacts get their account and Voting.
+# queue; owners and contacts get their account and Votes (and surveys).
 TABBAR_STAFF_GROUPS = frozenset({policy.BOARD, policy.MANAGER, policy.ARC_REVIEWER})
 # Per role (WT-028): staff get their queue and their inbox (Owner requests,
 # or Architectural review for an ARC reviewer; Search is in the top bar on
@@ -1665,7 +1704,8 @@ TABBAR_FALLBACK = ("my_items", "search")
 # ARC. Everyone else keeps the bar above.
 TABBAR_BOARD = ("home", "my_items", "finance_overview")
 TABBAR_ARC = ("home", "my_items", "arc_list")
-TAB_LABELS = {"finance_overview": "Finance", "arc_list": "ARC"}
+# D-MENUS: the phone bar's short form of "Votes and surveys".
+TAB_LABELS = {"finance_overview": "Finance", "arc_list": "ARC", "voting": "Votes"}
 PAYERS = frozenset({policy.OWNER, policy.AUTHORIZED})
 
 
@@ -1684,11 +1724,15 @@ def _pay_tab(entry: dict, request) -> dict:
     return {**entry, "label": "Pay", "url": url, "name": "my_account"}
 
 
+def _entries_of(section: dict) -> list[dict]:
+    return entries(section)
+
+
 def tabbar(
     sections: list[dict], groups: frozenset[str], mode: str = "", request=None
 ) -> list[dict]:
     """Up to three tabs (the template adds Menu): each a menu entry, or Search."""
-    entries = {i["name"]: i for s in sections for i in s["items"]}
+    entries = {i["name"]: i for s in sections for i in _entries_of(s)}
     owner_side = mode == HOME_MODE or not (groups & STAFF_GROUPS)
     if owner_side and groups & PAYERS and "my_account" in entries:
         entries["my_account"] = _pay_tab(entries["my_account"], request)

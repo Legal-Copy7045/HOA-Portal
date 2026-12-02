@@ -44,7 +44,7 @@
   <div class="table-card"><div class="table-wrap"><table class="stack-sm" data-testid="rollout-table">
     <thead><tr><th><span class="sr-only">Choose</span></th><th>Home</th><th>Owner</th><th>Status</th><th>Last action</th></tr></thead>
     <tbody>{% for home in homes %}{% for e in home.owners %}<tr data-person="{{ e.person.pk }}" data-status="{{ e.status }}">
-      <td data-label="Choose">{% if e.can_email or e.can_letter and letters_on %}<input type="checkbox" name="person" value="{{ e.person.pk }}" aria-label="Choose {{ e.person.display_name }}">{% endif %}</td>
+      <td data-label="Choose">{% if e.can_email or e.can_letter and letters_on %}<label class="tap-check"><input type="checkbox" name="person" value="{{ e.person.pk }}" aria-label="Choose {{ e.person.display_name }}"></label>{% endif %}</td>
       <td class="muted-sm" data-label="Home">{% if forloop.first %}<a href="{% url 'lot_detail' home.lot.pk %}">{{ home.lot.label }}</a>{% endif %}</td>
       <td class="cell-title" data-label="Owner"><a href="{% url 'person_detail' e.person.pk %}">{{ e.person.display_name }}</a></td>
       <td data-label="Status"><span class="badge tone-{{ e.tone }}">{{ e.label }}</span>{% if e.invitation.channel == "paper" and e.status in "invited opened" %} <span class="small muted">by letter{% if e.invitation.mailed_at %}, mailed {{ e.invitation.mailed_at|short_date }}{% endif %}</span>{% endif %}</td>

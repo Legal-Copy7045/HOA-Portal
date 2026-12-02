@@ -554,6 +554,7 @@ def _server_status():
         "usps": usps,
         "bounce": bounce,
         "vendor_key": _vendor_key_ready(),
+        "keys_split": _keys_split(),
         "sms": _sms_ready(),
         "file_store_r2": _file_store_is_r2(),
         "dr_test": _dr_test_status(),
@@ -578,6 +579,16 @@ def _dr_test_status():
 
     try:
         return dr_test.overview()
+    except Exception:  # a status read never breaks the wizard
+        return None
+
+
+def _keys_split():
+    """D-KEYS: whether the web server holds only its narrower key."""
+    from core import credentials
+
+    try:
+        return credentials.split_status()
     except Exception:  # a status read never breaks the wizard
         return None
 

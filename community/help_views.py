@@ -292,8 +292,8 @@ def _tour(user) -> list[dict]:
     tiles = []
     for label, name, icon, perm, text in (
         ("My account", "my_account", "wallet", "ledger.view_own", TOUR_TEXT["my_account"]),
-        ("Requests", "requests", "mail", "request.submit", TOUR_TEXT["requests"]),
-        ("Voting", "voting", "vote", "vote.view", TOUR_TEXT["voting"]),
+        ("My requests", "requests", "mail", "request.submit", TOUR_TEXT["requests"]),
+        ("Votes and surveys", "voting", "vote", "vote.view", TOUR_TEXT["voting"]),
         ("Documents", "documents", "folder", "document.view_owner", TOUR_TEXT["documents"]),
     ):
         if policy.can(user, perm):

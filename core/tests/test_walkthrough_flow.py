@@ -349,7 +349,7 @@ def test_staff_menu_opens_work_with_waiting_items(rf, w):
     owner = sections(w["owner"])
     # The owner's groups (D144): open, but More.
     assert owner["My home"]["open"] and owner["Votes and meetings"]["open"]
-    assert not owner["More"]["open"]
+    assert not owner["Community"]["open"]
     sysadmin = sections(w["sysadmin"])
     assert sysadmin["Admin"]["open"]  # their only work section
     assert work

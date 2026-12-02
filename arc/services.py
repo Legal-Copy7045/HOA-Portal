@@ -1366,6 +1366,44 @@ def resubmit_by(req: ArcRequest):
     return timezone.localtime(req.changes_requested_at).date() + datetime.timedelta(days=days)
 
 
+# Open requests whose decision is still the committee's (the review stage):
+# waiting for neighbors, submitted, in review, or sent back for changes.
+COMMITTEE_STATES = (
+    ArcState.NEIGHBORS,
+    ArcState.SUBMITTED,
+    ArcState.IN_REVIEW,
+    ArcState.CHANGES_REQUESTED,
+)
+
+
+def reviewer_shortfalls() -> list[tuple[ArcRequest, int, int]]:
+    """Open requests fewer ARC reviewers may decide than decisions are
+    required (backlog, 0.47.0 simulation): the applicant is a reviewer, the
+    others own or live at the home or a neighboring one, and so on. Returns
+    (request, eligible reviewers, decisions required), oldest first, so
+    check_coverage and the board's My items can ask for another reviewer.
+    A request already referred to a board meeting in this round is left out:
+    the board decides that one at the meeting."""
+    from core import policy
+
+    need = max(int(rule("arc.approvals_required") or 2), 1)
+    with system_access("arc reviewer coverage"):
+        reqs = list(
+            ArcRequest.objects.filter(state__in=COMMITTEE_STATES)
+            .exclude(state=ArcState.IN_REVIEW, referred_stage=VoteStage.REVIEW)
+            .order_by("created_at", "pk")
+        )
+    if not reqs:
+        return []
+    reviewers = _user_ids_with(policy.ARC_REVIEWER)
+    out = []
+    for req in reqs:
+        eligible = len(_not_recused_ids(req, reviewers))
+        if eligible < need:
+            out.append((req, eligible, need))
+    return out
+
+
 def refer_short_requests() -> int:
     """Requests in review or under appeal that too few people may decide go
     onto the next board meeting's agenda (once)."""

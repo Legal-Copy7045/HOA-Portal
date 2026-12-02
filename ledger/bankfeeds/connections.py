@@ -61,7 +61,8 @@ def secret_name(conn: FeedConnection) -> str:
 
 
 def secret(conn: FeedConnection) -> str:
-    """The connection's credential (Access URL or Stripe key), never shown."""
+    """The connection's credential (Access URL or Stripe key), never shown.
+    Only the worker opens it (D-KEYS, 2026-12-02): in web it reads as ""."""
     from core import credentials
 
     name = secret_name(conn)
@@ -69,6 +70,16 @@ def secret(conn: FeedConnection) -> str:
 
 
 def configured(conn: FeedConnection) -> bool:
+    """A credential is set for the connection. Web cannot open it (D-KEYS):
+    it asks only whether one is saved (its form was checked when it was
+    saved); the worker also checks that it reads correctly."""
+    from core import credentials
+
+    name = secret_name(conn)
+    if not name:
+        return False
+    if not credentials.opens_here(name):
+        return credentials.is_set(name)
     if conn.provider == FeedProvider.SIMPLEFIN:
         from ledger.bankfeeds import simplefin
 
@@ -91,7 +102,7 @@ def ensure_first_simplefin() -> FeedConnection | None:
     if conn is None:
         from core import credentials
 
-        if not credentials.get("SIMPLEFIN_ACCESS_URL"):
+        if not credentials.is_set("SIMPLEFIN_ACCESS_URL"):
             return None
         try:
             with transaction.atomic():

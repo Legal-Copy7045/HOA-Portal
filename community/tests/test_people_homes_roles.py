@@ -331,3 +331,42 @@ def test_summaries_are_scoped_to_the_viewer(community):
     assert community["seller"].pk not in out
     assert community["tenant"].pk not in out
     assert set(out) == {owner.person.pk}
+
+
+@pytest.mark.django_db
+def test_adding_a_likely_duplicate_warns_first_and_add_anyway_goes_on(client):
+    """Owner 2026-12-02: Add a person warns before a duplicate (same email in
+    any case, or the same name ignoring case, spacing and "(demo)")."""
+    from django.urls import reverse
+
+    from community.models import Person
+    from community.tests.factories import make_member
+    from core.scoping import system_access
+
+    board = make_member(board=True)
+    with system_access("test"):
+        existing = Person.objects.create(
+            display_name="Casey Juniper (demo)", email="cj@example.org"
+        )
+        before = Person.objects.count()
+    client.force_login(board)
+    for data in (
+        {"display_name": "casey  juniper", "email": ""},
+        {"display_name": "Someone Else", "email": "CJ@example.org"},
+    ):
+        page = client.post(reverse("people"), data)
+        assert page.status_code == 200
+        html = page.content.decode()
+        assert "Already recorded?" in html
+        assert reverse("person_detail", args=[existing.pk]) in html
+        with system_access("test"):
+            assert Person.objects.count() == before
+    response = client.post(
+        reverse("people"),
+        {"display_name": "Casey Juniper", "email": "", "confirm_duplicate": "1"},
+    )
+    assert response.status_code == 302
+    with system_access("test"):
+        assert Person.objects.count() == before + 1
+    # A name nobody has goes straight through.
+    assert client.post(reverse("people"), {"display_name": "Robin Alder"}).status_code == 302

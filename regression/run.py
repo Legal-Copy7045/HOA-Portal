@@ -79,6 +79,8 @@ PARALLEL = ("ci", "unit", "page", "walkthrough", "simulation")
 # Ports can be moved (REGRESSION_PAGE_PORT, REGRESSION_WALK_PORT) so two checkouts can run at once.
 PAGE_PORT = int(os.environ.get("REGRESSION_PAGE_PORT", "8011"))
 WALK_PORT = int(os.environ.get("REGRESSION_WALK_PORT", "8012"))
+# The simulation stage's crawl of its last snapshot (REGRESSION_SIM_CRAWL_PORT, _DB).
+SIM_CRAWL_PORT = int(os.environ.get("REGRESSION_SIM_CRAWL_PORT", "8013"))
 # Stage results go to out/<stage>.json, except where that name is taken:
 # out/walkthrough.json is the walkthrough's inventory (role -> width -> pages).
 RESULT_FILE = {"walkthrough": "walkthrough-checks.json", "simulation": "simulation-checks.json"}
@@ -445,8 +447,11 @@ def _port_free(port: int) -> bool:
         return s.connect_ex(("127.0.0.1", port)) != 0
 
 
-def _demo_site(st: Stage, *, db: str, port: int, log: str, sessions: list[str]):
-    """Fresh demo database, one session per role, and a server on `port`.
+def _demo_site(
+    st: Stage, *, db: str, port: int, log: str, sessions: list[str], snapshot: str = "", prefix=""
+):
+    """Fresh demo database (or the simulation `snapshot`), one session per
+    role, and a server on `port`.
 
     Returns (env, server process), or None after recording the step that failed.
     """
@@ -462,7 +467,7 @@ def _demo_site(st: Stage, *, db: str, port: int, log: str, sessions: list[str]):
         ("seed demo community", [PY, "manage.py", "seed_demo"]),
         ("sessions for each role", [PY, "regression/page_setup.py", *sessions]),
     ]
-    snapshot = OPTIONS.get("from_snapshot")
+    snapshot = snapshot or OPTIONS.get("from_snapshot")
     if snapshot:
         # A simulation snapshot instead of the demo seed (D102): restored as is,
         # its stored files copied beside it; then migrate (a no-op) and sessions.
@@ -477,14 +482,14 @@ def _demo_site(st: Stage, *, db: str, port: int, log: str, sessions: list[str]):
         code, text = run(cmd, env=env, log=f"{log}-{name.replace(' ', '-')}.log")
         if code != 0:
             st.add(
-                f"setup: {name}",
+                f"{prefix}setup: {name}",
                 "fail",
                 tail(text),
                 f"regression/out/logs/{log}-{name.replace(' ', '-')}.log",
             )
             return None
     if not _port_free(port):
-        st.add("setup: server port free", "fail", f"port {port} is in use")
+        st.add(f"{prefix}setup: server port free", "fail", f"port {port} is in use")
         return None
     server = subprocess.Popen(  # nosec B603
         [PY, "manage.py", "runserver", f"127.0.0.1:{port}", "--noreload"],
@@ -516,26 +521,8 @@ def stage_page(st: Stage) -> None:
         return
     env, server = site
     try:
-        _code, text = run(
-            [
-                "node",
-                str(HERE / "pages.js"),
-                f"http://127.0.0.1:{PAGE_PORT}",
-                str(OUT / "page-sessions.json"),
-                str(OUT / "pages.json"),
-            ],
-            log="page-crawl.log",
-        )
-        if not (OUT / "pages.json").exists():
-            st.add("crawl ran", "fail", tail(text), "regression/out/logs/page-crawl.log")
+        if not _crawl(st, PAGE_PORT, OUT / "page-sessions.json", OUT / "pages.json", "page-crawl"):
             return
-        for item in json.loads((OUT / "pages.json").read_text(encoding="utf-8")):
-            st.add(
-                item["check"],
-                item["status"],
-                item.get("detail", ""),
-                "regression/out/logs/page-crawl.log",
-            )
         # Passkey sign-in end to end (WebAuthn needs a host name, not an IP).
         totp_cmd = f"{PY} {HERE / 'page_setup.py'} totp"
         _code, text = run(
@@ -565,6 +552,60 @@ def stage_page(st: Stage) -> None:
                 tail(text),
                 "regression/out/logs/page-passkey.log",
             )
+    finally:
+        os.killpg(server.pid, signal.SIGTERM)
+
+
+def _crawl(st: Stage, port: int, sessions: Path, results: Path, log: str, prefix="") -> bool:
+    """pages.js against the server on `port`; each of its checks into `st`."""
+    results.unlink(missing_ok=True)
+    _code, text = run(
+        ["node", str(HERE / "pages.js"), f"http://127.0.0.1:{port}", str(sessions), str(results)],
+        log=f"{log}.log",
+    )
+    if not results.exists():
+        st.add(f"{prefix}crawl ran", "fail", tail(text), f"regression/out/logs/{log}.log")
+        return False
+    for item in json.loads(results.read_text(encoding="utf-8")):
+        st.add(
+            f"{prefix}{item['check']}",
+            item["status"],
+            item.get("detail", ""),
+            f"regression/out/logs/{log}.log",
+        )
+    return True
+
+
+def crawl_snapshot(st: Stage, data: dict) -> None:
+    """Every simulation run crawls its last snapshot (0.47.0 backlog): the
+    page stage's crawl (pages.js, six roles, desktop and phone) on months of
+    simulated data, which finds what the demo data cannot (long lists, long
+    names, former owners with history). Its checks join the stage's as
+    "snapshot crawl month N: ..."; a failure is a finding like any other."""
+    snaps = [s for s in data.get("snapshots") or [] if s.get("ok") and s.get("path")]
+    if not snaps:
+        st.add("snapshot crawl", "skip", "no snapshot (a run shorter than six months)")
+        return
+    if shutil.which("node") is None:
+        st.add("snapshot crawl", "skip", "node not installed")
+        return
+    snap = max(snaps, key=lambda s: s["month"])
+    prefix = f"snapshot crawl month {snap['month']}: "
+    sessions = OUT / "simulation-page-sessions.json"
+    site = _demo_site(
+        st,
+        db=os.environ.get("REGRESSION_SIM_CRAWL_DB", "hoa_sim_crawl"),
+        port=SIM_CRAWL_PORT,
+        log="sim-crawl",
+        sessions=["snapshot-sessions", str(sessions)],
+        snapshot=str((ROOT / snap["path"]).resolve()),
+        prefix=prefix,
+    )
+    if site is None:
+        return
+    _env, server = site
+    try:
+        _crawl(st, SIM_CRAWL_PORT, sessions, OUT / "simulation-pages.json", "sim-crawl", prefix)
     finally:
         os.killpg(server.pid, signal.SIGTERM)
 
@@ -711,6 +752,7 @@ def stage_simulation(st: Stage) -> None:
         st.add(*row)
         if row[0] == "adversarial summary":
             print(f"adversarial summary: {row[2]}", flush=True)
+    crawl_snapshot(st, data)
 
 
 def simulation_checks(data: dict) -> list[tuple[str, str, str, str]]:

@@ -379,3 +379,54 @@ def test_system_status_links_to_the_review(client, admin):
     assert "What's new" in page and "Fix one" in page
     assert page.count(reverse("system_update_review")) >= 3  # summary, Install now, tonight
     assert 'name="action" value="install_update"' not in page
+
+
+def test_a_wrapped_action_needed_paragraph_is_one_highlighted_item():
+    """0.61.0 (owner screenshot): the CHANGELOG wraps "Action needed:" over
+    several lines; all of them are the one highlighted item, and the next
+    paragraph is not swallowed."""
+    from core import update_notes
+
+    notes = (
+        "Action needed: install this release before any later one. If System status says\n"
+        "an update is still running after you install it, wait a minute: the next agent\n"
+        "run clears it.\n"
+        "\n"
+        "Fixed\n"
+        "- One thing.\n"
+    )
+    found = update_notes.blocks(notes)
+    assert found[0].kind == "list" and found[0].action == [True]
+    assert found[0].items[0].endswith("the next agent run clears it.")
+    assert all(b.kind != "para" for b in found)
+    items = update_notes.action_items(notes)
+    assert items == [
+        "install this release before any later one. If System status says an update is "
+        "still running after you install it, wait a minute: the next agent run clears it."
+    ]
+
+
+@pytest.mark.django_db
+def test_a_result_not_recorded_is_a_warning_not_a_failure(client, admin):
+    """0.61.0 (owner screenshot): the agent's clean-up after an update that
+    recorded no result shows as a warning with the version, not a red
+    "Last update failed", and never ends with two full stops."""
+    _status(
+        behind=0,
+        state="failed",
+        message="The last update did not record its result, so whether it finished is not known. "
+        "Now running v0.60.1 (6cf80183): if that is not the version you meant to install, "
+        "install it again.",
+    )
+    page = client.get(reverse("system_status")).content.decode()
+    assert "Last update failed" not in page
+    assert "did not record its result" in page and "expected.." not in page
+    card = page.split('<div class="label">Version</div>')[0].rsplit('<div class="stat', 1)[1]
+    assert "tone-warning" in card and "tone-danger" not in card
+
+
+@pytest.mark.django_db
+def test_a_real_failure_stays_red_with_one_full_stop(client, admin):
+    _status(behind=0, state="failed", message="See the log on the VM.")
+    page = client.get(reverse("system_status")).content.decode()
+    assert "Last update failed: See the log on the VM." in page and "VM.." not in page

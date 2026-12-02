@@ -138,14 +138,14 @@ du -sh "$DEST" | awk '{print "    size: "$1}'
 "${COMPOSE[@]}" exec -T web python manage.py backup_heartbeat --kind local
 
 # Off-site backups are set up on Keys and connections (D136; the keys are
-# read inside web) or, as before, with BACKUP_S3_ in .env.
-if "${COMPOSE[@]}" exec -T web python manage.py offsite_configured >/dev/null 2>&1; then
+# read inside the worker, D-KEYS) or, as before, with BACKUP_S3_ in .env.
+if "${COMPOSE[@]}" exec -T worker python manage.py offsite_configured >/dev/null 2>&1; then
   echo "==> Copying off-site"
   # APP_VERSION is a label only (which code made the backup), not covered
   # by the keyed checksum; the restore drill shows it sanitised.
   for f in db.dump.enc files.tar.enc SHA256SUMS HMAC-SHA256 APP_VERSION MANIFEST.json; do
     [ -f "$DEST/$f" ] || continue
-    "${COMPOSE[@]}" exec -T web python manage.py push_backup --name "$STAMP-$f" < "$DEST/$f"
+    "${COMPOSE[@]}" exec -T worker python manage.py push_backup --name "$STAMP-$f" < "$DEST/$f"
   done
   "${COMPOSE[@]}" exec -T web python manage.py backup_heartbeat --kind offsite
 else

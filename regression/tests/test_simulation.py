@@ -640,3 +640,120 @@ def test_the_money_audit_watch_flags_a_money_row_without_an_audit_event():
     problems = watch.check()
     assert problems and f"#{row.pk}" in problems[0] and "ledger.LedgerEntry" in problems[0]
     assert watch.check() == []  # each row reported once
+
+
+@pytest.mark.django_db
+def test_job_health_reads_the_queue_on_the_simulated_clock():
+    """0.47.0 backlog: Procrastinate dates its events with Postgres's clock,
+    which the simulation cannot move. After each drain the simulation puts
+    them on its own clock, so a failure ages out of "the last day" and a job
+    left "doing" looks hung, on simulated time as on a real server."""
+    import time_machine
+    from django.db import connection
+
+    from core import job_health
+    from regression.simulation import tasks
+
+    day = datetime.datetime(2025, 3, 10, 12, tzinfo=datetime.UTC)
+
+    def job(task, *, finish):
+        with connection.cursor() as cur:
+            cur.execute(
+                "INSERT INTO procrastinate_jobs (queue_name, task_name, args) "
+                "VALUES ('default', %s, '{}'::jsonb) RETURNING id",
+                [task],
+            )
+            job_id = cur.fetchone()[0]
+            cur.execute("UPDATE procrastinate_jobs SET status = 'doing' WHERE id = %s", [job_id])
+            if finish:
+                cur.execute("SELECT procrastinate_finish_job_v1(%s, 'failed', false)", [job_id])
+
+    tasks._stamped["upto"] = 0
+    with time_machine.travel(day, tick=False):
+        job("payments.tasks.daily_sync", finish=True)
+        job("core.tasks.growth_snapshot", finish=False)
+        assert tasks.stamp_events() >= 4  # deferred, started (x2), failed
+        assert {(p.kind, p.task) for p in job_health.problems()} == {("failed", "daily_sync")}
+    with time_machine.travel(day + datetime.timedelta(hours=2), tick=False):
+        kinds = {(p.kind, p.task) for p in job_health.problems()}
+        assert kinds == {("failed", "daily_sync"), ("stuck", "growth_snapshot")}
+    with time_machine.travel(day + datetime.timedelta(days=2), tick=False):
+        # Unstamped, the failure would carry today's real date and never age out.
+        assert {p.kind for p in job_health.problems()} == {"stuck"}
+    with time_machine.travel(day, tick=False):
+        assert tasks.stamp_events() == 0  # each event is stamped once
+
+
+class _Rows:
+    def __init__(self):
+        self.rows = []
+
+    def add(self, *row):
+        self.rows.append(row)
+
+
+def test_every_simulation_run_crawls_its_last_snapshot(monkeypatch, tmp_path):
+    """0.47.0 backlog: the stage crawls its newest snapshot with the page
+    stage's crawl, on its own database and port, and reports each check."""
+    seen = {}
+
+    def fake_site(st, **kw):
+        seen.update(kw)
+        return {}, type("P", (), {"pid": 0})()
+
+    def fake_crawl(st, port, sessions, results, log, prefix=""):
+        seen["crawl"] = (port, log)
+        st.add(f"{prefix}board: /x/ fits a phone screen", "fail", "545px wider than the screen")
+        return True
+
+    monkeypatch.setattr(run, "_demo_site", fake_site)
+    monkeypatch.setattr(run, "_crawl", fake_crawl)
+    monkeypatch.setattr(run.os, "killpg", lambda *a: None)
+    monkeypatch.setattr(run.shutil, "which", lambda name: "/usr/bin/node")
+    snaps = [
+        {"month": 6, "ok": True, "path": "regression/out/simulation/month-06.dump"},
+        {"month": 12, "ok": True, "path": "regression/out/simulation/month-12.dump"},
+        {"month": 18, "ok": False, "path": ""},
+    ]
+    st = _Rows()
+    run.crawl_snapshot(st, {"snapshots": snaps})
+    assert seen["snapshot"].endswith("month-12.dump")
+    assert seen["sessions"][0] == "snapshot-sessions"
+    assert seen["port"] == run.SIM_CRAWL_PORT != run.PAGE_PORT
+    assert seen["db"] != os.environ.get("REGRESSION_PAGES_DB", "hoa_reg_pages")
+    assert st.rows == [
+        (
+            "snapshot crawl month 12: board: /x/ fits a phone screen",
+            "fail",
+            "545px wider than the screen",
+        )
+    ]
+    st = _Rows()
+    run.crawl_snapshot(st, {"snapshots": []})
+    assert st.rows[0][:2] == ("snapshot crawl", "skip")
+
+
+def test_the_simulation_stage_calls_the_snapshot_crawl(monkeypatch, tmp_path):
+    called = []
+
+    def fake_run(cmd, log, timeout=None):
+        (tmp_path / "simulation.json").write_text(json.dumps(_data(stopped="")))
+        return 0, ""
+
+    monkeypatch.setattr(run, "run", fake_run)
+    monkeypatch.setattr(run, "OUT", tmp_path)
+    monkeypatch.setattr(run, "write_adversarial_findings", lambda data: None)
+    monkeypatch.setattr(run, "crawl_snapshot", lambda st, data: called.append(data["snapshots"]))
+    run.stage_simulation(_Rows())
+    assert called and called[0][0]["month"] == 6
+
+
+def test_the_crawl_expects_a_former_owners_requests_to_open_my_history():
+    from django.urls import reverse
+
+    js = (ROOT / "regression" / "pages.js").read_text()
+    path = f"{reverse('requests')}?mine=1"
+    assert f"former_owner: {{ '{path}': '{reverse('my_history')}' }}" in js
+    assert "expectedRedirect(role, key, pattern(finalPath))" in js
+    setup = (ROOT / "regression" / "page_setup.py").read_text()
+    assert '"snapshot-sessions"' in setup and "passkey=False" in setup

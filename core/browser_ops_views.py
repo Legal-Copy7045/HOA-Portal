@@ -89,6 +89,11 @@ def _requested_words(task, spec) -> str:
         )
     if task.state == HostTask.State.INPUT:
         return f"{spec.label}: now enter the value below, once."
+    if task.state == HostTask.State.SEALING:
+        return (
+            f"{spec.label}: requested. The background worker hands the saved token to the "
+            "server first; the server starts it within a minute or two."
+        )
     return f"{spec.label}: requested. The server starts it within a minute."
 
 

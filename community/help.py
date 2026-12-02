@@ -95,7 +95,7 @@ TOPICS: list[Topic] = [
         "How voting and meetings work",
         "Meeting notices, formal votes and elections, proxies, and surveys.",
         ("vote.view", "meeting.view"),
-        ("Voting", "voting"),
+        ("Votes and surveys", "voting"),
     ),
     Topic(
         "requests",
@@ -171,6 +171,7 @@ def section_link(user, topic: Topic, request=None) -> tuple[str, str] | None:
     # contact is a resident but may not open "My home improvement requests"
     # (arc.submit is the owner's), so they are not sent there.
     menu_perms = {name: perm for _t, items in navigation.SECTIONS for _l, name, _i, perm in items}
+    menu_perms.update(navigation.PAGE_PERMISSIONS)
     for label, name in choices:
         if not features.url_name_enabled(name.partition("?")[0], request):
             continue
@@ -895,7 +896,7 @@ SECTION_DESCRIPTIONS = {
     "My history": "Your own records from when you owned a home here.",
     "Community": "News, the calendar, voting, documents and the budget, for everyone here.",
     "Association": "The board's work on owners' requests, reviews, notices and homes.",
-    "Publish and decide": "The board agenda, votes and elections, and what the board publishes.",
+    "Publish and decide": "The board agenda, votes and surveys, and what the board publishes.",
     "Property and vendors": "Work orders, vendors and contracts.",
     "Finance": "Owner accounts, invoices, collections, budgets and reports.",
     "Admin": "The portal itself: status, server tasks and settings.",
@@ -911,13 +912,13 @@ PAGE_DESCRIPTIONS = {
     "my_account": "Your statement, balance, charges and payments.",
     "arc_list?mine=1": "Asking to change the outside of your home, and neighbors' projects.",
     "violations?mine=1": "Covenant or rule violations at your home, their notices, your replies.",
-    "requests?mine=1": "Your questions and reports to the board, with the replies, and your "
-    "requests to inspect the association's records.",
+    "requests?mine=1": "Your questions and reports to the board, your ARC requests and "
+    "violation notices in one list, and your requests to inspect the association's records.",
     "my_history": "Your statements and requests from your time as an owner.",
     "announcements": "News from the board.",
     "calendar": "Meetings and community events.",
     "meetings": "Board and owners' meetings, agendas and minutes.",
-    "voting": "Formal votes, board elections and surveys.",
+    "voting": "Binding votes, board elections and informal surveys.",
     "documents": "The Declaration, bylaws, rules, minutes and forms.",
     "resolutions": "Board resolutions and the policies in force.",
     "owner_budget": "The budget with what was spent so far, the reserves, and where the "
@@ -959,9 +960,11 @@ PAGE_DESCRIPTIONS = {
 def menu_guide(request) -> list[dict]:
     """The menu as this person sees it, each section and page with its one
     line: the "What's where" part of the Help page."""
+    from core import navigation
+
     nav = getattr(request, "_help_nav", None)
     if nav is None:
-        from core import nav_labels, navigation, policy
+        from core import nav_labels, policy
 
         nav = navigation.build(request)
         nav_labels.apply(nav, policy.roles_for(request.user).groups)
@@ -979,7 +982,8 @@ def menu_guide(request) -> list[dict]:
                         "icon": item["icon"],
                         "text": PAGE_DESCRIPTIONS.get(item["name"], ""),
                     }
-                    for item in section["items"]
+                    # D-MENUS: a work section's overview is its heading's link.
+                    for item in navigation.entries(section)
                 ],
             }
         )

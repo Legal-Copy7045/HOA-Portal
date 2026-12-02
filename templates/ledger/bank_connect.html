@@ -16,6 +16,6 @@
         <button type="submit" class="small">Use this account</button></form>{% endif %}</div></li>{% endfor %}</ul>
     {% else %}<p class="small muted">No account listed yet. Read the list below.</p>{% endif %}
     {% if g.ready %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="refresh"><input type="hidden" name="feed" value="{{ g.conn.pk }}"><div class="form-actions"><button type="submit" class="secondary">Read the account list from {{ g.conn.name }}</button></div></form>
-    <p class="small muted">{% if g.simplefin %}{{ g.requests_left }} request{{ g.requests_left|pluralize }} left today. {% endif %}{% if g.last_fetch %}Last request {{ g.last_fetch.at|short_date }}: {% if g.last_fetch.ok %}succeeded{% else %}failed ({{ g.last_fetch.code }}){% endif %}.{% endif %}</p>{% endif %}
+    <p class="small muted">{% if g.simplefin %}{{ g.requests_left }} request{{ g.requests_left|pluralize }} left today. {% endif %}{% if g.last_fetch %}Last request {{ g.last_fetch.at|short_date }}: {% if g.last_fetch.ok %}succeeded{% else %}failed ({{ g.last_fetch.code }}){% endif %}.{% endif %}</p>{% include "ledger/_bank_job.html" with job=g.job %}{% endif %}
   </section>{% endfor %}
 {% endblock %}

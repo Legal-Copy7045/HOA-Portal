@@ -135,14 +135,14 @@ if pgrep -f 'infra/poc/(backup|restore-portal|restore-drill|reseed-demo)\.sh' >/
 fi
 dr_teardown >/dev/null 2>&1 || true   # a copy an earlier test left behind
 NOW="$(date -u +%Y-%m-%dT%H%MZ)"
-LISTED="$("${LIVE[@]}" exec -T web python manage.py pull_backup --read-only --list 2>/dev/null)" \
+LISTED="$("${LIVE[@]}" exec -T worker python manage.py pull_backup --read-only --list 2>/dev/null)" \
   || stop refused preflight "The off-site bucket could not be listed with the read-only key (is it saved on Keys and connections?)."
 REMOTE="$(printf '%s\n' "$LISTED" | offsite_pick "$NOW")" \
   || stop failed download "No complete backup was found in the off-site bucket."
 check preflight 1 "nothing else running; read-only key lists the bucket"
 
 STEP=disk_space
-SIZE_KB="$("${LIVE[@]}" exec -T web python manage.py pull_backup --read-only --size "$REMOTE" 2>/dev/null | tr -cd '0-9')"
+SIZE_KB="$("${LIVE[@]}" exec -T worker python manage.py pull_backup --read-only --size "$REMOTE" 2>/dev/null | tr -cd '0-9')"
 [ -n "$SIZE_KB" ] || SIZE_KB=0
 NEED_KB=$(( SIZE_KB * DR_SPACE_FACTOR + DR_SPARE_KB ))
 DOCKER_ROOT="$(docker info -f '{{.DockerRootDir}}' 2>/dev/null)"; [ -d "$DOCKER_ROOT" ] || DOCKER_ROOT=/var/lib/docker
@@ -158,7 +158,7 @@ T0="$(date +%s)"
 echo "==> Downloading off-site backup $REMOTE with the read-only key"
 DL="$(mktemp -d "$DR_DOWNLOAD_ROOT/hoa-dr-test.XXXXXX")"; chmod 700 "$DL"
 for f in db.dump.enc files.tar.enc SHA256SUMS HMAC-SHA256 MANIFEST.json APP_VERSION; do
-  if ! "${LIVE[@]}" exec -T web python manage.py pull_backup --read-only --name "$REMOTE-$f" >"$DL/$f" 2>/dev/null; then
+  if ! "${LIVE[@]}" exec -T worker python manage.py pull_backup --read-only --name "$REMOTE-$f" >"$DL/$f" 2>/dev/null; then
     rm -f "$DL/$f"
     case "$f" in MANIFEST.json|APP_VERSION) ;; *) stop failed download "$f could not be fetched with the read-only key." ;; esac
   fi
@@ -190,7 +190,7 @@ S3_ACCESS_KEY_ID="drtest$(openssl rand -hex 8)"; export S3_ACCESS_KEY_ID
 S3_SECRET_ACCESS_KEY="$(openssl rand -hex 24)"; export S3_SECRET_ACCESS_KEY
 export BACKUP_S3_BUCKET="" BACKUP_S3_ENDPOINT_URL="" BACKUP_S3_ACCESS_KEY_ID="" BACKUP_S3_SECRET_ACCESS_KEY=""
 export BACKUP_S3_READ_BUCKET="" BACKUP_S3_READ_ENDPOINT_URL="" BACKUP_S3_READ_ACCESS_KEY_ID="" BACKUP_S3_READ_SECRET_ACCESS_KEY=""
-export FILE_STORE_FORCE_LOCAL=true CREDENTIALS_KEK=""
+export FILE_STORE_FORCE_LOCAL=true CREDENTIALS_KEK="" CREDENTIALS_WEB_KEK=""
 EFFECTIVE_ENDPOINT=""; EFFECTIVE_BUCKET=""
 read -r EFFECTIVE_ENDPOINT EFFECTIVE_BUCKET < <("${SCRATCH[@]}" config --format json | python3 -I -c '
 import json, sys

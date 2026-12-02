@@ -162,14 +162,14 @@ if [ "$WHERE" = local ]; then
     if [ -f "$DIR/$f" ]; then cp -- "$DIR/$f" "$SRC/$f"; fi
   done
 else
-  "${COMPOSE[@]}" exec -T web python manage.py pull_backup --list | LC_ALL=C tr -cd '0-9TZ\n-' \
+  "${COMPOSE[@]}" exec -T worker python manage.py pull_backup --list | LC_ALL=C tr -cd '0-9TZ\n-' \
     | grep -Fxq -- "$STAMP" \
     || { echo "Refusing: there is no complete backup $STAMP in the off-site bucket." >&2; exit 1; }
   echo "==> Downloading the off-site backup $STAMP"
   for f in db.dump.enc files.tar.enc SHA256SUMS HMAC-SHA256; do
-    "${COMPOSE[@]}" exec -T web python manage.py pull_backup --name "$STAMP-$f" >"$SRC/$f"
+    "${COMPOSE[@]}" exec -T worker python manage.py pull_backup --name "$STAMP-$f" >"$SRC/$f"
   done
-  "${COMPOSE[@]}" exec -T web python manage.py pull_backup --name "$STAMP-APP_VERSION" \
+  "${COMPOSE[@]}" exec -T worker python manage.py pull_backup --name "$STAMP-APP_VERSION" \
     >"$SRC/APP_VERSION" 2>/dev/null || rm -f "$SRC/APP_VERSION"
 fi
 

@@ -37,7 +37,16 @@ SERVER_ONLY = (
     (
         "CREDENTIALS_KEK",
         "Key-encryption key for this page",
-        "Unlocks the keys saved here. It must never be in the database it protects.",
+        "Unlocks the keys saved here, in the background worker only (never the web server, "
+        "D-KEYS). It must never be in the database it protects.",
+        ("server_secret", "rotate_kek", "Rotate the key-encryption key"),
+    ),
+    (
+        "CREDENTIALS_WEB_KEK",
+        "The web server's own key-encryption key",
+        "Opens only the keys the web server needs while answering a request (email, Stripe, "
+        "sign-in codes, files and the like); keys only the background worker uses are never "
+        "sealed under it (D-KEYS). Rotated with the key-encryption key.",
         ("server_secret", "rotate_kek", "Rotate the key-encryption key"),
     ),
     (
@@ -82,7 +91,10 @@ def _server_only_rows():
         elif name == "TUNNEL_TOKEN":
             is_set, visible = None, False
         elif name == "CREDENTIALS_KEK":
-            is_set, visible = credentials.kek_configured(), True
+            # Web never holds it (D-KEYS): its public key here says it is set.
+            is_set, visible = credentials.can_save() or credentials.kek_configured(), True
+        elif name == "CREDENTIALS_WEB_KEK":
+            is_set, visible = credentials.web_kek_configured(), True
         elif name == "DJANGO_SECRET_KEY":
             # Django reads it into settings.SECRET_KEY; there is no setting of this name.
             is_set, visible = bool(getattr(settings, "SECRET_KEY", "")), True
@@ -156,7 +168,7 @@ def keys_connections(request):
             "can_manage_connections": policy.can(request.user, "bank_feed.manage_connections"),
             "check_value": CONFIRM_VALUE,
             "server_only": _server_only_rows(),
-            "kek": credentials.kek_configured(),
+            "kek": credentials.can_save(),
             "fresh": fresh,
             "reveal_url": fresh_mfa.prompt_url(request, reverse("keys_connections")),
             "has_passkey": fresh_mfa.has_passkey(request.user),
@@ -378,7 +390,7 @@ def _keys_service(request, svc):
             "form": form,
             "result": result if result != "saved" else None,
             "check_value": CONFIRM_VALUE,
-            "kek": credentials.kek_configured(),
+            "kek": credentials.can_save(),
             "has_passkey": fresh_mfa.has_passkey(request.user),
             "approval_hours": credentials.APPROVAL_HOURS,
             "pin_wait": credentials.PIN_CHANGE_WAIT_HOURS,
@@ -392,8 +404,20 @@ def _keys_service(request, svc):
             "default_model": _default_model() if svc.key == "ai_model" else "",
             "model_in_use": _model_in_use() if svc.key == "ai_model" else "",
             "livepatch": credential_checks.livepatch_state() if svc.key == "livepatch" else None,
+            # D-KEYS: a test the background worker ran for this person.
+            "worker_test": credential_checks.worker_test_shown(request.user, svc.key),
+            "lock_result": _lock_result() if svc.key == "offsite_backup" else None,
         },
     )
+
+
+def _lock_result():
+    """The worker's answer to the last "Turn on object lock" (D-KEYS)."""
+    from django.core.cache import cache
+
+    from core import offsite
+
+    return cache.get(offsite.LOCK_RESULT_KEY)
 
 
 def _default_model() -> str:
@@ -517,16 +541,44 @@ def _test_and_maybe_save(request, svc, form, values, action):
     if not credentials.note_test(request.user):
         messages.error(request, "Too many tests in the last hour. Try again later.")
         return None
-    result = credential_checks.run(svc.key, values)
     from audit.services import record_event
 
-    record_event(
-        "system.credential_tested",
-        actor=request.user,
-        request=request,
-        outcome="success" if result.ok else "failure",
-        metadata={"service": svc.key, "ok": result.ok, "code": result.code},
-    )
+    missing = credential_checks.needs_worker(svc.key, values)
+    if missing:
+        # D-KEYS: a saved key here is opened by the background worker only,
+        # so the worker runs the test (the settings typed go with it, never
+        # a secret) and a save needs its passed test of the same settings.
+        labels = _retype_labels(svc, missing)
+        if any(v for k, v in values.items() if _svc_secret(svc, k)):
+            messages.error(request, f"Type the {labels} too: the test needs every key typed.")
+            return None
+        if action != "save":
+            credential_checks.request_worker_test(request.user, svc.key, values, request=request)
+            messages.info(
+                request,
+                f"The saved {labels} is opened by the background worker only, so it runs this "
+                "test. The result shows here within a minute (reload the page).",
+            )
+            return None
+        result = credential_checks.worker_result(request.user, svc.key, values)
+        if result is None:
+            messages.error(
+                request,
+                f"Nothing was saved: the saved {labels} is opened by the background worker "
+                "only. Press Test first and wait for its result, then save the same settings "
+                f"within {credential_checks.WORKER_TEST_MINUTES} minutes; or type the "
+                f"{labels} again.",
+            )
+            return None
+    else:
+        result = credential_checks.run(svc.key, values)
+        record_event(
+            "system.credential_tested",
+            actor=request.user,
+            request=request,
+            outcome="success" if result.ok else "failure",
+            metadata={"service": svc.key, "ok": result.ok, "code": result.code},
+        )
     if action != "save":
         return result
     if not form.cleaned_data.get("confirm"):
@@ -584,6 +636,15 @@ def _test_and_maybe_save(request, svc, form, values, action):
             request, f"{svc.label}: saved and in use now (no restart needed). The board was told."
         )
     return "saved"
+
+
+def _svc_secret(svc, name: str) -> bool:
+    return any(f.name == name and f.secret for f in svc.fields)
+
+
+def _retype_labels(svc, names) -> str:
+    labels = [f.label for f in svc.fields if f.name in names]
+    return " and ".join(labels) or "key"
 
 
 def _use_for_sending(request, svc):
@@ -656,22 +717,22 @@ def _push_key_action(request, svc, action):
     return redirect("keys_service", service=svc.key)
 
 
-@sensitive_variables("token", "sealed")
 def _livepatch_action(request, svc, action):
     """Ubuntu Pro / Livepatch (D136): hand the saved token to the server,
     sealed for its agent, as the livepatch_on server task; or detach
-    (livepatch_off, a board member approves)."""
+    (livepatch_off, a board member approves). The token is the worker's
+    alone (D-KEYS, 2026-12-02): the worker seals it into the task."""
     from core import agent_seal, browser_ops, host_tasks
 
     try:
         if action == "livepatch_on":
-            token = credentials.get("UBUNTU_PRO_TOKEN") or ""
-            if not token:
+            if not host_tasks.pro_token_saved():
                 raise host_tasks.HostTaskRefused(
                     "Save the Ubuntu Pro token first (and wait for the board's approval)."
                 )
             try:
-                sealed = agent_seal.seal(token)
+                # Said now, not after the worker tried (no key, no hand-over).
+                agent_seal.check_available()
             except agent_seal.SealError as exc:
                 raise host_tasks.HostTaskRefused(str(exc)) from exc
             task = browser_ops.request(
@@ -679,7 +740,6 @@ def _livepatch_action(request, svc, action):
                 HostTask.Kind.LIVEPATCH_ON,
                 request=request,
                 confirmation=request.POST.get("confirm", ""),
-                sealed_input=sealed,
             )
         else:
             task = browser_ops.request(
@@ -703,6 +763,23 @@ def _offsite_lock_action(request, svc):
 
     if request.POST.get("confirm") != "on":
         messages.error(request, "Tick the confirmation first. Nothing was changed.")
+        return redirect("keys_service", service=svc.key)
+    if not credentials.kek_configured():
+        # D-KEYS: the bucket's write key is the worker's alone, so the worker
+        # turns the lock on; its answer shows on this page and is audited.
+        from django.core.cache import cache
+        from django.db import transaction
+
+        from core.tasks import offsite_lock_on
+
+        cache.delete(offsite.LOCK_RESULT_KEY)
+        user_id = request.user.pk
+        transaction.on_commit(lambda: offsite_lock_on.defer(actor_id=user_id))
+        messages.info(
+            request,
+            "Asked: the background worker turns object lock on (it holds the bucket's key). "
+            "The result shows on this page within a minute (reload it).",
+        )
         return redirect("keys_service", service=svc.key)
     try:
         state = offsite.turn_on_lock()

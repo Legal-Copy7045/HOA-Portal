@@ -14,6 +14,7 @@ import logging
 import time
 import urllib.parse
 from decimal import Decimal
+from unittest import mock
 
 import pytest
 from django.core import mail
@@ -26,7 +27,7 @@ from community.tests.factories import LotFactory, make_member
 from core import credential_checks, credentials, health
 from core.models import CredentialChange, CredentialValue, FeatureSetting
 from core.policy import SYSTEM
-from ledger.bankfeeds import feed, services, simplefin
+from ledger.bankfeeds import feed, jobs, services, simplefin
 from ledger.bankfeeds.base import TransactionInfo
 from ledger.bankfeeds.models import BankFeedFetch, SimpleFINAccount
 from ledger.bankfeeds.simplefin import SimpleFINError
@@ -415,7 +416,9 @@ def test_audit_and_logs_never_carry_the_access_url_or_descriptions(w, caplog):
 # --- Pages ---------------------------------------------------------------------------------
 
 
-def test_accounts_page_is_board_only_after_a_fresh_sign_in(client, w):
+def test_accounts_page_is_board_only_after_a_fresh_sign_in(
+    client, w, django_capture_on_commit_callbacks
+):
     for who in ("owner", "manager"):
         client.force_login(w[who])
         assert client.get(reverse("bank_connect")).status_code in (403, 404)
@@ -425,7 +428,13 @@ def test_accounts_page_is_board_only_after_a_fresh_sign_in(client, w):
         )
     client.force_login(w["board"])
     assert client.get(reverse("bank_connect")).status_code == 200  # no re-check (D168)
-    client.post(reverse("bank_connect"), {"action": "refresh"})
+    # The background worker reads the list (D-KEYS, 2026-12-02).
+    with (
+        mock.patch("ledger.tasks.bank_feed_run.defer") as defer,
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        client.post(reverse("bank_connect"), {"action": "refresh"})
+    assert jobs.run(**defer.call_args.kwargs)
     sf = SimpleFINAccount.objects.get(external_id="ACT-operating")
     client.post(reverse("bank_connect"), {"action": "map", "sf": sf.pk, "target": "new"})
     conn = BankConnection.objects.get(provider="simplefin")

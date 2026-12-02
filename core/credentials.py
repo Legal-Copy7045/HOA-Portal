@@ -5,15 +5,18 @@ entered in the browser, stored encrypted, read through one accessor.
   sysadmin saved on System status -> Keys and connections when there is one,
   else the server's environment (``.env`` through Django settings), so an
   install set up with the server scripts keeps working and they stay a
-  fallback. Web and worker both read the database, so which container was
-  given which environment variable (EXP-003) no longer matters for them.
+  fallback. Web reads a worker-only secret as empty and asks ``is_set``.
 * Storage is append-only (``CredentialChange`` / ``CredentialValue`` /
-  ``CredentialDecision``, model + trigger + grants). Each value is sealed with
-  AES-256-GCM under a key derived with HKDF-SHA256 (its own salt and label)
-  from ``CREDENTIALS_KEK``, a key-encryption key that lives only in the
-  server's ``.env`` (created there automatically) and never in the database,
-  the backups or DJANGO_SECRET_KEY. The associated data binds a value to its
-  name and change, so a sealed value cannot be moved to another setting.
+  ``CredentialDecision`` / ``CredentialReseal``, model + trigger + grants).
+  Each value is sealed (AES-256-GCM, keys derived with HKDF-SHA256, their own
+  salt and labels) for the background worker, whose root key
+  ``CREDENTIALS_KEK`` lives only in the server's ``.env`` (created there
+  automatically) and in the worker, never in web, the database, the backups
+  or DJANGO_SECRET_KEY. Web seals to the worker's public key and keeps its
+  own copy, under the narrower ``CREDENTIALS_WEB_KEK``, of only the values it
+  needs while answering a request (D-KEYS, the key section below). The
+  associated data binds a value to its name and change, so a sealed value
+  cannot be moved to another setting.
 * Write-only: no page, log, audit entry, email, export or error report ever
   carries a value. The page shows Set / Not set, the last four characters of a
   secret (after a fresh passkey or authenticator check), who saved it and when,
@@ -32,6 +35,7 @@ entered in the browser, stored encrypted, read through one accessor.
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import datetime
 import hashlib
@@ -44,7 +48,8 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 
 from cryptography.exceptions import InvalidTag
-from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from django.conf import settings
@@ -734,11 +739,86 @@ DERIVED = {"EMAIL_USE_TLS": ("EMAIL_SECURITY", "tls"), "EMAIL_USE_SSL": ("EMAIL_
 NAMES = frozenset(FIELDS) | IMPLIED_NAMES | frozenset(DERIVED)
 
 
-# --- The key-encryption key -------------------------------------------------------------
+# --- The key-encryption keys (D93; split between web and worker, D-KEYS) ----------------
+#
+# Three keys, each in the server's .env, never in the database or the backups:
+#
+# * ``CREDENTIALS_KEK``: the root key, in the worker (and the server's
+#   one-shot ``keys-rewrap``) only, never in web. It opens every saved value,
+#   and from it the worker derives an X25519 key pair.
+# * ``CREDENTIALS_PUBLIC_KEY``: that pair's public half (not a secret), in web
+#   too. Web seals every value it saves to it ("SP1"), so the worker can open
+#   what web saved while web itself cannot.
+# * ``CREDENTIALS_WEB_KEK``: web's own, narrower key. A second copy of each
+#   value web needs while answering a request (``web_readable``) is sealed
+#   under it ("SW1", a ``CredentialReseal`` row). Values only the worker uses
+#   (``WORKER_ONLY``) never get such a copy, so the internet-facing web
+#   process holds no key that opens them (review EXP-002, 0.44.0).
+#
+# The original format ("SC1", AES-256-GCM under a key derived from
+# CREDENTIALS_KEK) stays readable by the worker: values saved before the split
+# and copies made by a KEK rotation (D136) or the test box's restore. The
+# worker's ``rewrap`` gives each web-readable value its web copy.
+
+WEB_FORMAT = b"SW1\x00"
+PUBLIC_FORMAT = b"SP1\x00"
+MIN_WEB_KEK_LENGTH = MIN_KEK_LENGTH
+_WEB_INFO = b"oak-creek-portal service credentials web aes-256-gcm v1"
+_X25519_INFO = b"oak-creek-portal service credentials worker x25519 v1"
+_PUBLIC_INFO = b"oak-creek-portal service credentials sealed to the worker aes-256-gcm v1"
+_PUBLIC_ID_LABEL = b"oak-creek-portal credentials public key id v1\x00"
+
+# Secrets that only the background worker uses: web never receives a key that
+# opens them. Web asks ``is_set`` whether one is saved; a test that needs one
+# runs as a worker job (``core.credential_checks.needs_worker``). Everything
+# else (every setting that is not a secret, and each secret web needs while
+# answering a request) is web-readable; docs/decisions.md D-KEYS lists why
+# each of those stays in web.
+WORKER_ONLY = frozenset(
+    {
+        "USPS_IV_PASSWORD",  # the worker polls USPS (D87)
+        "BOUNCE_IMAP_PASSWORD",  # the worker reads the bounce mailbox
+        "VAPID_PRIVATE_KEY",  # the worker sends push messages
+        "BACKUP_S3_SECRET_ACCESS_KEY",  # off-site copies: worker and the server's agent
+        "BACKUP_S3_READ_SECRET_ACCESS_KEY",  # the read-only key (D137)
+        # Owner decision 2026-12-02 (D-KEYS): the Ubuntu Pro token is sealed
+        # for the server's agent by a worker job (core.tasks.seal_pro_token).
+        "UBUNTU_PRO_TOKEN",
+    }
+)
+# Owner decision 2026-12-02 (D-KEYS): every bank connection's secret (each
+# SimpleFIN Access URL, each Stripe financial account key). "Refresh" and
+# "Sync" are worker jobs (ledger.tasks.bank_feed_run); web knows only whether
+# one is set, and the pin is the change's ``account_ref``, saved at save time.
+BANK_FEED_SECRETS = frozenset(name for _p, name in BANK_FEED_CREDENTIALS.values())
+WORKER_ONLY = WORKER_ONLY | BANK_FEED_SECRETS
+
+
+def web_readable(name: str) -> bool:
+    """Whether web may hold a copy of ``name`` it can open (D-KEYS)."""
+    return name not in WORKER_ONLY
 
 
 def kek_configured() -> bool:
+    """This process holds the root key (the worker; web never does)."""
     return len(getattr(settings, "CREDENTIALS_KEK", "") or "") >= MIN_KEK_LENGTH
+
+
+def web_kek_configured() -> bool:
+    return len(getattr(settings, "CREDENTIALS_WEB_KEK", "") or "") >= MIN_WEB_KEK_LENGTH
+
+
+def can_save() -> bool:
+    """Values can be saved here: they can be sealed for the worker (its
+    public key, or the root key itself) and for web (the web key)."""
+    return web_kek_configured() and _public_key_bytes() is not None
+
+
+MISSING_KEYS_WORDS = (
+    "The server's key-encryption keys (CREDENTIALS_WEB_KEK, and CREDENTIALS_PUBLIC_KEY made "
+    "from CREDENTIALS_KEK) are missing, so nothing can be saved here. Use Restart the "
+    "portal, or ask whoever manages the server."
+)
 
 
 @sensitive_variables("kek")
@@ -758,64 +838,273 @@ def key_id(kek: str | None = None) -> str:
     return hmac.new(_data_key(kek), b"key id", hashlib.sha256).hexdigest()[:16]
 
 
+@sensitive_variables("web_kek")
+def _web_key(web_kek: str | None = None) -> bytes:
+    if web_kek is None:
+        web_kek = getattr(settings, "CREDENTIALS_WEB_KEK", "") or ""
+    if len(web_kek) < MIN_WEB_KEK_LENGTH:
+        raise CredentialError(MISSING_KEYS_WORDS)
+    return HKDF(algorithm=hashes.SHA256(), length=32, salt=_SALT, info=_WEB_INFO).derive(
+        web_kek.encode()
+    )
+
+
+@sensitive_variables("web_kek")
+def web_key_id(web_kek: str | None = None) -> str:
+    """A keyed fingerprint of the web key (not the key)."""
+    return hmac.new(_web_key(web_kek), b"web key id", hashlib.sha256).hexdigest()[:16]
+
+
+@sensitive_variables("kek", "seed")
+def _worker_private(kek: str | None = None) -> X25519PrivateKey:
+    """The worker's X25519 key, derived from the root key (raises
+    CredentialError without it: web never has it)."""
+    kek = (getattr(settings, "CREDENTIALS_KEK", "") or "") if kek is None else kek
+    if len(kek) < MIN_KEK_LENGTH:
+        raise CredentialError("Only the background worker opens this value.")
+    seed = HKDF(algorithm=hashes.SHA256(), length=32, salt=_SALT, info=_X25519_INFO).derive(
+        kek.encode()
+    )
+    return X25519PrivateKey.from_private_bytes(seed)
+
+
+def _raw_public(key) -> bytes:
+    return key.public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+
+
+@sensitive_variables("kek")
+def derived_public_key(kek: str | None = None) -> str:
+    """The public key for ``CREDENTIALS_PUBLIC_KEY`` (base64url, no padding),
+    made from the root key by the server (``manage.py credentials_public_key``)."""
+    raw = _raw_public(_worker_private(kek).public_key())
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+
+def _decode_public(text: str) -> bytes | None:
+    text = (text or "").strip()
+    if not text:
+        return None
+    try:
+        raw = base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+    except (ValueError, TypeError):
+        return None
+    return raw if len(raw) == 32 else None
+
+
+def _public_key_bytes() -> bytes | None:
+    """The worker's public key: derived from the root key where it is held
+    (the worker; it then wins over a stale setting), else the setting."""
+    if kek_configured():
+        configured = _decode_public(getattr(settings, "CREDENTIALS_PUBLIC_KEY", ""))
+        derived = _raw_public(_worker_private().public_key())
+        if configured is not None and configured != derived:
+            logger.error("credentials.public_key_mismatch")
+        return derived
+    return _decode_public(getattr(settings, "CREDENTIALS_PUBLIC_KEY", ""))
+
+
+def public_key_id(raw: bytes | None = None) -> str:
+    raw = _public_key_bytes() if raw is None else raw
+    if raw is None:
+        raise CredentialError(MISSING_KEYS_WORDS)
+    return hashlib.sha256(_PUBLIC_ID_LABEL + raw).hexdigest()[:16]
+
+
+def public_key_matches() -> bool | None:
+    """In the worker: whether the configured public key (the one web seals
+    to) is this root key's. None where it cannot be told (web)."""
+    if not kek_configured():
+        return None
+    configured = _decode_public(getattr(settings, "CREDENTIALS_PUBLIC_KEY", ""))
+    return configured is not None and configured == _raw_public(_worker_private().public_key())
+
+
 def _aad(name: str, change_id: int) -> bytes:
     return f"service-credential:{name}:{change_id}".encode()
 
 
 @sensitive_variables("value", "key", "kek")
 def seal(value: str, name: str, change_id: int, *, kek: str | None = None) -> bytes:
+    """Under the root key (the worker's own format, "SC1")."""
     key = _data_key(kek)
     nonce = os.urandom(NONCE_BYTES)
     return FORMAT + nonce + AESGCM(key).encrypt(nonce, value.encode(), _aad(name, change_id))
+
+
+@sensitive_variables("value", "key", "web_kek")
+def seal_web(value: str, name: str, change_id: int, *, web_kek: str | None = None) -> bytes:
+    """Under the web key ("SW1"): only for a web-readable name."""
+    if not web_readable(name):
+        raise CredentialError("This value is opened by the background worker only.")
+    key = _web_key(web_kek)
+    nonce = os.urandom(NONCE_BYTES)
+    return WEB_FORMAT + nonce + AESGCM(key).encrypt(nonce, value.encode(), _aad(name, change_id))
+
+
+def _sealed_key(shared: bytes, ephemeral: bytes, recipient: bytes) -> bytes:
+    return HKDF(
+        algorithm=hashes.SHA256(),
+        length=32,
+        salt=_SALT,
+        info=_PUBLIC_INFO + ephemeral + recipient,
+    ).derive(shared)
+
+
+@sensitive_variables("value", "key", "shared")
+def seal_for_worker(value: str, name: str, change_id: int, *, public: bytes | None = None) -> bytes:
+    """Sealed to the worker's public key ("SP1"): ephemeral X25519, HKDF,
+    AES-256-GCM. Web can seal this way but never open it."""
+    recipient = _public_key_bytes() if public is None else public
+    if recipient is None:
+        raise CredentialError(MISSING_KEYS_WORDS)
+    ephemeral = X25519PrivateKey.generate()
+    eph_raw = _raw_public(ephemeral.public_key())
+    shared = ephemeral.exchange(X25519PublicKey.from_public_bytes(recipient))
+    key = _sealed_key(shared, eph_raw, recipient)
+    nonce = os.urandom(NONCE_BYTES)
+    return (
+        PUBLIC_FORMAT
+        + eph_raw
+        + nonce
+        + AESGCM(key).encrypt(nonce, value.encode(), _aad(name, change_id))
+    )
 
 
 class Unreadable(Exception):
     """A stored value no configured key opens (fails closed)."""
 
 
-@sensitive_variables("key", "kek")
-def unseal(blob: bytes, name: str, change_id: int, *, kek: str | None = None) -> str:
+def _open_aead(key: bytes, nonce: bytes, body: bytes, aad: bytes) -> str:
     try:
-        key = _data_key(kek)
-    except CredentialError as exc:
-        raise Unreadable() from exc
-    blob = bytes(blob)
-    if not blob.startswith(FORMAT) or len(blob) < len(FORMAT) + NONCE_BYTES + 16:
-        raise Unreadable()
-    nonce = blob[len(FORMAT) : len(FORMAT) + NONCE_BYTES]
-    try:
-        return (
-            AESGCM(key)
-            .decrypt(nonce, blob[len(FORMAT) + NONCE_BYTES :], _aad(name, change_id))
-            .decode()
-        )
+        return AESGCM(key).decrypt(nonce, body, aad).decode()
     except (InvalidTag, UnicodeDecodeError) as exc:
         raise Unreadable() from exc
 
 
-@sensitive_variables("kek")
-def open_value(v, reseals: list | None = None, *, kek: str | None = None) -> str:
-    """The plaintext of a ``CredentialValue``: the copy sealed under the
-    current key-encryption key (a ``CredentialReseal`` after a rotation,
-    D136), else the original. Raises ``Unreadable`` when none opens."""
-    if reseals is None:
-        reseals = list(v.reseals.all())
+@sensitive_variables("key", "kek", "web_kek", "shared", "private")
+def unseal(
+    blob: bytes,
+    name: str,
+    change_id: int,
+    *,
+    kek: str | None = None,
+    web_kek: str | None = None,
+    use_web: bool = True,
+) -> str:
+    """Open one sealed copy with whichever key this process holds for its
+    format. Raises ``Unreadable`` otherwise (fails closed)."""
+    blob = bytes(blob)
+    aad = _aad(name, change_id)
+    if blob.startswith(WEB_FORMAT):
+        # Never for a worker-only name, whatever copy the database holds.
+        if not use_web or not web_readable(name):
+            raise Unreadable()
+        if len(blob) < len(WEB_FORMAT) + NONCE_BYTES + 16:
+            raise Unreadable()
+        try:
+            key = _web_key(web_kek)
+        except CredentialError as exc:
+            raise Unreadable() from exc
+        start = len(WEB_FORMAT)
+        return _open_aead(key, blob[start : start + NONCE_BYTES], blob[start + NONCE_BYTES :], aad)
+    if blob.startswith(PUBLIC_FORMAT):
+        start = len(PUBLIC_FORMAT)
+        if len(blob) < start + 32 + NONCE_BYTES + 16:
+            raise Unreadable()
+        try:
+            private = _worker_private(kek)
+        except CredentialError as exc:
+            raise Unreadable() from exc
+        eph_raw = blob[start : start + 32]
+        nonce = blob[start + 32 : start + 32 + NONCE_BYTES]
+        try:
+            shared = private.exchange(X25519PublicKey.from_public_bytes(eph_raw))
+        except ValueError as exc:
+            raise Unreadable() from exc
+        key = _sealed_key(shared, eph_raw, _raw_public(private.public_key()))
+        return _open_aead(key, nonce, blob[start + 32 + NONCE_BYTES :], aad)
+    if not blob.startswith(FORMAT) or len(blob) < len(FORMAT) + NONCE_BYTES + 16:
+        raise Unreadable()
     try:
-        current = key_id(kek)
+        key = _data_key(kek)
     except CredentialError as exc:
         raise Unreadable() from exc
-    candidates = [r.ciphertext for r in reversed(reseals) if r.key_id == current]
-    if v.key_id == current or not v.key_id:
-        candidates.append(v.ciphertext)
-    candidates += [r.ciphertext for r in reversed(reseals) if r.key_id != current]
-    if v.key_id and v.key_id != current:
-        candidates.append(v.ciphertext)
-    for blob in candidates:
+    start = len(FORMAT)
+    return _open_aead(key, blob[start : start + NONCE_BYTES], blob[start + NONCE_BYTES :], aad)
+
+
+def _held_ids(kek: str | None) -> set[str]:
+    """The key ids of the keys this process holds (to try those copies first)."""
+    ids = set()
+    for make in (
+        lambda: key_id(kek),
+        lambda: public_key_id(_raw_public(_worker_private(kek).public_key())),
+        lambda: web_key_id() if kek is None else "",
+    ):
+        with contextlib.suppress(CredentialError):
+            ids.add(make())
+    ids.discard("")
+    return ids
+
+
+@sensitive_variables("kek")
+def open_value(
+    v, reseals: list | None = None, *, kek: str | None = None, web: bool | None = None
+) -> str:
+    """The plaintext of a ``CredentialValue``: whichever of its copies (the
+    original, or a ``CredentialReseal`` after a KEK rotation (D136) or the
+    web copy (D-KEYS)) a key this process holds opens, copies under a held
+    key first. The web copy counts only in web (no root key here), never
+    with ``kek`` given (a rotation's check of a new root key) or
+    ``web=False``. Raises ``Unreadable``."""
+    if reseals is None:
+        reseals = list(v.reseals.all())
+    # The worker opens with its root key alone, as before D-KEYS: a web copy
+    # never hides a lost or replaced root key there (fails closed).
+    use_web = (kek is None and not kek_configured()) if web is None else (web and kek is None)
+    held = _held_ids(kek)
+    if not held:
+        raise Unreadable()
+    copies = [(v.key_id, v.ciphertext)] + [(r.key_id, r.ciphertext) for r in reversed(reseals)]
+    # Copies under a held key first; the rest are still tried (an id is a
+    # hint, never trusted alone), but each only with the keys held here.
+    ordered = [c for c in copies if c[0] in held] + [c for c in copies if c[0] not in held]
+    for _kid, blob in ordered:
         try:
-            return unseal(blob, v.name, v.change_id, kek=kek)
+            return unseal(blob, v.name, v.change_id, kek=kek, use_web=use_web)
         except Unreadable:
             continue
     raise Unreadable()
+
+
+def split_status() -> dict:
+    """For the setup wizard's server step and System status (D-KEYS): whether
+    this process (web) holds only its narrower key. Words only, no key."""
+    if kek_configured():
+        return {
+            "state": "off",
+            "text": "The web server has the root key-encryption key (CREDENTIALS_KEK), so it can "
+            "open every saved key. Restart the portal from this release: it then goes to the "
+            "background worker only.",
+        }
+    if not can_save():
+        return {
+            "state": "not_set_up",
+            "text": "The web server's key-encryption keys are missing, so no key can be saved "
+            "on Keys and connections yet. Restart the portal; it makes them.",
+        }
+    return {
+        "state": "on",
+        "text": "The web server holds only its own key: it opens the keys it needs while "
+        "answering a request, and seals the others for the background worker, which alone "
+        "opens them.",
+    }
+
+
+def opens_here(name: str) -> bool:
+    """Whether this process can open a saved ``name`` at all: the worker
+    (root key) every one, web only the web-readable ones."""
+    return kek_configured() or web_readable(name)
 
 
 # --- Reading: the state of every change, cached briefly ---------------------------------
@@ -869,6 +1158,9 @@ class Current:
     last4: str = ""
     shown: str = ""
     unreadable: bool = False
+    # Saved, but sealed for the background worker only (D-KEYS): this
+    # process (web) reads it as empty; ``is_set`` still says it is saved.
+    worker_only: bool = False
 
 
 @dataclass
@@ -1017,6 +1309,11 @@ def _load(now=None) -> State:
                     state.values.pop(v.name, None)
                 continue
             cur = Current(source="portal", change=c, last4=v.last4, shown=v.shown)
+            if not opens_here(v.name):
+                # Web never opens a worker-only value (D-KEYS): not an error.
+                cur.value, cur.worker_only = "", True
+                state.values[v.name] = cur
+                continue
             try:
                 cur.value = open_value(v, reseals.get(v.pk, []))
             except Unreadable:
@@ -1111,13 +1408,36 @@ def get(name: str):
     return getattr(settings, name, "" if FIELDS.get(name, Field(name, "")).kind != LIST else [])
 
 
+def is_set(name: str) -> bool:
+    """Whether ``name`` has a value, without opening it: what web asks of a
+    worker-only secret (D-KEYS). A saved value counts (the worker opens it;
+    one it cannot open shows on the page as unreadable), else the server's
+    own setting, else a value typed for the running test."""
+    if name not in NAMES:
+        raise KeyError(f"{name} is not a Keys and connections setting")
+    over = _candidate.get()
+    if over is not None and name in over:
+        return over[name] not in (None, "", [])
+    cur = state().values.get(name)
+    if cur is not None:
+        return cur.worker_only or cur.value not in (None, "", [])
+    return server_set(name)
+
+
+def server_set(name: str) -> bool:
+    """Whether the server's own settings (.env) hold ``name``: its value
+    here, or, for a secret that goes to the worker alone, the ``<NAME>_SET``
+    flag web is given instead (``USPS_IV_PASSWORD_SET``, D-KEYS)."""
+    return bool(_server_value(name)) or bool(getattr(settings, f"{name}_SET", False))
+
+
 def source(name: str) -> str:
     """Where ``name`` comes from: "portal", "server" (a non-empty setting) or ""."""
     if name in state().values:
         return "portal"
     if name in DERIVED:
         return "server"
-    return "server" if getattr(settings, name, "") else ""
+    return "server" if server_set(name) else ""
 
 
 @contextlib.contextmanager
@@ -1346,17 +1666,14 @@ def save(
     run on them just before. ``use_for_sending``: an email service's save also
     chooses it as the sending method (an explicit tick, never implied).
     Returns the ``CredentialChange``."""
-    from core.models import CredentialChange, CredentialValue
+    from core.models import CredentialChange
 
     _require(actor, "system.manage_keys")
     service = BY_KEY.get(service_key)
     if service is None:
         raise CredentialError("Unknown service.")
-    if not kek_configured():
-        raise CredentialError(
-            "The server's key-encryption key (CREDENTIALS_KEK) is missing: nothing can be saved "
-            "here until it is set up on the server. Ask whoever manages the server."
-        )
+    if not can_save():
+        raise CredentialError(MISSING_KEYS_WORDS)
     if _rate_limited(actor):
         _audit(
             "system.credential_refused",
@@ -1468,20 +1785,18 @@ def save(
             setup_mode.record_alone(
                 actor, request, "credentials.save_sole_mfa" if sole else "credentials.save", change
             )
-        kid = key_id()
         for name, value in sorted(clean.items()):
             fld = FIELDS.get(name)
             is_secret = bool(fld and fld.secret)
-            CredentialValue.objects.create(
-                change=change,
-                name=name,
-                ciphertext=seal(str(value), name, change.pk),
+            _store_value(
+                change,
+                name,
+                str(value),
                 # A PEM certificate or key (D121) ends in its armour: no last four.
                 last4=last4(str(value))
                 if is_secret and fld.kind != FILE and not str(value).startswith("-----")
                 else "",
                 shown="" if is_secret else str(value)[:200],
-                key_id=kid,
             )
         _audit(
             "system.credential_saved",
@@ -1504,6 +1819,31 @@ def save(
         )
     forget()
     return change
+
+
+@sensitive_variables("value", "public", "web_id")
+def _store_value(change, name: str, value: str, *, last4: str = "", shown: str = ""):
+    """One saved value (D-KEYS): sealed to the worker's public key, and, for a
+    web-readable name, a second copy under the web key. Web holds no key that
+    opens the first copy."""
+    from core.models import CredentialReseal, CredentialValue
+
+    public = _public_key_bytes()
+    if public is None or not web_kek_configured():
+        raise CredentialError(MISSING_KEYS_WORDS)
+    row = CredentialValue.objects.create(
+        change=change,
+        name=name,
+        ciphertext=seal_for_worker(value, name, change.pk, public=public),
+        last4=last4,
+        shown=shown,
+        key_id=public_key_id(public),
+    )
+    if web_readable(name):
+        CredentialReseal.objects.create(
+            value=row, key_id=web_key_id(), ciphertext=seal_web(value, name, change.pk)
+        )
+    return row
 
 
 def _named_values(service: Service, before: State, new: dict | None = None) -> dict:
@@ -1663,14 +2003,15 @@ def make_vendor_key(actor, *, rotate: bool = False, request=None):
 @sensitive_variables("public", "private")
 def make_push_keys(actor, *, rotate: bool = False, request=None):
     """Make the push notification (VAPID) key pair in the portal (D136):
-    generated here, the private key sealed under CREDENTIALS_KEK like every
-    saved key, the public key shown. ``rotate`` replaces a pair in use: every
+    generated here, the private key sealed for the background worker alone
+    (D-KEYS), the public key shown. ``rotate`` replaces a pair in use: every
     device's subscription was made for the old public key, so they are
     removed and each person turns push on again (the page warns first)."""
     from comms import webpush
 
     forget()
-    current = get("VAPID_PRIVATE_KEY") or ""
+    # Web cannot open the private key (worker only, D-KEYS): whether one is set.
+    current = is_set("VAPID_PRIVATE_KEY")
     if current and not rotate:
         raise CredentialError("Push keys are already set: use Rotate to replace them.")
     if rotate and not current:
@@ -1830,8 +2171,25 @@ def clear(actor, service_key: str, *, request=None, from_server: bool = False):
 def _check_server_fallback(service: Service, current_pin: str, actor, request) -> None:
     """Removing a pinned service's portal keys falls back to the server's
     .env: refuse unless that is nothing or a key for the pinned account."""
-    if not any(_server_value(f.name) for f in service.fields if f.required):
+    if not any(server_set(f.name) for f in service.fields if f.required):
         return  # nothing on the server: the service is simply switched off
+    if not all(opens_here(f.name) for f in service.fields if f.required):
+        # D-KEYS: the server's own key is the worker's alone, so web cannot
+        # test which account it belongs to: fail closed, nothing removed.
+        _audit(
+            "system.credential_refused",
+            actor,
+            request,
+            "denied",
+            service=service.key,
+            reason="server_worker_only",
+        )
+        raise CredentialError(
+            f"The server's own {service.label} settings would apply after this, and only the "
+            f"background worker can open them, so the portal cannot check that they belong to "
+            f"the pinned {service.pinned.lower()}. Nothing was removed. Ask the server's "
+            "administrator to remove them from the server's settings first, or save a new key here."
+        )
     from core import credential_checks
 
     result = credential_checks.run_server(service.key)
@@ -2143,13 +2501,15 @@ def overview(service: Service) -> dict:
         if f.kind == TEST_ONLY:
             continue
         cur = st.values.get(f.name)
-        src = "portal" if cur else ("server" if _server_value(f.name) else "")
+        src = "portal" if cur else ("server" if server_set(f.name) else "")
         rows.append(
             {
                 "field": f,
                 "set": bool(cur and not cur.unreadable) or src == "server",
                 "source": src,
                 "unreadable": bool(cur and cur.unreadable),
+                # Sealed for the background worker only (D-KEYS).
+                "worker_only": bool(cur and cur.worker_only),
                 "last4": cur.last4 if cur else "",
                 "shown": (cur.shown if cur else ("" if f.secret else _server_shown(f))),
                 "change": cur.change if cur else None,

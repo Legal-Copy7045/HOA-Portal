@@ -275,7 +275,7 @@ if [ "$STATE" = "running" ]; then
   if NOW_TAG="$(g describe --tags --exact-match HEAD 2>/dev/null)"; then NOW="$NOW_TAG ($SHORT)"
   else NOW="$(tr -cd '0-9.' <"$APP_DIR/VERSION" 2>/dev/null | cut -c1-20) pre-release ($SHORT)"; fi
   echo "=== $(date -u +%FT%TZ) the last update recorded no result; now running $NOW" >>"$LOG"
-  psql_run -v message="The last update did not record its result. Now running $NOW: check it is the version you expected." >/dev/null <<'SQL'
+  psql_run -v message="The last update did not record its result, so whether it finished is not known. Now running $NOW: if that is not the version you meant to install, install it again." >/dev/null <<'SQL'
 UPDATE core_updatestatus SET state = 'failed', state_changed_at = now(), message = :'message'
  WHERE id = 1 AND state = 'running';
 SQL

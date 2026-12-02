@@ -117,8 +117,9 @@ def config() -> Config:
     if not (valid_host(api) and valid_host(auth)):
         return Config(env, "", "", False, "USPS hosts must be usps.com names.")
     # The password reaches the worker container only (it polls USPS); the
-    # web container is told that one is set, for the status lines (D87).
-    password_set = bool(credentials.get("USPS_IV_PASSWORD")) or bool(
+    # web container is told that one is set, for the status lines (D87). One
+    # saved on Keys and connections is opened by the worker alone (D-KEYS).
+    password_set = credentials.is_set("USPS_IV_PASSWORD") or bool(
         getattr(settings, "USPS_IV_PASSWORD_SET", False)
     )
     if not (credentials.get("USPS_IV_USERNAME") and password_set):

@@ -24,6 +24,10 @@ class OffsiteError(Exception):
     pass
 
 
+# The worker's answer to "Turn on object lock" (D-KEYS: it holds the write key).
+LOCK_RESULT_KEY = "offsite:lock-result"
+
+
 def _setting(name: str) -> str:
     # Keys and connections (D136), else the server's .env (setup-offsite-backups.sh).
     from django.conf import settings
@@ -66,8 +70,23 @@ def read_only_configured() -> bool:
     return bool(
         configured()
         and _setting("BACKUP_S3_READ_ACCESS_KEY_ID")
-        and _setting("BACKUP_S3_READ_SECRET_ACCESS_KEY")
+        and _is_set("BACKUP_S3_READ_SECRET_ACCESS_KEY")
     )
+
+
+def _is_set(name: str) -> bool:
+    """Whether a secret is there, without opening it: web cannot open the
+    bucket's keys (worker only, D-KEYS)."""
+    from django.conf import settings
+
+    from core import credentials
+
+    if name in credentials.NAMES and credentials.is_set(name):
+        return True
+    if name == "BACKUP_S3_READ_SECRET_ACCESS_KEY":
+        # Set in .env (the recovery kit's copy, D137): web is told only that.
+        return bool(getattr(settings, "BACKUP_S3_READ_SECRET_SET", False))
+    return bool(getattr(settings, name, ""))
 
 
 def _client(read_only: bool = False):

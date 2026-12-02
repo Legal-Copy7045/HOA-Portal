@@ -415,10 +415,10 @@ def test_an_error_report_carries_no_value(rf, admin, monkeypatch, fake_tests):
 
     from core.keys_views import keys_service
 
-    def boom():
+    def boom(*args, **kwargs):
         raise RuntimeError("storage failed")
 
-    monkeypatch.setattr(credentials, "key_id", boom)
+    monkeypatch.setattr(credentials, "seal_web", boom)  # mid-save, the key in hand
     request = rf.post(
         reverse("keys_service", args=["smtp2go"]),
         {
@@ -452,7 +452,8 @@ def test_the_database_holds_ciphertext_only(admin):
         rows = cursor.fetchall()
     for ciphertext, _last4, _shown, key_id in rows:
         assert SMTP2GO_KEY.encode() not in bytes(ciphertext)
-        assert bytes(ciphertext).startswith(credentials.FORMAT)
+        # Sealed for the worker (D-KEYS); web's copies are reseal rows.
+        assert bytes(ciphertext).startswith(credentials.PUBLIC_FORMAT)
         assert key_id and len(key_id) == 16
     secret = CredentialValue.objects.get(name="SMTP2GO_API_KEY")
     assert secret.last4 == SMTP2GO_KEY[-4:] and secret.shown == ""
@@ -484,7 +485,7 @@ def test_a_wrong_kek_fails_closed(admin, settings, caplog):
 
 def test_without_a_kek_nothing_is_saved_or_read(admin, settings):
     credentials.save(admin, "ai", {"GEMINI_API_KEY": "TESTONLY-gemini-key-000"})
-    settings.CREDENTIALS_KEK = ""
+    settings.CREDENTIALS_KEK = settings.CREDENTIALS_WEB_KEK = ""  # neither key (D-KEYS)
     credentials.forget()
     assert credentials.get("GEMINI_API_KEY") == ""
     with pytest.raises(credentials.CredentialError, match="CREDENTIALS_KEK"):

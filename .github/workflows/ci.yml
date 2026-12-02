@@ -68,8 +68,13 @@ jobs:
           LOCAL_RUNNER: ${{ vars.LOCAL_RUNNER }}
           EVENT: ${{ github.event_name }}
           PINS: ${{ steps.c.outputs.pins }}
+          REF: ${{ github.ref }}
         run: |
-          if [ "$EVENT" = pull_request ] && [ "$PINS" = true ]; then
+          # A run started by hand on a branch other than main may carry changed
+          # pins too: GitHub's runners (0.61.0 review EXP-003).
+          if [ "$EVENT" = workflow_dispatch ] && [ "$REF" != refs/heads/main ]; then
+            echo 'test_runner="ubuntu-24.04"'; echo 'test_shards=["0/2","1/2"]'
+          elif [ "$EVENT" = pull_request ] && [ "$PINS" = true ]; then
             echo 'test_runner="ubuntu-24.04"'; echo 'test_shards=["0/2","1/2"]'
           elif [ "$OWN_BRANCH" = true ] && [ "$AUTHOR" != "dependabot[bot]" ] && [ "${LOCAL_RUNNER,,}" != off ]; then
             echo 'test_runner=["self-hosted","hoa-local"]'; echo 'test_shards=["0/1"]'

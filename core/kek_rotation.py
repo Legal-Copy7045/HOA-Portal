@@ -17,6 +17,18 @@ server and passes it to the command through the container's environment
    ``verify`` (with the new key now in the settings) opens every value in
    use again. If that fails the agent puts the old key back.
 
+Since D-KEYS the root key is in the worker only, so the agent runs these in
+the worker, and a rotation also makes a new web key (``CREDENTIALS_WEB_KEK``,
+passed as ``NEW_CREDENTIALS_WEB_KEK``): each web-readable value gets a copy
+under it in the same transaction, and the new root key's public key goes to
+``.env`` for web (``credentials_public_key --new``).
+
+``rewrap`` (the server's one-shot ``keys-rewrap`` before web starts, and the
+worker every 10 minutes) gives every web-readable value a copy under the web
+key in use: the migration of values saved before D-KEYS (sealed under the
+root key alone), and what restores, the test box's kept keys or a new web key
+need. Worker-only values never get one.
+
 Counts only are printed; never a name's value.
 """
 
@@ -69,13 +81,15 @@ def _values():
 
 @sensitive_variables("kek")
 def check(kek: str | None = None) -> Report:
+    """Every value opens under the root key (``kek``, else the one in use):
+    the web copies do not count, they do not survive a lost root key."""
     needed = _needed_change_ids()
     reseals = credentials._reseals()
     report = Report()
     for v in _values():
         report.total += 1
         try:
-            credentials.open_value(v, reseals.get(v.pk, []), kek=kek)
+            credentials.open_value(v, reseals.get(v.pk, []), kek=kek, web=False)
         except credentials.Unreadable:
             if v.change_id in needed:
                 report.unreadable_needed.append(v.pk)
@@ -86,16 +100,21 @@ def check(kek: str | None = None) -> Report:
     return report
 
 
-@sensitive_variables("new_kek", "plain", "blob")
-def reseal(new_kek: str, *, fail_after: int | None = None) -> Report:
+@sensitive_variables("new_kek", "new_web_kek", "plain", "blob")
+def reseal(new_kek: str, *, new_web_kek: str = "", fail_after: int | None = None) -> Report:
     """Seal every value again under ``new_kek`` in one transaction (see the
-    module docstring). ``fail_after``: tests only, raise after that many."""
+    module docstring), and each web-readable one under ``new_web_kek`` too
+    when given. ``fail_after``: tests only, raise after that many."""
     from core.models import CredentialReseal
 
     if len(new_kek or "") < credentials.MIN_KEK_LENGTH:
         raise RotationError("The new key is too short.")
     if new_kek == (settings.CREDENTIALS_KEK or ""):
         raise RotationError("The new key is the key in use.")
+    if new_web_kek and len(new_web_kek) < credentials.MIN_WEB_KEK_LENGTH:
+        raise RotationError("The new web key is too short.")
+    if new_web_kek and new_web_kek in (new_kek, settings.CREDENTIALS_WEB_KEK or ""):
+        raise RotationError("The new web key must be a key of its own.")
     before = check()
     if before.unreadable_needed:
         raise RotationError(
@@ -104,6 +123,7 @@ def reseal(new_kek: str, *, fail_after: int | None = None) -> Report:
             "connections first."
         )
     new_id = credentials.key_id(new_kek)
+    new_web_id = credentials.web_key_id(new_web_kek) if new_web_kek else ""
     report = Report(total=before.total, unreadable_old=before.unreadable_old)
     with transaction.atomic():
         reseals = credentials._reseals()
@@ -113,7 +133,13 @@ def reseal(new_kek: str, *, fail_after: int | None = None) -> Report:
             except credentials.Unreadable:
                 continue
             report.opened += 1
-            if any(r.key_id == new_id for r in reseals.get(v.pk, [])):
+            held = {r.key_id for r in reseals.get(v.pk, [])}
+            if new_web_id and credentials.web_readable(v.name) and new_web_id not in held:
+                web_blob = credentials.seal_web(plain, v.name, v.change_id, web_kek=new_web_kek)
+                if credentials.unseal(web_blob, v.name, v.change_id, web_kek=new_web_kek) != plain:
+                    raise RotationError("A value did not open again under the new web key.")
+                CredentialReseal.objects.create(value=v, key_id=new_web_id, ciphertext=web_blob)
+            if new_id in held:
                 continue
             blob = credentials.seal(plain, v.name, v.change_id, kek=new_kek)
             if credentials.unseal(blob, v.name, v.change_id, kek=new_kek) != plain:
@@ -130,10 +156,85 @@ def reseal(new_kek: str, *, fail_after: int | None = None) -> Report:
 
 
 def verify() -> Report:
-    """With the new key in the settings: every value in use opens."""
+    """With the new key in the settings: every value in use opens, and
+    each web-readable one has its copy under the web key in use."""
     report = check()
     if report.unreadable_needed:
         raise RotationError(
             f"{len(report.unreadable_needed)} saved value(s) in use do not open with this key."
         )
+    wrapped = rewrap()
+    if wrapped.unreadable:
+        raise RotationError(f"{wrapped.unreadable} saved value(s) could not get their web copy.")
+    return report
+
+
+# --- The web copies (D-KEYS) -------------------------------------------------------------
+
+
+@dataclass
+class WrapReport:
+    total: int = 0
+    wrapped: int = 0
+    already: int = 0
+    worker_only: int = 0
+    unreadable: int = 0
+    public_key_ok: bool | None = None
+
+    def line(self) -> str:
+        key = {
+            True: "web's public key matches",
+            False: "WARNING: CREDENTIALS_PUBLIC_KEY is not this root key's (Restart the "
+            "portal writes it again); keys saved in web for the worker cannot be opened",
+            None: "web's public key not checked",
+        }[self.public_key_ok]
+        return (
+            f"{self.total} saved values: {self.wrapped} given a web copy, {self.already} had "
+            f"one, {self.worker_only} worker only, {self.unreadable} unreadable; {key}."
+        )
+
+
+@sensitive_variables("plain", "blob")
+def rewrap() -> WrapReport:
+    """Give each web-readable saved value a copy under the web key in use
+    (idempotent; each copy opened again and compared before it is kept).
+    Worker only: it needs the root key to open values sealed for it."""
+    from django.db import IntegrityError
+
+    from core.models import CredentialReseal
+
+    if not credentials.kek_configured():
+        raise RotationError("Only the background worker (CREDENTIALS_KEK) can do this.")
+    if not credentials.web_kek_configured():
+        raise RotationError("CREDENTIALS_WEB_KEK is not set on this server.")
+    web_id = credentials.web_key_id()
+    report = WrapReport(public_key_ok=credentials.public_key_matches())
+    reseals = credentials._reseals()
+    for v in _values():
+        report.total += 1
+        if not credentials.web_readable(v.name):
+            report.worker_only += 1
+            continue
+        copies = reseals.get(v.pk, [])
+        if any(r.key_id == web_id for r in copies):
+            report.already += 1
+            continue
+        try:
+            plain = credentials.open_value(v, copies, web=False)
+        except credentials.Unreadable:
+            report.unreadable += 1
+            continue
+        blob = credentials.seal_web(plain, v.name, v.change_id)
+        if credentials.unseal(blob, v.name, v.change_id) != plain:
+            report.unreadable += 1
+            continue
+        try:
+            with transaction.atomic():
+                CredentialReseal.objects.create(value=v, key_id=web_id, ciphertext=blob)
+        except IntegrityError:  # made by the other runner just now
+            report.already += 1
+            continue
+        report.wrapped += 1
+    if report.wrapped:
+        credentials.forget()
     return report

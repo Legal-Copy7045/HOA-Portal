@@ -613,7 +613,10 @@ def test_server_tasks_and_the_setup_wizard_show_testers_on_test_systems_only(
     board = make_member(board=True)
     client.force_login(board)
     page = client.get(reverse("setup_step", args=["server"])).content.decode()
-    assert 'data-testid="setup-testers"' in page and reverse("testers") in page
+    assert 'data-testid="setup-testers"' in page
+    # Testers is the sysadmin's page (testers.manage): a board member is not sent to a 403
+    # (0.60.0 walkthrough WALK-12872); the wizard names where it is instead.
+    assert reverse("testers") not in page and "The system administrator keeps the list" in page
     test_system.SEED_DEMO_ALLOWED = False
     page = client.get(reverse("setup_step", args=["server"])).content.decode()
     assert 'data-testid="setup-testers"' not in page

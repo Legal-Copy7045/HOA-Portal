@@ -6,7 +6,7 @@ The Architectural Review Committee (ARC) decides owners' requests to change the 
 
 | Role | Can |
 |---|---|
-| Owner on the deed | Draft, submit and follow their own requests (My home → **My ARC requests**); answer acknowledgement requests about neighbors' projects (the **Asked of me** tab); upload a township permit; appeal a decision. |
+| Owner on the deed | Draft, submit and follow their own requests (My home → **My requests**, the ARC chip); answer acknowledgement requests about neighbors' projects (the **Asked of me** tab); upload a township permit; appeal a decision. |
 | ARC reviewer | Read all requests, check completeness, record a position, **vote on the decision** (`arc.decide`: ARC reviewers only); two matching votes decide. |
 | Board | Read all requests and intake steps; **decide appeals** (`arc.appeal_decide`: two board members who took no part); decide at a board meeting a request too few reviewers may decide; configure request types and home neighbors. |
 | Manager | Read and do intake steps (completeness, sending acknowledgement requests); never decides. |
@@ -44,7 +44,7 @@ Draft → Neighbor acknowledgements → Submitted → In review (→ Changes req
 
 ### 1. Draft (owner)
 
-My home → **My ARC requests** → new request: the kind of project, the description and the required files (each upload is checked and scanned). Owners can edit a draft.
+My home → **My requests** → Ask for approval of a project: the kind of project, the description and the required files (each upload is checked and scanned). Owners can edit a draft.
 
 ### 2. Neighbor acknowledgements (D22)
 

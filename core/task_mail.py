@@ -174,11 +174,22 @@ def restore_requested(task) -> int:
     return _send(recipients, subject, body)
 
 
+# The update agent's words for a run that stopped without a result
+# (infra/poc/portal-agent.sh); System status shows them as a warning.
+NOT_RECORDED = "did not record its result"
+
+
 def update_finished(status) -> int:
     """Email the result of an Install update (System status)."""
     ok = status.state == "succeeded"
+    # The agent's clean-up after a run that stopped without a result (0.61.0
+    # review BUG-004): the same words as System status, not "failed".
+    unknown = not ok and NOT_RECORDED in (status.message or "")
+    outcome = "result was not recorded" if unknown else ("succeeded" if ok else "failed")
     lines = [
-        f"Installing the portal update {'succeeded' if ok else 'failed'}.",
+        f"Installing the portal update: {outcome}."
+        if unknown
+        else f"Installing the portal update {outcome}.",
         "",
         f"Result: {safe_summary(status.message) or '(no summary)'}",
         f"Took: {duration_text(status.run_started_at, status.state_changed_at)}",
@@ -189,5 +200,6 @@ def update_finished(status) -> int:
         settings.SITE_NAME,
     ]
     recipients = [_active_email(status.requested_by), *_sysadmins()]
-    subject = f"[{short_name()}] Server task {'succeeded' if ok else 'failed'}: Install update"
+    word = "result not recorded" if unknown else ("succeeded" if ok else "failed")
+    subject = f"[{short_name()}] Server task {word}: Install update"
     return _send(recipients, subject, "\n".join(lines))

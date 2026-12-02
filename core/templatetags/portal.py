@@ -177,6 +177,7 @@ _TONES = {
         "needs_reauth",  # bank feed connection
         "processing",
         "requested",  # server task
+        "sealing",  # server task: the worker hands the token over (D-KEYS)
         "running",  # server task
         "approval",  # server task: waiting for a board member (D136)
         "input",  # server task: approved, waiting for the sysadmin (D136)
@@ -656,9 +657,8 @@ def who_can(action) -> str:
 
 @register.filter
 def voting_label(user):
-    """{{ user|voting_label }}: the Voting list's name for this reader, as
-    their menu shows it: "Surveys" for someone with only surveys (a tenant,
-    WD-006), "Votes and results" for a non-voter (WD-007), else "Voting"."""
+    """{{ user|voting_label }}: the voting list's name, as the menu shows it:
+    "Votes and surveys" for every reader since D-MENUS (owner 2026-12-02)."""
     from core import nav_labels
 
     return nav_labels.voting_label(user)

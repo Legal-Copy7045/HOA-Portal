@@ -1,4 +1,4 @@
-"""The one Voting page: formal votes, board elections and surveys in a single
+"""The one Votes and surveys page: formal votes, board elections and surveys in a single
 list with filters (open or past, and type), the board's "New ..." forms, and
 "Give a proxy" for coming owners' meetings.
 
@@ -242,7 +242,9 @@ def _vote_row(v: Vote, user) -> dict:
     voted = services.my_ballots(v, user)
     meta = ["Informal poll (from before polls became surveys)"] if v.kind != VoteKind.FORMAL else []
     if not meta:
-        meta.append("Formal vote")
+        # D-MENUS: the kind and "binding" on every row (votes and surveys
+        # share one page, never one kind).
+        meta.append("Formal vote (binding)")
     if v.closes_at and v.status != VoteStatus.CLOSED:
         if v.opens_at and v.status == VoteStatus.OPEN and v.opens_at > timezone.now():
             meta.append(f"opens {window.when(v.opens_at)}")
@@ -272,7 +274,7 @@ def _election_row(e: Election, user) -> dict:
     can_vote = bool(election_services.lots_actor_may_vote_for(e, user))
     # Only ballots cast since this person owns the lot (R2-010).
     voted = bool(election_services.my_lots_participation(e, user)[0])
-    meta = [f"Board election · {e.seats} seat{'s' if e.seats != 1 else ''}"]
+    meta = [f"Board election (binding) · {e.seats} seat{'s' if e.seats != 1 else ''}"]
     if e.state == ElectionState.VOTING and e.voting_closes_at:
         if e.voting_opens_at and e.voting_opens_at > timezone.now():
             meta.append(f"opens {window.when(e.voting_opens_at)}")
@@ -298,7 +300,11 @@ def _election_row(e: Election, user) -> dict:
 
 def _survey_row(s, user) -> dict:
     responded = surveys.has_responded(s, user)
-    meta = [f"Survey for the {s.committee.name} committee" if s.committee_id else "Survey"]
+    meta = [
+        f"Survey for the {s.committee.name} committee (not binding)"
+        if s.committee_id
+        else "Survey (not binding)"
+    ]
     if s.phase == "scheduled":
         meta.append(f"opens {_short(s.opens_on)}")
     meta.append("closed" if s.phase == "closed" else f"closes {_short(s.closes_on)}")
@@ -422,17 +428,13 @@ def render_voting(
     panel = open_panel or request.GET.get("new", "")
     context = {
         "rows": rows,
-        # Someone who can only answer surveys (a tenant) sees "Surveys", as
-        # their menu does (WT-018).
-        # D145: the board's list is "Votes and elections"; filtered to
-        # surveys it is "Surveys" (informal polls never share the label).
-        "heading": ("Surveys" if kind == "surveys" else "Votes and elections")
+        # D-MENUS (owner 2026-12-02): one name for every role, "Votes and
+        # surveys" to read and cast, "Manage votes and surveys" for the
+        # board; the board's list filtered to surveys (the Publish and decide
+        # overview's Surveys tile) keeps its "Surveys" heading.
+        "heading": ("Surveys" if kind == "surveys" else nav_labels.MANAGE_VOTING)
         if manage
-        else (
-            "Surveys"
-            if [k for k, v in shown.items() if v] == ["surveys"]
-            else nav_labels.voting_label(user)
-        ),
+        else nav_labels.voting_label(user),
         "read_only_voting": not manage and nav_labels.read_only_voting(user),
         "manage": manage,
         # A board member in Homeowner Mode is pointed to Board Mode for creating.

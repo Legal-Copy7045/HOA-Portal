@@ -86,7 +86,7 @@ def test_staff_start_in_board_mode_with_the_work_sections_only(client, board):
     html = page.content.decode()
     assert 'data-ui-mode="board"' in html and 'data-testid="mode-bar"' in html
     labels = nav_labels(page)
-    for entry in ("Association", "Publish and decide", "Finance", "Votes and elections"):
+    for entry in ("Association", "Publish and decide", "Finance", "Manage votes and surveys"):
         assert entry in labels
     assert "My home" not in labels and "Community" not in labels
     assert "<title>Board · Dashboard" in html
@@ -97,13 +97,13 @@ def test_homeowner_mode_is_what_an_owner_sees(client, board):
     page = client.get(reverse("home"))
     labels = nav_labels(page)
     # The owner's groups (D144).
-    for entry in ("My home", "Votes and meetings", "Voting"):
+    for entry in ("My home", "Votes and meetings", "Votes and surveys"):
         assert entry in labels
     for entry in (
         "Association",
         "Publish and decide",
         "Finance",
-        "Votes and elections",
+        "Manage votes and surveys",
         "Server tasks",
     ):
         assert entry not in labels
@@ -177,12 +177,12 @@ def test_going_to_a_page_of_one_side_sets_the_mode_for_the_next_dashboard(client
 def test_the_phone_tab_bar_shows_that_modes_tabs(client, board):
     html = client.get(reverse("home")).content.decode()
     bar = html.split('class="tabbar"', 1)[1].split("</nav>", 1)[0]
-    assert "My items" in bar and "Voting" not in bar
+    assert "My items" in bar and "Votes" not in bar
     assert 'data-testid="mode-chip"' in html  # the top bar's chip, tap to switch
     switch(client, "home")
     html = client.get(reverse("home")).content.decode()
     bar = html.split('class="tabbar"', 1)[1].split("</nav>", 1)[0]
-    assert "Voting" in bar
+    assert "Votes" in bar  # D-MENUS: the short tab of Votes and surveys
     assert 'data-testid="mode-chip"' in html  # the chip is there in both modes
 
 
@@ -243,7 +243,7 @@ def test_owners_still_get_403_on_board_pages_in_every_way(client):
     session.save()
     for name in ("voting_manage", "people", "server_tasks"):
         assert client.get(reverse(name)).status_code in (403, 404), name
-    assert "Votes and elections" not in nav_labels(client.get(reverse("home")))
+    assert "Manage votes and surveys" not in nav_labels(client.get(reverse("home")))
 
 
 def test_the_manager_still_cannot_decide_in_board_mode(client):
@@ -268,7 +268,7 @@ def test_voting_in_homeowner_mode_has_no_create_or_drafts(client, board):
 
 def test_manage_voting_has_the_create_buttons_and_drafts(client, board):
     html = client.get(reverse("voting_manage")).content.decode()
-    assert "<h1>Votes and elections</h1>" in html
+    assert "<h1>Manage votes and surveys</h1>" in html
     assert "New vote" in html and "New election" in html and "New survey" in html
     assert "status=drafts" in html
 
@@ -276,14 +276,14 @@ def test_manage_voting_has_the_create_buttons_and_drafts(client, board):
 def test_a_refused_create_comes_back_on_manage_voting(client, board):
     response = client.post(reverse("votes"), {"title": "", "options": ""})
     assert response.status_code == 200
-    assert "<h1>Votes and elections</h1>" in response.content.decode()
+    assert "<h1>Manage votes and surveys</h1>" in response.content.decode()
 
 
 def test_the_view_only_owner_page_still_works_for_a_plain_owner(client):
     owner = make_member(lots=[LotFactory()])
     client.force_login(owner)
     html = client.get(reverse("voting")).content.decode()
-    assert "<h1>Voting</h1>" in html and "New vote" not in html
+    assert "<h1>Votes and surveys</h1>" in html and "New vote" not in html
 
 
 # --- Layout ---------------------------------------------------------------------------------

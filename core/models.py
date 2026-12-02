@@ -275,6 +275,9 @@ class HostTask(models.Model):
         # Restart the server tonight (D136): the agent requests it when due.
         SCHEDULED = "scheduled", "Scheduled"
         INPUT = "input", "Approved: waiting for the sysadmin"
+        # D-KEYS (2026-12-02): the background worker seals the saved Ubuntu
+        # Pro token for the agent, then the task is requested.
+        SEALING = "sealing", "Being handed to the server"
         REQUESTED = "requested", "Waiting for the server"
         RUNNING = "running", "Running"
         SUCCEEDED = "succeeded", "Done"
@@ -347,6 +350,7 @@ class HostTask(models.Model):
                         "approval",
                         "scheduled",
                         "input",
+                        "sealing",
                         "requested",
                         "running",
                         "succeeded",
@@ -575,9 +579,10 @@ class CredentialChange(AppendOnlyModel):
 
 
 class CredentialValue(AppendOnlyModel):
-    """One setting of a ``CredentialChange``: AES-256-GCM under a key derived
-    from the server's CREDENTIALS_KEK (never DJANGO_SECRET_KEY), bound to its
-    name and change. ``last4`` only for secrets (what the page shows);
+    """One setting of a ``CredentialChange``: AES-256-GCM, sealed for the
+    background worker (to the public key of the server's CREDENTIALS_KEK, or
+    under it for values saved before D-KEYS; never DJANGO_SECRET_KEY), bound
+    to its name and change. ``last4`` only for secrets (what the page shows);
     ``shown`` only for plain settings such as a host or a region."""
 
     change = models.ForeignKey(CredentialChange, on_delete=models.PROTECT, related_name="values")
@@ -933,9 +938,10 @@ class HostTaskDecision(AppendOnlyModel):
 
 class CredentialReseal(AppendOnlyModel):
     """A ``CredentialValue`` sealed again under a new key-encryption key
-    (D136, Rotate CREDENTIALS_KEK). The value rows stay as they were
-    (append-only); readers take the copy whose ``key_id`` is the current
-    key's. Same associated data as the original, so it cannot be moved."""
+    (D136, Rotate CREDENTIALS_KEK), or web's copy under CREDENTIALS_WEB_KEK
+    of a value web needs (D-KEYS). The value rows stay as they were
+    (append-only); readers take the copy whose ``key_id`` is a key they hold.
+    Same associated data as the original, so it cannot be moved."""
 
     value = models.ForeignKey(CredentialValue, on_delete=models.PROTECT, related_name="reseals")
     key_id = models.CharField(max_length=16)

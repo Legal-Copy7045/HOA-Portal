@@ -6,6 +6,7 @@ from django.urls import reverse
 from community.models import Role
 from community.tests.factories import LotFactory, make_member
 from compliance import services as compliance
+from core import navigation
 from operations.demo_files import attach_sample_invoice
 
 pytestmark = pytest.mark.django_db
@@ -78,6 +79,9 @@ def test_current_page_is_marked(client):
     client.force_login(make_member(board=True))
     response = client.get(reverse("people"))
     current = [
-        i["label"] for s in response.context["nav"]["sections"] for i in s["items"] if i["current"]
+        i["label"]
+        for s in response.context["nav"]["sections"]
+        for i in navigation.entries(s)
+        if i["current"]
     ]
     assert current == ["Association overview"]  # People is on the overview (D145)

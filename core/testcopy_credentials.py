@@ -23,6 +23,7 @@ or a service's key material.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 from dataclasses import dataclass
@@ -193,6 +194,12 @@ def restore_sealed(blob: bytes) -> Result:
             metadata={"services": result.services, "values": result.values},
         )
     credentials.forget()
+    # D-KEYS: the web copies of what web needs, at once (the worker would
+    # also make them within 10 minutes).
+    from core import kek_rotation
+
+    with contextlib.suppress(kek_rotation.RotationError):
+        kek_rotation.rewrap()
     return result
 
 

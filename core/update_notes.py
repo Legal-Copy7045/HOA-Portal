@@ -49,6 +49,9 @@ def blocks(notes: str) -> list[Block]:
     plain lines keep their line breaks."""
     out: list[Block] = []
     para: list[str] = []
+    # A plain "Action needed:" paragraph wrapped over several lines keeps its
+    # following lines (until a blank line, heading or bullet), 0.61.0.
+    action_open = False
 
     def flush_para():
         if para:
@@ -61,13 +64,16 @@ def blocks(notes: str) -> list[Block]:
         stripped = line.strip()
         if not stripped:
             flush_para()
+            action_open = False
             continue
         h = re.match(r"^#{1,6}\s+(.*\S)\s*$", stripped)
         bullet = re.match(r"^[-*]\s+(.*)$", stripped) if not raw[:1].isspace() else None
         if h:
+            action_open = False
             flush_para()
             out.append(Block("heading", text=h.group(1)))
         elif bullet:
+            action_open = False
             flush_para()
             if not out or out[-1].kind != "list":
                 out.append(Block("list"))
@@ -77,6 +83,8 @@ def blocks(notes: str) -> list[Block]:
             out[-1].items[-1] += " " + stripped
             if ACTION_PREFIX.match(out[-1].items[-1]) is not None:
                 out[-1].action[-1] = True
+        elif action_open and out and out[-1].kind == "list" and not para:
+            out[-1].items[-1] += " " + stripped
         else:
             nxt = lines[i + 1] if i + 1 < len(lines) else ""
             is_label = not para and len(stripped) <= 80 and re.match(r"^[-*]\s+\S", nxt) is not None
@@ -85,6 +93,7 @@ def blocks(notes: str) -> list[Block]:
             elif ACTION_PREFIX.match(stripped):
                 flush_para()
                 out.append(Block("list", items=[stripped], action=[True]))
+                action_open = True
             else:
                 para.append(stripped)
     flush_para()

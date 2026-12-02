@@ -56,11 +56,12 @@ GUARDED: dict[str, Guarded] = {
         Guarded(
             Kind.ROTATE_KEK,
             "Rotate the key-encryption key",
-            "The server makes a new CREDENTIALS_KEK. First every saved service key is "
-            "checked; then each is sealed again under the new key in one transaction, the "
-            "portal restarts with it and every key is checked again. If anything fails, "
-            "the old key stays in use and nothing is lost. The old key is then removed: "
-            "download a new recovery kit afterwards.",
+            "The server makes a new CREDENTIALS_KEK and a new key for the web server "
+            "(CREDENTIALS_WEB_KEK). First every saved service key is checked; then each is "
+            "sealed again under the new keys in one transaction, the portal restarts with "
+            "them and every key is checked again. If anything fails, the old keys stay in "
+            "use and nothing is lost. The old keys are then removed: download a new "
+            "recovery kit afterwards.",
             word="ROTATE",
             stales_kit=True,
         ),

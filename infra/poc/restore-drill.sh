@@ -45,7 +45,7 @@ if [ "$FROM_OFFSITE" -eq 1 ]; then
   # live portal's off-site settings; it is then checked like any other.
   LIVE=(docker compose --project-directory "$APP_DIR" -f docker-compose.yml -f docker-compose.tunnel.yml)
   # The newest backup not dated in the future (others are skipped with a warning).
-  REMOTE="$("${LIVE[@]}" exec -T web python manage.py pull_backup --list \
+  REMOTE="$("${LIVE[@]}" exec -T worker python manage.py pull_backup --list \
     | offsite_pick "$(date -u +%Y-%m-%dT%H%MZ)")" || REMOTE=""
   [ -n "$REMOTE" ] || { echo "No complete backup found in the off-site bucket." >&2; exit 1; }
   SRC="$(mktemp -d /root/hoa-offsite-drill.XXXXXX)"; chmod 700 "$SRC"
@@ -53,10 +53,10 @@ if [ "$FROM_OFFSITE" -eq 1 ]; then
   trap 'rm -rf "$OFFSITE_DIR"' EXIT
   echo "==> Downloading off-site backup $REMOTE"
   for f in db.dump.enc files.tar.enc SHA256SUMS HMAC-SHA256; do
-    "${LIVE[@]}" exec -T web python manage.py pull_backup --name "$REMOTE-$f" > "$SRC/$f"
+    "${LIVE[@]}" exec -T worker python manage.py pull_backup --name "$REMOTE-$f" > "$SRC/$f"
   done
   # The version label (older off-site backups don't have one).
-  "${LIVE[@]}" exec -T web python manage.py pull_backup --name "$REMOTE-APP_VERSION" \
+  "${LIVE[@]}" exec -T worker python manage.py pull_backup --name "$REMOTE-APP_VERSION" \
     > "$SRC/APP_VERSION" 2>/dev/null || rm -f "$SRC/APP_VERSION"
 fi
 if [ -z "$SRC" ]; then
@@ -99,7 +99,7 @@ export BACKUP_S3_READ_BUCKET="" BACKUP_S3_READ_ENDPOINT_URL="" BACKUP_S3_READ_AC
 # (the R2 and off-site buckets, email). The copy ignores the file store
 # switch and gets no key-encryption key, so it can open none of them and
 # never writes to a live bucket or sends mail with the live relay.
-export FILE_STORE_FORCE_LOCAL=true CREDENTIALS_KEK=""
+export FILE_STORE_FORCE_LOCAL=true CREDENTIALS_KEK="" CREDENTIALS_WEB_KEK=""
 
 # A separate project: its own containers and volumes, no published ports.
 SCRATCH=(docker compose --project-name hoa-restore-drill --project-directory "$APP_DIR" -f docker-compose.yml)

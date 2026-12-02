@@ -111,6 +111,29 @@ def _iso(value: datetime.date | None) -> str | None:
 # --- People -------------------------------------------------------------------
 
 
+def similar_people(*, display_name: str, email: str = "", actor) -> list:
+    """People already recorded who may be the same person (owner 2026-12-02:
+    Add a person warns before a duplicate): the same email (any case), or the
+    same name ignoring case, spacing, punctuation and a "(demo)" mark."""
+    import re as _re
+
+    _authorize(actor, "person.manage")
+
+    def norm(name: str) -> str:
+        name = _re.sub(r"\(demo\)", "", (name or "").lower())
+        return " ".join(_re.sub(r"[^a-z0-9 ]+", " ", name).split())
+
+    wanted_name = norm(display_name)
+    wanted_email = (email or "").strip().lower()
+    out = []
+    for person in Person.objects.for_user(actor).only("pk", "display_name", "email"):
+        same_email = wanted_email and (person.email or "").strip().lower() == wanted_email
+        same_name = wanted_name and norm(person.display_name) == wanted_name
+        if same_email or same_name:
+            out.append(person)
+    return out[:10]
+
+
 def record_person(
     *, display_name: str, email: str = "", actor, request: HttpRequest | None = None
 ) -> Person:

@@ -153,8 +153,14 @@ def config() -> Config:
         return Config(host, port, "", "", folder, False, "BOUNCE_IMAP_HOST is not a host name.")
     if not 1 <= port <= 65535:
         return Config(host, port, "", "", folder, False, "BOUNCE_IMAP_PORT is not a port.")
-    # The password is in the worker only (EXP-003); elsewhere the flag says one is set.
-    if not (user and (password or getattr(settings, "BOUNCE_IMAP_PASSWORD_SET", False))):
+    # The password is in the worker only (EXP-003; one saved on Keys and
+    # connections too, D-KEYS); elsewhere it is only known to be set.
+    password_set = (
+        bool(password)
+        or credentials.is_set("BOUNCE_IMAP_PASSWORD")
+        or getattr(settings, "BOUNCE_IMAP_PASSWORD_SET", False)
+    )
+    if not (user and password_set):
         problem = "BOUNCE_IMAP_USER and BOUNCE_IMAP_PASSWORD are not set."
         return Config(host, port, "", "", folder, False, problem)
     return Config(host, port, user, password, folder, True)

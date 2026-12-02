@@ -11,6 +11,7 @@ import subprocess  # nosec B404 - runs the repository's own scripts
 import sys
 import time
 from pathlib import Path
+from unittest import mock
 
 import pytest
 from allauth.mfa.models import Authenticator
@@ -118,15 +119,26 @@ def test_the_token_waits_for_a_board_member(admin):
     assert credentials.get("UBUNTU_PRO_TOKEN") != PRO_TOKEN
 
 
-def test_turn_on_livepatch_hands_the_token_sealed(client, admin, agent_key):
+def test_turn_on_livepatch_hands_the_token_sealed(
+    client, admin, agent_key, django_capture_on_commit_callbacks
+):
     credentials.save(admin, "livepatch", {"UBUNTU_PRO_TOKEN": PRO_TOKEN})
     credentials.forget()
     _mfa(client, admin)
     url = reverse("keys_service", args=["livepatch"])
     page = client.get(url).content.decode()
     assert "Kernel live patching" in page and PRO_TOKEN not in page
-    client.post(url, {**CHECK, "action": "livepatch_on", "confirm": "on"})
+    # D-KEYS (2026-12-02): the worker seals the token; web queues it by id.
+    with (
+        mock.patch("core.tasks.seal_pro_token.defer") as defer,
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        client.post(url, {**CHECK, "action": "livepatch_on", "confirm": "on"})
     task = HostTask.objects.get(kind="livepatch_on")
+    assert task.state == "sealing" and task.sealed_input == ""
+    assert defer.call_args.kwargs == {"task_id": task.pk}
+    assert host_tasks.seal_pro_token(task.pk)
+    task.refresh_from_db()
     assert task.state == "requested"
     assert ss.open_sealed(str(agent_key), task.sealed_input).decode() == PRO_TOKEN
     assert PRO_TOKEN not in task.summary
@@ -148,6 +160,10 @@ def test_reapply_host_security_carries_the_saved_token(admin, agent_key):
     credentials.save(admin, "livepatch", {"UBUNTU_PRO_TOKEN": PRO_TOKEN})
     credentials.forget()
     task = host_tasks.request_task(admin, "harden_host")
+    assert task.state == "sealing" and task.sealed_input == ""  # the worker seals it
+    assert host_tasks.seal_pro_token(task.pk)
+    task.refresh_from_db()
+    assert task.state == "requested"
     assert ss.open_sealed(str(agent_key), task.sealed_input).decode() == PRO_TOKEN
 
 

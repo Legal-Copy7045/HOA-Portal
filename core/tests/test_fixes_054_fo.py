@@ -251,7 +251,7 @@ def test_presidents_letter_left_finance_for_board_tools(client, board):
     current = [
         (s["title"], i["label"])
         for s in response.context["nav"]["sections"]
-        for i in s["items"]
+        for i in navigation.entries(s)
         if i["current"]
     ]
     assert current == [("Publish and decide", "Publish and decide overview")]
@@ -485,12 +485,14 @@ def test_finance_heading_never_reads_less_than_the_overview(client, board, monke
     nav = client.get(reverse("home")).context["nav"]
     sections = {s["title"]: s for s in nav["sections"]}
     finance = next(s for t, s in sections.items() if t == "Finance")
-    overview = next(i for i in finance["items"] if i["name"] == "finance_overview")
+    # D-MENUS: the Finance overview is the section heading's link.
+    overview = finance["hub"]
+    assert overview["name"] == "finance_overview"
     assert overview["count"] == 4  # the cards' sum (D89), Vendors' card included
     assert finance["count"] == overview["count"]
     for s in nav["sections"]:
-        assert s["count"] == navigation.section_total(s["items"]), s["title"]
-        for i in s["items"]:
+        assert s["count"] == navigation.section_total(navigation.entries(s)), s["title"]
+        for i in navigation.entries(s):
             assert s["count"] >= i["count"], (s["title"], i["label"])
     # The board heading counts each waiting item once.
     assert nav["work_count"] == 4

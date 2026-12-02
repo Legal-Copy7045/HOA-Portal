@@ -1222,6 +1222,14 @@ _SPECS = [
     _spec("bank_feed.disconnected", "Bank account disconnected", "connection_id"),
     _spec("bank_feed.synced", "Bank feed synced", "connection_id", "new", "seen"),
     _spec("bank_feed.sync_failed", "Bank feed sync failed", "connection_id", "status"),
+    # D-KEYS (2026-12-02): Refresh and Sync run in the worker; web records the ask.
+    _spec(
+        "bank_feed.sync_requested",
+        "Bank feed refresh or sync asked for (runs in the background worker)",
+        "feed_id",
+        "action",
+        "connection_id",
+    ),
     _spec(
         "bank_feed.imported",
         "Bank statement file imported",
@@ -1673,7 +1681,7 @@ _SPECS = [
         "old_value",
         "new_value",
     ),
-    _spec("system.credential_tested", "Service key tested", "service", "ok", "code"),
+    _spec("system.credential_tested", "Service key tested", "service", "ok", "code", "worker"),
     _spec(
         "system.credential_cleared",
         "Saved service keys removed",

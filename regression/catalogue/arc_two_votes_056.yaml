@@ -17,3 +17,6 @@
 - feature: "The owner reads only the send-back comments of the votes that sent it back, never a replaced vote's (BUG-003); Changes requested counts as open in the ARC list and own-matter coverage (BUG-004); a request referred to a board meeting asks the board members who may decide it for their vote in My items, not the reviewers (BUG-005)"
   since: "0.56.0"
   match: ["^unit:arc/tests/test_vote_matching.py::test_(the_owner_never_reads|changes_requested_is|conflicts_count|a_referred_request)"]
+- feature: "ARC reviewer coverage (backlog, 0.47.0 simulation): an open request (neighbors, submitted, in review, changes requested; not one referred to a board meeting) that fewer reviewers not recused may decide than arc.approvals_required asks the board on My items (Setup, the request by number) and check_coverage (ids and counts only) to appoint another reviewer; it goes once enough eligible reviewers are appointed; never shown to owners, reviewers or the manager"
+  since: "0.61.0"
+  match: ["^unit:arc/tests/test_reviewer_coverage.py::"]

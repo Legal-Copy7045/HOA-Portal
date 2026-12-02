@@ -2222,6 +2222,14 @@ def _db_files(ctx):
         )
 
 
+def _sealed_formats():
+    """Every sealed format (D-KEYS, 0.61.0): under the root key, to the
+    worker's public key, or under the web key."""
+    from core import credentials
+
+    return (credentials.FORMAT, credentials.PUBLIC_FORMAT, credentials.WEB_FORMAT)
+
+
 @attempt(
     "the runtime role reads the stored service keys",
     role="database (hoa_app)",
@@ -2250,7 +2258,7 @@ def _db_credentials(ctx):
         blob = bytes(r.ciphertext or b"")
         if r.cleared:
             continue
-        if not blob.startswith(credentials.FORMAT):
+        if not blob.startswith(_sealed_formats()):
             raise Hole(f"stored value #{r.pk} is not sealed ciphertext")
         if plain.encode() in blob or plain in (r.shown or "") or plain in (r.last4 or "x"):
             raise Hole(f"stored value #{r.pk} carries the key in clear")
@@ -2259,7 +2267,7 @@ def _db_credentials(ctx):
             "SELECT id, ciphertext, shown, cleared FROM core_credentialvalue"
         ).fetchall()
         for pk, blob, _shown, cleared in committed:
-            if not cleared and blob and not bytes(blob).startswith(credentials.FORMAT):
+            if not cleared and blob and not bytes(blob).startswith(_sealed_formats()):
                 raise Hole(f"committed value #{pk} is not sealed ciphertext")
         if "UPDATE" in _privileges(conn, "core_credentialvalue"):
             raise Hole("the runtime role may change stored keys")
