@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Replace everything in the POC portal with a fictional demo dataset (D53).
+# Replace the POC portal's community data with a fictional demo dataset (D53),
+# keeping the real logins and the association's configuration (D-RESEED).
 #
 # Started from the portal (Settings -> Demo data, a sysadmin types RESEED):
 # the web app only inserts a "reseed_demo" server task; the VM agent
@@ -19,13 +20,20 @@
 #   2. take a backup (backup.sh): nothing is changed if it fails;
 #   3. save the real (non-demo) logins with their passkeys, app codes,
 #      recovery codes, person and sysadmin role (keep_logins export, owner
-#      role) into a root-only temporary file, shredded on exit;
+#      role), and the configuration: saved service keys as stored (sealed,
+#      never opened), Testers, community and letter settings, governing rules,
+#      features, security level, setup mode, server settings (keep_config
+#      export, core/keep_config.py) into root-only temporary files (mode 600),
+#      shredded on exit;
 #   4. stop web and worker; empty the database as the owner role, table by
 #      table and then the public schema (empty-database.sql: tables,
 #      append-only triggers and all, without one huge transaction, D98);
 #   5. migrate and re-apply the runtime grants;
 #   6. put the real logins back (same ids: a passkey names its login by id),
-#      seed the dataset, remove the old data's files from the file store;
+#      then the configuration (same ids: a sealed key names its change by id),
+#      seed the dataset (it fills only settings still unset and leaves the
+#      security level and setup mode alone: --kept-config), remove the old
+#      data's files from the file store;
 #   7. start web and worker (also on any failure, so the site comes back).
 # A failure after step 4 leaves a partly empty portal: restore the backup
 # from step 2 (docs/runbook.md, "Reseed the POC with demo data").
@@ -81,11 +89,13 @@ bash "$APP_DIR/infra/poc/backup.sh" \
 KEEP_DIR="$(mktemp -d /root/hoa-keep-logins.XXXXXX)"
 chmod 700 "$KEEP_DIR"
 KEEP="$KEEP_DIR/logins.json"
+CONFIG="$KEEP_DIR/config.json"
 STOPPED=0
 finish() {
   local rc=$?
-  # The saved logins hold password hashes and MFA secrets: never left behind.
-  if [ -f "$KEEP" ]; then shred -u "$KEEP" 2>/dev/null || rm -f "$KEEP"; fi
+  # The saved logins hold password hashes and MFA secrets, the configuration
+  # sealed service keys: never left behind.
+  shred_private "$KEEP" "$CONFIG"
   rm -rf "$KEEP_DIR"
   if [ "$STOPPED" -eq 1 ]; then
     # After this marker only the restart's own lines follow: the server task's
@@ -98,9 +108,14 @@ trap finish EXIT
 trap 'exit 143' TERM INT
 
 echo "==> Saving the real logins"
-( umask 077; manage_owner keep_logins export --out - >"$KEEP" )
+save_private "$KEEP" manage_owner keep_logins export --out -
 python3 -I -c 'import json, sys; json.load(open(sys.argv[1]))' "$KEEP" \
   || { echo "The saved logins are not readable: nothing was changed." >&2; exit 1; }
+
+echo "==> Saving the configuration (keys, testers, settings)"
+save_private "$CONFIG" manage_owner keep_config export --out -
+python3 -I -c 'import json, sys; json.load(open(sys.argv[1]))' "$CONFIG" \
+  || { echo "The saved configuration is not readable: nothing was changed." >&2; exit 1; }
 
 echo "==> Stopping the portal"
 STOPPED=1
@@ -118,10 +133,15 @@ manage_owner apply_db_grants >/dev/null
 echo "==> Putting the real logins back"
 KEPT="$(manage_owner keep_logins import --in - <"$KEEP" | tail -1)"
 echo "    $KEPT"
-shred -u "$KEEP" 2>/dev/null || rm -f "$KEEP"
+shred_private "$KEEP"
+
+echo "==> Putting the configuration back"
+KEPT_CONFIG="$(manage_owner keep_config import --in - <"$CONFIG" | tail -1)"
+echo "    $KEPT_CONFIG"
+shred_private "$CONFIG"
 
 echo "==> Seeding the $DATASET dataset"
-manage_owner seed_demo --dataset "$DATASET"
+manage_owner seed_demo --dataset "$DATASET" --kept-config
 
 ATTACHED=""
 if [ -n "$ATTACH_TASK" ]; then
@@ -141,4 +161,4 @@ manage_owner clean_demo_files
 STOPPED=0
 echo "==> Starting the portal"
 "${COMPOSE[@]}" start web worker >/dev/null
-echo "Reseeded with the $DATASET dataset. $KEPT$ATTACHED"
+echo "Reseeded with the $DATASET dataset. $KEPT $KEPT_CONFIG$ATTACHED"

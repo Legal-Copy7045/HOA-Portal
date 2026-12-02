@@ -75,6 +75,7 @@ def kept_users():
     """Logins no seed created (not linked to a demo person)."""
     from accounts.models import User
     from community.models import Person
+    from core import keep_config
     from core.scoping import system_access
 
     with system_access("keep_logins: find demo people"):
@@ -83,7 +84,11 @@ def kept_users():
                 user__isnull=False, display_name__endswith=demo.DEMO_SUFFIX
             ).values_list("user_id", flat=True)
         )
-    return User.objects.exclude(pk__in=demo_user_ids).order_by("pk")
+    # A "former login" keep_config made for a kept record is never a login.
+    former = f"@{keep_config.FORMER_DOMAIN}"
+    return (
+        User.objects.exclude(pk__in=demo_user_ids).exclude(email__iendswith=former).order_by("pk")
+    )
 
 
 def export_data() -> dict:

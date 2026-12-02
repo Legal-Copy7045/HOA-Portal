@@ -383,13 +383,16 @@ def test_reseed_script_guards_and_order():
         "seed_demo --list-datasets",
         'bash "$APP_DIR/infra/poc/backup.sh" \\\n'
         '  || { echo "The backup failed: nothing was changed."',
-        "manage_owner keep_logins export --out -",
+        'save_private "$KEEP" manage_owner keep_logins export --out -',
+        'save_private "$CONFIG" manage_owner keep_config export --out -',
         '"${COMPOSE[@]}" stop web worker',
         'psql_owner -v app="$APP_USER" >/dev/null <"$APP_DIR/infra/poc/empty-database.sql"',
         '"${COMPOSE[@]}" run --rm -T --no-deps migrate >/dev/null',
         "manage_owner apply_db_grants",
         "manage_owner keep_logins import --in -",
-        'manage_owner seed_demo --dataset "$DATASET"',
+        'manage_owner keep_config import --in - <"$CONFIG"',
+        'shred_private "$CONFIG"',
+        'manage_owner seed_demo --dataset "$DATASET" --kept-config',
         'manage_owner demo_attach_requester --task "$ATTACH_TASK"',
         "manage_owner clean_demo_files",
         '"${COMPOSE[@]}" start web worker >/dev/null\necho "Reseeded',
@@ -401,8 +404,14 @@ def test_reseed_script_guards_and_order():
     assert "exec -T web python manage.py keep_logins" not in RESEED
     # The saved logins: a root-only temporary directory, shredded on every exit.
     assert 'KEEP_DIR="$(mktemp -d /root/hoa-keep-logins.XXXXXX)"' in RESEED
-    assert 'chmod 700 "$KEEP_DIR"' in RESEED and "umask 077" in RESEED
-    assert "trap finish EXIT" in RESEED and 'shred -u "$KEEP"' in RESEED
+    assert 'chmod 700 "$KEEP_DIR"' in RESEED
+    assert 'CONFIG="$KEEP_DIR/config.json"' in RESEED
+    assert "trap finish EXIT" in RESEED
+    finish_body = RESEED.split("finish() {", 1)[1].split("\n}\n", 1)[0]
+    assert 'shred_private "$KEEP" "$CONFIG"' in finish_body
+    # Both saved files are checked before anything changes (D-RESEED).
+    stop = RESEED.index('"${COMPOSE[@]}" stop web worker')
+    assert RESEED.index('json.load(open(sys.argv[1]))\' "$CONFIG"') < stop
     # The site comes back even when a step fails or the time limit stops it.
     assert "trap 'exit 143' TERM INT" in RESEED
     finish = RESEED.split("finish() {", 1)[1].split("\n}\n", 1)[0]

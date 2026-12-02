@@ -36,8 +36,7 @@ def _staff_for(board, matter):
 
 
 def seed() -> str:
-    from community import services as community
-    from core import features
+    from community import demo
 
     board = _board_logins()
     if len(board) < 2:
@@ -50,7 +49,7 @@ def seed() -> str:
         "owner_finance_dashboard",
         "insurance_claims",
     ):
-        features.set_feature(key, True, actor=SYSTEM)
+        demo.default_feature(key)  # the board's choice wins (D-RESEED)
     for key, value, citation in (
         ("interest.annual_rate_bp", "1000", "Declaration §6.6 (demo)"),
         ("interest.grace_days", "30", DEMO),
@@ -59,7 +58,7 @@ def seed() -> str:
         ("capital.second_approval_cents", "500000", DEMO),
         ("insurance.second_approval_cents", "500000", DEMO),
     ):
-        community.set_rule(key=key, value=value, citation=citation, actor=SYSTEM)
+        demo.fill_rule(key, value, citation)  # the board's values win (D-RESEED)
     _interest()
     _legal(board)
     _project(board)
@@ -282,13 +281,11 @@ def _claims(board) -> None:
 
 def _forecast() -> None:
     """Set the operating cash floor so exactly one forecast month is flagged."""
-    from community import services as community
+    from community import demo
     from ledger import cashflow
 
     closes = sorted({r.operating_close for r in cashflow.build().rows})
     if len(closes) < 2:
         return
     floor = (closes[0] + closes[1]) // 2 + 1
-    community.set_rule(
-        key="cashflow.min_operating_cents", value=str(max(floor, 0)), citation=DEMO, actor=SYSTEM
-    )
+    demo.fill_rule("cashflow.min_operating_cents", str(max(floor, 0)), DEMO)

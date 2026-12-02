@@ -1723,6 +1723,13 @@ _SPECS = [
     _spec("system.demo_seeded", "Fictional demo data loaded", "dataset"),
     _spec("system.logins_kept", "Real logins restored after a demo reseed", "count", "tasks"),
     _spec(
+        "system.config_kept",
+        "Configuration kept across a demo reseed (group names only)",
+        "groups",
+        "rows",
+        "former_logins",
+    ),
+    _spec(
         "system.demo_requester_attached",
         "Reseed requester given a board seat and a demo home",
         "task_id",

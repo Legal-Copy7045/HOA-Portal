@@ -18,6 +18,7 @@ from django.core.management import CommandError, call_command
 from django.db import IntegrityError, connection, transaction
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.html import escape
 
 from audit.models import AuditEvent
 from community import demo
@@ -30,9 +31,14 @@ pytestmark = pytest.mark.django_db
 
 URL = "/ops/demo-data/"
 CONFIRM = (
-    "Everything in the portal is replaced by fictional data. A backup is taken first. "
-    "Real logins (yours and other non-demo logins) are kept. The portal is unavailable "
-    "for about a minute."
+    "Replaced by fictional data: homes, people, owner accounts and payments, the books' "
+    "entries and opening balances, requests, ARC, violations, votes, meetings, documents "
+    "and files, and the activity log. Kept: real logins (yours and other non-demo logins), "
+    "the keys saved on Keys and connections, the Testers list, community and letter "
+    "settings, governing rules, optional features, the security level and setup mode, the "
+    "books' structure (chart of accounts, bank accounts and their funds, categories and "
+    "coding rules) and the server settings (backup schedule, file storage). A backup is "
+    "taken first. It takes about 10\u201320 minutes; the portal is unavailable meanwhile."
 )
 
 
@@ -128,10 +134,24 @@ def test_page_lists_datasets_with_descriptions_and_the_confirmation(client, admi
     for label in ("Oak Creek Farms (full demo)", "Fresh start (just handed over)"):
         assert label in page
     assert "declarant-appointed board of three" in page
-    assert f'data-confirm="{CONFIRM}"' in page
+    assert f'data-confirm="{escape(CONFIRM)}"' in page
     assert page.count("Reseed with this dataset</button>") == len(demo.DATASETS) == 3
     assert "Type RESEED to confirm" in page
     assert "with <strong>Fresh start (just handed over)</strong>" in page
+    # What is kept, what is reset and how long, said plainly (D-RESEED).
+    terms = page.split('id="reseed-terms"', 1)[1].split("</div></div>", 1)[0]
+    assert "<strong>Reset:</strong> homes, people, owner accounts and payments" in terms
+    assert "<strong>Kept:</strong> real logins" in terms
+    assert "the keys saved on Keys and connections, the Testers list" in terms
+    assert "about 10\u201320 minutes; the portal is unavailable meanwhile" in terms
+
+
+def test_server_tasks_describe_the_reseed_kept_and_reset():
+    spec = next(t for t in host_tasks.TASKS if t.kind == HostTask.Kind.RESEED_DEMO)
+    assert "configuration (saved keys, Testers, settings) are kept" in spec.description
+    assert "About 10\u201320 minutes; the portal is unavailable meanwhile" in spec.description
+    assert spec.confirm == host_tasks.RESEED_CONFIRM_TEXT
+    assert "about a minute" not in host_tasks.RESEED_CONFIRM_TEXT
 
 
 def test_reseed_needs_the_word_and_re_renders_the_form(client, admin, poc):

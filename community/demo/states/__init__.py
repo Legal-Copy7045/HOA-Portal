@@ -287,11 +287,11 @@ def _mark_personas(c: Ctx) -> None:
 
 
 def _features(c: Ctx) -> None:
-    from core import features
+    from community import demo
 
     # Optional features with demo data that need no outside service.
     for key in ("reservations", "bank_feeds", "vendor_reviews"):
-        features.set_feature(key, True, actor=SYSTEM)
+        demo.default_feature(key)  # the board's choice wins (D-RESEED)
 
 
 # --- People, sign-in and access ----------------------------------------------------------

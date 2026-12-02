@@ -110,6 +110,11 @@ def seed() -> SeedResult:
         # The declarant's development plan names each home's next-door
         # neighbors (owner 2026-12-02), so ARC acknowledgements work from day one.
         set_plan_neighbors(lots, actor=author)
+        # A chart of accounts from day one (operating and reserve funds),
+        # unless a reseed kept the board's own (D-RESEED).
+        from community.demo import default_chart
+
+        default_chart()
 
     return SeedResult(
         summary=(

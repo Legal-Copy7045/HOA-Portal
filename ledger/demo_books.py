@@ -28,7 +28,7 @@ def _months(first: datetime.date, last: datetime.date):
 
 
 def seed(today: datetime.date | None = None) -> dict:
-    from community import services as community
+    from community import demo
     from ledger.books import close, coding, funds, journal, package, periods
     from ledger.books.models import CloseHow, LineSign, PeriodClose, PeriodKind
     from ledger.models import AccountingSetup, BankBalance, BankConnection, BankTransaction
@@ -89,9 +89,8 @@ def seed(today: datetime.date | None = None) -> dict:
             op, fund="operating", is_primary=True, opening_balance_cents=2500000, actor=SYSTEM
         )
         funds.save_account(rs, fund="reserve", opening_balance_cents=4000000, actor=SYSTEM)
-        community.set_rule(
-            key="books.reserve_monthly_cents", value="50000", citation=DEMO, actor=SYSTEM
-        )
+        # The board's own value wins after a reseed that kept it (D-RESEED).
+        demo.fill_rule("books.reserve_monthly_cents", "50000", DEMO)
         cats = {c.key: c for c in funds.active_categories()}
         for text, sign, key in (
             ("INTEREST", LineSign.IN, "interest_income"),
@@ -100,6 +99,8 @@ def seed(today: datetime.date | None = None) -> dict:
             ("TRANSFER FROM CHECKING", LineSign.IN, "transfer"),
             ("EXAMPLE MUTUAL INS", LineSign.OUT, "insurance"),
         ):
+            if key not in cats:  # a category the board switched off (D-RESEED)
+                continue
             coding.save_rule(
                 name=text.title(),
                 contains=text,

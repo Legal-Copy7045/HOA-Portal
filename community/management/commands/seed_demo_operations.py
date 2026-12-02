@@ -16,6 +16,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from accounts.models import User
+from community import demo
 from community import services as community
 from community.models import BoardSeat, CommonArea, Lot, Ownership, Person, today
 from core import pdf
@@ -126,11 +127,8 @@ class Command(BaseCommand):
             "vote.quorum_percent": "20",
             "vote.pass_percent": "51",
         }
-        from community.models import GoverningRule
-
         for key, value in rules.items():
-            if not GoverningRule.objects.filter(key=key).exclude(value="").exists():
-                community.set_rule(key=key, value=value, citation=DEMO, actor=SYSTEM)
+            demo.fill_rule(key, value, DEMO)  # the board's values win (D-RESEED)
 
         for name, kind in (
             ("North detention pond", "stormwater"),
@@ -142,7 +140,10 @@ class Command(BaseCommand):
 
         cats = {}
         for code, name in DEMO_EXPENSE_LINES:
-            cats[code] = ExpenseCategory.objects.get_or_create(code=code, name=name)[0]
+            # A kept expense line keeps its own name (D-RESEED).
+            cats[code], _ = ExpenseCategory.objects.get_or_create(
+                code=code, defaults={"name": name}
+            )
 
         pond_pros = ops.save_vendor(
             name="Pond Pros (demo)",
@@ -480,24 +481,38 @@ class Command(BaseCommand):
             ),
         ]:
             comms.save_faq(question=question, answer=answer, category=category, actor=b1)
+        # Only what is still unset: after a reseed the board's kept community
+        # and letter settings win (D-RESEED).
+        from community.models import CommunityProfile
+
+        profile = CommunityProfile.get()
         community.update_profile(
-            legal_name="Oak Creek Farms Homeowners Association",
-            fiscal_year_start_month=1,
-            welcome_message="Welcome to the demo portal. Everything here is fictional.",
-            arc_form_return_to="Please return the completed form to Example Management Co. "
-            "(demo), 1 Example Road, or arc@example.com",
+            legal_name=profile.legal_name or "Oak Creek Farms Homeowners Association",
+            fiscal_year_start_month=profile.fiscal_year_start_month or 1,
+            **demo.unset_fields(
+                profile,
+                {
+                    "welcome_message": "Welcome to the demo portal. Everything here is fictional.",
+                    "arc_form_return_to": "Please return the completed form to Example "
+                    "Management Co. (demo), 1 Example Road, or arc@example.com",
+                },
+            ),
             actor=b1,
         )
-        community.update_letter_settings(
-            letterhead="Oak Creek Farms Homeowners Association\nc/o Example Management Co. (demo)"
-            "\n1 Example Road, Exampletown, PA 00000",
-            remit_to="Oak Creek Farms HOA (demo)\nPO Box 0000\nExampletown, PA 00000",
-            letter_contact="Example Management Co. (demo) at 555-0100",
-            letter_signature="Example Management Co. (demo)\nFor the Board of Directors",
-            resale_insurance_company="Example Mutual Insurance (demo)",
-            resale_insurance_cents=100_000_000,
-            actor=b1,
+        letters = demo.unset_fields(
+            CommunityProfile.get(),
+            {
+                "letterhead": "Oak Creek Farms Homeowners Association\nc/o Example Management "
+                "Co. (demo)\n1 Example Road, Exampletown, PA 00000",
+                "remit_to": "Oak Creek Farms HOA (demo)\nPO Box 0000\nExampletown, PA 00000",
+                "letter_contact": "Example Management Co. (demo) at 555-0100",
+                "letter_signature": "Example Management Co. (demo)\nFor the Board of Directors",
+                "resale_insurance_company": "Example Mutual Insurance (demo)",
+                "resale_insurance_cents": 100_000_000,
+            },
         )
+        if letters:
+            community.update_letter_settings(actor=b1, **letters)
 
         # Home neighbors from the (fictional) development plan (Milestone 3 phase 7).
         from community.demo import set_plan_neighbors
