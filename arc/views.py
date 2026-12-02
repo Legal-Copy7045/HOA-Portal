@@ -10,7 +10,7 @@ from django.views.decorators.http import require_POST
 
 from arc import notify as arc_notify
 from arc import services
-from arc.models import ArcRequest, ArcState, Decision, Position
+from arc.models import OPEN_STATES, ArcRequest, ArcState, Decision, Position
 from arc.signoff_views import asked_of_me_waiting, panel_context
 from audit.services import record_event
 from community.models import Lot
@@ -240,15 +240,7 @@ def arc_list(request):
         request,
         rows,
         date_field="created_at",
-        open_states=(
-            "draft",
-            "neighbors",
-            "submitted",
-            "completeness_check",
-            "in_review",
-            "changes_requested",
-            "appeal",
-        ),
+        open_states=OPEN_STATES,
     )
     if wants_csv(request) and can_view_all and not mine:
         return csv_response(

@@ -34,6 +34,7 @@ def where(
     author: str = "a-maintainer",
     event: str = "pull_request",
     pins: bool = False,
+    ref: str = "refs/heads/main",
 ) -> dict:
     """The where-step's outputs for one case, as the later jobs read them."""
     if BASH is None:
@@ -53,6 +54,7 @@ def where(
                 "LOCAL_RUNNER": local_runner,
                 "EVENT": event,
                 "PINS": "true" if pins else "false",
+                "REF": ref,
             },
             check=True,
             capture_output=True,
@@ -157,6 +159,20 @@ def test_weekly_and_manual_runs_keep_the_pc_although_every_group_is_on():
     for event in ("schedule", "workflow_dispatch"):
         got = where(own_branch=True, local_runner="", event=event, pins=True)
         assert got["test_runner"] == LOCAL, event
+
+
+def test_a_manual_run_on_another_branch_goes_to_github():
+    """0.61.0 review EXP-003: a branch started by hand may carry changed pins."""
+    got = where(
+        own_branch=True, local_runner="", event="workflow_dispatch", ref="refs/heads/feature"
+    )
+    assert got["test_runner"] == "ubuntu-24.04"
+
+
+def test_the_simulation_uses_the_pc_for_main_only():
+    sim = yaml.safe_load(Path(".github/workflows/simulation.yml").read_text())
+    runs_on = sim["jobs"]["simulate"]["runs-on"]
+    assert "github.ref == 'refs/heads/main'" in runs_on and "vars.LOCAL_RUNNER != 'off'" in runs_on
 
 
 @pytest.mark.parametrize(

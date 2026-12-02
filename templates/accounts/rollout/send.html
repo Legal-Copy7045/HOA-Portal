@@ -11,15 +11,18 @@
     <pre class="wrap small">{{ preview.body }}</pre>
     <p class="small muted">Each owner gets their own link, made when the email is sent; it works once and expires.</p>
   </section>
-  <section class="card">
-    <h2>Who gets it ({{ chosen|length }})</h2>
+  {# 0.60.0 walkthrough: the send button sits under the counts; the recipient list folds (it was a long table above the button on a phone). #}
+  <section class="card" data-testid="rollout-send">
+    <h2>Send</h2>
     {% if later_count %}<div class="alert warning" role="status">{% icon "alert" %}<span>{{ now_count }} go now; {{ later_count }} wait for another day. The limit is {{ cap }} invitation emails a day and {{ remaining }} are left today.</span></div>{% endif %}
     {% if unchosen %}<p class="small muted">{{ unchosen }} chosen owner{{ unchosen|pluralize }} can't get an invitation email now (already invited or signed up, or no working email) and {% if unchosen == 1 %}is{% else %}are{% endif %} left out.</p>{% endif %}
     <form method="post" action="{% url 'rollout_send' %}">{% csrf_token %}<input type="hidden" name="confirm" value="yes">
+      <div class="form-actions"><button type="submit"{% if not remaining %} disabled{% endif %}>{% icon "mail" %} Send {{ now_count }} invitation{{ now_count|pluralize }}</button><a class="btn secondary" href="{% url 'rollout' %}">Back to the roll-out</a></div>
+      <details class="rollout-recipients" data-testid="rollout-recipients"><summary>Who gets it ({{ chosen|length }})</summary>
       <div class="table-wrap"><table class="stack-sm"><thead><tr><th>Owner</th><th>Home</th></tr></thead><tbody>
       {% for e in chosen %}<tr><td class="cell-title" data-label="Owner"><input type="hidden" name="person" value="{{ e.person.pk }}">{{ e.person.display_name }}</td><td data-label="Home">{% for lot in e.homes %}{{ lot.label }}{% if not forloop.last %}; {% endif %}{% endfor %}</td></tr>{% endfor %}
       </tbody></table></div>
-      <div class="form-actions"><button type="submit"{% if not remaining %} disabled{% endif %}>{% icon "mail" %} Send {{ now_count }} invitation{{ now_count|pluralize }}</button><a class="btn secondary" href="{% url 'rollout' %}">Back to the roll-out</a></div>
+      </details>
     </form>
   </section>
   {% else %}

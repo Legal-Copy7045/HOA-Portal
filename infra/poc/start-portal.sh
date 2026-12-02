@@ -57,6 +57,8 @@ ensure_compose_file .env
 # sysadmin enters in the browser. Made here on the first start after the
 # update, never typed; an existing value is kept.
 env_ensure_secret .env CREDENTIALS_KEK 32
+# D-KEYS: web's own narrower key; the root key above goes to the worker only.
+env_ensure_secret .env CREDENTIALS_WEB_KEK 32
 # The masked production copy (D132): each box's own key seed, server-only.
 # The test box's decrypts copies and signs its heartbeat; production's signs
 # copies. Harmless where unused.
@@ -98,6 +100,12 @@ fi
 echo "==> Building the portal image${PULL:+ (refreshing base images)}"
 DOCKER_BUILDKIT=1 "${COMPOSE[@]}" build "${PULL[@]}" web
 [ ${#PULL[@]} -eq 0 ] || touch "$STAMP"
+# D-KEYS: web seals what it saves for the worker with the root key's public
+# key, and shows the root key's id; both are made from CREDENTIALS_KEK here on
+# every start (a rotation changes them). Neither is a secret; the root key is
+# never printed. Without them web starts but saves no key (the page says so).
+write_credentials_public_key .env \
+  || echo "WARNING: CREDENTIALS_PUBLIC_KEY could not be written; Keys and connections cannot save until it is." >&2
 if [ "$FULL_RESTART" -eq 1 ]; then
   echo "==> Stopping the old containers (data volumes are kept)"
   "${COMPOSE[@]}" down --remove-orphans

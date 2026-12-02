@@ -30,7 +30,8 @@ def board():
 
 
 def _entries(response):
-    return [(s, i) for s in response.context["nav"]["sections"] for i in s["items"]]
+    # D-MENUS: a section's overview is its heading's link (navigation.entries).
+    return [(s, i) for s in response.context["nav"]["sections"] for i in navigation.entries(s)]
 
 
 # --- 1. The badge and strip come from the menu, for every role ------------------------------

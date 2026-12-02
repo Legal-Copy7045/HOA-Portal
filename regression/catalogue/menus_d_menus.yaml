@@ -1,0 +1,17 @@
+# Menu changes approved by the owner on 2026-12-02 (D-MENUS). `match` runs over "<stage>:<check>".
+- feature: "One name for the voting pages: Votes and surveys (every role's read view: menu, hub tile, heading, title, breadcrumbs, help; phone tab Votes) and Manage votes and surveys (the board's); binding votes, elections and informal surveys stay separate kinds (type filter, own create forms and results, binding / not binding on each row); the board's list filtered to surveys is headed Surveys"
+  since: "0.61"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_menus_d_menus.py::test_(every_role_reads_votes_and_surveys|the_board_manages_votes_and_surveys|breadcrumbs_and_help_use_the_one_name|phone_tab_is_votes|binding_votes_and_surveys_stay_separate_kinds)", "^manual:menus d-menus on a phone"]
+- feature: "Board and staff menu: each work section's heading (Association, Publish and decide, Property and vendors, Finance) links to its overview with a separate chevron button to open or close the section; no '... overview' rows; the current page's group (the overview included) opens; counts on the leaf entries and the heading"
+  since: "0.61"
+  docs: docs/claude/ui-navigation.md
+  match: ["^unit:core/tests/test_menus_d_menus.py::test_(section_headings_link|an_overview_page_marks|section_heading_counts|toggle_targets)", "^manual:menus d-menus on a phone"]
+- feature: "Owners and contacts: one My requests entry listing one's requests, ARC requests and violations with filter chips All / Requests / ARC / Violations and counts (ARC only for owners), each row to its detail page, never another home's; the ARC and violation lists and neighbor acknowledgements mark it current and count in its bubble; the owners' 'More' group is named Community"
+  since: "0.61"
+  docs: docs/glossary.md
+  match: ["^unit:core/tests/test_menus_d_menus.py::test_(my_requests_|a_board_member_sees_only|contacts_and_tenants|owner_menu_has_one)", "^unit:core/tests/test_url_matrix.py::test_my_requests_lists_only_my_own_homes_items"]
+- feature: "Owner dashboard: What you need to do shows at most three rows, overdue first, open votes and surveys as one 'Votes and surveys: N open' row, See all N to My items; the counts still equal what My items lists"
+  since: "0.61"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_menus_d_menus.py::test_(what_you_need_to_do|no_see_all|one_ballot_keeps|grouped_row_counts)", "^unit:core/tests/test_ux_060.py::test_counts_match_rows"]

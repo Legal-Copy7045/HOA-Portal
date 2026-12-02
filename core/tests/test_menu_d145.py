@@ -65,9 +65,17 @@ def test_the_board_sidebar_groups(client, board):
         features.set_feature(key, True, actor=board)
     nav = _board_mode(client, board)
     got = {s["title"]: [i["label"] for i in s["items"]] for s in nav["work_sections"]}
+    # D-MENUS: each overview is its section heading's link, not a row.
+    heads = {s["title"]: (s["hub"] or {}).get("name") for s in nav["work_sections"]}
+    assert heads == {
+        "Association": "association_hub",
+        "Publish and decide": "publish_hub",
+        "Property and vendors": "property_hub",
+        "Finance": "finance_overview",
+        "Admin": None,
+    }
     assert got == {
         "Association": [
-            "Association overview",
             "Requests",
             "ARC review queue",
             "Violations",
@@ -75,22 +83,19 @@ def test_the_board_sidebar_groups(client, board):
             "Homes and owners",
         ],
         "Publish and decide": [
-            "Publish and decide overview",
             "Board agenda",
-            "Votes and elections",
+            "Manage votes and surveys",
             "Announcements",
             "Calendar",
             "Documents",
             "Resolutions and policies",
         ],
         "Property and vendors": [
-            "Property and vendors overview",
             "Work orders",
             "Vendors",
             "Contracts",
         ],
         "Finance": [
-            "Finance overview",
             "Owner accounts",
             "Invoices",
             "Collections",
@@ -100,7 +105,10 @@ def test_the_board_sidebar_groups(client, board):
         "Admin": ["Sysadmin activity", "Settings"],
     }
     labels = [i["label"] for s in nav["sections"] for i in s["items"]]
-    assert not [label for label in labels if label.startswith("Manage ")]
+    # D-MENUS: the one "Manage" name is the board's Manage votes and surveys.
+    assert [label for label in labels if label.startswith("Manage ")] == [
+        "Manage votes and surveys"
+    ]
 
 
 def test_every_page_once_in_a_menu_is_still_reachable(client, board):
@@ -117,7 +125,7 @@ def test_every_page_once_in_a_menu_is_still_reachable(client, board):
         for _mode, response in _draw(client, user):
             request = response.wsgi_request
             for s in response.context["nav"]["sections"]:
-                for item in s["items"]:
+                for item in navigation.entries(s):
                     reachable.add(item["url"])
                     # A tab of the entry's page (Records requests on Requests).
                     reachable.update(
@@ -154,7 +162,7 @@ def test_overviews_list_every_page_with_counts_and_the_bubble_is_their_sum(
     monkeypatch.setattr(my_items, "items_for", lambda user: list(items))
     nav = _board_mode(client, board)
     association = next(s for s in nav["sections"] if s["title"] == "Association")
-    overview = association["items"][0]
+    overview = association["hub"]
     assert overview["name"] == "association_hub" and overview["count"] == 3
     requests = next(i for i in association["items"] if i["name"] == "requests")
     assert requests["count"] == 1
@@ -177,18 +185,20 @@ def test_rare_pages_mark_their_overview_current(client, board):
         ("renewals", "Property and vendors overview"),
     ):
         nav = client.get(reverse(name)).context["nav"]
-        current = [i["label"] for s in nav["sections"] for i in s["items"] if i["current"]]
+        current = [
+            i["label"] for s in nav["sections"] for i in navigation.entries(s) if i["current"]
+        ]
         assert current == [hub], name
-    # Surveys filter the board's voting list: Votes and elections stays current.
+    # Surveys filter the board's voting list: Manage votes and surveys stays current.
     nav = client.get(reverse("voting_manage") + "?type=surveys").context["nav"]
     current = [i["label"] for s in nav["sections"] for i in s["items"] if i["current"]]
-    assert current == ["Votes and elections"]
+    assert current == ["Manage votes and surveys"]
 
 
 def test_headings_match_the_new_labels(client, board):
     client.force_login(board)
     html = client.get(reverse("voting_manage")).content.decode()
-    assert "<h1>Votes and elections</h1>" in html
+    assert "<h1>Manage votes and surveys</h1>" in html
     surveys = client.get(reverse("voting_manage") + "?type=surveys").content.decode()
     assert "<h1>Surveys</h1>" in surveys
     for hub in navigation.SECTION_HUBS:
@@ -209,7 +219,7 @@ def test_the_manager_follows_the_groups_without_decide_entries(client):
         "Admin",
     ]
     labels = {i["label"] for s in nav["sections"] for i in s["items"]}
-    assert "Votes and elections" not in labels
+    assert "Manage votes and surveys" not in labels
     tiles = {link["name"] for link in client.get(reverse("publish_hub")).context["links"]}
     assert "voting_manage" not in tiles and "presidents_letters" not in tiles
     assert "voting_manage?type=surveys" not in tiles
@@ -245,9 +255,9 @@ def _tabs(client, user, mode=None):
 def test_phone_bar_per_role(client, board):
     users = role_users(board)
     labels = {role: [t["label"] for t in _tabs(client, u)] for role, u in users.items()}
-    assert labels["owner"] == ["Dashboard", "Pay", "Voting"]
-    assert labels["authorized"] == ["Dashboard", "Pay", "Voting"]
-    assert labels["view_only"] == ["Dashboard", "My account", "Voting"]
+    assert labels["owner"] == ["Dashboard", "Pay", "Votes"]
+    assert labels["authorized"] == ["Dashboard", "Pay", "Votes"]
+    assert labels["view_only"] == ["Dashboard", "My account", "Votes"]
     assert labels["arc_reviewer"] == ["Dashboard", "My items", "ARC"]
     # Everyone else keeps today's bar.
     assert labels["manager"] == ["Dashboard", "My items", "Requests"]
@@ -258,7 +268,7 @@ def test_phone_bar_per_role(client, board):
         "My items",
         "Finance",
     ]
-    assert [t["label"] for t in _tabs(client, board, "home")] == ["Dashboard", "Pay", "Voting"]
+    assert [t["label"] for t in _tabs(client, board, "home")] == ["Dashboard", "Pay", "Votes"]
     # The sidebar keeps the pages' own names.
     nav = client.get(reverse("home")).context["nav"]
     assert "My account" in [i["label"] for s in nav["sections"] for i in s["items"]]
@@ -287,4 +297,6 @@ def test_tabs_are_44px_tap_targets():
 
     css = (Path(settings.BASE_DIR) / "static/css/site.css").read_text()
     rule = css.split(".tabbar a, .tabbar button {", 1)[1].split("}", 1)[0]
-    assert int(re.search(r"min-height:\s*(\d+)px", rule).group(1)) >= 44
+    height = re.search(r"min-height:\s*(?:(\d+)px|var\((--[a-z-]+)\))", rule)
+    px = height.group(1) or re.search(height.group(2) + r":\s*(\d+)px", css).group(1)
+    assert int(px) >= 44  # the tab bar's height token (0.61.0) counts too

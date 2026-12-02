@@ -59,6 +59,11 @@ def _public_key():
     return key
 
 
+def check_available() -> None:
+    """Raise SealError (in words) when nothing can be sealed for the agent now."""
+    _public_key()
+
+
 def available() -> bool:
     try:
         _public_key()

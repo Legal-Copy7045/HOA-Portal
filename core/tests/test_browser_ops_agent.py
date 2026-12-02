@@ -295,7 +295,9 @@ def test_secrets_never_go_on_a_command_line():
     # New values go into .env through env_update (builtins), into Postgres as a
     # verifier, into web through the container's environment by name.
     assert 'env_update "$ENV_FILE" DJANGO_SECRET_KEY "$new"' in text
-    assert "-e NEW_CREDENTIALS_KEK web" in text
+    # D-KEYS: the root key is the worker's alone, so the rotation runs there.
+    assert "-e NEW_CREDENTIALS_KEK -e NEW_CREDENTIALS_WEB_KEK worker" in text
+    assert "-e NEW_CREDENTIALS_KEK web" not in text
     assert "ALTER ROLE CURRENT_USER PASSWORD :'v';" in text
     assert 'echo "$new' not in text and "echo $new" not in text
     for line in text.splitlines():
@@ -305,7 +307,7 @@ def test_secrets_never_go_on_a_command_line():
 
 def test_the_drill_copy_never_opens_saved_keys():
     drill = (POC / "restore-drill.sh").read_text()
-    assert 'export FILE_STORE_FORCE_LOCAL=true CREDENTIALS_KEK=""' in drill
+    assert 'export FILE_STORE_FORCE_LOCAL=true CREDENTIALS_KEK="" CREDENTIALS_WEB_KEK=""' in drill
 
 
 def test_harden_host_installs_the_crypto_library():

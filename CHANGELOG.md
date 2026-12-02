@@ -6,6 +6,70 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.61.0 — 2026-12-02
+
+Action needed: after installing, run "Rotate the key-encryption key" once (Keys and connections), then
+download a fresh recovery kit (System status); check that the virus scanner shows healthy on ClamAV
+1.5.5.
+
+New
+- The web server holds fewer keys (D-KEYS): it can no longer open the key-encryption key or the
+  USPS, bounce mailbox, push and off-site backup secrets, which only the background worker opens.
+  Saving on Keys and connections still works from the browser. The install adds the web server's own
+  key and re-wraps the saved keys by itself. On the owner's decision the bank feed (SimpleFIN and
+  Stripe financial accounts) and Ubuntu Pro keys are worker-only too: Refresh and Sync on the bank
+  feed run in the background ("Syncing…", the result within a minute), and Turn on Livepatch shows
+  "Being handed to the server" for a moment.
+- Anomaly check: one expense split into several reimbursement claims under the approval limit (by
+  the same claimant or paid to the same shop).
+- ARC: the board is warned (My items, Setup) when an open request has fewer eligible reviewers than
+  the decisions it needs, for example when the applicant is a reviewer and the other is a neighbour.
+
+Changed
+- Menus (owner, 2026-12-02, D-MENUS): the voting pages are "Votes and surveys" for everyone and
+  "Manage votes and surveys" for the board; a board menu section's heading opens its overview (the
+  "… overview" rows are gone); owners have one "My requests" page with filters for requests, ARC
+  requests and violations, and "More" is "Community"; the owner dashboard shows the top three to-dos
+  with "See all", and open votes and surveys as one row.
+- Phone layout from the 0.60.0 walkthrough: dashboard and Finance overview links and Hide/Dismiss are
+  full-size tap targets; Board permissions folds each area on a phone (about 2,700 px instead of
+  20,000); the roll-out email preview wraps and the Send button comes first; links to pages only the
+  system administrator can open show only to them.
+- Vendor requirements stacks as cards on a phone.
+- ClamAV 1.5.5 (from 1.4.7).
+- The manual Simulation workflow runs on the owner's PC (Bruce), like the pull-request tests; the
+  LOCAL_RUNNER repository variable set to "off" sends it back to GitHub's runners.
+- The simulation crawls its newest snapshot on every run and judges job health on simulated time;
+  the fraud battery's two "raised limit" attempts now check for the waiting proposal (the portal was
+  right) and one setup-mode attempt was added.
+
+Fixed
+- The tenant's "Requests" tour tile is "My requests", like the page.
+- The backup sign-in reminder's "Don't remind me" is only on Sign-in and security (the reminder's
+  Fix button opens it), no longer on the dashboard and My items rows.
+- System status: an update whose result was not recorded (the 0.60.0 agent's clean-up) shows as a
+  warning with the version now running, not a red "Last update failed"; no double full stop.
+- Release notes before an update: an "Action needed" paragraph that runs over several lines is
+  highlighted as one item (only its first line was).
+
+Security review (0.61.0)
+- The push private key set in the server's .env no longer reaches the web container (worker only,
+  like the other worker-only keys); a test checks every worker-only name.
+- The one-time key re-wrap runs with production settings on the server.
+- Simulation and CI runs started by hand use the owner's PC only for main; other branches go to
+  GitHub's machines (they may carry changed dependencies).
+- My requests: ARC requests waiting for a township permit count as open; an auditor who also owns a
+  home sees only their own requests there.
+- The split expense-claims check judges each claim by the approvals fixed on it.
+- An update that stopped without a result says that whether it finished is not known (page and
+  email alike), instead of "Installed".
+- The person page's Change name sits with the other page buttons.
+- Add a person warns when someone with the same email or name is already recorded, with links to
+  them; "Add anyway" adds a different person of the same name.
+- Space under the Previous/Next pager, so it no longer touches the card below.
+- Recorded for later (D-KEYS): a narrow path by which code inside web could have the worker seal the
+  Ubuntu Pro token to a key of its own; the fix (pinning the agent's key) is on the backlog.
+
 ## 0.60.1 — 2026-12-02
 
 Action needed: install this release before any later one. If System status says an update is still

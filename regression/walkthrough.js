@@ -80,16 +80,29 @@ function readMenu() {
   };
   // Every section, open or collapsed (WD-007): the work sections sit inside one Board group
   // (D64, .nav-work) and a staff member's own home and Community after them (.nav-own, D100).
+  // D-MENUS: a work section's heading is a link to its overview (a.nav-hub-link beside the
+  // <details>, whose summary is only the open/close button); it is read as the section's
+  // title and as its first entry, named as its page ("Association overview").
+  const hubName = (a) => {
+    const c = a.cloneNode(true);
+    c.querySelectorAll('.badge-count, svg').forEach((n) => n.remove());
+    return txt(c);
+  };
   const sections = [...document.querySelectorAll('#sidebar .nav .nav-section')].map((sec) => {
     const summary = sec.querySelector(':scope > summary');
+    const group = sec.parentElement && sec.parentElement.classList.contains('nav-hub-group') ? sec.parentElement : null;
+    const hub = group ? group.querySelector(':scope > a.nav-hub-link') : null;
+    const shown = hub ? hub.querySelector('.group-count') : null;
     return {
       key: sec.getAttribute('data-nav-group') || '',
       work: !!sec.closest('.nav-work'),
-      title: clean(summary),
-      count: badge(summary),
+      title: hub ? clean(hub) : clean(summary),
+      count: hub ? (shown ? Number(shown.firstChild.textContent.trim()) || 0 : 0) : badge(summary),
       open: sec.tagName === 'DETAILS' ? sec.open : true,
-      items: [...sec.querySelectorAll(':scope > a')].map((a) => ({
-        label: clean(a), href: a.getAttribute('href'), count: badge(a), current: a.getAttribute('aria-current') === 'page',
+      items: [...(hub ? [hub] : []), ...sec.querySelectorAll(':scope > a')].map((a) => ({
+        label: a === hub ? hubName(a) : clean(a), href: a.getAttribute('href'),
+        count: a === hub ? (a.querySelector('.hub-count') ? Number(a.querySelector('.hub-count').firstChild.textContent.trim()) || 0 : 0) : badge(a),
+        current: a.getAttribute('aria-current') === 'page',
       })),
     };
   });
@@ -360,7 +373,13 @@ async function modePass(views, role, add, inv) {
     // Owner 2026-11-30: one Board / Owner pill per screen (the sidebar on a desktop, the top
     // bar on a phone; the other copy is hidden), so only the visible segments count.
     const seg = await page.evaluate((tap) => {
-      const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+      // The slide-out menu's copy is visibility: hidden (and off screen) while the menu is
+      // closed; its box still has a size, so the box alone is not "visible" (0.60.0 WALK-12126).
+      const shown = (el) => {
+        const r = el.getBoundingClientRect();
+        if (!(r.width > 0 && r.height > 0) || r.right <= 0 || r.left >= window.innerWidth) return false;
+        return el.checkVisibility ? el.checkVisibility({ visibilityProperty: true }) : getComputedStyle(el).visibility !== 'hidden';
+      };
       const b = [...document.querySelectorAll('[data-mode-switch] [role=radio]')].filter(shown).map((el) => {
         const r = el.getBoundingClientRect();
         return { label: (el.textContent || '').replace(/\s+/g, ' ').trim(), w: Math.round(r.width), h: Math.round(r.height), checked: el.getAttribute('aria-checked') };
@@ -510,9 +529,28 @@ async function walkRole(browser, role) {
       const rec = pages[pattern(e.href)] && pages[pattern(e.href)][width];
       // The Dashboard's heading is a greeting (core/tests/test_ux_nav.py exempts it too).
       if (!rec || pattern(e.href) === '/') continue;
-      const ok = norm(rec.h1).toLowerCase() === norm(e.label).toLowerCase();
+      // A tile or entry that only filters a page (Surveys: /voting/manage/?type=surveys) is
+      // compared with the heading of that filtered address, which the crawl (one record per
+      // page type) does not keep (0.60.0 walkthrough WALK-11581 and siblings).
+      let h1 = rec.h1;
+      const q = (e.href.split('?')[1] || '').replace(/(^|&)mine=1(?=&|$)/, '').replace(/^&/, '');
+      if (q) {
+        try {
+          const { page } = views[width];
+          await page.goto(base + e.href, { waitUntil: 'load' });
+          h1 = await page.evaluate(() => {
+            const main = document.querySelector('#main') || document.body;
+            const el = main.querySelector('h1');
+            if (!el) return '';
+            const c = el.cloneNode(true);
+            c.querySelectorAll('.badge-count, .sr-only, svg').forEach((n) => n.remove());
+            return c.textContent.replace(/\s+/g, ' ').trim();
+          });
+        } catch (err) { h1 = rec.h1; }
+      }
+      const ok = norm(h1).toLowerCase() === norm(e.label).toLowerCase();
       add(`${role} ${width}: ${e.kind} "${e.label}" (${pattern(e.href)}) matches its page heading`, ok,
-        ok ? '' : `${e.kind} "${e.label}" (${e.where}) opens a page titled "${rec.h1 || '(no h1)'}"`, rec.screenshot);
+        ok ? '' : `${e.kind} "${e.label}" (${e.where}) opens a page titled "${h1 || '(no h1)'}"`, rec.screenshot);
     }
     // A duplicate is one label used for two different destinations, or one label twice in
     // the sidebar itself. An overview's tile for a page the sidebar also lists (same label,

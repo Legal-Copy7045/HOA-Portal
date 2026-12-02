@@ -70,8 +70,8 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | My account, statements, receipts (OP numbers) | HM → My home → My account | core | owners, authorized and view-only contacts | [owners](owners.md#my-account-and-paying) |
 | One-time online payment, bank payments processing | My account → Make a payment → Make a one-time payment | Online payments | owners, authorized contacts | [owners](owners.md#my-account-and-paying), [finance](finance.md#payments-and-automatic-payments) |
 | Automatic payments | My account → Make a payment → monthly or annual auto-pay | Automatic payments | owners, authorized contacts; board reviews | same |
-| My ARC requests | HM → My home → My ARC requests | core | owners | [arc](arc.md) |
-| My violations | HM → My home → My violations | Violations | owners, contacts | [owners](owners.md#architectural-requests-and-violations) |
+| My ARC requests | HM → My home → My requests (ARC chip) | core | owners | [arc](arc.md) |
+| My violations | HM → My home → My requests (Violations chip) | Violations | owners, contacts | [owners](owners.md#architectural-requests-and-violations) |
 | My requests, Ask for records, board meeting topics | HM → My home → My requests | core / Records requests | owners, authorized contacts, tenants | [owners](owners.md#requests) |
 | My history | My history | core | former owners | [owners](owners.md#my-account-and-paying) |
 | My profile, notices, texts, push | account block → My profile | core / Urgent text messages / Push | everyone | [owners](owners.md#my-profile-and-notices) |
@@ -82,15 +82,15 @@ A switched-off feature leaves the menu and its pages answer "not found"; its rec
 | Board meetings archive | HM → Documents → Resolutions and policies → Board meetings | core | community | [board](board.md#meetings) |
 | Board agenda, Send for board approval (meeting picker) | BM → Board tools → Board agenda | core | board, manager | [board](board.md#board-agenda-and-decisions-d124) |
 | Written consents | Board agenda / Resolutions and policies | Written consents | board | [board](board.md#board-agenda-and-decisions-d124) |
-| Voting (votes, elections, surveys) | HM → Vote and meetings → Voting; BM → Board tools → Manage voting | Votes, Elections and proxies, Surveys | owners vote; board manages | [board](board.md#votes-elections-and-surveys) |
+| Votes and surveys (votes, elections, surveys) | HM → Vote and meetings → Votes and surveys; BM → Publish and decide → Manage votes and surveys | Votes, Elections and proxies, Surveys | owners vote; board manages | [board](board.md#votes-elections-and-surveys) |
 | Committee surveys | Board and committees → a committee | Surveys, Committees | committee members | [board](board.md#votes-elections-and-surveys) |
 | Documents | HM → Documents → Documents; BM → Board tools → Manage documents | core | community read; board, manager manage | [board](board.md#meetings) |
 | Resolutions and policies | HM → Documents → Resolutions and policies | core | community read; board records | [board](board.md#resolutions-and-policies) |
 | Budget and money (was Budget and reserves and Where our money stands; actual so far, year selector) | HM → Documents → Budget and money | Budget for owners / Reserve plan / Owners' finance summary / Finance insights | owners and contacts | [owners](owners.md#community-pages) |
-| Community projects | HM → More → Community projects | Capital projects | residents | [finance](finance.md#other-finance-features) |
-| Board and committees, Owner directory (FAQ: a Help tile) | HM → More → About the community; Help → Frequently asked questions | FAQ / core / Owner directory | community (directory: owners, board, manager) | [owners](owners.md#community-pages) |
-| Common area bookings | HM → More → Common area bookings | Common area reservations | owners, contacts, tenants book; board, manager manage | [owners](owners.md#community-pages) |
-| Vendor reviews | HM → More → Vendor reviews; BM → Board tools → Review moderation | Vendor reviews | residents write; board moderates; manager reads queue | [owners](owners.md#vendor-reviews-d140) |
+| Community projects | HM → Community → Community projects | Capital projects | residents | [finance](finance.md#other-finance-features) |
+| Board and committees, Owner directory (FAQ: a Help tile) | HM → Community → About the community; Help → Frequently asked questions | FAQ / core / Owner directory | community (directory: owners, board, manager) | [owners](owners.md#community-pages) |
+| Common area bookings | HM → Community → Common area bookings | Common area reservations | owners, contacts, tenants book; board, manager manage | [owners](owners.md#community-pages) |
+| Vendor reviews | HM → Community → Vendor reviews; BM → Board tools → Review moderation | Vendor reviews | residents write; board moderates; manager reads queue | [owners](owners.md#vendor-reviews-d140) |
 | Requests: questions and problems | BM → Association → Requests → Questions and problems | core | board, manager | [board](board.md#owner-requests-violations-and-tasks) |
 | Architectural review | BM → Association → Architectural review | core | ARC reviewers decide; board appeals | [arc](arc.md) |
 | Violations | BM → Association → Violations | Violations | board decides; manager records | [board](board.md#owner-requests-violations-and-tasks) |

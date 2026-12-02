@@ -124,7 +124,40 @@ def drain(*, limit: int = 2000, on_failure=None) -> dict[str, int]:
                 [job_id, status, status == "succeeded"],
             )
         done[name] = done.get(name, 0) + 1
+    stamp_events()
     return done
+
+
+def stamp_events() -> int:
+    """Put the queue's new events on the simulated clock (0.47.0 backlog).
+
+    Procrastinate stamps ``procrastinate_events.at`` with Postgres's ``now()``,
+    the one clock time-machine cannot move, while job health
+    (``core/job_health.py``) judges those times against Python's clock: on
+    simulated time a failure would never age out of "the last day" and a
+    job would never look hung or late. Every event written since the last
+    call (the ones a step deferred, started or finished) takes the simulated
+    "now" instead, so job health reads the simulation the way it reads a
+    real server. Events Procrastinate already dates from Python (a job's
+    ``scheduled`` event carries its ``scheduled_at``) are left as they are.
+    Only the simulation's own throwaway queue is touched; production code
+    and its clock are unchanged.
+    """
+    from django.utils import timezone
+
+    with connection.cursor() as cur:
+        cur.execute(
+            "UPDATE procrastinate_events SET at = %s WHERE id > %s AND type <> 'scheduled'",
+            [timezone.now(), _stamped["upto"]],
+        )
+        changed = cur.rowcount
+        cur.execute("SELECT coalesce(max(id), 0) FROM procrastinate_events")
+        _stamped["upto"] = max(_stamped["upto"], cur.fetchone()[0])
+    return changed
+
+
+# The highest event id already on the simulated clock (one simulation per process).
+_stamped = {"upto": 0}
 
 
 def waiting_jobs() -> int:

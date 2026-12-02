@@ -87,10 +87,12 @@ def test_owners_see_no_tabs_and_keep_their_own_requests(client):
 
 OWNER = {
     "": ["Dashboard", "Help"],
-    "My home": ["My home", "My account", "My ARC requests", "My violations", "My requests"],
-    "Votes and meetings": ["Voting", "Calendar", "Announcements"],
+    # D-MENUS: one My requests (ARC requests and violations inside it);
+    # the catch-all group "More" is named "Community".
+    "My home": ["My home", "My account", "My requests"],
+    "Votes and meetings": ["Votes and surveys", "Calendar", "Announcements"],
     "Documents": ["Documents", "Resolutions and policies", "Budget and money"],
-    "More": ["About the community"],
+    "Community": ["About the community"],
 }
 
 
@@ -113,7 +115,7 @@ def test_more_is_collapsed_and_the_others_open(client):
         "My home": True,
         "Votes and meetings": True,
         "Documents": True,
-        "More": False,
+        "Community": False,
     }
 
 
@@ -124,7 +126,7 @@ def test_optional_pages_go_under_more(client):
     for key in ("vendor_reviews", "reservations"):
         features.set_feature(key, True, actor=board)
     owner = make_member(lots=[LotFactory()])
-    more = menu(client, owner)["More"]
+    more = menu(client, owner)["Community"]
     assert more[0] in ("About the community", "Frequently asked questions")
     for label in ("Common area bookings", "Vendor reviews"):
         assert label in more, more
@@ -135,7 +137,7 @@ def test_contacts_see_only_what_they_saw_and_tenants_keep_the_flat_menu(client):
     users = role_users(board)
     view_only = menu(client, users["view_only"])
     assert "Pay and account" not in view_only
-    assert view_only["My home"] == ["My home", "My account", "My violations", "My requests"]
+    assert view_only["My home"] == ["My home", "My account", "My requests"]
     tenant = menu(client, users["tenant"])
     assert list(tenant) == ["", "Community"]
     assert tenant[""] == ["Dashboard", "My requests", "Help"]

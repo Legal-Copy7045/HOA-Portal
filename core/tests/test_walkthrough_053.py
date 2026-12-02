@@ -26,7 +26,7 @@ WALK = (ROOT / "regression/walkthrough.js").read_text()
 
 
 def _entries(response):
-    return [i for s in response.context["nav"]["sections"] for i in s["items"]]
+    return [i for s in response.context["nav"]["sections"] for i in navigation.entries(s)]
 
 
 def _labels(client, user, url=None):
@@ -70,20 +70,22 @@ def test_walkthrough_inventory_reads_every_menu_section():
 
 
 def test_manager_and_auditor_see_votes_and_results(client):
+    # D-MENUS (owner 2026-12-02): one name for every role, "Votes and
+    # surveys"; the read-only note stays for those who never vote.
     for role in (Role.MANAGER, Role.AUDITOR):
         user = make_member(roles=[role])
         labels = _labels(client, user)
-        assert "Votes and results" in labels and "Voting" not in labels, role
+        assert "Votes and surveys" in labels and "Votes and results" not in labels, role
         html = client.get(reverse("voting")).content.decode()
-        assert _h1(html) == "Votes and results"
+        assert _h1(html) == "Votes and surveys"
         assert "only owners vote" in html
 
 
 def test_owners_and_the_board_keep_voting(client, board):
     owner = make_member(lots=[LotFactory()])
-    assert "Voting" in _labels(client, owner)
-    assert _h1(client.get(reverse("voting")).content.decode()) == "Voting"
-    assert nav_labels.voting_label(board) == "Voting"
+    assert "Votes and surveys" in _labels(client, owner)
+    assert _h1(client.get(reverse("voting")).content.decode()) == "Votes and surveys"
+    assert nav_labels.voting_label(board) == "Votes and surveys"
 
 
 # --- WD-006: the tenant's breadcrumb on a survey says Surveys --------------------------------
@@ -109,13 +111,14 @@ def test_tenant_survey_breadcrumb_says_surveys(client, board):
     lot = LotFactory()
     make_member(lots=[lot])  # the owner, which opens the home's account
     tenant = _contact(lot, "tenant")
-    assert "Surveys" in _labels(client, tenant)
+    # D-MENUS: the tenant reads the same name as everyone.
+    assert "Votes and surveys" in _labels(client, tenant)
     html = client.get(reverse("survey_detail", args=[survey.pk])).content.decode()
-    assert f'<a href="{reverse("voting")}?type=surveys">Surveys</a> /' in html
+    assert f'<a href="{reverse("voting")}?type=surveys">Votes and surveys</a> /' in html
     owner = make_member(lots=[LotFactory()])
     client.force_login(owner)
     html = client.get(reverse("survey_detail", args=[survey.pk])).content.decode()
-    assert f'<a href="{reverse("voting")}?type=surveys">Voting</a> /' in html
+    assert f'<a href="{reverse("voting")}?type=surveys">Votes and surveys</a> /' in html
 
 
 # --- WD-001 / WD-002: Settings, Community settings, Site settings ---------------------------

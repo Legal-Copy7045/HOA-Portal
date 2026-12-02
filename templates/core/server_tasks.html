@@ -26,7 +26,7 @@
       <p>{% if not update %}Update checks start once the server's agent is installed.
         {% elif update.state == "requested" %}Update requested; starting within a minute.
         {% elif update.state == "running" %}Updating now.
-        {% elif update.state == "failed" %}Last update failed{% if update.message %}: {{ update.message }}{% endif %}.
+        {% elif update.state == "failed" and "did not record its result" in update.message %}{{ update.message }}{% elif update.state == "failed" %}Last update failed{% if update.message %}: {{ update.message }}{% endif %}{% if update.message|slice:"-1:" != "." %}.{% endif %}
         {% elif update.behind %}Update available: {{ update.behind }} change{{ update.behind|pluralize }}.
         {% else %}Up to date{% if update.running_commit %} ({{ update.running_commit }}){% endif %}.{% endif %}</p>
       <p class="small muted">Updates are installed from System status (Install update), which shows what changed first.</p>
@@ -37,7 +37,7 @@
   <section class="card" id="test-box-link" data-testid="test-box-link"><h2>Test box</h2>
     <p class="small">{% if environment.test %}This is the test box (a masked copy of production).{% else %}A masked copy of this portal for trying releases first: a sysadmin asks, another board member approves.{% endif %} <a href="{% url 'test_copy' %}">Open Test box</a></p></section>
   {% if testers %}<section class="card" id="testers-link" data-testid="testers-link"><h2>Testers</h2>
-    <p class="small">This is a test system: email, push notifications and texts reach only testers ({{ testers.count }} on the list{% if not testers.fallback %}, no fallback inbox{% endif %}). <a href="{% url 'testers' %}">Open Testers</a></p></section>{% endif %}
+    <p class="small">This is a test system: email, push notifications and texts reach only testers ({{ testers.count }} on the list{% if not testers.fallback %}, no fallback inbox{% endif %}). {% if user|can:"testers.manage" %}<a href="{% url 'testers' %}">Open Testers</a>{% else %}The system administrator keeps the list on Testers.{% endif %}</p></section>{% endif %}
   {% if environment.test %}<section class="card" id="paused-jobs" data-testid="paused-jobs"><h2>Paused jobs</h2>
     <p class="small muted">On the test box these scheduled jobs do not run by themselves. Run one once, now, when a test needs it: its email goes to the test inbox{% if environment.email_inbox %} ({{ environment.email_inbox }}){% endif %}.</p>
     <ul class="list task-rows">{% for j in paused_jobs %}<li><div class="grow"><div class="title">{{ j.label }}</div></div>

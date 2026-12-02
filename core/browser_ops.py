@@ -34,7 +34,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 from django.views.decorators.debug import sensitive_variables
 
-from core import policy
+from core import host_tasks, policy
 from core.host_tasks import HostTaskRefused
 from core.models import HostTask, HostTaskDecision
 
@@ -46,6 +46,9 @@ State = HostTask.State
 APPROVAL_HOURS = 48  # an unapproved request lapses
 INPUT_HOURS = 24  # an approved token replacement waits this long for the token
 OPEN_STATES = (State.APPROVAL, State.INPUT)
+# Tasks that carry the saved Ubuntu Pro token: the worker seals it for the
+# agent (D-KEYS, 2026-12-02), so they wait as "sealing" until it has.
+WORKER_SEALS = frozenset({Kind.LIVEPATCH_ON})
 
 
 from core.guarded_tasks import GUARDED, OWN_PAGE, Guarded, page_for  # noqa: E402,F401
@@ -166,6 +169,8 @@ def request(
         raise HostTaskRefused(problem)
     if pending(kind).exists():
         raise HostTaskRefused("This is already waiting for a decision. Open it below.")
+    if HostTask.objects.filter(kind=kind, state=State.SEALING).exists():
+        raise HostTaskRefused("This is already being handed to the server. Open it below.")
     in_setup_mode = spec.approval and alone_in_setup_mode(actor, request)
     needs_board = spec.approval and not (in_setup_mode or not _other_approver_exists(actor))
     if needs_board:
@@ -176,6 +181,8 @@ def request(
         state = State.SCHEDULED  # the agent requests it when due (Restart tonight)
     else:
         state = State.REQUESTED
+    if state == State.REQUESTED and kind in WORKER_SEALS:
+        state = State.SEALING  # the worker seals the saved token first (D-KEYS)
     if kind == Kind.REBOOT_SERVER:
         _check_reboot()
     try:
@@ -190,6 +197,8 @@ def request(
                 approved_at=None if needs_board else timezone.now(),
                 run_after=run_after,
             )
+            if state == State.SEALING:
+                host_tasks.queue_pro_token(task)
             if spec.approval and not needs_board:
                 # Recorded so: nobody else could approve (D93 rule, setup mode).
                 HostTaskDecision.objects.create(
@@ -298,6 +307,7 @@ def expire_stale(now=None) -> int:
         sealed_input="",
         payload="",
     )
+    lapsed += host_tasks.lapse_sealing(now)
     return lapsed
 
 
@@ -374,6 +384,9 @@ def decide(actor, task, decision: str, *, request=None) -> HostTask:
             if decision == "approve":
                 locked.approved_at = now
                 locked.state = State.INPUT if spec.input else State.REQUESTED
+                if locked.state == State.REQUESTED and locked.kind in WORKER_SEALS:
+                    locked.state = State.SEALING
+                    host_tasks.queue_pro_token(locked)
                 locked.save(update_fields=["approved_at", "state"])
             else:
                 locked.state = State.REFUSED

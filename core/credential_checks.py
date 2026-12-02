@@ -1271,3 +1271,127 @@ def run_server(service_key: str) -> TestResult:
     """The service's test on the server's own .env settings only (what would
     apply if the portal's values were removed)."""
     return _run_tester(service_key, credentials.server_values(service_key))
+
+
+# --- Tests of saved keys only the worker opens (D-KEYS) ---------------------------------
+
+WORKER_TEST_MINUTES = 15  # how long a worker's passed test lets the same settings be saved
+_WORKER_TEST_KEY = "credentials:worker-test:{actor}:{service}"
+
+
+def needs_worker(service_key: str, values: dict) -> list[str]:
+    """The worker-only secrets the test of ``service_key`` would use that
+    this process cannot open and that were not typed for the test: web then
+    has the worker run it. Empty in the worker (it opens every value)."""
+    if credentials.kek_configured():
+        return []
+    service = credentials.BY_KEY[service_key]
+    return [
+        n
+        for n in service.names
+        if n in credentials.WORKER_ONLY and values.get(n) in (None, "") and credentials.is_set(n)
+    ]
+
+
+def plain_values(service_key: str, values: dict) -> dict:
+    """``values`` without any secret: what may go to the worker in a job's
+    arguments (the job table is in the database; a secret never is)."""
+    service = credentials.BY_KEY[service_key]
+    plain = {f.name for f in service.fields if not f.secret and f.kind != credentials.TEST_ONLY}
+    return {k: str(v) for k, v in values.items() if k in plain and v not in (None, "")}
+
+
+def _digest(service_key: str, plain: dict) -> str:
+    import hashlib
+    import json
+
+    text = json.dumps([service_key, sorted(plain.items())], separators=(",", ":"))
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def _cache_key(actor_id: int, service_key: str) -> str:
+    return _WORKER_TEST_KEY.format(actor=int(actor_id), service=service_key)
+
+
+def request_worker_test(actor, service_key: str, plain: dict, *, request=None) -> None:
+    """Queue the test for the worker (the person who asked keeps the
+    result for WORKER_TEST_MINUTES). ``plain`` holds no secret."""
+    from django.core.cache import cache
+    from django.db import transaction
+    from django.utils import timezone
+
+    from core.tasks import test_saved_credentials
+
+    plain = plain_values(service_key, plain)
+    cache.set(
+        _cache_key(actor.pk, service_key),
+        {"waiting": True, "digest": _digest(service_key, plain), "at": timezone.now()},
+        WORKER_TEST_MINUTES * 60,
+    )
+    transaction.on_commit(
+        lambda: test_saved_credentials.defer(
+            service_key=service_key, values=plain, actor_id=actor.pk
+        )
+    )
+
+
+def run_for_worker(service_key: str, plain: dict, actor_id: int) -> TestResult:
+    """The worker's side: the service's test on the saved keys and the
+    settings typed (never a secret), its result kept for the person who
+    asked, and audited like a test in web."""
+    from django.contrib.auth import get_user_model
+    from django.core.cache import cache
+    from django.utils import timezone
+
+    from audit.services import record_event
+
+    plain = plain_values(service_key, plain)
+    credentials.forget()
+    result = run(service_key, plain)
+    actor = get_user_model().objects.filter(pk=actor_id).first()
+    record_event(
+        "system.credential_tested",
+        actor=actor,
+        outcome="success" if result.ok else "failure",
+        metadata={"service": service_key, "ok": result.ok, "code": result.code, "worker": True},
+    )
+    cache.set(
+        _cache_key(actor_id, service_key),
+        {
+            "waiting": False,
+            "digest": _digest(service_key, plain),
+            "at": timezone.now(),
+            "ok": result.ok,
+            "code": result.code,
+            "words": result.words,
+            "account_ref": result.account_ref,
+        },
+        WORKER_TEST_MINUTES * 60,
+    )
+    return result
+
+
+def worker_test_shown(actor, service_key: str) -> dict | None:
+    """The newest worker test this person asked for, for the page."""
+    from django.core.cache import cache
+
+    found = cache.get(_cache_key(actor.pk, service_key))
+    if not found:
+        return None
+    return {**found, "minutes": WORKER_TEST_MINUTES}
+
+
+def worker_result(actor, service_key: str, plain: dict) -> TestResult | None:
+    """The worker's finished test of exactly these settings, asked for by
+    this person in the last WORKER_TEST_MINUTES, else None."""
+    found = worker_test_shown(actor, service_key)
+    if not found or found.get("waiting"):
+        return None
+    if found.get("digest") != _digest(service_key, plain_values(service_key, plain)):
+        return None
+    return TestResult(
+        bool(found.get("ok")),
+        str(found.get("code") or ""),
+        str(found.get("words") or ""),
+        str(found.get("account_ref") or ""),
+    )

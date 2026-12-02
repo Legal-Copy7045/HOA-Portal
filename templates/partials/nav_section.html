@@ -1,10 +1,12 @@
 {% load portal %}{% if section.title %}
-<details class="nav-section nav-group" data-nav-group="{{ section.key }}"{% if section.open %} open{% endif %}{% if section.current %} data-nav-current{% endif %}{% if section.open_wide %} data-open-wide{% endif %}>
-  <summary class="nav-heading"><span>{{ section.title }}</span>{% if section.count %}<span class="badge-count group-count">{{ section.count }}<span class="sr-only"> waiting on you</span></span>{% endif %}</summary>
+{% if section.hub %}{# D-MENUS (owner 2026-12-02): the heading links to the section's overview; the chevron button beside it opens and closes the section. Two controls, each with its own name; both 44 px tall. #}<div class="nav-hub-group">
+  <a class="nav-hub-link" href="{{ section.hub.url }}"{% if section.hub.current %} aria-current="page"{% endif %} data-testid="nav-hub-{{ section.key }}"><span>{{ section.title }}</span><span class="sr-only"> overview</span>{% if section.count %}<span class="badge-count group-count">{{ section.count }}<span class="sr-only"> waiting on you</span></span>{% endif %}{% if section.hub.count %}<span class="badge-count hub-count">{{ section.hub.count }}<span class="sr-only"> waiting on you</span></span>{% endif %}</a>
+{% endif %}<details class="nav-section nav-group" data-nav-group="{{ section.key }}"{% if section.open %} open{% endif %}{% if section.current %} data-nav-current{% endif %}{% if section.open_wide %} data-open-wide{% endif %}{% if section.hub %} data-nav-hub{% endif %}>
+  {% if section.hub %}<summary class="nav-heading nav-toggle"{% if not section.items %} hidden{% endif %}><span class="sr-only">{{ section.title }} pages</span></summary>{% else %}<summary class="nav-heading"><span>{{ section.title }}</span>{% if section.count %}<span class="badge-count group-count">{{ section.count }}<span class="sr-only"> waiting on you</span></span>{% endif %}</summary>{% endif %}
 {% else %}
 <div class="nav-section">
 {% endif %}
   {% for item in section.items %}
     <a href="{{ item.url }}"{% if item.current %} aria-current="page"{% endif %}>{% icon item.icon %}<span>{{ item.label }}</span>{% if item.count %}<span class="badge-count">{{ item.count }}<span class="sr-only"> waiting on you</span></span>{% endif %}</a>
   {% endfor %}
-{% if section.title %}</details>{% else %}</div>{% endif %}
+{% if section.title %}</details>{% if section.hub %}</div>{% endif %}{% else %}</div>{% endif %}

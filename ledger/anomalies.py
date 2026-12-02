@@ -28,6 +28,11 @@ step):
   below the two-approval limit;
 * ``split_invoice``: one vendor's invoices, each under the two-approval limit,
   entered within ``anomaly.split_window_days`` and together at or above it;
+* ``split_claim``: expense reimbursement claims, each under the second-approval
+  amount (``reimbursement.second_approval_cents``), by one claimant or paid to
+  one shop, spent within ``anomaly.split_window_days`` of each other and
+  together at or above it (adversarial simulation, 0.60.0: one expense split
+  to need one approval instead of two);
 * ``owner_credit``: an owner credit or refund of ``anomaly.owner_credit_cents``
   or more, or smaller ones that one person posts on one home within
   ``anomaly.split_window_days`` and that together reach it;
@@ -77,6 +82,7 @@ RULE_LABELS = {
     "round_amount": "Round-number invoice",
     "just_under_limit": "Just under the approval limit",
     "split_invoice": "Invoices split under the approval limit",
+    "split_claim": "Expense claims split under the approval limit",
     "owner_credit": "Large owner credit or refund",
     "bank_balance": "Bank balance moved without bank lines",
     "negative_fund": "Fund below zero",
@@ -600,6 +606,82 @@ def _split_invoices(since, names) -> list[Found]:
     return out
 
 
+def _split_claims(since, names) -> list[Found]:
+    """Expense reimbursement claims, each under the second-approval amount,
+    by one claimant (or paid to one shop, by anyone), spent within
+    ``anomaly.split_window_days`` of each other and together at or above it:
+    one expense split into claims that need one approval each instead of two
+    (adversarial simulation, 0.60.0). Withdrawn and declined claims are left
+    out; a claim that needed two approvals when submitted is not a part."""
+    from operations.models import ReimbursementClaim, ReimbursementDecision
+
+    limit = rule("reimbursement.second_approval_cents") or 0
+    days = rule("anomaly.split_window_days")
+    if not limit or not days:
+        return []
+    dropped = set(
+        ReimbursementDecision.objects.filter(decision__in=["decline", "withdraw"]).values_list(
+            "claim_id", flat=True
+        )
+    )
+    claims = [
+        c
+        for c in ReimbursementClaim.objects.unscoped("anomaly split claims").filter(
+            created_at__date__gte=since,
+            amount_cents__gt=0,
+            # A part is a claim that needed one approval when submitted (fixed on
+            # the claim), whatever the rule says today (0.61.0 review BUG-003).
+            required_approvals__lte=1,
+        )
+        if c.pk not in dropped
+    ]
+    by_claimant: dict[int, list] = {}
+    by_payee: dict[str, list] = {}
+    for c in claims:
+        item = (c.spent_on, c, c.amount_cents)
+        by_claimant.setdefault(c.claimant_id, []).append(item)
+        payee = _norm_name(c.payee)
+        if payee:
+            by_payee.setdefault(payee, []).append(item)
+    out, covered = [], []
+    groups = [("claimant", k, items) for k, items in by_claimant.items()]
+    groups += [("payee", k, items) for k, items in by_payee.items()]
+    for how, _k, items in groups:
+        for group in _split_groups(items, days, limit):
+            parts = [c for _on, c, _cents in group]
+            ids = {c.pk for c in parts}
+            if any(ids <= seen for seen in covered):
+                continue  # the same claims already found by claimant
+            covered.append(ids)
+            total = sum(cents for _on, _c, cents in group)
+            first, last = parts[0], parts[-1]
+            listed = ", ".join(
+                f"#{c.pk} {format_cents(c.amount_cents)} spent {c.spent_on:%b %-d} at {c.payee}, "
+                f"submitted by {_who(names, c.submitted_by_id)}"
+                for c in parts
+            )
+            same = "by one claimant" if how == "claimant" else f"paid to {first.payee}"
+            out.append(
+                Found(
+                    "split_claim",
+                    f"splitclaim:{how[0]}:{first.pk}",
+                    f"{len(parts)} expense claims {same} add up to {format_cents(total)}, over "
+                    "the second-approval amount",
+                    f"Each is under {format_cents(limit)}, the amount that needs a second board "
+                    f"approval, but spent within {days} days they add up to "
+                    f"{format_cents(total)}: {listed}. Check the receipts are separate "
+                    "expenses.",
+                    total,
+                    last,
+                    subject_id=last.submitted_by_id,
+                    other_id=first.submitted_by_id
+                    if first.submitted_by_id != last.submitted_by_id
+                    else None,
+                )
+            )
+    return out
+
+
 def _bank_balances(since) -> list[Found]:
     from django.db.models import Sum
 
@@ -897,6 +979,7 @@ def detect(today: datetime.date | None = None) -> list[Found]:
     found += _large_payments(since, names)
     found += _limit_rules(since, names)
     found += _split_invoices(since, names)
+    found += _split_claims(since, names)
     found += _owner_credits(since, names)
     found += _bank_balances(since)
     found += _negative_funds(today)

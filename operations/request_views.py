@@ -81,7 +81,10 @@ def requests_list(request):
     from core.scoping import own_records, wants_mine
 
     mine = wants_mine(request) or not staff
-    if mine and staff:
+    # Anyone who can read more than their own homes (staff, or an auditor who
+    # also owns a home) has My requests narrowed to their own (0.61.0 review
+    # BUG-002).
+    if mine and (staff or policy.can(user, "lot.view_all")):
         qs = own_records(qs, user)
     if staff and not mine and request.GET.get("assigned") == "1":
         person = Person.objects.for_user(user).filter(user=user).first()
@@ -172,11 +175,26 @@ def requests_list(request):
         from governance import agenda
 
         topics = [(t, agenda.topic_status(t)) for t in agenda.my_topic_requests(user)[:20]]
+    # D-MENUS (owner 2026-12-02): My requests lists one's ARC requests and
+    # violations too, with filter chips and counts (operations/my_requests.py,
+    # scoped to one's own homes); the board's list is unchanged.
+    combined = None
+    asked = 0
+    if mine:
+        from operations import my_requests
+
+        combined = my_requests.combined(request, qs.order_by("-created_at"), show)
+        if my_requests.ARC in combined["kinds"]:
+            from arc.signoff_views import asked_of_me_waiting
+
+            asked = asked_of_me_waiting(user)
     return render(
         request,
         "operations/requests.html",
         {
-            "page": paginate(request, qs),
+            "page": paginate(request, combined["rows"] if combined else qs),
+            "combined": combined,
+            "asked_count": asked,
             "show": show,
             "staff": staff and not mine,
             "is_staff": staff,

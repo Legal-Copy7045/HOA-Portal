@@ -34,10 +34,11 @@ x-app-env: &app-env
   BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
   BACKUP_S3_ENDPOINT_URL: ${BACKUP_S3_ENDPOINT_URL:-}
   BACKUP_S3_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY_ID:-}
-  BACKUP_S3_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_ACCESS_KEY:-}
   BACKUP_S3_REGION: ${BACKUP_S3_REGION:-auto}
   BACKUP_S3_READ_ACCESS_KEY_ID: ${BACKUP_S3_READ_ACCESS_KEY_ID:-}
-  BACKUP_S3_READ_SECRET_ACCESS_KEY: ${BACKUP_S3_READ_SECRET_ACCESS_KEY:-}
+  # The bucket's secrets go to the worker alone (D-KEYS); the others are
+  # told only whether the read-only one is set.
+  BACKUP_S3_READ_SECRET_SET: ${BACKUP_S3_READ_SECRET_ACCESS_KEY:+true}
   BACKUP_S3_READ_BUCKET: ${BACKUP_S3_READ_BUCKET:-}
   BACKUP_S3_READ_ENDPOINT_URL: ${BACKUP_S3_READ_ENDPOINT_URL:-}
   BACKUP_S3_READ_REGION: ${BACKUP_S3_READ_REGION:-}
@@ -112,7 +113,8 @@ x-app-env: &app-env
   PASSWORD_RESET_TIMEOUT_SECONDS: ${PASSWORD_RESET_TIMEOUT_SECONDS:-3600}
   # Installable app and alerts (optional features "push" and "sms").
   VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
-  VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+  # The private key is the worker's only (D-KEYS; 0.61.0 review SEC-001).
+  VAPID_PRIVATE_KEY_SET: ${VAPID_PRIVATE_KEY:+true}
   VAPID_SUBJECT: ${VAPID_SUBJECT:-}
   PUSH_ALLOWED_HOSTS: ${PUSH_ALLOWED_HOSTS:-fcm.googleapis.com,updates.push.services.mozilla.com,push.services.mozilla.com,web.push.apple.com,notify.windows.com}
   SMS_PROVIDER: ${SMS_PROVIDER:-none}
@@ -121,8 +123,9 @@ x-app-env: &app-env
   SMS_FROM: ${SMS_FROM:-}
   SMS_API_BASE: ${SMS_API_BASE:-https://api.twilio.com}
   # Bank feed (optional feature "bank_feeds", D123): SimpleFIN's access is
-  # normally saved on Keys and connections; this is the server fallback.
-  SIMPLEFIN_ACCESS_URL: ${SIMPLEFIN_ACCESS_URL:-}
+  # normally saved on Keys and connections. The server fallback goes to the
+  # worker alone (it syncs; D-KEYS); the others are told that one is set.
+  SIMPLEFIN_ACCESS_URL_SET: ${SIMPLEFIN_ACCESS_URL:+true}
   BOOKS_PACKAGE_KEY: ${BOOKS_PACKAGE_KEY:-}
   # Vendor onboarding (D79): set by infra/poc/set-vendor-key.sh.
   VENDOR_DOCUMENT_KEY: ${VENDOR_DOCUMENT_KEY:-}
@@ -132,8 +135,8 @@ x-app-env: &app-env
   USPS_IV_USERNAME: ${USPS_IV_USERNAME:-}
   # A password set in .env goes to the worker alone (it polls USPS; D87); the
   # others are only told whether one is set. A password saved on Keys and
-  # connections (D93) is in the database instead, and web and worker both open
-  # it with the key-encryption key (review EXP-002, 0.44.0): this split covers .env only.
+  # connections (D93) is in the database instead, sealed for the worker
+  # alone (D-KEYS, review EXP-002): web cannot open it.
   USPS_IV_PASSWORD_SET: ${USPS_IV_PASSWORD:+true}
   USPS_IV_API_HOST: ${USPS_IV_API_HOST:-}
   USPS_IV_AUTH_HOST: ${USPS_IV_AUTH_HOST:-}
@@ -142,7 +145,7 @@ x-app-env: &app-env
   BOUNCE_IMAP_PORT: ${BOUNCE_IMAP_PORT:-993}
   BOUNCE_IMAP_USER: ${BOUNCE_IMAP_USER:-}
   # A password set in .env goes to the worker alone (it reads the mailbox;
-  # EXP-003); one saved on Keys and connections is opened by web and worker (D93).
+  # EXP-003); one saved on Keys and connections is opened by the worker alone (D-KEYS).
   BOUNCE_IMAP_PASSWORD_SET: ${BOUNCE_IMAP_PASSWORD:+true}
   BOUNCE_IMAP_FOLDER: ${BOUNCE_IMAP_FOLDER:-INBOX}
   BOUNCE_RETURN_PATH: ${BOUNCE_RETURN_PATH:-}
@@ -249,6 +252,21 @@ services:
     depends_on:
       postgres: {condition: service_healthy}
 
+  # D-KEYS: before web starts, each saved key web needs gets its copy under
+  # web's key (an install from before the split, a restored database, a new
+  # web key). Root key and web key only; exits 0 when there is nothing to do.
+  keys-rewrap:
+    <<: *app
+    restart: "no"
+    command: ["manage", "rewrap_credentials"]
+    environment:
+      <<: *app-env
+      CREDENTIALS_KEK: ${CREDENTIALS_KEK:-}
+      CREDENTIALS_WEB_KEK: ${CREDENTIALS_WEB_KEK:-}
+      CREDENTIALS_PUBLIC_KEY: ${CREDENTIALS_PUBLIC_KEY:-}
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+
   web:
     <<: *app
     build: .   # the one service that builds; the others reuse the image
@@ -262,15 +280,20 @@ services:
       CLICK2MAIL_ENVIRONMENT: ${CLICK2MAIL_ENVIRONMENT:-staging}
       CLICK2MAIL_USERNAME: ${CLICK2MAIL_USERNAME:-}
       CLICK2MAIL_PASSWORD: ${CLICK2MAIL_PASSWORD:-}
-      # Keys and connections (D93): opens the service keys saved in the
-      # database. Web and worker only, never migrate or create-bucket. Web
-      # can open every saved key (it tests them before a save), so the
-      # container split above applies to .env values only (review EXP-002).
-      CREDENTIALS_KEK: ${CREDENTIALS_KEK:-}
+      # Keys and connections (D93), split (D-KEYS, review EXP-002): web never
+      # gets the root key CREDENTIALS_KEK. It gets its own narrower key, which
+      # opens only the saved keys web needs while answering a request, and
+      # the root key's public key (not a secret) to seal what it saves for
+      # the worker. start-portal.sh writes the public key and the root key's
+      # id from the root key.
+      CREDENTIALS_WEB_KEK: ${CREDENTIALS_WEB_KEK:-}
+      CREDENTIALS_PUBLIC_KEY: ${CREDENTIALS_PUBLIC_KEY:-}
+      CREDENTIALS_KEK_ID: ${CREDENTIALS_KEK_ID:-}
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
       migrate: {condition: service_completed_successfully}
+      keys-rewrap: {condition: service_completed_successfully}
       create-bucket: {condition: service_completed_successfully, required: false}
     healthcheck:
       test: ["CMD", "python", "/app/docker/healthcheck.py"]
@@ -287,13 +310,21 @@ services:
       <<: *app-env
       USPS_IV_PASSWORD: ${USPS_IV_PASSWORD:-}
       BOUNCE_IMAP_PASSWORD: ${BOUNCE_IMAP_PASSWORD:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      BACKUP_S3_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_ACCESS_KEY:-}
+      BACKUP_S3_READ_SECRET_ACCESS_KEY: ${BACKUP_S3_READ_SECRET_ACCESS_KEY:-}
+      SIMPLEFIN_ACCESS_URL: ${SIMPLEFIN_ACCESS_URL:-}
       SMTP2GO_API_KEY: ${SMTP2GO_API_KEY:-}
       POSTGRID_API_KEY: ${POSTGRID_API_KEY:-}
       DOCUPOST_API_TOKEN: ${DOCUPOST_API_TOKEN:-}
       CLICK2MAIL_ENVIRONMENT: ${CLICK2MAIL_ENVIRONMENT:-staging}
       CLICK2MAIL_USERNAME: ${CLICK2MAIL_USERNAME:-}
       CLICK2MAIL_PASSWORD: ${CLICK2MAIL_PASSWORD:-}
+      # The root key (D93, D-KEYS): the worker opens every saved key; it also
+      # holds web's key, to give each web-readable value its web copy.
       CREDENTIALS_KEK: ${CREDENTIALS_KEK:-}
+      CREDENTIALS_WEB_KEK: ${CREDENTIALS_WEB_KEK:-}
+      CREDENTIALS_PUBLIC_KEY: ${CREDENTIALS_PUBLIC_KEY:-}
       # The masked copy's keys (D132), worker only: on the test box its own
       # seed (decrypts copies, signs the heartbeat), on production the seed
       # that signs each copy. Made by start-portal.sh; never leave the server.

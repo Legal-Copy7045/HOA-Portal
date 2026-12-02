@@ -108,6 +108,10 @@ BACKUP_S3_READ_SECRET_ACCESS_KEY = env("BACKUP_S3_READ_SECRET_ACCESS_KEY", defau
 BACKUP_S3_READ_BUCKET = env("BACKUP_S3_READ_BUCKET", default="")
 BACKUP_S3_READ_ENDPOINT_URL = env("BACKUP_S3_READ_ENDPOINT_URL", default="")
 BACKUP_S3_READ_REGION = env("BACKUP_S3_READ_REGION", default="")
+# The bucket's two secrets in .env go to the worker alone (D-KEYS, like the
+# USPS and bounce mailbox passwords); web is told only that the read-only one
+# is set, for the recovery kit's status lines.
+BACKUP_S3_READ_SECRET_SET = env.bool("BACKUP_S3_READ_SECRET_SET", default=False)
 # The test box (D132): public keys only, normally pasted on Keys and
 # connections. On production, the test box's public key (copies are
 # encrypted to it; its heartbeat is checked with it). On the test box,
@@ -452,8 +456,11 @@ SMS_API_BASE = env("SMS_API_BASE", default="https://api.twilio.com")
 # --- Bank feed (optional feature "bank_feeds", D32-bankfeeds, D123) -------------------
 # SimpleFIN Bridge: the Access URL is entered on Keys and connections (a Setup
 # Token, claimed once by the portal). SIMPLEFIN_ACCESS_URL here is only the
-# server fallback. SIMPLEFIN_HOSTS: the only hosts the feed ever calls.
+# server fallback, given to the worker alone (D-KEYS, 2026-12-02: the worker
+# syncs); web is told only that one is set (SIMPLEFIN_ACCESS_URL_SET).
+# SIMPLEFIN_HOSTS: the only hosts the feed ever calls.
 SIMPLEFIN_ACCESS_URL = env("SIMPLEFIN_ACCESS_URL", default="")
+SIMPLEFIN_ACCESS_URL_SET = env.bool("SIMPLEFIN_ACCESS_URL_SET", default=False)
 SIMPLEFIN_HOSTS = env.list(
     "SIMPLEFIN_HOSTS", default=["beta-bridge.simplefin.org", "bridge.simplefin.org"]
 )
@@ -510,6 +517,15 @@ BOUNCE_RETURN_PATH = env("BOUNCE_RETURN_PATH", default="")
 # page refuses to save and saved values are not read (fail closed); the .env
 # values below stay the fallback.
 CREDENTIALS_KEK = env("CREDENTIALS_KEK", default="")
+# Split between web and worker (D-KEYS, review EXP-002): the root key above is
+# given to the worker only. Web gets the root key's public key (not a secret;
+# it seals what it saves for the worker), web's own narrower key, which opens
+# only the values web needs while answering a request, and the root key's id
+# (for the recovery kit's comparison, D137). start-portal.sh makes the web
+# key and writes the public key and id from the root key on every start.
+CREDENTIALS_WEB_KEK = env("CREDENTIALS_WEB_KEK", default="")
+CREDENTIALS_PUBLIC_KEY = env("CREDENTIALS_PUBLIC_KEY", default="")
+CREDENTIALS_KEK_ID = env("CREDENTIALS_KEK_ID", default="")
 # Error reports (DEBUG pages, mailed reports) hide it too: Django's own
 # filter does not match "KEK" (review EXP-007, 0.44.0).
 DEFAULT_EXCEPTION_REPORTER_FILTER = "core.errors.PortalExceptionReporterFilter"

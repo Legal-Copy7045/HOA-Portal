@@ -5,7 +5,7 @@
 #
 #   server-secrets.sh rotate-secret-key     new DJANGO_SECRET_KEY; the old one a fallback
 #   server-secrets.sh rotate-db-password    new passwords for the portal's database roles
-#   server-secrets.sh rotate-kek            new CREDENTIALS_KEK; saved keys sealed again
+#   server-secrets.sh rotate-kek            new CREDENTIALS_KEK and CREDENTIALS_WEB_KEK; keys sealed again
 #   server-secrets.sh replace-tunnel-token  stdin: the new Cloudflare tunnel token
 #   server-secrets.sh restore-secret-key    stdin (may be empty): an earlier secret key
 #   server-secrets.sh tunnel-orphans        remove tunnel connectors that are not the portal's
@@ -188,27 +188,39 @@ rotate_db_password() {
 
 # rotate_kek_to <new kek>: every saved key checked, sealed again under the new
 # one in one transaction, .env changed, restart, checked again; the old key
-# put back if anything fails.
+# put back if anything fails. Since D-KEYS the root key is in the worker only,
+# so the steps run there, and web's own key is replaced in the same step (a
+# copy of each value web needs is sealed under the new one); the new root
+# key's public key and id are written for web.
 rotate_kek_to() {
-  local new="$1"
+  local new="$1" new_web out pub kid
   [[ "$new" =~ ^[A-Za-z0-9+/=_-]{32,200}$ ]] || { echo "Refusing: not a usable key." >&2; return 3; }
   if [ "$new" = "$(value CREDENTIALS_KEK)" ]; then echo "The key-encryption key is already this one."; return 0; fi
+  new_web="$(openssl rand -hex 32)"
   echo "==> Checking every saved key opens with the current key"
-  "${COMPOSE[@]}" exec -T web python manage.py rotate_credentials_kek --check
-  echo "==> Sealing every saved key again under the new key (one transaction)"
-  NEW_CREDENTIALS_KEK="$new" "${COMPOSE[@]}" exec -T -e NEW_CREDENTIALS_KEK web \
+  "${COMPOSE[@]}" exec -T worker python manage.py rotate_credentials_kek --check
+  echo "==> Sealing every saved key again under the new keys (one transaction)"
+  NEW_CREDENTIALS_KEK="$new" NEW_CREDENTIALS_WEB_KEK="$new_web" "${COMPOSE[@]}" exec -T \
+    -e NEW_CREDENTIALS_KEK -e NEW_CREDENTIALS_WEB_KEK worker \
     python manage.py rotate_credentials_kek --reseal
+  out="$(NEW_CREDENTIALS_KEK="$new" "${COMPOSE[@]}" exec -T -e NEW_CREDENTIALS_KEK worker \
+    python manage.py credentials_public_key --new 2>/dev/null)"
+  pub="$(printf '%s\n' "$out" | sed -n 's/^CREDENTIALS_PUBLIC_KEY=\([A-Za-z0-9_-]\{43\}\)$/\1/p' | head -1)"
+  kid="$(printf '%s\n' "$out" | sed -n 's/^CREDENTIALS_KEK_ID=\([0-9a-f]\{16\}\)$/\1/p' | head -1)"
+  [ -n "$pub" ] && [ -n "$kid" ] || { echo "Refusing: the new public key could not be made; nothing changed in .env." >&2; return 1; }
   ENV_COPY="$(env_backup "$ENV_FILE" rotate-kek)"
-  env_update "$ENV_FILE" CREDENTIALS_KEK "$new"
-  echo "==> Restarting the web server and the worker with the new key"
-  if ! recreate_app || ! "${COMPOSE[@]}" exec -T web python manage.py rotate_credentials_kek --verify; then
-    echo "ERROR: not every key opened with the new key; the old key is put back." >&2
-    env_restore_keys "$ENV_FILE" "$ENV_COPY" CREDENTIALS_KEK
+  env_update "$ENV_FILE" CREDENTIALS_KEK "$new" CREDENTIALS_WEB_KEK "$new_web" \
+    CREDENTIALS_PUBLIC_KEY "$pub" CREDENTIALS_KEK_ID "$kid"
+  unset new_web
+  echo "==> Restarting the web server and the worker with the new keys"
+  if ! recreate_app || ! "${COMPOSE[@]}" exec -T worker python manage.py rotate_credentials_kek --verify; then
+    echo "ERROR: not every key opened with the new key; the old keys are put back." >&2
+    env_restore_keys "$ENV_FILE" "$ENV_COPY" CREDENTIALS_KEK CREDENTIALS_WEB_KEK CREDENTIALS_PUBLIC_KEY CREDENTIALS_KEK_ID
     recreate_app || true
     return 1
   fi
   finish_env
-  echo "Done: a new key-encryption key is in use and the old one was removed. Download a new recovery kit."
+  echo "Done: new key-encryption keys are in use and the old ones were removed. Download a new recovery kit."
 }
 
 rotate_kek() {
@@ -312,9 +324,9 @@ facts.update({"made": sys.argv[2], "backup_dir": sys.argv[3], "newest_backup": s
 print(json.dumps(facts))
 PY
   # D137: the off-site bucket's read-only key (never the write key), read
-  # inside web into a root-only file, put in the kit, then shredded.
+  # inside the worker (D-KEYS) into a root-only file, put in the kit, then shredded.
   ( umask 077; : >"$WORK/read.json" )
-  "${COMPOSE[@]}" exec -T web python manage.py recovery_read_key >"$WORK/read.json" 2>/dev/null \
+  "${COMPOSE[@]}" exec -T worker python manage.py recovery_read_key >"$WORK/read.json" 2>/dev/null \
     || echo '{}' >"$WORK/read.json"
   if ! printf '%s\n' "$pass" | "${PY[@]}" kit-make "$WORK/facts.json" "$KEY_FILE" "$ENV_FILE" "$WORK/kit.out" "$WORK/read.json"; then
     unset pass; shred -u "$WORK/read.json" 2>/dev/null || rm -f "$WORK/read.json"; exit 3

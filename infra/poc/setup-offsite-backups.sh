@@ -58,10 +58,10 @@ LOG="$(mktemp)"
 bash "$APP_DIR/infra/poc/start-portal.sh" >"$LOG" 2>&1 || { tail -20 "$LOG" >&2; exit 1; }
 
 echo "==> Checking the bucket refuses to delete backups"
-if ! "${COMPOSE[@]}" exec -T web python manage.py check_offsite_lock; then
+if ! "${COMPOSE[@]}" exec -T worker python manage.py check_offsite_lock; then
   echo >&2
   echo "Backups are NOT protected yet. Fix the bucket lock rule (step 2 above) and run" >&2
-  echo "  sudo docker compose -f docker-compose.yml -f docker-compose.tunnel.yml exec web python manage.py check_offsite_lock" >&2
+  echo "  sudo docker compose -f docker-compose.yml -f docker-compose.tunnel.yml exec worker python manage.py check_offsite_lock" >&2
   echo "The settings are saved; nightly backups already go off-site." >&2
   exit 1
 fi

@@ -228,18 +228,64 @@ def test_env_ensure_secret_adds_a_missing_or_empty_key_and_keeps_a_set_one(tmp_p
     assert again.returncode == 0 and env.read_text() == text
 
 
-def test_install_creates_the_kek_and_only_web_and_worker_get_it():
+def test_credentials_kek_reaches_the_worker_only_and_web_gets_its_own_key():
+    """D93, D-KEYS (review EXP-002): the root key is made at install and goes
+    to the worker and the one-shot keys-rewrap, never web; web gets its own
+    narrower key and the root key's public key, written on every start."""
     start = (POC / "start-portal.sh").read_text()
     assert "env_ensure_secret .env CREDENTIALS_KEK 32" in start
+    assert "env_ensure_secret .env CREDENTIALS_WEB_KEK 32" in start
+    assert "write_credentials_public_key .env" in start
     assert "BANK_FEED_TOKEN_KEY" not in start  # Teller's token key went with it (D123)
-    assert "CREDENTIALS_KEK=$(secret 32)" in (POC / "make-env.sh").read_text()
+    make_env = (POC / "make-env.sh").read_text()
+    assert "CREDENTIALS_KEK=$(secret 32)" in make_env
+    assert "CREDENTIALS_WEB_KEK=$(secret 32)" in make_env
     compose = (POC.parent.parent / "docker-compose.yml").read_text()
     anchors = compose.split("x-app-env:", 1)[1].split("x-logging:", 1)[0]
-    assert "CREDENTIALS_KEK" not in anchors  # not in the shared block: never migrate
+    assert "CREDENTIALS_" not in anchors  # not in the shared block: never migrate
+    assert "BACKUP_S3_SECRET_ACCESS_KEY" not in anchors
+    assert "BACKUP_S3_READ_SECRET_ACCESS_KEY: ${" not in anchors
     assert compose.count("CREDENTIALS_KEK: ${CREDENTIALS_KEK:-}") == 2
-    for service in ("web", "worker"):
-        block = compose.split(f"\n  {service}:\n", 1)[1].split("\n\n", 1)[0]
-        assert "CREDENTIALS_KEK" in block, service
+
+    def block(service):
+        return compose.split(f"\n  {service}:\n", 1)[1].split("\n\n", 1)[0]
+
+    for service in ("worker", "keys-rewrap"):
+        assert "CREDENTIALS_KEK: " in block(service), service
+        assert "CREDENTIALS_WEB_KEK: " in block(service), service
+    web = block("web")
+    assert "CREDENTIALS_KEK:" not in web and "CREDENTIALS_WEB_KEK: " in web
+    assert "CREDENTIALS_PUBLIC_KEY: " in web and "keys-rewrap: {condition" in web
+    assert "BACKUP_S3_SECRET_ACCESS_KEY: " in block("worker")
     for service in ("migrate", "create-bucket"):
-        block = compose.split(f"\n  {service}:\n", 1)[1].split("\n\n", 1)[0]
-        assert "CREDENTIALS_KEK" not in block, service
+        assert "CREDENTIALS_" not in block(service), service
+
+
+def test_no_worker_only_secret_reaches_a_shared_or_web_environment():
+    """D-KEYS (0.61.0 review SEC-001): every worker-only name set from .env goes
+    to the worker alone; the shared block and web carry at most a <NAME>_SET flag."""
+    from core import credentials
+
+    compose = Path("docker-compose.yml").read_text()
+    shared = compose.split("x-logging", 1)[0]
+    web = compose.split("\n  web:\n", 1)[1].split("\n  worker:\n", 1)[0]
+    for name in sorted(credentials.WORKER_ONLY):
+        assert f"  {name}: " not in shared, name
+        assert f"  {name}: " not in web, name
+
+
+def test_every_app_service_runs_with_production_settings_on_the_server():
+    """0.61.0 review EXP-002: every service built on the app image (web, worker,
+    migrate, create-bucket, keys-rewrap) gets the production environment in
+    the tunnel overlay, so none runs with development settings and DEBUG."""
+    import re
+
+    base = Path("docker-compose.yml").read_text()
+    overlay = Path("docker-compose.tunnel.yml").read_text()
+    services = re.findall(r"\n  ([a-z][a-z-]*):\n    <<: \*app\n", base)
+    assert {"web", "worker", "migrate", "keys-rewrap"} <= set(services)
+    for name in services:
+        block = overlay.split(f"\n  {name}:\n", 1)
+        assert len(block) == 2, f"{name} missing from the tunnel overlay"
+        own = re.split(r"\n  [a-z][a-z-]*:\n", block[1], maxsplit=1)[0]
+        assert "environment: *production-env" in own, name

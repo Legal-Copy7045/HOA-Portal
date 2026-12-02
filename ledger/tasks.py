@@ -79,6 +79,16 @@ def bank_feed_sync(timestamp: int) -> int:
     return sync_all()
 
 
+@app.task(queue="maintenance", retry=0)
+def bank_feed_run(action: str, actor_id: int, feed_id: int, connection_id: int | None = None):
+    """The board's Refresh or Sync now, asked for on the bank pages (D-KEYS,
+    2026-12-02): only the worker opens a bank connection's key. Arguments are
+    ids and a word, never a secret; the result is kept for the page."""
+    from ledger.bankfeeds import jobs
+
+    return jobs.run(action, actor_id, feed_id, connection_id)
+
+
 @app.task(queue="email")
 def send_statement_emails(year: int, month: int) -> int:
     """Queued when the month's charge is posted (D42); each account's

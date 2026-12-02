@@ -1516,12 +1516,14 @@ _A = [
     ),
     (
         "anomaly.split_window_days",
-        "Days over which smaller credits, or invoices under the two-approval limit, are added up",
+        "Days over which smaller credits, invoices or expense claims under a limit are added up",
         "days",
         "7",
         "Owner credits and refunds below the credit threshold that one person posts on one home, "
-        "or one vendor's invoices each under the two-approval limit, are flagged when together "
-        "they reach that threshold or limit within this many days: one amount split into parts.",
+        "one vendor's invoices each under the two-approval limit, or expense claims each under "
+        "the reimbursement second-approval amount (by one claimant or paid to one shop) are "
+        "flagged when together they reach that threshold or limit within this many days: one "
+        "amount split into parts.",
         1,
     ),
     (

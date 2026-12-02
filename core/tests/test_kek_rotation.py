@@ -23,6 +23,11 @@ GEMINI = "TESTONLY-gemini-key-000000000000"  # nosec B105 - fictional
 PASSED = TestResult(True, "ok", "Fake provider accepted it.")
 
 
+def _root_copies(kek: str) -> int:
+    """Copies under a root key (the web copies of D-KEYS are not counted)."""
+    return CredentialReseal.objects.filter(key_id=credentials.key_id(kek)).count()
+
+
 @pytest.fixture
 def saved(settings):
     settings.CREDENTIALS_KEK = OLD
@@ -44,7 +49,7 @@ def test_reseal_then_the_new_key_opens_everything(saved, settings):
     vendor = credentials.get("VENDOR_DOCUMENT_KEY")
     report = kek_rotation.reseal(NEW)
     assert report.resealed == report.total
-    assert CredentialReseal.objects.count() == report.total
+    assert _root_copies(NEW) == report.total
     # The value rows are append-only and unchanged.
     assert not CredentialValue.objects.filter(key_id=credentials.key_id(NEW)).exists()
     settings.CREDENTIALS_KEK = NEW  # the agent's .env change and restart
@@ -72,7 +77,7 @@ def test_a_failure_half_way_changes_nothing(saved, settings):
     assert total >= 3
     with pytest.raises(kek_rotation.RotationError, match="half-way"):
         kek_rotation.reseal(NEW, fail_after=2)
-    assert CredentialReseal.objects.count() == 0
+    assert _root_copies(NEW) == 0
     credentials.forget()
     assert credentials.get("GEMINI_API_KEY") == GEMINI  # still under the old key
 
@@ -82,7 +87,7 @@ def test_refused_when_a_key_in_use_cannot_be_opened(saved, settings):
     credentials.forget()
     with pytest.raises(kek_rotation.RotationError, match="cannot be opened"):
         kek_rotation.reseal(NEW)
-    assert CredentialReseal.objects.count() == 0
+    assert _root_copies(NEW) == 0
 
 
 def test_refuses_the_same_or_a_short_key(saved):
@@ -112,4 +117,4 @@ def test_the_command_takes_the_key_from_the_environment_only(saved, settings, ca
 def test_reseal_is_idempotent(saved):
     first = kek_rotation.reseal(NEW)
     again = kek_rotation.reseal(NEW)
-    assert again.resealed == 0 and CredentialReseal.objects.count() == first.resealed
+    assert again.resealed == 0 and _root_copies(NEW) == first.resealed

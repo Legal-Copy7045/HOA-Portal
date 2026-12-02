@@ -22,15 +22,16 @@
   </section>{% endif %}
 
   <form method="post" data-testid="matrix-form">{% csrf_token %}
-  {% for a in areas %}<section class="card"><h2>{{ a.name }}</h2>
+  {# 0.60.0 walkthrough: on a phone each area starts closed (data-collapse-narrow) so the page is a short list of areas; open on a computer and without JavaScript. Closed areas' boxes still submit. #}
+  {% for a in areas %}<details class="card collapsible matrix-area" data-testid="matrix-area" data-collapse-narrow open><summary><h2>{{ a.name }}</h2><span class="small muted">{{ a.rows|length }} action{{ a.rows|length|pluralize }}</span></summary>
     {# data-wide: a matrix of actions by office reads only as a grid; it scrolls in its box on phones #}
     <div class="table-wrap"><table class="table" data-wide>
       <thead><tr><th scope="col">Action</th>{% for c in columns %}<th scope="col">{{ c.label }}<div class="small muted">{% if c.people %}{{ c.people }} {% if c.key == "director" %}member{{ c.people|pluralize }}{% else %}holder{% endif %}{% else %}vacant{% endif %}</div></th>{% endfor %}</tr></thead>
       <tbody>{% for r in a.rows %}<tr data-action="{{ r.action }}"{% if r.narrowed %} data-narrowed{% endif %}>
         <th scope="row">{{ r.label }}{% if r.locked %}<div class="small muted">{{ r.locked }}</div>{% elif r.changed %}<div class="small">Changed by the waiting proposal</div>{% endif %}</th>
-        {% for cell in r.cells %}<td data-label="{{ cell.label }}">{% if r.locked %}<span aria-label="{{ cell.label }}: yes">✓</span>{% else %}<input type="checkbox" name="a__{{ r.action }}" value="{{ cell.key }}" aria-label="{{ r.label }}: {{ cell.label }}"{% if cell.ok %} checked{% endif %}{% if not can_change or waiting %} disabled{% endif %}>{% endif %}</td>{% endfor %}
+        {% for cell in r.cells %}<td data-label="{{ cell.label }}">{% if r.locked %}<span aria-label="{{ cell.label }}: yes">✓</span>{% else %}<label class="tap-check"><input type="checkbox" name="a__{{ r.action }}" value="{{ cell.key }}" aria-label="{{ r.label }}: {{ cell.label }}"{% if cell.ok %} checked{% endif %}{% if not can_change or waiting %} disabled{% endif %}></label>{% endif %}</td>{% endfor %}
       </tr>{% endfor %}</tbody></table></div>
-  </section>{% endfor %}
+  </details>{% endfor %}
   {% if can_change and not waiting %}<section class="card"><p class="small muted">Saving proposes the change: a different board member agrees (with a fresh passkey or app check) and it then takes effect; the board is told.{% if not fresh %} <a href="{{ fresh_url }}">Confirm it's you</a> first (the check lasts {{ window_minutes }} minutes).{% endif %}</p>
     <div class="form-actions"><button type="submit" data-testid="matrix-save">Propose this matrix</button>{% if narrowed_count %}<button type="submit" name="all" value="1" class="secondary">Propose ticking every box</button>{% endif %}</div>
   </section>{% endif %}

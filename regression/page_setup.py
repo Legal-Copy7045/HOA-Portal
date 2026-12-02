@@ -3,6 +3,7 @@
 python regression/page_setup.py reset-db <name>     # drop and create the database
 python regression/page_setup.py sessions <out.json> # one signed-in session per role
 python regression/page_setup.py walk-sessions <out.json>  # every role, for the walkthrough
+python regression/page_setup.py snapshot-sessions <out.json>  # the six roles, no passkey tester
 
 The page stage uses six roles (board, owner, manager, auditor, tenant, former
 owner) and a signed-out passkey tester. The walkthrough stage adds the
@@ -40,7 +41,7 @@ def reset_db(name: str) -> None:
         shutil.rmtree(media)
 
 
-def sessions(out: str, *, every_role: bool = False) -> None:
+def sessions(out: str, *, every_role: bool = False, passkey: bool = True) -> None:
     import django
 
     django.setup()
@@ -98,14 +99,19 @@ def sessions(out: str, *, every_role: bool = False) -> None:
         owner, owner_lot = first.person, first.lot
         from community.models import AccountContact
 
-        tenant = AccountContact.objects.active().filter(kind="tenant").first().person
+        tenancy = AccountContact.objects.active().filter(kind="tenant").first()
         sellers = Ownership.objects.filter(end_date__isnull=False).exclude(
             person__in=Ownership.objects.active().values("person")
         )
-        former = sellers.select_related("person").first().person
-    result = {
-        "tenant": login(tenant, "reg-tenant@example.com"),
-        "former_owner": login(former, "reg-former@example.com"),
+        sold = sellers.select_related("person").first()
+    # The demo always has a tenant and a former owner; a simulation snapshot
+    # may not (yet): that role is then not crawled.
+    result = {}
+    if tenancy is not None:
+        result["tenant"] = login(tenancy.person, "reg-tenant@example.com")
+    if sold is not None:
+        result["former_owner"] = login(sold.person, "reg-former@example.com")
+    result |= {
         "board": login(board, "reg-board@example.com"),
         "owner": login(owner, "reg-owner@example.com"),
         "manager": login(
@@ -140,6 +146,10 @@ def sessions(out: str, *, every_role: bool = False) -> None:
             },
         }
         Path(out).with_name("walk-secrets.json").write_text(json.dumps(by_role), encoding="utf-8")
+        return
+    if not passkey:
+        # The simulation's snapshot crawl (run.py crawl_snapshot) runs beside
+        # the page stage: it leaves the page stage's passkey-user.json alone.
         return
 
     # A signed-out tester for the passkey stage: password + authenticator app.
@@ -260,5 +270,7 @@ if __name__ == "__main__":
         restore(arg, sys.argv[3])
     elif command == "walk-sessions":
         sessions(arg, every_role=True)
+    elif command == "snapshot-sessions":
+        sessions(arg, passkey=False)
     else:
         {"reset-db": reset_db, "sessions": sessions, "totp": totp}[command](arg)

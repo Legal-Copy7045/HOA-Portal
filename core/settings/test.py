@@ -26,3 +26,8 @@ STORAGES["staticfiles"] = {  # noqa: F405
 }
 # Keys and connections (D93): a throwaway key-encryption key for the tests.
 CREDENTIALS_KEK = os.environ.get("CREDENTIALS_KEK", "test-only-credentials-kek-not-a-secret-0123")
+# D-KEYS: the tests run as the worker would (every key); the web side is
+# tested by clearing CREDENTIALS_KEK (core/tests/test_keys_split.py).
+CREDENTIALS_WEB_KEK = os.environ.get(
+    "CREDENTIALS_WEB_KEK", "test-only-credentials-web-kek-not-a-secret-01"
+)

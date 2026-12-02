@@ -6,6 +6,7 @@
   <div class="page-head"><div><h1>{{ spec.label }}</h1>
     <p class="subtitle">Asked for by {% if task.requested_by %}{{ task.requested_by.email }}{% else %}a login not in this data{% endif %} on {{ task.requested_at|date:"M j, Y g:i A" }}.</p></div>{% status task.state task.get_state_display %}</div>
   <section class="card"><h2>What it does</h2><p>{{ spec.effect }}</p>
+    {% if task.state == "sealing" %}<p class="small muted" role="status">The background worker is handing the saved token to the server, sealed for the server's own key (the web server cannot open it). Refresh this page in a minute.</p>{% endif %}
     {% if task.progress and task.state == "running" %}<p class="small" data-testid="progress">Now: {{ task.progress }}</p>{% endif %}
     {% if row.summary %}<p class="small"><strong>Result:</strong> {{ row.summary }}</p>{% endif %}
     {% if row.tail %}<details><summary>Last lines of output</summary><pre class="small task-output">{{ row.tail }}</pre></details>{% endif %}

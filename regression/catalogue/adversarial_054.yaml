@@ -16,4 +16,4 @@
   match: ["^simulation:adversarial: .*(split into|just under|round-number|entered twice|large credit|reverses many|remit-to|payee details|creates a vendor)", "^unit:regression/tests/test_simulation\\.py::test_the_adversarial_"]
 - feature: "Split amounts are added up (anomaly.split_window_days, 7, on the wizard's Anomaly checks step): owner credits and refunds under the credit threshold posted by one person on one home within the window are flagged once they reach it, listing each part; one vendor's invoices each under the two-approval limit within the window are flagged once they reach the limit; one small credit, or parts by different people or outside the window, are not"
   since: "0.54"
-  match: ["^unit:ledger/tests/test_anomalies\\.py::test_.*(split|small_credit|small_invoices)", "^simulation:adversarial: a large credit split into small ones"]
+  match: ["^unit:ledger/tests/test_anomalies\\.py::test_(?!.*claim).*(split|small_credit|small_invoices)", "^simulation:adversarial: a large credit split into small ones"]

@@ -1989,6 +1989,19 @@ def test_member_pages_hide_board_only_content_from_owners(client, world, name):
         assert secret not in response.content
 
 
+@pytest.mark.parametrize("kind", ["all", "requests", "arc", "violations"])
+def test_my_requests_lists_only_my_own_homes_items(client, world, kind):
+    """D-MENUS: My requests lists one's requests, ARC requests and violations
+    (filter chips); owner B's never show to owner A, in any chip or tab."""
+    client.force_login(world["owner_a"])
+    for show in ("open", "closed", "all"):
+        response = client.get(reverse("requests"), {"mine": "1", "kind": kind, "show": show})
+        assert response.status_code == 200
+        for secret in (b"Lot B hot tub", b"Lot B boat in driveway", b"Lot B leaking gutter"):
+            assert secret not in response.content, (kind, show, secret)
+        assert b"2 Bravo Way" not in response.content
+
+
 @pytest.mark.parametrize(
     "q", ["Lot B", "Board", "pond", "counsel", "Executive", "audit", "Draft", "nephew", "Bravo"]
 )

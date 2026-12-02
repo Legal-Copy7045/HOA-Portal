@@ -35,7 +35,10 @@ def _current(client, user, url) -> list[str]:
     client.force_login(user)
     response = client.get(url)
     return [
-        i["label"] for s in response.context["nav"]["sections"] for i in s["items"] if i["current"]
+        i["label"]
+        for s in response.context["nav"]["sections"]
+        for i in navigation.entries(s)
+        if i["current"]
     ]
 
 
@@ -51,22 +54,24 @@ def test_no_role_has_the_old_entries_or_a_duplicate_label(client, board):
 
 
 def test_menu_lengths(client, board):
-    """The owner's sidebar is 14 entries (was 15), a board member's 33 without
-    Publish and decide (35 before D145: People, Paper mail, Signatures and
-    Renewals moved to their section's overview, which adds Association
-    overview and Property and vendors overview; 36 before D144)."""
+    """The owner's sidebar is 12 entries (14 before D-MENUS merged My ARC
+    requests and My violations into My requests), a board member's 28
+    without Publish and decide and the overviews, now the section headings'
+    links (33 before D-MENUS; 35 before D145; 36 before D144)."""
     users = role_users(board)
-    assert len(_labels(menu(client, users["owner"]))) == 14
-    assert len(_labels(menu(client, board))) == 33
+    assert len(_labels(menu(client, users["owner"]))) == 12
+    assert len(_labels(menu(client, board))) == 28
 
 
 def test_owner_violations_entry_is_named_my_violations(client, board):
     users = role_users(board)
+    # D-MENUS: one's violations are a chip of My requests, not an entry.
     for role in ("owner", "authorized", "view_only", "board"):
-        assert "My violations" in menu(client, users[role])["My home"], role
+        home = menu(client, users[role])["My home"]
+        assert "My requests" in home and "My violations" not in home, role
     # The board's list keeps its name: no two entries read "Violations".
     labels = _labels(menu(client, board))
-    assert labels.count("Violations") == 1 and labels.count("My violations") == 1
+    assert labels.count("Violations") == 1 and labels.count("My violations") == 0
     client.force_login(users["owner"])
     page = client.get(reverse("violations") + "?mine=1").content.decode()
     assert "<h1>My violations</h1>" in page

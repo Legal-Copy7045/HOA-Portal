@@ -87,7 +87,7 @@ def menu(client, user, url=None) -> dict[str, list[str]]:
 
 def entry(client, user, label, url=None) -> dict:
     for _mode, response in _draw(client, user, url):
-        items = [i for s in response.context["nav"]["sections"] for i in s["items"]]
+        items = [i for s in response.context["nav"]["sections"] for i in navigation.entries(s)]
         found = next((i for i in items if i["label"] == label), None)
         if found:
             return found
@@ -104,54 +104,47 @@ def board():
 MY_HOME = [
     "My home",
     "My account",
-    "My ARC requests",
-    # 0.43.0 (D95): "My violations" (was "Notices about my home"); records
-    # requests are a section of My requests, not an entry of their own.
-    "My violations",
+    # D-MENUS (owner 2026-12-02): My ARC requests and My violations are part
+    # of My requests (filter chips); records requests are a section of it.
     "My requests",
 ]
 COMMUNITY = [
     "Announcements",
     "Calendar",
-    "Voting",
+    "Votes and surveys",
     "Documents",
     "Resolutions and policies",
     "Budget and money",
     "About the community",
 ]
-CONTACT_HOME = ["My home", "My account", "My violations", "My requests"]
+CONTACT_HOME = ["My home", "My account", "My requests"]
 
 
 def _owner_menu(home: list[str]) -> dict[str, list[str]]:
     """The owner's grouped menu (WP-010, owner 2026-11-30) from the entries
     the login has: My home (with My account), Votes and meetings, Documents,
-    More (collapsed)."""
-    mine = [
-        i
-        for i in ("My home", "My account", "My ARC requests", "My violations", "My requests")
-        if i in home
-    ]
+    Community (collapsed; "More" before D-MENUS)."""
+    mine = [i for i in ("My home", "My account", "My requests") if i in home]
     return {
         "My home": mine,
-        "Votes and meetings": ["Voting", "Calendar", "Announcements"],
+        "Votes and meetings": ["Votes and surveys", "Calendar", "Announcements"],
         "Documents": ["Documents", "Resolutions and policies", "Budget and money"],
-        "More": ["About the community"],
+        "Community": ["About the community"],
     }
 
 
 NOT_BUDGET = [c for c in COMMUNITY if c != "Budget and money"]
-# WD-007: someone who reads votes and results but never votes (manager,
-# auditor, an ARC reviewer with no home) sees Voting as "Votes and results".
-READ_ONLY = ["Votes and results" if c == "Voting" else c for c in COMMUNITY]
+# D-MENUS: someone who reads votes and results but never votes (manager,
+# auditor, an ARC reviewer with no home) reads the same "Votes and surveys".
+READ_ONLY = list(COMMUNITY)
 READ_ONLY_NOT_BUDGET = [c for c in READ_ONLY if c != "Budget and money"]
 # Budgets, Month and year close, Financial statements and the old More
 # finance pages open from the Finance overview (D89).
 
 
 FINANCE = [
-    # The Finance overview first (D89); Budgets and the old More finance
-    # pages open from it.
-    "Finance overview",
+    # The Finance overview (D89) is the section heading's link (D-MENUS);
+    # Budgets and the old More finance pages open from it.
     "Owner accounts",
     "Invoices",
     "Collections",
@@ -159,11 +152,11 @@ FINANCE = [
     "Reports",
 ]
 # D145: Renewals (D72) is on the Property and vendors overview.
-MAINTENANCE = ["Property and vendors overview", "Work orders", "Vendors", "Contracts"]
+# D-MENUS: each overview is its section heading's link, not a row.
+MAINTENANCE = ["Work orders", "Vendors", "Contracts"]
 # D145: People, Paper mail, Signatures and Records requests are on the
 # Association overview.
 ASSOCIATION = [
-    "Association overview",
     "Requests",
     "ARC review queue",
     "Violations",
@@ -178,11 +171,11 @@ MENUS = {
     "owner": {"": ["Dashboard", "Help"], **_owner_menu(MY_HOME)},
     "authorized": {"": ["Dashboard", "Help"], **_owner_menu(CONTACT_HOME)},
     "view_only": {"": ["Dashboard", "Help"], **_owner_menu(CONTACT_HOME)},
-    # A tenant can only answer surveys, so Voting is named Surveys (WT-018).
+    # D-MENUS: a tenant (surveys only) reads "Votes and surveys" too.
     # WD-011: the one-entry My home section is folded into the lead section.
     "tenant": {
         "": ["Dashboard", "My requests", "Help"],
-        "Community": ["Surveys" if c == "Voting" else c for c in NOT_BUDGET],
+        "Community": NOT_BUDGET,
     },
     # WT-014: the former owner's one section is titled after its one page.
     # WT-027 (D100): the one entry sits in the lead section, not a one-entry group.
@@ -219,7 +212,6 @@ MENUS = {
         "": ["Dashboard", "Help"],
         "Community": READ_ONLY,
         "Association": [
-            "Association overview",
             "ARC review queue",
             "Violations",
             "Homes and owners",
@@ -261,7 +253,7 @@ def test_sections_are_renamed(client, board):
         "My home",
         "Votes and meetings",
         "Documents",
-        "More",
+        "Community",
         "Association",
         "Property and vendors",
         "Finance",
@@ -338,13 +330,13 @@ def test_former_owner_has_history_not_my_requests(client, board):
 
 def test_tenant_voting_goes_straight_to_surveys(client, board):
     tenant = role_users(board)["tenant"]
-    item = entry(client, tenant, "Surveys")
-    # Straight to the filtered Voting list, not the old /surveys/ redirect,
-    # named like the page's heading (WT-018).
+    item = entry(client, tenant, "Votes and surveys")
+    # Straight to the filtered list, not the old /surveys/ redirect, named
+    # like the page's heading: one name for every role (D-MENUS).
     assert item["url"] == reverse("voting") + "?type=surveys"
     page = client.get(item["url"])
     assert page.status_code == 200
-    assert "<h1>Surveys</h1>" in page.content.decode()
+    assert "<h1>Votes and surveys</h1>" in page.content.decode()
 
 
 def test_sysadmin_settings_goes_straight_to_branding(client):
@@ -373,14 +365,14 @@ def test_a_hub_with_one_page_uses_that_pages_name(client, board):
 
 def test_hub_with_several_pages_links_to_the_hub(client, board):
     assert entry(client, board, "Settings")["url"] == reverse("settings_hub")
-    assert entry(client, board, "Voting")["url"] == reverse("voting")
+    assert entry(client, board, "Votes and surveys")["url"] == reverse("voting")
 
 
 def test_subpages_mark_their_entry_current(client, board):
     cases = [
         ("access_review", "Association overview"),  # People is on the overview (D145)
         ("tasks", "Tasks and deadlines"),
-        ("signoffs_mine", "My ARC requests"),
+        ("signoffs_mine", "My requests"),  # D-MENUS
     ]
     for name, label in cases:
         url = reverse(name) + ("?tab=deadlines" if name == "tasks" else "")

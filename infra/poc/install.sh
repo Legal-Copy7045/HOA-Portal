@@ -524,7 +524,7 @@ services_state() {
     [ -n "$svc" ] || continue
     seen="$seen $svc "
     case "$svc" in
-      migrate|create-bucket)
+      migrate|create-bucket|keys-rewrap)
         if [ "$state" = "exited" ] && [ "$code" = "0" ]; then :
         elif [ "$state" = "exited" ]; then failed="$failed $svc"
         else waiting="$waiting $svc"; fi ;;

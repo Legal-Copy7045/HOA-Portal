@@ -1,6 +1,6 @@
 # Stable check IDs for the manual stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: MAN-244
+# highest issued: MAN-248
 MAN-001: "passkey sign-in on a phone"
 MAN-002: "authenticator app codes accepted"
 MAN-003: "invitation email arrives and works"
@@ -244,3 +244,7 @@ MAN-241: "unread resolutions and the daily summary"
 MAN-242: "backup reminder dismiss on a phone"
 MAN-243: "community settings find and change a rule"
 MAN-244: "a change is saved after the passkey check"
+MAN-245: "web holds fewer keys after the update"
+MAN-246: "virus scanner runs on clamav 1.5"
+MAN-247: "bank feed sync runs in the background worker"
+MAN-248: "menus d-menus on a phone"

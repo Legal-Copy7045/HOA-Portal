@@ -715,3 +715,129 @@ def test_the_finding_is_decided_by_someone_other_than_the_vendors_creator(w):
     with pytest.raises(anomalies.AnomalyError):
         anomalies.decide(finding, outcome="dismissed", reason="fine", actor=w["board"])
     anomalies.decide(finding, outcome="dismissed", reason="W-9 asked for", actor=w["board2"])
+
+
+# --- Split expense claims (adversarial simulation, 0.60.0 gap) ------------------------------
+
+
+def _expense_claim(w, who, cents, *, payee="Hardware store", days_ago=2):
+    from documents.tests.helpers import pdf
+    from operations import reimbursements as rb
+
+    return rb.submit(
+        amount_cents=cents,
+        spent_on=TODAY - D(days=days_ago),
+        payee=payee,
+        category=w["cat"],
+        description="Supplies for the pavilion",
+        files=[pdf("receipt.pdf")],
+        actor=w[who],
+    )
+
+
+def test_one_expense_split_into_claims_under_the_second_approval_amount(w):
+    # Second approval at $500 (the default): $300 + $260 by one claimant within a week.
+    a = _expense_claim(w, "board", 30_000)
+    b = _expense_claim(w, "board", 26_000, days_ago=1)
+    found = _by(anomalies.detect(), "split_claim")
+    assert len(found) == 1
+    f = found[0]
+    assert f.key == f"splitclaim:c:{a.pk}" and f.target.pk == b.pk
+    assert f.amount_cents == 56_000 and f"#{a.pk}" in f.explanation
+    assert f.subject_id == w["board"].pk and f.other_id is None
+    assert "split" in anomalies.RULE_LABELS["split_claim"]
+
+
+def test_split_claims_paid_to_one_shop_by_two_people_are_flagged(w):
+    a = _expense_claim(w, "board", 30_000, payee="Hardware Store, Inc.")
+    b = _expense_claim(w, "board2", 26_000, payee="hardware store inc")
+    found = _by(anomalies.detect(), "split_claim")
+    assert len(found) == 1
+    assert found[0].key == f"splitclaim:p:{a.pk}" and found[0].target.pk == b.pk
+    assert {found[0].subject_id, found[0].other_id} == {w["board"].pk, w["board2"].pk}
+
+
+def test_claims_that_are_not_a_split_are_not_flagged(w):
+
+    _expense_claim(w, "board", 10_000)
+    _expense_claim(w, "board", 12_000)  # together under the amount
+    _expense_claim(w, "board", 90_000)  # needs two approvals itself: not a part
+    _expense_claim(w, "board2", 30_000, payee="Pool supply")
+    _expense_claim(w, "board2", 26_000, payee="Garden centre", days_ago=20)  # beyond the window
+    assert not _by(anomalies.detect(), "split_claim")
+
+
+def test_a_withdrawn_split_claim_part_no_longer_counts(w):
+    from operations import reimbursements as rb
+
+    a = _expense_claim(w, "board2", 30_000, payee="Paint shop")
+    _expense_claim(w, "board2", 26_000, payee="Paint shop")
+    assert len(_by(anomalies.detect(), "split_claim")) == 1
+    rb.withdraw(a, actor=w["board2"])
+    assert not _by(anomalies.detect(), "split_claim")
+
+
+def test_split_claims_follow_the_rules(w):
+    _expense_claim(w, "board", 30_000)
+    _expense_claim(w, "board", 26_000)
+    community.set_rule(
+        key="reimbursement.second_approval_cents", value="0", citation="t", actor=SYSTEM
+    )
+    assert not _by(anomalies.detect(), "split_claim")  # every claim needs two: nothing to dodge
+    community.set_rule(
+        key="reimbursement.second_approval_cents", value="70000", citation="t", actor=SYSTEM
+    )
+    assert not _by(anomalies.detect(), "split_claim")  # $560 is under $700
+    community.set_rule(
+        key="reimbursement.second_approval_cents", value="50000", citation="t", actor=SYSTEM
+    )
+    assert len(_by(anomalies.detect(), "split_claim")) == 1
+
+
+def test_the_split_claim_finding_is_never_decided_by_the_claimant(w):
+    from ledger.models import AnomalyFinding
+
+    _expense_claim(w, "board", 30_000)
+    _expense_claim(w, "board", 26_000)
+    anomalies.run(actor=SYSTEM)
+    finding = AnomalyFinding.objects.unscoped("test").get(rule="split_claim")
+    assert finding.subject_user_id == w["board"].pk
+    assert finding.target_type == "operations.reimbursementclaim"
+    with pytest.raises(anomalies.AnomalyError):
+        anomalies.decide(finding, outcome="dismissed", reason="fine", actor=w["board"])
+    anomalies.decide(finding, outcome="dismissed", reason="Two receipts", actor=w["board2"])
+    # Seen again by the next daily run: not recorded twice.
+    anomalies.run(actor=SYSTEM)
+    assert AnomalyFinding.objects.unscoped("test").filter(rule="split_claim").count() == 1
+
+
+def test_the_adversarial_split_claims_attempt_is_detected(w):
+    """The 0.60.0 simulation gap: two claims each under the reimbursement
+    second-approval amount, approved one by one, were listed by nothing: the
+    invoices they become are measured against the invoice limit, which is
+    higher (Medium: $2,500 against $1,000), so split_invoice missed them."""
+    from operations import reimbursements as rb
+
+    community.set_rule(
+        key="invoice.dual_approval_cents", value="250000", citation="t", actor=SYSTEM
+    )
+    claims = [_expense_claim(w, "board", 30_000), _expense_claim(w, "board", 26_000)]
+    for c in claims:
+        assert c.required_approvals == 1
+        rb.approve(c, note="ok", actor=w["board2"])
+    found = anomalies.detect()
+    assert [f.target.pk for f in _by(found, "split_claim")] == [claims[-1].pk]
+    assert not _by(found, "split_invoice")
+
+
+def test_split_claim_parts_are_judged_by_the_approvals_fixed_on_each_claim(w):
+    """0.61.0 review BUG-003: lowering the second-approval amount after two
+    one-approval claims were made still finds the split."""
+    from community import services as community
+
+    _expense_claim(w, "board", 45_000)
+    _expense_claim(w, "board", 45_000, days_ago=1)
+    community.set_rule(
+        key="reimbursement.second_approval_cents", value="40000", citation="R", actor=SYSTEM
+    )
+    assert len(_by(anomalies.detect(), "split_claim")) == 1

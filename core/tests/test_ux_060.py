@@ -370,7 +370,8 @@ def test_every_step_has_a_tag_and_owed_money_says_pay(client, monkeypatch):
     ]
     monkeypatch.setattr(my_items, "items_for", lambda user: list(items))
     card = _section(_get(client, owner), "what-you-need")
-    rows = card.split('data-testid="home-step"')[1:]
+    # D-MENUS: three rows up front, the fourth behind See all 4 (an owner).
+    rows = re.split(r'data-testid="home-step(?:-more)?"', card)[1:]
     assert len(rows) == 4 and all('data-testid="step-tag"' in r.split("</li>")[0] for r in rows)
     assert 'href="/finance/my-account/?pay=1"' in card and 'data-testid="pay-now">Pay</a>' in card
 

@@ -1,0 +1,31 @@
+# D-KEYS (review EXP-002 of 0.44.0): the web container holds fewer keys than
+# the worker. `match` runs over "<stage>:<check>".
+- feature: "Web never holds CREDENTIALS_KEK: it seals every saved key to the worker's public key and opens only its own copies, made for the keys it needs while answering a request; a worker-only secret has no web copy, a planted one is refused, and web reads it as empty while knowing it is set"
+  since: "0.61"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_keys_split.py::test_web_", "^unit:core/tests/test_keys_split.py::test_a_web_copy_", "^unit:core/tests/test_keys_split.py::test_a_sealed_value_", "^unit:core/tests/test_keys_split.py::test_saving_from_web_", "^unit:core/tests/test_keys_split.py::test_the_consumers_in_web_"]
+- feature: "The test of a saved worker-only key runs as a worker job whose arguments carry no secret; a save needs that passed test of the same settings or the key typed again; object lock is turned on by the worker"
+  since: "0.61"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_keys_split.py::test_the_key_test_", "^unit:core/tests/test_keys_split.py::test_a_typed_secret_", "^unit:core/tests/test_keys_split.py::test_the_worker_needs_", "^unit:core/tests/test_keys_split.py::test_object_lock_"]
+- feature: "Keys saved before the split, a restored database or a new web key get their web copies from the worker's re-wrap (the one-shot before web and every 10 minutes); a rotation replaces both keys and its check counts root-key copies only; the server writes the public key and id without printing a secret"
+  since: "0.61"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_keys_split.py::test_rewrap_", "^unit:core/tests/test_keys_split.py::test_the_rewrap_command_", "^unit:core/tests/test_keys_split.py::test_a_new_web_key_", "^unit:core/tests/test_keys_split.py::test_a_rotation_", "^unit:core/tests/test_keys_split.py::test_the_root_key_check_", "^unit:core/tests/test_keys_split.py::test_the_public_key_command_", "^unit:core/tests/test_keys_split.py::test_the_recovery_kit_", "^unit:core/tests/test_kek_rotation.py::"]
+- feature: "Keys and connections, the setup wizard's server step and the compose file show and enforce the split"
+  since: "0.61"
+  docs: docs/claude/security.md
+  match: ["^unit:core/tests/test_keys_split.py::test_split_status_", "^unit:core/tests/test_keys_split.py::test_the_setup_wizard_", "^unit:core/tests/test_env_helper.py::test_credentials_kek"]
+# Owner decision 2026-12-02: the bank feed and the Ubuntu Pro token moved to the worker.
+- feature: "Every bank connection's secret (each SimpleFIN Access URL, each Stripe financial account key) is the worker's alone: web reads it as empty, refuses a web copy saved earlier or planted, sees a connection as set up with is_set, checks the pinned bank login from the saved account reference, and refuses removing a pinned key when the server's fallback is one it cannot open; the server's Access URL reaches the worker container only"
+  since: "0.61"
+  docs: docs/decisions.md
+  match: ["^unit:ledger/tests/test_bank_feed_worker.py::test_every_bank_key_", "^unit:ledger/tests/test_bank_feed_worker.py::test_web_", "^unit:ledger/tests/test_bank_feed_worker.py::test_the_servers_own_", "^unit:ledger/tests/test_bank_feed_worker.py::test_compose_", "^unit:ledger/tests/test_bank_feed_worker.py::test_the_pinned_bank_login_", "^unit:ledger/tests/test_bank_feed_worker.py::test_removal_"]
+- feature: "Refresh and Sync now queue a worker job with ids only (no secret), once while waiting, never for a connection without a key or for an owner; the worker checks the asker's right again, does the sync and leaves its result for the page, which says 'Syncing… refresh in a minute' and flags a job the worker never ran; the ask is audited with ids only"
+  since: "0.61"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_bank_feed_worker.py::test_refresh_and_sync_", "^unit:ledger/tests/test_bank_feed_worker.py::test_a_second_click_", "^unit:ledger/tests/test_bank_feed_worker.py::test_nothing_is_queued_", "^unit:ledger/tests/test_bank_feed_worker.py::test_the_worker_checks_", "^unit:ledger/tests/test_bank_feed_worker.py::test_a_job_the_worker_", "^unit:ledger/tests/test_simplefin.py::test_accounts_page_"]
+- feature: "The Ubuntu Pro token is the worker's alone: Turn on Livepatch and Re-apply host security wait as 'sealing' (never claimed by the agent) while a worker job given only the task id seals the token for the agent and requests the task; without a token Livepatch fails closed, without the agent's key web refuses at once, a second ask meanwhile is refused and a task never handed over lapses"
+  since: "0.61"
+  docs: docs/claude/security.md
+  match: ["^unit:core/tests/test_pro_token_worker.py::", "^unit:core/tests/test_livepatch_reboot.py::test_turn_on_livepatch_", "^unit:core/tests/test_livepatch_reboot.py::test_reapply_host_security_"]

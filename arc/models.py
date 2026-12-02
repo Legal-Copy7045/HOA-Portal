@@ -30,6 +30,21 @@ class ArcState(models.TextChoices):
     WITHDRAWN = "withdrawn", "Withdrawn"
 
 
+# The states an ARC request is still open in: waiting on the owner, neighbors,
+# the committee or a township permit (0.61.0 review BUG-001: one list for the
+# ARC list's and My requests' "Open" tabs).
+OPEN_STATES = (
+    ArcState.DRAFT,
+    ArcState.NEIGHBORS,
+    ArcState.SUBMITTED,
+    ArcState.IN_REVIEW,
+    ArcState.CHANGES_REQUESTED,
+    ArcState.APPROVED_PENDING_PERMIT,
+    ArcState.PERMIT_REVIEW,
+    ArcState.APPEAL,
+)
+
+
 DECIDED = {ArcState.APPROVED, ArcState.APPROVED_WITH_CONDITIONS, ArcState.DENIED}
 
 

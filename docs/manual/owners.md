@@ -17,10 +17,10 @@ Owners, authorized contacts and view-only contacts see the menu grouped by what 
 | Group | Entries |
 |---|---|
 | (top) | Dashboard, My items, Help |
-| My home | My home, My account, My ARC requests, My violations, My requests, My history |
-| Vote and meetings | Voting, Calendar, Meetings, Announcements |
+| My home | My home, My account, My requests (with ARC requests and violations), My history |
+| Vote and meetings | Votes and surveys, Calendar, Meetings, Announcements |
 | Documents | Documents, Resolutions and policies, Budget and money |
-| More (collapsed) | About the community, Community projects, Common area bookings, Vendor reviews |
+| Community (collapsed) | About the community, Community projects, Common area bookings, Vendor reviews |
 
 You see only the entries that apply to you and that the board has switched on. Tenants keep two plain sections, My home and Community. Former owners see My history. On a phone, the top bar shows the menu button, the community's logo and short name (both lead to the dashboard) and, for board members, the mode chip.
 
@@ -66,19 +66,19 @@ You see only the entries that apply to you and that the board has switched on. T
 
 ## Architectural requests and violations
 
-- **My ARC requests**: apply for exterior changes and track decisions; **Asked of me**: neighbors' projects you are asked to acknowledge. See [arc.md](arc.md).
+- **My requests → ARC** (My ARC requests): apply for exterior changes and track decisions; **Asked of me**: neighbors' projects you are asked to acknowledge. See [arc.md](arc.md).
 - Two committee members must agree before a request is decided; the decision letter names them. If the committee **sends your request back for changes**, you get an email; open the request to read their comments, revise it (your earlier versions are kept), add plans or photos if needed and press **Send it again**. The review clock is paused meanwhile. Not sent again within 90 days (or your Declaration's period), it closes as withdrawn. A request sent back is not denied and has nothing to appeal.
-- **My violations**: notices about your home, the time to fix it, your response, a hearing. Respond on the violation's page.
+- **My requests → Violations** (My violations): notices about your home, the time to fix it, your response, a hearing. Respond on the violation's page.
 
 ## Community pages
 
-These are under Vote and meetings, Documents and More in the owners' menu (Community for tenants).
+These are under Vote and meetings, Documents and Community in the owners' menu (Community for tenants).
 
 | Page | What it is |
 |---|---|
 | Announcements | Board news. |
 | Calendar | Events and meetings; **Add to calendar**; RSVPs and volunteer sign-ups on an event's page. |
-| Voting | Formal votes, elections (with proxies) and surveys. Voting links in emails are personal and single-use and open only for you, signed in. Owners see only whether their home has voted until voting closes (unless the board shows turnout). |
+| Votes and surveys | Formal votes, elections (with proxies) and surveys. Voting links in emails are personal and single-use and open only for you, signed in. Owners see only whether their home has voted until voting closes (unless the board shows turnout). |
 | Documents | Governing documents, minutes, forms, annual letters. |
 | Resolutions and policies | The board's resolutions; **Board meetings**: published agendas and minutes. |
 | Budget and money | Pick the year; the budget with what was actually spent so far on each line, the reserves (balance, plan, percent funded), the annual accounting, and **Where our money stands**: the association's money in charts and plain words (totals only). |
@@ -89,7 +89,7 @@ These are under Vote and meetings, Documents and More in the owners' menu (Commu
 
 ## Vendor reviews (D140)
 
-**Where:** More → **Vendor reviews** (when the board switched it on). Owners, authorized contacts and tenants write; everyone with community pages reads.
+**Where:** Community → **Vendor reviews** (when the board switched it on). Owners, authorized contacts and tenants write; everyone with community pages reads.
 
 - Search by name, trade and rating. **Write a review** of a business you hired for your own home, with up to four photos (location and camera data are removed). **My reviews** lists yours.
 - The board checks every review, photo, new business and edit before it shows; an edit keeps the approved version shown until the new one is approved. One exception: if you edit a review to stop showing your name, your name is hidden at once.

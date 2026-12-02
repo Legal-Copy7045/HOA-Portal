@@ -25,7 +25,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from core import policy
-from ledger.bankfeeds import connections, feed, imports, matching, services
+from ledger.bankfeeds import connections, feed, imports, jobs, matching, services
 from ledger.bankfeeds.base import BankFeedError
 from ledger.bankfeeds.models import ImportKind, ImportStatus, SimpleFINAccount, StatementImport
 from ledger.models import FEED_PROVIDERS
@@ -97,9 +97,17 @@ def _feed_rows() -> list[dict]:
                 "last_sync": feed.last_sync(source),
                 "requests_left": feed.requests_left(source),
                 "simplefin": source.provider == "simplefin",
+                "job": jobs.shown(source),
             }
         )
     return rows
+
+
+def _queued_words(source, action: str) -> str:
+    """D-KEYS (2026-12-02): only the background worker opens the connection's
+    key, so the request is queued; the page shows its result."""
+    what = "Reading the account list from" if action == jobs.REFRESH else "Syncing"
+    return f"{what} {source.name} in the background. Refresh this page in a minute for the result."
 
 
 @login_required
@@ -119,8 +127,8 @@ def bank_connect(request):
                     source = get_object_or_404(
                         connections.live(), pk=_int(request.POST.get("feed")) or 0
                     )
-                snap = feed.refresh_accounts(source, actor=request.user, request=request)
-                messages.success(request, f"The connection lists {len(snap.accounts)} account(s).")
+                source = jobs.ask(jobs.REFRESH, actor=request.user, source=source, request=request)
+                messages.info(request, _queued_words(source, jobs.REFRESH))
             elif action == "map":
                 sf = get_object_or_404(
                     SimpleFINAccount,
@@ -163,6 +171,7 @@ def bank_connect(request):
                 "requests_left": feed.requests_left(source),
                 "simplefin": source.provider == "simplefin",
                 "last_fetch": feed.last_fetch(source),
+                "job": jobs.shown(source),
             }
         )
     return render(
@@ -205,16 +214,13 @@ def bank_sync(request, pk):
     policy.require(request.user, "bank_feed.sync")
     conn = _connection(request, pk)
     try:
-        # The account's own connection (D148): one request to its provider.
-        result = services.sync(conn, actor=request.user, request=request)
+        # The account's own connection (D148): one request to its provider,
+        # made by the background worker (D-KEYS, 2026-12-02).
+        source = jobs.ask(jobs.SYNC, actor=request.user, conn=conn, request=request)
     except BankFeedError as exc:
         messages.error(request, str(exc))
     else:
-        extra = f"; {result['pending']} pending (stored once posted)" if result["pending"] else ""
-        messages.success(
-            request,
-            f"Synced: {result['new']} new line(s), {result['seen']} already here{extra}.",
-        )
+        messages.info(request, _queued_words(source, jobs.SYNC))
     return redirect("bank_feed")
 
 

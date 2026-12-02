@@ -117,7 +117,7 @@ def test_continue_applies_the_step_s_own_button_for_this_login_only(client, w):
     # The tour's four tiles, then Got it.
     page = client.get(_step_url("tour")).content.decode()
     assert 'data-testid="flow-tour"' in page
-    for label in ("My account", "Requests", "Voting", "Documents"):
+    for label in ("My account", "My requests", "Votes and surveys", "Documents"):
         assert f"<strong>{label}</strong>" in page, label
     assert client.post(_step_url("tour"), {"action": "continue"})["Location"].startswith(FLOW)
     assert next(s for s in checklist.steps(owner) if s.key == "tour").done

@@ -302,13 +302,15 @@ def request_task(
         check_restore(request, backup, confirmation)
     else:
         backup = ""
-    waiting = current()
+    waiting = current() or HostTask.objects.filter(state=State.SEALING).first()
     if waiting is not None:
         raise HostTaskRefused(
             f"“{BY_KIND[waiting.kind].label if waiting.kind in BY_KIND else 'A task'}” is "
             "already waiting or running. Start another once it has finished."
         )
-    sealed = _pro_token_for_host_security() if kind == Kind.HARDEN_HOST else ""
+    # D-KEYS (2026-12-02): web cannot open the saved Ubuntu Pro token; the
+    # worker seals it for the agent and then requests the task.
+    sealing = kind == Kind.HARDEN_HOST and pro_token_saved()
     try:
         with transaction.atomic():
             task = HostTask.objects.create(
@@ -318,8 +320,10 @@ def request_task(
                 dataset=dataset,
                 attach_requester=attach_requester,
                 backup=backup,
-                sealed_input=sealed,
+                state=State.SEALING if sealing else State.REQUESTED,
             )
+            if sealing:
+                queue_pro_token(task)
     except IntegrityError as exc:  # another request got in first
         raise HostTaskRefused(
             "Another server task is already waiting or running. Try again once it has finished."
@@ -338,19 +342,95 @@ def request_task(
     return task
 
 
-def _pro_token_for_host_security() -> str:
-    """Re-apply host security attaches Ubuntu Pro with the token saved on
-    Keys and connections (D136), sealed for the agent; "" when there is none
-    or the agent has not published its key (the step then says so)."""
+# --- The Ubuntu Pro token, sealed for the agent by the worker (D136, D-KEYS) -------------
+#
+# "Turn on Livepatch" and Re-apply host security hand the token saved on Keys
+# and connections to the agent, sealed for its own key. Since 2026-12-02 the
+# token is opened by the background worker alone: web creates the task as
+# "sealing" (the agent never claims it in that state) and queues
+# ``core.tasks.seal_pro_token`` with the task's id only; the worker seals the
+# token into the task and requests it.
+
+SEALING_MINUTES = 30  # a task the worker did not hand over by then lapses
+
+
+def pro_token_saved() -> bool:
+    from core import credentials
+
+    return credentials.is_set("UBUNTU_PRO_TOKEN")
+
+
+def queue_pro_token(task: HostTask) -> None:
+    """After the commit, ask the worker to seal the token into ``task``."""
+    task_id = task.pk
+
+    def queue():
+        from core.tasks import seal_pro_token
+
+        seal_pro_token.defer(task_id=task_id)
+
+    transaction.on_commit(queue)
+
+
+def _end_sealing(task_id: int, summary: str) -> None:
+    HostTask.objects.filter(pk=task_id, state=State.SEALING).update(
+        state=State.FAILED, finished_at=timezone.now(), sealed_input="", summary=summary[:500]
+    )
+
+
+def seal_pro_token(task_id: int) -> bool:
+    """The worker's side: seal the saved token for the agent into the task
+    and request it. Without a token (or the agent's key), Turn on Livepatch
+    fails with words; Re-apply host security goes ahead without it, as
+    before. Returns whether the task was requested."""
     from core import agent_seal, credentials
 
+    credentials.forget()  # the token as saved now
+    task = HostTask.objects.filter(pk=task_id, state=State.SEALING).first()
+    if task is None:
+        return False
     token = credentials.get("UBUNTU_PRO_TOKEN") or ""
+    sealed, problem = "", ""
     if not token:
-        return ""
+        problem = "No Ubuntu Pro token is saved on Keys and connections now."
+    else:
+        try:
+            sealed = agent_seal.seal(token)
+        except agent_seal.SealError as exc:
+            problem = str(exc)
+    if not sealed and task.kind == Kind.LIVEPATCH_ON:
+        _end_sealing(task_id, f"Not run: {problem}")
+        return False
     try:
-        return agent_seal.seal(token)
-    except agent_seal.SealError:
-        return ""
+        with transaction.atomic():
+            locked = HostTask.objects.select_for_update().filter(pk=task_id).first()
+            if locked is None or locked.state != State.SEALING:
+                return False
+            locked.sealed_input = sealed
+            locked.state = State.REQUESTED
+            locked.save(update_fields=["sealed_input", "state"])
+    except IntegrityError:  # another server task started meanwhile
+        _end_sealing(
+            task_id,
+            "Not run: another server task started first. Ask again once it has finished.",
+        )
+        return False
+    return True
+
+
+def lapse_sealing(now=None) -> int:
+    """Tasks the worker did not hand over in SEALING_MINUTES (it was stopped)."""
+    now = now or timezone.now()
+    return HostTask.objects.filter(
+        state=State.SEALING,
+        requested_at__lt=now - datetime.timedelta(minutes=SEALING_MINUTES),
+    ).update(
+        state=State.FAILED,
+        finished_at=now,
+        sealed_input="",
+        summary="Not run: the background worker did not hand the token to the server in time. "
+        "Check System status and ask again.",
+    )
 
 
 def check_restore(request, backup: str, confirmation: str) -> None:

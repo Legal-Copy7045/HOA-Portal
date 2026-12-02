@@ -137,3 +137,69 @@ def test_copy_keys(timestamp: int) -> dict:
     from core import testcopy
 
     return testcopy.publish_keys_and_heartbeat()
+
+
+# --- Keys only the worker opens (D-KEYS) ------------------------------------------------
+
+
+@app.periodic(cron="*/10 * * * *")
+@app.task(queue="maintenance", queueing_lock="rewrap_credentials")
+def rewrap_credentials(timestamp: int) -> int:
+    """Give each web-readable saved key its copy under the web key in use
+    (after a restore, the test box's kept keys or a new web key); the server's
+    one-shot keys-rewrap does the same before web starts."""
+    from core import kek_rotation
+
+    try:
+        return kek_rotation.rewrap().wrapped
+    except kek_rotation.RotationError:
+        return 0
+
+
+@app.task(queue="maintenance", retry=0)
+def test_saved_credentials(service_key: str, values: dict, actor_id: int) -> bool:
+    """Keys and connections' test of a saved key that only the worker opens
+    (D-KEYS): ``values`` are the settings typed for the test, never a secret.
+    The result is kept for the person who asked and audited."""
+    from core import credential_checks, credentials
+
+    if service_key not in credentials.BY_KEY:
+        return False
+    return credential_checks.run_for_worker(service_key, values, actor_id).ok
+
+
+@app.task(queue="maintenance", retry=0)
+def offsite_lock_on(actor_id: int) -> bool:
+    """Off-site backups -> Turn on object lock (D136), asked for on Keys and
+    connections: the bucket's write key is the worker's alone (D-KEYS), so the
+    worker turns it on. Audited (state only); the person sees the result on
+    Keys and connections and in the audit log."""
+    from django.contrib.auth import get_user_model
+    from django.core.cache import cache
+
+    from audit.services import record_event
+    from core import offsite
+
+    actor = get_user_model().objects.filter(pk=actor_id).first()
+    try:
+        state = offsite.turn_on_lock()
+    except offsite.OffsiteError as exc:
+        record_event(
+            "system.offsite_lock_set", actor=actor, outcome="failure", metadata={"ok": False}
+        )
+        cache.set(offsite.LOCK_RESULT_KEY, {"ok": False, "words": str(exc)[:300]}, 3600)
+        return False
+    record_event("system.offsite_lock_set", actor=actor, metadata={"ok": True})
+    cache.set(offsite.LOCK_RESULT_KEY, {"ok": True, "words": f"Object lock: {state}."}, 3600)
+    return True
+
+
+@app.task(queue="maintenance", retry=0)
+def seal_pro_token(task_id: int) -> bool:
+    """Turn on Livepatch or Re-apply host security (D136): the saved Ubuntu
+    Pro token is the worker's alone (D-KEYS, 2026-12-02), so the worker seals
+    it for the server's agent into the waiting task and requests it. The
+    argument is the task's id only."""
+    from core import host_tasks
+
+    return host_tasks.seal_pro_token(task_id)

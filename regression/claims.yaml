@@ -178,7 +178,7 @@
   where: [CLAUDE.md, docs/decisions.md D90]
   code: [".github/scripts/privacy_guard.py", ".gitleaks.toml", ".github/workflows/ci.yml"]
 - id: CLM-045
-  claim: Service keys entered on Keys and connections are write-only (never rendered, logged, audited or emailed beyond the last four characters), encrypted at rest with a key derived from CREDENTIALS_KEK (never DJANGO_SECRET_KEY), fail closed with a wrong key, and need a sysadmin with a fresh passkey or authenticator check (never a password or emailed code) for every save.
+  claim: Service keys entered on Keys and connections are write-only (never rendered, logged, audited or emailed beyond the last four characters), encrypted at rest with keys derived from CREDENTIALS_KEK (the worker's alone) and, for web's own copies, CREDENTIALS_WEB_KEK (never DJANGO_SECRET_KEY, D-KEYS), fail closed with a wrong key, and need a sysadmin with a fresh passkey or authenticator check (never a password or emailed code) for every save.
   where: [docs/claude/security.md, docs/decisions.md D93]
   code: ["core/credentials.py", "core/keys_views.py", "core/fresh_mfa.py", "core/credential_checks.py"]
 - id: CLM-046
@@ -205,3 +205,7 @@
   claim: Test-system mail (D163) - production settings never load the testers-only email backend (a test and the start-up check hoa.E005); on a test system every message goes only to one tester on the Testers list or to the fallback inbox, never to any other address (Cc, Bcc, Reply-To and recipient headers removed); sign-in mail (invitations, password and recovery links, sign-in and email codes, email confirmations) never goes to the tester who caused it, only to the addressed tester or the fallback inbox.
   where: [docs/decisions.md D163, docs/claude/comms.md]
   code: ["comms/testmail.py", "core/email.py", "core/checks.py", "core/settings/production.py", "accounts/adapter.py", "accounts/services.py", "accounts/recovery.py"]
+- id: CLM-052
+  claim: The web container never holds CREDENTIALS_KEK (D-KEYS, review EXP-002) - only its own CREDENTIALS_WEB_KEK and the root key's public key; it seals what it saves for the worker and opens only its own copies of the keys it needs while answering a request; the worker-only secrets (USPS and bounce mailbox passwords, the push private key, both off-site bucket secrets) have no copy web can open, and their key tests and object lock run as worker jobs whose arguments carry no secret.
+  where: [docs/decisions.md D-KEYS, docs/claude/security.md]
+  code: ["core/credentials.py", "core/kek_rotation.py", "core/credential_checks.py", "core/keys_views.py", "core/tasks.py", "docker-compose.yml", "infra/poc/start-portal.sh", "infra/poc/lib.sh", "infra/poc/server-secrets.sh"]

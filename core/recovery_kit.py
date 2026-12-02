@@ -359,9 +359,11 @@ def current_ids() -> dict:
     status = UpdateStatus.objects.filter(pk=1).first()
     backup = str(((status and status.host_security) or {}).get("backup_key_id") or "")
     kek = getattr(settings, "CREDENTIALS_KEK", "") or ""
+    # Web holds the root key's id only (D-KEYS), written by start-portal.sh.
+    kek_id = key_id(kek) if kek else str(getattr(settings, "CREDENTIALS_KEK_ID", "") or "")
     return {
         "backup": backup if re.fullmatch(r"[0-9a-f]{16}", backup) else "",
-        "kek": key_id(kek) if kek else "",
+        "kek": kek_id if re.fullmatch(r"[0-9a-f]{16}", kek_id) else "",
         "endpoint": endpoint_host(read_endpoint()),
     }
 

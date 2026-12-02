@@ -2,11 +2,13 @@
 (infra/poc/server-secrets.sh rotate-kek), never by a person.
 
     python manage.py rotate_credentials_kek --check    # every value in use opens
-    python manage.py rotate_credentials_kek --reseal   # NEW_CREDENTIALS_KEK in the environment
+    python manage.py rotate_credentials_kek --reseal   # NEW_CREDENTIALS_KEK (and
+                                                       # NEW_CREDENTIALS_WEB_KEK) in the environment
     python manage.py rotate_credentials_kek --verify   # after the restart with the new key
 
-The new key comes through the container's environment, never the command
-line. Prints counts only. Exits non-zero on any refusal (nothing changed)."""
+Run in the worker: since D-KEYS web has no root key. The new keys come
+through the container's environment, never the command line. Prints counts
+only. Exits non-zero on any refusal (nothing changed)."""
 
 import os
 
@@ -35,7 +37,8 @@ class Command(BaseCommand):
                     )
             elif reseal:
                 new = os.environ.pop("NEW_CREDENTIALS_KEK", "")
-                report = kek_rotation.reseal(new)
+                new_web = os.environ.pop("NEW_CREDENTIALS_WEB_KEK", "")
+                report = kek_rotation.reseal(new, new_web_kek=new_web)
             else:
                 report = kek_rotation.verify()
         except kek_rotation.RotationError as exc:

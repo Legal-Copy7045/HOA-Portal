@@ -78,9 +78,20 @@ const TASKS = {
   async approve_invoice(t, page, ctx) {
     await t.menu('/finance/invoices/');
     await t.click(page.locator('a[href^="?state=pending_approval"]').first());
-    // The pass before this one (desktop) already approved the first; take the next.
-    const links = page.locator('main a[href^="/finance/invoices/"]');
-    await t.click(links.nth(Math.min(ctx.round, (await links.count()) - 1)));
+    // The first invoice this board member can approve: one they have not approved yet
+    // (the desktop pass approves one before the phone pass), not one they entered, and
+    // with a scanned file (0.60.0 walkthrough WALK-10511: the first row of the demo's
+    // list had no Approve for the persona). A person reads that on the invoice; the pass
+    // looks it up without counting, as decide_arc reads the status from the list.
+    const hrefs = await page.locator('main a.row-main[href^="/finance/invoices/"]').evaluateAll(
+      (as) => as.map((a) => a.getAttribute('href')).filter((h) => /^\/finance\/invoices\/\d+\/$/.test(h)));
+    let href = '';
+    for (const h of hrefs) {
+      const body = await (await page.request.get(new URL(h, page.url()).href)).text();
+      if (body.includes(`action="${h}do/approve/"`)) { href = h; break; }
+    }
+    if (!href) return SKIP + 'no invoice waiting for this board member\'s approval is left in the demo data';
+    await t.click(page.locator(`main a[href="${href}"]`).first());
     await t.click(page.getByRole('button', { name: /^Approve( for the board)?$/ }));
     return shows(page, /Approved|approvals? recorded|1 of \d+ approval|Your approval/i, 'no approval shown');
   },
@@ -116,10 +127,19 @@ const TASKS = {
       await t.click(rows.nth(i).locator('label:has(input[value=approve])'), false);
     }
     await t.click(page.getByRole('button', { name: 'Submit my decisions' }));
-    await t.click(page.getByRole('button', { name: /Confirm with your/ }));
-    await t.type(page.locator('input[name=code]'), ctx.code());
-    await t.click(page.locator('form[action*=reauthenticate] button[type=submit]'));
-    await t.click(page.getByRole('button', { name: /Record my decisions/ }));
+    // The review's one button (0.60.0 UI): "Record my decisions" when nothing chosen needs
+    // a fresh check (or it is still fresh), else "Confirm with your ... and record", which
+    // asks for the code and then records the kept submission by itself (D168,
+    // core/fresh_resume.py): no second Record press (0.60.0 walkthrough WALK-10515/10516).
+    const record = page.locator('#review form button[type=submit]').first();
+    const words = (await record.innerText()).replace(/\s+/g, ' ');
+    await t.click(record);
+    if (/Confirm with your/.test(words)) {
+      await t.type(page.locator('input[name=code]'), ctx.code());
+      await t.click(page.locator('form[action*=reauthenticate] button[type=submit]'));
+      const again = page.getByRole('button', { name: /Record my decisions/ });
+      if (await again.count()) await t.click(again.first());
+    }
     return shows(page, /recorded|Approved/i, 'no confirmation shown');
   },
   async close_month(t, page) {

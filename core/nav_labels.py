@@ -7,9 +7,13 @@ label still equals the heading for every role (docs/glossary.md).
   association's settings on it (board; manager and auditor go straight to
   Community settings). Someone who has only site pieces there (a sysadmin:
   Branding, Demo data) reads "Site settings".
-- Voting for someone who can read votes and results but never vote, answer
-  or start one (manager, auditor) reads "Votes and results"; someone who has
-  only surveys (a tenant) reads "Surveys" (WT-018, WD-006).
+- The voting pages have one name for every reader (D-MENUS, owner
+  2026-12-02, replacing "Voting", "Votes and results" and "Surveys"): the
+  read view (/voting/) is "Votes and surveys" for owners, contacts, tenants,
+  the manager and the auditor; the board's manage page (/voting/manage/) is
+  "Manage votes and surveys". Binding votes and informal surveys stay
+  separate kinds inside the pages. Someone who reads but never votes
+  (manager, auditor) gets a read-only note on the page (read_only_voting).
 """
 
 from __future__ import annotations
@@ -18,9 +22,11 @@ from core import policy
 
 SETTINGS = "Settings"
 SITE_SETTINGS = "Site settings"
-VOTING = "Voting"
+VOTING = "Votes and surveys"
+MANAGE_VOTING = "Manage votes and surveys"
+# The phone tab bar's short form of VOTING (D-MENUS).
+VOTING_TAB = "Votes"
 SURVEYS = "Surveys"
-VOTES_AND_RESULTS = "Votes and results"
 
 # What makes the Settings hub the association's settings rather than the site's.
 _ASSOCIATION_SETTINGS = ("community.manage_rules", "lot.view_all")
@@ -54,7 +60,7 @@ def settings_label(who) -> str:
 
 def read_only_voting(who) -> bool:
     """Staff who read votes and results but never vote, answer or start one
-    (manager, auditor). A view-only contact keeps the owners' "Voting"."""
+    (manager, auditor). A view-only contact reads as an owner does."""
     groups = _groups(who)
     return (
         bool(groups & policy.PRIVILEGED_GROUPS)
@@ -63,13 +69,9 @@ def read_only_voting(who) -> bool:
     )
 
 
-def voting_label(who) -> str:
-    """The Voting list's name for this person: menu, heading and breadcrumbs."""
-    groups = _groups(who)
-    if not _allowed(groups, "vote.view") and _allowed(groups, "survey.view"):
-        return SURVEYS
-    if read_only_voting(groups):
-        return VOTES_AND_RESULTS
+def voting_label(who=None) -> str:
+    """The voting list's name: menu, heading and breadcrumbs. One name for
+    every role since D-MENUS (the argument is kept for the callers)."""
     return VOTING
 
 
@@ -81,5 +83,5 @@ def apply(nav: dict, groups: frozenset[str]) -> None:
             name = item.get("name", "")
             if name == "settings_hub" and item["label"] == SETTINGS:
                 item["label"] = settings_label(groups)
-            elif name == "voting" and item["label"] == VOTING:
+            elif name == "voting":
                 item["label"] = voting_label(groups)

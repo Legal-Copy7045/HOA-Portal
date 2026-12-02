@@ -19,6 +19,10 @@ from core import policy
 from core.dates import short_date
 from core.scoping import own_records, system_access
 
+# Item.kind of an open vote, election or survey waiting for this person's
+# ballot or answer: the owner's dashboard groups them into one row (D-MENUS).
+BALLOT = "ballot"
+
 
 @dataclass
 class Item:
@@ -1084,6 +1088,30 @@ def items_for(user) -> list[Item]:
                     nav="my_items",
                 )
             )
+    # ARC coverage (backlog, 0.47.0 simulation): an open request that fewer
+    # reviewers not recused may decide than decisions are required (the
+    # applicant is a reviewer, the others are neighbors): the board, who
+    # appoint reviewers, is asked to appoint another.
+    if can(user, "role.arc_reviewer.manage"):
+        from arc import services as arc_services
+
+        for req, eligible, need in arc_services.reviewer_shortfalls():
+            out.append(
+                Item(
+                    "Setup",
+                    f"Too few ARC reviewers may decide architectural request #{req.pk}:"
+                    " appoint another reviewer",
+                    f"{eligible} reviewer{'' if eligible == 1 else 's'} not recused,"
+                    f" {need} matching decision{'' if need == 1 else 's'} required. Reviewers"
+                    " who applied or own or live at the home or a neighboring one are recused."
+                    " Appoint another ARC reviewer from their page under People.",
+                    reverse("arc_detail", args=[req.pk]),
+                    "warning",
+                    nav="my_items",
+                    action_label="People",
+                    action_url=reverse("people"),
+                )
+            )
     # Own matters (D65): a board member's own matter that no other person
     # with two-step sign-in can take up waits for another board member.
     for label, matter, url_name in conflicts.coverage_gaps(user):
@@ -1266,6 +1294,8 @@ def items_for(user) -> list[Item]:
                         nav="voting",
                         icon="vote",
                         side=HOME,
+                        # One row with the others on the dashboard (D-MENUS).
+                        kind=BALLOT,
                     )
                 )
     if can(user, "vote.view") and roles.person_id:
@@ -1291,6 +1321,8 @@ def items_for(user) -> list[Item]:
                         nav="voting",
                         icon="vote",
                         side=HOME,
+                        # One row with the others on the dashboard (D-MENUS).
+                        kind=BALLOT,
                     )
                 )
         # Board nominations waiting for this person's answer (0.60.0): gone
@@ -1345,6 +1377,8 @@ def items_for(user) -> list[Item]:
                     nav="voting",
                     icon="list",
                     side=HOME,
+                    # One row with the others on the dashboard (D-MENUS).
+                    kind=BALLOT,
                 )
             )
     # Paper mail (D55): mailings prepared but not marked as mailed.

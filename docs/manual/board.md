@@ -59,7 +59,7 @@ Owners read the archive at Documents → Resolutions and policies → **Board me
 
 ## Votes, elections and surveys
 
-**Where:** Board Mode → Board tools → **Manage voting** (create, draft, tally). Owners vote at Vote and meetings → **Voting**. Features: Votes, Elections and proxies, Surveys.
+**Where:** Board Mode → Publish and decide → **Manage votes and surveys** (create, draft, tally). Owners vote at Votes and meetings → **Votes and surveys**. Features: Votes, Elections and proxies, Surveys.
 
 **Formal votes** (binding, D21):
 

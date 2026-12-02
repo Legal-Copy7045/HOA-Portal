@@ -93,6 +93,9 @@ AUDIT_HASH_KEY=$(secret 32)
 # browser (System status -> Keys and connections). Keep a copy with
 # DJANGO_SECRET_KEY in the password manager, apart from the backups.
 CREDENTIALS_KEK=$(secret 32)
+# D-KEYS: web's own narrower key (the one above stays in the worker);
+# start-portal.sh adds the public key and id web needs.
+CREDENTIALS_WEB_KEK=$(secret 32)
 AUDIT_IP_RETENTION_DAYS=365
 
 POSTGRES_SUPERUSER_PASSWORD=$(secret 24)

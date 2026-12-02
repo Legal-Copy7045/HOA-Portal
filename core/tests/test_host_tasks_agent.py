@@ -198,7 +198,7 @@ def test_offsite_drill_gets_its_fixed_argument(vm):
         ),
         (
             "offsite_lock_check",
-            "exec -T web python manage.py check_offsite_lock",
+            "exec -T worker python manage.py check_offsite_lock",
             "succeeded",
             "Locked: the bucket refused to delete a backup file.",
         ),

@@ -135,7 +135,7 @@ def test_board_tools_say_manage_and_the_headings_match(client):
     assert labels["announcements?manage=1"] == "Announcements"
     assert labels["calendar?manage=1"] == "Calendar"
     assert labels["documents?manage=1"] == "Documents"
-    assert labels["voting_manage"] == "Votes and elections"
+    assert labels["voting_manage"] == "Manage votes and surveys"  # D-MENUS
     board = make_member(board=True)
     for name, heading in (
         ("announcements", "Announcements"),

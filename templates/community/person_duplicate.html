@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Already recorded? · {{ SHORT_NAME }}{% endblock %}
+{% block content %}
+  {# Owner 2026-12-02: Add a person warns before a likely duplicate (same email, or the same name). #}
+  <div class="crumbs"><a href="{% url 'people' %}">People</a> / Add a person</div>
+  <div class="page-head"><div><h1>Already recorded?</h1></div></div>
+  <section class="card">
+    <div class="alert warning" role="alert">{% icon "alert" %}<span>{% if matches|length == 1 %}Someone{% else %}{{ matches|length }} people{% endif %} with the same {% if data.email %}email or {% endif %}name {% if matches|length == 1 %}is{% else %}are{% endif %} already in the portal. Open the existing record instead of adding {{ data.display_name }} again, unless this is a different person.</span></div>
+    <ul class="list" data-testid="duplicate-matches">{% for p in matches %}<li><div class="grow"><a class="title" href="{% url 'person_detail' p.pk %}">{{ p.display_name }}</a>{% if p.email %}<div class="small muted">{{ p.email }}</div>{% endif %}</div><a class="btn small secondary" href="{% url 'person_detail' p.pk %}">Open</a></li>{% endfor %}</ul>
+    <form method="post" action="{% url 'people' %}" class="form-actions">{% csrf_token %}
+      <input type="hidden" name="display_name" value="{{ data.display_name }}">
+      <input type="hidden" name="email" value="{{ data.email }}">
+      <input type="hidden" name="confirm_duplicate" value="1">
+      <button type="submit" class="secondary" data-testid="add-anyway">Add anyway: it's a different person</button>
+      <a class="btn secondary" href="{% url 'people' %}">Cancel</a>
+    </form>
+  </section>
+{% endblock %}
