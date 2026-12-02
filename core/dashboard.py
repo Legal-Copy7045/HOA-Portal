@@ -436,6 +436,9 @@ def _zones(data, user, roles, items, request) -> None:
         data["signin"] = {"previous": previous, "line": zones.signin_line(previous)}
         data["needs"] = zones.needs_you(data["week"], items, side)
         data["waiting"] = zones.waiting_on_others(user, items)
+        from core import activity
+
+        data["activity_url"] = reverse("board_activity") if activity.may_open(user) else ""
         data["ahead"] = zones.week_ahead(user, items)
         data["glance"] = zones.money_glance(user)
     if roles.groups & policy.ACCOUNT_VIEWERS or roles.groups & policy.RESIDENTS:

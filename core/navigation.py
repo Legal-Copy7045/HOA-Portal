@@ -421,6 +421,16 @@ SECTION_HUBS = {
                 True,
             ),
             (
+                # Owner 2026-12-02: the board-wide activity feed, an overview
+                # page only (the dashboard's New since card links it too).
+                "What happened",
+                "board_activity",
+                "activity",
+                ("lot.view_all", "finance.view", "request.manage", "arc.view_all"),
+                "Everything that happened across the association, newest first.",
+                False,
+            ),
+            (
                 "People",
                 "people",
                 "users",

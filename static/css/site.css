@@ -1916,4 +1916,13 @@ details.rollout-recipients { margin-top: .75rem; }
   .owner-task-text .sub { font-size: .95rem; }
   .owner-task-text .show-narrow { display: block; }
 }
+/* What happened (owner, 2026-12-02): the board-wide activity feed. */
+.activity-feed > li.activity-item { display: flex; align-items: flex-start; gap: .7rem; }
+.activity-feed .activity-kind { flex: 0 0 6.5rem; text-align: center; }
+.activity-feed .grow { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.activity-item.is-recused .title { color: var(--ink-2); font-style: italic; }
+@media (max-width: 640px) {
+  .activity-feed > li.activity-item { flex-direction: column; gap: .25rem; }
+  .activity-feed .activity-kind { flex: none; }
+}
 /* ===== end of plain-language dashboards ===== */

@@ -287,16 +287,14 @@ def since_lines(user, since: datetime.datetime | None) -> list[dict]:
     def add(text, url_name):
         lines.append({"text": text, "url": reverse(url_name)})
 
-    if policy.can(user, "finance.view"):
-        from django.db.models import Count, Sum
+    # The same querysets as What happened (core.activity), so they never disagree.
+    from django.db.models import Count, Sum
 
-        from ledger.models import EntryKind, LedgerEntry
+    from core import activity
 
-        paid = (
-            LedgerEntry.objects.for_user(user)
-            .filter(kind=EntryKind.PAYMENT, created_at__gt=since, reverses__isnull=True)
-            .aggregate(n=Count("pk"), total=Sum("amount_cents"))
-        )
+    paid_qs = activity.payments(user, since)
+    if paid_qs is not None:
+        paid = paid_qs.aggregate(n=Count("pk"), total=Sum("amount_cents"))
         if paid["n"]:
             # Payments are stored as credits (negative); show the money in.
             add(
@@ -304,18 +302,12 @@ def since_lines(user, since: datetime.datetime | None) -> list[dict]:
                 f"{format_cents(abs(paid['total'] or 0))} in all",
                 "ledger_home",
             )
-    if policy.can(user, "request.manage"):
-        from operations.models import OwnerRequest
-
-        n = OwnerRequest.objects.for_user(user).filter(created_at__gt=since).count()
-        if n:
-            add(f"{_plural(n, 'new owner request', 'new owner requests')}", "requests")
-    if policy.can(user, "arc.view_all"):
-        from arc.models import ArcRequest
-
-        n = ArcRequest.objects.for_user(user).filter(submitted_at__gt=since).count()
-        if n:
-            add(f"{_plural(n, 'new ARC submission', 'new ARC submissions')}", "arc_list")
+    qs = activity.new_requests(user, since)
+    if qs is not None and (n := qs.count()):
+        add(f"{_plural(n, 'new owner request', 'new owner requests')}", "requests")
+    qs = activity.arc_submissions(user, since)
+    if qs is not None and (n := qs.count()):
+        add(f"{_plural(n, 'new ARC submission', 'new ARC submissions')}", "arc_list")
     if policy.can(user, "vote.view"):
         from governance.models import Vote, VoteKind, VoteStatus
         from governance.services import results
@@ -328,17 +320,11 @@ def since_lines(user, since: datetime.datetime | None) -> list[dict]:
             passed += bool(outcome and outcome["meets_threshold"])
         if passed:
             add(f"{_plural(passed, 'vote', 'votes')} passed", "voting")
-    imports = 0
-    if policy.can(user, "ownership.manage"):
-        from community.models import RegisterImport
-
-        imports += RegisterImport.objects.filter(imported_at__gt=since).count()
-    if policy.can(user, "bank_feed.import"):
-        from ledger.bankfeeds.models import ImportStatus, StatementImport
-
-        imports += StatementImport.objects.filter(
-            status=ImportStatus.COMMITTED, committed_at__gt=since
-        ).count()
+    imports = sum(
+        qs.count()
+        for qs in (activity.register_imports(user, since), activity.bank_imports(user, since))
+        if qs is not None
+    )
     if imports:
         add(f"{_plural(imports, 'import', 'imports')} done", "ledger_home")
     return lines

@@ -1,6 +1,6 @@
 # Stable check IDs for the unit stage (regression/run.py). Append-only: never
 # renumber or reuse an ID. Renamed a check? Edit its key here to keep its ID.
-# highest issued: UNIT-11130
+# highest issued: UNIT-11146
 UNIT-001: "core/tests/test_url_matrix.py::test_every_named_url_is_classified"
 UNIT-002: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[announcement_detail]"
 UNIT-003: "core/tests/test_url_matrix.py::test_owner_a_cannot_reach_owner_b_data[approvals]"
@@ -10882,3 +10882,19 @@ UNIT-11127: "core/tests/test_dashboard_plain.py::test_coming_up_and_latest_news_
 UNIT-11128: "core/tests/test_dashboard_plain.py::test_need_you_tile_gives_the_time_only_under_about_two_hours"
 UNIT-11129: "core/tests/test_dashboard_plain.py::test_needs_you_start_text_threshold"
 UNIT-11130: "core/tests/test_ux_060.py::test_since_your_last_visit_sits_beside_needs_you"
+UNIT-11131: "core/tests/test_board_activity.py::test_the_board_sees_what_happened_newest_first"
+UNIT-11132: "core/tests/test_board_activity.py::test_payments_are_one_total_per_day_never_per_owner"
+UNIT-11133: "core/tests/test_board_activity.py::test_owners_and_tenants_never_reach_the_page"
+UNIT-11134: "core/tests/test_board_activity.py::test_each_role_sees_only_what_its_role_allows"
+UNIT-11135: "core/tests/test_board_activity.py::test_a_recused_matter_says_only_that_something_happened"
+UNIT-11136: "core/tests/test_board_activity.py::test_executive_sessions_only_for_those_who_read_board_documents"
+UNIT-11137: "core/tests/test_board_activity.py::test_filters_kind_search_and_range"
+UNIT-11138: "core/tests/test_board_activity.py::test_pagination_fifty_a_page"
+UNIT-11139: "core/tests/test_board_activity.py::test_default_range_is_since_the_last_sign_in"
+UNIT-11140: "core/tests/test_board_activity.py::test_new_since_counts_agree_with_the_feed"
+UNIT-11141: "core/tests/test_board_activity.py::test_the_dashboard_links_see_everything_that_happened"
+UNIT-11142: "core/tests/test_board_activity.py::test_the_association_overview_has_the_tile_not_the_menu"
+UNIT-11143: "core/tests/test_board_activity.py::test_the_page_stays_within_its_query_budget"
+UNIT-11144: "core/tests/test_board_activity.py::test_the_recusal_pass_reads_only_the_page_shown"
+UNIT-11145: "ledger/tests/test_accept_checks.py::test_how_to_pay_is_the_first_button_while_online_payments_are_off"
+UNIT-11146: "ledger/tests/test_accept_checks.py::test_no_how_to_pay_button_with_online_payments_on"

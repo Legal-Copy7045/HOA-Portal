@@ -24,3 +24,11 @@
   since: "0.63"
   docs: regression/README.md
   match: ["^walkthrough:owner (desktop|phone): first-time homeowner", "^walkthrough:owner: the first-time homeowner pass ran"]
+- feature: "What happened: the board-wide activity feed (newest first; money, requests, ARC, violations, governance, documents, people), every row through its page's own permission and scoping, recused matters only that something happened, executive sessions only for board-document readers, payments as daily totals, owners refused, filters, search and 50 a page; linked from New since, whose counts come from the same querysets"
+  since: "0.63"
+  docs: docs/decisions.md
+  match: ["^unit:core/tests/test_board_activity.py::", "^unit:core/tests/test_url_matrix.py::.*board_activity"]
+- feature: "My account with online payments off: How to pay (a check to the remit-to address from the community settings) is the page's first button"
+  since: "0.63"
+  docs: docs/decisions.md
+  match: ["^unit:ledger/tests/test_accept_checks.py::test_how_to_pay", "^unit:ledger/tests/test_accept_checks.py::test_no_how_to_pay"]

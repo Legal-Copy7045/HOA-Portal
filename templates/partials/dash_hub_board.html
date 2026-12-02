@@ -36,6 +36,7 @@
     {% if dash.since %}<ul class="plain-rows plain-new">{% for l in dash.since %}<li><a href="{{ l.url }}">{{ l.text }}</a></li>{% endfor %}</ul>
     {% elif dash.since_at %}<p class="muted" data-testid="since-empty">Nothing new for you since then.</p>
     {% else %}<p class="muted" data-testid="since-empty">What changes from now on shows here next time.</p>{% endif %}
+    {% if dash.activity_url %}<a class="see-all-link" href="{{ dash.activity_url }}" data-testid="see-everything">See everything that happened {% icon "arrow-right" %}</a>{% endif %}
   </section>
 </div>
 </div>
