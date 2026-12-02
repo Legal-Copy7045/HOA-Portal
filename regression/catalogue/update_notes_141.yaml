@@ -27,3 +27,7 @@
   since: "0.49"
   docs: docs/claude/deployment.md
   match: ["^manual:release notes before installing an update"]
+- feature: "The update agent records a result on every path and clears a status left at running by an earlier run (0.60.1)"
+  since: 0.60.1
+  docs: CHANGELOG.md
+  match: ["^unit:core/tests/test_update_agent_result.py"]

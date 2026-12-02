@@ -266,7 +266,21 @@ SELECT state,
 SQL
 )"
 
-if [ "$STATE" = "requested" ] && ! branch_allowed "$BRANCH" "$(env_value ALLOW_BRANCH)"; then
+if [ "$STATE" = "running" ]; then
+  # This run holds the agent's lock, so no update is in progress: an earlier
+  # run stopped before it recorded its result (the 0.60.0 agent did so after
+  # every successful update). Say what is running now and let the next
+  # install start; the result email goes out as for any update.
+  SHORT="$(g rev-parse --short HEAD)"
+  if NOW_TAG="$(g describe --tags --exact-match HEAD 2>/dev/null)"; then NOW="$NOW_TAG ($SHORT)"
+  else NOW="$(tr -cd '0-9.' <"$APP_DIR/VERSION" 2>/dev/null | cut -c1-20) pre-release ($SHORT)"; fi
+  echo "=== $(date -u +%FT%TZ) the last update recorded no result; now running $NOW" >>"$LOG"
+  psql_run -v message="The last update did not record its result. Now running $NOW: check it is the version you expected." >/dev/null <<'SQL'
+UPDATE core_updatestatus SET state = 'failed', state_changed_at = now(), message = :'message'
+ WHERE id = 1 AND state = 'running';
+SQL
+  record_host_tasks
+elif [ "$STATE" = "requested" ] && ! branch_allowed "$BRANCH" "$(env_value ALLOW_BRANCH)"; then
   # Only main receives CI-tested, reviewed merges (D25, review R2-011). Another
   # branch installs from here only when .env names it in ALLOW_BRANCH.
   echo "=== $(date -u +%FT%TZ) update refused: the checkout is on $BRANCH, not main" >>"$LOG"
@@ -301,7 +315,12 @@ SQL
   # main installs the newest release tag; the ALLOW_BRANCH branch its tip (D90).
   UPDATE_ARGS=()
   [ "$BRANCH" = "main" ] || UPDATE_ARGS=(--ref "$BRANCH")
+  # Every path below sets RESULT; failed until the update says otherwise
+  # (0.60.1: the 0.60.0 success branch lost its RESULT line, and set -u
+  # stopped the agent before it recorded the result).
+  RESULT=failed; MESSAGE="See $LOG on the VM"
   if bash "$APP_DIR/infra/poc/update-portal.sh" "${UPDATE_ARGS[@]}" >>"$LOG" 2>&1; then
+    RESULT=succeeded
     # Owner 2026-12-02: the version people know, with the commit beside it.
     SHORT="$(g rev-parse --short HEAD)"
     if TAG="$(g describe --tags --exact-match HEAD 2>/dev/null)"; then

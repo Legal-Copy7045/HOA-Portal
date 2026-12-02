@@ -858,7 +858,7 @@ def confirm(
                 citation=cited,
                 by=actor,
             )
-            services.set_rule(
+            saved = services.set_rule(
                 key=spec.key,
                 value=value,
                 citation=cited,
@@ -869,6 +869,15 @@ def confirm(
                 # month (this month while none is in effect).
                 effective_month=_dues_default() if spec.key == "dues.monthly_cents" else None,
             )
+            if not isinstance(saved, GoverningRule):
+                # A loosening waits (D168 addendum): nothing was recorded, so
+                # neither is the decision; the proposal stays to act on
+                # (0.60.1, full-check review BUG-002).
+                raise DocReadError(
+                    f"{spec.shown_label}: this value loosens a control, so it can't be confirmed "
+                    "here. Change it on Community settings, where another board member agrees "
+                    "or the board gets 24 hours' notice."
+                )
             record_event(
                 "setup.rule_proposal_confirmed",
                 actor=actor,

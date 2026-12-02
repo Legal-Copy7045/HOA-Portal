@@ -699,3 +699,28 @@ def test_the_demo_documents_are_fictional_and_read_through_the_same_checks(board
     checks = {p.key: p.quote_check for p in docread.pending().values()}
     assert checks.pop("resale.fee_cents") == "not_found"
     assert set(checks.values()) == {"found"}
+
+
+def test_a_proposal_that_loosens_a_control_is_not_confirmed_here(board):
+    """0.60.1 (full-check review BUG-002): set_rule returns a waiting change
+    for a loosening (D168 addendum) and records nothing, so the proposal is
+    not recorded as confirmed: it stays to act on, with a note to use
+    Community settings, and no waiting change is left behind."""
+    from community import services
+    from core import delayed, rule_guard
+
+    services.set_rule(
+        key="invoice.dual_approval_cents", value="200000", citation="Board resolution", actor=board
+    )
+    reading, _ = _read(
+        board, [_item(key="invoice.dual_approval_cents", value="9000.00", confidence=95)]
+    )
+    p = RuleProposal.objects.get(reading=reading)
+    with pytest.raises(docread.DocReadError, match="loosens a control"):
+        docread.confirm(p, actor=board)
+    assert GoverningRule.objects.get(key="invoice.dual_approval_cents").value == "200000"
+    assert not RuleProposalDecision.objects.filter(proposal=p).exists()
+    assert "invoice.dual_approval_cents" in docread.pending()
+    assert not delayed.open_actions(rule_guard.KIND)
+    # Confirm all shown leaves it for a person too.
+    assert docread.confirm_shown([p.pk], actor=board) == 0
