@@ -4,7 +4,7 @@
 {% block content %}
   {% include "ledger/finance_nav.html" %}
   <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ close_url }}">Month and year close</a> / Find the difference</nav>
-  <div class="page-head"><div><h1>Find the difference</h1>
+  <div class="page-head"><div><h1>Find the difference</h1><p class="page-purpose"><strong>What this page is for:</strong> finding why one bank account's month is not {% explain "reconciled" "reconciled" %} yet, so the {% explain "close" "month close" %} can go ahead.</p>
     <p class="subtitle">{{ bench.setup.connection.label }}, {{ bench.start|date:"F Y" }}: the bank's lines and the books' items side by side. Unmatched ones are marked on both sides.</p></div>
     <div class="actions"><a class="btn secondary" href="{{ close_url }}">Back to the close checklist</a></div></div>
   {% if double_payments %}<p class="alert warning" role="status" data-testid="double-payments-notice">{% icon "alert" %}<span><a href="{% url 'double_payments' %}">Possible double payments ({{ double_payments }})</a>: owners who may have paid twice in the first weeks on the portal. Refund or mark each checked.</span></p>{% endif %}

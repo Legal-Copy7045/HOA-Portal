@@ -48,6 +48,9 @@ class User(AbstractBaseUser, PermissionsMixin):
     date_joined = models.DateTimeField(default=timezone.now)
     # Bumping this signs the user out of every session (assisted reset, D5).
     session_generation = models.PositiveIntegerField(default=0)
+    # "Explain finance words" (owner 2026-12-02, D-TERMS): a display choice
+    # of this login, remembered on every device; never a permission.
+    explain_finance_terms = models.BooleanField(default=True, db_default=True)
 
     objects = UserManager()
 

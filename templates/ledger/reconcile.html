@@ -5,7 +5,7 @@
   {% include "ledger/finance_nav.html" %}
   <div class="crumbs"><a href="{% url 'accounting' %}">Accounting</a> / Reconcile</div>
   {# D147: one reconciliation engine, the books' per-account reconciliation the month close uses. #}
-  <div class="page-head"><div><h1>Reconcile a bank statement</h1><p class="subtitle">Each bank account is reconciled on its own page in the books, against the same figure the month close checks.</p></div></div>
+  <div class="page-head"><div><h1>Reconcile a bank statement</h1><p class="page-purpose"><strong>What this page is for:</strong> checking a bank statement against our records until the two agree: the account is then {% explain "reconciled" "reconciled" %} for the {% explain "close" "month close" %}. A {% explain "deposit_in_transit" "deposit in transit" %} or an {% explain "outstanding_check" "outstanding check" %} explains a difference for now.</p><p class="subtitle">Each bank account is reconciled on its own page in the books, against the same figure the month close checks.</p></div></div>
   {% if double_payments %}<p class="alert warning" role="status" data-testid="double-payments-notice">{% icon "alert" %}<span><a href="{% url 'double_payments' %}">Possible double payments ({{ double_payments }})</a>: owners who may have paid twice in the first weeks on the portal. Refund or mark each checked.</span></p>{% endif %}
   {% if not in_use %}
     <section class="card" data-testid="books-not-started">

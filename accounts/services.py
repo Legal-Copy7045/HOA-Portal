@@ -659,3 +659,14 @@ def signin_phone_number(user) -> str:
     with system_access("sign-in phone number"):
         row = method_of(user) if user is not None else None
     return row.usable_number() if row is not None else ""
+
+
+def set_explain_finance_terms(user, on: bool) -> None:
+    """ "Explain finance words" on or off for this login (owner 2026-12-02,
+    D-TERMS): a display choice of the person's own, on every device. Not
+    audited, like the Homeowner / Board Mode switch (D116): it changes what is
+    drawn, never what anyone may do."""
+    if user is None or not user.is_authenticated:
+        raise PermissionError("Sign in first.")
+    User.objects.filter(pk=user.pk).update(explain_finance_terms=bool(on))
+    user.explain_finance_terms = bool(on)

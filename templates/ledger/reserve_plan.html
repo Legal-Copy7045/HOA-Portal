@@ -5,7 +5,7 @@
   <nav class="crumbs" aria-label="Breadcrumb">{% hub_crumb "finance_overview" %}Reserve plan</nav>
   {% include "ledger/finance_nav.html" %}
   <div class="page-head">
-    <div><h1>Reserve plan</h1>
+    <div><h1>Reserve plan</h1><p class="page-purpose"><strong>What this page is for:</strong> planning the big, rare repairs and whether the {% explain "reserve_fund" "reserve fund" %} keeps up with them, {% explain "fiscal_year" "fiscal year" %} by {% explain "fiscal_year" "fiscal year" %}.</p>
       <p class="subtitle">What the association will need to replace, when, and whether the reserve fund keeps up. A simple in-house reserve study: the board keeps the list current and records the plan as adopted, usually with the budget.</p></div>
     <div class="actions">
       <a class="btn secondary" href="{% url 'reserve_export' %}">{% icon "download" %} Download CSV</a>
@@ -21,7 +21,7 @@
   {# D115: a minimum reserve balance; components are optional. #}
   <section class="card" id="minimum" data-testid="reserve-minimum"><h2>Minimum reserve balance</h2>
     {% if minimum %}<p>The board holds at least <strong>{{ minimum.minimum.amount_cents|cents }}</strong> in reserve ({% if minimum.minimum.resolution %}Resolution {{ minimum.minimum.resolution.number }}{% else %}{{ minimum.minimum.resolution_ref }}{% endif %}, from {{ minimum.minimum.effective_on|date:"M j, Y" }}). The reserve holds <strong>{{ minimum.balance_cents|cents }}</strong>{% if minimum.source == "books" %} (the books' reserve fund, cash and investments at principal){% else %} (the balance typed below, before the books started){% endif %}: {% if minimum.below %}<span class="status tone-danger">{{ minimum.above_cents|cents }} below the minimum</span>{% else %}<span class="status tone-success">{{ minimum.above_cents|cents }} above it</span>{% endif %}.</p>
-      <p class="small muted">After each fiscal year ends, the amount above the minimum is put on My items to propose as statement credits to the homes (split as Community settings say for a surplus); the credits post only after the board approves them on Disbursements.</p>
+      <p class="small muted">After each fiscal year ends, the amount above the minimum is put on My items to propose as statement credits to the homes (split as Community settings say for a surplus); the credits post only after the board approves them on {% explain "disbursement" "Disbursements" %}.</p>
     {% else %}<p class="muted">No minimum is set. A reserve plan needs no components: the board may simply hold a minimum balance.</p>{% endif %}
     {% if budget_contribution %}<p class="small">FY{{ budget_contribution.fiscal_year }} budget's reserve contribution: <strong>{{ budget_contribution.cents|cents }}</strong> (from the adopted budget's Balance to Zero).</p>{% endif %}
     {% for e in excess_waiting %}<div class="alert info">{% icon "info" %}<span>FY{{ e.fiscal_year }} ended with {{ e.balance_cents|cents }}: <strong>{{ e.excess_cents|cents }}</strong> above the minimum of {{ e.minimum_cents|cents }}.</span>{% if can_propose %}<form method="post" action="{% url 'reserve_minimum_action' %}">{% csrf_token %}<input type="hidden" name="action" value="propose"><input type="hidden" name="excess" value="{{ e.pk }}"><button type="submit">Propose the credits</button></form>{% endif %}</div>{% endfor %}
@@ -44,7 +44,7 @@
       {% if year_end.closed %}<form method="post" action="{% url 'reserve_minimum_action' %}" class="form-actions">{% csrf_token %}<input type="hidden" name="action" value="year_end_sweep"><button type="submit" class="secondary">Work out the sweep to reserve again</button></form>{% endif %}{% endif %}
   </section>
 
-  {% if not in_plan_count %}<p class="muted" data-testid="reserve-nothing-in-plan">No components are in the plan, so there is nothing to fund yet: add one or put one in the plan.</p>{% endif %}
+  {% if not in_plan_count %}<p class="muted" data-testid="reserve-nothing-in-plan">No components are in the plan, so there is nothing to fund yet{# no-explain fund: the verb (to pay for), not a fund #}: add one or put one in the plan.</p>{% endif %}
   <div class="grid grid-4">
     <div class="stat"><div class="label">Percent funded today</div><div class="value">{% if result.percent_funded is None %}-{% else %}{{ result.percent_funded }}%{% endif %}</div><div class="hint">Balance compared with the fully funded balance of {{ result.fully_funded_cents|cents }}</div></div>
     <div class="stat"><div class="label">Reserve balance</div><div class="value">{{ balance.cents|cents }}</div><div class="hint">{% if balance.source == "books" %}From the books (the reserve fund's cash{% if balance.investments_cents %} plus <a href="{% url 'investments' %}" data-testid="plan-invested">{{ balance.investments_cents|cents }} in investments</a> at principal{% endif %}){% elif balance.source == "typed" %}Typed by the board, before the books started{% elif balance.source == "letters" %}From Letters and certificates (resale certificate), typed before the books started{% else %}Not entered yet{% endif %}{% if balance.as_of %}, as of {{ balance.as_of|short_date }}{% endif %}</div></div>
@@ -74,7 +74,7 @@
     </div></details>
     <details class="panel"{% if open_settings %} open{% endif %}><summary>Plan settings</summary><div class="panel-body">
       {% include "partials/form_errors.html" with form=settings_form %}
-      <p class="muted small">{% if balance.source == "books" %}The plan starts from the books' reserve fund (the last closed month, else today); the balance typed here is used only while the books are not in use.{% else %}Type the reserve fund's balance from the bank statement (with any CDs or Treasuries it holds, at what was paid) and its date: the plan adds only the months after that date.{% endif %} Rates are percents per year, e.g. 3 or 2.5.</p>
+      <p class="muted small">{% if balance.source == "books" %}The plan starts from the books' reserve fund (the last {% explain "close" "closed month" %}, else today); the balance typed here is used only while the books are not in use.{% else %}Type the reserve fund's balance from the bank statement (with any CDs or Treasuries it holds, at what was paid) and its date: the plan adds only the months after that date.{% endif %} Rates are percents per year, e.g. 3 or 2.5.</p>
       <form method="post" class="form-grid">{% csrf_token %}<input type="hidden" name="section" value="settings">{{ settings_form }}<div class="form-actions"><button type="submit">Save settings</button></div></form>
     </div></details>
   {% endif %}
