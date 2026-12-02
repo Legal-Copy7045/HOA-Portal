@@ -9,7 +9,9 @@ Suggestions need the exact amount and a nearby date:
   Stripe payout arriving within 3 days of it (payments.sync.PAYOUT_BANK_DAYS;
   online payments reach the bank only in payouts, D33-acctfix-6);
 - money out: a vendor payment dated up to 5 days after or 45 days before
-  the bank line (a mailed check clears weeks later), or a deposited owner
+  the bank line (a mailed check clears weeks later; the automatic match takes
+  a vendor check only when the line carries its number, ``carries_reference``,
+  so a transfer of the same amount is never taken for it), or a deposited owner
   payment that bounced (returned item), within 5 days and carrying its check
   number or deposit reference; a check to an owner
   (D52) issued on or before the bank line whose description carries its
@@ -93,7 +95,9 @@ def _open_items(today):
             continue
         ref = f" · {p.reference}" if p.reference else ""
         label = f"Payment to {p.invoice.vendor.name}{ref}"
-        out.append(Candidate("payment", p.pk, p.paid_on, -p.amount_cents, label, 0))
+        # A vendor check's number: the automatic match needs it on the bank line.
+        refs = (p.reference,) if p.method == "check" and p.reference else ()
+        out.append(Candidate("payment", p.pk, p.paid_on, -p.amount_cents, label, 0, refs))
     for p in items["payouts"]:
         if ("payout", p.pk) in taken_items:
             continue
@@ -152,6 +156,23 @@ def reference_in(line: BankTransaction, refs) -> bool:
         if number.isdigit() and any(w.lstrip("0") == number for w in words if w.isdigit()):
             return True
     return False
+
+
+def carries_reference(line: BankTransaction, item: Candidate) -> bool:
+    """Whether ``line`` names ``item`` well enough to be matched without a
+    person: a vendor check only when the line carries its check number (in the
+    description or the check number field), never on the amount alone, so a
+    transfer between the association's accounts of the same amount is not
+    taken for the check. Other kinds: ``_fits`` already requires what they
+    need."""
+    if item.kind != "payment" or not item.refs:
+        return True
+    number = "".join(_tokens(item.refs[0]))
+    if number.isdigit():
+        want = number.lstrip("0")
+        words = _tokens(line.description) + _tokens(getattr(line, "check_number", ""))
+        return bool(want) and any(w.lstrip("0") == want for w in words if w.isdigit())
+    return reference_in(line, item.refs)
 
 
 def _fits(line: BankTransaction, item: Candidate) -> int | None:

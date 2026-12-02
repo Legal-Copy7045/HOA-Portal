@@ -757,3 +757,74 @@ def test_the_crawl_expects_a_former_owners_requests_to_open_my_history():
     assert "expectedRedirect(role, key, pattern(finalPath))" in js
     setup = (ROOT / "regression" / "page_setup.py").read_text()
     assert '"snapshot-sessions"' in setup and "passkey=False" in setup
+
+
+@pytest.mark.django_db
+def test_the_reserve_transfer_pack_codes_both_sides_beside_a_check_of_its_amount():
+    """Seed 47, month 13 (0.62.x): a check for the storm invoice ($16,400) was
+    written two days after the reserve-to-checking transfer of $16,400. The
+    daily books run, and the treasurer's bank review, matched the reserve
+    account's transfer line to that check on the amount alone, so the pack
+    coded one side of the transfer. Neither may take a line for a vendor
+    check whose number it does not carry."""
+    from types import SimpleNamespace
+
+    from community.models import Role
+    from community.tests.factories import make_member
+    from core.policy import SYSTEM
+    from ledger.bankfeeds.matching import active_matches
+    from ledger.books import coding, funds
+    from ledger.books.models import Fund
+    from ledger.models import AccountingSetup, BankConnection, BankTransaction
+    from operations.models import ExpenseCategory, Invoice, InvoicePayment, Vendor
+    from regression.simulation.scenario import money
+    from regression.simulation.scenario.packs import claim_and_project as pack
+
+    funds.ensure_default_categories()
+    board = [make_member(board=True), make_member(board=True)]
+    setup = AccountingSetup.get()
+    setup.opening_cash_on = datetime.date(2026, 5, 31)
+    setup.save()
+    op = BankConnection.objects.create(provider="file", display_name="Op", created_by=board[0])
+    rs = BankConnection.objects.create(provider="file", display_name="Rs", created_by=board[0])
+    funds.save_account(
+        op, fund=Fund.OPERATING, is_primary=True, opening_balance_cents=0, actor=SYSTEM
+    )
+    funds.save_account(rs, fund=Fund.RESERVE, opening_balance_cents=0, actor=SYSTEM)
+    cents = pack.BID_WIN[1]
+    for n, (conn, amount, text) in enumerate(
+        [(rs, -cents, "ONLINE TRANSFER TO CHECKING SIM"), (op, cents, "TRANSFER FROM SAVINGS SIM")]
+    ):
+        BankTransaction.objects.create(
+            connection=conn,
+            bank_id=f"sim-t{n}",
+            posted_on=datetime.date(2026, 6, 15),
+            amount_cents=amount,
+            description=text,
+            source="simplefin",
+        )
+    inv = Invoice.objects.create(
+        vendor=Vendor.objects.create(name="Pond Pros (sim)", address="1 Sim Rd"),
+        number="STORM-260607",
+        invoice_date=datetime.date(2026, 6, 7),
+        amount_cents=cents,
+        category=ExpenseCategory.objects.create(code="5800", name="Repairs"),
+        state="paid",
+        entered_by=make_member(roles=[Role.MANAGER]),
+    )
+    InvoicePayment.objects.create(
+        invoice=inv,
+        paid_on=datetime.date(2026, 6, 17),
+        method="check",
+        reference="5012",
+        amount_cents=cents,
+        recorded_by=board[1],
+    )
+    sc = SimpleNamespace(world=SimpleNamespace(board=board))
+    st = SimpleNamespace(notes={})
+    assert coding.auto_match() == 0
+    money._bank_review(sc)()
+    assert not active_matches().exists()
+    pack._code_transfer(sc, st)()
+    assert len(st.notes["transfer_lines"]) == 2
+    assert pack._transfer_ok(st.notes) == []

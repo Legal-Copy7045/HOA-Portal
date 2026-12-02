@@ -1,0 +1,11 @@
+# The automatic bank match takes a vendor check only by its number (0.62.x):
+# the seed-47 simulation found a reserve-to-checking transfer matched to a
+# check of the same amount, leaving one side of the transfer uncoded.
+- feature: "Automatic bank match: a vendor check is confirmed by itself only when the bank line carries its check number (description or check number field, leading zeros ignored); a transfer or any line of the same amount without it is left to a person, who can still match it; payments without a check number keep the amount-and-date match"
+  since: "0.62"
+  docs: docs/claude/finance.md
+  match: ["^unit:ledger/tests/test_auto_match_vendor_checks.py::", "^unit:regression/tests/test_simulation.py::test_the_reserve_transfer_pack_codes_both_sides"]
+- feature: "Stripe balance sync copies each balance line once: a line seen again in the 7-day window is skipped without an insert"
+  since: "0.62"
+  docs: docs/claude/finance.md
+  match: ["^unit:payments/tests/test_acctfix_payments.py::test_a_balance_line_seen_again"]
