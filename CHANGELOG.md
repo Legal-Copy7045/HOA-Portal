@@ -18,6 +18,10 @@ Security
   timeline told) when the key in the database is a different one. The web server can no longer
   change that key in the database at all (0.61.0 review EXP-001; it was on the backlog).
 
+Changed
+- Menus: a page has one place in the menu. Vendors is under Property and vendors only, no longer
+  also a card on the Finance overview.
+
 ## 0.62.0 — 2026-12-02
 
 Action needed: to see the demo neighbors, reseed the demo data from Server tasks after installing.
