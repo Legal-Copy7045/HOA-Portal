@@ -43,6 +43,7 @@ set -euo pipefail
 APP_DIR="$1"
 COMPOSE=(docker compose -f docker-compose.yml)
 HOST_TASK_LOG="$APP_DIR/tasks.log"
+export HOA_AGENT_PUB_DIR="${HOA_AGENT_PUB_DIR:-$APP_DIR/agent-pub}"
 source "$2"
 psql_run() {
   local sql

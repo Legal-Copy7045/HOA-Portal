@@ -182,3 +182,43 @@ def test_the_testers_page_says_where_the_board_adds_from_people(client, test_sys
     client.force_login(make_member(roles=[Role.SYSADMIN]))
     page = client.get(reverse("testers")).content.decode()
     assert "Board members can add someone from People with Add as tester on their page." in page
+
+
+# --- 0.63.0 review EXP-002: the sysadmin's Testers page shows no board-added contact -----
+
+
+def test_the_sysadmin_page_never_shows_a_board_added_persons_email_or_mobile(
+    client, test_system, board
+):
+    member = make_member(lots=[LotFactory()], email="erin.private@example.com")
+    person = member.person
+    person.display_name = "Erin Example"
+    with system_access("test setup"):
+        person.save()
+    _mobile(person, "+16105550177")
+    _add(client, person)
+    row = Tester.objects.get()
+    assert row.from_people and row.person_id == person.pk
+    # The board member sees what they already may see on the person page.
+    page = client.get(reverse("person_detail", args=[person.pk])).content.decode()
+    assert "On the Testers list" in page
+    # A typed row (the sysadmin's own entry) keeps its details.
+    sysadmin = make_member(roles=[Role.SYSADMIN], email="sys.admin@example.com")
+    testmail.add(
+        actor=sysadmin, request=None, email="typed.tester@example.com", phone="610-555-0144"
+    )
+    client.force_login(sysadmin)
+    page = client.get(reverse("testers")).content.decode()
+    for secret in ("erin.private", "555-0177", "5550177"):
+        assert secret not in page
+    assert "Erin Example" in page and "added from People by the board" in page
+    assert "typed.tester@example.com" in page and "+16105550144" in page
+    # Remove still works by id.
+    client.post(reverse("testers"), {"action": "remove", "tester": str(row.pk)})
+    assert not Tester.objects.filter(pk=row.pk).exists()
+
+
+def test_a_typed_row_is_not_marked_as_from_people(test_system):
+    sysadmin = make_member(roles=[Role.SYSADMIN], email="sys.admin2@example.com")
+    row = testmail.add(actor=sysadmin, request=None, email="typed2@example.com")
+    assert not row.from_people and row.person_id is None

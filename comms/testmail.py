@@ -17,8 +17,11 @@ sends may reach anyone but a tester:
 
   1. the tester whose click caused it (the signed-in person of the request,
      the real one behind a demo switch, when their login's address is on
-     the Testers list);
-  2. else the tester who created the item it is about: the record named by
+     the Testers list), only when their login holds a board or staff role
+     (EXP-001, 0.63.0 review: a homeowner tester gets only mail addressed to
+     them, never the board's notice their own click caused);
+  2. else the tester who created the item it is about, again only a board or
+     staff tester: the record named by
      ``core.email.mail_about`` or by the background job that sends it
      (:data:`ABOUT_ITEMS`, :data:`TASK_ITEMS`; the item's ``created_by``,
      ``requested_by``, applicant... see :data:`CREATOR_FIELDS`);
@@ -303,6 +306,34 @@ def tester_user_ids(listed: dict | None = None) -> set[int]:
     return {pk for pk, email in users.values_list("pk", "email") if (email or "").lower() in listed}
 
 
+def holds_board_or_staff_role(user_id) -> bool:
+    """Whether this login holds a board or staff role (board, manager, ARC
+    reviewer, auditor, sysadmin: ``core.policy.PRIVILEGED_GROUPS``), as
+    appointed. Only such a tester receives mail their click or their item
+    caused for someone else (EXP-001, 0.63.0 review): a homeowner tester
+    gets only mail addressed to them."""
+    from django.contrib.auth import get_user_model
+
+    from core import policy
+
+    if not user_id:
+        return False
+    user = get_user_model()._base_manager.filter(pk=user_id, is_active=True).first()
+    if user is None:
+        return False
+    return bool(policy.held_roles(user).groups & policy.PRIVILEGED_GROUPS)
+
+
+def _causes():
+    """(login id, why) for the clicking and the creating login, each only
+    when it holds a board or staff role (EXP-001)."""
+    out = []
+    for user_id, why in ((clicked_user_id(), CLICKED), (item_creator_id(), CREATED)):
+        if user_id and holds_board_or_staff_role(user_id):
+            out.append((user_id, why))
+    return out
+
+
 def fallback() -> str:
     """EMAIL_REDIRECT_ALL_TO, or the test box's TEST_EMAIL_INBOX; "" for none."""
     from core import environment
@@ -320,7 +351,9 @@ def route(intended, *, signin: bool | None = None) -> tuple[str, str]:
 
     listed = testers()
     signin = is_signin_mail() if signin is None else signin
-    causes = () if signin else ((clicked_user_id(), CLICKED), (item_creator_id(), CREATED))
+    # The clicking or creating tester only when they hold a board or staff
+    # role; a homeowner tester gets only mail addressed to them (EXP-001).
+    causes = () if signin else _causes()
     for user_id, why in causes:
         address = _address_of_user(user_id)
         if address and address in listed:
@@ -497,8 +530,8 @@ def push_user_ids(user_ids) -> list[int]:
     allowed = tester_user_ids(listed)
     out = wanted & allowed
     if wanted - allowed:
-        for user_id in (clicked_user_id(), item_creator_id()):
-            if user_id and user_id in allowed:
+        for user_id, _why in _causes():
+            if user_id in allowed:
                 out.add(user_id)
                 break
     if len(out) < len(wanted):
@@ -519,7 +552,7 @@ def sms_target(number: str) -> str:
 
     listed = testers()
     phones = {t.phone for t in listed.values() if t.phone}
-    for user_id in (clicked_user_id(), item_creator_id()):
+    for user_id, _why in _causes():
         address = _address_of_user(user_id)
         if address in listed and listed[address].phone:
             return listed[address].phone
@@ -585,7 +618,7 @@ def add(*, actor, request, email: str, label: str = "", phone: str = ""):
     return _insert(actor, request, email=email, label=label, phone=phone)
 
 
-def _insert(actor, request, *, email: str, label: str = "", phone: str = ""):
+def _insert(actor, request, *, email: str, label: str = "", phone: str = "", person=None):
     from django.core.exceptions import ValidationError
     from django.core.validators import validate_email
 
@@ -612,7 +645,12 @@ def _insert(actor, request, *, email: str, label: str = "", phone: str = ""):
         if not number:
             raise TesterError("Enter a mobile number like 610-555-0123, or leave it empty.")
     row = Tester.objects.create(
-        email=email.lower(), label=_one_line(label)[:80], phone=number, added_by=actor
+        email=email.lower(),
+        label=_one_line(label)[:80],
+        phone=number,
+        added_by=actor,
+        from_people=person is not None,
+        person=person,
     )
     _audit("testers.added", actor, request, count=Tester.objects.count())
     return row
@@ -670,7 +708,9 @@ def add_person(*, actor, request, person_id):
             phone = normalize_number(profile.sms_number)
         except Exception:
             phone = ""  # an unusable stored number: added without texts
-    return _insert(actor, request, email=email, label=person.display_name, phone=phone)
+    return _insert(
+        actor, request, email=email, label=person.display_name, phone=phone, person=person
+    )
 
 
 def remove(*, actor, request, tester_id) -> None:

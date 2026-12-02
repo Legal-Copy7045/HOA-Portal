@@ -1200,6 +1200,13 @@ class Tester(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+"
     )
     added_at = models.DateTimeField(default=timezone.now)
+    # Added by the board from People (Add as tester): the Testers page
+    # (sysadmin) shows such a row without its address and number (EXP-002,
+    # 0.63.0 review); the person it was added for.
+    from_people = models.BooleanField(default=False)
+    person = models.ForeignKey(
+        "community.Person", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
 
     __test__ = False  # not a pytest test class, whatever its name
 

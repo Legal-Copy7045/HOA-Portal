@@ -17,6 +17,13 @@ Security
   the worker refuses (nothing handed over, the sysadmins emailed, the audit log and incident
   timeline told) when the key in the database is a different one. The web server can no longer
   change that key in the database at all (0.61.0 review EXP-001; it was on the backlog).
+- Test site: a homeowner on the Testers list now gets only the mail, texts and notifications
+  addressed to them; what their own clicks send to the board or staff goes to those people's
+  testers or the fallback inbox. Only board and staff testers receive what their clicks cause
+  (0.63.0 review EXP-001).
+- Test site: the sysadmin's Testers page no longer shows the email address or mobile number of
+  someone the board added from People; it shows their name and "added from People by the board",
+  and they can still be removed (0.63.0 review EXP-002).
 
 Fixed
 - Bank matching: the nightly automatic match no longer takes a vendor check for a bank line on
@@ -24,6 +31,18 @@ Fixed
   still match it by hand). Before, a transfer between the association's own accounts for the same
   amount as a check written days later could be booked as that check, leaving the transfer half
   recorded (found by the 18-month simulation).
+- Bank matching: the automatic match now takes a vendor payment only for a bank line on the
+  account bills are paid from (the main operating account, never the reserve), and leaves a check
+  recorded without its number for a person to match. Before, such a check or an ACH payment could
+  still be booked against a reserve transfer of the same amount (0.63.0 review BUG-001).
+- Bank matching: the automatic match now weighs every possible item for a line, not just the
+  three shown on the page, so it no longer picks a payment that also fits another line and no
+  longer misses a check the line names (0.63.0 review BUG-002).
+- Server: replacing the server agent's key while a Livepatch request is being handed over no
+  longer raises a false "agent key changed" alert; the replacement waits for it, and the worker
+  checks again for about 10 seconds before it reports a difference (0.63.0 review BUG-003).
+- Server: the folder for the agent's public key is one fixed place in every server script and
+  the worker's setup (0.63.0 review EXP-003).
 - Stripe sync no longer retries payments it already copied (log noise only; nothing was counted
   twice).
 

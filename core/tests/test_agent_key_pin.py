@@ -285,10 +285,104 @@ def test_the_new_agent_functions_pass_shellcheck(tmp_path):
     script = tmp_path / "agent.sh"
     script.write_text(
         "#!/usr/bin/env bash\n"
-        'HOST_AGENT_KEY="${HOA_AGENT_KEY:-/var/lib/hoa-portal/agent-key.pem}"\n'
-        'HOST_AGENT_PUB_DIR="${HOA_AGENT_PUB_DIR:-$(dirname "$HOST_AGENT_KEY")/agent-pub}"\n'
+        'HOST_AGENT_PUB_DIR="${HOA_AGENT_PUB_DIR:-/var/lib/hoa-portal/agent-pub}"\n'
         + _function("write_agent_public_file")
         + 'write_agent_public_file "$1"\n'
+    )
+    result = subprocess.run(  # noqa: S603  # nosec B603
+        [SHELLCHECK, "-s", "bash", str(script)], capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stdout
+
+
+# --- 0.63.0 review: rotation during a seal (BUG-003), one key folder (EXP-003) -------------
+
+
+@pytest.mark.django_db
+def test_a_slow_agent_is_read_again_for_about_ten_seconds(agent_key, settings, monkeypatch):
+    """The database catches up only on the fourth read after the file: still
+    no alarm, and the pauses add up to about 10 s at most."""
+    new_key = Path(settings.AGENT_PUBLIC_KEY_FILE).with_name("slow.pem")
+    Path(settings.AGENT_PUBLIC_KEY_FILE).write_text(ss.keygen(str(new_key)))
+    monkeypatch.setattr(agent_seal, "RECHECK_SECONDS", 2.0)
+    assert 8 <= agent_seal.RECHECK_SECONDS * agent_seal.RECHECK_TRIES <= 12
+    pauses = []
+
+    def slow_agent(seconds):
+        pauses.append(seconds)
+        if len(pauses) == 4:
+            UpdateStatus.objects.filter(pk=1).update(agent_public_key=ss.pubkey(str(new_key)))
+
+    monkeypatch.setattr(agent_seal.time, "sleep", slow_agent)
+    sealed = agent_seal.seal_pinned(PRO_TOKEN, purpose="livepatch_on")
+    assert ss.open_sealed(str(new_key), sealed).decode() == PRO_TOKEN
+    assert pauses == [2.0] * 4
+    assert not AuditEvent.objects.filter(action="system.agent_key_mismatch").exists()
+
+
+@pytest.mark.django_db
+def test_a_key_that_never_agrees_is_reported_after_the_last_try(
+    agent_key, settings, monkeypatch, tmp_path
+):
+    _swap_db_key(tmp_path)
+    monkeypatch.setattr(agent_seal, "RECHECK_SECONDS", 2.0)
+    pauses = []
+    monkeypatch.setattr(agent_seal.time, "sleep", pauses.append)
+    with pytest.raises(agent_seal.SealError, match="does not match"):
+        agent_seal.seal_pinned(PRO_TOKEN, purpose="livepatch_on")
+    assert len(pauses) == agent_seal.RECHECK_TRIES
+    assert AuditEvent.objects.filter(action="system.agent_key_mismatch").count() == 1
+
+
+@pytest.mark.django_db
+def test_a_task_being_sealed_holds_up_key_rotation():
+    """rotate_agent_key's own query on the real table: a task in the
+    worker's 'sealing' state (no sealed input yet) counts as waiting."""
+    from core.tests.test_browser_ops_agent import _agent_sql
+
+    waiting = _agent_sql("rotate_agent_key() {")
+    HostTask.objects.create(kind="livepatch_on", state="succeeded", sealed_input="")
+    with connection.cursor() as cur:
+        cur.execute(waiting)
+        assert cur.fetchone()[0] == 0
+    HostTask.objects.create(kind="livepatch_on", state="sealing", sealed_input="")
+    with connection.cursor() as cur:
+        cur.execute(waiting)
+        assert cur.fetchone()[0] == 1
+
+
+AGENT_PUB = "/var/lib/hoa-portal/agent-pub"
+
+
+def test_one_fixed_key_folder_everywhere():
+    """EXP-003: the agent's folder is a fixed path, never derived from the
+    key's own path, and the compose mount and both setup scripts name it."""
+    agent = (POC / "host-tasks.sh").read_text()
+    assert f'HOST_AGENT_PUB_DIR="${{HOA_AGENT_PUB_DIR:-{AGENT_PUB}}}"' in agent
+    assert 'dirname "$HOST_AGENT_KEY")/agent-pub' not in agent
+    overlay = load_compose("docker-compose.tunnel.yml")["services"]
+    assert f"{AGENT_PUB}:/run/hoa-agent:ro" in overlay["worker"]["volumes"]
+    for script in ("harden-host.sh", "start-portal.sh"):
+        assert f"install -d -m 755 {AGENT_PUB}\n" in (POC / script).read_text(), script
+    import re
+
+    for name in ("host-tasks.sh", "harden-host.sh", "start-portal.sh"):
+        found = set(re.findall(r"/[\w./-]*agent-pub\b", (POC / name).read_text()))
+        assert found == {AGENT_PUB}, (name, found)
+    compose = Path("docker-compose.tunnel.yml").read_text()
+    assert set(re.findall(r"/[\w./-]*agent-pub\b", compose)) == {AGENT_PUB}
+
+
+@pytest.mark.skipif(SHELLCHECK is None, reason="shellcheck not installed")
+def test_the_rotation_function_passes_shellcheck(tmp_path):
+    script = tmp_path / "rotate.sh"
+    script.write_text(
+        "#!/usr/bin/env bash\n"
+        'HOST_AGENT_KEY="${HOA_AGENT_KEY:-/var/lib/hoa-portal/agent-key.pem}"\n'
+        'HOST_PYTHON="${HOA_HOST_PYTHON:-python3}"\nAPP_DIR=/opt/hoa\n'
+        "psql_run() { cat >/dev/null; echo 0; }\n"
+        + _function("rotate_agent_key")
+        + "rotate_agent_key\n"
     )
     result = subprocess.run(  # noqa: S603  # nosec B603
         [SHELLCHECK, "-s", "bash", str(script)], capture_output=True, text=True
