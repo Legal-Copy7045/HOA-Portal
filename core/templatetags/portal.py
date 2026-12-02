@@ -99,6 +99,17 @@ def site_logo(kind: str = "lockup", size: int = 34):
     )
 
 
+@register.filter
+def first_name(display_name) -> str:
+    """ "Jordan Reyes (demo)" -> "Jordan" for "Welcome back, Jordan" (owner,
+    2026-12-02); "" for a login with no person record (its email is never
+    used as a name)."""
+    name = str(display_name or "").replace("(demo)", "").strip()
+    if not name or "@" in name:
+        return ""
+    return name.split()[0]
+
+
 @register.simple_tag
 def icon(name: str, extra_class: str = ""):
     """{% icon "home" %} -> inline <svg> using the self-hosted sprite."""

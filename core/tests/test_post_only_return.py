@@ -61,7 +61,10 @@ def test_board_mode_menu_has_resolutions(client):
     for mode in ("home", "board"):
         client.post(reverse("ui_mode"), {"mode": mode, "next": "/"})
         html = client.get("/").content.decode()
-        assert html.count('href="/resolutions/') == 1, mode
+        # The menu's one entry (the homeowner home's "Read board decisions"
+        # button, D-PLAIN, is not part of the menu).
+        menu = html.split('data-testid="owner-home"', 1)[0]
+        assert menu.count('href="/resolutions/') == 1, mode
 
 
 def test_every_button_outside_a_form_has_a_style():

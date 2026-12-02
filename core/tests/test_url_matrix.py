@@ -366,6 +366,8 @@ PROTECTED = {
     "recovery_shorten": ("GET", "recovery_b"),
     "recovery_shorten_decide": ("POST", "recovery_b"),
     "sysadmin_activity": ("GET", None),
+    # What happened (owner 2026-12-02): the board-wide activity feed; owners 404.
+    "board_activity": ("GET", None),
     "system_status": ("GET", None),
     # D141: the release notes review before an install (sysadmins; 403 for
     # everyone else, as System status).

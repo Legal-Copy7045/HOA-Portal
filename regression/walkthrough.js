@@ -18,7 +18,9 @@
 //   - on a phone, buttons and links outside running text are at least 40x40 px;
 //   - no duplicate labels in one role's menu (sidebar and hub tiles);
 //   - every page a role can reach opens (HTTP 200) instead of only redirecting;
-//   - no console or Content-Security-Policy errors.
+//   - no console or Content-Security-Policy errors;
+//   - first-time homeowner (owner role, desktop and phone): the home page's five tasks
+//     are each reachable in at most 2 clicks and land on a page with an obvious next step.
 // With WALK_EFFORT_SPEC (regression/effort.yaml as JSON) it also runs the board effort
 // pass (regression/effort.js, D133) after the crawl: a normal month of board tasks by
 // clicking, with clicks, page loads and seconds counted per task against a target.
@@ -348,6 +350,69 @@ async function visit(view, role, width, p) {
 // pill itself and records the Homeowner Mode menu and its pages in <role>-homeowner/,
 // then switches back. Roles without the switch (owners, committee members) are skipped,
 // and checked to have none.
+// The first-time homeowner check (owner, 2026-12-02, plain-language dashboards): on a
+// desktop and a phone, each of the owner home's five tasks (core.dashboard_zones.owner_tasks:
+// balance, arc, decisions, contact, help) is on the home page, its page opens in at most
+// 2 clicks or taps from there, and that page shows an obvious next step: a primary button,
+// a submit button or a form field the person can use, in sight without opening anything.
+const FIRST_TIME_TASKS = ['balance', 'arc', 'decisions', 'contact', 'help'];
+const MAX_TASK_CLICKS = 2;
+
+async function nextStepOnPage(page) {
+  return page.evaluate(() => {
+    const main = document.querySelector('#main') || document.body;
+    const seen = (el) => {
+      const r = el.getBoundingClientRect();
+      const st = getComputedStyle(el);
+      return r.width > 0 && r.height > 0 && st.visibility !== 'hidden' && st.display !== 'none' && !el.closest('details:not([open])');
+    };
+    const sel = 'a.btn:not(.secondary):not(.link), button.btn:not(.secondary):not(.link), button[type="submit"]:not(.link), '
+      + 'form input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]), form textarea, form select';
+    // A filter or search box (a GET form) is not a next step.
+    const found = [...main.querySelectorAll(sel)].filter(seen)
+      .filter((el) => !el.closest('form') || (el.closest('form').getAttribute('method') || 'get').toLowerCase() === 'post' || el.matches('a.btn'));
+    return found.slice(0, 3).map((el) => (el.textContent || el.getAttribute('name') || el.tagName).replace(/\s+/g, ' ').trim().slice(0, 40));
+  });
+}
+
+async function firstTimeOwner(views, role, add) {
+  for (const width of Object.keys(WIDTHS)) {
+    const { page } = views[width];
+    const label = `${role} ${width}: first-time homeowner`;
+    await page.goto(base + '/', { waitUntil: 'load' });
+    const present = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="owner-task-"]')]
+      .map((a) => a.getAttribute('data-testid').replace('owner-task-', '')));
+    add(`${label}: the home page has the five tasks`, FIRST_TIME_TASKS.every((t) => present.includes(t)),
+      `found: ${present.join(', ') || '(none)'}`);
+    for (const task of FIRST_TIME_TASKS) {
+      await page.goto(base + '/', { waitUntil: 'load' });
+      const link = page.locator(`[data-testid="owner-task-${task}"]`).first();
+      const there = (await link.count()) > 0 && (await link.isVisible());
+      add(`${label} task "${task}" is on the home page`, there, there ? '' : 'no visible button on the home page');
+      if (!there) continue;
+      let clicks = 0;
+      await link.click();
+      clicks += 1;
+      await page.waitForLoadState('load');
+      let steps = await nextStepOnPage(page);
+      // One more tap is allowed (2 in all): a page whose form sits behind one disclosure.
+      if (!steps.length) {
+        const opener = page.locator('#main summary:visible, #main [data-opens]:visible').first();
+        if ((await opener.count()) > 0) {
+          await opener.click();
+          clicks += 1;
+          steps = await nextStepOnPage(page);
+        }
+      }
+      const status = await page.evaluate(() => document.title);
+      add(`${label} task "${task}" is reached in at most ${MAX_TASK_CLICKS} clicks`, clicks <= MAX_TASK_CLICKS && !/not found|forbidden/i.test(status),
+        `${clicks} click(s) to ${new URL(page.url()).pathname} ("${status}")`);
+      add(`${label} task "${task}" landing page has an obvious next step`, steps.length > 0,
+        steps.length ? `next: ${steps.join(' | ')}` : `nothing to do on ${new URL(page.url()).pathname}`);
+    }
+  }
+}
+
 async function modePass(views, role, add, inv) {
   for (const width of Object.keys(WIDTHS)) {
     const { page } = views[width];
@@ -568,6 +633,9 @@ async function walkRole(browser, role) {
     for (const rec of inv[width].pages) delete rec.hrefs;
   }
   try { await modePass(views, role, add, inv); } catch (e) { add(`${role}: the mode pass ran`, false, String(e).slice(0, 300)); }
+  if (role === 'owner') {
+    try { await firstTimeOwner(views, role, add); } catch (e) { add(`${role}: the first-time homeowner pass ran`, false, String(e).slice(0, 300)); }
+  }
   for (const v of Object.values(views)) await v.ctx.close();
   console.log(`${role}: ${count} page types, ${results.filter((r) => r.status === 'fail').length} failing checks`);
   return { role, inv, results };

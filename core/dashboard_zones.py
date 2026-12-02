@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from django.urls import reverse
 from django.utils import timezone
 
-from core import policy
+from core import item_guide, policy
 from core.dates import short_date
 
 WEEK_LIMIT = 5  # "the N things" in This week
@@ -34,59 +34,12 @@ SOON_DAYS = 7  # "due soon" in This week
 HORIZON_DAYS = 30  # Coming up
 VISIT_GAP = datetime.timedelta(minutes=30)  # a longer gap starts a new visit
 
-# Simple per-kind estimates, in minutes (by My items group). A decision that
-# "Decisions waiting for you" records in one go takes about two.
-MINUTES = {
-    "Resolutions and policies": 10,
-    "Board agenda": 10,
-    "Invoices": 4,
-    "Second approvals": 3,
-    "Owner requests": 8,
-    "Architectural review": 15,
-    "Violations": 10,
-    "Collections": 10,
-    "Work orders": 6,
-    "Vendors": 5,
-    "Renewals": 5,
-    "Records requests": 15,
-    "Records retention": 5,
-    "Recurring deadlines": 10,
-    "Tasks": 10,
-    "People": 5,
-    "Paper mail": 5,
-    "Signatures": 3,
-    "Incidents": 15,
-    "Keys and connections": 5,
-    "Security": 5,
-    "Setup": 10,
-    "Voting": 3,
-    "Common area bookings": 3,
-    "Homes and owners": 5,
-    "Finance overview": 10,
-}
-DEFAULT_MINUTES = 5
+# Per-kind estimates and why lines live in one registry (core/item_guide.py,
+# owner 2026-12-02); these names stay for the pages that read them.
+MINUTES = {area: g.minutes for area, g in item_guide.AREAS.items()}
+DEFAULT_MINUTES = item_guide.DEFAULT.minutes
 DECISION_MINUTES = 2
-
-# Why it matters, one line, by group (the item's own detail is the fallback).
-WHY = {
-    "Owner requests": "An owner is waiting for an answer.",
-    "Second approvals": "Another board member's action is on hold until you approve or decline.",
-    "Invoices": "A vendor invoice waits for approval before it can be paid.",
-    "Architectural review": "A neighbor is waiting on a decision about their plans.",
-    "Records requests": "The Act sets a deadline for answering an owner's records request.",
-    "Recurring deadlines": "A deadline the association must meet.",
-    "Board agenda": "The board's agenda cannot move on until this is settled.",
-    "Resolutions and policies": "A resolution waits for the board's vote.",
-    "Violations": "A notice or hearing step is waiting on the board.",
-    "Collections": "An owner's overdue account needs the next step.",
-    "Vendors": "A vendor cannot be paid or used until this is done.",
-    "Renewals": "A contract, license or policy is coming up for renewal.",
-    "Paper mail": "An official notice must still reach an owner by mail.",
-    "Signatures": "A document waits for your signature.",
-    "Voting": "A vote is open and your ballot is not in yet.",
-    "Setup": "Something in the association's setup needs a decision.",
-    "Incidents": "An incident is open.",
-}
+WHY = {area: item_guide.why_you_text(g) for area, g in item_guide.AREAS.items()}
 # Groups where others are waiting on the board: ahead of items with no one waiting.
 BLOCKING = frozenset(
     {
@@ -132,6 +85,10 @@ class WeekRow:
     # How many My items this row stands for: 1, or every open vote,
     # election and survey in the grouped "Votes and surveys" row (D-MENUS).
     stands_for: int = 1
+    # Plain-language dashboards (owner, 2026-12-02): "About 2 minutes" and
+    # the Why you line, from the one registry (core/item_guide.py).
+    minutes_words: str = ""
+    why_you: str = ""
 
 
 @dataclass
@@ -166,9 +123,8 @@ def minutes_text(minutes: int) -> str:
 
 
 def estimate(item) -> int:
-    if item.decision:
-        return DECISION_MINUTES
-    return MINUTES.get(item.area, DEFAULT_MINUTES)
+    """Minutes, from the one registry (core/item_guide.py)."""
+    return item_guide.for_item(item).minutes
 
 
 def urgency(item, today: datetime.date) -> tuple:
@@ -239,7 +195,7 @@ def this_week(
         step = urgency(item, today)[0]
         row = WeekRow(
             item=item,
-            why=WHY.get(item.area) or item.detail,
+            why=item_guide.why_you(item),
             when=due_text(item, today),
             minutes=estimate(item),
             tone="danger" if step == 0 else "warning" if step == 1 else "info",
@@ -331,16 +287,14 @@ def since_lines(user, since: datetime.datetime | None) -> list[dict]:
     def add(text, url_name):
         lines.append({"text": text, "url": reverse(url_name)})
 
-    if policy.can(user, "finance.view"):
-        from django.db.models import Count, Sum
+    # The same querysets as What happened (core.activity), so they never disagree.
+    from django.db.models import Count, Sum
 
-        from ledger.models import EntryKind, LedgerEntry
+    from core import activity
 
-        paid = (
-            LedgerEntry.objects.for_user(user)
-            .filter(kind=EntryKind.PAYMENT, created_at__gt=since, reverses__isnull=True)
-            .aggregate(n=Count("pk"), total=Sum("amount_cents"))
-        )
+    paid_qs = activity.payments(user, since)
+    if paid_qs is not None:
+        paid = paid_qs.aggregate(n=Count("pk"), total=Sum("amount_cents"))
         if paid["n"]:
             # Payments are stored as credits (negative); show the money in.
             add(
@@ -348,18 +302,12 @@ def since_lines(user, since: datetime.datetime | None) -> list[dict]:
                 f"{format_cents(abs(paid['total'] or 0))} in all",
                 "ledger_home",
             )
-    if policy.can(user, "request.manage"):
-        from operations.models import OwnerRequest
-
-        n = OwnerRequest.objects.for_user(user).filter(created_at__gt=since).count()
-        if n:
-            add(f"{_plural(n, 'new owner request', 'new owner requests')}", "requests")
-    if policy.can(user, "arc.view_all"):
-        from arc.models import ArcRequest
-
-        n = ArcRequest.objects.for_user(user).filter(submitted_at__gt=since).count()
-        if n:
-            add(f"{_plural(n, 'new ARC submission', 'new ARC submissions')}", "arc_list")
+    qs = activity.new_requests(user, since)
+    if qs is not None and (n := qs.count()):
+        add(f"{_plural(n, 'new owner request', 'new owner requests')}", "requests")
+    qs = activity.arc_submissions(user, since)
+    if qs is not None and (n := qs.count()):
+        add(f"{_plural(n, 'new ARC submission', 'new ARC submissions')}", "arc_list")
     if policy.can(user, "vote.view"):
         from governance.models import Vote, VoteKind, VoteStatus
         from governance.services import results
@@ -372,17 +320,11 @@ def since_lines(user, since: datetime.datetime | None) -> list[dict]:
             passed += bool(outcome and outcome["meets_threshold"])
         if passed:
             add(f"{_plural(passed, 'vote', 'votes')} passed", "voting")
-    imports = 0
-    if policy.can(user, "ownership.manage"):
-        from community.models import RegisterImport
-
-        imports += RegisterImport.objects.filter(imported_at__gt=since).count()
-    if policy.can(user, "bank_feed.import"):
-        from ledger.bankfeeds.models import ImportStatus, StatementImport
-
-        imports += StatementImport.objects.filter(
-            status=ImportStatus.COMMITTED, committed_at__gt=since
-        ).count()
+    imports = sum(
+        qs.count()
+        for qs in (activity.register_imports(user, since), activity.bank_imports(user, since))
+        if qs is not None
+    )
     if imports:
         add(f"{_plural(imports, 'import', 'imports')} done", "ledger_home")
     return lines
@@ -869,3 +811,396 @@ def need_counts(request, items) -> dict[str, dict[str, int]]:
         "board": {"n": board["n"], "overdue": board["overdue"]},
         "all": {"n": home["n"] + board["n"], "overdue": home["overdue"] + board["overdue"]},
     }
+
+
+# --- Plain-language dashboards (owner, 2026-12-02) ---------------------------------
+#
+# Board Mode: "Welcome back, <first name>" with when the person last signed
+# in, three tiles (Need you, Waiting on someone else, New since <date>), the
+# Needs you cards (what, why you, about how long, one button) and, beside
+# them, what waits on another role and what is new. Homeowner Mode: the
+# balance in plain words with Pay now, at most one "thing for you" and five
+# large task buttons.
+
+
+def previous_sign_in(user) -> datetime.datetime | None:
+    """When this login signed in before the current sign-in: the second
+    newest of its own ``auth.login`` audit events (times only; the audit
+    log records every sign-in, D7). None the first time, and in a preview."""
+    from audit.models import AuditEvent
+    from core import preview
+
+    if preview.current_for(user) is not None or not getattr(user, "pk", None):
+        return None
+    times = list(
+        AuditEvent.objects.filter(actor_id=user.pk, action="auth.login")
+        .order_by("-occurred_at", "-id")
+        .values_list("occurred_at", flat=True)[:2]
+    )
+    return times[1] if len(times) > 1 else None
+
+
+def signin_line(previous: datetime.datetime | None, now: datetime.datetime | None = None) -> str:
+    """ "You last signed in 16 days ago, on November 16. Here is what needs
+    you and what changed."; shorter when it was today or yesterday."""
+    if previous is None:
+        return "Here is what needs you and what is waiting on others."
+    now = now or timezone.now()
+    today = timezone.localtime(now).date()
+    day = timezone.localtime(previous).date()
+    days = (today - day).days
+    if days <= 0:
+        return "You last signed in earlier today."
+    if days == 1:
+        return "You last signed in yesterday. Here is what needs you and what changed."
+    on = f"{day:%B} {day.day}" + (f", {day.year}" if day.year != today.year else "")
+    return f"You last signed in {days} days ago, on {on}. Here is what needs you and what changed."
+
+
+def since_words(at: datetime.datetime | None) -> str:
+    """ "November 16" for the New since tile and heading."""
+    if at is None:
+        return ""
+    day = timezone.localtime(at).date()
+    return f"{day:%B} {day.day}"
+
+
+LONG_MINUTES = 120  # "about 2 hours": above it the tile says where to start
+
+
+@dataclass
+class Needs:
+    """The Needs you part: the cards shown (most urgent first), how many
+    wait in all (My items' own count) and about how long they all take."""
+
+    rows: list[WeekRow] = field(default_factory=list)
+    total: int = 0
+    minutes: int = 0
+    minutes_text: str = ""
+    overdue: int = 0
+    # Over about two hours a total helps nobody (owner review, 2026-12-02):
+    # "Start with the N overdue", else "Start with the top 5".
+    start_text: str = ""
+
+
+def needs_you(week: Week, items, side: str | None) -> Needs:
+    """From This week's rows (already My items, scoped and permission-checked:
+    an item is listed only for someone who may act on it, and recused
+    matters are never there, D65): each card's estimate and why line from
+    the one registry, and the total minutes of everything waiting."""
+    mine = [i for i in items if side is None or i.side == side]
+    minutes = sum(estimate(i) for i in mine)
+    overdue = sum(1 for i in mine if i.overdue)
+    top = min(WEEK_LIMIT, len(mine))
+    for r in week.rows:
+        r.minutes_words = item_guide.minutes_words(r.minutes)
+        r.why_you = item_guide.why_you(r.item)
+    return Needs(
+        rows=week.rows,
+        total=week.total,
+        minutes=minutes,
+        minutes_text=(minutes_text(minutes).capitalize() + " in all") if mine else "",
+        overdue=overdue,
+        start_text=(
+            (f"Start with the {overdue} overdue" if overdue else f"Start with the top {top}")
+            if minutes >= LONG_MINUTES
+            else ""
+        ),
+    )
+
+
+# Who holds a matter the board tracks (a role, never a person's name).
+ROLE_TREASURER = "Treasurer"
+ROLE_ARC = "Architectural Review Committee"
+ROLE_BUDGET = "Treasurer and manager"
+ROLE_OWNER = "A homeowner"
+ROLE_VENDOR = "A vendor"
+WAITING_LIMIT = 5
+
+
+def _day_of(at) -> datetime.date:
+    return timezone.localtime(at).date() if isinstance(at, datetime.datetime) else at
+
+
+def waiting_on_others(user, items, *, today: datetime.date | None = None) -> list[dict]:
+    """Open matters the board tracks that sit with another role: the books'
+    close (treasurer), ARC reviews (the committee, "Day N of M"), a budget
+    being drafted, owner requests waiting on the owner's reply and vendors
+    asked for their papers. Each only for someone who may open its page
+    (the same permission and scoped manager), never one already in this
+    person's own Needs you, and in role words with counts: no names."""
+    from django.db.models import Count, Min
+
+    from core import features
+
+    today = today or timezone.localdate()
+    mine = {i.url.split("?", 1)[0] for i in items}
+    out: list[dict] = []
+
+    if policy.can(user, "books.view") and features.enabled("books"):
+        from ledger.books import close
+
+        for run_ in close.open_runs()[:2]:
+            url = f"{reverse('books_close')}?period={run_.period}"
+            if any(i.url == url for i in items):
+                continue
+            n = run_.blocking
+            out.append(
+                {
+                    "role": ROLE_TREASURER,
+                    "text": f"is closing the {close.run_label(run_)} books",
+                    "detail": f"{n} exception{'s' if n != 1 else ''} left to resolve",
+                    "url": url,
+                }
+            )
+
+    if policy.can(user, "arc.view_all"):
+        from arc.models import ArcRequest
+
+        reviews = list(
+            ArcRequest.objects.for_user(user)
+            .filter(state="in_review")
+            .exclude(review_due_on__isnull=True)
+            .order_by("review_due_on")
+            .values_list("pk", "submitted_at", "review_due_on")[:50]
+        )
+        reviews = [r for r in reviews if reverse("arc_detail", args=[r[0]]) not in mine]
+        if reviews:
+            _pk, submitted, due = reviews[0]
+            start = _day_of(submitted) if submitted else today
+            total = max(1, (due - start).days)
+            day = max(1, (today - start).days + 1)
+            clock = f"day {day} of {total}; " + ("past due" if today > due else "on time")
+            many = len(reviews) != 1
+            out.append(
+                {
+                    "role": ROLE_ARC,
+                    "text": f"is reviewing {len(reviews)} request{'s' if many else ''}",
+                    "detail": ("The soonest: " + clock) if many else clock.capitalize(),
+                    "url": reverse("arc_list"),
+                }
+            )
+
+    if policy.can(user, "finance.view"):
+        from ledger.models import Budget, BudgetStatus
+
+        draft = Budget.objects.filter(status=BudgetStatus.DRAFT, fiscal_year__gte=today.year)
+        draft = draft.order_by("fiscal_year").first()
+        if draft is not None:
+            out.append(
+                {
+                    "role": ROLE_BUDGET,
+                    "text": f"are drafting the {draft.fiscal_year} budget",
+                    "detail": "Not adopted yet",
+                    "url": reverse("budget_detail", args=[draft.pk]),
+                }
+            )
+
+    if policy.can(user, "request.manage"):
+        from operations.models import OwnerRequest, RequestState
+
+        found = (
+            OwnerRequest.objects.for_user(user)
+            .filter(state=RequestState.WAITING)
+            .aggregate(n=Count("pk"), at=Min("state_changed_at"))
+        )
+        n, oldest = found["n"], found["at"]
+        if n:
+            out.append(
+                {
+                    "role": ROLE_OWNER if n == 1 else "Homeowners",
+                    "text": (
+                        "has not yet replied to a question from the board"
+                        if n == 1
+                        else f"have not yet replied to {n} questions from the board"
+                    ),
+                    "detail": f"Asked {short_date(_day_of(oldest), today)}" if oldest else "",
+                    "url": reverse("requests"),
+                }
+            )
+
+    if policy.can(user, "vendor.onboarding_review") and features.enabled("vendor_onboarding"):
+        from operations.onboarding_models import OnboardingRound, RoundStatus
+
+        found = OnboardingRound.objects.filter(
+            status__in=[RoundStatus.DRAFT, RoundStatus.RETURNED]
+        ).aggregate(n=Count("pk"), at=Min("status_changed_at"))
+        n, oldest = found["n"], found["at"]
+        if n:
+            out.append(
+                {
+                    "role": ROLE_VENDOR if n == 1 else "Vendors",
+                    "text": (
+                        "has not yet sent their onboarding papers"
+                        if n == 1
+                        else f"have not yet sent their onboarding papers ({n})"
+                    ),
+                    "detail": f"Asked {short_date(_day_of(oldest), today)}" if oldest else "",
+                    "url": reverse("vendors"),
+                }
+            )
+    return out[:WAITING_LIMIT]
+
+
+def _long_date(day: datetime.date, today: datetime.date) -> str:
+    """ "January 1", with the year when it is not this year's."""
+    return f"{day:%B} {day.day}" + (f", {day.year}" if day.year != today.year else "")
+
+
+def owner_balances(user, homes, items, *, today: datetime.date | None = None) -> list[dict]:
+    """The homeowner's balance in plain words, first on the page, always as
+    an amount (owner, 2026-12-02: never "paid up"): "$0.00: nothing due.",
+    "$40.00 credit" or "You owe $X. It was due <date>.", then "Your next
+    payment is $185.00 on January 1.". Pay now only for someone who may pay
+    online (never a view-only contact) and only while online payments are on.
+    ``homes`` are ``your_homes`` (scoped)."""
+    from core.money import format_cents
+
+    today = today or timezone.localdate()
+    owe = [i for i in items if i.kind == "owe"]
+    out = []
+    for h in homes:
+        lot, balance = h["lot"], h["balance"]
+        due = next((i for i in owe if lot.label in i.title), None)
+        nxt = h.get("next")
+        line = ""
+        if balance > 0:
+            headline = f"You owe {format_cents(balance)}."
+            when = due.due if due and due.due else None
+            if when and when < today:
+                line = f"It was due {_long_date(when, today)}."
+            elif when:
+                line = f"It is due {_long_date(when, today)}."
+            tone, url = "warning", h.get("pay_now")
+        else:
+            headline = (
+                f"{format_cents(-balance)} credit"
+                if balance < 0
+                else f"{format_cents(0)}: nothing due."
+            )
+            tone, url = "success", h.get("pay_ahead")
+        if nxt is not None:
+            line += (" " if line else "") + (
+                f"Your next payment is {format_cents(nxt.amount_cents)}"
+                f" on {_long_date(nxt.due_on, today)}."
+            )
+        out.append(
+            {
+                "lot": lot,
+                "headline": headline,
+                "line": line,
+                "tone": tone,
+                "pay_url": url or "",
+                "pay_label": "Pay now",
+                "account_url": reverse("my_account"),
+            }
+        )
+    return out
+
+
+def owner_banner(steps: Week, *, today: datetime.date | None = None) -> dict | None:
+    """At most one "thing for you": the most urgent of the person's own
+    items other than the balance (which has its own card), with about how
+    long it takes and its one button."""
+    today = today or timezone.localdate()
+    rows = [r for r in list(steps.rows) + list(steps.more) if r.item.kind != "owe"]
+    if not rows:
+        return None
+    r = rows[0]
+    item = r.item
+    voting = item.area == "Voting" or item.kind in (BALLOT, BALLOT_GROUP)
+    when = ""
+    if item.due:
+        if item.due < today:
+            when = f"It was due {_long_date(item.due, today)}."
+        else:
+            word = "Voting closes" if voting else "Due"
+            when = f"{word} {item.due:%A}, {_long_date(item.due, today)}."
+    minutes = item_guide.minutes_words(estimate(item))
+    label = {"Vote": "Vote now", "Pay": "Pay now"}.get(r.label, r.label)
+    return {
+        "title": r.title,
+        "when": when,
+        "takes": f"It takes {minutes[0].lower()}{minutes[1:]}.",
+        "minutes": minutes,
+        "label": label,
+        "url": r.url,
+        "more": len(rows) - 1 + (steps.total - steps.shown if steps.total > steps.shown else 0),
+    }
+
+
+def owner_tasks(user, *, request=None) -> list[dict]:
+    """The five large buttons of the homeowner home (owner, 2026-12-02), each
+    to the existing page that does it, only where the person's role may open
+    it and its feature is on (core.features)."""
+    from core import features
+
+    def on(url_name: str) -> bool:
+        return features.url_name_enabled(url_name, request)
+
+    tasks: list[dict] = []
+    if policy.can(user, "ledger.view_own") and on("my_account"):
+        pays = policy.can(user, "payments.pay") and features.enabled("online_payments", request)
+        tasks.append(
+            {
+                "key": "balance",
+                "title": "See my balance and pay" if pays else "See my balance",
+                "sub": "What you owe, what you paid, and pay online"
+                if pays
+                else "What you owe and what you paid",
+                "sub_short": "What you owe and what you paid",
+                "url": reverse("my_account"),
+                "icon": "wallet",
+            }
+        )
+    if policy.can(user, "arc.submit") and on("arc_list"):
+        tasks.append(
+            {
+                "key": "arc",
+                "title": "Ask to change my home (ARC)",
+                "sub": "A fence, shed, paint color, tree or other outside change, reviewed by"
+                " the Architectural Review Committee",
+                "sub_short": "Fence, shed, paint, trees",
+                "url": reverse("arc_list") + "?mine=1&new=1#new-request",
+                "icon": "home",
+            }
+        )
+    if policy.can(user, "resolution.view") and on("resolutions"):
+        tasks.append(
+            {
+                "key": "decisions",
+                "title": "Read board decisions",
+                "sub": "Resolutions the board has passed and the policies in force",
+                "sub_short": "Resolutions and policies",
+                "url": reverse("resolutions"),
+                "icon": "file",
+            }
+        )
+    tasks.append(
+        {
+            "key": "contact",
+            "title": "Update my phone and email",
+            "sub": "How the association reaches you",
+            "sub_short": "How we reach you",
+            "url": reverse("my_profile") + "#reach",
+            "icon": "user",
+        }
+    )
+    if on("help"):
+        help_url, help_sub = reverse("help"), "Short answers, or ask the board"
+    else:
+        # Help pages off (feature owner_help): Ask the board stays on.
+        help_url, help_sub = reverse("ask_board"), "Ask the board a question"
+    if policy.can(user, "request.submit") or on("help"):
+        tasks.append(
+            {
+                "key": "help",
+                "title": "Get help",
+                "sub": help_sub,
+                "sub_short": "Answers, or ask a person" if on("help") else "Ask the board",
+                "url": help_url,
+                "icon": "help",
+                "wide": True,
+            }
+        )
+    return tasks

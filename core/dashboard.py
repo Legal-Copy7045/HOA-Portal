@@ -425,9 +425,20 @@ def _zones(data, user, roles, items, request) -> None:
         )
         # The visit is remembered when the page itself is drawn, not for tests
         # or code that only builds the data.
-        since = zones.touch_visit(user) if request is not None else None
+        anchor = zones.touch_visit(user) if request is not None else None
+        # Plain-language dashboards (owner, 2026-12-02): "New since <the
+        # previous sign-in>", else since the end of the previous visit.
+        previous = zones.previous_sign_in(user) if request is not None else None
+        since = previous or anchor
         data["since"] = zones.since_lines(user, since)
         data["since_at"] = since
+        data["since_words"] = zones.since_words(since)
+        data["signin"] = {"previous": previous, "line": zones.signin_line(previous)}
+        data["needs"] = zones.needs_you(data["week"], items, side)
+        data["waiting"] = zones.waiting_on_others(user, items)
+        from core import activity
+
+        data["activity_url"] = reverse("board_activity") if activity.may_open(user) else ""
         data["ahead"] = zones.week_ahead(user, items)
         data["glance"] = zones.money_glance(user)
     if roles.groups & policy.ACCOUNT_VIEWERS or roles.groups & policy.RESIDENTS:
@@ -447,6 +458,11 @@ def _zones(data, user, roles, items, request) -> None:
             "letter": data.get("letter"),
             "address": ", ".join(h["lot"].label for h in homes),
         }
+        # The homeowner home (owner, 2026-12-02): the balance first in plain
+        # words, at most one thing for you, five large task buttons.
+        data["home"]["balances"] = zones.owner_balances(user, homes, items)
+        data["home"]["banner"] = zones.owner_banner(data["home"]["steps"])
+        data["home"]["tasks"] = zones.owner_tasks(user, request=request)
         _first_steps(data["home"]["steps"])
 
 

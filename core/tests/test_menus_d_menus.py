@@ -400,7 +400,7 @@ def test_what_you_need_to_do_groups_ballots_and_shows_three(client, monkeypatch)
     assert re.search(
         r'data-testid="what-you-need-count"><span class="sr-only">Waiting: </span>6<', card
     )
-    assert "6 things to do" in html
+    assert "(6 to do)" in html  # plain-language home (D-PLAIN): the More fold's count
     # An owner has no My items: the rest unfolds in place, so every counted
     # item is listed.
     assert 'data-testid="home-steps-all">See all 6</summary>' in card

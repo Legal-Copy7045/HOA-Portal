@@ -51,6 +51,10 @@ pytestmark = pytest.mark.django_db
 # person's own board nominations waiting for an answer, the homeowner's
 # dismissed reminders; board pages also the former owners still owing
 # (ledger.former_owners) and the mailing service's name for returned letters.
+# D-PLAIN (owner 2026-12-02, measured 213 -> 218 on the board's dashboard): the
+# previous sign-in (one read of the login's own sign-in events) and Waiting on
+# someone else (the books' open close runs, ARC reviews, a draft budget, owners'
+# replies and vendors' papers: one aggregate each, never per row).
 BUDGETS = {
     ("owner", "home"): 72,  # 0.56.0: 62, 0.57.0: 66 (D162)
     ("owner", "my_items"): 54,  # 0.55.0: 50, 0.56.0: 47
@@ -67,7 +71,7 @@ BUDGETS = {
     # history months and one read of the books), Latest news on the hub
     # (one read for every card) and the setup row: measured 199 -> 210 board,
     # 100 -> 110 manager, owner 68 unchanged.
-    ("board", "home"): 213,  # see history note above BUDGETS
+    ("board", "home"): 218,  # see history note above BUDGETS; D-PLAIN +5
     ("board", "my_items"): 164,  # see history note above BUDGETS
     ("board", "my_account"): 190,  # see history note above BUDGETS
     # 0.60.0 (owner 2026-12-02): How the year is going reads the same source as

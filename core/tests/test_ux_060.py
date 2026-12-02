@@ -72,7 +72,7 @@ def test_the_getting_started_step_is_a_row_with_its_count(client, monkeypatch):
     assert "Continue" in card and 'data-testid="checklist-links"' in card
     # The separate Finish setting up card is not drawn beside it.
     assert 'id="getting-started"' not in html
-    assert "1 thing to do" in html
+    assert "(1 to do)" in html  # plain-language home (D-PLAIN): the More fold's count
 
 
 def test_never_all_caught_up_beside_a_count():
@@ -339,10 +339,12 @@ def test_money_at_a_glance_cards_are_siblings(client):
     assert html.count('data-testid="glance-source"') == 1
 
 
-def test_since_your_last_visit_sits_beside_this_week():
+def test_since_your_last_visit_sits_beside_needs_you():
+    # Plain-language dashboards (D-PLAIN, owner 2026-12-02): New since sits in
+    # the column beside Needs you, under Waiting on someone else.
     hub = Path("templates/partials/dash_hub_board.html").read_text()
-    grid = hub.split('<div class="hub-grid">', 1)[1].split("\n</div>", 1)[0]
-    assert 'data-testid="this-week"' in grid and 'data-testid="since-last-visit"' in grid
+    aside = hub.split('<div class="plain-aside">', 1)[1].split("\n</div>\n</div>", 1)[0]
+    assert 'data-testid="waiting-on-others"' in aside and 'data-testid="since-last-visit"' in aside
 
 
 def test_the_manager_sees_the_same_hub(client):
