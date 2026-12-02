@@ -1294,7 +1294,9 @@ def move_memberships_for_merge(
     committee. ``only_ids``: just these memberships (an undo). Returns
     (old id, new id or None). The caller audits; never edits a row in place
     beyond ending it."""
-    require(actor, "person.merge")
+    # Called inside a merge community.merges already authorized (first or
+    # second approval); the board matrix narrows only the first (D170).
+    require(actor, "person.merge", second=True)
     moved: list[tuple[int, int | None]] = []
     with system_access("merge: committee memberships"):
         rows = CommitteeMembership.objects.filter(person_id=from_person_id, end_date__isnull=True)

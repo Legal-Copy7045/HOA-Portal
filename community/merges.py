@@ -824,7 +824,7 @@ def undo_refusal(merge: PersonMerge) -> str:
 
 def merge_now(dup: Person, keeper: Person, *, actor, request=None) -> PersonMerge:
     """One board member merges a duplicate that has no sign-in and no history."""
-    require(actor, PERMISSION, request=request)
+    require(actor, PERMISSION, second=False, request=request)
     _refuse_party(actor, request, dup, keeper)
     words = structural_refusal(dup, keeper)
     if words:
@@ -847,7 +847,7 @@ def propose(
 ) -> PersonMergeProposal:
     """One board member proposes a merge (or the undo of ``merge``) for a
     second board member."""
-    require(actor, PERMISSION, request=request)
+    require(actor, PERMISSION, second=False, request=request)
     _refuse_party(actor, request, dup, keeper)
     if action == MergeAction.MERGE:
         words = structural_refusal(dup, keeper)
@@ -894,7 +894,7 @@ def start(dup: Person, keeper: Person, *, actor, request=None):
 def start_undo(merge: PersonMerge, *, actor, request=None):
     """Undo a merge by the same rule as the merge: at once for a merge made
     at once, otherwise proposed for a second board member."""
-    require(actor, PERMISSION, request=request)
+    require(actor, PERMISSION, second=False, request=request)
     with system_access("undo: people"):
         dup, keeper = _get(merge.duplicate_id), _get(merge.keeper_id)
     if merge.needs_second:
