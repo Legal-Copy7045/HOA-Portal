@@ -57,7 +57,7 @@ AREAS: dict[str, Guide] = {
     "Recurring deadlines": Guide(10, "a deadline the association must meet is coming up."),
     "Tasks": Guide(10, "it is assigned to you."),
     "People": Guide(5, "someone's access waits for a board member to finish it."),
-    "Paper mail": Guide(5, "an official notice must still reach an owner by post."),
+    "Paper mail": Guide(5, "an official notice must still reach an owner by mail."),
     "Signatures": Guide(3, "a document waits for your signature to become the official record."),
     "Review moderation": Guide(4, "a vendor review waits for the board before owners can see it."),
     "Incidents": Guide(15, "an incident with the portal is still open."),

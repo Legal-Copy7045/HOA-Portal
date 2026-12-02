@@ -6,6 +6,38 @@ people notice raises MINOR, fixes only raise PATCH, and 1.0.0 is the go-live
 with real owners (decision D37). Every merge to `main` bumps the version and
 adds an entry here.
 
+## 0.64.0 — 2026-12-02
+
+Action needed: none. Board members see the new "Welcome back" dashboard; owners see the new home
+page. Each person can turn finance word explanations off at the bottom of a finance page.
+
+New
+- Board dashboard for people who sign in now and then: "Welcome back" with when you last signed
+  in, three tiles (Need you, Waiting on someone else, New since your last visit), and a card for
+  each thing that needs you with a deadline, about how long it takes, what it is, why it needs you
+  and one button straight to it. The time total shows only when it is under about two hours;
+  otherwise it says where to start.
+- What happened: a board-wide activity page (money, requests, ARC, violations, governance,
+  documents, people) since your last sign-in, last 30 days or all; each person sees only what they
+  may open. Linked from the dashboard.
+- Homeowner home: the balance first as an amount ("$0.00: nothing due", a credit, or what is owed
+  and when), at most one thing for you with about how long it takes, five large buttons (See my
+  balance, Ask to change my home (ARC), Read board decisions, Update my phone and email, Get
+  help), then Coming up and Latest news. My account shows How to pay when online payments are off.
+- Finance words explained: dotted words on finance pages (and owners' balance pages) show a plain
+  definition on hover, tap or keyboard; every finance page starts with "What this page is for".
+  "Explain finance words" at the bottom turns them off for your login on every device.
+- Send statement: the board (or manager) sends one home its statement now, by email, by mail or as
+  each owner chose; mail goes through the print-and-mail service or waits in Paper mail. Each send
+  is recorded on the home's page. Never on one's own home.
+- Merge duplicate people: a duplicate with no login and no history merges at once; otherwise one
+  board member proposes and another approves; never one's own record; refused when both have a
+  login; history stays on record; a merge can be undone exactly.
+
+Changed
+- ARC: "Ask someone outside the community" is removed (owner); earlier outside acknowledgments
+  still show and print.
+
 ## 0.63.0 — 2026-12-02
 
 Action needed: none; it installs by itself (the server makes the new folder on the update, and

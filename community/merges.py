@@ -322,7 +322,7 @@ def _contact_rows(dup: Person, keeper: Person) -> list[tuple[str, str, str, bool
     keeper_mail = _mailing(kp)
     if dup_mail or keeper_mail:
         rows.append(
-            ("Mailing address for post", keeper_mail, dup_mail, bool(dup_mail and not keeper_mail))
+            ("Mailing address", keeper_mail, dup_mail, bool(dup_mail and not keeper_mail))
         )
     return rows
 
