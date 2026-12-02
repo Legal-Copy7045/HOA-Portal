@@ -64,6 +64,12 @@ services:
     networks: [default, edge]
   worker:
     environment: *production-env
+    # The server agent's public key as the agent wrote it on the host (0.63.0,
+    # review EXP-001): the worker seals the Ubuntu Pro token only when it
+    # matches the key published in the database, which web could change. A
+    # folder, so the agent's atomic rename is seen; read-only; worker only.
+    volumes:
+      - /var/lib/hoa-portal/agent-pub:/run/hoa-agent:ro
   migrate:
     environment: *production-env
   create-bucket:

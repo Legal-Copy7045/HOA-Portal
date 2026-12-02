@@ -27,6 +27,8 @@ NOT_PASSED = {
     # Built by compose from the HOA_* values; listed for use outside compose.
     "DATABASE_URL": "compose builds it from HOA_APP_DB_*",
     "DB_APP_ROLE": "compose sets it from HOA_APP_DB_USER",
+    # The settings default is the worker's mount (docker-compose.tunnel.yml).
+    "AGENT_PUBLIC_KEY_FILE": "the worker's read-only mount; settings default",
     # Its default differs per settings module (production: on); a blank
     # pass-through would switch it off.
     "SECURE_SSL_REDIRECT": "production default applies behind the tunnel",

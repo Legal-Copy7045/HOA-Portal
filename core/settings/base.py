@@ -526,6 +526,11 @@ CREDENTIALS_KEK = env("CREDENTIALS_KEK", default="")
 CREDENTIALS_WEB_KEK = env("CREDENTIALS_WEB_KEK", default="")
 CREDENTIALS_PUBLIC_KEY = env("CREDENTIALS_PUBLIC_KEY", default="")
 CREDENTIALS_KEK_ID = env("CREDENTIALS_KEK_ID", default="")
+# The server agent's public key as the agent itself wrote it on the host
+# (EXP-001 of the 0.61.0 review): a folder bind-mounted read-only into the
+# worker alone (docker-compose.tunnel.yml). The worker seals the Ubuntu Pro
+# token only when this file and the key published in the database agree.
+AGENT_PUBLIC_KEY_FILE = env("AGENT_PUBLIC_KEY_FILE", default="/run/hoa-agent/agent-key.pub")
 # Error reports (DEBUG pages, mailed reports) hide it too: Django's own
 # filter does not match "KEK" (review EXP-007, 0.44.0).
 DEFAULT_EXCEPTION_REPORTER_FILTER = "core.errors.PortalExceptionReporterFilter"

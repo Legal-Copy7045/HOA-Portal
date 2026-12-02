@@ -1,0 +1,11 @@
+# The worker seals the Ubuntu Pro token only to the agent's own key (0.61.0 review EXP-001, fixed in 0.63.0).
+# `match` runs over "<stage>:<check>".
+- feature: "The worker seals the saved Ubuntu Pro token only to the key the server's agent wrote on the host (read-only file, worker only) and only when the database holds the same key; a key swapped in the database gets nothing (Turn on Livepatch ends 'Not run', Re-apply host security goes ahead without the token), is audited without key material, put on the incident timeline and emailed to the sysadmins; a missing file is refused in words; the agent caught between its file and the database is read again"
+  since: "0.63.0"
+  match: ["^unit:core/tests/test_agent_key_pin.py::test_(a_key_swapped|reapply_host_security_goes_ahead|matching_file_and_database|a_missing_file|a_file_that_is_not_a_key|the_agent_mid_rotation|the_worker_seals_stored_secrets)"]
+- feature: "The web and worker database role cannot change the agent's public key or delete the status row; it still updates the other columns, and the agent's owner role keeps every right"
+  since: "0.63.0"
+  match: ["^unit:core/tests/test_agent_key_pin.py::test_web_role_cannot_write_the_agent_key"]
+- feature: "The agent writes its public key to its own folder atomically (beside it, renamed; 0644 in a 0755 folder), before the database, rewrites it after a rotation and leaves it alone when unchanged; the folder is made before the portal starts and mounted read-only into the worker only; shellcheck clean"
+  since: "0.63.0"
+  match: ["^unit:core/tests/test_agent_key_pin.py::test_(publish_writes|the_file_is_written_before|the_new_agent_functions|the_key_folder_is_mounted|server_scripts_make_the_folder)"]

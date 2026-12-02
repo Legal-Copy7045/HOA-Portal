@@ -380,9 +380,10 @@ def _end_sealing(task_id: int, summary: str) -> None:
 
 def seal_pro_token(task_id: int) -> bool:
     """The worker's side: seal the saved token for the agent into the task
-    and request it. Without a token (or the agent's key), Turn on Livepatch
-    fails with words; Re-apply host security goes ahead without it, as
-    before. Returns whether the task was requested."""
+    and request it. Without a token (or the agent's key, or when the key in
+    the database is not the one the agent wrote on the host: EXP-001), Turn
+    on Livepatch fails with words; Re-apply host security goes ahead without
+    it, as before. Returns whether the task was requested."""
     from core import agent_seal, credentials
 
     credentials.forget()  # the token as saved now
@@ -395,7 +396,9 @@ def seal_pro_token(task_id: int) -> bool:
         problem = "No Ubuntu Pro token is saved on Keys and connections now."
     else:
         try:
-            sealed = agent_seal.seal(token)
+            # Only to the key the agent wrote on the host (EXP-001), never
+            # to one web could have put in the database.
+            sealed = agent_seal.seal_pinned(token, purpose=task.kind)
         except agent_seal.SealError as exc:
             problem = str(exc)
     if not sealed and task.kind == Kind.LIVEPATCH_ON:

@@ -28,6 +28,10 @@ HOST_BACKUP_ROOT="${HOA_BACKUP_DIR:-/var/backups/hoa-portal}"
 # only; server_secrets.py keygen), and the root-only folder a task's opened
 # input and output live in while it runs (shredded afterwards).
 HOST_AGENT_KEY="${HOA_AGENT_KEY:-/var/lib/hoa-portal/agent-key.pem}"
+# Its public half, also written to a folder of its own that only the worker
+# sees (read-only, docker-compose.tunnel.yml): the worker seals the Ubuntu Pro
+# token only when that file agrees with the key in the database (EXP-001).
+HOST_AGENT_PUB_DIR="${HOA_AGENT_PUB_DIR:-$(dirname "$HOST_AGENT_KEY")/agent-pub}"
 HOST_TASK_WORK_ROOT="${HOA_TASK_WORK_ROOT:-/var/lib/hoa-portal/task-work}"
 HOST_PYTHON="${HOA_HOST_PYTHON:-python3}"
 HOST_BACKUP_KEY="${HOA_BACKUP_KEY:-/root/hoa-backup.key}"
@@ -291,6 +295,23 @@ SQL
   rm -f "$HOST_AGENT_KEY.rotate"
 }
 
+# write_agent_public_file <pem>: the public key into the worker's read-only
+# folder (root's, 0755; the file 0644), written beside it and renamed over it
+# so the worker never reads half a key; unchanged, it is left alone.
+write_agent_public_file() {
+  local file="$HOST_AGENT_PUB_DIR/agent-key.pub" tmp
+  mkdir -p "$HOST_AGENT_PUB_DIR" || return 0
+  chmod 755 "$HOST_AGENT_PUB_DIR" || return 0
+  if [ -f "$file" ] && [ ! -L "$file" ] && [ "$(cat "$file")" = "$1" ]; then
+    return 0
+  fi
+  tmp="$(mktemp "$HOST_AGENT_PUB_DIR/.agent-key.XXXXXX")" || return 0
+  if printf '%s\n' "$1" >"$tmp" && chmod 644 "$tmp" && mv -f "$tmp" "$file"; then
+    return 0
+  fi
+  rm -f "$tmp"
+}
+
 # publish_agent_key: make the agent's key (needs python3-cryptography, from
 # harden-host.sh), replace it after a sealed task (rotate_agent_key), and
 # publish its public half each minute (D136), with the id of the backup key
@@ -309,6 +330,8 @@ publish_agent_key() {
   pem="$("$HOST_PYTHON" -I "$APP_DIR/infra/poc/server_secrets.py" pubkey "$HOST_AGENT_KEY" 2>/dev/null)" \
     || return 0
   [[ "$pem" =~ ^-----BEGIN\ PUBLIC\ KEY----- ]] || return 0
+  # The file first, then the database: the worker refuses while they differ.
+  write_agent_public_file "$pem"
   psql_run -v pem="$pem" >/dev/null 2>&1 <<'SQL' || true
 UPDATE core_updatestatus SET agent_public_key = :'pem' WHERE id = 1;
 SQL
